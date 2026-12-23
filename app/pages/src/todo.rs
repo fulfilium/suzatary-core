@@ -204,7 +204,7 @@ enum Levelling {
 
 #[derive(Debug, Clone, PartialEq)]
 enum Thirty {
-    /// The fold gives the todo no number, or has not been read.
+    /// No fold has been read.
     Unasked,
     /// The first ask, at this instant, is on its way.
     Asked(i64),
@@ -424,19 +424,6 @@ impl Model {
         }
     }
 
-    /// The instant of the fold `f`, unless `f` says the todo has no number at it.
-    fn sample_at(&self, f: &Folded) -> Option<i64> {
-        match f.entry(&self.id).map(Standing::of_entry) {
-            None | Some(Standing::Value(_)) => crate::zone::ms(&f.at),
-            Some(
-                Standing::Absent
-                | Standing::NotYet(_)
-                | Standing::OnLoop(_)
-                | Standing::Unlinked(_),
-            ) => None,
-        }
-    }
-
     fn build(&self) -> Act {
         Act::Build {
             todo: self.reference(),
@@ -453,30 +440,24 @@ impl Model {
             )
     }
 
+    /// Asks for the thirty days at the fold's instant, where they are not asked for at it yet.
     fn resample(&mut self) -> Vec<Fx> {
-        let Some(f) = self.rows() else {
-            return Vec::new();
-        };
-        let now = self.sample_at(f);
         let asked = match &self.thirty {
             Thirty::Unasked => None,
             Thirty::Asked(at) | Thirty::Answered { at, .. } => Some(*at),
         };
-        if now == asked {
-            return Vec::new();
+        match self.instant() {
+            Some(now) if Some(now) != asked => self.sample(now),
+            Some(_) | None => Vec::new(),
         }
-        self.sample(now)
     }
 
-    fn sample(&mut self, at: Option<i64>) -> Vec<Fx> {
-        let was = std::mem::replace(&mut self.thirty, Thirty::Unasked);
-        let Some(at) = at else {
-            return Vec::new();
-        };
-        self.thirty = match was {
-            Thirty::Unasked | Thirty::Asked(_) => Thirty::Asked(at),
-            Thirty::Answered { said, .. } => Thirty::Answered { at, said },
-        };
+    /// Asks for the thirty days at `at`. A curve that is drawn stands until the answer.
+    fn sample(&mut self, at: i64) -> Vec<Fx> {
+        match &mut self.thirty {
+            Thirty::Answered { at: last, .. } => *last = at,
+            Thirty::Unasked | Thirty::Asked(_) => self.thirty = Thirty::Asked(at),
+        }
         vec![Effect::Other(AppEffect::Core {
             ask: Ask::Thirty,
             question: Core::Thirty {
@@ -485,6 +466,11 @@ impl Model {
                 ms: at,
             },
         })]
+    }
+
+    /// The instant of the fold this device holds.
+    fn instant(&self) -> Option<i64> {
+        crate::zone::ms(&self.rows()?.at)
     }
 
     fn fold(&self, part: Part) -> Fold {
@@ -1000,7 +986,7 @@ impl Model {
                     self.resetting = Pressing::Idle;
                 }
                 // A commit to the replica moves the thirty days.
-                let mut out = self.sample(self.rows().and_then(|f| self.sample_at(f)));
+                let mut out = self.instant().map_or_else(Vec::new, |at| self.sample(at));
                 out.extend(self.caught_up(Owed::Nothing));
                 out
             }
@@ -1343,7 +1329,7 @@ impl Model {
             self.news(),
             claim(e),
             self.proposed(),
-            self.curve(),
+            self.curve(e),
             Some(payload.map_or_else(
                 || {
                     para(
@@ -1607,7 +1593,14 @@ impl Model {
         })
     }
 
-    fn curve(&self) -> Option<Node<Msg>> {
+    fn curve(&self, e: &Entry) -> Option<Node<Msg>> {
+        match Standing::of_entry(e) {
+            Standing::Value(_) => {}
+            Standing::Absent
+            | Standing::NotYet(_)
+            | Standing::OnLoop(_)
+            | Standing::Unlinked(_) => return None,
+        }
         let inside = match &self.thirty {
             Thirty::Unasked
             | Thirty::Answered {

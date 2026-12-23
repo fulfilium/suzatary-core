@@ -63,14 +63,13 @@ fn todo_answer() -> impl Strategy<Value = Input<todo::Hold, todo::Ask>> {
     todo_asked().prop_map(|(ask, answer)| Input::Answered { ask, answer })
 }
 
-fn todo_msg() -> impl Strategy<Value = todo::Msg> {
-    use todo::{DeferMsg, EditMsg, Msg};
-    let fold = (todo_entry(), any::<bool>()).prop_map(|(e, held)| {
-        if held {
-            json!({"entries": [e], "at": "2026-09-04T12:00:00"})
-        } else {
-            Value::Null
-        }
+/// What the page hears from its host.
+fn todo_heard() -> impl Strategy<Value = todo::Msg> {
+    use todo::Msg;
+    let fold = (todo_entry(), 0u8..3).prop_map(|(e, held)| match held {
+        0 => Value::Null,
+        1 => json!({"entries": [], "at": "2026-09-04T12:00:00"}),
+        _ => json!({"entries": [e], "at": "2026-09-04T12:00:00"}),
     });
     let unsent = (0u32..2).prop_map(|waiting| {
         json!({"todos": {}, "acts": [], "refused": [], "stranded": 0, "losses": ["h1"], "waiting": waiting})
@@ -83,26 +82,33 @@ fn todo_msg() -> impl Strategy<Value = todo::Msg> {
         held::<todo::Hold, todo::Ask, prosopon::Never>(todo::Hold::Unsent, unsent)
             .prop_map(|i| Msg::Host(Box::new(i))),
         todo_answer().prop_map(|i| Msg::Host(Box::new(i))),
-        any::<bool>().prop_map(|w| Msg::Host(Box::new(Input::Context(context(w))))),
-        prop::sample::select(vec![Verb::Done, Verb::Cancel, Verb::Reopen, Verb::Confirm])
+    ]
+}
+
+fn todo_msg() -> impl Strategy<Value = todo::Msg> {
+    use todo::{DeferMsg, EditMsg, Msg};
+    prop_oneof![
+        4 => todo_heard(),
+        1 => any::<bool>().prop_map(|w| Msg::Host(Box::new(Input::Context(context(w))))),
+        1 => prop::sample::select(vec![Verb::Done, Verb::Cancel, Verb::Reopen, Verb::Confirm])
             .prop_map(Msg::Run),
-        words().prop_map(Msg::Note),
-        any::<bool>().prop_map(|o| Msg::Edit(EditMsg::Toggle(o))),
-        words().prop_map(|w| Msg::Edit(EditMsg::Body(w))),
-        words().prop_map(|w| Msg::Edit(EditMsg::Waiting(w))),
-        Just(Msg::Edit(EditMsg::Reprice)),
-        Just(Msg::Edit(EditMsg::Price(
+        1 => words().prop_map(Msg::Note),
+        1 => any::<bool>().prop_map(|o| Msg::Edit(EditMsg::Toggle(o))),
+        1 => words().prop_map(|w| Msg::Edit(EditMsg::Body(w))),
+        1 => words().prop_map(|w| Msg::Edit(EditMsg::Waiting(w))),
+        1 => Just(Msg::Edit(EditMsg::Reprice)),
+        1 => Just(Msg::Edit(EditMsg::Price(
             suzatary_pages::form::PriceMsg::Kind(suzatary_pages::form::Kind::Periodic)
         ))),
-        Just(Msg::Edit(EditMsg::Save)),
-        Just(Msg::Edit(EditMsg::Cancel)),
-        any::<bool>().prop_map(|o| Msg::Defer(DeferMsg::Toggle(o))),
-        prop::sample::select(vec!["2026-10-01", "not a day"])
+        1 => Just(Msg::Edit(EditMsg::Save)),
+        1 => Just(Msg::Edit(EditMsg::Cancel)),
+        1 => any::<bool>().prop_map(|o| Msg::Defer(DeferMsg::Toggle(o))),
+        1 => prop::sample::select(vec!["2026-10-01", "not a day"])
             .prop_map(|d| Msg::Defer(DeferMsg::Day(d.to_owned()))),
-        Just(Msg::Defer(DeferMsg::Send)),
-        (0usize..3).prop_map(Msg::Tick),
-        Just(Msg::Retry),
-        Just(Msg::Build),
+        1 => Just(Msg::Defer(DeferMsg::Send)),
+        1 => (0usize..3).prop_map(Msg::Tick),
+        1 => Just(Msg::Retry),
+        1 => Just(Msg::Build),
     ]
 }
 
@@ -121,10 +127,13 @@ proptest! {
 }
 
 proptest! {
-    /// Law: the thirty days draw a placeholder only while the page has an ask for them open, whatever it hears and in
-    /// whatever order.
+    /// Law: the thirty days stand only under a number, draw a placeholder only while the page has an ask for them open,
+    /// and once drawn leave only with the number or by their own next answer, whatever the page hears and in whatever
+    /// order.
     #[test]
-    fn the_thirty_days_wait_only_while_they_are_asked_for(msgs in proptest::collection::vec(todo_msg(), 0..24)) {
+    fn the_thirty_days_wait_only_while_they_are_asked_for(
+        msgs in proptest::collection::vec(prop_oneof![3 => todo_heard(), 1 => todo_msg()], 0..24),
+    ) {
         let (mut page, asked) = Runtime::<todo::Todo>::start(todo::Flags {
             context: context(true),
             chain: "life".to_owned(),
@@ -135,16 +144,22 @@ proptest! {
             effects.iter().filter(|e| matches!(e, Effect::Other(AppEffect::Core { ask: todo::Ask::Thirty, .. }))).count()
         };
         let mut open = asks(&asked.effects);
+        let mut drawn = false;
         for msg in msgs {
-            if let todo::Msg::Host(input) = &msg
-                && matches!(**input, Input::Answered { ask: todo::Ask::Thirty, .. })
-            {
+            let answers = matches!(&msg, todo::Msg::Host(input) if matches!(**input, Input::Answered { ask: todo::Ask::Thirty, .. }));
+            if answers {
                 open = open.saturating_sub(1);
             }
             open += asks(&page.step(msg).1);
             let seen = viewtree::dom::fresh(&<todo::Todo as viewtree::program::Program>::view(page.model()));
-            let waits = classed(&seen, "curvebox").is_some_and(|b| classed(std::slice::from_ref(b), "placeholder").is_some());
+            let place = classed(&seen, "curvebox");
+            let waits = place.is_some_and(|b| classed(std::slice::from_ref(b), "placeholder").is_some());
+            let numbered = classed(&seen, "todopct").is_some_and(|n| text_of(std::slice::from_ref(n)).ends_with('%'));
             prop_assert!(!waits || open > 0, "a placeholder with no ask open: {:?}", page.model());
+            prop_assert!(place.is_none() || numbered, "a box under no number: {:?}", page.model());
+            let stands = place.is_some() && !waits;
+            prop_assert!(!drawn || stands || answers || !numbered, "a drawn curve went and its number did not: {:?}", page.model());
+            drawn = stands;
         }
     }
 }
