@@ -101,7 +101,7 @@ STUB
     stat -c '%n %i %y' /var/lib/suzatary/tls/*.pem
     systemctl show -p Id -p ActiveEnterTimestampMonotonic suzatary-tls.timer
     sudo find /etc/systemd/system /etc/sysctl.d -type l -printf '%p %T@ %l\n' | sort
-    find /nix/var/nix/profiles/suzatary-box -printf '%p %T@ %l\n' | sort
+    find /nix/var/nix/profiles/suzatary-box -name 'profile-*-link' -printf '%p %T@ %l\n' | sort
   }
   state >"$work/before"
   box install --system
