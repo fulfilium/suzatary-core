@@ -1,7 +1,7 @@
 //! `train core-settings`: the settings that let core (the public repository) run the gate, set once
-//! by the operator at a terminal. Idempotent. Only an administrator may move master, else a gate
-//! branch's workflow could move master and run its own code beside the cache token, and the token
-//! goes to GitHub on stdin, so it is in no argument, file or printed line.
+//! by the operator at a terminal. Idempotent. Only an administrator may move master, else any
+//! workflow could move it and run its own code beside the cache token, and the token goes to GitHub
+//! on stdin, so it is in no argument, file or printed line.
 //!
 //! Every call goes through `Hub`, which names a read and a write apart, so `--dry` sends the
 //! reads and prints the writes by what each call is, never by reading its arguments.
@@ -12,12 +12,7 @@ use std::io::Write;
 use std::process::{Command, Stdio};
 
 /// The workflows that run in core; the CLI's guard holds the list to their own `on:` and `if:`.
-pub const CORE_WORKFLOWS: [&str; 4] = [
-    "gate.yml",
-    "gate-passes.yml",
-    "gate-store.yml",
-    "publication.yml",
-];
+pub const CORE_WORKFLOWS: [&str; 3] = ["gate.yml", "gate-store.yml", "publication.yml"];
 /// The ruleset under which only an administrator may move master.
 const UPDATE_RULES: &str = "master-updates-admin-only";
 /// The environment that holds the cache token, which a run on master alone enters.

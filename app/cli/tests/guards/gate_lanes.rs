@@ -179,10 +179,8 @@ fn gallery_parts_hold_every_scene_once() {
     }
 }
 
-/// gate.yml's `on:`: a train's gate branch, a pull request to master, and the nightly on master.
-const GATE_ON: [&str; 8] = [
-    "push:",
-    "branches: [ 'gate/**' ]",
+/// gate.yml's `on:`: a pull request to master, and the nightly on master.
+const GATE_ON: [&str; 6] = [
     "pull_request:",
     "branches: [ master ]",
     "schedule:",
@@ -207,11 +205,11 @@ fn values<'a>(body: &'a str, key: &str) -> BTreeSet<&'a str> {
         .collect()
 }
 
-/// A pull request to master and a gate branch alone, never `pull_request_target` (which runs with
+/// A pull request to master alone, never `pull_request_target` (which runs with
 /// the base's secrets), a read-only token, a checkout with no credential, no binary cache pushed
 /// and the Actions cache restored, never saved.
 #[test]
-fn gate_yml_runs_on_a_pull_request_and_a_gate_branch_holding_no_secret() {
+fn gate_yml_runs_on_a_pull_request_holding_no_secret() {
     let body = code(".github/workflows/gate.yml");
     let on = trigger(&body);
     assert_eq!(on, GATE_ON, "{on:?}");
@@ -264,7 +262,7 @@ fn gate_store_yml_saves_the_one_store_on_master() {
     for entry in workflows {
         let name = entry.expect("a workflow").file_name();
         let name = name.to_string_lossy();
-        if name != "gate-store.yml" && name != "gate-passes.yml" {
+        if name != "gate-store.yml" {
             assert!(
                 !code(&format!(".github/workflows/{name}")).contains("actions: write"),
                 "{name} may not delete the Actions cache"
@@ -338,38 +336,6 @@ fn conjuncts(body: &str, job: &str) -> Option<BTreeSet<String>> {
         .split("&&")
         .map(|c| (!c.contains("||")).then(|| c.trim().to_owned()))
         .collect()
-}
-
-/// A `workflow_run` job holds the repository's token whatever started the run it follows, a
-/// fork's or a pull request's too.
-#[test]
-fn gate_passes_yml_takes_passes_from_this_repositorys_gate_pushes_alone() {
-    let passes = code(".github/workflows/gate-passes.yml");
-    assert_eq!(
-        conjuncts(&passes, "passes"),
-        Some(
-            [
-                "!github.event.repository.private",
-                "github.event.workflow_run.event == 'push'",
-                "github.event.workflow_run.head_repository.full_name == github.repository",
-                "startsWith(github.event.workflow_run.head_branch, 'gate/')",
-            ]
-            .map(str::to_owned)
-            .into()
-        ),
-        "public, after a push, from this repository, on a gate branch, and nothing looser"
-    );
-    assert_eq!(
-        passes.matches("    if: ").count(),
-        1,
-        "the job's one condition"
-    );
-    let loose = "jobs:\n  passes:\n    if: ${{ a && b || c }}\n";
-    assert_eq!(
-        conjuncts(loose, "passes"),
-        None,
-        "a disjunction is no set of conjuncts"
-    );
 }
 
 /// `scripts/e2e-part.sh <k>/<n>`: the same files on every run, every `timed:` part those that read the
@@ -451,13 +417,12 @@ fn e2e_parts_hold_every_file_once() {
     }
 }
 
-/// Those whose every job skips in a private repository, and gate.yml's kind, which a push to a
-/// `gate/**` branch or a pull request starts.
+/// Those whose every job skips in a private repository, and gate.yml's kind, which a pull request starts.
 #[test]
 fn core_settings_turns_on_exactly_the_workflows_that_run_in_core() {
     let settings = read("app/tooling/src/core_settings.rs");
     let list = settings
-        .split_once("CORE_WORKFLOWS: [&str; 4] = [")
+        .split_once("CORE_WORKFLOWS: [&str; 3] = [")
         .and_then(|(_, rest)| rest.split_once("];"))
         .expect("the list CORE_WORKFLOWS");
     let listed: BTreeSet<&str> = list.0.split('"').skip(1).step_by(2).collect();

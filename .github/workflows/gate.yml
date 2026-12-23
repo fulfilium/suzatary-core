@@ -8,8 +8,7 @@ name: Gate
 #
 # A PULL REQUEST RUNS WHAT IT CAN AFFECT: a lane none of whose steps reads a path the pull request
 # changes from master (`merge-gate.sh --affected`) ends green after its first step, "skipped: no
-# affected path", since master's verdict on what those steps read stands. A train's gate runs
-# every lane. The nightly runs the lanes that run off a pull request, full (`--nightly`);
+# affected path", since master's verdict on what those steps read stands. The nightly runs the lanes that run off a pull request, full (`--nightly`);
 # the `pr-` lanes stay with the pull request.
 #
 # THE VERDICT IS READ OFF THE STEPS, NOT THE RUN: `red` fails only when the gate exited 1, and any
@@ -20,14 +19,12 @@ name: Gate
 # an outside contributor's run waits for a maintainer's approval (scripts/train.sh core-settings). The
 # checkout does not keep the token. The jobs push nothing: they read the Cachix as a plain
 # substituter (only publication.yml writes it) and the Actions store gate-store.yml writes from
-# master, and gate-passes.yml saves no pass a pull request's run made.
+# master.
 #
 # THE STORE. A run reads only the caches saved on its branch or on master, so each job restores
 # the store gate-store.yml saves on master and saves nothing; a miss is a cold store, slower,
 # never red.
 on:
-  push:
-    branches: [ 'gate/**' ]
   pull_request:
     branches: [ master ]
   # THE NIGHTLY: every lane, full, on master's head (the box's nightly gate runs the live half alone).
@@ -183,21 +180,6 @@ jobs:
           path: ${{ runner.temp }}/before-web
           key: journeys-before-${{ steps.before.outputs.tag }}
 
-      # gate-passes.yml's; the key names this run, which no entry holds, so the newest one is read.
-      - name: the passes
-        if: steps.affected.outputs.run == 'true'
-        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
-        continue-on-error: true
-        with:
-          path: passes
-          key: gate-passes-${{ github.run_id }}
-          restore-keys: gate-passes-
-
-      # Into the checkout's git directory, where the gate keeps them, and out of its tree, which must be HEAD's.
-      - name: the passes, where the gate reads them
-        if: steps.affected.outputs.run == 'true'
-        run: if [ -d passes ]; then mv passes .git/gate; fi
-
       # Apart, so a download that fails stops the job before its gate, as no verdict; a shell the
       # tree cannot build is red on the box, whose public-tree step builds it.
       - name: the shell
@@ -244,18 +226,6 @@ jobs:
           path: ${{ runner.temp }}/gallery/phone-*.png
           if-no-files-found: ignore
           retention-days: 3
-
-      # What a train's gate kept, for gate-passes.yml, whatever the verdict: a red step keeps no
-      # pass. gate-passes.yml keeps nothing a pull request's run made.
-      - name: the passes kept
-        if: always() && steps.gate.outputs.code != '' && github.event_name == 'push'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: passes-${{ matrix.lane }}
-          path: .git/gate
-          include-hidden-files: true
-          if-no-files-found: ignore
-          retention-days: 1
 
       - name: red
         if: always() && steps.gate.outputs.code == '1'

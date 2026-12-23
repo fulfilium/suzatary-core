@@ -17,7 +17,7 @@
 # the tree compromises can choose what one push contains (at most 1 GB, in the paths the list
 # names) and never holds the token. Only master's copy of this file holds it: the environment admits master alone
 # (scripts/train.sh core-settings), the jobs refuse any other ref and any run the owner did not start,
-# and core's ruleset lets only an administrator move master, so no workflow a gate branch carries
+# and core's ruleset lets only an administrator move master, so no other workflow
 # can run code of its own here. A pull request never runs it.
 #
 # WHAT REACHES THE CACHE. The privacy boundary is the leak guard the box runs before pushing to

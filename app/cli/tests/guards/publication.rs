@@ -1,4 +1,4 @@
-//! What suzatary-core's runners build from a publication or a gate commit, pinned from the
+//! What suzatary-core's runners build from a commit of master, pinned from the
 //! workflow's source: `publication.yml` is the one writer of the binary cache, run only as
 //! master's copy, running nothing of the tree but Nix's evaluation and its sandboxed builds.
 
@@ -33,7 +33,7 @@ fn section<'a>(text: &'a str, start: &str) -> &'a str {
 }
 
 /// The publication cache runs only on master's ref when the owner started it, never on a pull
-/// request or a gate branch, and keeps the token from the tree: `build` names no secret, and
+/// request, and keeps the token from the tree: `build` names no secret, and
 /// `push`, in the environment `cachix`, hands the token to its last step alone.
 #[test]
 fn publication_cache_holds_its_token_on_master_alone() {
@@ -81,7 +81,6 @@ fn publication_cache_holds_its_token_on_master_alone() {
     for never in ["--impure", "PORTAL", "apk", "vars."] {
         assert!(!code.contains(never), "builds nothing with {never}");
     }
-    assert!(!code.contains("gate/"), "no gate branch runs it");
 }
 
 /// The build job takes its input only as a full commit id through the environment and runs
