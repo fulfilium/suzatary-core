@@ -1657,6 +1657,16 @@ fn why(w: &suzatary_todo::reading::Why, dated: Option<Node<Msg>>) -> Node<Msg> {
             (!parts.is_empty()).then(|| view! { Ul "tree" [parts.iter().map(item).collect::<Vec<_>>()] }),
             (!parts.is_empty()).then(|| para("legend", "Each part is priced at the moment its parent read it. The box computed every number.")),
         ] },
+        Why::Leveled {
+            heading,
+            says,
+            steps,
+        } => view! { Section "whytree" [
+            view! { H2 [heading.as_str()] },
+            dated,
+            para("says", says.as_str()),
+            view! { Ul "tree" [steps.iter().map(item).collect::<Vec<_>>()] },
+        ] },
     }
 }
 

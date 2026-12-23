@@ -268,13 +268,18 @@ pub fn todo(
         .collect();
     let entry = view::entry(render, row, &rows.levels, &by_hash, untrusted, at, noted);
     let tree = view::explain(row, at, &env).map(reading::Explained::of);
+    let account = set
+        .account(&chain.name, &rows, &rows.levels, row)
+        .map_err(not_a_member)?;
     let why = reading::why(
         zone,
-        match (&tree, &entry.on_loop) {
-            (Some(tree), _) => reading::Explaining::Tree(tree),
-            (None, Some(on_loop)) => reading::Explaining::OnLoop(&on_loop.text),
-            (None, None) => reading::Explaining::Unlinked,
+        match (&tree, &account, &entry.on_loop) {
+            (Some(tree), Some(account), _) => reading::Explaining::Planned(tree, account),
+            (Some(tree), None, _) => reading::Explaining::Tree(tree),
+            (None, _, Some(on_loop)) => reading::Explaining::OnLoop(&on_loop.text),
+            (None, _, None) => reading::Explaining::Unlinked,
         },
+        &titled,
     );
     let world = prodrome_reading::view::read_with(
         &sides.0,

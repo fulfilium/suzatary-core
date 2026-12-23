@@ -11,6 +11,7 @@ use chrono::{NaiveDateTime, NaiveTime};
 use prodrome_data::instant::Instant;
 use prodrome_fpl::fpl::{Explanation, Note, Scalar};
 use prodrome_fpl::observe::{Observation, Rounding};
+use prodrome_reading::groups::{Account, Accounted, Cause, Happened, Located};
 use prodrome_term::fpl::{Delta, total_seconds};
 use prodrome_term::term::{CurvePoint, KernelF};
 use schemars::JsonSchema;
@@ -424,6 +425,13 @@ pub enum Why {
         passes: Vec<String>,
         parts: Vec<Part>,
     },
+    /// The plan's level: where it was judged, and the finished todos that moved it since.
+    Leveled {
+        /// The heading, with the level.
+        heading: String,
+        says: String,
+        steps: Vec<Part>,
+    },
 }
 
 /// What "Why this number" reads of a todo at an instant: the explanation of its price, or why it
@@ -431,16 +439,20 @@ pub enum Why {
 #[derive(Debug, Clone, Copy)]
 pub enum Explaining<'a> {
     Tree(&'a Explained),
+    /// Leveled by the plan: the number is the level of the account, and the explanation is of the
+    /// function that level starts from.
+    Planned(&'a Explained, &'a Accounted<Located>),
     /// On a loop, with the Prodrome's sentence for it.
     OnLoop(&'a str),
     Unlinked,
 }
 
-/// "Why this number" for a todo as `explaining` reads it.
+/// "Why this number" for a todo as `explaining` reads it, its todos named by `titled`.
 #[must_use]
-pub fn why(z: Zone, explaining: Explaining<'_>) -> Why {
-    let Explained(root) = match explaining {
-        Explaining::Tree(tree) => tree,
+pub fn why(z: Zone, explaining: Explaining<'_>, titled: &dyn Fn(&str) -> String) -> Why {
+    let (Explained(root), account) = match explaining {
+        Explaining::Tree(tree) => (tree, None),
+        Explaining::Planned(tree, account) => (tree, Some(account)),
         Explaining::OnLoop(text) => {
             return Why::Unpriced {
                 says: format!("It has no number now: it is {text}."),
@@ -464,8 +476,21 @@ pub fn why(z: Zone, explaining: Explaining<'_>) -> Why {
         revision.get_or_insert_with(|| spec(z, price));
         price = schedule.head();
     }
+    let value = account.map_or(root.value, Accounted::level);
+    let heading = format!("Why this number — {}", reads(value));
+    if let Some(account) = account.filter(|account| account.moved()) {
+        let (says, steps) = match account {
+            Accounted::Todo(account) => (judged(z, account), steps(account, titled)),
+            Accounted::Group { members, .. } => (says(z, price), by_member(z, members, titled)),
+        };
+        return Why::Leveled {
+            heading,
+            says,
+            steps,
+        };
+    }
     Why::Priced {
-        heading: format!("Why this number — {}", reads(root.value)),
+        heading,
         says: says(z, price),
         passes: revision
             .map(|revision| format!("Priced by {revision}."))
@@ -477,6 +502,64 @@ pub fn why(z: Zone, explaining: Explaining<'_>) -> Why {
             .map(|(label, kid)| part(z, label, kid))
             .collect(),
     }
+}
+
+/// What the level of a todo started from: its last judgment, and that judgment's day.
+fn judged(z: Zone, account: &Account<Located>) -> String {
+    let from = reads(account.from);
+    let started = match account.judged {
+        Some(at) => format!("{from} as judged on {}.", z.wall(at).format("%b %-d")),
+        None => format!("{from} to start."),
+    };
+    if account.steps.is_empty() {
+        started
+    } else {
+        format!("{started} Since then:")
+    }
+}
+
+/// Each todo that changed a level, with the level after it.
+fn steps(account: &Account<Located>, titled: &dyn Fn(&str) -> String) -> Vec<Part> {
+    account
+        .steps
+        .iter()
+        .map(|Happened { by, cause, level }| {
+            let happened = match cause {
+                Cause::Done(_) => "",
+                Cause::Missed(_) => " missed",
+                Cause::Recurs => " recurs",
+            };
+            Part {
+                says: format!("{}{happened}, to {}.", titled(by.1.as_str()), reads(*level)),
+                parts: Vec::new(),
+            }
+        })
+        .collect()
+}
+
+/// The members of a group, each with its level and, where finished work moved it, how.
+fn by_member(
+    z: Zone,
+    members: &[(Located, Accounted<Located>)],
+    titled: &dyn Fn(&str) -> String,
+) -> Vec<Part> {
+    members
+        .iter()
+        .map(|(member, account)| Part {
+            says: format!("{}: {}.", titled(member.1.as_str()), reads(account.level())),
+            parts: if account.moved() {
+                match account {
+                    Accounted::Todo(own) => vec![Part {
+                        says: judged(z, own),
+                        parts: steps(own, titled),
+                    }],
+                    Accounted::Group { members, .. } => by_member(z, members, titled),
+                }
+            } else {
+                Vec::new()
+            },
+        })
+        .collect()
 }
 
 /// The days of the calendar: every title, place and name is data, so a stranger's invite is text
@@ -537,7 +620,7 @@ mod tests {
                 .expect("a decay");
             let closed = prodrome_fpl::fpl::Closed::of(&term).expect("closed");
             let env = Env::new();
-            let page = |t: Instant| why(Zone::UTC, Explaining::Tree(&Explained::of(explained(&closed, t, &env))));
+            let page = |t: Instant| why(Zone::UTC, Explaining::Tree(&Explained::of(explained(&closed, t, &env))), &str::to_owned);
             let t0 = at("2026-09-01T00:00:00") + Duration::minutes(from);
             let next = prodrome_fpl::observe::next_change(&closed, t0, &env, SHOWN);
             let Some(changes) = next.at else {
