@@ -27,7 +27,9 @@ set -euo pipefail
 
 # $SUZATARY_E2E_SCENES, a pattern, runs only the scenes whose names match it.
 # $SUZATARY_E2E_PART=<k>/<n> runs only the k-th of n parts of the files (below); empty, every file.
-# $SUZATARY_E2E_PART=gallery:<pattern> runs the gallery's scenes whose names match the pattern, as $SUZATARY_E2E_SCENES.
+# $SUZATARY_E2E_PART=gallery:<pattern> runs the gallery's scenes whose names match the pattern, as $SUZATARY_E2E_SCENES;
+# $SUZATARY_E2E_PART=timed:<k>/<n> runs the k-th of n slices of each timed file's scenes, as $SUZATARY_E2E_SLICE.
+# $SUZATARY_E2E_SLICE="<k>/<n> …" runs only those slices of each file's scenes (web/e2e/slice.ts).
 # $SUZATARY_E2E_SHUFFLE=<seed> runs the files, and the scenes inside each file, in that seed's order, to find one that needs another.
 # $SUZATARY_E2E_TRACE_REQUESTS=1 logs every request, read or signed. A live run also has the pages scene print the box's time per route.
 # $SUZATARY_E2E_PAGES_LINES=1 (with SUZATARY_E2E_FIXTURES="lines proposed") has the pages scene run over the lines fixture alone, sized by
@@ -54,6 +56,7 @@ fi
 if [[ -n "${SUZATARY_E2E_PART:-}" ]]; then
   part="$(scripts/e2e-part.sh "$SUZATARY_E2E_PART" "$@")" || exit $?
   [[ "$SUZATARY_E2E_PART" != gallery:* ]] || export SUZATARY_E2E_SCENES="${SUZATARY_E2E_PART#gallery:}"
+  [[ "$SUZATARY_E2E_PART" != timed:* ]] || export SUZATARY_E2E_SLICE="${SUZATARY_E2E_PART#timed:}"
   echo "==> part $SUZATARY_E2E_PART: $(paste -sd' ' <<<"$part")"
   [[ -n "$part" ]] || exit 0
   mapfile -t parted <<<"$part"
@@ -92,6 +95,9 @@ fi
 # Each shard is this script over its own files, servers, chains, ports, state and profiles, so no
 # shard reads what another writes; the run fails if any shard does.
 #
+# What is dealt is a file and a slice of its scenes, `<name>:<k>/<n>`: every file whole (1/1), but the
+# gallery's part is one file, so each of its shards takes a slice of it, and it has no more shards
+# than it has scenes to deal.
 # Files are dealt longest first to the least-loaded shard, by each file's last time in $durations
 # (by size until every file has one).
 durations="${SUZATARY_E2E_DURATIONS:-$(git rev-parse --path-format=absolute --git-common-dir)/gate/durations/e2e}"
@@ -105,8 +111,15 @@ alone=() shared=()
 for name in "${names[@]}"; do
   if grep -qE '"longtask"|from "\./longtasks"' "web/e2e/$name.test.ts"; then alone+=("$name"); else shared+=("$name"); fi
 done
-if ((shards > 1 && ${#shared[@]} > 0 && ${#names[@]} > 1)); then
-  ((shards <= ${#shared[@]})) || shards=${#shared[@]}
+gallery=0
+[[ "${SUZATARY_E2E_PART:-}" != gallery:* ]] || gallery=1
+if ((gallery && shards > 1)); then
+  scenes="$(esbuild web/e2e/shots.count.ts --bundle --platform=node --format=esm --log-level=warning | node --input-type=module)"
+  ((shards <= scenes)) || shards=$scenes
+fi
+if ((shards > 1 && ${#shared[@]} > 0 && (${#names[@]} > 1 || gallery))); then
+  cuts=1
+  if ((gallery)); then cuts=$shards; else ((shards <= ${#shared[@]})) || shards=${#shared[@]}; fi
   dealt="$(mktemp -d)"
   weights() {
     local timed
@@ -118,16 +131,21 @@ if ((shards > 1 && ${#shared[@]} > 0 && ${#names[@]} > 1)); then
     fi
   }
   load=() pids=()
-  for ((i = 0; i < shards; i++)); do load[i]=0; : >"$dealt/$i.names"; done
+  for ((i = 0; i < shards; i++)); do load[i]=0; : >"$dealt/$i.units"; done
   while read -r weight name; do
-    least=0
-    for ((i = 1; i < shards; i++)); do ((load[i] >= load[least])) || least=$i; done
-    load[least]=$((load[least] + weight))
-    echo "$name" >>"$dealt/$least.names"
+    for ((cut = 1; cut <= cuts; cut++)); do
+      least=0
+      for ((i = 1; i < shards; i++)); do ((load[i] >= load[least])) || least=$i; done
+      load[least]=$((load[least] + weight))
+      echo "$name:$cut/$cuts" >>"$dealt/$least.units"
+    done
   done < <(weights | sort -rn)
-  # Every file dealt once, or nothing runs: a shard handed no file would run every file.
-  printf '%s\n' "${alone[@]}" >"$dealt/alone.names"
-  if [[ "$(sort "$dealt"/*.names | sed '/^$/d' | paste -sd' ')" != "$(printf '%s\n' "${names[@]}" | sort | paste -sd' ')" ]]; then
+  # Every unit dealt exactly once, or nothing runs: a shard handed no file would run every file.
+  for name in "${alone[@]}"; do echo "$name:1/1"; done >"$dealt/alone.units"
+  if [[ "$(sort "$dealt"/*.units | paste -sd' ')" != "$({
+    for name in "${alone[@]}"; do echo "$name:1/1"; done
+    for name in "${shared[@]}"; do for ((cut = 1; cut <= cuts; cut++)); do echo "$name:$cut/$cuts"; done; done
+  } | sort | paste -sd' ')" ]]; then
     echo "web-e2e.sh: the files were not dealt to the shards whole" >&2
     exit 1
   fi
@@ -136,15 +154,17 @@ if ((shards > 1 && ${#shared[@]} > 0 && ${#names[@]} > 1)); then
   trap 'stop_shards; rm -rf "$dealt"; exit 130' INT
   trap 'stop_shards; rm -rf "$dealt"; exit 143' TERM
   for ((i = 0; i < shards; i++)); do
-    mapfile -t mine <"$dealt/$i.names"
-    SUZATARY_E2E_SHARDS=1 SUZATARY_E2E_PART="" SUZATARY_FIXTURE_BIN="$fixture_bin" "$0" "${mine[@]}" >"$dealt/$i.log" 2>&1 &
+    mapfile -t mine <"$dealt/$i.units"
+    # A shard's files are all whole, or it holds the one slice it was dealt.
+    SUZATARY_E2E_SLICE="${SUZATARY_E2E_SLICE:-} ${mine[0]#*:}" SUZATARY_E2E_SHARDS=1 SUZATARY_E2E_PART="" \
+      SUZATARY_FIXTURE_BIN="$fixture_bin" "$0" "${mine[@]%:*}" >"$dealt/$i.log" 2>&1 &
     pids[i]=$!
   done
   failed=0
   for ((i = 0; i < shards; i++)); do
     code=0
     wait "${pids[i]}" || code=$?
-    echo "==> shard $((i + 1))/$shards ($(paste -sd' ' "$dealt/$i.names")): exit $code"
+    echo "==> shard $((i + 1))/$shards ($(paste -sd' ' "$dealt/$i.units")): exit $code"
     cat "$dealt/$i.log"
     ((code == 0)) || failed=1
   done
@@ -154,6 +174,11 @@ if ((shards > 1 && ${#shared[@]} > 0 && ${#names[@]} > 1)); then
     echo "==> alone, after the shards (${alone[*]}): exit $code"
     cat "$dealt/alone.log"
     ((code == 0)) || failed=1
+  fi
+  # A gallery part that ran no scene drew no picture and must not pass.
+  if ((gallery)) && ! grep -Ehq '^ *(ok [0-9]+ -|✔) shots: ' "$dealt"/[0-9]*.log; then
+    echo "web-e2e.sh: gallery part $SUZATARY_E2E_PART matched no test" >&2
+    failed=1
   fi
   # Every file that exists stays in the record, whichever files this run named.
   for file in web/e2e/*.test.ts; do basename "$file" .test.ts; done >"$dealt/live"
@@ -662,7 +687,7 @@ run_scenes() {
     writer_env=()
     if [[ -z "${SUZATARY_E2E_LIVE:-}" ]]; then own_writer "$stem"; fi
     env "${e2e_env[@]}" "${writer_env[@]}" "${trust[@]}" SUZATARY_E2E_SHOTS="$shots" \
-      node --test --test-timeout="${SUZATARY_E2E_SCENE_MS:-420000}" ${SUZATARY_E2E_SCENES:+"--test-name-pattern=$SUZATARY_E2E_SCENES"} "$out/$(basename "$file" .ts).mjs" 2>&1 | tee "$out/$stem.log" || failed=1
+      node --test --test-timeout="${SUZATARY_E2E_SCENE_MS:-420000}" "$out/$(basename "$file" .ts).mjs" 2>&1 | tee "$out/$stem.log" || failed=1
     # A gallery part that ran no scene drew no picture and must not pass.
     if [[ "${SUZATARY_E2E_PART:-}" == gallery:* ]] && ! grep -Eq '^ *(ok [0-9]+ -|✔) shots: ' "$out/$stem.log"; then
       echo "web-e2e.sh: gallery part $SUZATARY_E2E_PART matched no test" >&2; failed=1
