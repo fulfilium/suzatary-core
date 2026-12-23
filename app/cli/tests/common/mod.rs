@@ -1890,7 +1890,7 @@ impl suzatary_server::secretary::routes::Post for FailsFirst {
     }
 }
 
-/// A scripted OAuth endpoint for driving `Acting::Real` with no network:
+/// A scripted OAuth endpoint for driving `Outside::Real` with no network:
 /// the answers in order, then a transport failure once they run out.
 pub struct ScriptedOauth(suzatary_io_access::http::Scripted);
 
@@ -2862,7 +2862,7 @@ pub fn start(caps: Arc<Fakes>, deploying: Deployment, this_box: Vec<IpAddr>) -> 
 /// server's worker table.
 enum Performer {
     Recorded,
-    /// `Acting::Recording`: a tap completes in the call that begins it, so a
+    /// `Outside::Recorded`: a tap completes in the call that begins it, so a
     /// scene is deterministic.
     #[cfg(feature = "fixture")]
     Recording(Box<suzatary_io_chains::conversations::ConversationStores>),
@@ -3368,7 +3368,7 @@ fn performer(
     firing: suzatary_cli::commands::coding::Firing,
 ) -> Arc<dyn suzatary_server::secretary::routes::Perform + Send + Sync> {
     use suzatary_cli::commands::coding::Coder;
-    use suzatary_cli::commands::secretary::Acting;
+    use suzatary_cli::commands::secretary::{Acting, Outside};
     match chosen {
         Performer::Recorded => Arc::clone(acts) as _,
         #[cfg(feature = "fixture")]
@@ -3379,7 +3379,7 @@ fn performer(
         #[cfg(feature = "fixture")]
         Performer::Recording(conversations) => {
             let conversations: &'static Conversations = Box::leak(conversations);
-            Arc::new(Acting::Recording {
+            Arc::new(Acting {
                 coder: Arc::new(Coder {
                     firing,
                     conversations,
@@ -3391,6 +3391,7 @@ fn performer(
                 kept: kept_store(&caps.root),
                 signing,
                 ledger: Arc::new(test_ledger(&caps.root)),
+                outside: Outside::Recorded,
             })
         }
         Performer::Real {
@@ -3418,45 +3419,47 @@ fn performer(
                 None => edits,
             };
             let conversations: &'static Conversations = Box::leak(conversations);
-            Arc::new(Acting::Real {
-                roster,
-                coder: Arc::new(Coder {
-                    firing,
-                    conversations,
-                }),
+            Arc::new(Acting {
                 conversations,
-                tables: Arc::new(microsoft_tables(oauth)),
-                // No table is declared, so a tapped event is not sent.
-                sinks: Arc::new(suzatary_cli::commands::plugin::mailboxes::Deployed::new(
-                    Vec::new(),
-                    suzatary_services::plugin::Roots {
-                        release: caps.root.clone(),
-                        fetched: caps.root.clone(),
-                        data: caps.root.clone(),
-                    },
-                    inert_effects(),
-                    suzatary_io_local::source_health::beside(&caps.root.join("heartbeat")),
-                )),
-                searching: Box::new(suzatary_cli::Searching::over(
-                    suzatary_io_model::model::ClaudeCli::new(
-                        "a-model",
-                        suzatary_io_model::model::Fence::at(caps.root.join("fence.json")),
-                    )
-                    .with_binary(caps.root.join("no-claude").display().to_string()),
-                    &caps.root.join("heartbeat"),
-                )),
-                inserts: suzatary_plugin::Dir::new(caps.root.join("sinks")),
-                // The same store `caps` reads, so an act's end lands where
-                // the test's own reads find it.
-                inbox: &caps.inbox,
                 workers: Arc::clone(workers),
                 publishing,
                 drive,
                 kept: kept_store(&caps.root),
+                coder: Arc::new(Coder {
+                    firing,
+                    conversations,
+                }),
                 signing,
-                // A test server runs no filing task to ring.
-                ended: Arc::new(|| {}),
                 ledger: Arc::new(test_ledger(&caps.root)),
+                outside: Outside::Real {
+                    roster,
+                    tables: Arc::new(microsoft_tables(oauth)),
+                    // No table is declared, so a tapped event is not sent.
+                    sinks: Arc::new(suzatary_cli::commands::plugin::mailboxes::Deployed::new(
+                        Vec::new(),
+                        suzatary_services::plugin::Roots {
+                            release: caps.root.clone(),
+                            fetched: caps.root.clone(),
+                            data: caps.root.clone(),
+                        },
+                        inert_effects(),
+                        suzatary_io_local::source_health::beside(&caps.root.join("heartbeat")),
+                    )),
+                    searching: Box::new(suzatary_cli::Searching::over(
+                        suzatary_io_model::model::ClaudeCli::new(
+                            "a-model",
+                            suzatary_io_model::model::Fence::at(caps.root.join("fence.json")),
+                        )
+                        .with_binary(caps.root.join("no-claude").display().to_string()),
+                        &caps.root.join("heartbeat"),
+                    )),
+                    inserts: suzatary_plugin::Dir::new(caps.root.join("sinks")),
+                    // The same store `caps` reads, so an act's end lands where the test's own
+                    // reads find it.
+                    inbox: &caps.inbox,
+                    // A test server runs no filing task to ring.
+                    ended: Arc::new(|| {}),
+                },
             })
         }
     }
