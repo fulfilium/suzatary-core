@@ -536,7 +536,7 @@ fn answers(read: &crate::instance::Instance, no_model: bool) -> anyhow::Result<(
     } else {
         (suzatary_health::health::Outcome::Succeeded, "")
     };
-    suzatary_io_local::model_health::beside(&read.mail.heartbeat)
+    read.model_health()
         .record(
             &suzatary_io_model::model::name_of(read.secretary.model.as_str()),
             at,
@@ -956,7 +956,7 @@ fn a_calendar(read: &crate::instance::Instance) -> anyhow::Result<()> {
     let manifest = (read.plugins.named(name.as_str()))
         .context("the fixture declares the calendar's plugin")?;
     let link = CredentialName::parse(&name, SETTINGS_CALENDAR_LINK)?;
-    suzatary_io_local::source_health::beside(&read.mail.heartbeat)
+    read.source_health()
         .join(&run(9)?.health(manifest.allowed(), &[(link, Answer::Status(200))]))?;
     Ok(())
 }

@@ -258,7 +258,7 @@ impl Opened {
             drive: DriveAccess::of(instance),
             junk: chosen::junk(instance),
             sync: chosen::mail_sync(instance),
-            health: suzatary_io_local::source_health::beside(&instance.mail.heartbeat),
+            health: instance.source_health(),
             older: chosen::older(instance),
             uploads: chosen::upload_store(instance),
             upload_index: chosen::upload_index(instance),

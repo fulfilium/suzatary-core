@@ -1627,10 +1627,7 @@ fn wired(instance: &Instance, first: Option<&str>) -> anyhow::Result<Wired> {
         opened: Opened::of(instance, DECLARED),
         first: Stores::of(named, &signers),
         rest,
-        brain: crate::interpreters::brain(
-            instance,
-            suzatary_io_local::model_health::beside(&instance.mail.heartbeat),
-        ),
+        brain: crate::interpreters::brain(instance, instance.model_health()),
     })
 }
 

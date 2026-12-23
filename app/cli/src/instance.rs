@@ -438,6 +438,18 @@ impl Instance {
         Objects::open(self.secretary.inbox.clone())
     }
 
+    /// How each model last answered this box.
+    #[must_use]
+    pub fn model_health(&self) -> suzatary_io_local::model_health::Answered {
+        suzatary_io_local::model_health::beside(&self.mail.heartbeat)
+    }
+
+    /// How each outside source last answered this box.
+    #[must_use]
+    pub fn source_health(&self) -> suzatary_io_local::source_health::Health {
+        suzatary_io_local::source_health::beside(&self.mail.heartbeat)
+    }
+
     /// The memory's one opener.
     #[must_use]
     pub fn memory_store(&self) -> Objects<suzatary_memory::secretary::memory_event::MemoryEvent> {
