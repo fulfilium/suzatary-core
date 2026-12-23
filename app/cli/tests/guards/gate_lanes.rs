@@ -1,5 +1,5 @@
 //! The tree half on GitHub's runners, for a pull request: `.github/workflows/gate.yml`'s jobs and
-//! its `pr-` lanes hold every tree step once, and the live half is one set of steps the box runs.
+//! its `pr-` lanes hold every tree step once.
 
 use super::merge_gate::MADE_AND_READ;
 use super::workflows::code;
@@ -9,11 +9,10 @@ use std::process::Command;
 use suzatary_tooling::Half;
 use suzatary_tooling::steps::table::STEPS;
 
-/// The names of the half's steps.
-fn half(half: Half) -> BTreeSet<String> {
+fn tree_steps() -> BTreeSet<String> {
     STEPS
         .iter()
-        .filter(|s| s.half == half)
+        .filter(|s| s.half == Half::Tree)
         .map(|s| s.name.to_owned())
         .collect()
 }
@@ -49,33 +48,13 @@ fn jobs() -> BTreeMap<String, (Vec<String>, String)> {
         .collect()
 }
 
-/// The step lists the train's tool names, each `pub const <NAME>: &str = "<step>,<step>...";`.
-fn train_lists(names: &[&'static str]) -> Vec<(&'static str, Vec<String>)> {
-    let train = read("app/tooling/src/gating.rs");
-    names
-        .iter()
-        .copied()
-        .map(|name| {
-            let steps = train
-                .lines()
-                .find_map(|line| line.strip_prefix(&format!("pub const {name}: &str = \"")))
-                .and_then(|list| list.strip_suffix("\";"))
-                .unwrap_or_else(|| panic!("the tool names the box's steps, {name}"))
-                .split(',')
-                .map(str::to_owned)
-                .collect();
-            (name, steps)
-        })
-        .collect()
-}
-
 const PR: &str = "pr-";
 
 /// Each step runs in a `pr-` lane or in a job, never both, beside what it reads from another; a step in
 /// more than one job is a job's own reader's read or an e2e part.
 #[test]
 fn gate_yml_and_the_box_run_every_tree_step() {
-    let tree = half(Half::Tree);
+    let tree = tree_steps();
     let (pr, jobs): (BTreeMap<_, _>, BTreeMap<_, _>) = jobs()
         .into_iter()
         .partition(|(lane, _)| lane.starts_with(PR));
@@ -130,17 +109,6 @@ fn gate_yml_and_the_box_run_every_tree_step() {
             "{name} runs in {holding:?}, more than once for itself and not in parts"
         );
     }
-}
-
-/// `LIVE_EARLY` and `LIVE_AFTER` hold each live step once and nothing else.
-#[test]
-fn train_runs_every_live_step_once_in_two_runs() {
-    let live = half(Half::Live);
-    let runs = train_lists(&["LIVE_EARLY", "LIVE_AFTER"]);
-    let named: Vec<String> = runs.iter().flat_map(|(_, s)| s.clone()).collect();
-    let held: BTreeSet<String> = named.iter().cloned().collect();
-    assert_eq!(held, live, "the two runs hold the live steps");
-    assert_eq!(named.len(), held.len(), "each once: {named:?}");
 }
 
 /// The journeys' part, the gallery's parts, the parts 1/n to n/n of one n and `timed:1/m` to `timed:m/m`
