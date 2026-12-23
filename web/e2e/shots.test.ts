@@ -571,6 +571,11 @@ const SHOTS: readonly Shot[] = [
       atTheTerminal(["todo", "update", todo, "--moves", `+${situation}=0.7/0.4`, "--due", due]);
       await shown(todo, 1, "If you do it70%", "40%");
       await snap("moves-linked-due");
+      const far = new Date(Date.now() + 40 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+      atTheTerminal(["todo", "update", todo, "--due", far]);
+      await shown(todo, 0, "If you do it70%", "If you don't, by ", "40%");
+      await snap("moves-linked-far");
+      atTheTerminal(["todo", "update", todo, "--due", due]);
       // Three goals: two that the missed day lowers, and one that it leaves where it is.
       atTheTerminal(["situation", "add", long, "--body", "The garden is ready before the first warm week of the spring", "--level", "0.45", "--why", "Declared by the gallery."]);
       atTheTerminal(["situation", "add", calm, "--body", "A quiet week", "--level", "0.5", "--why", "Declared by the gallery."]);
