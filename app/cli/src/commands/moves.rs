@@ -8,6 +8,17 @@ use suzatary_signatures::signatures::Signers;
 use super::todo::{writing, written_by};
 use crate::instance::{ChainDir, Instance};
 
+/// What the flags `--moves` and `--due` say of `todo`.
+#[must_use]
+pub fn moving(todo: String, edits: Vec<MoveEdit>, due: Option<Due>) -> Moving {
+    Moving {
+        todo,
+        edits,
+        due: due.into(),
+        why: String::new(),
+    }
+}
+
 /// One `EffectsRevised` of `todo`, under the chain's write lock.
 pub fn moved(
     instance: &Instance,
@@ -18,12 +29,7 @@ pub fn moved(
     edits: Vec<MoveEdit>,
     due: Option<Due>,
 ) -> anyhow::Result<()> {
-    let moving = Moving {
-        todo,
-        edits,
-        due: due.into(),
-        why: String::new(),
-    };
+    let moving = moving(todo, edits, due);
     written_by(chain, keys, actor, |sides, now| {
         authored::revise_moves(sides, &moving, now, actor, writing(instance, chain))
     })

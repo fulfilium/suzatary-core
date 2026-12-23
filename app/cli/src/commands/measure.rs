@@ -18,7 +18,7 @@ use suzatary_plan::came_true::{CameTrue, DEFAULT_AFTER, Window as Moves};
 use suzatary_plan::ledger::Ledger;
 use suzatary_plan::measured::{self, Reading, Unanchored, Unread, Window};
 use suzatary_record::level::Level;
-use suzatary_record::record::Node;
+use suzatary_record::record::Sides;
 use suzatary_secretary::secretary::conditions::{self, Verdict};
 use suzatary_secretary::secretary::keep::{Evidence, OnClosed};
 use suzatary_signatures::believed::ChainSides as _;
@@ -90,7 +90,7 @@ fn set(
         end: window_end,
         days: measure.window_days,
     };
-    let reading = match read(instance, &chain.policy.untrusted, &sides.0, measure, window)? {
+    let reading = match read(instance, &chain.policy.untrusted, &sides, measure, window)? {
         Ok(reading) => reading,
         Err(unset) => return Ok(Err(unset)),
     };
@@ -137,7 +137,7 @@ fn set(
 fn read(
     instance: &Instance,
     untrusted: &Untrusted,
-    nodes: &[Node],
+    sides: &Sides,
     measure: &Measure,
     window: Window,
 ) -> anyhow::Result<Result<Reading, Unset>> {
@@ -150,14 +150,14 @@ fn read(
             github(&Github::new(token), repository, reads, window)
         }
         Reads::MovesComeTrue => {
-            measured::moves_come_true(&moves(nodes, untrusted, window)).map_err(Unset::from)
+            measured::moves_come_true(&moves(sides, untrusted, window)?).map_err(Unset::from)
         }
     })
 }
 
-/// The moves read in the `window.days` before `window.end`: those of actions closed in the days
+/// The links read in the `window.days` before `window.end`: those of actions closed in the days
 /// before that and a week more, read a week after each close.
-fn moves(nodes: &[Node], untrusted: &Untrusted, window: Window) -> CameTrue {
+fn moves(sides: &Sides, untrusted: &Untrusted, window: Window) -> anyhow::Result<CameTrue> {
     let until =
         chrono::DateTime::from_timestamp(window.end, 0).map_or(Instant::MAX, |end| end.naive_utc());
     let days = i64::from(window.days) + i64::from(DEFAULT_AFTER.get());
@@ -168,7 +168,8 @@ fn moves(nodes: &[Node], untrusted: &Untrusted, window: Window) -> CameTrue {
         until,
         after: DEFAULT_AFTER,
     };
-    CameTrue::of(&Ledger::of(nodes, until, untrusted), moves)
+    let ledger = Ledger::of(sides, moves.from, until, untrusted)?;
+    Ok(CameTrue::of(&ledger, moves))
 }
 
 /// The reading of one source GitHub answers.

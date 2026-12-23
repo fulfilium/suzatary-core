@@ -12,9 +12,8 @@ use suzatary_base::escape::Escaped;
 use suzatary_held::mail_error::MailError;
 use suzatary_lines::secretary::{act_lines, conversations, line_event};
 use suzatary_plan::priced;
-use suzatary_record::decoration::records_of;
 use suzatary_release::release::{Plan, Reading, Released, binding};
-use suzatary_signatures::chain_set::{ChainSet, NotAMember};
+use suzatary_signatures::chain_set::{ChainSet, Levels, NotAMember};
 use suzatary_signatures::chain_skeleton::{ChainHeader, ChainNode, ChainSkeleton, chain_node};
 use suzatary_signatures::epoch::Epochs;
 use suzatary_store::admission::Admission;
@@ -38,6 +37,7 @@ use suzatary_base::capability::{Clock, Datetime, Rejected, RenderError, Typeset}
 use suzatary_base::chains::{ChainName, ChainPolicy};
 use suzatary_base::refusal::{Answered, Refusal, shown};
 use suzatary_base::tree::{By, Classifier, Monoid, without};
+use suzatary_base::zone::Moment;
 use suzatary_cards::settings::overview;
 use suzatary_cards::wire::cards::{AboutPayload, HeldTodo, Offer, Overview, Shipped};
 use suzatary_connect::connect;
@@ -116,15 +116,7 @@ pub fn fold(
         rows.iter()
             .map(|row| {
                 let noted = held.remove(row.key.as_str()).unwrap_or_default();
-                view::entry(
-                    &render,
-                    row,
-                    rows.home.as_ref(),
-                    &by_hash,
-                    untrusted,
-                    at,
-                    noted,
-                )
+                view::entry(&render, row, &rows.levels, &by_hash, untrusted, at, noted)
             })
             .collect()
     });
@@ -154,10 +146,9 @@ fn rows<'s>(
     Rows,
 )> {
     let held = set.held(name).map_err(not_a_member)?;
-    let rows = Rows {
-        home: set.home(name).map_err(not_a_member)?,
-        rows: part("rows", || set.entries(name)).map_err(not_a_member)?,
-    };
+    let rows = part("rows", || set.entries(name)).map_err(not_a_member)?;
+    let levels = part("levels", || set.levels(name, &rows)).map_err(not_a_member)?;
+    let rows = Rows { levels, rows };
     let by_hash = held
         .dag
         .objects()
@@ -195,9 +186,9 @@ impl Render for Timed<'_> {
     }
 }
 
-/// A chain's rows and the home their references are named from ([`view::home_of`]).
+/// A chain's rows and what they read.
 struct Rows {
-    home: Option<Hash>,
+    levels: Levels,
     rows: Vec<record::Entry>,
 }
 
@@ -263,7 +254,7 @@ pub fn todo(
                 names
                     .iter()
                     .filter_map(|name| rows.iter().find(|row| row.key.as_str() == name))
-                    .map(|row| view::neighbour(row, rows.home.as_ref()))
+                    .map(|row| view::neighbour(row, &rows.levels))
                     .collect()
             })
             .unwrap_or_default()
@@ -275,15 +266,7 @@ pub fn todo(
         .filter(|r| r.distance == 0)
         .cloned()
         .collect();
-    let entry = view::entry(
-        render,
-        row,
-        rows.home.as_ref(),
-        &by_hash,
-        untrusted,
-        at,
-        noted,
-    );
+    let entry = view::entry(render, row, &rows.levels, &by_hash, untrusted, at, noted);
     let tree = view::explain(row, at, &env).map(reading::Explained::of);
     let why = reading::why(
         zone,
@@ -293,6 +276,17 @@ pub fn todo(
             (None, None) => reading::Explaining::Unlinked,
         },
     );
+    let world = prodrome_reading::view::read_with(
+        &sides.0,
+        &sides.1,
+        at,
+        untrusted,
+        &prodrome_fpl::fpl::Stores::new(),
+    )
+    .map_err(|e| Refusal::internal(e.to_string()))?;
+    let moves =
+        suzatary_record::moves::shown(&world.entries, &row.key, Moment { at, zone }, &world.set)
+            .map_err(|e| Refusal::internal(e.to_string()))?;
     Ok(wire::TodoPayload {
         todo: id.to_owned(),
         at: fpl::iso(fpl::instant_of(at)),
@@ -306,7 +300,7 @@ pub fn todo(
         diffs: view::diffs(&row.stream, &by_hash, &titled),
         rule: view::rule(row, &by_hash, &titled),
         calibrated: view::calibrated(id, &rows, &by_hash, &titled),
-        moves: suzatary_record::moves::shown_in(&rows, &row.key, at, &row.reading.effects),
+        moves,
         context,
         links: wire::TodoLinks {
             out: neighbours(refs.get(id)),
@@ -340,23 +334,21 @@ pub fn tree(
         wire::TreeBy::Flat => Classifier::empty(),
     }
     .combine(Classifier::by(By::Ancestry));
-    let prices: BTreeMap<TodoId, f64> = priced::prices(
-        &priced::Rows::new(&rows, &records_of(&sides.0), &env),
-        set.instant(),
-    )
-    .into_iter()
-    .filter_map(|(todo, priced)| match priced.price {
-        priced::Price::Open(price) => Some((todo, price)),
-        priced::Price::Missed => None,
-    })
-    .collect();
+    let prices: BTreeMap<TodoId, f64> =
+        priced::prices(&priced::Rows::new(&rows, &env), set.instant())
+            .into_iter()
+            .filter_map(|(todo, priced)| match priced.price {
+                priced::Price::Open(price) => Some((todo, price)),
+                priced::Price::Missed => None,
+            })
+            .collect();
     Ok(wire::TreePayload {
         at: fpl::iso(fpl::instant_of(at)),
         by,
         root: view::tree_node(
             view::tree(&rows, &members, &classifier, &prices, at, &env),
             &members,
-            &rows.home,
+            &rows.levels.home,
         ),
     })
 }
@@ -552,15 +544,7 @@ fn todos_from(
         })
         .map(|row| {
             let noted = held.remove(row.key.as_str()).unwrap_or_default();
-            view::entry(
-                render,
-                row,
-                rows.home.as_ref(),
-                &by_hash,
-                untrusted,
-                at,
-                noted,
-            )
+            view::entry(render, row, &rows.levels, &by_hash, untrusted, at, noted)
         })
         .collect())
 }
@@ -1894,7 +1878,7 @@ fn held_todos(
                 (
                     entry.key.as_str().to_owned(),
                     HeldTodo {
-                        row: view::neighbour(entry, rows.home.as_ref()),
+                        row: view::neighbour(entry, &rows.levels),
                         title,
                     },
                 )
@@ -1903,17 +1887,13 @@ fn held_todos(
     ))
 }
 
-/// `GET …/prices`: each open todo of `name` priced against the plan its store holds, as the one
-/// list prices it; none where it moves no situation. A missed todo is sent as missed.
+/// `GET …/prices`: each open todo of `name` that the plan of its store prices, as the one list
+/// prices it. A missed todo is sent as missed.
 pub fn prices(name: &ChainName, set: &ChainSet<'_>) -> Answered<wire::PricesPayload> {
-    let held = set.held(name).map_err(not_a_member)?;
     let entries = set.entries(name).map_err(not_a_member)?;
     let now = set.instant();
     let priced = match set.env(name).map_err(not_a_member)? {
-        Some(env) => priced::prices(
-            &priced::Rows::new(&entries, &records_of(&held.sides.0), &env),
-            now,
-        ),
+        Some(env) => priced::prices(&priced::Rows::new(&entries, &env), now),
         None => BTreeMap::new(),
     };
     Ok(wire::PricesPayload {

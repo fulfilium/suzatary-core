@@ -122,7 +122,7 @@ no file to open, create or look for.
       todo_id="<short-unique-id>",   # you choose; pass it to `mark --todo-id`
       body="The action, written plainly.",
       rationale="why these moves",
-      moves="+<situation>",         # situations `context` lists; see below
+      moves="+<situation>=0.7",      # its level once the todo is done; see below
       parent="<group-id>",           # a group `context` lists; leave out for no group
       chain="life",                  # life (default) | the upkeep chain — see above
       why="A message asks for it.",  # REQUIRED: what the card is for
@@ -208,9 +208,14 @@ Ask which ROW the consequence of missing it belongs to, then pick within it.
 ## Situations, moves and levels
 A SITUATION is a fact about the owner's life with a LEVEL and no price: `context` lists each under
 its component as `id: title — level, last reason`. A level is the scale above read as the STATE
-the situation describes (a missed government filing 35–45%, a lapsed habit 70–85%). A MOVE links a todo to a situation it feeds: `+filing` links it, `-filing` drops the link,
-and `due` is the todo's deadline. A move carries no level. Name only situations
-`context` lists. You declare no situation and set no level: the secretary does.
+the situation describes (a missed government filing 35–45%, a lapsed habit 70–85%).
+
+A MOVE links a todo to a situation and states a level: `+filing=0.7` says that `filing` stands at
+70% once the todo is done and all else is as it is now. The level must be above the one `context`
+prints for it now, and the distance between the two is what the todo is worth. `due` is the
+todo's deadline. A todo with one also needs, for each situation, the level if it is missed:
+`+filing=0.7/0.4`. Name only situations `context` lists. You declare no situation and do not set
+the level one has now: the secretary does.
 
 A deadline bounds WHEN a thing can be done, not how much it matters: the level a move names
 for a missed deadline (`/<level>`) must still encode the STAKES. A trivial dated item — an RSVP, a

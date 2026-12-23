@@ -14,6 +14,5 @@ pub mod measured;
 pub mod priced;
 pub mod replay;
 pub mod tally;
-pub mod trial;
 pub mod wait;
 pub mod waits;
