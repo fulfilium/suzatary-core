@@ -4,34 +4,6 @@
 
 use suzatary_base::capability::Secret;
 
-/// Where Microsoft's Graph is; a test serves it on loopback.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Endpoints {
-    graph: String,
-}
-
-impl Endpoints {
-    #[must_use]
-    pub fn microsoft() -> Self {
-        Self {
-            graph: "https://graph.microsoft.com/v1.0".to_owned(),
-        }
-    }
-
-    /// The same paths under `base`, a fake Microsoft a test serves.
-    #[must_use]
-    pub fn at(base: &str) -> Self {
-        Self {
-            graph: format!("{}/v1.0", base.trim_end_matches('/')),
-        }
-    }
-
-    #[must_use]
-    pub fn graph(&self) -> &str {
-        &self.graph
-    }
-}
-
 /// A claim that a human is watching, which the device-code flow requires.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Consent(());
@@ -87,48 +59,6 @@ pub enum OauthError {
          sign in ({code}: {description})"
     )]
     AdminApproval { code: String, description: String },
-}
-
-/// What a silent access answers: a token, or that a person must sign in, never a prompt.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Silent<T> {
-    Token(T),
-    NeedsLogin(NeedsLogin),
-}
-
-impl<T> Silent<T> {
-    pub fn required(self) -> Result<T, NeedsLogin> {
-        match self {
-            Self::Token(token) => Ok(token),
-            Self::NeedsLogin(needs) => Err(needs),
-        }
-    }
-}
-
-/// Why a person has to sign in; the message names the verb to run.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum NeedsLogin {
-    #[error(
-        "no {slot} authorisation for {email} — run `suzatary auth {email} --scope {slot}` at a terminal"
-    )]
-    NeverGranted { email: String, slot: &'static str },
-    /// An administrator of the account's organisation must approve the app: a new sign-in does
-    /// not mend it, so no re-authorisation is asked.
-    #[error(
-        "an administrator of the organisation of {email} must approve this app before its {slot} \
-         authorisation works ({code}: {description})"
-    )]
-    AdminApproval {
-        email: String,
-        slot: &'static str,
-        code: String,
-        description: String,
-    },
-    #[error(
-        "the Google sign-in for {email} is missing or has lapsed ({why}); a Google client left in \
-         Testing ends each sign-in after 7 days, so publish it to In production"
-    )]
-    Google { email: String, why: String },
 }
 
 /// An OAuth 2.0 `error` that only a person can answer: the provider ended the grant or the
