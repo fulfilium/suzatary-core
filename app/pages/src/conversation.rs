@@ -740,7 +740,7 @@ impl Program for Conversation {
                         view! { Button {Type => "button", Class => "hidesecretary", AriaLabel => "Hide the secretary"} @click(Msg::Hide) ["Hide"] },
                     ] },
                     view! { Div "panelscroll" [transcript] },
-                    view! { Div "panelcompose" [compose] },
+                    compose,
                 ] }
             }
             At::Page { .. } => {

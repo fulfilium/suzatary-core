@@ -30,7 +30,8 @@ import talk from "./chat/talk";
 import tiles from "./prosopon/tiles";
 import spec from "./shell/spec";
 import pages from "./pages/table";
-import tokens from "./view/tokens";
+import width from "./shell/width";
+import floor from "./prosopon/floor";
 import address from "./shell/address";
 import tab from "./app/tab";
 import site from "./app/site";
@@ -67,17 +68,16 @@ views.catch(() => {});
 address.named(site.manifest.name);
 // Drawn before anything reads a host by its id.
 await page.draw(import.meta.url);
+floor.watch();
 
 const presses = tab.cell(registers.presses);
-// The window's chrome, as every wide rule of `style.css` reads it: an input of the say, never a rule that hides a door.
-const wide = window.matchMedia(`(min-width: ${tokens.measure.wide / 16}rem)`);
 // The talk about the page in view, as heard since the page was arrived at: none until the device read it.
 let heard: { readonly about: string; readonly talk: Talk | null; readonly unhear: () => void } | null = null;
 // The reference the page in view names itself by (`data-about` beside `data-for`): a message names its row's hash, whatever id its address used.
 let named: { readonly at: string; readonly about: string } | null = null;
 // What the rule for the secretary beside a page reads beside the address (`app/pages/src/dock.rs`).
 const say = (): DeskSay => ({
-  chrome: wide.matches ? "Wide" : "Phone",
+  chrome: width.now(),
   chain: app.now().chain,
   presses: presses.get(),
   talk: heard === null || heard.talk === null ? null : { about: heard.about, talk: heard.talk },
@@ -126,7 +126,14 @@ const listen = (arrived: boolean): void => {
   });
   heard = { about: asks, talk: null, unhear };
 };
-wide.addEventListener("change", () => {
+// The tabs stand at the foot only on a phone, so only there are they a thing of the foot.
+const footed = (): void => {
+  if (width.now() === "Phone") byId("tabbar").dataset.foot = "bar";
+  else delete byId("tabbar").dataset.foot;
+};
+footed();
+width.hear(() => {
+  footed();
   listen(false);
   void dock();
 });
