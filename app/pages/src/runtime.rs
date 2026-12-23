@@ -214,6 +214,11 @@ pub enum Offered {
     Lapsed,
 }
 
+/// Whether the notice ended in a press. The handler of [`AppEffect::Undoable`] refuses nothing.
+pub(crate) fn pressed(answer: &viewtree::Answer) -> bool {
+    matches!(prosopon::answered(answer.clone()), Ok(Offered::Pressed))
+}
+
 /// A question the core in the tab's worker answers (`web/src/stores/questions.ts`).
 #[derive(Debug, Clone, PartialEq, Serialize, TS)]
 #[serde(tag = "type")]

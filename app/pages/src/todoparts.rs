@@ -11,7 +11,7 @@ use viewtree::{Node, view};
 use crate::chrome::{chip, pct};
 use crate::needs::Listed;
 use crate::places::Place;
-use crate::runtime::{AppEffect, Effect, Gate, Kept, Lifecycle, Offered};
+use crate::runtime::{AppEffect, Effect, Gate, Kept, Lifecycle, pressed};
 use prosopon::answered;
 use suzatary_todo::shown::gain;
 
@@ -508,16 +508,10 @@ impl Asked {
         wrap: impl Fn(Asked) -> A,
     ) -> Vec<Effect<A>> {
         match self {
-            Asked::Undo { todo, of, title } => match answered::<Offered>(answer) {
-                Ok(Offered::Pressed) => {
-                    vec![Asked::begin(chain, &todo, Acting::Undo(of), title, wrap)]
-                }
-                Ok(Offered::Lapsed) => Vec::new(),
-                Err(words) => vec![Effect::Toast {
-                    words,
-                    kind: ToastKind::Error,
-                }],
-            },
+            Asked::Undo { todo, of, title } if pressed(&answer) => {
+                vec![Asked::begin(chain, &todo, Acting::Undo(of), title, wrap)]
+            }
+            Asked::Undo { .. } => Vec::new(),
             Asked::Act {
                 todo,
                 acting,

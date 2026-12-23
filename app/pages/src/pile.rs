@@ -11,7 +11,7 @@ use viewtree::{Node, view};
 
 use crate::chrome;
 use crate::held::{Folded, Refused, Standing, Unsent, Unsents};
-use crate::runtime::{Kept, Offered};
+use crate::runtime::{Kept, pressed};
 use crate::todoparts::{Acting, Asked, Goes, is_open};
 use crate::zone::{self, Offset};
 use prosopon::answered;
@@ -214,9 +214,7 @@ impl Taps {
             Asked::Act { todo, .. } if answered::<Kept>(answer.clone()).is_err() => {
                 self.0.remove(todo);
             }
-            Asked::Undo { todo, of, title }
-                if matches!(answered::<Offered>(answer.clone()), Ok(Offered::Pressed)) =>
-            {
+            Asked::Undo { todo, of, title } if pressed(answer) => {
                 self.take(todo, Acting::Undo(*of), title, at, unsent);
             }
             Asked::Act { .. } | Asked::Undo { .. } => {}

@@ -38,8 +38,8 @@ use crate::pending::{Asks, Heard, Pending};
 use crate::places::{Place, Question};
 use crate::restore::{self, Ends, Restore, Restoring};
 use crate::runtime::{
-    self, Act, AppEffect, Context, Core, Effect, Gate, Input, Kept, Listening, Local, Offered,
-    Secret, alert,
+    self, Act, AppEffect, Context, Core, Effect, Gate, Input, Kept, Listening, Local, Secret,
+    alert, pressed,
 };
 use crate::todoparts::{
     Acting, Standing, Verb, acts, begin, chips, conflicts, gained, headline, is_open, kind, markup,
@@ -1010,7 +1010,6 @@ impl Model {
 
     fn answered(&mut self, ask: Ask, answer: Answer) -> Vec<Fx> {
         match ask {
-            Ask::Reread => Vec::new(),
             Ask::Thirty => {
                 self.thirty = match answered::<Sampled>(answer) {
                     Err(e) => Thirty::Failed(e),
@@ -1030,14 +1029,8 @@ impl Model {
                     }]
                 }
             },
-            Ask::Undo { of } => match answered::<Offered>(answer) {
-                Ok(Offered::Pressed) => self.run(Acting::Undo(of)),
-                Ok(Offered::Lapsed) => Vec::new(),
-                Err(words) => vec![Effect::Toast {
-                    words,
-                    kind: ToastKind::Error,
-                }],
-            },
+            Ask::Undo { of } if pressed(&answer) => self.run(Acting::Undo(of)),
+            Ask::Reread | Ask::Undo { .. } => Vec::new(),
             Ask::Written { write } => match answered::<Kept>(answer) {
                 Ok(Kept {}) => self.done(write),
                 Err(words) => self.refused(write, words),

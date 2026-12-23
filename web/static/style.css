@@ -512,8 +512,10 @@ header::before {
   }
 }
 
-/* Over the library's notice: the tab bar, its tile and composer (view/toast.ts), and colours Undo reads on. */
+/* Over the library's notice: the tab bar, its tile and composer (view/toast.ts), colours Undo reads on, and no tap taken
+   but its button's. */
 .toast {
+  pointer-events: none;
   --toast-foot: calc(var(--pinned, 0px) + var(--s-4) + env(safe-area-inset-bottom));
   inset-inline: calc(var(--toast-left, 0px) + var(--s-3)) calc(var(--toast-right, 0px) + var(--s-3));
   bottom: max(var(--toast-foot), calc(var(--toast-end, 0px) + var(--s-2)));
@@ -529,6 +531,7 @@ header::before {
 }
 
 .toast button {
+  pointer-events: auto;
   color: var(--primary);
 }
 
