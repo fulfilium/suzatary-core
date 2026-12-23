@@ -736,7 +736,7 @@ fn ended_looks(root: &Path) -> anyhow::Result<()> {
     use suzatary_conversations::secretary::store::{Entry, Kind};
     use suzatary_inbox::secretary::acts::Act as BoxAct;
     use suzatary_inbox::secretary::proposal::{Proposal, Reasons};
-    use suzatary_services::web::{WebRequest, WebUrl};
+    use suzatary_services::web::{SearchQuery, WebRequest, WebUrl};
 
     let refused =
         |refusal: suzatary_base::refusal::Refusal| anyhow::anyhow!("{}", refusal.message());
@@ -755,14 +755,15 @@ fn ended_looks(root: &Path) -> anyhow::Result<()> {
             kind: Kind::Topic,
         },
     )?;
-    for url in [
-        "https://www.example.org/hours",
-        "https://down.example.org/hours",
-        "https://moved.example.org/hours",
+    let page = |url: &str| url.parse::<WebUrl>().map(|url| WebRequest::Fetch { url });
+    for request in [
+        page("https://www.example.org/hours")?,
+        page("https://down.example.org/hours")?,
+        page("https://moved.example.org/hours")?,
+        WebRequest::Search {
+            query: SearchQuery::try_from("an outage".to_owned())?,
+        },
     ] {
-        let request = WebRequest::Fetch {
-            url: url.parse::<WebUrl>()?,
-        };
         let (_, card) = suzatary_topics::secretary::filed::file(
             store.conversations(),
             &inbox,

@@ -5,7 +5,7 @@
 pub mod commands;
 pub mod instance;
 pub(crate) mod interpreters;
-pub use interpreters::web_performed;
+pub use interpreters::Searching;
 mod journal;
 pub mod mail_cache;
 pub mod paths;
