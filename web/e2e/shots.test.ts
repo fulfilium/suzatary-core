@@ -584,7 +584,17 @@ const SHOTS: readonly Shot[] = [
       atTheTerminal(["todo", "update", work, "--moves", `+${goal}=0.7`]);
       atTheTerminal(["todo", "done", work]);
       atTheTerminal(["todo", "add", still, "--body", "Water the plant", "--periodic-days", "20", "--from", "90", "--to", "30", "--rationale", "It dries out."]);
-      for (const [id, name] of [[goal, "thirty-goal"], [still, "thirty-still"]] as const) {
+      // A group that holds the goal, and a goal that falls toward its date and the same work moved.
+      const [group, other, falls] = ["keephouse", "mendshelf", "plantbeds"];
+      atTheTerminal(["situation", "add", other, "--body", "Mend the shelf", "--level", "0.9", "--why", "Declared by the gallery."]);
+      atTheTerminal(["todo", "add", group, "--body", "Keep the house"]);
+      atTheTerminal(["todo", "update", group, "--members", `+${goal},+${other}`, "--mean", "-4"]);
+      atTheTerminal(["todo", "add", falls, "--body", "Plant the beds", "--periodic-days", "20", "--from", "90", "--to", "30", "--rationale", "The season closes."]);
+      const dig = "digbeds";
+      atTheTerminal(["todo", "add", dig, "--body", "Dig the beds"]);
+      atTheTerminal(["todo", "update", dig, "--moves", `+${falls}=0.95`]);
+      atTheTerminal(["todo", "done", dig]);
+      for (const [id, name] of [[goal, "thirty-goal"], [still, "thirty-still"], [group, "thirty-group"], [falls, "thirty-falls"]] as const) {
         await page.navigate(`${WRITE_BASE}/api/about`);
         await page.navigate(`${WRITE_BASE}/#/todo/${id}`);
         await page.waitFor(`document.querySelector(".curvebox svg") !== null`, { timeout: 30000 });
