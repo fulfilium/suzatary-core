@@ -223,6 +223,11 @@ impl Writer {
     }
 }
 
+/// The conversation a piece holds whole or not at all.
+fn group_of(object: &Envelope<LineEvent>) -> Option<ConversationId> {
+    object.event().map(|line| line.conversation().clone())
+}
+
 /// Everything an object rests on, as named in it: its parents, and a change's genesis.
 fn rests_on(object: &Envelope<LineEvent>) -> Vec<Hash> {
     let mut on = parents_of(object);
@@ -286,8 +291,18 @@ proptest! {
             let lacked = objects.len() - held.len();
             prop_assert_eq!(piece.objects.objects.is_empty(), lacked == 0);
             prop_assert_eq!(piece.rest, lacked - piece.objects.objects.len());
-            let bytes: usize = piece.objects.objects.iter().map(|o| o.literal.len()).sum();
-            prop_assert!(bytes <= budget || piece.objects.objects.len() == 1, "{} bytes over {}", bytes, budget);
+            // It ends a conversation, and every run of whole ones in it but the last is under the
+            // budget.
+            let mut runs: Vec<(Option<ConversationId>, usize)> = Vec::new();
+            for object in &piece.objects.objects {
+                let group = group_of(by_name[&Hash::new(object.hash.clone()).expect("a name")]);
+                match runs.last_mut() {
+                    Some((last, bytes)) if group.is_some() && *last == group => *bytes += object.literal.len(),
+                    _ => runs.push((group, object.literal.len())),
+                }
+            }
+            let under: usize = runs.iter().rev().skip(1).map(|(_, bytes)| bytes).sum();
+            prop_assert!(under < budget, "{} bytes before the last group, budget {}", under, budget);
             for object in &piece.objects.objects {
                 let name = Hash::new(object.hash.clone()).expect("a name");
                 prop_assert!(held.insert(name), "{} sent again", object.hash);
