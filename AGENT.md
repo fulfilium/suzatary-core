@@ -365,8 +365,8 @@ $ git remote add origin <their private remote> && git push -u origin master
 ```
 
 The two `git config` lines give their commits a name: without one, the first commit on a
-new box fails. Skip the last line if they chose no remote. That first push is the person's, with their
-own credentials; the box's own pushes come in §4.9.
+new box fails. Skip the last line if they chose no remote. That first push is the person's, with
+their own credentials; the box's own pushes come in §4.9.
 
 - Check: `git status --short` prints nothing, and `./suzatary verify` exits 0.
 
@@ -507,8 +507,8 @@ that the first `suzatary-roots` run makes.
   unencrypted, like the GPG key in §4.3, and the same trade-off applies.
 
 - Check: `cd ~/secretary && ./suzatary tool git push --dry-run` succeeds without asking
-  for anything (`tool` puts `secretspec` on the `PATH`), and within five minutes `journalctl --user -u suzatary-triage -n 50` shows a pass that
-  pushed.
+  for anything (`tool` puts `secretspec` on the `PATH`), and within five minutes
+  `journalctl --user -u suzatary-triage -n 50` shows a pass that pushed.
 
 What is pushed holds no conversation's words: `secretary-lines/` holds each line's shape
 and its words sealed, and the keys that open them, `secretary-lines-keys/`, stay on the box

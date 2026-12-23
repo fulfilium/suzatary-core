@@ -12,10 +12,10 @@ gate, the poller of core's merge queue, the lock, and the one door a status leav
   no row and exit 128 plus the signal. It waits for a running train's lock. A red night files one
   todo on the instance's `[upkeep]` chain, once per tree, naming the failing steps and their logs.
 - `train live [--dry] [--watch]` polls core's merge queue and judges the head that `poll::step`
-  names with the train's live half (`gating::Plan::live`), under its lock (below, "How a poll
-  works"). `--dry` prints and touches nothing; `--watch` polls every minute until a signal.
+  names with the train's live half (`gating::Plan::live`), under its lock. `--dry` prints and
+  touches nothing; `--watch` polls every minute until a signal.
 - `train admit <pr> <commit>`, at a terminal: the maintainer read `<pr>` at its head `<commit>`,
-  which must be its head on GitHub now (below, "What the box runs").
+  which must be its head on GitHub now.
 - `train core-settings [--dry] [--queue shadow|off [--timeout <minutes>]] [<owner>/<repo>]`, at a
   terminal: core's Actions, workflows, rulesets and cache token, and its merge queue. `--dry` sends
   the reads and prints each write; a queue timeout below the live half plus one poll is refused.
@@ -42,8 +42,8 @@ gate, the poller of core's merge queue, the lock, and the one door a status leav
 ## Depends on
 
 No member of the workspace (law 9); `thiserror`, `rustix` (a process group signalled and reaped)
-and `signal-hook` (signals as messages). It runs `git`, `gh`, `nix`, `systemctl`, `curl`, the
-its scripts (`scripts/public-tree.sh`, the merge gate, the deploy's) and the deployed or new
+and `signal-hook`. It runs `git`, `gh`, `nix`, `systemctl`, `curl`, its
+scripts (`scripts/public-tree.sh`, the merge gate, the deploy's) and the deployed or new
 `suzatary`, as subprocesses.
 
 ## How a gate run works
@@ -55,25 +55,24 @@ every event on one channel. `gate_run.rs` does the effects.
 
 ## How a poll works
 
-`poll::step` is pure over the queue (`queue::Queue`, its units front first, a native stack one
-unit) and the table's reading of each head. A green train is judged once, at its deepest head; on a red, the least red unit
-and all behind it get `failure`, and those ahead are judged in `bisect::Search`'s order. A status goes out only as a `Checked` text, from `outbound::publishable`. A
-verdict stands for its head, one commit, whatever the stores were (`Judged::head`): their digest
-decides only whether a row of another head of the tree may be reused, so no head is judged twice
-while it stands.
+`poll::step` is pure over the queue (`queue::Queue`, its units front first, a native stack one unit)
+and the table's reading of each head. A green train is judged once, at its deepest head; on a red,
+the least red unit and all behind it get `failure`, and those ahead are judged in `bisect::Search`'s
+order. A status goes out only as a `Checked` text, from `outbound::publishable`. A verdict stands
+for its head, one commit, whatever the stores were (`Judged::head`): their digest decides only
+whether a row of another head of the tree may be reused, so no head is judged twice while it stands.
 
-**What the box runs.** Anything with write access to core can queue a pull request, and core has
-one login: the maintainer, `gh` on the box and every coding session act as it, so no fact GitHub
-keeps of an entry says who did it, and no review can approve one's own pull request. The box's own
-fact closes this: `train admit <pr> <commit>` runs only at a terminal on the box (`Terminal`) and
-records the pull request's head on GitHub now (`entries::Entries`). A session has no shell there,
-and a later push is another head. A unit and all behind it run only with admitted heads, and before
-a head runs, every merge on its first-parent chain above core's master must merge an admitted head,
-read from git.
+**What the box runs.** Anything with write access to core can queue a pull request, and core has one
+login: the maintainer, `gh` on the box and every coding session act as it, so no fact GitHub keeps
+of an entry says who did it, and no review can approve one's own pull request: a session working
+from a poisoned brief could queue a change nobody read. The box's own fact closes this:
+`train admit <pr> <commit>` runs only at a terminal on the box (`Terminal`) and records the pull
+request's head on GitHub now (`entries::Entries`). A session has no shell there, and a later push is
+another head. A unit and all behind it run only with admitted heads, and before a head runs, every
+merge on its first-parent chain above core's master must merge an admitted head, read from git.
 
 ## Develop
 
 `cargo test -p suzatary-tooling` runs the laws (`tests/laws.rs`, `tests/gating.rs`,
 `src/poll/laws.rs`) and the `compile_fail` doc tests of `admitted.rs`. The guards in
-`app/cli/tests/guards/train.rs` run `scripts/train.sh nightly`, and so this tool, against a stub
-gate.
+`app/cli/tests/guards/train.rs` run `scripts/train.sh nightly` against a stub gate.
