@@ -416,3 +416,25 @@ The crates that the served program and the wasm module are built from:
 cargo tree --manifest-path app/Cargo.toml -p suzatary -e normal --prefix none | sort -u
 cargo tree --manifest-path app/Cargo.toml -p suzatary-wasm -e normal --prefix none | sort -u
 ```
+
+## 12. Done: the pins
+
+`nix/deps.nix` builds the registry crates in a layer of their own, below each dependency layer. That
+layer is given the lock and the manifests with the revision of every library of ours replaced by
+zeros, and empty sources for those libraries, so a moved pin leaves its derivation as it was.
+
+Measured on x86_64, `Compiling` lines after a move of the `prodrome` pin, `master` then the layering:
+
+| layer | `master` | layered | registry crates among them, layered |
+|---|---|---|---|
+| `suzatary-deps` | 809 | 115 | 0 |
+| `suzatary-model-deps` | 175 | 40 | 0 |
+| `suzatary-wasm-deps` | 172 | 55 | 0 |
+| `suzatary-wasm-dev-deps` | 172 | 55 | 0 |
+
+The two layers together are larger than the one they replace by 24 MiB, summed over the four.
+
+Not covered: the typesetter's dependency layer is built by Prosopon's own flake, keyed by Prosopon's
+lock, so section 7's ten minutes of `build (web)` stay until that flake does the same. The key in
+`.github/workflows/gate-store.yml` does not name `nix/**`, so a change to `nix/deps.nix` alone would
+not save the gate's store again.
