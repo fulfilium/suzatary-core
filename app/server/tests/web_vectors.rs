@@ -790,7 +790,7 @@ fn conversation_answer(stored: &Stored) -> ConversationAnswer {
     let proposal_rounds = stored
         .proposals
         .iter()
-        .map(|standing| about::owning_span(&spans, standing.after_turn.saturating_sub(1)))
+        .map(|standing| about::owner(spans.iter().map(|&(start, _)| start), standing.after_turn))
         .collect();
     ConversationAnswer {
         rounds: spans,

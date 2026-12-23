@@ -117,30 +117,20 @@ checks read, or in a file listed by its path and SHA-256 in
   thresholds `suzatary_held::leak` states) fails the guard until the manifest
   lists it. The guard judges the whole file, so wrapping, quoting or escaping
   the line breaks of an encoding does not hide it.
-- **Admissions are held.** A new manifest line, a new `.gitleaksignore`
-  fingerprint or any change to the secret rules reaches the public repository
-  only in a pull request the maintainer read and admitted at a terminal
-  (`scripts/train.sh admit <pr> <commit>`), and the box runs no queue head
-  that merges one unadmitted. The Prodrome's scan reads every
-  commit of a range and takes `--admit` the same way.
+- **Admissions are read by a person.** A new manifest line or a new
+  `.gitleaksignore` fingerprint reaches master only in a pull request, and
+  before the maintainer merges one, `scripts/pr-scan.sh <pr>` on the box
+  refuses every version of an encoded file its commits hold until the
+  maintainer admits that file at a terminal (`--admit <path>`). The Prodrome's
+  scan takes `--admit` the same way.
 - **An admission follows its bytes.** A line is a person's word about bytes;
-  the path says where they stand today. Bytes core's master holds admitted
-  at a path the new tree no longer holds them at, standing at a new path with
-  its line in the same area (among the test trees, the directories named
-  `tests`, `test`, `e2e` or `fixtures`, of one top-level directory; else in
-  the same directory), are a move: no new admission, and the gate and the land
-  print `moved: <old> -> <new>`; a `.gitleaksignore`
-  fingerprint the master held for the old path follows the file when it is the
-  same but for the path. An admission stands only while master holds it, so a
-  line put back where an older row had it is new. A copy beside the original,
-  two new places for one left, a move out of its area (a test fixture into a
-  shipped directory such as `web/static/`, or into `.github/`), other bytes,
-  and any other fingerprint wait for a person.
+  the path says where they stand today. To move an admitted file, move the
+  file, its line and its fingerprint, and nothing more.
 
 **What "at a terminal" stops.** `--admit` refuses a standard input that is not
-a terminal (`[[ -t 0 ]]`), which stops cron, CI and an unattended `train.sh
-land`, but not a shell on the box, which can open a pseudo-terminal. The agents
-that run here hold no shell (CLAUDE.md, Containment).
+a terminal (`[[ -t 0 ]]`), which stops cron and CI, but not a shell on the box,
+which can open a pseudo-terminal. The agents that run here hold no shell
+(CLAUDE.md, Containment).
 
 What each layer does **not** catch, by design:
 
@@ -163,8 +153,7 @@ fixture of encoded text); they do not stand in for that review.
 
 ## If something private was published
 
-The published repository's `master` only climbs: every commit on it is the
-public tree of one landed commit, and `scripts/train.sh` never rewrites it.
+The published repository's `master` only climbs: a ruleset refuses a rewrite.
 A leak that reached it is the **one stated exception**, and the owner decides
 at the time whether to take it: rewriting the published history cannot recall
 a clone, a fork or a cache, so for a key the remedy is always to revoke it,

@@ -19,8 +19,7 @@ The box runs what only it can: the live half, which reads the owner's stores.
 `scripts/train.sh nightly` runs the live half on origin's master every night, in the background
 class, and a red one files a todo on the upkeep chain. The tree half runs full on master every night
 on GitHub (`gate.yml`'s `schedule`, also `workflow_dispatch`): its record of red is the scheduled run,
-read with `gh run list --workflow gate.yml --event schedule`. `scripts/train.sh live` polls core's
-merge queue and posts the status `live` on a queue head (`app/tooling/README.md`).
+read with `gh run list --workflow gate.yml --event schedule`.
 
 The deploy's builds (`.#suzatary`, `.#suzatary-web`, `.#suzatary-plugins`) are
 made by master's `publication.yml` and pushed to the `bmabsout` Cachix for the

@@ -2220,7 +2220,7 @@ fn stubs(bin: &Path) {
 
 /// A bare `core` whose master publishes `sources`, in order, each commit of it the source's
 /// tree on the one before and naming the source in a `Source:` trailer, as
-/// `scripts/train.sh publish` makes it; the objects are made in `app`, the sources' repository.
+/// core's commits before it became the source do; the objects are made in `app`, the sources' repository.
 fn publish(app: &Path, core: &Path, sources: &[&String]) {
     let at = core.display().to_string();
     run_git(app, &["init", "-q", "--bare", "-b", "master", &at]);
