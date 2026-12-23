@@ -4577,6 +4577,10 @@ h1[tabindex="-1"]:focus {
   min-width: 0;
 }
 
+.found {
+  margin-top: var(--s-3);
+}
+
 /* The actions and the lines that hold the rest are one card, parted by hairlines. */
 .todo-next,
 .standlines,
