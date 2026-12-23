@@ -504,17 +504,16 @@ pub fn why(z: Zone, explaining: Explaining<'_>, titled: &dyn Fn(&str) -> String)
     }
 }
 
-/// What the level of a todo started from: its last judgment, and that judgment's day.
+/// What the level of a todo started from: its last judgment, and that judgment's day. The steps
+/// that moved it follow.
 fn judged(z: Zone, account: &Account<Located>) -> String {
     let from = reads(account.from);
-    let started = match account.judged {
-        Some(at) => format!("{from} as judged on {}.", z.wall(at).format("%b %-d")),
-        None => format!("{from} to start."),
-    };
-    if account.steps.is_empty() {
-        started
-    } else {
-        format!("{started} Since then:")
+    match account.judged {
+        Some(at) => format!(
+            "{from} as judged on {}. Since then:",
+            z.wall(at).format("%b %-d")
+        ),
+        None => format!("{from} to start. Since then:"),
     }
 }
 
