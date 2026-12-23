@@ -26,6 +26,5 @@ pub use seen::{Checked, Seen};
 pub use standing::Standing;
 pub use step::{SecretName, Step, StepShape};
 pub use suzatary_services::group::Group;
-pub use template::{
-    Fragment, Table, Template, TemplateId, called, proton_account, proton_connection,
-};
+pub(crate) use template::proton_connection;
+pub use template::{Fragment, Table, Template, TemplateId, called, proton_account};

@@ -83,7 +83,7 @@ impl Connection {
     }
 
     /// A connection from the template's name and its parameters' texts, read where no release
-    /// is in hand: a bundle's template is [unshipped](Template::unshipped) until
+    /// is in hand: a bundle's template is unshipped until
     /// [`Connection::shipped`].
     pub fn parse(template: &str, params: &[String]) -> Result<Self, Refused> {
         let id = TemplateId::parse(template)?;
