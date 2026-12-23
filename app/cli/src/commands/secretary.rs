@@ -20,6 +20,8 @@ use suzatary_google::calendar::{NewEvent, Provider};
 use suzatary_health::health::Limited;
 use suzatary_held::for_model::ForModel;
 use suzatary_held::held_value::{Filled, HeldFile};
+use suzatary_inbox::secretary::calendar_insert::CalendarInsert;
+use suzatary_inbox::secretary::slot_consent::SlotConsent;
 use suzatary_io_chains::conversations::ConversationStores;
 use suzatary_io_chains::objects::Objects;
 use suzatary_io_local::blobs::Blobs;
@@ -342,11 +344,11 @@ impl Acting {
 
     /// What a tapped calendar event comes to; `None` for any other act.
     fn written(&self, effect: &EffectName, act: &Act) -> Option<Performed> {
-        let Act::CalendarEvent {
+        let Act::CalendarEvent(CalendarInsert {
             account,
             provider,
             event,
-        } = act
+        }) = act
         else {
             return None;
         };
@@ -577,7 +579,7 @@ fn begin_real(
     consent: Consent,
 ) -> Performed {
     let (account, consent_for) = match act {
-        Act::Consent { slot, account } => (account, *slot),
+        Act::Consent(SlotConsent { slot, account }) => (account, *slot),
         Act::Secret { .. }
         | Act::Web { .. }
         | Act::Patch { .. }
@@ -592,7 +594,7 @@ fn begin_real(
         | Act::Grant { .. }
         | Act::Retract { .. }
         | Act::AuthCode { .. }
-        | Act::CalendarEvent { .. }
+        | Act::CalendarEvent(_)
         | Act::Erase { .. }
         | Act::Afresh { .. }
         | Act::Noise { .. }
@@ -1086,7 +1088,7 @@ fn begin_recording(
     act: &Act,
 ) -> Performed {
     let (account, slot) = match act {
-        Act::Consent { slot, account } => (account, slot.name()),
+        Act::Consent(SlotConsent { slot, account }) => (account, slot.name()),
         Act::Secret { .. }
         | Act::Web { .. }
         | Act::Patch { .. }
@@ -1101,7 +1103,7 @@ fn begin_recording(
         | Act::Grant { .. }
         | Act::Retract { .. }
         | Act::AuthCode { .. }
-        | Act::CalendarEvent { .. }
+        | Act::CalendarEvent(_)
         | Act::Erase { .. }
         | Act::Afresh { .. }
         | Act::Noise { .. }

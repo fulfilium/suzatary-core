@@ -982,6 +982,7 @@ mod tests {
 
     use super::*;
     use crate::secretary::proposal::Draft;
+    use crate::secretary::slot_consent::SlotConsent;
 
     fn draft(subject: &str) -> Proposal {
         Proposal::Email(Draft {
@@ -1015,11 +1016,11 @@ mod tests {
     fn signing_in(asking: &str) -> Asked {
         Asked {
             proposer: Proposer::Secretary,
-            proposal: Proposal::Act(crate::secretary::acts::Act::Consent {
+            proposal: Proposal::Act(crate::secretary::acts::Act::Consent(SlotConsent {
                 slot: suzatary_mail::mail::slot::Slot::Imap,
                 account: suzatary_mail::mail::address::EmailAddress::new("ada@example.com")
                     .expect("a shaped address"),
-            }),
+            })),
             reasons: Reasons::new(asking, vec!["mail:abcdef012345".parse().expect("a ref")])
                 .expect("reasons"),
             asked: "proposal:default/1".parse().expect("a ref"),

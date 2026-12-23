@@ -15,7 +15,7 @@ mod template;
 pub(crate) use catalog::secret_words;
 pub use catalog::{CATALOG, offered, plugin_called, template};
 pub use check::Check;
-pub use connection::{CONNECTION, Connection, Key};
+pub use connection::{Connection, Key};
 pub use declared::Declared;
 #[cfg(any(test, feature = "nothing"))]
 pub use declared::ICS_BUNDLE;

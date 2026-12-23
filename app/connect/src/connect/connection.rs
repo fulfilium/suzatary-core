@@ -286,10 +286,12 @@ impl Connection {
     }
 }
 
-pub const CONNECTION: Constructor = ("Connection", &["template", "params"]);
+const CONNECTION: Constructor = ("Connection", &["template", "params"]);
 
 // By hand: its reads refuse as `Fields` does.
 impl Literal for Connection {
+    const CONSTRUCTORS: &'static [Constructor] = &[CONNECTION];
+
     fn to_value(&self) -> Value {
         record(
             CONNECTION,

@@ -10,6 +10,7 @@ use suzatary_inbox::secretary::acts::Act;
 use suzatary_inbox::secretary::proposal::{Proposal, Reasons};
 use suzatary_inbox::secretary::responded::{Done, Responded};
 use suzatary_inbox::secretary::responded::{Performed, Tried};
+use suzatary_inbox::secretary::slot_consent::SlotConsent;
 use suzatary_inbox::secretary::stamp::Stamp;
 use suzatary_lines::secretary::act_lines::*;
 use suzatary_lines::secretary::{conversations, transcript};
@@ -92,10 +93,10 @@ fn with_one_started(store: &InMemory) -> ConversationId {
     tapped(
         store,
         &id,
-        Act::Consent {
+        Act::Consent(SlotConsent {
             slot: suzatary_mail::mail::slot::Slot::Imap,
             account: EmailAddress::new("ada@example.com").expect("a shaped address"),
-        },
+        }),
         Performed::Tried(Tried::Running {
             began: "2026-09-14T09:00:00".to_owned(),
             expires_at: "2026-09-14T09:15:00".to_owned(),
@@ -177,10 +178,10 @@ fn a_store_with_no_standing_started_is_untouched() {
     tapped(
         &store,
         &acted_id,
-        Act::Consent {
+        Act::Consent(SlotConsent {
             slot: suzatary_mail::mail::slot::Slot::Imap,
             account: EmailAddress::new("ada@example.com").expect("a shaped address"),
-        },
+        }),
         Performed::Done(Done::Acted {
             what: "imap grant stored for ada@example.com".to_owned(),
         }),

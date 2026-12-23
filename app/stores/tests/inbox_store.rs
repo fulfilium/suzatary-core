@@ -12,6 +12,7 @@ use suzatary_inbox::secretary::inbox_reading::Reading;
 use suzatary_inbox::secretary::proposal::{Draft, Proposal, Reasons};
 use suzatary_inbox::secretary::proposer::Proposer;
 use suzatary_inbox::secretary::responded::{Done, Responded, Withdrawal};
+use suzatary_inbox::secretary::slot_consent::SlotConsent;
 use suzatary_store::store::{Prodrome as _, Reads as _};
 use suzatary_stores::stores::InMemory;
 
@@ -47,11 +48,11 @@ fn at(minute: u32) -> Datetime {
 fn signing_in(asking: &str) -> Asked {
     Asked {
         proposer: Proposer::Secretary,
-        proposal: Proposal::Act(Act::Consent {
+        proposal: Proposal::Act(Act::Consent(SlotConsent {
             slot: suzatary_mail::mail::slot::Slot::Imap,
             account: suzatary_mail::mail::address::EmailAddress::new("ada@example.com")
                 .expect("a shaped address"),
-        }),
+        })),
         reasons: Reasons::new(asking, vec!["mail:abcdef012345".parse().expect("a ref")])
             .expect("reasons"),
         asked: "proposal:default/1".parse().expect("a ref"),

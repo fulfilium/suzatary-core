@@ -673,8 +673,8 @@ impl<'p, 'c> Prepared<'p, 'c> {
                 answer.plain()?;
                 Prepared::AuthCode { grant, account }
             }
-            Act::Consent { .. }
-            | Act::CalendarEvent { .. }
+            Act::Consent(_)
+            | Act::CalendarEvent(_)
             | Act::Patch { .. }
             | Act::CodingSession { .. }
             | Act::SignIn { .. }
@@ -926,8 +926,9 @@ pub fn fix(
              plugin table holds its sign-in",
         )
     })?;
+    let act = Act::Consent(fix);
     let now = caps.secretary.clock.now();
-    let filed = suzatary_cards::secretary::noticed::Owed::one(Proposal::Act(fix.act()), FIXING)
+    let filed = suzatary_cards::secretary::noticed::Owed::one(Proposal::Act(act.clone()), FIXING)
         .about(&[card.clone().into()])
         .since(now)
         .holding()
@@ -943,7 +944,7 @@ pub fn fix(
         at.asked.asked.index,
         fixing,
         &at.asked.proposer,
-        &fix.act(),
+        &act,
         Consent::given_by_tap(tap),
     );
     let refused = match inbox::submit(caps.secretary.inbox, fixing, tap.who(), now, performed)? {
@@ -979,7 +980,7 @@ pub fn retry(
         Performed::Unknown { .. } => {}
         Performed::Done(_) if !(Tapped { now }).holds(object) => {}
         Performed::Done(_) => {
-            let Proposal::Act(act @ Act::CalendarEvent { .. }) = &asked.proposal else {
+            let Proposal::Act(act @ Act::CalendarEvent(_)) = &asked.proposal else {
                 return Err(Refusal::conflict(
                     "only a calendar event is performed again",
                 ));
@@ -1351,7 +1352,7 @@ pub fn ask_trust(caps: &Server<'_>, actor: &Actor, key: &PublicKey) -> Answered<
         .filter_map(|standing| match &standing.object.asked.proposal {
             Proposal::Act(Act::Device(enrolment)) => Some(enrolment),
             Proposal::Act(
-                Act::Consent { .. }
+                Act::Consent(_)
                 | Act::Secret { .. }
                 | Act::Web { .. }
                 | Act::Patch { .. }
@@ -1367,7 +1368,7 @@ pub fn ask_trust(caps: &Server<'_>, actor: &Actor, key: &PublicKey) -> Answered<
                 | Act::Retract { .. }
                 | Act::Afresh { .. }
                 | Act::AuthCode { .. }
-                | Act::CalendarEvent { .. }
+                | Act::CalendarEvent(_)
                 | Act::Noise { .. }
                 | Act::Restore { .. },
             )

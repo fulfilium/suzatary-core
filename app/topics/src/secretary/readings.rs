@@ -2,6 +2,8 @@
 //! module; anything beyond the two stores comes in as a [`Dress`].
 
 use suzatary_held::held_value::Handle;
+use suzatary_inbox::secretary::calendar_insert::CalendarInsert;
+use suzatary_inbox::secretary::slot_consent::SlotConsent;
 use suzatary_inbox::secretary::stamp::Stamp;
 use suzatary_signatures::chain_set::ChainSet;
 
@@ -970,7 +972,7 @@ fn remember_on_wire(
 fn act_on_wire(act: &Act, running: Option<&str>, draws: &dyn Draw) -> ProposedAct {
     let routine = draws.routine();
     match act {
-        Act::Consent { slot, account } => ProposedAct::consent(
+        Act::Consent(SlotConsent { slot, account }) => ProposedAct::consent(
             *slot,
             account.as_str().to_owned(),
             act.sentence(draws.release()),
@@ -1055,7 +1057,7 @@ fn act_on_wire(act: &Act, running: Option<&str>, draws: &dyn Draw) -> ProposedAc
             consent: running.map(|card| format!("{}{card}", suzatary_grant::CONSENT)),
             sentence: act.sentence(draws.release()),
         },
-        Act::CalendarEvent { account, event, .. } => ProposedAct::CalendarEvent {
+        Act::CalendarEvent(CalendarInsert { account, event, .. }) => ProposedAct::CalendarEvent {
             account: account.to_string(),
             event: event.sentence(),
             sentence: act.sentence(draws.release()),
@@ -1366,10 +1368,10 @@ mod tests {
     fn the_card_of_each_consent_asks_for_its_own_slot() {
         let account = EmailAddress::new("ada@example.test").expect("an address");
         for slot in Slot::ALL {
-            let act = Act::Consent {
+            let act = Act::Consent(SlotConsent {
                 slot,
                 account: account.clone(),
-            };
+            });
             let shown = act_on_wire(&act, None, &Undrawn);
             assert_eq!(
                 shown,

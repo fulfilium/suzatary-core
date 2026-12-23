@@ -80,7 +80,7 @@ impl Proposal {
         matches!(
             self,
             Proposal::Act(
-                crate::secretary::acts::Act::Consent { .. }
+                crate::secretary::acts::Act::Consent(_)
                     | crate::secretary::acts::Act::AuthCode { .. }
                     | crate::secretary::acts::Act::Grant { .. }
                     | crate::secretary::acts::Act::Secret { .. }
@@ -102,7 +102,7 @@ impl Proposal {
             | Proposal::Remember { .. }
             | Proposal::Decide(_) => false,
             Proposal::Act(act) => match act {
-                Act::Consent { .. }
+                Act::Consent(_)
                 | Act::Secret { .. }
                 | Act::Web { .. }
                 | Act::DriveRead { .. }
@@ -118,7 +118,7 @@ impl Proposal {
                 | Act::Noise { .. }
                 | Act::Restore { .. }
                 | Act::SignInCode { .. }
-                | Act::CalendarEvent { .. }
+                | Act::CalendarEvent(_)
                 | Act::Erase { .. }
                 | Act::Retract { .. }
                 | Act::Afresh { .. } => false,

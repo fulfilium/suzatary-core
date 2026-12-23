@@ -2,6 +2,8 @@ use schemars::JsonSchema;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use suzatary_google::calendar::Provider;
+use suzatary_inbox::secretary::calendar_insert::CalendarInsert;
+use suzatary_inbox::secretary::slot_consent::SlotConsent;
 
 use crate::secretary::verbs::FilingArgs;
 use crate::secretary::{Call, SecretarySurface};
@@ -124,7 +126,7 @@ impl Verb for ProposeAct {
         let object = answer.as_object_mut().expect("an object literal");
         object.insert("act".to_owned(), json!(act.kind()));
         let field = match act {
-            Act::Consent { slot, account } if !slot.sends() => {
+            Act::Consent(SlotConsent { slot, account }) if !slot.sends() => {
                 Some(("account", account.as_str().to_owned()))
             }
             Act::Secret { name, .. } => Some(("name", name.clone())),
@@ -134,10 +136,10 @@ impl Verb for ProposeAct {
             Act::CodingSession { task } => Some(("task", task.as_str().to_owned())),
             Act::Device(enrolment) => Some(("key", enrolment.key.as_str().to_owned())),
             Act::Connect { connection } => Some(("connection", connection.called())),
-            Act::CalendarEvent { event, .. } => Some(("event", event.sentence())),
+            Act::CalendarEvent(CalendarInsert { event, .. }) => Some(("event", event.sentence())),
             Act::Retract { node } => Some(("node", node.to_hex())),
             // The box's own, never this verb's.
-            Act::Consent { .. }
+            Act::Consent(_)
             | Act::SignIn { .. }
             | Act::SignInCode { .. }
             | Act::UnlockStore { .. }
@@ -210,7 +212,7 @@ fn consent(call: &Call<'_>, args: &ProposeActArgs, slot: Slot) -> Result<Act, Re
             shown(account.as_str())
         )));
     }
-    Ok(Act::Consent { slot, account })
+    Ok(Act::Consent(SlotConsent { slot, account }))
 }
 
 /// An event for an account's own calendar at one provider; the tap checks that the box holds the
@@ -273,11 +275,11 @@ fn calendar_event(call: &Call<'_>, args: &ProposeActArgs) -> Result<Act, Refusal
             "attendees are invited on a Google calendar only",
         ));
     }
-    Ok(Act::CalendarEvent {
+    Ok(Act::CalendarEvent(CalendarInsert {
         account,
         provider,
         event: event.inviting(attendees),
-    })
+    }))
 }
 
 /// Where the account's mail is: the provider an event goes to when the proposal names none.

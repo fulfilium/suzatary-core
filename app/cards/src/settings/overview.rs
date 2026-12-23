@@ -7,6 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use suzatary_health::health::Label;
 use suzatary_health::health::Reading;
 use suzatary_health::health::Remedy;
+use suzatary_inbox::secretary::slot_consent::SlotConsent;
 use suzatary_mail::mail::address::EmailAddress;
 
 use crate::wire::cards as wire;
@@ -63,7 +64,7 @@ impl Asking {
             .filter(|object| object.reading.open())
             .filter_map(|object| {
                 let need = match &object.asked.proposal {
-                    Proposal::Act(Act::Consent { slot, account }) => {
+                    Proposal::Act(Act::Consent(SlotConsent { slot, account })) => {
                         Need::Consent(*slot, account.to_string())
                     }
                     Proposal::Act(Act::AuthCode { account, .. }) => {
@@ -88,7 +89,7 @@ impl Asking {
                         | Act::Erase { .. }
                         | Act::Retract { .. }
                         | Act::Afresh { .. }
-                        | Act::CalendarEvent { .. }
+                        | Act::CalendarEvent(_)
                         | Act::Noise { .. }
                         | Act::Restore { .. },
                     )
