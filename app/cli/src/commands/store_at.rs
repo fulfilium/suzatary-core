@@ -117,7 +117,7 @@ pub(crate) struct Every {
 /// The store at `dir` read alone, believing every writer, and the name it is read under.
 pub(crate) fn by_path(dir: &Path) -> anyhow::Result<(Read, ChainName)> {
     let name = ChainName::new("store")?;
-    let objects = super::chain_at(dir.to_owned(), Untrusted::none())
+    let objects = super::unlisted(dir)
         .objects()
         .context("reading the store")?;
     Ok((

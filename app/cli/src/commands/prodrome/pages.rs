@@ -299,14 +299,7 @@ fn page(page: &Page<'_>, body: &str) -> String {
 
 /// "2026-11-16 10:03 UTC".
 fn in_words(at: Datetime) -> String {
-    format!(
-        "{:04}-{:02}-{:02} {:02}:{:02} UTC",
-        at.year(),
-        at.month(),
-        at.day(),
-        at.hour(),
-        at.minute()
-    )
+    format!("{} UTC", super::picture::minute(at))
 }
 
 /// `dir`, made where absent, and empty, so no page of an earlier build stays beside this one's.

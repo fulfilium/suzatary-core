@@ -41,7 +41,7 @@ pub fn run(path: &Path, args: &Args) -> anyhow::Result<()> {
     args.store.or_instance(
         path,
         |dir| {
-            let store = super::chain_at(dir.to_owned(), prodrome_data::policy::Untrusted::none());
+            let store = super::unlisted(dir);
             let what = Kind::Chain.name().to_owned();
             reported(
                 &[(what.clone(), store.verify())],

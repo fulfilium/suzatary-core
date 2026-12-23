@@ -96,6 +96,11 @@ pub(crate) fn chain_at(
     Objects::chain(suzatary_record::record::open(events, untrusted))
 }
 
+/// The todo store at `dir`, believing every writer: a store named by its directory has no policy.
+pub(crate) fn unlisted(dir: &std::path::Path) -> Objects<suzatary_record::record::ChainEvent> {
+    chain_at(dir.to_owned(), prodrome_data::policy::Untrusted::none())
+}
+
 /// Every chain this instance serves, each store read once: the set every row and proposal is
 /// priced through.
 #[must_use]
