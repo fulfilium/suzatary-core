@@ -1001,10 +1001,19 @@ secretary web [always given] answered {"asked":0,"next":"no rule allows this hos
 secretary web [always null] answered {"asked":0,"next":"no rule allows this host, so the owner was asked; the page arrives here as a turn if they tap it","request":"search html.duckduckgo.com for “weather”"}
 secretary web [always mistyped] refused 400: always must be a string or null
 secretary web [always garbled] refused 400: always: not an allow rule: ?
+secretary web [revises given] refused 404: conversation default has no proposal 3 (it has 0)
+secretary web [revises null] answered {"asked":0,"next":"no rule allows this host, so the owner was asked; the page arrives here as a turn if they tap it","request":"search html.duckduckgo.com for “weather”"}
+secretary web [revises mistyped] refused 400: invalid type: string "7", expected usize
+secretary web [revises negative] refused 400: invalid value: integer `-1`, expected usize
+secretary web [revises fractional] refused 400: invalid type: floating point `1.5`, expected usize
 secretary web [search given] answered {"asked":0,"next":"no rule allows this host, so the owner was asked; the page arrives here as a turn if they tap it","request":"search html.duckduckgo.com for “weather”"}
 secretary web [search null] refused 400: give exactly one of search or url
 secretary web [search mistyped] refused 400: search must be a string or null
 secretary web [search garbled] answered {"asked":0,"next":"no rule allows this host, so the owner was asked; the page arrives here as a turn if they tap it","request":"search html.duckduckgo.com for “?”"}
+secretary web [serves given] answered {"asked":0,"next":"no rule allows this host, so the owner was asked; the page arrives here as a turn if they tap it","request":"search html.duckduckgo.com for “weather”"}
+secretary web [serves null] answered {"asked":0,"next":"no rule allows this host, so the owner was asked; the page arrives here as a turn if they tap it","request":"search html.duckduckgo.com for “weather”"}
+secretary web [serves mistyped] refused 400: invalid type: integer `7`, expected a string
+secretary web [serves garbled] refused 400: serves: a reference is todo:<chain>/<id>, todo:+<genesis>/<id>, mail:<hash>, thread:<id>, briefing:<YYYY-MM-DD>, proposal:<conversation>/<n>, batch:<chain>/<head>, round:<conversation>/<turn> or note:<conversation>/<turn>, got "?"
 secretary web [sources missing] refused 400: sources is required
 secretary web [sources null] refused 400: invalid type: unit value, expected a string
 secretary web [sources mistyped] refused 400: invalid type: integer `7`, expected a string
@@ -1031,6 +1040,15 @@ secretary drive_read [path missing] refused 400: path is required
 secretary drive_read [path null] refused 400: path is required
 secretary drive_read [path mistyped] refused 400: path must be a string
 secretary drive_read [path garbled] refused 400: a Drive path is absolute (/my-files/…), without '.', '..', empty segments or control characters, at most 1024 bytes; got "?"
+secretary drive_read [revises given] refused 404: not found in Drive: /my-files
+secretary drive_read [revises null] refused 404: not found in Drive: /my-files
+secretary drive_read [revises mistyped] refused 400: invalid type: string "7", expected usize
+secretary drive_read [revises negative] refused 400: invalid value: integer `-1`, expected usize
+secretary drive_read [revises fractional] refused 400: invalid type: floating point `1.5`, expected usize
+secretary drive_read [serves given] refused 404: not found in Drive: /my-files
+secretary drive_read [serves null] refused 404: not found in Drive: /my-files
+secretary drive_read [serves mistyped] refused 400: invalid type: integer `7`, expected a string
+secretary drive_read [serves garbled] refused 404: not found in Drive: /my-files
 secretary drive_read [sources missing] refused 400: sources is required
 secretary drive_read [sources null] refused 400: invalid type: unit value, expected a string
 secretary drive_read [sources mistyped] refused 400: invalid type: integer `7`, expected a string
