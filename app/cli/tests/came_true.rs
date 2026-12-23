@@ -1,12 +1,11 @@
-//! `suzatary todos replay --moves` through the real binary over a small store: a gain that came
-//! true, one that did not, a cost that came true and a gain whose situation was never written
-//! after its action closed.
+//! `suzatary todos replay --moves` through the real binary over a small store: a link that came
+//! true, one that did not, and one whose goal was never judged after its action closed.
 
 use std::collections::BTreeMap;
 use std::path::Path;
 
 use prodrome_data::event::TodoId;
-use prodrome_data::level::{Level, Likelihood};
+use prodrome_data::level::{Likelihood, Share};
 use prodrome_data::literal::Datetime;
 use prodrome_data::moves::{Bound, Move};
 use prodrome_term::fpl;
@@ -46,18 +45,20 @@ fn write(root: &Path, id: &str, kind: &str, day: u32, level: f64) {
     append_to(&store, GENESIS, stored(record)).expect("appends");
 }
 
-/// The action `id` moves `situation` as `bound` with `likelihood`, and is completed on day 3.
-fn close(root: &Path, id: &str, situation: &str, bound: Bound, likelihood: f64) {
+/// The action `id` closes `share` of what `goal` lacks, and is completed on day 3.
+fn close(root: &Path, id: &str, goal: &str, share: f64) {
     let store = open(
         root.join("events"),
         prodrome_data::policy::Untrusted::none(),
     );
     write(root, id, "todo", 1, 0.75);
     let moves = BTreeMap::from([(
-        TodoId::new(situation).expect("an id"),
+        TodoId::new(goal).expect("an id"),
         Move {
-            bound,
-            likelihood: Likelihood::new(likelihood).expect("a likelihood"),
+            bound: Bound::Closes {
+                share: Share::new(share).expect("a share"),
+            },
+            likelihood: Likelihood::CERTAIN,
         },
     )]);
     let effects = mk_effects_revised::<Record>(id, at(2), "ada", Effects::Open { moves }, "moves")
@@ -65,10 +66,6 @@ fn close(root: &Path, id: &str, situation: &str, bound: Bound, likelihood: f64) 
     append_to(&store, GENESIS, stored(effects)).expect("appends");
     let done = mk_completed::<Record>(id, at(3), "ada", "").expect("valid");
     append_to(&store, GENESIS, stored(done)).expect("appends");
-}
-
-fn level(value: f64) -> Level {
-    Level::new(value).expect("a level")
 }
 
 fn read(root: &Path, args: &[&str]) -> String {
@@ -94,45 +91,24 @@ fn read(root: &Path, args: &[&str]) -> String {
 }
 
 #[test]
-fn moves_that_came_true_did_not_or_are_unknown_are_counted() {
+fn links_that_came_true_did_not_or_are_unknown_are_counted() {
     let root = scratch("moves-came-true");
     a_chain(&root);
-    for situation in ["calm", "damp", "quiet", "roof"] {
+    for situation in ["calm", "quiet", "roof"] {
         write(&root, situation, "situation", 1, 0.3);
     }
-    close(
-        &root,
-        "paintwalls",
-        "quiet",
-        Bound::AtLeast { level: level(0.8) },
-        0.5,
-    );
-    close(
-        &root,
-        "fixgutter",
-        "calm",
-        Bound::AtLeast { level: level(0.9) },
-        1.0,
-    );
-    close(
-        &root,
-        "drystore",
-        "damp",
-        Bound::AtMost { level: level(0.2) },
-        1.0,
-    );
-    close(
-        &root,
-        "tilesroof",
-        "roof",
-        Bound::AtLeast { level: level(0.7) },
-        1.0,
-    );
-    // The levels a close writes stand at the close itself, and no reading counts them.
+    // Each goal stands at 0.3, so half of what it lacks takes it to 0.65.
+    for (id, goal) in [
+        ("paintwalls", "quiet"),
+        ("fixgutter", "calm"),
+        ("tilesroof", "roof"),
+    ] {
+        close(&root, id, goal, 0.5);
+    }
+    // Judged when its action was completed, which is no answer to what the completion did.
     write(&root, "roof", "situation", 3, 0.7);
     write(&root, "quiet", "situation", 5, 0.8);
     write(&root, "calm", "situation", 6, 0.4);
-    write(&root, "damp", "situation", 4, 0.1);
     // A level written after the week is past is not read.
     write(&root, "roof", "situation", 12, 0.7);
 
@@ -142,12 +118,10 @@ fn moves_that_came_true_did_not_or_are_unknown_are_counted() {
         lines[1..],
         [
             "life",
-            "  all gains: known 2, came true 1, unknown 1, share 0.50, gap -0.25, weighted gap -0.33, brier 0.62, base 0.25",
-            "  all costs: known 1, came true 1, unknown 0, share 1.00, gap -0.10, weighted gap -0.10, brier 0.00, base 0.00",
-            "  calm gains: known 1, came true 0, unknown 0, share 0.00, gap -0.50, weighted gap -0.50, brier 1.00, base 0.00",
-            "  damp costs: known 1, came true 1, unknown 0, share 1.00, gap -0.10, weighted gap -0.10, brier 0.00, base 0.00",
-            "  quiet gains: known 1, came true 1, unknown 0, share 1.00, gap +0.00, weighted gap +0.00, brier 0.25, base 0.00",
-            "  roof gains: known 0, came true 0, unknown 1, share -, gap -, weighted gap -, brier -, base -",
+            "  all: known 2, came true 1, unknown 1, share 0.50, gap -0.05",
+            "  calm: known 1, came true 0, unknown 0, share 0.00, gap -0.25",
+            "  quiet: known 1, came true 1, unknown 0, share 1.00, gap +0.15",
+            "  roof: known 0, came true 0, unknown 1, share -, gap -",
         ]
     );
 }

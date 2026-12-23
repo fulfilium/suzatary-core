@@ -84,7 +84,7 @@ pub const GATE_SCRIPTS: &[&str] = &["merge-gate.sh", "background.sh", "nix-out.s
 /// What flake.nix and nix/ build the Nix outputs from.
 #[rustfmt::skip]
 const NIX: &[&str] = &[
-    "app-builds.sh", "build-web.sh", "followed.sh", "secret-rules.toml", "sign-apk.sh", "sign-apk-secrets.sh",
+    "app-builds.sh", "box.sh", "build-web.sh", "followed.sh", "secret-rules.toml", "sign-apk.sh", "sign-apk-secrets.sh",
     "typst-packages.mjs", "wasm-ceiling.sh", "web-inputs.sh", "web-static.sh", "wire.sh",
 ];
 const NIX_RUNS: Scripts = Scripts::Runs(&[NIX]);

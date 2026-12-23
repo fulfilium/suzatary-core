@@ -140,9 +140,7 @@ export namespace chainsync {
       const said = (): void => fx.said({ type: "Chain", chain: name, box: boxHeadsIn(store) })
       const fetcher = literals.fetcher(store, `the chain ${name}`, new core.Fetches(), hashes => storereads.chainContent(name, hashes), NO_BARS, () => {})
       const whole = async (): Promise<void> => {
-        const lacked = literals.lacking(store) > 0
-        await literals.whole(fetcher, store)
-        if (lacked) said()
+        if (await literals.whole(fetcher, store)) said()
       }
       const sync = replicasync.of(
         {

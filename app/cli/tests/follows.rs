@@ -49,7 +49,7 @@ pub(crate) fn task(id: &str, price: f64, waiting_on: &str) -> suzatary_record::r
 
 /// A situation at 0.2, the root over it, and the move of `ship` to 1.
 fn a_plan_ship_moves() -> Vec<suzatary_record::record::TodoEvent> {
-    use prodrome_data::level::{Level, Likelihood};
+    use prodrome_data::level::{Likelihood, Share};
     use prodrome_data::moves::{Bound, Move};
     let id = |name: &str| prodrome_data::event::TodoId::new(name).expect("an id");
     let record = |kind: &str, name: &str, spec| {
@@ -75,8 +75,8 @@ fn a_plan_ship_moves() -> Vec<suzatary_record::record::TodoEvent> {
         prodrome_todo::group::Group::new(-4.0, vec![prodrome_todo::group::Edge::to(id("calm"))])
             .expect("a group");
     let done = Move {
-        bound: Bound::AtLeast {
-            level: Level::new(1.0).expect("a level"),
+        bound: Bound::Closes {
+            share: Share::new(1.0).expect("a share"),
         },
         likelihood: Likelihood::CERTAIN,
     };

@@ -8,11 +8,12 @@ use chrono::NaiveDate;
 use components::{Disclosure, Fold, Folds, Go, Role as ToggleRole, Switch, Tick, checkbox, toggle};
 use prodrome_json::FromJson;
 use std::collections::BTreeMap;
-use suzatary_api::wire::{Attachment, Levelled, Membership, Moved, TodoPayload, UpdateTodo};
+use suzatary_api::wire::{Attachment, Levelled, Membership, TodoPayload, UpdateTodo};
 use suzatary_base::escape::{Escaped, unescape_markup};
 use suzatary_base::reference::TodoRef;
 use suzatary_base::thirty::{Span, Thirty as Sampled};
 use suzatary_record::todo::{Cycle, Patch, TodoPatch};
+use suzatary_record::wire::Work;
 use suzatary_record::wire::record::SubTodo;
 use suzatary_todo::wire::todo::{
     Authored, AuthoredSource, Calibrated, Entry, FieldChange, Holds, Link, Neighbour, Reverses,
@@ -31,7 +32,6 @@ use crate::chrome::{
 };
 
 use crate::form::{self, Kind, Markup, PriceMsg, Pricing, Refusal};
-use crate::gives::{Giving, judged, situations};
 use crate::groups::Chip;
 use crate::held::{Folded, Prices, Unsents};
 use crate::pending::{Asks, Heard, Pending};
@@ -82,7 +82,6 @@ pub enum Write {
     Tick { line: usize },
     Regroup,
     Level,
-    Moves,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -194,12 +193,6 @@ enum Levelling {
     },
 }
 
-#[derive(Debug, Clone)]
-enum Moving {
-    Shut,
-    Open(Box<Giving>),
-}
-
 #[derive(Debug, Clone, PartialEq)]
 enum Thirty {
     Sampling,
@@ -229,7 +222,6 @@ pub struct Model {
     edit: Editing,
     defer: Deferring,
     level: Levelling,
-    moving: Moving,
     folds: Folds<Part, 3>,
     owed: Owed,
     ticking: BTreeMap<usize, bool>,
@@ -258,14 +250,6 @@ pub enum DeferMsg {
 }
 
 #[derive(Debug, Clone)]
-pub enum MovesMsg {
-    Toggle(bool),
-    Pick(String),
-    Due(String),
-    Send,
-}
-
-#[derive(Debug, Clone)]
 pub enum LevelMsg {
     Toggle(bool),
     Percent(String),
@@ -283,7 +267,6 @@ pub enum Msg {
     Edit(EditMsg),
     Defer(DeferMsg),
     Level(LevelMsg),
-    Moves(MovesMsg),
     Tick(usize),
     Regroup(String, Attachment),
     Flip(Part),
@@ -319,7 +302,6 @@ impl Model {
             edit: Editing::Shut,
             defer: Deferring::Shut,
             level: Levelling::Shut,
-            moving: Moving::Shut,
             folds: Folds::new(),
             owed: Owed::Nothing,
             ticking: BTreeMap::new(),
@@ -522,7 +504,6 @@ impl Model {
             Msg::Edit(m) => self.edited(m),
             Msg::Defer(m) => self.deferred(m),
             Msg::Level(m) => self.levelled(m),
-            Msg::Moves(m) => self.moved(m),
             Msg::Tick(line) => self.tick(line),
             Msg::Regroup(group, how) => self.regroup(group, how),
             Msg::Flip(part) => {
@@ -735,54 +716,8 @@ impl Model {
 
     fn level_now(&self) -> String {
         self.entry()
-            .and_then(|e| e.authored.as_ref())
-            .and_then(judged)
+            .and_then(|e| e.value?.number())
             .map_or_else(String::new, |level| format!("{:.0}", level * 100.0))
-    }
-
-    fn moved(&mut self, m: MovesMsg) -> Vec<Fx> {
-        if let (MovesMsg::Toggle(true), Moving::Shut) = (&m, &self.moving) {
-            self.moving = Moving::Open(Box::default());
-            return Vec::new();
-        }
-        let Moving::Open(giving) = &mut self.moving else {
-            return Vec::new();
-        };
-        match m {
-            MovesMsg::Toggle(true) => Vec::new(),
-            MovesMsg::Toggle(false) => {
-                self.moving = Moving::Shut;
-                Vec::new()
-            }
-            MovesMsg::Pick(situation) => {
-                giving.said.edited();
-                giving.pick(situation);
-                Vec::new()
-            }
-            MovesMsg::Due(due) => {
-                giving.said.edited();
-                giving.due = due;
-                Vec::new()
-            }
-            MovesMsg::Send => match giving.read() {
-                Err(words) => {
-                    giving.said.say(&words);
-                    vec![alert(words)]
-                }
-                Ok((gives, due)) => {
-                    giving.said.edited();
-                    let act = Act::Moves {
-                        chain: self.chain.clone(),
-                        moves: Box::new(Moved {
-                            todo: self.id.clone(),
-                            gives,
-                            due,
-                        }),
-                    };
-                    self.keep(Write::Moves, act)
-                }
-            },
-        }
     }
 
     fn levelled(&mut self, m: LevelMsg) -> Vec<Fx> {
@@ -1042,21 +977,19 @@ impl Model {
         if let Write::Tick { line } = write {
             self.ticking.remove(&line);
         }
-        let form = match (write, &mut self.edit, &mut self.level, &mut self.moving) {
-            (Write::Save, Editing::Open(e), _, _) => Some(&mut e.said),
-            (Write::Defer, _, _, _) => match &mut self.defer {
+        let form = match (write, &mut self.edit, &mut self.level) {
+            (Write::Save, Editing::Open(e), _) => Some(&mut e.said),
+            (Write::Defer, _, _) => match &mut self.defer {
                 Deferring::Open { said, .. } => Some(said),
                 Deferring::Shut => None,
             },
-            (Write::Level, _, Levelling::Open { said, .. }, _) => Some(said),
-            (Write::Moves, _, _, Moving::Open(giving)) => Some(&mut giving.said),
+            (Write::Level, _, Levelling::Open { said, .. }) => Some(said),
             (
                 Write::Act { .. }
                 | Write::Save
                 | Write::Tick { .. }
                 | Write::Regroup
-                | Write::Level
-                | Write::Moves,
+                | Write::Level,
                 ..,
             ) => None,
         };
@@ -1165,13 +1098,6 @@ impl Model {
                 self.level = Levelling::Shut;
                 vec![Effect::Toast {
                     words: format!("set the level of {}", self.id),
-                    kind: ToastKind::Info,
-                }]
-            }
-            Write::Moves => {
-                self.moving = Moving::Shut;
-                vec![Effect::Toast {
-                    words: format!("set the moves of {}", self.id),
                     kind: ToastKind::Info,
                 }]
             }
@@ -1369,26 +1295,7 @@ impl Model {
                     .drawn("", Msg::Defer(DeferMsg::Toggle(!open)), || vec![view! { Div "pickerhead draftform" [inner] }]),
             ] }
         });
-        Some(view! { Div "editpanels" [editbox, defer, self.level_box(e), self.moves_box(e)] })
-    }
-
-    fn moves_box(&self, e: &Entry) -> Option<Node<Msg>> {
-        if !is_open(e) {
-            return None;
-        }
-        let situations = match &self.fold {
-            Reading::Val { v: Some(f) } => situations(&f.entries),
-            Reading::Val { v: None } | Reading::Loading | Reading::Error { .. } => Vec::new(),
-        };
-        let (open, form) = match &self.moving {
-            Moving::Shut => (false, Giving::default()),
-            Moving::Open(giving) => (true, giving.as_ref().clone()),
-        };
-        let today = self.today;
-        Some(view! { Div "why editbox movesbox" [
-            Disclosure::new("Moves…", Fold::of_open(open), "movesbody")
-                .drawn("", Msg::Moves(MovesMsg::Toggle(!open)), move || vec![form.view(&situations, today)]),
-        ] })
+        Some(view! { Div "editpanels" [editbox, defer, self.level_box(e)] })
     }
 
     fn level_box(&self, e: &Entry) -> Option<Node<Msg>> {
@@ -1799,8 +1706,8 @@ fn rule(lines: &[String]) -> Option<Node<Msg>> {
     ] })
 }
 
-fn moves(candidates: &[Vec<String>], dated: Option<Node<Msg>>) -> Option<Node<Msg>> {
-    let list = |lines: &Vec<String>| view! { Ul "rationale" [lines.iter().map(|l| view! { Li [l.as_str()] }).collect::<Vec<_>>()] };
+fn moves(candidates: &[Work], dated: Option<Node<Msg>>) -> Option<Node<Msg>> {
+    let list = |work: &Work| view! { Ul "rationale" [work.lines().iter().map(|l| view! { Li [l.as_str()] }).collect::<Vec<_>>()] };
     let (first, rest) = candidates.split_first()?;
     Some(view! { Section "todomoves" [
         view! { H2 ["What doing it moves"] },

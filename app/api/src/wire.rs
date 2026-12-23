@@ -23,6 +23,7 @@ use suzatary_lines::wire::lines::{
     Content, ObjectsPayload, ReceiptPayload, SkeletonPayload, SkeletonScope,
 };
 use suzatary_record::context::Reaching;
+use suzatary_record::wire::Work;
 use suzatary_signatures::wire::signatures::FailedChain;
 use suzatary_stores::stores;
 use suzatary_todo::wire::todo::{Calibrated, Entry, FieldChange, Link, Neighbour, TreeNode};
@@ -130,9 +131,9 @@ pub struct TodoPayload {
     pub rule: Vec<String>,
     /// What the groups that hold it changed in calibration, oldest first.
     pub calibrated: Vec<Calibrated>,
-    /// The situations it moves, in words: one list for the effects in force, several for a
-    /// conflict; none where it moves nothing.
-    pub moves: Vec<Vec<String>>,
+    /// What it does for its goals: one reading for the effects in force, several for a conflict;
+    /// none where it moves nothing.
+    pub moves: Vec<Work>,
     /// The entries in force of the todo and of each group and situation above it, nearest first.
     pub context: Vec<Reaching>,
     pub links: TodoLinks,
@@ -160,7 +161,7 @@ pub struct TreePayload {
     pub root: TreeNode,
 }
 
-/// `GET /api/<chain>/prices`: each open todo's price under the chain's objectives.
+/// `GET /api/<chain>/prices`: the price of each open todo that moves an objective.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, FromJson, TS)]
 pub struct PricesPayload {
     /// ISO 8601: the instant the prices were read at.
@@ -470,20 +471,30 @@ pub struct Levelled {
     pub why: String,
 }
 
-/// A situation a person has the todo move: a link from the todo to it.
+/// One edit of what a todo does for a goal, in levels from 0 to 100.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(deny_unknown_fields)]
-pub struct Gives {
-    pub situation: String,
+#[serde(tag = "edit", rename_all = "lowercase", deny_unknown_fields)]
+pub enum Gives {
+    /// The level of the goal once the todo is done, and if the todo misses its deadline.
+    Set {
+        goal: String,
+        done: u8,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        missed: Option<u8>,
+    },
+    Drop {
+        goal: String,
+    },
 }
 
-/// A todo's moves as a person edits them: `todo update <id> --moves --due`. The moves left out are kept.
+/// A todo's moves as a person edits them: `todo update <id> --moves --due`. A goal that no edit names keeps its link.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(deny_unknown_fields)]
 pub struct Moved {
     pub todo: String,
-    pub gives: Vec<Gives>,
-    /// A day; absent keeps the todo's date.
+    pub edits: Vec<Gives>,
+    /// A day, or `none` for no date; absent keeps the todo's date.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub due: Option<String>,

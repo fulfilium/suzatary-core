@@ -13,11 +13,21 @@ import cast from "../test/cast";
 
 const { todos, owner } = cast.world;
 
-// `HOLD_MAIL` in `app/pages/src/card.rs`: the longest a held answer, and so its notice, lasts.
-const LONGEST_HOLD_MS = 10_000;
-
 const app = await suite("journeys");
 const page = app.page;
+
+/**
+ * A journey's steps, timed: `done` names the step that just ended, on one line with the time since the step before it.
+ * Names and times only, never what a page draws: journey 8 runs over the real stores.
+ */
+const laps = (journey: number): ((step: string) => void) => {
+  let from = performance.now();
+  return (step) => {
+    const now = performance.now();
+    console.log(`journey ${journey}, ${((now - from) / 1000).toFixed(1)} s: ${step}`);
+    from = now;
+  };
+};
 
 /** A phone in the hand: the suite's size, pressed by a finger, the page loaded cold. */
 const cold = async (base = WRITE_BASE): Promise<void> => {
@@ -84,9 +94,12 @@ const add = async (body: string): Promise<string> => {
 };
 
 app.scene("journey 1: a todo added from the page is listed, done from its line and gone, and the chain holds both writes", async () => {
+  const done = laps(1);
   await cold();
+  done("the page loads cold");
   const before = await everyTodo(page);
   const id = await add("Renew the lease");
+  done("the todo is added");
   await openLine(id);
   assert.deepEqual((await everyTodo(page)).filter((todo) => !before.includes(todo)), [id], "one new line, named by its body");
   await page.waitFor(`document.querySelector('.rowopen[data-todo="${id}"] .act-done') !== null`);
@@ -94,6 +107,7 @@ app.scene("journey 1: a todo added from the page is listed, done from its line a
   await page.waitFor(`document.querySelector('${row(id)}, .peek[data-todo="${id}"]') === null`);
   await page.waitFor(`fetch("/api/fold").then((r) => r.json()).then((b) => b.entries.some((e) => e.todo === "${id}" && e.state === "completed"))`);
   assert.deepEqual((await written(id)).sort(), ["Authored", "Completed"], "one add and one done");
+  done("the todo is done and the chain read");
 });
 
 /** What a person can read on the Inbox's card `key`, `gone` once it leaves: its act row, controls, question, outcome and the toast. */
@@ -131,32 +145,30 @@ const offered = (key: string): Promise<{ kind: string; acts: string[] } | null> 
     return { kind, acts };
   })()`);
 
-/** Every act of the card `key` pressed as a person presses it, answered within `TAP_MS`, while the box takes no tap. Its first press is watched for `TAP_MS` for a fall back, and each later one until the page has settled. */
+/**
+ * Every act of the card `key` pressed as a person presses it, answered within `TAP_MS`, while the box takes no tap. A
+ * press is watched until the page has settled, save `act-store`'s, watched for the whole `TAP_MS`: it asks a value, and
+ * each other act opens a question or a reason, as `tapForReal`'s presses, watched that long, do.
+ */
 async function pressEveryAct(key: string, acts: readonly string[]): Promise<void> {
   const card = `.inboxpage .proposal[data-key="${key}"]`;
-  let stays: "timed" | "settled" = "timed";
-  const press = async (selector: string, what: string): Promise<void> => {
-    await answered(page, `${what} on ${key}`, () => page.click(selector), stays);
-    stays = "settled";
-  };
+  const press = (selector: string, what: string, stays: "timed" | "settled" = "settled"): Promise<void> =>
+    answered(page, `${what} on ${key}`, () => page.click(selector), stays);
   const asks = (selector: string): Promise<boolean> => page.evaluate<boolean>(`document.querySelector('${card} ${selector}') !== null`);
   const heldHere = async (act: string): Promise<void> =>
     page.waitFor(`document.querySelector('${card}') === null`, { timeout: 5000 }).catch(async () => {
       assert.fail(`${key} ${act}: the card does not leave at the tap (${await seen(key)})`);
     });
   for (const act of acts) {
-    await press(`${card} .${act}`, act);
+    await press(`${card} .${act}`, act, act === "act-store" ? "timed" : "settled");
     if (act === "act-dismiss") {
-      // An earlier card's notice lasts as long as its hold, so it goes first, as late as the longest hold (`HOLD_MAIL`).
-      await page.waitFor(`document.getElementById("toast")?.hidden !== false`, { timeout: LONGEST_HOLD_MS + 5000 });
+      assert.ok(!(await seen(key)).includes("Say why first"), "no earlier refusal is on screen");
       await press(`${card} .act-dismiss.confirming`, "a dismissal with no reason");
       assert.match(await seen(key), /Say why first/);
       await press(`${card} .act-canceldismiss`, "keeping the card");
-    } else if (await asks(".act-cancelsend")) {
+    } else if (act !== "act-store") {
+      assert.ok(await asks(".act-cancelsend"), `${key} ${act}: the press opens a question, as tapForReal's Confirm does`);
       await press(`${card} .act-cancelsend`, `no to ${act}`);
-    } else if (!(await asks(`.${act}`))) {
-      await heldHere(act);
-      return;
     }
   }
   const act = acts.find((a) => a !== "act-dismiss" && a !== "act-store") ?? "act-dismiss";
@@ -181,7 +193,7 @@ const triageCard = async (holds: string, not = false): Promise<string> => {
   return `.inboxpage .proposal[data-key="${key}"]`;
 };
 
-async function tapForReal(closed: string): Promise<void> {
+async function tapForReal(closed: string, done: (step: string) => void): Promise<void> {
   const dismissed = await triageCard(closed, true);
   const confirmed = await triageCard(closed);
   const before = await states();
@@ -193,6 +205,7 @@ async function tapForReal(closed: string): Promise<void> {
   await page.waitFor(`document.querySelector('${dismissed}') === null`, { timeout: 15000 });
   assert.equal((await ofKind("changes")).length, waiting - 1, "one card of changes fewer waits");
   assert.deepEqual(await states(), before, "a dismissal writes no todo");
+  done("a dismissal is taken");
 
   await answered(page, "Confirm", () => page.click(`${confirmed} .act-confirm`));
   await page.waitFor(`document.querySelector('${confirmed} .proposalconfirm') !== null`);
@@ -203,11 +216,13 @@ async function tapForReal(closed: string): Promise<void> {
   const end = Date.now() + 25000;
   while (!(await states()).includes(`${closed} completed`) && Date.now() < end) await new Promise((r) => setTimeout(r, 250));
   assert.ok((await states()).includes(`${closed} completed`), "the chain holds the todo the confirmed card closed");
+  done("a confirm is taken and lands");
 }
 
-/** Every act of every card of `cards` pressed while the box takes no tap; the kinds of the cards that offered one. */
-async function holdEveryAct(cards: readonly { key: string }[]): Promise<Set<string>> {
+/** Every act of each offer among `cards` (a kind and its acts) pressed while the box takes no tap, on one card of it; the kinds of the cards that offered one. */
+async function holdEveryAct(cards: readonly { key: string }[], done: (step: string) => void): Promise<Set<string>> {
   const pressed = new Set<string>();
+  const offers = new Set<string>();
   for (const { key } of cards) {
     await unfolded();
     // A person presses a card once it offers an act. The page keeps replacing cards while it hears the box (a card
@@ -215,9 +230,16 @@ async function holdEveryAct(cards: readonly { key: string }[]): Promise<Set<stri
     // wait is one the box settled meanwhile; the caller names a kind no card of was pressed.
     await page.waitFor(`document.querySelector('.inboxpage .proposal[data-key="${key}"].proposal-standing .proposalact-row button') !== null`, { timeout: 30000 }).catch(() => undefined);
     const card = await offered(key);
-    if (card === null || card.acts.length === 0) continue;
+    if (card === null || card.acts.length === 0) {
+      done("a card that offers no act");
+      continue;
+    }
     pressed.add(card.kind);
+    const offer = JSON.stringify(card);
+    if (offers.has(offer)) continue;
+    offers.add(offer);
     await pressEveryAct(key, card.acts);
+    done(`every act of a card of kind ${card.kind}`);
   }
   return pressed;
 }
@@ -231,25 +253,30 @@ const letGoOfHeldTaps = async (): Promise<void> => {
 app.scene("journey 2: a card's every act answers; a tap the box takes ends the card, and one it has not taken is held and moves nothing", async () => {
   await page.viewport(PHONE[0], PHONE[1], "Finger");
   await page.attachWorkers();
+  const done = laps(2);
   const closed = "e2eeveryact";
   rerunTriage("--hold", closed);
+  done("the triage run files its card");
   for (const said of ["propose an act", "connect my Family calendar", "put the dentist in my calendar", "propose a test changeset", "propose the harrow reply"]) {
     await converse(page, WRITE_BASE, said);
+    done(`a conversation: ${said}`);
   }
   await openInbox(page, WRITE_BASE);
   await unfolded();
   const KINDS = ["changes", "email", "auth", "connect", "calendar_event", "secret", "disconnect", "restore"];
   await page.waitFor(`${JSON.stringify(KINDS)}.every((k) => document.querySelector(".inboxpage .proposal-standing.proposal-act-" + k + " .proposalact-row button") !== null)`, { timeout: 20000 });
-  await tapForReal(closed);
+  done("the Inbox draws every kind of card");
+  await tapForReal(closed, done);
   const chain = await states();
   await page.block(THE_TAP);
   try {
-    assert.deepEqual([...(await holdEveryAct(await standing()))].sort(), [...KINDS].sort(), "every card kind was pressed");
+    assert.deepEqual([...(await holdEveryAct(await standing(), done))].sort(), [...KINDS].sort(), "every card kind was pressed");
     assert.deepEqual(await states(), chain, "the chain holds none of the held acts");
   } finally {
     await letGoOfHeldTaps();
     await page.block([]);
   }
+  done("the held taps are let go");
 });
 
 // Journey 7: the box is out of reach for one confirm. The page answers and the chain does not move; once the box
@@ -257,11 +284,13 @@ app.scene("journey 2: a card's every act answers; a tap the box takes ends the c
 app.scene("journey 7: a confirm tapped with the box out of reach is held, lands once when the box answers, and a reload does not send it again", async () => {
   await page.viewport(PHONE[0], PHONE[1], "Finger");
   await page.attachWorkers();
+  const done = laps(7);
   const closed = "e2eofflinetap";
   rerunTriage("--hold", closed);
   await openInbox(page, WRITE_BASE);
   const confirmed = await triageCard(closed);
   assert.deepEqual(await written(closed, null), [], "the chain holds nothing of the todo before the tap");
+  done("the Inbox draws the card");
   await page.block(THE_TAP);
   try {
     await answered(page, "Confirm", () => page.click(`${confirmed} .act-confirm`));
@@ -273,17 +302,20 @@ app.scene("journey 7: a confirm tapped with the box out of reach is held, lands 
   } finally {
     await page.block([]);
   }
+  done("the confirm is held while the box takes no tap");
   // The held tap goes again by itself, at the pacer's pace: no reload, no second press.
   await page.waitFor(`document.querySelector('${confirmed}') === null`, { timeout: 30000 });
   await page.waitFor(`fetch("/api/fold").then((r) => r.json()).then((b) => b.entries.some((e) => e.todo === "${closed}" && e.state === "completed"))`);
   const landed = (await written(closed, null)).sort();
   assert.deepEqual(landed, ["Authored", "Completed"], "the tap landed once: one add and one done");
+  done("the held tap lands");
 
   await page.reload();
   await untilReplica(page);
   // The pacer's first wake is a second after the page loads.
   await new Promise((done) => setTimeout(done, 3000));
   assert.deepEqual((await written(closed, null)).sort(), landed, "a reload sends the landed tap no second time");
+  done("a reload sends nothing again");
 });
 
 /** A tag of a model's own call syntax, whole or with its opening cut. */
@@ -291,7 +323,9 @@ const CALL_MARKUP = /<\/?(function_calls|invoke|parameter)\b|name="[a-z_]+">/;
 
 app.scene("journey 3: a question asked on the secretary's page is answered there in prose, never call markup, and the box holds the round", async () => {
   await page.viewport(PHONE[0], PHONE[1], "Finger");
+  const done = laps(3);
   const id = await freshConversation(page, WRITE_BASE);
+  done("a fresh conversation");
   await page.navigate(`${WRITE_BASE}/#/secretary/${id}`);
   await page.waitFor(`document.querySelector("#compose") !== null`);
   await page.type("#compose", "what is still open");
@@ -299,6 +333,7 @@ app.scene("journey 3: a question asked on the secretary's page is answered there
   await page.waitFor(
     `[...document.querySelectorAll(".turntext, .answerblock")].some((t) => t.textContent.includes("Nothing has changed since the last briefing."))`,
   );
+  done("the question is answered");
   // The script's first reply to this is call markup: the box asks again, and the round holds the second reply's prose.
   // Every mutation of the page records what it draws. The first reply's markup shows while that reply streams, since
   // the box cannot know it is malformed before it ends; once the box asks again, no sample may hold it beside the second reply.
@@ -322,20 +357,24 @@ app.scene("journey 3: a question asked on the secretary's page is answered there
   assert.ok(held.includes("Nothing has changed since the last briefing."), `and its answer: ${held}`);
   assert.ok(held.includes("The renewal and the permit are both still open."), `and the answer read on the second ask: ${held}`);
   assert.ok(!CALL_MARKUP.test(held), `and no call markup: ${held}`);
+  done("the second question is answered and the box read");
 });
 
 app.scene("journey 4: a todo's text and its date are edited on its page, and the box holds both", async () => {
+  const done = laps(4);
   await cold();
+  done("the page loads cold");
   const id = todos.high.id;
   const authored = (await written(id)).filter((kind) => kind === "Authored").length;
   await openPage(id);
-  await unfold(".editbox:not(.deferbox):not(.levelbox):not(.movesbox)");
+  await unfold(".editbox:not(.deferbox):not(.levelbox)");
   await page.waitFor(`document.querySelector(".editbox .sourcefield-text") !== null`);
   await fill(".editbox .sourcefield-text", "File the permit, edited");
   await answered(page, "Save", () => page.click(".editbox .addbtn"));
   await page.waitFor(`document.querySelector(".todolead")?.textContent?.includes("edited") === true`);
   await page.waitFor(`fetch("/api/todo/${id}").then((r) => r.json()).then((b) => b.entry.authored.body === "File the permit, edited")`);
 
+  done("the text is edited");
   await unfold(".deferbox");
   const day = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
   await fill(".deferbox input[type=date]", day);
@@ -346,13 +385,17 @@ app.scene("journey 4: a todo's text and its date are edited on its page, and the
   await answered(page, "Back", () => page.click(".tilelines .crumbs .back"));
   await reveal(page, id);
   await page.waitFor(`document.querySelector('${row(id)} .rowtitle')?.textContent?.includes("edited") === true`);
+  done("the date is set and the list drawn");
 });
 
-app.scene("journey 5: a situation's level and a todo's move over it are set from their pages, and the list draws the new level", async () => {
+app.scene("journey 5: a situation's level is set from its page, and the list draws the level that its finished work gives it", async () => {
+  const done = laps(5);
   await cold();
+  done("the page loads cold");
   const situation = "steadiness";
   atTheTerminal(["situation", "add", situation, "--body", "Steadiness", "--level", "0.6", "--why", "Declared by the journey."]);
   const todo = await add("Give me a move");
+  done("a situation and a todo are added");
   const level = `document.querySelector('[data-group="t:${situation}"][data-worth]')?.getAttribute("data-worth")`;
 
   await page.navigate(`${WRITE_BASE}/#/todo/${situation}`);
@@ -364,28 +407,28 @@ app.scene("journey 5: a situation's level and a todo's move over it are set from
   await answered(page, "Set level", () => page.click(".levelbox .addbtn"));
   await page.waitFor(`fetch("/api/fold").then((r) => r.json()).then((b) => b.entries.find((e) => e.todo === "${situation}")?.value === 0.3)`);
 
-  await page.navigate(`${WRITE_BASE}/#/todo/${todo}`);
-  await unfold(".movesbox");
-  await answered(page, `the situation ${situation}`, () => page.clickText(".movesbox [role=switch]", situation));
-  await fill("#give-due", new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10));
-  await answered(page, "Set moves", () => page.click(".movesbox .addbtn"));
-  await page.waitFor(`fetch("/api/todo/${todo}").then((r) => r.json()).then((b) => b.moves.flat().some((line) => line === "${situation}: linked"))`);
+  done("the level is set");
+  atTheTerminal(["todo", "update", todo, "--moves", `+${situation}=0.7`]);
+  atTheTerminal(["todo", "done", todo]);
 
+  done("the todo is linked and done");
   await page.navigate(`${WRITE_BASE}/#/`);
   await page.waitFor(`document.querySelectorAll(".tree .row").length > 0`);
   await everyTodo(page);
-  // The link feeds the situation from the todo, so its worth now reads above the level set from its page.
-  const owned = `fetch("/api/fold").then((r) => r.json()).then((b) => b.entries.find((e) => e.todo === "${situation}")?.value)`;
-  await page.waitFor(`${owned}.then((v) => v > 0.3 && ${level} === v.toFixed(2))`);
+  // Finishing the todo writes nothing on the situation: the plan reads the completion.
+  await page.waitFor(`Number(${level}).toFixed(2) === "0.70"`);
+  done("the list draws the level");
 });
 
 /** The server journey 6 deploys under: it serves the newest release's bundle (`scripts/before-web.sh`) until the scene
  * copies this tree's over it and names the new build in its build file. */
 const BEFORE = required("E2E_BASE_BEFORE");
 
-app.scene("journey 6: a page of the release before, under a deploy of this build, takes a tap or reloads itself and says so", async () => {
+app.scene("journey 6: a page of the release before, under a deploy of this build, takes a tap, reloads itself and says so, or keeps the tap until its Reload", async () => {
+  const done = laps(6);
   await trustThisDevice(page, BEFORE, required("E2E_BEFORE_INSTANCE"));
   await cold(BEFORE);
+  done("the release before loads cold");
   assert.deepEqual(
     await page.evaluate<string[]>(`performance.getEntriesByType("resource").map((e) => new URL(e.name).pathname).filter((p) => p.endsWith("/app.js"))`),
     ["/b/e2e-before/app.js"],
@@ -401,11 +444,19 @@ app.scene("journey 6: a page of the release before, under a deploy of this build
   await openLine(id);
   await page.waitFor(`document.querySelector('.rowopen[data-todo="${id}"] .act-done') !== null`);
   await answered(page, "Done on a page of the release before", () => page.click(`.rowopen[data-todo="${id}"] .act-done`));
-  await page.waitFor(`fetch("/api/fold").then((r) => r.json()).then((b) => b.entries.some((e) => e.todo === "${id}" && e.state === "completed"))`);
-  if (!(await page.evaluate<boolean>(`window.e2eBefore === true`))) {
+  // A box of a newer contract refuses the old page's act; the page keeps it and offers the new build.
+  const landed = `fetch("/api/fold").then((r) => r.json()).then((b) => b.entries.some((e) => e.todo === "${id}" && e.state === "completed"))`;
+  const offered = `document.querySelector(".updatedreload") !== null`;
+  await page.waitFor(`${landed}.then((there) => there || ${offered})`);
+  if (await page.evaluate<boolean>(`${landed}.then((there) => !there && ${offered})`)) {
+    await page.click(".updatedreload");
+    await page.waitFor(`window.e2eBefore === undefined && performance.getEntriesByType("resource").some((e) => new URL(e.name).pathname === "/b/e2e-now/app.js")`);
+    await page.waitFor(landed);
+  } else if (!(await page.evaluate<boolean>(`window.e2eBefore === true`))) {
     await page.waitFor(`document.querySelector(".updated")?.textContent?.includes("Updated to") === true`);
   }
   assert.deepEqual((await written(id)).filter((kind) => kind === "Completed"), ["Completed"], "the act lands once");
+  done("a tap under the deploy lands");
 });
 
 /**
@@ -418,9 +469,10 @@ const COPY = process.env["E2E_BASE_COPY"];
  * A step over the copy. The stores behind it hold real words, so a failure says the journey, the step and the core's
  * error, which names hashes, and never what the page drew.
  */
-const copyStep = async (step: string, run: () => Promise<void>): Promise<void> => {
+const copyStep = async (done: (step: string) => void, step: string, run: () => Promise<void>): Promise<void> => {
   try {
     await run();
+    done(step);
   } catch (error: unknown) {
     const toast = await page.evaluate<string>(`document.querySelector("#toast:not([hidden])")?.textContent ?? ""`).catch(() => "");
     const drawn = await page.evaluate<string>(`[...document.querySelectorAll(".inboxpage .proposal")].map((c) => c.dataset.conversation).join(",")`).catch(() => "");
@@ -435,16 +487,15 @@ if (COPY !== undefined) {
   // the copy. The device must still read every stored object of the inbox to spell its taps.
   app.bare("journey 8: over a copy of the served stores, a card the journey dismisses and one it confirms are both taken by the box", async () => {
     const [dismissed, confirmed] = ["e2ecopydismissed", "e2ecopyconfirmed"];
-    await copyStep("the device is trusted in the copy", () => trustThisDevice(page, COPY, instance).then(() => undefined));
-    await copyStep("the page loads the copy cold", () => cold(COPY));
-    await copyStep("the journey files its cards", async () => {
-      for (const todo of [dismissed, confirmed]) {
-        const filed = rerunTriageAt(instance, "--hold", todo);
-        assert.ok(filed.ran, `the copy took no card for ${todo}: ${filed.refused}`);
-      }
+    const done = laps(8);
+    await copyStep(done, "the device is trusted in the copy", () => trustThisDevice(page, COPY, instance).then(() => undefined));
+    await copyStep(done, "the page loads the copy cold", () => cold(COPY));
+    await copyStep(done, "the journey files its cards", async () => {
+      const filed = rerunTriageAt(instance, "--hold", dismissed, "--hold", confirmed);
+      assert.ok(filed.ran, `the copy took no cards: ${filed.refused}`);
     });
     let [dismissCard, confirmCard] = ["", ""];
-    await copyStep("the Inbox draws the cards", async () => {
+    await copyStep(done, "the Inbox draws the cards", async () => {
       await openInbox(page, COPY);
       await page.waitFor(
         `${JSON.stringify([dismissed, confirmed])}.every((todo) => [...document.querySelectorAll('.inboxpage .proposal[data-conversation="triage"]')].some((c) => c.textContent.includes(todo)))`,
@@ -452,21 +503,21 @@ if (COPY !== undefined) {
       );
       [dismissCard, confirmCard] = [await triageCard(dismissed), await triageCard(confirmed)];
     });
-    await copyStep("the dismissal is tapped, with its reason", async () => {
+    await copyStep(done, "the dismissal is tapped, with its reason", async () => {
       await answered(page, "Dismiss", () => page.click(`${dismissCard} .act-dismiss`));
       await page.waitFor(`document.querySelector('${dismissCard} [data-field^=reason]') !== null`);
       await page.type(`${dismissCard} [data-field^=reason]`, "the journey over the copy");
       await answered(page, "Dismiss, with its reason", () => page.click(`${dismissCard} .act-dismiss.confirming`));
     });
-    await copyStep("the confirm is tapped", async () => {
+    await copyStep(done, "the confirm is tapped", async () => {
       await answered(page, "Confirm", () => page.click(`${confirmCard} .act-confirm`));
       await page.waitFor(`document.querySelector('${confirmCard} .proposalconfirm') !== null`);
       await answered(page, "Confirm, asked", () => page.click(`${confirmCard} .act-confirm.confirming`));
     });
-    await copyStep("the box takes both taps: each card leaves", async () => {
+    await copyStep(done, "the box takes both taps: each card leaves", async () => {
       await page.waitFor(`document.querySelector('${dismissCard}') === null && document.querySelector('${confirmCard}') === null`, { timeout: 30000 });
     });
-    await copyStep("the box's chain holds what the confirm promised and nothing of the dismissal", async () => {
+    await copyStep(done, "the box's chain holds what the confirm promised and nothing of the dismissal", async () => {
       await page.waitFor(`fetch("/api/fold").then((r) => r.json()).then((b) => b.entries.some((e) => e.todo === "${confirmed}" && e.state === "completed"))`);
       const held = (await fold(page)).map((entry) => entry.todo);
       assert.ok(!held.includes(dismissed), `the dismissed card's todo ${dismissed} is on the chain`);

@@ -9,7 +9,7 @@
     #
     # PINNED TO THE COMMIT `app/Cargo.toml` names, as two shas would be two readings of one spec:
     # `scripts/pin.sh` moves them together.
-    prodrome.url = "github:fulfilium/prodrome/997699dca0b654c2c4e74df30831c39faa70a8e9";
+    prodrome.url = "github:fulfilium/prodrome/05eb80fc7621627f0394fd5d80f5120280d744c5";
     # One nixpkgs in the closure: this pin carries what the Prodrome's build needs, `cargo`/`rustc`
     # and `wasm-bindgen-cli_0_2_127` (in lockstep with the `=0.2.127` crate).
     prodrome.inputs.nixpkgs.follows = "nixpkgs";
@@ -715,16 +715,19 @@
           TYPST_PACKAGE_PATH = "${typstPackages}";
         };
 
-        # The user units as a directory of files, for settings named as `services.suzatary`'s. The
+        # The units as directories of files, for settings named as `services.suzatary`'s. The
         # programs are Nix's but for `systemctl` and `tailscale`, which talk to daemons the host
         # runs, so they are the host's.
-        unitsDirectory = settings:
+        checkedSettings = settings: (pkgs.lib.evalModules {
+          modules = [ ./nix/options.nix { services.suzatary = settings; } ];
+        }).config.services.suzatary;
+        hostUnits = settings:
           let
-            unitFiles = import ./nix/units.nix {
+            hostProgram = name: pkgs.linkFarm "host-${name}" { "bin/${name}" = "/usr/bin/${name}"; };
+          in
+            import ./nix/units.nix {
               inherit pkgs;
-              settings = (pkgs.lib.evalModules {
-                modules = [ ./nix/options.nix { services.suzatary = settings; } ];
-              }).config.services.suzatary;
+              settings = checkedSettings settings;
               host = {
                 inherit (pkgs) nix;
                 systemd = hostProgram "systemctl";
@@ -735,10 +738,14 @@
                 };
               };
             };
-            hostProgram = name: pkgs.linkFarm "host-${name}" { "bin/${name}" = "/usr/bin/${name}"; };
-          in
-          pkgs.linkFarm "suzatary-units"
-            (pkgs.lib.mapAttrs (name: unit: pkgs.writeText name (unitFiles.print unit)) unitFiles.units);
+        # Regular files: `systemctl link` refuses a path that is a link.
+        directory = name: texts: pkgs.runCommandLocal name { } "cp -rL ${pkgs.linkFarm "${name}-links"
+          (pkgs.lib.mapAttrs (path: pkgs.writeText (baseNameOf path)) texts)} $out";
+        # The user's units, and the files only root may put under /etc.
+        unitsDirectory = settings:
+          let unitFiles = hostUnits settings;
+          in directory "suzatary-units" (pkgs.lib.mapAttrs (_: unitFiles.print) unitFiles.units);
+        etcDirectory = settings: directory "suzatary-etc" (hostUnits settings).etc;
       in
       {
         packages = {
@@ -825,6 +832,15 @@
         lib.apk = { profile }: apk.unsigned (apkProfile profile);
         # `inputs.suzatary.lib.<system>.units { user = …; userRepo = …; rootsDir = …; }`.
         lib.units = unitsDirectory;
+        lib.etc = etcDirectory;
+        # `nix run <app>#box -- install`, for a Linux that is not NixOS.
+        apps.box = {
+          type = "app";
+          program = toString (pkgs.writeShellScript "suzatary-box" ''
+            exec ${pkgs.bash}/bin/bash ${./scripts/box.sh} ${self} ${system} "$@"
+          '');
+          meta.description = "Install, roll back or uninstall Suzatary's user units";
+        };
 
         apps.apk-sign = {
           type = "app";

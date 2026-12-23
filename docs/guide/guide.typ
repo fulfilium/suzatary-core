@@ -11,8 +11,10 @@ made-up correspondents, every address under a reserved domain.
 == What you need
 
 - A Linux box that stays on, with #link("https://nixos.org/download")[Nix] and
-  flakes enabled. NixOS runs the background jobs for you; elsewhere you run the
-  same flake outputs under your own scheduler.
+  flakes enabled. The background jobs are systemd user units: NixOS declares
+  them for you, and on another Linux `nix run git+<app>#box -- install` installs
+  them (`AGENT.md` section 4.8; tested on Ubuntu only; you run the root steps by
+  hand, the certificate's renewal included).
 - A #link("https://tailscale.com")[Tailscale] network with the box and your
   phone on it. It is the only way into the app.
 - A Claude subscription.

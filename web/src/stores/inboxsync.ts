@@ -52,7 +52,7 @@ export namespace inboxsync {
 
     // The objects a reading lacks fetched, the open proposals' first, until none is lacking. A fetch that fails rejects
     // the wait: a reading then says what it lacks.
-    const whole = (): Promise<void> => literals.whole(fetcher, held)
+    const whole = async (): Promise<void> => void (await literals.whole(fetcher, held))
 
     const engine = replicasync.of(
       {
