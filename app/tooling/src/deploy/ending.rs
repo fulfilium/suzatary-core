@@ -4,6 +4,7 @@ use super::moves::{Move, commit_at};
 use super::roots::now_micros;
 use super::{Deploy, say};
 use crate::Error;
+use crate::lock::Lock;
 use crate::oid::Oid;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
@@ -109,7 +110,7 @@ impl Deploy {
                 "could not stop suzatary-roots; a run of {short} may still link it"
             ));
         }
-        let held = locked(&site.git_dir.join("suzatary-push.lock"));
+        let held = Lock::wait(&site.git_dir.join("suzatary-push.lock"));
         if held.is_err() {
             say("could not take the push lock; reverting without it");
         }
@@ -253,7 +254,7 @@ impl Deploy {
 
 /// Pushes the user repository under the push lock; a push that fails is said, with its command.
 pub(super) fn record(site: &Site) {
-    let pushed = locked(&site.git_dir.join("suzatary-push.lock"))
+    let pushed = Lock::wait(&site.git_dir.join("suzatary-push.lock"))
         .is_ok_and(|_held| ran(&mut git(&site.user, &["push", "--quiet"])));
     if !pushed {
         say(format!(
@@ -261,17 +262,6 @@ pub(super) fn record(site: &Site) {
             site.user.display()
         ));
     }
-}
-
-/// The lock at `path`, once no other holder has it, as `flock` takes it.
-pub(super) fn locked(path: &std::path::Path) -> std::io::Result<std::fs::File> {
-    let file = std::fs::File::options()
-        .create(true)
-        .truncate(false)
-        .write(true)
-        .open(path)?;
-    file.lock()?;
-    Ok(file)
 }
 
 /// Whether the command ran and exited 0, its output where the deploy's goes.
