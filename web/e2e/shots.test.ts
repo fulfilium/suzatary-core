@@ -162,6 +162,9 @@ const undoFromToast = async (page: Page): Promise<void> => {
   await page.waitFor(toastSays("Undid: "), { timeout: 8000 });
 };
 
+/** True while the bar at the top counts a write that the box has not taken. */
+const UNSENT = `(document.getElementById("outbox")?.textContent ?? "").includes("not sent yet")`;
+
 /** How far `keptEdit` takes a todo's edit: the editor open, one character typed, saved with the box out of reach, then the box back. */
 type Stage = "open" | "typed" | "kept" | "done";
 
@@ -210,11 +213,11 @@ async function keptSteps(page: Page, stage: Stage): Promise<void> {
       );
       throw new Error(`${String(e)}; the page was ${state}`);
     });
-  await page.waitFor(`document.querySelector(".todoview .legend.stale") !== null`, { timeout: 15000 });
+  await page.waitFor(UNSENT, { timeout: 15000 });
   await toastAway(page);
   if (stage === "kept") return;
   await keptLetGo();
-  await page.waitFor(`document.querySelector(".todoview .legend.stale") === null`, { timeout: 15000 });
+  await page.waitFor(`!(${UNSENT})`, { timeout: 15000 });
 }
 
 /** The box let through again, so the next scene starts from a page that can load. */
@@ -531,8 +534,8 @@ const SHOTS: readonly Shot[] = [
     undo: async (page: Page): Promise<void> => tickedTo(page, 1, false),
   },
   // A todo's body edited on its page: the field before and after its first keystroke, the edit kept on the device
-  // with the box out of reach (the head shows it with no note, and the box's parts say when they were read), and the
-  // box back (the page is read again and the dates go).
+  // with the box out of reach (the head shows the new words, and the bar at the top counts the write), and the box back
+  // (the bar goes).
   ...(["open", "typed", "kept", "done"] as const).map(
     (stage): Shot => ({
       name: `todo-edit-${stage}`,
@@ -593,7 +596,7 @@ const SHOTS: readonly Shot[] = [
         await snap(name);
       }
       atTheTerminal(["todo", "add", open, "--body", "Air the rooms"]);
-      atTheTerminal(["todo", "update", open, "--moves", `+${goal}=0.7`]);
+      atTheTerminal(["todo", "update", open, "--moves", `+${goal}=0.9`]);
       await page.navigate(`${WRITE_BASE}/api/about`);
       await page.navigate(`${WRITE_BASE}/#/todo/${open}`);
       await page.waitFor(`document.querySelector(".todomoves") !== null`, { timeout: 30000 });
@@ -659,7 +662,7 @@ const SHOTS: readonly Shot[] = [
       await page.click(".servessave .button");
       await page.waitFor(`document.querySelector(".servessave") === null`);
       await snap("moves-form-tapped");
-      await page.waitFor(`document.querySelector(".todoview .legend.stale") !== null`, { timeout: 15000 });
+      await page.waitFor(UNSENT, { timeout: 15000 });
       await centre(".movesbox");
       await snap("moves-form-sent");
       await release();
@@ -676,7 +679,7 @@ const SHOTS: readonly Shot[] = [
       await snap("moves-form-leaves");
       await page.block(["*/objects*"]);
       await page.click(".servessave .button");
-      await page.waitFor(`(document.getElementById("outbox")?.textContent ?? "").includes("not sent yet")`, { timeout: 15000 });
+      await page.waitFor(UNSENT, { timeout: 15000 });
       await centre("#outbox");
       await snap("moves-form-kept");
       await page.block([]);
