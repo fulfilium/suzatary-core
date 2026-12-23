@@ -7,7 +7,7 @@ import assert from "node:assert/strict"
 import asked from "../src/app/asked"
 import lo from "../src/algebra/lo"
 import type { Rng } from "./gen"
-import { forAll } from "./gen"
+import { forAll, forAllAsync } from "./gen"
 
 type Event = { readonly type: "Answer"; readonly n: number; readonly v: number } | { readonly type: "Fail"; readonly n: number }
 
@@ -175,3 +175,30 @@ test("law: an ask made while a read is in flight is a second read, started after
   assert.equal(started.length, 2, "and nothing more is asked")
   off()
 })
+
+test("law: whatever asks failed and whenever the box was reached, a last reach and an answer read as if answered at once", () =>
+  forAllAsync(200, async (rng, seed) => {
+    const settle = async () => {
+      for (let i = 0; i < 10; i++) await Promise.resolve()
+    }
+    const name = `reach-${seed}`
+    const pending: ((up: boolean) => void)[] = []
+    const q = asked.family(
+      (s: string) => s,
+      (s: string) => new Promise<string>((ok, no) => pending.push(up => (up ? ok(s) : no(new Error("away"))))),
+    )(name)
+    const off = q.hear(() => {})
+    for (let step = 0; step < 12; step += 1) {
+      if (rng.bool(0.3)) asked.reached()
+      else pending.shift()?.(false)
+      await settle()
+    }
+    asked.reached()
+    while (pending.length > 0) {
+      pending.shift()?.(true)
+      await settle()
+    }
+    assert.deepEqual(q.now(), lo.val(name))
+    assert.equal(q.behind(), null)
+    off()
+  }))

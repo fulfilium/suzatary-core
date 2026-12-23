@@ -287,6 +287,7 @@ function connect(): void {
     // A reopened connection may have missed a deploy, or a login the box could not name.
     opened: () => {
       app.dispatch({ type: "Opened" });
+      asked.reached();
       void sync();
       void builds.check().catch(() => {});
       askWhoAndWhere();

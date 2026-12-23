@@ -6,6 +6,8 @@
 
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 import { atTheTerminal, fold, INBOX_HELD, openInbox, PHONE, PROPOSED_BASE, rerunTriage, SIGNED_POST, suite, tapAtTheFoot, tapped, WRITE_BASE, converse } from "./harness";
 import cast from "../test/cast";
@@ -13,6 +15,8 @@ import cast from "../test/cast";
 const { proposed } = cast.world;
 
 const app = await suite("inbox");
+const SHOTS = process.env["SUZATARY_SHOTS"] ?? join(tmpdir(), "suzatary-shots");
+const photographed = (name: string): Promise<void> => app.page.screenshot(join(SHOTS, `${name}.png`));
 
 /** The todo the fixture's run proposes adding, and the one it proposes closing. */
 const ADDED = proposed.id;
@@ -388,4 +392,29 @@ app.scene("cards of interleaved conversations stay where they were first drawn",
   const layouts = await app.page.evaluate<string[]>(`window.__layouts`);
   await stop();
   assert.equal(layouts.length, 1, `the cards moved after they were drawn:\n${layouts.join("\n")}`);
+});
+
+// A deploy restarts the box under an open page. What a card's read did not get is asked again when the stream reopens.
+app.scene("a card read while the box is away says so in the page's words, and has its buttons once it is back, with no reload", async () => {
+  const id = await propose(WRITE_BASE, "propose the reply opened by its question", 0);
+  const card = `.inboxpage .proposal[data-conversation="${id}"]`;
+  await app.page.navigate(`${WRITE_BASE}/#/`);
+  await app.page.failRequests(["/events", "/drawn"]);
+  await app.page.navigate(`${WRITE_BASE}/#/inbox`);
+  await app.page.reload();
+  await app.page.waitFor(`document.querySelector(".inboxpage .decision-unresolved .problem") !== null`, { timeout: 15000 });
+  const said = await app.page.evaluate<string>(`document.querySelector(".inboxpage").textContent`);
+  assert.match(said, /the box could not be reached/);
+  assert.equal(said.includes("Failed to fetch"), false, said);
+  for (const scheme of ["light", "dark"] as const) {
+    await app.page.colorScheme(scheme);
+    await photographed(`phone-${scheme}-inbox-box-away`);
+  }
+  await app.page.colorScheme(null);
+  await app.page.evaluate(`(window.e2eSameDocument = true)`);
+  await app.page.resumeRequests();
+  await app.page.waitFor(`document.querySelector('${card} .act-send') !== null`, { timeout: 45000 });
+  assert.equal(await app.page.evaluate<boolean>(`window.e2eSameDocument === true`), true);
+  await photographed("phone-light-inbox-box-back");
+  await dismissed(card, "e2e cleanup");
 });
