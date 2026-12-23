@@ -10,11 +10,9 @@ made-up correspondents, every address under a reserved domain.
 
 == What you need
 
-- A Linux box that stays on, with #link("https://nixos.org/download")[Nix] and
-  flakes enabled. The background jobs are systemd user units: NixOS declares
-  them for you, and on another Linux `nix run git+<app>#box -- install` installs
-  them (`AGENT.md` section 4.8; tested on Ubuntu only; you run the root steps by
-  hand, the certificate's renewal included).
+- A Linux box that stays on and runs systemd: NixOS, or another Linux with
+  #link("https://nixos.org/download")[Nix] and flakes enabled (tested on Ubuntu
+  only). `AGENT.md` section 1 says how to set it up.
 - A #link("https://tailscale.com")[Tailscale] network with the box and your
   phone on it. It is the only way into the app.
 - A Claude subscription.
@@ -152,43 +150,22 @@ The account's own card then opens Google's consent page; Google sends you back t
 app, and the box keeps what it granted. A sign-in Google later refuses (revoked, or
 ended by a client still in Testing) puts the same card back in the Inbox.
 
-== Running it on NixOS
+== Running it
 
-Your system's configuration takes the app's NixOS module from the app's own
-flake (`nixosModules.default` of `git+<app>`, where `<app>` is the https URL you fetch the app from),
-and points it at your checkout; which app the units run is your repository's
-lock, never the configuration's:
+The background jobs are systemd user units. NixOS takes them from the app's
+module; on another Linux, `nix run git+<app>#box -- install` installs them, where
+`<app>` is the https URL you fetch the app from. Either way, which app the units
+run is your repository's lock. `AGENT.md` section 4.8 has the steps for both,
+with a check for each.
 
-```nix
-services.suzatary = {
-  enable = true;
-  user = "ada";
-  userRepo = "/home/ada/secretary";
-  web.tlsDomain = "ada-box.tailnet.ts.net";
-};
-```
+The app is served at `https://` your box's MagicDNS name, the one you gave
+`init`, with a certificate from `tailscale cert`. Turn on HTTPS certificates in
+your tailnet's admin console first: without a certificate the web app does not
+start.
 
-`web.tlsDomain` is the box's MagicDNS name, the one you gave `init`: the
-module mints a certificate for it with `tailscale cert` and serves the app at
-`https://` that name. Turn on HTTPS certificates in your tailnet's admin
-console first. Without it the app is plain http, which a browser treats as
-insecure: the app cannot verify your todos' history, and a phone cannot
-install it.
-
-After `nixos-rebuild switch`, run `systemctl --user start suzatary-roots`
-once. It builds the app your lock names and links it where every unit runs it
-from. From then on the units sync mail every five minutes, let the triage
-agent propose, let the secretary review, serve the app on your tailnet, and
-commit and push what the box wrote to your repository.
-
-A unit file under `~/.config/systemd/user/` takes precedence over the ones the
-module writes, so check what really runs:
-
-```console
-$ systemctl --user show -p FragmentPath suzatary-triage.timer
-```
-
-It must name a path under `/etc/systemd/user`.
+From then on the units sync mail every five minutes, let the triage agent
+propose, let the secretary review, serve the app on your tailnet, and commit and
+push what the box wrote to your repository.
 
 #shot("list-desktop.png", [The app at desktop width: the list beside a todo's reading.])
 

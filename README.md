@@ -111,10 +111,9 @@ the full threat model.
 
 ## Quick start
 
-What you need: a box running [NixOS](https://nixos.org/download) (flakes on; for
-another Linux, see [`AGENT.md`](AGENT.md) section 4.8),
+What you need: a Linux box that stays on, NixOS or another Linux with Nix,
 [Tailscale](https://tailscale.com) on the box and your phone, and a Claude
-subscription.
+subscription. [`AGENT.md`](AGENT.md) section 1 says how to set each one up.
 
 Setting up is a series of commands, each with a check of what it must print:
 [`AGENT.md`](AGENT.md) holds them, written for a coding agent working on your
