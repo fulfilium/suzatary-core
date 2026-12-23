@@ -260,7 +260,6 @@ export interface Proposals extends Replicated, Written, Literals {
 }
 
 export interface Chains {
-  hold: (name: string, objects: string, untrusted: string) => string;
   hold_chain: (name: string, chain: ChainStore) => string;
   drop: (name: string) => void;
   /** The set at `at`, read once, to link every term of one reading. */

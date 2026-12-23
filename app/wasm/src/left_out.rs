@@ -7,6 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::{Deserialize, Serialize};
 use wasm_bindgen::prelude::*;
 
+use crate::object_rows::Standing;
 use crate::{json, parsed};
 
 /// What a reader knows of its own objects that its reading does not: the names the box refused, and
@@ -18,25 +19,18 @@ pub(crate) struct Marks {
 }
 
 impl Marks {
-    /// The marks of the rows a page hands a reading, `[{hash, text, refused?}]`.
-    pub(crate) fn of_rows(rows: &str) -> Result<Marks, String> {
-        #[derive(Deserialize)]
-        struct Row {
-            hash: String,
-            text: String,
-            refused: Option<String>,
-        }
-        let rows: Vec<Row> = serde_json::from_str(rows).map_err(|e| e.to_string())?;
+    /// The marks of these standing objects.
+    pub(crate) fn of<'s>(rows: impl IntoIterator<Item = Standing<'s>>) -> Marks {
         let mut marks = Marks::default();
-        for row in rows {
-            if row.text.starts_with("Signed(") {
-                marks.signatures.insert(row.hash.clone());
+        for (name, text, refused) in rows {
+            if text.starts_with("Signed(") {
+                marks.signatures.insert(name.to_hex());
             }
-            if row.refused.is_some() {
-                marks.refused.insert(row.hash);
+            if refused.is_some() {
+                marks.refused.insert(name.to_hex());
             }
         }
-        Ok(marks)
+        marks
     }
 }
 
