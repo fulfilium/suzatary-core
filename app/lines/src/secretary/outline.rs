@@ -136,7 +136,8 @@ impl Rounds {
         self.live.iter().map(|round| round.opening).collect()
     }
 
-    /// When the latest line was written.
+    /// When the last line was written, turn or not (`row::last_at` gives the last turn): the box
+    /// sends conversations in this order.
     #[must_use]
     pub fn latest(&self) -> Datetime {
         self.latest

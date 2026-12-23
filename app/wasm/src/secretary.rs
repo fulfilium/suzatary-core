@@ -710,14 +710,14 @@ impl Lines {
         Ok(payload)
     }
 
-    /// Each own line of conversation `id` the box does not hold, with the lines its ruling is
-    /// drawn on.
     /// Every conversation once a pull has ended whole, and after a reload, which forgets that,
     /// once every head the box spoke of is held.
     fn held_of(&self) -> Counted {
         counted(self.ever_whole() || self.0.holds_all_said())
     }
 
+    /// Each own line of conversation `id` the box does not hold, with the lines its ruling is
+    /// drawn on.
     fn rulings_of(&self, id: &ConversationId) -> Vec<Ruled> {
         self.0
             .rulings(id)

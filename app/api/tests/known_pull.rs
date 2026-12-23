@@ -168,7 +168,7 @@ fn a_pull_that_lacks_nothing_sends_nothing_and_reads_no_object() {
     counted.reads();
 
     let known =
-        routes::lines_skeleton(conversations, &since, books, now, Cut::PIECE).expect("the pull");
+        routes::lines_skeleton(conversations, &since, books, now, Cut::piece()).expect("the pull");
     let bytes = serde_json::to_vec(&known).expect("prints").len();
     assert_eq!(known.since, suzatary_store::wire::store::SinceRead::Known);
     assert!(known.nodes.is_empty() && known.keys.is_empty() && known.rest == 0);
@@ -198,7 +198,7 @@ fn a_pull_that_lacks_nothing_sends_nothing_and_reads_no_object() {
     }
     lines.lines.append(line).expect("appended");
     let next =
-        routes::lines_skeleton(conversations, &since, books, now, Cut::PIECE).expect("the pull");
+        routes::lines_skeleton(conversations, &since, books, now, Cut::piece()).expect("the pull");
     assert_eq!(next.nodes.len(), 1);
     assert_eq!(
         next.keys.keys().cloned().collect::<Vec<_>>(),

@@ -1896,7 +1896,7 @@ fn the_answers_vector_holds_every_answer() {
         &nothing,
         books,
         at,
-        routes::Cut::PIECE,
+        routes::Cut::piece(),
     )
     .expect("the lines")]);
     let skeleton = routes::lines_skeleton(
@@ -1904,7 +1904,7 @@ fn the_answers_vector_holds_every_answer() {
         &nothing,
         books,
         at,
-        routes::Cut::PIECE,
+        routes::Cut::piece(),
     )
     .expect("the skeleton");
     let mut names: Vec<&str> = skeleton

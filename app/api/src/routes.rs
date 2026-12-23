@@ -575,15 +575,29 @@ pub struct Books<'a> {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Cut {
     Whole,
-    /// The shortest run, parents first, of whole groups whose literals reach this many bytes, so
-    /// at least one group. A group is a conversation's lines, or one object of a store that has
-    /// none.
-    Bytes(usize),
+    /// The first of the schedule's pieces ([`pieces::cut`]): whole groups, parents first, until
+    /// the literals reach its first size. A group is a conversation's lines, or one object of a
+    /// store that has none.
+    Pieces(Schedule),
 }
 
 impl Cut {
     /// A megabyte of literals and the rest of its last group.
-    pub const PIECE: Cut = Cut::Bytes(1 << 20);
+    #[must_use]
+    pub fn piece() -> Cut {
+        Cut::bytes(NonZeroUsize::MIN.saturating_add((1 << 20) - 1))
+    }
+
+    /// Pieces that each hold `most` bytes of literals and the rest of their last group.
+    ///
+    /// # Panics
+    ///
+    /// Never: the ceiling is the first size, so it is not below it.
+    #[must_use]
+    pub fn bytes(most: NonZeroUsize) -> Cut {
+        let schedule = Schedule::new(most, NonZeroUsize::MIN, most);
+        Cut::Pieces(schedule.expect("a ceiling equal to the first size"))
+    }
 }
 
 /// `GET /api/stores/<store>/objects?since=<frontier>`: what a replica lacks, cut by `cut`.
@@ -930,20 +944,15 @@ where
                 .collect();
             let first = match cut {
                 Cut::Whole => &ordered[..],
-                Cut::Bytes(most) => {
-                    let most = NonZeroUsize::new(most).unwrap_or(NonZeroUsize::MIN);
-                    let schedule = Schedule::new(most, NonZeroUsize::MIN, most)
-                        .map_err(|e| Refusal::internal(e.to_string()))?;
-                    pieces::cut(
-                        &ordered,
-                        &schedule,
-                        |&(_, _, weight)| weight,
-                        |&(name, envelope, _)| sends.group(name, envelope),
-                    )
-                    .first()
-                    .copied()
-                    .unwrap_or_default()
-                }
+                Cut::Pieces(schedule) => pieces::cut(
+                    &ordered,
+                    &schedule,
+                    |&(_, _, weight)| weight,
+                    |&(name, envelope, _)| sends.group(name, envelope),
+                )
+                .first()
+                .copied()
+                .unwrap_or_default(),
             };
             for &(name, envelope, _) in first {
                 let (item, weight) = sends.emit(name, envelope);
@@ -956,8 +965,7 @@ where
                     .iter()
                     .map(|&(_, _, weight)| weight)
                     .sum::<usize>();
-            Ok::<_, Refusal>(())
-        })?;
+        });
         // The pieces are sent in `order`, not as a prefix of the linear order, so the frontier is
         // what the asker held joined to the closure of what it was sent.
         let sent: Vec<_> = piece.sent.iter().map(|(name, _)| *name).collect();
