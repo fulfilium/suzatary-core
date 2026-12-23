@@ -388,10 +388,11 @@ impl Program for Typst {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::held::Prices;
     use crate::needs::Listed;
     use proptest::prelude::*;
     use serde_json::{Value, json};
-    use suzatary_api::wire::Priced;
+    use suzatary_api::wire::{Priced, PricesPayload};
 
     fn entry() -> impl Strategy<Value = Value> {
         (
@@ -576,7 +577,7 @@ mod tests {
                 moves: vec!["calm".to_owned()],
             })
             .collect();
-        let f = fold(&entries).priced(prices);
+        let f = fold(&entries).priced(heard(prices));
         assert_eq!(
             shown_ids(&f),
             ["other", "need", "urgent", "mid", "elsewhere"]
@@ -622,11 +623,21 @@ mod tests {
             shown_ids(&unpriced),
             ["n", "e1", "s1", "e2", "e3", "s2", "s3"]
         );
-        let by_objectives = unpriced.priced(prices);
+        let by_objectives = unpriced.priced(heard(prices));
         assert_eq!(
             shown_ids(&by_objectives),
             ["s1", "e1", "e2", "s2", "e3", "s3", "n"]
         );
+    }
+
+    fn heard(prices: Vec<Priced>) -> Prices {
+        let mut held = Prices::default();
+        held.heard(PricesPayload {
+            at: "2026-08-29T10:00:00".to_owned(),
+            prices,
+            works: Vec::new(),
+        });
+        held
     }
 
     fn shown_ids(f: &Folded) -> Vec<&str> {

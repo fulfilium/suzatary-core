@@ -268,8 +268,6 @@ pub(crate) fn conflicts(e: &Entry) -> Vec<(&str, &[String])> {
 pub(crate) enum Standing<'a> {
     Value(f64),
     Absent,
-    /// A todo of a chain this device does not hold yet: the chain's name.
-    NotYet(&'a str),
     /// On a loop: the Prodrome's sentence, which names the path and the revise that ends it.
     OnLoop(&'a str),
     /// Does not link: the Prodrome's sentence, which names each todo the set does not hold, each
@@ -311,7 +309,6 @@ pub(crate) fn worded(s: Standing<'_>) -> String {
     match s {
         Standing::Value(v) => pct(v),
         Standing::Absent => "unpriced".to_owned(),
-        Standing::NotYet(_) => "not yet priced".to_owned(),
         Standing::OnLoop(text) => text.to_owned(),
         Standing::Unlinked(why) => why.to_owned(),
     }
@@ -519,7 +516,14 @@ impl Asked {
     ) -> Vec<Effect<A>> {
         match self {
             Asked::Undo { todo, of, title } if pressed(&answer) => {
-                vec![Asked::begin(chain, &todo, Acting::Undo(of), When::Now, title, wrap)]
+                vec![Asked::begin(
+                    chain,
+                    &todo,
+                    Acting::Undo(of),
+                    When::Now,
+                    title,
+                    wrap,
+                )]
             }
             Asked::Undo { .. } => Vec::new(),
             Asked::Act {

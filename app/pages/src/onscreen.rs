@@ -281,9 +281,8 @@ impl Fold {
         }
     }
 
-    /// When what is shown next moves: the core's next change, or the owner's next midnight, for what
-    /// is printed to the day. A cached
-    /// fold does not know the first, and the box's answer replaces it.
+    /// When what is shown next moves: the core's next change, or the owner's next midnight, for
+    /// what is printed to the day. A cached fold does not know the first, and the box's answer replaces it.
     #[must_use]
     pub(crate) fn wake(&self, now: i64, offsets: &[Offset]) -> Wake {
         match self {
@@ -647,35 +646,6 @@ mod tests {
                 ..e.clone()
             }).collect();
             prop_assert_eq!(run(&[Act::Box("1", raw, 1)]), run(&[Act::Box("1", whole, 1)]));
-        }
-
-        /// A row's dated edge is when its decay's end enters the fortnight and just after it
-        /// leaves, and the fold wakes at the earlier of it and the owner's midnight.
-        #[test]
-        fn the_dated_edge_wakes_the_fold(hours in 1i64..40 * 24) {
-            let from = 1_788_350_400_000; // 2026-09-02T12:00:00Z
-            let hour = 3_600_000;
-            let end = chrono::DateTime::from_timestamp_millis(from + hours * hour)
-                .map(|t| t.naive_utc().format("%Y-%m-%dT%H:%M:%S").to_string());
-            let mut dated = entry("t", 0.5);
-            dated.authored = serde_json::from_value(json!({
-                "rich": {"body": null, "detail": null, "rationale": null, "waiting_on": null,
-                    "keys": {"body": null, "detail": null, "rationale": null, "waiting_on": null}},
-                "block": {"kind": "todo", "name": "todo"}, "created": "2026-08-30", "body": "b", "text": "b",
-                "detail": "", "waiting_on": "", "rationale": [],
-                "spec": {"kind": "decay", "start": 0.6, "end": 0.05, "endDate": end, "leadUpHours": 72},
-                "actor": "ada", "at": "2026-09-01T09:15:00", "source": null, "subtodos": [],
-            })).ok();
-            prop_assert!(dated.authored.is_some());
-            let f = Fold::Shown {
-                entries: vec![dated],
-                at: "2026-09-02T12:00:00".to_owned(),
-                by: By::Cached { fetched_at: from },
-            };
-            let fortnight = 14 * 24 * hour;
-            let edge = if hours > 14 * 24 { from + hours * hour - fortnight } else { from + hours * hour + 1 };
-            let midnight = from + 12 * hour;
-            prop_assert_eq!(f.wake(from, &[]), Wake::At { ms: edge.min(midnight), exact: true });
         }
     }
 

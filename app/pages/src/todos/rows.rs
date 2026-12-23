@@ -26,7 +26,7 @@ pub struct Spot {
 }
 
 impl Spot {
-    pub(super) fn new(place: &str, todo: &str) -> Spot {
+    pub fn new(place: &str, todo: &str) -> Spot {
         Spot {
             place: place.to_owned(),
             todo: todo.to_owned(),
@@ -89,8 +89,7 @@ pub(super) fn day_words(day: NaiveDate, today: NaiveDate) -> String {
 
 impl Model {
     pub(super) fn name_of(&self, todo: &str) -> String {
-        self.entry(todo)
-            .map_or_else(|| todo.to_owned(), headline)
+        self.entry(todo).map_or_else(|| todo.to_owned(), headline)
     }
 
     fn names_of(&self, todos: &[String]) -> String {
@@ -101,7 +100,12 @@ impl Model {
             .join(", ")
     }
 
-    pub(super) fn row(&self, place: &str, shown: &Shown<'_>, within: Within<'_>) -> (String, Node<Msg>) {
+    pub(super) fn row(
+        &self,
+        place: &str,
+        shown: &Shown<'_>,
+        within: Within<'_>,
+    ) -> (String, Node<Msg>) {
         let e = shown.entry();
         let spot = Spot::new(place, &e.todo);
         let key = spot.key();
@@ -138,27 +142,47 @@ impl Model {
     }
 
     /// The lines under the title, in the order a person needs them.
-    fn facts(&self, shown: &Shown<'_>, within: Within<'_>, fold: Fold) -> Vec<(String, Node<Never>)> {
+    fn facts(
+        &self,
+        shown: &Shown<'_>,
+        within: Within<'_>,
+        fold: Fold,
+    ) -> Vec<(String, Node<Never>)> {
         let e = shown.entry();
         let mut lines: Vec<(String, Node<Never>)> = Vec::new();
         if let Some(Placed::Back(Why::Refused(why) | Why::Unmade(why))) = self.placed(e) {
-            lines.push(line("refused", "rowrefused", &format!("Not taken by the box: {why}")));
+            lines.push(line(
+                "refused",
+                "rowrefused",
+                &format!("Not taken by the box: {why}"),
+            ));
         }
         let today = self.today();
-        let day = |due: &str| due.parse::<NaiveDate>().map_or_else(|_| due.to_owned(), |due| day_words(due, today));
+        let day = |due: &str| {
+            due.parse::<NaiveDate>()
+                .map_or_else(|_| due.to_owned(), |due| day_words(due, today))
+        };
         match shown {
-            Shown::Past(past) => lines.push(line("due", "rowdue late", &format!("Was due {}", day(past.due)))),
+            Shown::Past(past) => lines.push(line(
+                "due",
+                "rowdue late",
+                &format!("Was due {}", day(past.due)),
+            )),
             Shown::Next(_) | Shown::Waiting(_) => {
                 // A conflict is as urgent as its most urgent side.
                 if let Some(due) = shown.works().iter().filter_map(|w| w.due.as_deref()).min() {
                     lines.push(line("due", "rowdue", &format!("Due {}", day(due))));
                 }
             }
-            Shown::Other(e) => lines.push(line("state", "", match e.state {
-                EntryState::Open => "a goal",
-                EntryState::Completed => "done",
-                EntryState::Cancelled => "cancelled",
-            })),
+            Shown::Other(e) => lines.push(line(
+                "state",
+                "",
+                match e.state {
+                    EntryState::Open => "a goal",
+                    EntryState::Completed => "done",
+                    EntryState::Cancelled => "cancelled",
+                },
+            )),
         }
         let chips: Vec<Node<Never>> = [
             e.unconfirmed.then(|| view! { Span "chip prov" {Title => "Not confirmed yet. The list shows its words; open it to read what was written and confirm it."} ["unconfirmed"] }),
@@ -177,10 +201,18 @@ impl Model {
         }
         match shown {
             Shown::Next(Next { lets, .. }) if !lets.is_empty() => {
-                lines.push(line("lets", "", &format!("Lets you: {}", self.names_of(lets))));
+                lines.push(line(
+                    "lets",
+                    "",
+                    &format!("Lets you: {}", self.names_of(lets)),
+                ));
             }
             Shown::Waiting(waiting) => {
-                lines.push(line("on", "", &format!("Waits on: {}", self.names_of(waiting.on))));
+                lines.push(line(
+                    "on",
+                    "",
+                    &format!("Waits on: {}", self.names_of(waiting.on)),
+                ));
             }
             Shown::Next(_) | Shown::Past(_) | Shown::Other(_) => {}
         }
@@ -188,7 +220,12 @@ impl Model {
         lines
     }
 
-    fn goal_lines(&self, shown: &Shown<'_>, within: Within<'_>, fold: Fold) -> Vec<(String, Node<Never>)> {
+    fn goal_lines(
+        &self,
+        shown: &Shown<'_>,
+        within: Within<'_>,
+        fold: Fold,
+    ) -> Vec<(String, Node<Never>)> {
         let words = match shown {
             Shown::Past(_) => Does::looking_back,
             Shown::Next(_) | Shown::Waiting(_) => Does::words,
@@ -196,7 +233,10 @@ impl Model {
         };
         let goals: Vec<&Does> = shown.works().iter().flat_map(|work| &work.goals).collect();
         if goals.is_empty() {
-            let priced = self.fold.as_ref().is_some_and(|f| f.needs(&self.chain).prices());
+            let priced = self
+                .fold
+                .as_ref()
+                .is_some_and(|f| f.needs(&self.chain).prices());
             return priced
                 .then(|| line("goals", "", "Serves no goal yet"))
                 .into_iter()
@@ -232,18 +272,28 @@ impl Model {
 
     fn opened_row(&self, e: &Entry) -> Vec<Node<Msg>> {
         let id = &e.todo;
-        let detail = e.authored.as_ref().filter(|a| !a.detail.is_empty()).map(|a| {
-            rich(a.rich.detail.as_deref(), &a.detail, "rowdetail")
-        });
+        let detail = e
+            .authored
+            .as_ref()
+            .filter(|a| !a.detail.is_empty())
+            .map(|a| rich(a.rich.detail.as_deref(), &a.detail, "rowdetail"));
         let verb = |v: Verb| button(v.label(), Go::Act(Msg::Act(id.clone(), v)));
         let offers = |v: Verb| self.writes() && applicable(e).contains(&v);
-        let to_page = if self.writes() && is_open(e) { "Edit" } else { "Open" };
+        let to_page = if self.writes() && is_open(e) {
+            "Edit"
+        } else {
+            "Open"
+        };
         let acts: Vec<Node<Msg>> = [
             offers(Verb::Confirm).then(|| verb(Verb::Confirm)),
             offers(Verb::Reopen).then(|| verb(Verb::Reopen)),
             Some(button(to_page, Go::Link(To::Todo(id).href()))),
-            Some(button("Ask", Go::Link(To::Ask(&format!("todo:{}/{id}", self.chain)).href()))),
-            (self.writes() && is_open(e)).then(|| button("Add a step", Go::Act(Msg::Under(id.clone())))),
+            Some(button(
+                "Ask",
+                Go::Link(To::Ask(&format!("todo:{}/{id}", self.chain)).href()),
+            )),
+            (self.writes() && is_open(e))
+                .then(|| button("Add a step", Go::Act(Msg::Under(id.clone())))),
             offers(Verb::Cancel).then(|| verb(Verb::Cancel)),
         ]
         .into_iter()
@@ -262,5 +312,8 @@ impl Model {
 
 fn line(key: &str, class: &str, words: &str) -> (String, Node<Never>) {
     let class = format!("unfolds-fact {class}");
-    (key.to_owned(), view! { P {viewtree::Attr::Class => class.trim_end()} [words] })
+    (
+        key.to_owned(),
+        view! { P {viewtree::Attr::Class => class.trim_end()} [words] },
+    )
 }

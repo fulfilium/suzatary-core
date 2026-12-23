@@ -140,7 +140,9 @@ impl Needs {
         for (waiter, blocker) in waits.into_iter().collect::<BTreeSet<_>>() {
             let (waiter, blocker) = (&open[waiter].todo, &open[blocker].todo);
             on.entry(waiter.clone()).or_default().push(blocker.clone());
-            lets.entry(blocker.clone()).or_default().push(waiter.clone());
+            lets.entry(blocker.clone())
+                .or_default()
+                .push(waiter.clone());
         }
         Needs { listed, on, lets }
     }

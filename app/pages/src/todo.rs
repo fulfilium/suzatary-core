@@ -34,14 +34,15 @@ use crate::chrome::{
 
 use crate::form::{self, Kind, Markup, PriceMsg, Pricing, Refusal};
 use crate::groups::Chip;
-use crate::level::{self, LevelMsg, Levelling};
 use crate::held::{Folded, Prices, Unsents};
+pub use crate::level::LevelMsg;
+use crate::level::{self, Levelling};
 use crate::pending::{Asks, Heard, Pending};
 use crate::places::{Place, Question};
 use crate::restore::{self, Ends, Restore, Restoring};
 use crate::runtime::{
-    self, Act, AppEffect, Context, Core, Effect, Gate, Input, Kept, Listening, Local, Secret,
-    When, alert, pressed,
+    self, Act, AppEffect, Context, Core, Effect, Gate, Input, Kept, Listening, Local, Secret, When,
+    alert, pressed,
 };
 use crate::serves::{ServesMsg, Serving};
 use crate::todoparts::{
@@ -1329,7 +1330,9 @@ impl Model {
 
     fn level_box(&self, e: &Entry) -> Option<Node<Msg>> {
         e.authored.as_ref().filter(|a| kind(a) == "situation")?;
-        Some(view! { Div "why editbox levelbox" [self.level.view(&e.todo, level::now_of(e)).map(Msg::Level)] })
+        Some(
+            view! { Div "why editbox levelbox" [self.level.view(&e.todo, level::now_of(e)).map(Msg::Level)] },
+        )
     }
 
     fn reading(&self, e: &Entry) -> Node<Msg> {
@@ -1347,10 +1350,9 @@ impl Model {
         let rule = self.payload().and_then(|p| rule(&p.rule));
         let why = match Standing::of_entry(e) {
             Standing::Absent => None,
-            Standing::Value(_)
-            | Standing::NotYet(_)
-            | Standing::OnLoop(_)
-            | Standing::Unlinked(_) => self.payload().map(|p| why(&p.why, self.dated())),
+            Standing::Value(_) | Standing::OnLoop(_) | Standing::Unlinked(_) => {
+                self.payload().map(|p| why(&p.why, self.dated()))
+            }
         };
         view! { Div "reading" [detail, rule, why] }
     }
@@ -1489,10 +1491,7 @@ impl Model {
     fn curve(&self, e: &Entry) -> Option<Node<Msg>> {
         match Standing::of_entry(e) {
             Standing::Value(_) => {}
-            Standing::Absent
-            | Standing::NotYet(_)
-            | Standing::OnLoop(_)
-            | Standing::Unlinked(_) => return None,
+            Standing::Absent | Standing::OnLoop(_) | Standing::Unlinked(_) => return None,
         }
         let inside = match &self.thirty {
             Thirty::Unasked

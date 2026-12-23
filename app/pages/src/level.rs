@@ -1,8 +1,8 @@
 //! The form that sets the level of a goal: a percent and the reason for it.
 
 use components::{Disclosure, Fold, Go, button};
-use viewtree::view;
 use viewtree::Node;
+use viewtree::view;
 
 use crate::form::{self, Refusal};
 use crate::runtime::Act;
@@ -85,7 +85,13 @@ impl Levelling {
             ) => {
                 let why = why.trim();
                 let read = form::percent(percent);
-                match read.and_then(|percent| if why.is_empty() { Err(WHY) } else { Ok(percent) }) {
+                match read.and_then(|percent| {
+                    if why.is_empty() {
+                        Err(WHY)
+                    } else {
+                        Ok(percent)
+                    }
+                }) {
                     Err(words) => {
                         said.say(words);
                         Asks::Say(words)
@@ -103,7 +109,9 @@ impl Levelling {
                     }
                 }
             }
-            (LevelMsg::Percent(_) | LevelMsg::Why(_) | LevelMsg::Send, Levelling::Shut) => Asks::Nothing,
+            (LevelMsg::Percent(_) | LevelMsg::Why(_) | LevelMsg::Send, Levelling::Shut) => {
+                Asks::Nothing
+            }
         }
     }
 
@@ -117,12 +125,20 @@ impl Levelling {
     /// The line of `goal`, and the form below it where it is open.
     pub(crate) fn view(&self, goal: &str, now: String) -> Node<LevelMsg> {
         let open = match self {
-            Levelling::Open { goal: open, percent, why, said } if open == goal => Some((percent, why, said)),
+            Levelling::Open {
+                goal: open,
+                percent,
+                why,
+                said,
+            } if open == goal => Some((percent, why, said)),
             Levelling::Open { .. } | Levelling::Shut => None,
         };
         let flip = match open {
             Some(_) => LevelMsg::Shut,
-            None => LevelMsg::Open { goal: goal.to_owned(), now },
+            None => LevelMsg::Open {
+                goal: goal.to_owned(),
+                now,
+            },
         };
         Disclosure::new("Set the level", Fold::of_open(open.is_some()), format!("levelbody-{goal}")).drawn("setlevel", flip, || {
             open.into_iter()

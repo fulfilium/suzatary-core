@@ -35,7 +35,10 @@ impl Does {
     #[must_use]
     pub fn looking_back(&self) -> String {
         let said = |level: Option<f64>| {
-            level.map_or_else(|| "no level".to_owned(), |level| format!("{}%", whole(level)))
+            level.map_or_else(
+                || "no level".to_owned(),
+                |level| format!("{}%", whole(level)),
+            )
         };
         format!("{} in time, {} if not", said(self.done), said(self.missed))
     }

@@ -8,8 +8,8 @@ use viewtree::Program;
 /// this list when its page is mended, and a press not named here fails the law.
 const KNOWN: &[(&[&str], &[&str], &str)] = &[
     (
-        &["Conversations", "Secretary", "Settings", "Todo"],
-        &["Search"],
+        &["Conversations", "Secretary", "Settings", "Todo", "Todos"],
+        &["Search", "Search todos"],
         "a search has no act to send: Enter and Escape say the words again",
     ),
     (

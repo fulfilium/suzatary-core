@@ -666,7 +666,9 @@ pub(crate) enum Lifecycle {
 pub(crate) enum When {
     /// The moment it is sealed.
     Now,
-    At { at: String },
+    At {
+        at: String,
+    },
 }
 
 /// A proposal as its card saw it.

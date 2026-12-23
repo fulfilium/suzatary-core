@@ -29,8 +29,10 @@ use viewtree::kit::{Reading, para};
 use viewtree::node::slot;
 use viewtree::{Answer, Node, Program, view};
 
-use self::late::{Late, LateMsg};
-use self::rows::{Shown, Spot, Within};
+use self::late::Late;
+pub use self::late::{Closing, LateMsg};
+pub use self::rows::Spot;
+use self::rows::{Shown, Within};
 use crate::actions::Actions;
 use crate::chrome::{self, Chrome, Masthead, Shape, Width, empty, mark};
 use crate::form::{self, Markup, PriceMsg, Pricing, Refusal};
@@ -47,11 +49,12 @@ use crate::runtime::{
     Listening, Local, Register, When, alert,
 };
 use crate::settings::Section;
-use crate::todoparts::{self as parts, Acting, Goes, Verb, applicable, finish, headline, is_open, press};
+use crate::todoparts::{
+    self as parts, Acting, Goes, Verb, applicable, finish, headline, is_open, press,
+};
 use crate::zone::{day_ms, ms as ms_of};
 
 #[derive(Debug, Clone, FromJson, TS)]
-
 #[ts(rename = "TodosFlags")]
 pub struct Flags {
     pub context: Context,
@@ -62,7 +65,6 @@ pub struct Flags {
     #[ts(type = "number")]
     pub now: i64,
 }
-
 
 #[derive(Debug, Clone, Copy, PartialEq, PartialOrd, Ord, Eq)]
 pub enum Hold {
@@ -382,7 +384,6 @@ impl Model {
         self.fold.as_ref().map_or(&[][..], |f| f.entries.as_slice())
     }
 
-
     fn today(&self) -> NaiveDate {
         day_ms(&self.context.offsets, self.at_ms())
     }
@@ -396,20 +397,55 @@ impl Model {
         let actions = Actions::of(fold, &self.chain, &today);
         let here = |shown: &Shown<'_>| !self.in_pile(shown.entry());
         Lists {
-            past: actions.past.into_iter().map(Shown::Past).filter(here).collect(),
-            next: actions.next.into_iter().map(Shown::Next).filter(here).collect(),
-            waiting: actions.waiting.into_iter().map(Shown::Waiting).filter(here).collect(),
+            past: actions
+                .past
+                .into_iter()
+                .map(Shown::Past)
+                .filter(here)
+                .collect(),
+            next: actions
+                .next
+                .into_iter()
+                .map(Shown::Next)
+                .filter(here)
+                .collect(),
+            waiting: actions
+                .waiting
+                .into_iter()
+                .map(Shown::Waiting)
+                .filter(here)
+                .collect(),
         }
+    }
+
+    /// The last day of the todo `id`, where it has passed.
+    fn missed_on(&self, id: &str) -> Option<String> {
+        let past = self.lists(self.fold.as_ref()?).past;
+        past.into_iter().find_map(|shown| match shown {
+            Shown::Past(past) if past.entry.todo == id => Some(past.due.to_owned()),
+            Shown::Past(_) | Shown::Next(_) | Shown::Waiting(_) | Shown::Other(_) => None,
+        })
     }
 
     /// Every todo that holds each of `words`: the open ones in the page's order, then the goals,
     /// then the settled ones.
     fn found<'a>(&self, fold: &'a Folded, words: &str) -> Vec<Shown<'a>> {
         let words: Vec<String> = words.split_whitespace().map(str::to_lowercase).collect();
-        let Lists { past, next, waiting } = self.lists(fold);
+        let Lists {
+            past,
+            next,
+            waiting,
+        } = self.lists(fold);
         let mut found: Vec<Shown<'a>> = past.into_iter().chain(next).chain(waiting).collect();
-        let listed: BTreeSet<&str> = found.iter().map(|shown| shown.entry().todo.as_str()).collect();
-        let others = || fold.entries.iter().filter(|e| !listed.contains(e.todo.as_str()));
+        let listed: BTreeSet<&str> = found
+            .iter()
+            .map(|shown| shown.entry().todo.as_str())
+            .collect();
+        let others = || {
+            fold.entries
+                .iter()
+                .filter(|e| !listed.contains(e.todo.as_str()))
+        };
         let others: Vec<Shown<'a>> = others()
             .filter(|e| is_open(e))
             .chain(others().filter(|e| !is_open(e)))
@@ -443,19 +479,24 @@ impl Model {
                 .map(|shown| row(FOUND, shown))
                 .collect();
         }
-        let Lists { past, next, waiting } = self.lists(fold);
+        let Lists {
+            past,
+            next,
+            waiting,
+        } = self.lists(fold);
         let (first, more) = next.split_at(next.len().min(NEXT_SHOWN));
-        let line = |place: &'static str, at: &'static str, rows: &[Shown<'_>]| -> Vec<(String, Stop)> {
-            let below = match self.fold_of(place) {
-                Fold::Open => rows,
-                Fold::Shut => &[],
+        let line =
+            |place: &'static str, at: &'static str, rows: &[Shown<'_>]| -> Vec<(String, Stop)> {
+                let below = match self.fold_of(place) {
+                    Fold::Open => rows,
+                    Fold::Shut => &[],
+                };
+                (!rows.is_empty())
+                    .then(|| (place.to_owned(), Stop::Line(place.to_owned())))
+                    .into_iter()
+                    .chain(below.iter().map(|shown| row(at, shown)))
+                    .collect()
             };
-            (!rows.is_empty())
-                .then(|| (place.to_owned(), Stop::Line(place.to_owned())))
-                .into_iter()
-                .chain(below.iter().map(|shown| row(at, shown)))
-                .collect()
-        };
         let mut stops = line(PAST, PAST, &past);
         stops.extend(first.iter().map(|shown| row(NEXT, shown)));
         stops.extend(line(MORE, NEXT, more));
@@ -541,7 +582,6 @@ impl Model {
         items.sort_by_key(|i| i.way.rank());
         items
     }
-
 
     fn wanted_keys(&self) -> BTreeSet<KeyKind> {
         let mut keys = BTreeSet::from([
@@ -652,9 +692,9 @@ impl Model {
         ]
     }
 
-
     fn preselect(&self) -> Option<Parent> {
-        self.holds_group(&self.last).then(|| self.parent_of(self.last.clone()))
+        self.holds_group(&self.last)
+            .then(|| self.parent_of(self.last.clone()))
     }
 
     fn holds_group(&self, todo: &str) -> bool {
@@ -950,7 +990,10 @@ impl Model {
 
     /// The prices asked again of the fold that moved, once the box has sent any.
     fn reread(&self) -> Vec<Fx> {
-        self.prices.again(Ask::Reread, &self.chain).into_iter().collect()
+        self.prices
+            .again(Ask::Reread, &self.chain)
+            .into_iter()
+            .collect()
     }
 
     fn routed(&mut self, r: Route) -> Vec<Fx> {
@@ -983,7 +1026,9 @@ impl Model {
                     vec![alert(words)]
                 }
             },
-            Ask::NewDate => self.redated(answered::<runtime::Kept>(answer).map(|runtime::Kept {}| ())),
+            Ask::NewDate => {
+                self.redated(answered::<runtime::Kept>(answer).map(|runtime::Kept {}| ()))
+            }
             Ask::Added => match answered::<Added>(answer) {
                 Ok(Added { todo }) => self.added(&todo),
                 Err(words) => {
@@ -1083,7 +1128,17 @@ impl Model {
                     ActName::Confirm => Verb::Confirm,
                 };
                 let todo = e.todo.clone();
-                self.press(&todo, verb)
+                match (verb, self.missed_on(&todo)) {
+                    (Verb::Done, Some(day)) => self.late(LateMsg::Ask {
+                        todo,
+                        what: Closing::Done,
+                        day,
+                    }),
+                    (Verb::Done, None)
+                    | (Verb::Tend | Verb::Cancel | Verb::Reopen | Verb::Confirm, _) => {
+                        self.press(&todo, verb)
+                    }
+                }
             }
             Keyed::Undo => todo_here
                 .map(|t| self.act(&t, Acting::UndoLast))
@@ -1186,18 +1241,37 @@ impl Model {
     }
 
     /// A line that counts `rows` and holds them while it is open.
-    fn line(&self, place: &'static str, words: &str, class: &str, at: &str, rows: &[Shown<'_>]) -> Option<Node<Msg>> {
+    fn line(
+        &self,
+        place: &'static str,
+        words: &str,
+        class: &str,
+        at: &str,
+        rows: &[Shown<'_>],
+    ) -> Option<Node<Msg>> {
         let n = rows.len();
         let open = self.fold_of(place);
-        let said = if n == 1 { "1 todo".to_owned() } else { format!("{n} todos") };
+        let said = if n == 1 {
+            "1 todo".to_owned()
+        } else {
+            format!("{n} todos")
+        };
         (n > 0).then(|| {
             Disclosure::new(
-                Header::from(Label::counted(words, Count { shown: n.to_string(), said })),
+                Header::from(Label::counted(
+                    words,
+                    Count {
+                        shown: n.to_string(),
+                        said,
+                    },
+                )),
                 open,
                 format!("body-{place}"),
             )
             .with_button([(Data("field"), place.to_owned())])
-            .drawn(class, Msg::Fold(place.to_owned(), open.flip()), || self.rows(at, rows).into_iter().collect())
+            .drawn(class, Msg::Fold(place.to_owned(), open.flip()), || {
+                self.rows(at, rows).into_iter().collect()
+            })
         })
     }
 
@@ -1208,7 +1282,11 @@ impl Model {
     }
 
     fn to_do(&self, fold: &Folded) -> Node<Msg> {
-        let Lists { past, next, waiting } = self.lists(fold);
+        let Lists {
+            past,
+            next,
+            waiting,
+        } = self.lists(fold);
         let (first, more) = next.split_at(next.len().min(NEXT_SHOWN));
         let nothing = next.is_empty().then(|| {
             view! { Div "nothingnow" [
@@ -1334,5 +1412,3 @@ impl Program for Todos {
         m.view()
     }
 }
-
-

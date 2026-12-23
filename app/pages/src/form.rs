@@ -68,8 +68,18 @@ pub(crate) fn compact<M: Clone + 'static>(
 }
 
 /// The field of a search, named `id`.
-pub(crate) fn search<M: Clone + 'static>(id: &str, label: &str, v: &str, typed: fn(String) -> M) -> Node<M> {
-    submits(&Field::new(id, label, SEARCH, v).prompt(label), v, typed, None)
+pub(crate) fn search<M: Clone + 'static>(
+    id: &str,
+    label: &str,
+    v: &str,
+    typed: fn(String) -> M,
+) -> Node<M> {
+    submits(
+        &Field::new(id, label, SEARCH, v).prompt(label),
+        v,
+        typed,
+        None,
+    )
 }
 
 /// A day's field, named `id`, from the first day to the last where they are given.

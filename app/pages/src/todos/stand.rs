@@ -99,7 +99,12 @@ impl Model {
             .collect()
     }
 
-    fn goal_stops(&self, fold: &Folded, goal: &Goal<'_>, planned: &[Shown<'_>]) -> Vec<(String, Stop)> {
+    fn goal_stops(
+        &self,
+        fold: &Folded,
+        goal: &Goal<'_>,
+        planned: &[Shown<'_>],
+    ) -> Vec<(String, Stop)> {
         let line = (goal.place.clone(), Stop::Line(goal.place.clone()));
         let below = match self.fold_of(&goal.place) {
             Fold::Shut => Vec::new(),
