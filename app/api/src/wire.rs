@@ -161,7 +161,7 @@ pub struct TreePayload {
     pub root: TreeNode,
 }
 
-/// `GET /api/<chain>/prices`: each open todo's price under the chain's objectives.
+/// `GET /api/<chain>/prices`: the price of each open todo that moves an objective.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, FromJson, TS)]
 pub struct PricesPayload {
     /// ISO 8601: the instant the prices were read at.

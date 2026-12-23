@@ -170,15 +170,16 @@ fn named_in(shape: &Shape, stores: &mut BTreeSet<Prodrome>) {
     }
 }
 
-/// The price of each open todo of `rows`, under its store's own root, read at `now`. A store
-/// without a root has none.
+/// The price of each open todo of `rows` that moves something, under its store's own root, read at
+/// `now`. A store without a root has none.
 #[must_use]
 pub fn prices(rows: &Rows<'_>, now: Instant) -> BTreeMap<TodoId, Priced> {
     rows.own(now)
         .map_or_else(BTreeMap::new, |plan| priced(rows.entries, &plan, now))
 }
 
-/// The price of each open todo of `entries`, against `plan`.
+/// The price of each open todo of `entries` that moves something, against `plan`. A todo that names
+/// no goal and gains nothing has no entry; a member of a group gains without naming one.
 #[must_use]
 pub fn priced(entries: &[Entry], plan: &Plan, now: Instant) -> BTreeMap<TodoId, Priced> {
     entries
@@ -186,6 +187,10 @@ pub fn priced(entries: &[Entry], plan: &Plan, now: Instant) -> BTreeMap<TodoId, 
         .filter(|entry| entry.is_open())
         .filter_map(|entry| {
             let price = plan.price(&located(entry))?;
+            let moves = moves_of(entry);
+            if moves.is_empty() && price >= 1.0 {
+                return None;
+            }
             let missed = !entry.reading.effects.is_empty()
                 && entry.reading.effects.iter().all(|effects| match effects {
                     Effects::Due { deadline, .. } => instant_of(*deadline) <= now,
@@ -196,7 +201,6 @@ pub fn priced(entries: &[Entry], plan: &Plan, now: Instant) -> BTreeMap<TodoId, 
             } else {
                 Price::Open(price)
             };
-            let moves = moves_of(entry);
             Some((entry.key.clone(), Priced { price, moves }))
         })
         .collect()

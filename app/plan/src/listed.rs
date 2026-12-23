@@ -93,7 +93,8 @@ pub enum Urgency {
     /// Its deadline has passed, so no plan can do it and no price orders it. It stands below the
     /// numbered rows.
     Missed,
-    /// Its store has no one root, so nothing prices it. It stands below the numbered rows.
+    /// It moves nothing, or its store has no one root, so it has no price. It stands below the
+    /// numbered rows.
     Unpriced,
     /// It moves a situation, and the objective reaches no store that holds that situation, so it
     /// has no price under it. It stands below the numbered rows.
@@ -365,7 +366,7 @@ enum Basis {
     /// A situation's level now: no price, so it orders no row.
     Level(Option<f64>),
     Priced(Price),
-    /// Its store has no one root.
+    /// It moves nothing, or its store has no one root.
     Unpriced,
     /// It moves a situation, and the objective reaches no store that holds one.
     Outside,
@@ -580,8 +581,8 @@ fn objects(dag: &Dag<ChainEvent>) -> BTreeMap<Hash, &Envelope> {
         .collect()
 }
 
-/// Each open task's basis: a situation's level, or a todo's price under `under`, none where its
-/// store has no one root, and outside where the objective does not reach its store.
+/// Each open task's basis: a situation's level, or a todo's price under `under`, none where it
+/// moves nothing or its store has no one root, and outside where the objective does not reach its store.
 fn bases(
     open_tasks: &[OpenTask<'_>],
     levels: &BTreeMap<usize, BTreeMap<TodoId, f64>>,

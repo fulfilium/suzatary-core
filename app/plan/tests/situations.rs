@@ -179,7 +179,7 @@ fn open(price: &Price) -> f64 {
 }
 
 /// Section 4's table, to the fifth digit: `a` 0.80561, `b` 0.88553 and `f` 0.94011, against the
-/// plan as it is. `n` moves nothing and its price is 1.
+/// plan as it is. `n` moves nothing and has no price.
 #[test]
 fn the_worked_example_prices_each_todo_against_the_plan() {
     let priced = prices(example(), 3);
@@ -187,7 +187,7 @@ fn the_worked_example_prices_each_todo_against_the_plan() {
     assert_eq!(five("a"), "0.80561");
     assert_eq!(five("b"), "0.88553");
     assert_eq!(five("f"), "0.94011");
-    assert_eq!(five("n"), "1.00000");
+    assert!(!priced.contains_key("n"));
 }
 
 /// The list orders the todos by price, so a todo that moves nothing comes last.
@@ -207,7 +207,7 @@ fn the_list_orders_by_price_and_a_todo_that_moves_nothing_comes_last() {
         .collect();
     let order: Vec<&str> = todos.iter().map(|(id, _)| *id).collect();
     assert_eq!(order, ["a", "b", "f", "n"]);
-    assert_eq!(todos[3].1, &Urgency::Priced { price: 1.0 });
+    assert_eq!(todos[3].1, &Urgency::Unpriced);
 }
 
 /// A todo whose deadline has passed has no price and stays in the list as a missed row.
