@@ -467,6 +467,10 @@ fn holding_the_same_card_again_is_not_a_second_line() {
     let again = reviewed();
     assert_eq!(again.rounds, 0, "nothing new was standing");
     assert_eq!(again.standing, 3);
+    assert_eq!(
+        suzatary_cli::commands::secretary::reviewed_text(&again),
+        "secretary: nothing new to review, 3 held card(s) stay open"
+    );
     assert!(
         again.decided.is_empty(),
         "a card already held today is already recorded: {:?}",

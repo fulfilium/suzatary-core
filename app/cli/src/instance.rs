@@ -977,6 +977,25 @@ inbox_folders = ["Inbox"]
         let _ = std::fs::remove_file(&path);
     }
 
+    /// The operator chooses who may read the file, and a tap leaves that choice alone.
+    #[test]
+    fn an_edit_keeps_the_mode_of_the_file() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let path = write(GOOD, "edits-keep-mode");
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600)).expect("a mode");
+        let edits = InstanceEdits::new(path.clone(), suzatary_services::plugin::Release::default());
+        edits
+            .allow_web(&"*.gov.uk".parse().expect("a rule"))
+            .expect("allowed");
+        let mode = std::fs::metadata(&path).expect("the file").permissions();
+        assert_eq!(mode.mode() & 0o777, 0o600);
+        assert!(
+            std::fs::read_to_string(&path)
+                .expect("reads")
+                .contains("*.gov.uk")
+        );
+    }
+
     #[test]
     fn each_instance_keeps_its_own_epochs() {
         let env = env();

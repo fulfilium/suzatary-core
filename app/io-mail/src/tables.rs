@@ -10,7 +10,7 @@ use std::time::Duration;
 use suzatary_grant::{KeptGrant, Redirect, State, Verifier};
 use suzatary_health::health::plugin::CredentialName;
 use suzatary_io_access::secrets::state;
-use suzatary_mail::mail::account::ByPlugin;
+use suzatary_mail::mail::account::{AccountName, ByPlugin, MailAccount, Roster};
 use suzatary_mail::mail::address::EmailAddress;
 use suzatary_mail::mail::oauth::OauthError;
 use suzatary_mail::mail::slot::Slot;
@@ -45,6 +45,27 @@ impl Tables {
             .map(Manifest::allowed)
     }
 
+    /// The grant `by`'s table declares for `slot`.
+    #[must_use]
+    pub fn grant(&self, by: &ByPlugin, slot: Slot) -> Option<&Grant> {
+        self.of(&by.plugin)?
+            .grants()
+            .find(|grant| grant.name().label().eq_ignore_ascii_case(slot.name()))
+    }
+
+    /// The accounts of `roster` that [`watch`](crate::plugged::watch) can open: those whose
+    /// table declares an `imap` grant.
+    pub fn watched<'a>(
+        &'a self,
+        roster: &'a Roster,
+    ) -> impl Iterator<Item = (AccountName, &'a MailAccount, &'a ByPlugin)> {
+        roster.names().filter_map(|(name, account)| {
+            let by = account.plugin()?;
+            self.grant(by, Slot::Imap)?;
+            Some((name, account, by))
+        })
+    }
+
     #[must_use]
     pub fn manifests(&self) -> &[Manifest] {
         &self.manifests
@@ -59,11 +80,9 @@ impl Tables {
     /// Whether `by`'s grant for `slot` is declared and holds a value.
     #[must_use]
     pub fn holds(&self, by: &ByPlugin, slot: Slot) -> bool {
-        self.of(&by.plugin)
-            .and_then(|table| slot_grant(table, slot))
-            .is_some_and(|grant| {
-                state(&self.effects.secrets.get(grant.name().as_str(), ASKING)).is_set()
-            })
+        self.grant(by, slot).is_some_and(|grant| {
+            state(&self.effects.secrets.get(grant.name().as_str(), ASKING)).is_set()
+        })
     }
 
     /// Whether `by`'s table declares an authorization-code grant, and it holds a value.
@@ -92,17 +111,14 @@ impl Tables {
     /// [`OauthError::Refused`] naming a table or a slot with no grant, or a grant that is no device
     /// code, and the provider's refusal, among them [`OauthError::AdminApproval`].
     pub fn begin_sign_in(&self, by: &ByPlugin, slot: Slot) -> Result<SignIn, OauthError> {
-        let grant = self
-            .of(&by.plugin)
-            .and_then(|table| slot_grant(table, slot))
-            .ok_or_else(|| OauthError::Refused {
-                code: "grant".to_owned(),
-                description: format!(
-                    "the plugin {} declares no {slot} grant to sign in to",
-                    by.plugin,
-                    slot = slot.name()
-                ),
-            })?;
+        let grant = self.grant(by, slot).ok_or_else(|| OauthError::Refused {
+            code: "grant".to_owned(),
+            description: format!(
+                "the plugin {} declares no {slot} grant to sign in to",
+                by.plugin,
+                slot = slot.name()
+            ),
+        })?;
         SignIn::begin(grant, &self.effects)
     }
 
@@ -167,14 +183,6 @@ pub enum CodeBegun {
     },
 }
 
-/// The grant of `table` that takes `slot`.
-#[must_use]
-pub fn slot_grant(table: &Allowed, slot: Slot) -> Option<&Grant> {
-    table
-        .grants()
-        .find(|grant| grant.name().label().eq_ignore_ascii_case(slot.name()))
-}
-
 #[cfg(test)]
 mod tests {
     use std::sync::Arc;
@@ -184,6 +192,7 @@ mod tests {
     use suzatary_grant::Code;
     use suzatary_io_access::http::{HttpError, Resp, Scripted};
     use suzatary_io_access::secrets::{Resolves, SecretError};
+    use suzatary_mail::mail::account::Sync;
     use suzatary_mail::mail::folders::Folders;
     use suzatary_plugin::{Keeps, Rotated, Wall};
 
@@ -341,6 +350,35 @@ mod tests {
         assert_eq!(kept.0.lock().expect("the lock").len(), 1);
     }
 
+    /// An account whose table declares no `imap` grant has no server that a session could wait on.
+    #[test]
+    fn only_an_account_with_an_imap_grant_is_watched() {
+        let imap = MICROSOFT
+            .replace("name = \"microsoft\"", "name = \"work\"")
+            .replace("PLUGIN_MICROSOFT_CALENDAR", "PLUGIN_WORK_IMAP");
+        let (gmail, ..) = gmail_tables(Vec::new(), Vec::new());
+        let tables = Tables::new(
+            manifests_of(&format!("{GMAIL}{MICROSOFT}{imap}")),
+            gmail.effects().clone(),
+        );
+        let by_plugin = |plugin: &str| MailAccount {
+            email: suzatary_testkit::world::mail::account_email(plugin),
+            subdir: plugin.to_owned(),
+            sync: Sync::Plugin(ByPlugin {
+                plugin: plugin.to_owned(),
+                inbox_folders: Folders::inbox(),
+                kept_folders: Vec::new(),
+            }),
+        };
+        let roster =
+            Roster::new(["gmail", "microsoft", "work"].map(by_plugin).to_vec()).expect("a roster");
+        let watched: Vec<&str> = tables
+            .watched(&roster)
+            .map(|(_, account, _)| account.email.as_str())
+            .collect();
+        assert_eq!(watched, ["work@example.test"]);
+    }
+
     /// A stored format: two tables of one bundle, each read by its own account, parse. Each
     /// table's grants are in its own namespace and its cursor is its own, both run the same
     /// bundle, and a table that names another table's grant is refused when the file is read.
@@ -382,8 +420,7 @@ mod tests {
                 let Some(by) = account.plugin() else {
                     panic!("a plugin account");
                 };
-                let table = tables.of(&by.plugin).expect("its table");
-                let grant = slot_grant(table, Slot::Calendar).expect("its calendar grant");
+                let grant = (tables.grant(by, Slot::Calendar)).expect("its calendar grant");
                 assert!(
                     Provider::is_microsoft(&account.sync, tables.manifests()),
                     "{}",
