@@ -417,7 +417,7 @@ impl Looked {
             Responded::Tried { tried, .. } => format!(
                 "Could not {}: {}",
                 looked.sentence(Release::none()),
-                tried.ended()?
+                tried.said()?
             ),
             Responded::Done(
                 Done::Sent { .. }

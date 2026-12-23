@@ -83,20 +83,6 @@ impl Tried {
     }
 }
 
-impl Tried {
-    /// Why the try ended with nothing done; none while its flow runs.
-    #[must_use]
-    pub fn ended(&self) -> Option<String> {
-        match self {
-            Tried::NotSent { reason }
-            | Tried::Refused { reason }
-            | Tried::Unfinished { reason, .. } => Some(reason.clone()),
-            Tried::Lacks { lacking } => Some(lacking.sentence()),
-            Tried::Running { .. } => None,
-        }
-    }
-}
-
 #[derive(Debug, Clone, PartialEq, Eq, Literal)]
 #[literal(crate = prodrome_data)]
 pub enum Done {
