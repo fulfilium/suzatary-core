@@ -598,7 +598,7 @@ const SHOTS: readonly Shot[] = [
       atTheTerminal(["todo", "update", open, "--moves", `+${goal}=0.9`]);
       await page.navigate(`${WRITE_BASE}/api/about`);
       await page.navigate(`${WRITE_BASE}/#/todo/${open}`);
-      await page.waitFor(`document.querySelector(".todomoves") !== null`, { timeout: 30000 });
+      await page.waitFor(`document.querySelector(".todomoves") !== null && (document.querySelector(".todohead")?.textContent ?? "").includes("moves Tidy rooms")`, { timeout: 30000 });
       await snap("thirty-effects-top");
       await page.evaluate(`document.querySelector(".todomoves").scrollIntoView({ block: "start" })`);
       await snap("thirty-effects");

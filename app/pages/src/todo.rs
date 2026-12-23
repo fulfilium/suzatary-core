@@ -206,7 +206,7 @@ enum Levelling {
 enum Thirty {
     Unasked,
     Asked(i64),
-    /// The last answer, which stays drawn while a later ask, at `at`, is on its way.
+    /// Stays drawn while a later ask, at `at`, is on its way.
     Answered {
         at: i64,
         said: Result<Sampled, String>,
@@ -444,7 +444,7 @@ impl Model {
         }
     }
 
-    /// Asks for the thirty days at `at`. A curve that is drawn stands until the answer.
+    /// A curve that is drawn stands until the answer.
     fn sample(&mut self, at: i64) -> Vec<Fx> {
         match &mut self.thirty {
             Thirty::Answered { at: last, .. } => *last = at,
