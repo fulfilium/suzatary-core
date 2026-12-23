@@ -4401,7 +4401,6 @@ dependencies = [
  "suzatary-conversations",
  "suzatary-digest",
  "suzatary-google",
- "suzatary-grant",
  "suzatary-health",
  "suzatary-held",
  "suzatary-inbox",
