@@ -60,6 +60,7 @@ pub static SIGNATURES: LazyLock<Vec<Constructor>> = LazyLock::new(|| {
             acts::DEVICE,
             acts::SIGN_IN,
             acts::SIGN_IN_CODE,
+            acts::AUTH_CODE,
             acts::UNLOCK_STORE,
             acts::CONNECT,
             acts::DISCONNECT,
@@ -138,6 +139,7 @@ mod tests {
             Device(actor, key)
             SignIn(since)
             SignInCode(url)
+            AuthCode(grant, account)
             UnlockStore(after)
             Connect(connection)
             Disconnect(connection)
