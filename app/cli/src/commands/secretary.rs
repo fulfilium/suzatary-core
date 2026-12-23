@@ -1250,26 +1250,7 @@ fn record(
 pub struct Args {
     /// What to do.
     #[command(subcommand)]
-    command: Command,
-}
-
-/// A verb over a store named on the command line, or one over the instance's stores.
-#[derive(Debug, clap::Subcommand)]
-enum Command {
-    /// Print, per conversation of a copy of the lines, the turns owed by the reading before the
-    /// claim and by the claim's, the turns a start before the claim sent beside those the first
-    /// start under it claims, and whether the turns' order moves; then the counts, and both
-    /// differences. Writes nothing; needs no server and no key.
-    Owed {
-        /// Compare today's readings with the next deploy's.
-        #[arg(long, required = true)]
-        compare: bool,
-        /// The lines' directory, a scratch copy of the box's.
-        #[arg(long)]
-        store: std::path::PathBuf,
-    },
-    #[command(flatten)]
-    Instance(Action),
+    command: Action,
 }
 
 #[derive(Debug, clap::Subcommand)]
@@ -1409,76 +1390,7 @@ use suzatary_services::web::WebAnswer;
 const STALE_HOURS: f64 = 1.0;
 
 pub fn run(path: &Path, args: &Args) -> anyhow::Result<()> {
-    match &args.command {
-        Command::Owed { compare: _, store } => {
-            use Clock as _;
-            owed_compare(store, SystemClock.now(), &mut std::io::stdout())
-        }
-        Command::Instance(action) => act(&Instance::open(path)?, action),
-    }
-}
-
-/// `suzatary secretary owed --compare --store <lines>`: the lines at `store`, read and never
-/// written, compared at `now` ([`suzatary_lines::secretary::compare`]).
-pub fn owed_compare(
-    store: &Path,
-    now: capability::Datetime,
-    out: &mut dyn std::io::Write,
-) -> anyhow::Result<()> {
-    use suzatary_lines::secretary::compare::{Order, compare};
-    anyhow::ensure!(store.is_dir(), "no lines at {}", store.display());
-    let lines: Objects<_> = Objects::open(store);
-    let compared = compare(&lines, now)?;
-    let (mut owed, mut resumed, mut reordered, mut unread) = (0, 0, 0, 0);
-    let (mut owed_apart, mut claimed_beyond, mut past) = (0, 0, 0);
-    for (id, read) in &compared {
-        match read {
-            Ok(read) => {
-                owed += read.owed.len();
-                resumed += read.resumed.len();
-                let apart = read
-                    .owed
-                    .iter()
-                    .filter(|turn| !read.owed_by_claims.contains(turn))
-                    .chain(
-                        read.owed_by_claims
-                            .iter()
-                            .filter(|turn| !read.owed.contains(turn)),
-                    )
-                    .count();
-                let beyond = read
-                    .claimed
-                    .iter()
-                    .filter(|turn| !read.resumed.contains(turn))
-                    .count();
-                owed_apart += apart;
-                past += usize::from(!read.past.is_empty());
-                claimed_beyond += beyond;
-                let order = match read.order {
-                    Order::Kept => "the turns keep their order".to_owned(),
-                    Order::Moves { from } => {
-                        reordered += 1;
-                        format!("the turns' order moves from turn {from}")
-                    }
-                };
-                writeln!(
-                    out,
-                    "{id}: owed {:?}, by the claim {:?}; a start sent {:?}, the first start claims {:?}; past the bound alone {:?}; {order}",
-                    read.owed, read.owed_by_claims, read.resumed, read.claimed, read.past,
-                )?;
-            }
-            Err(refused) => {
-                unread += 1;
-                writeln!(out, "{id}: does not fold: {refused}")?;
-            }
-        }
-    }
-    let all = compared.len();
-    writeln!(
-        out,
-        "{all} conversations: {owed} turns owed, {resumed} a start sent, {reordered} reordered, {unread} that do not fold; {owed_apart} turns owed by one reading alone, {claimed_beyond} the first start claims that no start sent; {past} conversations whose next write that asks nothing writes the box's sentence"
-    )?;
-    Ok(())
+    act(&Instance::open(path)?, &args.command)
 }
 
 fn act(instance: &Instance, action: &Action) -> anyhow::Result<()> {
