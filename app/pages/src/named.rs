@@ -252,7 +252,17 @@ impl<'a> Named<'a> {
             | Reference::Target(_) => None,
         };
         found.unwrap_or_else(|| Named::NotHeld {
-            text: r.to_string(),
+            text: match r {
+                // A card's reference is an internal number, so it is never drawn.
+                Reference::Proposal(_) => "Proposal".to_owned(),
+                Reference::Todo(_)
+                | Reference::Mail { .. }
+                | Reference::Thread { .. }
+                | Reference::Global(_)
+                | Reference::Briefing { .. }
+                | Reference::Batch { .. }
+                | Reference::Target(_) => r.to_string(),
+            },
         })
     }
 }
@@ -386,6 +396,10 @@ mod tests {
         );
         assert_eq!(asked.len(), 1);
         let mut known = Known::default();
+        assert!(matches!(
+            run(&r, known.names(None)),
+            crate::part::ProseRun::Reference { words, .. } if words == "Proposal"
+        ));
         known.hear_subject(
             "proposal:c/2",
             Reading::Val {
