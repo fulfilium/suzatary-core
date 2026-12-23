@@ -436,3 +436,30 @@ The two layers together are larger than the one they replace by 24 MiB, summed o
 
 Not covered: the typesetter's dependency layer is built by Prosopon's own flake, keyed by Prosopon's
 lock, so section 7's ten minutes of `build (web)` stay until that flake does the same.
+
+## 13. Done: the two lane splits and the `e2e` read (PR #555)
+
+The timed scenes run in `e2e-timed-1` and `e2e-timed-2`, each gallery lane's shards share the
+gallery scene by scene, and `e2e` reads the server its scenes drive.
+
+Work of each lane in two gates, beside the medians of section 3, in minutes:
+
+| lane | before | run 51308327204 | run 51319973487 |
+|---|---|---|---|
+| `middle-wide` | 17.2 | 11.0 | 11.1 |
+| `phone-light` | 13.1 | 12.0 | 12.1 |
+| `phone-dark` | 12.6 | 12.1 | 11.8 |
+| `e2e-timed-1` | 18.4 (as `e2e-timed`) | 17.1 | 13.4 |
+| `e2e-timed-2` | | 11.2 (one scene failed) | 8.2 |
+
+`middle-wide` is within the 12 minutes of section 8. `e2e-timed-1` is over its 13 minutes in both
+gates, by 4.1 and by 0.4:
+
+- the scenes are divided by position, not by length: the first lane ran them for 584 and 500 seconds,
+  the second for 274 and 210;
+- the two gates differ mostly outside the scenes: the `e2e` step spent about 270 and 160 seconds
+  there, and about 4.1 and 3.4 minutes passed before it started;
+- in the second gate `tiles` took 332 of the first lane's seconds, and `bigstore` ran alone after
+  the shards for 80.
+
+No timeout or bound was raised.
