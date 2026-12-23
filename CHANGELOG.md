@@ -8,6 +8,17 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.2.22] - 2026-12-23
+
+### Added
+- On a Linux that is not NixOS, `nix run <app>#box -- install` installs and updates the user
+  units, `rollback` returns to the units before and `uninstall` removes them. It prints the
+  `sudo` lines that only the person may run.
+
+### Changed
+- Opening a page again does a little less work: holding fetched text no longer compares the whole
+  store before and after, and a store is asked once, not twice, for what it lacks.
+
 ## [2.2.21] - 2026-12-23
 
 - Completes `pinone`: One command moves the pin of a library, and core keeps no list of a library's exports
