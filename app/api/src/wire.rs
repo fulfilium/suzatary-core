@@ -168,6 +168,15 @@ pub struct PricesPayload {
     pub at: String,
     /// Empty where the chain declares no objectives.
     pub prices: Vec<Priced>,
+    /// What each open todo does, where it has a goal or a deadline.
+    pub works: Vec<Works>,
+}
+
+/// What one open todo does for its goals: several readings in a conflict.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, FromJson, TS)]
+pub struct Works {
+    pub todo: String,
+    pub works: Vec<Work>,
 }
 
 /// A todo's price, and the situations its effects name, in id order.

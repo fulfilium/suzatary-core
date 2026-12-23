@@ -2726,10 +2726,23 @@ fn the_answers_vector_holds_every_answer() {
                     moves: vec!["filing".to_owned()],
                 },
             ],
+            works: vec![api::Works {
+                todo: "portsuites".to_owned(),
+                works: vec![suzatary_record::wire::Work {
+                    due: Some("27 Dec".to_owned()),
+                    goals: vec![suzatary_record::wire::Does {
+                        goal: "gate".to_owned(),
+                        now: Some(0.6),
+                        done: Some(0.7),
+                        missed: Some(0.4),
+                    }],
+                }],
+            }],
         },
         api::PricesPayload {
             at: "2026-12-09T12:00:00".to_owned(),
             prices: Vec::new(),
+            works: Vec::new(),
         },
     ]);
 

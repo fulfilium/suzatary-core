@@ -5405,6 +5405,24 @@
             },
             "todo": "easyinstall"
           }
+        ],
+        "works": [
+          {
+            "todo": "portsuites",
+            "works": [
+              {
+                "due": "27 Dec",
+                "goals": [
+                  {
+                    "done": 0.7,
+                    "goal": "gate",
+                    "missed": 0.4,
+                    "now": 0.6
+                  }
+                ]
+              }
+            ]
+          }
         ]
       },
       "maps": []
@@ -5412,7 +5430,8 @@
     {
       "value": {
         "at": "2026-12-09T12:00:00",
-        "prices": []
+        "prices": [],
+        "works": []
       },
       "maps": []
     }

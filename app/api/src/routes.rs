@@ -38,7 +38,7 @@ use suzatary_base::capability::{Clock, Datetime, Rejected, RenderError, Typeset}
 use suzatary_base::chains::{ChainName, ChainPolicy};
 use suzatary_base::refusal::{Answered, Refusal, shown};
 use suzatary_base::tree::{By, Classifier, Monoid, without};
-use suzatary_base::zone::Moment;
+use suzatary_base::zone::{Moment, Zone};
 use suzatary_cards::settings::overview;
 use suzatary_cards::wire::cards::{AboutPayload, HeldTodo, Offer, Overview, Shipped};
 use suzatary_connect::connect;
@@ -1906,16 +1906,27 @@ fn held_todos(
 }
 
 /// `GET …/prices`: each open todo of `name` that the plan of its store prices, as the one list
-/// prices it. A missed todo is sent as missed.
-pub fn prices(name: &ChainName, set: &ChainSet<'_>) -> Answered<wire::PricesPayload> {
+/// prices it, and what each does for its goals. A missed todo is sent as missed.
+pub fn prices(name: &ChainName, zone: Zone, set: &ChainSet<'_>) -> Answered<wire::PricesPayload> {
     let entries = set.entries(name).map_err(not_a_member)?;
     let now = set.instant();
-    let priced = match set.env(name).map_err(not_a_member)? {
-        Some(env) => priced::prices(&priced::Rows::new(&entries, &env), now),
-        None => BTreeMap::new(),
+    let (priced, works) = match set.env(name).map_err(not_a_member)? {
+        Some(env) => {
+            let rows = priced::Rows::new(&entries, &env);
+            let moment = Moment { at: set.at(), zone };
+            (priced::prices(&rows, now), rows.works(moment))
+        }
+        None => (BTreeMap::new(), BTreeMap::new()),
     };
     Ok(wire::PricesPayload {
         at: fpl::iso(now),
+        works: works
+            .into_iter()
+            .map(|(todo, works)| wire::Works {
+                todo: todo.as_str().to_owned(),
+                works,
+            })
+            .collect(),
         prices: priced
             .into_iter()
             .map(|(todo, priced)| wire::Priced {
