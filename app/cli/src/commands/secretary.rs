@@ -2212,27 +2212,29 @@ fn review(
             reviewed_json(reviewed.decided.len(), reviewed.standing)
         );
     } else {
-        print_reviewed(&reviewed);
+        println!("{}", reviewed_text(&reviewed));
     }
     Ok(())
 }
 
 /// A review that ran, as a person reads it.
-fn print_reviewed(reviewed: &secretary::review::Reviewed) {
+#[must_use]
+pub fn reviewed_text(reviewed: &secretary::review::Reviewed) -> String {
     if reviewed.rounds == 0 {
-        println!("secretary: no triage card is open, nothing to review");
-        return;
+        return format!(
+            "secretary: nothing new to review, {} held card(s) stay open",
+            reviewed.standing
+        );
     }
-    println!(
+    let ran = format!(
         "secretary: reviewed in {} round(s) — {}",
         reviewed.rounds, reviewed.stored.id
     );
-    for outcome in store::Outcome::ALL {
-        for line in reviewed.with(outcome) {
-            println!("  {line}");
-        }
-    }
-    if let Some(text) = reviewed
+    let decided = store::Outcome::ALL
+        .into_iter()
+        .flat_map(|outcome| reviewed.with(outcome))
+        .map(|line| format!("  {line}"));
+    let said = reviewed
         .stored
         .turns
         .iter()
@@ -2241,9 +2243,12 @@ fn print_reviewed(reviewed: &secretary::review::Reviewed) {
             model::Turn::Model { text, .. } if !text.trim().is_empty() => Some(text.trim()),
             _ => None,
         })
-    {
-        println!("\nSECRETARY: {text}");
-    }
+        .map(|text| format!("\nSECRETARY: {text}"));
+    std::iter::once(ran)
+        .chain(decided)
+        .chain(said)
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 /// The counts of a review that ran, as the triage pass reads them.
