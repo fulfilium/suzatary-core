@@ -1611,7 +1611,8 @@ pub fn receive_objects(
         &chain.root,
         &chain.untrusted,
         render,
-    );
+    )
+    .map_err(|why| StoreError::unreadable("chain", why))?;
     let taken: Vec<TodoEvent> = outcome
         .taken
         .iter()
@@ -1740,7 +1741,8 @@ where
             beside.posted,
             writer.actor,
             &trusting,
-        );
+        )
+        .map_err(|why| StoreError::unreadable(E::KIND.name(), why))?;
         let taken: Vec<_> = received
             .outcome
             .taken

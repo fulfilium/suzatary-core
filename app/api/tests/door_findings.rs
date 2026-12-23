@@ -203,7 +203,8 @@ fn a_signed_change_over_an_adopted_chain_is_taken() {
         &chain.root.public(),
         &policy(),
         &Parses,
-    );
+    )
+    .expect("a whole history");
     assert!(outcome.refused.is_empty(), "{outcome:?}");
     assert!(outcome.taken.iter().any(|(taken, _)| *taken == name));
     assert_eq!(outcome.taken.len(), 2, "the change and its signature");
@@ -232,7 +233,7 @@ proptest! {
                 prints.extend(posted);
             }
             let before = findings(&chain.held, &[]);
-            let outcome = receive(&chain.held, &prints, &ada(), &chain.root.public(), &policy(), &Parses);
+            let outcome = receive(&chain.held, &prints, &ada(), &chain.root.public(), &policy(), &Parses).expect("a whole history");
             for (name, print) in &outcome.taken {
                 let (parsed_name, object) = parsed(print);
                 prop_assert_eq!(&parsed_name, name);

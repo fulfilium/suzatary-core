@@ -36,6 +36,7 @@ fn refusal_of(held: &[&Envelope], posted: &[&Envelope], completed: &Hash) -> Opt
         &prodrome_data::policy::Untrusted::none(),
         &suzatary_base::capability::Parses,
     )
+    .expect("a whole history")
     .refused
     .into_iter()
     .find(|refused| refused.name.as_ref() == Some(completed))

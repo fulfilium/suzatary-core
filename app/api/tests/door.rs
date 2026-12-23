@@ -254,6 +254,7 @@ impl Door {
             &ada(),
             &TRUSTING,
         )
+        .expect("a whole history")
     }
 
     /// The post taken in, as the store's accept does.

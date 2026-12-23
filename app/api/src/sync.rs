@@ -5,11 +5,12 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use prodrome_dag::dag::Dag;
+use prodrome_dag::dag::{Dag, Finding};
 use prodrome_dag::sign::Registrar;
 use prodrome_data::event::{
     Actor, Hash, TodoId, canonical_envelope, parents_of, parse_envelope, seal_hash,
 };
+use prodrome_data::literal::ProdromeError;
 use prodrome_data::policy::Untrusted;
 use prodrome_data::schema::Schema as _;
 use prodrome_data::sign::PublicKey;
@@ -198,7 +199,9 @@ pub struct Outcome {
 /// their signatures under the chain's `root`, and refused where the chain's check under its
 /// `policy` would report them ([`Dag::verify`]). A tab holds no compiler, so a record's markup is
 /// compiled here.
-#[must_use]
+///
+/// # Errors
+/// A history that lacks what one of its objects rests on, which no check can read.
 pub fn receive(
     held: &Dag<ChainEvent>,
     posted: &[String],
@@ -206,16 +209,16 @@ pub fn receive(
     root: &PublicKey,
     policy: &Untrusted,
     typeset: &dyn Typeset,
-) -> Outcome {
+) -> Result<Outcome, ProdromeError> {
     let placed = part("placed", || placed(held, posted, writer, typeset));
     let (taken, unproven) = part("proven", || {
         proven(held, placed.taken, &placed.taking, writer, root, policy)
-    });
-    Outcome {
+    })?;
+    Ok(Outcome {
         taken,
         already: placed.already,
         refused: placed.refused.into_iter().chain(unproven).collect(),
-    }
+    })
 }
 
 /// What a post's objects would place; nothing it places is proven yet, so only [`receive`]
@@ -428,14 +431,16 @@ impl<A: Admission> Copy for Holding<'_, A> {}
 /// changes posted one by one in that order take, and every invariant the rule keeps for one
 /// change holds for any post. The check is asked once for what the post takes; a change it
 /// reports is refused, and the post is judged again, until the check reports none.
-#[must_use]
+///
+/// # Errors
+/// A history that lacks what one of its objects rests on, which no check can read.
 pub fn receive_changes<A: Admission>(
     holding: Holding<'_, A>,
     posted: &[String],
     beside: &A::Beside,
     writer: &Actor,
     trusting: &Trusting,
-) -> Received
+) -> Result<Received, ProdromeError>
 where
     <A::Schema as prodrome_data::schema::Schema>::Vocabulary: Default,
 {
@@ -456,12 +461,12 @@ where
         let taking = judged
             .taking
             .iter()
-            .map(|name| (name, &read.parsed[name]))
+            .map(|name| (*name, read.parsed[name].clone()))
             .collect();
         // Every store a tab writes opens with no untrusted actor (`suzatary_io_chains::objects`).
-        let found = part("found", || found(history, &taking, &Untrusted::none()));
+        let found = part("found", || found(history, &taking, &Untrusted::none()))?;
         if found.is_empty() {
-            return door.received(judged);
+            return Ok(door.received(judged));
         }
         reported.extend(found);
     }
@@ -841,14 +846,14 @@ fn proven(
     writer: &Actor,
     root: &PublicKey,
     policy: &Untrusted,
-) -> (Vec<(Hash, String)>, Vec<Refused>) {
+) -> Result<(Vec<(Hash, String)>, Vec<Refused>), ProdromeError> {
     let mut union = held.clone();
     union.extend(taking.iter().map(|(name, object)| (*name, object.clone())));
     let trust = Trust::of(
         &union,
         &Registrar::Roots([root.clone()].into_iter().collect()),
     );
-    let found = part("found", || found(&union, &taking.iter().collect(), policy));
+    let found = part("found", || found(held, taking, policy))?;
     let mut refused: Vec<Refused> = Vec::new();
     let mut kept: Vec<(Hash, String)> = Vec::new();
     for (name, print) in taken {
@@ -881,77 +886,26 @@ fn proven(
             None => kept.push((name, print)),
         }
     }
-    (kept, refused)
+    Ok((kept, refused))
 }
 
-/// What the store's check finds of each object of `taken` once it holds them all, by name, in
-/// the check's sentences: each finding [`Dag::verify`] makes under the store's `policy` that names
-/// one of `taken` ([`about`]). Such a finding is a function of the object it names and what that
-/// rests on, so the check is asked once, of `taken` and the closure of what they rest on in
-/// `history`, never of the whole store; a finding the store already holds names an object it
-/// holds, never one of `taken`.
+/// What the store's check will find of each object of `arriving` once `history` holds them all
+/// ([`Dag::would_find`]), by name, in the check's sentences; a forged signature is the proof's to
+/// say.
 fn found<E: prodrome_data::schema::Schema>(
     history: &Dag<E>,
-    taken: &BTreeMap<&Hash, &prodrome_data::event::Envelope<E>>,
+    arriving: &BTreeMap<Hash, prodrome_data::event::Envelope<E>>,
     policy: &Untrusted,
-) -> BTreeMap<Hash, Vec<String>> {
-    if taken.is_empty() {
-        return BTreeMap::new();
-    }
-    let beneath = history.closure(
-        taken
-            .values()
-            .flat_map(|object| parents_of(object))
-            .filter(|parent| !taken.contains_key(parent)),
-    );
-    let mut closed: Dag<E> = beneath
-        .into_iter()
-        .filter_map(|name| Some((name, history.get(&name)?.clone())))
-        .collect();
-    closed.extend(
-        taken
-            .iter()
-            .map(|(name, object)| (*(*name), (*object).clone())),
-    );
+) -> Result<BTreeMap<Hash, Vec<String>>, ProdromeError> {
     let mut found: BTreeMap<Hash, Vec<String>> = BTreeMap::new();
-    for finding in suzatary_signatures::signatures::findings_of(&closed, policy) {
-        if let Some(name) = about(&finding).filter(|name| taken.contains_key(name)) {
+    for finding in history.would_find(arriving, policy)? {
+        if let Some(name) = finding.object()
+            && !matches!(finding, Finding::Forged { .. })
+        {
             found.entry(*name).or_default().push(finding.to_string());
         }
     }
-    found
-}
-
-/// The one object `finding` refuses at a door, where there is one. A signature's findings are the
-/// proof's, which judges every posted change against the post's signatures and the store's keys
-/// before the check, and which the closure of what a change rests on does not hold.
-fn about(finding: &prodrome_dag::dag::Finding) -> Option<&Hash> {
-    use prodrome_dag::dag::Finding as F;
-    match finding {
-        F::Foreign { change, .. } | F::Redundant { change, .. } => Some(change),
-        F::Stranger { object, .. } | F::Crossing { object, .. } | F::Unmet { object, .. } => {
-            Some(object)
-        }
-        F::Dated { name, .. } | F::Unread { name, .. } => Some(name),
-        F::Below { write, .. } => Some(write),
-        F::Incomplete { snapshot, .. } => Some(snapshot),
-        // The proof's; or a name no object is (a missing parent, which a door refuses first), or
-        // the store's files, which `suzatary verify` reports.
-        F::Unsigned { .. }
-        | F::Forged { .. }
-        | F::Broken { .. }
-        | F::Cycle(_)
-        | F::Io(_)
-        | F::Garbage(_)
-        | F::Leftover(_)
-        | F::Quarantined(_)
-        | F::Unignored(_)
-        | F::StaleHeads { .. }
-        | F::Uncanonical(_)
-        | F::Manifest(_)
-        | F::Unlisted(_)
-        | F::Unheld(_) => None,
-    }
+    Ok(found)
 }
 
 /// Why an object carrying no event is not admitted.
@@ -1491,7 +1445,8 @@ mod tests {
             &root.public(),
             &Untrusted::none(),
             &Parses,
-        );
+        )
+        .expect("a whole history");
         assert!(outcome.refused.is_empty(), "{:?}", outcome.refused);
         assert_eq!(outcome.taken.len(), 2);
     }
@@ -1509,7 +1464,8 @@ mod tests {
             &root.public(),
             &Untrusted::none(),
             &Parses,
-        );
+        )
+        .expect("a whole history");
         assert_eq!(
             reasons(&outcome),
             vec![Reason::Unproven(Unproven::Unsigned)]
@@ -1542,7 +1498,8 @@ mod tests {
             &root.public(),
             &Untrusted::none(),
             &Parses,
-        );
+        )
+        .expect("a whole history");
         assert!(outcome.taken.is_empty(), "{outcome:?}");
         assert_eq!(
             reasons(&outcome),
@@ -1567,7 +1524,8 @@ mod tests {
             &root.public(),
             &Untrusted::none(),
             &Parses,
-        );
+        )
+        .expect("a whole history");
         assert!(outcome.taken.is_empty());
         assert!(matches!(
             reasons(&outcome).as_slice(),
@@ -1592,6 +1550,7 @@ mod tests {
                 &Untrusted::none(),
                 &Parses,
             )
+            .expect("a whole history")
             .taken
             .is_empty()
         );
@@ -1612,7 +1571,8 @@ mod tests {
             &root.public(),
             &Untrusted::none(),
             &Parses,
-        );
+        )
+        .expect("a whole history");
         assert!(outcome.refused.is_empty(), "{:?}", outcome.refused);
         assert_eq!(outcome.taken.len(), 2);
     }
@@ -1630,7 +1590,8 @@ mod tests {
             &root.public(),
             &Untrusted::none(),
             &Parses,
-        );
+        )
+        .expect("a whole history");
         apply(&mut held, &first.taken);
         let kept = name_of(&signature);
         rooted(
@@ -1654,7 +1615,8 @@ mod tests {
             &root.public(),
             &Untrusted::none(),
             &Parses,
-        );
+        )
+        .expect("a whole history");
         assert!(outcome.taken.is_empty());
         assert!(matches!(
             reasons(&outcome).as_slice(),
@@ -1690,7 +1652,8 @@ mod tests {
             &root.public(),
             &Untrusted::none(),
             &Parses,
-        );
+        )
+        .expect("a whole history");
         assert_eq!(
             reasons(&outcome),
             vec![Reason::Unproven(Unproven::Unsigned)],
@@ -1731,7 +1694,8 @@ mod tests {
             &root.public(),
             &Untrusted::none(),
             &Parses,
-        );
+        )
+        .expect("a whole history");
         assert_eq!(reasons(&outcome), vec![Reason::Definition]);
     }
 
