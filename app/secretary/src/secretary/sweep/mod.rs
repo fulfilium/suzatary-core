@@ -1,5 +1,5 @@
 //! The open list, swept: one secretary round over every open todo, whose only write is a
-//! `propose_changes` that a [`evidence::Claim`] admits: one todo closed, or one situation
+//! `propose_changes` that a `evidence::Claim` admits: one todo closed, or one situation
 //! repriced, on evidence that round showed.
 
 pub mod candidates;
