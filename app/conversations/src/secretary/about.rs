@@ -32,7 +32,12 @@ pub fn round_touches(turns: &[Said], span: (usize, usize), reference: &Reference
             shape: TurnShape::Person { references, .. } | TurnShape::Act { references },
             ..
         } => references.contains(reference),
-        Turn::Model { .. } | Turn::Tool { .. } | Turn::Erased { .. } => false,
+        Turn::Model { .. }
+        | Turn::Tool { .. }
+        | Turn::Erased {
+            shape: TurnShape::Model { .. } | TurnShape::Tool { .. },
+            ..
+        } => false,
     };
     opens_on_it
         || turns[start..=end].iter().any(|said| match &said.turn {
@@ -45,10 +50,9 @@ pub fn round_touches(turns: &[Said], span: (usize, usize), reference: &Reference
 /// last begun by then, else the first.
 #[must_use]
 pub fn owner(
-    starts: impl DoubleEndedIterator<Item = usize> + ExactSizeIterator,
+    mut starts: impl DoubleEndedIterator<Item = usize> + ExactSizeIterator,
     after_turn: usize,
 ) -> usize {
-    let mut starts = starts;
     starts.rposition(|start| start < after_turn).unwrap_or(0)
 }
 
