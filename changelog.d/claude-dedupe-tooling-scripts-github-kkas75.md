@@ -11,5 +11,6 @@
 
 ### Fixed
 
-- A night whose live half gives no verdict says so. It used to report the verdict of an earlier
-  night on the same commit, even one judged when the owner's stores held other data.
+- A night whose live half gives no verdict no longer reports a verdict that an earlier night reached
+  when the owner's stores held other data. One reached on the same tree and the same data still
+  stands, and is reported.
