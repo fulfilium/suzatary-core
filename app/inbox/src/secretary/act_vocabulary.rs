@@ -16,8 +16,7 @@ use suzatary_record::record::{Source, SubTodo};
 use suzatary_record::todo::price;
 use suzatary_services::web::WebRequest;
 
-/// Every constructor of a stored act, with its fields in printed order. None is a term's or an
-/// inbox event's, so one walker reads an `Asked` whole.
+/// None is a term's or an inbox event's, so one walker reads an `Asked` whole.
 pub static SIGNATURES: LazyLock<Vec<Constructor>> = LazyLock::new(|| {
     [
         Draft::CONSTRUCTORS,
