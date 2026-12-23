@@ -394,7 +394,7 @@ function sendInInbox(width: number): Shot {
 const workerAnswers = (mode: "hold" | "refuse", kinds: readonly string[], replay: boolean, strand = false): string => `(() => {
   const orig = Worker.prototype.postMessage;
   const held = [];
-  const say = (w, id, v) => setTimeout(() => w.dispatchEvent(new MessageEvent("message", { data: { id, answer: { type: "Val", v } } })), 30);
+  const say = (w, id, v) => setTimeout(() => w.dispatchEvent(new MessageEvent("message", { data: { id, answer: { type: "Val", v }, outstanding: { waiting: [], refused: [] } } })), 30);
   window.__release = () => {
     Worker.prototype.postMessage = orig;
     if (${replay}) for (const [w, m] of held) orig.call(w, m);

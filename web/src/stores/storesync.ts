@@ -9,7 +9,7 @@ import type linesync from "./linesync"
 import type acts from "./acts"
 import lanes from "../prodrome/lanes"
 import type storeset from "./storeset"
-import { heardChain } from "./sync"
+import chains, { heardChain } from "./sync"
 import { told } from "./said"
 import readings from "./readings"
 import copies from "./copies"
@@ -52,10 +52,10 @@ export namespace storesync {
   // The Inbox's rows at `at` and the chains they were priced through, read from the inbox alone: it never pulls the lines.
   export type Proposals = { readonly payload: InboxProposalsPayload; readonly held: readonly string[] }
   export const proposals = (at: string, memory: MemoryPayload | null, lane: lanes.Lane): Promise<remote.Stood<text.Text<Proposals>>> =>
-    remote.stood({ type: "Proposals", at, memory }, lane)
+    chains.stood({ type: "Proposals", at, memory }, lane)
 
   // Cards the box drew, each with its tap as this tab's inbox holds it: a tap kept here and not yet taken is drawn so.
-  export const taps = (rows: readonly ProposalRow[], lane: lanes.Lane): Promise<remote.Stood<text.Text<readonly ProposalRow[]>>> => remote.stood({ type: "Taps", rows }, lane)
+  export const taps = (rows: readonly ProposalRow[], lane: lanes.Lane): Promise<remote.Stood<text.Text<readonly ProposalRow[]>>> => chains.stood({ type: "Taps", rows }, lane)
 
   // A decision the device could not make, let go: the card shows its buttons again.
   export const letGoRow = async (id: string): Promise<void> => void (await inflight.held(remote.ask({ type: "LetGoRow", id }, "Page")))
