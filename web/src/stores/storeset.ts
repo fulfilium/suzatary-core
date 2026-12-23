@@ -1,7 +1,7 @@
 // Every store the tab holds, in the core's worker: their pulls, the hand-over of what this tab wrote, its refusals,
 // and what moved. The page holds none of it.
 
-import { barsToldIn, CoreError } from "./core"
+import { barsToldIn, CoreError, unansweredIn } from "./core"
 import type { AskStore, BarLine, Core, Lines, ObjectStore, Proposals, Sealed, TopicReading, TopicStore } from "./core"
 import type excluded from "./excluded"
 import type heads from "../prodrome/heads"
@@ -96,6 +96,8 @@ export namespace storeset {
     readonly decisions: decisions.T
     // Every ask a page draws, as JSON: each as its latest asking stands in this tab's asks store.
     readonly asked: () => Promise<string>
+    // The names of the askings the box has not answered, as the replica holds them now.
+    readonly unanswered: () => readonly string[]
     // The person acted on the refusals of the own lines named `lines`: the device lets their words go.
     readonly acted: (lines: readonly string[]) => Promise<void>
     // How many objects the topic stores and the own lines hold that the box has not taken, each restored first.
@@ -566,6 +568,7 @@ export namespace storeset {
       ask,
       decisions: decided,
       asked,
+      unanswered: () => unansweredIn(asks.store),
       acted,
       owed: async () => {
         await Promise.all([...WRITTEN.map(name => topicStores[name].sync.sync.restored.get()), asks.sync.sync.restored.get()])

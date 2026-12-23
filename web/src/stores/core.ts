@@ -430,6 +430,8 @@ export type AskStore = ObjectStore & Written & Refusable & {
   waits_for: (decision: string) => boolean;
   /** Each ask a page draws, as JSON `{asked: [{act, asking, standing}]}`: the latest asking of each, and where it stands. */
   asked: () => string;
+  /** `[<name>]`: each asking the box has not answered. */
+  unanswered: () => string;
 };
 
 /** A reading printed whole for a page, and beside it the little the worker reads of it (`said`, JSON). */
@@ -470,6 +472,7 @@ export const instantiate = async (module: Promise<WebAssembly.Module>): Promise<
   }
 };
 
+export const unansweredIn = (asks: AskStore): readonly string[] => checked("unanswered asks", asks.unanswered(), d.arr(d.str));
 
 function checked<T>(what: string, text: string, decoder: d.Decoder<T>): T {
   const r = d.json(decoder)(text);

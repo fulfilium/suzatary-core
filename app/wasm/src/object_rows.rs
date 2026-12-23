@@ -301,6 +301,23 @@ impl<E: Opened, N: Rows<E>, const SIGNATURES: bool> Store<E, N, SIGNATURES> {
         self.step(|r| r.answered(object_stores::answers(&receipt)))
     }
 
+    /// The name of each change this device wrote and still stands whose event `keep` takes: what a page was told
+    /// it wrote.
+    pub fn own_changes(&self, keep: impl Fn(&E) -> bool) -> Vec<String> {
+        let schema = E::vocabulary();
+        self.replica
+            .own()
+            .filter(|o| o.answer != Answer::LetGo)
+            .filter(|o| {
+                matches!(
+                    parse_envelope::<E>(&schema, o.node.literal()),
+                    Ok(Envelope::Change(change)) if keep(change.event.as_ref())
+                )
+            })
+            .map(|o| o.node.name().to_hex())
+            .collect()
+    }
+
     /// `[<name>, …]`: the tab's unsent changes no signature it wrote covers.
     pub fn unsigned(&self) -> Result<String, JsError> {
         json(
