@@ -129,7 +129,7 @@ let
   };
   vendored = vendor { lockPackages = packages; };
 in {
-  inherit registryDirs stubVendor;
+  inherit registryDirs;
   vendor = vendored;
 
   # `craneLib.buildDepsOnly args`, over the layer of registry crates.

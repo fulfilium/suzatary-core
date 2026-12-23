@@ -435,6 +435,4 @@ Measured on x86_64, `Compiling` lines after a move of the `prodrome` pin, `maste
 The two layers together are larger than the one they replace by 24 MiB, summed over the four.
 
 Not covered: the typesetter's dependency layer is built by Prosopon's own flake, keyed by Prosopon's
-lock, so section 7's ten minutes of `build (web)` stay until that flake does the same. The key in
-`.github/workflows/gate-store.yml` does not name `nix/**`, so a change to `nix/deps.nix` alone would
-not save the gate's store again.
+lock, so section 7's ten minutes of `build (web)` stay until that flake does the same.
