@@ -94,10 +94,7 @@ export function watchOthers(listener: () => void): () => void {
 }
 
 const NONE: UnsentRead = { todos: {}, acts: [], refused: [], stranded: 0, losses: [], waiting: 0 }
-// `named` is this tab's writes known before the store was read: it only grows, so it held them, and those it lists as waiting.
-// The state a store was read at: a write that neither waits nor was refused is one the box took.
-const writesAt = (named: readonly string[], waiting: string[], refused: string[]): At => ({ read: { tab: [...named, ...waiting] }, waiting, refused })
-const writesIn = (named: readonly string[], u: UnsentRead): At => writesAt(named, u.acts.map(a => a.name), u.refused.map(r => r.name))
+const writesIn = (named: readonly string[], u: UnsentRead): At => remote.writesAt(named, u.acts.map(a => a.name), u.refused.map(r => r.name))
 
 type UnsentAt = { readonly read: UnsentRead; readonly writes: At }
 const NOTHING: UnsentAt = { read: NONE, writes: writesIn([], NONE) }
@@ -135,25 +132,15 @@ export const late = (): readonly string[] => lateNow.state()
 export const watchLate = (listener: () => void): (() => void) => lateNow.subscribe(() => listener())
 export const saidLate = (keys: readonly string[]): void => lateNow.dispatch(keys)
 
-// As `writesIn`, over every replica: what the box has not had its last word on waits, what it or this device refused is ended.
-const heldIn = (named: readonly string[], held: readonly Held[]): At => {
-  const over = (h: Held): boolean => h.standing.type === "Refused" || h.standing.type === "Unmade"
-  return writesAt(named, held.filter(h => !over(h)).map(h => h.name), held.filter(over).map(h => h.name))
-}
-
-type HeldAt = { readonly held: readonly Held[]; readonly writes: At }
-const heldNow = sources.create<HeldAt, HeldAt>({ held: [], writes: heldIn([], []) }, (_, h) => h)
+const heldNow = sources.create<readonly Held[], readonly Held[]>([], (_, h) => h)
 
 /** Every write the device holds that the box has not taken or has refused, in every replica, as the worker last read them. */
-export const heldWrites = (): readonly Held[] => heldNow.state().held
-export const heldAt = (): At => heldNow.state().writes
+export const heldWrites = (): readonly Held[] => heldNow.state()
 export const watchHeld = (listener: () => void): (() => void) => heldNow.subscribe(() => listener())
 
 /** Reads the held set again: after any move of a chain or a store. */
 export const readHeld = serial.of(async (): Promise<void> => {
-  const named = writes.recent()
-  const held = await ask({ type: "Held" }, "Shell")
-  heldNow.dispatch({ held, writes: heldIn(named, held) })
+  heldNow.dispatch(await ask({ type: "Held" }, "Shell"))
 })
 
 /** A switch of chain: what was read of the previous one is dropped; the fold resets to an unloaded page. */

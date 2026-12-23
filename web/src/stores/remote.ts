@@ -6,10 +6,21 @@ import lo from "../algebra/lo"
 import once from "../algebra/once"
 import type questions from "./questions"
 import lanes from "../prodrome/lanes"
+import writes from "../prosopon/writes"
+import type { At } from "../wire/generated/viewtree"
 
 export namespace remote {
+  // `named` is this tab's writes known before the store was read: it only grows, so it held them, and those it lists as waiting.
+  // The state a store was read at: a write that neither waits nor was refused is one the box took.
+  export const writesAt = (named: readonly string[], waiting: readonly string[], refused: readonly string[]): At => ({ read: { tab: [...named, ...waiting] }, waiting: [...waiting], refused: [...refused] })
+
+  // An answer beside the state it was read at.
+  export type Stood<V> = { readonly v: V; readonly at: At }
+  export const restood = <A, B>(s: Stood<A>, f: (a: A) => B): Stood<B> => ({ v: f(s.v), at: s.at })
+
   export type Remote = {
     readonly ask: <K extends questions.Kind>(q: questions.Of<K>, lane: lanes.Lane) => Promise<questions.Answer<K>>
+    readonly stood: <K extends questions.Kind>(q: questions.Of<K>, lane: lanes.Lane) => Promise<Stood<questions.Answer<K>>>
     // The worker's compiled core module, or why there is none.
     readonly module: () => Promise<WebAssembly.Module>
   }
@@ -23,7 +34,7 @@ export namespace remote {
   // `broken` is said once the worker is gone (its script did not load, or it threw outside a question): every question
   // waiting and every one after fails with why, rather than waiting on an answer that will not come.
   export const over = (port: questions.Port<questions.Out, questions.Asked>, broken: (fail: (why: string) => void) => void = () => {}): Remote => {
-    const waiting = new Map<number, { ok: (v: questions.Answer<questions.Kind>) => void; no: (e: Error) => void }>()
+    const waiting = new Map<number, { ok: (v: questions.Answer<questions.Kind>, outstanding: questions.Outstanding) => void; no: (e: Error) => void }>()
     let gone: string | null = null
     let hand: (m: lo.Settled<WebAssembly.Module>) => void = () => {}
     const handed = new Promise<lo.Settled<WebAssembly.Module>>(done => (hand = done))
@@ -37,18 +48,19 @@ export namespace remote {
     port.addEventListener("message", e => {
       if ("said" in e.data) return hearer(e.data.said)
       if ("module" in e.data) return hand(e.data.module)
-      const { id, answer } = e.data
+      const { id, answer, outstanding } = e.data
       const w = waiting.get(id)
       waiting.delete(id)
-      if (answer.type === "Val") w?.ok(answer.v)
+      if (answer.type === "Val") w?.ok(answer.v, outstanding)
       else w?.no(new CoreError(answer.e))
     })
-    const ask = <K extends questions.Kind>(question: questions.Of<K>, lane: lanes.Lane): Promise<questions.Answer<K>> =>
+    const stood = <K extends questions.Kind>(question: questions.Of<K>, lane: lanes.Lane): Promise<Stood<questions.Answer<K>>> =>
       new Promise((ok, no) => {
         if (gone !== null) return no(new CoreError(gone))
         const id = (n += 1)
+        const named = writes.recent()
         // The worker answers question `id` with what that question's kind answers.
-        waiting.set(id, { ok: v => ok(v as questions.Answer<K>), no })
+        waiting.set(id, { ok: (v, s) => ok({ v: v as questions.Answer<K>, at: writesAt(named, s.waiting, s.refused) }), no })
         port.postMessage({ id, lane, question })
       })
     const module = async (): Promise<WebAssembly.Module> => {
@@ -56,7 +68,8 @@ export namespace remote {
       if (m.type === "Val") return m.v
       throw new CoreError(m.e)
     }
-    return { ask, module }
+    const ask = <K extends questions.Kind>(q: questions.Of<K>, lane: lanes.Lane): Promise<questions.Answer<K>> => stood(q, lane).then(s => s.v)
+    return { ask, stood, module }
   }
 
   // The tab's one worker, started by the first question.
@@ -73,5 +86,6 @@ export namespace remote {
   export const core: () => Promise<Core> = once.of(() => instantiate(worker().module())).get
 
   export const ask = <K extends questions.Kind>(q: questions.Of<K>, lane: lanes.Lane): Promise<questions.Answer<K>> => worker().ask(q, lane)
+  export const stood = <K extends questions.Kind>(q: questions.Of<K>, lane: lanes.Lane): Promise<Stood<questions.Answer<K>>> => worker().stood(q, lane)
 }
 export default remote

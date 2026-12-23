@@ -9,7 +9,7 @@ import app from "../app/app"
 import tab from "../app/tab"
 import registers from "../app/registers"
 import time from "../app/time"
-import { boxFolds, ensureFold, signingHere, late, unsent, heldAt, unsentAt, watchLate, watchOthers, watchReplica, watchUnsent } from "../stores/sync"
+import { boxFolds, ensureFold, signingHere, late, unsent, unsentAt, watchLate, watchOthers, watchReplica, watchUnsent } from "../stores/sync"
 import onscreen, { store } from "../app/store"
 import remote from "../stores/remote"
 import signer from "../stores/signer"
@@ -92,7 +92,7 @@ export namespace local {
     ({ w, lane }: Asking) => dressed.window(w.id, w.window, rehearsal.offsetsOf(app.now().zone), lane),
   )
 
-  type Windowed = reading.Reading<text.Text<Answer<"Window">>>
+  type Windowed = reading.Reading<remote.Stood<text.Text<Answer<"Window">>>>
   const key = (l: Window): string => JSON.stringify([l.id, l.window])
   const windowAsk = (l: Window): Asking => ({ w: l, lane: laneOf(l) })
 
@@ -110,7 +110,7 @@ export namespace local {
   const fromFirst = (l: Window): Windowed => {
     if (l.window.from !== undefined || l.window.about !== undefined) return windows(windowAsk(l))
     const r = reading.after(windows(windowAsk(l)), t => {
-      const first = firstOf(t)
+      const first = firstOf(t.v)
       return first === undefined ? undefined : windows({ w: { ...l, window: { from: first } }, lane: laneOf(l) })
     })
     newest.set(key(l), r)
@@ -139,10 +139,11 @@ export namespace local {
     return asking
   }
   // Each tap as this tab holds it: the box knows only the taps it holds.
-  const cards = asked.family(cardsKey, async (c: Cards): Promise<text.Text<Answer<"Cards">>> => {
+  const cards = asked.family(cardsKey, async (c: Cards): Promise<remote.Stood<text.Text<Answer<"Cards">>>> => {
     const drawn = await fromBox(c)
     for (const row of drawn.proposals) acts.drawn(c.conversation, row)
-    return text.object({ title: text.printed(drawn.title), proposals: await storesync.taps(drawn.proposals, laneOf(c)) })
+    const taps = await storesync.taps(drawn.proposals, laneOf(c))
+    return { v: text.object({ title: text.printed(drawn.title), proposals: taps.v }), at: taps.at }
   })
 
   // What the box says a message or a card reads as: a mail's or thread's subject, a card's title; `null` where it no longer holds one.
@@ -173,13 +174,13 @@ export namespace local {
       return typeof kept === "string" ? kept : wordsOf(n.what)
     },
   )
-  const worded = (n: Named): reading.Reading<text.Text<Answer<"Named">>> => {
+  const worded = (n: Named): reading.Reading<Read<text.Text<Answer<"Named">>>> => {
     const c = tab.cell(registers.page, n.key)
     return printed(reading.againOn(named(n), c.hear))
   }
 
   // The asks of the box, each as its latest asking stands in the asks store; read again when the replicas move.
-  const asking = reading.againOn(asked.question(async (): Promise<text.Text<Answer<"Asks">>> => text.said(await storesync.asks())), storesync.watch)
+  const asking = reading.againOn(asked.question(async (): Promise<remote.Stood<text.Text<Answer<"Asks">>>> => remote.restood(await storesync.asks(), v => text.said<Answer<"Asks">>(v))), storesync.watch)
 
   // One per conversation for the tab's life: what the box holds, and the other words a conflict sets beside it.
   const boxes = new Map<string, { readonly draft: drafts.Draft; box: draftbox.T }>()
@@ -274,16 +275,29 @@ export namespace local {
   }
 
   type Of = { readonly [K in Kind]: Extract<Local, { readonly type: K }> }
+  // An answer beside the state it was read at, which is null where it holds none of this tab's writes. The box's fold
+  // says its heads; the tab's own readings, what waits and what was refused.
+  type Read<V> = { readonly v: V; readonly at: At | null }
   // Each answer as the text the page parses: the core worker's as it printed it, a value of this tab's printed here.
-  type Readers = { readonly [K in Kind]: (l: Of[K], box: Element, root: Element) => reading.Reading<text.Text<Answer<K>>> }
-  const printed = <V>(r: reading.Reading<V>): reading.Reading<text.Text<V>> => reading.map(r, text.printed)
+  type Readers = { readonly [K in Kind]: (l: Of[K], box: Element, root: Element) => reading.Reading<Read<text.Text<Answer<K>>>> }
+  const stating = <A, B>(r: reading.Reading<A>, f: (a: A) => Read<B>): reading.Reading<Read<B>> => reading.map(r, f)
+  const unstated = <V>(r: reading.Reading<V>): reading.Reading<Read<V>> => stating(r, v => ({ v, at: null }))
+  const printed = <V>(r: reading.Reading<V>): reading.Reading<Read<text.Text<V>>> => unstated(reading.map(r, text.printed))
+  const stood = <V>(r: reading.Reading<remote.Stood<V>>): reading.Reading<Read<text.Text<V>>> => stating(r, s => ({ v: text.printed(s.v), at: s.at }))
+
+  const foldAt = (): At | null => {
+    const f = store.state()
+    if (f.type !== "Shown" || f.by.type !== "Now") return null
+    return f.by.reader.type === "Local" ? f.by.reader.writes : { read: { tab: f.by.heads }, waiting: [], refused: [] }
+  }
 
   const readers: Readers = {
     Device: () => printed(here),
     Proposals: () => proposals,
-    Decisions: l => reading.againOn(decisions(l.chain), watchOthers),
-    Conversations: () => printed(listed),
-    Search: l => printed(searches(l)),
+    // Read from the box's fold, which may be older than a write of this tab's: it claims none.
+    Decisions: l => unstated(reading.againOn(decisions(l.chain), watchOthers)),
+    Conversations: () => stood(listed),
+    Search: l => stood(searches(l)),
     Stream: l => reading.againOn(reading.arrived(streams(l)), storesync.watch),
     // A window's receipts read the box's memory, which the box's move drops (dressed.ts) after the turn's lines have landed.
     Window: l =>
@@ -309,23 +323,14 @@ export namespace local {
     Inset: () => printed(reading.held(sources.inset, sources.viewport)),
     Rested: (_, box, root) => printed(rested.of(box, root)),
     Route: () => printed(route),
-    Fold: () => printed(folded),
-    Unsent: () => printed(unsentRead),
+    Fold: () => stating(folded, v => ({ v: text.printed(v), at: foldAt() })),
+    Unsent: () => stating(unsentRead, v => ({ v: text.printed(v), at: unsentAt() })),
     Waiting: () => printed(waiting),
     Late: () => printed(lateRead),
     Kept: l => printed(onDevice(l.key)),
   }
 
-  export const of = <K extends Kind>(kind: K, l: Of[K], box: Element, root: Element): reading.Reading<text.Text<Answer<K>>> => readers[kind](l, box, root)
-
-  // The box's fold says its heads; the tab's own readings, what waits and what was refused. The rest hold no write.
-  const foldAt = (): At | null => {
-    const f = store.state()
-    if (f.type !== "Shown" || f.by.type !== "Now") return null
-    return f.by.reader.type === "Local" ? f.by.reader.writes : { read: { tab: f.by.heads }, waiting: [], refused: [] }
-  }
-  const states: { readonly [K in Kind]?: () => At | null } = { Fold: foldAt, Unsent: unsentAt, Proposals: heldAt, Decisions: heldAt, Conversations: heldAt, Search: heldAt, Stream: heldAt, Window: heldAt, Cards: heldAt, Asks: heldAt }
-  export const stateOf = (kind: Kind): At | null => states[kind]?.() ?? null
+  export const of = <K extends Kind>(kind: K, l: Of[K], box: Element, root: Element): reading.Reading<Read<text.Text<Answer<K>>>> => readers[kind](l, box, root)
 
   const drafted = d.obj({ type: d.oneOf({ Typed: null, Settled: null }), draft: question.decode })
 
