@@ -718,13 +718,14 @@
         # The user units as a directory of files, for settings named as `services.suzatary`'s. The
         # programs are Nix's but for `systemctl` and `tailscale`, which talk to daemons the host
         # runs, so they are the host's.
+        checkedSettings = settings: (pkgs.lib.evalModules {
+          modules = [ ./nix/options.nix { services.suzatary = settings; } ];
+        }).config.services.suzatary;
         unitsDirectory = settings:
           let
             unitFiles = import ./nix/units.nix {
               inherit pkgs;
-              settings = (pkgs.lib.evalModules {
-                modules = [ ./nix/options.nix { services.suzatary = settings; } ];
-              }).config.services.suzatary;
+              settings = checkedSettings settings;
               host = {
                 inherit (pkgs) nix;
                 systemd = hostProgram "systemctl";
@@ -826,6 +827,16 @@
         lib.apk = { profile }: apk.unsigned (apkProfile profile);
         # `inputs.suzatary.lib.<system>.units { user = …; userRepo = …; rootsDir = …; }`.
         lib.units = unitsDirectory;
+        lib.rootLines = settings:
+          import ./nix/root-lines.nix { inherit (pkgs) lib; } (checkedSettings settings);
+        # `nix run <app>#box -- install`, for a Linux that is not NixOS.
+        apps.box = {
+          type = "app";
+          program = toString (pkgs.writeShellScript "suzatary-box" ''
+            exec ${pkgs.bash}/bin/bash ${./scripts/box.sh} ${self} ${system} "$@"
+          '');
+          meta.description = "Install, roll back or uninstall Suzatary's user units";
+        };
 
         apps.apk-sign = {
           type = "app";
