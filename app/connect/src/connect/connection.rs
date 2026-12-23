@@ -240,20 +240,9 @@ impl Connection {
             .collect()
     }
 
+    /// The secret-store names its steps ask for, which go with it when it is removed.
     #[must_use]
     pub fn secrets(&self) -> Vec<String> {
-        self.steps()
-            .into_iter()
-            .filter_map(|step| match step {
-                Step::Secret { name, .. } => Some(name),
-                _ => None,
-            })
-            .collect()
-    }
-
-    /// The secret-store names that go with it when it is removed.
-    #[must_use]
-    pub fn kept(&self) -> Vec<String> {
         self.steps()
             .into_iter()
             .filter_map(|step| match step {

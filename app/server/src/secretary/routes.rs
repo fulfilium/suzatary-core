@@ -1257,7 +1257,7 @@ fn disconnected(
         })
         .unwrap_or_default();
     let owned: Vec<Settable> = connection
-        .kept()
+        .secrets()
         .iter()
         .filter_map(|name| Settable::mint(&declared, name).ok())
         .collect();
@@ -1271,7 +1271,7 @@ fn disconnected(
             let read: Vec<String> = after
                 .connections()
                 .values()
-                .flat_map(Connection::kept)
+                .flat_map(Connection::secrets)
                 .collect();
             owned
                 .iter()
