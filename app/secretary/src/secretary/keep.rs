@@ -2,6 +2,8 @@
 //! box opens about its own state.
 
 use std::collections::BTreeMap;
+use suzatary_inbox::secretary::addition::{Addition, Provenance};
+use suzatary_inbox::secretary::revision::Revision;
 
 use prodrome_data::event::TodoId;
 use serde::{Deserialize, Serialize};
@@ -9,7 +11,7 @@ use suzatary_base::escape::{Escaped, escape_markup, unescape_markup};
 use suzatary_base::refusal::Refusal;
 use suzatary_base::zone::Zone;
 use suzatary_connect::deployment::Deployment;
-use suzatary_inbox::secretary::changes::{Act, Changeset, Provenance, Unapplied};
+use suzatary_inbox::secretary::changes::{Act, Changeset, Unapplied};
 use suzatary_record::todo::{Patch, TodoFields, TodoPatch};
 use suzatary_signatures::believed::{Believed, ChainSides as _};
 
@@ -90,21 +92,21 @@ fn acts(id: &str, write: &Write<'_, Evidence>, read: &str, when: &str) -> Vec<Ac
                 due: Patch::Set(due.day.to_string()),
                 why: due.why.clone(),
             });
-            let add = Act::Add {
+            let add = Act::Add(Addition {
                 todo,
                 fields,
                 from: Provenance::default(),
-            };
+            });
             std::iter::once(add).chain(due).collect()
         }
-        Write::Say(evidence) => vec![Act::Update {
+        Write::Say(evidence) => vec![Act::Update(Revision {
             todo,
             fields: TodoPatch {
                 body: Patch::Set(evidence.body.clone()),
                 detail: Patch::Set(evidence.detail.clone()),
                 ..TodoPatch::default()
             },
-        }],
+        })],
         Write::Reopen(evidence) => {
             // A note is prose; markup that is more than escaped prose is quoted as it stands.
             let body = unescape_markup(&Escaped::from_chain(evidence.body.as_str()))

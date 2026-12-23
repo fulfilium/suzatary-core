@@ -1,4 +1,5 @@
 use std::marker::PhantomData;
+use suzatary_inbox::secretary::revision::Revision;
 
 use schemars::JsonSchema;
 use serde::Deserialize;
@@ -40,7 +41,7 @@ impl<S: Holds> Verb for TodoUpdate<S> {
         let args = written.args;
         // Category, checklist and deferral are not arguments of this verb; widening it changes the
         // snapshotted surface.
-        let act = Act::Update {
+        let act = Act::Update(Revision {
             todo: args.todo_id,
             fields: TodoPatch {
                 rationale: args.rationale.into(),
@@ -52,7 +53,7 @@ impl<S: Holds> Verb for TodoUpdate<S> {
                 clear_waiting_on: args.clear_waiting_on,
                 ..TodoPatch::default()
             },
-        };
+        });
         S::write(call, vec![act], written.filing)
     }
 }

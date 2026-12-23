@@ -7,6 +7,7 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use suzatary_inbox::secretary::addition::{Addition, Provenance};
 use suzatary_services::plugin::{Pin, Release, Whence};
 
 use anyhow::Context as _;
@@ -809,24 +810,26 @@ fn withdrawn(
     conversations: conversations::Conversations<'_>,
     now: suzatary_base::capability::Datetime,
 ) -> anyhow::Result<Vec<suzatary_base::reference::ProposalRef>> {
-    use suzatary_inbox::secretary::changes::{Act, Changeset, Provenance};
+    use suzatary_inbox::secretary::changes::{Act, Changeset};
     use suzatary_inbox::secretary::proposal::Reasons;
     use suzatary_inbox::secretary::responded::Withdrawal;
 
     let refused =
         |refusal: suzatary_base::refusal::Refusal| anyhow::anyhow!("{}", refusal.message());
-    let add = |todo: &str, body: &str| Act::Add {
-        todo: todo.to_owned(),
-        fields: suzatary_record::todo::TodoFields {
-            body: body.to_owned(),
-            rationale: "a small errand".to_owned(),
-            kind: "todo".to_owned(),
-            category: "home".to_owned(),
-            price: None,
-            detail: String::new(),
-            waiting_on: String::new(),
-        },
-        from: Provenance::default(),
+    let add = |todo: &str, body: &str| {
+        Act::Add(Addition {
+            todo: todo.to_owned(),
+            fields: suzatary_record::todo::TodoFields {
+                body: body.to_owned(),
+                rationale: "a small errand".to_owned(),
+                kind: "todo".to_owned(),
+                category: "home".to_owned(),
+                price: None,
+                detail: String::new(),
+                waiting_on: String::new(),
+            },
+            from: Provenance::default(),
+        })
     };
     let cards = suzatary_topics::secretary::filed::TriageCards::new(conversations, store);
     let filed = [

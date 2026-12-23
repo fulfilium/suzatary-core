@@ -4,9 +4,9 @@
 use std::sync::LazyLock;
 
 use crate::secretary::proposal::{Draft, Forward, Forwarded};
-use crate::secretary::{acts, changes, proposal, saying};
+use crate::secretary::{acts, changes, proposal};
 use changes::Changeset;
-use prodrome_data::literal::codec::{Constructor, Literal as _, Record};
+use prodrome_data::literal::codec::{Constructor, Literal as _};
 use suzatary_connect::connect::Connection;
 use suzatary_held::held_value::Held;
 use suzatary_held::secretary::attached::Attached;
@@ -28,26 +28,10 @@ pub static SIGNATURES: LazyLock<Vec<Constructor>> = LazyLock::new(|| {
             suzatary_todo::decisions::DECIDE,
         ],
         Changeset::CONSTRUCTORS,
-        &[
-            changes::ADD,
-            changes::ADD_FROM,
-            <Source as Record>::CONSTRUCTOR,
-            changes::UPDATE,
-            changes::COMPLETE,
-            changes::CANCEL,
-            changes::REOPEN,
-            changes::TEND,
-            changes::REPRICE,
-            changes::SITUATION,
-            changes::MOVES,
-            changes::MEMBERS,
-            saying::NOTE,
-            saying::REVISE_NOTE,
-            saying::RETIRE_NOTE,
-            price::FLAT_PRICE,
-            price::RECUR_PRICE,
-            price::PERIODIC_PRICE,
-        ],
+        changes::Act::CONSTRUCTORS,
+        &[price::FLAT_PRICE],
+        price::Price::CONSTRUCTORS,
+        Source::CONSTRUCTORS,
         SubTodo::CONSTRUCTORS,
         acts::Act::CONSTRUCTORS,
         Connection::CONSTRUCTORS,
@@ -87,7 +71,6 @@ mod tests {
             Changes(chain, acts)
             Add(todo, body, rationale, kind, category, priority, detail, waiting_on)
             AddFrom(todo, body, rationale, kind, category, priority, detail, waiting_on, source, created, parent)
-            Source(sender, subject, date, hash, thread_id, message_id)
             Update(todo, body, detail, detail_append, rationale, priority, waiting_on, clear_waiting_on, category, subtodos, defer_to)
             Complete(todo, note)
             Cancel(todo, note)
@@ -103,6 +86,7 @@ mod tests {
             FlatPrice(percent)
             RecurPrice(days, from_percent, to_percent)
             PeriodicPrice(days, from_percent, to_percent)
+            Source(sender, subject, date, hash, thread_id, message_id)
             SubTodo(body, done)
             Secret(name, why)
             Web(request, rule)
