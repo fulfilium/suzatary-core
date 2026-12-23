@@ -252,7 +252,9 @@ pub fn recompose(
 }
 
 /// The group over `edges` at `exponent` once `remove` is gone and `add` is in, in the order the
-/// members were added. A member already held keeps its weight and takes the new offset. A group left with no member is fulfilled, `Flat(1.0)`: an absent term would leave its old group term in force.
+/// members were added. A member already held keeps its weight and takes the new offset. A group
+/// left with no member is fulfilled, `Flat(1.0)`: an absent term would leave its old group term in
+/// force.
 fn regroup(
     parent_id: &str,
     exponent: f64,
