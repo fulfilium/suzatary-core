@@ -441,7 +441,7 @@ mod tests {
                     &Close { todo, how, note: "done" },
                     at,
                     "ada",
-                 );
+                );
                 let Ok(written) = written else { continue };
                 let spell = match how {
                     Ending::Completed => Todos::complete,
