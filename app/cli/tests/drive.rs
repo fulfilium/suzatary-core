@@ -408,7 +408,7 @@ fn a_tapped_document_request_puts_the_masked_text_in_the_conversation() {
             && text.contains("EIN [EIN ending 0001 · tap to show · held:file:"),
         "{text}"
     );
-    assert_eq!(payload["proposals"][0]["state"], "acted", "{payload}");
+    assert_eq!(payload["proposals"][0]["state"], "looked", "{payload}");
     assert!(stored(&fakes).contains("Wages 95000"));
     assert!(!stored(&fakes).contains("123-45-6789"));
     assert!(edits.folders().is_empty(), "Read allows nothing");

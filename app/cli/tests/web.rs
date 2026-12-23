@@ -201,7 +201,67 @@ fn a_tapped_request_puts_the_page_in_the_conversation() {
             .any(|text| text.contains("the fixture's page for: open https://forms.example.com/a")),
         "the tap's page is in the transcript: {answers:?}"
     );
-    assert_eq!(payload["proposals"][0]["state"], "acted", "{payload:?}");
+    let card = &payload["proposals"][0];
+    assert_eq!(card["state"], "looked", "{payload:?}");
+    assert_eq!(card["outcome"], "Opened https://forms.example.com/a");
+}
+
+/// A look ends with its one tap whether or not the page came, and says which; the secretary asks
+/// again with a card of its own.
+#[cfg(feature = "fixture")]
+#[test]
+fn a_look_that_failed_is_settled_and_says_why() {
+    let again =
+        web_call("https://moved.example.org/").replace("\"url\"", "\"revises\": 0, \"url\"");
+    let fakes = Arc::new(
+        Fakes::new("web-failed")
+            .whois(common::FakeWhois::new().naming(common::v4(), ada()))
+            .model(FakeModel::saying([
+                web_call("https://down.example.org/a")
+                    .replace("*.example.com", "*.example.org")
+                    .leak(),
+                r#"{"say": "Asked."}"#,
+                again.replace("*.example.com", "*.example.org").leak(),
+                r#"{"say": "Asked again."}"#,
+                r#"{"say": "It moved."}"#,
+            ])),
+    );
+    let conversations = common::again(&fakes.conversations);
+    let base = common::Server::new(Arc::clone(&fakes), common::ada_deployment(), Vec::new())
+        .recording_acts(conversations)
+        .start()
+        .base;
+    let (id, _) = exchange(&base, "read the form page");
+    let tap = |index: usize| {
+        let tapped = common::act_card(
+            &format!("{base}/api/secretary/conversations/{id}/proposals/{index}/tap"),
+            &serde_json::json!({}),
+        );
+        assert_eq!(common::status(&tapped), 200);
+        common::settled(&base, &id)
+    };
+
+    let failed = tap(0);
+    let card = &failed["proposals"][0];
+    assert_eq!(card["state"], "looked", "{card}");
+    assert_eq!(
+        card["outcome"],
+        "Could not open https://down.example.org/a: the site did not answer (no answer in 10 s)"
+    );
+    assert!(
+        web_answers(&failed)
+            .iter()
+            .any(|text| text.starts_with("the site did not answer")),
+        "the conversation holds the reason: {failed}"
+    );
+
+    let moved = tap(1);
+    let card = &moved["proposals"][1];
+    assert_eq!(card["state"], "looked", "{moved}");
+    assert_eq!(
+        card["outcome"],
+        "This site moved to https://new.example.net/"
+    );
 }
 
 /// "Always allow" writes the rule the card showed, then reads the page.
@@ -281,7 +341,7 @@ fn always_is_refused_where_no_rule_was_offered() {
     assert_eq!(common::status(&tapped), 200);
     let mut tapped = tapped;
     let card = &common::body_json(&mut tapped)["proposals"][0];
-    assert_eq!(card["state"], "failed", "{card}");
+    assert_eq!(card["state"], "looked", "{card}");
     assert!(edits.allowed().is_empty());
     // The verb's own "asked" answer is a `web` turn too; what must be absent is a page.
     assert!(
