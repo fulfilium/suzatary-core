@@ -820,7 +820,7 @@ impl State {
     /// File owed cards, withdraw the rest, and keep the stalled sources' rows; failures are logged.
     ///
     /// The secret answers are forgotten first, whether or not anything is filed: a caller reports
-    /// a change, and a sign-in or a terminal writes past [`State::secret_writer`].
+    /// a change, and a sign-in or a terminal does not write through the taps' writer.
     pub fn notice(&self) {
         self.secrets_answered.forget();
         match self.filing {
