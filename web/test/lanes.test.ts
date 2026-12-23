@@ -40,7 +40,7 @@ test("law: a shell question starts, reads and is answered only while no page que
       addEventListener: (_, f) => void (deliver = f),
     }
     // The question's number travels as its one copy's key, and comes back as its one key.
-    const answer: questions.Answering = (q, turn) => {
+    const answered = (q: questions.Question, turn: questions.Turn): ReturnType<questions.Answering> => {
       const id = q.type === "KeepBlocks" ? Number(q.copies[0]?.[0]) : -1
       seen.push({ type: "Started", id })
       const read = (): string[] => (seen.push({ type: "Read", id }), [String(id)])
@@ -48,6 +48,7 @@ test("law: a shell question starts, reads and is answered only while no page que
       const answers = asked[id]?.answers ?? "Now"
       return answers === "Now" ? read() : answers === "WaitsThenReads" ? waited().then(turn).then(read) : waited().then((): string[] => [String(id)])
     }
+    const answer: questions.Answering = Object.assign(answered, { outstanding: () => ({ waiting: [], refused: [] }) })
     questions.listen(port, Promise.resolve(answer), f => void tasks.push(f))
     let next = 0
     for (;;) {
