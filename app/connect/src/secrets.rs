@@ -304,6 +304,7 @@ mod tests {
     use crate::secrets::SecretState::{Failed, Locked, Missing, Set};
     use crate::settings::{MODEL_TOKEN, Settables};
     use proptest::prelude::*;
+    use std::sync::mpsc::{Receiver, Sender, channel};
 
     const ALL: [SecretState; 4] = [Missing, Failed, Locked, Set];
 
@@ -338,21 +339,21 @@ mod tests {
         Clear,
     }
 
-    /// One call, with the calls other threads make in it before and after the store acts.
-    #[derive(Debug, Clone)]
-    struct Call {
-        does: Does,
-        before: Vec<Call>,
-        after: Vec<Call>,
-    }
-
     #[derive(Debug, Clone, Copy)]
     enum Does {
         Ask(Question),
         Write(Write),
     }
 
-    fn calls() -> impl Strategy<Value = Vec<Call>> {
+    /// One step of a script: a call begins and runs until it reaches the store, or a call that
+    /// waits there goes on, to act or to return.
+    #[derive(Debug, Clone)]
+    enum Step {
+        Begin(Does),
+        GoOn(prop::sample::Index),
+    }
+
+    fn script() -> impl Strategy<Value = Vec<Step>> {
         let does = prop_oneof![
             3 => prop_oneof![
                 Just(Question::State),
@@ -362,20 +363,11 @@ mod tests {
             .prop_map(Does::Ask),
             2 => prop_oneof![Just(Write::Set), Just(Write::Clear)].prop_map(Does::Write),
         ];
-        let leaf = does.clone().prop_map(|does| Call {
-            does,
-            before: Vec::new(),
-            after: Vec::new(),
-        });
-        let call = leaf.prop_recursive(3, 16, 3, move |inner| {
-            let within = || prop::collection::vec(inner.clone(), 0..3);
-            (does.clone(), within(), within()).prop_map(|(does, before, after)| Call {
-                does,
-                before,
-                after,
-            })
-        });
-        prop::collection::vec(call, 1..6)
+        let step = prop_oneof![
+            2 => does.prop_map(Step::Begin),
+            3 => any::<prop::sample::Index>().prop_map(Step::GoOn),
+        ];
+        prop::collection::vec(step, 1..24)
     }
 
     /// The store and what was written to it: a write is counted when it begins and when it ends.
@@ -387,17 +379,23 @@ mod tests {
         answers: SecretAnswers,
     }
 
-    /// The store as one call reaches it.
+    /// The store as one call reaches it: the call waits for the script before and after it acts.
     struct Reached<'a> {
         world: &'a World,
-        call: &'a Call,
+        waits: Sender<()>,
+        told: Mutex<Receiver<()>>,
     }
 
     impl Reached<'_> {
+        fn wait(&self) {
+            self.waits.send(()).expect("the script listens");
+            held(&self.told).recv().expect("the script ends each call");
+        }
+
         fn around<T>(&self, act: impl FnOnce() -> T) -> T {
-            self.world.run(&self.call.before);
+            self.wait();
             let done = act();
-            self.world.run(&self.call.after);
+            self.wait();
             done
         }
 
@@ -408,6 +406,24 @@ mod tests {
         fn puts(&self, set: bool) -> Result<(), String> {
             self.around(|| *held(&self.world.set) = set);
             Ok(())
+        }
+    }
+
+    /// A call on its own thread, which runs only between two of its waits.
+    struct Running {
+        tell: Sender<()>,
+        waits: Receiver<()>,
+    }
+
+    impl Running {
+        /// The call, unless it returned.
+        fn until_it_waits(self) -> Option<Self> {
+            self.waits.recv().is_ok().then_some(self)
+        }
+
+        fn goes_on(self) -> Option<Self> {
+            self.tell.send(()).expect("the call waits");
+            self.until_it_waits()
         }
     }
 
@@ -464,24 +480,59 @@ mod tests {
             (*held(&self.begun), *held(&self.ended))
         }
 
-        fn run(&self, calls: &[Call]) {
-            for call in calls {
-                let store = Reached { world: self, call };
-                match call.does {
-                    Does::Ask(question) => self.ask(&store, question),
-                    Does::Write(write) => {
-                        *held(&self.begun) += 1;
-                        let writer = Forgetting {
-                            store: &store,
-                            answers: &self.answers,
-                        };
-                        match write {
-                            Write::Set => writer.write_secret(&name(), &Secret::new("v")),
-                            Write::Clear => writer.clear_secret(&name()),
+        /// Plays the script, then lets each call that still waits return.
+        fn play(&self, script: &[Step]) {
+            std::thread::scope(|scope| {
+                let mut waiting: Vec<Running> = Vec::new();
+                for step in script {
+                    let went = match step {
+                        Step::Begin(does) => {
+                            let (waits, seen) = channel();
+                            let (tell, told) = channel();
+                            scope.spawn(move || {
+                                self.call(
+                                    *does,
+                                    &Reached {
+                                        world: self,
+                                        waits,
+                                        told: Mutex::new(told),
+                                    },
+                                );
+                            });
+                            Running { tell, waits: seen }.until_it_waits()
                         }
-                        .expect("this store refuses nothing");
-                        *held(&self.ended) += 1;
+                        Step::GoOn(_) if waiting.is_empty() => None,
+                        Step::GoOn(which) => {
+                            let which = which.index(waiting.len());
+                            waiting.swap_remove(which).goes_on()
+                        }
+                    };
+                    waiting.extend(went);
+                }
+                for running in waiting {
+                    let mut running = Some(running);
+                    while let Some(waits) = running {
+                        running = waits.goes_on();
                     }
+                }
+            });
+        }
+
+        fn call(&self, does: Does, store: &Reached<'_>) {
+            match does {
+                Does::Ask(question) => self.ask(store, question),
+                Does::Write(write) => {
+                    *held(&self.begun) += 1;
+                    let writer = Forgetting {
+                        store,
+                        answers: &self.answers,
+                    };
+                    match write {
+                        Write::Set => writer.write_secret(&name(), &Secret::new("v")),
+                        Write::Clear => writer.clear_secret(&name()),
+                    }
+                    .expect("this store refuses nothing");
+                    *held(&self.ended) += 1;
                 }
             }
         }
@@ -505,11 +556,16 @@ mod tests {
 
     proptest! {
         /// Law (what a page says of a secret, and which cards are filed, rest on it): a question
-        /// that no write overlaps answers what the store holds, whatever questions and writes
-        /// began before it and ended in whatever order.
+        /// that no write overlaps answers what the store holds, in whatever order the calls
+        /// around it begin, act and return.
         #[test]
-        fn a_question_no_write_overlaps_answers_what_the_store_holds(calls in calls()) {
-            World::default().run(&calls);
+        fn a_question_no_write_overlaps_answers_what_the_store_holds(script in script()) {
+            let world = World::default();
+            world.play(&script);
+            world.play(
+                &[Question::State, Question::Snapshot, Question::Grants]
+                    .map(|question| Step::Begin(Does::Ask(question))),
+            );
         }
     }
 }
