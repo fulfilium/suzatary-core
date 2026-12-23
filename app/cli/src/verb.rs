@@ -271,6 +271,7 @@ mod tests {
             &["plugin", "migrate-ledgers", "--check"],
             &["plugin", "migrate"],
             &["sources", "migrate-health"],
+            &["todos", "migrate-work"],
         ] {
             let refused =
                 Tree::try_parse_from(std::iter::once("suzatary").chain(argv.iter().copied()))
