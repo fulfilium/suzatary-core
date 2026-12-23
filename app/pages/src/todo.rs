@@ -12,7 +12,7 @@ use std::iter::once;
 use suzatary_api::wire::{Attachment, Levelled, Membership, TodoPayload, UpdateTodo};
 use suzatary_base::escape::{Escaped, unescape_markup};
 use suzatary_base::reference::TodoRef;
-use suzatary_base::thirty::{Span, Thirty as Sampled};
+use suzatary_base::thirty::{Drawn, Thirty as Sampled};
 use suzatary_record::todo::{Cycle, Patch, TodoPatch};
 use suzatary_record::wire::Work;
 use suzatary_record::wire::record::SubTodo;
@@ -204,10 +204,19 @@ enum Levelling {
 
 #[derive(Debug, Clone, PartialEq)]
 enum Thirty {
-    Sampling,
+    /// The fold gives the todo no number, or has not been read.
+    Unasked,
+    /// The first ask, at this instant, is on its way.
+    Asked(i64),
+    /// The last answer, which stays drawn while a later ask, at `at`, is on its way.
+    Answered { at: i64, said: Said },
+}
+
+#[derive(Debug, Clone, PartialEq)]
+enum Said {
     Unheld,
-    Unpriced,
-    Drawn(Span),
+    Nothing,
+    Drawn(Drawn),
     Failed(String),
 }
 
@@ -226,7 +235,6 @@ pub struct Model {
     asks: Heard,
     filing: bool,
     thirty: Thirty,
-    sampled: Option<i64>,
     note: String,
     edit: Editing,
     defer: Deferring,
@@ -307,8 +315,7 @@ impl Model {
             proposed: 0,
             asks: Heard::default(),
             filing: false,
-            thirty: Thirty::Sampling,
-            sampled: None,
+            thirty: Thirty::Unasked,
             note: String::new(),
             edit: Editing::Shut,
             defer: Deferring::Shut,
@@ -417,10 +424,16 @@ impl Model {
         }
     }
 
-    fn sample_at(&self) -> Option<i64> {
-        match &self.fold {
-            Reading::Val { v: Some(f) } => crate::zone::ms(&f.at),
-            Reading::Val { v: None } | Reading::Error { .. } | Reading::Loading => None,
+    /// The instant of the fold `f`, unless `f` says the todo has no number at it.
+    fn sample_at(&self, f: &Folded) -> Option<i64> {
+        match f.entry(&self.id).map(Standing::of_entry) {
+            None | Some(Standing::Value(_)) => crate::zone::ms(&f.at),
+            Some(
+                Standing::Absent
+                | Standing::NotYet(_)
+                | Standing::OnLoop(_)
+                | Standing::Unlinked(_),
+            ) => None,
         }
     }
 
@@ -441,17 +454,35 @@ impl Model {
     }
 
     fn resample(&mut self) -> Vec<Fx> {
-        let at = self.sample_at();
-        if at.is_none() || at == self.sampled {
+        let Some(f) = self.rows() else {
+            return Vec::new();
+        };
+        let now = self.sample_at(f);
+        let asked = match &self.thirty {
+            Thirty::Unasked => None,
+            Thirty::Asked(at) | Thirty::Answered { at, .. } => Some(*at),
+        };
+        if now == asked {
             return Vec::new();
         }
-        self.sampled = at;
+        self.sample(now)
+    }
+
+    fn sample(&mut self, at: Option<i64>) -> Vec<Fx> {
+        let was = std::mem::replace(&mut self.thirty, Thirty::Unasked);
+        let Some(at) = at else {
+            return Vec::new();
+        };
+        self.thirty = match was {
+            Thirty::Unasked | Thirty::Asked(_) => Thirty::Asked(at),
+            Thirty::Answered { said, .. } => Thirty::Answered { at, said },
+        };
         vec![Effect::Other(AppEffect::Core {
             ask: Ask::Thirty,
             question: Core::Thirty {
                 chain: self.chain.clone(),
                 id: self.id.clone(),
-                ms: at.unwrap_or_default(),
+                ms: at,
             },
         })]
     }
@@ -831,11 +862,13 @@ impl Model {
     }
 
     fn page_now(&self) -> i64 {
-        self.sample_at().unwrap_or_else(|| {
-            self.today
-                .and_hms_opt(12, 0, 0)
-                .map_or(0, |t| t.and_utc().timestamp_millis())
-        })
+        self.rows()
+            .and_then(|f| crate::zone::ms(&f.at))
+            .unwrap_or_else(|| {
+                self.today
+                    .and_hms_opt(12, 0, 0)
+                    .map_or(0, |t| t.and_utc().timestamp_millis())
+            })
     }
 
     fn group_chips(&self) -> Vec<Chip> {
@@ -967,8 +1000,7 @@ impl Model {
                     self.resetting = Pressing::Idle;
                 }
                 // A commit to the replica moves the thirty days.
-                self.sampled = None;
-                let mut out = self.resample();
+                let mut out = self.sample(self.rows().and_then(|f| self.sample_at(f)));
                 out.extend(self.caught_up(Owed::Nothing));
                 out
             }
@@ -1006,12 +1038,18 @@ impl Model {
     fn answered(&mut self, ask: Ask, answer: Answer) -> Vec<Fx> {
         match ask {
             Ask::Thirty => {
-                self.thirty = match answered::<Sampled>(answer) {
-                    Err(e) => Thirty::Failed(e),
-                    Ok(Sampled::Unheld) => Thirty::Unheld,
-                    Ok(Sampled::Unpriced) => Thirty::Unpriced,
-                    Ok(Sampled::Drawn { span }) => Thirty::Drawn(span),
+                let said = match answered::<Sampled>(answer) {
+                    Err(e) => Said::Failed(e),
+                    Ok(Sampled::Unheld) => Said::Unheld,
+                    Ok(Sampled::Nothing) => Said::Nothing,
+                    Ok(Sampled::Drawn { drawn }) => Said::Drawn(drawn),
                 };
+                match self.thirty {
+                    Thirty::Unasked => {}
+                    Thirty::Asked(at) | Thirty::Answered { at, .. } => {
+                        self.thirty = Thirty::Answered { at, said };
+                    }
+                }
                 Vec::new()
             }
             Ask::Built => match answered::<Kept>(answer) {
@@ -1305,7 +1343,7 @@ impl Model {
             self.news(),
             claim(e),
             self.proposed(),
-            Some(self.curve()),
+            self.curve(),
             Some(payload.map_or_else(
                 || {
                     para(
@@ -1426,7 +1464,13 @@ impl Model {
                 ] }
             });
         let rule = self.payload().and_then(|p| rule(&p.rule));
-        let why = self.payload().map(|p| why(&p.why, self.dated()));
+        let why = match Standing::of_entry(e) {
+            Standing::Absent => None,
+            Standing::Value(_)
+            | Standing::NotYet(_)
+            | Standing::OnLoop(_)
+            | Standing::Unlinked(_) => self.payload().map(|p| why(&p.why, self.dated())),
+        };
         view! { Div "reading" [detail, rule, why] }
     }
 
@@ -1563,28 +1607,38 @@ impl Model {
         })
     }
 
-    fn curve(&self) -> Node<Msg> {
-        let say = |s: &str| para("legend", s);
+    fn curve(&self) -> Option<Node<Msg>> {
         let inside = match &self.thirty {
-            Thirty::Sampling | Thirty::Drawn(Span::Unsampled) => placeholder(Shape::Lines),
-            Thirty::Unheld => say(
+            Thirty::Unasked
+            | Thirty::Answered {
+                said: Said::Nothing,
+                ..
+            } => return None,
+            Thirty::Asked(_) => placeholder(Shape::Lines),
+            Thirty::Answered {
+                said: Said::Unheld, ..
+            } => para(
+                "legend",
                 "No curve yet: this browser does not hold this todo's events. It draws once they sync.",
             ),
-            Thirty::Unpriced => say(
-                "No curve: nothing recorded by now gives this todo a spec or a checklist, so it has no function to draw.",
-            ),
-            Thirty::Failed(e) => para("problem", format!("No curve: {e}")),
-            Thirty::Drawn(Span::Sampled { drawn }) => crate::part::part(
+            Thirty::Answered {
+                said: Said::Failed(e),
+                ..
+            } => para("problem", format!("No curve: {e}")),
+            Thirty::Answered {
+                said: Said::Drawn(drawn),
+                ..
+            } => crate::part::part(
                 &self.id,
                 &crate::part::Part::Curve {
                     drawn: drawn.clone(),
                 },
             ),
         };
-        view! { Section "pricebox" [
+        Some(view! { Section "pricebox" [
             view! { H2 "priceheading" ["Fulfillment, 30 days"] },
             view! { Div "curvebox" [inside] },
-        ] }
+        ] })
     }
 
     fn noted(&self, p: &TodoPayload) -> Option<Node<Msg>> {

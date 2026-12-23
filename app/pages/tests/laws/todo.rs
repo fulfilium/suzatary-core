@@ -120,6 +120,35 @@ proptest! {
     }
 }
 
+proptest! {
+    /// Law: the thirty days draw a placeholder only while the page has an ask for them open, whatever it hears and in
+    /// whatever order.
+    #[test]
+    fn the_thirty_days_wait_only_while_they_are_asked_for(msgs in proptest::collection::vec(todo_msg(), 0..24)) {
+        let (mut page, asked) = Runtime::<todo::Todo>::start(todo::Flags {
+            context: context(true),
+            chain: "life".to_owned(),
+            id: "renewcard".to_owned(),
+            now: 1_788_000_000_000,
+        });
+        let asks = |effects: &[Effect<todo::Ask>]| {
+            effects.iter().filter(|e| matches!(e, Effect::Other(AppEffect::Core { ask: todo::Ask::Thirty, .. }))).count()
+        };
+        let mut open = asks(&asked.effects);
+        for msg in msgs {
+            if let todo::Msg::Host(input) = &msg
+                && matches!(**input, Input::Answered { ask: todo::Ask::Thirty, .. })
+            {
+                open = open.saturating_sub(1);
+            }
+            open += asks(&page.step(msg).1);
+            let seen = viewtree::dom::fresh(&<todo::Todo as viewtree::program::Program>::view(page.model()));
+            let waits = classed(&seen, "curvebox").is_some_and(|b| classed(std::slice::from_ref(b), "placeholder").is_some());
+            prop_assert!(!waits || open > 0, "a placeholder with no ask open: {:?}", page.model());
+        }
+    }
+}
+
 /// The first element of `seen` whose class holds `class`, depth first.
 fn classed<'s>(seen: &'s [viewtree::dom::Seen], class: &str) -> Option<&'s viewtree::dom::Seen> {
     seen.iter().find_map(|node| match node {
@@ -292,7 +321,7 @@ fn drawn_with_fold(payload: &Value, entry: &Value) -> String {
 }
 
 proptest! {
-    /// Law: an edit this device kept after the box's page was read draws as the edit, its parts from
+    /// Law: an edit this device kept to a todo with a number, after the box's page was read, draws as the edit, its parts from
     /// the page dated by the page's reading, and never says Typst could not draw it; the same text
     /// the page holds with no HTML for it still says so, undated.
     #[test]
@@ -300,6 +329,7 @@ proptest! {
         let mut payload = payload;
         payload["entry"]["unconfirmed"] = json!(false);
         payload["links"] = json!({"out": [], "in": []});
+        payload["entry"]["value"] = json!(0.3);
         let mut entry = payload["entry"].clone();
         entry["authored"]["rich"]["body"] = Value::Null;
         entry["authored"]["rich"]["keys"]["body"] = json!("k-new");

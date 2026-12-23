@@ -187,13 +187,20 @@ pub(crate) fn todo_asked() -> impl Strategy<Value = (todo::Ask, Answer)> {
         status: 409,
         words: "refused".to_owned(),
     };
-    (todo_write(), 0u8..3, any::<bool>()).prop_map(move |(write, which, ok)| {
+    let sample = json!({"t": 1_788_000_000.0, "v": 0.6});
+    let drawn = json!({
+        "window": {"from": 1_786_704_000.0, "now": 1_788_000_000.0, "to": 1_789_296_000.0},
+        "past": [], "now": sample, "after": [], "label": "Fulfillment 60% now, watch"
+    });
+    let thirty = prop::sample::select(vec![
+        json!({"type": "Unheld"}),
+        json!({"type": "Nothing"}),
+        json!({"type": "Drawn", "drawn": drawn}),
+    ]);
+    (todo_write(), 0u8..3, any::<bool>(), thirty).prop_map(move |(write, which, ok, thirty)| {
         let (ask, done) = match which {
             0 => (todo::Ask::Written { write }, taken.clone()),
-            1 => (
-                todo::Ask::Thirty,
-                json!({"type": "Drawn", "span": {"type": "Unsampled"}}),
-            ),
+            1 => (todo::Ask::Thirty, thirty),
             _ => (todo::Ask::Undo { of: Verb::Done }, Value::Null),
         };
         let answer = if ok {
