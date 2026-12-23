@@ -29,19 +29,24 @@ export namespace asked {
   export const answer = <V>(r: Register<V>, n: number, v: V, at: number): Register<V> => join(r, { ...empty, answer: { n, v, at } })
   export const fail = <V>(r: Register<V>, n: number, e: string): Register<V> => join(r, { ...empty, failed: { n, v: e } })
 
-  // Whether the newest ask made has failed.
-  const unmet = <V>(r: Register<V>): boolean => r.failed !== null && r.failed.n === r.asked
+  // The failure of the newest ask made; null where it has not failed.
+  const unmet = <V>(r: Register<V>): Register<V>["failed"] => r.failed !== null && r.failed.n === r.asked ? r.failed : null
 
   // An answer stands; with none, the newest ask's failure is said, else it is on its way.
-  export const read = <V>(r: Register<V>): lo.T<V> =>
-    r.answer !== null ? lo.val(r.answer.v) : r.failed !== null && unmet(r) ? lo.error(r.failed.v) : lo.loading
+  export const read = <V>(r: Register<V>): lo.T<V> => {
+    if (r.answer !== null) return lo.val(r.answer.v)
+    const failed = unmet(r)
+    return failed === null ? lo.loading : lo.error(failed.v)
+  }
 
   // Whether what is held may be behind: the newest ask failed after an answer stood, or, `slow`, one is long on its way.
-  export const behind = <V>(r: Register<V>, slow: boolean): reading.Behind | null =>
-    r.answer === null ? null
-    : r.failed !== null && unmet(r) && r.failed.n > r.answer.n ? { why: r.failed.v, since: r.answer.at }
-    : slow && r.asked > r.answer.n ? { why: null, since: r.answer.at }
-    : null
+  export const behind = <V>(r: Register<V>, slow: boolean): reading.Behind | null => {
+    if (r.answer === null) return null
+    const failed = unmet(r)
+    return failed !== null && failed.n > r.answer.n ? { why: failed.v, since: r.answer.at }
+      : slow && r.asked > r.answer.n ? { why: null, since: r.answer.at }
+      : null
+  }
 
   // An ask on its way this long is said to be; bounding it is the request's (`wire/wait.ts`), never the register's,
   // since an ask may be the tab's own work too.
@@ -91,7 +96,7 @@ export namespace asked {
         c.asking = false
         c.slow = false
         told(c)
-        if (c.due || (unmet(r) && reaches !== sent)) {
+        if (c.due || (unmet(r) !== null && reaches !== sent)) {
           c.due = false
           again(c)
         }
@@ -112,7 +117,7 @@ export namespace asked {
     families.add({
       moved: () => heard().forEach(again),
       // An ask in flight is judged when it lands.
-      reached: () => heard().filter(c => !c.asking && unmet(c.r)).forEach(again),
+      reached: () => heard().filter(c => !c.asking && unmet(c.r) !== null).forEach(again),
     })
     return a => {
       const name = print(a)

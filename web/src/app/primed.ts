@@ -44,7 +44,7 @@ export namespace primed {
   export const body = async (path: string): Promise<http.Early | null> => {
     const early = await take(path)
     if (early?.type === "Failed") wait.waited(path)(early.e)
-    return early?.type === "Answered" && early.r.ok ? { bytes: new Uint8Array(await early.r.arrayBuffer()), tag: early.r.headers.get("etag") } : null
+    return early?.type === "Answered" && early.r.ok ? { bytes: new Uint8Array(await early.r.arrayBuffer().catch(wait.waited(path))), tag: early.r.headers.get("etag") } : null
   }
 
   // The read started for `path` given up, its answer unread: the app read what the device holds instead, and an answer
