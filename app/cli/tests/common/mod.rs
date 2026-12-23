@@ -1483,6 +1483,7 @@ impl suzatary_connect::settings::Checks for CheckRecorder {
             suzatary_health::health::SourceKey::Mail(_)
             | suzatary_health::health::SourceKey::Link { .. }
             | suzatary_health::health::SourceKey::Drive
+            | suzatary_health::health::SourceKey::Search
             | suzatary_health::health::SourceKey::Device(_) => source.to_string(),
         });
     }
@@ -3435,6 +3436,14 @@ fn performer(
                     },
                     inert_effects(),
                     suzatary_io_local::source_health::beside(&caps.root.join("heartbeat")),
+                )),
+                searching: Box::new(suzatary_cli::Searching::over(
+                    suzatary_io_model::model::ClaudeCli::new(
+                        "a-model",
+                        suzatary_io_model::model::Fence::at(caps.root.join("fence.json")),
+                    )
+                    .with_binary(caps.root.join("no-claude").display().to_string()),
+                    &caps.root.join("heartbeat"),
                 )),
                 inserts: suzatary_plugin::Dir::new(caps.root.join("sinks")),
                 // The same store `caps` reads, so an act's end lands where

@@ -23,8 +23,6 @@ escapee = []
 mailbox = []
 # A sink instead of a source: every line of the object is a request it renders.
 sink = []
-# A lookup instead of a source: the query is a URL, and each line it answers is a hit.
-lookup = []
 
 [dependencies]
 wit-bindgen.workspace = true

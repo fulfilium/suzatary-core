@@ -31,10 +31,6 @@
 //!   renders, each `[[sink.sends]]` (`method`, `url`, `headers`, `body`, `grant`) a request the
 //!   host must admit and perform against the tape's answers, in order, and `refuses = "words"`
 //!   says instead that the host sends nothing and its refusal says these words.
-//! - A lookup's tape has a `[lookup]` table, no mailbox and no step: its `query` is what the lookup
-//!   is asked, `fetches` how many fetches it makes, each admitted and answered by the tape, and
-//!   each `[[lookup.items]]` (`title`, `url`, `snippet`) a hit it must answer, in order;
-//!   `refuses = "words"` says instead that its answer fails with these words.
 //! - At the top, `fails = "words"` says the first run fails, which narrows the trial to the laws
 //!   that hold of a failure: the same failure twice, and no cursor to continue from. And
 //!   `fixpoint = "last"` says the first run stops part-way: the law that a run from its own
@@ -54,7 +50,6 @@ use suzatary_services::plugin::{Allowed, Declared, RawGrant, RawReach, RawSubmis
 use crate::account::{
     Account, AccountError, RawAccount, RawArrival, RawAsk, RawChanges, RawReplaced,
 };
-use crate::looking::{Looking, RawLookup};
 use crate::sinking::{RawSink, Sinking};
 use crate::step::{Expect, Fixpoint, Opening, Step};
 use crate::world::{Answer, World};
@@ -69,15 +64,13 @@ pub struct Tape {
     trial: Check,
 }
 
-/// What a tape asks of its bundle beyond the runs: nothing, a sink's object or a lookup's query.
+/// What a tape asks of its bundle beyond the runs: nothing, or a sink's object.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Check {
     /// Runs of a source or a mailbox.
     Runs,
     /// One object to perform.
     Sink(Sinking),
-    /// One query to answer.
-    Lookup(Looking),
 }
 
 /// Why a tape was refused. It names a URL only by its place on the tape, since a credential's
@@ -126,15 +119,6 @@ pub enum TapeError {
     /// A sink table beside a mailbox or a step.
     #[error("a sink tape has no mailbox and no steps")]
     SinkWith,
-    /// A `[lookup]` table that both gives items and refuses.
-    #[error("its lookup says it answers items and that it refuses")]
-    LookupOutcome,
-    /// A lookup's query or an expected hit with a control character.
-    #[error("its lookup's query or an expected hit is not plain text")]
-    LookupBinary,
-    /// A lookup table beside a mailbox, a step or a sink.
-    #[error("a lookup tape has no mailbox, no steps and no sink")]
-    LookupWith,
     /// An expected request with a URL or a header the host would not send.
     #[error("sink request {0} has a URL or a header the host would not send")]
     Sent(usize),
@@ -165,7 +149,6 @@ struct Raw {
     reaches: Reaches,
     mailbox: Option<RawAccount>,
     sink: Option<RawSink>,
-    lookup: Option<RawLookup>,
     fails: Option<String>,
     fixpoint: Option<RawFixpoint>,
     #[serde(default)]
@@ -261,22 +244,16 @@ fn answers(raw: Vec<RawAnswer>) -> Result<BTreeMap<String, Answer>, TapeError> {
     Ok(answers)
 }
 
-/// The `[sink]` or `[lookup]` table of a tape, which holds no mailbox and no step: each performs
-/// one thing.
+/// The `[sink]` table of a tape, which holds no mailbox and no step: it performs one thing.
 fn trial(
     sink: Option<RawSink>,
-    lookup: Option<RawLookup>,
     mailbox: Option<&Arc<Account>>,
     steps: &[RawStep],
 ) -> Result<Check, TapeError> {
-    match (sink, lookup, mailbox, steps) {
-        (None, None, _, _) => Ok(Check::Runs),
-        (Some(sink), None, None, []) => sink.parse().map(Check::Sink),
-        (None, Some(lookup), None, []) => lookup.parse().map(Check::Lookup),
-        (Some(_), Some(_), _, _) | (None, Some(_), Some(_), _) | (None, Some(_), None, [_, ..]) => {
-            Err(TapeError::LookupWith)
-        }
-        (Some(_), None, Some(_), _) | (Some(_), None, None, [_, ..]) => Err(TapeError::SinkWith),
+    match (sink, mailbox, steps) {
+        (None, _, _) => Ok(Check::Runs),
+        (Some(sink), None, []) => sink.parse().map(Check::Sink),
+        (Some(_), Some(_), _) | (Some(_), None, [_, ..]) => Err(TapeError::SinkWith),
     }
 }
 
@@ -318,7 +295,7 @@ impl Tape {
             .map(|account| account.parse(today))
             .transpose()?
             .map(Arc::new);
-        let trial = trial(raw.sink, raw.lookup, mailbox.as_ref(), &raw.steps)?;
+        let trial = trial(raw.sink, mailbox.as_ref(), &raw.steps)?;
         let opening = match (raw.fails, raw.fixpoint) {
             (None, None | Some(RawFixpoint::First)) => Opening::Answers(Fixpoint::First),
             (None, Some(RawFixpoint::Last)) => Opening::Answers(Fixpoint::Last),

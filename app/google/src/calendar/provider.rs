@@ -105,7 +105,7 @@ impl Provider {
             .iter()
             .find(|table| table.name().as_str() == by.plugin)?;
         tables.iter().find(|table| {
-            table.pin().from().bundle().as_str() == bundle
+            table.pin().from.bundle().as_str() == bundle
                 && (table.allowed().grants())
                     .any(|grant| mail.allowed().granted(grant.name().as_str()).is_some())
         })
@@ -116,14 +116,14 @@ impl Provider {
     #[must_use]
     pub fn reading(table: &Manifest) -> Option<Self> {
         Self::of_table(table)
-            .filter(|provider| table.pin().from().bundle().as_str() == provider.calendar_bundle())
+            .filter(|provider| table.pin().from.bundle().as_str() == provider.calendar_bundle())
     }
 
     /// The provider whose calendars a plugin table keeps: the one whose `bundles` list the table's
     /// bundle directory name, whatever the table is named. A bundle in no list has no provider.
     #[must_use]
     pub fn of_table(table: &Manifest) -> Option<Self> {
-        let bundle = table.pin().from().bundle().as_str();
+        let bundle = table.pin().from.bundle().as_str();
         [Provider::Google, Provider::Microsoft]
             .into_iter()
             .find(|provider| provider.bundles().contains(&bundle))

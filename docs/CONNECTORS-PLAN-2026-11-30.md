@@ -45,7 +45,7 @@ Every built-in connector today, read at `origin/master` of 2026-11-30.
 | Proton mail (`Sync::Proton`) | pulls Inbox, custom folders and Sent | external tool `mbsync` against the local Proton Bridge's IMAP on 127.0.0.1:1143 (`pullers.rs`, the data repository's `mbsyncrc`) | `PROTON_BRIDGE_PASSWORD`; the Bridge's certificate | maildir | `PROTON` template: three terminal steps (Bridge login, password, `mbsyncrc`) (`catalog.rs:100`) |
 | Proton send | sends from any address the account holds | SMTP to the Bridge on 127.0.0.1:1025, written by hand (`smtp.rs:174`) | the Bridge password | nothing | as above |
 | Proton Drive | lists and reads folders in `drive_allow`; writes the owner's confirmed upload to the vault | external tool, the Proton Drive CLI, a closed enum of two reads and two writes (`app/io-sources/src/drive.rs`, `app/services/src/drive.rs`) | the CLI's own session, signed in at a terminal | redacted reads to the model; vault uploads | `DRIVE_CLI` template, a terminal step (`catalog.rs:26`) |
-| Web search | one search for the secretary | HTTPS GET of `html.duckduckgo.com`, its HTML read (`app/services/src/web.rs`, `app/io-sources/src/web.rs`) | none | nothing; tainted text to the model | none |
+| Web search | one search for the secretary | a call of the `claude` CLI with its search tool and the query alone (`app/io-model/src/model/search.rs`) | none | nothing; tainted text to the model | none |
 | Web fetch | one URL for the secretary | HTTPS GET over `Ureq::public_only` | none | nothing | none |
 | Weather | one line for the briefing | HTTPS GET of `wttr.in` (`app/io-sources/src/weather.rs`, `app/services/src/weather.rs`) | none | nothing | none |
 | ntfy | wakes the phone | HTTPS POST to `ntfy.sh` (`app/io-sources/src/notify/ntfy.rs`) | `NTFY_TOPIC` | nothing | `NTFY` template (`catalog.rs:132`) |
@@ -79,7 +79,7 @@ Two facts from the inventory shape the rest of this note:
 | Microsoft mail | IMAP `LIST`, `EXAMINE`, `SEARCH`, `FETCH BODY.PEEK[]`, `IDLE` | SMTP submission, after a tap | device code, two slots |
 | Proton mail | the same IMAP commands, against a loopback Bridge with a pinned certificate | SMTP submission to the Bridge | a password |
 | Weather | GET | none | none |
-| Web search | GET with a query | none | none |
+| Web search | one query, to the model's provider | none | none |
 | ntfy, FCM | none | POST a printed push | a topic name; a service-account key that signs a JWT bearer |
 | Proton Drive | an external CLI with its own session | upload to the vault, after a tap | at a terminal |
 
@@ -186,11 +186,6 @@ What `sink` permits a malicious plugin:
   and the review of the plugins repository and the owner's admission of the digest prevent it
   beforehand. A sink whose requests could reach third parties must say so in its manifest
   (`reaches = "others"`), and its Connect card says so too.
-
-**`lookup`** (new, staged last). It exports `ask(query) -> items` and imports `fetch`. It is an
-answer on demand for one reader and stores nothing. Web search uses it: the DuckDuckGo HTML
-reader moves out, and the host's `web` verb keeps its tainted marking. It has the same bounds as
-`source`.
 
 **`actor`** (kept as an interface, still unhosted). It is unchanged, and nothing in this plan
 needs it.
@@ -994,10 +989,9 @@ templates. `Push` stays the core's printed closed sum.
        `io-mail/src/graph.rs`, `Google::insert`, `insert_url` and `insert_body`, `Inserted`,
        `Tables::calendar_write` with `CalendarToken`, and the `graph` field of `Acting::Real`.
 
-**Stage 8. The `lookup` world and weather.**
+**Stage 8. Weather.**
 
-- Web search becomes a `lookup` plugin, and weather becomes a `source` at
-  `app/wit/schemas/weather.schema`. The briefing reads the weather store by its registers, as the
+- Weather becomes a `source` at `app/wit/schemas/weather.schema`. The briefing reads the weather store by its registers, as the
   calendar does. The pure `verdict` stays in core, because it is the briefing's policy.
 - **Done (8a, core):** the schema (key `place/day`, one `Learned` event, registers `low_c`,
   `high_c` and the five slot lists); `suzatary_io_chains::weather::{Answer, Forecasts}` read the
@@ -1013,27 +1007,10 @@ templates. `Push` stays the core's printed closed sum.
 - **Done, a shared fold:** `Calendar::of` reads the events of `suzatary_store::store::frontier`, the
   function the weather reading uses. It still belongs in the Prodrome's `prodrome-declared` beside
   `Registers`.
-- **Done (8d, core: the world, hosted and checkable).** Contract 0.8.1 adds `world lookup`:
-  `ask(query) -> list<hit>` with `fetch` as its one import, and a hit is `{ title, url, snippet }`,
-  the shape `io-sources/src/web.rs` returns. A lookup answers one reader on demand and stores
-  nothing. The change is additive (one interface and one world, no changed type), so it is a patch of 0.8:
-  the host accepts every 0.8.x, and a plugin built at 0.8.0 loads with no rebuild.
-  - The host runs a lookup on the `source` linker and grant code (`Hosted::Lookup`,
-    `prepare_lookup`), with `source`'s fetch prefixes, fetch count, time and body caps. The answer
-    holds at most 10 hits of at most 64 KiB, each with an http(s) URL (`Hits::admit`). The host
-    refuses `reaches = "others"` on a lookup.
-  - `plugin check` holds a lookup to a tape with a `[lookup]` table: the query, `fetches` (how many
-    fetches are expected) and `[[lookup.items]]`, or `refuses`. The laws are `replays`, `items`
-    and `deterministic`. The tape holds a count of fetches because a recorded fetch holds no URL.
-  - The fence fixtures gain a `lookup` guest, so the check has a plugin to run.
-- **Done (8e, plugins repository):** the `duckduckgo` bundle with its tapes, at contract 0.8.1. Its
-  parse is the one core had.
-- **Done (8f, core):** the `web` verb's search asks the declared lookup
-  (`Deployed::lookup`, `interpreters::web_performed`), and answers that web search is not set up
-  when none is declared. A lookup's pin and bundle hold no schema: `Pin` and `bundled::Files` are
-  sums, so a lookup with a schema does not parse. The page fetcher in `io-sources/src/web.rs`
-  stays, because a fetch is no search.
-- **Deleted:** the DuckDuckGo reader. Stage 8 is done.
+- **Web search is no plugin.** The model's own search answers it, in a call that holds the query
+  and nothing else. The `lookup` world that once served it is gone from the contract, which stays
+  0.8.1: no type or name that a `source`, a `mailbox` or a `sink` uses changed, so none is rebuilt.
+- Stage 8 is done.
 
 **Stage 9. Cleanup.** Drop the last old contract version. Run `context.sh` and record the fall
 in the reading set. Look again for any arm of a provider sum that is left.

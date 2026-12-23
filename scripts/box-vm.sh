@@ -164,18 +164,23 @@ test "$(systemctl is-active "user@$uid.service")" = active
 echo "lingering: user@$uid.service is active with no login of ada"
 as_ada() { runuser -u ada -- env XDG_RUNTIME_DIR="/run/user/$uid" HOME=/home/ada "$@"; }
 
+# `running` counts: a timer names no next time while its job runs, and a boot can start one.
+is_armed() {
+  local timer=$1 state
+  shift
+  state=$("$@" show -p SubState --value "$timer")
+  echo "$timer: $state, next $("$@" show -p NextElapseUSecRealtime --value "$timer")"
+  test "$state" = waiting || test "$state" = running
+}
+
 profile=/home/ada/.local/state/suzatary/box/profile
 timers=$(cd "$profile" && grep -l '^\[Install\]' -- *.timer)
 for timer in $timers; do
   test "$(as_ada systemctl --user is-enabled "$timer")" = enabled
-  next=$(as_ada systemctl --user show -p NextElapseUSecRealtime --value "$timer")
-  echo "$timer: next $next"
-  test -n "$next"
+  is_armed "$timer" as_ada systemctl --user
 done
 test "$(systemctl is-enabled suzatary-tls.timer)" = enabled
-next=$(systemctl show -p NextElapseUSecRealtime --value suzatary-tls.timer)
-echo "suzatary-tls.timer: next $next"
-test -n "$next"
+is_armed suzatary-tls.timer systemctl
 
 said='serve-web: no tailscale IPv4'
 for _ in $(seq 60); do

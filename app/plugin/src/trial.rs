@@ -8,11 +8,10 @@ use std::sync::Arc;
 use suzatary_health::health::plugin::Refusal;
 use suzatary_services::plugin::admit;
 
-use crate::looking::{Expected, Looking};
 use crate::sinking::{Outcome, Sinking};
 use crate::step::{Expect, Fixpoint, Opening, Step};
 use crate::tape::Check;
-use crate::{Hits, Hosted, Lookup, Pulled, Run, Sink, Synced, Tape, Unperformed};
+use crate::{Hosted, Pulled, Run, Sink, Synced, Tape, Unperformed};
 
 /// One law of a trial, in the order they are checked.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -398,12 +397,6 @@ pub enum Unheld {
     /// A sink that the tape gives no `[sink]`.
     #[error("the bundle is a sink, and the tape declares none")]
     NoSink,
-    /// A source, a mailbox or a sink that the tape gives a lookup's query.
-    #[error("the bundle is not a lookup, and the tape declares a lookup")]
-    NotALookup,
-    /// A lookup that the tape gives no `[lookup]`.
-    #[error("the bundle is a lookup, and the tape declares none")]
-    NoLookup,
 }
 
 /// Hold `hosted`, in the world it exports, to every law over `tape`.
@@ -456,13 +449,10 @@ pub fn hold(hosted: &Hosted, tape: &Tape) -> Result<Held, Unheld> {
             Ok(over(tape, pull, admits)?)
         }
         (Hosted::Sink(sink), _, Check::Sink(sinking)) => Ok(sunk(sink, tape, sinking)?),
-        (Hosted::Lookup(lookup), _, Check::Lookup(looking)) => Ok(looked(lookup, tape, looking)?),
         (Hosted::Source(_), Some(_), Check::Runs) => Err(Unheld::NotAMailbox),
         (Hosted::Mailbox(_), None, Check::Runs) => Err(Unheld::NoMailbox),
-        (Hosted::Sink(_), _, Check::Runs | Check::Lookup(_)) => Err(Unheld::NoSink),
-        (Hosted::Lookup(_), _, Check::Runs | Check::Sink(_)) => Err(Unheld::NoLookup),
+        (Hosted::Sink(_), _, Check::Runs) => Err(Unheld::NoSink),
         (Hosted::Source(_) | Hosted::Mailbox(_), _, Check::Sink(_)) => Err(Unheld::NotASink),
-        (Hosted::Source(_) | Hosted::Mailbox(_), _, Check::Lookup(_)) => Err(Unheld::NotALookup),
     }
 }
 
@@ -521,64 +511,6 @@ fn sunk(sink: &Sink, tape: &Tape, sinking: &Sinking) -> Result<Held, Broken> {
         return Err(broken(
             Law::Deterministic,
             "a second render of the object gave other requests".to_owned(),
-        ));
-    }
-    Ok(Held { opened, steps: 0 })
-}
-
-/// The laws over a lookup's one query: it answers what the tape says, every fetch is admitted and
-/// answered by the tape, and a second ask gives the same answer through the same fetches.
-fn looked(lookup: &Lookup, tape: &Tape, looking: &Looking) -> Result<Held, Broken> {
-    let broken = |law, why: String| Broken { law, why };
-    let effects = tape.world().effects();
-    let first = lookup.run(&effects, looking.query());
-    let again = lookup.run(&effects, looking.query());
-    let refusals = first
-        .fetches
-        .iter()
-        .filter_map(|fetch| fetch.outcome.as_ref().err());
-    off_the_tape(refusals).map_err(|why| broken(Law::Replays, why))?;
-    let opened = match (looking.outcome(), &first.result) {
-        (Expected::Refuses(words), Err(failed)) => {
-            if !failed.to_string().contains(words) {
-                let why = format!("it failed with {failed}, not {words:?}");
-                return Err(broken(Law::Replays, why));
-            }
-            Opened::Failed
-        }
-        (Expected::Refuses(words), Ok(_)) => {
-            let why = format!("it answered, and should fail with {words:?}");
-            return Err(broken(Law::Replays, why));
-        }
-        (Expected::Items(_), Err(failed)) => {
-            return Err(broken(Law::Replays, format!("the run failed: {failed}")));
-        }
-        (Expected::Items(expected), Ok(hits)) => {
-            let admitted = Hits::admit(hits.clone())
-                .map_err(|refused| broken(Law::Items, refused.to_string()))?;
-            if admitted.as_slice() != expected.as_slice() {
-                let why = format!(
-                    "it answered {} hits, and they are not the tape's {}",
-                    hits.len(),
-                    expected.len()
-                );
-                return Err(broken(Law::Items, why));
-            }
-            Opened::Answered(hits.len())
-        }
-    };
-    if first.fetches.len() != looking.fetches() {
-        let why = format!(
-            "it made {} fetches, not {}",
-            first.fetches.len(),
-            looking.fetches()
-        );
-        return Err(broken(Law::Items, why));
-    }
-    if (&again.result, &again.fetches) != (&first.result, &first.fetches) {
-        return Err(broken(
-            Law::Deterministic,
-            "a second ask of the query gave another answer".to_owned(),
         ));
     }
     Ok(Held { opened, steps: 0 })

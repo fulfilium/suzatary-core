@@ -28,8 +28,6 @@ pub enum Repin {
 pub enum Refusal {
     /// The schema is another text, which is another plugin.
     Schema { pinned: Digest, found: Digest },
-    /// The bundle now has a schema it had none of, or has none it had: another world.
-    Shape,
     /// The component is linked at another contract than the running bundle's.
     Contract {
         pinned: Digest,
@@ -49,19 +47,13 @@ pub fn repin(
     live: impl FnOnce() -> Option<&'static str>,
     found: &Found<'_>,
 ) -> Repin {
-    match (pinned, &found.files) {
-        (Pin::Table { schema: was, .. }, Pin::Table { schema: now, .. }) if was != now => {
-            return Repin::Refused(Refusal::Schema {
-                pinned: *was,
-                found: *now,
-            });
-        }
-        (Pin::Table { .. }, Pin::Table { .. }) | (Pin::Lookup { .. }, Pin::Lookup { .. }) => {}
-        (Pin::Table { .. }, Pin::Lookup { .. }) | (Pin::Lookup { .. }, Pin::Table { .. }) => {
-            return Repin::Refused(Refusal::Shape);
-        }
+    if pinned.schema != found.files.schema {
+        return Repin::Refused(Refusal::Schema {
+            pinned: pinned.schema,
+            found: found.files.schema,
+        });
     }
-    let (pinned_component, found_component) = (*pinned.component(), *found.files.component());
+    let (pinned_component, found_component) = (pinned.component, found.files.component);
     if found_component == pinned_component {
         return Repin::Same;
     }
@@ -92,10 +84,6 @@ impl Refusal {
                 "its schema in {} is {found}, and the instance pins {pinned}",
                 dir.display()
             ),
-            Self::Shape => format!(
-                "its schema file in {} was added or removed since the instance pinned it",
-                dir.display()
-            ),
             Self::Contract {
                 pinned,
                 found,
@@ -120,7 +108,7 @@ mod tests {
     use crate::plugin::Whence;
 
     fn pin() -> Pin {
-        Pin::Table {
+        Pin {
             from: Whence::parse("release:ics").expect("a whence"),
             component: Digest::of(b"component"),
             schema: Digest::of(b"schema"),
@@ -129,7 +117,7 @@ mod tests {
 
     fn found(component: &[u8], schema: &[u8], contract: &'static str) -> Found<'static> {
         Found {
-            files: Pin::Table {
+            files: Pin {
                 from: Whence::parse("release:ics").expect("a whence"),
                 component: Digest::of(component),
                 schema: Digest::of(schema),
