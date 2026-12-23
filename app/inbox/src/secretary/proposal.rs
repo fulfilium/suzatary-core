@@ -57,6 +57,22 @@ impl Proposal {
         )
     }
 
+    /// The act, when performing it only looks.
+    #[must_use]
+    pub fn look(&self) -> Option<&crate::secretary::acts::Act> {
+        match self {
+            Proposal::Act(act) => match act.does() {
+                crate::secretary::acts::Does::Looks => Some(act),
+                crate::secretary::acts::Does::Changes => None,
+            },
+            Proposal::Email(_)
+            | Proposal::Forward(_)
+            | Proposal::Changes(_)
+            | Proposal::Remember { .. }
+            | Proposal::Decide(_) => None,
+        }
+    }
+
     /// Whether the box's own card for it is asked again in a new episode, so is its instant as
     /// well as its content.
     #[must_use]

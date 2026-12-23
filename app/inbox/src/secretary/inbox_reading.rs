@@ -4,7 +4,7 @@
 use prodrome_data::event::Hash;
 use prodrome_data::literal::Datetime;
 
-use crate::secretary::inbox::{Check, Unchecked};
+use crate::secretary::inbox::{Check, Looked, Unchecked};
 use crate::secretary::phase::Phase;
 use crate::secretary::responded::Responded;
 use crate::secretary::stamp::stamp;
@@ -44,12 +44,12 @@ impl Conflict {
 }
 
 /// A response the reading holds: the write's name and instant, and what it said, a check holding
-/// the send it checks.
+/// the send it checks and a look's end what its card says.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Answer {
     pub name: Hash,
     pub at: Datetime,
-    pub response: Responded<Check>,
+    pub response: Responded<Check, Looked>,
 }
 
 impl Reading {

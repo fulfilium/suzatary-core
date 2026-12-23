@@ -132,7 +132,40 @@ pub enum Act {
     },
 }
 
+/// What performing an act does outside this box. A look changes nothing there, so its failure is
+/// an answer as its page is: one tap settles it, and asking again is a new look.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Does {
+    Looks,
+    Changes,
+}
+
 impl Act {
+    #[must_use]
+    pub const fn does(&self) -> Does {
+        match self {
+            Act::Web { .. } | Act::DriveRead { .. } => Does::Looks,
+            Act::Consent { .. }
+            | Act::Secret { .. }
+            | Act::Patch { .. }
+            | Act::CodingSession { .. }
+            | Act::Device(_)
+            | Act::SignIn { .. }
+            | Act::SignInCode { .. }
+            | Act::UnlockStore { .. }
+            | Act::Connect { .. }
+            | Act::Disconnect { .. }
+            | Act::Grant { .. }
+            | Act::AuthCode { .. }
+            | Act::CalendarEvent { .. }
+            | Act::Erase { .. }
+            | Act::Afresh { .. }
+            | Act::Retract { .. }
+            | Act::Noise { .. }
+            | Act::Restore { .. } => Does::Changes,
+        }
+    }
+
     /// Its kind, one stable token a verb's answer names it by.
     #[must_use]
     pub const fn kind(&self) -> &'static str {

@@ -8,6 +8,7 @@ use chrono::NaiveDate;
 use components::{Disclosure, Fold, Folds, Go, Role as ToggleRole, Switch, Tick, checkbox, toggle};
 use prodrome_json::FromJson;
 use std::collections::BTreeMap;
+use std::iter::once;
 use suzatary_api::wire::{Attachment, Levelled, Membership, TodoPayload, UpdateTodo};
 use suzatary_base::escape::{Escaped, unescape_markup};
 use suzatary_base::reference::TodoRef;
@@ -41,6 +42,7 @@ use crate::runtime::{
     self, Act, AppEffect, Context, Core, Effect, Gate, Input, Kept, Listening, Local, Secret,
     alert, pressed,
 };
+use crate::serves::{ServesMsg, Serving};
 use crate::todoparts::{
     Acting, Standing, Verb, acts, begin, chips, conflicts, gained, headline, is_open, kind, markup,
     moving, said, worded,
@@ -82,6 +84,7 @@ pub enum Write {
     Tick { line: usize },
     Regroup,
     Level,
+    Moves,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -184,6 +187,12 @@ enum Deferring {
 }
 
 #[derive(Debug, Clone)]
+enum Moving {
+    Shut,
+    Open(Serving),
+}
+
+#[derive(Debug, Clone)]
 enum Levelling {
     Shut,
     Open {
@@ -222,6 +231,7 @@ pub struct Model {
     edit: Editing,
     defer: Deferring,
     level: Levelling,
+    moving: Moving,
     folds: Folds<Part, 3>,
     owed: Owed,
     ticking: BTreeMap<usize, bool>,
@@ -267,6 +277,7 @@ pub enum Msg {
     Edit(EditMsg),
     Defer(DeferMsg),
     Level(LevelMsg),
+    Serves(ServesMsg),
     Tick(usize),
     Regroup(String, Attachment),
     Flip(Part),
@@ -302,6 +313,7 @@ impl Model {
             edit: Editing::Shut,
             defer: Deferring::Shut,
             level: Levelling::Shut,
+            moving: Moving::Shut,
             folds: Folds::new(),
             owed: Owed::Nothing,
             ticking: BTreeMap::new(),
@@ -342,9 +354,13 @@ impl Model {
     }
 
     fn folded(&self) -> Option<&Entry> {
+        self.rows()?.entry(&self.id)
+    }
+
+    fn rows(&self) -> Option<&Folded> {
         match &self.fold {
-            Reading::Val { v: Some(f) } => f.entry(&self.id),
-            Reading::Val { v: None } | Reading::Loading | Reading::Error { .. } => None,
+            Reading::Val { v } => v.as_ref(),
+            Reading::Loading | Reading::Error { .. } => None,
         }
     }
 
@@ -504,6 +520,7 @@ impl Model {
             Msg::Edit(m) => self.edited(m),
             Msg::Defer(m) => self.deferred(m),
             Msg::Level(m) => self.levelled(m),
+            Msg::Serves(m) => self.served(m),
             Msg::Tick(line) => self.tick(line),
             Msg::Regroup(group, how) => self.regroup(group, how),
             Msg::Flip(part) => {
@@ -717,7 +734,7 @@ impl Model {
     fn level_now(&self) -> String {
         self.entry()
             .and_then(|e| e.value?.number())
-            .map_or_else(String::new, |level| format!("{:.0}", level * 100.0))
+            .map_or_else(String::new, form::as_percent)
     }
 
     fn levelled(&mut self, m: LevelMsg) -> Vec<Fx> {
@@ -748,11 +765,10 @@ impl Model {
                 *why = w;
                 Vec::new()
             }
-            LevelMsg::Send => match percent.trim().parse::<u8>() {
-                Err(_) => {
-                    let words = "Give the level as a whole percent, from 0 to 100.".to_owned();
-                    said.say(&words);
-                    vec![alert(words)]
+            LevelMsg::Send => match form::percent(percent) {
+                Err(words) => {
+                    said.say(words);
+                    vec![alert(words.to_owned())]
                 }
                 Ok(percent) => {
                     said.edited();
@@ -768,6 +784,50 @@ impl Model {
                 }
             },
         }
+    }
+
+    fn served(&mut self, m: ServesMsg) -> Vec<Fx> {
+        let Moving::Open(form) = &mut self.moving else {
+            if let (ServesMsg::Toggle(true), Some(p)) = (m, self.payload()) {
+                self.moving = Moving::Open(Serving::of(p.moves.first()));
+            }
+            return Vec::new();
+        };
+        match m {
+            ServesMsg::Toggle(true) => {}
+            ServesMsg::Toggle(false) => self.moving = Moving::Shut,
+            ServesMsg::Due(day) => form.due(day),
+            ServesMsg::Typed { goal, level, words } => form.typed(goal, level, words),
+            ServesMsg::Find(words) => form.find(words),
+            ServesMsg::Add(goal) => {
+                return form
+                    .add(goal)
+                    .map(|field| Effect::Focus { field })
+                    .into_iter()
+                    .collect();
+            }
+            ServesMsg::TakeOff(goal) => form.take_off(goal),
+            ServesMsg::Send => {
+                let rows = match &self.fold {
+                    Reading::Val { v } => v.as_ref(),
+                    Reading::Loading | Reading::Error { .. } => None,
+                };
+                return match form.read(&self.id, rows) {
+                    Err(words) => {
+                        let field = form.asked().map(|field| Effect::Focus { field });
+                        once(alert(words)).chain(field).collect()
+                    }
+                    Ok(moved) => {
+                        let act = Act::Moves {
+                            chain: self.chain.clone(),
+                            moves: Box::new(moved),
+                        };
+                        self.keep(Write::Moves, act)
+                    }
+                };
+            }
+        }
+        Vec::new()
     }
 
     fn page_now(&self) -> i64 {
@@ -984,6 +1044,13 @@ impl Model {
                 Deferring::Shut => None,
             },
             (Write::Level, _, Levelling::Open { said, .. }) => Some(said),
+            (Write::Moves, _, _) => {
+                if let Moving::Open(form) = &mut self.moving {
+                    form.refuse(&words);
+                    return vec![alert(words)];
+                }
+                None
+            }
             (
                 Write::Act { .. }
                 | Write::Save
@@ -1094,6 +1161,13 @@ impl Model {
                 words: format!("regrouped {}", self.id),
                 kind: ToastKind::Info,
             }],
+            Write::Moves => {
+                self.moving = Moving::Shut;
+                vec![Effect::Toast {
+                    words: format!("set the moves of {}", self.id),
+                    kind: ToastKind::Info,
+                }]
+            }
             Write::Level => {
                 self.level = Levelling::Shut;
                 vec![Effect::Toast {
@@ -1295,7 +1369,27 @@ impl Model {
                     .drawn("", Msg::Defer(DeferMsg::Toggle(!open)), || vec![view! { Div "pickerhead draftform" [inner] }]),
             ] }
         });
-        Some(view! { Div "editpanels" [editbox, defer, self.level_box(e)] })
+        Some(view! { Div "editpanels" [editbox, self.moves_box(e), defer, self.level_box(e)] })
+    }
+
+    fn moves_box(&self, e: &Entry) -> Option<Node<Msg>> {
+        let payload = self.payload().filter(|p| is_open(e) && p.rule.is_empty())?;
+        // A store can hold a link from a goal; only this form takes it off.
+        let linked = payload.moves.iter().any(|work| !work.goals.is_empty());
+        let goal = e.authored.as_ref().is_some_and(|a| kind(a) == "situation");
+        (linked || !goal).then_some(())?;
+        let (open, form) = match &self.moving {
+            Moving::Shut => (false, None),
+            Moving::Open(form) => (true, Some(form)),
+        };
+        let form = form.map(|form| {
+            form.view(&self.id, self.rows(), self.today)
+                .map(Msg::Serves)
+        });
+        Some(view! { Div "why editbox movesbox" [
+            Disclosure::new("What it does for goals…", Fold::of_open(open), "movesbody")
+                .drawn("", Msg::Serves(ServesMsg::Toggle(!open)), || form.into_iter().collect()),
+        ] })
     }
 
     fn level_box(&self, e: &Entry) -> Option<Node<Msg>> {

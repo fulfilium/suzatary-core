@@ -57,6 +57,7 @@ pub mod restore;
 pub mod route;
 pub mod runtime;
 pub mod secretary;
+mod serves;
 pub mod settings;
 pub mod sheet;
 pub mod shell;

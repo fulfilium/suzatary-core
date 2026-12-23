@@ -877,7 +877,12 @@ app.scene("a new request pops up in an open app and Open lands on its row", asyn
   // The card leaves the list at the tap; the box's own record says what it did.
   await app.page.waitFor(`document.querySelector(".inboxpage .opened") === null`, { timeout: 15000 });
   await app.page.navigate(`${WRITE_BASE}/#/secretary/${conversation}`);
-  await app.page.waitFor(`document.querySelector(".proposal.proposal-acted") !== null`, { timeout: 30000 });
+  await app.page.waitFor(`document.querySelector(".proposal.proposal-looked") !== null`, { timeout: 30000 });
+  assert.equal(
+    await app.page.evaluate<string>(`document.querySelector(".proposal-looked .proposaloutcome").textContent`),
+    "Opened https://www.gov.uk/tenancy-deposit-protection",
+    "a look that failed has the same class, so the words tell them apart",
+  );
 });
 
 /** How many tags of `topic` the box holds: one for each round tagged with it. */

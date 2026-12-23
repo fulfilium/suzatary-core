@@ -566,6 +566,89 @@ const SHOTS: readonly Shot[] = [
       await snap("moves-linked-due");
     },
   },
+  // The form that states what a todo does for its goals: shut, nothing linked, a refusal, two goals with a date, just tapped, on its way, saved, a goal taken off, kept with the box out of reach, and undone.
+  {
+    name: "moves-form",
+    split: true,
+    hash: "#/",
+    ready: `document.querySelectorAll(".tree .row").length > 0`,
+    base: WRITE_BASE,
+    phoneOnly: true,
+    act: async (page: Page, snap: (name: string) => Promise<void>): Promise<void> => {
+      const [near, long, todo] = ["evenings", "paperwork", "sortletters"];
+      const declare = (id: string, body: string, level: string): void => {
+        atTheTerminal(["situation", "add", id, "--body", body, "--level", level, "--why", "Declared by the gallery."]);
+      };
+      declare(near, "Free evenings", "0.6");
+      declare(long, "Every paper of the house is where the next person who needs it will look for it first", "0.45");
+      atTheTerminal(["todo", "add", todo, "--body", "Sort the letters"]);
+      const centre = async (selector: string): Promise<void> => {
+        await page.evaluate(`document.querySelector(${JSON.stringify(selector)}).scrollIntoView({ block: "center" })`);
+      };
+      const pick = async (goal: string, words: string): Promise<void> => {
+        await page.type("#serves-find", words);
+        await page.waitFor(`document.querySelectorAll(".servespicks .button").length === 1`);
+        await page.click(".servespicks .button");
+        await page.waitFor(`document.activeElement?.id === "serves-done-${goal}"`);
+      };
+      await page.navigate(`${WRITE_BASE}/#/todo/${todo}`);
+      await page.waitFor(`document.querySelector(".movesbox .fold") !== null`, { timeout: 15000 });
+      await centre(".movesbox");
+      await snap("moves-form-shut");
+      await page.click(".movesbox .fold");
+      await page.waitFor(`document.querySelector(".servespicks .button") !== null`);
+      await centre(".movesbox");
+      await snap("moves-form-nothing");
+      await pick(near, "free eve");
+      await page.type(`#serves-done-${near}`, "50");
+      await page.click(".servessave .button");
+      await page.waitFor(`document.querySelector(".servesgoal .field-said")?.textContent.includes("above 60%") === true`);
+      await centre(".movesbox");
+      await snap("moves-form-refused");
+      await page.evaluate(`document.getElementById("serves-done-${near}").select()`);
+      await page.type(`#serves-done-${near}`, "70");
+      await pick(long, "every paper");
+      await page.type(`#serves-done-${long}`, "65");
+      const due = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+      await page.evaluate(`(() => { const f = document.getElementById("serves-due"); f.value = "${due}"; f.dispatchEvent(new Event("input", { bubbles: true })); return true; })()`);
+      await page.waitFor(`document.getElementById("serves-missed-${long}") !== null`);
+      await page.type(`#serves-missed-${long}`, "30");
+      await page.click(".servessave .button");
+      await page.waitFor(`document.activeElement?.id === "serves-missed-${near}"`);
+      await snap("moves-form-date");
+      await page.type(`#serves-missed-${near}`, "55");
+      await centre(".movesbox");
+      await snap("moves-form-two");
+      const release = await page.holdRequests(["/objects"]);
+      await page.click(".servessave .button");
+      await page.waitFor(`document.querySelector(".servessave") === null`);
+      await snap("moves-form-tapped");
+      await page.waitFor(`document.querySelector(".todoview .legend.stale") !== null`, { timeout: 15000 });
+      await centre(".movesbox");
+      await snap("moves-form-sent");
+      await release();
+      await page.waitFor(`document.querySelector(".todomoves")?.textContent.includes("45 → 65%, 30% if missed") === true`, { timeout: 15000 });
+      await page.waitFor(`document.querySelector(".todomoves").textContent.includes("${due}")`);
+      await centre(".todomoves");
+      await snap("moves-form-saved");
+      await page.click(".movesbox .fold");
+      await page.waitFor(`document.querySelectorAll(".serveshead .button").length === 2`);
+      await page.waitFor(`document.getElementById("serves-due").value === "${due}"`);
+      await page.click(".serveshead .button");
+      await page.waitFor(`document.querySelector(".servesgoal .meta")?.textContent === "Leaves when you save."`);
+      await centre(".movesbox");
+      await snap("moves-form-leaves");
+      await page.block(["*/objects*"]);
+      await page.click(".servessave .button");
+      await page.waitFor(`(document.getElementById("outbox")?.textContent ?? "").includes("not sent yet")`, { timeout: 15000 });
+      await centre("#outbox");
+      await snap("moves-form-kept");
+      await page.block([]);
+      await page.waitFor(`document.querySelector(".todomoves")?.textContent.includes("evenings") === false`, { timeout: 30000 });
+      await centre(".todomoves");
+      await snap("moves-form-undone");
+    },
+  },
   // Add a subtodo over typed words: the sheet keeps them.
   {
     name: "add-subtodo-kept",
@@ -1587,6 +1670,13 @@ const SHOTS: readonly Shot[] = [
     name: "conversation",
     hash: "#/secretary/default",
     ready: `document.querySelector("#view .pagetitle") !== null`,
+  },
+  /** Three looks at the web, each ended by its one tap: the page, no answer, and a site that moved. */
+  {
+    name: "conversation-looks",
+    hash: "#/secretary/looks",
+    ready: `document.querySelectorAll("#view .proposal").length === 3`,
+    base: WRITE_BASE,
   },
   /** The fixture script's `remember my accountant and my answers` line has the secretary remember two facts, once. */
   {
