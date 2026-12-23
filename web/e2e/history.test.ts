@@ -14,9 +14,10 @@ const { todos } = cast.world;
 const app = await suite("history");
 
 // The view as drawn, the window's scroll and the keyed node that has the keyboard: what back must give back.
-// The tree's data-at names the reading that priced it, so a later reading restamps it without changing the list.
+// The tree's data-at names the reading that priced it, so a later reading restamps it without changing the list. A
+// ranked store's prices move with the clock, so a row's data-worth differs in its far digits between two readings.
 const VIEW = `({
-  html: (() => { const v = document.querySelector("#view").cloneNode(true); v.querySelector(".tree")?.removeAttribute("data-at"); return new XMLSerializer().serializeToString(v); })(),
+  html: (() => { const v = document.querySelector("#view").cloneNode(true); v.querySelector(".tree")?.removeAttribute("data-at"); v.querySelectorAll("[data-worth]").forEach((n) => n.removeAttribute("data-worth")); return new XMLSerializer().serializeToString(v); })(),
   scroll: Math.round(window.scrollY),
   focus: document.activeElement?.closest("[data-key]")?.getAttribute("data-key") ?? "",
   hash: location.hash,
@@ -31,10 +32,9 @@ app.scene("back after going to a todo is the list as it was left, and forward is
   await app.page.navigate(`${BASE}/#/inbox`);
   await app.page.waitFor(`document.querySelector('.inboxpage .proposals[data-box="Answered"]') !== null`);
   const waits = await app.page.evaluate<number>(`document.querySelectorAll(".inboxpage .batch, .inboxpage .proposal, .inboxpage .unplaced .problem").length + [...document.querySelectorAll(".inboxpage .setupgroup")].reduce((n, g) => n + Number(g.getAttribute("data-setup")), 0)`);
-  const badge = waits === 0 ? "nothing waits on you" : `${waits} ${waits === 1 ? "waits" : "wait"} on you`;
   await app.page.navigate(`${BASE}/#/`);
   // The add sheet's groups and how far setup is are readings too, drawn once the box has answered.
-  await app.page.waitFor(`${listed} && document.querySelector(".inboxlink")?.textContent === ${JSON.stringify(badge)} && document.querySelector(".setupunfinished") !== null`);
+  await app.page.waitFor(`${listed} && (document.querySelector('.tabbar a.tab[href^="#/inbox"] .tabbadge')?.textContent ?? "0") === "${waits}" && document.querySelector(".setupunfinished") !== null`);
   await openInPlace(app.page, todos.urgent.id);
   await reveal(app.page, todos.agents.id);
   await app.page.evaluate(`document.querySelector('${row(todos.agents.id)} .rowmain').focus({ preventScroll: true })`);
