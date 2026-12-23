@@ -223,7 +223,7 @@ pub(super) fn published_outputs(text: &str) -> Vec<String> {
 
 /// No workflow but publication.yml, and no script or Nix file of the box but
 /// the train's `core-settings` (`app/tooling/src/core_settings.rs`), which hands it to GitHub,
-/// names the Cachix token or pushes to a binary cache, so the box, holding the private tree, has no path to the cache.
+/// names the Cachix token or pushes to a binary cache, so the box has no path to the cache.
 #[test]
 fn publication_yml_alone_writes_to_the_cachix() {
     let pushes = [
