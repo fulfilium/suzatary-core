@@ -130,11 +130,11 @@ rules in every pull request:
    Git and the pull request hold the history.
 3. A coding session reports in its pull request's description, never in a file. The box finds
    its branch by the link the branch's name carries (`suzatary_inbox::coding::Link`).
-4. When a plan's stages are done, cut the plan to its decisions and propose each decision for
-   `memory/` (see "The project's memory"). Delete a dated plan that nothing cites.
-   `scripts/context.sh` lists the plans under `docs/` that nothing in the reading set cites.
-   The plans in force are the `in_force` table of `context.toml`, each beside the open roadmap
-   task it guides; a plan leaves the tree when its task completes.
+4. A design of work that is not finished stands in `docs/design/`, and the `in_force` table of
+   `context.toml` names it beside the open roadmap task it guides. When the task completes, move
+   what the design decided to the document that owns the subject, propose each decision for
+   `memory/` (see "The project's memory"), and delete the design. Work that is left goes to the
+   roadmap.
 5. In the pull request that makes something unused, delete it: old paths, tests, fixtures and
    documents.
 6. Write a test as a law over generated inputs where you can, and delete an example test that a

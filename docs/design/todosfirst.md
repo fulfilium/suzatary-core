@@ -186,7 +186,8 @@ The rest is still a plan. The drawing says "With this done" where the page says 
 *A todo that repeats* has the field "Repeats every N days" in place of the deadline, so no goal has
 "If missed". "Once done" is the goal's level just after each time it is done. The level then
 falls until the next time, and the sheet says so once, under the days: "Each goal falls again until
-the next time." This is the course that `docs/CHORES-PLAN-2026-12-16.md` sets from the days alone.
+the next time." This is a course set by the
+days alone: 1 just after it is done, 0.5 on the day it is due, 0 at twice the days.
 
 *A goal's own level* is set on the goal's line in "How things stand": open the line, "Set the level",
 a percent and the reason, which is required as today.

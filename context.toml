@@ -120,39 +120,21 @@ records = ["CHANGELOG.md"]
 # nothing in the reading set cites are listed.
 documents = "docs"
 
-# The dated plans in force, each with the open roadmap task it guides. The session that does the
-# task reads its plan; no other reader does, so a plan here is outside the reading set. A plan
+# The designs in force, each with the open roadmap task it guides. The session that does the task
+# reads its design; no other reader does, so a design here is outside the reading set. A design
 # leaves the tree when its task completes.
 [[in_force]]
-file = "docs/CORESPLIT-PLAN-2026-11-06.md"
-task = "coresplit"
+file = "docs/design/todosfirst.md"
+task = "todosfirst"
 [[in_force]]
-file = "docs/LOCALWRITES-PLAN-2026-11-01.md"
-task = "localwrites"
+file = "docs/design/stillpage.md"
+task = "stillpage"
 [[in_force]]
-file = "docs/EFFECTS-PLAN-2026-10-25.md"
-task = "localwrites"
+file = "docs/design/gatework.md"
+task = "gatework"
 [[in_force]]
-file = "docs/LOCALTAPS-PLAN-2026-11-23.md"
-task = "localwrites"
-[[in_force]]
-file = "docs/ONEOWNER-PLAN-2026-11-02.md"
-task = "coreskeleton"
-[[in_force]]
-file = "docs/LAZYSYNC-PLAN-2026-10-21.md"
-task = "lazysync"
-[[in_force]]
-file = "docs/COLDSYNC-PLAN-2026-11-24.md"
-task = "coldsyncslow"
-[[in_force]]
-file = "docs/IOSPLIT-PLAN-2026-11-22.md"
-task = "iosplit"
-[[in_force]]
-file = "docs/TILEDLAYOUT-PLAN-2026-11-22.md"
-task = "tiledlayout"
-[[in_force]]
-file = "docs/OBJECTIVES-PLAN-2026-12-09.md"
-task = "repohealth"
+file = "docs/design/writepath.md"
+task = "writepath3"
 
 # One unit per workspace member, and the web app. `depends` names the units and the external
 # libraries this unit's code uses: for a crate, its Cargo.toml's `[dependencies]` (crates.io
