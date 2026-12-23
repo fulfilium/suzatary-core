@@ -352,6 +352,11 @@ pub(crate) fn percent(words: &str) -> Result<u8, &'static str> {
         .ok_or("Give the level as a whole percent, from 0 to 100.")
 }
 
+/// A level as [`percent`] reads it back.
+pub(crate) fn as_percent(level: f64) -> String {
+    whole(level).to_string()
+}
+
 /// What a form says of what it refused: its words stand under the form until the next edit of it.
 ///
 /// A form holds one of these and draws it once, with `view` under the controls or with `said` under the field the

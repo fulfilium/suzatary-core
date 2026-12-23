@@ -734,7 +734,7 @@ impl Model {
     fn level_now(&self) -> String {
         self.entry()
             .and_then(|e| e.value?.number())
-            .map_or_else(String::new, |level| format!("{:.0}", level * 100.0))
+            .map_or_else(String::new, form::as_percent)
     }
 
     fn levelled(&mut self, m: LevelMsg) -> Vec<Fx> {

@@ -74,10 +74,6 @@ pub(crate) struct Serving {
     said: Refusal,
 }
 
-fn whole(level: f64) -> String {
-    format!("{:.0}", level * 100.0)
-}
-
 fn percent_of(e: &Entry) -> Option<f64> {
     e.value.and_then(Fulfillment::number)
 }
@@ -118,8 +114,8 @@ impl Serving {
             .iter()
             .find(|does| does.goal == goal)
             .map(|does| Levels {
-                done: does.done.map(whole).unwrap_or_default(),
-                missed: does.missed.map(whole).unwrap_or_default(),
+                done: does.done.map(form::as_percent).unwrap_or_default(),
+                missed: does.missed.map(form::as_percent).unwrap_or_default(),
             })
     }
 
@@ -257,7 +253,7 @@ impl Serving {
         if let Some(now) = self.now(goal, rows)
             && f64::from(done) <= (now * 100.0).round()
         {
-            let now = whole(now);
+            let now = form::as_percent(now);
             return Err(at_done(format!(
                 "At {now}% now, so once done it must be above {now}%."
             )));
@@ -333,7 +329,7 @@ impl Serving {
         };
         let now = self.now(goal, rows).map_or_else(
             || "no level".to_owned(),
-            |now| format!("{}% now", whole(now)),
+            |now| format!("{}% now", form::as_percent(now)),
         );
         let missed = (!self.due.is_empty()).then(|| {
             let said = self.said_at(&Spot::Missed(goal.to_owned()));
