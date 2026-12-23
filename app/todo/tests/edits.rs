@@ -5,20 +5,29 @@
 use proptest::prelude::*;
 
 use prodrome_data::event::{Actor, Hash, TodoId};
+use prodrome_data::instant::instant_of;
+use prodrome_data::level::Level;
 use prodrome_data::literal::Datetime;
 use prodrome_data::policy::Untrusted;
-use prodrome_fpl::fpl;
+use prodrome_fpl::fpl::{self, Stores};
 use prodrome_reading::view;
+use prodrome_reading::work::Link;
 use prodrome_term::term::Term;
-use prodrome_todo::event::{mk_cancelled, mk_completed, mk_reopened, mk_spec_revised};
+use prodrome_todo::event::{Effects, mk_cancelled, mk_completed, mk_reopened, mk_spec_revised};
+use prodrome_todo::group::{Edge, Group};
 use suzatary_base::capability::Parses;
 use suzatary_base::refusal::Refusal;
 use suzatary_base::zone::{Moment, Zone};
+use suzatary_record::moves::{MoveEdit, Moving};
 use suzatary_record::record::{MarkupSource, TodoEvent, mk_authored};
-use suzatary_record::todo::{Patch, TodoPatch};
+use suzatary_record::todo::{Patch, TodoFields, TodoPatch};
 use suzatary_signatures::believed::{Believed, Preview};
-use suzatary_todo::authoring::{confirm_todo, undo, update_todo};
+use suzatary_signatures::chain_set::Levels;
+use suzatary_todo::authoring::{
+    NewTodo, build_subtodo, confirm_todo, revise_effects, undo, update_todo,
+};
 use suzatary_todo::held::Held;
+use suzatary_todo::one_store::in_force;
 use suzatary_todo::waits::Waits;
 
 const TODO: &str = "filething";
@@ -179,14 +188,10 @@ fn held(chain: &Preview) -> Held {
 }
 
 fn edited(chain: &Preview, patch: &TodoPatch, hour: usize) -> Result<TodoEvent, Refusal> {
-    let now = Moment {
-        at: at(hour),
-        zone: Zone::UTC,
-    };
     update_todo(
         &held(chain),
         patch,
-        now,
+        moment(hour),
         "ada",
         &Waits::empty("life"),
         "",
@@ -280,4 +285,171 @@ fn a_paragraph_keeps_a_level_set_after_the_record() {
         believed.specs[&TodoId::new(TODO).expect("an id")],
         vec![level(0.6)]
     );
+}
+
+fn moment(hour: usize) -> Moment {
+    Moment {
+        at: at(hour),
+        zone: Zone::UTC,
+    }
+}
+
+fn stated(todo: &str, kind: &str, spec: Term) -> TodoEvent {
+    let body = MarkupSource::escaped("A title");
+    let why = vec!["why".to_owned()];
+    let none = MarkupSource::empty();
+    mk_authored(
+        todo,
+        at(0),
+        "ada",
+        kind,
+        at(0),
+        body,
+        spec,
+        why,
+        "",
+        none,
+        None,
+        vec![],
+        vec![],
+        "",
+    )
+    .expect("a record")
+}
+
+/// What an edit of a goal's words keeps: its level now, the instants it was judged at, the effects
+/// of each todo that moves it, and each group that no group holds.
+#[derive(Debug, PartialEq)]
+struct Kept {
+    level: Option<f64>,
+    judged: Vec<Datetime>,
+    links: Vec<(TodoId, Vec<Effects>)>,
+    tops: Vec<TodoId>,
+}
+
+fn kept(chain: &Preview) -> Kept {
+    let (nodes, bodies) = chain.sides();
+    let read = view::read_with(nodes, bodies, at(23), &untrusted(), &Stores::new()).expect("reads");
+    let levels = Levels::of(&read.entries, &read.set, instant_of(at(23))).expect("levels");
+    let goal = TodoId::new(TODO).expect("an id");
+    let row = read
+        .entries
+        .iter()
+        .find(|entry| entry.key == goal)
+        .expect("the goal");
+    let groups: Vec<(TodoId, Group)> = read
+        .entries
+        .iter()
+        .filter_map(|entry| Some((entry.key.clone(), Group::of_term(in_force(entry))?)))
+        .collect();
+    let within = |todo: &TodoId| {
+        let edges = groups.iter().flat_map(|(_, group)| group.edges());
+        edges.into_iter().any(|edge| edge.member.todo() == todo)
+    };
+    Kept {
+        level: levels.value(row).expect("it links"),
+        judged: row.reading.judged.clone(),
+        links: read
+            .entries
+            .iter()
+            .filter(|entry| {
+                entry
+                    .reading
+                    .effects
+                    .iter()
+                    .any(|held| held.situations().contains(&&goal))
+            })
+            .map(|entry| (entry.key.clone(), entry.reading.effects.clone()))
+            .collect(),
+        tops: groups
+            .iter()
+            .map(|(todo, _)| todo.clone())
+            .filter(|todo| !within(todo))
+            .collect(),
+    }
+}
+
+/// A goal judged at 60% with two links, one of them done since, in a group: 80% now.
+fn a_goal_with_links() -> Preview {
+    let goal = TodoId::new(TODO).expect("an id");
+    let top = Group::new(-4.0, vec![Edge::to(goal.clone())]).expect("a group");
+    let mut chain = Preview::chain(&[
+        stated(TODO, "situation", level(0.3)),
+        stated("above", "situation", top.term().clone()),
+        stated("first", "todo", level(0.7)),
+        stated("second", "todo", level(0.7)),
+    ]);
+    chain = after(&chain, written(&Act::Respec(0.6), Writer::Ada, 1));
+    for (todo, done) in [("first", 0.8), ("second", 0.7)] {
+        let link = Link {
+            goal: goal.clone(),
+            done: Level::new(done).expect("a level"),
+            missed: None,
+        };
+        let moving = Moving {
+            todo: todo.to_owned(),
+            edits: vec![MoveEdit::Set(link)],
+            due: Patch::Keep,
+            why: String::new(),
+        };
+        let linked = revise_effects(chain.sides(), &moving, moment(2), "ada", &untrusted());
+        chain = after(&chain, linked.expect("a link"));
+    }
+    after(
+        &chain,
+        mk_completed("first", at(3), "ada", "").expect("an event"),
+    )
+}
+
+/// The level of a goal is its last judgment and the links closed since: an edit of its words and a
+/// subtodo beside it change none of that.
+#[test]
+fn a_goal_keeps_its_level_and_its_links() {
+    let mut chain = a_goal_with_links();
+    let before = kept(&chain);
+    assert!(
+        (before.level.expect("a level") - 0.8).abs() < 1e-9,
+        "{before:?}"
+    );
+    assert_eq!(before.judged, vec![at(1)]);
+    assert_eq!(before.links.len(), 2);
+    assert_eq!(before.tops, vec![TodoId::new("above").expect("an id")]);
+
+    for (index, edit) in [Edit::Body, Edit::Detail, Edit::Rationale]
+        .into_iter()
+        .enumerate()
+    {
+        let event = edited(&chain, &edit.patch(), 10 + index).expect("an edit of the words");
+        chain = after(&chain, event);
+        assert_eq!(kept(&chain), before, "{edit:?}");
+    }
+
+    let above = Held::read(chain.sides(), "above", at(23), &untrusted()).expect("the group");
+    let new = NewTodo {
+        todo: "beside".to_owned(),
+        fields: TodoFields {
+            body: "Water the ferns".to_owned(),
+            rationale: String::new(),
+            kind: "todo".to_owned(),
+            category: String::new(),
+            price: None,
+            detail: String::new(),
+            waiting_on: String::new(),
+        },
+        source: None,
+        subtodos: Vec::new(),
+    };
+    let waits = Waits::empty("life");
+    let (child, grown) = build_subtodo(
+        &new,
+        &above,
+        &Stores::new(),
+        moment(13),
+        "ada",
+        &waits,
+        &Parses,
+    )
+    .expect("a subtodo");
+    chain = after(&after(&chain, child), grown);
+    assert_eq!(kept(&chain), before);
 }
