@@ -1,5 +1,6 @@
 //! The members of a group as `members::recompose` writes them: a todo that two groups name is
-//! priced as the whole tree reads it, and a weight and an offset read back as they were written.
+//! priced as the whole tree reads it, a weight and an offset read back as they were written, and a
+//! new subtodo changes no edge before it.
 
 use prodrome_data::event::TodoId;
 use prodrome_data::literal::Datetime;
@@ -8,12 +9,18 @@ use prodrome_fpl::fpl;
 use prodrome_reading::view::Standing;
 use prodrome_term::term::Term;
 use prodrome_todo::group::{ALL_OF, Edge, Group, Referent};
+use proptest::prelude::*;
+use suzatary_base::capability::Parses;
+use suzatary_base::tree::refs;
+use suzatary_base::zone::{Moment, Zone};
 use suzatary_record::record::{Authored, MarkupSource, TodoEvent, mk_authored};
-use suzatary_record::todo::Patch;
+use suzatary_record::todo::{Cycle, Patch, Price, TodoFields, TodoPatch};
 use suzatary_signatures::believed::Preview;
+use suzatary_todo::authoring::{NewTodo, build_subtodo, update_todo};
 use suzatary_todo::calibration::between;
 use suzatary_todo::held::Held;
 use suzatary_todo::members::recompose;
+use suzatary_todo::waits::Waits;
 
 fn at(day: u32) -> Datetime {
     Datetime::new(2026, 9, day, 12, 0, 0, 0).expect("a real instant")
@@ -165,4 +172,145 @@ fn an_offset_written_by_recompose_reads_back_equal() {
     let changed = grouped(&group, &[edge("chore", 1.0, 0.1)]);
     let after = Group::of_term(&changed.payload.spec).expect("a group");
     assert_eq!(between(&read, &after).len(), 1, "the offset alone");
+}
+
+/// The reference and the edge numbers a group can hold.
+fn edges() -> impl Strategy<Value = Vec<Edge>> {
+    let named = prop::collection::btree_set(("[a-z]{3,8}", any::<bool>()), 1..5);
+    let numbers = prop::collection::vec((0.25..4.0_f64, prop_oneof![Just(0.0), 0.0..=1.0_f64]), 5);
+    (named, numbers).prop_map(|(named, numbers)| {
+        named
+            .into_iter()
+            .zip(numbers)
+            .map(|((name, elsewhere), (weight, offset))| {
+                let todo = TodoId::new(&name).expect("an id");
+                let member = if elsewhere {
+                    let store = TodoId::new("otherstore").expect("a store");
+                    Referent::In { store, todo }
+                } else {
+                    Referent::Here(todo)
+                };
+                Edge {
+                    member,
+                    weight,
+                    offset,
+                }
+            })
+            .collect()
+    })
+}
+
+fn groups() -> impl Strategy<Value = Group> {
+    let judged = prop::option::of(0.0..=1.0_f64);
+    (-32.0..=0.0_f64, judged, edges()).prop_map(|(exponent, judged, edges)| {
+        let group = Group::new(exponent, edges).expect("a group");
+        match judged {
+            Some(level) => group.judging(level).expect("a judged group"),
+            None => group,
+        }
+    })
+}
+
+fn spec_of(event: &TodoEvent) -> &Term {
+    let TodoEvent::Authored(record) = event else {
+        panic!("an Authored")
+    };
+    &record.payload.spec
+}
+
+fn held(records: &[TodoEvent], day: u32) -> Held {
+    let chain = Preview::chain(records);
+    Held::read(chain.sides(), "work", at(day), &Untrusted::default()).expect("the group")
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(200))]
+
+    /// A new subtodo is one more edge of the same group, and removing it gives the group back.
+    #[test]
+    fn a_subtodo_is_one_more_edge_of_the_same_group(group in groups()) {
+        let work = TodoEvent::Authored(Box::new(authored("work", group.term().clone())));
+        let new = NewTodo {
+            todo: "newchild1".to_owned(),
+            fields: TodoFields {
+                body: "Water the ferns".to_owned(),
+                rationale: String::new(),
+                kind: "todo".to_owned(),
+                category: String::new(),
+                price: None,
+                detail: String::new(),
+                waiting_on: String::new(),
+            },
+            source: None,
+            subtodos: Vec::new(),
+        };
+        let now = Moment { at: at(2), zone: Zone::UTC };
+        let (_, grown) = build_subtodo(
+            &new,
+            &held(std::slice::from_ref(&work), 2),
+            &fpl::Stores::new(),
+            now,
+            "ada",
+            &Waits::empty("life"),
+            &Parses,
+        )
+        .expect("a subtodo");
+        let child = Edge::to(TodoId::new("newchild1").expect("an id"));
+        let expected = group.with(vec![child.clone()]).expect("one more edge");
+        prop_assert_eq!(Group::of_term(spec_of(&grown)), Some(expected));
+
+        let shrunk = recompose(
+            &held(&[work, grown], 3),
+            &[],
+            &[child.member],
+            &Patch::Keep,
+            &fpl::Stores::new(),
+            at(3),
+            "ada",
+        )
+        .expect("a removal");
+        prop_assert_eq!(Group::of_term(spec_of(&shrunk)), Some(group));
+    }
+}
+
+/// A price of its own keeps bare members, and is refused where it would drop an edge's numbers.
+#[test]
+fn a_price_never_takes_the_members_of_a_group() {
+    let priced = |edges: Vec<Edge>| {
+        let group = Group::new(ALL_OF, edges).expect("a group");
+        let work = TodoEvent::Authored(Box::new(authored("work", group.term().clone())));
+        let edit = TodoPatch {
+            price: Patch::Set(Price::Periodic(Cycle {
+                days: 7,
+                from_percent: 90,
+                to_percent: 40,
+            })),
+            rationale: Patch::Set("It is late".to_owned()),
+            ..TodoPatch::default()
+        };
+        let now = Moment {
+            at: at(2),
+            zone: Zone::UTC,
+        };
+        update_todo(
+            &held(&[work], 2),
+            &edit,
+            now,
+            "ada",
+            &Waits::empty("life"),
+            "",
+            &Parses,
+        )
+    };
+    let bare = priced(vec![edge("chore", 2.0, 0.0), edge("flight", 1.0, 0.0)]).expect("a price");
+    assert_eq!(
+        refs(spec_of(&bare)).into_iter().collect::<Vec<_>>(),
+        ["chore", "flight"]
+    );
+    let refused = priced(vec![edge("chore", 1.0, 0.2)]).expect_err("an offset has no place");
+    assert!(
+        refused.message().contains("offsets"),
+        "{}",
+        refused.message()
+    );
 }

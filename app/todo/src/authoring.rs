@@ -20,14 +20,13 @@ use prodrome_fpl::plan::translate;
 use prodrome_reading::fold;
 use prodrome_reading::link::{self, Refused};
 use prodrome_term::fpl::{delta_from_hours, mk_decay, mk_flat};
-use prodrome_term::term::{Closed, KernelF, Member, Term, TermF};
+use prodrome_term::term::{Closed, KernelF, Term, TermF};
 use prodrome_todo::event::{Effects, mk_cancelled, mk_completed, mk_reopened, mk_spec_revised};
-use prodrome_todo::group::{Group, Referent};
+use prodrome_todo::group::{Edge, Group, Referent};
 use prodrome_todo::payload::Payload as _;
 use regex::Regex;
 use suzatary_record::record::{
-    Authored, MarkupSource, Record, Sides, Source, SubTodo, TodoEvent, is_absent, mk_authored,
-    mk_source,
+    Authored, MarkupSource, Record, Sides, Source, SubTodo, TodoEvent, mk_authored, mk_source,
 };
 
 use suzatary_base::capability::{Datetime, Typeset};
@@ -39,7 +38,7 @@ use suzatary_record::todo::{Patch, TodoFields, TodoPatch};
 use suzatary_signatures::believed::Believed;
 
 use crate::held::Held;
-use crate::members;
+use crate::members::{Parent, recompose};
 use crate::waits::Waits;
 use suzatary_record::moves::{Due, MoveEdit, Moving, Unfit};
 
@@ -344,13 +343,6 @@ type Priced = (Term, Vec<String>);
 /// old sentence beside a new number reads as reviewed reasoning and is not.
 fn repricing(before: &Held, edit: &TodoPatch, now: Moment) -> Result<Priced, Refusal> {
     let todo = before.record().todo.as_str();
-    let own = |edit: &dyn Fn(&Term) -> Result<Term, Refusal>| {
-        before.respec(|spec| {
-            let composed = Composed::of(spec);
-            let own = edit(&composed.own)?;
-            Ok(Composed { own, ..composed }.spec())
-        })
-    };
     if let Patch::Set(to) = edit.defer_to {
         if !edit.price.is_keep() {
             return Err(Refusal::bad_request(
@@ -359,14 +351,16 @@ fn repricing(before: &Held, edit: &TodoPatch, now: Moment) -> Result<Priced, Ref
                  land on one edit",
             ));
         }
-        let deferred = own(&|own| {
-            if is_absent(own) {
+        let deferred = before.respec(|spec| {
+            let parent = Parent::of(spec);
+            let Some(own) = parent.own() else {
                 return Err(Refusal::bad_request(format!(
                     "{} has no priority to defer",
                     shown(todo)
                 )));
-            }
-            defer(own, to, now)
+            };
+            let deferred = defer(own, to, now)?;
+            parent.priced(todo, deferred)
         })?;
         return Ok((deferred, wrap(&format!("deferred to {to}"))?));
     }
@@ -377,7 +371,7 @@ fn repricing(before: &Held, edit: &TodoPatch, now: Moment) -> Result<Priced, Ref
         if before
             .specs()
             .iter()
-            .all(|spec| is_absent(&Composed::of(spec).own))
+            .all(|spec| !Parent::of(spec).states_a_number())
         {
             return Err(Refusal::bad_request(format!(
                 "{} has no priority to annotate",
@@ -394,7 +388,11 @@ fn repricing(before: &Held, edit: &TodoPatch, now: Moment) -> Result<Priced, Ref
         ));
     };
     Ok((
-        own(&|own| price.term(todo, now, (!is_absent(own)).then_some(own)))?,
+        before.respec(|spec| {
+            let parent = Parent::of(spec);
+            let term = price.term(todo, now, parent.own())?;
+            parent.priced(todo, term)
+        })?,
         wrap(rationale)?,
     ))
 }
@@ -523,126 +521,8 @@ pub fn update_todo(
     .map_err(|e| Refusal::bad_request(e.to_string()))
 }
 
-/// A spec as a parent reads it: `Mean[own, Ref(c1) × w1, …, Ref(cn) × wn]` at `p`. `own` is a
-/// member of weight 1 that stands first, and FPL's `Absent` is left out; a parent of subtodos alone
-/// has no `own`. Any other shape is all `own`, at p = −4.
-#[derive(Debug, Clone, PartialEq)]
-pub struct Composed {
-    pub own: Term,
-    /// With weights, in the order added.
-    pub children: Vec<(String, u32)>,
-    pub p: f64,
-}
-
-impl Composed {
-    #[must_use]
-    pub fn of(spec: &Term) -> Composed {
-        let whole = Composed {
-            own: spec.clone(),
-            children: Vec::new(),
-            p: fpl::PRIORITY_POWER,
-        };
-        match spec.out() {
-            TermF::Kernel(KernelF::Mean { members, p }) => {
-                Self::mean(spec, members, *p).unwrap_or(whole)
-            }
-            _ => whole,
-        }
-    }
-
-    /// An optional own term of weight 1, then bare references with whole weights, each named once.
-    /// A group with offsets is no such parent.
-    fn mean(spec: &Term, members: &[Member<Term>], p: f64) -> Option<Composed> {
-        let first_ref = members
-            .iter()
-            .position(|member| local(&member.term).is_some())
-            .unwrap_or(members.len());
-        let (own, refs) = members.split_at(first_ref);
-        let mut children: Vec<(String, u32)> = Vec::new();
-        for member in refs {
-            let entity = local(&member.term)?;
-            if children.iter().any(|(held, _)| held == entity) {
-                return None;
-            }
-            children.push((entity.to_owned(), whole_weight(member.weight)?));
-        }
-        let own = match own {
-            [] => fpl::mk_absent(),
-            [only] if only.weight.total_cmp(&1.0).is_eq() && Group::of_term(spec).is_none() => {
-                only.term.clone()
-            }
-            _ => return None,
-        };
-        (!children.is_empty()).then_some(Composed { own, children, p })
-    }
-
-    #[must_use]
-    pub fn spec(self) -> Term {
-        if self.children.is_empty() {
-            return self.own;
-        }
-        let own = (!is_absent(&self.own)).then_some(Member {
-            weight: 1.0,
-            term: self.own,
-        });
-        let children = self.children.into_iter().map(|(entity, weight)| Member {
-            weight: f64::from(weight),
-            term: Term::new(TermF::Ref {
-                store: None,
-                entity,
-            }),
-        });
-        Term::new(TermF::Kernel(KernelF::Mean {
-            members: own.into_iter().chain(children).collect(),
-            p: self.p,
-        }))
-    }
-
-    pub(crate) fn holds(&self, todo: &str) -> bool {
-        self.children.iter().any(|(held, _)| held == todo)
-    }
-
-    /// One more reference to `todo`'s weight, or the todo at weight 1.
-    pub(crate) fn attach(&mut self, todo: &str) {
-        self.children.push((todo.to_owned(), 1));
-    }
-
-    /// One less of `todo`'s weight, and the todo gone at weight 1; whether it was held.
-    pub(crate) fn detach(&mut self, todo: &str) -> bool {
-        let Some(at) = self.children.iter().position(|(held, _)| held == todo) else {
-            return false;
-        };
-        match &mut self.children[at].1 {
-            weight if *weight > 1 => *weight -= 1,
-            _ => {
-                self.children.remove(at);
-            }
-        }
-        true
-    }
-}
-
-/// The todo of this store a bare reference names.
-fn local(term: &Term) -> Option<&str> {
-    match term.out() {
-        TermF::Ref {
-            store: None,
-            entity,
-        } => Some(entity.as_str()),
-        _ => None,
-    }
-}
-
-/// A weight that is a whole number of references, from 1 up.
-#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-fn whole_weight(weight: f64) -> Option<u32> {
-    let whole =
-        weight.fract().total_cmp(&0.0).is_eq() && (1.0..=f64::from(u32::MAX)).contains(&weight);
-    whole.then_some(weight as u32)
-}
-
-/// A subtodo, authored as one act: the child, and the parent's revision whose spec gains
-/// `Ref(child)`; a revision that would put the parent on a loop is refused. `stores` holds the
+/// A subtodo, authored as one act: the child, and the parent's revision with the
+/// child as one more member; a revision that would put the parent on a loop is refused. `stores` holds the
 /// chain as [`Believed::stores`] keys it.
 pub fn build_subtodo(
     new: &NewTodo,
@@ -655,46 +535,17 @@ pub fn build_subtodo(
 ) -> Result<(TodoEvent, TodoEvent), Refusal> {
     let child = build_todo(new, now, actor, waits, typeset)?;
     let stores = with_function(stores, &new.todo, new.fields.spec(&new.todo, now)?);
-    let revision = add_subtodo(parent, &new.todo, &stores, now.at, actor)?;
-    Ok((child, revision))
-}
-
-pub(crate) fn add_subtodo(
-    parent: &Held,
-    child: &str,
-    stores: &fpl::Stores,
-    at: Datetime,
-    actor: &str,
-) -> Result<TodoEvent, Refusal> {
-    let parent_id = parent.record().todo.as_str();
-    let spec = parent.respec(|spec| {
-        let mut composed = Composed::of(spec);
-        if composed.holds(child) {
-            return Err(Refusal::conflict(format!(
-                "{} is already a subtodo of {}",
-                shown(child),
-                shown(parent_id)
-            )));
-        }
-        composed.attach(child);
-        Ok(composed.spec())
-    })?;
-    off_loop(stores, parent_id, &spec, at)
-        .map_err(|looped| {
-            format!(
-                "{} cannot be a subtodo of {}: {looped}",
-                shown(child),
-                shown(parent_id)
-            )
-        })
-        .map_err(Refusal::conflict)?;
-    respecified(
-        parent.record(),
-        spec,
-        at,
+    let member = TodoId::new(&new.todo).map_err(|e| Refusal::bad_request(e.to_string()))?;
+    let revision = recompose(
+        parent,
+        &[Edge::to(member)],
+        &[],
+        &Patch::Keep,
+        &stores,
+        now.at,
         actor,
-        &format!("subtodo {child}"),
-    )
+    )?;
+    Ok((child, revision))
 }
 
 /// `stores` with `term` as `todo`'s function in the chain's member.
@@ -1070,7 +921,7 @@ fn leaves_group(
     let member = Referent::Here(todo.clone());
     let believed = Believed::of(sides, at, untrusted)
         .map_err(|failed| Refusal::internal(failed.to_string()))?;
-    members::recompose(
+    recompose(
         &Held::of(&believed, goal.as_str())?.stretch(at),
         &[],
         &[member],
@@ -2061,53 +1912,9 @@ mod tests {
         held_in("filething", &events)
     }
 
-    #[test]
-    fn a_spec_reads_back_as_itself() {
-        let own = fpl::mk_flat(0.4).expect("a flat");
-        let mean = |members: Vec<(f64, Term)>, p: f64| {
-            let members = members
-                .into_iter()
-                .map(|(weight, term)| Member { weight, term })
-                .collect();
-            fpl::mk_mean(members, p).expect("a mean")
-        };
-        for spec in [
-            fpl::mk_absent(),
-            own.clone(),
-            mean(
-                vec![(1.0, own.clone()), (1.0, reference("aaa"))],
-                fpl::PRIORITY_POWER,
-            ),
-            mean(
-                vec![(1.0, reference("aaa")), (1.0, reference("bbb"))],
-                fpl::PRIORITY_POWER,
-            ),
-            mean(
-                vec![
-                    (1.0, own.clone()),
-                    (1.0, own.clone()),
-                    (1.0, reference("aaa")),
-                ],
-                fpl::PRIORITY_POWER,
-            ),
-            mean(
-                vec![(1.0, reference("aaa")), (1.0, own.clone())],
-                fpl::PRIORITY_POWER,
-            ),
-            mean(
-                vec![(2.0, own.clone()), (1.0, reference("aaa"))],
-                fpl::PRIORITY_POWER,
-            ),
-            mean(vec![(1.0, own.clone()), (1.0, reference("aaa"))], 0.0),
-            Composed {
-                own: own.clone(),
-                children: vec![("aaa".to_owned(), 2), ("bbb".to_owned(), 1)],
-                p: 0.0,
-            }
-            .spec(),
-        ] {
-            assert_eq!(Composed::of(&spec).spec(), spec);
-        }
+    fn attached(parent: &Held, child: &str, stores: &fpl::Stores) -> Result<TodoEvent, Refusal> {
+        let member = Edge::to(TodoId::new(child).expect("an id"));
+        recompose(parent, &[member], &[], &Patch::Keep, stores, at(8), "ada")
     }
 
     #[test]
@@ -2123,7 +1930,7 @@ mod tests {
                 env: fpl::Env::new(),
             },
         );
-        let refused = add_subtodo(&parent, "scanforms", &stores, at(8), "ada").expect_err("a loop");
+        let refused = attached(&parent, "scanforms", &stores).expect_err("a loop");
         assert!(
             refused
                 .message()
@@ -2132,10 +1939,10 @@ mod tests {
             refused.message()
         );
         let none = fpl::Stores::new();
-        let own = add_subtodo(&parent, "filething", &none, at(8), "ada").expect_err("itself");
+        let own = attached(&parent, "filething", &none).expect_err("itself");
         assert!(own.message().contains("on a loop"), "{}", own.message());
         let twice = parent_with(&["scanforms"]);
-        assert!(add_subtodo(&twice, "scanforms", &none, at(8), "ada").is_err());
+        assert!(attached(&twice, "scanforms", &none).is_err());
     }
 
     /// Suffixing beats refusing, and no id is ever reused.
