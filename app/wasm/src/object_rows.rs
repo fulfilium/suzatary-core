@@ -453,34 +453,33 @@ impl<E: Opened, N: Rows<E>, const SIGNATURES: bool> Store<E, N, SIGNATURES> {
 
     /// `f` done to the replica; a move of the standing objects or of the policy is a new version.
     fn moved<T>(&mut self, f: impl FnOnce(&mut Objects<N>) -> T) -> T {
-        self.changing(|this| f(&mut this.replica))
-    }
-
-    /// `f` done to the store; a move of the standing objects, of the literals held or of the
-    /// policy is a new version.
-    fn changing<T>(&mut self, f: impl FnOnce(&mut Self) -> T) -> T {
-        let read = |this: &Self| {
-            let landed = this.replica.rows().landed().replica().read();
+        let read = |replica: &Objects<N>| {
+            let landed = replica.rows().landed().replica().read();
             let names: Vec<_> = landed
                 .nodes()
                 .filter(|n| n.reads(SIGNATURES))
                 .map(|n| (*n.name(), None))
                 .chain(
-                    this.replica
+                    replica
                         .standing_own()
                         .into_iter()
                         .map(|o| (*o.node.name(), o.answer.refusal().map(str::to_owned))),
                 )
                 .collect();
-            (names, this.replica.policy().cloned(), this.prints.moves())
+            (names, replica.policy().cloned())
         };
-        let was = read(self);
-        let done = f(self);
-        if read(self) != was {
-            self.read = OnceCell::new();
-            self.version = self.version.wrapping_add(1);
+        let was = read(&self.replica);
+        let done = f(&mut self.replica);
+        if read(&self.replica) != was {
+            self.bump();
         }
         done
+    }
+
+    /// A new version: the reading made before no longer stands.
+    fn bump(&mut self) {
+        self.read = OnceCell::new();
+        self.version = self.version.wrapping_add(1);
     }
 
     /// `add` (`[{hash, text}]`, each admitted against its name) held, `drop` let go: whether a reading moved.
@@ -500,7 +499,11 @@ impl<E: Opened, N: Rows<E>, const SIGNATURES: bool> Store<E, N, SIGNATURES> {
             })
             .collect::<Result<Vec<_>, _>>()?;
         let drop = hashes(drop, "drop")?;
-        self.changing(|this| this.prints.hold(add, &drop));
+        let was = self.prints.moves();
+        self.prints.hold(add, &drop);
+        if self.prints.moves() != was {
+            self.bump();
+        }
         Ok(self.said().to_owned())
     }
 
