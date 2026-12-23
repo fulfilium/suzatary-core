@@ -4,7 +4,7 @@ use std::time::Duration;
 use suzatary_base::capability::Secret;
 use suzatary_health::health::plugin::Refusal;
 use suzatary_mail::mail::idle::Wake;
-use suzatary_mail::mail::imap::{Criteria, ImapError, Reads, Selected};
+use suzatary_mail::mail::imap::{Criteria, Selected};
 use suzatary_services::plugin::{self, Admitted};
 use suzatary_triage::mail::junk::Listed;
 
@@ -167,31 +167,6 @@ impl<S: Read + Write> Session<S> {
     pub fn received(&self) -> &Received {
         &self.received
     }
-
-    pub fn logout(mut self) -> Result<(), SessionError> {
-        self.inner.logout().map_err(refused("LOGOUT"))
-    }
-
-    /// `SELECT` and `UID STORE`, for [`super::Marking`] alone.
-    pub(super) fn store_seen(
-        &mut self,
-        folder: &str,
-        generation: &str,
-        uids: &[u32],
-    ) -> Result<(), SessionError> {
-        let mailbox = self
-            .inner
-            .select(folder)
-            .map_err(refused(&format!("SELECT {folder}")))?;
-        if uidvalidity(folder, &mailbox)?.uidvalidity != generation {
-            return Err(SessionError::Generation(folder.to_owned()));
-        }
-        let set = uid_set(uids);
-        self.inner
-            .uid_store(&set, "+FLAGS.SILENT (\\Seen)")
-            .map_err(refused(&format!("UID STORE {set}")))?;
-        Ok(())
-    }
 }
 
 impl<S: Read + Write + imap::extensions::idle::SetReadTimeout> Session<S> {
@@ -260,30 +235,5 @@ fn refused(what: &str) -> impl FnOnce(imap::Error) -> SessionError {
     move |error| SessionError::Refused {
         what,
         why: error.to_string(),
-    }
-}
-
-/// The pure pull's port over the host's session.
-impl<S: Read + Write> Reads for Session<S> {
-    fn list(&mut self) -> Result<Vec<String>, ImapError> {
-        Ok(Session::list(self)?
-            .into_iter()
-            .map(|listed| listed.name)
-            .collect())
-    }
-
-    fn examine(&mut self, folder: &str) -> Result<Selected, ImapError> {
-        Ok(Session::examine(self, folder)?)
-    }
-
-    fn search(&mut self, criteria: &Criteria) -> Result<Vec<u32>, ImapError> {
-        Ok(Session::search(self, criteria)?)
-    }
-
-    fn fetch_peek(&mut self, uid: u32) -> Result<Option<Vec<u8>>, ImapError> {
-        Ok(Session::fetch_peek(self, &[uid], Peek::Message)?
-            .into_iter()
-            .next()
-            .map(|peeked| peeked.bytes))
     }
 }

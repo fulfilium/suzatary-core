@@ -48,18 +48,6 @@ impl<T: Reading + ?Sized> Reading for Box<T> {
     }
 }
 
-/// A session that records what it reads, for the provenance law.
-pub trait Heard {
-    /// Every literal this session has read.
-    fn received(&self) -> &Received;
-}
-
-impl<S: Read + Write> Heard for Session<S> {
-    fn received(&self) -> &Received {
-        Session::received(self)
-    }
-}
-
 /// How a mailbox plugin's `open` gets a session: the deployment's table of accounts, which knows
 /// each server's reach, its trust and the user to sign in as. The grant it is given decides
 /// whether a read is admitted there, and [`super::Endpoint::connect`] asks it before anything

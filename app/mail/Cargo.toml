@@ -21,8 +21,7 @@ serde.workspace = true
 serde_json.workspace = true
 ts-rs.workspace = true
 chrono.workspace = true
-# A maildir file's name is a content digest (`mail::imap::maildir_name`), so a refetch rewrites
-# one file.
+# A message's dedup key is an HMAC.
 sha2.workspace = true
 hmac.workspace = true
 hex.workspace = true

@@ -35,9 +35,8 @@ renders for an object, once.
   order; `suzatary plugin check` is its user. The grammar is in the module doc of `tape.rs`.
 - `imap::Session` is the read-only IMAP session: `list`, `examine`, `search`, `fetch_peek`, `idle`.
   `imap::Endpoint::connect` refuses an address outside the declared `Reach` and a certificate
-  that is not the declared `Pin` before the greeting. `imap::Marking` adds the routine pull's
-  one write, `\Seen`. Both sign in with a `Credential`, a password or a bearer, and
-  `credential(grant)` is the one reading of a grant's stored value into one. The feature `scripted`
+  that is not the declared `Pin` before the greeting. It signs in with a `Credential`, a
+  password or a bearer, and `credential(grant)` is the one reading of a grant's stored value into one. The feature `scripted`
   gives `imap::scripted`, the scripted server.
 
 ## Where a connector lives

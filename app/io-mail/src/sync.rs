@@ -7,14 +7,14 @@ use std::path::{Path, PathBuf};
 
 use suzatary_mail::mail::account::{MailAccount, Roster, Sync};
 use suzatary_mail::mail::fault::Fault;
-use suzatary_mail::mail::imap::{ImapError, window_start};
+use suzatary_mail::mail::imap::window_start;
 use suzatary_mail::mail::sync_report::{AccountSync, SyncReport};
 use suzatary_mail::outcome::Outcome;
 
 use crate::mailbox::dedup::canonical_hash;
 use crate::plugged::{Mailboxes, Plugged, keep_cursor};
 use suzatary_io_access::run::{Cmd, succeed};
-use suzatary_plugin::land::{Batch, Index, Mailbox, Wrote, land};
+use suzatary_plugin::land::{Batch, Index, Mailbox, MaildirError, Wrote, land};
 
 /// The file whose hold a sync and a removed account's mail delete both take, in the sync's own
 /// state directory.
@@ -77,7 +77,7 @@ impl Pulling {
 
 impl Owed {
     /// What the account's pull says, `wrote` being how the landing of its batch went.
-    fn settle(self, wrote: Result<Wrote, ImapError>) -> Result<String, String> {
+    fn settle(self, wrote: Result<Wrote, MaildirError>) -> Result<String, String> {
         match self {
             Owed::Done(said) => Ok(said),
             Owed::Cursor {
@@ -286,7 +286,7 @@ mod tests {
             cursor: b"after".to_vec(),
             searched: vec!["INBOX".to_owned()],
         };
-        let unwritten = ImapError::Maildir {
+        let unwritten = MaildirError {
             what: "written",
             why: "the disk is full".to_owned(),
         };

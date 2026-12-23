@@ -5,21 +5,21 @@
 //! queue.
 //!
 //! A message reaches a file only through the provenance law. [`Mailbox::batch`] asks the call's
-//! [`Received`] about every message and makes no [`Batch`] otherwise, and [`Folder`]'s one writer
-//! is a [`Leaf`], which asks it again; nothing else here or elsewhere writes mail into a maildir.
+//! [`Received`] about every message and makes no [`Batch`] otherwise, and [`land`] writes a batch;
+//! nothing else here or elsewhere writes mail into a maildir.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
+use sha2::{Digest as _, Sha256};
 use suzatary_mail::mail::account::{MailAccount, leaves_query, older_leaf};
-use suzatary_mail::mail::imap::{ImapError, landed_name};
 use suzatary_os::present::Present as _;
 
 use crate::{Forged, Received};
 
 mod folder;
 
-pub use folder::{Folder, Leaf};
+pub use folder::{Folder, MaildirError};
 
 /// The identity of a message among the mail a leaf holds.
 pub type Key = fn(&[u8]) -> String;
@@ -104,7 +104,7 @@ pub struct Wrote {
 #[derive(Debug)]
 pub struct Landed {
     /// One for each batch, in order.
-    pub wrote: Vec<Result<Wrote, ImapError>>,
+    pub wrote: Vec<Result<Wrote, MaildirError>>,
     /// What indexing said, then each account whose inbox could not be tagged.
     pub notmuch: String,
 }
@@ -244,7 +244,7 @@ impl<'m> Batch<'m> {
 
     /// Write it as [`land`] does, without indexing, handing `written` the bytes of each message
     /// written.
-    pub fn write(&self, key: Key, written: impl FnMut(&[u8])) -> Result<Wrote, ImapError> {
+    pub fn write(&self, key: Key, written: impl FnMut(&[u8])) -> Result<Wrote, MaildirError> {
         write(self, key, written)
     }
 }
@@ -275,7 +275,11 @@ pub fn land(index: &impl Index, key: Key, batches: &[Batch<'_>]) -> Landed {
     Landed { wrote, notmuch }
 }
 
-fn write(batch: &Batch<'_>, key: Key, mut written: impl FnMut(&[u8])) -> Result<Wrote, ImapError> {
+fn write(
+    batch: &Batch<'_>,
+    key: Key,
+    mut written: impl FnMut(&[u8]),
+) -> Result<Wrote, MaildirError> {
     let mut leaves: BTreeMap<&str, (Folder, BTreeSet<String>)> = BTreeMap::new();
     let mut wrote = Wrote {
         written: 0,
@@ -315,14 +319,25 @@ pub fn tail(text: &str) -> String {
         .to_owned()
 }
 
+/// A content digest, so landing the same bytes again rewrites one file; notmuch keys its index on
+/// the path, so the spelling is fixed.
+fn landed_name(raw: &[u8], unread: bool) -> String {
+    let digest = hex::encode(&Sha256::digest(raw)[..8]);
+    if unread {
+        format!("{digest}.ms")
+    } else {
+        format!("{digest}.ms:2,S")
+    }
+}
+
 /// The key of every message `folder` holds, whoever wrote it. A file the index moved from `new/`
 /// to `cur/` since the listing is not read, which costs at most a second copy.
-fn held(folder: &Folder, key: Key) -> Result<BTreeSet<String>, ImapError> {
+fn held(folder: &Folder, key: Key) -> Result<BTreeSet<String>, MaildirError> {
     let mut hashes = BTreeSet::new();
     for path in folder.files()? {
         let read = std::fs::read(&path)
             .present()
-            .map_err(|error| ImapError::Maildir {
+            .map_err(|error| MaildirError {
                 what: "read",
                 why: format!("reading {}: {error}", path.display()),
             })?;
@@ -334,8 +349,6 @@ fn held(folder: &Folder, key: Key) -> Result<BTreeSet<String>, ImapError> {
 #[cfg(test)]
 mod tests {
     use std::cell::RefCell;
-
-    use suzatary_mail::mail::imap::Maildir as _;
 
     use super::*;
 
@@ -429,11 +442,8 @@ mod tests {
         inbox.ensure().expect("made");
         // Another syncer's file of the same headers and another body: one message to triage.
         let first = message("hello", "first copy");
-        let held = Received::default();
-        held.literal(&first);
         inbox
-            .leaf(&held)
-            .write("1752513600.other", true, &first)
+            .deliver("1752513600.other", true, &first)
             .expect("written");
         let mailbox = mailbox(scratch.path());
         let batch = batch_of(
