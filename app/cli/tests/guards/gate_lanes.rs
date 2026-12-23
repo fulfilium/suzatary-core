@@ -183,7 +183,9 @@ fn gate_yml_e2e_jobs_are_every_part_once() {
 }
 
 /// Each gallery scene runs in exactly one `gallery:` part: a scene no pattern names is never drawn, and one two
-/// patterns name is drawn twice. A name is the suite prefix `shots: ` that harness.ts adds, then the scene, because node matches the whole name. The scenes are `web/e2e/shots.test.ts`'s `app.scene` calls, counted below.
+/// patterns name is drawn twice. A name is the suite prefix `shots: ` that harness.ts adds, then the scene, because
+/// node matches the whole name. The scenes are the rows of `web/e2e/shots.scenes.ts`, which shots.test.ts registers
+/// with its one `app.scene` call.
 #[test]
 fn gallery_parts_hold_every_scene_once() {
     let patterns: Vec<regex::Regex> = jobs()
@@ -191,20 +193,17 @@ fn gallery_parts_hold_every_scene_once() {
         .filter_map(|(_, part)| part.strip_prefix("gallery:"))
         .map(|pattern| regex::Regex::new(pattern).expect("a pattern"))
         .collect();
-    let mut scenes: Vec<String> = Vec::new();
-    for width in ["phone", "middle", "wide"] {
-        for theme in ["light", "dark"] {
-            scenes.push(format!("shots: {width}, {theme}"));
-        }
-    }
-    for theme in ["light", "dark"] {
-        scenes.push(format!("shots: phone cards, {theme}"));
-    }
-    scenes.push("shots: phone, light, small fixes".to_owned());
+    let scenes: Vec<String> = read("web/e2e/shots.scenes.ts")
+        .lines()
+        .filter_map(|line| line.trim().strip_prefix("{ name: \""))
+        .filter_map(|row| row.split_once('"'))
+        .map(|(name, _)| format!("shots: {name}"))
+        .collect();
+    assert!(!scenes.is_empty(), "no row of the gallery was read");
     assert_eq!(
         read("web/e2e/shots.test.ts").matches("app.scene(").count(),
-        3,
-        "a scene call was added or removed: name its scenes above"
+        1,
+        "a gallery scene is a row of shots.scenes.ts"
     );
     for scene in &scenes {
         let holding = patterns.iter().filter(|p| p.is_match(scene)).count();

@@ -1,20 +1,25 @@
-// The gallery's scenes: shots.test.ts registers one a row, and shots.count.ts counts those a run holds.
-
-const THEMES = ["light", "dark"] as const;
+// The gallery's scenes: shots.test.ts registers one a row, shots.count.ts counts those a run holds, and the lanes'
+// guard (app/cli/tests/guards/gate_lanes.rs) reads each row's name, so a name is written out.
 
 export interface GalleryScene {
   readonly name: string;
   readonly width: "phone" | "middle" | "wide";
-  readonly theme: (typeof THEMES)[number];
+  readonly theme: "light" | "dark";
   /** The cards' states and the small fixes' pictures each take a scene of their own; `rest` is every other shot. */
   readonly takes: "rest" | "cards" | "split";
 }
 
 export const GALLERY: readonly GalleryScene[] = [
   // The widths the audit reads a page at: a phone, a small laptop and a wide window.
-  ...(["phone", "middle", "wide"] as const).flatMap((width) => THEMES.map((theme) => ({ name: `${width}, ${theme}`, width, theme, takes: "rest" as const }))),
+  { name: "phone, light", width: "phone", theme: "light", takes: "rest" },
+  { name: "phone, dark", width: "phone", theme: "dark", takes: "rest" },
+  { name: "middle, light", width: "middle", theme: "light", takes: "rest" },
+  { name: "middle, dark", width: "middle", theme: "dark", takes: "rest" },
+  { name: "wide, light", width: "wide", theme: "light", takes: "rest" },
+  { name: "wide, dark", width: "wide", theme: "dark", takes: "rest" },
   // The card states file a card each and wait on the box.
-  ...THEMES.map((theme) => ({ name: `phone cards, ${theme}`, width: "phone" as const, theme, takes: "cards" as const })),
+  { name: "phone cards, light", width: "phone", theme: "light", takes: "cards" },
+  { name: "phone cards, dark", width: "phone", theme: "dark", takes: "cards" },
   // The phone scene alone runs close to the test's time limit.
   { name: "phone, light, small fixes", width: "phone", theme: "light", takes: "split" },
 ];
