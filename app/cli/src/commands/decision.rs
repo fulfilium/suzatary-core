@@ -156,13 +156,13 @@ pub fn run(path: &Path, args: &Args) -> anyhow::Result<()> {
             let at = stated.at.unwrap_or_else(|| SystemClock.now());
             let name = decisions.decide(&draft(stated)?, at, &actor(&stated.actor)?, &typeset)?;
             println!("decided {} as {}", stated.id, name.to_hex());
-            governed(&decisions, stated, at)?;
+            governed(&decisions, &stated.id, &stated.area, at, &stated.actor)?;
         }
         Action::Revise(stated) => {
             let at = stated.at.unwrap_or_else(|| SystemClock.now());
             let name = decisions.revise(&draft(stated)?, at, &actor(&stated.actor)?, &typeset)?;
             println!("revised {} as {}", stated.id, name.to_hex());
-            governed(&decisions, stated, at)?;
+            governed(&decisions, &stated.id, &stated.area, at, &stated.actor)?;
         }
         Action::Withdraw {
             id,
@@ -213,13 +213,8 @@ pub fn run(path: &Path, args: &Args) -> anyhow::Result<()> {
             actor: who,
             at,
         } => {
-            let name = decisions.govern(
-                &decision(id)?,
-                areas(area)?,
-                at.unwrap_or_else(|| SystemClock.now()),
-                &actor(who)?,
-            )?;
-            println!("{id} governs {} as {}", area.join(", "), name.to_hex());
+            let at = at.unwrap_or_else(|| SystemClock.now());
+            governed(&decisions, id, area, at, who)?;
         }
         Action::View { html } => {
             let called = suzatary_todo::rendering::DECISIONS
@@ -370,23 +365,19 @@ fn summarized(
     Ok(())
 }
 
-/// The areas a record or a revise names, once its decision stands.
-fn governed(decisions: &Decisions<'_>, stated: &Stated, at: Datetime) -> anyhow::Result<()> {
-    if stated.area.is_empty() {
+/// The decision `id` said to govern the paths `area`, when there are any.
+fn governed(
+    decisions: &Decisions<'_>,
+    id: &str,
+    area: &[String],
+    at: Datetime,
+    who: &str,
+) -> anyhow::Result<()> {
+    if area.is_empty() {
         return Ok(());
     }
-    let name = decisions.govern(
-        &decision(&stated.id)?,
-        areas(&stated.area)?,
-        at,
-        &actor(&stated.actor)?,
-    )?;
-    println!(
-        "{} governs {} as {}",
-        stated.id,
-        stated.area.join(", "),
-        name.to_hex()
-    );
+    let name = decisions.govern(&decision(id)?, areas(area)?, at, &actor(who)?)?;
+    println!("{id} governs {} as {}", area.join(", "), name.to_hex());
     Ok(())
 }
 
