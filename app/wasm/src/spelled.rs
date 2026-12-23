@@ -1,15 +1,13 @@
 //! A todo spelled in the tab by `suzatary_api::authored`, over the replica's nodes. The tab holds
 //! no compiler, so markup passes typst's parser here and the chain's door compiles it.
 
-use prodrome_data::event::Hash;
 use prodrome_data::instant::datetime_of;
 use prodrome_wasm_exports::wire::{parse_instant, parse_untrusted};
 use serde::Deserialize;
-use suzatary_api::authored::{self, Close, Writing};
+use suzatary_api::authored::{self, Close, Ending, Writing};
 use suzatary_api::wire::{Levelled, Membership, Moved, NewTodo, UpdateTodo};
 use suzatary_base::capability::{Datetime, Rejected, Typeset};
 use suzatary_base::zone::Zone;
-use suzatary_inbox::situations::Ending;
 use wasm_bindgen::prelude::*;
 
 use crate::{Todos, json, parsed, refused};
@@ -60,7 +58,7 @@ impl Todos {
         })
     }
 
-    /// A todo completed, spelled with the levels its moves write.
+    /// A todo completed.
     pub fn complete(
         &self,
         todo: &str,
@@ -70,19 +68,13 @@ impl Todos {
         actor: &str,
         untrusted: &str,
     ) -> Result<String, JsError> {
-        let home = self.home()?;
-        self.writing(setting, at, untrusted, |sides, at, writing| {
-            let close = Close {
-                todo,
-                how: Ending::Completed,
-                note,
-                home,
-            };
-            authored::end(sides, &close, at, actor, writing)
+        let how = Ending::Completed;
+        self.writing(setting, at, untrusted, |sides, at, _| {
+            authored::end(sides, &Close { todo, how, note }, at, actor)
         })
     }
 
-    /// A todo cancelled, spelled with the levels a missed deadline leaves.
+    /// A todo cancelled.
     pub fn cancel(
         &self,
         todo: &str,
@@ -92,15 +84,9 @@ impl Todos {
         actor: &str,
         untrusted: &str,
     ) -> Result<String, JsError> {
-        let home = self.home()?;
-        self.writing(setting, at, untrusted, |sides, at, writing| {
-            let close = Close {
-                todo,
-                how: Ending::Cancelled,
-                note,
-                home,
-            };
-            authored::end(sides, &close, at, actor, writing)
+        let how = Ending::Cancelled;
+        self.writing(setting, at, untrusted, |sides, at, _| {
+            authored::end(sides, &Close { todo, how, note }, at, actor)
         })
     }
 
@@ -147,12 +133,6 @@ impl Todos {
         self.writing(setting, at, untrusted, |sides, at, writing| {
             authored::moves(sides, &moved, at, actor, writing)
         })
-    }
-
-    /// The prodrome the tab's chain is written to.
-    fn home(&self) -> Result<Option<Hash>, JsError> {
-        let (read, _) = self.0.read().map_err(refused)?;
-        Ok(suzatary_signatures::chain_set::home_of(read.dag))
     }
 
     fn writing(
@@ -247,10 +227,10 @@ mod tests {
         Todos::new(&serde_json::Value::Array(objects).to_string()).expect("reads")
     }
 
-    /// [`a_chain`] with two situations and three todos that move them: a gain and a cost, a move that
-    /// may not hold under a deadline to come, and a deadline long past.
+    /// [`a_chain`] with two situations and three todos linked to them: one with no deadline, one with
+    /// a deadline to come, and one with a deadline long past.
     fn a_plan() -> (InMemory<ChainEvent, Healthy>, Todos) {
-        use prodrome_data::level::{Level, Likelihood};
+        use prodrome_data::level::{Level, Likelihood, Share};
         use prodrome_data::moves::{Bound, Move, mk_outcome};
         use prodrome_todo::event::{Effects, mk_effects_revised};
         let (store, _) = a_chain();
@@ -258,12 +238,11 @@ mod tests {
             .expect("a day");
         let id = |name: &str| prodrome_data::event::TodoId::new(name).expect("an id");
         let level = |value| Level::new(value).expect("a level");
-        let done = |bound, likelihood| Move { bound, likelihood };
-        let least = |value| Bound::AtLeast {
-            level: level(value),
-        };
-        let most = |value| Bound::AtMost {
-            level: level(value),
+        let closes = |share| Move {
+            bound: Bound::Closes {
+                share: Share::new(share).expect("a share"),
+            },
+            likelihood: Likelihood::CERTAIN,
         };
         for (name, flat) in [("calm", 0.4), ("tidy", 0.9)] {
             let record = mk_authored(
@@ -293,11 +272,7 @@ mod tests {
             (
                 "paytherent",
                 Effects::Open {
-                    moves: [
-                        (id("calm"), done(least(0.8), Likelihood::CERTAIN)),
-                        (id("tidy"), done(most(0.3), Likelihood::CERTAIN)),
-                    ]
-                    .into(),
+                    moves: [(id("calm"), closes(0.8)), (id("tidy"), closes(0.3))].into(),
                 },
             ),
             (
@@ -306,11 +281,7 @@ mod tests {
                     deadline: ahead,
                     moves: [(
                         id("calm"),
-                        mk_outcome(
-                            done(least(0.6), Likelihood::new(0.5).expect("a likelihood")),
-                            level(0.1),
-                        )
-                        .expect("an outcome"),
+                        mk_outcome(closes(0.6), level(0.1)).expect("an outcome"),
                     )]
                     .into(),
                 },
@@ -321,8 +292,7 @@ mod tests {
                     deadline: past,
                     moves: [(
                         id("calm"),
-                        mk_outcome(done(least(0.9), Likelihood::CERTAIN), level(0.1))
-                            .expect("an outcome"),
+                        mk_outcome(closes(0.9), level(0.1)).expect("an outcome"),
                     )]
                     .into(),
                 },
@@ -376,9 +346,18 @@ mod tests {
                     why: why.to_owned(),
                 })
             });
-        let give = situation().prop_map(|situation| Gives {
-            situation: situation.to_owned(),
-        });
+        let give = prop_oneof![
+            (situation(), 0u8..=120, prop::option::of(0u8..=120)).prop_map(
+                |(goal, done, missed)| Gives::Set {
+                    goal: goal.to_owned(),
+                    done,
+                    missed,
+                }
+            ),
+            situation().prop_map(|goal| Gives::Drop {
+                goal: goal.to_owned()
+            }),
+        ];
         let moves = (
             prop::sample::select(vec![
                 "paytherent",
@@ -390,13 +369,14 @@ mod tests {
             prop::option::of(prop::sample::select(vec![
                 "2027-01-01",
                 "2026-11-20",
+                "none",
                 "someday",
             ])),
         )
-            .prop_map(|(todo, gives, due)| {
+            .prop_map(|(todo, edits, due)| {
                 Touch::Moves(Moved {
                     todo: todo.to_owned(),
-                    gives,
+                    edits,
                     due: due.map(str::to_owned),
                 })
             });
@@ -444,9 +424,8 @@ mod tests {
     }
 
     proptest! {
-        /// A run of completions and cancellations is spelled in the tab as the box spells it, the levels
-        /// each writes included, each step over the chain the one before it left. A step the box refuses is
-        /// skipped.
+        /// A run of completions and cancellations is spelled in the tab as the box spells it, each step
+        /// over the chain the one before it left. A step the box refuses is skipped.
         #[test]
         fn a_completion_spelled_in_the_tab_is_the_one_the_box_spells(
             steps in prop::collection::vec(an_ending(), 1..8),
@@ -454,21 +433,15 @@ mod tests {
         ) {
             let (store, mut tab) = a_plan();
             let setting = serde_json::json!({ "chain": "life", "zone": zone });
-            let untrusted = Untrusted::of([prodrome_data::event::Actor::new("triage").expect("an actor")]);
             let at = datetime_of(parse_instant("at", AT).expect("an instant")).expect("a day");
             for (todo, how) in steps {
                 let sides = store.sides().expect("the chain reads");
                 let written = authored::end(
                     &sides,
-                    &Close { todo, how, note: "done", home: suzatary_signatures::chain_set::home_of(store.graph().expect("the chain reads").dag()) },
+                    &Close { todo, how, note: "done" },
                     at,
                     "ada",
-                    Writing {
-                        chain: "life",
-                        untrusted: &untrusted,
-                        zone: Zone::named(zone).expect("a zone"),
-                    },
-                );
+                 );
                 let Ok(written) = written else { continue };
                 let spell = match how {
                     Ending::Completed => Todos::complete,
@@ -483,46 +456,6 @@ mod tests {
                     store.append(stored(event)).expect("appended");
                 }
                 tab = tab_of(&store);
-            }
-        }
-
-        /// Ending a todo whose deadline has passed never raises a level: after any run of endings, the
-        /// levels the plan holds are no higher than before the missed todo ends, whichever way it ends.
-        #[test]
-        fn ending_a_missed_todo_never_raises_a_level(
-            before in prop::collection::vec(an_ending(), 0..6),
-            how in prop::sample::select(vec![Ending::Completed, Ending::Cancelled]),
-        ) {
-            let (store, _) = a_plan();
-            let untrusted = Untrusted::of([prodrome_data::event::Actor::new("triage").expect("an actor")]);
-            let at = datetime_of(parse_instant("at", AT).expect("an instant")).expect("a day");
-            let writing = || Writing { chain: "life", untrusted: &untrusted, zone: Zone::UTC };
-            let end = |todo, how| {
-                let sides = store.sides().expect("the chain reads");
-                let written = authored::end(&sides, &Close { todo, how, note: "", home: suzatary_signatures::chain_set::home_of(store.graph().expect("the chain reads").dag()) }, at, "ada", writing());
-                if let Ok(written) = written {
-                    for event in written.into_events() {
-                        store.append(stored(event)).expect("appended");
-                    }
-                }
-            };
-            let levels = || -> Vec<f64> {
-                let sides = store.sides().expect("the chain reads");
-                ["calm", "tidy"].map(|name| {
-                    let record = suzatary_todo::todos::current(&sides.0, at, name).expect("a situation");
-                    match record.payload.spec.out() {
-                        prodrome_term::term::TermF::Kernel(prodrome_term::term::KernelF::Flat { value }) => *value,
-                        _ => f64::NAN,
-                    }
-                }).to_vec()
-            };
-            for (todo, how) in before {
-                end(todo, how);
-            }
-            let held = levels();
-            end("watertheferns", how);
-            for (after, held) in levels().into_iter().zip(held) {
-                prop_assert!(after <= held, "{after} rose from {held}");
             }
         }
 

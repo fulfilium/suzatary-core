@@ -13,7 +13,7 @@ use suzatary_base::chains::ChainName;
 use suzatary_io_typeset::typeset::Compiler;
 use suzatary_plan::priced::{self, Price, Priced};
 use suzatary_record::record::{Entry, Envelope};
-use suzatary_signatures::chain_set::Read;
+use suzatary_signatures::chain_set::{Levels, Read};
 use suzatary_todo::pages::{Drawn, Field, Linked, Listed, TodoPage, TodosPage};
 use suzatary_todo::rendering::{TODO, TODOS};
 use suzatary_todo::shown::{OpenRow, Priority, Shown, open_rows, percent, shown};
@@ -71,13 +71,14 @@ pub(super) fn run(paging: &Paging) -> anyhow::Result<()> {
 /// What each todo of `entries` shows, those no record has authored left out.
 fn shown_todos<'a>(
     entries: &'a [Entry],
+    levels: &Levels,
     by_hash: &BTreeMap<Hash, &Envelope>,
     untrusted: &prodrome_data::policy::Untrusted,
 ) -> anyhow::Result<Vec<(&'a TodoId, Shown)>> {
     let titled = suzatary_todo::view::titled(entries, by_hash);
     let mut todos = Vec::new();
     for entry in entries {
-        let one = shown(entry, by_hash, untrusted, &titled)
+        let one = shown(entry, levels, by_hash, untrusted, &titled)
             .map_err(|r| anyhow::anyhow!("{}", r.message()))?;
         if let Some(one) = one {
             todos.push((&entry.key, one));
@@ -104,7 +105,8 @@ fn site(
         .iter()
         .map(|(name, envelope)| (*name, envelope))
         .collect();
-    let todos = shown_todos(&entries, &by_hash, held.untrusted)?;
+    let levels = set.levels(&name, &entries).context("reading the levels")?;
+    let todos = shown_todos(&entries, &levels, &by_hash, held.untrusted)?;
     let links: Vec<Linked> = todos
         .iter()
         .map(|(id, _)| Linked {
@@ -115,7 +117,7 @@ fn site(
     let at = in_words(at);
     let records = suzatary_record::decoration::records_of(&held.sides.0);
     let prices = match set.env(&name).context("reading the store's bindings")? {
-        Some(env) => priced::prices(&priced::Rows::new(&entries, &records, &env), set.instant()),
+        Some(env) => priced::prices(&priced::Rows::new(&entries, &env), set.instant()),
         None => BTreeMap::new(),
     };
     let rows = by_price(open_rows(&entries, &records), &prices);

@@ -34,6 +34,7 @@ use suzatary_base::tree::{
 use suzatary_record::context::Reaching;
 use suzatary_record::moves::moves_of;
 use suzatary_signatures::believed::one_outcome;
+use suzatary_signatures::chain_set::Levels;
 
 /// Whether a row's content is still its untrusted writer's: authored by an actor the policy does
 /// not confirm and never re-authored by one it does.
@@ -348,11 +349,11 @@ pub(crate) fn unlinked(entry: &Entry, home: &Genesis) -> String {
 }
 
 /// One todo as the folds see it, its content looked up by name among the caller's objects;
-/// `home` is its chain's.
+/// `levels` are its chain's.
 pub fn entry<R: Render + ?Sized>(
     render: &R,
     entry: &Entry,
-    home: Option<&Hash>,
+    levels: &Levels,
     by_hash: &BTreeMap<Hash, &Envelope>,
     untrusted: &Untrusted,
     now: Datetime,
@@ -374,9 +375,9 @@ pub fn entry<R: Render + ?Sized>(
                 .as_ref()
                 .and_then(|claim| one_outcome(&claim.outcome)),
         ),
-        value: wire::Fulfillment::of(entry.value()),
-        on_loop: on_loop(entry, &home_of(entry, home)),
-        unlinked: unlinked(entry, &home_of(entry, home)),
+        value: wire::Fulfillment::of(levels.value(entry)),
+        on_loop: on_loop(entry, &home_of(entry, levels.home.as_ref())),
+        unlinked: unlinked(entry, &home_of(entry, levels.home.as_ref())),
         recurring: recurs(entry.spec(), entry.key.as_str(), fpl::instant_of(now)),
         unconfirmed: entry.confidence.is_provisional(),
         moves: moves_of(entry)
@@ -480,13 +481,13 @@ pub(crate) fn candidates_of<'a>(
 }
 
 #[must_use]
-pub fn neighbour(entry: &Entry, home: Option<&Hash>) -> wire::Neighbour {
+pub fn neighbour(entry: &Entry, levels: &Levels) -> wire::Neighbour {
     wire::Neighbour {
         todo: entry.key.as_str().to_owned(),
         state: wire::EntryState::from(one_outcome(entry.outcome())),
-        value: wire::Fulfillment::of(entry.value()),
-        on_loop: on_loop(entry, &home_of(entry, home)),
-        unlinked: unlinked(entry, &home_of(entry, home)),
+        value: wire::Fulfillment::of(levels.value(entry)),
+        on_loop: on_loop(entry, &home_of(entry, levels.home.as_ref())),
+        unlinked: unlinked(entry, &home_of(entry, levels.home.as_ref())),
         unconfirmed: entry.confidence.is_provisional(),
     }
 }
@@ -1210,7 +1211,7 @@ mod tests {
         let shown = entry(
             &Echo,
             &entries[0],
-            None,
+            &Levels::default(),
             &by_hash(&objects),
             &untrusted(),
             at(4),
@@ -1261,7 +1262,7 @@ mod tests {
                     entry(
                         &Echo,
                         read,
-                        None,
+                        &Levels::default(),
                         &by_hash(objects),
                         &untrusted(),
                         t,

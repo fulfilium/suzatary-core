@@ -1,5 +1,10 @@
 # Situations: price a todo by the situations it moves
 
+**The form of a move has changed since this plan.** A todo's link to a goal is now the part of the
+goal's shortfall that the todo closes, `Closes(share)`, and with a deadline the level if it is
+missed. The Prodrome's SPEC §7.6 defines it. Nothing in the app states a cost or a likelihood, and
+finishing a todo writes no level (sections 1, 3, 4 and 6 below describe the form before it).
+
 Stage 0 of the situations change. This document is the plan only. It changes no code.
 
 Today a store's objective is a tree whose leaves are todos. An objective is a mean of its open

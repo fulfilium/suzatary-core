@@ -2,7 +2,6 @@
 //! [`prodrome_todo::group::Group`] writes it; a todo with a price of its own keeps bare members.
 
 use prodrome_data::event::TodoId;
-use prodrome_data::instant::FplError;
 use prodrome_fpl::fpl;
 use prodrome_term::term::{KernelF, Member, Term, TermF};
 use prodrome_todo::group::{Edge, Group, Referent};
@@ -35,29 +34,18 @@ impl Parent {
         }
     }
 
-    /// Whether a person states a number here: a price, or the judged level of a goal with links.
-    pub(crate) fn states_a_number(&self) -> bool {
-        match self {
-            Parent::Group(group) => group.judged().is_some(),
-            Parent::Priced(_) => self.own().is_some(),
-        }
-    }
-
     /// The spec with `own` as the todo's own price, beside the members it holds.
     ///
     /// # Errors
-    /// A group with a judged level, or with an edge that a price of its own has no place for.
+    /// A group with an edge that a price of its own has no place for.
     pub(crate) fn priced(self, todo: &str, own: Term) -> Result<Term, Refusal> {
         let composed = match self {
             Parent::Priced(composed) => Composed { own, ..composed },
             Parent::Group(group) => Composed::beside(own, &group).ok_or_else(|| {
                 Refusal::conflict(format!(
-                    "{} is a group, and a price of its own would drop {}",
-                    shown(todo),
-                    match group.judged() {
-                        Some(_) => "its links: set its level instead",
-                        None => "the offsets and weights of its members",
-                    }
+                    "{} is a group, and a price of its own would drop the offsets and weights of \
+                     its members",
+                    shown(todo)
                 ))
             })?,
         };
@@ -115,9 +103,6 @@ impl Composed {
 
     /// `own` beside the members of `group`, where each is a bare member of whole weight.
     fn beside(own: Term, group: &Group) -> Option<Composed> {
-        if group.judged().is_some() {
-            return None;
-        }
         let children = group
             .edges()
             .iter()
@@ -227,19 +212,24 @@ pub fn recompose(
         )));
     }
     let spec = parent.respec(|spec| match (Parent::of(spec), mean) {
-        (Parent::Group(group), Patch::Set(p)) => {
-            let (kept, add) = changed(parent_id, group.edges().to_vec(), add, remove)?;
-            mean_of(parent_id, *p, kept, add)
+        (Parent::Group(group), mean) => {
+            let exponent = mean.set().copied().unwrap_or(group.exponent());
+            regroup(
+                parent_id,
+                exponent,
+                group.edges().to_vec(),
+                add,
+                remove,
+                mean,
+            )
         }
-        (Parent::Group(group), Patch::Keep) => regroup(parent_id, &group, add, remove),
         (Parent::Priced(composed), Patch::Set(p)) => {
             let edges = composed
                 .children
                 .iter()
                 .map(|(member, weight)| edge(member, f64::from(*weight), 0.0))
                 .collect::<Result<_, _>>()?;
-            let (kept, add) = changed(parent_id, edges, add, remove)?;
-            mean_of(parent_id, *p, kept, add)
+            regroup(parent_id, *p, edges, add, remove, mean)
         }
         (Parent::Priced(composed), Patch::Keep) => beside_price(parent_id, composed, add, remove),
     })?;
@@ -261,14 +251,16 @@ pub fn recompose(
     )
 }
 
-/// The `edges` that stay once `remove` is gone, and `add` with the weight of each member that
-/// stays: a member already held keeps its weight and takes the new offset.
-fn changed(
+/// The group over `edges` at `exponent` once `remove` is gone and `add` is in, in the order the
+/// members were added. A member already held keeps its weight and takes the new offset. A group left with no member is fulfilled, `Flat(1.0)`: an absent term would leave its old group term in force.
+fn regroup(
     parent_id: &str,
+    exponent: f64,
     mut edges: Vec<Edge>,
     add: &[Edge],
     remove: &[Referent],
-) -> Result<(Vec<Edge>, Vec<Edge>), Refusal> {
+    mean: &Patch<f64>,
+) -> Result<Term, Refusal> {
     for member in remove {
         let Some(at) = edges.iter().position(|held| held.member == *member) else {
             return Err(Refusal::conflict(format!(
@@ -289,58 +281,31 @@ fn changed(
             ..new.clone()
         })
         .collect();
-    if let Some(new) = add.iter().find(|new| edges.contains(new)) {
-        return Err(Refusal::conflict(format!(
-            "{} is already a subtodo of {} at offset {}",
-            shown(new.member.todo().as_str()),
-            shown(parent_id),
-            new.offset
-        )));
-    }
-    Ok((edges, add))
-}
-
-/// `group` with its members changed, its exponent and judged row as they were. A group left with
-/// no row is fulfilled, `Flat(1.0)`: an absent term would leave its old group term in force.
-fn regroup(
-    parent_id: &str,
-    group: &Group,
-    add: &[Edge],
-    remove: &[Referent],
-) -> Result<Term, Refusal> {
-    let (kept, add) = changed(parent_id, group.edges().to_vec(), add, remove)?;
-    let made = if kept.is_empty() && group.judged().is_none() {
-        if add.is_empty() {
-            return fpl::mk_flat(1.0).map_err(|e| Refusal::bad_request(e.to_string()));
-        }
-        Group::new(group.exponent(), add)
-    } else {
-        group.without(remove).and_then(|kept| kept.with(add))
-    };
-    grouped(made)
-}
-
-/// Only the mean of `kept` and `add` at `exponent`.
-fn mean_of(
-    parent_id: &str,
-    exponent: f64,
-    kept: Vec<Edge>,
-    add: Vec<Edge>,
-) -> Result<Term, Refusal> {
-    grouped(match (kept.is_empty(), add.is_empty()) {
-        (true, true) => {
+    for new in &add {
+        if edges.contains(new) {
             return Err(Refusal::conflict(format!(
-                "{} has no member to take a mean over",
-                shown(parent_id)
+                "{} is already a subtodo of {} at offset {}",
+                shown(new.member.todo().as_str()),
+                shown(parent_id),
+                new.offset
             )));
         }
+    }
+    let group = match (edges.is_empty(), add.is_empty()) {
+        (true, true) => {
+            return match mean {
+                Patch::Set(_) => Err(Refusal::conflict(format!(
+                    "{} has no member to take a mean over",
+                    shown(parent_id)
+                ))),
+                Patch::Keep => fpl::mk_flat(1.0).map_err(|e| Refusal::bad_request(e.to_string())),
+            };
+        }
         (true, false) => Group::new(exponent, add),
-        (false, _) => Group::new(exponent, kept).and_then(|held| held.with(add)),
-    })
-}
-
-fn grouped(made: Result<Group, FplError>) -> Result<Term, Refusal> {
-    made.map(|group| group.term().clone())
+        (false, _) => Group::new(exponent, edges).and_then(|held| held.with(add)),
+    };
+    group
+        .map(|group| group.term().clone())
         .map_err(|e| Refusal::bad_request(e.to_string()))
 }
 

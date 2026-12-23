@@ -201,14 +201,8 @@ fn edges() -> impl Strategy<Value = Vec<Edge>> {
 }
 
 fn groups() -> impl Strategy<Value = Group> {
-    let judged = prop::option::of(0.0..=1.0_f64);
-    (-32.0..=0.0_f64, judged, edges()).prop_map(|(exponent, judged, edges)| {
-        let group = Group::new(exponent, edges).expect("a group");
-        match judged {
-            Some(level) => group.judging(level).expect("a judged group"),
-            None => group,
-        }
-    })
+    (-32.0..=0.0_f64, edges())
+        .prop_map(|(exponent, edges)| Group::new(exponent, edges).expect("a group"))
 }
 
 fn spec_of(event: &TodoEvent) -> &Term {

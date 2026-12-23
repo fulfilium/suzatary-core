@@ -168,10 +168,10 @@ agent todo_add [due given] refused 400: act 2 (moves beta) was refused, so nothi
 agent todo_add [due null] answered {"acts":1,"filed":"proposal:triage/0","next":"Filed as a card in the owner's Inbox. Nothing is on the chain until he taps it; a later todo_update or record on this todo joins this card."}
 agent todo_add [due mistyped] refused 400: invalid type: integer `7`, expected a string
 agent todo_add [due garbled] refused 400: act 2 (moves beta) was refused, so nothing was appended: "?": must be YYYY-MM-DD, got '?', or none
-agent todo_add [moves given] refused 400: act 2 (moves beta) was refused, so nothing was appended: "x": start it with + to move a situation or - to drop a move
+agent todo_add [moves given] refused 400: act 2 (moves beta) was refused, so nothing was appended: "x": start it with + to state what the todo does for a goal, or - to drop a link
 agent todo_add [moves null] answered {"acts":1,"filed":"proposal:triage/0","next":"Filed as a card in the owner's Inbox. Nothing is on the chain until he taps it; a later todo_update or record on this todo joins this card."}
 agent todo_add [moves mistyped] refused 400: invalid type: integer `7`, expected a string
-agent todo_add [moves garbled] refused 400: act 2 (moves beta) was refused, so nothing was appended: "?": start it with + to move a situation or - to drop a move
+agent todo_add [moves garbled] refused 400: act 2 (moves beta) was refused, so nothing was appended: "?": start it with + to state what the todo does for a goal, or - to drop a link
 agent todo_add [parent given] answered {"acts":1,"filed":"proposal:triage/0","next":"Filed as a card in the owner's Inbox. Nothing is on the chain until he taps it; a later todo_update or record on this todo joins this card."}
 agent todo_add [parent null] answered {"acts":1,"filed":"proposal:triage/0","next":"Filed as a card in the owner's Inbox. Nothing is on the chain until he taps it; a later todo_update or record on this todo joins this card."}
 agent todo_add [parent mistyped] refused 400: invalid type: integer `7`, expected a string
@@ -576,10 +576,10 @@ secretary todo_add [due given] refused 400: act 2 (moves beta) was refused, so n
 secretary todo_add [due null] answered {"chain":"life","next":"This round holds words that are not the owner's own, so the write is a card they tap and nothing is on the chain until then. Say so in one clause.","proposed":0}
 secretary todo_add [due mistyped] refused 400: invalid type: integer `7`, expected a string
 secretary todo_add [due garbled] refused 400: act 2 (moves beta) was refused, so nothing was appended: "?": must be YYYY-MM-DD, got '?', or none
-secretary todo_add [moves given] refused 400: act 2 (moves beta) was refused, so nothing was appended: "x": start it with + to move a situation or - to drop a move
+secretary todo_add [moves given] refused 400: act 2 (moves beta) was refused, so nothing was appended: "x": start it with + to state what the todo does for a goal, or - to drop a link
 secretary todo_add [moves null] answered {"chain":"life","next":"This round holds words that are not the owner's own, so the write is a card they tap and nothing is on the chain until then. Say so in one clause.","proposed":0}
 secretary todo_add [moves mistyped] refused 400: invalid type: integer `7`, expected a string
-secretary todo_add [moves garbled] refused 400: act 2 (moves beta) was refused, so nothing was appended: "?": start it with + to move a situation or - to drop a move
+secretary todo_add [moves garbled] refused 400: act 2 (moves beta) was refused, so nothing was appended: "?": start it with + to state what the todo does for a goal, or - to drop a link
 secretary todo_add [parent given] answered {"chain":"life","next":"This round holds words that are not the owner's own, so the write is a card they tap and nothing is on the chain until then. Say so in one clause.","proposed":0}
 secretary todo_add [parent null] answered {"chain":"life","next":"This round holds words that are not the owner's own, so the write is a card they tap and nothing is on the chain until then. Say so in one clause.","proposed":0}
 secretary todo_add [parent mistyped] refused 400: invalid type: integer `7`, expected a string

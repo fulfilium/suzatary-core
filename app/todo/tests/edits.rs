@@ -4,13 +4,11 @@
 
 use proptest::prelude::*;
 
-use prodrome_dag::policy::Policy;
 use prodrome_data::event::{Actor, Hash, TodoId};
-use prodrome_data::instant::instant_of;
 use prodrome_data::literal::Datetime;
-use prodrome_data::policy::{Everything, Untrusted};
+use prodrome_data::policy::Untrusted;
 use prodrome_fpl::fpl;
-use prodrome_reading::fold;
+use prodrome_reading::view;
 use prodrome_term::term::Term;
 use prodrome_todo::event::{mk_cancelled, mk_completed, mk_reopened, mk_spec_revised};
 use suzatary_base::capability::Parses;
@@ -154,27 +152,26 @@ fn history(steps: &[(Act, Writer, Rests)]) -> Preview {
     chain
 }
 
-type Register = (Vec<Term>, Vec<(Hash, Datetime)>);
+type Register = (Vec<Term>, Vec<Datetime>);
 
-/// The spec register: each candidate, and the name and instant of the write it comes from.
+/// The spec register: each candidate, and the instant of each judgment in force.
 fn judged(chain: &Preview) -> Register {
     register(chain, &untrusted())
 }
 
-fn register(chain: &Preview, policy: &impl Policy<TodoEvent>) -> Register {
+fn register(chain: &Preview, policy: &Untrusted) -> Register {
     let id = TodoId::new(TODO).expect("an id");
-    let folded = prodrome_dag::registers::fold(&chain.sides().0);
-    let mut specs = Vec::new();
-    let mut writes = Vec::new();
-    for prodrome in folded.prodromes().values() {
-        if let Some(stream) = prodrome.get(&id) {
-            let registers = fold::read(stream, Some(instant_of(at(23))), policy);
-            specs.extend(registers.specs().into_iter().cloned());
-            let stamps = registers.spec_writes();
-            writes.extend(stamps.iter().map(|stamp| (stamp.name, stamp.event.at())));
-        }
-    }
-    (specs, writes)
+    let (nodes, bodies) = chain.sides();
+    let specs = Believed::of(chain.sides(), at(23), policy)
+        .expect("folds")
+        .specs
+        .remove(&id);
+    let entries = view::entries(nodes, bodies, at(23), policy).expect("reads");
+    let entry = entries
+        .into_iter()
+        .find(|entry| entry.key == id)
+        .expect("the todo");
+    (specs.unwrap_or_default(), entry.reading.judged)
 }
 
 fn held(chain: &Preview) -> Held {
@@ -252,19 +249,20 @@ proptest! {
     #[test]
     fn confirming_keeps_the_number(steps in steps()) {
         let chain = history(&steps);
-        let (specs, writes) = register(&chain, &Everything);
+        let (specs, writes) = register(&chain, &Untrusted::default());
         let Ok(confirmed) = confirm_todo(chain.sides(), TODO, at(12), "ada", &untrusted(), "") else {
             return Ok(());
         };
         let theirs = chain.sides().0.iter().any(|node| {
-            writes.iter().any(|(name, _)| name == node.name())
-                && node.event().is_some_and(|event| event.actor().as_str() == "triage")
+            node.event().is_some_and(|event| {
+                writes.contains(&event.at()) && event.actor().as_str() == "triage"
+            })
         });
         let next = after(&chain, confirmed);
-        let (kept, held_by) = register(&next, &Everything);
+        let (kept, held_by) = register(&next, &Untrusted::default());
         if theirs {
             prop_assert_eq!(&kept, &specs[..1]);
-            prop_assert_eq!(held_by.iter().map(|(_, at)| *at).collect::<Vec<_>>(), vec![at(12)]);
+            prop_assert_eq!(&held_by, &vec![at(12)]);
             prop_assert_eq!(judged(&next), (kept, held_by));
         } else {
             prop_assert_eq!((kept, held_by), (specs, writes));

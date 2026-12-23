@@ -53,7 +53,7 @@ fn todo_payload() -> impl Strategy<Value = Value> {
             "rule": ["all of: a, b"],
             "moves": [], "context": [],
             "calibrated": [{"group": "g", "object": "g1", "actor": "ada", "at": "2026-08-03T09:00:00", "changes": [{"field": "weight of renewcard", "before": "1", "after": "2"}]}],
-            "links": {"out": [{"todo": "other", "state": "open", "value": 0.5, "unlinked": "", "unconfirmed": false}], "in": []},
+            "links": {"out": [{"todo": "other", "state": "open", "value": 0.5, "loop": Value::Null, "unlinked": "", "unconfirmed": false}], "in": []},
             "builder": if builder { json!("build") } else { Value::Null },
         })
     })
@@ -347,5 +347,36 @@ proptest! {
         read(&mut page, &later);
         let seen = viewtree::dom::fresh(&<todo::Todo as viewtree::program::Program>::view(page.model()));
         prop_assert_eq!(classed(&seen, "changed").is_some(), !moved);
+    }
+}
+
+proptest! {
+    /// Law: "Set the level…" opens with the level the page shows, whatever level the goal's own
+    /// record states.
+    #[test]
+    fn the_level_opens_at_the_level_the_page_shows(payload in todo_payload(), shown in 0u32..=100, judged in 0u32..=100) {
+        let mut payload = payload;
+        payload["entry"]["state"] = json!("open");
+        payload["entry"]["value"] = json!(f64::from(shown) / 100.0);
+        payload["entry"]["loop"] = Value::Null;
+        payload["entry"]["unlinked"] = json!("");
+        payload["entry"]["authored"]["block"]["name"] = json!("situation");
+        payload["entry"]["authored"]["spec"]["term"] = json!({"kind": "flat", "value": f64::from(judged) / 100.0});
+        let (mut page, _) = Runtime::<todo::Todo>::start(todo::Flags {
+            context: context(true),
+            chain: "life".to_owned(),
+            id: "renewcard".to_owned(),
+            now: 1_788_000_000_000,
+        });
+        page.step(todo::Msg::Host(Box::new(Input::Held {
+            at: None,
+            ask: todo::Hold::Page,
+            reading: Reading::Val { v: Answer::Done { body: Text::printed(&payload) } },
+            behind: None,
+        })));
+        page.step(todo::Msg::Level(todo::LevelMsg::Toggle(true)));
+        let seen = viewtree::dom::fresh(&<todo::Todo as viewtree::program::Program>::view(page.model()));
+        let field = format!("{:?}", classed(&seen, "levelbox").expect("the page draws the level box"));
+        prop_assert!(field.contains(&format!("\"{shown}\"")), "drawn: {}", field);
     }
 }
