@@ -737,8 +737,9 @@
             };
             hostProgram = name: pkgs.linkFarm "host-${name}" { "bin/${name}" = "/usr/bin/${name}"; };
           in
-          pkgs.linkFarm "suzatary-units"
-            (pkgs.lib.mapAttrs (name: unit: pkgs.writeText name (unitFiles.print unit)) unitFiles.units);
+          # Regular files: `systemctl link` refuses a path that is a link.
+          pkgs.runCommandLocal "suzatary-units" { } "cp -rL ${pkgs.linkFarm "suzatary-unit-links"
+            (pkgs.lib.mapAttrs (name: unit: pkgs.writeText name (unitFiles.print unit)) unitFiles.units)} $out";
       in
       {
         packages = {
