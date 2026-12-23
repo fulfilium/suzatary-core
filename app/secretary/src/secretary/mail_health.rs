@@ -27,7 +27,10 @@ impl<'a> Subject<'a> {
         match source {
             SourceKey::Mail(account) => Some(Self::Mail(account.as_str())),
             SourceKey::Device(key) => Some(Self::Device(key)),
-            SourceKey::Plugin(_) | SourceKey::Link { .. } | SourceKey::Drive => None,
+            SourceKey::Plugin(_)
+            | SourceKey::Link { .. }
+            | SourceKey::Drive
+            | SourceKey::Search => None,
         }
     }
 
