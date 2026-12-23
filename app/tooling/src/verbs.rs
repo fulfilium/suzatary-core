@@ -1,19 +1,24 @@
-//! The verbs that run a gate: `nightly`, `failing` and `locked`.
+//! The nightly gate.
 
-use crate::data::Data;
-use crate::gate_run::{Depth, SCRIPTS, TRAIN_READS, Train, said};
-use crate::gating::Plan;
+use crate::data::{Beside, Data};
+use crate::gate_run::{SCRIPTS, TRAIN_READS, Train, said};
+use crate::instant::Instant;
 use crate::job_log::Red;
 use crate::lock::Holder;
 use crate::oid::Oid;
-use crate::{Error, Half, Outcome, Reading, git};
+use crate::{Ended, Error, Half, Reading, Row, Scope, Seen, git};
 
 impl Train {
     /// A nightly gate's start: inside `.#triage` with nothing beside it, the lock taken (after a
-    /// running train's), origin fetched, and the data its live rows are judged at read once.
-    fn begin(&mut self) -> Result<(), Error> {
+    /// running train's), origin fetched; the data it judges at, read once.
+    fn begin(&mut self) -> Result<Data, Error> {
         Train::environment("nightly")?;
-        self.lock = Some(match self.holder("nightly").take() {
+        let held = Holder {
+            state: &self.state,
+            verb: "nightly",
+        }
+        .take();
+        self.lock = Some(match held {
             Err(Error::Busy(_)) => {
                 eprintln!("train: a train is running here: the nightly gate waits for it");
                 let state = self.state.clone();
@@ -38,8 +43,7 @@ impl Train {
             "train: the live half is judged at the stores' digest {}",
             data.short()
         );
-        self.depth = Depth::Kept(data);
-        Ok(())
+        Ok(data)
     }
 
     /// Refused outside `.#triage` or with an inherited variable a gate's steps read.
@@ -76,52 +80,39 @@ impl Train {
     }
 
     /// What a red half's log says.
-    pub fn red(&self, half: Half, commit: &Oid) -> Result<Red, Error> {
-        Ok(Red::of(&read_or_empty(&self.log(half, commit)?)?))
-    }
-
-    /// The file that holds what a red half's log says, named from the checkout.
-    pub fn red_logs(&self, half: Half, commit: &Oid) -> Result<Vec<String>, Error> {
-        let log = self.log(half, commit)?;
-        let named = log.strip_prefix(&self.root).unwrap_or(&log);
-        Ok(vec![named.display().to_string()])
+    pub fn red(&self, commit: &Oid) -> Result<Red, Error> {
+        Ok(Red::of(&read_or_empty(&self.log(commit)?)?))
     }
 
     /// `nightly`: the live half of origin/master, full, every step whatever one finds; a red half
     /// files a todo (`report`). The tree half runs on GitHub (`gate.yml`). It waits for a running
     /// train's lock.
     pub fn nightly(&mut self) -> Result<u8, Error> {
-        self.begin()?;
+        let data = self.begin()?;
         let commit = git::commit("origin/master")?;
-        self.run(Plan::nightly(commit.clone()))?;
-        let (mut reds, mut silent) = (Vec::new(), Vec::new());
-        for half in NIGHTLY {
-            match self.reading(half, &commit)? {
-                Reading::Agreed(Outcome::Green) => {}
-                Reading::Agreed(Outcome::Red) => reds.push(half),
-                Reading::Unjudged | Reading::Finding => silent.push(half.name()),
+        let tree = git::tree(&commit.to_string())?;
+        match self.gate(&commit, &data)? {
+            Ended::Unjudged => {}
+            Ended::Judged(outcome) => {
+                let row = Row {
+                    outcome,
+                    commit: commit.clone(),
+                    at: Instant::now(),
+                    beside: Beside::Data(data),
+                };
+                self.table.write(Half::Live, Scope::Full, &tree, &row)?;
             }
         }
-        // A night with no red and a half that said nothing did not pass: the report would say so.
-        let status = if !reds.is_empty() || silent.is_empty() {
-            self.report_nightly(&commit, &reds)?
-        } else {
-            0
-        };
-        if !silent.is_empty() {
-            return Err(said(format!(
-                "the {} half gave no verdict on origin/master {}; the logs are in {}/.",
-                silent.join(" "),
+        match self.table.read(Half::Live, Seen::Full, &tree)? {
+            Reading::Agreed(outcome) => self.report_nightly(&commit, outcome),
+            Reading::Unjudged | Reading::Finding => Err(said(format!(
+                "the live half gave no verdict on origin/master {}; the logs are in {}/.",
                 commit.short(),
                 self.state.join("logs").display()
-            )));
+            ))),
         }
-        Ok(status)
     }
 }
-
-/// The halves the nightly gates on the box.
-pub(crate) const NIGHTLY: [Half; 1] = [Half::Live];
 
 /// Whether a gate's steps read the variable `name`, so a gate run with it set by its caller would
 /// test something beside the tree.

@@ -2,7 +2,7 @@
 
 use crate::data_tree::DataTree;
 use crate::oid::Oid;
-use crate::{Error, Half, git};
+use crate::{Error, git};
 use std::fmt;
 use std::path::{Path, PathBuf};
 
@@ -71,16 +71,6 @@ fn is_object(name: &str) -> bool {
 pub enum Beside {
     Nothing,
     Data(Data),
-}
-
-impl Beside {
-    #[must_use]
-    pub(crate) fn of(half: Half, data: &Data) -> Beside {
-        match half {
-            Half::Tree => Beside::Nothing,
-            Half::Live => Beside::Data(data.clone()),
-        }
-    }
 }
 
 impl Beside {

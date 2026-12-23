@@ -45,10 +45,6 @@ name = "laws"
 path = "tests/laws.rs"
 
 [[test]]
-name = "gating"
-path = "tests/gating.rs"
-
-[[test]]
 name = "release"
 path = "tests/release.rs"
 

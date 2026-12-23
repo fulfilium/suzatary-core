@@ -1,8 +1,8 @@
 # suzatary-tooling
 
 The merge train's typed program, the binary `train`, which `scripts/train.sh` builds from its own
-checkout before every verb: the verdict table under `.git/train/gates`, the nightly
-gate, the release, the deploy, the merge gate's steps and the lock.
+checkout before every verb: the nightly gate and its verdict table under `.git/train/gates`,
+the release, the deploy, the merge gate's steps and the lock.
 
 ## Use
 
@@ -40,12 +40,12 @@ scripts (the merge gate, the deploy's) and the deployed or new
 
 ## How a gate run works
 
-`gating::step` is pure: a `Plan` (a tree step list and a live step list, run one after the other
-in the one worktree) is run by messages (a child's group gone, a timer, a signal) into effects.
-`supervisor::Supervisor` runs every child in its own process group, the train its subreaper, with
-every event on one channel. `gate_run.rs` does the effects.
+`verbs.rs` takes the lock, reads the data the night judges at and writes the one row;
+`gate_run.rs` opens the worktree and runs the merge gate there; `report.rs` files the todo.
+`supervisor::Supervisor` runs the child in its own process group, the train its subreaper, and
+stops the group at a signal or past a bound. The deploy's journeys run through it too.
 
 ## Develop
 
-`cargo test -p suzatary-tooling` runs the laws (`tests/laws.rs`, `tests/gating.rs`) and the `compile_fail` doc tests of `admitted.rs`. The guards in
+`cargo test -p suzatary-tooling` runs the laws (`tests/laws.rs`) and the `compile_fail` doc tests of `admitted.rs`. The guards in
 `app/cli/tests/guards/train.rs` run `scripts/train.sh nightly` against a stub gate.

@@ -12,7 +12,8 @@ use suzatary_tooling::instant::Instant;
 use suzatary_tooling::oid::Oid;
 use suzatary_tooling::reading::Judged;
 use suzatary_tooling::row::{Line, SetAside};
-use suzatary_tooling::{Half, Outcome, Reading, Row, Scope, Seen, Table};
+use suzatary_tooling::supervisor::Status;
+use suzatary_tooling::{Ended, Half, Outcome, Reading, Row, Scope, Seen, Table};
 
 /// train.sh's `verdict` before this tool, kept as the oracle of law 1: the sorted unique first
 /// words of the rows read, `unknown` for none, the word itself for one, `finding` for both.
@@ -347,6 +348,21 @@ fn the_reading_with_set_asides() {
         Reading::Unjudged,
         "nothing left to land on"
     );
+}
+
+/// A half is green only where its leader's status was read, and was 0, whatever the others of its
+/// group answered.
+#[test]
+fn a_green_end_needs_a_leader_status_of_0_read() {
+    proptest!(|(answers in prop::collection::vec((any::<bool>(), any::<u8>()), 0..8))| {
+        let mut status = Status::Unread;
+        for (leader, code) in answers {
+            status = status.reaped(leader, code);
+        }
+        if Ended::of(status) == Ended::Judged(Outcome::Green) {
+            prop_assert_eq!(status, Status::Read(0));
+        }
+    });
 }
 
 /// Law 7: a file of rows train.sh wrote parses and prints to the same bytes, an instant prints as

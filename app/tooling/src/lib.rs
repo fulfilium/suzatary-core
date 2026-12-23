@@ -16,7 +16,6 @@ pub mod error;
 mod fixture;
 pub mod gate;
 pub mod gate_run;
-pub mod gating;
 pub mod git;
 pub mod half;
 pub mod instant;

@@ -34,9 +34,7 @@ fn main() -> ExitCode {
 /// Runs `command` in the working directory's repository; the status to exit with.
 fn run(command: Command) -> Result<u8, Error> {
     match command {
-        Command::Nightly { instance } => {
-            Train::new(table()?)?.gating(instance.as_deref())?.nightly()
-        }
+        Command::Nightly { instance } => Train::new(table()?, instance.as_deref())?.nightly(),
         Command::DataTree => data_tree(),
         Command::Release => suzatary_tooling::release::run(),
         Command::AdoptSignatures => suzatary_tooling::adopt_signatures::run(),
@@ -63,7 +61,7 @@ fn data_tree() -> Result<u8, Error> {
 fn core_settings(touch: Touch, repo: Option<String>) -> Result<u8, Error> {
     let repo = match repo {
         Some(repo) => repo,
-        None => Train::new(table()?)?.repo()?.to_owned(),
+        None => git::core_repo()?,
     };
     core_settings::run(&repo, touch)
 }
