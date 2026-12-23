@@ -3,7 +3,7 @@ use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
 use crate::secretary::verb_answer::VerbAnswer;
-use crate::secretary::verbs::{Reasoned, drive_path, drive_refusal, kept, propose};
+use crate::secretary::verbs::{FilingArgs, drive_path, drive_refusal, kept};
 use crate::secretary::{Call, SecretarySurface};
 use crate::verb::Verb;
 use suzatary_base::refusal::Refusal;
@@ -18,7 +18,7 @@ pub struct DriveRead;
 pub struct DriveReadArgs {
     path: String,
     #[serde(flatten)]
-    reasoned: Reasoned,
+    filing: FilingArgs,
 }
 
 impl Verb for DriveRead {
@@ -36,11 +36,12 @@ impl Verb for DriveRead {
         PDF whose text names one comes back as that text and as its own `held` \
         placeholder, not as itself: never try to recover one, and \
         never quote an ID number back, from text or from a scan. When a task needs the number, say \
-        which file holds it and let them copy it. `why` and `sources` are \
+        which file holds it and let them copy it. To ask again for a file that did \
+        not come, pass `revises` with the older card. `why` and `sources` are \
         required as for proposals.";
 
     fn run(call: &Call<'_>, args: DriveReadArgs) -> Result<VerbAnswer, Refusal> {
-        let reasons = args.reasoned.reasons()?;
+        let reasons = args.filing.reasons()?;
         let path = drive_path(&args.path)?;
         if suzatary_services::drive::allowed(&call.caps.drive.allowed_folders(), &path) {
             let read = call
@@ -74,15 +75,7 @@ impl Verb for DriveRead {
         };
         let act = Act::DriveRead { path, size };
         let sentence = act.sentence(suzatary_services::plugin::Release::none());
-        let index = propose(
-            call.caps,
-            call.chains,
-            call.conversation,
-            Proposal::Act(act),
-            &reasons,
-            None,
-            None,
-        )?;
+        let index = args.filing.file(call, Proposal::Act(act), &reasons)?;
         Ok(json!({
             "asked": index,
             "request": sentence,
