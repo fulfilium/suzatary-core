@@ -149,7 +149,7 @@ the public binary cache holds aarch64 only. We did not run any unit under a
 systemd manager, start the web app, use a real tailnet, or try Debian or Fedora.
 Fedora with SELinux, certificate bundle paths for `git` and `nix` in a unit, and
 the `tailscaled` socket path (`/run/tailscale/tailscaled.sock`, fixed in
-`app/cli/src/paths.rs`) are open until stage 3 and stage 5.
+`app/cli/src/paths.rs`) are open until stage 5.
 
 We also did not try tools that apply NixOS modules on other distributions, or a
 user-level Nix module manager. Each adds a dependency and a second way to say
@@ -210,13 +210,18 @@ Done. [`scripts/box.sh`](../scripts/box.sh) is the flake app `box`, and
 
 ### Stage 3: the root parts (level 0.65)
 
-- **Changes:** `suzatary-tls` and its timer and the drop-ins come from
-  `units.nix`. `install --system` puts them in `/etc` under `sudo`. The sysctl
-  and certificate commands, which `nix/root-lines.nix` and
-  `nix/nixos-module.nix` now both state, come from `nix/units.nix` too.
+Done. [`nix/units.nix`](../nix/units.nix) states what only root may set, the
+NixOS module prints it, and `box -- install --system` puts it under `/etc`, as
+links into a profile only root writes. `.github/workflows/anylinux.yml` runs the
+certificate unit on Ubuntu with a stub `tailscale`.
+
+- **Changes:** `suzatary-tls` and its timer, the drop-ins and the sysctl come
+  from `units.nix`. `install --system` puts them in `/etc` under `sudo`.
+  `nix/root-lines.nix` is gone.
 - **Files:** `nix/units.nix`, `nix/nixos-module.nix`, `scripts/box.sh`.
-- **Proof:** `systemd-analyze verify` on the system units. A runner with a stub
-  `tailscale` runs the certificate unit and reads the files and their modes.
+- **Proof:** the workflow runs `systemd-analyze verify` on the system units,
+  reads the certificate's files and their modes, installs again (no change) and
+  uninstalls.
 - **A person can then:** serve on 443 with a certificate that renews itself.
 - **Waits for:** stage 2.
 

@@ -1,8 +1,9 @@
 name: Any Linux
 
-# `nix run .#box` against a real systemd user manager on a distribution that is not NixOS. The
-# runner has no tailnet and no user data, so a job of a unit may fail: the steps read links,
-# enablement and generations, never whether a job succeeded.
+# `nix run .#box` against a real systemd, the user's manager and root's, on a distribution that is
+# not NixOS. The runner has no tailnet and no user data, so a job of a unit may fail: the steps read
+# links, enablement and generations, and no job's success but the certificate's, whose `tailscale`
+# is a stub.
 on:
   push:
     branches: [ master ]
@@ -102,3 +103,56 @@ jobs:
           test ! -e "$HOME/.local/state/suzatary/box"
           test -z "$(systemctl --user list-units --all --no-legend --plain 'suzatary-*' 'proton*' |
             grep -v suzatary-mine)"
+
+      - name: A foreign file in /etc is refused before anything moves
+        run: |
+          sudo tee /usr/bin/tailscale >/dev/null <<'STUB'
+          #!/bin/sh
+          # cert --cert-file CERT --key-file KEY DOMAIN
+          echo "cert of $6" >"$3"
+          umask 077
+          echo key >"$5"
+          STUB
+          sudo chmod 755 /usr/bin/tailscale
+          sed -i 's/^}/  web.tlsDomain = "box.example.test";\n}/' "$HOME/.config/suzatary/box.nix"
+          echo '# someone else made this' | sudo tee /etc/sysctl.d/50-suzatary.conf
+          if nix run .#box -- install --system; then exit 1; fi
+          test ! -L /etc/sysctl.d/50-suzatary.conf
+          test ! -e /etc/systemd/system/suzatary-tls.service
+          test ! -e /nix/var/nix/profiles/suzatary-box
+          sudo rm /etc/sysctl.d/50-suzatary.conf
+
+      - name: The root parts, and the certificate with its owners and modes
+        run: |
+          printf '[Service]\nExecStart=/bin/true\n' | sudo tee /etc/systemd/system/suzatary-mine.service
+          nix run .#box -- install --system
+          said=$(sudo systemd-analyze verify --man=no /etc/systemd/system/suzatary-tls.{service,timer} 2>&1) ||
+            { echo "$said"; exit 1; }
+          echo "$said"
+          test -z "$(grep suzatary <<<"$said")"
+          tls=/var/lib/suzatary/tls
+          diff <(printf '%s\n' "$USER 700 $tls" "$USER 644 $tls/cert.pem" "$USER 600 $tls/key.pem") \
+            <(stat -c '%U %a %n' $tls $tls/cert.pem $tls/key.pem)
+          diff <(printf '%s\n' 'cert of box.example.test' key) <(cat $tls/cert.pem $tls/key.pem)
+          systemctl list-timers --no-legend --plain suzatary-tls.timer | grep suzatary-tls.timer
+
+      - name: A second install of the root parts changes nothing
+        run: |
+          state() {
+            stat -c '%n %i %y' /var/lib/suzatary/tls/*.pem
+            systemctl show -p Id -p ActiveEnterTimestampMonotonic suzatary-tls.timer
+            sudo find /etc/systemd/system /etc/sysctl.d -type l -printf '%p %T@ %l\n' | sort
+            sudo /nix/var/nix/profiles/default/bin/nix-env \
+              --profile /nix/var/nix/profiles/suzatary-box/profile --list-generations
+          }
+          state > "$RUNNER_TEMP/root-before"
+          nix run .#box -- install --system
+          diff "$RUNNER_TEMP/root-before" <(state)
+
+      - name: Uninstall leaves nothing of ours in /etc, and the foreign unit
+        run: |
+          nix run .#box -- uninstall --system
+          test -z "$(sudo find /etc -lname '/nix/var/nix/profiles/suzatary-box/*')"
+          left=$(sudo find /etc -name '*suzatary*' -printf '%f\n')
+          test "$left" = suzatary-mine.service
+          test ! -e /nix/var/nix/profiles/suzatary-box
