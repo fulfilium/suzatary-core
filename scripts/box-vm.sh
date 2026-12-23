@@ -114,6 +114,7 @@ mode=$(getenforce 2>/dev/null || echo -)
 echo "SELinux: $mode"
 test "$mode" = "$1"
 command -v git jq pass gpg nix-store
+id ada
 loginctl enable-linger ada
 EOF
 
