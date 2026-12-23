@@ -1868,10 +1868,6 @@ fn the_answers_vector_holds_every_answer() {
     }
     fold.failed = vec![failed_chain()];
     samples.add([fold]);
-    samples.add(
-        [api::TreeBy::Groups, api::TreeBy::Urgency, api::TreeBy::Flat]
-            .map(|by| routes::tree(&policy, &set, by).expect("a tree")),
-    );
     samples.add([routes::tip(&bundle).expect("the tip")]);
     samples.add([api::TipFrame {
         heads: heads.clone(),

@@ -4,7 +4,6 @@
 //! A knot that reads `∅` has no number, and the line is never drawn across one: a `∅` before now
 //! (a todo not yet priced) starts the run again after it, and a `∅` from now on ends the run there.
 
-use crate::tree::Band;
 use chrono::{DateTime, NaiveDateTime};
 use prodrome_json::FromJson;
 use serde::Serialize;
@@ -12,6 +11,40 @@ use ts_rs::TS;
 
 const HOUR: f64 = 3600.0;
 const DAY: f64 = 24.0 * HOUR;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Band {
+    /// Below 0.5, or a todo that does not link or is on a loop, which is a problem to fix.
+    Problem,
+    /// 0.5 to below 0.7.
+    Watch,
+    /// 0.7 and up.
+    Fine,
+    /// `∅`, a todo with no function: neither problem nor fine, and after every priced band.
+    Unpriced,
+}
+
+impl Band {
+    #[must_use]
+    pub fn of(value: Option<f64>) -> Band {
+        match value {
+            None => Band::Unpriced,
+            Some(value) if value >= 0.7 => Band::Fine,
+            Some(value) if value >= 0.5 => Band::Watch,
+            Some(_) => Band::Problem,
+        }
+    }
+
+    #[must_use]
+    pub fn label(self) -> &'static str {
+        match self {
+            Band::Problem => "Problem",
+            Band::Watch => "Watch",
+            Band::Fine => "Fine",
+            Band::Unpriced => "Unpriced",
+        }
+    }
+}
 
 /// What the core says of a todo's thirty days.
 #[derive(Debug, Clone, PartialEq, Serialize, FromJson, TS)]

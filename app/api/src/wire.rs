@@ -26,7 +26,7 @@ use suzatary_record::context::Reaching;
 use suzatary_record::wire::Work;
 use suzatary_signatures::wire::signatures::FailedChain;
 use suzatary_stores::stores;
-use suzatary_todo::wire::todo::{Calibrated, Entry, FieldChange, Link, Neighbour, TreeNode};
+use suzatary_todo::wire::todo::{Calibrated, Entry, FieldChange, Link, Neighbour};
 use suzatary_topics::wire::topics::{
     AttachmentRow, BlockRow, ConversationPayload, ConversationsPayload, InboxProposalsPayload,
     MemoryPayload, ProposalRow, SearchPayload, StreamPayload, TopicsPayload, UnplacedProposal,
@@ -139,26 +139,6 @@ pub struct TodoPayload {
     pub links: TodoLinks,
     /// The routine "Build it" fires; `null` on a chain no `Completes:` closes.
     pub builder: Option<String>,
-}
-
-/// How `GET /api/tree` groups; ancestry nests under each.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
-#[serde(rename_all = "lowercase")]
-pub enum TreeBy {
-    /// The store's sections, the root's members, and the todos no section reaches.
-    Groups,
-    /// Problem, Watch and Fine, by the root's value.
-    Urgency,
-    Flat,
-}
-
-/// `GET /api/<chain>/tree`: the open todos as one tree of terms.
-#[derive(Debug, Clone, PartialEq, Serialize, TS)]
-pub struct TreePayload {
-    /// ISO 8601.
-    pub at: String,
-    pub by: TreeBy,
-    pub root: TreeNode,
 }
 
 /// `GET /api/<chain>/prices`: the price of each open todo that moves an objective.
@@ -1125,7 +1105,6 @@ fn answers(visit: &mut impl TypeVisitor) {
     visit.visit::<TodoPayload>();
     // Named only inside `TodoPayload::diffs`'s `#[ts(type)]`.
     visit.visit::<FieldChange>();
-    visit.visit::<TreePayload>();
     visit.visit::<TipPayload>();
     visit.visit::<TipFrame>();
     visit.visit::<StoreFrame>();

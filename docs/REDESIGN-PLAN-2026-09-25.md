@@ -2,7 +2,7 @@
 
 The owner approved the canvas, a private claude.ai artifact ("build this").
 The design system is the owner's `bmabsout`, another. Everything here is
-settled; the tree behind the Todos list is `app/base/src/tree.rs`.
+settled, except the Todos list, which `docs/design/todosfirst.md` replaced.
 TypeScript follows docs/TS-STYLE.md.
 
 ## Tokens

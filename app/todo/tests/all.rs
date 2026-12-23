@@ -12,5 +12,3 @@ mod edits;
 mod members;
 #[path = "moves.rs"]
 mod moves;
-#[path = "tree.rs"]
-mod tree;

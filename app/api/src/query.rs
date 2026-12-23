@@ -159,20 +159,6 @@ impl Hashes {
     }
 }
 
-/// `/api/tree`'s `by`: groups when absent or empty, the list's default.
-pub fn tree_by(raw: Option<&str>) -> Result<crate::wire::TreeBy, Refusal> {
-    use crate::wire::TreeBy;
-    match raw.unwrap_or_default() {
-        "" | "groups" => Ok(TreeBy::Groups),
-        "urgency" => Ok(TreeBy::Urgency),
-        "flat" => Ok(TreeBy::Flat),
-        other => Err(Refusal::bad_request(format!(
-            "by must be groups, urgency or flat, got {}",
-            shown(other)
-        ))),
-    }
-}
-
 /// The widest window of turns one conversation request will draw.
 pub(crate) const MAX_TURN_WINDOW: usize = 200;
 

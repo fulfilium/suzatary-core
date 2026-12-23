@@ -24,7 +24,6 @@ fn nothing_but_the_named_writes_answers_a_post() {
         "/api/chain",
         "/api/fold",
         "/api/tip",
-        "/api/tree",
         "/api/me",
         "/api/about",
         "/api/briefings",
