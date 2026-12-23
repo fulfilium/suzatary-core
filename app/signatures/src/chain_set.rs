@@ -16,10 +16,13 @@ use prodrome_data::event::Hash;
 use prodrome_data::instant::Instant;
 use prodrome_data::literal::Datetime;
 use prodrome_data::policy::Untrusted;
-use prodrome_fpl::fpl::{self, Prodrome, Stores};
+use prodrome_fpl::breaks::{Knot, linked_series_knots};
+use prodrome_fpl::fpl::{self, FplError, Prodrome, Stores};
 use prodrome_fpl::observe::{self, NextChange, Observation};
 use prodrome_reading::fold;
-use prodrome_reading::view::Price;
+use prodrome_reading::groups::{Located, Moves, Plan, Shape, located};
+use prodrome_reading::view::{Price, Unlinked};
+use prodrome_todo::event::Effects;
 
 pub use read::Read;
 
@@ -54,6 +57,53 @@ pub struct Content {
     pub untrusted: Untrusted,
     pub dag: Dag<ChainEvent>,
     pub sides: Sides,
+}
+
+/// What the rows of one chain read: the home their references are named from, and their levels by
+/// the plan. A goal's own term does not say what the work finished since its judgment did for it,
+/// so a reader asks for a value here and not of the row.
+#[derive(Debug, Clone, Default)]
+pub struct Levels {
+    pub home: Option<Hash>,
+    planned: BTreeMap<Located, f64>,
+}
+
+impl Levels {
+    /// The levels of `rows` at `now`, whose functions read `stores`.
+    ///
+    /// The plan gives a level to each open row, except to a group with a member that is not one of
+    /// `rows`: the plan reads such a member as `∅`, also where a store of `stores` holds it.
+    pub fn of(rows: &[Entry], stores: &Stores, now: Instant) -> Result<Levels, FplError> {
+        let plan = Plan::read_unpriced(rows, now, &Moves::of(rows), stores)?;
+        let held: BTreeSet<Located> = rows.iter().map(located).collect();
+        let planned = rows
+            .iter()
+            .filter(|row| row.is_open())
+            .map(located)
+            .filter(|at| plan.shape(at).is_none_or(|shape| within(&shape, &held)))
+            .filter_map(|at| plan.level(&at).map(|level| (at, level)))
+            .collect();
+        Ok(Levels {
+            home: None,
+            planned,
+        })
+    }
+
+    /// The level of `row`, which is one of the rows these levels were read from: the plan's, or
+    /// the row's own value where the plan gives none.
+    pub fn value<'e>(&self, row: &'e Entry) -> Result<Option<f64>, Unlinked<'e>> {
+        let own = row.value()?;
+        Ok(own.map(|own| self.planned.get(&located(row)).copied().unwrap_or(own)))
+    }
+}
+
+/// Whether each member of the tree `shape` is one of `held`.
+fn within(shape: &Shape, held: &BTreeSet<Located>) -> bool {
+    match shape {
+        Shape::Leaf(at) | Shape::Loop(at) => held.contains(at),
+        Shape::Lacking(_) => false,
+        Shape::Group { members, .. } => members.iter().all(|member| within(member, held)),
+    }
 }
 
 /// A chain's content and its readings, one per stretch between two event dates. A write makes a
@@ -406,6 +456,83 @@ impl<'a> ChainSet<'a> {
         Ok(rows)
     }
 
+    /// The levels of `rows`, which are the chain `name`'s.
+    pub fn levels(&self, name: &ChainName, rows: &[Entry]) -> Result<Levels, NotAMember> {
+        let home = self.home(name)?;
+        if rows.is_empty() {
+            return Ok(Levels {
+                home,
+                ..Levels::default()
+            });
+        }
+        let stores = self.stores_of_rows(name, rows)?;
+        let levels = Levels::of(rows, &stores, self.instant())
+            .map_err(|failed| NotAMember::Unread(name.clone(), failed.to_string()))?;
+        Ok(Levels { home, ..levels })
+    }
+
+    /// The level of `row`, one of the chain `name`'s `rows`, over `[from, to]`: the function that
+    /// [`Levels::value`] reads at the set's instant, so the knot there is that value. `past` gives
+    /// the chain's bindings as they were believed at an instant.
+    pub fn level_series(
+        &self,
+        name: &ChainName,
+        rows: &[Entry],
+        row: &Entry,
+        (from, to): (Instant, Instant),
+        past: impl Fn(Instant) -> fpl::Env,
+    ) -> Result<Vec<Knot>, NotAMember> {
+        let levels = self.levels(name, rows)?;
+        let stores = self.stores_of_rows(name, rows)?;
+        let now = self.instant();
+        let at = located(row);
+        let planned = row.unlinked().is_none() && levels.planned.contains_key(&at);
+        let series = |from, to| {
+            if !planned {
+                return Ok(linked_series_knots(row.linked(), from, to, &past));
+            }
+            // Every situation and action of a plan is a row's, so it asks for this chain's past
+            // alone.
+            Plan::level_series_with(
+                rows,
+                &at,
+                (from, to),
+                now,
+                &Moves::of(rows),
+                &stores,
+                |_, t| past(t),
+            )
+            .map_err(|failed| NotAMember::Unread(name.clone(), failed.to_string()))
+        };
+        // Read in two parts, so that a knot stands at now.
+        let mut knots = series(from, now)?.knots;
+        knots.retain(|knot| knot.at < now);
+        knots.extend(series(now, to)?.knots);
+        Ok(knots)
+    }
+
+    /// The set's stores with the member of `rows`, which are the chain `name`'s, under the key
+    /// their genesis gives them.
+    fn stores_of_rows(
+        &self,
+        name: &ChainName,
+        rows: &[Entry],
+    ) -> Result<std::borrow::Cow<'_, Stores>, NotAMember> {
+        let home = self.home(name)?;
+        let stores = self.stores_of(name);
+        let member = rows.first().and_then(|row| {
+            let (prodrome, _) = located(row);
+            let (_, member) = node_of(&stores, row, home.as_ref())?;
+            Some((prodrome, member.clone()))
+        });
+        Ok(match member {
+            Some((prodrome, member)) => {
+                std::borrow::Cow::Owned(Stores::clone(&stores).with(prodrome, member))
+            }
+            None => stores,
+        })
+    }
+
     /// The entries each todo of chain `name` holds itself, for the todos that hold any.
     pub fn noted(&self, name: &ChainName) -> Result<Noted, NotAMember> {
         let held = self.held(name)?;
@@ -454,8 +581,9 @@ impl<'a> ChainSet<'a> {
         )
     }
 
-    /// The first of every row's next change and every later object stamp, since a fold believes
-    /// an event from its `at` on (SPEC §1); never late, possibly early.
+    /// The first of every row's next change, every later deadline of an open todo, which lowers
+    /// the goals it is missed for, and every later object stamp, since a fold believes an event
+    /// from its `at` on (SPEC §1); never late, possibly early.
     pub fn next(
         &self,
         name: &ChainName,
@@ -468,8 +596,9 @@ impl<'a> ChainSet<'a> {
                 .members
                 .values()
                 .filter_map(Member::end)
-                .min()
-                .map(fpl::instant_of),
+                .map(fpl::instant_of)
+                .chain(deadlines(rows).filter(|deadline| *deadline > now))
+                .min(),
             exact: true,
         };
         let home = home_of(self.held(name)?.dag);
@@ -490,6 +619,16 @@ impl<'a> ChainSet<'a> {
             ))
         }))
     }
+}
+
+fn deadlines(rows: &[Entry]) -> impl Iterator<Item = Instant> {
+    rows.iter()
+        .filter(|row| row.is_open())
+        .flat_map(|row| &row.reading.effects)
+        .filter_map(|effects| match effects {
+            Effects::Due { deadline, .. } => Some(fpl::instant_of(*deadline)),
+            Effects::Open { .. } => None,
+        })
 }
 
 /// Whether `first.sooner(answer)` is `first` for the answer of `linked`, known without asking

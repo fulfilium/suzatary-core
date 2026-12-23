@@ -23,10 +23,11 @@ use suzatary_io_mail::older::Notmuched;
 use suzatary_io_mail::older::Servers;
 use suzatary_io_model::model::Fence;
 use suzatary_io_model::model::TokenSource;
+use suzatary_io_model::model::search::{Hit, Searcher};
 use suzatary_io_model::model::{Cache, ClaudeCli};
 use suzatary_io_sources::drive::ProtonDrive;
 use suzatary_io_sources::repos::Mirrors;
-use suzatary_io_sources::web::Fetcher;
+use suzatary_io_sources::web::{Fetcher, Pass};
 
 use suzatary_base::capability::{Whois, WhoisError};
 use suzatary_conversations::secretary::model::{
@@ -43,6 +44,7 @@ use suzatary_connect::secrets::{CodeGrant, MailGrants};
 use suzatary_connect::settings::Settable;
 use suzatary_digest::secretary::reserve::Reserve;
 use suzatary_services::usage::Allowance;
+use suzatary_services::web::{SearchQuery, WebFailure};
 
 /// Who names a peer; the fixture arm, compiled out of the shipped build, exists because a
 /// headless browser always arrives from loopback, which no daemon names.
@@ -352,7 +354,7 @@ pub(crate) fn spawner(instance: &Instance, model: &str) -> ClaudeCli {
 #[derive(Clone)]
 pub struct WebAccess {
     fetcher: Fetcher,
-    lookups: std::sync::Arc<crate::commands::plugin::mailboxes::Deployed>,
+    searching: Searching,
     instance: std::path::PathBuf,
 }
 
@@ -361,9 +363,7 @@ impl WebAccess {
     pub fn of(instance: &Instance) -> Self {
         Self {
             fetcher: Fetcher::new(std::time::Duration::from_secs(10)),
-            lookups: std::sync::Arc::new(crate::commands::plugin::mailboxes::Deployed::of(
-                instance,
-            )),
+            searching: Searching::of(instance),
             instance: instance.path.clone(),
         }
     }
@@ -380,7 +380,12 @@ impl suzatary_services::web::Web for WebAccess {
         &self,
         request: &suzatary_services::web::WebRequest,
     ) -> Result<suzatary_services::web::WebAnswer, suzatary_services::web::WebFailure> {
-        web_performed(&self.fetcher, &self.lookups, request)
+        web_performed(
+            &self.fetcher,
+            &self.searching,
+            request,
+            Pass::Allowed(&self.allow_rules()),
+        )
     }
 }
 
@@ -567,6 +572,102 @@ fn five_hour(allowance: &suzatary_io_model::usage::Allowance) -> Allowance {
         .unwrap_or(Allowance::Unknown)
 }
 
+/// `name` on the `claude` CLI, from an empty directory and configuration.
+fn alone(instance: &Instance, name: &ModelName) -> ClaudeCli {
+    let (empty, config) = (&instance.paths.compactor, &instance.paths.compactor_config);
+    for directory in [empty, config] {
+        if let Err(failed) = std::fs::create_dir_all(directory) {
+            tracing::warn!(
+                "a model call: {} could not be made: {failed}",
+                directory.display()
+            );
+        }
+    }
+    ClaudeCli::new(name.as_str(), fence(instance))
+        .in_directory(empty.clone())
+        .with_config_dir(config.clone())
+        .with_token(TokenSource::from_store(instance.secrets()))
+}
+
+/// The box's web search: the first of `[secretary] compactors`, asked with its search tool, each
+/// result joined into the source health.
+#[derive(Clone)]
+pub struct Searching {
+    asked: Searcher,
+    door: Door,
+    health: suzatary_io_local::source_health::Health,
+}
+
+impl Searching {
+    #[must_use]
+    pub fn of(instance: &Instance) -> Self {
+        Self::over(
+            alone(instance, instance.secretary.compactors.first()),
+            &instance.mail.heartbeat,
+        )
+    }
+
+    /// The search of `asked`, its results recorded beside `heartbeat`.
+    #[must_use]
+    pub fn over(asked: ClaudeCli, heartbeat: &std::path::Path) -> Self {
+        Self {
+            door: Door::new(
+                suzatary_io_local::model_health::beside(heartbeat),
+                asked.name(),
+            ),
+            asked: Searcher::new(asked),
+            health: suzatary_io_local::source_health::beside(heartbeat),
+        }
+    }
+
+    /// The pages found, as the text a model reads.
+    ///
+    /// # Errors
+    /// [`WebFailure::Search`] with the model's reason.
+    pub fn search(&self, query: &SearchQuery) -> Result<String, WebFailure> {
+        let found = self.door.ask(|| self.asked.search(query));
+        self.record(found.as_ref().err());
+        found
+            .map(|hits| listed(&hits))
+            .map_err(|failed| WebFailure::Search(failed.to_string()))
+    }
+
+    fn record(&self, failed: Option<&ModelError>) {
+        use suzatary_base::capability::Clock as _;
+        use suzatary_health::health::{Healths, Outcome, SourceKey};
+        let outcome = match failed {
+            None => Outcome::Succeeded,
+            Some(ModelError::Refused(_)) => Outcome::Failed(Failure::KeyRefused),
+            Some(ModelError::Limited(limited)) => Outcome::Failed(Failure::Limited(*limited)),
+            Some(ModelError::Unreachable(_)) => Outcome::Failed(Failure::Unreachable),
+            Some(
+                ModelError::Failed(_)
+                | ModelError::Overloaded(_)
+                | ModelError::TimedOut(_)
+                | ModelError::TooLong(_)
+                | ModelError::Halted,
+            ) => Outcome::Failed(Failure::Unclassified),
+        };
+        let at = prodrome_data::instant::instant_of(SystemClock.now());
+        let words = failed.map(ToString::to_string).unwrap_or_default();
+        let result = Healths::one(SourceKey::Search, at, outcome, &words);
+        if let Err(failed) = self.health.join(&result) {
+            tracing::warn!("web search: its result was not recorded: {failed}");
+        }
+    }
+}
+
+fn listed(hits: &[Hit]) -> String {
+    if hits.is_empty() {
+        return "no results".to_owned();
+    }
+    hits.iter()
+        .enumerate()
+        .map(|(n, hit)| format!("{}. {}\n{}", n + 1, hit.title, hit.url))
+        .collect::<Vec<_>>()
+        .join("\n\n")
+}
+
 /// One model of `[secretary] compactors` on the `claude` CLI's plain path (no tools),
 /// from an empty directory and configuration, only while the subscription has room above the
 /// reserve.
@@ -581,20 +682,7 @@ pub struct CompactorModel {
 impl CompactorModel {
     #[must_use]
     pub fn new(instance: &Instance, name: ModelName) -> Self {
-        let (empty, config) = (&instance.paths.compactor, &instance.paths.compactor_config);
-        for directory in [empty, config] {
-            if let Err(failed) = std::fs::create_dir_all(directory) {
-                tracing::warn!(
-                    "compactor: {} could not be made: {failed}",
-                    directory.display()
-                );
-            }
-        }
-        let secrets = instance.secrets();
-        let asked = ClaudeCli::new(name.as_str(), fence(instance))
-            .in_directory(empty.clone())
-            .with_config_dir(config.clone())
-            .with_token(TokenSource::from_store(secrets));
+        let asked = alone(instance, &name);
         Self {
             door: Door::new(
                 suzatary_io_local::model_health::beside(&instance.mail.heartbeat),
@@ -657,43 +745,26 @@ pub fn mirrors(instance: &Instance) -> std::sync::Arc<Mirrors> {
         Box::new(instance.secrets()),
     ))
 }
-/// One web request: a search asks the declared lookup, a fetch reads the page.
+
+/// One web request: a search asks the model, a fetch reads the page.
 ///
 /// # Errors
-/// `WebFailure::NotSetUp` when no lookup is declared, and the failure of the page or the
-/// lookup otherwise.
-pub fn web_performed(
+/// The failure of the page or of the search.
+pub(crate) fn web_performed(
     fetcher: &Fetcher,
-    lookups: &crate::commands::plugin::mailboxes::Deployed,
+    searching: &Searching,
     request: &suzatary_services::web::WebRequest,
-) -> Result<suzatary_services::web::WebAnswer, suzatary_services::web::WebFailure> {
-    use suzatary_services::web::{WebAnswer, WebFailure, WebRequest};
-    let query = match request {
-        WebRequest::Fetch { url } => return fetcher.page(url.as_str()),
-        WebRequest::Search { query } => query,
-    };
-    let (lookup, effects) = lookups
-        .lookup()
-        .ok_or(WebFailure::NotSetUp)?
-        .map_err(WebFailure::Unreachable)?;
-    let hits = lookup
-        .ask(&effects, query.as_str())
-        .map_err(|unasked| WebFailure::Unreachable(unasked.to_string()))?;
-    let text = if hits.as_slice().is_empty() {
-        "no results".to_owned()
-    } else {
-        hits.as_slice()
-            .iter()
-            .enumerate()
-            .map(|(n, hit)| format!("{}. {}\n{}\n{}", n + 1, hit.title, hit.url, hit.snippet))
-            .collect::<Vec<_>>()
-            .join("\n\n")
-    };
-    Ok(WebAnswer {
-        url: request.sentence(),
-        status: 200,
-        text,
-    })
+    pass: Pass<'_>,
+) -> Result<suzatary_services::web::WebAnswer, WebFailure> {
+    use suzatary_services::web::{WebAnswer, WebRequest};
+    match request {
+        WebRequest::Fetch { url } => fetcher.page(url, pass),
+        WebRequest::Search { query } => Ok(WebAnswer {
+            url: request.sentence(),
+            status: 200,
+            text: searching.search(query)?,
+        }),
+    }
 }
 
 #[cfg(test)]
@@ -739,5 +810,53 @@ mod subscription_tests {
                 "{allowance:?}"
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod search_tests {
+    use suzatary_health::health::{Reading, Register as _, SourceKey};
+
+    use super::*;
+
+    /// A search that fails stands in the source health with its reason until one works.
+    #[test]
+    fn a_failed_search_stands_in_the_health_until_a_search_works() {
+        let dir = suzatary_testkit::scratch("search-health");
+        let heartbeat = dir.path().join("heartbeat");
+        let answering = |results: &serde_json::Value| {
+            let found = serde_json::json!({ "tool_use_result": { "results": results } });
+            let done = serde_json::json!({
+                "type": "result", "subtype": "success", "is_error": false, "num_turns": 2,
+                "duration_ms": 5, "session_id": "00000000-0000-4000-8000-000000000001",
+                "result": "",
+            });
+            let script = suzatary_testkit::fake_program(
+                dir.path(),
+                "claude",
+                &format!("#!/bin/sh\ncat > /dev/null\ncat <<'END'\n{found}\n{done}\nEND\n"),
+            );
+            let cli = ClaudeCli::new("a-model", Fence::at("/nonexistent/fence.json"))
+                .with_binary(script.display().to_string());
+            Searching::over(cli, &heartbeat)
+        };
+        let query = SearchQuery::try_from("deposit rules".to_owned()).expect("a query");
+        let standing = || {
+            suzatary_io_local::source_health::beside(&heartbeat)
+                .healths()
+                .expect("the register reads")
+                .reading(&SourceKey::Search)
+        };
+
+        let failed = answering(&serde_json::json!(["Web search error: unavailable"]));
+        failed.search(&query).expect_err("no search ran");
+        let Some(Reading::Failing { words, .. }) = standing() else {
+            panic!("the failure stands");
+        };
+        assert!(words.contains("Web search error: unavailable"), "{words}");
+
+        let works = answering(&serde_json::json!([{ "content": [] }]));
+        assert_eq!(works.search(&query).expect("a search"), "no results");
+        assert!(matches!(standing(), Some(Reading::Ok { .. })));
     }
 }

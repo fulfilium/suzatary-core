@@ -173,16 +173,13 @@ fn manifest(origin: &str) -> Manifest {
         #[serde(deserialize_with = "suzatary_services::plugin::manifests")]
         plugins: Vec<Manifest>,
     }
-    let Pin::Table {
+    let Pin {
         from,
         component,
         schema,
     } = (plugin::bundled::Files::read(&components().join("calendar")))
         .unwrap_or_else(|failed| panic!("the fence's calendar bundle: {failed}"))
-        .pin(Whence::Release(PluginName::known("calendar")))
-    else {
-        panic!("the calendar bundle holds a schema")
-    };
+        .pin(Whence::Release(PluginName::known("calendar")));
     toml::from_str::<Instance>(&format!(
         r#"
         [[plugins]]
@@ -295,7 +292,7 @@ fn a_sync_learns_once_keeps_its_health_and_reads_a_cancellation() {
     let health = suzatary_io_local::source_health::beside(&scratch.path().join("triage-heartbeat"));
     let loaded = || {
         let files = plugin::bundled::Files::pinned(&manifest, &roots()).expect("the bundle");
-        match host.load_hosted(manifest.allowed().clone(), files.loadable()) {
+        match host.load_hosted(manifest.allowed().clone(), &files.component, &files.schema) {
             Ok(Hosted::Source(source)) => Ok(source),
             Ok(_) => Err("the calendar bundle is a source".to_owned()),
             Err(refused) => Err(refused.to_string()),
@@ -617,7 +614,7 @@ fn compared(scratch: &Path, name: &str, kept: &[&str]) -> suzatary_io_mail::comp
         .expect("the tape");
     let source = Host::new(Budget::default())
         .expect("a host")
-        .load_mailbox(tape.allowed().clone(), files.component())
+        .load_mailbox(tape.allowed().clone(), &files.component)
         .expect("the component");
     let world = tape.world();
     let account = world.mailbox().expect("the tape's mailbox");
@@ -696,62 +693,5 @@ fn a_sink_tape_holds_a_flowless_grant_to_its_paths() {
             "request 1 is refused: https://push.example.test is reached only under declared paths"
         ),
         "{refused:#}"
-    );
-}
-
-/// The `web` verb's search asks the declared lookup: the fence's lookup guest fetches the query as
-/// a URL, and each line the loopback feed answers is one hit, listed in order. With no lookup
-/// declared, the verb says web search is not set up.
-#[test]
-fn a_web_search_is_answered_by_the_declared_lookup() {
-    use suzatary_cli::commands::plugin::mailboxes::Deployed;
-    use suzatary_services::web::{SearchQuery, WebFailure, WebRequest};
-
-    let feed =
-        Feed::serve("Ada\thttps://example.test/ada\tA first note\nBo\thttps://example.test/bo\t\n");
-    let scratch = suzatary_testkit::scratch("web-lookup");
-    let dir = scratch.path().join("lookup");
-    std::fs::create_dir_all(&dir).expect("a bundle directory");
-    std::fs::copy(components().join("lookup.wasm"), dir.join("lookup.wasm")).expect("a component");
-    std::fs::write(
-        dir.join("plugin.toml"),
-        "name = \"lookup\"\ncomponent = \"lookup.wasm\"\n",
-    )
-    .expect("a manifest");
-    let pin = plugin::bundled::Files::read(&dir)
-        .expect("the bundle")
-        .pin(Whence::Release(PluginName::known("lookup")));
-    let manifest = Manifest::declare("lookup", pin, &[&feed.origin]).expect("a manifest");
-    let roots = Roots {
-        release: scratch.path().to_path_buf(),
-        fetched: scratch.path().join("fetched-"),
-        data: scratch.path().to_path_buf(),
-    };
-    let deployed = |manifests: Vec<Manifest>| {
-        Deployed::new(
-            manifests,
-            roots.clone(),
-            Effects {
-                http: Arc::new(Ureq::new()),
-                secrets: Arc::new(Links(BTreeMap::new())),
-                wall: Wall::System,
-            },
-            suzatary_io_local::source_health::beside(&scratch.path().join("heartbeat")),
-        )
-    };
-    let fetcher = suzatary_io_sources::web::Fetcher::new(std::time::Duration::from_secs(5));
-    let search = WebRequest::Search {
-        query: SearchQuery::try_from(format!("{}/hits", feed.origin)).expect("a query"),
-    };
-
-    let answered = suzatary_cli::web_performed(&fetcher, &deployed(vec![manifest]), &search)
-        .expect("the lookup answers");
-    assert_eq!(
-        answered.text,
-        "1. Ada\nhttps://example.test/ada\nA first note\n\n2. Bo\nhttps://example.test/bo\n"
-    );
-    assert_eq!(
-        suzatary_cli::web_performed(&fetcher, &deployed(vec![]), &search).expect_err("no lookup"),
-        WebFailure::NotSetUp
     );
 }

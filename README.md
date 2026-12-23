@@ -111,9 +111,9 @@ the full threat model.
 
 ## Quick start
 
-What you need: a box running [NixOS](https://nixos.org/download) (flakes on),
+What you need: a Linux box that stays on, NixOS or another Linux with Nix,
 [Tailscale](https://tailscale.com) on the box and your phone, and a Claude
-subscription.
+subscription. [`AGENT.md`](AGENT.md) section 1 says how to set each one up.
 
 Setting up is a series of commands, each with a check of what it must print:
 [`AGENT.md`](AGENT.md) holds them, written for a coding agent working on your
@@ -132,8 +132,11 @@ there is no login page and no public endpoint, by design.
 
 - **Mail setup is by hand**, once per account and per provider: Gmail and Microsoft
   through their plugins' sign-ins, Proton through its Bridge.
-- **The deployment assumes NixOS** and systemd user units; elsewhere you run
-  the same flake outputs under your own scheduler.
+- **The deployment needs systemd user units.** On NixOS the module declares
+  them. On another Linux with Nix, `nix run git+<app>#box -- install` installs
+  them, and `install --system` the root parts, the certificate's renewal among
+  them ([`AGENT.md`](AGENT.md) section 4.8); this is tested on Ubuntu,
+  Debian 13 and Fedora 45.
 - **One person per deployment**, reached only over a tailnet. There is no
   login page by design, and no public endpoint.
 - **Most of `docs/` is design plans, dated and written to the project's
@@ -151,7 +154,7 @@ there is no login page and no public endpoint, by design.
 | `app/` | The Rust workspace, one crate per concern (`context.toml` at the repository root names each and what it depends on): `record`, `store`, `inbox` and `secretary` hold the meaning; `os` and `io-*` hold the effects; `server` and `cli` (the one binary) run it; `pages` holds the app's pages; `wasm` is the same core for the browser; `plugin` hosts WebAssembly plugins and `plugin-ics` is the calendar one |
 | `web/` | The browser shell: TypeScript in one esbuild bundle, no framework, no npm. It paints the view trees that `app/pages` compiles to wasm |
 | `android/` | The portal: a WebView onto your box, holding nothing |
-| `nix/` | The NixOS module and the service derivations |
+| `nix/` | The units as data, which the NixOS module and the `box` command both print, and the service derivations |
 | `scripts/` | The operator's shell, the merge gate, the tests' drivers |
 | `templates/user/` | The template of your user repository: your data, and a flake whose lock pins the app you run |
 | `docs/`, `memory/` | The guide and design notes; the project's recorded decisions |

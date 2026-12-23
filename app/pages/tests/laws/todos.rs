@@ -631,11 +631,12 @@ fn rows_of(seen: &[viewtree::dom::Seen], todo: &str) -> usize {
 
 /// Another device's reading is not the answer to this device's act. The act's change is pending; a prices
 /// reading whose heads do not hold it is a reading, held behind what the person sees, and the one whose heads
-/// do hold it is the person's and ends the turn.
+/// do hold it is the person's and ends the write.
 #[test]
 fn another_devices_prices_are_not_the_answer_to_an_act() {
-    use std::collections::BTreeMap;
-    use viewtree::{At, Hearing, Turn, Whose};
+    use std::collections::BTreeSet;
+    use viewtree::state::ObjectKey;
+    use viewtree::{At, Hearing, Whose};
     let (mut page, _) = Runtime::<todos::Todos>::start(todos::Flags {
         context: context(true),
         chain: "life".to_owned(),
@@ -665,21 +666,22 @@ fn another_devices_prices_are_not_the_answer_to_an_act() {
         waiting: Vec::new(),
         refused: Vec::new(),
     };
-    let turn = Turn(1);
-    let mine = BTreeMap::from([(turn, "mine")]);
-    page.pend(turn);
+    let write = ObjectKey("mine".to_owned());
+    let mine = BTreeSet::from([write.clone()]);
+    page.pend(write.clone(), []);
+    let prices_source = <todos::Todos as viewtree::Program>::holds(&prices());
     let theirs = state(&["theirs"]).named(&mine);
     let (_, whose) = page.hear(prices(), Hearing::Reading, &theirs);
     assert_eq!(whose, Whose::Outside);
     assert!(
-        page.pending().contains(&turn),
-        "their fold does not end my turn"
+        page.pending(prices_source.as_ref()).any(|w| *w == write),
+        "their fold does not end my write"
     );
     let joined = state(&["theirs", "mine"]).named(&mine);
     let (_, whose) = page.hear(prices(), Hearing::Reading, &joined);
     assert_eq!(whose, Whose::Person);
     assert!(
-        page.pending().is_empty(),
+        page.pending(prices_source.as_ref()).next().is_none(),
         "the state that holds my write ends it"
     );
 }

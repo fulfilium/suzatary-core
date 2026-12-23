@@ -112,8 +112,8 @@ export interface Todos {
   fold: (at: string | null, untrusted: string) => string;
   /** The box's fold answer, priced through `chain` and `others`. */
   list: (at: string | null, untrusted: string, chain: string, others: Chains) => string;
-  /** `thirty::Thirty` of todo `id` at `at`, linked through `chains`. */
-  thirty: (id: string, at: string, untrusted: string, chains: Chains) => string;
+  /** `thirty::Thirty` of todo `id` of chain `chain` at `at`, priced through `chains`. */
+  thirty: (id: string, at: string, untrusted: string, chain: string, chains: Chains) => string;
   /** The events that revise todo `id` from what the replica holds of it, as the box spells them. */
   confirm: (id: string, at: string, actor: string, untrusted: string, note: string) => string;
   undo: (id: string, at: string, actor: string, untrusted: string) => string;
@@ -260,7 +260,6 @@ export interface Proposals extends Replicated, Written, Literals {
 }
 
 export interface Chains {
-  hold: (name: string, objects: string, untrusted: string) => string;
   hold_chain: (name: string, chain: ChainStore) => string;
   drop: (name: string) => void;
   /** The set at `at`, read once, to link every term of one reading. */
@@ -526,9 +525,9 @@ export function termJson(core: Core, literal: string): SpecNode {
   return checked("term_json", core.term_json(literal), payload.SpecNode);
 }
 
-/** Todo `id`'s thirty days at `at`, to the millisecond, linked through `chains`. */
-export const thirtyOf = (todos: Todos, chains: Chains, untrusted: readonly string[], id: string, at: string): text.Text<Thirty> =>
-  text.said(todos.thirty(id, at, JSON.stringify(untrusted), chains));
+/** Todo `id`'s thirty days at `at`, to the millisecond, priced through `chains` as a row of `chain`. */
+export const thirtyOf = (todos: Todos, chains: Chains, untrusted: readonly string[], chain: string, id: string, at: string): text.Text<Thirty> =>
+  text.said(todos.thirty(id, at, JSON.stringify(untrusted), chain, chains));
 
 /** The event `how` revises todo `id` by, spelled by the core from what the replica holds of it. */
 export const revisionOf = (todos: Todos, how: Revision, id: string, at: string, actor: string, untrusted: readonly string[]): string => {
@@ -890,9 +889,11 @@ export const planOf = (lines: Lines, quota: number | undefined): { readonly keep
 export const chosenOf = (lines: Lines, topics: TopicReading, chosen: readonly string[], pages: number): readonly SkeletonNode[] =>
   checked("chosen", lines.chosen(topics, JSON.stringify(chosen), pages), arr(payload.SkeletonNode));
 
-/** Said beside it: every block of its rounds' answers. */
-export const streamOf = (lines: Lines, topics: TopicReading, chosen: readonly string[], pages: number): Beside<StreamPayload, readonly AnsweredBlock[]> =>
-  said("stream", lines.stream(topics, JSON.stringify(chosen), pages), AnsweredBlocks);
+/** Said beside it: every block of its rounds' answers. Null while the lines held are too few to say any round. */
+export const streamOf = (lines: Lines, topics: TopicReading, chosen: readonly string[], pages: number): Beside<StreamPayload, readonly AnsweredBlock[]> | null => {
+  const read = lines.stream(topics, JSON.stringify(chosen), pages);
+  return read === undefined ? null : said("stream", read, AnsweredBlocks);
+};
 
 export const barOf = (topics: TopicReading): text.Text<TopicsPayload> => text.said(topics.bar());
 

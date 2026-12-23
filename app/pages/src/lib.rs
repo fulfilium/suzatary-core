@@ -21,7 +21,7 @@ mod destination;
 pub mod digest;
 mod dock;
 pub mod form;
-mod gives;
+pub mod frame;
 mod groups;
 mod header;
 pub mod held;
@@ -57,6 +57,7 @@ pub mod restore;
 pub mod route;
 pub mod runtime;
 pub mod secretary;
+mod serves;
 pub mod settings;
 pub mod sheet;
 pub mod shell;
@@ -110,7 +111,6 @@ macro_rules! hosted {
 hosted!(
     mail::Mail,
     memory::Memory,
-    about::About,
     settings::Settings = "settings.json",
     inbox::Inbox = "inbox.json",
     secretary::Secretary = "secretary.json",
@@ -162,7 +162,7 @@ viewtree::export_element!(ThreadPage = reading::One<thread::Thread>);
 #[cfg(target_arch = "wasm32")]
 viewtree::export_element!(MemoryPage = memory::Memory);
 #[cfg(target_arch = "wasm32")]
-viewtree::export_element!(AboutPage = about::About);
+viewtree::export_element!(AboutPage = viewtree::reads::Reads<about::About, frame::Framed>);
 #[cfg(target_arch = "wasm32")]
 viewtree::export_element!(CalendarPage = reading::One<calendar::Calendar>);
 #[cfg(target_arch = "wasm32")]

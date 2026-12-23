@@ -25,10 +25,6 @@ const WEB_APP_SKIPS: &[&str] = &[
     "app/tooling/tests", "app/wit/plugin.wit", "app/wit/actor.wit",
 ];
 
-/// The index reads the pins, not this tree's Rust nor its other documents.
-#[rustfmt::skip]
-const LIBRARIES: Paths = Paths::AllBut(&[Part::Listed(&["web", "android", "memory", "docs"]), Part::Listed(CLI_ONLY), Part::OtherMembers]);
-
 pub(crate) const RUST: Paths = Paths::AllBut(&[Part::Listed(RUST_BASE), Part::Listed(CLI_ONLY)]);
 #[rustfmt::skip]
 pub(crate) const WEB: Paths = Paths::AllBut(&[Part::Listed(UNREAD), Part::Listed(CLI_ONLY), Part::Listed(WEB_APP_SKIPS)]);
@@ -88,7 +84,7 @@ pub const GATE_SCRIPTS: &[&str] = &["merge-gate.sh", "background.sh", "nix-out.s
 /// What flake.nix and nix/ build the Nix outputs from.
 #[rustfmt::skip]
 const NIX: &[&str] = &[
-    "app-builds.sh", "build-web.sh", "followed.sh", "secret-rules.toml", "sign-apk.sh", "sign-apk-secrets.sh",
+    "app-builds.sh", "box.sh", "build-web.sh", "followed.sh", "secret-rules.toml", "sign-apk.sh", "sign-apk-secrets.sh",
     "typst-packages.mjs", "wasm-ceiling.sh", "web-inputs.sh", "web-static.sh", "wire.sh",
 ];
 const NIX_RUNS: Scripts = Scripts::Runs(&[NIX]);
@@ -131,6 +127,9 @@ pub const fn shared(dir: TestDir) -> &'static [Shared] {
         ],
     }
 }
+
+/// The members a scene's run builds: the server, and the plugin the links server loads.
+pub(crate) const SERVED: &[&str] = &["suzatary", "suzatary-plugin-fence"];
 
 /// The step that makes web-inputs' outputs.
 pub(crate) const OUTPUTS_MAKER: &str = "web-inputs";
@@ -210,7 +209,6 @@ const fn live(
         reads,
         beside,
         scripts: Scripts::Every,
-        also: &[],
         command,
     }
 }
@@ -222,8 +220,6 @@ pub const STEPS: &[Step] = &[
     tree(Lane::Check, "clippy", Reads::Paths(RUST), NOTHING, &["clippy_all"]),
     tree(Lane::Check, "clippy-fixture", Reads::Paths(RUST), NOTHING, &["clippy_all", "--features", "suzatary/fixture", "--features", "suzatary-tooling/seams"]),
     tree(Lane::Check, "doc", Reads::Paths(RUST), NOTHING, &["env", "RUSTDOCFLAGS=-D warnings", "cargo", "doc", "--manifest-path", "app/Cargo.toml", "-q", "--workspace", "--no-deps", "--features", "suzatary/fixture"]),
-    tree(Lane::Check, "libraries", Reads::Paths(LIBRARIES), NOTHING, &["scripts/libraries.sh", "--check"])
-        .running(Scripts::Runs(&[&["libraries.sh", "libraries.jq"]])).also(&["docs/libraries.md"]),
     tree(Lane::Tests, "build", Reads::Paths(RUST), NOTHING, &["build_once"]),
     tree(Lane::Tests, "fence-plugin", Reads::Paths(RUST), RUNNERS, &["suzatary_fence"]).running(NIX_RUNS),
     tree(Lane::Tests, "test", Reads::Units(Units::Crates), NOTHING, &["rust_test"]),

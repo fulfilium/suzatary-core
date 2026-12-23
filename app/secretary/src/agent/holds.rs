@@ -7,6 +7,7 @@ use crate::verb::Surface;
 use suzatary_base::chains::ChainPolicy;
 use suzatary_base::refusal::Refusal;
 use suzatary_base::writer::Writer;
+use suzatary_base::zone::Zone;
 use suzatary_digest::secretary::shown_record::{ShownRecord, Shows};
 use suzatary_inbox::secretary::changes::Act;
 
@@ -27,6 +28,7 @@ pub trait Holds: Surface<Answer: From<Value>> {
     /// The record of the conversations, as this surface's model may read it.
     fn record(call: &Self::Call<'_>) -> Result<ShownRecord<Self::Shows>, Refusal>;
     fn chain<'a>(call: &Self::Call<'a>) -> &'a ChainPolicy;
+    fn zone(call: &Self::Call<'_>) -> Zone;
     /// Perform or file `acts`, in order, on the call's chain, as this surface writes.
     fn write(call: &Self::Call<'_>, acts: Vec<Act>, filing: Self::Filing)
     -> Result<Value, Refusal>;

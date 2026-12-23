@@ -16,6 +16,6 @@ impl<S: Holds> Verb for ListOpenTodos<S> {
     const DESCRIPTION: &'static str = S::SAYS.list_open_todos;
 
     fn run(call: &S::Call<'_>, _: Chained<NoArgs>) -> Result<Value, Refusal> {
-        reads::list_open_todos(&S::agent(call), S::chain(call))
+        reads::list_open_todos(&S::agent(call), S::chain(call), S::zone(call))
     }
 }

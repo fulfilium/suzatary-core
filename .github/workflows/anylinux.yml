@@ -1,0 +1,86 @@
+name: Any Linux
+
+# `nix run .#box` against a real systemd, the user's manager and root's, on a distribution that is
+# not NixOS: on the runner itself, and in a Debian and a Fedora machine that is rebooted. The
+# checks are scripts/box-checks.sh and scripts/box-vm.sh.
+on:
+  push:
+    branches: [ master ]
+    paths: &read
+      - flake.nix
+      - flake.lock
+      - 'nix/**'
+      - scripts/box.sh
+      - scripts/box-checks.sh
+      - scripts/box-vm.sh
+      - scripts/serve-web.sh
+      - scripts/root-serving.sh
+      - app/cli/src/paths.rs
+      - .github/workflows/anylinux.yml
+  pull_request:
+    branches: [ master ]
+    paths: *read
+  schedule:
+    - cron: '43 4 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: anylinux-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  box:
+    name: box (ubuntu)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash -euo pipefail {0}
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@2126ae7fc54c9df00dd18f7f18754393182c73cd # v31.9.1
+        with:
+          extra_nix_config: |
+            max-jobs = auto
+
+      - name: Start the runner's user manager
+        run: |
+          sudo loginctl enable-linger "$USER"
+          echo "XDG_RUNTIME_DIR=/run/user/$(id -u)" >> "$GITHUB_ENV"
+          socket=/run/user/$(id -u)/systemd/private
+          for _ in $(seq 60); do [ -S "$socket" ] || sleep 1; done
+          test -S "$socket"
+
+      - name: The units
+        run: scripts/box-checks.sh user "$RUNNER_TEMP/user-repo"
+
+      - name: The root parts
+        run: scripts/box-checks.sh root "$RUNNER_TEMP/user-repo"
+
+      - name: Uninstall
+        run: scripts/box-checks.sh uninstall "$RUNNER_TEMP/user-repo"
+
+  vm:
+    name: box (${{ matrix.image }}, rebooted)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        image: [ debian, fedora ]
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@2126ae7fc54c9df00dd18f7f18754393182c73cd # v31.9.1
+      - name: Open /dev/kvm to the job
+        run: |
+          ls -l /dev/kvm
+          sudo chmod a+rw /dev/kvm
+      - name: Boot, install, reboot, check
+        run: scripts/box-vm.sh ${{ matrix.image }}

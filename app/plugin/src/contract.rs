@@ -7,7 +7,7 @@ use wasmtime::component::Component;
 
 /// The version of the contract this host links. While the version is 0.x, every minor version is a
 /// break, and a patch only adds: a component built at any `0.8.x` loads, because the linker matches
-/// a name against a definition of the same 0.x line. A lookup needs 0.8.1, where its world began.
+/// a name against a definition of the same 0.x line.
 pub const VERSION: &str = "0.8.1";
 
 /// The line of versions the host accepts.
@@ -54,7 +54,6 @@ fn exported(name: &str) -> Option<World> {
         ("suzatary:plugin/sync@", World::Source),
         ("suzatary:plugin/pull@", World::Mailbox),
         ("suzatary:plugin/render@", World::Sink),
-        ("suzatary:plugin/ask@", World::Lookup),
     ]
     .into_iter()
     .find_map(|(prefix, world)| name.starts_with(prefix).then_some(world))

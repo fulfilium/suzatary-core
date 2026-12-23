@@ -248,6 +248,7 @@ pub fn build(args: &Args) -> anyhow::Result<()> {
         a_coding_session(root)?;
         a_lease_card(root)?;
         undo_cards(root)?;
+        ended_looks(root)?;
     }
     let (open, done) = stock.stands();
     println!(
@@ -726,6 +727,82 @@ fn undo_cards(root: &Path) -> anyhow::Result<()> {
     Ok(())
 }
 
+/// The conversation three ended looks stand in: a page, no answer, a site that moved.
+pub const LOOKS_CONVERSATION: &str = "looks";
+
+/// One look per end, each performed over the fixture's web as a tap performs it.
+fn ended_looks(root: &Path) -> anyhow::Result<()> {
+    use suzatary_base::conversation_id::ConversationId;
+    use suzatary_conversations::secretary::store::{Entry, Kind};
+    use suzatary_inbox::secretary::acts::Act as BoxAct;
+    use suzatary_inbox::secretary::proposal::{Proposal, Reasons};
+    use suzatary_services::web::{SearchQuery, WebRequest, WebUrl};
+
+    let refused =
+        |refusal: suzatary_base::refusal::Refusal| anyhow::anyhow!("{}", refusal.message());
+    let read = crate::instance::Instance::open(&root.join("instance.toml"))?;
+    let store = read.conversation_stores();
+    let inbox = read.inbox_store();
+    let id = ConversationId::new(LOOKS_CONVERSATION)?;
+    let now = SystemClock.now();
+    transcript::start(
+        store.conversations(),
+        &id,
+        &Entry::Opened {
+            at: now,
+            title: suzatary_memory::secretary::words::Words::kept("The opening hours".to_owned()),
+            model: "scripted".to_owned(),
+            kind: Kind::Topic,
+        },
+    )?;
+    let page = |url: &str| url.parse::<WebUrl>().map(|url| WebRequest::Fetch { url });
+    for request in [
+        page("https://www.example.org/hours")?,
+        page("https://down.example.org/hours")?,
+        page("https://moved.example.org/hours")?,
+        WebRequest::Search {
+            query: SearchQuery::try_from("an outage".to_owned())?,
+        },
+    ] {
+        let (_, card) = suzatary_topics::secretary::filed::file(
+            store.conversations(),
+            &inbox,
+            &[],
+            now,
+            suzatary_topics::secretary::filed::Filing {
+                conversation: &id,
+                proposer: proposer::Proposer::Secretary,
+                proposal: Proposal::Act(BoxAct::Web {
+                    request: request.clone(),
+                    rule: None,
+                }),
+                reasons: Reasons::new(
+                    "the page has the opening hours",
+                    vec![format!("todo:life/{}", CAST.todos.urgent.id).parse()?],
+                )?,
+                serves: None,
+                revises: None,
+            },
+        )
+        .map_err(refused)?;
+        let performed = crate::commands::secretary::web_turn(
+            &store,
+            &id,
+            &request,
+            crate::commands::secretary::fixture_web(&request),
+        );
+        inbox::submit(
+            &inbox,
+            &card,
+            &prodrome_data::event::Actor::new(CAST.owner.actor)?,
+            now,
+            performed,
+        )
+        .map_err(refused)?;
+    }
+    Ok(())
+}
+
 /// The three triage cards [`undo_cards`] offers back, filed and withdrawn as not needed.
 fn withdrawn(
     store: &dyn suzatary_store::store::Prodrome<suzatary_inbox::secretary::inbox_event::InboxEvent>,
@@ -1060,51 +1137,67 @@ pub fn triage_run(instance: &Path) -> anyhow::Result<()> {
     let proposed = &CAST.proposed;
     filed(
         instance,
-        &serde_json::json!({
-            "todo_id": proposed.id,
-            "body": proposed.body,
-            "rationale": proposed.rationale.concat(),
-            "why": "A message asks for this.",
-            "sources": "briefing:2025-09-01",
-        }),
-        &serde_json::json!({
-            "kind": "completed",
-            "todo": proposed.id,
-            "note": "the rain did it",
-            "why": "A later message says it is done.",
-            "sources": "briefing:2025-09-01",
-        }),
+        [
+            (
+                "todo_add",
+                serde_json::json!({
+                    "todo_id": proposed.id,
+                    "body": proposed.body,
+                    "rationale": proposed.rationale.concat(),
+                    "why": "A message asks for this.",
+                    "sources": "briefing:2025-09-01",
+                }),
+            ),
+            (
+                "record",
+                serde_json::json!({
+                    "kind": "completed",
+                    "todo": proposed.id,
+                    "note": "the rain did it",
+                    "why": "A later message says it is done.",
+                    "sources": "briefing:2025-09-01",
+                }),
+            ),
+        ],
     )
 }
 
 /// # Errors
 /// The instance being unreadable, or a verb refusing.
-pub fn held_run(instance: &Path, todo: &str) -> anyhow::Result<()> {
+pub fn held_run(instance: &Path, todos: &[String]) -> anyhow::Result<()> {
     filed(
         instance,
-        &serde_json::json!({
-            "todo_id": todo,
-            "body": "A triage card, read from its summary",
-            "rationale": "testing a triage card's summary",
-            "why": "testing a triage card",
-            "sources": "briefing:2025-09-01",
-        }),
-        &serde_json::json!({
-            "kind": "completed",
-            "todo": todo,
-            "note": "done, testing",
-            "why": "testing a triage card",
-            "sources": "briefing:2025-09-01",
+        todos.iter().flat_map(|todo| {
+            [
+                (
+                    "todo_add",
+                    serde_json::json!({
+                        "todo_id": todo,
+                        "body": "A triage card, read from its summary",
+                        "rationale": "testing a triage card's summary",
+                        "why": "testing a triage card",
+                        "sources": "briefing:2025-09-01",
+                    }),
+                ),
+                (
+                    "record",
+                    serde_json::json!({
+                        "kind": "completed",
+                        "todo": todo,
+                        "note": "done, testing",
+                        "why": "testing a triage card",
+                        "sources": "briefing:2025-09-01",
+                    }),
+                ),
+            ]
         }),
     )
 }
 
-/// `todo_add` with `adding`, then `record` with `recording`, through the triage agent's surface
-/// over the fixture's stores.
+/// Each verb of `calls` in order, through the triage agent's surface over the fixture's stores.
 fn filed(
     instance: &Path,
-    adding: &serde_json::Value,
-    recording: &serde_json::Value,
+    calls: impl IntoIterator<Item = (&'static str, serde_json::Value)>,
 ) -> anyhow::Result<()> {
     let read = crate::instance::Instance::open(instance)?;
     let caps = crate::commands::mcp::Interpreters::assemble(&read, read.first());
@@ -1116,7 +1209,7 @@ fn filed(
     let inbox = read.inbox_store();
     let cards =
         suzatary_topics::secretary::filed::TriageCards::new(conversations.conversations(), &inbox);
-    for (verb, args) in [("todo_add", adding), ("record", recording)] {
+    for (verb, args) in calls {
         let args = args
             .as_object()
             .context("a verb's arguments are an object")?;
@@ -1274,7 +1367,60 @@ fn build_chain(root: &Path, stock: Stock) -> anyhow::Result<Option<Hash>> {
         }
     }
     write_cast_groups(&write, stock, born_at, made_at)?;
+    if matches!(stock, Stock::Apart) {
+        changed_apart(root, &store, made)?;
+    }
     Ok(linearised(&store)?.pop().map(|(name, _)| name))
+}
+
+/// The one todo of the apart stock, changed in its words and its number by two writers, neither of
+/// whom held the other's change: one record appended to the store, and one to a copy of it taken
+/// before, which the store then adopts.
+fn changed_apart(
+    root: &Path,
+    store: &suzatary_record::record::EventStore,
+    made: fpl::Instant,
+) -> anyhow::Result<()> {
+    let todo = &CAST.todos.flat;
+    let untrusted = prodrome_data::policy::Untrusted::of([Actor::new("triage")?]);
+    let apart = root.join("events-apart");
+    super::fixture_live::copy_tree(&root.join("events"), &apart, Path::new(""))?;
+    let replica = suzatary_record::record::open(apart, untrusted);
+    let write = |held: &suzatary_record::record::EventStore, days, actor, body, level| {
+        let at = fpl::datetime_of(made + Duration::days(days))?;
+        let record = mk_authored(
+            todo.id,
+            at,
+            actor,
+            "todo",
+            at,
+            suzatary_record::record::MarkupSource::from_chain(body),
+            mk_flat(level)?,
+            vec!["the fare changed".to_owned()],
+            "",
+            suzatary_record::record::MarkupSource::empty(),
+            None,
+            Vec::new(),
+            Vec::new(),
+            "",
+        )?;
+        anyhow::Ok(append_to(
+            held,
+            suzatary_record::record::GENESIS,
+            suzatary_record::record::stored(record),
+        )?)
+    };
+    let owner = CAST.owner.actor;
+    write(store, 5, owner, "Book the morning flight to Oslo", 0.45)?;
+    let theirs = write(
+        &replica,
+        6,
+        "assistant",
+        "Book the flight to Oslo, with one bag",
+        0.65,
+    )?;
+    store.adopt(&replica, &theirs, prodrome_data::husk::Sender::Stranger)?;
+    Ok(())
 }
 
 /// A situation of the planned stock: its id, its title and its level now.
@@ -1351,6 +1497,53 @@ const ACTIONS: [Action; 9] = [
     },
 ];
 
+/// The link that moves `situation` of the stock from its own level to `level`.
+fn reach(situation: &str, level: f64) -> anyhow::Result<prodrome_data::moves::Move> {
+    use prodrome_data::level::{Likelihood, Share};
+    use prodrome_data::moves::{Bound, Move};
+    let (.., now) = SITUATIONS
+        .iter()
+        .find(|(id, ..)| *id == situation)
+        .context("a situation of the stock")?;
+    Ok(Move {
+        bound: Bound::Closes {
+            share: Share::new((level - now) / (1.0 - now))?,
+        },
+        likelihood: Likelihood::CERTAIN,
+    })
+}
+
+/// The groups over the situations of `stock`'s plan: the id, the title and the members of each.
+fn components(stock: Stock) -> anyhow::Result<Vec<(&'static str, &'static str, Vec<Edge>)>> {
+    let to = |id: &str| -> anyhow::Result<Edge> { Ok(Edge::to(TodoId::new(id)?)) };
+    Ok(match stock {
+        Stock::Planned => vec![
+            (
+                "household",
+                "The household",
+                vec![to("home")?, to("garden")?],
+            ),
+            ("records", "The records", vec![to("papers")?]),
+            ("plan", "The plan", vec![to("household")?, to("records")?]),
+        ],
+        Stock::Split => vec![
+            (
+                "household",
+                "The household",
+                vec![to("home")?, to("garden")?],
+            ),
+            ("records", "The records", vec![to("papers")?]),
+        ],
+        Stock::Unrooted
+        | Stock::Cast
+        | Stock::Weighted
+        | Stock::Calm
+        | Stock::Settled
+        | Stock::Lone
+        | Stock::Apart => Vec::new(),
+    })
+}
+
 /// The planned stock's store: three situations under two components and one root, so the box
 /// prices each action by the situations it moves, and nine actions.
 fn write_plan<E: std::error::Error + Send + std::marker::Sync + 'static>(
@@ -1360,8 +1553,8 @@ fn write_plan<E: std::error::Error + Send + std::marker::Sync + 'static>(
     born_at: prodrome_data::literal::Datetime,
     made_at: prodrome_data::literal::Datetime,
 ) -> anyhow::Result<()> {
-    use prodrome_data::level::{Level, Likelihood};
-    use prodrome_data::moves::{Bound, Move, mk_outcome};
+    use prodrome_data::level::Level;
+    use prodrome_data::moves::mk_outcome;
     use prodrome_todo::event::{Effects, mk_effects_revised};
     use suzatary_record::record::{MarkupSource, Record};
     let owner = CAST.owner.actor;
@@ -1388,25 +1581,7 @@ fn write_plan<E: std::error::Error + Send + std::marker::Sync + 'static>(
     for (id, title, level) in SITUATIONS {
         record(id, suzatary_record::role::SITUATION, title, mk_flat(level)?)?;
     }
-    let to = |id: &str| -> anyhow::Result<Edge> { Ok(Edge::to(TodoId::new(id)?)) };
-    let components = match stock {
-        Stock::Planned => vec![
-            (
-                "household",
-                "The household",
-                vec![to("home")?, to("garden")?],
-            ),
-            ("records", "The records", vec![to("papers")?]),
-            ("plan", "The plan", vec![to("household")?, to("records")?]),
-        ],
-        Stock::Unrooted
-        | Stock::Cast
-        | Stock::Weighted
-        | Stock::Calm
-        | Stock::Settled
-        | Stock::Lone => Vec::new(),
-    };
-    for (id, title, members) in components {
+    for (id, title, members) in components(stock)? {
         record(
             id,
             "todo",
@@ -1414,14 +1589,6 @@ fn write_plan<E: std::error::Error + Send + std::marker::Sync + 'static>(
             Group::new(PRIORITY_POWER, members)?.term().clone(),
         )?;
     }
-    let reach = |level: f64| -> anyhow::Result<Move> {
-        Ok(Move {
-            bound: Bound::AtLeast {
-                level: Level::new(level)?,
-            },
-            likelihood: Likelihood::CERTAIN,
-        })
-    };
     for action in ACTIONS {
         let spec = if action.moves.is_empty() {
             mk_flat(0.9)?
@@ -1437,7 +1604,7 @@ fn write_plan<E: std::error::Error + Send + std::marker::Sync + 'static>(
                 moves: action
                     .moves
                     .iter()
-                    .map(|(s, level)| Ok((TodoId::new(*s)?, reach(*level)?)))
+                    .map(|(s, level)| Ok((TodoId::new(*s)?, reach(s, *level)?)))
                     .collect::<anyhow::Result<_>>()?,
             },
             Some(days) => Effects::Due {
@@ -1448,7 +1615,7 @@ fn write_plan<E: std::error::Error + Send + std::marker::Sync + 'static>(
                     .map(|(s, level)| {
                         Ok((
                             TodoId::new(*s)?,
-                            mk_outcome(reach(*level)?, Level::new(0.2)?)?,
+                            mk_outcome(reach(s, *level)?, Level::new(0.2)?)?,
                         ))
                     })
                     .collect::<anyhow::Result<_>>()?,
@@ -1461,8 +1628,8 @@ fn write_plan<E: std::error::Error + Send + std::marker::Sync + 'static>(
     Ok(())
 }
 
-/// One group for each group the cast names, so the list draws sections. No group is the root: a
-/// store with one root prices its todos under its objectives, which the cast leaves out.
+/// One group for each group the cast names, so the list draws sections, and one group over them,
+/// so the store has one top and is ranked.
 fn write_cast_groups<E: std::error::Error + Send + std::marker::Sync + 'static>(
     write: &impl Fn(suzatary_record::record::TodoEvent) -> Result<Hash, E>,
     stock: Stock,
@@ -1486,6 +1653,7 @@ fn write_cast_groups<E: std::error::Error + Send + std::marker::Sync + 'static>(
         return Ok(());
     }
     let edges = |ids: Vec<TodoId>| ids.into_iter().map(Edge::to).collect::<Vec<_>>();
+    let mut groups = Vec::new();
     for (at, (name, ids)) in members.into_iter().enumerate() {
         let mut edges = edges(ids);
         if let (Stock::Weighted, 0, Some(first)) = (stock, at, edges.first_mut()) {
@@ -1494,7 +1662,17 @@ fn write_cast_groups<E: std::error::Error + Send + std::marker::Sync + 'static>(
         let body = format!("{}{}", name[..1].to_uppercase(), &name[1..]);
         let id = TodoId::new(name)?;
         write_group(&write, id.as_str(), &body, born_at, made_at, owner, edges)?;
+        groups.push(id);
     }
+    write_group(
+        &write,
+        "everything",
+        "Everything",
+        born_at,
+        made_at,
+        owner,
+        edges(groups),
+    )?;
     Ok(())
 }
 
@@ -2361,9 +2539,13 @@ pub enum Stock {
     Planned,
     /// The planned stock's situations and actions under no group, so no root and no price.
     Unrooted,
+    /// The planned stock without its top group, so two groups stand at the top and no root.
+    Split,
     /// Every todo of the cast, the first member of the first group counting little to it, so the
     /// list draws that group's note.
     Weighted,
+    /// One open todo that two writers changed apart, so its page draws the notice of a conflict.
+    Apart,
 }
 
 impl Stock {
@@ -2375,14 +2557,14 @@ impl Stock {
             }
             Stock::Calm => vec![&todos.flat, &todos.checklist, &todos.high],
             Stock::Settled => vec![&todos.resolved],
-            Stock::Lone => vec![&todos.flat],
-            Stock::Planned | Stock::Unrooted => Vec::new(),
+            Stock::Lone | Stock::Apart => vec![&todos.flat],
+            Stock::Planned | Stock::Unrooted | Stock::Split => Vec::new(),
         }
     }
 
     /// Whether it writes the situations and actions of the plan.
     fn plans(self) -> bool {
-        matches!(self, Stock::Planned | Stock::Unrooted)
+        matches!(self, Stock::Planned | Stock::Unrooted | Stock::Split)
     }
 }
 
@@ -2420,9 +2602,9 @@ pub struct TriageArgs {
     /// The fixture deployment's instance file.
     #[arg(long)]
     instance: PathBuf,
-    /// Instead, add and complete this todo at 40%, filed as its own card.
+    /// Instead, add and complete each of these todos at 40%, each filed as its own card.
     #[arg(long)]
-    hold: Option<String>,
+    hold: Vec<String>,
 }
 
 /// `suzatary-dev fixture-triage`: run the agent's writer again, so a scene can check that the
@@ -2431,9 +2613,9 @@ pub struct TriageArgs {
 /// # Errors
 /// The instance being unreadable.
 pub fn triage(args: &TriageArgs) -> anyhow::Result<()> {
-    let ran = match &args.hold {
-        Some(todo) => held_run(&args.instance, todo),
-        None => triage_run(&args.instance),
+    let ran = match args.hold.as_slice() {
+        [] => triage_run(&args.instance),
+        todos => held_run(&args.instance, todos),
     };
     match ran {
         Ok(()) => {

@@ -15,6 +15,7 @@ use prodrome_term::term::Term;
 use prodrome_todo::event::TodoEvent;
 use suzatary_base::capability::Clock;
 use suzatary_base::escape::markup_text;
+use suzatary_base::refusal::Refusal;
 use suzatary_io_local::clock::SystemClock;
 use suzatary_record::record::{Node, Sides, stored};
 use suzatary_release::release::{
@@ -26,6 +27,7 @@ use suzatary_store::store::Prodrome;
 use super::{chain_at, store_of};
 use crate::instance::{ChainDir, Instance, project};
 use suzatary_signatures::believed::Believed;
+use suzatary_todo::held::Held;
 
 #[derive(Debug, clap::Args)]
 pub struct Args {
@@ -459,14 +461,18 @@ fn items(
     let actor = actor.as_str();
     let _held = writer.locked().context("taking the store's write lock")?;
     let sides = writer.sides().context("reading the plan store")?;
-    let Some(parent) = suzatary_todo::todos::current(&sides.0, now, release) else {
-        bail!("no todo {release:?} in the plan store");
-    };
-    let spec = Items::of(&parent.payload.spec)
-        .revised(&add, &remove)?
-        .term(now)
-        .map_err(|e| anyhow::anyhow!("{e}"))?;
-    let event = suzatary_todo::authoring::respecified(&parent, spec, now, actor, "items")
+    let event = Held::read(&sides, release, now, &dir.policy.untrusted)
+        .and_then(|parent| {
+            let spec = parent.respec(|spec| {
+                let items = Items::of(spec)
+                    .revised(&add, &remove)
+                    .map_err(|failed| Refusal::bad_request(failed.to_string()))?;
+                items
+                    .term(now)
+                    .map_err(|failed| Refusal::bad_request(failed.to_string()))
+            })?;
+            suzatary_todo::authoring::respecified(parent.record(), spec, now, actor, "items")
+        })
         .map_err(|refusal| anyhow::anyhow!("{}", refusal.message()))?;
     writer
         .append(stored(event))

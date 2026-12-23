@@ -8,15 +8,16 @@ use chrono::NaiveDate;
 use components::{Disclosure, Fold, Folds, Go, Role as ToggleRole, Switch, Tick, checkbox, toggle};
 use prodrome_json::FromJson;
 use std::collections::BTreeMap;
-use suzatary_api::wire::{Attachment, Levelled, Membership, Moved, TodoPayload, UpdateTodo};
+use std::iter::once;
+use suzatary_api::wire::{Attachment, Levelled, Membership, TodoPayload, UpdateTodo};
 use suzatary_base::escape::{Escaped, unescape_markup};
 use suzatary_base::reference::TodoRef;
-use suzatary_base::thirty::{Span, Thirty as Sampled};
+use suzatary_base::thirty::Thirty as Sampled;
 use suzatary_record::todo::{Cycle, Patch, TodoPatch};
+use suzatary_record::wire::Work;
 use suzatary_record::wire::record::SubTodo;
 use suzatary_todo::wire::todo::{
-    Authored, AuthoredSource, Calibrated, Entry, FieldChange, Fulfillment, Holds, Link, Neighbour,
-    Reverses,
+    Authored, AuthoredSource, Calibrated, Entry, FieldChange, Holds, Link, Neighbour, Reverses,
 };
 use suzatary_topics::secretary::build;
 use suzatary_topics::wire::topics::InboxState;
@@ -32,15 +33,16 @@ use crate::chrome::{
 };
 
 use crate::form::{self, Kind, Markup, PriceMsg, Pricing, Refusal};
-use crate::gives::{Giving, situations};
 use crate::groups::Chip;
 use crate::held::{Folded, Prices, Unsents};
 use crate::pending::{Asks, Heard, Pending};
 use crate::places::{Place, Question};
 use crate::restore::{self, Ends, Restore, Restoring};
 use crate::runtime::{
-    self, Act, AppEffect, Context, Core, Effect, Gate, Input, Kept, Listening, Local, Secret, alert,
+    self, Act, AppEffect, Context, Core, Effect, Gate, Input, Kept, Listening, Local, Secret,
+    alert, pressed,
 };
+use crate::serves::{ServesMsg, Serving};
 use crate::todoparts::{
     Acting, Standing, Verb, acts, begin, chips, conflicts, gained, headline, is_open, kind, markup,
     moving, said, worded,
@@ -185,6 +187,12 @@ enum Deferring {
 }
 
 #[derive(Debug, Clone)]
+enum Moving {
+    Shut,
+    Open(Serving),
+}
+
+#[derive(Debug, Clone)]
 enum Levelling {
     Shut,
     Open {
@@ -194,19 +202,15 @@ enum Levelling {
     },
 }
 
-#[derive(Debug, Clone)]
-enum Moving {
-    Shut,
-    Open(Box<Giving>),
-}
-
 #[derive(Debug, Clone, PartialEq)]
 enum Thirty {
-    Sampling,
-    Unheld,
-    Unpriced,
-    Drawn(Span),
-    Failed(String),
+    Unasked,
+    Asked(i64),
+    /// Stays drawn while a later ask, at `at`, is on its way.
+    Answered {
+        at: i64,
+        said: Result<Sampled, String>,
+    },
 }
 
 #[derive(Debug, Clone)]
@@ -224,7 +228,6 @@ pub struct Model {
     asks: Heard,
     filing: bool,
     thirty: Thirty,
-    sampled: Option<i64>,
     note: String,
     edit: Editing,
     defer: Deferring,
@@ -258,14 +261,6 @@ pub enum DeferMsg {
 }
 
 #[derive(Debug, Clone)]
-pub enum MovesMsg {
-    Toggle(bool),
-    Pick(String),
-    Due(String),
-    Send,
-}
-
-#[derive(Debug, Clone)]
 pub enum LevelMsg {
     Toggle(bool),
     Percent(String),
@@ -283,7 +278,7 @@ pub enum Msg {
     Edit(EditMsg),
     Defer(DeferMsg),
     Level(LevelMsg),
-    Moves(MovesMsg),
+    Serves(ServesMsg),
     Tick(usize),
     Regroup(String, Attachment),
     Flip(Part),
@@ -313,8 +308,7 @@ impl Model {
             proposed: 0,
             asks: Heard::default(),
             filing: false,
-            thirty: Thirty::Sampling,
-            sampled: None,
+            thirty: Thirty::Unasked,
             note: String::new(),
             edit: Editing::Shut,
             defer: Deferring::Shut,
@@ -360,9 +354,13 @@ impl Model {
     }
 
     fn folded(&self) -> Option<&Entry> {
+        self.rows()?.entry(&self.id)
+    }
+
+    fn rows(&self) -> Option<&Folded> {
         match &self.fold {
-            Reading::Val { v: Some(f) } => f.entry(&self.id),
-            Reading::Val { v: None } | Reading::Loading | Reading::Error { .. } => None,
+            Reading::Val { v } => v.as_ref(),
+            Reading::Loading | Reading::Error { .. } => None,
         }
     }
 
@@ -419,13 +417,6 @@ impl Model {
         }
     }
 
-    fn sample_at(&self) -> Option<i64> {
-        match &self.fold {
-            Reading::Val { v: Some(f) } => crate::zone::ms(&f.at),
-            Reading::Val { v: None } | Reading::Error { .. } | Reading::Loading => None,
-        }
-    }
-
     fn build(&self) -> Act {
         Act::Build {
             todo: self.reference(),
@@ -443,19 +434,34 @@ impl Model {
     }
 
     fn resample(&mut self) -> Vec<Fx> {
-        let at = self.sample_at();
-        if at.is_none() || at == self.sampled {
-            return Vec::new();
+        let asked = match &self.thirty {
+            Thirty::Unasked => None,
+            Thirty::Asked(at) | Thirty::Answered { at, .. } => Some(*at),
+        };
+        match self.instant() {
+            Some(now) if Some(now) != asked => self.sample(now),
+            Some(_) | None => Vec::new(),
         }
-        self.sampled = at;
+    }
+
+    /// A curve that is drawn stands until the answer.
+    fn sample(&mut self, at: i64) -> Vec<Fx> {
+        match &mut self.thirty {
+            Thirty::Answered { at: last, .. } => *last = at,
+            Thirty::Unasked | Thirty::Asked(_) => self.thirty = Thirty::Asked(at),
+        }
         vec![Effect::Other(AppEffect::Core {
             ask: Ask::Thirty,
             question: Core::Thirty {
                 chain: self.chain.clone(),
                 id: self.id.clone(),
-                ms: at.unwrap_or_default(),
+                ms: at,
             },
         })]
+    }
+
+    fn instant(&self) -> Option<i64> {
+        crate::zone::ms(&self.rows()?.at)
     }
 
     fn fold(&self, part: Part) -> Fold {
@@ -522,7 +528,7 @@ impl Model {
             Msg::Edit(m) => self.edited(m),
             Msg::Defer(m) => self.deferred(m),
             Msg::Level(m) => self.levelled(m),
-            Msg::Moves(m) => self.moved(m),
+            Msg::Serves(m) => self.served(m),
             Msg::Tick(line) => self.tick(line),
             Msg::Regroup(group, how) => self.regroup(group, how),
             Msg::Flip(part) => {
@@ -734,55 +740,9 @@ impl Model {
     }
 
     fn level_now(&self) -> String {
-        match self.entry().and_then(|e| e.value) {
-            Some(Fulfillment::Number(v)) => format!("{:.0}", v * 100.0),
-            Some(Fulfillment::Absent(_)) | None => String::new(),
-        }
-    }
-
-    fn moved(&mut self, m: MovesMsg) -> Vec<Fx> {
-        if let (MovesMsg::Toggle(true), Moving::Shut) = (&m, &self.moving) {
-            self.moving = Moving::Open(Box::default());
-            return Vec::new();
-        }
-        let Moving::Open(giving) = &mut self.moving else {
-            return Vec::new();
-        };
-        match m {
-            MovesMsg::Toggle(true) => Vec::new(),
-            MovesMsg::Toggle(false) => {
-                self.moving = Moving::Shut;
-                Vec::new()
-            }
-            MovesMsg::Pick(situation) => {
-                giving.said.edited();
-                giving.pick(situation);
-                Vec::new()
-            }
-            MovesMsg::Due(due) => {
-                giving.said.edited();
-                giving.due = due;
-                Vec::new()
-            }
-            MovesMsg::Send => match giving.read() {
-                Err(words) => {
-                    giving.said.say(&words);
-                    vec![alert(words)]
-                }
-                Ok((gives, due)) => {
-                    giving.said.edited();
-                    let act = Act::Moves {
-                        chain: self.chain.clone(),
-                        moves: Box::new(Moved {
-                            todo: self.id.clone(),
-                            gives,
-                            due,
-                        }),
-                    };
-                    self.keep(Write::Moves, act)
-                }
-            },
-        }
+        self.entry()
+            .and_then(|e| e.value?.number())
+            .map_or_else(String::new, form::as_percent)
     }
 
     fn levelled(&mut self, m: LevelMsg) -> Vec<Fx> {
@@ -813,11 +773,10 @@ impl Model {
                 *why = w;
                 Vec::new()
             }
-            LevelMsg::Send => match percent.trim().parse::<u8>() {
-                Err(_) => {
-                    let words = "Give the level as a whole percent, from 0 to 100.".to_owned();
-                    said.say(&words);
-                    vec![alert(words)]
+            LevelMsg::Send => match form::percent(percent) {
+                Err(words) => {
+                    said.say(words);
+                    vec![alert(words.to_owned())]
                 }
                 Ok(percent) => {
                     said.edited();
@@ -835,8 +794,52 @@ impl Model {
         }
     }
 
+    fn served(&mut self, m: ServesMsg) -> Vec<Fx> {
+        let Moving::Open(form) = &mut self.moving else {
+            if let (ServesMsg::Toggle(true), Some(p)) = (m, self.payload()) {
+                self.moving = Moving::Open(Serving::of(p.moves.first()));
+            }
+            return Vec::new();
+        };
+        match m {
+            ServesMsg::Toggle(true) => {}
+            ServesMsg::Toggle(false) => self.moving = Moving::Shut,
+            ServesMsg::Due(day) => form.due(day),
+            ServesMsg::Typed { goal, level, words } => form.typed(goal, level, words),
+            ServesMsg::Find(words) => form.find(words),
+            ServesMsg::Add(goal) => {
+                return form
+                    .add(goal)
+                    .map(|field| Effect::Focus { field })
+                    .into_iter()
+                    .collect();
+            }
+            ServesMsg::TakeOff(goal) => form.take_off(goal),
+            ServesMsg::Send => {
+                let rows = match &self.fold {
+                    Reading::Val { v } => v.as_ref(),
+                    Reading::Loading | Reading::Error { .. } => None,
+                };
+                return match form.read(&self.id, rows) {
+                    Err(words) => {
+                        let field = form.asked().map(|field| Effect::Focus { field });
+                        once(alert(words)).chain(field).collect()
+                    }
+                    Ok(moved) => {
+                        let act = Act::Moves {
+                            chain: self.chain.clone(),
+                            moves: Box::new(moved),
+                        };
+                        self.keep(Write::Moves, act)
+                    }
+                };
+            }
+        }
+        Vec::new()
+    }
+
     fn page_now(&self) -> i64 {
-        self.sample_at().unwrap_or_else(|| {
+        self.instant().unwrap_or_else(|| {
             self.today
                 .and_hms_opt(12, 0, 0)
                 .map_or(0, |t| t.and_utc().timestamp_millis())
@@ -850,8 +853,6 @@ impl Model {
         }
     }
 
-    /// A new reading of the todo: an edit opened over content another writer has since changed starts afresh, and a tick
-    /// the reading holds is no longer pending.
     fn reread(&mut self) {
         let held: Vec<bool> = self
             .entry()
@@ -971,9 +972,7 @@ impl Model {
                 if self.resetting == Pressing::Running {
                     self.resetting = Pressing::Idle;
                 }
-                // A commit to the replica moves the thirty days.
-                self.sampled = None;
-                let mut out = self.resample();
+                let mut out = self.instant().map_or_else(Vec::new, |at| self.sample(at));
                 out.extend(self.caught_up(Owed::Nothing));
                 out
             }
@@ -1010,14 +1009,14 @@ impl Model {
 
     fn answered(&mut self, ask: Ask, answer: Answer) -> Vec<Fx> {
         match ask {
-            Ask::Reread => Vec::new(),
             Ask::Thirty => {
-                self.thirty = match answered::<Sampled>(answer) {
-                    Err(e) => Thirty::Failed(e),
-                    Ok(Sampled::Unheld) => Thirty::Unheld,
-                    Ok(Sampled::Unpriced) => Thirty::Unpriced,
-                    Ok(Sampled::Drawn { span }) => Thirty::Drawn(span),
-                };
+                match self.thirty {
+                    Thirty::Unasked => {}
+                    Thirty::Asked(at) | Thirty::Answered { at, .. } => {
+                        let said = answered::<Sampled>(answer);
+                        self.thirty = Thirty::Answered { at, said };
+                    }
+                }
                 Vec::new()
             }
             Ask::Built => match answered::<Kept>(answer) {
@@ -1030,7 +1029,8 @@ impl Model {
                     }]
                 }
             },
-            Ask::Undo { of } => self.run(Acting::Undo(of)),
+            Ask::Undo { of } if pressed(&answer) => self.run(Acting::Undo(of)),
+            Ask::Reread | Ask::Undo { .. } => Vec::new(),
             Ask::Written { write } => match answered::<Kept>(answer) {
                 Ok(Kept {}) => self.done(write),
                 Err(words) => self.refused(write, words),
@@ -1042,21 +1042,26 @@ impl Model {
         if let Write::Tick { line } = write {
             self.ticking.remove(&line);
         }
-        let form = match (write, &mut self.edit, &mut self.level, &mut self.moving) {
-            (Write::Save, Editing::Open(e), _, _) => Some(&mut e.said),
-            (Write::Defer, _, _, _) => match &mut self.defer {
+        let form = match (write, &mut self.edit, &mut self.level) {
+            (Write::Save, Editing::Open(e), _) => Some(&mut e.said),
+            (Write::Defer, _, _) => match &mut self.defer {
                 Deferring::Open { said, .. } => Some(said),
                 Deferring::Shut => None,
             },
-            (Write::Level, _, Levelling::Open { said, .. }, _) => Some(said),
-            (Write::Moves, _, _, Moving::Open(giving)) => Some(&mut giving.said),
+            (Write::Level, _, Levelling::Open { said, .. }) => Some(said),
+            (Write::Moves, _, _) => {
+                if let Moving::Open(form) = &mut self.moving {
+                    form.refuse(&words);
+                    return vec![alert(words)];
+                }
+                None
+            }
             (
                 Write::Act { .. }
                 | Write::Save
                 | Write::Tick { .. }
                 | Write::Regroup
-                | Write::Level
-                | Write::Moves,
+                | Write::Level,
                 ..,
             ) => None,
         };
@@ -1161,17 +1166,17 @@ impl Model {
                 words: format!("regrouped {}", self.id),
                 kind: ToastKind::Info,
             }],
-            Write::Level => {
-                self.level = Levelling::Shut;
-                vec![Effect::Toast {
-                    words: format!("set the level of {}", self.id),
-                    kind: ToastKind::Info,
-                }]
-            }
             Write::Moves => {
                 self.moving = Moving::Shut;
                 vec![Effect::Toast {
                     words: format!("set the moves of {}", self.id),
+                    kind: ToastKind::Info,
+                }]
+            }
+            Write::Level => {
+                self.level = Levelling::Shut;
+                vec![Effect::Toast {
+                    words: format!("set the level of {}", self.id),
                     kind: ToastKind::Info,
                 }]
             }
@@ -1183,7 +1188,6 @@ impl Model {
         let offsets = &self.context.offsets;
         let entry = self.entry();
         let status = match (&self.page.reading, entry) {
-            // A page never fetched is drawn from the fold, and says so.
             (Reading::Error { .. }, Some(_)) => Status::Quiet,
             (r, _) => chrome::status(r, None, offsets, Msg::Retry),
         };
@@ -1260,8 +1264,6 @@ impl Model {
         (!held.is_empty()).then(|| view! { Div "cardmeta" [held] })
     }
 
-    /// Its price as the list shows it: the price of a todo that waits on it where one is more
-    /// urgent, with its own price and that todo, and a mark while a need is open.
     fn fulfil(&self, e: &Entry) -> Node<Msg> {
         let needs = match &self.fold {
             Reading::Val { v: Some(f) } => Some(f.needs(&self.chain)),
@@ -1305,7 +1307,7 @@ impl Model {
             self.news(),
             claim(e),
             self.proposed(),
-            Some(self.curve()),
+            self.curve(e),
             Some(payload.map_or_else(
                 || {
                     para(
@@ -1369,25 +1371,26 @@ impl Model {
                     .drawn("", Msg::Defer(DeferMsg::Toggle(!open)), || vec![view! { Div "pickerhead draftform" [inner] }]),
             ] }
         });
-        Some(view! { Div "editpanels" [editbox, defer, self.level_box(e), self.moves_box(e)] })
+        Some(view! { Div "editpanels" [editbox, self.moves_box(e), defer, self.level_box(e)] })
     }
 
     fn moves_box(&self, e: &Entry) -> Option<Node<Msg>> {
-        if !is_open(e) {
-            return None;
-        }
-        let situations = match &self.fold {
-            Reading::Val { v: Some(f) } => situations(&f.entries),
-            Reading::Val { v: None } | Reading::Loading | Reading::Error { .. } => Vec::new(),
-        };
+        let payload = self.payload().filter(|p| is_open(e) && p.rule.is_empty())?;
+        // A store can hold a link from a goal; only this form takes it off.
+        let linked = payload.moves.iter().any(|work| !work.goals.is_empty());
+        let goal = e.authored.as_ref().is_some_and(|a| kind(a) == "situation");
+        (linked || !goal).then_some(())?;
         let (open, form) = match &self.moving {
-            Moving::Shut => (false, Giving::default()),
-            Moving::Open(giving) => (true, giving.as_ref().clone()),
+            Moving::Shut => (false, None),
+            Moving::Open(form) => (true, Some(form)),
         };
-        let today = self.today;
+        let form = form.map(|form| {
+            form.view(&self.id, self.rows(), self.today)
+                .map(Msg::Serves)
+        });
         Some(view! { Div "why editbox movesbox" [
-            Disclosure::new("Moves…", Fold::of_open(open), "movesbody")
-                .drawn("", Msg::Moves(MovesMsg::Toggle(!open)), move || vec![form.view(&situations, today)]),
+            Disclosure::new("What it does for goals…", Fold::of_open(open), "movesbody")
+                .drawn("", Msg::Serves(ServesMsg::Toggle(!open)), || form.into_iter().collect()),
         ] })
     }
 
@@ -1425,7 +1428,13 @@ impl Model {
                 ] }
             });
         let rule = self.payload().and_then(|p| rule(&p.rule));
-        let why = self.payload().map(|p| why(&p.why, self.dated()));
+        let why = match Standing::of_entry(e) {
+            Standing::Absent => None,
+            Standing::Value(_)
+            | Standing::NotYet(_)
+            | Standing::OnLoop(_)
+            | Standing::Unlinked(_) => self.payload().map(|p| why(&p.why, self.dated())),
+        };
         view! { Div "reading" [detail, rule, why] }
     }
 
@@ -1506,8 +1515,6 @@ impl Model {
         ] })
     }
 
-    /// The reset of this copy from the box: it asks first, naming what it drops, and is busy until the
-    /// replica's unsent reading comes again.
     fn reset(&self, lost: usize) -> Node<Msg> {
         match self.resetting {
             Pressing::Idle => {
@@ -1562,28 +1569,43 @@ impl Model {
         })
     }
 
-    fn curve(&self) -> Node<Msg> {
-        let say = |s: &str| para("legend", s);
+    fn curve(&self, e: &Entry) -> Option<Node<Msg>> {
+        match Standing::of_entry(e) {
+            Standing::Value(_) => {}
+            Standing::Absent
+            | Standing::NotYet(_)
+            | Standing::OnLoop(_)
+            | Standing::Unlinked(_) => return None,
+        }
         let inside = match &self.thirty {
-            Thirty::Sampling | Thirty::Drawn(Span::Unsampled) => placeholder(Shape::Lines),
-            Thirty::Unheld => say(
+            Thirty::Unasked
+            | Thirty::Answered {
+                said: Ok(Sampled::Nothing),
+                ..
+            } => return None,
+            Thirty::Asked(_) => placeholder(Shape::Lines),
+            Thirty::Answered {
+                said: Ok(Sampled::Unheld),
+                ..
+            } => para(
+                "legend",
                 "No curve yet: this browser does not hold this todo's events. It draws once they sync.",
             ),
-            Thirty::Unpriced => say(
-                "No curve: nothing recorded by now gives this todo a spec or a checklist, so it has no function to draw.",
-            ),
-            Thirty::Failed(e) => para("problem", format!("No curve: {e}")),
-            Thirty::Drawn(Span::Sampled { drawn }) => crate::part::part(
+            Thirty::Answered { said: Err(e), .. } => para("problem", format!("No curve: {e}")),
+            Thirty::Answered {
+                said: Ok(Sampled::Drawn { drawn }),
+                ..
+            } => crate::part::part(
                 &self.id,
                 &crate::part::Part::Curve {
                     drawn: drawn.clone(),
                 },
             ),
         };
-        view! { Section "pricebox" [
+        Some(view! { Section "pricebox" [
             view! { H2 "priceheading" ["Fulfillment, 30 days"] },
             view! { Div "curvebox" [inside] },
-        ] }
+        ] })
     }
 
     fn noted(&self, p: &TodoPayload) -> Option<Node<Msg>> {
@@ -1741,7 +1763,7 @@ fn conflicts_block(e: &Entry) -> Option<Node<Msg>> {
         states,
         candidates,
         list,
-        para("conflictwhat", "Two writers changed this at once. Every version stands until one is chosen, and the number is the most urgent version's. Any change you make now settles it."),
+        para("conflictwhat", "Two writers changed this at once, and every version stands until it is settled. Under Edit, changing the words settles the words, and a new cycle “On the calendar” settles the number. A plain number is set at the terminal: suzatary todo update --percent. Until then the number is the most urgent version's."),
     ] })
 }
 
@@ -1799,8 +1821,8 @@ fn rule(lines: &[String]) -> Option<Node<Msg>> {
     ] })
 }
 
-fn moves(candidates: &[Vec<String>], dated: Option<Node<Msg>>) -> Option<Node<Msg>> {
-    let list = |lines: &Vec<String>| view! { Ul "rationale" [lines.iter().map(|l| view! { Li [l.as_str()] }).collect::<Vec<_>>()] };
+fn moves(candidates: &[Work], dated: Option<Node<Msg>>) -> Option<Node<Msg>> {
+    let list = |work: &Work| view! { Ul "rationale" [work.lines().iter().map(|l| view! { Li [l.as_str()] }).collect::<Vec<_>>()] };
     let (first, rest) = candidates.split_first()?;
     Some(view! { Section "todomoves" [
         view! { H2 ["What doing it moves"] },
@@ -2103,8 +2125,6 @@ mod tests {
         })
     }
 
-    /// One thing the page hears about a write: its answer, or a reading of the replica's unsent
-    /// acts, with or without one of this todo.
     #[derive(Debug, Clone, Copy, PartialEq, Eq)]
     enum Heard {
         Answer,
@@ -2161,7 +2181,6 @@ mod tests {
         ];
         for order in orders {
             let mut m = opened();
-            // The reading before the write: nothing of it unsent.
             assert!(
                 !hear(&mut m, Heard::Taken),
                 "{order:?}: nothing is owed before a write"

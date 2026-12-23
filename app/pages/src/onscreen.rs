@@ -63,7 +63,9 @@ pub(crate) enum Reader {
         #[ts(type = "number")]
         fetched_at: i64,
     },
-    Local,
+    Local {
+        writes: viewtree::At,
+    },
 }
 
 /// Whether a reading about now is still current: a failed fetch makes it `Stale`.
@@ -94,6 +96,7 @@ pub(crate) enum Event {
         heads: BTreeSet<String>,
         fresh: Freshness,
         order: Order,
+        writes: viewtree::At,
     },
     Cached {
         fold: CachedFold,
@@ -177,11 +180,12 @@ impl Machine for Fold {
                 heads,
                 fresh,
                 order,
+                writes,
             } => self.show(
                 entries,
                 at,
                 Now {
-                    reader: Reader::Local,
+                    reader: Reader::Local { writes },
                     heads,
                     next,
                     fresh,
@@ -266,14 +270,13 @@ impl Fold {
             Fold::Shown {
                 by: By::Now(was), ..
             } => match (&was.reader, reader) {
-                (Reader::Box { .. }, Reader::Local) => true,
-                (Reader::Local, Reader::Box { .. }) => false,
-                (Reader::Box { .. }, Reader::Box { .. }) | (Reader::Local, Reader::Local) => {
-                    match order {
-                        Order::Same | Order::Above | Order::Unknown => true,
-                        Order::Below | Order::Apart => false,
-                    }
-                }
+                (Reader::Box { .. }, Reader::Local { .. }) => true,
+                (Reader::Local { .. }, Reader::Box { .. }) => false,
+                (Reader::Box { .. }, Reader::Box { .. })
+                | (Reader::Local { .. }, Reader::Local { .. }) => match order {
+                    Order::Same | Order::Above | Order::Unknown => true,
+                    Order::Below | Order::Apart => false,
+                },
             },
         }
     }
@@ -473,6 +476,7 @@ mod tests {
                 heads: heads(h),
                 fresh,
                 order: ordered(h),
+                writes: viewtree::At::default(),
             },
             Act::Cached(entries, fetched_at) => Event::Cached {
                 fold: CachedFold {
@@ -567,7 +571,7 @@ mod tests {
                         ..
                     }) if next_local => false,
                     Some(Now {
-                        reader: Reader::Local,
+                        reader: Reader::Local { .. },
                         ..
                     }) if !next_local => true,
                     Some(was) => {

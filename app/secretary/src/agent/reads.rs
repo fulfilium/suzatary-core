@@ -4,9 +4,7 @@ use prodrome_data::event::TodoId;
 use prodrome_fpl::fpl;
 use prodrome_reading::groups::Groups;
 use prodrome_todo::group::Referent;
-use prodrome_todo::payload::Payload as _;
 use serde_json::{Value, json};
-use suzatary_record::moves::{in_force, shown as moves_shown};
 use suzatary_record::record::{ChainEvent, TodoEvent};
 use suzatary_record::role::SITUATION;
 use suzatary_signatures::believed::Believed;
@@ -18,22 +16,46 @@ use suzatary_base::capability::{Manual, Manuals};
 use suzatary_base::chains::ChainPolicy;
 use suzatary_base::refusal::{Refusal, shown};
 use suzatary_base::term_json::to_json;
+use suzatary_base::zone::{Moment, Zone};
 use suzatary_connect::deployment::Deployment;
 use suzatary_digest::secretary::shown_record::OwnersRecord;
 use suzatary_lines::timings;
 use suzatary_memory::secretary::memory::Memory;
 use suzatary_store::store::Reads;
+use suzatary_todo::held::Held;
 use suzatary_todo::one_store;
 use suzatary_todo::todos::{self, OpenTodo};
 use suzatary_todo::wire::todo::Fulfillment;
 
-pub(crate) fn list_open_todos(caps: &Agent<'_>, chain: &ChainPolicy) -> Result<Value, Refusal> {
+pub(crate) fn list_open_todos(
+    caps: &Agent<'_>,
+    chain: &ChainPolicy,
+    zone: Zone,
+) -> Result<Value, Refusal> {
     let (open, groups) = open(caps, chain)?;
-    let moves = in_force(&caps.chain.sides()?.0, caps.clock.now(), &chain.untrusted);
+    let now = caps.clock.now();
+    let sides = caps.chain.sides()?;
+    let read = prodrome_reading::view::read_with(
+        &sides.0,
+        &sides.1,
+        now,
+        &chain.untrusted,
+        &fpl::Stores::new(),
+    )
+    .map_err(|e| Refusal::internal(e.to_string()))?;
+    let moves = |todo: &TodoId| -> Result<Vec<Vec<String>>, Refusal> {
+        let works =
+            suzatary_record::moves::shown(&read.entries, todo, Moment { at: now, zone }, &read.set)
+                .map_err(|e| Refusal::internal(e.to_string()))?;
+        Ok(works
+            .iter()
+            .map(suzatary_record::wire::Work::lines)
+            .collect())
+    };
     Ok(Value::Array(
         open.iter()
             .map(|t| {
-                json!({
+                Ok(json!({
                     "id": t.id.as_str(),
                     "kind": t.kind,
                     "groups": groups
@@ -41,16 +63,16 @@ pub(crate) fn list_open_todos(caps: &Agent<'_>, chain: &ChainPolicy) -> Result<V
                         .map(|(_, above)| above.as_str())
                         .collect::<Vec<_>>(),
                     "priority": t.priority,
-                    // What doing the todo moves: one list of lines, several in a conflict.
-                    "moves": moves.get(&t.id).map_or_else(Vec::new, |held| moves_shown(held)),
+                    // What the todo does for its goals: one list of lines, several in a conflict.
+                    "moves": moves(&t.id)?,
                     "body": t.body,
                     // In `evaluate`'s input grammar, so a row can be handed straight back.
                     "spec": t.spec.as_ref().map_or(Value::Null, to_json),
                     "waiting_on": t.waiting_on,
                     "authored_by": t.authored_by,
-                })
+                }))
             })
-            .collect(),
+            .collect::<Result<_, Refusal>>()?,
     ))
 }
 
@@ -251,6 +273,7 @@ pub(crate) fn todo_show(
         }));
     };
     let block = todos::render_current(&sides, now, &chain.untrusted, &found)?;
+    let held = Held::read(&sides, todo_id, now, &chain.untrusted)?;
     Ok(json!({
         "ok": true,
         "todo_id": todo_id,
@@ -266,7 +289,7 @@ pub(crate) fn todo_show(
             "body": found.payload.body.as_str(),
             "detail": Some(found.payload.detail.as_str()).filter(|d| !d.is_empty()),
             "waiting_on": Some(found.payload.waiting_on.as_str()).filter(|w| !w.is_empty()),
-            "spec": found.payload.spec().map_or(Value::Null, to_json),
+            "spec": held.specs().first().map_or(Value::Null, to_json),
             "rationale": found.payload.rationale,
             "source": found.payload.source.as_ref().map_or(Value::Null, |s| json!({
                 "sender": s.sender.as_str(),

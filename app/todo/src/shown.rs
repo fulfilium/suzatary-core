@@ -4,6 +4,7 @@
 use std::collections::BTreeMap;
 
 use prodrome_data::event::Hash;
+use prodrome_data::policy::Untrusted;
 use prodrome_reading::groups::Groups;
 use prodrome_reading::view::Standing;
 use schemars::JsonSchema;
@@ -12,6 +13,7 @@ use suzatary_base::escape::{markup_text, string_text};
 use suzatary_base::refusal::Refusal;
 use suzatary_record::record::{Authored, Entry, Envelope, TodoEvent, todo_event};
 use suzatary_signatures::believed::one_outcome;
+use suzatary_signatures::chain_set::Levels;
 
 use crate::one_store;
 use crate::wire::todo::{FieldChange, Holds};
@@ -183,11 +185,13 @@ pub struct Event {
 /// grammar cannot show.
 pub fn shown(
     entry: &Entry,
+    levels: &Levels,
     by_hash: &BTreeMap<Hash, &Envelope>,
+    untrusted: &Untrusted,
     titled: &dyn Fn(&str) -> String,
 ) -> Result<Option<Shown>, Refusal> {
     let state = one_outcome(entry.outcome());
-    let value = entry.value().ok().flatten();
+    let value = levels.value(entry).ok().flatten();
     let candidates = entry
         .content()
         .iter()
@@ -210,7 +214,7 @@ pub fn shown(
     if candidates.is_empty() {
         return Ok(None);
     }
-    let mut changed = crate::view::diffs(&entry.stream, by_hash, titled);
+    let mut changed = crate::view::diffs(&entry.stream, by_hash, untrusted, titled);
     let history = entry
         .stream
         .iter()

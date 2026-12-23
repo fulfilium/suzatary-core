@@ -8,6 +8,176 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.2.24] - 2026-12-23
+
+- Completes `goalcurve`: The thirty-day curve of a goal shows the work finished since its last judgment
+
+### Changed
+- A pull request's gate runs the timed browser scenes in two lanes, and the gallery's browsers
+  share its pictures scene by scene.
+- The gate runs the browser scenes again when the server they drive changes.
+- The secretary's web search runs through the box's own Claude command. It runs at once until something from outside is in the round, and asks for one tap after that. The settings page shows "Web search" with the reason while it fails.
+
+### Removed
+- The search plugin. A `[[plugins]]` table with no `schema` is refused by name: remove that whole table from the instance file.
+
+### Fixed
+- The thirty days' curve on a goal's page follows the same level as the number above it: the
+  last judgment and the linked work finished after it. It drew the goal's own term, so a goal
+  with finished work showed one value and a curve at another.
+- A todo that lost its own price to a link can be shown and edited again. Its rationale is printed above its block.
+- A list whose goals have no one top now says so above the rows and names the goals, on the
+  Todos page and in `suzatary todos open`, which no longer says of those rows that they move no
+  situation. The upkeep chain holds a row for such a store while it lasts.
+
+## [2.2.23] - 2026-12-23
+
+- Completes `nonnixosdeploy`: A deployment runs on a Linux that is not NixOS: one binary or a container image with its units, beside the NixOS module
+- Completes `coldrounds`: On a new device the Secretary never draws old rounds as the newest, nor says that words are lost before the box has been asked for them
+- Completes `linklevels`: Every link says what its goal would read with the todo done, and what it would read if the todo is missed
+
+### Added
+- On a Linux that is not NixOS, `nix run <app>#box -- install --system` puts the root parts
+  under `/etc`: the certificate's service and weekly timer, port 443's sysctl and the units'
+  resource settings. A person there serves on 443 with a certificate that renews itself.
+- `./suzatary doctor` says what a box lacks for the units to serve: lingering is off, the port
+  the web unit binds is one only root may give, or Tailscale does not answer. Each line says
+  what to run.
+- The box "What it does for goals…" on a todo's page states what the todo does for its goals: pick a goal, type its level once the todo is done, and with a date also its level if the date is missed.
+- `suzatary todo add` takes `--moves` and `--due`, as `todo update` does.
+- `suzatary todos migrate-work --chain NAME [--levels FILE]` moves the links that a goal's spec holds to the todos. Run it once for each store. The next release removes it.
+
+### Changed
+- A held chain is read once for each version of its store: the todo list and the set of chains
+  take the reading that the store already keeps, so the first card of a page takes less work.
+- The journeys a deploy runs take less time: a card offering the same acts as one already
+  pressed is not pressed again, and one run files both cards over the copy of the stores.
+- `suzatary measure` reads GitHub's public API with no token and no reviewer's log. It gets two
+  new readings, the share of pull request gates that end within 20 minutes and the number of green
+  nights. `reviewer.launch_to_merge` is now `github.first_commit_to_merge` and
+  `reviewer.no_send_back` is `github.no_send_back`, which reads the marked comments and the commits
+  after them. A rerun that cured a red gate now counts as a flake. The secret
+  `SUZATARY_MEASURE_TOKEN` is gone.
+- The app is built on the newer Prosopon. The notice at the foot of the screen takes the library's shape and stays above the composer as the composer grows.
+- Undo on a finished todo or a sent mail still works after you leave the page, for as long as its notice stands.
+- A look at the web, or at a file on Drive, ends with its one tap. The card says "Opened …", "Could not open …" with the reason, or "This site moved to …", and leaves the Inbox.
+- The secretary can replace an older request to look with a newer one.
+- A todo's link to a goal is stored with the todo, as the part of the goal's shortfall that the todo closes. A person states and reads levels: `--moves +goal=0.7` is the goal's level once the todo is done, and `+goal=0.7/0.4` also its level if the deadline is missed. `suzatary todo show`, the cards and the page print `60 → 70%, 40% if missed`.
+- Completing or cancelling a todo writes nothing on its goals. The plan reads the completion, and a group above the goal follows it.
+- An edit that sets one goal twice is refused.
+- A todo that moves nothing has no price, and its page says "moves no situation".
+- `suzatary todos replay --moves` and the measure of what came true compare the level a completion claimed with the next judgment of the goal.
+- A page built before this release must reload before it can write.
+
+### Removed
+- `suzatary todos migrate-links` and `suzatary todos trial`.
+- The likelihood and the cap of a move.
+- The moves box on a todo's page. The new form follows in the same release.
+
+### Fixed
+- `nix run <app>#box -- install --system` works with a Nix from the distribution's own
+  packages, as on Debian and Fedora.
+- `uninstall` removes the units' garbage collection roots, so a collection can take the
+  application.
+- `box` needs the `nix` command alone. On Fedora, whose `nix-daemon` package brings no `nix-env` and no `nix-instantiate`, `install` wrote a broken settings file and stopped.
+- On a system with SELinux, as Fedora, `install --system` labels what systemd reads and runs from
+  the Nix store. Before, systemd was denied the units, the drop-ins and the sysctl setting.
+- `AGENT.md` section 1 gives the install commands for Debian and Fedora.
+- The certificate's job no longer changes, as root, the owner or mode of a path inside a
+  directory the person owns. Root mints into its own directory and the person's account writes
+  the two files.
+- A deploy that refuses names the command for the system the box runs: `nixos-rebuild switch`
+  on NixOS, `box -- install` on another Linux.
+- The setup text covers NixOS and another Linux with Nix. It says to set `web.tlsDomain` in
+  `box.nix`, to give git a name before the first commit, and how to check that flakes are on.
+- On a device that holds nothing yet, the Secretary no longer draws old rounds as the newest, and
+  no longer says that words are lost while they are still on the way. It keeps the skeleton until it
+  can show the newest rounds.
+- Editing the words of a todo or a goal no longer changes its number. A level set by itself used to
+  go back to an older one, and a goal could lose its links, when a paragraph was added after it.
+- Confirming a todo keeps the number it has, and judges it again only where the agent wrote that
+  number.
+- A todo's history shows a changed priority only where the priority changed.
+- A new subtodo joins its group as one more member. The group used to be replaced by a mean of its
+  old self and the new todo, so its members lost their offsets and the groups under it their parent.
+- A web page that redirects within its own site is opened. A redirect to another site names the new address, and the owner is asked for it.
+
+## [2.2.22] - 2026-12-23
+
+### Added
+- On a Linux that is not NixOS, `nix run <app>#box -- install` installs and updates the user
+  units, `rollback` returns to the units before and `uninstall` removes them. It prints the
+  `sudo` lines that only the person may run.
+
+### Changed
+- Opening a page again does a little less work: holding fetched text no longer compares the whole
+  store before and after, and a store is asked once, not twice, for what it lacks.
+
+## [2.2.21] - 2026-12-23
+
+- Completes `pinone`: One command moves the pin of a library, and core keeps no list of a library's exports
+- Completes `pinchecksnapshot`: The live gate reads one consistent snapshot of each store for its pin check
+- Completes `tabletters`: The tab bar shows its words whole: the feet of y and g are not cut
+
+### Changed
+- The box's user units are written once, as data (`nix/units.nix`). The NixOS module prints them,
+  and `lib.<system>.units` in the flake builds them for a Linux that is not NixOS.
+- A `services.suzatary` user, path or checkout may no longer hold `%`, a quote, a backslash, a
+  control character or an outer space, which a unit file reads as syntax.
+- To override a Suzatary unit, set `services.suzatary.units`, not `systemd.user.services`.
+- Before you deploy this version, point the NixOS configuration's `suzatary` input at it (or a
+  later one) and run `nixos-rebuild switch`. A deploy before the rebuild leaves the web app
+  refusing to start, because the unit's PATH has no `tailscale` yet.
+- The journeys print each step's name and time, and journey 2 no longer waits for the last card's
+  notice to leave before it dismisses the next card.
+- `scripts/pin.sh <library> <rev>` moves a library's pin: every file that holds the revision, what
+  `flake.lock` says of it, and `app/Cargo.lock`. It works where Nix cannot download the source.
+- The repository keeps no list of a library's exports: `docs/libraries.md` and its gate step are
+  gone, and AGENTS.md names the command that prints a library's catalogue.
+
+### Fixed
+- `suzatary verify --pins` and `suzatary prodrome record --pins` take the heads, the pin claims and
+  the priced count from one reading of each chain, so a write that lands during the check no longer
+  fails it with a head "that is no object it reads".
+- The bar at the foot of the page shows its words whole: the feet of "y" and "g" in Secretary and Briefing are no longer cut.
+
+## [2.2.20] - 2026-12-22
+
+- Completes `mergescan`: The pull request scan reads a merge of master as what the merge adds
+- Completes `journeyfolded`: The scenes' open accepts a Todos page whose groups are all folded, so a deploy is not refused for it
+
+### Fixed
+- A deploy no longer fails when every group of the Todos list is folded: the check that opens the page accepts a folded group as drawn.
+- The check of a pull request before a merge no longer refuses a file that the branch only took from master when it merged master in.
+
+## [2.2.19] - 2026-12-22
+
+### Changed
+- The About page is a page of reads: its two readings are questions and its view is a function of their answers. Its loading, behind and refused standings are drawn by one shared frame, and the title and claims stand from the start.
+- A sheet's header has a cross, and its title is in ink; the phone's column is 2px wider.
+- The library's colour tokens are linked before the app's own, so its fields keep their sans face, background and border, and its switch its thumb.
+
+## [2.2.18] - 2026-12-22
+
+- Completes `proposalfoldflake`: The Inbox scene "shots: phone, light" passes every time: find why the proposal details fold does not answer its tap within 4 s on some runs and fix the cause, without a longer timeout
+
+### Changed
+- Every answer of the box to a read now says which of the tab's own writes it already contains, so a page can tell the answer to what you just did from news made elsewhere. Nothing looks different yet: the change that keeps a page still while you read it uses this next.
+
+### Fixed
+- The screenshot run of the Inbox's send card closes the card it opened, so the
+  phone lanes of the gate no longer fail on some runs.
+
+## [2.2.17] - 2026-12-22
+
+### Changed
+- A stalled mail account or device files its row at once; no card asks first.
+
+### Fixed
+- A row the box opens about its own state (a red nightly gate, a stalled mail account or device, a level it could not set, a sent event the calendar does not hold, a refused public push) now closes when that state is mended, and the same row reopens if it breaks again. A calendar row that was closed stays closed.
+- Setting the level of a goal keeps the todos linked to it. The page, `suzatary situation set`, the secretary and the daily measuring job change only the judged level.
+- A goal that is a mean of other goals or of subtodos, with no judged level, refuses a level and names its parts.
+
 ## [2.2.16] - 2026-12-21
 
 ### Changed

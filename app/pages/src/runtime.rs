@@ -160,6 +160,7 @@ pub enum AppEffect<A> {
     Core { ask: A, question: Core },
     /// Write the open chain's replica over from the box, dropping exactly the unsent objects named.
     Reset { losses: Vec<String> },
+    /// Say `words` with an Undo for `lasts_ms`, answered once as [`Input::Answered`] with an [`Offered`].
     Undoable {
         ask: A,
         words: String,
@@ -215,6 +216,20 @@ impl<A, B> prosopon::Asks<A, B> for AppEffect<A> {
             AppEffect::Restore { lands } => AppEffect::Restore { lands },
         }
     }
+}
+
+/// How the notice of an [`AppEffect::Undoable`] ended.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, FromJson, TS)]
+#[serde(tag = "type")]
+pub enum Offered {
+    Pressed,
+    /// The window passed with no press.
+    Lapsed,
+}
+
+/// Whether the notice ended in a press. The handler of [`AppEffect::Undoable`] refuses nothing.
+pub(crate) fn pressed(answer: &viewtree::Answer) -> bool {
+    matches!(prosopon::answered(answer.clone()), Ok(Offered::Pressed))
 }
 
 /// A question the core in the tab's worker answers (`web/src/stores/questions.ts`).
@@ -503,6 +518,8 @@ pub enum Local {
     Scroll,
     /// How much of the window's foot the on-screen keyboard covers, in CSS pixels (`f64`).
     Inset,
+    /// The window's chrome (`Chrome`).
+    Chrome,
     /// Where the box last came to rest: its offset (`Rested`).
     Rested,
     Route,
@@ -545,6 +562,7 @@ pub struct LocalAnswers {
     ui: serde_json::Value,
     scroll: Scrolled,
     inset: f64,
+    chrome: crate::dock::Chrome,
     rested: crate::restore::Resting,
     route: crate::needsyou::Route,
 }

@@ -4,7 +4,7 @@
 //! Acts are stored and events are not, because an `Authored` built at proposal time would undo
 //! whatever moved on the chain since; a direct write and a tap build each act the same way.
 
-use prodrome_data::event::{Hash, TodoId};
+use prodrome_data::event::TodoId;
 use prodrome_data::literal::{ProdromeError, Value as LiteralValue};
 use prodrome_todo::group::{Edge, Referent};
 use schemars::JsonSchema;
@@ -13,7 +13,7 @@ use serde_json::{Map, Value};
 
 use crate::priced::Priced;
 use crate::secretary::saying::{Said, Saying};
-use crate::situations::{self, Ending};
+use crate::situations;
 use prodrome_data::literal::codec::{Constructor, Fields, Literal, arm, no_arm, record};
 use suzatary_base::capability::{Datetime, Typeset};
 use suzatary_base::refusal::{Refusal, shown as quoted};
@@ -27,6 +27,7 @@ use suzatary_record::todo::price::FLAT_PRICE;
 use suzatary_record::todo::{Patch, Price, TodoFields, TodoPatch};
 use suzatary_signatures::believed::{Believed, Preview};
 use suzatary_todo::authoring::{self, NewTodo};
+use suzatary_todo::held::Held;
 use suzatary_todo::members;
 use suzatary_todo::waits::Waits;
 
@@ -92,7 +93,7 @@ pub enum Act {
     /// `suzatary_record::moves::text`.
     Moves {
         todo: String,
-        /// `+s,+t,-u`; "" for no edit, as when only the deadline changes.
+        /// `+s=0.7,+t=0.7/0.4,-u`; "" for no edit, as when only the deadline changes.
         moves: String,
         /// A day, or `none`; kept when absent.
         due: Patch<String>,
@@ -368,7 +369,6 @@ impl Act {
         &self,
         chain: &str,
         sides: &Sides,
-        home: Option<Hash>,
         building: &Building<'_>,
     ) -> Result<Vec<TodoEvent>, Refusal> {
         let Building {
@@ -381,22 +381,19 @@ impl Act {
         let at = now.at;
         match self {
             Act::Add { todo, fields, from } => added(todo, fields, from, chain, sides, building),
-            Act::Update { todo, fields } => {
-                revised(&existing(nodes, at, todo)?, fields, chain, sides, building)
-            }
+            Act::Update { todo, fields } => revised(todo, fields, chain, sides, building),
             Act::Reprice {
                 todo,
                 level,
                 rationale,
             } => {
-                let before = existing(nodes, at, todo)?;
-                if !before.payload.is_situation() {
+                if !existing(nodes, at, todo)?.payload.is_situation() {
                     return Err(Refusal::bad_request(format!(
                         "{} is not a situation, and only a situation has a level to reprice",
                         quoted(todo)
                     )));
                 }
-                levelled(&before, *level, rationale, chain, sides, building)
+                levelled(todo, *level, rationale, sides, building)
             }
             Act::Situation {
                 situation,
@@ -434,7 +431,7 @@ impl Act {
                     why: why.clone(),
                 };
                 authoring::revise_effects(sides, &moving, now, by.actor(), untrusted)
-                    .map(|(first, rest)| std::iter::once(first).chain(rest).collect())
+                    .map(|event| vec![event])
             }
             Act::Members { group, add, remove } => {
                 regrouped(group, add, remove, sides, building).map(|event| vec![event])
@@ -448,12 +445,12 @@ impl Act {
                 by.actor(),
             )
             .map(|revised| vec![TodoEvent::EntryRevised(revised)]),
-            Act::Complete { todo, note } => {
-                ending(chain, sides, home, todo, Ending::Completed, note, building)
-            }
-            Act::Cancel { todo, note } => {
-                ending(chain, sides, home, todo, Ending::Cancelled, note, building)
-            }
+            Act::Complete { todo, note } => lifecycle(nodes, todo, note, |t, n| {
+                prodrome_todo::event::mk_completed(t, at, by.actor(), n)
+            }),
+            Act::Cancel { todo, note } => lifecycle(nodes, todo, note, |t, n| {
+                prodrome_todo::event::mk_cancelled(t, at, by.actor(), n)
+            }),
             Act::Reopen { todo, note } => lifecycle(nodes, todo, note, |t, n| {
                 prodrome_todo::event::mk_reopened(t, at, by.actor(), n)
             }),
@@ -498,7 +495,7 @@ fn regrouped(
     let believed = Believed::of(sides, at, building.untrusted)
         .map_err(|failed| Refusal::internal(failed.to_string()))?;
     members::recompose(
-        &existing(&sides.0, at, group)?,
+        &Held::of(&believed, group)?,
         &attaching(add)?,
         &detaching(remove)?,
         &Patch::Keep,
@@ -508,9 +505,9 @@ fn regrouped(
     )
 }
 
-/// `before` with `patch` applied, judged against the waits of `sides`.
+/// `todo` with `patch` applied, judged against the waits of `sides`.
 fn revised(
-    before: &suzatary_record::record::Authored,
+    todo: &str,
     patch: &TodoPatch,
     chain: &str,
     sides: &Sides,
@@ -518,7 +515,7 @@ fn revised(
 ) -> Result<Vec<TodoEvent>, Refusal> {
     let waits = Waits::of(chain, sides, building.now.at, building.untrusted)?;
     authoring::update_todo(
-        before,
+        &Held::read(sides, todo, building.now.at, building.untrusted)?,
         patch,
         building.now,
         building.by.actor(),
@@ -568,12 +565,11 @@ fn added(
             typeset,
         )?],
         Some(parent) => {
-            let parent = existing(nodes, at, parent)?;
             let believed = Believed::of(sides, at, untrusted)
                 .map_err(|failed| Refusal::internal(failed.to_string()))?;
             let (child, revision) = authoring::build_subtodo(
                 &new,
-                &parent,
+                &Held::of(&believed, parent)?,
                 &believed.stores(),
                 now,
                 by.actor(),
@@ -634,7 +630,7 @@ fn declared(
     };
     let record = situations::build(
         &new,
-        level_of(*level)?,
+        &level_of(*level)?,
         building.now,
         building.by.actor(),
         &waits,
@@ -644,25 +640,18 @@ fn declared(
     Ok(vec![record, member])
 }
 
-/// The situation `before` at the level `reprice` names, for the reason `why`.
+/// The situation `todo` at the level `reprice` names, for the reason `why`.
 fn levelled(
-    before: &suzatary_record::record::Authored,
+    todo: &str,
     level: u32,
     why: &str,
-    chain: &str,
     sides: &Sides,
     building: &Building<'_>,
 ) -> Result<Vec<TodoEvent>, Refusal> {
-    situations::set_level(
-        before,
-        level_of(level)?,
-        why,
-        building.now,
-        building.by.actor(),
-        &Waits::of(chain, sides, building.now.at, building.untrusted)?,
-        building.typeset,
-    )
-    .map(|event| vec![event])
+    let at = building.now.at;
+    let before = Held::read(sides, todo, at, building.untrusted)?.stretch(at);
+    situations::set_level(&before, &level_of(level)?, why, at, building.by.actor())
+        .map(|event| vec![event])
 }
 
 #[derive(Clone, Copy)]
@@ -699,34 +688,6 @@ fn known(nodes: &[Node], todo: &str) -> Result<(), Refusal> {
             quoted(todo)
         )))
     }
-}
-
-/// The ending of `todo` and the levels its moves write.
-fn ending(
-    chain: &str,
-    sides: &Sides,
-    home: Option<Hash>,
-    todo: &str,
-    how: Ending,
-    note: &str,
-    building: &Building<'_>,
-) -> Result<Vec<TodoEvent>, Refusal> {
-    known(&sides.0, todo)?;
-    let (event, levels) = situations::ended(
-        sides,
-        todo,
-        how,
-        note,
-        &situations::Closing {
-            chain,
-            now: building.now,
-            actor: building.by.actor(),
-            untrusted: building.untrusted,
-            typeset: building.typeset,
-            home,
-        },
-    )?;
-    Ok(std::iter::once(event).chain(levels).collect())
 }
 
 fn lifecycle(
@@ -803,7 +764,7 @@ fn build(
     let mut built = Vec::with_capacity(changeset.acts().len());
     for (index, act) in changeset.acts().iter().enumerate() {
         for event in act
-            .events(changeset.chain(), preview.sides(), preview.home(), building)
+            .events(changeset.chain(), preview.sides(), building)
             .map_err(|failed| (index, failed))?
         {
             preview
@@ -874,7 +835,15 @@ impl Shown {
 #[must_use]
 pub fn shown(changeset: &Changeset, chain: &Preview, building: &Building<'_>) -> Shown {
     match build(changeset, chain, building) {
-        Ok(built) => Shown::Rows(crate::secretary::diff::shown(&chain.sides().0, &built)),
+        Ok(built) => match crate::secretary::diff::shown(
+            chain,
+            &built,
+            building.untrusted,
+            building.now.zone,
+        ) {
+            Ok(rows) => Shown::Rows(rows),
+            Err(error) => Shown::Refused(error.to_string()),
+        },
         Err((index, failed)) => Shown::Refused(
             named(index, &changeset.acts()[index], &failed)
                 .message()
@@ -1267,71 +1236,9 @@ mod tests {
         };
         let built = |category: &str| {
             add(category)
-                .events("life", Preview::chain(&[]).sides(), None, &building)
+                .events("life", Preview::chain(&[]).sides(), &building)
                 .expect("an add builds")
         };
         assert_eq!(built("home"), built(""));
-    }
-
-    /// A card that moves a situation a measure writes is refused as the CLI's `--moves` is, by the
-    /// one door `authoring::revise_effects`, so the owner is never asked to tap it.
-    #[test]
-    fn a_moves_card_onto_a_measured_situation_is_refused() {
-        let at = Datetime::new(2026, 9, 26, 12, 0, 0, 0).expect("an instant");
-        let measured = prodrome_fpl::fpl::mk_after(
-            "gym".to_owned(),
-            prodrome_fpl::fpl::instant_of(at),
-            prodrome_fpl::fpl::mk_flat(1.0).expect("a term"),
-            prodrome_fpl::fpl::mk_flat(0.0).expect("a term"),
-            None,
-        )
-        .expect("a term");
-        let record = |todo: &str, kind: &str, spec| {
-            suzatary_record::record::mk_authored(
-                todo,
-                at,
-                "ada",
-                kind,
-                at,
-                suzatary_record::record::MarkupSource::escaped("A title"),
-                spec,
-                vec!["Because.".to_owned()],
-                "",
-                suzatary_record::record::MarkupSource::empty(),
-                None,
-                Vec::new(),
-                Vec::new(),
-                "",
-            )
-            .expect("a record")
-        };
-        let chain = [
-            record(
-                "gym",
-                "todo",
-                prodrome_fpl::fpl::mk_flat(0.7).expect("a term"),
-            ),
-            record("quietstreet", "situation", measured),
-        ];
-        let untrusted = prodrome_data::policy::Untrusted::none();
-        let building = Building {
-            now: suzatary_base::zone::Moment {
-                at,
-                zone: suzatary_base::zone::Zone::UTC,
-            },
-            by: Writer::Assistant,
-            untrusted: &untrusted,
-            typeset: &Parses,
-        };
-        let moves = Act::Moves {
-            todo: "gym".to_owned(),
-            moves: "+quietstreet".to_owned(),
-            due: Patch::Keep,
-            why: "Going keeps the street quiet.".to_owned(),
-        };
-        let refused = moves
-            .events("life", Preview::chain(&chain).sides(), None, &building)
-            .expect_err("a measured situation takes no move");
-        assert!(refused.message().contains("measured term"), "{refused:?}");
     }
 }

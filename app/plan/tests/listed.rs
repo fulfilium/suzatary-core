@@ -13,7 +13,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use prodrome_data::change::mk_change;
 use prodrome_data::event::{Actor, Hash, TodoId, mk_sealed, seal_hash};
 use prodrome_data::genesis::mk_genesis;
-use prodrome_data::level::{Level, Likelihood};
+use prodrome_data::level::{Likelihood, Share};
 use prodrome_data::literal::Datetime;
 use prodrome_data::moves::{Bound, Move};
 use prodrome_data::policy::Untrusted;
@@ -288,8 +288,8 @@ fn situations() -> Vec<TodoEvent> {
 /// What doing `todo` does: it raises the situation `situation` to 1.
 fn raises(todo: &str, situation: usize) -> TodoEvent {
     let done = Move {
-        bound: Bound::AtLeast {
-            level: Level::new(1.0).expect("a level"),
+        bound: Bound::Closes {
+            share: Share::new(1.0).expect("a share"),
         },
         likelihood: Likelihood::CERTAIN,
     };
@@ -642,7 +642,10 @@ proptest! {
                         Some(percent(*price))
                     }
                     Urgency::Level { level } => level.clone(),
-                    Urgency::Missed | Urgency::Unpriced | Urgency::Outside => None,
+                    Urgency::Missed
+                    | Urgency::Unpriced
+                    | Urgency::Unranked
+                    | Urgency::Outside => None,
                 });
                 prop_assert_eq!(read, Some(least.map(percent)), "{} t{}", label, task);
             }
@@ -702,6 +705,7 @@ proptest! {
                         Urgency::Priced { .. }
                         | Urgency::Missed
                         | Urgency::Unpriced
+                        | Urgency::Unranked
                         | Urgency::Outside
                         | Urgency::Level { .. } => None,
                         Urgency::Raised { price, by } => {

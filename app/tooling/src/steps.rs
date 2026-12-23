@@ -233,17 +233,12 @@ pub struct Step {
     /// Empty: nothing.
     pub beside: &'static [Beside],
     pub scripts: Scripts,
-    pub(crate) also: &'static [&'static str],
     pub command: Command,
 }
 
 impl Step {
     const fn running(self, scripts: Scripts) -> Step {
         Step { scripts, ..self }
-    }
-
-    const fn also(self, also: &'static [&'static str]) -> Step {
-        Step { also, ..self }
     }
 
     const fn half(self, half: Half) -> Step {
@@ -277,7 +272,7 @@ impl Step {
                     .collect(),
             ),
         };
-        spec.reading(TABLE).reading(self.also)
+        spec.reading(TABLE)
     }
 
     /// The paths it reads as one unit, before [`Step::own`]: a unit step's when its units cannot
@@ -301,7 +296,8 @@ impl Step {
     }
 
     /// The paths its units read together, as [`Step::own`] reads them: each skips its kind's
-    /// base but the paths a unit declares. None for an unkept step.
+    /// base but the paths a unit declares. A scene's here reads all of `app`, more than the
+    /// served crates, so `--affected` runs no cargo. None for an unkept step.
     pub(crate) fn as_one(&self, checkout: &Checkout) -> Option<Spec> {
         let spec = match self.reads {
             Reads::Units(Units::Crates) => Spec::AllBut {
@@ -335,7 +331,9 @@ impl Step {
 pub fn units_base(units: Units) -> Vec<String> {
     let parts: &[&[&str]] = match units {
         Units::Crates => &[table::RUST_BASE, table::CLI_ONLY],
-        Units::Files(_) => &[&["android", "docs", "memory"], table::CLI_ONLY, &["app"]],
+        Units::Files(TestDir::Test) => &[&["android", "docs", "memory"], table::CLI_ONLY, &["app"]],
+        // A scene runs the server: `units::of` adds what of `app` the server is not built from.
+        Units::Files(TestDir::E2e) => &[&["android", "docs", "memory"], table::CLI_ONLY],
     };
     parts
         .iter()

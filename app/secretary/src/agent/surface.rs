@@ -18,7 +18,7 @@ use suzatary_base::chains::ChainPolicy;
 use suzatary_base::reference::TodoRef;
 use suzatary_base::refusal::Refusal;
 use suzatary_base::writer::Writer;
-use suzatary_base::zone::Moment;
+use suzatary_base::zone::{Moment, Zone};
 use suzatary_digest::secretary::shown_record::{OwnersRecord, OwnersWords};
 use suzatary_inbox::secretary::changes;
 use suzatary_inbox::secretary::changes::{Act, Building, Changeset};
@@ -109,12 +109,14 @@ impl Holds for TriageSurface {
         gains a reference to this one in the same write, so its value composes \
         this one's. A todo with no `parent` is in no group: the owner sees it under \
         \"Not attached\". `context` lists the groups.\n\
-        `moves`: the situations this todo feeds once it is done, over situations that already \
-        exist (`context` lists each with its level and its last reason). A term is \
-        `+<situation>` (the todo feeds it) or `-<situation>` (it no longer does), terms \
-        separated by commas: `+filing,-old`. A situation whose level a measure writes is \
-        refused. `due`: the deadline of the todo, a day; it stays while the todo feeds no \
-        situation. You declare no situation and set no level: the secretary does. A todo with no `moves` \
+        `moves`: what this todo does for its goals, over situations that already \
+        exist (`context` lists each with its level now and its last reason). `+filing=0.7` \
+        says that `filing` stands at 0.7 once this todo is done and all else is as it is \
+        now, so the level must be above the one `filing` has now; the further above, the more \
+        the todo is worth. `+filing=0.7/0.4` also says that `filing` stands at 0.4 if the todo \
+        misses its deadline; a todo with a `due` needs that second level for each goal. Terms \
+        are separated by commas. `due`: the deadline of the todo, a day. You declare no \
+        situation and do not set the level that one has now: the secretary does. A todo with no `moves` \
         moves no situation and has no price.\n\
         `chain`: WHICH LIST it goes in, and this is a decision, not a detail. \
         Leave it out for the owner's own todos — mail, deadlines, people, money, \
@@ -156,6 +158,10 @@ impl Holds for TriageSurface {
 
     fn chain<'a>(call: &Self::Call<'a>) -> &'a ChainPolicy {
         call.chain
+    }
+
+    fn zone(call: &Self::Call<'_>) -> Zone {
+        call.deployment.zone
     }
 
     fn write(call: &Call<'_>, acts: Vec<Act>, filing: Reasoned) -> Result<Value, Refusal> {

@@ -12,6 +12,7 @@ use components::{
 use prodrome_json::FromJson;
 use prosopon::ToastKind;
 use std::collections::{BTreeMap, BTreeSet};
+use suzatary_todo::one_store::Top;
 use suzatary_todo::wire::todo::EntryState;
 
 use serde::Serialize;
@@ -32,6 +33,7 @@ use viewtree::node::slot;
 use viewtree::{Node, Program, view};
 
 use crate::chrome::{self, Chrome, Masthead, Shape, Width, chip, empty, mark, percent, value};
+use crate::dock::Chrome as Window;
 
 use crate::form::{self, Markup, PriceMsg, Pricing, Refusal};
 use crate::held::{Folded, Prices, Unsents};
@@ -68,9 +70,9 @@ pub struct Flags {
 pub enum Hold {
     Fold,
     Unsent,
-    Waiting,
     Route,
     Inset,
+    Chrome,
     Kept(Kept),
     Briefings,
     Overview,
@@ -80,7 +82,7 @@ pub enum Hold {
 /// The add sheet's handle: where its focus goes back to.
 const ADD_HANDLE: &str = "addhandle";
 
-viewtree::kinded!(Hold: Fold, Unsent, Waiting, Route, Inset, Kept, Briefings, Overview, Prices);
+viewtree::kinded!(Hold: Fold, Unsent, Route, Inset, Chrome, Kept, Briefings, Overview, Prices);
 
 /// A register the list keeps of its own: on this device across loads, or in this tab.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -736,7 +738,6 @@ pub struct Model {
     taps: Taps,
     /// The todos this tab added: a card holding one stays open until the viewer folds it.
     added: BTreeSet<String>,
-    waiting: usize,
     route: Route,
     shared: String,
     filter: Filter,
@@ -744,6 +745,7 @@ pub struct Model {
     folds: Folds<FoldKey, FOLDS>,
     lift: Fold,
     inset: Inset,
+    window: Window,
     last: String,
     today: Today,
     setup: Setup,
@@ -845,7 +847,6 @@ impl Model {
             unsent: Unsents::default(),
             taps: Taps::default(),
             added: BTreeSet::new(),
-            waiting: 0,
             route: Route::default(),
             shared: String::new(),
             filter: Filter::default(),
@@ -853,6 +854,7 @@ impl Model {
             folds: Folds::new(),
             lift: Fold::Shut,
             inset: Inset::NONE,
+            window: Window::Phone,
             last: String::new(),
             today: Today::Unknown,
             setup: Setup::Unknown,
@@ -873,9 +875,9 @@ impl Model {
         [
             watch(Hold::Fold, Local::Fold),
             watch(Hold::Unsent, Local::Unsent),
-            watch(Hold::Waiting, Local::Waiting),
             watch(Hold::Route, Local::Route),
             watch(Hold::Inset, Local::Inset),
+            watch(Hold::Chrome, Local::Chrome),
             hold(Hold::Briefings, Question::Briefings.path()),
             hold(Hold::Overview, Question::Overview.path()),
             hold(Hold::Prices, Question::Prices { chain: &self.chain }.path()),
@@ -1069,23 +1071,25 @@ impl Model {
     /// The worker's tree as the list draws it: each node's worth, children ascending. A todo's
     /// line is its row's loop where it is on one, since its term `Ref(todo)` reads the loop as `∅`.
     fn lines(&self, g: Grown, needs: &Needs) -> Tree<Line> {
-        let on_loop = todo_of(&g.place)
-            .and_then(|todo| self.entry(todo))
-            .and_then(|e| e.on_loop.as_ref());
-        // A situation has a level and no price, so no wait raises it.
-        let listed = match &g.place {
-            Place::Todo(todo) => needs.listed(todo).cloned(),
-            Place::All
-            | Place::Sections
-            | Place::Root(_)
-            | Place::Unattached
-            | Place::Band(_)
-            | Place::Situation(_) => None,
+        let row = todo_of(&g.place).and_then(|todo| self.entry(todo));
+        let on_loop = row.and_then(|e| e.on_loop.as_ref());
+        // A situation has a level and no price, so no wait raises it. Its row holds the level: its
+        // term is its latest judgment, without the work finished since.
+        let (listed, level) = match &g.place {
+            Place::Todo(todo) => (needs.listed(todo).cloned(), None),
+            Place::Situation(_) => (
+                None,
+                row.and_then(|e| e.value).and_then(Fulfillment::number),
+            ),
+            Place::All | Place::Sections | Place::Root(_) | Place::Unattached | Place::Band(_) => {
+                (None, None)
+            }
         };
-        let worth = match (listed, on_loop) {
-            (Some(listed), _) => Worth::Listed(listed),
-            (None, Some(on_loop)) => Worth::OnLoop(on_loop.text.clone()),
-            (None, None) => self.worth(g.priced, &g.term),
+        let worth = match (listed, on_loop, level) {
+            (Some(listed), _, _) => Worth::Listed(listed),
+            (None, Some(on_loop), _) => Worth::OnLoop(on_loop.text.clone()),
+            (None, None, Some(level)) => Worth::Value(whole(level)),
+            (None, None, None) => self.worth(g.priced, &g.term),
         };
         let mut children: Vec<Tree<Line>> = g
             .children
@@ -1613,16 +1617,15 @@ impl Model {
                 }
                 Vec::new()
             }
-            Hold::Waiting => {
-                self.waiting = match read::<Option<suzatary_api::wire::WaitingPayload>>(reading) {
-                    Reading::Val { v: Some(v) } => v.count,
-                    Reading::Val { v: None } | Reading::Loading | Reading::Error { .. } => 0,
-                };
-                Vec::new()
-            }
             Hold::Inset => {
                 if let Reading::Val { v } = read::<f64>(reading) {
                     self.inset = Inset::clamped(v);
+                }
+                Vec::new()
+            }
+            Hold::Chrome => {
+                if let Reading::Val { v } = read::<Window>(reading) {
+                    self.window = v;
                 }
                 Vec::new()
             }
@@ -2432,16 +2435,14 @@ impl Model {
             Drawn::Tree(..) | Drawn::Unpriced => None,
         };
         let needs = attention.map(|n| {
-            let m = self.waiting;
-            vec![
-                viewtree::node::text(if n == 0 {
-                    "Nothing needs attention".to_owned()
-                } else {
-                    format!("{n} {} attention", suzatary_base::spelling::plural(n, "needs", "need"))
-                }),
-                mark(Mark::Diamond),
-                view! { A "inboxlink" {Href => To::Inbox("").href()} [if m == 0 { "nothing waits on you".to_owned() } else { format!("{m} {} on you", suzatary_base::spelling::plural(m, "waits", "wait")) }] },
-            ]
+            vec![viewtree::node::text(if n == 0 {
+                "Nothing needs attention".to_owned()
+            } else {
+                format!(
+                    "{n} {} attention",
+                    suzatary_base::spelling::plural(n, "needs", "need")
+                )
+            })]
         });
         vec![
             view! { Div "titlerow" [
@@ -2486,7 +2487,9 @@ impl Model {
             form::compact("sheet-why", "Why this cycle", "why this cycle (optional)", &s.rationale, |r| Msg::Sheet(SheetMsg::Rationale(r)), Some(Msg::Sheet(SheetMsg::Add))),
             by(About::Whole).view(),
             crate::chats::readonly(&self.context.reach),
-            view! { Button "addbtn" {Type => "button", Disabled => self.adding != Adding::Typing || !self.writes()} @click(Msg::Sheet(SheetMsg::Add)) [mark(Mark::Plus), "Add todo"] },
+            view! { Div "addfoot" [
+                view! { Button "addbtn" {Type => "button", Disabled => self.adding != Adding::Typing || !self.writes()} @click(Msg::Sheet(SheetMsg::Add)) [mark(Mark::Plus), "Add todo"] },
+            ] },
         ] };
         let open = self.lift == Fold::Open;
         let shown = if open { Share::FULL } else { Share::EMPTY };
@@ -2500,7 +2503,8 @@ impl Model {
             Opener::Field(ADD_HANDLE.to_owned()),
         );
         vec![
-            view! { Div "picker" [
+            // The handle is docked at the foot only where the tabs are too; on a wide window it follows the list.
+            view! { Div "picker" {Data("foot") => (self.window == Window::Phone).then_some("dock")} [
                 view! { Button "pickerhandle" {Type => "button", AriaControls => "addsheet", AriaExpanded => expanded(open), Data("field") => ADD_HANDLE} @click(Msg::Sheet(SheetMsg::Handle)) [
                     view! { Span "addicon" [mark(Mark::Plus)] },
                     view! { Strong ["Add a todo"] },
@@ -2531,6 +2535,20 @@ impl Model {
             Drawn::Tree(_, _, q) => q.by.key(),
             Drawn::Unpriced => "",
         }
+    }
+
+    /// Why nothing on this list is ranked, where its groups have no one root.
+    fn unranked(&self) -> Option<Node<Msg>> {
+        let fold = self.fold.as_ref()?;
+        let why = match fold.groups().top() {
+            Top::Unranked(why) => why,
+            Top::NoGoals | Top::One(_) => return None,
+        };
+        let said = why.sentence(|goal| {
+            fold.entry(goal.as_str())
+                .map_or_else(|| goal.to_string(), headline)
+        });
+        Some(para("unranked", said))
     }
 
     fn pile_view(&self) -> Option<Node<Msg>> {
@@ -2581,6 +2599,7 @@ impl Model {
                 Today::Briefed(day) => Some(view! { P "todaybriefing" [view! { A {Href => To::Briefing(day).href()} ["Today's briefing", mark(Mark::Chevron)] }] }),
                 Today::Unknown | Today::None => None,
             },
+            self.unranked(),
             self.problem.as_ref().filter(|_| !waiting).map(|p| para("problem", p.as_str())),
         ]
         .into_iter()
@@ -2591,7 +2610,6 @@ impl Model {
             Some(tree),
             (!waiting && cards.is_empty()).then(|| empty(self.nothing())),
             self.pile_view(),
-            Some(view! { Div "sheetspacer" }),
         ]
         .into_iter()
         .flatten()

@@ -105,7 +105,7 @@ export namespace nav {
       el("div", { class: "scrim" }),
       el(
         "div",
-        { class: "sheet", role: "dialog", "aria-modal": "true", "aria-label": "More" },
+        { class: "sheet", "data-foot": "sheet", role: "dialog", "aria-modal": "true", "aria-label": "More" },
         chainRow(now.more.picks, dispatch),
         ...now.more.places.map((l) => tabLink(l, "morelink")),
         el(

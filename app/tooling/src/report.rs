@@ -1,16 +1,16 @@
-//! The nightly gate's report: a red night files one todo on the instance's `[upkeep]` chain,
-//! once per tree, naming the failing steps, the red scenes and where the logs and the evidence of
+//! The nightly gate's report: one todo on the instance's `[upkeep]` chain, open while the gate is
+//! red on master, naming the failing steps, the red scenes and where the logs and the evidence of
 //! each red step are kept.
 
 use crate::gate_run::{Train, said};
 use crate::oid::Oid;
 use crate::verbs::NIGHTLY;
-use crate::{Error, Half, git, process};
-use std::fmt::Write;
+use crate::{Error, Half};
+use serde_json::json;
+use std::fmt::Write as _;
+use std::io::Write as _;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
-
-const RATIONALE: &str = "A step red on master either let a broken change land or no longer reads the data, and every later train inherits it.";
 
 fn say(text: &str) {
     eprintln!("train: {text}");
@@ -61,9 +61,9 @@ impl Train {
         Ok((steps, detail))
     }
 
-    /// What `commit`'s halves said; where `reds` name a half, the failing steps of those halves
-    /// filed once per tree on the upkeep chain, or on none when the instance names none. The
-    /// status the nightly exits with.
+    /// What `commit`'s halves said, and the upkeep chain's one row of the gate kept true to it:
+    /// open with the failing steps while a half is red, completed by a green night. The status
+    /// the nightly exits with.
     pub(crate) fn report_nightly(&self, commit: &Oid, reds: &[Half]) -> Result<u8, Error> {
         for half in NIGHTLY {
             say(&format!(
@@ -72,67 +72,52 @@ impl Train {
                 self.reading(half, commit)?
             ));
         }
-        if reds.is_empty() {
-            say(&format!(
-                "the nightly gate's live half passed origin/master {}",
-                commit.short()
-            ));
-            return Ok(0);
-        }
-        let (steps, detail) = self.detail(commit, reds)?;
         let short = commit.short();
-        let id = format!(
-            "nightly{}",
-            git::out(&["rev-parse", "--short=8", &format!("{commit}^{{tree}}")])?
-        );
-        let steps = steps.join(" ");
-        let app = self.deployed_app()?;
-        let upkeep = process::out(Command::new(&app).args([
-            "instance",
-            "get",
-            "--or-empty",
-            "upkeep.chain",
-        ]))
-        .map_err(|e| {
+        let (verdict, status) = if reds.is_empty() {
+            say(&format!(
+                "the nightly gate's live half passed origin/master {short}"
+            ));
+            (json!("holds"), 0)
+        } else {
+            let (steps, detail) = self.detail(commit, reds)?;
+            let steps = steps.join(" ");
+            say(&format!("red: {steps}"));
+            let body = format!("The nightly gate is red on master {short}: {steps}.");
+            (json!({"broken": {"body": body, "detail": detail}}), 1)
+        };
+        // A row for each tree is what `cleared` completes: the gate's condition is one.
+        let reading = json!({
+            "read": format!("The nightly gate's live half passed origin/master {short}."),
+            "said": {"nightly": verdict},
+            "cleared": [{"prefix": "nightly", "digits": 8}],
+        });
+        self.keep(&reading).map_err(|e| {
             said(format!(
-                "the nightly gate is red ({steps}), and its [upkeep] chain could not be read ({e})."
+                "the nightly gate's row could not be kept ({e}). The logs are in {}/.",
+                self.state.join("logs").display()
             ))
         })?;
-        if upkeep.is_empty() {
-            say(&format!(
-                "red: {steps}; the instance names no [upkeep] chain, so no todo is filed"
-            ));
-        } else if process::succeeds(
-            Command::new(&app).args(["todo", "show", "--chain", &upkeep, &id]),
-            Stdio::null(),
-        )? {
-            say(&format!(
-                "red: {id} already names this tree's failing steps on {upkeep}"
-            ));
-        } else {
-            let body = format!("The nightly gate is red on master {short}: {steps}.");
-            let filed = Command::new(&app)
-                .args(["todo", "add", "--chain", &upkeep, "--actor", "assistant"])
-                .args([
-                    &id,
-                    "--body",
-                    &body,
-                    "--detail",
-                    &detail,
-                    "--rationale",
-                    RATIONALE,
-                ])
-                .stdout(Stdio::from(std::io::stderr()))
-                .status()
-                .map_err(|e| said(format!("the todo naming the red could not be filed: {e}")))?;
-            if !filed.success() {
-                return Err(said(format!(
-                    "the nightly gate is red ({steps}), and the todo naming it could not be filed (above). The logs are in {}/.",
-                    self.state.join("logs").display()
-                )));
-            }
-            say(&format!("red: filed todo:{upkeep}/{id} for {steps}"));
+        Ok(status)
+    }
+
+    /// `reading` handed to the deployed app's `todo keep`.
+    fn keep(&self, reading: &serde_json::Value) -> Result<(), Error> {
+        let mut child = Command::new(self.deployed_app()?)
+            .args(["todo", "keep"])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::from(std::io::stderr()))
+            .spawn()
+            .map_err(|e| said(format!("the app did not start: {e}")))?;
+        let written = child
+            .stdin
+            .take()
+            .map(|mut stdin| stdin.write_all(reading.to_string().as_bytes()));
+        let status = child
+            .wait()
+            .map_err(|e| said(format!("the app did not end: {e}")))?;
+        match written {
+            Some(Ok(())) if status.success() => Ok(()),
+            _ => Err(said(format!("`todo keep` ended with {status} (above)"))),
         }
-        Ok(1)
     }
 }

@@ -1,44 +1,61 @@
-//! The level of a situation: a number in `[0, 1]` and the `Flat` term that holds it.
+//! The level of a situation: a number in `[0, 1]`, held as a `Flat` term.
 
 use prodrome_term::fpl;
 use prodrome_term::term::{KernelF, Term, TermF};
-use suzatary_base::refusal::Refusal;
+use prodrome_todo::group::Group;
+use suzatary_base::refusal::{Refusal, shown};
+use suzatary_base::tree::refs;
 
 /// A situation's level, 1 meaning nothing is wrong and 0 the worst state. Low is urgent, as
-/// everywhere in this store. It is held as the term a level is written as.
+/// everywhere in this store.
 #[derive(Debug, Clone, PartialEq)]
-pub struct Level(Term);
+pub struct Level {
+    flat: Term,
+}
 
 impl Level {
     /// # Errors
     /// A number outside `[0, 1]`, or not a number.
     pub fn new(level: f64) -> Result<Level, Refusal> {
-        fpl::mk_flat(level).map(Level).map_err(|_| {
+        fpl::mk_flat(level).map(|flat| Level { flat }).map_err(|_| {
             Refusal::bad_request(format!(
                 "a level is a number from 0 to 1, where low is urgent, got {level}"
             ))
         })
     }
 
-    /// The term the situation's record stores: `Flat(level)`.
-    #[must_use]
-    pub fn into_term(self) -> Term {
-        self.0
+    /// The spec of `situation` at this level. `held` is each candidate of its spec in force.
+    ///
+    /// # Errors
+    /// A candidate that is made of other todos, whose levels are read and not set.
+    pub fn over(&self, situation: &str, held: &[Term]) -> Result<Term, Refusal> {
+        for term in held {
+            let parts = match Group::of_term(term) {
+                Some(group) => group.rule(),
+                None => Vec::from_iter(refs(term)).join(", "),
+            };
+            if !parts.is_empty() {
+                return Err(Refusal::conflict(format!(
+                    "{} is made of {parts} and has no judged level to set",
+                    shown(situation)
+                )));
+            }
+        }
+        Ok(self.flat.clone())
     }
 
-    /// Whether `term` is a bare level, which a person judged, and no measure or group.
-    #[must_use]
-    pub fn written_as(term: &Term) -> bool {
-        matches!(term.out(), TermF::Kernel(KernelF::Flat { .. }))
-    }
-
-    /// A bare level in the words a person reads, as `70%`; none for a measure or a group.
-    #[must_use]
-    pub fn words(term: &Term) -> Option<String> {
+    /// The level a person judged in `term`.
+    fn judged(term: &Term) -> Option<f64> {
         match term.out() {
-            TermF::Kernel(KernelF::Flat { value }) => Some(format!("{:.0}%", value * 100.0)),
+            TermF::Kernel(KernelF::Flat { value }) => Some(*value),
             _ => None,
         }
+    }
+
+    /// The judged level in the words a person reads, as `70%`.
+    #[must_use]
+    pub fn words(term: &Term) -> Option<String> {
+        Level::judged(term).map(|level| format!("{:.0}%", level * 100.0))
     }
 }
 

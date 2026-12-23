@@ -6,6 +6,7 @@ use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet};
 
 use chrono::Duration;
+use prodrome_dag::policy::Policy as _;
 use prodrome_dag::registers::Genesis;
 use prodrome_data::event::{Hash, TodoId, parents_of};
 use prodrome_data::literal::{Value, print_literal};
@@ -15,7 +16,7 @@ use prodrome_reading::view::{self as reading, Standing};
 use prodrome_term::fpl::Env;
 use prodrome_term::term::{KernelF, Term, TermF};
 use prodrome_todo::group::{Group, Referent};
-use prodrome_todo::payload::Payload as _;
+use prodrome_todo::todo::{Kind as Written, Write};
 use regex::Regex;
 use suzatary_record::record::{Authored, Entry, Envelope, Node, TodoEvent, todo_event};
 
@@ -33,6 +34,7 @@ use suzatary_base::tree::{
 use suzatary_record::context::Reaching;
 use suzatary_record::moves::moves_of;
 use suzatary_signatures::believed::one_outcome;
+use suzatary_signatures::chain_set::Levels;
 
 /// Whether a row's content is still its untrusted writer's: authored by an actor the policy does
 /// not confirm and never re-authored by one it does.
@@ -269,6 +271,7 @@ fn rich<R: Render + ?Sized>(render: &R, record: &Authored, untrusted: &Untrusted
 pub fn authored<R: Render + ?Sized>(
     render: &R,
     record: &Authored,
+    spec: Option<&Term>,
     untrusted: &Untrusted,
 ) -> wire::Authored {
     wire::Authored {
@@ -280,10 +283,7 @@ pub fn authored<R: Render + ?Sized>(
         detail: record.payload.detail.as_str().to_owned(),
         waiting_on: record.payload.waiting_on.as_str().to_owned(),
         rationale: record.payload.rationale.clone(),
-        spec: record
-            .payload
-            .spec()
-            .map(|term| Opaque(suzatary_base::term_json::to_json(term))),
+        spec: spec.map(|term| Opaque(suzatary_base::term_json::to_json(term))),
         actor: record.actor.as_str().to_owned(),
         at: fpl::iso(fpl::instant_of(record.at)),
         source: record
@@ -349,16 +349,17 @@ pub(crate) fn unlinked(entry: &Entry, home: &Genesis) -> String {
 }
 
 /// One todo as the folds see it, its content looked up by name among the caller's objects;
-/// `home` is its chain's.
+/// `levels` are its chain's.
 pub fn entry<R: Render + ?Sized>(
     render: &R,
     entry: &Entry,
-    home: Option<&Hash>,
+    levels: &Levels,
     by_hash: &BTreeMap<Hash, &Envelope>,
     untrusted: &Untrusted,
     now: Datetime,
     noted: Vec<Reaching>,
 ) -> wire::Entry {
+    let spec = spec_of(entry, by_hash, untrusted, fpl::instant_of(now));
     wire::Entry {
         todo: entry.key.as_str().to_owned(),
         state: wire::EntryState::from(one_outcome(entry.outcome())),
@@ -374,9 +375,9 @@ pub fn entry<R: Render + ?Sized>(
                 .as_ref()
                 .and_then(|claim| one_outcome(&claim.outcome)),
         ),
-        value: wire::Fulfillment::of(entry.value()),
-        on_loop: on_loop(entry, &home_of(entry, home)),
-        unlinked: unlinked(entry, &home_of(entry, home)),
+        value: wire::Fulfillment::of(levels.value(entry)),
+        on_loop: on_loop(entry, &home_of(entry, levels.home.as_ref())),
+        unlinked: unlinked(entry, &home_of(entry, levels.home.as_ref())),
         recurring: recurs(entry.spec(), entry.key.as_str(), fpl::instant_of(now)),
         unconfirmed: entry.confidence.is_provisional(),
         moves: moves_of(entry)
@@ -393,11 +394,12 @@ pub fn entry<R: Render + ?Sized>(
                 )
             })
             .collect(),
-        authored: content_of(entry, by_hash).map(|record| authored(render, record, untrusted)),
+        authored: content_of(entry, by_hash)
+            .map(|record| authored(render, record, spec, untrusted)),
         candidates: if entry.content().len() > 1 {
             candidates_of(entry, by_hash)
                 .into_iter()
-                .map(|record| authored(render, record, untrusted))
+                .map(|record| authored(render, record, spec, untrusted))
                 .collect()
         } else {
             Vec::new()
@@ -417,6 +419,52 @@ pub fn content_of<'a>(
     candidates_of(entry, by_hash).into_iter().next()
 }
 
+/// The term `name` writes to its todo's spec register, `None` where it writes none or only claims.
+fn spec_written<'a>(
+    name: &Hash,
+    by_hash: &BTreeMap<Hash, &'a Envelope>,
+    untrusted: &Untrusted,
+) -> Option<&'a Term> {
+    let event = todo_event(by_hash.get(name)?)?;
+    if !untrusted.standing(name, event).binds() {
+        return None;
+    }
+    Write::of(event).find_map(|write| {
+        if let Write::Spec(term) = write {
+            Some(term)
+        } else {
+            None
+        }
+    })
+}
+
+/// What the spec register of `entry` holds at `now`, for a resolved todo too, whose function is
+/// flat. Of two writes apart it is the one of the least name; `Entry::conflicts` says there are two.
+fn spec_of<'a>(
+    entry: &Entry,
+    by_hash: &BTreeMap<Hash, &'a Envelope>,
+    untrusted: &Untrusted,
+    now: fpl::Instant,
+) -> Option<&'a Term> {
+    if let Some(apart) = entry.conflicts.get(&Written::Spec) {
+        return apart
+            .iter()
+            .min()
+            .and_then(|name| spec_written(name, by_hash, untrusted));
+    }
+    entry
+        .stream
+        .iter()
+        .rev()
+        .filter(|name| {
+            by_hash
+                .get(name)
+                .and_then(|envelope| todo_event(envelope))
+                .is_some_and(|event| fpl::instant_of(event.at()) <= now)
+        })
+        .find_map(|name| spec_written(name, by_hash, untrusted))
+}
+
 #[must_use]
 pub(crate) fn candidates_of<'a>(
     entry: &Entry,
@@ -433,13 +481,13 @@ pub(crate) fn candidates_of<'a>(
 }
 
 #[must_use]
-pub fn neighbour(entry: &Entry, home: Option<&Hash>) -> wire::Neighbour {
+pub fn neighbour(entry: &Entry, levels: &Levels) -> wire::Neighbour {
     wire::Neighbour {
         todo: entry.key.as_str().to_owned(),
         state: wire::EntryState::from(one_outcome(entry.outcome())),
-        value: wire::Fulfillment::of(entry.value()),
-        on_loop: on_loop(entry, &home_of(entry, home)),
-        unlinked: unlinked(entry, &home_of(entry, home)),
+        value: wire::Fulfillment::of(levels.value(entry)),
+        on_loop: on_loop(entry, &home_of(entry, levels.home.as_ref())),
+        unlinked: unlinked(entry, &home_of(entry, levels.home.as_ref())),
         unconfirmed: entry.confidence.is_provisional(),
     }
 }
@@ -569,16 +617,22 @@ pub(crate) fn prints(record: &Authored) -> Vec<(String, String)> {
         .collect()
 }
 
-/// What one `Authored` changed against the one before; a first hides the fields it left absent.
+/// `record` with the term its todo's spec register held, which a record that writes none leaves.
 #[must_use]
-pub(crate) fn authored_diff(
-    previous: Option<&Authored>,
-    current: &Authored,
-) -> Vec<wire::FieldChange> {
+pub fn holding(record: &Authored, spec: Option<&Term>) -> Authored {
+    let mut held = record.clone();
+    held.payload.spec = spec.cloned().unwrap_or_else(fpl::mk_absent);
+    held
+}
+
+/// What a step changed against the one before; a first hides the fields it left absent.
+#[must_use]
+fn authored_diff(step: &Step<'_>) -> Vec<wire::FieldChange> {
+    let previous = step.previous;
     let before: BTreeMap<String, String> = previous
-        .map(|p| prints(p).into_iter().collect())
+        .map(|record| prints(&holding(record, step.was)).into_iter().collect())
         .unwrap_or_default();
-    prints(current)
+    prints(&holding(step.record, step.spec))
         .into_iter()
         .filter_map(|(name, after)| {
             let was = before.get(&name).cloned().unwrap_or_default();
@@ -606,38 +660,56 @@ pub(crate) fn authored_diff(
 pub fn diffs(
     stream: &[Hash],
     by_hash: &BTreeMap<Hash, &Envelope>,
+    untrusted: &Untrusted,
     titled: &dyn Fn(&str) -> String,
 ) -> BTreeMap<String, Vec<wire::FieldChange>> {
     let mut out = BTreeMap::new();
-    for (name, previous, record) in authored_steps(stream, by_hash) {
-        let mut changes = authored_diff(previous, record);
-        changes.extend(calibration(previous, record, titled, |_, _| true));
-        out.insert(name.to_hex(), changes);
+    for step in authored_steps(stream, by_hash, untrusted) {
+        let mut changes = authored_diff(&step);
+        changes.extend(calibration(&step, titled, |_, _| true));
+        out.insert(step.name.to_hex(), changes);
     }
     out
 }
 
-/// Each `Authored` of a stream with the one before it.
+/// One `Authored` of a stream beside the one before it, with the term the spec register held
+/// before it and after it.
+struct Step<'a> {
+    name: &'a Hash,
+    previous: Option<&'a Authored>,
+    was: Option<&'a Term>,
+    record: &'a Authored,
+    spec: Option<&'a Term>,
+}
+
+impl Step<'_> {
+    /// The group the todo was and the group it is; `None` unless both are groups.
+    fn calibrated(&self) -> Option<(Group, Group)> {
+        Some((Group::of_term(self.was?)?, Group::of_term(self.spec?)?))
+    }
+}
+
 fn authored_steps<'a>(
     stream: &'a [Hash],
     by_hash: &'a BTreeMap<Hash, &'a Envelope>,
-) -> impl Iterator<Item = (&'a Hash, Option<&'a Authored>, &'a Authored)> {
+    untrusted: &'a Untrusted,
+) -> impl Iterator<Item = Step<'a>> {
     let mut previous: Option<&Authored> = None;
+    let mut held: Option<&Term> = None;
     stream.iter().filter_map(move |name| {
+        let was = held;
+        held = spec_written(name, by_hash, untrusted).or(was);
         let TodoEvent::Authored(record) = by_hash.get(name).and_then(|e| todo_event(e))? else {
             return None;
         };
-        let record: &Authored = record;
-        Some((name, previous.replace(record), record))
+        Some(Step {
+            name,
+            previous: previous.replace(record),
+            was,
+            record,
+            spec: held,
+        })
     })
-}
-
-/// The group `previous` was and the group `current` is; `None` unless both are groups.
-fn calibrated_by(previous: Option<&Authored>, current: &Authored) -> Option<(Group, Group)> {
-    Some((
-        Group::of_term(&previous?.payload.spec)?,
-        Group::of_term(&current.payload.spec)?,
-    ))
 }
 
 /// Whether `group` names `todo` as a member of its own store.
@@ -648,15 +720,14 @@ fn names(group: &Group, todo: &str) -> bool {
         .any(|edge| matches!(&edge.member, Referent::Here(here) if here.as_str() == todo))
 }
 
-/// The changes of calibration `current` makes to `previous`, as history lines, those `keep`
-/// accepts of the group it became.
+/// The changes of calibration a step makes, as history lines, those `keep` accepts of the group it
+/// became.
 fn calibration(
-    previous: Option<&Authored>,
-    current: &Authored,
+    step: &Step<'_>,
     titled: &dyn Fn(&str) -> String,
     keep: impl Fn(&Group, &Change<'_>) -> bool,
 ) -> Vec<wire::FieldChange> {
-    let Some((before, after)) = calibrated_by(previous, current) else {
+    let Some((before, after)) = step.calibrated() else {
         return Vec::new();
     };
     calibration::between(&before, &after)
@@ -676,15 +747,15 @@ fn calibration(
 pub fn recalibrated(
     entries: &[Entry],
     by_hash: &BTreeMap<Hash, &Envelope>,
+    untrusted: &Untrusted,
     now: fpl::Instant,
 ) -> BTreeMap<String, fpl::Instant> {
     let since = now - Duration::days(1);
     let mut out: BTreeMap<String, fpl::Instant> = BTreeMap::new();
     for group in entries {
-        for (_, previous, record) in authored_steps(&group.stream, by_hash) {
-            let at = fpl::instant_of(record.at);
-            let Some((before, after)) = calibrated_by(previous, record).filter(|_| at >= since)
-            else {
+        for step in authored_steps(&group.stream, by_hash, untrusted) {
+            let at = fpl::instant_of(step.record.at);
+            let Some((before, after)) = step.calibrated().filter(|_| at >= since) else {
                 continue;
             };
             let changes = calibration::between(&before, &after);
@@ -715,24 +786,26 @@ pub fn calibrated(
     todo: &str,
     rows: &[Entry],
     by_hash: &BTreeMap<Hash, &Envelope>,
+    untrusted: &Untrusted,
     titled: &dyn Fn(&str) -> String,
 ) -> Vec<wire::Calibrated> {
     let mut out: Vec<wire::Calibrated> = rows
         .iter()
         .filter(|group| group.key.as_str() != todo)
         .flat_map(|group| {
-            authored_steps(&group.stream, by_hash).filter_map(move |(name, previous, record)| {
-                let changes = calibration(previous, record, titled, |after, change| {
+            authored_steps(&group.stream, by_hash, untrusted).filter_map(move |step| {
+                let changes = calibration(&step, titled, |after, change| {
                     names(after, todo) && change.moves(todo)
                 });
-                let Some(wire::Holds::Event { actor, at, .. }) =
-                    by_hash.get(name).map(|envelope| link(name, envelope).holds)
+                let Some(wire::Holds::Event { actor, at, .. }) = by_hash
+                    .get(step.name)
+                    .map(|envelope| link(step.name, envelope).holds)
                 else {
                     return None;
                 };
                 (!changes.is_empty()).then(|| wire::Calibrated {
                     group: group.key.as_str().to_owned(),
-                    object: name.to_hex(),
+                    object: step.name.to_hex(),
                     actor,
                     at,
                     changes,
@@ -1015,15 +1088,17 @@ pub fn by_hash(objects: &[(Hash, Envelope)]) -> BTreeMap<Hash, &Envelope> {
         .collect()
 }
 
-/// The rule of `entry`'s group in words, one line each; empty where its content is no group.
+/// The rule of `entry`'s group in words, one line each; empty where the todo is no group.
 #[must_use]
 pub fn rule(
     entry: &Entry,
     by_hash: &BTreeMap<Hash, &Envelope>,
+    untrusted: &Untrusted,
+    now: fpl::Instant,
     titled: &dyn Fn(&str) -> String,
 ) -> Vec<String> {
-    content_of(entry, by_hash)
-        .and_then(|record| Group::of_term(&record.payload.spec))
+    spec_of(entry, by_hash, untrusted, now)
+        .and_then(Group::of_term)
         .map(|group| crate::rule::lines(&group, titled))
         .unwrap_or_default()
 }
@@ -1136,7 +1211,7 @@ mod tests {
         let shown = entry(
             &Echo,
             &entries[0],
-            None,
+            &Levels::default(),
             &by_hash(&objects),
             &untrusted(),
             at(4),
@@ -1187,7 +1262,7 @@ mod tests {
                     entry(
                         &Echo,
                         read,
-                        None,
+                        &Levels::default(),
                         &by_hash(objects),
                         &untrusted(),
                         t,
@@ -1231,14 +1306,14 @@ mod tests {
         assert!(!renders(&theirs, &policy));
         assert!(renders(&mine, &policy));
 
-        let hidden = authored(&Echo, &theirs, &policy);
+        let hidden = authored(&Echo, &theirs, None, &policy);
         assert_eq!(hidden.rich.body, None);
         assert_eq!(hidden.rich.detail, None);
         assert_eq!(hidden.rich.rationale, None);
         assert_eq!(hidden.rich.waiting_on, None);
         assert_eq!(hidden.body, "File the \\*permit\\(s\\)\\* renewal");
 
-        let shown = authored(&Echo, &mine, &policy);
+        let shown = authored(&Echo, &mine, None, &policy);
         assert_eq!(
             shown.rich.body.as_deref(),
             Some("<p>File the \\*permit\\(s\\)\\* renewal</p>")
@@ -1251,7 +1326,7 @@ mod tests {
         theirs.payload.body = MarkupSource::from_chain(
             r#"Email *Harrow* about #link("https://example.org")[the deed]"#,
         );
-        let hidden = authored(&Echo, &theirs, &untrusted());
+        let hidden = authored(&Echo, &theirs, None, &untrusted());
         assert_eq!(hidden.rich.body, None);
         assert_eq!(hidden.text, "Email Harrow about the deed");
         assert_eq!(

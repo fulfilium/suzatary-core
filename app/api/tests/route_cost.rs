@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 use prodrome_data::change::mk_change;
 use prodrome_data::event::{Hash, TodoId, seal_hash};
 use prodrome_data::genesis::mk_genesis;
-use prodrome_data::level::{Level, Likelihood};
+use prodrome_data::level::{Level, Likelihood, Share};
 use prodrome_data::literal::Datetime;
 use prodrome_data::moves::{Bound, Move, mk_outcome};
 use prodrome_data::policy::Untrusted;
@@ -113,9 +113,11 @@ fn level(value: f64) -> Level {
     Level::new(value).expect("a level")
 }
 
-fn gain(to: f64) -> Move {
+fn gain(share: f64) -> Move {
     Move {
-        bound: Bound::AtLeast { level: level(to) },
+        bound: Bound::Closes {
+            share: Share::new(share).expect("a share"),
+        },
         likelihood: Likelihood::CERTAIN,
     }
 }

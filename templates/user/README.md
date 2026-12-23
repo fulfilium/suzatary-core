@@ -36,22 +36,10 @@ ever an argument or a line in this repository.
 
 ## Running it
 
-On NixOS, take `nixosModules.default` from the app's flake
-(`git+<app>`) in your system's configuration, and
-set
-
-```nix
-services.suzatary = {
-  enable = true;
-  user = "ada";
-  userRepo = "/home/ada/secretary";   # this checkout
-  web.tlsDomain = "ada-box.tailnet.ts.net";   # the name you gave init
-};
-```
-
-then `systemctl --user start suzatary-roots` once. The units run the app this
-repository's lock names, commit what the box writes here every five minutes,
-and push it to this repository's remote.
+The units run the app this repository's lock names, commit what the box writes
+here every five minutes, and push it to this repository's remote. How to install
+them, on NixOS and on another Linux, is section 4.8 of the app's `AGENT.md`
+(`git+<app>`).
 
 **The tailnet is the only door.** The app listens on your box's Tailscale
 address; it opens for the logins `instance.toml` names, and nothing makes it

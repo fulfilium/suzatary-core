@@ -12,14 +12,17 @@ pub mod answering;
 pub mod briefings;
 pub mod briefs;
 mod call;
+pub mod conditions;
 pub mod daily;
 pub(crate) mod file_query;
 pub mod file_search;
 pub mod gate;
+pub mod keep;
 #[cfg(any(test, feature = "nothing"))]
 pub mod live_shape;
 pub mod mail_health;
 pub mod opening;
+pub mod ranking;
 pub mod read_holders;
 mod record;
 pub mod review;

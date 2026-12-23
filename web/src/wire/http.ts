@@ -8,6 +8,7 @@ import inflight from "../app/inflight"
 import wait from "./wait"
 import text from "./text"
 import { measure } from "../prosopon/measure"
+import writes from "../prosopon/writes"
 
 export namespace http {
   // `status` is 0 when the answer came and its shape was wrong, so a page can tell a 404 from a drift without reading prose.
@@ -39,6 +40,9 @@ export namespace http {
   export type Dialect = {
     // The headers an act carries.
     readonly act: Readonly<Record<string, string>>
+    // The header a read names this tab's writes in, and the one its answer names those its state holds in.
+    readonly wrote: string
+    readonly holds: string
     readonly meaning: (status: number) => Meaning
     // The words of an act the box refused as outdated.
     readonly outdated: string
@@ -49,7 +53,7 @@ export namespace http {
     readonly tracing: () => boolean
   }
 
-  const PLAIN: Dialect = { act: {}, meaning: () => "Ordinary", outdated: "", signature: () => Promise.resolve({ headers: {}, name: "", at: "" }), own: () => false, tracing: () => false }
+  const PLAIN: Dialect = { act: {}, wrote: "X-Wrote", holds: "X-Holds", meaning: () => "Ordinary", outdated: "", signature: () => Promise.resolve({ headers: {}, name: "", at: "" }), own: () => false, tracing: () => false }
   let dialect: Dialect = PLAIN
   export const speak = (d: Dialect): void => {
     dialect = d
@@ -125,6 +129,12 @@ export namespace http {
   export const atOnce = (bound: AtOnce, said: string = protocol()): number => (said === "h2" || said === "h3" ? bound.multiplexed : bound.h1)
   export const NOT_MODIFIED = 304
 
+  const names = (header: string | null): readonly string[] => (header ?? "").split(",").filter(n => n !== "")
+
+  // An answer's body, and which of this tab's writes the state it was read at holds.
+  type Answer = { readonly text: string; readonly holds: readonly string[] }
+  export type Read = { readonly text: text.Text<unknown>; readonly holds: readonly string[] }
+
   export type Bound = { readonly type: "Wall" } | { readonly type: "Silence"; readonly ms: number }
   export const WALL: Bound = { type: "Wall" }
 
@@ -167,7 +177,7 @@ export namespace http {
     const had = kept.get(path)
     const [init] = await signed(path, {
       method: "GET",
-      headers: { accept: "application/json", ...(had === undefined ? {} : { "if-none-match": had.tag }) },
+      headers: { accept: "application/json", ...(had === undefined ? {} : { "if-none-match": had.tag }), ...(writes.recent().length === 0 ? {} : { [dialect.wrote]: writes.recent().join(",") }) },
       signal,
     }, "")
     const sent = Date.now()
@@ -206,7 +216,7 @@ export namespace http {
   }
 
   export const get = <A>(path: string, decoder: d.Decoder<A>, bound: Bound = WALL, keeping: Keeping = "Kept"): Promise<A> =>
-    body(path, bound, keeping).then(t => parsed(path, decoder, t))
+    body(path, bound, keeping).then(a => parsed(path, decoder, a.text))
 
   export type Early = { readonly bytes: Uint8Array; readonly tag: string | null }
 
@@ -214,7 +224,7 @@ export namespace http {
   // its tag is sent with the next.
   export const checked = async <A>(path: string, decoder: d.Decoder<A>, early: Early | null): Promise<text.Text<A>> => {
     if (early === null) {
-      const t = await body(path, WALL, "Kept")
+      const { text: t } = await body(path, WALL, "Kept")
       parsed(path, decoder, t)
       return text.said(t)
     }
@@ -224,27 +234,23 @@ export namespace http {
     return text.of(early.bytes)
   }
 
-  // A read the decoder accepted, with the value it decoded: the one parse of the body, at the edge.
-  export const readDecoded = async <A>(path: string, decoder: d.Decoder<A>): Promise<{ readonly text: text.Text<A>; readonly value: A }> => {
-    const t = await body(path, WALL, "Kept")
-    return { text: text.said(t), value: parsed(path, decoder, t) }
-  }
-
   // The box's body as it came, for a reader that parses it itself.
-  export const read = (path: string, bound: Bound = WALL, keeping: Keeping = "Kept"): Promise<text.Text<unknown>> => body(path, bound, keeping).then(text.said)
+  export const read = (path: string, bound: Bound = WALL, keeping: Keeping = "Kept"): Promise<Read> =>
+    body(path, bound, keeping).then(a => ({ text: text.said(a.text), holds: a.holds }))
 
   // The box's body as text, for the core to read.
-  export const raw = (path: string, bound: Bound = WALL, keeping: Keeping = "Kept"): Promise<string> => body(path, bound, keeping)
+  export const raw = (path: string, bound: Bound = WALL, keeping: Keeping = "Kept"): Promise<string> => body(path, bound, keeping).then(a => a.text)
 
-  const body = async (path: string, bound: Bound, keeping: Keeping): Promise<string> => {
+  const body = async (path: string, bound: Bound, keeping: Keeping): Promise<Answer> => {
     const timer = bound.type === "Wall" ? { signal: AbortSignal.timeout(wait.MS), heard: () => undefined, done: () => undefined } : silence(path, bound.ms)
     try {
       const [response, had] = await answer(path, timer.signal)
       meant(response.status)
       if (response.ok || response.status === NOT_MODIFIED) lease.heard()
+      const holds = names(response.headers.get(dialect.holds))
       if (response.status === NOT_MODIFIED && had !== undefined) {
         keep(path, had)
-        return had.text
+        return { text: had.text, holds }
       }
       if (!response.ok) {
         const answer: unknown = await response.json().catch(() => null)
@@ -254,7 +260,7 @@ export namespace http {
       const tag = response.headers.get("etag")
       if (tag === null || keeping === "Never") kept.delete(path)
       else keep(path, { tag, text: got })
-      return got
+      return { text: got, holds }
     } finally {
       timer.done()
     }
@@ -347,7 +353,7 @@ export namespace http {
     const [sent, at] = [performance.now(), Date.now()]
     const response = await fetch(path, { ...init, signal: bound === undefined ? null : AbortSignal.timeout(bound) }).catch((e: unknown) => {
       said(path, trace, 0, performance.now() - sent)
-      throw e
+      return wait.waited(path)(e)
     })
     timed(response, at)
     said(path, trace, response.status, performance.now() - sent)

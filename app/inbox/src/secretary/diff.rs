@@ -8,55 +8,101 @@
 use std::collections::BTreeMap;
 
 use prodrome_data::event::TodoId;
+use prodrome_data::literal::{Datetime, ProdromeError};
+use prodrome_data::policy::Untrusted;
 use prodrome_fpl::fpl;
 use prodrome_todo::event::{EntryState, Word as _};
 use prodrome_todo::payload::Payload as _;
 
 use crate::wire::inbox as wire;
-use suzatary_record::record::{Authored, Node, TodoEvent};
-use suzatary_signatures::believed::records;
+use suzatary_base::zone::{Moment, Zone};
+use suzatary_record::level::Level;
+use suzatary_record::record::{Authored, Sides, TodoEvent};
+use suzatary_record::wire::Work;
+use suzatary_signatures::believed::{Believed, Preview};
+use suzatary_todo::view::holding;
 
 /// Every row of one changeset, read in order, so a todo added and then edited shows the first
 /// row's after as the second row's before.
-#[must_use]
-pub fn shown(nodes: &[Node], rows: &[TodoEvent]) -> Vec<wire::ProposedObject> {
+///
+/// # Errors
+/// What the plan refuses of the chain with these rows on it.
+pub fn shown(
+    chain: &Preview,
+    rows: &[TodoEvent],
+    untrusted: &Untrusted,
+    zone: Zone,
+) -> Result<Vec<wire::ProposedObject>, ProdromeError> {
     // Folded at the latest claimed instant, not a clock, so "before" does not depend on when the
     // page was opened.
-    let horizon = nodes
+    let horizon = chain
+        .sides()
+        .0
         .iter()
         .filter_map(|node| node.event())
         .map(TodoEvent::at)
         .chain(rows.iter().map(TodoEvent::at))
         .max();
-    let mut current: BTreeMap<TodoId, Authored> = horizon
-        .map(|at| {
-            records(nodes, at)
-                .into_iter()
-                .filter_map(|(todo, candidates)| Some((todo, candidates.into_iter().next()?)))
-                .collect()
-        })
-        .unwrap_or_default();
+    let mut current: BTreeMap<TodoId, Authored> = match horizon {
+        Some(at) => standing(&Believed::of(chain.sides(), at, untrusted)?),
+        None => BTreeMap::new(),
+    };
     // Fixed before the walk, so an earlier row filling `current` cannot make a later one look
     // settled.
     let on_chain: std::collections::BTreeSet<TodoId> = current.keys().cloned().collect();
     // Filled as the walk goes: acting on a todo this same proposal adds is self-contained.
     let mut authored: std::collections::BTreeSet<TodoId> = std::collections::BTreeSet::new();
+    let mut ahead = chain.clone();
     rows.iter()
         .enumerate()
         .map(|(index, event)| {
-            shown_object(index + 1, event, &mut current, &on_chain, &mut authored)
+            ahead.ahead(event.clone())?;
+            let after = After {
+                sides: ahead.sides(),
+                untrusted,
+                zone,
+            };
+            shown_object(
+                index + 1,
+                event,
+                after,
+                &mut current,
+                &on_chain,
+                &mut authored,
+            )
         })
         .collect()
+}
+
+/// Each todo's record with its spec in force, the first candidate of each.
+fn standing(believed: &Believed) -> BTreeMap<TodoId, Authored> {
+    believed
+        .content
+        .iter()
+        .filter_map(|(todo, candidates)| {
+            let spec = believed.specs.get(todo).and_then(|specs| specs.first());
+            Some((todo.clone(), holding(candidates.first()?, spec)))
+        })
+        .collect()
+}
+
+/// The chain with a row of the changeset on it.
+#[derive(Clone, Copy)]
+struct After<'a> {
+    sides: &'a Sides,
+    untrusted: &'a Untrusted,
+    zone: Zone,
 }
 
 /// One row, and the running "before" advanced past it.
 fn shown_object(
     position: usize,
     event: &TodoEvent,
+    after: After<'_>,
     current: &mut BTreeMap<TodoId, Authored>,
     on_chain: &std::collections::BTreeSet<TodoId>,
     authored: &mut std::collections::BTreeSet<TodoId>,
-) -> wire::ProposedObject {
+) -> Result<wire::ProposedObject, ProdromeError> {
     let todo = event.todo().clone();
     let about = |current: &BTreeMap<TodoId, Authored>,
                  authored: &std::collections::BTreeSet<TodoId>| {
@@ -76,8 +122,18 @@ fn shown_object(
     let act = match event {
         TodoEvent::Authored(record) => {
             let before = current.get(&todo).cloned();
-            let changes = changed(before.as_ref(), record);
-            current.insert(todo.clone(), (**record).clone());
+            let spec = record
+                .payload
+                .spec()
+                .or_else(|| before.as_ref().and_then(|held| held.payload.spec()));
+            let after = holding(record, spec);
+            // Both sides at the row's instant: a price that only time moved is no change of the row.
+            let was = before.as_ref().map(|held| Authored {
+                at: record.at,
+                ..held.clone()
+            });
+            let changes = changed(was.as_ref(), &after);
+            current.insert(todo.clone(), after);
             authored.insert(todo.clone());
             let todo = about(current, authored);
             if before.is_none() {
@@ -114,17 +170,22 @@ fn shown_object(
             todo: about(current, authored),
             note: e.note.clone(),
         },
-        TodoEvent::SpecRevised(e) => wire::ObjectAct::Respecified {
-            todo: about(current, authored),
-            note: e.note.clone(),
-        },
+        TodoEvent::SpecRevised(e) => {
+            if let Some(held) = current.get_mut(&todo) {
+                held.payload.spec = e.spec.clone();
+            }
+            wire::ObjectAct::Respecified {
+                todo: about(current, authored),
+                note: e.note.clone(),
+            }
+        }
         // What doing the todo moves, as it stands after this row; the row before it is not kept.
-        TodoEvent::EffectsRevised(revised) => wire::ObjectAct::Edited {
+        TodoEvent::EffectsRevised(_) => wire::ObjectAct::Edited {
             todo: about(current, authored),
             changes: vec![wire::ProposedChange {
                 field: "moves".to_owned(),
                 before: String::new(),
-                after: moves_words(&revised.effects),
+                after: moves_words(after, &todo, event.at())?,
             }],
         },
         // The words of an entry, under the word of its kind: gone where the entry is retired.
@@ -144,7 +205,7 @@ fn shown_object(
             }
         }
     };
-    wire::ProposedObject { position, act }
+    Ok(wire::ProposedObject { position, act })
 }
 
 /// Every changed field a person prices or reads, before and after.
@@ -192,11 +253,13 @@ fn price(record: &Authored) -> String {
     let now = fpl::instant_of(record.at);
     // A spec that refers to other todos has no value on its own; the diff
     // shows none rather than link against a chain it does not hold.
-    let number = fpl::Closed::of(term).map(|closed| {
-        fpl::fulfillment(&closed, now, &fpl::Env::new()).map_or_else(
-            || "unpriced".to_owned(),
-            |value| format!("{:.0}%", value * 100.0),
-        )
+    let number = Level::words(term).or_else(|| {
+        fpl::Closed::of(term).map(|closed| {
+            fpl::fulfillment(&closed, now, &fpl::Env::new()).map_or_else(
+                || "unpriced".to_owned(),
+                |value| format!("{:.0}%", value * 100.0),
+            )
+        })
     });
     [
         number,
@@ -208,13 +271,29 @@ fn price(record: &Authored) -> String {
     .join("; ")
 }
 
-/// The effects in the words a person reads, one line each.
-fn moves_words(effects: &prodrome_todo::event::Effects) -> String {
-    let lines = suzatary_record::moves::shown(std::slice::from_ref(effects));
-    match lines.first() {
-        Some(words) => words.join("; "),
-        None => "moves no situation".to_owned(),
-    }
+/// What `todo` does for its goals once the row is written, one clause for each line.
+fn moves_words(after: After<'_>, todo: &TodoId, at: Datetime) -> Result<String, ProdromeError> {
+    let read = prodrome_reading::view::read_with(
+        &after.sides.0,
+        &after.sides.1,
+        at,
+        after.untrusted,
+        &fpl::Stores::new(),
+    )?;
+    let now = Moment {
+        at,
+        zone: after.zone,
+    };
+    let works = suzatary_record::moves::shown(&read.entries, todo, now, &read.set)?;
+    Ok(if works.is_empty() {
+        "moves no goal".to_owned()
+    } else {
+        works
+            .iter()
+            .flat_map(Work::lines)
+            .collect::<Vec<_>>()
+            .join("; ")
+    })
 }
 
 /// An instant through `fpl::iso`, the one spelling every `at` on the wire uses.

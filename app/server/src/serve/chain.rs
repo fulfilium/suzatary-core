@@ -194,7 +194,7 @@ pub(crate) fn fold(call: &Call<Reader, Folding, ()>) -> Result<Json<wire::FoldPa
     .map(Json)
 }
 
-/// `GET …/prices`: each open todo's price under the objectives its store holds.
+/// `GET …/prices`: the price of each open todo that moves an objective its store holds.
 pub(crate) fn prices(
     call: &Call<Reader, Pricing, ()>,
 ) -> Result<Json<wire::PricesPayload>, Refusal> {
@@ -257,7 +257,7 @@ pub(crate) fn skeleton(
         &call.params.0,
         call.state.books(),
         call.state.first.caps.secretary.clock.now(),
-        routes::Cut::PIECE,
+        routes::Cut::piece(),
     )
     .map(Json)
 }

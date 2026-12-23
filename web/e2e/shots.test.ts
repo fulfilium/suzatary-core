@@ -14,6 +14,7 @@ import { OPEN_PILE, BASE, atTheTerminal, longDigestCard, doneFromList, MIDDLE, O
 import type { Press } from "./harness";
 import type { Page } from "./cdp";
 import cast from "../test/cast";
+import { GALLERY, type GalleryScene } from "./shots.scenes";
 
 const { todos } = cast.world;
 
@@ -161,13 +162,15 @@ const undoFromToast = async (page: Page): Promise<void> => {
   await page.waitFor(toastSays("Undid: "), { timeout: 8000 });
 };
 
+const UNSENT = `(document.getElementById("outbox")?.textContent ?? "").includes("not sent yet")`;
+
 /** How far `keptEdit` takes a todo's edit: the editor open, one character typed, saved with the box out of reach, then the box back. */
 type Stage = "open" | "typed" | "kept" | "done";
 
 let keptRun = 0;
 let releaseKept: () => Promise<void> = async () => {};
 let releaseGoing: () => Promise<void> = async () => {};
-const EDIT_BOX = ".editbox:not(.deferbox):not(.levelbox):not(.movesbox)";
+const EDIT_BOX = ".editbox:not(.deferbox):not(.levelbox)";
 
 /** A todo added from the list, opened on its own page, and its body edited as far as `stage`. */
 async function keptEdit(page: Page, stage: Stage): Promise<void> {
@@ -209,11 +212,11 @@ async function keptSteps(page: Page, stage: Stage): Promise<void> {
       );
       throw new Error(`${String(e)}; the page was ${state}`);
     });
-  await page.waitFor(`document.querySelector(".todoview .legend.stale") !== null`, { timeout: 15000 });
+  await page.waitFor(UNSENT, { timeout: 15000 });
   await toastAway(page);
   if (stage === "kept") return;
   await keptLetGo();
-  await page.waitFor(`document.querySelector(".todoview .legend.stale") === null`, { timeout: 15000 });
+  await page.waitFor(`!(${UNSENT})`, { timeout: 15000 });
 }
 
 /** The box let through again, so the next scene starts from a page that can load. */
@@ -264,7 +267,10 @@ const PRICED = `document.querySelectorAll(".tree .row .markpct").length > 0`;
 
 /** The store whose situations stand under no group: no root, so the box sends no price. */
 const UNROOTED = required("E2E_BASE_UNROOTED");
+const SPLIT = required("E2E_BASE_SPLIT");
 const WEIGHTED = required("E2E_BASE_WEIGHTED");
+/** The store of one todo that two writers changed apart, in its words and in its number. */
+const APART = required("E2E_BASE_APART");
 
 /** The list grouped `by`, its finder shut again. */
 const groupedBy =
@@ -292,6 +298,9 @@ async function proposedSend(page: Page): Promise<string> {
   await page.waitFor(`document.querySelector(".proposal .act-send") !== null`, { timeout: 20000 });
   return sendConversation;
 }
+
+/** A conversation's card in the Inbox. */
+const inboxCard = (conversation: string): string => `.inboxpage .proposal[data-conversation="${conversation}"]`;
 
 /** No, then the details shut: the card as the next shot finds it. */
 async function closeSend(page: Page, card: string): Promise<void> {
@@ -360,6 +369,7 @@ async function cardOfChanges(page: Page): Promise<string> {
 
 /** The same card in the Inbox. */
 function sendInInbox(width: number): Shot {
+  let card: string;
   return {
     name: `inbox-send-${width}`,
     hash: "#/inbox",
@@ -369,12 +379,12 @@ function sendInInbox(width: number): Shot {
     act: async (page: Page): Promise<void> => {
       const id = await proposedSend(page);
       await page.navigate(`${WRITE_BASE}/#/inbox`);
-      const card = `.inboxpage .proposal[data-conversation="${id}"]`;
+      card = inboxCard(id);
       await page.waitFor(`document.querySelector('${card} .act-send') !== null`, { timeout: 20000 });
       await tapAtTheFoot(page, `${card} .act-send`);
       await page.waitFor(`document.querySelector('${card} .proposalconfirm') !== null`, { timeout: 4000 });
     },
-    undo: (page: Page): Promise<void> => closeSend(page, ".inboxpage .proposal"),
+    undo: (page: Page): Promise<void> => closeSend(page, card),
   };
 }
 
@@ -386,7 +396,7 @@ function sendInInbox(width: number): Shot {
 const workerAnswers = (mode: "hold" | "refuse", kinds: readonly string[], replay: boolean, strand = false): string => `(() => {
   const orig = Worker.prototype.postMessage;
   const held = [];
-  const say = (w, id, v) => setTimeout(() => w.dispatchEvent(new MessageEvent("message", { data: { id, answer: { type: "Val", v } } })), 30);
+  const say = (w, id, v) => setTimeout(() => w.dispatchEvent(new MessageEvent("message", { data: { id, answer: { type: "Val", v }, outstanding: { waiting: [], refused: [] } } })), 30);
   window.__release = () => {
     Worker.prototype.postMessage = orig;
     if (${replay}) for (const [w, m] of held) orig.call(w, m);
@@ -418,9 +428,21 @@ const SHOTS: readonly Shot[] = [
   { name: "list-planned", hash: "#/", base: PLANNED, ready: PRICED },
   // A store that sends no price: a situation no group holds is a section of its own, the todos that move it stand under it, and the page waits until no chain is reported unread.
   { name: "list-unrooted", hash: "#/", base: UNROOTED, ready: `document.querySelectorAll(".tree .row").length > 0 && !document.body.innerText.includes("could not be read")` },
+  // Two goals at the top: the list says why nothing is ranked.
+  { name: "list-split", hash: "#/", base: SPLIT, ready: `document.querySelectorAll(".tree .row").length > 0 && !document.body.innerText.includes("could not be read")` },
   { name: "list-weighted", hash: "#/", base: WEIGHTED, ready: `document.body.innerText.includes("matters little")` },
   // A weighted group's own page: how it is composed, its rule line and the note on the member with an offset.
   { name: "todo-weighted-group", hash: "#/todo/home", base: WEIGHTED, ready: `document.querySelector(".todoview .grouprule .rationale") !== null` },
+  // Two writers changed the todo apart: both versions of its words, and the notice of what settles them.
+  {
+    name: "todo-changed-apart",
+    hash: `#/todo/${todos.flat.id}`,
+    base: APART,
+    ready: `document.querySelector(".conflictbox .candidates") !== null`,
+    act: async (page: Page): Promise<void> => {
+      await page.evaluate(`document.querySelector(".conflictbox").scrollIntoView({ block: "center" })`);
+    },
+  },
   // The same store as one flat list, in the order `todos open` gives.
   { name: "list-planned-flat", hash: "#/", base: PLANNED, ready: PRICED, act: groupedBy("Flat"), undo: groupedBy("Groups") },
   // The flat list's foot on a phone: the action that moves nothing stands last, with no gain.
@@ -511,8 +533,8 @@ const SHOTS: readonly Shot[] = [
     undo: async (page: Page): Promise<void> => tickedTo(page, 1, false),
   },
   // A todo's body edited on its page: the field before and after its first keystroke, the edit kept on the device
-  // with the box out of reach (the head shows it with no note, and the box's parts say when they were read), and the
-  // box back (the page is read again and the dates go).
+  // with the box out of reach (the head shows the new words, and the bar at the top counts the write), and the box back
+  // (the bar goes).
   ...(["open", "typed", "kept", "done"] as const).map(
     (stage): Shot => ({
       name: `todo-edit-${stage}`,
@@ -523,9 +545,7 @@ const SHOTS: readonly Shot[] = [
       undo: keptLetGo,
     }),
   ),
-  // A store that writes links (no effects in force): a todo's moves from its page, the box taking the form's words as
-  // links. The pictures are the form folded, a situation tapped (no level fields), the moves set (the page's own lines),
-  // the link dropped, its due line still shown, and the form's own refusal of a send that says nothing. The todo and its situation stay.
+  // What doing a todo gives its goals, with a deadline and without one.
   {
     name: "moves-linked",
     split: true,
@@ -537,35 +557,134 @@ const SHOTS: readonly Shot[] = [
       const [situation, todo] = ["tidiness", "sweepyard"];
       atTheTerminal(["situation", "add", situation, "--body", "Tidiness", "--level", "0.6", "--why", "Declared by the gallery."]);
       atTheTerminal(["todo", "add", todo, "--body", "Sweep the yard"]);
-      await page.navigate(`${WRITE_BASE}/#/todo/${todo}`);
-      await page.waitFor(`document.querySelector(".movesbox .fold") !== null`);
-      await page.click(".movesbox .fold");
-      await page.waitFor(`document.querySelector(".movesbox .chiprow") !== null`);
-      await page.evaluate(`document.querySelector(".movesbox").scrollIntoView({ block: "start" })`);
-      await snap("moves-linked-before");
-      await page.clickText(".movesbox [role=switch]", situation);
+      atTheTerminal(["todo", "update", todo, "--moves", `+${situation}=0.7`]);
+      const shown = async (words: string): Promise<void> => {
+        await page.navigate(`${WRITE_BASE}/api/about`);
+        await page.navigate(`${WRITE_BASE}/#/todo/${todo}`);
+        await page.waitFor(`document.querySelector(".todomoves")?.textContent.includes("${words}") === true`, { timeout: 15000 });
+        await page.evaluate(`document.querySelector(".todomoves").scrollIntoView({ block: "center" })`);
+      };
+      await shown("60 → 70%");
+      await snap("moves-linked-goal");
       const due = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
-      await page.evaluate(`(() => { const n = document.getElementById("give-due"); n.value = "${due}"; n.dispatchEvent(new Event("input", { bubbles: true })); return true; })()`);
-      await snap("moves-linked-tapped");
-      await page.click(".movesbox .addbtn");
-      await page.waitFor(`fetch("/api/todo/${todo}").then((r) => r.json()).then((b) => b.moves.flat().some((line) => line === "${situation}: linked"))`, { timeout: 15000 });
-      await page.waitFor(`[...document.querySelectorAll("h2")].some((h) => h.textContent.trim() === "What doing it moves")`, { timeout: 15000 });
-      await page.evaluate(`[...document.querySelectorAll("h2")].find((h) => h.textContent.trim() === "What doing it moves").scrollIntoView({ block: "center" })`);
-      await page.waitFor(`document.getElementById("toast")?.hidden !== false`, { timeout: 15000 });
-      await snap("moves-linked-done");
-      // The page's form only sets links; a drop is a verb of the box's terminal, and the page reads its result. The deadline stays.
-      atTheTerminal(["todo", "update", todo, "--moves", `-${situation}`]);
+      atTheTerminal(["todo", "update", todo, "--moves", `+${situation}=0.7/0.4`, "--due", due]);
+      await shown("40% if missed");
+      await snap("moves-linked-due");
+    },
+  },
+  // The thirty days of a goal whose finished linked work moved its level, and of one that nothing moves; one with only effects has none.
+  {
+    name: "thirty",
+    split: true,
+    hash: "#/",
+    ready: `document.querySelectorAll(".tree .row").length > 0`,
+    base: WRITE_BASE,
+    act: async (page: Page, snap: (name: string) => Promise<void>): Promise<void> => {
+      const [goal, work, still, open] = ["tidyrooms", "scrubfloor", "waterplant", "airrooms"];
+      atTheTerminal(["situation", "add", goal, "--body", "Tidy rooms", "--level", "0.3", "--why", "Declared by the gallery."]);
+      atTheTerminal(["todo", "add", work, "--body", "Scrub the floor"]);
+      atTheTerminal(["todo", "update", work, "--moves", `+${goal}=0.7`]);
+      atTheTerminal(["todo", "done", work]);
+      atTheTerminal(["todo", "add", still, "--body", "Water the plant", "--periodic-days", "20", "--from", "90", "--to", "30", "--rationale", "It dries out."]);
+      for (const [id, name] of [[goal, "thirty-goal"], [still, "thirty-still"]] as const) {
+        await page.navigate(`${WRITE_BASE}/api/about`);
+        await page.navigate(`${WRITE_BASE}/#/todo/${id}`);
+        await page.waitFor(`document.querySelector(".curvebox svg") !== null`, { timeout: 30000 });
+        await snap(`${name}-top`);
+        await page.evaluate(`document.querySelector(".pricebox").scrollIntoView({ block: "center" })`);
+        await snap(name);
+      }
+      atTheTerminal(["todo", "add", open, "--body", "Air the rooms"]);
+      atTheTerminal(["todo", "update", open, "--moves", `+${goal}=0.9`]);
       await page.navigate(`${WRITE_BASE}/api/about`);
+      await page.navigate(`${WRITE_BASE}/#/todo/${open}`);
+      await page.waitFor(`document.querySelector(".todomoves") !== null && (document.querySelector(".todohead")?.textContent ?? "").includes("moves Tidy rooms")`, { timeout: 30000 });
+      await snap("thirty-effects-top");
+      await page.evaluate(`document.querySelector(".todomoves").scrollIntoView({ block: "start" })`);
+      await snap("thirty-effects");
+    },
+  },
+  // The form that states what a todo does for its goals: shut, nothing linked, a refusal, two goals with a date, just tapped, on its way, saved, a goal taken off, kept with the box out of reach, and undone.
+  {
+    name: "moves-form",
+    split: true,
+    hash: "#/",
+    ready: `document.querySelectorAll(".tree .row").length > 0`,
+    base: WRITE_BASE,
+    phoneOnly: true,
+    act: async (page: Page, snap: (name: string) => Promise<void>): Promise<void> => {
+      const [near, long, todo] = ["evenings", "paperwork", "sortletters"];
+      const declare = (id: string, body: string, level: string): void => {
+        atTheTerminal(["situation", "add", id, "--body", body, "--level", level, "--why", "Declared by the gallery."]);
+      };
+      declare(near, "Free evenings", "0.6");
+      declare(long, "Every paper of the house is where the next person who needs it will look for it first", "0.45");
+      atTheTerminal(["todo", "add", todo, "--body", "Sort the letters"]);
+      const centre = async (selector: string): Promise<void> => {
+        await page.evaluate(`document.querySelector(${JSON.stringify(selector)}).scrollIntoView({ block: "center" })`);
+      };
+      const pick = async (goal: string, words: string): Promise<void> => {
+        await page.type("#serves-find", words);
+        await page.waitFor(`document.querySelectorAll(".servespicks .button").length === 1`);
+        await page.click(".servespicks .button");
+        await page.waitFor(`document.activeElement?.id === "serves-done-${goal}"`);
+      };
       await page.navigate(`${WRITE_BASE}/#/todo/${todo}`);
-      await page.waitFor(`document.querySelector(".movesbox .fold") !== null && !document.body.textContent.includes("${situation}: linked")`, { timeout: 15000 });
-      await page.waitFor(`document.querySelector(".todomoves")?.textContent.includes("due ") === true`, { timeout: 15000 });
-      await page.evaluate(`document.querySelector(".movesbox").scrollIntoView({ block: "start" })`);
-      await snap("moves-linked-undone");
+      await page.waitFor(`document.querySelector(".movesbox .fold") !== null`, { timeout: 15000 });
+      await centre(".movesbox");
+      await snap("moves-form-shut");
       await page.click(".movesbox .fold");
-      await page.waitFor(`document.querySelector(".movesbox .chiprow") !== null`);
-      await page.click(".movesbox .addbtn");
-      await page.waitFor(`document.querySelector(".movesbox .formrefusal:not([hidden])") !== null`, { timeout: 15000 });
-      await snap("moves-linked-refused");
+      await page.waitFor(`document.querySelector(".servespicks .button") !== null`);
+      await centre(".movesbox");
+      await snap("moves-form-nothing");
+      await pick(near, "free eve");
+      await page.type(`#serves-done-${near}`, "50");
+      await page.click(".servessave .button");
+      await page.waitFor(`document.querySelector(".servesgoal .field-said")?.textContent.includes("above 60%") === true`);
+      await centre(".movesbox");
+      await snap("moves-form-refused");
+      await page.evaluate(`document.getElementById("serves-done-${near}").select()`);
+      await page.type(`#serves-done-${near}`, "70");
+      await pick(long, "every paper");
+      await page.type(`#serves-done-${long}`, "65");
+      const due = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+      await page.evaluate(`(() => { const f = document.getElementById("serves-due"); f.value = "${due}"; f.dispatchEvent(new Event("input", { bubbles: true })); return true; })()`);
+      await page.waitFor(`document.getElementById("serves-missed-${long}") !== null`);
+      await page.type(`#serves-missed-${long}`, "30");
+      await page.click(".servessave .button");
+      await page.waitFor(`document.activeElement?.id === "serves-missed-${near}"`);
+      await snap("moves-form-date");
+      await page.type(`#serves-missed-${near}`, "55");
+      await centre(".movesbox");
+      await snap("moves-form-two");
+      const release = await page.holdRequests(["/objects"]);
+      await page.click(".servessave .button");
+      await page.waitFor(`document.querySelector(".servessave") === null`);
+      await snap("moves-form-tapped");
+      await page.waitFor(UNSENT, { timeout: 15000 });
+      await centre(".movesbox");
+      await snap("moves-form-sent");
+      await release();
+      await page.waitFor(`document.querySelector(".todomoves")?.textContent.includes("45 → 65%, 30% if missed") === true`, { timeout: 15000 });
+      await page.waitFor(`document.querySelector(".todomoves").textContent.includes("${due}")`);
+      await centre(".todomoves");
+      await snap("moves-form-saved");
+      await page.click(".movesbox .fold");
+      await page.waitFor(`document.querySelectorAll(".serveshead .button").length === 2`);
+      await page.waitFor(`document.getElementById("serves-due").value === "${due}"`);
+      await page.click(".serveshead .button");
+      await page.waitFor(`document.querySelector(".servesgoal .meta")?.textContent === "Leaves when you save."`);
+      await centre(".movesbox");
+      await snap("moves-form-leaves");
+      await page.block(["*/objects*"]);
+      await page.click(".servessave .button");
+      await page.waitFor(UNSENT, { timeout: 15000 });
+      await centre("#outbox");
+      await snap("moves-form-kept");
+      await page.block([]);
+      await page.waitFor(`document.querySelector(".todomoves")?.textContent.includes("evenings") === false`, { timeout: 30000 });
+      await centre(".todomoves");
+      await snap("moves-form-undone");
     },
   },
   // Add a subtodo over typed words: the sheet keeps them.
@@ -824,6 +943,71 @@ const SHOTS: readonly Shot[] = [
       await page.waitFor(`document.querySelector(".addsheet.open") === null`);
     },
   },
+  // The foot of the page with a notice on it: over the add sheet, above a composer of five lines, and in the tile it
+  // was raised from.
+  {
+    name: "add-sheet-notice",
+    hash: "#/",
+    ready: `document.querySelectorAll(".tree .row").length > 0`,
+    base: WRITE_BASE,
+    phoneOnly: true,
+    act: async (page: Page): Promise<void> => {
+      await doneFromList(page, todos.high.id, click);
+      await page.waitFor(toastSays("Done: "), { timeout: 8000 });
+      await page.click(".picker .pickerhandle");
+      await page.waitFor(`document.querySelector(".addsheet.open") !== null && document.getAnimations().length === 0`);
+    },
+    undo: async (page: Page): Promise<void> => {
+      await page.evaluate(`document.querySelector(".scrim").click()`);
+      await page.waitFor(`document.querySelector(".addsheet.open") === null`);
+      await undoFromToast(page);
+    },
+  },
+  {
+    name: "composer-notice",
+    hash: "#/",
+    ready: `document.querySelectorAll(".tree .row").length > 0`,
+    base: WRITE_BASE,
+    phoneOnly: true,
+    act: async (page: Page): Promise<void> => {
+      const id = await freshConversation(page, WRITE_BASE);
+      await page.evaluate(`location.hash = "#/"`);
+      await page.waitFor(`document.querySelectorAll(".tree .row").length > 0`);
+      await doneFromList(page, todos.high.id, click);
+      await page.waitFor(toastSays("Done: "), { timeout: 8000 });
+      await page.evaluate(`location.hash = "#/secretary/${id}"`);
+      await page.waitFor(`document.querySelector("#compose") !== null`);
+      await page.type("#compose", "Which bills fall due\nthis week, and which\nof them are already\npaid from the joint\naccount?");
+    },
+    undo: undoFromToast,
+  },
+  {
+    name: "tile-chat-notice",
+    hash: "#/",
+    ready: `document.querySelectorAll(".tree .row").length > 0`,
+    base: WRITE_BASE,
+    width: 1440,
+    height: 900,
+    act: async (page: Page, snap: (name: string) => Promise<void>): Promise<void> => {
+      await page.evaluate(`location.hash = "#/todo/${todos.high.id}"`);
+      await page.waitFor(`document.querySelector(".tile .todoview .act-done") !== null`);
+      if (!(await page.evaluate<boolean>(`document.querySelector("#view > .tile .panelbody") !== null`))) await page.click("#beside");
+      await page.waitFor(`document.querySelector("#view > .tile .panelbody #compose") !== null`);
+      await page.click(".tile .todoview .act-done");
+      await page.waitFor(toastSays("Done: "), { timeout: 8000 });
+      await snap("tile-todo-notice");
+      await undoFromToast(page);
+      const copy = "#view > .tile .panelbody .turn-model .copyblock";
+      await page.type("#compose", "Is the lease renewed?");
+      await page.click("#view > .tile .panelbody .composesend");
+      await page.waitFor(`document.querySelector("${copy}") !== null`, { timeout: 20000 });
+      await page.evaluate(`[...document.querySelectorAll("${copy}")].at(-1).click()`);
+      await page.waitFor(`document.getElementById("toast")?.textContent.toLowerCase().includes("cop") === true`, { timeout: 8000 });
+    },
+    undo: async (page: Page): Promise<void> => {
+      await page.click("#view > .tile .hidesecretary");
+    },
+  },
   {
     name: "new-conversation-keyboard",
     hash: "#/secretary/default",
@@ -890,7 +1074,7 @@ const SHOTS: readonly Shot[] = [
     act: async (page: Page, snap: (name: string) => Promise<void>): Promise<void> => {
       const id = await longDigestCard(page, click);
       await page.navigate(`${WRITE_BASE}/#/inbox`);
-      const card = `.inboxpage .proposal[data-conversation="${id}"]`;
+      const card = inboxCard(id);
       await page.waitFor(`document.querySelector('${card} .act-confirm') !== null`, { timeout: 20000 });
       await page.evaluate(`document.querySelector('${card}').scrollIntoView({ block: "center" })`);
       await snap("inbox-long-token-folded");
@@ -1192,7 +1376,7 @@ const SHOTS: readonly Shot[] = [
     act: async (page: Page): Promise<void> => {
       const id = await proposedSend(page);
       await page.navigate(`${WRITE_BASE}/#/inbox`);
-      const card = `.inboxpage .proposal[data-conversation="${id}"]`;
+      const card = inboxCard(id);
       await page.waitFor(`document.querySelector('${card} .act-dismiss') !== null`, { timeout: 20000 });
       await page.refuseObjects(["/api/stores/inbox/objects"], stage === "refused" ? "this device may not answer cards here" : "this device is not trusted yet", stage === "refused" ? "final" : "trust");
       await page.click(`${card} .act-dismiss`);
@@ -1317,6 +1501,44 @@ const SHOTS: readonly Shot[] = [
   },
   // The fixture's `repo` is a temp dir, so no secretspec and no endpoint: the ceiling is absent here.
   { name: "about", hash: "#/about", ready: `document.querySelector(".aboutversion") !== null` },
+  // The page of reads in each standing it can be in: shown (the shot above), loading while the box holds the answer, refused
+  // in the box's words, and with only its releases refused.
+  {
+    name: "about-standings",
+    hash: "#/about",
+    ready: `document.querySelector(".aboutversion") !== null`,
+    phoneOnly: true,
+    act: async (page: Page, snap: (name: string) => Promise<void>): Promise<void> => {
+      const fresh = async (): Promise<void> => {
+        await page.navigate("about:blank");
+        await page.navigate(`${BASE}/#/about`);
+      };
+      // The box not being reached is the page saying "Could not load" to the harness, which ends every other wait; here it is the picture.
+      app.page.endWaitsWhen(null);
+      held = await page.holdRequests(["/api/about", "/api/releases"]);
+      await fresh();
+      await page.waitFor(`document.querySelector(".readspage .placeholder") !== null && document.querySelector(".readspage .pagetitle") !== null`, { timeout: 20000 });
+      await snap("about-loading");
+      await held();
+      held = async () => {};
+      await page.waitFor(`document.querySelector(".aboutversion") !== null`, { timeout: 20000 });
+      // About refused in the box's words: its question stands in them, and nothing else on the page is taken offline.
+      await page.answerAsUnprocessable(["/api/about"], "The box does not say what it runs.");
+      await fresh();
+      await page.waitFor(`document.querySelector(".readspage .problem") !== null`, { timeout: 20000 });
+      await snap("about-refused");
+      // Only the releases refused: the other answer stays on the page.
+      await page.resumeRequests();
+      await page.answerAsUnprocessable(["/api/releases"], "The box does not list its releases.");
+      await fresh();
+      await page.waitFor(`document.querySelector(".aboutversion") !== null && document.querySelector(".readspage .settingshealth-failing") !== null`, { timeout: 20000 });
+      await snap("about-releases-refused");
+      // Behind, the tab's last reading under the line that says the box could not be reached, is not drawn here: the harness
+      // cannot lose the box while the page holds an answer (every try to fail it ends in the page that could not load).
+      await page.resumeRequests();
+      app.page.endWaitsWhen(COULD_NOT_LOAD);
+    },
+  },
   { name: "briefings", hash: "#/briefings", ready: `document.querySelector("#view .pagetitle")?.textContent === "Briefings"` },
   // What is connected, by group, as a writer sees it: Ask, the lines, a card on the line it is about, Change folded.
   {
@@ -1551,6 +1773,13 @@ const SHOTS: readonly Shot[] = [
     name: "conversation",
     hash: "#/secretary/default",
     ready: `document.querySelector("#view .pagetitle") !== null`,
+  },
+  /** Four looks at the web, each ended by its one tap: the page, no answer, a site that moved, and a search that failed. */
+  {
+    name: "conversation-looks",
+    hash: "#/secretary/looks",
+    ready: `document.querySelectorAll("#view .proposal").length === 4`,
+    base: WRITE_BASE,
   },
   /** The fixture script's `remember my accountant and my answers` line has the secretary remember two facts, once. */
   {
@@ -2206,6 +2435,31 @@ const SHOTS: readonly Shot[] = [
       await dropReplica(page, "inbox", false);
     },
   })),
+  // A card read while the box is away (`card-box-away`), and the same card once the box is back, with no reload between.
+  {
+    name: "card-box-back",
+    hash: "#/inbox",
+    ready: `document.querySelector('.inboxpage .proposals[data-box="Answered"]') !== null`,
+    base: WRITE_BASE,
+    phoneOnly: true,
+    cards: true,
+    act: async (page: Page, snap): Promise<void> => {
+      const card = await cardOfChanges(page);
+      await page.navigate(`${WRITE_BASE}/#/`);
+      await page.failRequests(["/events", "/drawn"]);
+      await page.navigate(`${WRITE_BASE}/#/inbox`);
+      await page.reload();
+      // Unread, the card has no key yet: it is found by the todo its title names, not by any card an earlier shot left.
+      const unread = `[...document.querySelectorAll(".inboxpage .decision-unresolved")].find((c) => c.textContent.includes("e2ecardstate${cardRun}") && c.textContent.includes("the box could not be reached"))`;
+      await page.waitFor(`${unread} !== undefined`, { timeout: 15000 });
+      await page.evaluate(`${unread}.scrollIntoView({ block: "center" })`);
+      await snap("card-box-away");
+      await page.resumeRequests();
+      await page.waitFor(`document.querySelector('${card} .act-confirm') !== null`, { timeout: 45000 });
+      await page.evaluate(`document.querySelector('${card}').scrollIntoView({ block: "center" })`);
+    },
+    undo: (page: Page): Promise<void> => page.resumeRequests(),
+  },
   // A card answered while the inbox does not read: the phone keeps the answer, the card stays gone and the mark lists it with
   // "Let it go"; and after that button, the card as it was.
   ...(["card-unmade", "card-let-go"] as const).map((name): Shot => ({
@@ -2307,7 +2561,7 @@ async function answerable(page: Page): Promise<string> {
   await page.attachWorkers();
   await page.navigate(`${WRITE_BASE}/#/inbox`);
   await page.reload();
-  const card = `.inboxpage .proposal[data-conversation="${id}"]`;
+  const card = inboxCard(id);
   await page.waitFor(`document.querySelector('${card} .act-dismiss') !== null`, { timeout: 15000 });
   return card;
 }
@@ -2366,13 +2620,14 @@ const routed = async (page: Page, ready: string): Promise<boolean> => {
 const app = await suite("shots");
 await app.journal();
 // A page that says it could not load fails the wait it is in at once, with the state of the browser.
-app.page.endWaitsWhen({
+const COULD_NOT_LOAD = {
   when: FAILED,
   error: async () => {
     const state = await app.page.evaluate<unknown>(BROWSER_STATE).catch((e: unknown) => `unreadable: ${String(e)}`);
     return new Error(`the page could not load\n  browser state ${JSON.stringify(state)}`);
   },
-});
+};
+app.page.endWaitsWhen(COULD_NOT_LOAD);
 
 /** One scene's pictures: the shots `pick` keeps, at one width and theme. */
 const gallery = async (stop: AbortSignal, label: string, size: readonly [number, number], theme: "light" | "dark", pick: (shot: Shot) => boolean): Promise<void> => {
@@ -2417,21 +2672,12 @@ const gallery = async (stop: AbortSignal, label: string, size: readonly [number,
   assert.equal(await app.page.evaluate<boolean>(LOST), false);
 };
 
-// The widths the audit reads a page at: a phone, a small laptop and a wide window.
-for (const [size, label] of [
-  [PHONE, "phone"],
-  [MIDDLE, "middle"],
-  [WIDE, "wide"],
-] as const) {
-  for (const theme of ["light", "dark"] as const) {
-    app.scene(`${label}, ${theme}`, (stop) => gallery(stop, label, size, theme, (shot) => shot.split !== true && shot.cards !== true));
-  }
+const SIZES = { phone: PHONE, middle: MIDDLE, wide: WIDE } as const;
+const TAKES: Readonly<Record<GalleryScene["takes"], (shot: Shot) => boolean>> = {
+  rest: (shot) => shot.split !== true && shot.cards !== true,
+  cards: (shot) => shot.cards === true,
+  split: (shot) => shot.split === true,
+};
+for (const { name, width, theme, takes } of GALLERY) {
+  app.scene(name, (stop) => gallery(stop, width, SIZES[width], theme, TAKES[takes]));
 }
-
-// The card states file a card each and wait on the box, so they take a scene of their own.
-for (const theme of ["light", "dark"] as const) {
-  app.scene(`phone cards, ${theme}`, (stop) => gallery(stop, "phone", PHONE, theme, (shot) => shot.cards === true));
-}
-
-// The small fixes' pictures take a scene of their own: the phone scene alone runs close to the test's time limit.
-app.scene("phone, light, small fixes", (stop) => gallery(stop, "phone", PHONE, "light", (shot) => shot.split === true));

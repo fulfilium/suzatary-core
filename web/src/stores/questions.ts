@@ -84,7 +84,7 @@ export namespace questions {
 
   // A chain's fold as the core reads what stands of it: none before a pull of it landed; `settled` while the box holds
   // all of it and nothing it holds is this tab's alone.
-  export type Listed = { readonly type: "Unheld" } | { readonly type: "Read"; readonly fold: FoldPayload; readonly settled: boolean }
+  export type Listed = { readonly type: "Unheld" } | { readonly type: "Read"; readonly fold: FoldPayload; readonly settled: boolean; readonly unsent: UnsentRead }
 
   // `set` names the version of every chain held.
   export type Name = { readonly chain: string; readonly set: string; readonly at: string }
@@ -192,8 +192,9 @@ export namespace questions {
     // Blocks the box refused: a refusal is final for a key, so they are drawn as source and not asked again.
     RefuseBlocks: { q: { readonly keys: readonly string[] }; a: null }
     BlocksUsage: { q: Record<never, never>; a: rendered.Usage }
-    // Answered once the lines of the conversations the rounds are in are held.
-    Stream: { q: { readonly chosen: readonly string[]; readonly pages: number }; a: Whole<Worded<Dressed<Streamed>>> }
+    // Answered once the lines of the conversations the rounds are in are held; null while what the device holds
+    // says no round yet.
+    Stream: { q: { readonly chosen: readonly string[]; readonly pages: number }; a: Whole<Worded<Dressed<Streamed>> | null> }
     // A refusal fails in the box's words.
     Topic: { q: { readonly write: topics.Write; readonly at: string; readonly actor: string }; a: null }
     // Sealed as this tab's line, read at once and handed over behind the answer: its name and its conversation.
@@ -211,7 +212,7 @@ export namespace questions {
   export type Answer<K extends Kind> = Table[K]["a"]
 
   export type Asked = { readonly id: number; readonly lane: lanes.Lane; readonly question: Question }
-  export type Answered = { readonly id: number; readonly answer: lo.Settled<Answer<Kind>> }
+  export type Answered = { readonly id: number; readonly answer: lo.Settled<Answer<Kind>>; readonly outstanding: Outstanding }
 
   // Said unasked. `Heard`: a word of the stores' stream; `Left`: what every reading left out, once that moved; `Gone`: the box
   // refused this device's key on a worker read; `Stale`: refused this build's contract; `Unloaded`: the core did not load.
@@ -229,7 +230,9 @@ export namespace questions {
   // Resolves once the lane may run; an answer awaits it after waiting on a store.
   export type Turn = () => Promise<void>
 
-  export type Answering = (q: Question, turn: Turn) => Answer<Kind> | Promise<Answer<Kind>>
+  // The tab's writes the replicas hold that the box has not had its last word on, and those it or this device refused.
+  export type Outstanding = { readonly waiting: readonly string[]; readonly refused: readonly string[] }
+  export type Answering = ((q: Question, turn: Turn) => Answer<Kind> | Promise<Answer<Kind>>) & { readonly outstanding: () => Outstanding }
 
   // `decided` is told the device's decisions once, as the stores are made.
   export const serve = (core: Core, say: (s: Said) => void = () => {}, decided: (d: decisions.T) => void = () => {}): Answering => {
@@ -377,7 +380,7 @@ export namespace questions {
       const untrusted = heldUnder(c)
       if (untrusted === null) return { type: "Unheld" }
       setNow()
-      return { type: "Read", fold: listOf(todosOf(c), at, untrusted, c.name, set), settled: c.store.settled() }
+      return { type: "Read", fold: listOf(todosOf(c), at, untrusted, c.name, set), settled: c.store.settled(), unsent: unsentIn(c.store) }
     }
     const reading = (c: chainsync.Chain, at: string): text.Text<Read> => {
       const untrusted = heldUnder(c)
@@ -386,7 +389,13 @@ export namespace questions {
       return text.said(readings.read(todosOf(c), set, c.name, version, at, JSON.stringify(untrusted)))
     }
 
-    return (q, turn) => {
+    const outstanding = (): Outstanding => {
+      const held = [...chains.held().flatMap(c => replicasync.held(c.store)), ...stores.held()]
+      const over = (h: (typeof held)[number]): boolean => h.standing.type === "Refused" || h.standing.type === "Unmade"
+      return { waiting: held.filter(h => !over(h)).map(h => h.name), refused: held.filter(over).map(h => h.name) }
+    }
+
+    const answer = (q: Question, turn: Turn): Answer<Kind> | Promise<Answer<Kind>> => {
       switch (q.type) {
         case "Served":
           chains.serve(q.chains)
@@ -437,7 +446,7 @@ export namespace questions {
           return chain(q.chain).then(c => {
             setNow()
             const untrusted = heldUnder(c)
-            return untrusted === null ? text.printed<Thirty>({ type: "Unheld" }) : thirtyOf(todosOf(c), set, untrusted, q.id, time.moment(q.ms))
+            return untrusted === null ? text.printed<Thirty>({ type: "Unheld" }) : thirtyOf(todosOf(c), set, untrusted, c.name, q.id, time.moment(q.ms))
           })
         case "Standing":
           return chains.standing(q.chain, q.actor, q.key)
@@ -553,12 +562,14 @@ export namespace questions {
               const read = stores.topics()
               const stream = streamOf(held, read.reading, q.chosen, q.pages)
               phases.mark("stream drawn")
-              const answer = { read: text.object<Streamed>({ stream: stream.text, bar: barOf(read.reading) }), blocks: stream.said }
+              const answer = stream === null ? null : { read: text.object<Streamed>({ stream: stream.text, bar: barOf(read.reading) }), blocks: stream.said }
               measure("stream:read", start)
               return answer
             },
             "Stream",
-          ).then(async (w): Promise<Whole<Worded<Dressed<Streamed>>>> => (w.type === "Held" ? { type: "Held", v: await dressing(w.v.read, w.v.blocks, []) } : w))
+          ).then(async (w): Promise<Whole<Worded<Dressed<Streamed>> | null>> =>
+            w.type === "Held" ? { type: "Held", v: w.v === null ? null : await dressing(w.v.read, w.v.blocks, []) } : w,
+          )
         case "Topic":
           return stores.write(q.write, q.at, q.actor).then(() => null)
         case "Line":
@@ -579,6 +590,7 @@ export namespace questions {
           return stores.asked()
       }
     }
+    return Object.assign(answer, { outstanding })
   }
 
   export type Port<In, Out> = {
@@ -613,9 +625,9 @@ export namespace questions {
             queue = lanes.arrived(queue, lane, { type: "Turn", go })
             schedule()
           })
-    const settle = (asked: Asked, answer: lo.Settled<Answer<Kind>>): void => {
+    const settle = (asked: Asked, answer: lo.Settled<Answer<Kind>>, outstanding: Outstanding): void => {
       queue = lanes.ended(queue, asked.lane)
-      port.postMessage({ id: asked.id, answer })
+      port.postMessage({ id: asked.id, answer, outstanding })
       schedule()
     }
     const start = (answer: Answering, asked: Asked, arrived: number): void => {
@@ -626,9 +638,11 @@ export namespace questions {
         const asking = performance.now()
         return turn(asked.lane)().then(() => void (turned += performance.now() - asking))
       }
+      // Read before the answer is: the replicas only grow, so what it reads holds every write listed here.
+      const outstanding = answer.outstanding()
       const done = (result: lo.Settled<Answer<Kind>>): void => {
         measure(`question:${asked.lane}`, arrived, { type: asked.question.type, queued: began - arrived, turned })
-        settle(asked, result)
+        settle(asked, result, outstanding)
       }
       const settled = ((): lo.Settled<Answer<Kind>> | Promise<lo.Settled<Answer<Kind>>> => {
         try {
@@ -664,9 +678,13 @@ export namespace questions {
     void ready
       .then(
         answer => answer,
-        (x: unknown): Answering => () => {
-          throw x
-        },
+        (x: unknown): Answering =>
+          Object.assign(
+            () => {
+              throw x
+            },
+            { outstanding: () => ({ waiting: [], refused: [] }) },
+          ),
       )
       .then(answer => {
         answering = { type: "Ready", answer }

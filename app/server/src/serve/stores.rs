@@ -22,6 +22,7 @@ use super::params::{Asked, Params};
 use super::reply::Immutable;
 use prodrome_data::event;
 use prodrome_data::event::Hash;
+use prodrome_data::schema::Schema;
 use suzatary_base::refusal;
 use suzatary_lines::secretary::line_event;
 
@@ -40,22 +41,60 @@ pub(crate) fn named(segment: &str) -> Result<StoreName, Refusal> {
     )))
 }
 
+/// What the box asks of every store alike, whatever its schema.
+trait Replica {
+    fn tips(&self) -> Result<Vec<Hash>, StoreError>;
+    fn sizes(&self, names: &[Hash]) -> Result<Vec<Option<usize>>, StoreError>;
+}
+
+impl<E: Schema> Replica for &dyn Prodrome<E> {
+    fn tips(&self) -> Result<Vec<Hash>, StoreError> {
+        (**self).tips()
+    }
+
+    fn sizes(&self, names: &[Hash]) -> Result<Vec<Option<usize>>, StoreError> {
+        (**self).sizes(names)
+    }
+}
+
+fn at<'a>(
+    store: StoreName,
+    caps: &Server<'a>,
+    asks: &'a dyn Prodrome<AskEvent>,
+) -> Box<dyn Replica + 'a> {
+    match store {
+        StoreName::Inbox => Box::new(caps.secretary.inbox),
+        StoreName::Lines => Box::new(caps.secretary.conversations.lines),
+        StoreName::Topics => Box::new(caps.secretary.topics.memberships),
+        StoreName::TopicAliases => Box::new(caps.secretary.topics.aliases),
+        StoreName::Asks => Box::new(asks),
+    }
+}
+
 /// A store's heads, sorted.
 pub(crate) fn heads(
     store: StoreName,
     caps: &Server<'_>,
     asks: &dyn Prodrome<AskEvent>,
 ) -> Result<Vec<String>, StoreError> {
-    let tips = match store {
-        StoreName::Inbox => caps.secretary.inbox.tips()?,
-        StoreName::Lines => caps.secretary.conversations.lines.tips()?,
-        StoreName::Topics => caps.secretary.topics.memberships.tips()?,
-        StoreName::TopicAliases => caps.secretary.topics.aliases.tips()?,
-        StoreName::Asks => asks.tips()?,
-    };
+    let tips = at(store, caps, asks).tips()?;
     let mut heads: Vec<String> = tips.iter().map(|h| h.to_hex()).collect();
     heads.sort();
     Ok(heads)
+}
+
+/// Whether some store holds each of `names`, in their order. A store that cannot be read holds
+/// none, as a chain that cannot: its own reads say why.
+pub(crate) fn hold(names: &[Hash], caps: &Server<'_>, asks: &dyn Prodrome<AskEvent>) -> Vec<bool> {
+    let mut held = vec![false; names.len()];
+    for store in StoreName::ALL {
+        if let Ok(sizes) = at(store, caps, asks).sizes(names) {
+            for (held, size) in held.iter_mut().zip(sizes) {
+                *held |= size.is_some();
+            }
+        }
+    }
+    held
 }
 
 /// A store a replica pulls whole, by its objects: every one but the lines and the inbox, pulled by
@@ -95,7 +134,7 @@ pub(crate) fn objects(call: &Call<Reader, Since, ()>) -> Result<Json<wire::Store
     let caps = call.state.first.caps;
     let Since { store, since } = &call.params;
     let (books, now) = (call.state.books(), caps.secretary.clock.now());
-    let cut = routes::Cut::PIECE;
+    let cut = routes::Cut::piece();
     match store {
         Pulled::Topics => {
             routes::store_objects_since(caps.secretary.topics.memberships, since, books, now, cut)
@@ -328,7 +367,6 @@ fn lines_of(posted: &[String]) -> impl Iterator<Item = (Hash, line_event::LineEv
 /// Each conversation a taken line is in told to its worker, so what the line starts is written;
 /// and for a taken stop, each round the stop's line ended told to stop.
 fn woken(state: &super::State, posted: &[String], receipt: &ReceiptPayload) {
-    use prodrome_data::schema::Schema as _;
     let mut conversations = std::collections::BTreeSet::new();
     for (name, line) in lines_of(posted) {
         if !receipt.adopted.iter().any(|n| *n == name.to_hex()) {
@@ -355,7 +393,6 @@ fn woken(state: &super::State, posted: &[String], receipt: &ReceiptPayload) {
 /// the box holds and removes what they say is dead, so a post repeated, or made again after a crash
 /// between the line and the deletion, finds nothing left to do.
 fn erased(state: &super::State, posted: &[String], receipt: &ReceiptPayload) {
-    use prodrome_data::schema::Schema as _;
     use suzatary_lines::secretary::line_shape::LineShape;
     let held = |name: &Hash| {
         receipt
@@ -410,7 +447,7 @@ pub(crate) fn skeleton(
         &call.params.0,
         call.state.books(),
         caps.secretary.clock.now(),
-        routes::Cut::PIECE,
+        routes::Cut::piece(),
     )
     .map(Json)
 }
@@ -425,7 +462,7 @@ pub(crate) fn inbox_skeleton(
         &call.params.0,
         call.state.books(),
         caps.secretary.clock.now(),
-        routes::Cut::PIECE,
+        routes::Cut::piece(),
     )
     .map(Json)
 }

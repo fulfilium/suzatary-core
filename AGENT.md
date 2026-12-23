@@ -22,11 +22,11 @@ other step, and say each one before you run it. The times are rough guides.
 
 | # | What the person does | Where | About |
 |---|---|---|---|
-| 1 | Install NixOS on the box, turn on flakes and add four tools ([§1](#1-what-the-person-needs-and-why)) | the box's system configuration | an hour, if NixOS is new to them |
+| 1 | Set up the box: Nix with flakes, and four tools ([§1](#1-what-the-person-needs-and-why)) | the box's terminal, or its system configuration on NixOS | 30 minutes, or an hour if Linux administration is new to them |
 | 2 | Put the box and the phone on Tailscale, and turn on MagicDNS and HTTPS certificates (§1) | the Tailscale admin console and the phone | 15 minutes |
 | 3 | Answer `init`'s questions: name, time zone, logins, the box's name, the first mail address ([§4.4](#44-init)) | the box's terminal | 5 minutes |
 | 4 | Sign in to the mail account, and to the model or skip it for the app's card ([§4.5](#45-the-persons-own-steps)) | the box's terminal, or later the phone | 10 minutes |
-| 5 | Add the module to the system configuration and rebuild ([§4.8](#48-the-units)) | the box's system configuration | 10 minutes |
+| 5 | Install the units: rebuild on NixOS, or run the commands that need `sudo` on another Linux ([§4.8](#48-the-units)) | the box's terminal | 10 minutes, then the first build |
 | 6 | Trust the phone: run `./suzatary device pair` in their own terminal and type its code on the phone ([§4.10](#410-the-phone)) | the box's terminal, then the phone | 2 minutes |
 
 The rest of this file is the long form: what is needed and why, the rules, the choices,
@@ -37,24 +37,59 @@ then each step with its check.
 Check that each of these is in place before any install. Say plainly that the first two
 take some effort: there is no shortcut for them today.
 
-1. **A Linux box they control, running NixOS, that stays on.** A small home server, an
-   old laptop or a VM they own will do. *Why:* the box holds their mail, keys and history,
-   so it must be theirs. The background jobs are a NixOS module, so NixOS is what keeps
-   them running after a reboot.
-   - Check: `cat /etc/os-release` names NixOS.
-2. **Nix with flakes, and four tools.** On NixOS, add this to the system configuration
-   and run `sudo nixos-rebuild switch`:
+1. **A Linux box they control that runs systemd and stays on.** NixOS, or another Linux
+   with Nix (tested on Ubuntu, Debian 13 and Fedora 45). A small home server, an old laptop or a VM they own
+   will do. *Why:* the box holds their mail, keys and history, so it must be theirs, and
+   systemd runs the background jobs.
+   - Check: `ps -p 1 -o comm=` prints `systemd`.
+2. **Nix with flakes, and four tools.** *Why:* the app, its tools and its deploys are all
+   Nix builds pinned by a lock file. `pass` and `gnupg` hold the secrets (§4.3).
+
+   On NixOS, add this to the system configuration and run `sudo nixos-rebuild switch`:
    ```nix
    nix.settings.experimental-features = [ "nix-command" "flakes" ];
    environment.systemPackages = with pkgs; [ git jq pass gnupg ];
    ```
-   *Why:* the app, its tools and its deploys are all Nix builds pinned by a lock file.
-   `pass` and `gnupg` hold the secrets (§4.3).
-   - Check: `nix flake --help` answers, and `pass version` prints a version.
+   On Ubuntu, install the tools, then Nix
+   [for all users](https://nixos.org/download) (§4.8 needs that kind), and turn flakes on:
+   ```console
+   $ sudo apt-get update
+   $ sudo apt-get install -y git jq pass gnupg
+   $ sh <(curl --proto '=https' --tlsv1.2 -L https://nixos.org/nix/install) --daemon
+   $ echo 'experimental-features = nix-command flakes' | sudo tee -a /etc/nix/nix.conf
+   $ sudo systemctl restart nix-daemon
+   ```
+   Then open a new shell, so that it finds `nix`.
+
+   On Debian and Fedora, take the distribution's own Nix. On Debian:
+   ```console
+   $ sudo apt-get update
+   $ sudo apt-get install -y git jq pass gnupg nix-setup-systemd dbus-user-session
+   $ sudo usermod -aG nix-users "$USER"
+   ```
+   On Fedora, where SELinux also needs a label for the daemon's socket:
+   ```console
+   $ sudo dnf install -y git jq pass gnupg2 nix-daemon nix-legacy policycoreutils-python-utils
+   $ sudo semanage fcontext -a -t var_run_t '/nix/var/nix/daemon-socket(/.*)?'
+   $ sudo restorecon -RF /nix/var/nix/daemon-socket
+   ```
+   Then on either, turn flakes on and start the daemon:
+   ```console
+   $ echo 'experimental-features = nix-command flakes' | sudo tee -a /etc/nix/nix.conf
+   $ sudo systemctl enable nix-daemon.socket
+   $ sudo systemctl restart nix-daemon.socket
+   $ sudo systemctl try-restart nix-daemon.service
+   ```
+   Then log out and in again.
+   - Check: `nix config show experimental-features` lists `flakes` and `nix-command` (with
+     flakes off it fails), and `pass version` prints a version.
 3. **A Tailscale account, with the box and their phone on it.**
    1. Sign up at <https://login.tailscale.com/start>.
-   2. On the box, add `services.tailscale.enable = true;`, rebuild, then run
-      `sudo tailscale up` and sign in from the link it prints.
+   2. Install Tailscale on the box. On NixOS, add `services.tailscale.enable = true;` and
+      rebuild. On Ubuntu, Debian or Fedora, run
+      `curl -fsSL https://tailscale.com/install.sh | sh`
+      ([other ways](https://tailscale.com/download/linux)). Then run `sudo tailscale up`
+      and sign in from the link it prints.
    3. In the admin console's DNS page (<https://login.tailscale.com/admin/dns>), turn on
       **MagicDNS** and **HTTPS Certificates**. Say this to the person: a certificate is
       published in the public Certificate Transparency logs, so the box's MagicDNS name
@@ -344,20 +379,49 @@ it, never in `instance.toml`, and their rules for the triage agent in
 ```console
 $ uname -n > FETCHER
 $ $EDITOR local/personal-terms.txt
+$ git config --global user.name "Ada"
+$ git config --global user.email her@example.invalid
 $ git add -A && git commit -m "Begin"
 $ git remote add origin <their private remote> && git push -u origin master
 ```
 
-Skip the last line if they chose no remote. That first push is the person's, with their
-own credentials; the box's own pushes come in §4.9.
+The two `git config` lines give their commits a name: without one, the first commit on a
+new box fails. Skip the last line if they chose no remote. That first push is the person's, with
+their own credentials; the box's own pushes come in §4.9.
 
 - Check: `git status --short` prints nothing, and `./suzatary verify` exits 0.
 
 ### 4.8 The units
 
-Add the app's NixOS module to the box's system configuration. The units always run the
-app that the user repository's lock names; the system configuration takes only the
-module from the app.
+The units always run the app that the user repository's lock names. NixOS takes them from
+the app's module. Another Linux takes them from the app's `box` command. Both read the same
+options:
+
+- `web.tlsDomain`: the box's MagicDNS name (`Self.DNSName` without the final dot). Set it:
+  without it no certificate is minted, and the web app does not start.
+- `protonBridge.enable = true;` when an account in `[[mail.accounts]]` has
+  `sync = "proton"`. It runs `proton-bridge.service`, restarted always.
+- `vault.enable = true;` once the user repository holds `VAULT_RECIPIENT` and the Proton
+  Drive CLI at `~/bin/proton-drive` is signed in. It runs the daily encrypted snapshot
+  (`suzatary-vault.timer`), keeping the newest seven. A declared vault that cannot upload
+  fails the unit every day, so declare it only then.
+
+With no other option, the box runs the core units and nothing else: the roots refresh, the
+triage timer, the plugin sync, the IMAP watcher and the web. The watcher and the sync read
+the instance at start, so a box with no Microsoft account and no `[[plugins]]` costs
+nothing.
+
+`systemctl --user` answers with nothing unless `XDG_RUNTIME_DIR` is set, and `deploy.sh`
+refuses to run without it. Export it in every shell you run these commands from:
+
+```console
+$ export XDG_RUNTIME_DIR=/run/user/$(id -u)
+```
+
+#### On NixOS
+
+Add the app's module to the box's system configuration. The system configuration takes only
+the module from the app.
 
 **A flake-based system configuration** (`/etc/nixos/flake.nix`) gets an input, passes
 `inputs` to its modules through `specialArgs = { inherit inputs; };`, and imports the
@@ -387,41 +451,66 @@ services.suzatary = {
 };
 ```
 
-That runs the core units and nothing else: the roots refresh, the triage timer, the
-plugin sync, the IMAP watcher and the web. The watcher and the sync read the instance at
-start, so a box with no Microsoft account and no `[[plugins]]` costs nothing. The rest is
-declared in the options, never masked:
+Then the person runs `sudo nixos-rebuild switch`. A mask outranks the module: if
+`proton-bridge.service` or `suzatary-vault.timer` is masked, unmask it after the rebuild
+that declares it (`systemctl --user unmask proton-bridge.service suzatary-vault.timer`).
 
-- `protonBridge.enable = true;` when an account in `[[mail.accounts]]` has
-  `sync = "proton"`. It runs `proton-bridge.service`, restarted always.
-- `vault.enable = true;` once the user repository holds `VAULT_RECIPIENT` and the Proton
-  Drive CLI at `~/bin/proton-drive` is signed in. It runs the daily encrypted snapshot
-  (`suzatary-vault.timer`), keeping the newest seven. A declared vault that cannot upload
-  fails the unit every day, so declare it only then.
+#### On another Linux
 
-A mask outranks the module: if either unit is masked, unmask it after the rebuild that
-declares it (`systemctl --user unmask proton-bridge.service suzatary-vault.timer`).
-
-`systemctl --user` answers with nothing unless `XDG_RUNTIME_DIR` is set, and
-`deploy.sh` refuses to run without it. Export it in every shell you run these commands
-from:
+As the person, not as root, install the user units:
 
 ```console
-$ sudo nixos-rebuild switch
-$ export XDG_RUNTIME_DIR=/run/user/$(id -u)
+$ nix run git+<upstream>#box -- install /home/ada/secretary
+```
+
+It writes `~/.config/suzatary/box.nix` and prints the `sudo` line for lingering. Add the
+domain to that file, before its closing brace (the other options above go there too,
+written as they are here):
+
+```nix
+  web.tlsDomain = "ada-box.tailnet.ts.net";
+```
+
+Then the person runs the two commands that need `sudo`:
+
+```console
+$ sudo loginctl enable-linger "$USER"
+$ nix run git+<upstream>#box -- install --system
+```
+
+Lingering keeps the units running while nobody is logged in. `install --system` puts the
+certificate's service and weekly timer, port 443's sysctl and the units' resource settings
+under `/etc`, and mints the certificate. Before you run it, Tailscale must be up
+(`tailscale status` answers) and HTTPS Certificates must be on (§1). If it stops on the
+certificate, correct that and run the same command again.
+
+After an edit of `box.nix`, or for a newer app, run both again with no user repository:
+`box -- install`, then `box -- install --system`. Add `--refresh` after `nix run` so that
+Nix fetches the newer app. `box -- rollback` returns the units to the generation before,
+and `box -- uninstall` removes them and keeps `box.nix`; each takes `--system` for what is
+under `/etc`. `install --system` needs a Nix installed for all users. With SELinux it also
+labels what systemd reads and runs from the store; after a relabel of the whole filesystem,
+run it again.
+
+#### Start, on both
+
+```console
 $ systemctl --user start suzatary-roots
 ```
 
+The first run builds the app and its tools from source, which takes a long time.
+
 - Check: `systemctl --user show -p Result suzatary-roots` prints `Result=success`, and
   `systemctl --user is-active suzatary-web` prints `active`. From the phone, with
-  Tailscale on, `https://ada-box.tailnet.ts.net` opens the app.
+  Tailscale on, `https://ada-box.tailnet.ts.net` opens the app. If it does not,
+  `./suzatary doctor` names what this box lacks.
 
 ### 4.9 The box's own pushes
 
 Every five minutes the triage unit commits what the box wrote and pushes it to the user
 repository's remote, with no one at the keyboard. Skip this step if they chose no
-remote. It comes after §4.8 because the module puts `secretspec` on the system's `PATH`,
-and the push helper needs it.
+remote. It comes after §4.8 because git reads the push helper through `roots/app`, a link
+that the first `suzatary-roots` run makes.
 
 - **On GitHub:** the box asks secretspec for a fine-grained token
   (`SUZATARY_DATA_PUSH_TOKEN`), with contents read and write on that one repository and
@@ -430,7 +519,7 @@ and the push helper needs it.
   ```console
   $ ./suzatary secret SUZATARY_DATA_PUSH_TOKEN
   $ git -C <data repository> config credential.https://github.com.helper ''
-  $ git -C <data repository> config --add credential.https://github.com.helper "$SUZATARY_ROOTS/app/scripts/git-credential-secretspec.sh"
+  $ git -C <data repository> config --add credential.https://github.com.helper "$HOME/.local/state/suzatary/roots/app/scripts/git-credential-secretspec.sh"
   ```
   Both lines are the data repository's own, since its token pushes nothing else: the
   empty entry clears the helpers a global config lists (gh's among them) for that
@@ -440,9 +529,9 @@ and the push helper needs it.
   deploy key that has write access to that one repository. The key is a file on the box,
   unencrypted, like the GPG key in §4.3, and the same trade-off applies.
 
-- Check: `git -C ~/secretary push --dry-run` succeeds without asking for anything, and
-  within five minutes `journalctl --user -u suzatary-triage -n 50` shows a pass that
-  pushed.
+- Check: `cd ~/secretary && ./suzatary tool git push --dry-run` succeeds without asking
+  for anything (`tool` puts `secretspec` on the `PATH`), and within five minutes
+  `journalctl --user -u suzatary-triage -n 50` shows a pass that pushed.
 
 What is pushed holds no conversation's words: `secretary-lines/` holds each line's shape
 and its words sealed, and the keys that open them, `secretary-lines-keys/`, stay on the box
@@ -636,7 +725,8 @@ The usual failures:
   tailscale serve reset`.
 - **The browser warns about the certificate, or the page serves plain http.** HTTPS
   Certificates are off in the tailnet's admin console, or `web.tlsDomain` does not match
-  `Self.DNSName`. Fix the setting, then `sudo systemctl start suzatary-tls`.
+  `Self.DNSName`. Fix the setting, then `sudo systemctl start suzatary-tls` (on a Linux that is not NixOS,
+  `box -- install --system` again).
 - **The app opens but nothing can be written.** The device's key is not trusted yet. For
   the first device, run `./suzatary device pair` and type its code in Settings, This device
   (§4.10). For later ones, do the same or tap the card in the Inbox on a trusted device. A
@@ -655,6 +745,8 @@ The usual failures:
   by design, because only gated commits go live.
 - **Services run the old app after a rebuild.** A unit file in `~/.config/systemd/user/`,
   a mask included, overrides the module's unit. Run `systemctl --user show -p
-  FragmentPath suzatary-web`, which must point under `/etc/systemd/user/`.
+  FragmentPath suzatary-web`, which must point under `/etc/systemd/user/`. On another
+  Linux the app's own units are in `~/.config/systemd/user/`: run `box -- install` again
+  (§4.8).
 - **A disk is full.** Builds and the triage guard fail quietly. Run `df -h` before you
   believe any other failure.

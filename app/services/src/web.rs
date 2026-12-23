@@ -5,20 +5,15 @@
 mod effect;
 pub use effect::{Web, WebAnswer, WebFailure};
 
-use prodrome_json::FromJson;
 use std::fmt;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 use std::str::FromStr;
 
 use serde::{Deserialize, Serialize};
-use ts_rs::TS;
 
 pub(crate) const MAX_URL: usize = 2048;
 
 pub(crate) const MAX_QUERY: usize = 300;
-
-/// Allowing this host lets searches run untapped.
-pub const SEARCH_HOST: &str = "html.duckduckgo.com";
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum WebError {
@@ -82,6 +77,18 @@ impl WebUrl {
     #[must_use]
     pub fn path(&self) -> &str {
         &self.path
+    }
+
+    /// Whether `other` is on the same site: the same host, `www.` or not.
+    #[must_use]
+    pub fn same_site(&self, other: &Self) -> bool {
+        match (&self.host, &other.host) {
+            (Host::Name(a), Host::Name(b)) => {
+                a.strip_prefix("www.").unwrap_or(a) == b.strip_prefix("www.").unwrap_or(b)
+            }
+            (Host::Ip(a), Host::Ip(b)) => a == b,
+            (Host::Name(_), Host::Ip(_)) | (Host::Ip(_), Host::Name(_)) => false,
+        }
     }
 }
 
@@ -301,14 +308,6 @@ impl From<SearchQuery> for String {
     }
 }
 
-/// Names a [`WebRequest`] on a card.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, FromJson, TS)]
-#[serde(rename_all = "lowercase")]
-pub enum WebKind {
-    Search,
-    Fetch,
-}
-
 #[derive(
     Debug, Clone, PartialEq, Eq, Serialize, Deserialize, prodrome_data::literal::codec::Literal,
 )]
@@ -320,29 +319,13 @@ pub enum WebRequest {
 }
 
 impl WebRequest {
+    /// Whether it may run without a tap in a round that read nothing from outside. A search goes
+    /// to the model's provider, which already reads the conversation; a page is another party.
     #[must_use]
-    pub fn kind(&self) -> WebKind {
+    pub fn untapped(&self, rules: &[AllowRule]) -> bool {
         match self {
-            WebRequest::Search { .. } => WebKind::Search,
-            WebRequest::Fetch { .. } => WebKind::Fetch,
-        }
-    }
-
-    /// The page's host, or the search provider's.
-    #[must_use]
-    pub fn host(&self) -> Host {
-        match self {
-            WebRequest::Search { .. } => Host::Name(SEARCH_HOST.to_owned()),
-            WebRequest::Fetch { url } => url.host().clone(),
-        }
-    }
-
-    /// The page's path, or `/` for a search.
-    #[must_use]
-    pub fn path(&self) -> &str {
-        match self {
-            WebRequest::Search { .. } => "/",
-            WebRequest::Fetch { url } => url.path(),
+            WebRequest::Search { .. } => true,
+            WebRequest::Fetch { url } => allowed(rules, url),
         }
     }
 
@@ -351,12 +334,20 @@ impl WebRequest {
     pub fn sentence(&self) -> String {
         match self {
             WebRequest::Search { query } => {
-                format!(
-                    "search {SEARCH_HOST} for \u{201c}{}\u{201d}",
-                    query.as_str()
-                )
+                format!("search the web for \u{201c}{}\u{201d}", query.as_str())
             }
             WebRequest::Fetch { url } => format!("open {url}"),
+        }
+    }
+
+    /// What its card says once `answered` came.
+    #[must_use]
+    pub fn performed(&self, answered: &WebAnswer) -> String {
+        match self {
+            WebRequest::Search { query } => {
+                format!("Searched the web for \u{201c}{}\u{201d}", query.as_str())
+            }
+            WebRequest::Fetch { .. } => format!("Opened {}", answered.url),
         }
     }
 }
@@ -380,17 +371,17 @@ pub struct AllowRule {
 impl AllowRule {
     /// Only names match; an address literal is always asked.
     #[must_use]
-    pub fn allows(&self, request: &WebRequest) -> bool {
-        let Host::Name(host) = request.host() else {
+    pub fn allows(&self, url: &WebUrl) -> bool {
+        let Host::Name(host) = url.host() else {
             return false;
         };
         let host_ok = match &self.scope {
-            HostScope::Exact(exact) => &host == exact,
-            HostScope::Domain(domain) => &host == domain || host.ends_with(&format!(".{domain}")),
+            HostScope::Exact(exact) => host == exact,
+            HostScope::Domain(domain) => host == domain || host.ends_with(&format!(".{domain}")),
         };
         host_ok
             && self.path.as_deref().is_none_or(|prefix| {
-                let path = request.path();
+                let path = url.path();
                 path == prefix
                     || path
                         .strip_prefix(prefix)
@@ -412,8 +403,8 @@ impl AllowRule {
 }
 
 #[must_use]
-pub fn allowed(rules: &[AllowRule], request: &WebRequest) -> bool {
-    rules.iter().any(|rule| rule.allows(request))
+pub fn allowed(rules: &[AllowRule], url: &WebUrl) -> bool {
+    rules.iter().any(|rule| rule.allows(url))
 }
 
 impl FromStr for AllowRule {
@@ -481,10 +472,8 @@ prodrome_data::text_literal!(
 mod tests {
     use super::*;
 
-    fn fetch(url: &str) -> WebRequest {
-        WebRequest::Fetch {
-            url: url.parse().expect("a public URL"),
-        }
+    fn page(url: &str) -> WebUrl {
+        url.parse().expect("a public URL")
     }
 
     fn rule(text: &str) -> AllowRule {
@@ -587,32 +576,22 @@ mod tests {
     #[test]
     fn a_domain_rule_covers_its_subdomains_and_never_a_look_alike() {
         let wiki = rule("*.wikipedia.org");
-        assert!(wiki.allows(&fetch("https://en.wikipedia.org/wiki/X")));
-        assert!(wiki.allows(&fetch("https://wikipedia.org/")));
-        assert!(!wiki.allows(&fetch("https://wikipedia.org.evil.example/?q=secret")));
-        assert!(!wiki.allows(&fetch("https://notwikipedia.org/")));
+        assert!(wiki.allows(&page("https://en.wikipedia.org/wiki/X")));
+        assert!(wiki.allows(&page("https://wikipedia.org/")));
+        assert!(!wiki.allows(&page("https://wikipedia.org.evil.example/?q=secret")));
+        assert!(!wiki.allows(&page("https://notwikipedia.org/")));
         let exact = rule("docs.rs");
-        assert!(exact.allows(&fetch("https://docs.rs/serde")));
-        assert!(!exact.allows(&fetch("https://evil.docs.rs/")));
+        assert!(exact.allows(&page("https://docs.rs/serde")));
+        assert!(!exact.allows(&page("https://evil.docs.rs/")));
     }
 
     #[test]
     fn a_path_rule_stops_at_a_segment_boundary() {
         let mine = rule("github.com/bmabsout");
-        assert!(mine.allows(&fetch("https://github.com/bmabsout")));
-        assert!(mine.allows(&fetch("https://github.com/bmabsout/prodrome")));
-        assert!(!mine.allows(&fetch("https://github.com/bmabsoutevil/x")));
-        assert!(!mine.allows(&fetch("https://github.com/")));
-    }
-
-    #[test]
-    fn a_search_is_allowed_by_its_provider_s_host() {
-        let search = WebRequest::Search {
-            query: SearchQuery::try_from("tenancy deposit rules".to_owned()).expect("a query"),
-        };
-        assert!(!allowed(&[rule("*.wikipedia.org")], &search));
-        assert!(allowed(&[rule(SEARCH_HOST)], &search));
-        assert!(search.sentence().contains("tenancy deposit rules"));
+        assert!(mine.allows(&page("https://github.com/bmabsout")));
+        assert!(mine.allows(&page("https://github.com/bmabsout/prodrome")));
+        assert!(!mine.allows(&page("https://github.com/bmabsoutevil/x")));
+        assert!(!mine.allows(&page("https://github.com/")));
     }
 
     #[test]
@@ -651,7 +630,9 @@ mod tests {
 
     #[test]
     fn a_request_round_trips_and_refuses_a_private_url_in_json() {
-        let request = fetch("https://example.com/a");
+        let request = WebRequest::Fetch {
+            url: page("https://example.com/a"),
+        };
         let json = serde_json::to_string(&request).expect("serialises");
         assert_eq!(json, r#"{"kind":"fetch","url":"https://example.com/a"}"#);
         assert_eq!(

@@ -391,7 +391,7 @@ impl Tab {
                 &asked.since(),
                 the_box.books(),
                 now(),
-                Cut::Bytes(budget),
+                crate::scene::cut_of(budget),
             )
             .expect("a piece");
             if piece.objects.since == SinceRead::Unknown {
@@ -404,7 +404,7 @@ impl Tab {
                     &Since::Tips(self.device.tips()),
                     the_box.books(),
                     now(),
-                    Cut::Bytes(budget),
+                    crate::scene::cut_of(budget),
                 )
                 .expect("a piece");
             }
@@ -469,7 +469,7 @@ proptest! {
         // One pull to the end, making progress however the box lost or went back.
         prop_assert!(tab.pull(&the_box, budget, the_box.held().len() + 2)?, "a pull ends");
         prop_assert!(the_box.held().is_subset(&tab.device.held()), "complete");
-        let quiet = routes::store_objects_since(&the_box.store, &tab.standing.since(), the_box.books(), now(), Cut::Bytes(budget))
+        let quiet = routes::store_objects_since(&the_box.store, &tab.standing.since(), the_box.books(), now(), crate::scene::cut_of(budget))
             .expect("a piece");
         prop_assert_eq!(quiet.objects.objects.len(), 0, "quiet");
         prop_assert_eq!(quiet.objects.since, SinceRead::Known);

@@ -14,7 +14,11 @@ export const ACT_HEADER = "X-Suzatary-Act"
 
 // The write contract this build keeps: a page reloads when the box's `gate::CLIENT_MIN` passes this number.
 export const CLIENT_HEADER = "X-Suzatary-Client"
-export const CLIENT = 32
+export const CLIENT = 34
+
+// `serve::holding`: the writes a read asks about, and those of them its answer's state holds.
+export const WROTE_HEADER = "X-Suzatary-Wrote"
+export const HOLDS_HEADER = "X-Suzatary-Holds"
 
 // A box that has moved past this build's contract: it performed nothing, and the page offers the new build (`newbuild`).
 export const OUTDATED = 426
@@ -29,6 +33,8 @@ export const requestName = async (method: string, target: string, at: string, no
 
 export const dialect: http.Dialect = {
   act: { [ACT_HEADER]: "1", [CLIENT_HEADER]: String(CLIENT) },
+  wrote: WROTE_HEADER,
+  holds: HOLDS_HEADER,
   meaning: status => (status === GONE ? "Revoked" : status === OUTDATED ? "Outdated" : "Ordinary"),
   outdated: NOT_SENT,
   // Stamped now, so the box answers a resend of this very request from its record, and two asks made apart are two.

@@ -22,7 +22,7 @@ const core = createRequire(import.meta.url)(`${built}/nodejs/prodrome.js`) as Co
 
 // A stopped hand-over arms a wake that goes on while posts fail; these never fire, so no test leaves a timer for node to wait on.
 const INERT: clock.Timers = { now: () => Date.now(), set: () => 0, clear: () => {} }
-const inert = <N extends string>(c: Core, entry: (name: N) => written.Entry, say: (why: string) => void, timers: clock.Timers = INERT): written.T<N> => written.of<N>(c, entry, say, timers)
+const inert = <N extends string>(c: Core, entry: (name: N) => written.Entry, say: (why: string) => void, timers: clock.Timers = INERT): written.T<N> => written.of<N>(c, entry, say, () => {}, timers)
 
 type Fake = { readonly store: Written; readonly calls: string[] }
 
@@ -46,6 +46,7 @@ const fake = (refusals: unknown[] = [], pieces = 1, waiting: unknown[] = []): Fa
     refusals: () => JSON.stringify(refusals),
     waiting: () => JSON.stringify(waiting),
     due: () => undefined,
+    held_writes: () => "[]",
   } as unknown as Written
   return { store, calls }
 }
@@ -208,6 +209,7 @@ const objects = (): { readonly store: Written & written.Appends; readonly kept: 
     refusals: () => "[]",
     waiting: () => "[]",
     due: () => undefined,
+    held_writes: () => "[]",
   } as unknown as Written & written.Appends
   return { store, kept, signedLater }
 }
@@ -435,6 +437,7 @@ test("a line naming files reaches the box only after their puts, and a withheld 
       refusals: () => "[]",
       waiting: () => "[]",
       due: () => undefined,
+      held_writes: () => "[]",
     } as unknown as Written
     const entry = (): written.Entry => ({
       noun: "line",
@@ -495,7 +498,7 @@ test("a hand-over the box did not answer is posted again by itself, for every st
   Object.assign(globalThis, { fetch: async (url: string) => (posted.push(url), Promise.reject(new TypeError("offline"))) })
   try {
     const entry = lines({ noun: "line", store: fake().store, stepped: async () => {} })
-    const writes = written.of<"lines" | "asks">(core, () => entry("lines"), () => {}, timers)
+    const writes = written.of<"lines" | "asks">(core, () => entry("lines"), () => {}, () => {}, timers)
     for (const name of ["lines", "asks"] as const) await writes.handOver(name)
     assert.equal(posted.length, 2, "one post for each store")
     const waits: number[] = []

@@ -5,7 +5,7 @@
  */
 
 import assert from "node:assert/strict";
-import { mkdirSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -306,8 +306,10 @@ app.scene("a tap whose receipt is lost is taken once, and the card follows what 
     await app.page.resumeRequests();
   }
   // The card leaves at the tap, so the box performs it after this point: wait for the send, then see it was not repeated.
+  const recorded = process.env["SUZATARY_E2E_SENT"] ?? "";
+  assert.notEqual(recorded, "", "the suite names a recorder file");
   const sentOnce = (): number =>
-    readFileSync(process.env["SUZATARY_E2E_SENT"] ?? "", "utf8")
+    (existsSync(recorded) ? readFileSync(recorded, "utf8") : "")
       .split("\n")
       .filter(Boolean)
       .filter((line) => (JSON.parse(line) as { subject?: string }).subject === lost).length;
@@ -877,7 +879,12 @@ app.scene("a new request pops up in an open app and Open lands on its row", asyn
   // The card leaves the list at the tap; the box's own record says what it did.
   await app.page.waitFor(`document.querySelector(".inboxpage .opened") === null`, { timeout: 15000 });
   await app.page.navigate(`${WRITE_BASE}/#/secretary/${conversation}`);
-  await app.page.waitFor(`document.querySelector(".proposal.proposal-acted") !== null`, { timeout: 30000 });
+  await app.page.waitFor(`document.querySelector(".proposal.proposal-looked") !== null`, { timeout: 30000 });
+  assert.equal(
+    await app.page.evaluate<string>(`document.querySelector(".proposal-looked .proposaloutcome").textContent`),
+    "Opened https://www.gov.uk/tenancy-deposit-protection",
+    "a look that failed has the same class, so the words tell them apart",
+  );
 });
 
 /** How many tags of `topic` the box holds: one for each round tagged with it. */

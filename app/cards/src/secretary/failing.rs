@@ -232,6 +232,7 @@ fn unused(observed: &Observed<'_>, failing: &[Failing]) -> Owed {
             SourceKey::Plugin(_)
             | SourceKey::Link { .. }
             | SourceKey::Drive
+            | SourceKey::Search
             | SourceKey::Device(_) => false,
         })?;
         let since = match observed.health.reading(&mail)? {

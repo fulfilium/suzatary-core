@@ -3,10 +3,9 @@ pub(crate) use prosopon::{Behind, Nothing, Slot};
 pub(crate) use serde_json::{Value, json};
 pub(crate) use suzatary_api::wire::{
     BriefRow, BriefingDay, BriefingPayload, BriefingRow, BriefingsPayload, CalendarPayload,
-    RecordPayload, RecordSummary, ReleaseItem, ReleaseRow, ReleasesPayload,
+    RecordPayload, RecordSummary,
 };
 pub(crate) use suzatary_base::answer::Kind as BlockKind;
-pub(crate) use suzatary_cards::wire::cards::{AboutPayload, HeldTodo};
 pub(crate) use suzatary_memory::secretary::memory::{FactId, Kind};
 pub(crate) use suzatary_pages::reading::One;
 pub(crate) use suzatary_pages::runtime::{
@@ -16,12 +15,9 @@ pub(crate) use suzatary_pages::todoparts::Verb;
 pub(crate) use suzatary_pages::waiting::Watched;
 pub(crate) use suzatary_pages::zone::Offset;
 pub(crate) use suzatary_pages::{
-    about, briefing, briefings, calendar, card, chats, composer, conversation, conversations,
-    inbox, mail, memory, message, needsyou, reading as one, secretary, settings, thread, todo,
-    todos, typstlist,
+    briefing, briefings, calendar, card, chats, composer, conversation, conversations, inbox, mail,
+    memory, message, needsyou, reading as one, secretary, settings, thread, todo, todos, typstlist,
 };
-pub(crate) use suzatary_release::release::{Lot, Named, Place};
-pub(crate) use suzatary_todo::wire::todo::{EntryState, Fulfillment, Neighbour};
 pub(crate) use suzatary_topics::wire::topics::{
     BlockDrawing, BlockRow, FactRow, FactSaid, MemoryPayload, SaidOn,
 };
@@ -191,13 +187,20 @@ pub(crate) fn todo_asked() -> impl Strategy<Value = (todo::Ask, Answer)> {
         status: 409,
         words: "refused".to_owned(),
     };
-    (todo_write(), 0u8..3, any::<bool>()).prop_map(move |(write, which, ok)| {
+    let sample = json!({"t": 1_788_000_000.0, "v": 0.6});
+    let drawn = json!({
+        "window": {"from": 1_786_704_000.0, "now": 1_788_000_000.0, "to": 1_789_296_000.0},
+        "past": [], "now": sample, "after": [], "label": "Fulfillment 60% now, watch"
+    });
+    let thirty = prop::sample::select(vec![
+        json!({"type": "Unheld"}),
+        json!({"type": "Nothing"}),
+        json!({"type": "Drawn", "drawn": drawn}),
+    ]);
+    (todo_write(), 0u8..3, any::<bool>(), thirty).prop_map(move |(write, which, ok, thirty)| {
         let (ask, done) = match which {
             0 => (todo::Ask::Written { write }, taken.clone()),
-            1 => (
-                todo::Ask::Thirty,
-                json!({"type": "Drawn", "span": {"type": "Unsampled"}}),
-            ),
+            1 => (todo::Ask::Thirty, thirty),
             _ => (todo::Ask::Undo { of: Verb::Done }, Value::Null),
         };
         let answer = if ok {
@@ -295,7 +298,6 @@ pub(crate) fn standing() -> impl Strategy<Value = (Value, Value, Value)> {
     ]
 }
 
-/// The text of every node of `seen`, in order.
 pub(crate) fn text_of(seen: &[viewtree::dom::Seen]) -> String {
     seen.iter()
         .map(|node| match node {
@@ -490,7 +492,7 @@ pub(crate) enum Delivered {
 pub(crate) fn delivered(input: &Value) -> Delivered {
     match (&input["type"], &input["reading"]["v"], &input["answer"]) {
         (t, v, _) if t == "Held" && v["type"] == "Done" => Delivered::Reply(
-            json!({"type": "Held", "ask": input["ask"], "behind": input["behind"]}),
+            json!({"type": "Held", "ask": input["ask"], "behind": input["behind"], "at": input["at"]}),
             v["body"].to_string().into_bytes(),
         ),
         (t, _, a) if t == "Answered" && a["type"] == "Done" => Delivered::Reply(
@@ -520,7 +522,6 @@ where
         rt.send(msg.clone());
     }
     crate::presses::every_press_answers::<P>(rt.model(), msgs);
-    // Every frame a page waits for is answered, as the host does, until it waits for none.
     let mut asks = viewtree::Asks::default();
     for _ in 0..100_000 {
         let Some(slot) = rt

@@ -6,7 +6,7 @@ use crate::secretary::proposal::Style;
 use crate::secretary::responded::{Responded, Tried};
 use crate::wire::inbox::{
     Asker, Asks, Cached, Card, CardAnswer, CardField, CardFile, CardLink, HeldIn, ProposedAct,
-    Reaches, RememberWords, ReplacedFact, Subject,
+    Reaches, RememberWords, ReplacedFact, Subject, WebLook,
 };
 use suzatary_connect::connect::RoutineId;
 use suzatary_connect::settings::Help;
@@ -14,7 +14,6 @@ use suzatary_mail::mail::slot::Slot;
 use suzatary_memory::secretary::memory;
 use suzatary_services::plugin::Release;
 use suzatary_services::repos::Visibility;
-use suzatary_services::web::WebKind;
 
 pub(crate) const MEMORY_PAGE: &str = "#/secretary/memory";
 
@@ -90,13 +89,7 @@ pub fn of(act: &ProposedAct) -> Card {
         ProposedAct::Secret { label, found, link } => {
             secret(label, found.as_deref(), link.as_deref())
         }
-        ProposedAct::Web {
-            request,
-            target,
-            host,
-            always,
-            sentence,
-        } => web(*request, target, host, always, sentence),
+        ProposedAct::Web { look, sentence } => web(look, sentence),
         ProposedAct::Patch {
             repo,
             visibility,
@@ -635,7 +628,7 @@ fn document(name: &str, folder: &str, size: &str, sentence: &str) -> Card {
 }
 
 /// Always allow only when a rule was drafted.
-fn web(request: WebKind, target: &str, host: &str, always: &str, sentence: &str) -> Card {
+fn web(look: &WebLook, sentence: &str) -> Card {
     let mut answers = vec![CardAnswer {
         asks: Asks::Confirm {
             question: question(sentence),
@@ -643,24 +636,22 @@ fn web(request: WebKind, target: &str, host: &str, always: &str, sentence: &str)
         },
         ..answer("allow", "Allow")
     }];
+    let (fields, always) = match look {
+        WebLook::Search { query } => (vec![field("Search", query)], ""),
+        WebLook::Page { url, host, always } => (
+            vec![field("URL", url), field("Goes to", host)],
+            always.as_str(),
+        ),
+    };
     if !always.is_empty() {
         answers.push(CardAnswer {
             asks: Asks::Always { question: format!( "Always allow {always}? This request goes now, and any later one it covers runs without asking." ), yes: "Yes, always".to_owned() },
             ..answer("always", "Always allow")
         });
     }
-    let what = match request {
-        WebKind::Search => "Search",
-        WebKind::Fetch => "URL",
-    };
     Card {
         answers,
-        ..card(
-            "Web request",
-            sentence,
-            vec![field(what, target), field("Goes to", host)],
-            "allow",
-        )
+        ..card("Web request", sentence, fields, "allow")
     }
 }
 
@@ -1080,10 +1071,11 @@ mod tests {
 
     fn web(always: &str) -> ProposedAct {
         ProposedAct::Web {
-            request: WebKind::Fetch,
-            target: "https://www.gov.uk/tenancy-deposit-protection".to_owned(),
-            host: "www.gov.uk".to_owned(),
-            always: always.to_owned(),
+            look: WebLook::Page {
+                url: "https://www.gov.uk/tenancy-deposit-protection".to_owned(),
+                host: "www.gov.uk".to_owned(),
+                always: always.to_owned(),
+            },
             sentence: "open https://www.gov.uk/tenancy-deposit-protection".to_owned(),
         }
     }

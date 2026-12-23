@@ -53,6 +53,7 @@ impl Rule for Tapped {
                     answer.response.performs() || tried.stale(self.now)
                 }
                 Responded::Done(_)
+                | Responded::Looked(_)
                 | Responded::Checked(_)
                 | Responded::Dismissed { .. }
                 | Responded::Withdrawn(_) => false,

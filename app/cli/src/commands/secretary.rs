@@ -36,7 +36,9 @@ use suzatary_mail::mail::address::EmailAddress;
 use suzatary_mail::mail::oauth::{Consent, OauthError};
 use suzatary_plugin::Dir;
 use suzatary_secretary::secretary;
+use suzatary_secretary::secretary::conditions::{Reading, Verdict, Write};
 use suzatary_secretary::secretary::daily::Run;
+use suzatary_secretary::secretary::keep::{Evidence, OnClosed};
 use suzatary_secretary::secretary::review::{Noticed, Pass};
 use suzatary_secretary::secretary::{Answered, Asker, Bound, Saying, Secretary};
 use suzatary_server::serve::Workers;
@@ -106,6 +108,7 @@ pub enum Acting {
         tables: Arc<Tables>,
         /// Loads the sink tables an insert is performed through.
         sinks: Arc<Deployed>,
+        searching: Box<crate::interpreters::Searching>,
         /// Claims each performed insert, once.
         inserts: Dir,
         inbox: ActingInbox,
@@ -262,6 +265,7 @@ impl Acting {
             conversations: stores.conversations,
             tables: Arc::new(crate::commands::plugin::tables(instance)),
             sinks: Arc::new(Deployed::of(instance)),
+            searching: Box::new(crate::interpreters::Searching::of(instance)),
             inserts: Dir::new(instance.paths.sinks.clone()),
             inbox: stores.inbox,
             publishing: Arc::new(Publishing {
@@ -498,7 +502,7 @@ impl suzatary_server::secretary::routes::Perform for Acting {
                 }
                 Acting::Real {
                     conversations,
-                    sinks,
+                    searching,
                     ..
                 } => {
                     let fetcher =
@@ -507,20 +511,18 @@ impl suzatary_server::secretary::routes::Perform for Acting {
                         conversations,
                         id,
                         request,
-                        crate::interpreters::web_performed(&fetcher, sinks, request),
+                        crate::interpreters::web_performed(
+                            &fetcher,
+                            searching,
+                            request,
+                            suzatary_io_sources::web::Pass::Tapped,
+                        ),
                     )
                 }
                 #[cfg(feature = "fixture")]
-                Acting::Recording { conversations, .. } => web_turn(
-                    conversations,
-                    id,
-                    request,
-                    Ok(WebAnswer {
-                        url: request.sentence(),
-                        status: 200,
-                        text: format!("the fixture's page for: {}", request.sentence()),
-                    }),
-                ),
+                Acting::Recording { conversations, .. } => {
+                    web_turn(conversations, id, request, fixture_web(request))
+                }
             };
         }
         match self {
@@ -759,7 +761,47 @@ fn finish_act(
     workers.announce(id);
 }
 
-fn web_turn(
+/// The fixture's web: a search for `an outage` does not run, `down.example.org` answers nothing, `moved.example.org` sends to another
+/// site, and every other address has a page.
+#[cfg(feature = "fixture")]
+pub(crate) fn fixture_web(request: &web::WebRequest) -> Result<WebAnswer, web::WebFailure> {
+    use suzatary_io_access::http::{HttpError, Resp, Scripted};
+    use suzatary_io_sources::web::{Fetcher, Pass};
+
+    let page = format!("the fixture's page for: {}", request.sentence());
+    let url = match request {
+        web::WebRequest::Fetch { url } => url,
+        web::WebRequest::Search { query } if query.as_str() == "an outage" => {
+            return Err(web::WebFailure::Search(
+                "Web search error: unavailable".to_owned(),
+            ));
+        }
+        web::WebRequest::Search { .. } => {
+            return Ok(WebAnswer {
+                url: request.sentence(),
+                status: 200,
+                text: page,
+            });
+        }
+    };
+    let site = Scripted::new(move |req| {
+        let (status, header) = if req.url.starts_with("https://down.example.org/") {
+            return Err(HttpError::TimedOut("no answer in 10 s".to_owned()));
+        } else if req.url.starts_with("https://moved.example.org/") {
+            (302, ("location", "https://new.example.net/"))
+        } else {
+            (200, ("content-type", "text/plain"))
+        };
+        Ok(Resp {
+            status,
+            headers: vec![(header.0.to_owned(), header.1.to_owned())],
+            body: page.clone().into_bytes(),
+        })
+    });
+    Fetcher::over(Arc::new(site), std::time::Duration::from_secs(10)).page(url, Pass::Tapped)
+}
+
+pub(crate) fn web_turn(
     conversations: &ConversationStores,
     id: &ConversationId,
     request: &web::WebRequest,
@@ -775,16 +817,25 @@ fn web_turn(
                 .to_string(),
             Outcome::Answered,
             Performed::Done(Done::Acted {
-                what: request.sentence(),
+                what: request.performed(&page),
             }),
         ),
-        // A read: retrying is harmless.
         Err(failed) => (
             failed.to_string(),
             Outcome::Refused,
-            Performed::Tried(Tried::NotSent {
-                reason: format!("{}: {failed}", request.sentence()),
-            }),
+            match failed {
+                web::WebFailure::Moved { to } => Performed::Done(Done::Acted {
+                    what: format!("This site moved to {to}"),
+                }),
+                web::WebFailure::Unreachable(_)
+                | web::WebFailure::Refused(_)
+                | web::WebFailure::Status(_)
+                | web::WebFailure::Redirects(_)
+                | web::WebFailure::NotText(_)
+                | web::WebFailure::Search(_) => Performed::Tried(Tried::NotSent {
+                    reason: failed.to_string(),
+                }),
+            },
         ),
     };
     let at = SystemClock.now();
@@ -848,7 +899,7 @@ fn drive_turn(
     }
     let (answer, outcome) = match read {
         Ok(FileRead::Unsupported { what }) => {
-            let reason = format!("{path}: {what} is nothing a model reads");
+            let reason = format!("{what} is nothing a model reads");
             (
                 Err(Refusal::bad_request(reason.clone())),
                 Performed::Tried(Tried::NotSent { reason }),
@@ -866,10 +917,10 @@ fn drive_turn(
             );
             let outcome = match &answered {
                 Ok(_) => Performed::Done(Done::Acted {
-                    what: format!("read {path}"),
+                    what: format!("Read {path}"),
                 }),
                 Err(refused) => Performed::Tried(Tried::NotSent {
-                    reason: format!("{path}: {}", refused.message()),
+                    reason: refused.message().to_owned(),
                 }),
             };
             (answered, outcome)
@@ -877,7 +928,7 @@ fn drive_turn(
         Err(failed) => (
             Err(Refusal::internal(failed.to_string())),
             Performed::Tried(Tried::NotSent {
-                reason: format!("{path}: {failed}"),
+                reason: failed.to_string(),
             }),
         ),
     };
@@ -1765,6 +1816,37 @@ impl Wired {
     }
 }
 
+/// Keep the upkeep chain's rows true to `reading`, saying what was written.
+pub(crate) fn keep(
+    instance: &Instance,
+    reading: &Reading<Evidence>,
+    on_closed: OnClosed,
+) -> anyhow::Result<()> {
+    let Some(upkeep) = &instance.deployment.upkeep else {
+        let unfiled = reading
+            .said
+            .values()
+            .any(|v| matches!(v, Verdict::Broken(_)));
+        if unfiled {
+            println!("the instance names no [upkeep] chain, so no todo is filed");
+        }
+        return Ok(());
+    };
+    let wired = wired(instance, None)?;
+    let written = secretary::keep::keep(&wired.bound(), &instance.deployment, reading, on_closed)
+        .map_err(|refused| anyhow::anyhow!("{}", refused.message()))?;
+    for (id, write) in written {
+        let did = match write {
+            Write::Add(_) => "filed",
+            Write::Say(_) => "updated",
+            Write::Reopen(_) => "reopened",
+            Write::Complete => "completed",
+        };
+        println!("{did} todo:{upkeep}/{id}");
+    }
+    Ok(())
+}
+
 /// One scripted-model round, its verbs run for real.
 #[cfg(feature = "fixture")]
 pub fn scripted_round(
@@ -1847,17 +1929,6 @@ pub fn scripted_brief(
     let mut wired = wired(instance, None)?;
     wired.brain = Brain::Scripted(script);
     run_brief(instance, &wired, title, true).map(|_| ())
-}
-
-fn unasked(instance: &Instance, chains: &[Bound<'_>], id: &ConversationId) {
-    if let Err(refusal) =
-        secretary::mail_health::propose_persistent(chains, &instance.deployment, id)
-    {
-        eprintln!(
-            "secretary: the mail health proposal was refused: {}",
-            refusal.message()
-        );
-    }
 }
 
 fn brief(
@@ -1965,8 +2036,6 @@ fn run_brief(
         &wired.opened.remembering.conversations,
         &id,
     );
-
-    unasked(instance, &chains, &id);
 
     // The day's withdrawals of triage cards, each offered back for the owner to undo.
     if let Err(failed) = offer_withdrawn(instance, (caps, &chains), &id) {

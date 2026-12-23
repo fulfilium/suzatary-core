@@ -250,10 +250,17 @@ const reached = (selector: string, scroll: boolean): string => `(() => {
 })()`;
 
 app.scene("with the keyboard up on a phone, Add todo and a new conversation's Send answer a tap", async () => {
-  await app.resize([360, 400]);
+  await app.resize([390, 844]);
   await app.open(WRITE_BASE);
   await app.page.click(".picker .pickerhandle");
   await app.page.waitFor(`document.querySelector(".addsheet.open") !== null && document.getAnimations().length === 0`);
+  await app.page.waitFor(`document.querySelector(".sourcefield-text") !== null`);
+  await app.page.type(".sourcefield-text", "one\ntwo\nthree\nfour\n*five*");
+  await app.page.waitFor(`document.querySelector(".sourcefield-preview strong")?.textContent === "five"`, { timeout: 20000 });
+  const drawn = await app.page.evaluate<{ button: boolean; inWindow: boolean; covered: string }>(reached(".addbtn", false));
+  assert.ok(drawn.button && drawn.inWindow, `Add todo under a preview: ${JSON.stringify(drawn)}`);
+
+  await app.resize([360, 400]);
   await app.page.evaluate(`document.querySelector(".sourcefield-text").focus()`);
   const add = await app.page.evaluate<{ button: boolean; inWindow: boolean; covered: string }>(reached(".addbtn", false));
   assert.ok(add.button && add.inWindow, `Add todo at 400 px tall: ${JSON.stringify(add)}`);
@@ -287,5 +294,5 @@ app.scene("with the keyboard up on a phone, Add todo and a new conversation's Se
   // Held sideways, with nothing focused, a conversation page keeps its bar: the person can leave by it.
   await app.resize([844, 390]);
   await app.page.evaluate(`document.activeElement?.blur()`);
-  assert.equal(await app.page.evaluate<string>(`getComputedStyle(document.querySelector(".tabbar")).visibility`), "visible", "the bar is hidden with no field focused");
+  assert.equal(await app.page.evaluate<boolean>(`document.querySelector(".tabbar").getClientRects().length > 0`), true, "the bar is hidden with no field focused");
 });

@@ -11,22 +11,22 @@ use std::sync::LazyLock;
 use chrono::{Duration, NaiveDate};
 use prodrome_dag::policy::Policy;
 use prodrome_data::event::{Hash, TodoId};
-use prodrome_data::instant::instant_of;
-use prodrome_data::level::{Level, Likelihood};
-use prodrome_data::moves::{Bound, Move, mk_outcome};
-use prodrome_data::policy::Untrusted;
+use prodrome_data::instant::{datetime_of, instant_of};
+use prodrome_data::level::Level;
+use prodrome_data::policy::{Everything, Untrusted};
 use prodrome_fpl::fpl;
-use prodrome_fpl::plan::translate;
-use prodrome_reading::link::{self, Refused};
-use prodrome_term::fpl::{delta_from_hours, mk_decay, mk_flat};
-use prodrome_term::term::{Closed, KernelF, Member, Term, TermF};
-use prodrome_todo::event::{Effects, mk_cancelled, mk_completed, mk_reopened, mk_spec_revised};
-use prodrome_todo::group::{Group, Referent};
+use prodrome_reading::fold;
+use prodrome_reading::work::{Function, Link, Refused, checked_share, linked, open_todo};
+use prodrome_term::fpl::mk_flat;
+use prodrome_term::term::{KernelF, Term, TermF};
+use prodrome_todo::event::{
+    Effects, mk_cancelled, mk_completed, mk_effects_revised, mk_reopened, mk_spec_revised,
+};
+use prodrome_todo::group::Edge;
 use prodrome_todo::payload::Payload as _;
 use regex::Regex;
 use suzatary_record::record::{
-    Authored, MarkupSource, Record, Sides, Source, SubTodo, TodoEvent, is_absent, mk_authored,
-    mk_source,
+    Authored, MarkupSource, Record, Sides, Source, SubTodo, TodoEvent, mk_authored, mk_source,
 };
 
 use suzatary_base::capability::{Datetime, Typeset};
@@ -37,9 +37,10 @@ use suzatary_base::zone::Moment;
 use suzatary_record::todo::{Patch, TodoFields, TodoPatch};
 use suzatary_signatures::believed::Believed;
 
-use crate::members;
+use crate::held::Held;
+use crate::members::{Parent, recompose};
 use crate::waits::Waits;
-use suzatary_record::moves::{Due, MoveEdit, Moving, Unfit};
+use suzatary_record::moves::{Due, MoveEdit, Moving, moves_of};
 
 /// A todo id, as authoring spells one: narrower than the chain's `[a-z0-9_-]+`, because ids
 /// are referenced by hand forever.
@@ -140,7 +141,7 @@ pub struct NewTodo {
 
 /// The rationale as comment lines of about 72 columns. Required: it is the only record of why
 /// a number is what it is.
-pub(crate) fn wrap(rationale: &str) -> Result<Vec<String>, Refusal> {
+pub fn wrap(rationale: &str) -> Result<Vec<String>, Refusal> {
     if rationale.trim().is_empty() {
         return Err(Refusal::bad_request(
             "rationale is required: say WHY this priority, in one sentence. It is \
@@ -333,17 +334,15 @@ fn created_on(now: Moment) -> Result<Datetime, Refusal> {
         .map_err(|e| Refusal::bad_request(e.to_string()))
 }
 
-/// A price and the reason for it, which move together or not at all.
+/// A price and the reason for it.
 type Priced = (Term, Vec<String>);
 
-/// The new price and its reason, if the change moves either; a new price needs a fresh rationale,
-/// since the old sentence beside a new number reads as reviewed reasoning and is not.
-fn repricing(
-    before: &Authored,
-    own: &Term,
-    edit: &TodoPatch,
-    now: Moment,
-) -> Result<Option<Priced>, Refusal> {
+/// The spec the change writes, and the rationale of its record. A change that states no number
+/// writes no spec, a new rationale alone included: the reason is words of the record, and a spec
+/// written beside it would judge the todo anew. A new price needs a fresh rationale, since the
+/// old sentence beside a new number reads as reviewed reasoning and is not.
+fn repricing(before: &Held, edit: &TodoPatch, now: Moment) -> Result<Priced, Refusal> {
+    let todo = before.record().todo.as_str();
     if let Patch::Set(to) = edit.defer_to {
         if !edit.price.is_keep() {
             return Err(Refusal::bad_request(
@@ -352,26 +351,34 @@ fn repricing(
                  land on one edit",
             ));
         }
-        if is_absent(own) {
-            return Err(Refusal::bad_request(format!(
-                "{} has no priority to defer",
-                shown(before.todo.as_str())
-            )));
-        }
-        let deferred = defer(own, to, now)?;
-        return Ok(Some((deferred, wrap(&format!("deferred to {to}"))?)));
+        let deferred = before.respec(|spec| {
+            let parent = Parent::of(spec);
+            let Some(own) = parent.own() else {
+                return Err(Refusal::bad_request(format!(
+                    "{} has no priority to defer",
+                    shown(todo)
+                )));
+            };
+            let deferred = defer(own, to, now)?;
+            parent.priced(todo, deferred)
+        })?;
+        return Ok((deferred, wrap(&format!("deferred to {to}"))?));
     }
     let Patch::Set(price) = &edit.price else {
         let Patch::Set(rationale) = &edit.rationale else {
-            return Ok(None);
+            return Ok((fpl::mk_absent(), before.record().payload.rationale.clone()));
         };
-        if is_absent(own) {
+        if before
+            .specs()
+            .iter()
+            .all(|spec| Parent::of(spec).own().is_none())
+        {
             return Err(Refusal::bad_request(format!(
                 "{} has no priority to annotate",
-                shown(before.todo.as_str())
+                shown(todo)
             )));
         }
-        return Ok(Some((own.clone(), wrap(rationale)?)));
+        return Ok((fpl::mk_absent(), wrap(rationale)?));
     };
     let Some(rationale) = edit.rationale.set().filter(|r| !r.trim().is_empty()) else {
         return Err(Refusal::bad_request(
@@ -380,10 +387,14 @@ fn repricing(
              new number misrepresents it as reviewed",
         ));
     };
-    Ok(Some((
-        price.term(before.todo.as_str(), now, (!is_absent(own)).then_some(own))?,
+    Ok((
+        before.respec(|spec| {
+            let parent = Parent::of(spec);
+            let term = price.term(todo, now, parent.own())?;
+            parent.priced(todo, term)
+        })?,
         wrap(rationale)?,
-    )))
+    ))
 }
 
 /// A deferral: `Piecewise(Flat(1.0), [(to, term)])` with `term` unshifted; deferring again
@@ -427,7 +438,7 @@ fn already_deferred(term: &Term) -> Option<&Term> {
 ///
 /// `note` is the write's own why (`Record.note`); only a person's edit in the app passes one.
 pub fn update_todo(
-    before: &Authored,
+    held: &Held,
     edit: &TodoPatch,
     now: Moment,
     actor: &str,
@@ -446,14 +457,8 @@ pub fn update_todo(
              append cannot both land on one edit",
         ));
     }
-    let composed = Composed::of(&before.payload.spec);
-    let (spec, rationale) = match repricing(before, &composed.own, edit, now)? {
-        Some((own, rationale)) => (Composed { own, ..composed }.spec(), rationale),
-        None => (
-            before.payload.spec.clone(),
-            before.payload.rationale.clone(),
-        ),
-    };
+    let before = held.record();
+    let (spec, rationale) = repricing(held, edit, now)?;
     let body = match &edit.body {
         Patch::Keep => before.payload.body.clone(),
         Patch::Set(text) if text.trim().is_empty() => {
@@ -516,130 +521,12 @@ pub fn update_todo(
     .map_err(|e| Refusal::bad_request(e.to_string()))
 }
 
-/// A spec as a parent reads it: `Mean[own, Ref(c1) × w1, …, Ref(cn) × wn]` at `p`. `own` is a
-/// member of weight 1 that stands first, and FPL's `Absent` is left out; a parent of subtodos alone
-/// has no `own`. Any other shape is all `own`, at p = −4.
-#[derive(Debug, Clone, PartialEq)]
-pub struct Composed {
-    pub own: Term,
-    /// With weights, in the order added.
-    pub children: Vec<(String, u32)>,
-    pub p: f64,
-}
-
-impl Composed {
-    #[must_use]
-    pub fn of(spec: &Term) -> Composed {
-        let whole = Composed {
-            own: spec.clone(),
-            children: Vec::new(),
-            p: fpl::PRIORITY_POWER,
-        };
-        match spec.out() {
-            TermF::Kernel(KernelF::Mean { members, p }) => {
-                Self::mean(spec, members, *p).unwrap_or(whole)
-            }
-            _ => whole,
-        }
-    }
-
-    /// An optional own term of weight 1, then bare references with whole weights, each named once.
-    /// A group with offsets is no such parent.
-    fn mean(spec: &Term, members: &[Member<Term>], p: f64) -> Option<Composed> {
-        let first_ref = members
-            .iter()
-            .position(|member| local(&member.term).is_some())
-            .unwrap_or(members.len());
-        let (own, refs) = members.split_at(first_ref);
-        let mut children: Vec<(String, u32)> = Vec::new();
-        for member in refs {
-            let entity = local(&member.term)?;
-            if children.iter().any(|(held, _)| held == entity) {
-                return None;
-            }
-            children.push((entity.to_owned(), whole_weight(member.weight)?));
-        }
-        let own = match own {
-            [] => fpl::mk_absent(),
-            [only] if only.weight.total_cmp(&1.0).is_eq() && Group::of_term(spec).is_none() => {
-                only.term.clone()
-            }
-            _ => return None,
-        };
-        (!children.is_empty()).then_some(Composed { own, children, p })
-    }
-
-    #[must_use]
-    pub fn spec(self) -> Term {
-        if self.children.is_empty() {
-            return self.own;
-        }
-        let own = (!is_absent(&self.own)).then_some(Member {
-            weight: 1.0,
-            term: self.own,
-        });
-        let children = self.children.into_iter().map(|(entity, weight)| Member {
-            weight: f64::from(weight),
-            term: Term::new(TermF::Ref {
-                store: None,
-                entity,
-            }),
-        });
-        Term::new(TermF::Kernel(KernelF::Mean {
-            members: own.into_iter().chain(children).collect(),
-            p: self.p,
-        }))
-    }
-
-    pub(crate) fn holds(&self, todo: &str) -> bool {
-        self.children.iter().any(|(held, _)| held == todo)
-    }
-
-    /// One more reference to `todo`'s weight, or the todo at weight 1.
-    pub(crate) fn attach(&mut self, todo: &str) {
-        self.children.push((todo.to_owned(), 1));
-    }
-
-    /// One less of `todo`'s weight, and the todo gone at weight 1; whether it was held.
-    pub(crate) fn detach(&mut self, todo: &str) -> bool {
-        let Some(at) = self.children.iter().position(|(held, _)| held == todo) else {
-            return false;
-        };
-        match &mut self.children[at].1 {
-            weight if *weight > 1 => *weight -= 1,
-            _ => {
-                self.children.remove(at);
-            }
-        }
-        true
-    }
-}
-
-/// The todo of this store a bare reference names.
-fn local(term: &Term) -> Option<&str> {
-    match term.out() {
-        TermF::Ref {
-            store: None,
-            entity,
-        } => Some(entity.as_str()),
-        _ => None,
-    }
-}
-
-/// A weight that is a whole number of references, from 1 up.
-#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-fn whole_weight(weight: f64) -> Option<u32> {
-    let whole =
-        weight.fract().total_cmp(&0.0).is_eq() && (1.0..=f64::from(u32::MAX)).contains(&weight);
-    whole.then_some(weight as u32)
-}
-
-/// A subtodo, authored as one act: the child, and the parent's revision whose spec gains
-/// `Ref(child)`; a revision that would put the parent on a loop is refused. `stores` holds the
+/// A subtodo, authored as one act: the child, and the parent's revision with the
+/// child as one more member; a revision that would put the parent on a loop is refused. `stores` holds the
 /// chain as [`Believed::stores`] keys it.
 pub fn build_subtodo(
     new: &NewTodo,
-    parent: &Authored,
+    parent: &Held,
     stores: &fpl::Stores,
     now: Moment,
     actor: &str,
@@ -648,38 +535,17 @@ pub fn build_subtodo(
 ) -> Result<(TodoEvent, TodoEvent), Refusal> {
     let child = build_todo(new, now, actor, waits, typeset)?;
     let stores = with_function(stores, &new.todo, new.fields.spec(&new.todo, now)?);
-    let revision = add_subtodo(parent, &new.todo, &stores, now.at, actor)?;
+    let member = TodoId::new(&new.todo).map_err(|e| Refusal::bad_request(e.to_string()))?;
+    let revision = recompose(
+        parent,
+        &[Edge::to(member)],
+        &[],
+        &Patch::Keep,
+        &stores,
+        now.at,
+        actor,
+    )?;
     Ok((child, revision))
-}
-
-pub(crate) fn add_subtodo(
-    parent: &Authored,
-    child: &str,
-    stores: &fpl::Stores,
-    at: Datetime,
-    actor: &str,
-) -> Result<TodoEvent, Refusal> {
-    let parent_id = parent.todo.as_str();
-    let mut composed = Composed::of(&parent.payload.spec);
-    if composed.holds(child) {
-        return Err(Refusal::conflict(format!(
-            "{} is already a subtodo of {}",
-            shown(child),
-            shown(parent_id)
-        )));
-    }
-    composed.attach(child);
-    let spec = composed.spec();
-    off_loop(stores, parent_id, &spec, at)
-        .map_err(|looped| {
-            format!(
-                "{} cannot be a subtodo of {}: {looped}",
-                shown(child),
-                shown(parent_id)
-            )
-        })
-        .map_err(Refusal::conflict)?;
-    respecified(parent, spec, at, actor, &format!("subtodo {child}"))
 }
 
 /// `stores` with `term` as `todo`'s function in the chain's member.
@@ -718,17 +584,29 @@ pub(crate) fn off_loop(
 }
 
 /// A confirmation: the latest provisional record re-appended, same content, by a trusted actor,
-/// with no new event kind or flag, since the authorship projection reads the latest writer.
+/// with no new event kind or flag, since the authorship projection reads the latest writer. It
+/// holds the number in force only where an untrusted actor wrote that number: a number a trusted
+/// actor stated is not in doubt, and writing it again would be a new judgment of the todo.
 ///
-/// The two refusals are the policy: content a trusted actor already wrote has nothing in
-/// doubt, and a provisional actor confirming is an agent agreeing with itself.
+/// The two refusals of an actor are the policy: content a trusted actor already wrote has nothing
+/// in doubt, and a provisional actor confirming is an agent agreeing with itself.
+///
+/// # Errors
+/// Those two, a todo with no record, or a number in conflict that an untrusted actor wrote.
 pub fn confirm_todo(
-    before: &Authored,
+    sides: &Sides,
+    todo: &str,
     at: Datetime,
     actor: &str,
     untrusted: &Untrusted,
     note: &str,
 ) -> Result<TodoEvent, Refusal> {
+    let Some(before) = crate::todos::current(&sides.0, at, todo) else {
+        return Err(Refusal::not_found(format!(
+            "no todo with id {} on the chain",
+            shown(todo)
+        )));
+    };
     let is_untrusted = |name: &str| untrusted.actors().iter().any(|a| a.as_str() == name);
     if !is_untrusted(before.actor.as_str()) {
         return Err(Refusal::conflict(format!(
@@ -743,19 +621,45 @@ pub fn confirm_todo(
             shown(actor)
         )));
     }
-    revise(before, at, actor, note)
+    let spec = claimed_number(sides, &before.todo, at, is_untrusted)?;
+    respecified(&before, spec, at, actor, note)
 }
 
-/// A new `Authored` for the same todo with only `at`, `actor` and `note` changed.
-pub fn revise(
-    before: &Authored,
+/// The number of `todo` where an untrusted actor wrote it, a revision its policy does not let
+/// bind included, and `Absent` where a trusted actor did.
+fn claimed_number(
+    sides: &Sides,
+    todo: &TodoId,
     at: Datetime,
-    actor: &str,
-    note: &str,
-) -> Result<TodoEvent, Refusal> {
-    respecified(before, before.payload.spec.clone(), at, actor, note)
+    is_untrusted: impl Fn(&str) -> bool,
+) -> Result<Term, Refusal> {
+    let folded = prodrome_dag::registers::fold(&sides.0);
+    let written: Vec<_> = folded
+        .prodromes()
+        .values()
+        .filter_map(|prodrome| prodrome.get(todo))
+        .map(|stream| fold::read(stream, Some(instant_of(at)), &Everything))
+        .collect();
+    if !written
+        .iter()
+        .flat_map(fold::Registers::spec_writes)
+        .any(|stamp| is_untrusted(stamp.event.actor().as_str()))
+    {
+        return Ok(fpl::mk_absent());
+    }
+    let mut numbers = written.iter().flat_map(fold::Registers::specs);
+    let number = numbers.next().cloned().unwrap_or_else(fpl::mk_absent);
+    if numbers.any(|other| *other != number) {
+        return Err(Refusal::conflict(format!(
+            "{} holds two priorities written apart: set its priority, then confirm it",
+            shown(todo.as_str())
+        )));
+    }
+    Ok(number)
 }
 
+/// A new `Authored` of the content of `before`, whose spec `Absent` leaves the spec in force
+/// alone.
 pub fn respecified(
     before: &Authored,
     spec: Term,
@@ -782,105 +686,112 @@ pub fn respecified(
     .map_err(|e| Refusal::bad_request(e.to_string()))
 }
 
-/// The first event that gives the todo its whole moves after `moving`, and the events to append after it.
+/// The event that gives a todo its whole effects after the edit `moving`.
+///
+/// # Errors
+/// What [`Refused`] says of a link, a goal that is set twice or both set and dropped, a dropped
+/// goal that the todo does not move, and an edit that changes nothing.
 pub fn revise_effects(
     sides: &Sides,
     moving: &Moving,
     now: Moment,
     actor: &str,
     untrusted: &Untrusted,
-) -> Result<(TodoEvent, Vec<TodoEvent>), Refusal> {
+) -> Result<TodoEvent, Refusal> {
     let todo = TodoId::new(&moving.todo).map_err(|e| Refusal::bad_request(e.to_string()))?;
-    if crate::todos::current(&sides.0, now.at, todo.as_str()).is_none() {
-        return Err(Refusal::not_found(format!(
-            "no todo with id {} on the chain",
-            shown(todo.as_str())
-        )));
-    }
-    let rows = prodrome_reading::view::entries(&sides.0, &sides.1, now.at, untrusted)
-        .map_err(|e| Refusal::internal(e.to_string()))?;
-    if !link::movers(&rows).is_empty() {
-        return Err(Refusal::conflict(
-            "this store still holds moves with levels, which a link cannot rewrite: migrate it first",
-        ));
-    }
-    let deadline = match &moving.due {
-        Patch::Set(Due::Day(day)) => Some(
-            prodrome_data::instant::datetime_of(now.zone.end(*day))
-                .map_err(|e| Refusal::bad_request(e.to_string()))?,
-        ),
-        Patch::Set(Due::Never) => None,
-        Patch::Keep => suzatary_record::moves::deadline_in_force(&rows, &todo, now.at)
-            .map(prodrome_data::instant::datetime_of)
-            .transpose()
-            .map_err(|e| Refusal::bad_request(e.to_string()))?,
-    };
-    let mut goals = BTreeSet::new();
-    let mut leaving = Vec::new();
+    let read = prodrome_reading::view::read_with(
+        &sides.0,
+        &sides.1,
+        now.at,
+        untrusted,
+        &prodrome_fpl::fpl::Stores::new(),
+    )
+    .map_err(|e| Refusal::internal(e.to_string()))?;
+    let (rows, against) = (read.entries, read.set);
+    let mut links: Vec<Link<Level>> = Vec::new();
+    let mut leaving: Vec<TodoId> = Vec::new();
     for edit in &moving.edits {
         match edit {
-            MoveEdit::Set(goal) => {
-                Unfit::of(crate::todos::current(&sides.0, now.at, goal.as_str()).as_ref()).map_or(
-                    Ok(()),
-                    |unfit| {
-                        Err(Refusal::bad_request(format!(
-                            "{} {}, so {} cannot move it",
-                            shown(goal.as_str()),
-                            unfit.words(),
-                            shown(todo.as_str())
-                        )))
-                    },
-                )?;
-                goals.insert(goal.clone());
+            MoveEdit::Set(link) if links.iter().any(|set| set.goal == link.goal) => {
+                return Err(Refusal::bad_request(format!(
+                    "{} is set twice, so state its level once",
+                    shown(link.goal.as_str())
+                )));
             }
-            MoveEdit::Drop(goal) => leaving.push(goal),
+            MoveEdit::Set(link) => links.push(link.clone()),
+            MoveEdit::Drop(goal) => {
+                leaving.push(goal.clone());
+            }
         }
     }
-    let mut leaves = Vec::new();
-    for goal in leaving {
-        if goals.contains(goal) {
+    if let Some(link) = links.iter().find(|link| leaving.contains(&link.goal)) {
+        return Err(Refusal::bad_request(format!(
+            "{} is both set and dropped",
+            shown(link.goal.as_str())
+        )));
+    }
+    let at = instant_of(now.at);
+    let (entry, held) = open_todo(&rows, at, &todo).map_err(link_refusal)?;
+    if let Some(goal) = leaving
+        .iter()
+        .find(|goal| !held.situations().contains(goal))
+    {
+        return Err(Refusal::bad_request(format!(
+            "the todo moves no {}, so there is no move to drop",
+            shown(goal.as_str())
+        )));
+    }
+    let own_deadline = match Function::of(entry.spec(), at) {
+        Function::Due(end) => Some(end),
+        Function::Open | Function::Parts | Function::More => None,
+    };
+    let kept = held.clone().without_goals(&leaving);
+    let (kept, deadline) = match (&moving.due, own_deadline) {
+        (Patch::Set(Due::Day(day)), _) => (kept, Some(now.zone.end(*day))),
+        (Patch::Set(Due::Never), None) => (kept.without_deadline(), None),
+        (Patch::Set(Due::Never), Some(_)) => {
             return Err(Refusal::bad_request(format!(
-                "{} is both set and dropped",
-                shown(goal.as_str())
+                "the spec of {} holds a deadline too, and an edit of its moves writes no spec: \
+                 state the day with --due, then a percent with --percent, and then --due none",
+                shown(todo.as_str())
             )));
         }
-        leaves.push(leaves_group(
-            sides, &rows, &todo, goal, now.at, actor, untrusted,
-        )?);
-    }
-    let writes = !goals.is_empty() || !matches!(moving.due, Patch::Keep) || leaves.is_empty();
-    let linked = if writes {
-        link::write(
-            &rows,
-            now.at,
-            actor,
-            &moves_note(moving),
-            todo.clone(),
-            naming(&goals, deadline)?,
-        )
-        .map_err(|refused| link_refusal(refused, &todo))?
-    } else {
-        Vec::new()
+        // A link of a todo whose spec holds the deadline states that deadline with it.
+        (Patch::Keep, Some(end)) if !links.is_empty() && matches!(kept, Effects::Open { .. }) => {
+            (kept, Some(end))
+        }
+        (Patch::Keep, _) => (kept, None),
     };
-    let mut events = leaves.into_iter().chain(linked);
-    let Some(first) = events.next() else {
+    let deadline = deadline
+        .map(datetime_of)
+        .transpose()
+        .map_err(|e| Refusal::bad_request(e.to_string()))?;
+    let after = links
+        .into_iter()
+        .map(|link| checked_share(&rows, &against, at, &todo, link))
+        .collect::<Result<Vec<_>, _>>()
+        .and_then(|links| linked(&todo, kept, deadline, links))
+        .map_err(link_refusal)?;
+    if after == *held {
         return Err(Refusal::bad_request(
             "these moves change nothing in this store",
         ));
-    };
-    Ok((first, events.collect()))
+    }
+    match &after {
+        Effects::Due { deadline, .. } if *deadline < now.at => {
+            return Err(link_refusal(Refused::Passed(todo)));
+        }
+        Effects::Due { .. } | Effects::Open { .. } => {}
+    }
+    mk_effects_revised(todo.as_str(), now.at, actor, after, &moves_note(moving))
+        .map_err(|e| Refusal::bad_request(e.to_string()))
 }
 
-/// What a course with a deadline reads before its lead-up: the Prodrome's own figure, which its
-/// link writer keeps private.
-const BEFORE_LEAD: f64 = 0.98;
-
-/// The shortest lead-up of a course, in hours, as the Prodrome's link writer takes it.
-const SHORTEST_LEAD_HOURS: f64 = 1.0;
-
-/// The event that gives `todo` the own percent `percent`: its course is the constant percent, or,
-/// where it has a deadline, the same decay to the same deadline and with the lead-up that the
-/// Prodrome's link writer gives a course from its filing. The todo's links are untouched.
+/// The event that gives `todo` the own percent `percent`.
+///
+/// # Errors
+/// A todo that is not on the chain, a group, a todo that moves a goal, and a todo whose spec alone
+/// holds its deadline, which the percent would lose.
 pub fn revise_percent(
     sides: &Sides,
     todo: &str,
@@ -894,69 +805,44 @@ pub fn revise_percent(
     let rows = prodrome_reading::view::entries(&sides.0, &sides.1, now.at, untrusted)
         .map_err(|e| Refusal::internal(e.to_string()))?;
     let Some(entry) = rows.iter().find(|entry| entry.key == todo) else {
-        return Err(Refusal::not_found(format!(
-            "no todo with id {} on the chain",
-            shown(todo.as_str())
-        )));
+        return Err(link_refusal(Refused::NoSuchTodo(todo)));
     };
-    let at = instant_of(now.at);
-    if Group::of_term(prodrome_reading::groups::in_force(entry.spec(), at)).is_some() {
+    let name = shown(todo.as_str());
+    let goals = moves_of(entry);
+    if let Some(goal) = goals.first() {
         return Err(Refusal::conflict(format!(
-            "{} is a group, which reads its members and has no percent of its own",
-            shown(todo.as_str())
+            "{name} moves {}, so its own percent would change nothing: state the level of the goal \
+             once {name} is done, as in --moves +{goal}=0.7",
+            goals
+                .iter()
+                .map(TodoId::as_str)
+                .collect::<Vec<_>>()
+                .join(", ")
         )));
     }
-    let own = percent.get();
-    let authored = match link::deadline_of(entry, now.at) {
-        None => mk_flat(own),
-        Some(deadline) => {
-            let minutes = (deadline - instant_of(entry.begun)).num_minutes();
-            let hours = (f64::from(i32::try_from(minutes).unwrap_or(i32::MAX)) / 60.0)
-                .max(SHORTEST_LEAD_HOURS);
-            mk_decay(
-                BEFORE_LEAD.max(own),
-                own,
-                deadline,
-                delta_from_hours(hours),
-                None,
-            )
+    match Function::of(entry.spec(), instant_of(now.at)) {
+        Function::Parts => {
+            return Err(Refusal::conflict(format!(
+                "{name} is a group, which reads its members and has no percent of its own"
+            )));
         }
+        Function::Due(_)
+            if entry
+                .reading
+                .effects
+                .iter()
+                .any(|effects| matches!(effects, Effects::Open { .. })) =>
+        {
+            return Err(Refusal::conflict(format!(
+                "a percent would take the deadline of {name} away: state the deadline first, \
+                 with --due"
+            )));
+        }
+        Function::Open | Function::Due(_) | Function::More => {}
     }
-    .map_err(|e| Refusal::bad_request(e.to_string()))?;
-    let course = Closed::of(&authored)
-        .and_then(|closed| translate(&closed))
-        .map_or(authored, |closed| closed.term());
-    mk_spec_revised(todo.as_str(), now.at, actor, course, why)
+    let own = mk_flat(percent.get()).map_err(|e| Refusal::bad_request(e.to_string()))?;
+    mk_spec_revised(todo.as_str(), now.at, actor, own, why)
         .map_err(|e| Refusal::bad_request(e.to_string()))
-}
-
-/// The effects that name `goals`, which is how the Prodrome's link writer takes the goals to link
-/// and a deadline for the course. A link keeps no level, so each goal is named with the one move
-/// that the writer drops.
-fn naming(goals: &BTreeSet<TodoId>, deadline: Option<Datetime>) -> Result<Effects, Refusal> {
-    let move_of = |_: &TodoId| Move {
-        bound: Bound::AtLeast { level: Level::ONE },
-        likelihood: Likelihood::CERTAIN,
-    };
-    Ok(match deadline {
-        None => Effects::Open {
-            moves: goals
-                .iter()
-                .map(|goal| (goal.clone(), move_of(goal)))
-                .collect(),
-        },
-        Some(deadline) => Effects::Due {
-            deadline,
-            moves: goals
-                .iter()
-                .map(|goal| {
-                    mk_outcome(move_of(goal), Level::ONE)
-                        .map(|outcome| (goal.clone(), outcome))
-                        .map_err(|e| Refusal::bad_request(e.to_string()))
-                })
-                .collect::<Result<_, _>>()?,
-        },
-    })
 }
 
 /// The note of a write of moves: what it set and dropped, and why.
@@ -964,78 +850,38 @@ fn moves_note(moving: &Moving) -> String {
     let said = moving
         .edits
         .iter()
-        .map(|edit| match edit {
-            MoveEdit::Set(situation) => format!("+{situation}"),
-            MoveEdit::Drop(situation) => format!("-{situation}"),
-        })
+        .map(ToString::to_string)
         .chain(match &moving.due {
             Patch::Keep => None,
-            Patch::Set(Due::Day(day)) => Some(format!("due {day}")),
-            Patch::Set(Due::Never) => Some("due none".to_owned()),
+            Patch::Set(due) => Some(format!("due {due}")),
         })
-        .collect::<Vec<_>>();
+        .collect::<Vec<_>>()
+        .join(" ");
     match moving.why.as_str() {
-        "" => format!("moves {}", said.join(" ")),
-        why => format!("moves {}: {why}", said.join(" ")),
+        "" => format!("moves {said}"),
+        why => format!("moves {said}: {why}"),
     }
 }
 
-/// The refusal a link writer's refusal is, said of `todo`.
-fn link_refusal(refused: Refused, todo: &TodoId) -> Refusal {
+fn link_refusal(refused: Refused) -> Refusal {
     match refused {
-        Refused::NoSuchTodo(_) => Refusal::not_found(format!(
+        Refused::NoSuchTodo(todo) => Refusal::not_found(format!(
             "no todo with id {} on the chain",
             shown(todo.as_str())
         )),
-        Refused::Costs(_) => Refusal::bad_request(
-            "a cost cannot be a link yet, so this store cannot take a move with a cost",
-        ),
-        Refused::Store(e) => Refusal::bad_request(e.to_string()),
-        Refused::Fpl(e) => Refusal::bad_request(e.to_string()),
+        refused @ (Refused::Parts(_)
+        | Refused::Itself(_)
+        | Refused::NoMissed { .. }
+        | Refused::NoDeadline(_)
+        | Refused::NotAbove { .. }
+        | Refused::Counted { .. }
+        | Refused::MissedAbove { .. }
+        | Refused::NotOpen(_)
+        | Refused::Passed(_)
+        | Refused::Conflict(_)
+        | Refused::Store(_)
+        | Refused::Fpl(_)) => Refusal::bad_request(refused.to_string()),
     }
-}
-
-/// The revision of the goal `goal` with `todo` out of its group: the way a link is undone.
-fn leaves_group(
-    sides: &Sides,
-    rows: &[prodrome_reading::view::Entry<TodoEvent>],
-    todo: &TodoId,
-    goal: &TodoId,
-    at: Datetime,
-    actor: &str,
-    untrusted: &Untrusted,
-) -> Result<TodoEvent, Refusal> {
-    let mut held = crate::todos::current(&sides.0, at, goal.as_str()).ok_or_else(|| {
-        Refusal::not_found(format!(
-            "no todo with id {} on the chain",
-            shown(goal.as_str())
-        ))
-    })?;
-    if let Some(entry) = rows.iter().find(|entry| &entry.key == goal) {
-        held.payload.spec = prodrome_reading::groups::in_force(
-            entry.spec(),
-            prodrome_data::instant::instant_of(at),
-        )
-        .clone();
-    }
-    if !link::goals_of(rows, todo, at).contains(goal) {
-        return Err(Refusal::bad_request(format!(
-            "the todo moves no {}, so there is no move to drop",
-            shown(goal.as_str())
-        )));
-    }
-    let member = Referent::Here(todo.clone());
-    let believed = Believed::of(sides, at, untrusted)
-        .map_err(|failed| Refusal::internal(failed.to_string()))?;
-    members::recompose(
-        &held,
-        &[],
-        &[member],
-        &Patch::Keep,
-        &believed.stores(),
-        at,
-        actor,
-    )
 }
 
 // Undo and redo are appends, since the chain never rewrites: undo is an involution over a todo's
@@ -1057,7 +903,15 @@ fn created_cannot_be_undone(todo: &str) -> Refusal {
     ))
 }
 
-/// A change of effects cannot be undone yet: no verb writes one, so nothing restores the effects before it.
+/// A todo's first priority cannot be undone: a record with none leaves the priority in force.
+fn first_number_cannot_be_undone(todo: &str) -> Refusal {
+    Refusal::conflict(format!(
+        "the first priority of {} cannot be undone: set another one instead",
+        shown(todo)
+    ))
+}
+
+/// A change of effects cannot be undone yet: nothing restores the effects before it.
 fn effects_cannot_be_undone(todo: &str) -> Refusal {
     Refusal::conflict(format!(
         "EffectsRevised cannot be undone yet: nothing restores the effects of {} before it",
@@ -1279,10 +1133,17 @@ fn inverse_of_last(
                 .map_err(|e| Refusal::bad_request(e.to_string())),
             None => Err(nothing_to_undo(todo)),
         },
-        TodoEvent::Authored(_) => match authored_before(prefix) {
-            Some(previous) => revise(&previous, at, actor, ""),
-            None => Err(nothing_to_undo(todo)),
-        },
+        TodoEvent::Authored(undone) => {
+            let Some(previous) = authored_before(prefix) else {
+                return Err(nothing_to_undo(todo));
+            };
+            let spec = match undone.payload.spec() {
+                None => fpl::mk_absent(),
+                Some(_) => spec_before(prefix, untrusted)
+                    .ok_or_else(|| first_number_cannot_be_undone(todo))?,
+            };
+            respecified(&previous, spec, at, actor, "")
+        }
     }
 }
 
@@ -1290,7 +1151,7 @@ fn inverse_of_last(
 ///
 /// `stream` is this todo's own events in causal order, never filtered by a moment: undo reads
 /// what the chain holds, not what an instant believes. `untrusted` says which earlier revision
-/// binds when undoing a `SpecRevised`.
+/// binds when undoing a write of the spec.
 pub fn undo(
     stream: &[(Hash, TodoEvent)],
     todo: &str,
@@ -1444,12 +1305,18 @@ mod tests {
         }
     }
 
+    /// `id` as a history of `events` holds it, read after all of them.
+    fn held_in(id: &str, events: &[TodoEvent]) -> Held {
+        let chain = suzatary_signatures::believed::Preview::chain(events);
+        Held::read(chain.sides(), id, far(), &untrusted()).expect("a todo")
+    }
+
     /// An appended detail is checked as the whole detail it makes.
     #[test]
     fn an_appended_detail_is_checked_whole() {
-        let append = |before: &Authored, text: &str, day: u32| {
+        let append = |events: &[TodoEvent], text: &str, day: u32| {
             update_todo(
-                before,
+                &held_in("filething", events),
                 &TodoPatch {
                     detail_append: Patch::Set(text.to_owned()),
                     ..TodoPatch::default()
@@ -1461,11 +1328,11 @@ mod tests {
                 &Parses,
             )
         };
-        let before = authored_of(adding("Renew it", "ada", &Parses).expect("a record"));
-        let once = authored_of(append(&before, "First *note*", 8).expect("appends"));
-        let twice = authored_of(append(&once, "Second", 9).expect("appends"));
+        let mut events = vec![adding("Renew it", "ada", &Parses).expect("a record")];
+        events.push(append(&events, "First *note*", 8).expect("appends"));
+        let twice = authored_of(append(&events, "Second", 9).expect("appends"));
         assert_eq!(twice.payload.detail.as_str(), "First *note*\n\nSecond");
-        assert!(append(&once, "x ]", 9).is_err());
+        assert!(append(&events, "x ]", 9).is_err());
     }
 
     /// Confirmation is a trusted re-append of the same content, with a new actor and instant;
@@ -1473,10 +1340,12 @@ mod tests {
     #[test]
     fn confirming_re_appends_the_same_content_under_the_trusted_actor() {
         let theirs = built(&a_todo(), 7, "triage");
-        let mine = authored_of(
-            confirm_todo(&theirs, at(8), "ada", &untrusted(), "checked the deadline")
-                .expect("confirms"),
-        );
+        let confirm = |record: &Authored, actor: &str, note: &str| {
+            let events = [TodoEvent::Authored(Box::new(record.clone()))];
+            let chain = suzatary_signatures::believed::Preview::chain(&events);
+            confirm_todo(chain.sides(), "filething", at(8), actor, &untrusted(), note)
+        };
+        let mine = authored_of(confirm(&theirs, "ada", "checked the deadline").expect("confirms"));
         assert_eq!(mine.actor.as_str(), "ada");
         assert_eq!(mine.payload.body.as_str(), theirs.payload.body.as_str());
         assert_eq!(mine.payload.spec, theirs.payload.spec);
@@ -1486,15 +1355,11 @@ mod tests {
         assert_ne!(mine.at, theirs.at);
 
         assert_eq!(
-            confirm_todo(&mine, at(8), "ada", &untrusted(), "")
-                .unwrap_err()
-                .message(),
+            confirm(&mine, "ada", "").unwrap_err().message(),
             "'filething' was last authored by 'ada', a trusted actor — there is nothing to confirm"
         );
         assert_eq!(
-            confirm_todo(&theirs, at(8), "triage", &untrusted(), "")
-                .unwrap_err()
-                .message(),
+            confirm(&theirs, "triage", "").unwrap_err().message(),
             "cannot confirm as 'triage' — a provisional actor cannot confirm its own content"
         );
     }
@@ -1659,9 +1524,10 @@ mod tests {
     fn appending_a_paragraph_keeps_existing_markup_byte_for_byte() {
         let markup = "*strong* and _emph_ and #quote[Rena's words]";
         let before = hand_authored_detail(markup);
+        let id = before.todo.as_str().to_owned();
         let after = authored_of(
             update_todo(
-                &before,
+                &held_in(&id, &[TodoEvent::Authored(Box::new(before))]),
                 &TodoPatch {
                     detail_append: Patch::Set("Confirmed on 2026-09-11.".to_owned()),
                     ..TodoPatch::default()
@@ -1700,18 +1566,6 @@ mod tests {
         prop_oneof![
             proptest::option::of(0.0f64..1.0).prop_map(Step::Author),
             (0.0f64..1.0).prop_map(Step::Reprice),
-            Just(Step::Complete),
-            Just(Step::Cancel),
-            any::<bool>().prop_map(Step::ResolveThenReopen),
-        ]
-    }
-
-    /// [`step`] without `Reprice` and with every `Author` spec `None`: the spec register reads
-    /// any `Authored` spec, so undoing a content-only edit could expose an older spec.
-    fn step_no_reprice() -> impl proptest::strategy::Strategy<Value = Step> {
-        use proptest::prelude::*;
-        prop_oneof![
-            Just(Step::Author(None)),
             Just(Step::Complete),
             Just(Step::Cancel),
             any::<bool>().prop_map(Step::ResolveThenReopen),
@@ -1842,10 +1696,12 @@ mod tests {
             .get(&todo)
             .and_then(|specs| specs.first())
             .cloned();
-        // `note` is blanked, as `same_content` ignores it, since `Reading` uses derived equality.
+        // `note` is blanked, as `same_content` ignores it; `spec` is what the event wrote, and the
+        // register's is read above.
         let content = believed.record(&todo).map(|record| {
             let mut payload = record.payload.clone();
             payload.note = String::new();
+            payload.spec = fpl::mk_absent();
             payload
         });
         Reading {
@@ -1875,7 +1731,7 @@ mod tests {
 
         /// Undo∘act restores the fold's reading for that todo, at a moment after everything.
         #[test]
-        fn undo_restores_the_folds_reading(steps in proptest::collection::vec(step_no_reprice(), 1..6)) {
+        fn undo_restores_the_folds_reading(steps in proptest::collection::vec(step(), 1..6)) {
             let id = "alpha";
             let stream = stream_of(id, &normalize(steps));
             let before = reading_of(&events_of(&stream[..stream.len() - 1]), far(), &untrusted(), id);
@@ -1891,7 +1747,7 @@ mod tests {
 
         /// Redo∘undo restores the reading right after the original last event.
         #[test]
-        fn redo_after_undo_restores_the_folds_reading(steps in proptest::collection::vec(step_no_reprice(), 1..6)) {
+        fn redo_after_undo_restores_the_folds_reading(steps in proptest::collection::vec(step(), 1..6)) {
             let id = "alpha";
             let stream = stream_of(id, &normalize(steps));
             let original = reading_of(&events_of(&stream), far(), &untrusted(), id);
@@ -1990,12 +1846,12 @@ mod tests {
     }
 
     /// The parent, then each named subtodo added to it in turn.
-    fn parent_with(children: &[&str]) -> Authored {
-        let mut parent = built(&a_todo(), 7, "ada");
+    fn parent_with(children: &[&str]) -> Held {
+        let mut events = vec![TodoEvent::Authored(Box::new(built(&a_todo(), 7, "ada")))];
         for id in children {
             let (_, revision) = build_subtodo(
                 &child(id),
-                &parent,
+                &held_in("filething", &events),
                 &fpl::Stores::new(),
                 moment(8),
                 "ada",
@@ -2003,58 +1859,14 @@ mod tests {
                 &Parses,
             )
             .expect("a subtodo");
-            parent = authored_of(revision);
+            events.push(revision);
         }
-        parent
+        held_in("filething", &events)
     }
 
-    #[test]
-    fn a_spec_reads_back_as_itself() {
-        let own = fpl::mk_flat(0.4).expect("a flat");
-        let mean = |members: Vec<(f64, Term)>, p: f64| {
-            let members = members
-                .into_iter()
-                .map(|(weight, term)| Member { weight, term })
-                .collect();
-            fpl::mk_mean(members, p).expect("a mean")
-        };
-        for spec in [
-            fpl::mk_absent(),
-            own.clone(),
-            mean(
-                vec![(1.0, own.clone()), (1.0, reference("aaa"))],
-                fpl::PRIORITY_POWER,
-            ),
-            mean(
-                vec![(1.0, reference("aaa")), (1.0, reference("bbb"))],
-                fpl::PRIORITY_POWER,
-            ),
-            mean(
-                vec![
-                    (1.0, own.clone()),
-                    (1.0, own.clone()),
-                    (1.0, reference("aaa")),
-                ],
-                fpl::PRIORITY_POWER,
-            ),
-            mean(
-                vec![(1.0, reference("aaa")), (1.0, own.clone())],
-                fpl::PRIORITY_POWER,
-            ),
-            mean(
-                vec![(2.0, own.clone()), (1.0, reference("aaa"))],
-                fpl::PRIORITY_POWER,
-            ),
-            mean(vec![(1.0, own.clone()), (1.0, reference("aaa"))], 0.0),
-            Composed {
-                own: own.clone(),
-                children: vec![("aaa".to_owned(), 2), ("bbb".to_owned(), 1)],
-                p: 0.0,
-            }
-            .spec(),
-        ] {
-            assert_eq!(Composed::of(&spec).spec(), spec);
-        }
+    fn attached(parent: &Held, child: &str, stores: &fpl::Stores) -> Result<TodoEvent, Refusal> {
+        let member = Edge::to(TodoId::new(child).expect("an id"));
+        recompose(parent, &[member], &[], &Patch::Keep, stores, at(8), "ada")
     }
 
     #[test]
@@ -2070,7 +1882,7 @@ mod tests {
                 env: fpl::Env::new(),
             },
         );
-        let refused = add_subtodo(&parent, "scanforms", &stores, at(8), "ada").expect_err("a loop");
+        let refused = attached(&parent, "scanforms", &stores).expect_err("a loop");
         assert!(
             refused
                 .message()
@@ -2079,10 +1891,10 @@ mod tests {
             refused.message()
         );
         let none = fpl::Stores::new();
-        let own = add_subtodo(&parent, "filething", &none, at(8), "ada").expect_err("itself");
+        let own = attached(&parent, "filething", &none).expect_err("itself");
         assert!(own.message().contains("on a loop"), "{}", own.message());
         let twice = parent_with(&["scanforms"]);
-        assert!(add_subtodo(&twice, "scanforms", &none, at(8), "ada").is_err());
+        assert!(attached(&twice, "scanforms", &none).is_err());
     }
 
     /// Suffixing beats refusing, and no id is ever reused.

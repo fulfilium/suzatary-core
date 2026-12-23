@@ -395,6 +395,44 @@ fn a_post_in_reverse_order_still_lands_parents_first() {
     assert_eq!(caps.chain.verify(), Vec::<String>::new());
 }
 
+/// Two writes land, so the first is no head; the third name is one the box never saw.
+#[test]
+fn a_read_and_its_304_name_the_writes_their_state_holds() {
+    let (base, caps) = writer("read-holds");
+    let tab = common::tab(&caps.chain);
+    let first = common::acted(
+        &tab,
+        mk_completed("file-permit", at(8), "ada", "").expect("valid"),
+    );
+    let second = common::acted(
+        &tab,
+        mk_reopened("file-permit", at(9), "ada", "").expect("valid"),
+    );
+    assert_eq!(common::status(&post(&base, &[&first, &second])), 200);
+
+    let covered = seal_hash(&first).to_hex();
+    let wrote = format!("{covered},{}", "0".repeat(64));
+    let asked = |wrote: &str, tag: &str| {
+        common::agent()
+            .get(&format!("{base}/api/tip"))
+            .header("x-suzatary-wrote", wrote)
+            .header("if-none-match", tag)
+            .call()
+            .expect("the request completes")
+    };
+    let said = |response: &ureq::http::Response<ureq::Body>, name: &str| {
+        let value = response.headers().get(name).expect("the answer says it");
+        value.to_str().expect("text").to_owned()
+    };
+    let read = asked(&wrote, "\"none\"");
+    assert_eq!(common::status(&read), 200);
+    assert_eq!(said(&read, "x-suzatary-holds"), covered);
+    let unchanged = asked(&wrote, &said(&read, "etag"));
+    assert_eq!(common::status(&unchanged), 304);
+    assert_eq!(said(&unchanged, "x-suzatary-holds"), covered);
+    assert_eq!(common::status(&asked("not a name", "\"none\"")), 400);
+}
+
 #[test]
 fn divergence_leaves_both_heads_and_the_box_writes_nothing() {
     let (base, caps) = writer("sync-merge");

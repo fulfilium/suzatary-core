@@ -2,11 +2,13 @@
 //! whois cannot name, and the only HTML it serves is `dist`'s files and typst's rendering.
 use crate::gate::{self, Door};
 use crate::secretary::routes::{Cards, Perform, Post};
+use prodrome_data::event::TodoId;
 use prodrome_memo::{Cache, Lru};
 use prodrome_store::store::frontier::Frontiers;
 use suzatary_api::clienterror::Limiter;
 use suzatary_api::routes::Books;
 use suzatary_base::capability;
+use suzatary_base::chains::ChainName;
 use suzatary_cards::secretary::noticed;
 use suzatary_cards::settings::overview;
 use suzatary_health::health;
@@ -19,12 +21,15 @@ use suzatary_io_local::nodes::Nodes;
 use suzatary_io_local::requests::Requests;
 use suzatary_lines::parts::{Parts, part, scoped};
 use suzatary_lines::secretary::transcript::Retry;
-use suzatary_secretary::secretary::Bound;
+use suzatary_plan::priced;
+use suzatary_record::decoration::records_of;
+use suzatary_secretary::secretary::{Bound, conditions, keep, mail_health, ranking};
 use suzatary_services::plugin::Plugins;
 use suzatary_signatures::chain_set;
 use suzatary_signatures::epoch::Epochs;
 use suzatary_signatures::signatures::{self, BoxKeys, Pairings};
 use suzatary_stores::asks::AskEvent;
+use suzatary_todo::one_store::Top;
 pub mod asked;
 mod asking;
 mod body;
@@ -39,6 +44,7 @@ mod executor;
 mod fresh;
 mod guard;
 mod held;
+pub mod holding;
 pub mod listening;
 pub mod live;
 pub(crate) mod locks;
@@ -374,6 +380,30 @@ impl Chained {
             }
         })
     }
+}
+
+/// What the store `name` of `set` says of the top of its groups.
+fn ranked(
+    set: &chain_set::ChainSet<'_>,
+    name: &str,
+) -> anyhow::Result<(String, conditions::Verdict<keep::Evidence>)> {
+    let chain = ChainName::new(name)?;
+    let records = records_of(&set.held(&chain)?.sides.0);
+    let entries = set.entries(&chain)?;
+    let top = set.env(&chain)?.map_or(Top::NoGoals, |env| {
+        priced::Rows::new(&entries, &env).top(set.instant())
+    });
+    let title = |goal: &TodoId| {
+        entries
+            .iter()
+            .find(|entry| entry.key == *goal)
+            .and_then(|entry| records.get(entry.content().first()?))
+            .map_or_else(
+                || goal.to_string(),
+                |record| record.payload.body.as_str().to_owned(),
+            )
+    };
+    Ok(ranking::verdict(name, Some(&top), title))
 }
 
 impl State {
@@ -732,7 +762,55 @@ impl State {
             .map(|healths| healths.standings(now))
     }
 
-    /// File owed cards, withdraw the rest; failures are logged.
+    /// The upkeep rows of `what` kept true to `reading`; failures are logged.
+    fn keep_rows(&self, what: &str, reading: &conditions::Reading<keep::Evidence>) {
+        match part("rows", || {
+            let chains = self.every_chain();
+            keep::keep(&chains, &self.deployment, reading, keep::OnClosed::Reopens)
+                .map(|written| written.len())
+        }) {
+            Ok(0) => {}
+            Ok(written) => tracing::info!(written, "noticed: the {what} rows moved"),
+            Err(failed) => tracing::warn!("noticed: the {what} rows: {}", failed.message()),
+        }
+    }
+
+    /// What stands at the top of each mounted store's groups, as the upkeep chain's reading.
+    fn ranking(&self) -> conditions::Reading<keep::Evidence> {
+        let read = self.chains_read();
+        let set = read.set(self.first.caps.secretary.clock.now());
+        let verdicts = self.chains.keys().map(|name| {
+            ranked(&set, name).unwrap_or_else(|failed| {
+                tracing::warn!("noticed: the ranking of {name}: {failed:#}");
+                ranking::verdict(name, None, ToString::to_string)
+            })
+        });
+        ranking::reading(verdicts.collect())
+    }
+
+    /// Warns of the sources failing past their bounds, and keeps their rows and the rankings'.
+    fn keep_health(&self, health: Option<&health::Healths<SourceKey>>, now: chrono::NaiveDateTime) {
+        if let Some(health) = health {
+            let stalled: Vec<_> = health.stalled(now).collect();
+            if !stalled.is_empty() {
+                let sign_ins = stalled
+                    .iter()
+                    .filter_map(|(source, _)| health.health(source)?.remedial())
+                    .filter(|(class, _)| class.remedy() == suzatary_health::health::Remedy::Auth)
+                    .count();
+                tracing::warn!(
+                    stalled = stalled.len(),
+                    sign_ins,
+                    "noticed: sources failing past their bounds"
+                );
+            }
+            let reading = mail_health::reading(health, now, self.deployment.zone);
+            self.keep_rows("sources'", &reading);
+        }
+        self.keep_rows("ranking", &self.ranking());
+    }
+
+    /// File owed cards, withdraw the rest, and keep the stalled sources' rows; failures are logged.
     pub fn notice(&self) {
         match self.filing {
             noticing::Noticing::Files => {}
@@ -764,21 +842,7 @@ impl State {
             .inspect_err(|failed| tracing::warn!("noticed: the sources' health: {failed}"))
             .ok();
         let now = instant_of(caps.secretary.clock.now());
-        if let Some(health) = &health {
-            let stalled: Vec<_> = health.stalled(now).collect();
-            if !stalled.is_empty() {
-                let sign_ins = stalled
-                    .iter()
-                    .filter_map(|(source, _)| health.health(source)?.remedial())
-                    .filter(|(class, _)| class.remedy() == suzatary_health::health::Remedy::Auth)
-                    .count();
-                tracing::warn!(
-                    stalled = stalled.len(),
-                    sign_ins,
-                    "noticed: sources failing past their bounds"
-                );
-            }
-        }
+        self.keep_health(health.as_ref(), now);
         let model = part("model", || self.models.recorded());
         locks::held(&self.secrets_answered).forget();
         let secrets = self.secrets(caps);
@@ -957,6 +1021,10 @@ pub fn app(state: State, dist: &std::path::Path) -> Gated {
     // Browsers cache no API answer but an object's literal; fastest compression on a tailnet.
     Gated(
         api.layer(axum::middleware::from_fn(validated::revalidated))
+            .layer(axum::middleware::from_fn_with_state(
+                state.clone(),
+                holding::said,
+            ))
             .layer(SetResponseHeaderLayer::overriding(
                 header::CACHE_CONTROL,
                 HeaderValue::from_static("no-store"),

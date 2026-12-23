@@ -5,14 +5,15 @@ use prodrome_dag::dag::Dag;
 use prodrome_data::event::{Actor, Hash, TodoId, canonical_envelope, parse_envelope};
 use prodrome_data::schema::Schema;
 use prodrome_store::store::frontier::{Frontiers, Reached, Since};
+use prodrome_store::store::pieces::{self, Schedule};
 use std::collections::BTreeMap;
+use std::num::NonZeroUsize;
 use suzatary_base::escape::Escaped;
 use suzatary_held::mail_error::MailError;
 use suzatary_lines::secretary::{act_lines, conversations, line_event};
 use suzatary_plan::priced;
-use suzatary_record::decoration::records_of;
 use suzatary_release::release::{Plan, Reading, Released, binding};
-use suzatary_signatures::chain_set::{ChainSet, NotAMember};
+use suzatary_signatures::chain_set::{ChainSet, Levels, NotAMember};
 use suzatary_signatures::chain_skeleton::{ChainHeader, ChainNode, ChainSkeleton, chain_node};
 use suzatary_signatures::epoch::Epochs;
 use suzatary_store::admission::Admission;
@@ -36,6 +37,7 @@ use suzatary_base::capability::{Clock, Datetime, Rejected, RenderError, Typeset}
 use suzatary_base::chains::{ChainName, ChainPolicy};
 use suzatary_base::refusal::{Answered, Refusal, shown};
 use suzatary_base::tree::{By, Classifier, Monoid, without};
+use suzatary_base::zone::Moment;
 use suzatary_cards::settings::overview;
 use suzatary_cards::wire::cards::{AboutPayload, HeldTodo, Offer, Overview, Shipped};
 use suzatary_connect::connect;
@@ -114,15 +116,7 @@ pub fn fold(
         rows.iter()
             .map(|row| {
                 let noted = held.remove(row.key.as_str()).unwrap_or_default();
-                view::entry(
-                    &render,
-                    row,
-                    rows.home.as_ref(),
-                    &by_hash,
-                    untrusted,
-                    at,
-                    noted,
-                )
+                view::entry(&render, row, &rows.levels, &by_hash, untrusted, at, noted)
             })
             .collect()
     });
@@ -152,10 +146,9 @@ fn rows<'s>(
     Rows,
 )> {
     let held = set.held(name).map_err(not_a_member)?;
-    let rows = Rows {
-        home: set.home(name).map_err(not_a_member)?,
-        rows: part("rows", || set.entries(name)).map_err(not_a_member)?,
-    };
+    let rows = part("rows", || set.entries(name)).map_err(not_a_member)?;
+    let levels = part("levels", || set.levels(name, &rows)).map_err(not_a_member)?;
+    let rows = Rows { levels, rows };
     let by_hash = held
         .dag
         .objects()
@@ -193,9 +186,9 @@ impl Render for Timed<'_> {
     }
 }
 
-/// A chain's rows and the home their references are named from ([`view::home_of`]).
+/// A chain's rows and what they read.
 struct Rows {
-    home: Option<Hash>,
+    levels: Levels,
     rows: Vec<record::Entry>,
 }
 
@@ -261,7 +254,7 @@ pub fn todo(
                 names
                     .iter()
                     .filter_map(|name| rows.iter().find(|row| row.key.as_str() == name))
-                    .map(|row| view::neighbour(row, rows.home.as_ref()))
+                    .map(|row| view::neighbour(row, &rows.levels))
                     .collect()
             })
             .unwrap_or_default()
@@ -273,15 +266,7 @@ pub fn todo(
         .filter(|r| r.distance == 0)
         .cloned()
         .collect();
-    let entry = view::entry(
-        render,
-        row,
-        rows.home.as_ref(),
-        &by_hash,
-        untrusted,
-        at,
-        noted,
-    );
+    let entry = view::entry(render, row, &rows.levels, &by_hash, untrusted, at, noted);
     let tree = view::explain(row, at, &env).map(reading::Explained::of);
     let why = reading::why(
         zone,
@@ -291,6 +276,17 @@ pub fn todo(
             (None, None) => reading::Explaining::Unlinked,
         },
     );
+    let world = prodrome_reading::view::read_with(
+        &sides.0,
+        &sides.1,
+        at,
+        untrusted,
+        &prodrome_fpl::fpl::Stores::new(),
+    )
+    .map_err(|e| Refusal::internal(e.to_string()))?;
+    let moves =
+        suzatary_record::moves::shown(&world.entries, &row.key, Moment { at, zone }, &world.set)
+            .map_err(|e| Refusal::internal(e.to_string()))?;
     Ok(wire::TodoPayload {
         todo: id.to_owned(),
         at: fpl::iso(fpl::instant_of(at)),
@@ -301,10 +297,10 @@ pub fn todo(
             .iter()
             .filter_map(|name| by_hash.get(name).map(|e| view::link(name, e)))
             .collect(),
-        diffs: view::diffs(&row.stream, &by_hash, &titled),
-        rule: view::rule(row, &by_hash, &titled),
-        calibrated: view::calibrated(id, &rows, &by_hash, &titled),
-        moves: suzatary_record::moves::shown_in(&rows, &row.key, at, &row.reading.effects),
+        diffs: view::diffs(&row.stream, &by_hash, untrusted, &titled),
+        rule: view::rule(row, &by_hash, untrusted, fpl::instant_of(at), &titled),
+        calibrated: view::calibrated(id, &rows, &by_hash, untrusted, &titled),
+        moves,
         context,
         links: wire::TodoLinks {
             out: neighbours(refs.get(id)),
@@ -338,23 +334,21 @@ pub fn tree(
         wire::TreeBy::Flat => Classifier::empty(),
     }
     .combine(Classifier::by(By::Ancestry));
-    let prices: BTreeMap<TodoId, f64> = priced::prices(
-        &priced::Rows::new(&rows, &records_of(&sides.0), &env),
-        set.instant(),
-    )
-    .into_iter()
-    .filter_map(|(todo, priced)| match priced.price {
-        priced::Price::Open(price) => Some((todo, price)),
-        priced::Price::Missed => None,
-    })
-    .collect();
+    let prices: BTreeMap<TodoId, f64> =
+        priced::prices(&priced::Rows::new(&rows, &env), set.instant())
+            .into_iter()
+            .filter_map(|(todo, priced)| match priced.price {
+                priced::Price::Open(price) => Some((todo, price)),
+                priced::Price::Missed => None,
+            })
+            .collect();
     Ok(wire::TreePayload {
         at: fpl::iso(fpl::instant_of(at)),
         by,
         root: view::tree_node(
             view::tree(&rows, &members, &classifier, &prices, at, &env),
             &members,
-            &rows.home,
+            &rows.levels.home,
         ),
     })
 }
@@ -550,15 +544,7 @@ fn todos_from(
         })
         .map(|row| {
             let noted = held.remove(row.key.as_str()).unwrap_or_default();
-            view::entry(
-                render,
-                row,
-                rows.home.as_ref(),
-                &by_hash,
-                untrusted,
-                at,
-                noted,
-            )
+            view::entry(render, row, &rows.levels, &by_hash, untrusted, at, noted)
         })
         .collect())
 }
@@ -589,13 +575,29 @@ pub struct Books<'a> {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Cut {
     Whole,
-    /// The longest run, parents first, whose literals fit this many bytes; at least one object.
-    Bytes(usize),
+    /// The first of the schedule's pieces ([`pieces::cut`]): whole groups, parents first, until
+    /// the literals reach its first size. A group is a conversation's lines, or one object of a
+    /// store that has none.
+    Pieces(Schedule),
 }
 
 impl Cut {
-    /// A megabyte of literals, well under a tab's read timeout.
-    pub const PIECE: Cut = Cut::Bytes(1 << 20);
+    /// A megabyte of literals and the rest of its last group.
+    #[must_use]
+    pub fn piece() -> Cut {
+        Cut::bytes(NonZeroUsize::MIN.saturating_add((1 << 20) - 1))
+    }
+
+    /// Pieces that each hold `most` bytes of literals and the rest of their last group.
+    ///
+    /// # Panics
+    ///
+    /// Never: the ceiling is the first size, so it is not below it.
+    #[must_use]
+    pub fn bytes(most: NonZeroUsize) -> Cut {
+        let schedule = Schedule::new(most, NonZeroUsize::MIN, most);
+        Cut::Pieces(schedule.expect("a ceiling equal to the first size"))
+    }
 }
 
 /// `GET /api/stores/<store>/objects?since=<frontier>`: what a replica lacks, cut by `cut`.
@@ -706,12 +708,23 @@ trait Sends<E: Schema> {
     const WEIGHTS: &'static str;
     fn emit(&self, name: &Hash, envelope: &event::Envelope<E>) -> (Self::Item, usize);
     fn weigh(&self, name: &Hash, envelope: &event::Envelope<E>) -> usize;
+    /// What an answer holds whole or not at all.
+    fn group<'a>(&self, name: &'a Hash, _envelope: &'a event::Envelope<E>) -> Group<'a> {
+        Group::Alone(name)
+    }
     /// The order to send `lacking` in, as its indices: a linear extension of the causal order,
     /// so each prefix joined to what the asker holds is closed under parents. The store's linear
     /// order unless a store says which objects a reader wants first.
     fn order(&self, _graph: &Graph<E>, lacking: &[(&Hash, &event::Envelope<E>)]) -> Vec<usize> {
         (0..lacking.len()).collect()
     }
+}
+
+/// See [`Sends::group`].
+#[derive(PartialEq, Eq, PartialOrd, Ord)]
+enum Group<'a> {
+    Alone(&'a Hash),
+    Conversation(&'a suzatary_base::conversation_id::ConversationId),
 }
 
 struct Literals;
@@ -749,6 +762,17 @@ impl Sends<line_event::LineEvent> for Nodes {
 
     fn weigh(&self, name: &Hash, envelope: &event::Envelope<line_event::LineEvent>) -> usize {
         weight(&node_of(name, envelope, 0))
+    }
+
+    fn group<'a>(
+        &self,
+        name: &'a Hash,
+        envelope: &'a event::Envelope<line_event::LineEvent>,
+    ) -> Group<'a> {
+        match envelope.event() {
+            Some(line) => Group::Conversation(line.conversation()),
+            None => Group::Alone(name),
+        }
     }
 
     /// The newest conversation first, each in the store's linear order, every object after the
@@ -807,11 +831,11 @@ fn newest_first(every: &[(&Hash, &event::Envelope<line_event::LineEvent>)]) -> V
         .map(|(at, (_, envelope))| {
             let conversation = envelope.event().map(line_event::LineEvent::conversation);
             let newest = conversation.and_then(|id| latest.get(id)).copied();
-            (std::cmp::Reverse(newest), conversation, at)
+            (std::cmp::Reverse((newest, conversation)), at)
         })
         .collect();
     wanted.sort_unstable();
-    closed_order(every, wanted.into_iter().map(|(_, _, at)| at))
+    closed_order(every, wanted.into_iter().map(|(_, at)| at))
 }
 
 /// `wanted`, `lacking`'s indices in the order wanted (each at least once; a repeat is passed over),
@@ -907,29 +931,40 @@ where
             }
         };
         parts::part("emit", || {
-            let mut full = false;
-            for (name, envelope) in order.into_iter().map(|at| lacking.lacking()[at]) {
-                piece.rest += 1;
-                if full {
-                    piece.size += weights
+            let ordered: Vec<_> = order
+                .into_iter()
+                .map(|at| {
+                    let (name, envelope) = lacking.lacking()[at];
+                    let weight = weights
                         .get(name)
                         .copied()
                         .unwrap_or_else(|| sends.weigh(name, envelope));
-                    continue;
-                }
+                    (name, envelope, weight)
+                })
+                .collect();
+            let first = match cut {
+                Cut::Whole => &ordered[..],
+                Cut::Pieces(schedule) => pieces::cut(
+                    &ordered,
+                    &schedule,
+                    |&(_, _, weight)| weight,
+                    |&(name, envelope, _)| sends.group(name, envelope),
+                )
+                .first()
+                .copied()
+                .unwrap_or_default(),
+            };
+            for &(name, envelope, _) in first {
                 let (item, weight) = sends.emit(name, envelope);
-                match cut {
-                    Cut::Bytes(most) if piece.weight + weight > most && !piece.sent.is_empty() => {
-                        full = true;
-                    }
-                    Cut::Whole | Cut::Bytes(_) => {
-                        piece.sent.push((*name, item));
-                        piece.weight += weight;
-                    }
-                }
-                piece.size += weight;
+                piece.sent.push((*name, item));
+                piece.weight += weight;
             }
-            piece.rest -= piece.sent.len();
+            piece.rest = ordered.len() - first.len();
+            piece.size = piece.weight
+                + ordered[first.len()..]
+                    .iter()
+                    .map(|&(_, _, weight)| weight)
+                    .sum::<usize>();
         });
         // The pieces are sent in `order`, not as a prefix of the linear order, so the frontier is
         // what the asker held joined to the closure of what it was sent.
@@ -1851,7 +1886,7 @@ fn held_todos(
                 (
                     entry.key.as_str().to_owned(),
                     HeldTodo {
-                        row: view::neighbour(entry, rows.home.as_ref()),
+                        row: view::neighbour(entry, &rows.levels),
                         title,
                     },
                 )
@@ -1860,25 +1895,17 @@ fn held_todos(
     ))
 }
 
-/// `GET …/prices`: each open todo of `name` priced against the plan its store holds, as the one
-/// list prices it; none where it moves no situation. A missed todo is sent as missed.
+/// `GET …/prices`: each open todo of `name` that the plan of its store prices, as the one list
+/// prices it. A missed todo is sent as missed.
 pub fn prices(name: &ChainName, set: &ChainSet<'_>) -> Answered<wire::PricesPayload> {
-    let held = set.held(name).map_err(not_a_member)?;
     let entries = set.entries(name).map_err(not_a_member)?;
     let now = set.instant();
     let priced = match set.env(name).map_err(not_a_member)? {
-        Some(env) => priced::prices(
-            &priced::Rows::new(&entries, &records_of(&held.sides.0), &env),
-            now,
-        ),
+        Some(env) => priced::prices(&priced::Rows::new(&entries, &env), now),
         None => BTreeMap::new(),
     };
     Ok(wire::PricesPayload {
         at: fpl::iso(now),
-        read: set
-            .read_heads()
-            .map(|(chain, tips)| (chain.to_string(), names(&tips)))
-            .collect(),
         prices: priced
             .into_iter()
             .map(|(todo, priced)| wire::Priced {

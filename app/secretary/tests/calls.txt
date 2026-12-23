@@ -168,14 +168,14 @@ agent todo_add [due given] refused 400: act 2 (moves beta) was refused, so nothi
 agent todo_add [due null] answered {"acts":1,"filed":"proposal:triage/0","next":"Filed as a card in the owner's Inbox. Nothing is on the chain until he taps it; a later todo_update or record on this todo joins this card."}
 agent todo_add [due mistyped] refused 400: invalid type: integer `7`, expected a string
 agent todo_add [due garbled] refused 400: act 2 (moves beta) was refused, so nothing was appended: "?": must be YYYY-MM-DD, got '?', or none
-agent todo_add [moves given] refused 400: act 2 (moves beta) was refused, so nothing was appended: "x": start it with + to move a situation or - to drop a move
+agent todo_add [moves given] refused 400: act 2 (moves beta) was refused, so nothing was appended: "x": start it with + to state what the todo does for a goal, or - to drop a link
 agent todo_add [moves null] answered {"acts":1,"filed":"proposal:triage/0","next":"Filed as a card in the owner's Inbox. Nothing is on the chain until he taps it; a later todo_update or record on this todo joins this card."}
 agent todo_add [moves mistyped] refused 400: invalid type: integer `7`, expected a string
-agent todo_add [moves garbled] refused 400: act 2 (moves beta) was refused, so nothing was appended: "?": start it with + to move a situation or - to drop a move
+agent todo_add [moves garbled] refused 400: act 2 (moves beta) was refused, so nothing was appended: "?": start it with + to state what the todo does for a goal, or - to drop a link
 agent todo_add [parent given] answered {"acts":1,"filed":"proposal:triage/0","next":"Filed as a card in the owner's Inbox. Nothing is on the chain until he taps it; a later todo_update or record on this todo joins this card."}
 agent todo_add [parent null] answered {"acts":1,"filed":"proposal:triage/0","next":"Filed as a card in the owner's Inbox. Nothing is on the chain until he taps it; a later todo_update or record on this todo joins this card."}
 agent todo_add [parent mistyped] refused 400: invalid type: integer `7`, expected a string
-agent todo_add [parent garbled] refused 404: act 1 (add beta) was refused, so nothing was appended: no todo with id '?' on the chain
+agent todo_add [parent garbled] refused 400: act 1 (add beta) was refused, so nothing was appended: todo id must match ^[a-z0-9_-]+$ (nonempty), got "?"
 agent todo_add [periodic_every_days given] refused 400: `periodic_every_days` needs both ends of its cycle: `cycle_from_priority` and `cycle_to_priority`
 agent todo_add [periodic_every_days null] answered {"acts":1,"filed":"proposal:triage/0","next":"Filed as a card in the owner's Inbox. Nothing is on the chain until he taps it; a later todo_update or record on this todo joins this card."}
 agent todo_add [periodic_every_days mistyped] refused 400: invalid type: string "7", expected usize
@@ -292,7 +292,7 @@ agent todo_update [sources garbled] refused 400: sources: a reference is todo:<c
 agent todo_update [todo_id missing] refused 400: todo_id is required
 agent todo_update [todo_id null] refused 400: invalid type: unit value, expected a string
 agent todo_update [todo_id mistyped] refused 400: invalid type: integer `7`, expected a string
-agent todo_update [todo_id garbled] refused 404: act 1 (update ?) was refused, so nothing was appended: no todo with id '?' on the chain
+agent todo_update [todo_id garbled] refused 400: act 1 (update ?) was refused, so nothing was appended: todo id must match ^[a-z0-9_-]+$ (nonempty), got "?"
 agent todo_update [waiting_on given] refused 400: act 1 (update alpha) was refused, so nothing was appended: 'alpha' has no priority to annotate
 agent todo_update [waiting_on null] refused 400: act 1 (update alpha) was refused, so nothing was appended: 'alpha' has no priority to annotate
 agent todo_update [waiting_on mistyped] refused 400: invalid type: integer `7`, expected a string
@@ -576,14 +576,14 @@ secretary todo_add [due given] refused 400: act 2 (moves beta) was refused, so n
 secretary todo_add [due null] answered {"chain":"life","next":"This round holds words that are not the owner's own, so the write is a card they tap and nothing is on the chain until then. Say so in one clause.","proposed":0}
 secretary todo_add [due mistyped] refused 400: invalid type: integer `7`, expected a string
 secretary todo_add [due garbled] refused 400: act 2 (moves beta) was refused, so nothing was appended: "?": must be YYYY-MM-DD, got '?', or none
-secretary todo_add [moves given] refused 400: act 2 (moves beta) was refused, so nothing was appended: "x": start it with + to move a situation or - to drop a move
+secretary todo_add [moves given] refused 400: act 2 (moves beta) was refused, so nothing was appended: "x": start it with + to state what the todo does for a goal, or - to drop a link
 secretary todo_add [moves null] answered {"chain":"life","next":"This round holds words that are not the owner's own, so the write is a card they tap and nothing is on the chain until then. Say so in one clause.","proposed":0}
 secretary todo_add [moves mistyped] refused 400: invalid type: integer `7`, expected a string
-secretary todo_add [moves garbled] refused 400: act 2 (moves beta) was refused, so nothing was appended: "?": start it with + to move a situation or - to drop a move
+secretary todo_add [moves garbled] refused 400: act 2 (moves beta) was refused, so nothing was appended: "?": start it with + to state what the todo does for a goal, or - to drop a link
 secretary todo_add [parent given] answered {"chain":"life","next":"This round holds words that are not the owner's own, so the write is a card they tap and nothing is on the chain until then. Say so in one clause.","proposed":0}
 secretary todo_add [parent null] answered {"chain":"life","next":"This round holds words that are not the owner's own, so the write is a card they tap and nothing is on the chain until then. Say so in one clause.","proposed":0}
 secretary todo_add [parent mistyped] refused 400: invalid type: integer `7`, expected a string
-secretary todo_add [parent garbled] refused 404: act 1 (add beta) was refused, so nothing was appended: no todo with id '?' on the chain
+secretary todo_add [parent garbled] refused 400: act 1 (add beta) was refused, so nothing was appended: todo id must match ^[a-z0-9_-]+$ (nonempty), got "?"
 secretary todo_add [periodic_every_days given] refused 400: `periodic_every_days` needs both ends of its cycle: `cycle_from_priority` and `cycle_to_priority`
 secretary todo_add [periodic_every_days null] answered {"chain":"life","next":"This round holds words that are not the owner's own, so the write is a card they tap and nothing is on the chain until then. Say so in one clause.","proposed":0}
 secretary todo_add [periodic_every_days mistyped] refused 400: invalid type: string "7", expected usize
@@ -700,7 +700,7 @@ secretary todo_update [sources garbled] refused 400: sources: a reference is tod
 secretary todo_update [todo_id missing] refused 400: todo_id is required
 secretary todo_update [todo_id null] refused 400: invalid type: unit value, expected a string
 secretary todo_update [todo_id mistyped] refused 400: invalid type: integer `7`, expected a string
-secretary todo_update [todo_id garbled] refused 404: act 1 (update ?) was refused, so nothing was appended: no todo with id '?' on the chain
+secretary todo_update [todo_id garbled] refused 400: act 1 (update ?) was refused, so nothing was appended: todo id must match ^[a-z0-9_-]+$ (nonempty), got "?"
 secretary todo_update [waiting_on given] refused 400: act 1 (update alpha) was refused, so nothing was appended: 'alpha' has no priority to annotate
 secretary todo_update [waiting_on null] refused 400: act 1 (update alpha) was refused, so nothing was appended: 'alpha' has no priority to annotate
 secretary todo_update [waiting_on mistyped] refused 400: invalid type: integer `7`, expected a string
@@ -996,27 +996,36 @@ secretary decisions [id mistyped] refused 400: id must be a string or null
 secretary decisions [id garbled] refused 400: a decision id is 3-64 lowercase letters and digits starting with a letter, got "?"
 secretary decisions [chain unknown] refused 404: no chain named 'nowhere' — this deployment serves life
 secretary decisions [chain mistyped] refused 400: chain must be a string or null
-secretary web [valid] answered {"asked":0,"next":"no rule allows this host, so the owner was asked; the page arrives here as a turn if they tap it","request":"search html.duckduckgo.com for “weather”"}
-secretary web [always given] answered {"asked":0,"next":"no rule allows this host, so the owner was asked; the page arrives here as a turn if they tap it","request":"search html.duckduckgo.com for “weather”"}
-secretary web [always null] answered {"asked":0,"next":"no rule allows this host, so the owner was asked; the page arrives here as a turn if they tap it","request":"search html.duckduckgo.com for “weather”"}
+secretary web [valid] answered {"failed":"the site did not answer (search the web for “weather”)"}
+secretary web [always given] refused 400: always names a site, and a search is on none: give it with url
+secretary web [always null] answered {"failed":"the site did not answer (search the web for “weather”)"}
 secretary web [always mistyped] refused 400: always must be a string or null
 secretary web [always garbled] refused 400: always: not an allow rule: ?
-secretary web [search given] answered {"asked":0,"next":"no rule allows this host, so the owner was asked; the page arrives here as a turn if they tap it","request":"search html.duckduckgo.com for “weather”"}
+secretary web [revises given] answered {"failed":"the site did not answer (search the web for “weather”)"}
+secretary web [revises null] answered {"failed":"the site did not answer (search the web for “weather”)"}
+secretary web [revises mistyped] refused 400: invalid type: string "7", expected usize
+secretary web [revises negative] refused 400: invalid value: integer `-1`, expected usize
+secretary web [revises fractional] refused 400: invalid type: floating point `1.5`, expected usize
+secretary web [search given] answered {"failed":"the site did not answer (search the web for “weather”)"}
 secretary web [search null] refused 400: give exactly one of search or url
 secretary web [search mistyped] refused 400: search must be a string or null
-secretary web [search garbled] answered {"asked":0,"next":"no rule allows this host, so the owner was asked; the page arrives here as a turn if they tap it","request":"search html.duckduckgo.com for “?”"}
+secretary web [search garbled] answered {"failed":"the site did not answer (search the web for “?”)"}
+secretary web [serves given] answered {"failed":"the site did not answer (search the web for “weather”)"}
+secretary web [serves null] answered {"failed":"the site did not answer (search the web for “weather”)"}
+secretary web [serves mistyped] refused 400: invalid type: integer `7`, expected a string
+secretary web [serves garbled] answered {"failed":"the site did not answer (search the web for “weather”)"}
 secretary web [sources missing] refused 400: sources is required
 secretary web [sources null] refused 400: invalid type: unit value, expected a string
 secretary web [sources mistyped] refused 400: invalid type: integer `7`, expected a string
 secretary web [sources garbled] refused 400: sources: a reference is todo:<chain>/<id>, todo:+<genesis>/<id>, mail:<hash>, thread:<id>, briefing:<YYYY-MM-DD>, proposal:<conversation>/<n>, batch:<chain>/<head>, round:<conversation>/<turn> or note:<conversation>/<turn>, got "?"
 secretary web [url given] refused 400: give exactly one of search or url
-secretary web [url null] answered {"asked":0,"next":"no rule allows this host, so the owner was asked; the page arrives here as a turn if they tap it","request":"search html.duckduckgo.com for “weather”"}
+secretary web [url null] answered {"failed":"the site did not answer (search the web for “weather”)"}
 secretary web [url mistyped] refused 400: url must be a string or null
 secretary web [url garbled] refused 400: give exactly one of search or url
 secretary web [why missing] refused 400: why is required
 secretary web [why null] refused 400: invalid type: unit value, expected a string
 secretary web [why mistyped] refused 400: invalid type: integer `7`, expected a string
-secretary web [why garbled] answered {"asked":0,"next":"no rule allows this host, so the owner was asked; the page arrives here as a turn if they tap it","request":"search html.duckduckgo.com for “weather”"}
+secretary web [why garbled] answered {"failed":"the site did not answer (search the web for “weather”)"}
 secretary web [chain unknown] refused 404: no chain named 'nowhere' — this deployment serves life
 secretary web [chain mistyped] refused 400: chain must be a string or null
 secretary drive_list [valid] refused 404: not found in Drive: /my-files
@@ -1031,6 +1040,15 @@ secretary drive_read [path missing] refused 400: path is required
 secretary drive_read [path null] refused 400: path is required
 secretary drive_read [path mistyped] refused 400: path must be a string
 secretary drive_read [path garbled] refused 400: a Drive path is absolute (/my-files/…), without '.', '..', empty segments or control characters, at most 1024 bytes; got "?"
+secretary drive_read [revises given] refused 404: not found in Drive: /my-files
+secretary drive_read [revises null] refused 404: not found in Drive: /my-files
+secretary drive_read [revises mistyped] refused 400: invalid type: string "7", expected usize
+secretary drive_read [revises negative] refused 400: invalid value: integer `-1`, expected usize
+secretary drive_read [revises fractional] refused 400: invalid type: floating point `1.5`, expected usize
+secretary drive_read [serves given] refused 404: not found in Drive: /my-files
+secretary drive_read [serves null] refused 404: not found in Drive: /my-files
+secretary drive_read [serves mistyped] refused 400: invalid type: integer `7`, expected a string
+secretary drive_read [serves garbled] refused 404: not found in Drive: /my-files
 secretary drive_read [sources missing] refused 400: sources is required
 secretary drive_read [sources null] refused 400: invalid type: unit value, expected a string
 secretary drive_read [sources mistyped] refused 400: invalid type: integer `7`, expected a string

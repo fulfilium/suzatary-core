@@ -177,8 +177,8 @@ impl Application for Desk {
 }
 
 impl viewtree::Frontier for Said {
-    fn at(&self) -> Option<&viewtree::At> {
-        None
+    fn at(&self) -> viewtree::ReadAt {
+        viewtree::ReadAt::Unsaid
     }
 }
 
@@ -191,9 +191,9 @@ impl viewtree::host::Hosted for Desk {
     fn input(said: Said, _: impl FnOnce(viewtree::Handle) -> Option<Never>) -> Option<Msg> {
         Some(Msg::Said(said))
     }
-    type Reply = Never;
+    type Reply = viewtree::node::Never;
     fn reply(
-        reply: Never,
+        reply: viewtree::node::Never,
         _: Vec<u8>,
         _: impl FnOnce(viewtree::Handle) -> Option<Never>,
     ) -> Option<Msg> {

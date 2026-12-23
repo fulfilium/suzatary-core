@@ -15,14 +15,10 @@ use super::store_of;
 use crate::instance::Instance;
 use crate::interpreters::{file_store, upload_store};
 use prodrome_data::event::Hash;
-use suzatary_base::capability::Clock as _;
 use suzatary_io_chains::objects::Objects;
-use suzatary_io_local::clock::SystemClock;
 use suzatary_io_local::texts::Texts;
 use suzatary_lines::first_read;
 use suzatary_lines::secretary::prune;
-use suzatary_record::moves;
-use suzatary_signatures::believed::Preview;
 use suzatary_store::store::{Prodrome, Reads as _};
 
 #[derive(Debug, clap::Args)]
@@ -123,12 +119,6 @@ fn every_store(instance: &Instance) -> anyhow::Result<()> {
     if let Some((_, lines)) = findings.iter_mut().find(|(what, _)| what == "lines") {
         lines.extend(stray);
     }
-    for (what, stale) in stale_moves(instance)? {
-        match findings.iter_mut().find(|(held, _)| *held == what) {
-            Some((_, lines)) => lines.extend(stale),
-            None => findings.push((what, stale)),
-        }
-    }
     findings.push(("requests".to_owned(), requests.verify()));
 
     let roots: BTreeMap<String, PathBuf> = Kind::ALL
@@ -136,23 +126,6 @@ fn every_store(instance: &Instance) -> anyhow::Result<()> {
         .flat_map(|kind| instance.directories(*kind))
         .collect();
     reported(&findings, &roots, &reprinted)
-}
-
-/// Each chain's moves whose situation can no longer take one, under the chain's name as
-/// `Database::verify` keys it.
-fn stale_moves(instance: &Instance) -> anyhow::Result<Vec<(String, Vec<String>)>> {
-    let now = SystemClock.now();
-    instance
-        .chains
-        .iter()
-        .map(|chain| {
-            let preview = Preview::of(store_of(chain).objects()?)?;
-            Ok((
-                format!("{} {}", chain.policy.name, Kind::Chain.name()),
-                moves::stale(&preview.sides().0, now, &chain.policy.untrusted),
-            ))
-        })
-        .collect()
 }
 
 /// Each store's findings, and an OK line naming its root, and how many of its objects were

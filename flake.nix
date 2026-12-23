@@ -8,8 +8,8 @@
     # THE DATABASE, AS AN INPUT (docs/ARCHITECTURE.md §2), public under MIT OR Apache-2.0.
     #
     # PINNED TO THE COMMIT `app/Cargo.toml` names, as two shas would be two readings of one spec:
-    # move this url (with `flake.lock`), the `rev`s in `app/Cargo.toml` and `app/Cargo.lock` together.
-    prodrome.url = "github:fulfilium/prodrome/997699dca0b654c2c4e74df30831c39faa70a8e9";
+    # `scripts/pin.sh` moves them together.
+    prodrome.url = "github:fulfilium/prodrome/a569addb155c5a1067640d2ef2e9fcbcc6ba0ea2";
     # One nixpkgs in the closure: this pin carries what the Prodrome's build needs, `cargo`/`rustc`
     # and `wasm-bindgen-cli_0_2_127` (in lockstep with the `=0.2.127` crate).
     prodrome.inputs.nixpkgs.follows = "nixpkgs";
@@ -18,7 +18,7 @@
 
     # THE PAGE FRAMEWORK, public under MIT OR Apache-2.0: its crates by `app/Cargo.toml`, its web sources and its generated
     # TypeScript by the outputs below. PINNED TO THE SAME COMMIT as the `rev`s in `app/Cargo.toml` and `app/Cargo.lock`.
-    prosopon.url = "github:fulfilium/prosopon/7b890198926f5f98591ecc68b39c61fa86d2c8bd";
+    prosopon.url = "github:fulfilium/prosopon/149e2de214172424a22cb9802552e0b8cbde5a63";
     prosopon.inputs.nixpkgs.follows = "nixpkgs";
     prosopon.inputs.flake-utils.follows = "flake-utils";
     prosopon.inputs.crane.follows = "crane";
@@ -201,13 +201,17 @@
           sourceRoot = "source/app";
           CARGO_TARGET_DIR = "target";
           strictDeps = true;
+          cargoVendorDir = dependencies.vendor;
         };
         # THE DEPENDENCY BUILDS DO NOT READ THE RELEASE: the workspace's version is fixed
         # (`app/Cargo.toml`), and the release is a stamp on the binary alone.
-        depsOf = craneLib.buildDepsOnly;
+        dependencies = import ./nix/deps.nix {
+          inherit lib pkgs craneLib;
+          lock = ./app/Cargo.lock;
+          manifest = ./app/Cargo.toml;
+        };
+        inherit (dependencies) depsOf;
         cargoArtifacts = depsOf commonArgs;
-        # The vendored lock, for the wasm builds that start from no dependency build.
-        cargoVendorDir = craneLib.vendorCargoDeps { cargoLock = ./app/Cargo.lock; };
         appCrate = args: craneLib.buildPackage (commonArgs // { inherit cargoArtifacts; } // args);
 
         # THE MODEL CRATES ALONE: what the wire's generator and the conformance vectors compile, so
@@ -337,12 +341,8 @@
           '';
           args = commonArgs // {
             src = wasmSrc [ ];
-            inherit cargoVendorDir;
-            preBuild = ''
-              for registry in "$cargoVendorDir"/*/; do
-                export CARGO_BUILD_RUSTFLAGS="--remap-path-prefix=''${registry%/}=/build/cargo-vendor-dir"
-              done
-            '';
+            CARGO_BUILD_RUSTFLAGS = lib.concatMapStringsSep " "
+              (dir: "--remap-path-prefix=${dir}=/build/cargo-vendor-dir") dependencies.registryDirs;
             nativeBuildInputs = [ pkgs.lld ];
             doCheck = false;
           };
@@ -431,7 +431,7 @@
 
         # THE PLUGIN HOST'S ADVERSARY: `app/plugin-fence`, each mode trying one of the host's
         # fences (`app/plugin/tests/fence.rs`); `escapee.wasm` also imports a filesystem and a
-        # network, which the host must refuse, `mailbox.wasm` a mailbox, `sink.wasm` a sink and `lookup.wasm` a lookup. Built for
+        # network, which the host must refuse, `mailbox.wasm` a mailbox and `sink.wasm` a sink. Built for
         # wasm32-unknown-unknown and wrapped by `wasm-tools component new`, so no WASI is linked. A test fixture, never loaded.
         suzatary-plugin-fence = craneLib.mkCargoDerivation (commonArgs // {
           pname = "suzatary-plugin-fence";
@@ -445,7 +445,6 @@
             ] ++ members "/Cargo.toml" [ "plugin-fence" ] ++ library "/Cargo.toml");
           };
           cargoArtifacts = null;
-          inherit cargoVendorDir;
           nativeBuildInputs = [ pkgs.lld pkgs.wasm-tools ];
           doCheck = false;
           doInstallCargoArtifacts = false;
@@ -458,8 +457,6 @@
               -p suzatary-plugin-fence --crate-type cdylib --features mailbox --target-dir target/mailbox
             cargo rustc --offline --frozen --release --target wasm32-unknown-unknown \
               -p suzatary-plugin-fence --crate-type cdylib --features sink --target-dir target/sink
-            cargo rustc --offline --frozen --release --target wasm32-unknown-unknown \
-              -p suzatary-plugin-fence --crate-type cdylib --features lookup --target-dir target/lookup
           '';
           installPhaseCommand = ''
             mkdir -p "$out"
@@ -467,7 +464,6 @@
             wasm-tools component new target/escapee/wasm32-unknown-unknown/release/suzatary_plugin_fence.wasm -o "$out/escapee.wasm"
             wasm-tools component new target/mailbox/wasm32-unknown-unknown/release/suzatary_plugin_fence.wasm -o "$out/mailbox.wasm"
             wasm-tools component new target/sink/wasm32-unknown-unknown/release/suzatary_plugin_fence.wasm -o "$out/sink.wasm"
-            wasm-tools component new target/lookup/wasm32-unknown-unknown/release/suzatary_plugin_fence.wasm -o "$out/lookup.wasm"
             # Its `emit` mode stands in for a calendar: `calendar/` is that bundle, with no tape,
             # which an instance's table pins by digest.
             cp "$src/app/wit/schemas/calendar.schema" "$out/calendar.schema"
@@ -476,7 +472,7 @@
             cp "$out/calendar.schema" "$out/calendar/calendar.schema"
             printf 'name = "calendar"\ncomponent = "fence.wasm"\nschema = "calendar.schema"\n' >"$out/calendar/plugin.toml"
           '';
-          meta.description = "The plugin host's fence tests' adversary: five components, never loaded by the app";
+          meta.description = "The plugin host's fence tests' adversary: four components, never loaded by the app";
         });
 
         # THE APP'S REFERENCE PLUGINS: `ics.wasm`, the calendar's source, built for wasm32-wasip2;
@@ -496,7 +492,6 @@
             ] ++ members "/Cargo.toml" [ "plugin-ics" ] ++ library "/Cargo.toml");
           };
           cargoArtifacts = null;
-          inherit cargoVendorDir;
           doCheck = false;
           doInstallCargoArtifacts = false;
           buildPhaseCargoCommand = ''
@@ -714,6 +709,38 @@
           TYPST_FONT_PATHS = pkgs.lib.concatStringsSep ":" fontPaths;
           TYPST_PACKAGE_PATH = "${typstPackages}";
         };
+
+        # The units as directories of files, for settings named as `services.suzatary`'s. The
+        # programs are Nix's but for `systemctl` and `tailscale`, which talk to daemons the host
+        # runs, so they are the host's.
+        checkedSettings = settings: (pkgs.lib.evalModules {
+          modules = [ ./nix/options.nix { services.suzatary = settings; } ];
+        }).config.services.suzatary;
+        hostUnits = settings:
+          let
+            hostProgram = name: pkgs.linkFarm "host-${name}" { "bin/${name}" = "/usr/bin/${name}"; };
+          in
+            import ./nix/units.nix {
+              inherit pkgs;
+              settings = checkedSettings settings;
+              host = {
+                inherit (pkgs) nix;
+                systemd = hostProgram "systemctl";
+                tailscale = hostProgram "tailscale";
+                environment = {
+                  LOCALE_ARCHIVE = "${pkgs.glibcLocales}/lib/locale/locale-archive";
+                  TZDIR = "${pkgs.tzdata}/share/zoneinfo";
+                };
+              };
+            };
+        # Regular files: `systemctl link` refuses a path that is a link.
+        directory = name: texts: pkgs.runCommandLocal name { } "cp -rL ${pkgs.linkFarm "${name}-links"
+          (pkgs.lib.mapAttrs (path: pkgs.writeText (baseNameOf path)) texts)} $out";
+        # The user's units, and the files only root may put under /etc.
+        unitsDirectory = settings:
+          let unitFiles = hostUnits settings;
+          in directory "suzatary-units" (pkgs.lib.mapAttrs (_: unitFiles.print) unitFiles.units);
+        etcDirectory = settings: directory "suzatary-etc" (hostUnits settings).etc;
       in
       {
         packages = {
@@ -774,15 +801,41 @@
             module = self.nixosModules.default;
             # Every cargo build of the workspace reads the vendored lock, so a closure that holds a
             # build of the app holds this.
-            workspace = cargoVendorDir;
+            workspace = dependencies.vendor;
             anAppBuild = suzatary-junk-seed;
           };
+          # systemd reads every unit, all the optional ones included. It only warns of a key or a
+          # value it ignores, so any word from it fails.
+          suzatary-units = pkgs.runCommand "suzatary-units-verified" { nativeBuildInputs = [ pkgs.systemd ]; } ''
+            export XDG_RUNTIME_DIR=$TMPDIR SYSTEMD_UNIT_PATH=${unitsDirectory {
+              user = "ada";
+              userRepo = "/home/ada/suzatary-data";
+              rootsDir = "/home/ada/.local/state/suzatary/roots";
+              protonBridge.enable = true;
+              vault.enable = true;
+              nightlyGate.checkout = "/home/ada/src/suzatary";
+            }}:${pkgs.systemd}/example/systemd/user
+            said=$(systemd-analyze verify --user --man=no ''${SYSTEMD_UNIT_PATH%%:*}/* 2>&1) && [ -z "$said" ] \
+              || { echo "$said"; exit 1; }
+            touch $out
+          '';
         };
 
         # A person's user repository builds its own APK from the profile it holds:
         # `inputs.suzatary.lib.<system>.apk { profile = ./apk.toml; }` is the unsigned APK, which that
         # repository's workflow signs with its own key (`apps.apk-sign-secrets`).
         lib.apk = { profile }: apk.unsigned (apkProfile profile);
+        # `inputs.suzatary.lib.<system>.units { user = …; userRepo = …; rootsDir = …; }`.
+        lib.units = unitsDirectory;
+        lib.etc = etcDirectory;
+        # `nix run <app>#box -- install`, for a Linux that is not NixOS.
+        apps.box = {
+          type = "app";
+          program = toString (pkgs.writeShellScript "suzatary-box" ''
+            exec ${pkgs.bash}/bin/bash ${./scripts/box.sh} ${self} ${system} "$@"
+          '');
+          meta.description = "Install, roll back or uninstall Suzatary's user units";
+        };
 
         apps.apk-sign = {
           type = "app";

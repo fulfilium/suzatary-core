@@ -34,7 +34,7 @@ use suzatary_inbox::secretary::responded::{Done, Responded, Tried, Withdrawal};
 use suzatary_inbox::secretary::stamp::stamp;
 use suzatary_inbox::wire::inbox::{
     Cached, Card, CardFile, CodingFile, CodingSession, FileFrom, HeldFrom, HeldIn, ProposedAct,
-    RememberWords, ReplacedFact,
+    RememberWords, ReplacedFact, WebLook,
 };
 use suzatary_lines::secretary::outline::Rounds;
 use suzatary_lines::secretary::row::{self, Row};
@@ -333,11 +333,12 @@ pub fn inbox(
                             at: stamp(answer.at),
                         }
                     }
-                    Responded::Tried { .. } | Responded::Done(_) | Responded::Checked(_) => {
-                        wire::InboxState::Completed {
-                            at: stamp(answer.at),
-                        }
-                    }
+                    Responded::Tried { .. }
+                    | Responded::Done(_)
+                    | Responded::Looked(_)
+                    | Responded::Checked(_) => wire::InboxState::Completed {
+                        at: stamp(answer.at),
+                    },
                 },
             };
             (
@@ -974,16 +975,19 @@ fn act_on_wire(act: &Act, running: Option<&str>, draws: &dyn Draw) -> ProposedAc
         ),
         Act::Secret { name, .. } => card::secret_act(name, routine, draws.model(), draws.release()),
         Act::Web { request, rule } => ProposedAct::Web {
-            request: request.kind(),
-            target: match request {
-                WebRequest::Search { query } => query.as_str().to_owned(),
-                WebRequest::Fetch { url } => url.as_str().to_owned(),
+            look: match request {
+                WebRequest::Search { query } => WebLook::Search {
+                    query: query.as_str().to_owned(),
+                },
+                WebRequest::Fetch { url } => WebLook::Page {
+                    url: url.as_str().to_owned(),
+                    host: url.host().to_string(),
+                    always: rule
+                        .as_ref()
+                        .map(suzatary_services::web::AllowRule::sentence)
+                        .unwrap_or_default(),
+                },
             },
-            host: request.host().to_string(),
-            always: rule
-                .as_ref()
-                .map(suzatary_services::web::AllowRule::sentence)
-                .unwrap_or_default(),
             sentence: act.sentence(draws.release()),
         },
         Act::Patch {
@@ -1140,6 +1144,7 @@ pub fn state(reading: &Reading) -> (wire::ProposalState, String) {
             },
         ),
         Some(Responded::Done(Done::Acted { what })) => (wire::ProposalState::Acted, what.clone()),
+        Some(Responded::Looked(looked)) => (wire::ProposalState::Looked, looked.said().to_owned()),
         Some(Responded::Done(Done::MayHaveGone { reason })) => {
             (wire::ProposalState::Unknown, reason.clone())
         }

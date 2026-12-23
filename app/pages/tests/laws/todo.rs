@@ -53,7 +53,7 @@ fn todo_payload() -> impl Strategy<Value = Value> {
             "rule": ["all of: a, b"],
             "moves": [], "context": [],
             "calibrated": [{"group": "g", "object": "g1", "actor": "ada", "at": "2026-08-03T09:00:00", "changes": [{"field": "weight of renewcard", "before": "1", "after": "2"}]}],
-            "links": {"out": [{"todo": "other", "state": "open", "value": 0.5, "unlinked": "", "unconfirmed": false}], "in": []},
+            "links": {"out": [{"todo": "other", "state": "open", "value": 0.5, "loop": Value::Null, "unlinked": "", "unconfirmed": false}], "in": []},
             "builder": if builder { json!("build") } else { Value::Null },
         })
     })
@@ -63,14 +63,12 @@ fn todo_answer() -> impl Strategy<Value = Input<todo::Hold, todo::Ask>> {
     todo_asked().prop_map(|(ask, answer)| Input::Answered { ask, answer })
 }
 
-fn todo_msg() -> impl Strategy<Value = todo::Msg> {
-    use todo::{DeferMsg, EditMsg, Msg};
-    let fold = (todo_entry(), any::<bool>()).prop_map(|(e, held)| {
-        if held {
-            json!({"entries": [e], "at": "2026-09-04T12:00:00"})
-        } else {
-            Value::Null
-        }
+fn todo_heard() -> impl Strategy<Value = todo::Msg> {
+    use todo::Msg;
+    let fold = (todo_entry(), 0u8..3).prop_map(|(e, held)| match held {
+        0 => Value::Null,
+        1 => json!({"entries": [], "at": "2026-09-04T12:00:00"}),
+        _ => json!({"entries": [e], "at": "2026-09-04T12:00:00"}),
     });
     let unsent = (0u32..2).prop_map(|waiting| {
         json!({"todos": {}, "acts": [], "refused": [], "stranded": 0, "losses": ["h1"], "waiting": waiting})
@@ -83,26 +81,33 @@ fn todo_msg() -> impl Strategy<Value = todo::Msg> {
         held::<todo::Hold, todo::Ask, prosopon::Never>(todo::Hold::Unsent, unsent)
             .prop_map(|i| Msg::Host(Box::new(i))),
         todo_answer().prop_map(|i| Msg::Host(Box::new(i))),
-        any::<bool>().prop_map(|w| Msg::Host(Box::new(Input::Context(context(w))))),
-        prop::sample::select(vec![Verb::Done, Verb::Cancel, Verb::Reopen, Verb::Confirm])
+    ]
+}
+
+fn todo_msg() -> impl Strategy<Value = todo::Msg> {
+    use todo::{DeferMsg, EditMsg, Msg};
+    prop_oneof![
+        4 => todo_heard(),
+        1 => any::<bool>().prop_map(|w| Msg::Host(Box::new(Input::Context(context(w))))),
+        1 => prop::sample::select(vec![Verb::Done, Verb::Cancel, Verb::Reopen, Verb::Confirm])
             .prop_map(Msg::Run),
-        words().prop_map(Msg::Note),
-        any::<bool>().prop_map(|o| Msg::Edit(EditMsg::Toggle(o))),
-        words().prop_map(|w| Msg::Edit(EditMsg::Body(w))),
-        words().prop_map(|w| Msg::Edit(EditMsg::Waiting(w))),
-        Just(Msg::Edit(EditMsg::Reprice)),
-        Just(Msg::Edit(EditMsg::Price(
+        1 => words().prop_map(Msg::Note),
+        1 => any::<bool>().prop_map(|o| Msg::Edit(EditMsg::Toggle(o))),
+        1 => words().prop_map(|w| Msg::Edit(EditMsg::Body(w))),
+        1 => words().prop_map(|w| Msg::Edit(EditMsg::Waiting(w))),
+        1 => Just(Msg::Edit(EditMsg::Reprice)),
+        1 => Just(Msg::Edit(EditMsg::Price(
             suzatary_pages::form::PriceMsg::Kind(suzatary_pages::form::Kind::Periodic)
         ))),
-        Just(Msg::Edit(EditMsg::Save)),
-        Just(Msg::Edit(EditMsg::Cancel)),
-        any::<bool>().prop_map(|o| Msg::Defer(DeferMsg::Toggle(o))),
-        prop::sample::select(vec!["2026-10-01", "not a day"])
+        1 => Just(Msg::Edit(EditMsg::Save)),
+        1 => Just(Msg::Edit(EditMsg::Cancel)),
+        1 => any::<bool>().prop_map(|o| Msg::Defer(DeferMsg::Toggle(o))),
+        1 => prop::sample::select(vec!["2026-10-01", "not a day"])
             .prop_map(|d| Msg::Defer(DeferMsg::Day(d.to_owned()))),
-        Just(Msg::Defer(DeferMsg::Send)),
-        (0usize..3).prop_map(Msg::Tick),
-        Just(Msg::Retry),
-        Just(Msg::Build),
+        1 => Just(Msg::Defer(DeferMsg::Send)),
+        1 => (0usize..3).prop_map(Msg::Tick),
+        1 => Just(Msg::Retry),
+        1 => Just(Msg::Build),
     ]
 }
 
@@ -117,6 +122,43 @@ proptest! {
             id: "renewcard".to_owned(),
             now: 1_788_000_000_000,
         }, &msgs);
+    }
+}
+
+proptest! {
+    /// Law: the thirty days stand only under a number, draw a placeholder only while an ask for them is open,
+    /// and once drawn leave only with the number or by their own next answer.
+    #[test]
+    fn the_thirty_days_wait_only_while_they_are_asked_for(
+        msgs in proptest::collection::vec(prop_oneof![3 => todo_heard(), 1 => todo_msg()], 0..24),
+    ) {
+        let (mut page, asked) = Runtime::<todo::Todo>::start(todo::Flags {
+            context: context(true),
+            chain: "life".to_owned(),
+            id: "renewcard".to_owned(),
+            now: 1_788_000_000_000,
+        });
+        let asks = |effects: &[Effect<todo::Ask>]| {
+            effects.iter().filter(|e| matches!(e, Effect::Other(AppEffect::Core { ask: todo::Ask::Thirty, .. }))).count()
+        };
+        let mut open = asks(&asked.effects);
+        let mut drawn = false;
+        for msg in msgs {
+            let answers = matches!(&msg, todo::Msg::Host(input) if matches!(**input, Input::Answered { ask: todo::Ask::Thirty, .. }));
+            if answers {
+                open = open.saturating_sub(1);
+            }
+            open += asks(&page.step(msg).1);
+            let seen = viewtree::dom::fresh(&<todo::Todo as viewtree::program::Program>::view(page.model()));
+            let place = classed(&seen, "curvebox");
+            let waits = place.is_some_and(|b| classed(std::slice::from_ref(b), "placeholder").is_some());
+            let numbered = classed(&seen, "todopct").is_some_and(|n| text_of(std::slice::from_ref(n)).ends_with('%'));
+            prop_assert!(!waits || open > 0, "a placeholder with no ask open: {:?}", page.model());
+            prop_assert!(place.is_none() || numbered, "a box under no number: {:?}", page.model());
+            let stands = place.is_some() && !waits;
+            prop_assert!(!drawn || stands || answers || !numbered, "a drawn curve went and its number did not: {:?}", page.model());
+            drawn = stands;
+        }
     }
 }
 
@@ -292,7 +334,7 @@ fn drawn_with_fold(payload: &Value, entry: &Value) -> String {
 }
 
 proptest! {
-    /// Law: an edit this device kept after the box's page was read draws as the edit, its parts from
+    /// Law: an edit this device kept to a todo with a number, after the box's page was read, draws as the edit, its parts from
     /// the page dated by the page's reading, and never says Typst could not draw it; the same text
     /// the page holds with no HTML for it still says so, undated.
     #[test]
@@ -300,6 +342,7 @@ proptest! {
         let mut payload = payload;
         payload["entry"]["unconfirmed"] = json!(false);
         payload["links"] = json!({"out": [], "in": []});
+        payload["entry"]["value"] = json!(0.3);
         let mut entry = payload["entry"].clone();
         entry["authored"]["rich"]["body"] = Value::Null;
         entry["authored"]["rich"]["keys"]["body"] = json!("k-new");
@@ -347,5 +390,36 @@ proptest! {
         read(&mut page, &later);
         let seen = viewtree::dom::fresh(&<todo::Todo as viewtree::program::Program>::view(page.model()));
         prop_assert_eq!(classed(&seen, "changed").is_some(), !moved);
+    }
+}
+
+proptest! {
+    /// Law: "Set the level…" opens with the level the page shows, whatever level the goal's own
+    /// record states.
+    #[test]
+    fn the_level_opens_at_the_level_the_page_shows(payload in todo_payload(), shown in 0u32..=100, judged in 0u32..=100) {
+        let mut payload = payload;
+        payload["entry"]["state"] = json!("open");
+        payload["entry"]["value"] = json!(f64::from(shown) / 100.0);
+        payload["entry"]["loop"] = Value::Null;
+        payload["entry"]["unlinked"] = json!("");
+        payload["entry"]["authored"]["block"]["name"] = json!("situation");
+        payload["entry"]["authored"]["spec"]["term"] = json!({"kind": "flat", "value": f64::from(judged) / 100.0});
+        let (mut page, _) = Runtime::<todo::Todo>::start(todo::Flags {
+            context: context(true),
+            chain: "life".to_owned(),
+            id: "renewcard".to_owned(),
+            now: 1_788_000_000_000,
+        });
+        page.step(todo::Msg::Host(Box::new(Input::Held {
+            at: None,
+            ask: todo::Hold::Page,
+            reading: Reading::Val { v: Answer::Done { body: Text::printed(&payload) } },
+            behind: None,
+        })));
+        page.step(todo::Msg::Level(todo::LevelMsg::Toggle(true)));
+        let seen = viewtree::dom::fresh(&<todo::Todo as viewtree::program::Program>::view(page.model()));
+        let field = format!("{:?}", classed(&seen, "levelbox").expect("the page draws the level box"));
+        prop_assert!(field.contains(&format!("\"{shown}\"")), "drawn: {}", field);
     }
 }
