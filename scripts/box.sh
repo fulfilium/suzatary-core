@@ -76,15 +76,15 @@ unit_of() {
   [[ $1 == "$unitdir"* && $name != */* ]] && echo "$name"
 }
 
-# SELinux gives the store no type of its own: systemd may not read a unit there, and runs a program
-# there inside its own domain, which may do little.
+# SELinux gives the store no type of its own. systemd may not read a unit there, nor run a program
+# there until it, its interpreter and its loader carry a type that programs have.
 label() {
   [ "$output" = etc ] && [ -e /sys/fs/selinux/enforce ] || return 0
-  local unit
+  local closure paths
+  closure=$(nix path-info --recursive "$1")
+  mapfile -t paths <<<"$closure"
+  "${as[@]}" chcon -R -t bin_t "${paths[@]}"
   "${as[@]}" chcon -R -t etc_t "$1"
-  for unit in "$1"/systemd/system/*.service; do
-    "${as[@]}" chcon -t bin_t "$(sed -n 's/^ExecStart=//p' "$unit")"
-  done
 }
 
 apply() {
