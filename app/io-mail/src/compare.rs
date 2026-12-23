@@ -103,14 +103,12 @@ fn held(path: &Path) -> Result<BTreeMap<String, Option<NaiveDate>>, MaildirError
                     what: "read",
                     why: format!("reading a message under {}: {error}", path.display()),
                 })?;
-            Ok(raw.map(|raw| (canonical_hash(&raw), dated(&raw))))
+            Ok(raw.map(|raw| {
+                let parsed = mail_parser::MessageParser::default().parse(&raw);
+                let day = parsed.as_ref().and_then(crate::written::day);
+                (canonical_hash(&raw), day)
+            }))
         })
         .filter_map(Result::transpose)
         .collect()
-}
-
-fn dated(raw: &[u8]) -> Option<NaiveDate> {
-    let parsed = mail_parser::MessageParser::default().parse(raw)?;
-    let date = parsed.date()?;
-    NaiveDate::from_ymd_opt(date.year.into(), date.month.into(), date.day.into())
 }
