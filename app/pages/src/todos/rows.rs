@@ -2,6 +2,7 @@
 
 use chrono::NaiveDate;
 use components::{Fold, Go, Header, Tick, button, checkbox, unfolds};
+use suzatary_base::reference::Reference;
 use suzatary_record::wire::{Does, Work};
 use suzatary_todo::wire::todo::{Entry, EntryState};
 use viewtree::Attr::{AriaLabel, Data, Title};
@@ -196,21 +197,22 @@ impl Model {
             lines.push(("chips".to_owned(), view! { P "unfolds-fact" [chips] }));
         }
         let waiting_on = e.authored.as_ref().map_or("", |a| a.waiting_on.as_str());
-        if is_open(e) && !waiting_on.is_empty() {
+        // A lone reference is a todo, which the line below names by its title while it is open.
+        if is_open(e) && !waiting_on.is_empty() && waiting_on.parse::<Reference>().is_err() {
             lines.push(line("words", "", &format!("Waits on: {waiting_on}")));
         }
         match shown {
             Shown::Next(Next { lets, .. }) if !lets.is_empty() => {
                 lines.push(line(
                     "lets",
-                    "",
+                    "rownamed",
                     &format!("Lets you: {}", self.names_of(lets)),
                 ));
             }
             Shown::Waiting(waiting) => {
                 lines.push(line(
                     "on",
-                    "",
+                    "rownamed",
                     &format!("Waits on: {}", self.names_of(waiting.on)),
                 ));
             }

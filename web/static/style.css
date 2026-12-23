@@ -403,9 +403,8 @@ header::before {
 /* THE BAR at a phone's foot (web/src/shell/nav.ts). */
 .tabbar {
   display: flex;
-  background: var(--sheet);
-  -webkit-backdrop-filter: var(--blur);
-  backdrop-filter: var(--blur);
+  border-top: 1px solid var(--rule);
+  background: linear-gradient(var(--surface), var(--surface)), var(--ground);
 }
 
 .tab {
@@ -2648,10 +2647,7 @@ h1[tabindex="-1"]:focus {
 
 /* --- briefings -------------------------------------------------------------- */
 
-/* The one-line links on the todo list: to Settings while setup is unfinished, and to today's briefing when one
-   exists. */
-.todaybriefing,
-.setupunfinished,
+/* The link above the todo list, to Settings while setup is unfinished. */
 .unranked {
   margin: 0 0 var(--s-2h);
 }
@@ -2660,18 +2656,21 @@ h1[tabindex="-1"]:focus {
   color: var(--problem);
 }
 
-.setupunfinished a,
-.todaybriefing a {
+.setupunfinished {
+  margin: 0;
+}
+
+.setupunfinished a {
   display: inline-flex;
   align-items: center;
+  min-height: var(--m-tap);
   gap: var(--s-1);
   color: var(--primary);
   font-size: var(--t-body);
   text-decoration: none;
 }
 
-.setupunfinished svg,
-.todaybriefing svg {
+.setupunfinished svg {
   width: 1rem;
   height: 1rem;
 }
@@ -4575,8 +4574,40 @@ h1[tabindex="-1"]:focus {
 .found {
   display: flex;
   flex-direction: column;
-  gap: var(--s-2);
   min-width: 0;
+}
+
+/* The actions and the lines that hold the rest are one card, parted by hairlines. */
+.todo-next,
+.standlines,
+.found {
+  border-radius: var(--r-card);
+  background: var(--surface);
+  overflow: clip;
+}
+
+.todo-next > * + *,
+.todo-next .fold-body,
+.standlines > * + *,
+.todospane .unfolds + .unfolds {
+  border-top: 1px solid var(--hair);
+}
+
+.todospane .unfolding {
+  border-radius: 0;
+}
+
+/* The page's own heading stands on the ground: the first action comes that much sooner. */
+.todospane > .pagehead {
+  margin: 0;
+  padding: 0;
+  background: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+.todospane > .pagehead > .rule {
+  display: none;
 }
 
 .todosparts {
@@ -4584,16 +4615,56 @@ h1[tabindex="-1"]:focus {
 }
 
 .todospane .unfolds-title {
-  font: 600 var(--t-body) / 1.3 var(--f-serif);
+  font: 400 var(--t-body) / 1.3 var(--f-serif);
+}
+
+/* What it lets happen or waits on is one line until the row is open. */
+.unfolds-title[aria-expanded="false"] ~ .rownamed {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The row cuts its title itself, at three lines, and an open row shows the whole. */
+.unfolds-words > .rowtitle {
+  display: inline;
+  overflow: visible;
 }
 
 .listline > .fold {
+  min-height: var(--m-tap);
   color: var(--ink);
-  font-weight: 600;
+  font-weight: 400;
+}
+
+.todospane .fold > .count {
+  margin: 0 0 0 auto;
+  font-size: var(--t-small);
 }
 
 .pastline > .fold {
   color: var(--primary);
+  font-weight: 600;
+}
+
+/* The pile is one more line of the card here. */
+.todo-next > .settledtoday {
+  border: 0;
+  border-top: 1px solid var(--hair);
+  border-radius: 0;
+  background: none;
+  padding: 0;
+}
+
+.todo-next > .settledtoday .fold {
+  min-height: var(--m-tap);
+  padding: 0 var(--s-3);
+  color: var(--ink);
+  font: 400 var(--t-body) / 1 var(--f-sans);
+}
+
+.todo-next > .settledtoday .settledbody {
+  padding: 0 var(--s-3);
 }
 
 .pastline > .fold .count {
@@ -4631,7 +4702,7 @@ h1[tabindex="-1"]:focus {
 }
 
 .rowdetail {
-  padding: 0 var(--s-3) var(--s-2);
+  padding-bottom: var(--s-2);
   font-size: var(--t-small);
 }
 
@@ -4639,12 +4710,28 @@ h1[tabindex="-1"]:focus {
   display: flex;
   flex-wrap: wrap;
   gap: var(--s-1);
-  padding: 0 var(--s-2) var(--s-2);
+  margin-inline: calc(-1 * var(--s-3));
+}
+
+/* Quiet beside the checkbox, which is the row's first act; of a late row's three, the pressed one is filled. */
+.rowacts > .button,
+.lateanswers > .button {
+  background: none;
+  color: var(--primary);
 }
 
 .rowacts > .button {
   border-color: transparent;
-  background: none;
+}
+
+.lateanswers > .button {
+  border-width: 1px;
+}
+
+.lateanswers[data-asked="done"] > .button:first-child,
+.lateanswers[data-asked="date"] > .button:last-child {
+  background: var(--primary);
+  color: var(--on-primary);
 }
 
 .lateanswers {
@@ -4676,7 +4763,7 @@ h1[tabindex="-1"]:focus {
 .nothingplanned {
   margin: 0;
   color: var(--ink-muted);
-  font-size: var(--t-small);
+  font: 400 var(--t-small) / 1.35 var(--f-sans);
 }
 
 .latelevel {
@@ -4698,9 +4785,11 @@ h1[tabindex="-1"]:focus {
   display: flex;
   justify-content: space-between;
   margin: 0;
-  padding-inline: var(--s-3);
-  color: var(--primary);
+  padding: 0 var(--s-3) var(--s-2);
+  color: var(--ink);
   font: 600 var(--t-head) / 1.3 var(--f-serif);
+  letter-spacing: normal;
+  text-transform: none;
 }
 
 .goal > .fold {

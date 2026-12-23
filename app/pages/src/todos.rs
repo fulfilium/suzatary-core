@@ -1361,8 +1361,8 @@ impl Model {
         // list, which would be drawn anew with its focused cursor.
         let notes: Vec<Node<Msg>> = [
             match &self.setup {
-                Setup::Unfinished { done, of } => Some(view! { P "setupunfinished" [view! { A {Href => To::Settings(Section::Top).href()} [format!("Finish setting up · {done} of {of} done"), mark(Mark::Chevron)] }] }),
-                Setup::Unknown | Setup::Finished => None,
+                Setup::Unfinished { done, of } if matches!(self.search, Search::Shut) => Some(view! { P "setupunfinished" [view! { A {Href => To::Settings(Section::Top).href()} [format!("Finish setting up · {done} of {of} done"), mark(Mark::Chevron)] }] }),
+                Setup::Unfinished { .. } | Setup::Unknown | Setup::Finished => None,
             },
             self.unranked(),
             self.problem.as_ref().filter(|_| self.fold.is_some()).map(|p| para("problem", p.as_str())),

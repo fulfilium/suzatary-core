@@ -2,6 +2,7 @@
 
 use components::{Disclosure, Fold};
 use prosopon::ToastKind;
+use suzatary_base::spelling::clip;
 use suzatary_record::context::{EntryStanding, Kind as EntryKind, Reaching};
 use suzatary_todo::wire::todo::{Authored, Block, Entry, EntryState, Fulfillment, Loop, Neighbour};
 use viewtree::Attr::{Class, Href, Title};
@@ -550,9 +551,15 @@ impl Asked {
 /// How long an act that can be undone offers its Undo.
 const UNDO_WINDOW_MS: u64 = 8000;
 
+/// The characters of a title that a notice shows, so that it stays a line or two and covers little of the list.
+const TITLE_SHOWN: usize = 40;
+
 /// The notice of an act: what was done to which todo, with an Undo where one works.
 pub(crate) fn said<A>(acting: Acting, title: &str, undo: impl FnOnce(Verb) -> A) -> Vec<Effect<A>> {
-    let words = |said: &str| format!("{said}: {title}");
+    let words = |said: &str| match clip(title, TITLE_SHOWN) {
+        (cut, true) => format!("{said}: {}…", cut.trim_end()),
+        (whole, false) => format!("{said}: {whole}"),
+    };
     match acting {
         Acting::Verb(v) if v.undoable() => vec![Effect::Other(AppEffect::Undoable {
             words: words(v.past()),
