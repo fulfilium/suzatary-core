@@ -389,6 +389,22 @@ app.scene("the toast's Undo button reopens what was just completed, and U redoes
   }
 });
 
+app.scene("the Undo of a todo finished on its page still undoes after the reader has left that page", async () => {
+  await app.open(WRITE_BASE);
+  await untilReplica(app.page);
+  const id = await addTodo(app.page, "Water the fern");
+  await openTodo(app.page, id);
+  await app.page.waitFor(`document.querySelector(".actrow .act-done") !== null`);
+  await tapped(app.page, ".actrow .act-done");
+  await app.page.waitFor(`document.querySelector("#toast .toastact") !== null`, { timeout: 4000 });
+  const open = `fetch("/api/fold").then((r) => r.json()).then((b) => b.entries.some((e) => e.todo === "${id}" && e.state === "open"))`;
+  await app.page.waitFor(`${open}.then((is) => !is)`, { timeout: 15000 });
+  await app.page.evaluate(`(location.hash = "#/inbox", true)`);
+  await app.page.waitFor(`document.querySelector(".inboxpage") !== null && document.querySelector(".actrow") === null`);
+  await tapped(app.page, "#toast .toastact");
+  await app.page.waitFor(open, { timeout: 15000 });
+});
+
 /** `app/cli/tests/acts.rs` pins both halves over HTTP; this checks that the field beside the button is what reaches them. */
 app.scene("Done with a line lands on the sealed event and the default conversation", async () => {
   await app.open(WRITE_BASE);

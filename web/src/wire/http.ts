@@ -8,6 +8,7 @@ import inflight from "../app/inflight"
 import wait from "./wait"
 import text from "./text"
 import { measure } from "../prosopon/measure"
+import writes from "../prosopon/writes"
 
 export namespace http {
   // `status` is 0 when the answer came and its shape was wrong, so a page can tell a 404 from a drift without reading prose.
@@ -128,13 +129,6 @@ export namespace http {
   export const atOnce = (bound: AtOnce, said: string = protocol()): number => (said === "h2" || said === "h3" ? bound.multiplexed : bound.h1)
   export const NOT_MODIFIED = 304
 
-  // This tab's last writes, by name, which every read asks the box about. The bound keeps the header near 4 KiB; a write
-  // past it is no longer asked about, so a reading that holds it says less than it could and never more.
-  export const ASKED = 64
-  let mine: readonly string[] = []
-  export const wrote = (name: string): void => void (mine = [...mine.filter(n => n !== name), name].slice(-ASKED))
-  export const written = (): readonly string[] => mine
-
   const names = (header: string | null): readonly string[] => (header ?? "").split(",").filter(n => n !== "")
 
   // An answer's body, and which of this tab's writes the state it was read at holds.
@@ -183,7 +177,7 @@ export namespace http {
     const had = kept.get(path)
     const [init] = await signed(path, {
       method: "GET",
-      headers: { accept: "application/json", ...(had === undefined ? {} : { "if-none-match": had.tag }), ...(mine.length === 0 ? {} : { [dialect.wrote]: mine.join(",") }) },
+      headers: { accept: "application/json", ...(had === undefined ? {} : { "if-none-match": had.tag }), ...(writes.recent().length === 0 ? {} : { [dialect.wrote]: writes.recent().join(",") }) },
       signal,
     }, "")
     const sent = Date.now()
