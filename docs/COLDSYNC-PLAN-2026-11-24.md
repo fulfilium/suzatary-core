@@ -120,7 +120,7 @@ Each lands alone, with its law and its measure from `coldsync.bench.ts`.
    "searched N of M conversations on this device"; a full search asks for the rest by name, newest
    first, as the prefetch does. No search on the box (it would read words the device has not asked).
 3. **Pieces sized to the link.** The skeleton's first piece small, each later one larger. Each already
-   ends at a conversation's end (`Cut::Bytes`, over `prodrome_store::store::pieces::cut`): a piece cut
+   ends at a conversation's end (`Cut::Pieces`, over `prodrome_store::store::pieces::cut`): a piece cut
    inside the newest conversation would hold its oldest lines (the order is parents first) and the
    stream would draw old rounds as the newest. Sizing to the link is Prodrome's `Schedule`, which the cut
    already takes. *Measure:* the first piece on Fast 4G is 0.7 s of 5.9 s here; the stage is worth it
