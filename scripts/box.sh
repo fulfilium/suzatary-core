@@ -34,7 +34,10 @@ if [ "${1:-}" = --system ]; then
   [ "$(stat -c %u /nix/store)" = 0 ] ||
     die "/nix/store is not root's (a single-user Nix), so your account could change what root runs; install Nix for all users."
   output=etc dir=/etc unitdir=systemd/system/ subdirs=(systemd/system sysctl.d)
-  state=$root_state as=(sudo) ctl=(sudo systemctl) nix_env=/nix/var/nix/profiles/default/bin/nix-env
+  state=$root_state as=(sudo) ctl=(sudo systemctl)
+  # Root runs root's own Nix: the installer's profile, or the distribution's package.
+  nix_env=/nix/var/nix/profiles/default/bin/nix-env
+  [ -x "$nix_env" ] || nix_env=/usr/bin/nix-env
   now=suzatary-tls.service
 else
   output=units dir=${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user unitdir='' subdirs=('')
