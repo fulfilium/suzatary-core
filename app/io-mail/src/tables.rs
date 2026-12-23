@@ -80,9 +80,7 @@ impl Tables {
     /// Whether `by`'s grant for `slot` is declared and holds a value.
     #[must_use]
     pub fn holds(&self, by: &ByPlugin, slot: Slot) -> bool {
-        self.grant(by, slot).is_some_and(|grant| {
-            state(&self.effects.secrets.get(grant.name().as_str(), ASKING)).is_set()
-        })
+        self.grant(by, slot).is_some_and(|grant| self.is_set(grant))
     }
 
     /// Whether `by`'s table declares an authorization-code grant, and it holds a value.
@@ -90,9 +88,11 @@ impl Tables {
     pub fn holds_account(&self, by: &ByPlugin) -> bool {
         self.of(&by.plugin)
             .and_then(Allowed::auth_code_grant)
-            .is_some_and(|(grant, _)| {
-                state(&self.effects.secrets.get(grant.name().as_str(), ASKING)).is_set()
-            })
+            .is_some_and(|(grant, _)| self.is_set(grant))
+    }
+
+    fn is_set(&self, grant: &Grant) -> bool {
+        state(&self.effects.secrets.get(grant.name().as_str(), ASKING)).is_set()
     }
 
     /// The names of the two secrets that make the client of `by`'s authorization-code grant, its
