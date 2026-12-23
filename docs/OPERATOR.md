@@ -1,75 +1,65 @@
-# The operator's notes: core's settings for the gate, and where a deploy's builds come from
+# The operator's notes: GitHub's settings, the caches, a deploy and a restore
 
-The root [`OPERATOR.md`](../OPERATOR.md) is the triage agent's manual. This
-file is for the person who runs `scripts/train.sh`: what the public repository
-`suzatary-core` must allow before its pull requests run the gate on GitHub's
-runners.
+This file is for the person who runs `scripts/train.sh` on the box. The root
+[`OPERATOR.md`](../OPERATOR.md) is a different manual: the triage agent reads it.
 
 ## What runs where
 
-A pull request to master runs the merge gate's tree half
-(`scripts/merge-gate.sh --no-live`) on GitHub's runners: the matrix of
-`.github/workflows/gate.yml` holds the jobs, and its `pr-` lanes hold the steps
-that need no cache of their own. `app/cli/tests/guards/gate_lanes.rs` fails when
-the jobs and the lanes do not hold every step of the tree half between them.
-Every job runs on `ubuntu-24.04-arm`: the box is aarch64, and no step needs
-x86_64.
+GitHub's runners run the merge gate's tree half (`scripts/merge-gate.sh --no-live`)
+for each pull request to `master`, and full every night
+(`.github/workflows/gate.yml`). Its matrix holds the jobs, and its `pr-` lanes hold
+the steps that need no cache of their own. `app/cli/tests/guards/gate_lanes.rs`
+fails when the jobs and the lanes do not hold every step between them. Every job
+runs on `ubuntu-24.04-arm`: the box is aarch64, and no step needs x86_64. To read
+the nightly results, run `gh run list --workflow gate.yml --event schedule`.
 
-The box runs what only it can: the live half, which reads the owner's stores.
-`scripts/train.sh nightly` runs the live half on origin's master every night, in the background
-class, and a red one files a todo on the upkeep chain. The tree half runs full on master every night
-on GitHub (`gate.yml`'s `schedule`, also `workflow_dispatch`): its record of red is the scheduled run,
-read with `gh run list --workflow gate.yml --event schedule`. `scripts/train.sh live` polls core's
-merge queue and posts the status `live` on a queue head (`app/tooling/README.md`).
+The box runs the live half, which reads the owner's stores. `scripts/deploy.sh`
+runs it before it pins a revision. `scripts/train.sh nightly` runs it on `master`
+every night, in the background class, and files a todo on the upkeep chain when it
+is red.
 
-The deploy's builds (`.#suzatary`, `.#suzatary-web`, `.#suzatary-plugins`) are
-made by master's `publication.yml` and pushed to the `bmabsout` Cachix for the
-box.
+GitHub's runners also build what a deploy needs. Each push to `master` runs
+`.github/workflows/publication.yml`, which builds the outputs of
+`scripts/app-builds.sh` for aarch64-linux and pushes them to the `bmabsout` Cachix.
+The box downloads them from there.
 
 ## The settings, once
 
 Run `scripts/train.sh core-settings` at a terminal, with `gh` logged in as an
-administrator of core and `CACHIX_AUTH_TOKEN` in secretspec (`secretspec set
-CACHIX_AUTH_TOKEN`, the push token of the `bmabsout` cache, scoped to that
-cache). It sets:
+administrator of the repository. The command reads `CACHIX_AUTH_TOKEN` from
+secretspec: the push token of the `bmabsout` cache, scoped to that cache
+(`secretspec set CACHIX_AUTH_TOKEN`). `--dry` prints each change and makes none.
+The command sets:
 
 - **Actions on**, allowing GitHub's own actions,
   `cachix/install-nix-action` and `nix-community/cache-nix-action`'s
-  `restore` and `save` alone; every workflow pins each by its commit.
-- **The script's `core_workflows` on, every other workflow off.** The public
-  tree carries the private repository's workflows too (`quick.yml` would run
-  on every publication, `update-flake-lock.yml` on its schedule).
-- **The runs' token reads only** (`default_workflow_permissions=read`) and
-  cannot approve a pull request. `gate.yml` asks for `contents: read` itself,
-  and its checkout keeps no credential.
-- **An outside contributor's run waits for an approval**
-  (`all_external_contributors`). `gate.yml` runs on a push to `gate/**` alone,
-  so no pull request runs it; this covers a workflow added later.
-- **The ruleset `master-updates-admin-only`**: only a repository
-  administrator may move `master` (an `update` rule whose one bypass is the
-  administrator role). A run's token is never an administrator, even when its
-  workflow asks for `contents: write`. The box pushes as the
-  owner's login, which is one.
+  `restore` and `save` alone. Every workflow pins each by its commit.
+- **Four workflows on, every other workflow off**: `gate.yml`, `gate-passes.yml`,
+  `gate-store.yml` and `publication.yml`.
+- **A run's token reads only** (`default_workflow_permissions=read`) and
+  cannot approve a pull request.
+- **An outside contributor's run waits for the maintainer's approval**
+  (`all_external_contributors`), because `gate.yml` runs on each pull request.
+- **The ruleset `master-updates-admin-only`**: only a repository administrator
+  may move `master`. A run's token is never an administrator, even when its
+  workflow asks for `contents: write`.
 - **The environment `cachix`**, which only a run on `master` may enter, and
   in it **the secret `CACHIX_AUTH_TOKEN`**, which `publication.yml` alone
-  names, read from secretspec and given to `gh secret set` on its stdin, so
-  it is never in an argument or printed. A repository-wide copy of the
-  secret, which the script set before, is deleted.
+  names. The command gives the token to `gh secret set` on its stdin, so the token
+  is never in an argument or printed. It deletes a repository-wide copy of the
+  secret.
 
-Nothing else in the gate sets any of these. Core's other ruleset, which keeps
-`master` fast-forward only and undeletable, stays as it is.
+A second ruleset keeps `master` fast-forward only and undeletable; no script sets
+it. `core-settings --queue shadow|off` sets or deletes a third, `master-merge-queue`,
+which turns GitHub's merge queue on ([`app/tooling/README.md`](../app/tooling/README.md)).
 
 The update rule matters because `default_workflow_permissions=read` is only a
-default. A workflow file in a gate commit runs on the push to its branch, and
-it may ask for `contents: write`. Without the rule, it could fast-forward
-`master` with a commit that changes only a script or `flake.lock`, and the
-next publication run would run that code. With the rule, only an
-administrator moves `master`.
+default. A workflow file on a pushed branch runs on that push, and it may ask for
+`contents: write`. Without the rule, it could move `master` to a commit of its own,
+and the next publication run would run that commit's code.
 
-The credential the train pushes to core with must be allowed to push a
-change under `.github/workflows/` (a fine-grained token's Workflows
-permission, read and write), since every publication and every gate commit
-carries `gate.yml`.
+The credential that merges or pushes a change under `.github/workflows/` needs a
+fine-grained token's Workflows permission, read and write.
 
 ## Who can reach the Cachix token
 
@@ -78,33 +68,25 @@ are never in one job:
 
 - **`build`** enters no environment and holds no secret. Its token reads
   this public repository and nothing else. It checks out master at `.` and
-  the commit to build apart, at `./tree`. It runs master's tripwire over the
-  tree, evaluates and builds the tree, and measures what a push would add.
-  Then it exports the unserved paths (`nix-store --export`) and the list of
-  served references as an artifact.
+  the commit to build apart, at `./tree`. It evaluates and builds the tree, and
+  measures what a push would add. Then it exports the unserved paths
+  (`nix-store --export`) and the list of served references as an artifact.
 - **`push`** enters the environment `cachix`, so GitHub hands it the token
   when the job starts. It runs on a fresh runner with master's checkout
-  alone. It builds master's `cachix` before it reads the artifact. It
-  fetches the served references from the two caches, with their signatures
-  checked, and then imports the export. It measures the paths again (each
-  in the store, none served, at most 1 GB together) and pushes that list.
+  alone. It builds master's `cachix` and the train's tool before it reads the
+  artifact. It fetches the served references from the two caches, with their
+  signatures checked, and then imports the export. It measures the paths again
+  (each in the store, none served, at most 1 GB together) and pushes that list.
 
 So a build that the tree compromises can choose what one push contains, at
 most 1 GB in the paths its list names. It never holds the token.
 
 Only master's copy of the workflow runs these jobs. The environment admits
 `master` alone, and both jobs refuse any other ref and any run that the owner
-(`github.triggering_actor`, `bmabsout`) did not start. The update rule above
-keeps any workflow from moving `master`. A run starts only from a push to
-`master` (a publication) or from a dispatch on `master` (a train's gate
-commit), and the train does both with the owner's credential.
-
-A gate branch carries the train's own workflow files, and GitHub runs them
-on a push to that branch. The environment's policy checks only the branch,
-so no workflow on a gate branch may enter it. That is why the train
-dispatches master's workflow and does not let the gate branch run one. No
-job of `gate.yml` holds a secret. Its token reads the repository and nothing
-else, and it reads the `bmabsout` cache as a plain substituter.
+(`github.triggering_actor`, `bmabsout`) did not start. A run starts from a push to
+`master`, which a merge makes, or from the owner's dispatch on `master` with a
+`commit` input. No job of `gate.yml` holds a secret, and it reads the `bmabsout`
+cache as a plain substituter.
 
 The only code from the tree that runs is in the `build` job:
 
@@ -115,82 +97,55 @@ The only code from the tree that runs is in the `build` job:
 
 ## What reaches the cache
 
-The privacy boundary is the box's leak guard: the train and a publication
-push to core only a public tree whose leak guard passed whole
-(`--check --strict`, with the data repository's lists). Beyond that:
+The check before a merge keeps private words out: the gate's `public-tree` step on
+GitHub, and `scripts/pr-scan.sh` with the owner's lists on the box. Beyond that:
 
-- No script or Nix file on the box pushes to the Cachix or names its token;
-  `scripts/train.sh core-settings` hands the token to GitHub and pushes nothing.
-  `publication.yml` is the one writer, and it runs only in core
-  (`if: !github.event.repository.private`).
-- Master's `scripts/public-source.sh` runs over `./tree` before the builds.
-  It is a tripwire, not a boundary: it refuses a tree holding a file
-  `.gitattributes` marks `export-ignore`, as this private repository's own
-  checkout does. A public tree holds no `.gitattributes`, so it passes every
-  public tree, whatever else that tree holds.
+- No script or Nix file on the box pushes to the Cachix. `publication.yml` is this
+  repository's one writer.
 - Every build is pure (no `--impure`, no environment read), so no build
   reads the deployment.
 - A run on `master` reads only the Actions caches saved on `master`. So a
-  lane of `gate.yml`, which runs a train's code outside Nix's sandbox, cannot
-  plant a store entry that the `build` job restores. `gate-store.yml` writes
-  those caches, and so could any job of a run on `master`. With the update
-  rule and the two jobs, planting an entry there takes an escape from Nix in
-  the `build` job, which holds no token. That risk is accepted.
+  lane of `gate.yml`, which runs a pull request's code outside Nix's sandbox,
+  cannot plant a store entry that the `build` job restores. `gate-store.yml` writes
+  those caches, and so could any job of a run on `master`. Planting an entry there
+  takes an escape from Nix in the `build` job, which holds no token. That risk is
+  accepted.
+- `scripts/public-source.sh` refuses a tree that marks a file `export-ignore` in
+  `.gitattributes`. No tree of this repository does, so the step passes them all.
 
-A gate tree that turns red in a `gate.yml` lane may already be in the cache,
-since the publication run ends before the lanes usually do. That tree passed
-its leak guard, and the cache evicts it in time.
-
-`app/cli/tests/guards/publication.rs` holds each of these.
+`app/cli/tests/guards/publication.rs` holds the jobs to these rules.
 
 ## The two caches and their budgets
 
 - **The `bmabsout` Cachix** holds 5 GB on Cachix's free plan and evicts the
-  least recently used past it; the Prodrome's CI pushes to it too.
-  `publication.yml` is its one writer here: for each publication and each
-  gate commit it pushes the closures of the app, the web bundle and the
-  plugins, less what cache.nixos.org or the cache already serve. A landed
-  train's publication holds the tree its gate commit held, so its run finds
-  the builds served already and adds almost nothing; a train that never
-  lands leaves its builds for the cache to evict. Its step "Measure what the push adds" prints that
-  size, and fails, pushing nothing, when one publication would add more
-  than 1 GB; the deploy of that commit then builds on the box.
-- **The Actions cache of core** holds 10 GB and evicts past it. The gate's
-  jobs keep a warm Nix store there: `gate-store.yml`, on each push to
-  `master`, builds the dependency builds no binary cache serves (the three
-  crane dependency builds and the Prodrome's typst module), collects the
-  store down to them and saves it under one key of `flake.nix`, `flake.lock`
-  and the Cargo manifests and lock, then purges every older entry of it.
-  It is saved on `master` because a run on a branch reads only the caches of
-  that branch and of `master`, and each train's gate branch is new. Each
-  gate job restores it, or the newest before it when the key moved, and
-  saves nothing; a miss or a failed restore makes the job slower, never red.
-  `publication.yml` restores it too, so a run on a `Cargo.lock` that did not
-  move builds only the app, and a run on one that moved starts from the
-  newest store before it.
-  The job's last step fails when the entry is over 5 GB, so two of it, the
-  most there is while a new one is saved, stay inside the 10 GB. The purge
-  needs `actions: write`, which `gate-store.yml` alone holds.
+  least recently used past it; the Prodrome's CI pushes to it too. The step
+  "Measure what the push adds" prints the size of what no cache serves yet. It
+  fails, and the run pushes nothing, when one commit would add more than 1 GB. A
+  deploy of that commit then refuses.
+- **The Actions cache** holds 10 GB and evicts past it. On each push to `master`,
+  `gate-store.yml` builds what no binary cache serves (the dependency builds and
+  Prosopon's typeset module) and the cargo lanes' `app/target`, saves them, and
+  deletes each older entry. A run on a branch reads only the caches of that branch
+  and of `master`, so the entries are saved on `master`. A gate job restores the
+  newest one and saves none; a miss makes the job slower, never red. The job's last
+  step fails when the store's entry is over 5 GB, so that two of them fit while a
+  new one is saved. `gate-passes.yml` keeps the gate's recorded passes the same way.
+  Deleting an entry needs `actions: write`, which only these two workflows hold.
 
 ## A deploy downloads its builds
 
-Every commit of suzatary-core's `master` is a publication
-(a push to it), and each one runs
-`.github/workflows/publication.yml` on GitHub's runners: it builds, for the
-box's system (aarch64-linux), the app, the web bundle and the plugins, and
-pushes them to the `bmabsout` Cachix, which the box substitutes from (its
-NixOS configuration lists it).
+`scripts/deploy.sh <rev>` compiles none of the app. When a cache or the store
+already holds the builds, it does not wait. Otherwise it waits for the publication
+run of the commit it pins, and says which way it went:
 
-`scripts/deploy.sh <rev>` waits for that run on the commit it pins before it
-builds, and says which way it went:
+- the run succeeded: the deploy downloads every output;
+- the run failed, was still going after `SUZATARY_DEPLOY_CACHE_TIMEOUT` seconds
+  (3600), never appeared within `SUZATARY_DEPLOY_CACHE_APPEAR` seconds (120), or
+  GitHub could not be asked: the deploy refuses and moves nothing.
 
-- the store holds the builds already (the merge gate's `deploy-build` made
-  them): no wait;
-- the run succeeded: the build downloads every output;
-- the run failed, was still going after `SUZATARY_DEPLOY_CACHE_TIMEOUT`
-  seconds (1200, about what a build here takes), never appeared within `SUZATARY_DEPLOY_CACHE_APPEAR`
-  seconds (120), or GitHub could not be asked: the box builds them itself,
-  as it always did.
+For a commit that is not on `master` (`--ref <branch>`), first run
+`gh workflow run publication.yml --ref master -f commit=<sha>`; the deploy waits
+for that run.
 
 The first fetch that misses leaves a miss in the host's nix-daemon, which keeps it for
 `narinfo-cache-negative-ttl` (Nix's default is 3600 s). A deploy runs as an untrusted user,
@@ -198,11 +153,16 @@ and the daemon honours that option only from a trusted one, so no option on the
 fetch clears the miss. After a run succeeded the deploy therefore fetches again
 every `SUZATARY_DEPLOY_FETCH_RETRY` seconds (20), for at most
 `SUZATARY_DEPLOY_FETCH_BOUND` seconds (300), and refuses past that, naming the
-host's TTL. A host sets `nix.settings.narinfo-cache-negative-ttl = 60;`, so the
-miss ends well inside the bound.
+host's TTL. Set `nix.settings.narinfo-cache-negative-ttl = 60;` on the host, so that
+the miss ends well inside the bound.
 
-A commit deployed with `--ref <branch>` is not on `master`, so no run builds
-it and the box does.
+## The daily level of a situation
+
+`suzatary measure` runs once a day. For each situation that `[[measures]]` in the
+instance file names, it reads the source and writes the level as the actor
+`measure`. The situation's reason must hold a line
+`anchors <reading> = 0.1, <reading> = 0.9`. When the line is missing or the source
+gives no reading, the command writes no level and says why.
 
 ## After a restore, a pull or a merge of the data tree
 
