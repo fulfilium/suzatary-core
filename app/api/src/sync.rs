@@ -251,16 +251,15 @@ fn placed(
                 .find(|parent| held.get(parent).is_none() && !taking.contains_key(parent))
                 .map(Reason::MissingParent)
         });
-        match refusal {
-            Some(reason) => outcome.refused.push(Refused {
+        if let Some(reason) = refusal {
+            outcome.refused.push(Refused {
                 name: Some(*name),
                 reason,
-            }),
-            None => {
-                outcome.taken.push((*name, read.prints[name].clone()));
-                taking.insert(*name, object.clone());
-            }
+            });
+            continue;
         }
+        outcome.taken.push((*name, read.prints[name].clone()));
+        taking.insert(*name, object.clone());
     }
     (outcome, taking)
 }
