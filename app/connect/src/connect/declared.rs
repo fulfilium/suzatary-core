@@ -105,7 +105,7 @@ impl Declared {
         };
         let table = PluginName::parse(&by.plugin).ok()?;
         let held = self.manifest(&table)?;
-        let bundle = TemplateId::Bundle(held.pin().from().bundle().clone());
+        let bundle = TemplateId::Bundle(held.pin().from.bundle().clone());
         let template = super::template(&self.release, &bundle).ok()?;
         let Table::Plugin(fragment, setup) = &template.table else {
             return None;

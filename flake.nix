@@ -431,7 +431,7 @@
 
         # THE PLUGIN HOST'S ADVERSARY: `app/plugin-fence`, each mode trying one of the host's
         # fences (`app/plugin/tests/fence.rs`); `escapee.wasm` also imports a filesystem and a
-        # network, which the host must refuse, `mailbox.wasm` a mailbox, `sink.wasm` a sink and `lookup.wasm` a lookup. Built for
+        # network, which the host must refuse, `mailbox.wasm` a mailbox and `sink.wasm` a sink. Built for
         # wasm32-unknown-unknown and wrapped by `wasm-tools component new`, so no WASI is linked. A test fixture, never loaded.
         suzatary-plugin-fence = craneLib.mkCargoDerivation (commonArgs // {
           pname = "suzatary-plugin-fence";
@@ -458,8 +458,6 @@
               -p suzatary-plugin-fence --crate-type cdylib --features mailbox --target-dir target/mailbox
             cargo rustc --offline --frozen --release --target wasm32-unknown-unknown \
               -p suzatary-plugin-fence --crate-type cdylib --features sink --target-dir target/sink
-            cargo rustc --offline --frozen --release --target wasm32-unknown-unknown \
-              -p suzatary-plugin-fence --crate-type cdylib --features lookup --target-dir target/lookup
           '';
           installPhaseCommand = ''
             mkdir -p "$out"
@@ -467,7 +465,6 @@
             wasm-tools component new target/escapee/wasm32-unknown-unknown/release/suzatary_plugin_fence.wasm -o "$out/escapee.wasm"
             wasm-tools component new target/mailbox/wasm32-unknown-unknown/release/suzatary_plugin_fence.wasm -o "$out/mailbox.wasm"
             wasm-tools component new target/sink/wasm32-unknown-unknown/release/suzatary_plugin_fence.wasm -o "$out/sink.wasm"
-            wasm-tools component new target/lookup/wasm32-unknown-unknown/release/suzatary_plugin_fence.wasm -o "$out/lookup.wasm"
             # Its `emit` mode stands in for a calendar: `calendar/` is that bundle, with no tape,
             # which an instance's table pins by digest.
             cp "$src/app/wit/schemas/calendar.schema" "$out/calendar.schema"
@@ -476,7 +473,7 @@
             cp "$out/calendar.schema" "$out/calendar/calendar.schema"
             printf 'name = "calendar"\ncomponent = "fence.wasm"\nschema = "calendar.schema"\n' >"$out/calendar/plugin.toml"
           '';
-          meta.description = "The plugin host's fence tests' adversary: five components, never loaded by the app";
+          meta.description = "The plugin host's fence tests' adversary: four components, never loaded by the app";
         });
 
         # THE APP'S REFERENCE PLUGINS: `ics.wasm`, the calendar's source, built for wasm32-wasip2;

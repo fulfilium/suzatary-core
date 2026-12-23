@@ -10,7 +10,7 @@ use crate::health::plugin::{CredentialName, PluginName};
 use suzatary_mail::mail::account_email::AccountEmail;
 
 /// A source the box reads from or hears from. Its print is its name in the health register and parses back to
-/// it: `mail:ada@example.test`, `plugin:ics`, `link:ics/PLUGIN_ICS_WORK`, `drive`, `device:<64 hex>`.
+/// it: `mail:ada@example.test`, `plugin:ics`, `link:ics/PLUGIN_ICS_WORK`, `drive`, `search`, `device:<64 hex>`.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(try_from = "String", into = "String")]
 pub enum SourceKey {
@@ -27,6 +27,8 @@ pub enum SourceKey {
     },
     /// The Drive folders the secretary may read, listed together.
     Drive,
+    /// The model's own web search.
+    Search,
     /// What a device says it holds unsent or could not make, by the key that signs its reports.
     Device(PublicKey),
 }
@@ -41,6 +43,7 @@ impl SourceKey {
     pub fn parse(text: &str) -> Result<Self, NotASource> {
         let parsed = match text.split_once(':') {
             None if text == "drive" => Some(Self::Drive),
+            None if text == "search" => Some(Self::Search),
             Some(("device", rest)) => PublicKey::new(rest).ok().map(Self::Device),
             Some(("mail", rest)) => AccountEmail::new(rest).ok().map(Self::Mail),
             Some(("plugin", rest)) => PluginName::parse(rest).ok().map(Self::Plugin),
@@ -62,6 +65,7 @@ impl fmt::Display for SourceKey {
             Self::Plugin(plugin) => write!(f, "plugin:{plugin}"),
             Self::Link { plugin, credential } => write!(f, "link:{plugin}/{credential}"),
             Self::Drive => f.write_str("drive"),
+            Self::Search => f.write_str("search"),
             Self::Device(key) => write!(f, "device:{}", key.as_str()),
         }
     }
@@ -106,6 +110,7 @@ mod tests {
             plugin.prop_map(SourceKey::Plugin),
             link,
             Just(SourceKey::Drive),
+            Just(SourceKey::Search),
             proptest::sample::select(vec![BASE_POINT, IDENTITY]).prop_map(|hex| {
                 SourceKey::Device(PublicKey::new(hex).expect("a point on the curve"))
             }),

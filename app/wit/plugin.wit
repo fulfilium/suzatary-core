@@ -1,6 +1,5 @@
 /// The worlds a Suzatary plugin targets: `source`, with one function and one power, `mailbox`,
-/// which also holds a read-only IMAP session, `sink`, which imports nothing, and `lookup`, which
-/// answers one question for one reader.
+/// which also holds a read-only IMAP session, and `sink`, which imports nothing.
 ///
 /// The host links `fetch` and `imap` for each plugin from its manifest. Of WASI it links the
 /// clocks, random numbers, an empty environment, an empty standard input and a bounded standard
@@ -256,27 +255,4 @@ interface render {
 /// A plugin that performs an object outward: a push, a calendar event.
 world sink {
     export render;
-}
-
-/// What a lookup exports.
-interface ask {
-    /// One answer: a page the plugin found. This is the shape the web reader returns.
-    record hit {
-        title: string,
-        /// `http` or `https`.
-        url: string,
-        snippet: string,
-    }
-
-    /// Answer `query` for the one reader who asked, from what `fetch` reaches.
-    ///
-    /// The call runs in a fresh instance and its answer is kept nowhere: the host hands it to the
-    /// reader and forgets it. A lookup has no cursor, no credential list and no table.
-    ask: func(query: string) -> result<list<hit>, string>;
-}
-
-/// A plugin that answers a question on demand: a web search.
-world lookup {
-    import fetch;
-    export ask;
 }

@@ -88,7 +88,7 @@ fn admitted(manifests: &[Manifest], roots: &Roots) -> Vec<(PluginName, Shipped)>
             let files = crate::commands::plugin::bundled::Files::pinned(manifest, roots).ok()?;
             let pin = manifest.pin().clone();
             let setup = files.bundle.setup().cloned();
-            Some((pin.from().bundle().clone(), Shipped { pin, setup }))
+            Some((pin.from.bundle().clone(), Shipped { pin, setup }))
         })
         .collect()
 }
