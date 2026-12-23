@@ -9,11 +9,12 @@ use std::collections::{BTreeMap, BTreeSet};
 use prodrome_data::event::{Hash, TodoId};
 use prodrome_data::instant::{datetime_of, instant_of};
 use prodrome_fpl::fpl::{Env, Instant, Member, Prodrome, Stores};
-use prodrome_reading::groups::{Gap, Groups, Located, Moves, Plan, Root, Shape, Step, located};
+use prodrome_reading::groups::{Gap, Groups, Located, Moves, Plan, Shape, Step, located};
 use prodrome_reading::link;
 use prodrome_todo::event::Effects;
 use suzatary_record::moves::{deadline_in_force, moves_of};
 use suzatary_record::record::{Authored, Entry};
+use suzatary_todo::one_store::{self, Top};
 
 /// An open todo that moves a situation: what it costs, and the situations its effects name, in id
 /// order.
@@ -93,15 +94,28 @@ impl<'a> Rows<'a> {
             .map(located)
     }
 
+    /// What stands at the top of this store's groups, read at `now`. A store with no rows has no
+    /// group.
+    #[must_use]
+    pub fn top(&self, now: Instant) -> Top {
+        self.home().map_or(Top::NoGoals, |home| {
+            let groups = Groups::read(self.entries, now, &self.stores(&home));
+            one_store::top(&groups, &home)
+        })
+    }
+
+    fn stores(&self, home: &Prodrome) -> Stores {
+        Stores::new().with(home.clone(), member(self.env))
+    }
+
     /// The prodrome of the store and its one root, the objective of its own plan. A store with no
-    /// rows or no one root has none.
+    /// one root has none.
     pub(crate) fn own_root(&self, now: Instant) -> Option<(Stores, Located)> {
         let home = self.home()?;
-        let stores = Stores::new().with(home.clone(), member(self.env));
-        let Root::One(root) = Groups::read(self.entries, now, &stores).root(&home) else {
-            return None;
-        };
-        Some((stores, (home, root)))
+        match self.top(now) {
+            Top::One(root) => Some((self.stores(&home), (home, root))),
+            Top::NoGoals | Top::Unranked(_) => None,
+        }
     }
 
     /// The plan of this store alone under its own root. A store with no one root has none.

@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context, bail};
 use clap::Subcommand;
+use prodrome_data::event::TodoId;
 use prodrome_data::instant::{datetime_of, instant_of};
 use prodrome_data::literal::Datetime;
 use prodrome_fpl::fpl::{self, Prodrome};
@@ -16,7 +17,8 @@ use suzatary_plan::came_true::DEFAULT_AFTER;
 use suzatary_plan::gapped::gapped;
 use suzatary_plan::grouped::{Placed, grouped};
 use suzatary_plan::listed::{
-    Calibration, Composition, ListRow, Listed, Store, Unresolved, Urgency, Value, listed, todos,
+    Calibration, Composition, ListRow, Listed, Store, Unresolved, Urgency, Value, Values, listed,
+    todos,
 };
 use suzatary_plan::priced::{Objective, Rows};
 use suzatary_plan::replay::{Frame, frame};
@@ -324,9 +326,16 @@ fn print_frame(frame: &Frame) {
                 value.reading.map_or("∅".to_owned(), percent)
             )
         };
-        let root = values.root.as_ref().map_or("no root".to_owned(), value);
         let components: Vec<String> = values.components.iter().map(value).collect();
-        println!("  {}: {root}; {}", values.chain, components.join(", "));
+        match &values.root {
+            Ok(root) => println!(
+                "  {}: {}; {}",
+                values.chain,
+                value(root),
+                components.join(", ")
+            ),
+            Err(why) => println!("  {}: {}", values.chain, why.sentence(ToString::to_string)),
+        }
     }
     for row in &frame.open {
         println!(
@@ -423,6 +432,10 @@ fn open_todos(
         }
         match shape {
             Shape::Grouped => {
+                match objective {
+                    Objective::Own => say_unranked(&list.values, &rows),
+                    Objective::Under(_) => {}
+                }
                 let list = grouped(&rows);
                 print_placed(&list.sections, &objective);
                 if !list.moves_no_situation.is_empty() {
@@ -434,6 +447,24 @@ fn open_todos(
         }
     }
     refuse(&broken, only)
+}
+
+/// Says, above the list, each store of `rows` that ranks nothing and why.
+fn say_unranked(values: &[Values], rows: &[ListRow]) {
+    for store in values {
+        let held = || rows.iter().filter(|row| row.chain == store.chain);
+        let title = |goal: &TodoId| {
+            held()
+                .find(|row| row.row.id == goal.as_str())
+                .map_or_else(|| goal.to_string(), |row| row.row.body.clone())
+        };
+        match &store.root {
+            Err(why) if held().next().is_some() => {
+                println!("{}: {}", store.chain, why.sentence(title));
+            }
+            Ok(_) | Err(_) => {}
+        }
+    }
 }
 
 /// The stores that did not read and that the list must say. An absent store is a followed one no
@@ -576,7 +607,9 @@ pub(crate) fn price_word(reading: &Urgency) -> String {
     match reading {
         Urgency::Priced { price } | Urgency::Raised { price, .. } => gain(*price),
         Urgency::Missed => "missed".to_owned(),
-        Urgency::Unpriced | Urgency::Outside | Urgency::Level { .. } => "—".to_owned(),
+        Urgency::Unpriced | Urgency::Unranked | Urgency::Outside | Urgency::Level { .. } => {
+            "—".to_owned()
+        }
     }
 }
 
@@ -597,6 +630,7 @@ fn line(row: &ListRow, objective: &Objective) -> String {
             Composition::Leaf => "  (moves no situation)".to_owned(),
             Composition::Situation | Composition::Group { .. } => String::new(),
         },
+        Urgency::Unranked => format!("  (own {own})"),
         Urgency::Raised { by, .. } => format!("  (own {own}; {by} waits on it)"),
         Urgency::Level { level } => {
             format!("  (situation; level {})", level.as_deref().unwrap_or("∅"))

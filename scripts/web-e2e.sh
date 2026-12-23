@@ -722,7 +722,7 @@ spki="$(openssl x509 -in "$tls/leaf.pem" -pubkey -noout | openssl pkey -pubin -o
 # $SUZATARY_E2E_FIXTURES names the servers a run starts (scripts/look.sh needs five); empty, all.
 # `read` always starts: it is E2E_BASE.
 wanted() { [[ -z "${SUZATARY_E2E_FIXTURES:-}" || "$1" == read || " $SUZATARY_E2E_FIXTURES " == *" $1 "* ]]; }
-fixtures=(read proposed bootstrap connect links epoch lines rescrub wide calm lone settled planned unrooted weighted shell)
+fixtures=(read proposed bootstrap connect links epoch lines rescrub wide calm lone settled planned unrooted split weighted shell)
 # Journey 6's server needs the newest release's bundle, so only a run of web/e2e/journeys.test.ts starts it.
 if [[ ${#names_given[@]} -eq 0 || " ${names_given[*]} " == *" journeys "* ]]; then fixtures+=(before); fi
 # Journey 8 (web/e2e/journeys.test.ts) runs over the deploy's copy; the tree half sets none.
@@ -761,6 +761,8 @@ begin settled && start settled --stock settled
 # Its situations under no group: no root, so the box sends no price.
 begin planned && start planned --stock planned
 begin unrooted && start unrooted --stock unrooted
+# Two goals at the top, so nothing is ranked (the gallery only).
+begin split && start split --stock split
 # The Todos page over a group whose member has an offset, so it draws a note (the gallery only).
 begin weighted && start weighted --stock weighted
 # The service worker's server: its build is read from a file per request, so a scene can deploy

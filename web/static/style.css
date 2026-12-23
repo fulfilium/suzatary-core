@@ -617,6 +617,7 @@ h1,
 .sourcewho,
 .meta,
 .problem,
+.unranked,
 .nothere,
 .turnwaits,
 .cardid,
@@ -2666,8 +2667,13 @@ h1[tabindex="-1"]:focus {
 /* The one-line links on the todo list: to Settings while setup is unfinished, and to today's briefing when one
    exists. */
 .todaybriefing,
-.setupunfinished {
+.setupunfinished,
+.unranked {
   margin: 0 0 var(--s-2h);
+}
+
+.unranked {
+  color: var(--problem);
 }
 
 .setupunfinished a,

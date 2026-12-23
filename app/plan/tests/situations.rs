@@ -338,7 +338,7 @@ fn a_group_emptied_and_dropped_is_an_action_to_the_list_and_the_plan() {
     let read = Read::of_objects([(chain.clone(), Untrusted::none(), preview.objects().to_vec())]);
     let done = listed(&read.set(at(6)), &stores, &Objective::Own);
     let root = done.values[0].root.as_ref().map(|root| root.id.as_str());
-    assert_eq!(root, Some("root"));
+    assert_eq!(root, Ok("root"));
     assert!(done.values[0].components.is_empty());
     assert_eq!(shown(&done, "child"), Composition::Leaf);
     let a = done

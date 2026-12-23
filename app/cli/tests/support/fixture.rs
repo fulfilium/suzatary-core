@@ -1399,6 +1399,14 @@ fn write_plan<E: std::error::Error + Send + std::marker::Sync + 'static>(
             ("records", "The records", vec![to("papers")?]),
             ("plan", "The plan", vec![to("household")?, to("records")?]),
         ],
+        Stock::Split => vec![
+            (
+                "household",
+                "The household",
+                vec![to("home")?, to("garden")?],
+            ),
+            ("records", "The records", vec![to("papers")?]),
+        ],
         Stock::Unrooted
         | Stock::Cast
         | Stock::Weighted
@@ -2361,6 +2369,8 @@ pub enum Stock {
     Planned,
     /// The planned stock's situations and actions under no group, so no root and no price.
     Unrooted,
+    /// The planned stock without its top group, so two groups stand at the top and no root.
+    Split,
     /// Every todo of the cast, the first member of the first group counting little to it, so the
     /// list draws that group's note.
     Weighted,
@@ -2376,13 +2386,13 @@ impl Stock {
             Stock::Calm => vec![&todos.flat, &todos.checklist, &todos.high],
             Stock::Settled => vec![&todos.resolved],
             Stock::Lone => vec![&todos.flat],
-            Stock::Planned | Stock::Unrooted => Vec::new(),
+            Stock::Planned | Stock::Unrooted | Stock::Split => Vec::new(),
         }
     }
 
     /// Whether it writes the situations and actions of the plan.
     fn plans(self) -> bool {
-        matches!(self, Stock::Planned | Stock::Unrooted)
+        matches!(self, Stock::Planned | Stock::Unrooted | Stock::Split)
     }
 }
 

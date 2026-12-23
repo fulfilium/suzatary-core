@@ -12,6 +12,7 @@ use components::{
 use prodrome_json::FromJson;
 use prosopon::ToastKind;
 use std::collections::{BTreeMap, BTreeSet};
+use suzatary_todo::one_store::Top;
 use suzatary_todo::wire::todo::EntryState;
 
 use serde::Serialize;
@@ -2533,6 +2534,20 @@ impl Model {
         }
     }
 
+    /// Why nothing on this list is ranked, where its groups have no one root.
+    fn unranked(&self) -> Option<Node<Msg>> {
+        let fold = self.fold.as_ref()?;
+        let why = match fold.groups().top() {
+            Top::Unranked(why) => why,
+            Top::NoGoals | Top::One(_) => return None,
+        };
+        let said = why.sentence(|goal| {
+            fold.entry(goal.as_str())
+                .map_or_else(|| goal.to_string(), headline)
+        });
+        Some(para("unranked", said))
+    }
+
     fn pile_view(&self) -> Option<Node<Msg>> {
         let open = self.folds.of(&FoldKey::Place(PILE.to_owned()), Fold::Shut);
         pile::drawn(
@@ -2581,6 +2596,7 @@ impl Model {
                 Today::Briefed(day) => Some(view! { P "todaybriefing" [view! { A {Href => To::Briefing(day).href()} ["Today's briefing", mark(Mark::Chevron)] }] }),
                 Today::Unknown | Today::None => None,
             },
+            self.unranked(),
             self.problem.as_ref().filter(|_| !waiting).map(|p| para("problem", p.as_str())),
         ]
         .into_iter()
