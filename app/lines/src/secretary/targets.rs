@@ -25,12 +25,8 @@ pub struct Round<'a> {
 pub fn rounds(stored: &Stored) -> Vec<Round<'_>> {
     let mut rounds: Vec<Round<'_>> = Vec::new();
     for (turn, said) in stored.live() {
-        let opens = matches!(
-            shape(&said.turn),
-            TurnShape::Person { .. } | TurnShape::Act { .. }
-        );
         match rounds.last_mut() {
-            Some(round) if !opens => round.rest.push((turn, said)),
+            Some(round) if !said.turn.opens_round() => round.rest.push((turn, said)),
             Some(_) | None => rounds.push(Round {
                 conversation: &stored.id,
                 opening: (turn, said),

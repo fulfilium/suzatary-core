@@ -76,7 +76,7 @@ impl State {
                         post: self.postman.as_ref(),
                         reveal: self.reveal.as_ref(),
                         performer: self.acting.as_ref(),
-                        secrets: self.secrets.as_ref(),
+                        secrets: &self.secret_writer(),
                         verify: self.verify.as_ref(),
                         checks: self.checks.as_ref(),
                         signing: self.signing.as_ref(),
