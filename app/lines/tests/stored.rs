@@ -10,7 +10,9 @@ use std::fmt::Write as _;
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use prodrome_data::event::{Actor, Hash, canonical, parse_event};
+use prodrome_data::event::{
+    Actor, Hash, canonical, canonical_envelope, parse_envelope, parse_event, seal_hash,
+};
 use prodrome_data::husk::Husking as _;
 use suzatary_base::capability::{Datetime, Entropy};
 use suzatary_base::conversation_id::ConversationId;
@@ -19,6 +21,7 @@ use suzatary_conversations::secretary::store::{
     Covered, Decision, Entry, Kind, Namer, Rewind, RunId, Scope, Title,
 };
 use suzatary_conversations::secretary::taint::Taint;
+use suzatary_conversations::secretary::turn_shape::TurnShape;
 use suzatary_inbox::secretary::inbox::ProposalId;
 use suzatary_lines::secretary::line_event::{HuskVocabulary, LineEvent, LineVocabulary};
 use suzatary_lines::secretary::line_shape::{CodingShape, LineShape};
@@ -450,4 +453,25 @@ fn every_stored_line_reads_back() {
             assert_eq!(read, line, "{name}");
         }
     }
+}
+
+/// A model's turn as an older box's binary wrote it, copied from the web vectors that binary
+/// generated and not made by today's writer: it parses, prints back byte for byte, keeps its
+/// name, and stores no carry.
+#[test]
+fn a_line_an_older_box_wrote_reads_and_prints_as_written() {
+    const PRINT: &str = include_str!("objects/model-turn.py");
+    const NAME: &str = "2929a192f5c4488e0bc8fbdc829e771fa1f67e69cd0ce4b391ffd5b3b8eb33b5";
+    let envelope = parse_envelope::<LineEvent>(&LineVocabulary, PRINT).expect("a line parses");
+    assert_eq!(canonical_envelope(&envelope), PRINT, "byte for byte");
+    assert_eq!(seal_hash(&envelope).to_hex(), NAME, "it keeps its name");
+    let line = envelope.event().expect("a line");
+    assert!(matches!(
+        line.shape(),
+        LineShape::Said {
+            turn: TurnShape::Model { carries: None, .. },
+            ..
+        }
+    ));
+    assert_eq!(line.carries(), None);
 }

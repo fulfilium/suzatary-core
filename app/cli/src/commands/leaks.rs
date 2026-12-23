@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 
 use anyhow::Context as _;
 use suzatary_held::finding::{Finding, Verdict};
-use suzatary_held::leak::{Admitted, Findings, Matcher, Opaque, Scope, Vouch, placeheld};
+use suzatary_held::leak::{Admitted, Findings, Matcher, Opaque, Place, Scope, Vouch, placeheld};
 
 /// The rules a scan applies, as `--scope` spells them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
@@ -165,7 +165,7 @@ fn matched(args: &Scan) -> anyhow::Result<()> {
     for file in &args.files {
         let bytes = std::fs::read(file).with_context(|| format!("reading {}", file.display()))?;
         let path = file.to_string_lossy();
-        let opaque = Opaque::of(&bytes);
+        let opaque = Opaque::of(&bytes, Place::of(&path));
         if let (Some(why), Some(admitted)) = (Vouch::of(&path, opaque, &findings), &admitted)
             && !admitted.holds(&path, &bytes)
         {
@@ -204,7 +204,8 @@ fn scan_copy(dir: &Path) -> anyhow::Result<()> {
     std::io::stdin().read_to_end(&mut paths)?;
     let mut n = 0;
     for path in paths.split(|b| *b == 0).filter(|path| !path.is_empty()) {
-        let path = Path::new(std::str::from_utf8(path).context("a path that is not UTF-8")?);
+        let named = std::str::from_utf8(path).context("a path that is not UTF-8")?;
+        let path = Path::new(named);
         if std::fs::symlink_metadata(path)
             .with_context(|| format!("reading {}", path.display()))?
             .is_symlink()
@@ -213,7 +214,7 @@ fn scan_copy(dir: &Path) -> anyhow::Result<()> {
         }
         let bytes = std::fs::read(path).with_context(|| format!("reading {}", path.display()))?;
         let copy = match std::str::from_utf8(&bytes) {
-            Ok(text) => placeheld(text).into_bytes(),
+            Ok(text) => placeheld(text, Place::of(named)).into_bytes(),
             Err(_) => bytes,
         };
         n += 1;

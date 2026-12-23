@@ -144,7 +144,9 @@ What each layer does **not** catch, by design:
   matcher as text by design: a few escapes or short tokens, byte arrays,
   UTF-16, encodings the guard does not recognise, a sealed slot's ciphertext
   (neither check reads inside a `Locked(key='…', box='…')` box of 256·k + 16
-  bytes), and a payload cut across files that are each under the thresholds.
+  bytes in the four fixture directories `suzatary_held::leak::Place` names;
+  anywhere else it is an encoding, and a hit), and a payload cut across files
+  that are each under the thresholds.
 
 The guarantees are the plain-text checks (gitleaks and the matcher), the
 admission of opaque bytes by a person, and the review of every pull request
