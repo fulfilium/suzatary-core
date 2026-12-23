@@ -1684,6 +1684,22 @@ dl.facts dd {
   background: var(--sheet-solid);
 }
 
+/* The add sheet's button stays at the sheet's foot while the form scrolls under it, on an opaque strip down to the
+   sheet's edge. A focused field scrolls to above the strip. */
+.addfoot {
+  position: sticky;
+  bottom: calc(-1 * var(--s-4));
+  display: flex;
+  flex-direction: column;
+  margin-block: calc(-1 * var(--s-2)) calc(-1 * var(--s-3h));
+  padding-block: var(--s-2) max(var(--s-4), env(safe-area-inset-bottom));
+  background: var(--sheet-solid);
+}
+
+.sheet:has(.addfoot) {
+  scroll-padding-bottom: calc(var(--tap) + var(--s-2) + var(--s-4));
+}
+
 /* The More sheet's layer stands at rest: it has no motion of its own. */
 #moresheet {
   --shown: 1;
@@ -1697,13 +1713,6 @@ dl.facts dd {
     :is(.tabbar, .picker) {
       display: none;
     }
-  }
-
-  /* The add sheet's button stays at the sheet's foot while the form scrolls under it. */
-  .pickerhead > .addbtn {
-    position: sticky;
-    bottom: var(--s-2);
-    box-shadow: 0 0 0 var(--s-2) var(--sheet);
   }
 }
 
