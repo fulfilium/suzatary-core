@@ -551,6 +551,7 @@ impl Box_ {
             .env("SUZATARY_DEPLOY_INTERVAL", "1")
             .env("SUZATARY_DEPLOY_CACHE_POLL", "1")
             .env("SUZATARY_DEPLOY_JOURNEYS", "off")
+            .env("SUZATARY_DEPLOY_NIXOS_MARKER", self.scratch.join("NIXOS"))
             .env_remove("SUZATARY_APP_URL")
             .envs(env.iter().copied())
             .output()
@@ -714,7 +715,7 @@ struct Stopped {
     says: &'static [&'static str],
 }
 
-const STOPPED: [Stopped; 10] = [
+const STOPPED: [Stopped; 11] = [
     Stopped {
         name: "live-half-red",
         setup: |d| d.set("live-half", "1"),
@@ -779,7 +780,19 @@ const STOPPED: [Stopped; 10] = [
         name: "no-unit-in-the-target",
         setup: |d| d.set("consists", ""),
         carried: None,
-        says: &["no unit is part of suzatary-app.target"],
+        says: &["no unit is part of suzatary-app.target", "box -- install"],
+    },
+    Stopped {
+        name: "no-unit-in-the-target-on-nixos",
+        setup: |d| {
+            d.set("NIXOS", "");
+            d.set("consists", "");
+        },
+        carried: None,
+        says: &[
+            "no unit is part of suzatary-app.target",
+            "nixos-rebuild switch",
+        ],
     },
 ];
 

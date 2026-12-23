@@ -6,10 +6,13 @@
 use std::path::Path;
 use suzatary_digest::secretary::compacting::Compacting;
 use suzatary_io_model::model::TOKEN;
+use suzatary_tooling::system::{NIXOS_MARKER, System};
 
 use suzatary_base::capability::Clock;
 use suzatary_io_local::clock::SystemClock;
 use suzatary_mail::mail::account::Sync;
+
+mod host;
 
 use crate::instance;
 use suzatary_connect::secrets::SecretState;
@@ -226,6 +229,7 @@ fn deployment(path: &Path) {
                 );
             }
             print_models(&read);
+            print_host(&read);
         }
     }
 }
@@ -291,15 +295,27 @@ pub fn run(path: &Path, args: &Args) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// Where the gate answers, against the port `serve` would bind: the unit's `SUZATARY_WEB_PORT`
-/// (its `--port`) where it runs under the unit, else what the unit will bind.
-fn door_line(read: &crate::instance::Instance) -> String {
-    let under = std::env::var("SUZATARY_WEB_PORT")
+/// The host's lines. In a shell the unit's port is the door's, which `serve` must bind.
+fn print_host(read: &instance::Instance) {
+    let door = suzatary_server::gate::door(&read.deployment.app_url);
+    let binds = unit_port().or_else(|| door.map(|door| door.port()));
+    host::print(binds, &read.paths.whois_socket);
+}
+
+/// The port the web unit binds: its `SUZATARY_WEB_PORT` (its `--port`) where this runs under the
+/// unit.
+fn unit_port() -> Option<u16> {
+    std::env::var("SUZATARY_WEB_PORT")
         .ok()
-        .and_then(|port| port.parse::<u16>().ok());
+        .and_then(|port| port.parse().ok())
+}
+
+/// Where the gate answers, against the port `serve` would bind.
+fn door_line(read: &crate::instance::Instance) -> String {
     door_said(
         suzatary_server::gate::door(&read.deployment.app_url),
-        under.map_or(Binds::Shell(read.serving.port), Binds::Unit),
+        unit_port().map_or(Binds::Shell(read.serving.port), Binds::Unit),
+        System::read(Path::new(NIXOS_MARKER)),
     )
 }
 
@@ -308,13 +324,17 @@ enum Binds {
     /// Run by the unit: the port it was handed.
     Unit(u16),
     /// Run in a shell: the instance file's port, which a hand-run `serve` binds, while the unit
-    /// binds `services.suzatary.web.port`.
+    /// binds the `web.port` of its settings.
     Shell(u16),
 }
 
 /// The door line: a mismatch is an alarm only where the port compared is the one `serve` will
 /// bind; in a shell it says what the unit binds and what a hand-run `serve` would.
-fn door_said(door: Option<suzatary_server::gate::Door>, binds: Binds) -> String {
+fn door_said(door: Option<suzatary_server::gate::Door>, binds: Binds, system: System) -> String {
+    let (setting, settings) = match system {
+        System::NixOs => ("services.suzatary.web.port", "the NixOS configuration"),
+        System::Other => ("web.port", "~/.config/suzatary/box.nix"),
+    };
     match (door, binds) {
         (None, _) => "none: the gate cannot read app_url, and serve will not start".to_owned(),
         (Some(door), Binds::Unit(port) | Binds::Shell(port)) if door.port() == port => {
@@ -322,13 +342,12 @@ fn door_said(door: Option<suzatary_server::gate::Door>, binds: Binds) -> String 
         }
         (Some(door), Binds::Unit(port)) => format!(
             "{door}, but the unit binds port {port}: it will not start until \
-             services.suzatary.web.port is {}",
+             {setting} in {settings} is {}",
             door.port()
         ),
         (Some(door), Binds::Shell(port)) => format!(
-            "{door}; the unit binds services.suzatary.web.port (443 unless the system \
-             configuration sets another), and a `serve` run by hand here binds {port} and would \
-             refuse this door"
+            "{door}; the unit binds {setting} (443 unless {settings} sets another), and a \
+             `serve` run by hand here binds {port} and would refuse this door"
         ),
     }
 }
