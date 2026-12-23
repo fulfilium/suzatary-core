@@ -52,9 +52,13 @@ impl Verb for ProposeChanges {
         situation, a fact with a level): `level` as a whole percentage ('35%') and `rationale`, the \
         reason for it; a `situation` declares one, with `todo` its new id, `title` (Typst markup), \
         `component` (the group that holds it), `level` ('70%') and `why`, in one act; a `moves` \
-        gives a todo its moves: `moves` is the text `+s,+t,-u` (`+s` links the todo \
-        to situation s, `-s` drops the link), `due` a day (absent keeps the deadline) and `why` the reason; a situation whose level a \
-        measure writes is refused; a `members` names a GROUP as its `todo` and the todos to attach to \
+        states what a todo does for its goals: `moves` is the text `+s=0.7,+t=0.6/0.3,-u`. \
+        `+s=0.7` links the todo to the situation s and says that s stands at 0.7 once the todo is \
+        done, all else as it is now, so the level is above the one s has now; `/0.3` is the level \
+        of the situation if the todo misses its deadline, and a todo with a deadline needs it for \
+        each goal; `-u` drops the link. `due` is a day or `none` (absent keeps the deadline) and \
+        `why` the reason. Completing the todo raises its goals by itself: propose no `reprice` \
+        for it; a `members` names a GROUP as its `todo` and the todos to attach to \
         it (`add`) and detach from it (`remove`), both optional lists of ids — it is how a todo \
         moves between groups; a `note` records on its `todo`, usually a group, an entry that every \
         todo below it reads as context — `kind` (note, decision or rule) and `words` (Typst \

@@ -19,7 +19,8 @@ use crate::todoparts::{is_open, kind};
 /// How a store that prices lists one open action (`suzatary_plan::listed::Urgency`).
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) enum Listed {
-    /// Its price against its store's plan, and the situations it moves, in id order.
+    /// Its price against its store's plan, and the situations it moves, in id order; the groups that
+    /// hold it where it names no situation.
     Priced { price: f64, moves: Vec<String> },
     /// The own price of `by`, an open todo upstream of it by waits that is more urgent.
     Raised { price: f64, by: String },
@@ -113,15 +114,20 @@ impl Needs {
                             price: value,
                             by: open[by].todo.clone(),
                         },
-                        (Reading::Own, Some(Priced { price, moves, .. })) => match price {
-                            Price::Open { price } => Listed::Priced {
-                                price: *price,
-                                moves: moves.clone(),
-                            },
-                            Price::Missed => Listed::Missed {
-                                moves: moves.clone(),
-                            },
-                        },
+                        (Reading::Own, Some(Priced { price, moves, .. })) => {
+                            let moves = if moves.is_empty() {
+                                groups.holding(&e.todo).map(str::to_owned).collect()
+                            } else {
+                                moves.clone()
+                            };
+                            match price {
+                                Price::Open { price } => Listed::Priced {
+                                    price: *price,
+                                    moves,
+                                },
+                                Price::Missed => Listed::Missed { moves },
+                            }
+                        }
                         (Reading::Own, None) => Listed::Unpriced,
                     };
                     (e.todo.clone(), listed)
