@@ -1,5 +1,7 @@
 //! The price of each open todo of a store: the Prodrome's `groups::Plan` read with the moves that
-//! the todos state and against the plan as it is.
+//! the todos state and against the plan as it is. It is not read against a plan where every other
+//! todo is done, because two todos that each suffice for one goal would then both read as worth
+//! nothing.
 
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};

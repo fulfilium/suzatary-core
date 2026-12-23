@@ -1,4 +1,8 @@
 //! The paths of one origin that a plugin or a grant reaches: a non-empty set of prefixes.
+//!
+//! A grant is limited to path prefixes and not only to an origin, because one origin can serve
+//! many APIs: a calendar plugin allowed all of `www.googleapis.com` could also write to the
+//! account's file storage there.
 
 use std::collections::BTreeSet;
 
