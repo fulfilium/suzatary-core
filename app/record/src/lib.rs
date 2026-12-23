@@ -13,4 +13,7 @@ pub mod todo;
 pub mod wire {
     //! The web's payloads of a record.
     pub mod record;
+    mod work;
+
+    pub use work::{Does, Work};
 }

@@ -38,9 +38,12 @@ pub struct TodoAddArgs {
     source_hash: Caught<Option<String>>,
     date: Option<String>,
     parent: Option<String>,
-    /// The situations the todo moves once done, in the text of `todo update --moves`.
+    /// What the todo does for its goals, comma-separated: `+goal=0.7` says that the situation
+    /// `goal` stands at 0.7 once the todo is done, all else as it is now, so the level is above
+    /// the one it has now; `+goal=0.7/0.4` also says that it stands at 0.4 if the todo misses its
+    /// deadline, which a todo with a deadline needs for each goal.
     moves: Option<String>,
-    /// The todo's deadline for its moves: a day, or `none`.
+    /// The todo's deadline: a day, or `none`.
     due: Option<String>,
 }
 

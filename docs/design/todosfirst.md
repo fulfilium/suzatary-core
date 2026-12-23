@@ -177,7 +177,7 @@ and so does the group's rule. It is said where a group's members are set, in wor
 - *A level that cannot be meant.* "If missed" above "With this done" is refused under the field,
   because the store refuses it too. "With this done" below the level now is allowed, since a goal can
   rise after the todo was written, and the line under it says "Already at 60%, so this adds nothing".
-- *How likely the todo is to work* is not asked. A stored value stays, and a new link holds 1.
+- *How likely the todo is to work* is not asked, and a link does not hold it.
 
 *A todo that repeats* has the field "Repeats every N days" in place of the deadline, so no goal has
 "If missed". "With this done" is the goal's level just after each time it is done. The level then
@@ -239,8 +239,7 @@ level with the todo done.
 beside a goal depends on whether the todo has a deadline. This is what the page needs:
 
 ```rust
-/// The effects in force of one todo on one goal, read beside the goal's level now
-/// (prodrome, reading/src/groups.rs).
+/// One todo's work for one goal, from `Plan::moved_with` (prodrome, reading/src/groups.rs).
 pub struct Lift { pub goal: Located, pub now: Level, pub then: Then }
 
 pub enum Then {
@@ -254,8 +253,8 @@ with no deadline has no `missed`, so no page can print one. A past row is a `Due
 list `past`, and only that list draws the three buttons in place of the checkbox. `Listed` on the
 page becomes the three lists, each holding its rows, and the page has no flag for "waiting".
 
-**Edward Kmett and Justin Le: the one general piece.** `Plan::lifts(&Located) -> &[Lift]` names
-no Suzatary type, so it belongs to the Prodrome, beside the link reading that it calls. Its laws,
+**Edward Kmett and Justin Le: the one general piece.** `Plan::moved_with` gives the levels
+of each goal of a todo: now, with the todo done, and if it is missed. It is the Prodrome's. Its laws,
 where nothing else changes: once the todo is done by its deadline, the goal reads `done`; once the
 deadline has passed with the todo not done, or done on a later day, the goal reads `missed`. The day
 is the completion's own, never the day it was recorded. They are tested there.
@@ -272,14 +271,13 @@ control and an opening title is missing, it is a gap in Prosopon and is named in
 
 1. **Meaning.** `Lift` is a goal's level now and after one act. There is no other new concept.
 2. **Already there.** `Effects` and its link reading, the order (`waits::readings`), a todo's goals
-   (`Moves`, `link::goals_of`), the instant on a completion event, the pile, the notice.
+   (`Moves`, `Effects::situations`), the instant on a completion event, the pile, the notice.
 3. **Law.** The two laws above, and the order property of the page.
 4. **By construction.** A past row cannot be completed by one tap, and the page cannot sort: it receives a
    list, and it has no comparison to sort with.
 5. **What goes.** In `app/pages/src/todos.rs`: `Grouping`, `Band`, `Worth`, the sections, the facet
    chips, the head column, the rule lines, the wide pane, the picker bar. In the Edit sheet: the
-   two percents of a cycle, in `form.rs`. In `app/inbox/src/situations.rs`: the levels that
-   `ended` writes on the goals. Then `gained` in
+   two percents of a cycle, in `form.rs`. Then `gained` in
    `todoparts.rs`, `gain` in `app/todo/src/shown.rs`, and the register `todos.by`. The wire's list
    of moved ids becomes the list of lifts.
 
@@ -287,9 +285,8 @@ control and an opening title is missing, it is a gap in Prosopon and is named in
 
 The build is a separate task. It waits for PR 516.
 
-1. Prodrome: `Plan::lifts` with its laws, over the link reading it has. Then move the pin.
+1. Prodrome: `Plan::moved_with` with its laws. Done in 0.14.0. Settling a todo writes no level.
 2. The wire: `Priced` carries lifts. The terminal prints them, and `gain` goes.
-   Settling a todo stops writing levels.
 3. The page and the Edit sheet, on master after PR 516, with everything they replace deleted in the
    same change.
 4. The shots, and the journey: open the page, the most urgent action is on the first screen,

@@ -341,13 +341,12 @@ pub fn reds_from_change(runs: &[Run], window: Window) -> Result<Reading, Unread>
     Ok(Reading(count(stayed) / count(red.len())))
 }
 
-/// Share of the known moves, gains and costs together, that came true.
+/// Share of the known claims that came true.
 ///
 /// # Errors
-/// No move is known: none was made, or no level of its situation was written since.
+/// No claim is known: none was made, or no judgment of its goal was written since.
 pub fn moves_come_true(came: &CameTrue) -> Result<Reading, Unread> {
     came.overall()
-        .pooled()
         .share()
         .and_then(Reading::new)
         .ok_or(Unread::NoMovesKnown)
