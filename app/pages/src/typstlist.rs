@@ -10,6 +10,7 @@ use suzatary_base::reference::Reference;
 use ts_rs::TS;
 use viewtree::{Node, Program, view};
 
+use crate::actions::ordered;
 use crate::chrome::{self, Chrome, Masthead, Shape, Width};
 use crate::held::{Folded, Unsents};
 use crate::needsyou::{Named, Route};
@@ -17,7 +18,6 @@ use crate::pile::Taps;
 use crate::places::Place;
 use crate::runtime::{self, Context, Effect, Gate, Input, Listening, Local, Opens};
 use crate::todoparts::{Acting, Asked, Verb, applicable, headline, offered, press, preview};
-use crate::todos::{Filter, Worth};
 use crate::zone::ms;
 use prosopon::{Slot, read, watch};
 use suzatary_base::escape::{Escaped, unescape_markup};
@@ -168,28 +168,11 @@ fn row(chain: &str, gate: Gate, f: &Folded, e: &Entry) -> Row {
     }
 }
 
-/// The rows the list shows by default (`todos::Filter`), ordered as the list page orders its
-/// lines (`todos::Worth`, at the shown price), ties by reference so a redraw never shuffles.
+/// The rows that are still to do, in the order of the Todos page.
 #[must_use]
 pub(crate) fn shown<'a>(f: &'a Folded, chain: &str, taps: &Taps) -> Vec<&'a Entry> {
-    let needs = f.needs(chain);
-    let worth = |e: &Entry| {
-        needs
-            .listed(&e.todo)
-            .map_or_else(|| Worth::of(e), |listed| Worth::Listed(listed.clone()))
-    };
-    let filter = Filter::default();
-    let now = ms(&f.at).unwrap_or_default();
-    let mut rows: Vec<&Entry> = f
-        .entries
-        .iter()
-        .filter(|e| filter.takes(e, now) && taps.piled(&e.todo).is_none())
-        .collect();
-    rows.sort_by(|a, b| {
-        worth(a)
-            .by_urgency(&worth(b))
-            .then_with(|| a.todo.cmp(&b.todo))
-    });
+    let mut rows = ordered(f, chain);
+    rows.retain(|e| taps.piled(&e.todo).is_none());
     rows
 }
 
@@ -480,10 +463,10 @@ mod tests {
     }
 
     proptest! {
-        /// Law (the Typst list's order rests on it): the order is the list page's urgency, then the
-        /// reference, a total order, so the rows are one sequence whatever order the fold holds.
+        /// Law (the Typst list's order rests on it): the order is total, so the rows are one sequence
+        /// whatever order the fold holds.
         #[test]
-        fn the_rows_are_in_the_list_pages_order_whatever_the_folds(
+        fn the_rows_are_one_sequence_whatever_the_folds_order(
             entries in proptest::collection::vec(entry(), 0..10).prop_shuffle(),
         ) {
             let f = fold(&entries);
@@ -491,13 +474,6 @@ mod tests {
             reversed.reverse();
             let g = fold(&reversed);
             prop_assert_eq!(shown_ids(&f), shown_ids(&g));
-            for w in shown(&f, "life", &Taps::default()).windows(2) {
-                let (a, b) = (Worth::of(w[0]), Worth::of(w[1]));
-                prop_assert_ne!(a.by_urgency(&b), std::cmp::Ordering::Greater);
-                if a.by_urgency(&b) == std::cmp::Ordering::Equal {
-                    prop_assert!(w[0].todo <= w[1].todo);
-                }
-            }
         }
 
         /// Law (the closed world rests on it): a title is markup only where the box rendered it and

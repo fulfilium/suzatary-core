@@ -6,7 +6,7 @@ use std::cmp::Ordering;
 
 use suzatary_plan::listed::by_number;
 use suzatary_record::role::SITUATION;
-use suzatary_record::wire::work::Work;
+use suzatary_record::wire::Work;
 use suzatary_todo::wire::todo::{Entry, Fulfillment};
 
 use crate::held::Folded;

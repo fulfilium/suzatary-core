@@ -7,7 +7,7 @@ use ts_rs::TS;
 use viewtree::machine::Machine;
 
 use crate::link::Link;
-use crate::todos::{dated_next, whole};
+use crate::todos::whole;
 use crate::zone::{Offset, ms, next_day_ms};
 
 mod stale;
@@ -281,14 +281,14 @@ impl Fold {
         }
     }
 
-    /// When what is shown next moves: the core's next change, a dated row entering or leaving
-    /// the fortnight, or the owner's next midnight, for what is printed to the day. A cached
+    /// When what is shown next moves: the core's next change, or the owner's next midnight, for what
+    /// is printed to the day. A cached
     /// fold does not know the first, and the box's answer replaces it.
     #[must_use]
     pub(crate) fn wake(&self, now: i64, offsets: &[Offset]) -> Wake {
         match self {
             Fold::Unloaded => Wake::Never,
-            Fold::Shown { entries, at, by } => {
+            Fold::Shown { by, .. } => {
                 let core = match by {
                     By::Now(Now {
                         next: Some(next), ..
@@ -298,17 +298,11 @@ impl Fold {
                     }),
                     By::Now(Now { next: None, .. }) | By::Cached { .. } => Wake::Never,
                 };
-                let specs = entries
-                    .iter()
-                    .filter_map(|e| e.authored.as_ref()?.spec.as_deref());
-                let dated = ms(at)
-                    .and_then(|at| dated_next(specs, at))
-                    .map_or(Wake::Never, |ms| Wake::At { ms, exact: true });
                 let midnight = Wake::At {
                     ms: next_day_ms(offsets, now),
                     exact: true,
                 };
-                core.meet(dated).meet(midnight)
+                core.meet(midnight)
             }
         }
     }

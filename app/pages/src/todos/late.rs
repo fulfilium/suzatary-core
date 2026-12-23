@@ -89,7 +89,7 @@ impl Model {
             Ok(day) => day,
             Err(why) => {
                 said.say(why);
-                return vec![alert(why)];
+                return vec![alert(why.to_owned())];
             }
         };
         let (todo, what) = (todo.clone(), *what);

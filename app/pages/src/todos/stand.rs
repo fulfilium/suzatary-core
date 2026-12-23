@@ -6,7 +6,8 @@ use suzatary_todo::one_store::Top;
 use suzatary_todo::wire::todo::{Entry, Fulfillment};
 use viewtree::Attr::Data;
 use viewtree::kit::para;
-use viewtree::{Never, Node, view};
+use viewtree::node::Never;
+use viewtree::{Node, view};
 
 use super::rows::{Shown, Spot, Within};
 use super::{Model, Msg, Stop};

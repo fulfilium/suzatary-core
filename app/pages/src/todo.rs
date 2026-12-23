@@ -40,7 +40,7 @@ use crate::places::{Place, Question};
 use crate::restore::{self, Ends, Restore, Restoring};
 use crate::runtime::{
     self, Act, AppEffect, Context, Core, Effect, Gate, Input, Kept, Listening, Local, Secret,
-    alert, pressed,
+    When, alert, pressed,
 };
 use crate::serves::{ServesMsg, Serving};
 use crate::todoparts::{
@@ -594,6 +594,7 @@ impl Model {
             &self.chain,
             &self.id,
             acting,
+            When::Now,
             note,
             Ask::Written { write },
         )]
@@ -1271,7 +1272,7 @@ impl Model {
         };
         let own = worded(Standing::of_entry(e));
         let waiting = needs
-            .is_some_and(|n| n.waits(&e.todo))
+            .is_some_and(|n| !n.on(&e.todo).is_empty())
             .then(|| chip("waiting", ""));
         let titled = |todo: &str| {
             let fold = match &self.fold {

@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 use suzatary_api::wire::{Priced, PricesPayload};
-use suzatary_record::wire::work::Work;
+use suzatary_record::wire::Work;
 use suzatary_todo::wire::todo::Entry;
 use ts_rs::TS;
 

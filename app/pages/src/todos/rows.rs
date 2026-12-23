@@ -2,14 +2,15 @@
 
 use chrono::NaiveDate;
 use components::{Fold, Go, Header, Tick, button, checkbox, unfolds};
-use suzatary_record::wire::work::{Does, Work};
+use suzatary_record::wire::{Does, Work};
 use suzatary_todo::wire::todo::{Entry, EntryState};
 use viewtree::Attr::{AriaLabel, Data, Title};
-use viewtree::{Never, Node, view};
+use viewtree::node::Never;
+use viewtree::{Node, view};
 
 use super::{Model, Msg, acts_field, measured_chip};
 use crate::actions::{Next, Past, Waiting};
-use crate::chrome::{chip, rich_block};
+use crate::chrome::{chip, rich};
 use crate::pile::{Placed, Why};
 use crate::places::Place as To;
 use crate::todoparts::{self as parts, Verb, applicable, conflicts, finish, headline, is_open};
@@ -232,7 +233,7 @@ impl Model {
     fn opened_row(&self, e: &Entry) -> Vec<Node<Msg>> {
         let id = &e.todo;
         let detail = e.authored.as_ref().filter(|a| !a.detail.is_empty()).map(|a| {
-            rich_block(a.rich.detail.as_deref(), &a.detail, "rowdetail")
+            rich(a.rich.detail.as_deref(), &a.detail, "rowdetail")
         });
         let verb = |v: Verb| button(v.label(), Go::Act(Msg::Act(id.clone(), v)));
         let offers = |v: Verb| self.writes() && applicable(e).contains(&v);

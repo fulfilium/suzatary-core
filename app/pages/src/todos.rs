@@ -47,7 +47,7 @@ use crate::runtime::{
     Listening, Local, Register, When, alert,
 };
 use crate::settings::Section;
-use crate::todoparts::{self as parts, Acting, Goes, Verb, applicable, finish, headline, is_open, kind, press};
+use crate::todoparts::{self as parts, Acting, Goes, Verb, applicable, finish, headline, is_open, press};
 use crate::zone::{day_ms, ms as ms_of};
 
 #[derive(Debug, Clone, FromJson, TS)]
@@ -238,6 +238,7 @@ struct Lists<'a> {
     waiting: Vec<Shown<'a>>,
 }
 
+#[derive(Clone)]
 pub struct Model {
     context: Context,
     chain: String,
@@ -597,7 +598,7 @@ impl Model {
             Msg::Late(m) => self.late(m),
             Msg::Level(m) => match self.level.update(&self.chain, m) {
                 Asks::Nothing => Vec::new(),
-                Asks::Say(words) => vec![alert(words)],
+                Asks::Say(words) => vec![alert(words.to_owned())],
                 Asks::Act(act) => vec![Effect::Other(AppEffect::Act {
                     ask: Ask::Level,
                     act,
