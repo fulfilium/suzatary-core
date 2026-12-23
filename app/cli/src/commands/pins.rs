@@ -24,7 +24,6 @@ use suzatary_base::chains::ChainName;
 use suzatary_conversations::nonempty::NonEmpty;
 use suzatary_record::record::ChainEvent;
 use suzatary_signatures::believed::{Believed, unlinked};
-use suzatary_store::store::{Reads as _, linearised};
 
 use crate::instance::{ChainDir, Instance};
 
@@ -200,7 +199,6 @@ enum Finding {
     /// The chain does not read as a DAG, so nothing after it is claimed.
     Unread(String),
     Headless,
-    HeadUnread(Hash),
     PinLost(Hash),
     FewerPriced {
         now: usize,
@@ -229,7 +227,6 @@ impl fmt::Display for Finding {
             Finding::Store(found) => write!(f, "store: {}", found.short()),
             Finding::Unread(why) => write!(f, "dag: the chain does not read: {why}"),
             Finding::Headless => write!(f, "dag: the chain has no head"),
-            Finding::HeadUnread(head) => write!(f, "dag: head {head} is no object it reads"),
             Finding::PinLost(head) => write!(f, "pin: pinned head {head} is no object it reads"),
             Finding::FewerPriced { now, pinned } => write!(
                 f,
@@ -263,16 +260,16 @@ impl fmt::Display for Finding {
 
 /// Every claim about `chain` at `at`, against `pin` where it has one: when they all hold, the
 /// chain's heads and priced count, its pin if recorded now; else each claim that does not.
+/// Both come from one `Dag`, so a write during the check cannot set them against each other.
 fn held(chain: &ChainDir, pin: Option<&Pin>, at: Datetime) -> Result<Pin, Vec<Finding>> {
     let mut found: Vec<Finding> = prodrome_store::store::verify_prints(&chain.events)
         .into_iter()
         .map(|found| Finding::Store(Box::new(found)))
         .collect();
     let objects = super::chain_at(chain.events.clone(), chain.policy.untrusted.clone());
-    let (read, heads) = match (linearised(objects.inner()), objects.tips()) {
-        (Ok(read), Ok(heads)) => (read, heads),
-        (Err(why), _) => return Err(with(found, Finding::Unread(why.to_string()))),
-        (_, Err(why)) => return Err(with(found, Finding::Unread(why.to_string()))),
+    let dag = match objects.inner().dag() {
+        Ok(dag) => dag,
+        Err(why) => return Err(with(found, Finding::Unread(why.to_string()))),
     };
     found.extend(
         objects
@@ -280,25 +277,17 @@ fn held(chain: &ChainDir, pin: Option<&Pin>, at: Datetime) -> Result<Pin, Vec<Fi
             .into_iter()
             .map(|found| Finding::Store(Box::new(found))),
     );
-    let names: BTreeSet<&Hash> = read.iter().map(|(name, _)| name).collect();
-    found.extend(
-        heads
-            .iter()
-            .filter(|head| !names.contains(head))
-            .copied()
-            .map(Finding::HeadUnread),
-    );
     if let Some(pin) = pin {
         found.extend(
             pin.heads
                 .as_slice()
                 .iter()
-                .filter(|head| !names.contains(head))
+                .filter(|head| !dag.objects().contains_key(head))
                 .copied()
                 .map(Finding::PinLost),
         );
     }
-    let priced = match priced(read, chain, at) {
+    let priced = match priced(&dag, chain, at) {
         Ok((priced, findings)) => {
             found.extend(findings);
             priced
@@ -311,7 +300,7 @@ fn held(chain: &ChainDir, pin: Option<&Pin>, at: Datetime) -> Result<Pin, Vec<Fi
             pinned: pin.priced,
         });
     }
-    match NonEmpty::of(heads) {
+    match NonEmpty::of(dag.tips().into_iter().collect()) {
         Some(heads) if found.is_empty() => Ok(Pin { heads, priced }),
         Some(_) => Err(found),
         None => Err(with(found, Finding::Headless)),
@@ -326,13 +315,11 @@ fn with(mut found: Vec<Finding>, finding: Finding) -> Vec<Finding> {
 /// How many todos the chain prices at `at`, and each function that does not link or price in
 /// [0, 1]; `Err` where it does not fold.
 fn priced(
-    read: Vec<(Hash, suzatary_record::record::Envelope)>,
+    dag: &Dag<ChainEvent>,
     chain: &ChainDir,
     at: Datetime,
 ) -> Result<(usize, Vec<Finding>), Finding> {
-    let sides = read
-        .into_iter()
-        .collect::<Dag<_>>()
+    let sides = dag
         .nodes()
         .map(ChainEvent::sides)
         .map_err(|why| Finding::Unfolded(why.to_string()))?;

@@ -262,7 +262,7 @@ is not running; a kill it cannot catch leaves them stopped, and its "paused" lin
 ## A deploy restarts every unit that runs the app
 
 The units that run the app for longer than one job are the ones part of
-`suzatary-app.target`, declared by `servingUnit` in `nix/nixos-module.nix`,
+`suzatary-app.target`, declared by `longRunning` in `nix/units.nix`,
 and once the roots run links the new app a deploy try-restarts each of
 them that is running and checks that it runs the new app (today the web and
 the IMAP watcher).
