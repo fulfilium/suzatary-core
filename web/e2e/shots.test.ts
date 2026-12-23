@@ -933,6 +933,71 @@ const SHOTS: readonly Shot[] = [
       await page.waitFor(`document.querySelector(".addsheet.open") === null`);
     },
   },
+  // The foot of the page with a notice on it: over the add sheet, above a composer of five lines, and in the tile it
+  // was raised from.
+  {
+    name: "add-sheet-notice",
+    hash: "#/",
+    ready: `document.querySelectorAll(".tree .row").length > 0`,
+    base: WRITE_BASE,
+    phoneOnly: true,
+    act: async (page: Page): Promise<void> => {
+      await doneFromList(page, todos.high.id, click);
+      await page.waitFor(toastSays("Done: "), { timeout: 8000 });
+      await page.click(".picker .pickerhandle");
+      await page.waitFor(`document.querySelector(".addsheet.open") !== null && document.getAnimations().length === 0`);
+    },
+    undo: async (page: Page): Promise<void> => {
+      await page.evaluate(`document.querySelector(".scrim").click()`);
+      await page.waitFor(`document.querySelector(".addsheet.open") === null`);
+      await undoFromToast(page);
+    },
+  },
+  {
+    name: "composer-notice",
+    hash: "#/",
+    ready: `document.querySelectorAll(".tree .row").length > 0`,
+    base: WRITE_BASE,
+    phoneOnly: true,
+    act: async (page: Page): Promise<void> => {
+      const id = await freshConversation(page, WRITE_BASE);
+      await page.evaluate(`location.hash = "#/"`);
+      await page.waitFor(`document.querySelectorAll(".tree .row").length > 0`);
+      await doneFromList(page, todos.high.id, click);
+      await page.waitFor(toastSays("Done: "), { timeout: 8000 });
+      await page.evaluate(`location.hash = "#/secretary/${id}"`);
+      await page.waitFor(`document.querySelector("#compose") !== null`);
+      await page.type("#compose", "Which bills fall due\nthis week, and which\nof them are already\npaid from the joint\naccount?");
+    },
+    undo: undoFromToast,
+  },
+  {
+    name: "tile-chat-notice",
+    hash: "#/",
+    ready: `document.querySelectorAll(".tree .row").length > 0`,
+    base: WRITE_BASE,
+    width: 1440,
+    height: 900,
+    act: async (page: Page, snap: (name: string) => Promise<void>): Promise<void> => {
+      await page.evaluate(`location.hash = "#/todo/${todos.high.id}"`);
+      await page.waitFor(`document.querySelector(".tile .todoview .act-done") !== null`);
+      if (!(await page.evaluate<boolean>(`document.querySelector("#view > .tile .panelbody") !== null`))) await page.click("#beside");
+      await page.waitFor(`document.querySelector("#view > .tile .panelbody #compose") !== null`);
+      await page.click(".tile .todoview .act-done");
+      await page.waitFor(toastSays("Done: "), { timeout: 8000 });
+      await snap("tile-todo-notice");
+      await undoFromToast(page);
+      const copy = "#view > .tile .panelbody .turn-model .copyblock";
+      await page.type("#compose", "Is the lease renewed?");
+      await page.click("#view > .tile .panelbody .composesend");
+      await page.waitFor(`document.querySelector("${copy}") !== null`, { timeout: 20000 });
+      await page.evaluate(`[...document.querySelectorAll("${copy}")].at(-1).click()`);
+      await page.waitFor(`document.getElementById("toast")?.textContent.toLowerCase().includes("cop") === true`, { timeout: 8000 });
+    },
+    undo: async (page: Page): Promise<void> => {
+      await page.click("#view > .tile .hidesecretary");
+    },
+  },
   {
     name: "new-conversation-keyboard",
     hash: "#/secretary/default",

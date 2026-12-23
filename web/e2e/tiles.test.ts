@@ -33,11 +33,12 @@ type Seen = {
   tiled: boolean;
   root: number;
   room: number;
-  tiles: { cls: string; x: number; y: number; w: number; bottom: number }[];
+  // `room` is what the tile ends in under its last words, so that they scroll clear of what stands over it.
+  tiles: { cls: string; x: number; y: number; w: number; bottom: number; room: number }[];
   header: number;
   // The bar at the window's foot (a phone's chrome), and the add sheet's handle docked above it.
   foot: Box | null;
-  handle: Box | null;
+  handle: (Box & { left: number; right: number }) | null;
   scrolls: boolean;
   sideways: boolean;
   inner: { w: number; h: number };
@@ -53,10 +54,10 @@ const SEEN = `(() => {
     tiled: document.querySelector("#view").classList.contains("tiled"),
     root: parseFloat(getComputedStyle(document.documentElement).fontSize),
     room: r(document.querySelector("#view")).width,
-    tiles: [...document.querySelectorAll("#view > .tile")].map((t) => ({ cls: t.querySelector(".todospane, .inboxpage") ? "list" : t.querySelector(".todoview") ? "todo" : t.querySelector(".panelbody") ? "aside" : "other", x: r(t).x, y: r(t).y, w: r(t).width, bottom: r(t).bottom })),
+    tiles: [...document.querySelectorAll("#view > .tile")].map((t) => ({ cls: t.querySelector(".todospane, .inboxpage") ? "list" : t.querySelector(".todoview") ? "todo" : t.querySelector(".panelbody") ? "aside" : "other", x: r(t).x, y: r(t).y, w: r(t).width, bottom: r(t).bottom, room: parseFloat(getComputedStyle(t, "::after").height) || 0 })),
     header: r(document.querySelector("header")).bottom,
     foot: fixed(bar) ? { top: r(bar).top, bottom: r(bar).bottom } : null,
-    handle: fixed(picker) && document.querySelector(".addsheet.open") === null ? { top: r(picker.querySelector(".pickerhandle")).top, bottom: r(picker.querySelector(".pickerhandle")).bottom } : null,
+    handle: fixed(picker) && document.querySelector(".addsheet.open") === null ? { top: r(picker.querySelector(".pickerhandle")).top, bottom: r(picker.querySelector(".pickerhandle")).bottom, left: r(picker).left, right: r(picker).right } : null,
     scrolls: document.documentElement.scrollHeight > innerHeight,
     sideways: document.documentElement.scrollWidth > document.documentElement.clientWidth,
     inner: { w: innerWidth, h: innerHeight },
@@ -76,7 +77,8 @@ const TILES: { readonly [K in "hidden" | "shown"]: readonly (readonly [number, n
 };
 const tilesFor = (w: number, open: boolean): number => (TILES[open ? "shown" : "hidden"].filter(([from]) => w >= from).pop() ?? [0, 1])[1];
 
-// The law: tiles stand exactly where the room holds their least widths and dividers, none under a bar in either chrome.
+// The law: tiles stand exactly where the room holds their least widths and dividers, each with room for what stands over
+// its foot in either chrome.
 // The header's door is hidden exactly where the secretary is drawn, on a todo at every width and on the list under the
 // wide chrome.
 const agree = (s: Seen, where: string, open = false): void => {
@@ -98,8 +100,9 @@ const stand = (s: Seen, where: string): void => {
     assert.ok(t.w + 0.5 >= (least[t.cls as keyof typeof least] * s.root) / 16, `${where}: the ${t.cls} is ${t.w} px, under its least`);
     assert.ok(t.y + 0.5 >= s.header, `${at} is under the header (to ${s.header})`);
     assert.ok(t.bottom <= s.inner.h + 0.5, `${at} is past the window's foot`);
-    if (s.foot !== null) assert.ok(t.bottom <= s.foot.top + 0.5, `${at} is under the bar (from ${s.foot.top})`);
-    if (s.handle !== null) assert.ok(t.bottom <= s.handle.top + 0.5, `${at} is under the add sheet's handle (from ${s.handle.top})`);
+    const clears = (top: number, what: string): void => assert.ok(t.room + 0.5 >= t.bottom - top, `${at} keeps ${t.room} px, under ${what} (from ${top})`);
+    if (s.foot !== null) clears(s.foot.top, "the bar");
+    if (s.handle !== null && s.handle.left < t.x + t.w - 0.5 && s.handle.right > t.x + 0.5) clears(s.handle.top, "the add sheet's handle");
   }
   assert.equal(s.scrolls, false, `${where}: the page scrolls; its tiles should`);
 };
@@ -338,7 +341,7 @@ app.scene("at 390 x 470 px the add sheet's button is above the tab bar, and with
     document.querySelector(".sourcefield-text").focus();
     window.visualViewport.dispatchEvent(new Event("resize"));
   })()`);
-  await app.page.waitFor(`getComputedStyle(document.querySelector(".tabbar")).visibility === "hidden"`);
+  await app.page.waitFor(`document.querySelector(".tabbar").getClientRects().length === 0`);
   const foot = await app.page.evaluate<number>(`Math.round(document.querySelector("[data-layer=add] .sheet").getBoundingClientRect().bottom)`);
   assert.equal(foot, 270, "the sheet's foot is where the keyboard begins");
   await app.page.evaluate(`document.querySelector(".scrim").click()`);
@@ -715,9 +718,9 @@ app.scene("at 960 by 900, a conversation opened from the inbox stands beside it 
   await app.page.evaluate(`document.querySelector("#view > .tile .inboxpage").dispatchEvent(new CustomEvent("suzatary:open", { bubbles: true, cancelable: true, detail: "#/secretary/default" }))`);
   await app.page.waitFor(`document.querySelectorAll("#view > .tile").length === 2 && document.querySelector(".tile .conversation .compose") !== null`, { timeout: 20000 });
   await app.page.evaluate(SETTLED);
-  // The composer sticks to its tile's foot: no bar stands over a tile beside another, so it keeps no room for one.
-  const [bottom, compose, tile] = await app.page.evaluate<[string, number, number]>(`(() => { const c = document.querySelector(".tile .conversation > .pagebody > .compose"); return [getComputedStyle(c).bottom, c.getBoundingClientRect().bottom, c.closest(".tile").getBoundingClientRect().bottom]; })()`);
-  assert.equal(bottom, "0px", "the composer keeps no room for a bar");
+  // The composer is docked in its tile, which reaches the window's foot: it stands on the bar.
+  const [bar, compose, tile] = await app.page.evaluate<[number, number, number]>(`(() => { const c = document.querySelector(".tile .conversation > .pagebody > .compose"); return [document.querySelector(".tabbar").getBoundingClientRect().top, c.getBoundingClientRect().bottom, c.closest(".tile").getBoundingClientRect().bottom]; })()`);
+  assert.ok(Math.abs(compose - bar) <= 1, `the composer ends at ${compose}, on the bar (from ${bar})`);
   // The conversation draws no list of conversations of its own: that list is a page, opened as a tile.
   assert.equal(await app.page.evaluate<boolean>(`document.querySelector(".tile .conversation .chatrow") === null`), true, "no column squeezes the conversation");
   assert.ok(compose <= tile + 0.5, `the composer ends at ${compose}, inside its tile (to ${tile})`);

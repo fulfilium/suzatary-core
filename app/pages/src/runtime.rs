@@ -505,6 +505,8 @@ pub enum Local {
     Scroll,
     /// How much of the window's foot the on-screen keyboard covers, in CSS pixels (`f64`).
     Inset,
+    /// The window's chrome (`Chrome`).
+    Chrome,
     /// Where the box last came to rest: its offset (`Rested`).
     Rested,
     Route,
@@ -547,6 +549,7 @@ pub struct LocalAnswers {
     ui: serde_json::Value,
     scroll: Scrolled,
     inset: f64,
+    chrome: crate::dock::Chrome,
     rested: crate::restore::Resting,
     route: crate::needsyou::Route,
 }
