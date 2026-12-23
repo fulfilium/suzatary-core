@@ -110,7 +110,7 @@ pub fn run(path: &Path, args: &Args) -> anyhow::Result<()> {
                 &keys.root().public(),
                 capability::Clock::now(&suzatary_io_local::clock::SystemClock),
             )
-            .map_err(|refusal| anyhow::anyhow!("{}", refusal.message()))?;
+            .map_err(crate::commands::sentence)?;
             if !withdrawn.is_empty() {
                 println!("withdrew its card in the Inbox");
             }
@@ -261,7 +261,7 @@ pub fn revoke_key(
         );
     }
     let dropped = suzatary_signatures::devices::forget_device(devices, key)
-        .map_err(|refusal| anyhow::anyhow!("{}", refusal.message()))?;
+        .map_err(crate::commands::sentence)?;
     let Some(node) = nodes.seen(key)? else {
         return Ok((dropped, NodeFate::Unseen));
     };

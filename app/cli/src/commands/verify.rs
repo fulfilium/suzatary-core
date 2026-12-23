@@ -115,7 +115,7 @@ fn every_store(instance: &Instance) -> anyhow::Result<()> {
         }
         prune::stray(conversations.conversations())
     })
-    .map_err(|refusal| anyhow::anyhow!("{}", refusal.message()))?;
+    .map_err(crate::commands::sentence)?;
     if let Some((_, lines)) = findings.iter_mut().find(|(what, _)| what == "lines") {
         lines.extend(stray);
     }
@@ -175,7 +175,7 @@ fn husked(instance: &Instance, was: &Path) -> anyhow::Result<()> {
     let findings = first_read::first("husked lines", || {
         prune::admitted(stores.conversations(), &committed, now)
     })
-    .map_err(|refusal| anyhow::anyhow!("{}", refusal.message()))?;
+    .map_err(crate::commands::sentence)?;
     for finding in &findings {
         println!("husked FAIL — {finding}");
     }

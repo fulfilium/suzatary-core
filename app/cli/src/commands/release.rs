@@ -473,7 +473,7 @@ fn items(
             })?;
             suzatary_todo::authoring::respecified(parent.record(), spec, now, actor, "items")
         })
-        .map_err(|refusal| anyhow::anyhow!("{}", refusal.message()))?;
+        .map_err(crate::commands::sentence)?;
     writer
         .append(stored(event))
         .context("appending the revision")?;

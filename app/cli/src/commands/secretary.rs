@@ -1570,7 +1570,7 @@ pub fn dismiss(
         },
         reason,
     )
-    .map_err(|refusal| anyhow::anyhow!("{}", refusal.message()))?;
+    .map_err(crate::commands::sentence)?;
     println!("secretary: dismissed proposal {index} of {id} — {reason}");
     transcript(
         &stored,
@@ -1669,7 +1669,7 @@ pub(crate) fn keep(
     };
     let wired = wired(instance, None)?;
     let written = secretary::keep::keep(&wired.bound(), &instance.deployment, reading, on_closed)
-        .map_err(|refused| anyhow::anyhow!("{}", refused.message()))?;
+        .map_err(crate::commands::sentence)?;
     for (id, write) in written {
         let did = match write {
             Write::Add(_) => "filed",
@@ -1704,7 +1704,7 @@ pub fn scripted_round(
             Kind::Topic,
             caps.clock.now(),
         )
-        .map_err(|refusal| anyhow::anyhow!("{}", refusal.message()))?;
+        .map_err(crate::commands::sentence)?;
     }
     let owner = Actor::new(suzatary_connect::cast::CAST.owner.actor)?;
     secretary::converse(
@@ -1720,7 +1720,7 @@ pub fn scripted_round(
         },
         "the fixture's scripted round",
     )
-    .map_err(|refusal| anyhow::anyhow!("{}", refusal.message()))?;
+    .map_err(crate::commands::sentence)?;
     Ok(())
 }
 
@@ -1741,12 +1741,12 @@ pub fn scripted_review(
         &chains,
         &system_prompt(caps.manuals),
     )
-    .map_err(|refusal| anyhow::anyhow!("{}", refusal.message()))?
+    .map_err(crate::commands::sentence)?
     {
         Pass::Nothing => return Ok(()),
         Pass::Cards(noticed) => noticed.run,
     };
-    match run.map_err(|refusal| anyhow::anyhow!("{}", refusal.message()))? {
+    match run.map_err(crate::commands::sentence)? {
         Run::Done(_) => Ok(()),
         Run::Paused(limited) => {
             anyhow::bail!("the fixture's review did not start: {limited}")
@@ -1835,7 +1835,7 @@ fn begun_topic(instance: &Instance) -> anyhow::Result<ConversationId> {
         Kind::Topic,
         caps.clock.now(),
     )
-    .map_err(|refusal| anyhow::anyhow!("{}", refusal.message()))?;
+    .map_err(crate::commands::sentence)?;
     Ok(id)
 }
 
@@ -1855,12 +1855,12 @@ fn run_brief(
             Kind::Topic,
             caps.clock.now(),
         )
-        .map_err(|refusal| anyhow::anyhow!("{}", refusal.message()))?;
+        .map_err(crate::commands::sentence)?;
         id
     } else {
         let id = DEFAULT.clone();
         conversations::read_or_open_default(caps.conversations, caps.model, &id, caps.clock.now())
-            .map_err(|refusal| anyhow::anyhow!("{}", refusal.message()))?;
+            .map_err(crate::commands::sentence)?;
         id
     };
 
@@ -1930,7 +1930,7 @@ fn ask_brief(
             },
             &system_prompt(caps.manuals),
         )
-        .map_err(|refusal| anyhow::anyhow!("{}", refusal.message()));
+        .map_err(crate::commands::sentence);
     };
     append_note(
         &wired.opened.remembering.conversations,
@@ -2263,14 +2263,14 @@ fn reviews(instance: &Instance, since: Option<&str>) -> anyhow::Result<()> {
     };
     let store = conversations(instance);
     let found = secretary::review::reviews(store.conversations(), day)
-        .map_err(|refusal| anyhow::anyhow!("{}", refusal.message()))?;
+        .map_err(crate::commands::sentence)?;
     for unreadable in &found.unreadable {
         eprintln!("secretary: {unreadable}");
     }
     let found = found.items;
     // Outages interleave, so a gap cannot look complete.
     let failed = secretary::review::failures(store.conversations(), day)
-        .map_err(|refusal| anyhow::anyhow!("{}", refusal.message()))?
+        .map_err(crate::commands::sentence)?
         .items;
     if found.is_empty() && failed.is_empty() {
         println!("secretary: no batches were reviewed on or after {day}");
@@ -2309,13 +2309,12 @@ fn reviews(instance: &Instance, since: Option<&str>) -> anyhow::Result<()> {
 
 fn list(instance: &Instance) -> anyhow::Result<()> {
     let store = conversations(instance);
-    let conversations = conversations::list(store.conversations())
-        .map_err(|refusal| anyhow::anyhow!("{}", refusal.message()))?;
+    let conversations =
+        conversations::list(store.conversations()).map_err(crate::commands::sentence)?;
     if conversations.is_empty() {
         println!("secretary: no conversations yet");
     }
-    let fold = inbox::fold(&inbox(instance))
-        .map_err(|refusal| anyhow::anyhow!("{}", refusal.message()))?;
+    let fold = inbox::fold(&inbox(instance)).map_err(crate::commands::sentence)?;
     for stored in conversations {
         let standing = stored
             .proposals
@@ -2338,9 +2337,8 @@ fn list(instance: &Instance) -> anyhow::Result<()> {
 
 /// One line per open card: `setup` or `card`, its address, its title.
 fn waiting(instance: &Instance, out: &mut impl std::io::Write) -> anyhow::Result<()> {
-    let refused = |refusal: Refusal| anyhow::anyhow!("{}", refusal.message());
     let read = super::chains_read(instance);
-    let fold = inbox::fold(&inbox(instance)).map_err(refused)?;
+    let fold = inbox::fold(&inbox(instance)).map_err(crate::commands::sentence)?;
     for card in suzatary_topics::secretary::readings::waiting(&fold, &read.set(SystemClock.now())) {
         let kind = if suzatary_pages::card::is_setup(&card.by) {
             "setup"
@@ -2361,8 +2359,8 @@ fn show(instance: &Instance, id: &str) -> anyhow::Result<()> {
     let store = conversations(instance);
     let held = suzatary_lines::secretary::transcript::keys(store.conversations())?;
     let id = ConversationId::among(id, &held)?;
-    let stored = conversations::read(store.conversations(), &id)
-        .map_err(|refusal| anyhow::anyhow!("{}", refusal.message()))?;
+    let stored =
+        conversations::read(store.conversations(), &id).map_err(crate::commands::sentence)?;
     match &stored.model {
         Some(model) => println!("{}  {}  ({model})", stored.id, stored.title),
         None => println!("{}  {}", stored.id, stored.title),
@@ -2379,7 +2377,7 @@ fn show(instance: &Instance, id: &str) -> anyhow::Result<()> {
 fn lines_of(instance: &Instance, stored: &store::Stored) -> anyhow::Result<Lines> {
     inbox::fold(&inbox(instance))
         .map(|fold| stored.lines(&fold))
-        .map_err(|refusal| anyhow::anyhow!("{}", refusal.message()))
+        .map_err(crate::commands::sentence)
 }
 
 /// Print a conversation as plain text; the model's prose is the least trusted string here.

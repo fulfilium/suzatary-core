@@ -135,6 +135,11 @@ pub(crate) fn reading_of(chain: &ChainDir) -> suzatary_io_chains::reading::Readi
     suzatary_io_chains::reading::chain(chain.events.clone(), chain.policy.untrusted.clone())
 }
 
+/// A refusal as a verb fails with it: its sentence alone, without the status a route answers with.
+pub(crate) fn sentence(refusal: suzatary_base::refusal::Refusal) -> anyhow::Error {
+    anyhow::Error::msg(refusal.into_message())
+}
+
 /// Run one of the repository's operator scripts; `vault` is human-only and on no agent trait.
 pub fn script(instance: &Instance, name: &str) -> anyhow::Result<()> {
     let path = instance.code().join("scripts").join(name);

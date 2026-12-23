@@ -227,12 +227,12 @@ pub fn poll(
         &seen,
         SystemClock.now(),
     )
-    .map_err(|refused| anyhow::anyhow!("{}", refused.message()))
+    .map_err(crate::commands::sentence)
 }
 
 fn waiting(conversations: &ConversationStores) -> anyhow::Result<Vec<Advanced>> {
     suzatary_topics::secretary::coding::waiting(conversations.conversations())
-        .map_err(|refused| anyhow::anyhow!("{}", refused.message()))
+        .map_err(crate::commands::sentence)
 }
 
 /// Every `claude/` branch of `repo`, as the mirror holds it after a fetch.
