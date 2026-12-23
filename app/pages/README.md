@@ -1,7 +1,7 @@
 # suzatary-pages
 
 The app's pages in the view-tree shape: each one is a `viewtree::Program` over the runtime's
-sums (`runtime`), compiled to wasm for the tab, where `web/src/painter` paints its patches.
+sums (`runtime`), compiled to wasm for the tab, where `web/src/prosopon` paints its patches.
 
 ## Use
 

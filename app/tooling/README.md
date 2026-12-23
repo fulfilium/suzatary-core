@@ -1,19 +1,20 @@
 # suzatary-tooling
 
-The merge train's typed program, the binary `train`, which `scripts/train.sh` builds from its own
-checkout before every verb: the verdict table under `.git/train/gates`, the nightly
-gate, the poller of core's merge queue, the lock, and the one door a status leaves by.
+The repository's own tool, the binary `train`, which `scripts/train.sh` builds from its own
+checkout before every verb: the merge gate's steps, the nightly gate and its verdict table under
+`.git/train/gates`, the deploy, the release, the context budget, and the poller of GitHub's merge
+queue, which is off.
 
 ## Use
 
 - `train nightly` gates origin's master in the live half, full, in one worktree under `.git/train`,
   and runs every step whatever one finds. GitHub runs the tree half (`.github/workflows/gate.yml`,
   scheduled). HUP, INT or TERM stop the run before anything waits, write
-  no row and exit 128 plus the signal. It waits for a running train's lock. A red night files one
+  no row and exit 128 plus the signal. It waits for the lock of another run. A red night files one
   todo on the instance's `[upkeep]` chain, once per tree, naming the failing steps and their logs.
 - `train live [--dry] [--watch]` polls core's merge queue and judges the head that `poll::step`
-  names with the train's live half (`gating::Plan::live`), under its lock. `--dry` prints and
-  touches nothing; `--watch` polls every minute until a signal.
+  names with the live half (`gating::Plan::live`), under its lock. `--dry` prints and touches
+  nothing; `--watch` polls every minute until a signal.
 - `train admit <pr> <commit>`, at a terminal: the maintainer read `<pr>` at its head `<commit>`,
   which must be its head on GitHub now.
 - `train core-settings [--dry] [--queue shadow|off [--timeout <minutes>]] [<owner>/<repo>]`, at a
@@ -35,13 +36,13 @@ gate, the poller of core's merge queue, the lock, and the one door a status leav
 - Exit 64 is a usage error, 3 a needed step that could not run. A table line that does not parse
   (`row::Line`) is an error naming its file and line.
 - The `seams` feature reads the guards' `SUZATARY_TRAIN_GATE`, `SUZATARY_TRAIN_PUBLIC`,
-  `SUZATARY_TRAIN_BIN`, `SUZATARY_TRAIN_GH` and `SUZATARY_TRAIN_POLL`. The train's own build has
-  no `seams`: its leak guard's matcher is the deployed app (`Matcher::deployed`), and its driver
-  the checkout's `scripts/public-tree.sh`.
+  `SUZATARY_TRAIN_BIN`, `SUZATARY_TRAIN_GH` and `SUZATARY_TRAIN_POLL`. The build that
+  `scripts/train.sh` makes has no `seams`: its leak guard's matcher is the deployed app
+  (`Matcher::deployed`), and its driver the checkout's `scripts/public-tree.sh`.
 
 ## Depends on
 
-No member of the workspace (law 9); `thiserror`, `rustix` (a process group signalled and reaped)
+No member of the workspace; `thiserror`, `rustix` (a process group signalled and reaped)
 and `signal-hook`. It runs `git`, `gh`, `nix`, `systemctl`, `curl`, its
 scripts (`scripts/public-tree.sh`, the merge gate, the deploy's) and the deployed or new
 `suzatary`, as subprocesses.
@@ -50,13 +51,16 @@ scripts (`scripts/public-tree.sh`, the merge gate, the deploy's) and the deploye
 
 `gating::step` is pure: a `Plan` (a tree step list and a live step list, run one after the other
 in the one worktree) is run by messages (a child's group gone, a timer, a signal) into effects.
-`supervisor::Supervisor` runs every child in its own process group, the train its subreaper, with
-every event on one channel. `gate_run.rs` does the effects.
+`supervisor::Supervisor` runs every child in its own process group and is the subreaper of them
+all, with every event on one channel. `gate_run.rs` does the effects.
 
 ## How a poll works
 
+No repository setting turns the queue on today, so nothing runs this. `train core-settings --queue
+shadow` turns it on.
+
 `poll::step` is pure over the queue (`queue::Queue`, its units front first, a native stack one unit)
-and the table's reading of each head. A green train is judged once, at its deepest head; on a red,
+and the table's reading of each head. A green group is judged once, at its deepest head; on a red,
 the least red unit and all behind it get `failure`, and those ahead are judged in `bisect::Search`'s
 order. A status goes out only as a `Checked` text, from `outbound::publishable`. A verdict stands
 for its head, one commit, whatever the stores were (`Judged::head`): their digest decides only

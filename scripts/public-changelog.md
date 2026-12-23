@@ -2,7 +2,7 @@
 
 All notable changes to Suzatary. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The version is a
-reading of the project's own chain of releases (CLAUDE.md, "Versioning"):
+reading of the public roadmap (CLAUDE.md, "Versioning"):
 MAJOR the last completed release's, MINOR the completed items of the next,
 PATCH the releases since MINOR moved.
 
