@@ -36,7 +36,8 @@ socket=$(sed -n 's/^const TAILSCALED_SOCKET: &str = "\(.*\)";$/\1/p' "$repo/app/
 cache=${XDG_CACHE_HOME:-$HOME/.cache}/suzatary-vm
 base=$cache/${url##*/}
 mkdir -p "$cache"
-[ -e "$base" ] || curl -fsSL --retry 3 -o "$base.part" "$url"
+# A mirror that stalls is left after a minute under 1 MB/s, and a retry may be sent to another.
+[ -e "$base" ] || curl -fsSL --retry 3 --speed-limit 1000000 --speed-time 60 -o "$base.part" "$url"
 [ -e "$base" ] || mv "$base.part" "$base"
 echo "${sum#*:}  $base" | "${sum%%:*}sum" -c -
 
