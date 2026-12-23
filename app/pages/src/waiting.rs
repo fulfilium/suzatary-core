@@ -153,6 +153,14 @@ impl<'a> Waiting<'a> {
         }
     }
 
+    /// When it was asked, in milliseconds.
+    fn since(self) -> Option<i64> {
+        zone::ms(match self {
+            Waiting::Proposal(p, _) => &p.at,
+            Waiting::Decision(_, e) => &e.at,
+        })
+    }
+
     fn rank(self) -> (u8, f64) {
         let value = match self {
             Waiting::Proposal(p, _) => p.value,
@@ -210,6 +218,7 @@ pub(crate) fn open<'a>(ws: &[Waiting<'a>]) -> Vec<Waiting<'a>> {
         let ((ga, va), (gb, vb)) = (a.rank(), b.rank());
         ga.cmp(&gb)
             .then(va.total_cmp(&vb))
+            .then_with(|| a.since().cmp(&b.since()))
             .then_with(|| a.key().cmp(b.key()))
     });
     open
@@ -520,18 +529,18 @@ mod tests {
 
     use super::*;
 
-    fn proposal(n: usize, value: Option<f64>, chain: &str) -> InboxProposal {
+    fn proposal(n: usize, value: Option<f64>, chain: &str, at: &str) -> InboxProposal {
         serde_json::from_value(json!({"id": format!("p{n}"), "asked": format!("proposal:c{n}/0"),
             "serves": format!("todo:{chain}/t{n}"), "headline": "", "by": {"kind": "secretary"}, "why": "",
-            "state": {"kind": "open"}, "value": value, "at": ""}))
+            "state": {"kind": "open"}, "value": value, "at": at}))
         .expect("a proposal reads")
     }
 
     proptest! {
-        /// Ascending in urgency, a total order, whatever order the reading lists them in.
+        /// Ascending in urgency, then as asked, a total order, whatever order the reading lists them in.
         #[test]
-        fn what_waits_is_ordered_by_urgency_then_key(rows in proptest::collection::vec((prop::option::of(0.0f64..1.0), any::<bool>()), 0..12)) {
-            let ps: Vec<InboxProposal> = rows.iter().enumerate().map(|(n, (v, held))| proposal(n, *v, if *held { "life" } else { "elsewhere" })).collect();
+        fn what_waits_is_ordered_by_urgency_then_when_asked(rows in proptest::collection::vec((prop::option::of(prop::sample::select(vec![0.2, 0.7])), any::<bool>(), 0u8..3), 0..12)) {
+            let ps: Vec<InboxProposal> = rows.iter().enumerate().map(|(n, (v, held, hour))| proposal(n, *v, if *held { "life" } else { "elsewhere" }, &format!("2026-09-0{}T00:00:00Z", hour + 1))).collect();
             let read = InboxRead {
                 payload: InboxProposalsPayload { at: String::new(), proposals: ps, failed: Vec::new() },
                 held: vec!["life".to_owned()],
@@ -541,7 +550,7 @@ mod tests {
             prop_assert_eq!(ranked.len(), rows.len());
             for pair in ranked.windows(2) {
                 let (a, b) = (pair[0].rank(), pair[1].rank());
-                prop_assert!(a.0.cmp(&b.0).then(a.1.total_cmp(&b.1)).then(pair[0].key().cmp(pair[1].key())).is_lt());
+                prop_assert!(a.0.cmp(&b.0).then(a.1.total_cmp(&b.1)).then(pair[0].since().cmp(&pair[1].since())).then(pair[0].key().cmp(pair[1].key())).is_lt());
             }
         }
     }
