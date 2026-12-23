@@ -26,7 +26,7 @@ use suzatary_io_model::model::TokenSource;
 use suzatary_io_model::model::{Cache, ClaudeCli};
 use suzatary_io_sources::drive::ProtonDrive;
 use suzatary_io_sources::repos::Mirrors;
-use suzatary_io_sources::web::Fetcher;
+use suzatary_io_sources::web::{Fetcher, Pass};
 
 use suzatary_base::capability::{Whois, WhoisError};
 use suzatary_conversations::secretary::model::{
@@ -380,7 +380,12 @@ impl suzatary_services::web::Web for WebAccess {
         &self,
         request: &suzatary_services::web::WebRequest,
     ) -> Result<suzatary_services::web::WebAnswer, suzatary_services::web::WebFailure> {
-        web_performed(&self.fetcher, &self.lookups, request)
+        web_performed(
+            &self.fetcher,
+            &self.lookups,
+            request,
+            Pass::Allowed(&self.allow_rules()),
+        )
     }
 }
 
@@ -666,10 +671,11 @@ pub fn web_performed(
     fetcher: &Fetcher,
     lookups: &crate::commands::plugin::mailboxes::Deployed,
     request: &suzatary_services::web::WebRequest,
+    pass: Pass<'_>,
 ) -> Result<suzatary_services::web::WebAnswer, suzatary_services::web::WebFailure> {
     use suzatary_services::web::{WebAnswer, WebFailure, WebRequest};
     let query = match request {
-        WebRequest::Fetch { url } => return fetcher.page(url.as_str()),
+        WebRequest::Fetch { url } => return fetcher.page(url, pass),
         WebRequest::Search { query } => query,
     };
     let (lookup, effects) = lookups

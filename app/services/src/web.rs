@@ -83,6 +83,18 @@ impl WebUrl {
     pub fn path(&self) -> &str {
         &self.path
     }
+
+    /// Whether `other` is on the same site: the same host, `www.` or not.
+    #[must_use]
+    pub fn same_site(&self, other: &Self) -> bool {
+        match (&self.host, &other.host) {
+            (Host::Name(a), Host::Name(b)) => {
+                a.strip_prefix("www.").unwrap_or(a) == b.strip_prefix("www.").unwrap_or(b)
+            }
+            (Host::Ip(a), Host::Ip(b)) => a == b,
+            (Host::Name(_), Host::Ip(_)) | (Host::Ip(_), Host::Name(_)) => false,
+        }
+    }
 }
 
 impl FromStr for WebUrl {
@@ -357,6 +369,17 @@ impl WebRequest {
                 )
             }
             WebRequest::Fetch { url } => format!("open {url}"),
+        }
+    }
+
+    /// What its card says once `answered` came.
+    #[must_use]
+    pub fn performed(&self, answered: &WebAnswer) -> String {
+        match self {
+            WebRequest::Search { query } => {
+                format!("Searched the web for \u{201c}{}\u{201d}", query.as_str())
+            }
+            WebRequest::Fetch { .. } => format!("Opened {}", answered.url),
         }
     }
 }
