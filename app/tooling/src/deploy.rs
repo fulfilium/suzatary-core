@@ -15,6 +15,7 @@ mod revision;
 mod roots;
 mod served_copy;
 
+use crate::git;
 use crate::lock::Lock;
 use crate::oid::Oid;
 use crate::scratch::Scratch;
@@ -251,7 +252,7 @@ struct Worktree {
 
 impl Drop for Worktree {
     fn drop(&mut self) {
-        let _ = host::git(&self.mirror, &["worktree", "remove", "--force"])
+        let _ = git::at(&self.mirror, &["worktree", "remove", "--force"])
             .arg(&self.tree)
             .stderr(Stdio::null())
             .status();

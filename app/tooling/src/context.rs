@@ -118,14 +118,14 @@ pub fn read_plan(root: &Path) -> anyhow::Result<Plan> {
 /// The merge base of `HEAD` and `origin/master` at `root`, measured by `plan`.
 #[must_use]
 pub fn base(root: &Path, plan: &Plan) -> Base {
-    let measured = git(root, &["merge-base", "HEAD", "origin/master"]).and_then(|rev| {
-        let rev = rev.trim().to_owned();
+    let measured = (|| {
+        let rev = git(root, &["merge-base", "HEAD", "origin/master"])?;
         let tree = Tree::commit(root, &rev)?;
-        Ok(Base::Measured {
+        Ok::<_, anyhow::Error>(Base::Measured {
             report: measure(plan, &tree),
             rev,
         })
-    });
+    })();
     measured.unwrap_or_else(|failed| Base::Absent {
         why: format!("{failed:#}"),
     })
@@ -373,11 +373,11 @@ fn external(root: &Path, plan: &Plan, name: &str, checkout: &Path) -> anyhow::Re
         .external(name)
         .with_context(|| format!("{FILE} names no external library {name}"))?;
     let head = git(checkout, &["rev-parse", "HEAD"])?;
-    if head.trim() != library.rev {
+    if head != library.rev {
         bail!(
             "{} is at {}, not at the pinned {}",
             checkout.display(),
-            head.trim(),
+            head,
             library.rev
         );
     }

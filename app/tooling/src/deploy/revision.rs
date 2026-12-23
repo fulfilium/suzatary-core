@@ -1,6 +1,6 @@
-use super::host::git;
 use super::{Deploy, refused};
 use crate::Error;
+use crate::git;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
@@ -54,7 +54,7 @@ impl Deploy {
         // A tree without it predates deploys by lock; its scripts would write under a read-only
         // code root.
         let input = format!("{rev}:nix/app-input.nix");
-        let mut held = git(&mirror, &["cat-file", "-e", &input]);
+        let mut held = git::at(&mirror, &["cat-file", "-e", &input]);
         if !self.host.run(held.stderr(Stdio::null()))?.success() {
             return refused(format!(
                 "{rev} predates deploys by lock (it has no nix/app-input.nix); deploy a later rev. \

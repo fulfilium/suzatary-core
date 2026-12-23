@@ -3,7 +3,7 @@
 //! verb runs from the deployed binary. Each step is checked and idempotent, so a stopped run is
 //! run again. The writers are stopped for the adoption and started again however it ends.
 
-use crate::{Error, process};
+use crate::{Error, git, process};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -253,9 +253,7 @@ impl Fetcher for Here {
     fn commit_instance(&mut self, message: &str) -> Result<(), Error> {
         let data = self.instance.parent().unwrap_or(Path::new("."));
         let name = self.instance.file_name().unwrap_or_default();
-        let git = |args: &[&std::ffi::OsStr]| {
-            process::out(Command::new("git").arg("-C").arg(data).args(args)).map(|_| ())
-        };
+        let git = |args: &[&std::ffi::OsStr]| process::out(&mut git::at(data, args)).map(|_| ());
         let name = std::ffi::OsStr::new(name);
         let dash = std::ffi::OsStr::new("--");
         git(&[std::ffi::OsStr::new("add"), dash, name])?;

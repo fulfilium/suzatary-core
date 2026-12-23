@@ -134,9 +134,7 @@ fn app(scripts: &Path, master: &Oid) -> Result<PathBuf, Error> {
 
 impl Release {
     fn roadmap_git(&self, args: &[&str]) -> Command {
-        let mut cmd = git::cmd(&["-C"]);
-        cmd.arg(&self.roadmap).args(args);
-        cmd
+        git::at(&self.roadmap, args)
     }
 
     fn app(&self, args: &[&str]) -> Command {

@@ -14,6 +14,13 @@ pub fn cmd<S: AsRef<OsStr>>(args: &[S]) -> Command {
     cmd
 }
 
+/// `git -C <dir> <args>`.
+pub(crate) fn at<S: AsRef<OsStr>>(dir: &Path, args: &[S]) -> Command {
+    let mut cmd = Command::new("git");
+    cmd.arg("-C").arg(dir).args(args);
+    cmd
+}
+
 /// `git <args>`'s stdout; a failure names the command and git's words.
 pub fn out<S: AsRef<OsStr>>(args: &[S]) -> Result<String, Error> {
     process::out(&mut cmd(args))
@@ -68,32 +75,11 @@ pub fn hash_object(path: &Path) -> Result<Oid, Error> {
 
 /// The name git gives `text` as a blob, written nowhere.
 pub(crate) fn hash_text(text: &str) -> Result<Oid, Error> {
-    Oid::parse(fed(&["hash-object", "--stdin"], text)?.trim())
-}
-
-/// `git <args>`'s stdout, `text` its stdin.
-fn fed(args: &[&str], text: &str) -> Result<String, Error> {
-    let mut git = cmd(args);
-    git.stdin(Stdio::piped()).stdout(Stdio::piped());
-    let failed = |why: String| Error::Run {
-        command: format!("git {}", args.join(" ")),
-        why,
-    };
-    let mut child = git.spawn().map_err(|e| failed(e.to_string()))?;
-    let mut stdin = child
-        .stdin
-        .take()
-        .ok_or_else(|| failed("no stdin".into()))?;
-    let text = text.to_owned();
-    let writer = std::thread::spawn(move || std::io::Write::write_all(&mut stdin, text.as_bytes()));
-    let out = child
-        .wait_with_output()
-        .map_err(|e| failed(e.to_string()))?;
-    let _ = writer.join();
-    if !out.status.success() {
-        return Err(failed(format!("exited {}", out.status)));
-    }
-    Ok(String::from_utf8_lossy(&out.stdout).into_owned())
+    let name = process::fed(
+        cmd(&["hash-object", "--stdin"]).stdout(Stdio::piped()),
+        text,
+    )?;
+    Oid::parse(String::from_utf8_lossy(&name).trim())
 }
 
 /// The repository on GitHub that the remote `core` names, `owner/name`.

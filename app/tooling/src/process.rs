@@ -27,20 +27,51 @@ pub(crate) fn output(cmd: &mut Command) -> Result<Output, Error> {
 /// The command's stdout without its last newline; a failure names the command and its words.
 pub(crate) fn out(cmd: &mut Command) -> Result<String, Error> {
     let out = output(cmd)?;
-    if !out.status.success() {
-        let said = String::from_utf8_lossy(&out.stderr).trim().to_owned();
-        return Err(failed(
-            cmd,
-            if said.is_empty() {
-                format!("exited {}", out.status)
-            } else {
-                said
-            },
-        ));
-    }
-    let text =
-        String::from_utf8(out.stdout).map_err(|_| failed(cmd, "its answer is not UTF-8".into()))?;
+    let text = String::from_utf8(answer(cmd, out)?)
+        .map_err(|_| failed(cmd, "its answer is not UTF-8".into()))?;
     Ok(text.strip_suffix('\n').unwrap_or(&text).to_owned())
+}
+
+fn answer(cmd: &Command, out: Output) -> Result<Vec<u8>, Error> {
+    if out.status.success() {
+        return Ok(out.stdout);
+    }
+    let said = String::from_utf8_lossy(&out.stderr).trim().to_owned();
+    Err(failed(
+        cmd,
+        if said.is_empty() {
+            format!("exited {}", out.status)
+        } else {
+            said
+        },
+    ))
+}
+
+/// The bytes the command answers when `text` is its stdin: written while it answers, since a
+/// command may fill its stdout before it has read everything. Stdout and stderr go where the
+/// command sends them, and only a piped one is read here. A command that leaves part of `text`
+/// unread failed, whatever its status.
+pub(crate) fn fed(cmd: &mut Command, text: &str) -> Result<Vec<u8>, Error> {
+    use std::io::Write as _;
+    let ran = (|| {
+        let mut child = cmd.stdin(Stdio::piped()).spawn()?;
+        let stdin = child.stdin.take();
+        std::thread::scope(|scope| {
+            let written = scope.spawn(move || match stdin {
+                Some(mut stdin) => stdin.write_all(text.as_bytes()),
+                None => Ok(()),
+            });
+            let out = child.wait_with_output()?;
+            let written = written
+                .join()
+                .unwrap_or_else(|p| std::panic::resume_unwind(p));
+            Ok::<_, std::io::Error>((out, written))
+        })
+    })();
+    let (out, written) = ran.map_err(|e| failed(cmd, e.to_string()))?;
+    let bytes = answer(cmd, out)?;
+    written.map_err(|e| failed(cmd, e.to_string()))?;
+    Ok(bytes)
 }
 
 /// Whether the command exits 0, its stdout dropped and its stderr where `stderr` sends it.

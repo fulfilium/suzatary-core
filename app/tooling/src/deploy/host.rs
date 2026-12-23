@@ -143,13 +143,6 @@ pub(super) fn systemctl(args: &[&str]) -> Command {
     cmd
 }
 
-/// `git -C <dir> <args>`.
-pub(super) fn git(dir: &Path, args: &[&str]) -> Command {
-    let mut cmd = Command::new("git");
-    cmd.arg("-C").arg(dir).args(args);
-    cmd
-}
-
 /// The path with every link resolved, as `readlink -f` prints it: itself where it resolves to
 /// nothing.
 pub(super) fn resolved(path: &Path) -> PathBuf {
