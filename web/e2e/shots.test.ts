@@ -586,6 +586,15 @@ const SHOTS: readonly Shot[] = [
       atTheTerminal(["todo", "update", work, "--moves", `+${goal}=0.7`]);
       atTheTerminal(["todo", "done", work]);
       atTheTerminal(["todo", "add", still, "--body", "Water the plant", "--periodic-days", "20", "--from", "90", "--to", "30", "--rationale", "It dries out."]);
+      // Before the group below: it is a second goal at the top, and a store with two ranks no todo.
+      atTheTerminal(["todo", "add", open, "--body", "Air the rooms"]);
+      atTheTerminal(["todo", "update", open, "--moves", `+${goal}=0.9`]);
+      await page.navigate(`${WRITE_BASE}/api/about`);
+      await page.navigate(`${WRITE_BASE}/#/todo/${open}`);
+      await page.waitFor(`document.querySelector(".todomoves") !== null && (document.querySelector(".todohead")?.textContent ?? "").includes("moves Tidy rooms")`, { timeout: 30000 });
+      await snap("thirty-effects-top");
+      await page.evaluate(`document.querySelector(".todomoves").scrollIntoView({ block: "start" })`);
+      await snap("thirty-effects");
       // A group that holds the goal, and a goal that falls toward its date and the same work moved.
       const [group, other, falls] = ["keephouse", "mendshelf", "plantbeds"];
       atTheTerminal(["situation", "add", other, "--body", "Mend the shelf", "--level", "0.9", "--why", "Declared by the gallery."]);
@@ -606,14 +615,6 @@ const SHOTS: readonly Shot[] = [
         await page.evaluate(`document.querySelector(".whytree").scrollIntoView({ block: "center" })`);
         await snap(`${name}-why`);
       }
-      atTheTerminal(["todo", "add", open, "--body", "Air the rooms"]);
-      atTheTerminal(["todo", "update", open, "--moves", `+${goal}=0.9`]);
-      await page.navigate(`${WRITE_BASE}/api/about`);
-      await page.navigate(`${WRITE_BASE}/#/todo/${open}`);
-      await page.waitFor(`document.querySelector(".todomoves") !== null && (document.querySelector(".todohead")?.textContent ?? "").includes("moves Tidy rooms")`, { timeout: 30000 });
-      await snap("thirty-effects-top");
-      await page.evaluate(`document.querySelector(".todomoves").scrollIntoView({ block: "start" })`);
-      await snap("thirty-effects");
     },
   },
   // The form that states what a todo does for its goals: shut, nothing linked, a refusal, two goals with a date, just tapped, on its way, saved, a goal taken off, kept with the box out of reach, and undone.
