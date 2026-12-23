@@ -7,6 +7,7 @@ use prodrome_fpl::fpl::{Prodrome, Stores};
 use prodrome_reading::groups::{Groups, Located, Root};
 use prodrome_term::term::{KernelF, Term, TermF};
 use prodrome_todo::group::Referent;
+use serde::Serialize;
 use suzatary_base::tree::Sections;
 use suzatary_record::record::Entry;
 
@@ -36,6 +37,69 @@ pub fn groups<'a>(terms: impl IntoIterator<Item = (TodoId, &'a Term)>) -> Groups
         &Stores::new(),
         terms.into_iter().map(|(id, term)| (at(&id), term)),
     )
+}
+
+/// What stands at the top of one store's groups. The library's `Root` says `Missing` both for a
+/// store with no group and for one whose every group another names; only the second is a fault.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub enum Top {
+    /// The store has no group, so it has no plan.
+    #[default]
+    NoGoals,
+    /// The one group that no group names: what the store's todos are ranked against.
+    One(TodoId),
+    Unranked(Unranked),
+}
+
+/// Why a store with groups ranks none of its todos.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(tag = "type", content = "goals")]
+pub enum Unranked {
+    /// The groups that no group names, two or more, in id order.
+    Several(#[serde(serialize_with = "spelled")] Vec<TodoId>),
+    /// Every group is named by a group, so none is at the top. All of them, in id order.
+    Circle(#[serde(serialize_with = "spelled")] Vec<TodoId>),
+}
+
+fn spelled<S: serde::Serializer>(ids: &[TodoId], serializer: S) -> Result<S::Ok, S::Error> {
+    serializer.collect_seq(ids.iter().map(TodoId::as_str))
+}
+
+impl Unranked {
+    /// What a person reads, each goal by `title`.
+    #[must_use]
+    pub fn sentence(&self, title: impl Fn(&TodoId) -> String) -> String {
+        let listed = |goals: &[TodoId]| goals.iter().map(&title).collect::<Vec<_>>().join(", ");
+        match self {
+            Unranked::Several(goals) => format!(
+                "Nothing is ranked: these goals each stand at the top: {}. Put all but one of \
+                 them under another.",
+                listed(goals)
+            ),
+            Unranked::Circle(goals) => format!(
+                "Nothing is ranked: each of these goals stands under another, so none stands at \
+                 the top: {}. Take one of them out from under the others.",
+                listed(goals)
+            ),
+        }
+    }
+}
+
+/// What stands at the top of `groups`, the groups of the one store `store`.
+#[must_use]
+pub fn top(groups: &Groups, store: &Prodrome) -> Top {
+    match groups.root(store) {
+        Root::One(root) => Top::One(root),
+        Root::Several(goals) => Top::Unranked(Unranked::Several(goals)),
+        Root::Missing => {
+            let goals: Vec<TodoId> = groups.nodes().map(|(_, id)| id.clone()).collect();
+            if goals.is_empty() {
+                Top::NoGoals
+            } else {
+                Top::Unranked(Unranked::Circle(goals))
+            }
+        }
+    }
 }
 
 /// The sections of a list whose groups are `groups`, from [`groups`]: the todos the root names,

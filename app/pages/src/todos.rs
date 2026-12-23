@@ -12,6 +12,7 @@ use components::{
 use prodrome_json::FromJson;
 use prosopon::ToastKind;
 use std::collections::{BTreeMap, BTreeSet};
+use suzatary_todo::one_store::Top;
 use suzatary_todo::wire::todo::EntryState;
 
 use serde::Serialize;
@@ -68,7 +69,6 @@ pub struct Flags {
 pub enum Hold {
     Fold,
     Unsent,
-    Waiting,
     Route,
     Inset,
     Kept(Kept),
@@ -80,7 +80,7 @@ pub enum Hold {
 /// The add sheet's handle: where its focus goes back to.
 const ADD_HANDLE: &str = "addhandle";
 
-viewtree::kinded!(Hold: Fold, Unsent, Waiting, Route, Inset, Kept, Briefings, Overview, Prices);
+viewtree::kinded!(Hold: Fold, Unsent, Route, Inset, Kept, Briefings, Overview, Prices);
 
 /// A register the list keeps of its own: on this device across loads, or in this tab.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -736,7 +736,6 @@ pub struct Model {
     taps: Taps,
     /// The todos this tab added: a card holding one stays open until the viewer folds it.
     added: BTreeSet<String>,
-    waiting: usize,
     route: Route,
     shared: String,
     filter: Filter,
@@ -845,7 +844,6 @@ impl Model {
             unsent: Unsents::default(),
             taps: Taps::default(),
             added: BTreeSet::new(),
-            waiting: 0,
             route: Route::default(),
             shared: String::new(),
             filter: Filter::default(),
@@ -873,7 +871,6 @@ impl Model {
         [
             watch(Hold::Fold, Local::Fold),
             watch(Hold::Unsent, Local::Unsent),
-            watch(Hold::Waiting, Local::Waiting),
             watch(Hold::Route, Local::Route),
             watch(Hold::Inset, Local::Inset),
             hold(Hold::Briefings, Question::Briefings.path()),
@@ -1613,13 +1610,6 @@ impl Model {
                     self.read_taps();
                     return self.reread();
                 }
-                Vec::new()
-            }
-            Hold::Waiting => {
-                self.waiting = match read::<Option<suzatary_api::wire::WaitingPayload>>(reading) {
-                    Reading::Val { v: Some(v) } => v.count,
-                    Reading::Val { v: None } | Reading::Loading | Reading::Error { .. } => 0,
-                };
                 Vec::new()
             }
             Hold::Inset => {
@@ -2434,16 +2424,14 @@ impl Model {
             Drawn::Tree(..) | Drawn::Unpriced => None,
         };
         let needs = attention.map(|n| {
-            let m = self.waiting;
-            vec![
-                viewtree::node::text(if n == 0 {
-                    "Nothing needs attention".to_owned()
-                } else {
-                    format!("{n} {} attention", suzatary_base::spelling::plural(n, "needs", "need"))
-                }),
-                mark(Mark::Diamond),
-                view! { A "inboxlink" {Href => To::Inbox("").href()} [if m == 0 { "nothing waits on you".to_owned() } else { format!("{m} {} on you", suzatary_base::spelling::plural(m, "waits", "wait")) }] },
-            ]
+            vec![viewtree::node::text(if n == 0 {
+                "Nothing needs attention".to_owned()
+            } else {
+                format!(
+                    "{n} {} attention",
+                    suzatary_base::spelling::plural(n, "needs", "need")
+                )
+            })]
         });
         vec![
             view! { Div "titlerow" [
@@ -2535,6 +2523,20 @@ impl Model {
         }
     }
 
+    /// Why nothing on this list is ranked, where its groups have no one root.
+    fn unranked(&self) -> Option<Node<Msg>> {
+        let fold = self.fold.as_ref()?;
+        let why = match fold.groups().top() {
+            Top::Unranked(why) => why,
+            Top::NoGoals | Top::One(_) => return None,
+        };
+        let said = why.sentence(|goal| {
+            fold.entry(goal.as_str())
+                .map_or_else(|| goal.to_string(), headline)
+        });
+        Some(para("unranked", said))
+    }
+
     fn pile_view(&self) -> Option<Node<Msg>> {
         let open = self.folds.of(&FoldKey::Place(PILE.to_owned()), Fold::Shut);
         pile::drawn(
@@ -2583,6 +2585,7 @@ impl Model {
                 Today::Briefed(day) => Some(view! { P "todaybriefing" [view! { A {Href => To::Briefing(day).href()} ["Today's briefing", mark(Mark::Chevron)] }] }),
                 Today::Unknown | Today::None => None,
             },
+            self.unranked(),
             self.problem.as_ref().filter(|_| !waiting).map(|p| para("problem", p.as_str())),
         ]
         .into_iter()

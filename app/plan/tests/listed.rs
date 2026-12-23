@@ -642,7 +642,10 @@ proptest! {
                         Some(percent(*price))
                     }
                     Urgency::Level { level } => level.clone(),
-                    Urgency::Missed | Urgency::Unpriced | Urgency::Outside => None,
+                    Urgency::Missed
+                    | Urgency::Unpriced
+                    | Urgency::Unranked
+                    | Urgency::Outside => None,
                 });
                 prop_assert_eq!(read, Some(least.map(percent)), "{} t{}", label, task);
             }
@@ -702,6 +705,7 @@ proptest! {
                         Urgency::Priced { .. }
                         | Urgency::Missed
                         | Urgency::Unpriced
+                        | Urgency::Unranked
                         | Urgency::Outside
                         | Urgency::Level { .. } => None,
                         Urgency::Raised { price, by } => {
