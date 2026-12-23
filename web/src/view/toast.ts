@@ -31,7 +31,8 @@ function line(): void {
   if (words !== lineWords) {
     lineWords = words;
     const button = el("button", { type: "button", class: "toastact" }, "Show");
-    button.addEventListener("click", () => held.forEach(h => h.show()));
+    // Read at the press: the same words may stand for another page's rows.
+    button.addEventListener("click", () => [...waiting.values()].forEach(h => h.show()));
     box.replaceChildren(words, button);
     announce.shared().say(words, "Polite");
   }
