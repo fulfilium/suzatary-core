@@ -78,8 +78,8 @@ fn shown_todos<'a>(
     let titled = suzatary_todo::view::titled(entries, by_hash);
     let mut todos = Vec::new();
     for entry in entries {
-        let one = shown(entry, levels, by_hash, untrusted, &titled)
-            .map_err(|r| anyhow::anyhow!("{}", r.message()))?;
+        let one =
+            shown(entry, levels, by_hash, untrusted, &titled).map_err(crate::commands::sentence)?;
         if let Some(one) = one {
             todos.push((&entry.key, one));
         }
@@ -212,13 +212,7 @@ fn by_price(rows: Vec<OpenRow>, prices: &BTreeMap<TodoId, Priced>) -> Vec<OpenRo
         })
         .collect();
     rows.sort_by(|(x, a), (y, b)| {
-        match (x, y) {
-            (Some(x), Some(y)) => x.total_cmp(y),
-            (Some(_), None) => std::cmp::Ordering::Less,
-            (None, Some(_)) => std::cmp::Ordering::Greater,
-            (None, None) => std::cmp::Ordering::Equal,
-        }
-        .then_with(|| a.id.cmp(&b.id))
+        suzatary_plan::listed::by_number(*x, *y).then_with(|| a.id.cmp(&b.id))
     });
     rows.into_iter().map(|(_, row)| row).collect()
 }
