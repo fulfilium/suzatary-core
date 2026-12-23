@@ -20,61 +20,6 @@ use suzatary_signatures::signatures::{Trust, Trusting, Unproven};
 use suzatary_store::admission::Admission;
 use suzatary_todo::authoring;
 
-/// What the server holds: its objects by name, as `Prodrome::objects` answers them.
-#[derive(Debug, Clone, Default)]
-pub struct Objects {
-    by_name: BTreeMap<Hash, Envelope>,
-}
-
-impl Objects {
-    #[must_use]
-    pub fn of(objects: &[(Hash, Envelope)]) -> Objects {
-        Objects {
-            by_name: objects
-                .iter()
-                .map(|(name, envelope)| (*name, envelope.clone()))
-                .collect(),
-        }
-    }
-
-    #[must_use]
-    pub fn holds(&self, name: &Hash) -> bool {
-        self.by_name.contains_key(name)
-    }
-
-    #[must_use]
-    pub fn len(&self) -> usize {
-        self.by_name.len()
-    }
-
-    #[must_use]
-    pub fn is_empty(&self) -> bool {
-        self.by_name.is_empty()
-    }
-
-    #[must_use]
-    pub fn names(&self) -> Vec<Hash> {
-        self.by_name.keys().copied().collect()
-    }
-
-    #[must_use]
-    pub fn get(&self, name: &Hash) -> Option<&Envelope> {
-        self.by_name.get(name)
-    }
-
-    pub fn insert(&mut self, name: Hash, envelope: Envelope) {
-        self.by_name.insert(name, envelope);
-    }
-
-    /// Is `todo` a `decision` record? Its kind never changes, so any `Authored` answers.
-    #[must_use]
-    pub fn is_decision(&self, todo: &TodoId) -> bool {
-        self.by_name
-            .values()
-            .any(|envelope| decision(envelope) == Some(todo))
-    }
-}
-
 /// The todo a `decision` record is of; none for any other object.
 fn decision(envelope: &Envelope) -> Option<&TodoId> {
     match todo_event(envelope)? {
@@ -255,7 +200,7 @@ pub struct Outcome {
 /// compiled here.
 #[must_use]
 pub fn receive(
-    held: &Objects,
+    held: &Dag<ChainEvent>,
     posted: &[String],
     writer: &Actor,
     root: &PublicKey,
@@ -276,16 +221,22 @@ pub fn receive(
 /// What a post's objects would place; nothing it places is proven yet, so only [`receive`]
 /// answers with it.
 #[must_use]
-fn placed(held: &Objects, posted: &[String], writer: &Actor, typeset: &dyn Typeset) -> Placed {
+fn placed(
+    held: &Dag<ChainEvent>,
+    posted: &[String],
+    writer: &Actor,
+    typeset: &dyn Typeset,
+) -> Placed {
     let mut candidates: Vec<(Hash, String, Envelope)> = Vec::new();
     let mut refused: Vec<Refused> = Vec::new();
     let mut already: Vec<Hash> = Vec::new();
     let parsed: Vec<_> = posted.iter().map(|literal| named(literal)).collect();
     // A record posted beside its lifecycle event seals it as a held one does.
-    let decisions: BTreeSet<TodoId> = parsed
-        .iter()
-        .flatten()
-        .filter_map(|(_, _, envelope)| decision(envelope).cloned())
+    let decisions: BTreeSet<TodoId> = held
+        .objects()
+        .values()
+        .chain(parsed.iter().flatten().map(|(_, _, envelope)| envelope))
+        .filter_map(|envelope| decision(envelope).cloned())
         .collect();
     for literal in parsed {
         match literal {
@@ -293,7 +244,7 @@ fn placed(held: &Objects, posted: &[String], writer: &Actor, typeset: &dyn Types
             Ok((name, canonical, envelope)) => {
                 // Already-held comes before the actor rule: a replica offers back the box's own
                 // `triage` events, and refusing them would leave a stuck branch.
-                if held.holds(&name) {
+                if held.get(&name).is_some() {
                     already.push(name);
                     continue;
                 }
@@ -331,7 +282,7 @@ fn placed(held: &Objects, posted: &[String], writer: &Actor, typeset: &dyn Types
                     | TodoEvent::Reopened(_)
                     | TodoEvent::Tended(_)),
                 ) = todo_event(&envelope)
-                    && (held.is_decision(event.todo()) || decisions.contains(event.todo()))
+                    && decisions.contains(event.todo())
                 {
                     refused.push(Refused {
                         name: Some(name),
@@ -361,7 +312,7 @@ fn placed(held: &Objects, posted: &[String], writer: &Actor, typeset: &dyn Types
         taken,
         taking,
         refused: unplaced,
-    } = settled(candidates, &|name| held.holds(name));
+    } = settled(candidates, &|name| held.get(name).is_some());
     refused.extend(unplaced);
     Placed {
         taken,
@@ -884,19 +835,15 @@ fn recorded<E: prodrome_data::schema::Schema>(
 
 /// `taken` held to its signatures (SPEC law 42), then everything resting on something refused.
 fn proven(
-    held: &Objects,
+    held: &Dag<ChainEvent>,
     taken: Vec<(Hash, String)>,
     taking: &BTreeMap<Hash, Envelope>,
     writer: &Actor,
     root: &PublicKey,
     policy: &Untrusted,
 ) -> (Vec<(Hash, String)>, Vec<Refused>) {
-    let union: Dag<ChainEvent> = held
-        .by_name
-        .iter()
-        .chain(taking)
-        .map(|(name, object)| (*name, object.clone()))
-        .collect();
+    let mut union = held.clone();
+    union.extend(taking.iter().map(|(name, object)| (*name, object.clone())));
     let trust = Trust::of(
         &union,
         &Registrar::Roots([root.clone()].into_iter().collect()),
@@ -1083,45 +1030,35 @@ mod tests {
         mk_sealed(prev.copied(), suzatary_record::record::stored(event))
     }
 
-    fn heads(set: &Objects) -> BTreeSet<Hash> {
-        prodrome_dag::dag::Dag::from_iter(objects_of(set)).tips()
-    }
+    type Held = Dag<ChainEvent>;
 
-    fn objects_of(set: &Objects) -> Vec<(Hash, Envelope)> {
-        let by_name: BTreeMap<Hash, Envelope> = set
-            .names()
+    fn held_of(objects: impl IntoIterator<Item = Envelope>) -> Held {
+        objects
             .into_iter()
-            .map(|name| {
-                let envelope = set.get(&name).expect("named").clone();
-                (name, envelope)
-            })
-            .collect();
-        prodrome_dag::dag::Dag::from_iter(by_name.clone())
-            .linearise()
-            .expect("a closed set linearises")
-            .iter()
-            .map(|name| {
-                let envelope = by_name[name].clone();
-                (*name, envelope)
-            })
+            .map(|object| (seal_hash(&object), object))
             .collect()
     }
 
-    fn apply(held: &mut Objects, taken: &[(Hash, String)]) {
+    fn objects_of(set: &Held) -> Vec<(Hash, Envelope)> {
+        set.linearise()
+            .expect("a closed set linearises")
+            .iter()
+            .map(|name| (*name, set.objects()[name].clone()))
+            .collect()
+    }
+
+    fn apply(held: &mut Held, taken: &[(Hash, String)]) {
         for (name, literal) in taken {
             let envelope = parse_envelope(&suzatary_record::record::chain_vocabulary(), literal)
                 .expect("we printed it");
             assert_eq!(&seal_hash(&envelope), name);
-            held.insert(*name, envelope);
+            held.extend([(*name, envelope)]);
         }
     }
 
-    fn folded(set: &Objects) -> Vec<suzatary_record::record::Entry> {
-        let (nodes, bodies) = suzatary_record::record::ChainEvent::sides(
-            prodrome_dag::dag::Dag::from_iter(objects_of(set))
-                .nodes()
-                .expect("a closed set reads"),
-        );
+    fn folded(set: &Held) -> Vec<suzatary_record::record::Entry> {
+        let (nodes, bodies) =
+            suzatary_record::record::ChainEvent::sides(set.nodes().expect("a closed set reads"));
         prodrome_reading::view::entries(
             &nodes,
             &bodies,
@@ -1150,7 +1087,7 @@ mod tests {
     /// The name is the print's hash, never the client's claim.
     #[test]
     fn bytes_that_are_not_one_canonical_object_are_refused() {
-        let held = Objects::default();
+        let held = held_of([]);
         let posted = vec![
             "Sealed(prev='', event=Nonsense())".to_owned(),
             "not a literal at all".to_owned(),
@@ -1174,7 +1111,7 @@ mod tests {
         );
         let canonical = canonical_envelope(&object);
         let spaced = format!("{canonical} ");
-        let outcome = placed(&Objects::default(), &[spaced], &actor("ada"), &Parses);
+        let outcome = placed(&held_of([]), &[spaced], &actor("ada"), &Parses);
         assert!(outcome.taken.is_empty(), "{outcome:?}");
         assert_eq!(outcome.refused.len(), 1);
     }
@@ -1186,8 +1123,8 @@ mod tests {
             None,
             mk_created("beta", at(1), "triage", "", "").expect("valid"),
         );
-        let mut held = Objects::default();
-        held.insert(seal_hash(&theirs), theirs.clone());
+        let mut held = held_of([]);
+        held.extend([(seal_hash(&theirs), theirs.clone())]);
 
         let outcome = placed(
             &held,
@@ -1212,7 +1149,7 @@ mod tests {
             mk_created("beta", at(1), "triage", "", "").expect("valid"),
         );
         let posted = vec![canonical_envelope(&mine), canonical_envelope(&theirs)];
-        let outcome = placed(&Objects::default(), &posted, &actor("ada"), &Parses);
+        let outcome = placed(&held_of([]), &posted, &actor("ada"), &Parses);
         assert_eq!(outcome.taken.len(), 1);
         assert_eq!(outcome.taken[0].0, seal_hash(&mine));
         assert_eq!(
@@ -1225,7 +1162,7 @@ mod tests {
                 },
             }]
         );
-        let mut held = Objects::default();
+        let mut held = held_of([]);
         apply(&mut held, &outcome.taken);
         let other = sealed(
             Some(&seal_hash(&mine)),
@@ -1235,8 +1172,8 @@ mod tests {
             Some(&seal_hash(&mine)),
             mk_created("gamma", at(2), "ada", "", "").expect("valid"),
         );
-        held.insert(seal_hash(&other), other.clone());
-        held.insert(seal_hash(&second), second.clone());
+        held.extend([(seal_hash(&other), other.clone())]);
+        held.extend([(seal_hash(&second), second.clone())]);
         let woven: Envelope =
             mk_woven(vec![seal_hash(&other), seal_hash(&second)], None).expect("two");
         let outcome = placed(
@@ -1279,9 +1216,9 @@ mod tests {
             None,
             mk_created("alpha", at(1), "ada", "", "").expect("valid"),
         );
-        let mut held = Objects::default();
-        held.insert(seal_hash(&decision), decision.clone());
-        held.insert(seal_hash(&ordinary), ordinary.clone());
+        let mut held = held_of([]);
+        held.extend([(seal_hash(&decision), decision.clone())]);
+        held.extend([(seal_hash(&ordinary), ordinary.clone())]);
 
         let sealed_decision_completed = sealed(
             Some(&seal_hash(&decision)),
@@ -1317,7 +1254,7 @@ mod tests {
     fn an_object_resting_on_nothing_anyone_holds_is_refused_with_its_descendants() {
         let orphaned = branch(None, "alpha", 3);
         let posted: Vec<String> = orphaned[1..].iter().map(canonical_envelope).collect();
-        let outcome = placed(&Objects::default(), &posted, &actor("ada"), &Parses);
+        let outcome = placed(&held_of([]), &posted, &actor("ada"), &Parses);
         assert!(outcome.taken.is_empty());
         assert_eq!(outcome.refused.len(), 2);
         assert!(
@@ -1336,7 +1273,7 @@ mod tests {
         let chain = branch(None, "alpha", 4);
         let mut posted: Vec<String> = chain.iter().map(canonical_envelope).collect();
         posted.reverse();
-        let outcome = placed(&Objects::default(), &posted, &actor("ada"), &Parses);
+        let outcome = placed(&held_of([]), &posted, &actor("ada"), &Parses);
         assert_eq!(outcome.taken.len(), 4);
         let order: Vec<Hash> = outcome.taken.iter().map(|(name, _)| *name).collect();
         let expected: Vec<Hash> = chain.iter().map(seal_hash).collect();
@@ -1348,13 +1285,13 @@ mod tests {
     fn a_re_post_is_already_held_and_appends_nothing() {
         let chain = branch(None, "alpha", 2);
         let posted: Vec<String> = chain.iter().map(canonical_envelope).collect();
-        let mut held = Objects::default();
+        let mut held = held_of([]);
         let first = placed(&held, &posted, &actor("ada"), &Parses);
         apply(&mut held, &first.taken);
         let again = placed(&held, &posted, &actor("ada"), &Parses);
         assert!(again.taken.is_empty());
         assert_eq!(again.already.len(), 2);
-        assert_eq!(held.len(), 2);
+        assert_eq!(held.objects().len(), 2);
     }
 
     /// Two diverged replicas leave two heads, and nothing joins them.
@@ -1370,7 +1307,7 @@ mod tests {
             Some(&root),
             mk_created("beta", at(2), "ada", "", "").expect("valid"),
         );
-        let mut held = Objects::default();
+        let mut held = held_of([]);
         let first = placed(
             &held,
             &[canonical_envelope(&shared[0]), canonical_envelope(&mine)],
@@ -1386,9 +1323,13 @@ mod tests {
         );
         assert_eq!(outcome.taken.len(), 1);
         apply(&mut held, &outcome.taken);
-        assert_eq!(held.len(), 3, "the post, and nothing the box wrote");
         assert_eq!(
-            heads(&held),
+            held.objects().len(),
+            3,
+            "the post, and nothing the box wrote"
+        );
+        assert_eq!(
+            held.tips(),
             [seal_hash(&mine), seal_hash(&theirs)]
                 .into_iter()
                 .collect::<BTreeSet<Hash>>()
@@ -1396,9 +1337,9 @@ mod tests {
     }
 
     fn replica_of(objects: &[Envelope]) -> MemoryStore<TodoEvent> {
-        let mut set = Objects::default();
+        let mut set = held_of([]);
         for object in objects {
-            set.insert(seal_hash(object), object.clone());
+            set.extend([(seal_hash(object), object.clone())]);
         }
         let prints: BTreeMap<Hash, String> = objects
             .iter()
@@ -1406,7 +1347,7 @@ mod tests {
             .collect();
         let tab = MemoryStore::default();
         tab.receive(
-            heads(&set),
+            set.tips(),
             &|name| prints.get(name).map(|print| print.clone().into_bytes()),
             prodrome_data::husk::Sender::Stranger,
         )
@@ -1439,9 +1380,9 @@ mod tests {
         );
         assert!(mine.starts_with("Change(genesis="), "{mine}");
 
-        let mut held = Objects::default();
+        let mut held = held_of([]);
         for object in &base {
-            held.insert(seal_hash(object), object.clone());
+            held.extend([(seal_hash(object), object.clone())]);
         }
         let outcome = placed(
             &held,
@@ -1460,7 +1401,7 @@ mod tests {
         ));
 
         // `gamma` had no writes, so its change has no deps: only its genesis says where it lives.
-        let outcome = placed(&Objects::default(), &[fresh], &actor("ada"), &Parses);
+        let outcome = placed(&held_of([]), &[fresh], &actor("ada"), &Parses);
         assert!(outcome.taken.is_empty());
         assert_eq!(
             outcome.refused[0].reason,
@@ -1476,11 +1417,11 @@ mod tests {
         (seal_hash(object), canonical_envelope(object))
     }
 
-    fn rooted(held: &mut Objects, root: &prodrome_dag::sign::Secret, object: Envelope) -> Hash {
+    fn rooted(held: &mut Held, root: &prodrome_dag::sign::Secret, object: Envelope) -> Hash {
         let name = seal_hash(&object);
-        held.insert(name, object);
+        held.extend([(name, object)]);
         let signed = Envelope::Signed(root.sign(&name));
-        held.insert(seal_hash(&signed), signed);
+        held.extend([(seal_hash(&signed), signed)]);
         name
     }
 
@@ -1488,11 +1429,11 @@ mod tests {
     fn signed_box(
         root: &prodrome_dag::sign::Secret,
         phone: &prodrome_dag::sign::Secret,
-    ) -> (Objects, Vec<Envelope>, Hash) {
+    ) -> (Held, Vec<Envelope>, Hash) {
         let base = branch(None, "alpha", 2);
-        let mut held = Objects::default();
+        let mut held = held_of([]);
         for object in &base {
-            held.insert(seal_hash(object), object.clone());
+            held.extend([(seal_hash(object), object.clone())]);
         }
         rooted(
             &mut held,
@@ -1798,9 +1739,9 @@ mod tests {
     #[test]
     fn a_record_whose_markup_the_closed_world_refuses_is_refused_naming_its_field() {
         let base = branch(None, "alpha", 2);
-        let mut held = Objects::default();
+        let mut held = held_of([]);
         for object in &base {
-            held.insert(seal_hash(object), object.clone());
+            held.extend([(seal_hash(object), object.clone())]);
         }
         let record = |body: &str, detail: &str| {
             wrote(
@@ -1855,8 +1796,8 @@ mod tests {
         let genesis = prodrome_data::genesis::mk_genesis("chain", &"7".repeat(32)).expect("one");
         let begun = Envelope::Genesis(genesis);
         let named = seal_hash(&begun);
-        let mut held = Objects::default();
-        held.insert(named, begun);
+        let mut held = held_of([]);
+        held.extend([(named, begun)]);
         let posted = [
             Envelope::Genesis(
                 prodrome_data::genesis::mk_genesis("chain", &"8".repeat(32)).expect("one"),
@@ -1919,7 +1860,7 @@ mod tests {
         )
     }
 
-    fn deliver(objects: &[Envelope], order: &[usize], batches: &[usize]) -> Objects {
+    fn deliver(objects: &[Envelope], order: &[usize], batches: &[usize]) -> Held {
         let mut seen: BTreeSet<usize> = BTreeSet::new();
         let mut sequence: Vec<usize> = Vec::new();
         for pick in order.iter().copied().chain(0..objects.len()) {
@@ -1928,7 +1869,7 @@ mod tests {
                 sequence.push(index);
             }
         }
-        let mut held = Objects::default();
+        let mut held = held_of([]);
         let writer = actor("ada");
         let mut cut = 0;
         let mut sizes = batches.iter().cycle();
@@ -1971,10 +1912,10 @@ mod tests {
         .expect("valid")
     }
 
-    fn boxed(base: &[Envelope], posts: &[&[String]]) -> Objects {
-        let mut held = Objects::default();
+    fn boxed(base: &[Envelope], posts: &[&[String]]) -> Held {
+        let mut held = held_of([]);
         for object in base {
-            held.insert(seal_hash(object), object.clone());
+            held.extend([(seal_hash(object), object.clone())]);
         }
         for posted in posts {
             let outcome = placed(&held, posted, &actor("ada"), &Parses);
@@ -1996,11 +1937,11 @@ mod tests {
             let one = deliver(&objects, &order, &batches);
             let two = deliver(&objects, &other_order, &other_batches);
             for object in &objects {
-                prop_assert!(one.holds(&seal_hash(object)));
-                prop_assert!(two.holds(&seal_hash(object)));
+                prop_assert!(one.get(&seal_hash(object)).is_some());
+                prop_assert!(two.get(&seal_hash(object)).is_some());
             }
-            prop_assert_eq!(one.names(), two.names());
-            prop_assert_eq!(one.len(), objects.len());
+            prop_assert_eq!(&one, &two);
+            prop_assert_eq!(one.objects().len(), objects.len());
             prop_assert_eq!(folded(&one), folded(&two));
         }
 
@@ -2020,9 +1961,9 @@ mod tests {
 
             let one = boxed(&base, &[&mine, &theirs]);
             let two = boxed(&base, &[&theirs, &mine]);
-            prop_assert_eq!(one.names(), two.names());
+            prop_assert_eq!(&one, &two);
             prop_assert_eq!(folded(&one), folded(&two));
-            prop_assert_eq!(heads(&one), heads(&two));
+            prop_assert_eq!(one.tips(), two.tips());
         }
 
         /// A box that took two diverged logs in IS their union, so it folds as the union.
@@ -2032,16 +1973,16 @@ mod tests {
             mine in 1u32..4,
             theirs in 1u32..4,
         ) {
-            let base: Objects = {
-                let mut set = Objects::default();
-                for object in &shared { set.insert(seal_hash(object), object.clone()); }
+            let base: Held = {
+                let mut set = held_of([]);
+                for object in &shared { set.extend([(seal_hash(object), object.clone())]); }
                 set
             };
-            let tip = heads(&base).iter().next().copied();
+            let tip = base.tips().iter().next().copied();
             let left = branch(tip.as_ref(), "left", mine);
             let right = branch(tip.as_ref(), "right", theirs);
             let mut box_side = base.clone();
-            for object in &left { box_side.insert(seal_hash(object), object.clone()); }
+            for object in &left { box_side.extend([(seal_hash(object), object.clone())]); }
             let posted: Vec<String> = right.iter().map(canonical_envelope).collect();
             let outcome = placed(&box_side, &posted, &actor("ada"), &Parses);
             prop_assert!(outcome.refused.is_empty(), "{:?}", outcome.refused);
@@ -2049,9 +1990,9 @@ mod tests {
 
             let mut union = base;
             for object in left.iter().chain(right.iter()) {
-                union.insert(seal_hash(object), object.clone());
+                union.extend([(seal_hash(object), object.clone())]);
             }
-            prop_assert_eq!(box_side.names(), union.names());
+            prop_assert_eq!(&box_side, &union);
             prop_assert_eq!(folded(&box_side), folded(&union));
         }
     }

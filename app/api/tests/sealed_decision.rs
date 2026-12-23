@@ -2,13 +2,14 @@
 //! on a `decision` record is refused whether the record was held before the post or rides in it;
 //! a change the chain's own check would report once held is refused for good.
 
+use prodrome_dag::dag::Dag;
 use prodrome_dag::sign::Secret;
 use prodrome_data::change::mk_change;
 use prodrome_data::event::{Actor, Hash, canonical_envelope, seal_hash};
 use prodrome_data::genesis::mk_genesis;
 use prodrome_todo::event::{mk_completed, mk_created, mk_reopened};
-use suzatary_api::sync::{Objects, Reason, receive};
-use suzatary_record::record::{Envelope, MarkupSource, TodoEvent, mk_authored};
+use suzatary_api::sync::{Reason, receive};
+use suzatary_record::record::{ChainEvent, Envelope, MarkupSource, TodoEvent, mk_authored};
 
 use suzatary_testkit::world::minutes as at;
 
@@ -20,15 +21,15 @@ fn change(genesis: &Hash, deps: Vec<Hash>, event: TodoEvent) -> Envelope {
 
 /// What `held` and then a post of `posted` by ada answer of `completed`.
 fn refusal_of(held: &[&Envelope], posted: &[&Envelope], completed: &Hash) -> Option<Reason> {
-    let mut objects = Objects::default();
-    for object in held {
-        objects.insert(seal_hash(object), (*object).clone());
-    }
+    let held: Dag<ChainEvent> = held
+        .iter()
+        .map(|object| (seal_hash(object), (*object).clone()))
+        .collect();
     let posted: Vec<String> = posted.iter().map(|o| canonical_envelope(o)).collect();
     let root = Secret::new(&"ab".repeat(32)).expect("a seed").public();
     let ada = Actor::new("ada").expect("an actor");
     receive(
-        &objects,
+        &held,
         &posted,
         &ada,
         &root,

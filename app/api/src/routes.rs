@@ -1603,9 +1603,9 @@ pub fn receive_objects(
     } = *posted;
     counted(posted)?;
     let _held = store.locked()?;
-    let objects = part("read", || store.objects())?;
+    let graph = part("read", || store.graph())?;
     let outcome = crate::sync::receive(
-        &part("objects", || crate::sync::Objects::of(&objects)),
+        graph.dag(),
         posted,
         actor,
         &chain.root,
@@ -1655,7 +1655,7 @@ pub fn receive_objects(
     Ok((
         receipt(
             &left(
-                objects.into_iter().collect(),
+                graph.dag().clone(),
                 &outcome.taken,
                 &suzatary_record::record::chain_vocabulary(),
             ),
