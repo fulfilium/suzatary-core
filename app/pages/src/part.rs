@@ -2,7 +2,7 @@
 
 use serde::Serialize;
 use suzatary_base::answer::Kind;
-use suzatary_base::thirty::Drawn;
+use suzatary_base::thirty::{Drawn, Fork};
 use suzatary_topics::wire::topics::Speaker;
 use ts_rs::TS;
 use viewtree::Node;
@@ -47,6 +47,9 @@ pub enum Part {
     },
     Curve {
         drawn: Drawn,
+    },
+    Fork {
+        fork: Fork,
     },
     TypstView {
         state: crate::typstlist::State,

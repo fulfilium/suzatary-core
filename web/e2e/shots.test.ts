@@ -554,22 +554,31 @@ const SHOTS: readonly Shot[] = [
     base: WRITE_BASE,
     phoneOnly: true,
     act: async (page: Page, snap: (name: string) => Promise<void>): Promise<void> => {
-      const [situation, todo] = ["tidiness", "sweepyard"];
+      const [situation, todo, long, calm, three] = ["tidiness", "sweepyard", "gardenready", "quietweek", "clearshed"];
       atTheTerminal(["situation", "add", situation, "--body", "Tidiness", "--level", "0.6", "--why", "Declared by the gallery."]);
       atTheTerminal(["todo", "add", todo, "--body", "Sweep the yard"]);
       atTheTerminal(["todo", "update", todo, "--moves", `+${situation}=0.7`]);
-      const shown = async (words: string): Promise<void> => {
+      const shown = async (id: string, curves: number, ...words: readonly string[]): Promise<void> => {
         await page.navigate(`${WRITE_BASE}/api/about`);
-        await page.navigate(`${WRITE_BASE}/#/todo/${todo}`);
-        await page.waitFor(`document.querySelector(".todomoves")?.textContent.includes("${words}") === true`, { timeout: 15000 });
+        await page.navigate(`${WRITE_BASE}/#/todo/${id}`);
+        for (const said of words) await page.waitFor(`document.querySelector(".todomoves")?.textContent.includes("${said}") === true`, { timeout: 15000 });
+        await page.waitFor(`document.querySelector(".curvebox .placeholder") === null && document.querySelectorAll(".todomoves .curve").length === ${curves}`, { timeout: 30000 });
         await page.evaluate(`document.querySelector(".todomoves").scrollIntoView({ block: "center" })`);
       };
-      await shown("60 → 70%");
+      await shown(todo, 0, "Tidiness", "Now60%", "If you do it70%");
       await snap("moves-linked-goal");
       const due = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
       atTheTerminal(["todo", "update", todo, "--moves", `+${situation}=0.7/0.4`, "--due", due]);
-      await shown("40% if missed");
+      await shown(todo, 1, "If you do it70%", "40%");
       await snap("moves-linked-due");
+      // Three goals: two that the missed day lowers, and one that it leaves where it is.
+      atTheTerminal(["situation", "add", long, "--body", "The garden is ready before the first warm week of the spring", "--level", "0.45", "--why", "Declared by the gallery."]);
+      atTheTerminal(["situation", "add", calm, "--body", "A quiet week", "--level", "0.5", "--why", "Declared by the gallery."]);
+      atTheTerminal(["todo", "add", three, "--body", "Clear the shed"]);
+      atTheTerminal(["todo", "update", three, "--moves", `+${situation}=0.8/0.3,+${long}=0.9/0.2,+${calm}=0.6/0.5`, "--due", due]);
+      await shown(three, 2, "A quiet week", "20%");
+      await page.evaluate(`{ const goals = document.querySelector(".todomoves"); goals.style.scrollMarginTop = "160px"; goals.scrollIntoView({ block: "start" }) }`);
+      await snap("moves-linked-three");
     },
   },
   // The thirty days of a goal whose finished linked work moved its level, and of one that nothing moves; one with only effects has none.
@@ -678,8 +687,8 @@ const SHOTS: readonly Shot[] = [
       await centre(".movesbox");
       await snap("moves-form-sent");
       await release();
-      await page.waitFor(`document.querySelector(".todomoves")?.textContent.includes("45 → 65%, 30% if missed") === true`, { timeout: 15000 });
-      await page.waitFor(`document.querySelector(".todomoves").textContent.includes("${due}")`);
+      await page.waitFor(`document.querySelector(".todomoves")?.textContent.includes("If you do it65%") === true`, { timeout: 15000 });
+      await page.waitFor(`document.querySelector(".todomoves").textContent.includes("If you don\'t, by ")`);
       await centre(".todomoves");
       await snap("moves-form-saved");
       await page.click(".movesbox .fold");
@@ -695,7 +704,7 @@ const SHOTS: readonly Shot[] = [
       await centre("#outbox");
       await snap("moves-form-kept");
       await page.block([]);
-      await page.waitFor(`document.querySelector(".todomoves")?.textContent.includes("evenings") === false`, { timeout: 30000 });
+      await page.waitFor(`document.querySelector(".todomoves")?.textContent.includes("Free evenings") === false`, { timeout: 30000 });
       await centre(".todomoves");
       await snap("moves-form-undone");
     },

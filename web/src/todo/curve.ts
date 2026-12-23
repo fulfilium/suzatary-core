@@ -1,6 +1,6 @@
 // The core's thirty days as one line, coloured by its own value.
 
-import type { CurveDrawn, CurveWindow, Sample as CurveSample } from "../wire/generated/pages"
+import type { CurveDrawn, CurveFork, CurveWindow, Sample as CurveSample } from "../wire/generated/pages"
 import { el, svg } from "../view/dom"
 import fulfillment from "./fulfillment"
 import time from "../app/time"
@@ -35,18 +35,20 @@ export namespace curve {
   export const STOPS = 20
   export const stops = (): readonly number[] => Array.from({ length: STOPS + 1 }, (_, i) => i / STOPS)
 
-  const GRADIENT = "curvecolour"
   const WEEK = 7 * DAY
 
-  const gradient = (): SVGLinearGradientElement =>
+  // A page draws several curves, and each names its own gradient.
+  let drawings = 0
+
+  const gradient = (id: string): SVGLinearGradientElement =>
     svg(
       "linearGradient",
-      { id: GRADIENT, gradientUnits: "userSpaceOnUse", x1: 0, y1: y(0), x2: 0, y2: y(1) },
+      { id, gradientUnits: "userSpaceOnUse", x1: 0, y1: y(0), x2: 0, y2: y(1) },
       stops().map(v => svg("stop", { offset: v, "stop-color": fulfillment.colour(v) })),
     )
 
-  const stroke = (win: Window, ps: readonly Sample[], cls: string): SVGPathElement | null =>
-    ps.length < 2 ? null : svg("path", { class: `curveline ${cls}`, d: path(win, ps), stroke: `url(#${GRADIENT})` })
+  const stroke = (win: Window, ps: readonly Sample[], cls: string, colour: string): SVGPathElement | null =>
+    ps.length < 2 ? null : svg("path", { class: `curveline ${cls}`, d: path(win, ps), stroke: `url(#${colour})` })
 
   // The owner's day in the reader's locale, short ("Sep 13"): five of them share a phone's width.
   const dayOf = (t: number, zone: time.Zone): string =>
@@ -58,7 +60,17 @@ export namespace curve {
     el("span", { class: `curvedate ${cls}`, style: `left:${pct(at)}` }, said)
 
   // Thirty days in one line inside a frame from 0 to 100%, the past faded, a line and a dot at now.
-  export const line = (d: Drawn, zone: time.Zone): HTMLElement => {
+  export const line = (d: Drawn, zone: time.Zone): HTMLElement => framed(d, [], zone)
+
+  // The same frame, lower, with the line of the todo done beside the line of the todo left alone.
+  export const fork = (f: CurveFork, zone: time.Zone): HTMLElement => {
+    const drawn = framed(f.left, f.done, zone)
+    drawn.classList.add("fork")
+    return drawn
+  }
+
+  const framed = (d: Drawn, done: readonly Sample[], zone: time.Zone): HTMLElement => {
+    const colour = `curvecolour${drawings++}`
     const { window: w } = d
     const h = halves(d)
     const now = d.now
@@ -70,9 +82,10 @@ export namespace curve {
       svg(
         "svg",
         { class: "curvesvg", viewBox: `0 0 ${W} ${H}`, preserveAspectRatio: "none", "aria-hidden": "true" },
-        svg("defs", null, gradient()),
-        stroke(w, h.past, "past"),
-        stroke(w, h.ahead, "ahead"),
+        svg("defs", null, gradient(colour)),
+        stroke(w, h.past, "past", colour),
+        stroke(w, h.ahead, "ahead", colour),
+        stroke(w, done, "done", colour),
       ),
       el("span", { class: "curvenow", style: `left:${pct(across(now.t))}` }),
       el("span", { class: "curvedot", style: `left:${pct(across(now.t))};top:${pct(1 - now.v)};background:${fulfillment.colour(now.v)}` }),

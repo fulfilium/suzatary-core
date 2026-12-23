@@ -14,7 +14,7 @@ import type {
   SpecNode,
 } from "../wire/generated/wire"
 import type { BlockDrawing } from "../wire/generated/wire"
-import type { Basis, Dressed, Held, Offset, Placed, Revision, Streamed, Thirty, UnsentRead, Windowed as PageWindow } from "../wire/generated/pages"
+import type { Basis, Dressed, Held, Offset, Placed, Revision, Streamed, Days, UnsentRead, Windowed as PageWindow } from "../wire/generated/pages"
 import type { AnsweredBlock, AskedWindow, ChainStore, Chains, Core, Drawing, Beside, Setting, Standing, Window, Withheld, Spellable } from "./core"
 import { TITLES_SCOPE, WHOLE_SCOPE, conversationScope } from "./core"
 import replicasync from "../prodrome/replicasync"
@@ -145,7 +145,7 @@ export namespace questions {
     Reading: { q: { readonly chain: string; readonly at: string }; a: text.Text<{ readonly held: readonly string[]; readonly read: Read }> }
     // The list's tree of the todos a page places, each node priced through a kept reading or the box's rows.
     Tree: { q: { readonly basis: Basis; readonly members: readonly Placed[]; readonly by: string }; a: text.Text<unknown> }
-    Thirty: { q: { readonly chain: string; readonly id: string; readonly ms: number }; a: text.Text<Thirty> }
+    Thirty: { q: { readonly chain: string; readonly id: string; readonly ms: number }; a: text.Text<Days> }
     // None where the box names no root.
     Standing: { q: { readonly chain: string; readonly actor: string; readonly key: string }; a: Standing | null }
     // Pulls every store now and after every word of the box's stream; true when every pull ended whole.
@@ -446,7 +446,7 @@ export namespace questions {
           return chain(q.chain).then(c => {
             setNow()
             const untrusted = heldUnder(c)
-            return untrusted === null ? text.printed<Thirty>({ type: "Unheld" }) : thirtyOf(todosOf(c), set, untrusted, c.name, q.id, time.moment(q.ms))
+            return untrusted === null ? text.printed<Days>({ own: { type: "Unheld" }, goals: [] }) : thirtyOf(todosOf(c), set, untrusted, c.name, q.id, time.moment(q.ms))
           })
         case "Standing":
           return chains.standing(q.chain, q.actor, q.key)

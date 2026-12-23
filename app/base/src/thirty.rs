@@ -38,6 +38,69 @@ pub struct Drawn {
     label: String,
 }
 
+/// What the thirty days of a todo's page draw: its own fulfillment, and the lines of the goals it
+/// works for.
+#[derive(Debug, Clone, PartialEq, Serialize, FromJson, TS)]
+pub struct Days {
+    pub own: Thirty,
+    pub goals: Vec<Goal>,
+}
+
+/// A goal whose level changes in the fifteen days ahead.
+#[derive(Debug, Clone, PartialEq, Serialize, FromJson, TS)]
+#[ts(rename = "CurveGoal")]
+pub struct Goal {
+    pub goal: String,
+    pub fork: Fork,
+}
+
+/// The level of a goal with one past and two ways on from now: the todo left alone, and the todo
+/// done now.
+#[derive(Debug, Clone, PartialEq, Serialize, FromJson, TS)]
+#[ts(rename = "CurveFork")]
+pub struct Fork {
+    left: Drawn,
+    /// From now on.
+    done: Vec<Sample>,
+}
+
+/// The smallest change of a level that its line shows: one of the whole percents beside it.
+const SEEN: f64 = 0.01;
+
+impl Fork {
+    /// The two lines, `None` where both stay level from now on, because then the numbers now say
+    /// it all, or where one has no number.
+    #[must_use]
+    pub fn of(left: Thirty, done: Thirty) -> Option<Fork> {
+        let (Thirty::Drawn { drawn: mut left }, Thirty::Drawn { drawn: done }) = (left, done)
+        else {
+            return None;
+        };
+        let done: Vec<Sample> = std::iter::once(done.now).chain(done.after).collect();
+        let moves = |now: Sample, after: &[Sample]| {
+            after.iter().any(|sample| (sample.v - now.v).abs() >= SEEN)
+        };
+        if !moves(left.now, &left.after) && !moves(done[0], &done) {
+            return None;
+        }
+        let ends = |line: &[Sample], now: Sample| {
+            let end = line.last().copied().unwrap_or(now);
+            format!(
+                "{:.0}% now and {:.0}% in {}",
+                now.v * 100.0,
+                end.v * 100.0,
+                span_words(end.t - now.t)
+            )
+        };
+        left.label = format!(
+            "If you do it, {}. If you don't, {}.",
+            ends(&done, done[0]),
+            ends(&left.after, left.now)
+        );
+        Some(Fork { left, done })
+    }
+}
+
 /// Epoch seconds, `from <= now <= to`.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, FromJson, TS)]
 #[ts(rename = "CurveWindow")]
