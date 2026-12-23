@@ -389,3 +389,27 @@ app.scene("cards of interleaved conversations stay where they were first drawn",
   await stop();
   assert.equal(layouts.length, 1, `the cards moved after they were drawn:\n${layouts.join("\n")}`);
 });
+
+// A deploy restarts the box under an open page. What a card's read did not get is asked again when the stream reopens.
+app.scene("a card read while the box is away says so in the page's words, and has its buttons once it is back, with no reload", async () => {
+  // Its own reply: one that an earlier scene answered makes no new card.
+  const id = await propose(WRITE_BASE, "propose the reply met while the box restarts", 0);
+  const card = `.inboxpage .proposal[data-conversation="${id}"]`;
+  await openInbox(app.page, WRITE_BASE);
+  await app.page.waitFor(`document.querySelector('${card} .act-send') !== null`, { timeout: 15000 });
+  await app.page.navigate(`${WRITE_BASE}/#/`);
+  await app.page.failRequests(["/events", "/drawn"]);
+  await app.page.navigate(`${WRITE_BASE}/#/inbox`);
+  await app.page.reload();
+  // Unread, the card carries no conversation of its own to find it by: its subject names it.
+  const unread = `[...document.querySelectorAll(".inboxpage .decision-unresolved")].find((e) => e.textContent.includes("The reply met while the box restarts") && e.querySelector(".problem") !== null)`;
+  await app.page.waitFor(`${unread} !== undefined`, { timeout: 15000 });
+  const said = await app.page.evaluate<string>(`${unread}.textContent`);
+  assert.match(said, /the box could not be reached/);
+  assert.equal((await app.page.evaluate<string>(`document.querySelector(".inboxpage").textContent`)).includes("Failed to fetch"), false);
+  await app.page.evaluate(`(window.e2eSameDocument = true)`);
+  await app.page.resumeRequests();
+  await app.page.waitFor(`document.querySelector('${card} .act-send') !== null`, { timeout: 45000 });
+  assert.equal(await app.page.evaluate<boolean>(`window.e2eSameDocument === true`), true);
+  await dismissed(card, "e2e cleanup");
+});

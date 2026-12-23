@@ -81,10 +81,8 @@
 
   /* Every target a thumb lands on is at least this: 44px at the 16px root. */
   --tap: var(--m-tap);
-  /* The phone's tab bar, above the home indicator: what a thing pinned to the foot rides above. */
+  /* The phone's tab bar, above the home indicator. */
   --tabbar: max(var(--tap), 3.5rem);
-  /* What a page or a sheet leaves free at a phone's foot: the tab bar, a step, the home indicator. */
-  --foot-room: calc(var(--tabbar) + var(--s-4) + env(safe-area-inset-bottom));
   /* The secretary's toggle at the header's end, one width for both its words. */
   --secretary-door: 7rem;
   /* A tree row's fold column, and what each level of depth adds. */
@@ -291,9 +289,7 @@ html {
 
 body {
   margin: 0;
-  /* The tab bar is fixed over the bottom of the page; nothing may hide beneath
-     it, home indicator included. */
-  padding: 0 var(--m-gutter) var(--foot-room);
+  padding: 0 var(--m-gutter) var(--s-4);
   background: var(--ground);
   color: var(--ink);
   font: var(--t-body)/1.55 var(--f-serif);
@@ -406,15 +402,10 @@ header::before {
 
 /* THE BAR at a phone's foot (web/src/shell/nav.ts). */
 .tabbar {
-  position: fixed;
-  left: 0;
-  right: 0;
-  bottom: 0;
   display: flex;
   background: var(--sheet);
   -webkit-backdrop-filter: var(--blur);
   backdrop-filter: var(--blur);
-  padding-bottom: env(safe-area-inset-bottom);
 }
 
 .tab {
@@ -512,23 +503,12 @@ header::before {
   }
 }
 
-/* Over the library's notice: the tab bar, its tile and composer (view/toast.ts), a layer under an open sheet, colours
-   Undo reads on, and no tap taken but its button's. */
+/* The library's notice in the app's colours, ones Undo reads on, and no tap taken but its button's. */
 .toast {
   pointer-events: none;
-  z-index: 21;
-  --toast-foot: calc(var(--s-4) + env(safe-area-inset-bottom));
-  inset-inline: calc(var(--toast-left, 0px) + var(--s-3)) calc(var(--toast-right, 0px) + var(--s-3));
-  bottom: max(var(--toast-foot), calc(var(--toast-end, 0px) + var(--s-2)));
   border: 1px solid var(--primary);
   background: var(--sheet-solid);
   color: inherit;
-}
-
-@media (max-width: 61.99rem) {
-  .toast {
-    --toast-foot: calc(var(--tabbar) + env(safe-area-inset-bottom) + var(--s-2));
-  }
 }
 
 .toast button {
@@ -1688,15 +1668,10 @@ dl.facts dd {
   padding-inline: 0;
 }
 
-.sheetspacer {
-  height: 3.5rem;
-}
-
 /* The sheets of the app's one stack (`app/pages/src/layers.rs`) are `components.css`'s: a scrim and a panel that
    stands above the keyboard. The panel takes the app's look, and a wide screen keeps it to the reading column. */
 :root {
   --scrim: rgba(0, 0, 0, 0.38);
-  --z-sheet: 40;
 }
 
 .sheet {
@@ -1709,77 +1684,58 @@ dl.facts dd {
   background: var(--sheet-solid);
 }
 
+/* The add sheet's button stays at the sheet's foot while the form scrolls under it, on an opaque strip down to the
+   sheet's edge. A focused field scrolls to above the strip. */
+.addfoot {
+  position: sticky;
+  bottom: calc(-1 * var(--s-4));
+  display: flex;
+  flex-direction: column;
+  margin-block: calc(-1 * var(--s-2)) calc(-1 * var(--s-3h));
+  padding-block: var(--s-2) max(var(--s-4), env(safe-area-inset-bottom));
+  background: var(--sheet-solid);
+}
+
+.sheet:has(.addfoot) {
+  scroll-padding-bottom: calc(var(--tap) + var(--s-2) + var(--s-4));
+}
+
 /* The More sheet's layer stands at rest: it has no motion of its own. */
 #moresheet {
   --shown: 1;
 }
 
-/* In a window short enough for a keyboard to fill it, the bar and the docked handle are hidden, not removed, so no press
-   moves the page: while a text field or the composer has the focus, and while the modal add sheet is open. Send keeps
-   the focus in the composer when pressed (`main.ts`), so the press never brings the bar back over it. */
+/* In a window short enough for a keyboard to fill it, the bar and the docked handle leave the foot: while a text field or
+   the composer has the focus, and while the modal add sheet is open. Send keeps the focus in the composer when pressed
+   (`main.ts`), so the press never brings the bar back and moves the composer. */
 @media (max-width: 61.99rem) and (max-height: 36rem) {
   html:has(textarea:focus, [contenteditable="true"]:focus, input:focus:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="button"], [type="submit"]), .compose:focus-within, .addsheet.open) {
     :is(.tabbar, .picker) {
-      visibility: hidden;
+      display: none;
     }
-
-    /* The page leaves no room for the bar, and the sticky composer rests on the window's foot. */
-    --foot-room: 0px;
-
-    :is(.conversation, .secretarystream) {
-      --covered: 0px;
-    }
-  }
-
-  /* The add sheet's button stays at the sheet's foot while the form scrolls under it. */
-  .pickerhead > .addbtn {
-    position: sticky;
-    bottom: var(--s-2);
-    box-shadow: 0 0 0 var(--s-2) var(--sheet);
   }
 }
 
-/* The sheet is placed against the window, under the bar's own rule, so its
-   width rules are the window's until it rises inside its tile (the note's §6). */
 @media (max-width: 61.99rem) {
-  /* How far above the window's foot the docked handle stands. */
-  :root {
-    --dock: 3.25rem;
-  }
-
-  /* Scrolled into sight, an opened row's acts stop above the add bar and the tab bar. */
+  /* Scrolled into sight, an opened row's acts stop above the foot. */
   .rowacts {
-    scroll-margin-bottom: calc(2 * var(--dock) + var(--s-2) + env(safe-area-inset-bottom));
+    scroll-margin-bottom: calc(var(--floor, 0px) + var(--s-2));
   }
 
-  /* The add sheet's handle docks above the tab bar, so adding a todo never pushes the list off the screen. */
+  /* The add sheet's handle docks at the foot, so adding a todo never pushes the list off the screen. */
   .picker {
-    position: fixed;
-    left: 0;
-    right: 0;
-    bottom: calc(var(--dock) + env(safe-area-inset-bottom));
-    z-index: 18;
     border-radius: var(--r-card) var(--r-card) 0 0;
-    border-bottom: 0;
     /* Docked over the list, so opaque: glass would let the rows read through it. */
     background: var(--ground);
   }
 
-  body:has(#view .picker) .toast {
-    --toast-foot: calc(var(--tabbar) + var(--dock) + env(safe-area-inset-bottom) + var(--s-2));
-  }
-
-  /* Tiles under a phone's bar end above the add sheet's docked handle, which is the window's. */
-  body:has(#view.tiled .picker) {
-    padding-bottom: calc(2 * var(--dock) + env(safe-area-inset-bottom));
+  /* Tiles reach the window's foot, where each keeps its own room for what stands over it. */
+  body:has(#view.tiled) {
+    padding-bottom: 0;
   }
 }
 
 @media (min-width: 62rem) {
-  .sheetspacer {
-    display: none;
-  }
-
   /* The handle is a bar under the list, in the same reading column the cards use. */
   .picker {
     max-width: 42rem;
@@ -2385,6 +2341,7 @@ body:has(#view.tiled) {
 .moresheet > .sheet {
   display: flex;
   flex-direction: column;
+  padding-bottom: max(var(--s-4), env(safe-area-inset-bottom));
 }
 
 /* WHICH LIST, above the destinations. A chain is
@@ -3757,41 +3714,24 @@ h1[tabindex="-1"]:focus {
   white-space: nowrap;
 }
 
-/* ON THE CONVERSATION PAGE THE DOCUMENT IS THE SCROLL BOX, and a sent question is held at its top with a window's
-   room under it for the answer, so a composer in the flow would drop off the screen. It sticks to the foot instead:
-   above the phone's tab bar, and at the window's edge on a wide screen. */
-.conversation,
-.secretarystream {
-  /* What of the window stands over the page's foot: the phone's tab bar, where the document scrolls. A tile drawn
-     beside another scrolls itself and ends above the bar, and the wide chrome has none. */
-  --covered: calc(var(--tabbar) + env(safe-area-inset-bottom));
-}
-
-.tiled .conversation,
-.tiled .secretarystream {
-  --covered: 0px;
-}
-
-/* The stream's composer stands at the foot the same way, where the page opens. */
-.conversation > .pagebody > .compose,
-.secretarystream > .pagebody > .compose {
-  position: sticky;
-  bottom: var(--covered);
-  z-index: 2;
-  padding: var(--s-2) 0;
+/* A composer is docked at the foot of its page or tile: a sent question is held at the top with a window's room under it
+   for the answer, so a composer in the flow would drop off the screen. Alone it keeps to the reading column. */
+.compose[data-foot] {
+  max-width: var(--m-reading);
+  margin: 0 auto;
+  /* The box lines up with the cards: the page's gutter and the content's own step. */
+  padding: var(--s-2) calc(var(--m-gutter) + var(--s-1));
   background: var(--ground);
+}
+
+.tiled .compose[data-foot] {
+  max-width: none;
+  padding-inline: var(--s-1);
 }
 
 /* The new-answer pill rides above that composer, never under it. */
 .conversation .newanswerpill {
-  bottom: calc(var(--covered) + 5rem);
-}
-
-@media (min-width: 62rem) {
-  .conversation,
-  .secretarystream {
-    --covered: 0px;
-  }
+  bottom: calc(var(--floor, 0px) + var(--s-2));
 }
 
 /* The chips take the composer's whole first row, so they never squeeze the textarea. */
@@ -5116,31 +5056,9 @@ h1[tabindex="-1"]:focus {
   text-decoration: none;
 }
 
-/* Its header and its composer stand still while its talk scrolls under them, in its
-   tile or, alone, in the document, as the conversation's page does. */
-.panelbody {
-  --covered: calc(var(--tabbar) + env(safe-area-inset-bottom));
-  display: flex;
-  flex-direction: column;
-  /* Alone it scrolls the document: a window tall, so its composer rests at the foot, above the bar. */
-  min-height: calc(100dvh - var(--covered));
-}
-
-.tiled .panelbody {
-  --covered: 0px;
-  min-height: 100%;
-}
-
 /* Beside other tiles it scrolls its own tile, whose top no header covers. */
 .tiled .panelheader {
   top: 0;
-}
-
-/* The wide chrome has no tab bar over the page's foot. */
-@media (min-width: 62rem) {
-  .panelbody {
-    --covered: 0px;
-  }
 }
 
 .panelheader {
@@ -5174,18 +5092,6 @@ h1[tabindex="-1"]:focus {
   flex: 0 0 auto;
   margin: 0;
   white-space: nowrap;
-}
-
-.panelscroll {
-  flex: 1 1 auto;
-}
-
-.panelcompose {
-  position: sticky;
-  bottom: var(--covered);
-  z-index: 2;
-  padding: var(--s-2) 0;
-  background: var(--ground);
 }
 
 /* THE ONE "NEEDS YOU" POPUP (`needsyou.ts`): anything newly waiting on the owner,
