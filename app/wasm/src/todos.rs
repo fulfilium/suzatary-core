@@ -297,6 +297,10 @@ fn streams(nodes: &[Node]) -> BTreeMap<&str, Vec<(&Hash, &TodoEvent)>> {
 
 #[cfg(test)]
 mod tests {
+    use prodrome_wasm_exports::{Replica, Sender};
+    use suzatary_base::chains::ChainName;
+
+    use crate::left_out::Marks;
     use crate::{Chains, Todos};
 
     /// The objects of the chain written under `written`, as `Todos::new` takes them.
@@ -327,7 +331,9 @@ mod tests {
         let untrusted = r#"["triage"]"#;
         let held = || {
             let mut chains = Chains::new();
-            chains.hold("life", &objects, untrusted).expect("holds");
+            let name = ChainName::new("life").expect("a name");
+            let replica = Replica::composed(&objects, Sender::Stranger).expect("reads");
+            chains.hold(name, Ok((&replica, Marks::default())), untrusted);
             (Todos::new(&objects).expect("reads"), chains)
         };
         let pinned = std::fs::read_to_string(written.join("readings.txt")).expect("the pin");

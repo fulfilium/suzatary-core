@@ -18,6 +18,7 @@ use suzatary_signatures::chain_set::{ChainSet, Content, Readings};
 use suzatary_signatures::wire::signatures::FailedChain;
 use wasm_bindgen::prelude::*;
 
+use crate::left_out::{self, Marks};
 use crate::{Event, json, printed, refused};
 
 /// One chain's readings, made when it is held, or why it did not read.
@@ -36,60 +37,25 @@ impl Chains {
         Chains::default()
     }
 
-    /// Hold the chain `name`: its objects, `[{hash, text}]`, under `untrusted` (a JSON array of
-    /// actor names); only a name that is no chain's is refused. Answers `{excluded}`, what the
-    /// chain's reading leaves out as `tips` answers it, or `{why}`, why the chain did not read.
-    pub fn hold(&mut self, name: &str, objects: &str, untrusted: &str) -> Result<String, JsError> {
-        let name = ChainName::new(name).map_err(|e| refused(e.to_string()))?;
-        // The todo schema has no husks: every print is read as a stranger's.
-        let read = Replica::composed(objects, prodrome_wasm_exports::Sender::Stranger).and_then(
-            |replica| {
-                let untrusted = parse_untrusted(untrusted)?;
-                let tips = prodrome_wasm_exports::tips(&replica)?;
-                let replica = SideReplica::<Event>::of(replica);
-                let (read, sides) = replica.read()?;
-                let readings = Readings::of(Arc::new(Content {
-                    name: name.clone(),
-                    untrusted,
-                    dag: read.dag.clone(),
-                    sides: sides.clone(),
-                }));
-                Ok((readings, tips))
-            },
-        );
-        let answer = read
-            .as_ref()
-            .map_err(Clone::clone)
-            .and_then(|(_, tips)| {
-                crate::left_out::cured(tips, &crate::left_out::Marks::of_rows(objects)?)
-            })
-            .unwrap_or_else(|why| serde_json::json!({ "why": why }).to_string());
-        self.0.retain(|(held, ..)| *held != name);
-        self.0.push((name, read.map(|(readings, _)| readings)));
-        Ok(answer)
-    }
-
     /// Hold the chain `name` as `chain` holds it now: what stands, under the policy the box last
     /// named for its rows. Before the box has named one the chain is not held, as a chain this
     /// device never pulled is not, and every reference into it reads `∅`; never is it held as a
-    /// chain that believes everyone. Answers as [`Chains::hold`], or `"Unheard"`.
+    /// chain that believes everyone. Only a name that is no chain's is refused. Answers
+    /// `"Unheard"`, or `{excluded}`, what the chain's reading leaves out as `tips` answers it, or
+    /// `{why}`, why the chain did not read, as while a literal is lacking.
     pub fn hold_chain(&mut self, name: &str, chain: &crate::Chain) -> Result<String, JsError> {
         let Some(policy) = chain.0.replica().policy() else {
             self.drop(name);
             return json(&"Unheard");
         };
+        let name = ChainName::new(name).map_err(|e| refused(e.to_string()))?;
         let untrusted: Vec<&String> = policy.untrusted.iter().collect();
-        match chain.0.standing() {
-            Ok(objects) => self.hold(name, &objects, &json(&untrusted)?),
-            // A chain whose literals are not all held is read as a failure until they are.
-            Err(why) => {
-                let name = ChainName::new(name).map_err(|e| refused(e.to_string()))?;
-                self.0.retain(|(held, ..)| *held != name);
-                let answer = json(&serde_json::json!({ "why": why }))?;
-                self.0.push((name, Err(why)));
-                Ok(answer)
-            }
-        }
+        let read = chain
+            .0
+            .kept()
+            .map_err(str::to_owned)
+            .and_then(|replica| Ok((replica, Marks::of(chain.0.standing_rows()?))));
+        Ok(self.hold(name, read, &json(&untrusted)?))
     }
 
     /// Hold the chain `name` no more: every reference into it reads `∅`.
@@ -143,6 +109,39 @@ impl Linker {
 }
 
 impl Chains {
+    /// Hold `name` as `read` reads under `untrusted` (a JSON array of actor names), its marks
+    /// saying which names it leaves out the box refused. Answers as [`Chains::hold_chain`].
+    pub(crate) fn hold(
+        &mut self,
+        name: ChainName,
+        read: Result<(&Replica<Event>, Marks), String>,
+        untrusted: &str,
+    ) -> String {
+        let read = read.and_then(|(replica, marks)| {
+            let untrusted = parse_untrusted(untrusted)?;
+            let tips = left_out::cured(&prodrome_wasm_exports::tips(replica)?, &marks)?;
+            let replica = SideReplica::<Event>::of(replica.clone());
+            let (read, sides) = replica.read()?;
+            let readings = Readings::of(Arc::new(Content {
+                name: name.clone(),
+                untrusted,
+                dag: read.dag.clone(),
+                sides: sides.clone(),
+            }));
+            Ok((readings, tips))
+        });
+        let (held, answer) = match read {
+            Ok((readings, tips)) => (Ok(readings), tips),
+            Err(why) => {
+                let answer = serde_json::json!({ "why": why }).to_string();
+                (Err(why), answer)
+            }
+        };
+        self.drop(name.as_str());
+        self.0.push((name, held));
+        answer
+    }
+
     /// The set these chains make at `at`: each chain's kept readings, a failed one as its failure.
     pub(crate) fn set(&self, at: Datetime) -> ChainSet<'_> {
         self.0
