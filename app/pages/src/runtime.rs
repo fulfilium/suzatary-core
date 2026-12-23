@@ -238,14 +238,6 @@ pub(crate) fn pressed(answer: &viewtree::Answer) -> bool {
 pub(crate) enum Core {
     /// The chain's fold, as the page asks it on opening.
     Fold,
-    /// A chain's reading at an instant (`Read`).
-    Reading { chain: String, at: String },
-    /// The list's tree of `members`, grouped `by` (`groups`, `urgency` or `flat`).
-    Tree {
-        basis: Basis,
-        members: Vec<Placed>,
-        by: String,
-    },
     /// A line sealed as this tab's and handed to the box (`Line`): answered `{name, conversation}`
     /// once the box holds a line that begins a conversation alone, and at once for every other.
     Line { line: Sealing },
@@ -355,47 +347,6 @@ impl Asking {
 #[derive(Debug, FromJson)]
 pub(crate) struct Sealed {
     pub(crate) conversation: String,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, TS)]
-pub(crate) struct Placed {
-    pub(crate) todo: String,
-    pub(crate) title: String,
-    /// The constructor that draws it: with its spec, what it is.
-    pub(crate) kind: String,
-    pub(crate) worth: PlacedWorth,
-    /// Its candidate specs, as the wire prints a term.
-    #[ts(type = "Array<unknown>")]
-    pub(crate) specs: Vec<serde_json::Value>,
-    /// The situations it moves, which the tree stands it under.
-    pub(crate) moves: Vec<String>,
-}
-
-/// A placed todo's own standing: a number or `∅` (`None`), on a loop, or a function that does
-/// not link.
-#[derive(Debug, Clone, PartialEq, Serialize, TS)]
-#[serde(tag = "type")]
-pub(crate) enum PlacedWorth {
-    Value { v: Option<f64> },
-    OnLoop,
-    Unlinked,
-}
-
-/// What prices a term: a reading the worker keeps, or the box's rows.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
-#[serde(tag = "type")]
-pub(crate) enum Basis {
-    /// A reading, by the name the worker answered it under.
-    Fold {
-        #[ts(type = "unknown")]
-        reading: serde_json::Value,
-    },
-    /// The rows: each todo a flat term of its row's value, or `absent`.
-    Rows {
-        at: String,
-        #[ts(type = "Record<string, unknown>")]
-        functions: std::collections::BTreeMap<String, serde_json::Value>,
-    },
 }
 
 /// A key the shell's keyboard hands a page (`web/src/shell/keyboard.ts`'s `KeyTarget`).

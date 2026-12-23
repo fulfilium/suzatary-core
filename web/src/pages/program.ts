@@ -147,12 +147,8 @@ export namespace program {
     switch (q.type) {
       case "Fold":
         return local.foldAsked(refetchFold).then(() => text.printed({}))
-      case "Reading":
-        return chains.ask({ type: "Reading", chain: q.chain, at: q.at }, lane)
       case "Thirty":
         return chains.ask({ type: "Thirty", chain: q.chain, id: q.id, ms: q.ms }, lane)
-      case "Tree":
-        return chains.ask({ type: "Tree", basis: q.basis, members: q.members, by: q.by }, lane)
       case "Line":
         return storesync.seal(q.line, time.moment()).then(sealed => text.printed(sealed))
       case "Acted":

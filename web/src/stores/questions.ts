@@ -11,10 +11,9 @@ import type {
   Order,
   SearchPayload,
   SkeletonScope,
-  SpecNode,
 } from "../wire/generated/wire"
 import type { BlockDrawing } from "../wire/generated/wire"
-import type { Basis, Dressed, Held, Offset, Placed, Revision, Streamed, Thirty, UnsentRead, Windowed as PageWindow } from "../wire/generated/pages"
+import type { Dressed, Held, Offset, Revision, Streamed, Thirty, UnsentRead, Windowed as PageWindow } from "../wire/generated/pages"
 import type { AnsweredBlock, AskedWindow, ChainStore, Chains, Core, Drawing, Beside, Setting, Standing, Window, Withheld, Spellable } from "./core"
 import { TITLES_SCOPE, WHOLE_SCOPE, conversationScope } from "./core"
 import replicasync from "../prodrome/replicasync"
@@ -86,13 +85,6 @@ export namespace questions {
   // all of it and nothing it holds is this tab's alone.
   export type Listed = { readonly type: "Unheld" } | { readonly type: "Read"; readonly fold: FoldPayload; readonly settled: boolean; readonly unsent: UnsentRead }
 
-  // `set` names the version of every chain held.
-  export type Name = { readonly chain: string; readonly set: string; readonly at: string }
-
-  export type Read =
-    | { readonly type: "Read"; readonly reading: Name; readonly at: string; readonly specs: Readonly<Record<string, readonly SpecNode[]>>; readonly functions: Readonly<Record<string, SpecNode>> }
-    | { readonly type: "Unheld" }
-
   export type NotHere = { readonly type: "NotHere"; readonly lines: number; readonly why: string }
 
   export type Whole<A> = { readonly type: "Held"; readonly v: A } | NotHere
@@ -141,10 +133,6 @@ export namespace questions {
     Root: { q: { readonly chain: string }; a: string | null }
     // What a trusted device signs to vouch for `key` as `actor` (SPEC law 42).
     KeyAdded: { q: { readonly chain: string; readonly actor: string; readonly key: string }; a: string }
-    // Kept while the set and the instant stand (`Readings`).
-    Reading: { q: { readonly chain: string; readonly at: string }; a: text.Text<{ readonly held: readonly string[]; readonly read: Read }> }
-    // The list's tree of the todos a page places, each node priced through a kept reading or the box's rows.
-    Tree: { q: { readonly basis: Basis; readonly members: readonly Placed[]; readonly by: string }; a: text.Text<unknown> }
     Thirty: { q: { readonly chain: string; readonly id: string; readonly ms: number }; a: text.Text<Thirty> }
     // None where the box names no root.
     Standing: { q: { readonly chain: string; readonly actor: string; readonly key: string }; a: Standing | null }
@@ -249,7 +237,6 @@ export namespace questions {
     })
     const set: Chains = new core.Chains()
     const session = new core.Session()
-    const readings = new core.Readings()
 
     const todosOf = chains.todos
     const acted = (chain: string, event: string, actor: string, at: string): Promise<Acted> =>
@@ -382,12 +369,6 @@ export namespace questions {
       setNow()
       return { type: "Read", fold: listOf(todosOf(c), at, untrusted, c.name, set), settled: c.store.settled(), unsent: unsentIn(c.store) }
     }
-    const reading = (c: chainsync.Chain, at: string): text.Text<Read> => {
-      const untrusted = heldUnder(c)
-      if (untrusted === null) return text.printed<Read>({ type: "Unheld" })
-      const version = setNow()
-      return text.said(readings.read(todosOf(c), set, c.name, version, at, JSON.stringify(untrusted)))
-    }
 
     const outstanding = (): Outstanding => {
       const held = [...chains.held().flatMap(c => replicasync.held(c.store)), ...stores.held()]
@@ -438,10 +419,6 @@ export namespace questions {
             if (heldUnder(c) === null) throw new Error("this device holds no copy of the first chain yet, so it cannot vouch")
             return todosOf(c).key_added(q.actor, q.key)
           })
-        case "Reading":
-          return chain(q.chain).then(c => text.object({ read: reading(c, q.at), held: text.printed(heldNames()) }))
-        case "Tree":
-          return text.said(readings.tree(JSON.stringify(q.basis), JSON.stringify(q.members), q.by))
         case "Thirty":
           return chain(q.chain).then(c => {
             setNow()

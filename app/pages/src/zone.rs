@@ -113,7 +113,7 @@ pub(crate) fn noon(offsets: &[Offset], day: NaiveDate) -> String {
     let noon = day.and_time(NaiveTime::MIN) + Duration::hours(12);
     let minutes = offset_at(offsets, noon.and_utc().timestamp_millis());
     (noon - Duration::minutes(i64::from(minutes)))
-        .format("%Y-%m-%dT%H:%M:%SZ")
+        .format("%Y-%m-%dT%H:%M:%S")
         .to_string()
 }
 

@@ -4550,6 +4550,193 @@ h1[tabindex="-1"]:focus {
 /* A group is a glass card, a todo one line: pie and number, title, the count below a
    parent. Opening a line shows its text and the acts in place. */
 
+/* --- the Todos page --------------------------------------------------------- */
+.headtap {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 3rem;
+  height: 3rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--primary);
+  cursor: pointer;
+}
+
+.headtap svg {
+  width: 22px;
+  height: 22px;
+}
+
+.todosparts,
+.todo-next,
+.stand,
+.found {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  min-width: 0;
+}
+
+.todosparts {
+  gap: var(--s-6);
+}
+
+.todospane .unfolds-title {
+  font: 600 var(--t-body) / 1.3 var(--f-serif);
+}
+
+.listline > .fold {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.pastline > .fold {
+  color: var(--primary);
+}
+
+.pastline > .fold .count {
+  color: inherit;
+}
+
+.rowdue {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.rowdue.late,
+.rowrefused {
+  color: var(--primary);
+}
+
+/* A goal's name gives way and its levels never do. */
+.goalline {
+  display: flex;
+  gap: 0.35em; /* em: a word's space */
+}
+
+.goalname {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.goallevels {
+  flex: none;
+  max-width: 100%;
+  font-variant-numeric: tabular-nums;
+}
+
+.rowdetail {
+  padding: 0 var(--s-3) var(--s-2);
+  font-size: var(--t-small);
+}
+
+.rowacts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-1);
+  padding: 0 var(--s-2) var(--s-2);
+}
+
+.rowacts > .button {
+  border-color: transparent;
+  background: none;
+}
+
+.lateanswers {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--s-2);
+}
+
+.lateanswers > .button {
+  padding-inline: var(--s-1);
+}
+
+.latequestion {
+  padding-top: var(--s-2);
+}
+
+.lateday {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--s-2);
+}
+
+.lateday > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+
+.latelevel,
+.nothingplanned {
+  margin: 0;
+  color: var(--ink-muted);
+  font-size: var(--t-small);
+}
+
+.latelevel {
+  padding-top: var(--s-2);
+}
+
+.nothingplanned {
+  padding: var(--s-2) var(--s-3);
+}
+
+.nothingnow {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--s-3);
+}
+
+.standhead {
+  display: flex;
+  justify-content: space-between;
+  margin: 0;
+  padding-inline: var(--s-3);
+  color: var(--primary);
+  font: 600 var(--t-head) / 1.3 var(--f-serif);
+}
+
+.goal > .fold {
+  justify-content: flex-start;
+  color: var(--ink);
+  font: 400 var(--t-body) / 1.3 var(--f-serif);
+}
+
+.goal > .fold > .chevron {
+  margin-inline-start: 0;
+}
+
+.goal > .fold > .goalname {
+  flex: 1;
+  text-align: start;
+}
+
+.goalpie {
+  flex: none;
+  display: grid;
+  width: 18px;
+}
+
+.goal .standlines {
+  padding-inline-start: var(--s-4);
+}
+
+@media (min-width: 62rem) {
+  .todosparts {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: start;
+    gap: var(--s-8);
+  }
+}
+
 .todospane .pagetitle {
   margin-bottom: var(--s-1);
 }

@@ -9,7 +9,7 @@ use components::{Disclosure, Fold, Folds, Go, Role as ToggleRole, Switch, Tick, 
 use prodrome_json::FromJson;
 use std::collections::BTreeMap;
 use std::iter::once;
-use suzatary_api::wire::{Attachment, Levelled, Membership, TodoPayload, UpdateTodo};
+use suzatary_api::wire::{Attachment, Membership, TodoPayload, UpdateTodo};
 use suzatary_base::escape::{Escaped, unescape_markup};
 use suzatary_base::reference::TodoRef;
 use suzatary_base::thirty::Thirty as Sampled;
@@ -34,6 +34,7 @@ use crate::chrome::{
 
 use crate::form::{self, Kind, Markup, PriceMsg, Pricing, Refusal};
 use crate::groups::Chip;
+use crate::level::{self, LevelMsg, Levelling};
 use crate::held::{Folded, Prices, Unsents};
 use crate::pending::{Asks, Heard, Pending};
 use crate::places::{Place, Question};
@@ -192,16 +193,6 @@ enum Moving {
     Open(Serving),
 }
 
-#[derive(Debug, Clone)]
-enum Levelling {
-    Shut,
-    Open {
-        percent: String,
-        why: String,
-        said: Refusal,
-    },
-}
-
 #[derive(Debug, Clone, PartialEq)]
 enum Thirty {
     Unasked,
@@ -257,14 +248,6 @@ pub enum EditMsg {
 pub enum DeferMsg {
     Toggle(bool),
     Day(String),
-    Send,
-}
-
-#[derive(Debug, Clone)]
-pub enum LevelMsg {
-    Toggle(bool),
-    Percent(String),
-    Why(String),
     Send,
 }
 
@@ -527,7 +510,11 @@ impl Model {
             }
             Msg::Edit(m) => self.edited(m),
             Msg::Defer(m) => self.deferred(m),
-            Msg::Level(m) => self.levelled(m),
+            Msg::Level(m) => match self.level.update(&self.chain, m) {
+                level::Asks::Nothing => Vec::new(),
+                level::Asks::Say(words) => vec![alert(words.to_owned())],
+                level::Asks::Act(act) => self.keep(Write::Level, act),
+            },
             Msg::Serves(m) => self.served(m),
             Msg::Tick(line) => self.tick(line),
             Msg::Regroup(group, how) => self.regroup(group, how),
@@ -735,61 +722,6 @@ impl Model {
                         },
                         String::new(),
                     )
-                }
-            },
-        }
-    }
-
-    fn level_now(&self) -> String {
-        self.entry()
-            .and_then(|e| e.value?.number())
-            .map_or_else(String::new, form::as_percent)
-    }
-
-    fn levelled(&mut self, m: LevelMsg) -> Vec<Fx> {
-        if let (LevelMsg::Toggle(true), Levelling::Shut) = (&m, &self.level) {
-            self.level = Levelling::Open {
-                percent: self.level_now(),
-                why: String::new(),
-                said: Refusal::default(),
-            };
-            return Vec::new();
-        }
-        let Levelling::Open { percent, why, said } = &mut self.level else {
-            return Vec::new();
-        };
-        match m {
-            LevelMsg::Toggle(true) => Vec::new(),
-            LevelMsg::Toggle(false) => {
-                self.level = Levelling::Shut;
-                Vec::new()
-            }
-            LevelMsg::Percent(p) => {
-                said.edited();
-                *percent = p;
-                Vec::new()
-            }
-            LevelMsg::Why(w) => {
-                said.edited();
-                *why = w;
-                Vec::new()
-            }
-            LevelMsg::Send => match form::percent(percent) {
-                Err(words) => {
-                    said.say(words);
-                    vec![alert(words.to_owned())]
-                }
-                Ok(percent) => {
-                    said.edited();
-                    let act = Act::Level {
-                        chain: self.chain.clone(),
-                        level: Box::new(Levelled {
-                            situation: self.id.clone(),
-                            percent,
-                            why: why.trim().to_owned(),
-                        }),
-                    };
-                    self.keep(Write::Level, act)
                 }
             },
         }
@@ -1397,23 +1329,7 @@ impl Model {
 
     fn level_box(&self, e: &Entry) -> Option<Node<Msg>> {
         e.authored.as_ref().filter(|a| kind(a) == "situation")?;
-        let quiet = Refusal::default();
-        let (open, percent, why, said) = match &self.level {
-            Levelling::Shut => (false, "", "", &quiet),
-            Levelling::Open { percent, why, said } => (true, percent.as_str(), why.as_str(), said),
-        };
-        let inner = vec![
-            view! { Div "draftrow" [
-                form::compact("level-percent", "Level, a whole percent", "level, 0 to 100", percent, |p| Msg::Level(LevelMsg::Percent(p)), Some(Msg::Level(LevelMsg::Send))),
-                form::compact("level-why", "Why this level", "why this level", why, |w| Msg::Level(LevelMsg::Why(w)), Some(Msg::Level(LevelMsg::Send))),
-                view! { Button "addbtn" {Type => "button"} @click(Msg::Level(LevelMsg::Send)) ["Set level"] },
-            ] },
-            said.view(),
-        ];
-        Some(view! { Div "why editbox levelbox" [
-            Disclosure::new("Set the level…", Fold::of_open(open), "levelbody")
-                .drawn("", Msg::Level(LevelMsg::Toggle(!open)), || vec![view! { Div "pickerhead draftform" [inner] }]),
-        ] })
+        Some(view! { Div "why editbox levelbox" [self.level.view(&e.todo, level::now_of(e)).map(Msg::Level)] })
     }
 
     fn reading(&self, e: &Entry) -> Node<Msg> {

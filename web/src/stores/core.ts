@@ -42,7 +42,6 @@ export interface Core {
   Chain: new () => ChainStore;
   TopicReading: new (memberships: ObjectStore, aliases: ObjectStore) => TopicReading;
   Chains: new () => Chains;
-  Readings: new () => Readings;
   Fetches: new () => Fetches;
   LeftOut: new () => LeftOut;
   Bars: new () => Bars;
@@ -270,15 +269,6 @@ export interface Chains {
 /** The set at one instant, read once: a term linked through it binds as the box binds a row. */
 export interface Linker {
   link: (term: string) => string;
-  free: () => void;
-}
-
-/** The readings a page prices its list through, kept while their name stands (`app/wasm/src/readings.rs`). */
-export interface Readings {
-  /** `{type: "Read", reading, at, specs, functions}` of `todos`, the chain `chain` at version `set` of `chains`. */
-  read: (todos: Todos, chains: Chains, chain: string, set: string, at: string, untrusted: string) => string;
-  /** The list's tree of `members` grouped `by`, each node priced through `basis`. */
-  tree: (basis: string, members: string, by: string) => string;
   free: () => void;
 }
 
