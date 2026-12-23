@@ -31,6 +31,15 @@ impl Does {
         }
     }
 
+    /// What a todo past its deadline gives: `78% in time, 60% if not`.
+    #[must_use]
+    pub fn looking_back(&self) -> String {
+        let said = |level: Option<f64>| {
+            level.map_or_else(|| "no level".to_owned(), |level| format!("{}%", whole(level)))
+        };
+        format!("{} in time, {} if not", said(self.done), said(self.missed))
+    }
+
     /// The levels as a person reads them: `60 → 70%, 40% if missed`.
     #[must_use]
     pub fn words(&self) -> String {

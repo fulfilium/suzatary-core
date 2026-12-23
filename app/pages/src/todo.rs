@@ -1362,7 +1362,7 @@ impl Model {
             };
             let inner = vec![
                 view! { Div "draftrow" [
-                    form::day("defer-day", "Defer to this date", Some(self.today), day, said, |d| Msg::Defer(DeferMsg::Day(d)), Msg::Defer(DeferMsg::Send)),
+                    form::day("defer-day", "Defer to this date", (Some(self.today), None), day, said, |d| Msg::Defer(DeferMsg::Day(d)), Msg::Defer(DeferMsg::Send)),
                     view! { Button "addbtn" {Type => "button"} @click(Msg::Defer(DeferMsg::Send)) ["Defer"] },
                 ] },
             ];

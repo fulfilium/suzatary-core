@@ -11,7 +11,7 @@ use viewtree::{Node, view};
 use crate::chrome::{chip, pct};
 use crate::needs::Listed;
 use crate::places::Place;
-use crate::runtime::{AppEffect, Effect, Gate, Kept, Lifecycle, pressed};
+use crate::runtime::{AppEffect, Effect, Gate, Kept, Lifecycle, When, pressed};
 use prosopon::answered;
 use suzatary_todo::shown::gain;
 
@@ -194,6 +194,7 @@ pub(crate) fn press<A>(
             chain,
             &e.todo,
             Acting::Verb(verb),
+            When::Now,
             headline(e),
             wrap,
         )];
@@ -405,7 +406,14 @@ pub enum Acting {
 }
 
 /// An act on `todo`, answered as `ask`.
-pub(crate) fn begin<A>(chain: &str, todo: &str, acting: Acting, note: String, ask: A) -> Effect<A> {
+pub(crate) fn begin<A>(
+    chain: &str,
+    todo: &str,
+    acting: Acting,
+    when: When,
+    note: String,
+    ask: A,
+) -> Effect<A> {
     use crate::runtime::{Act, Revision};
     let chain = chain.to_owned();
     let todo = todo.to_owned();
@@ -416,6 +424,7 @@ pub(crate) fn begin<A>(chain: &str, todo: &str, acting: Acting, note: String, as
                 todo,
                 kind,
                 note,
+                when,
             },
             Spelled::Confirm => Act::Revise {
                 chain,
@@ -489,6 +498,7 @@ impl Asked {
         chain: &str,
         todo: &str,
         acting: Acting,
+        when: When,
         title: String,
         wrap: impl FnOnce(Asked) -> A,
     ) -> Effect<A> {
@@ -497,7 +507,7 @@ impl Asked {
             acting,
             title,
         };
-        begin(chain, todo, acting, String::new(), wrap(asked))
+        begin(chain, todo, acting, when, String::new(), wrap(asked))
     }
 
     /// What follows the box's `answer` to this ask.
@@ -509,7 +519,7 @@ impl Asked {
     ) -> Vec<Effect<A>> {
         match self {
             Asked::Undo { todo, of, title } if pressed(&answer) => {
-                vec![Asked::begin(chain, &todo, Acting::Undo(of), title, wrap)]
+                vec![Asked::begin(chain, &todo, Acting::Undo(of), When::Now, title, wrap)]
             }
             Asked::Undo { .. } => Vec::new(),
             Asked::Act {

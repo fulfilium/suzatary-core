@@ -106,10 +106,10 @@ pub(crate) fn ordered<'a>(fold: &'a Folded, chain: &str) -> Vec<&'a Entry> {
 /// The order of a store that prices nothing, whose todos stand at their own fulfillment: one that
 /// cannot be read as a number, a loop or an unlinked todo, is a fault to see first.
 fn by_worth(a: &Entry, b: &Entry) -> Ordering {
-    let faulty = |e: &Entry| e.on_loop.is_some() || e.unlinked.is_some();
+    let faulty = |e: &Entry| e.on_loop.is_some() || !e.unlinked.is_empty();
     let value = |e: &Entry| match e.value {
         Some(Fulfillment::Number(value)) => Some(value),
-        Some(Fulfillment::Absent) | None => None,
+        Some(Fulfillment::Absent(_)) | None => None,
     };
     faulty(b)
         .cmp(&faulty(a))

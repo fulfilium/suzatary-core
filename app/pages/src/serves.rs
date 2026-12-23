@@ -302,7 +302,7 @@ impl Serving {
     ) -> Node<ServesMsg> {
         let goals: Vec<Node<ServesMsg>> = self.goals().map(|goal| self.goal(goal, rows)).collect();
         view! { Div "pickerhead draftform" [
-            form::day("serves-due", "Due", Some(today), &self.due, &self.said_at(&Spot::Due), ServesMsg::Due, ServesMsg::Send),
+            form::day("serves-due", "Due", (Some(today), None), &self.due, &self.said_at(&Spot::Due), ServesMsg::Due, ServesMsg::Send),
             goals.is_empty().then(|| para("meta", "It serves no goal yet.")),
             goals,
             rows.map(|rows| self.adding(todo, rows)),

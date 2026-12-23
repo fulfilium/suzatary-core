@@ -67,19 +67,25 @@ pub(crate) fn compact<M: Clone + 'static>(
     view! { Div "textline" [submits(&Field::new(id, label, LINE, v).prompt(prompt), v, typed, enter)] }
 }
 
-/// A day's field, named `id`, no earlier than `min` where one is given.
+/// The field of a search, named `id`.
+pub(crate) fn search<M: Clone + 'static>(id: &str, label: &str, v: &str, typed: fn(String) -> M) -> Node<M> {
+    submits(&Field::new(id, label, SEARCH, v).prompt(label), v, typed, None)
+}
+
+/// A day's field, named `id`, from the first day to the last where they are given.
 pub(crate) fn day<M: Clone + 'static>(
     id: &str,
     label: &str,
-    min: Option<NaiveDate>,
+    (first, last): (Option<NaiveDate>, Option<NaiveDate>),
     v: &str,
     said: &Refusal,
     typed: fn(String) -> M,
     enter: M,
 ) -> Node<M> {
-    let min = min.and_then(|d| Date::parse(&d.to_string()));
+    let date = |day: Option<NaiveDate>| day.and_then(|d| Date::parse(&d.to_string()));
+    let (min, max) = (date(first), date(last));
     submits(
-        &Field::new(id, label, Takes::Day { min }, v).said(said.said()),
+        &Field::new(id, label, Takes::Day { min, max }, v).said(said.said()),
         v,
         typed,
         Some(enter),

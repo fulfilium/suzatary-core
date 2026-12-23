@@ -667,6 +667,7 @@ pub(crate) enum Act {
         todo: String,
         kind: Lifecycle,
         note: String,
+        when: When,
     },
     /// A new todo, spelled by the tab's core from the replica and sealed onto it; answered as
     /// [`Added`].
@@ -706,6 +707,15 @@ pub(crate) enum Lifecycle {
     Tended,
     Cancelled,
     Reopened,
+}
+
+/// The moment an act is said to have happened.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, FromJson, TS)]
+#[serde(tag = "type")]
+pub(crate) enum When {
+    /// The moment it is sealed.
+    Now,
+    At { at: String },
 }
 
 /// A proposal as its card saw it.
