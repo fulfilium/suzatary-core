@@ -788,6 +788,28 @@ impl State {
         ranking::reading(verdicts.collect())
     }
 
+    /// Warns of the sources failing past their bounds, and keeps their rows and the rankings'.
+    fn keep_health(&self, health: Option<&health::Healths<SourceKey>>, now: chrono::NaiveDateTime) {
+        if let Some(health) = health {
+            let stalled: Vec<_> = health.stalled(now).collect();
+            if !stalled.is_empty() {
+                let sign_ins = stalled
+                    .iter()
+                    .filter_map(|(source, _)| health.health(source)?.remedial())
+                    .filter(|(class, _)| class.remedy() == suzatary_health::health::Remedy::Auth)
+                    .count();
+                tracing::warn!(
+                    stalled = stalled.len(),
+                    sign_ins,
+                    "noticed: sources failing past their bounds"
+                );
+            }
+            let reading = mail_health::reading(health, now, self.deployment.zone);
+            self.keep_rows("sources'", &reading);
+        }
+        self.keep_rows("ranking", &self.ranking());
+    }
+
     /// File owed cards, withdraw the rest, and keep the stalled sources' rows; failures are logged.
     pub fn notice(&self) {
         match self.filing {
@@ -820,26 +842,7 @@ impl State {
             .inspect_err(|failed| tracing::warn!("noticed: the sources' health: {failed}"))
             .ok();
         let now = instant_of(caps.secretary.clock.now());
-        if let Some(health) = &health {
-            let stalled: Vec<_> = health.stalled(now).collect();
-            if !stalled.is_empty() {
-                let sign_ins = stalled
-                    .iter()
-                    .filter_map(|(source, _)| health.health(source)?.remedial())
-                    .filter(|(class, _)| class.remedy() == suzatary_health::health::Remedy::Auth)
-                    .count();
-                tracing::warn!(
-                    stalled = stalled.len(),
-                    sign_ins,
-                    "noticed: sources failing past their bounds"
-                );
-            }
-        }
-        if let Some(health) = &health {
-            let reading = mail_health::reading(health, now, self.deployment.zone);
-            self.keep_rows("sources'", &reading);
-        }
-        self.keep_rows("ranking", &self.ranking());
+        self.keep_health(health.as_ref(), now);
         let model = part("model", || self.models.recorded());
         locks::held(&self.secrets_answered).forget();
         let secrets = self.secrets(caps);

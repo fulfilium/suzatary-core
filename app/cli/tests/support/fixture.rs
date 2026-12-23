@@ -1351,6 +1351,36 @@ const ACTIONS: [Action; 9] = [
     },
 ];
 
+/// The groups over the situations of `stock`'s plan: the id, the title and the members of each.
+fn components(stock: Stock) -> anyhow::Result<Vec<(&'static str, &'static str, Vec<Edge>)>> {
+    let to = |id: &str| -> anyhow::Result<Edge> { Ok(Edge::to(TodoId::new(id)?)) };
+    Ok(match stock {
+        Stock::Planned => vec![
+            (
+                "household",
+                "The household",
+                vec![to("home")?, to("garden")?],
+            ),
+            ("records", "The records", vec![to("papers")?]),
+            ("plan", "The plan", vec![to("household")?, to("records")?]),
+        ],
+        Stock::Split => vec![
+            (
+                "household",
+                "The household",
+                vec![to("home")?, to("garden")?],
+            ),
+            ("records", "The records", vec![to("papers")?]),
+        ],
+        Stock::Unrooted
+        | Stock::Cast
+        | Stock::Weighted
+        | Stock::Calm
+        | Stock::Settled
+        | Stock::Lone => Vec::new(),
+    })
+}
+
 /// The planned stock's store: three situations under two components and one root, so the box
 /// prices each action by the situations it moves, and nine actions.
 fn write_plan<E: std::error::Error + Send + std::marker::Sync + 'static>(
@@ -1388,33 +1418,7 @@ fn write_plan<E: std::error::Error + Send + std::marker::Sync + 'static>(
     for (id, title, level) in SITUATIONS {
         record(id, suzatary_record::role::SITUATION, title, mk_flat(level)?)?;
     }
-    let to = |id: &str| -> anyhow::Result<Edge> { Ok(Edge::to(TodoId::new(id)?)) };
-    let components = match stock {
-        Stock::Planned => vec![
-            (
-                "household",
-                "The household",
-                vec![to("home")?, to("garden")?],
-            ),
-            ("records", "The records", vec![to("papers")?]),
-            ("plan", "The plan", vec![to("household")?, to("records")?]),
-        ],
-        Stock::Split => vec![
-            (
-                "household",
-                "The household",
-                vec![to("home")?, to("garden")?],
-            ),
-            ("records", "The records", vec![to("papers")?]),
-        ],
-        Stock::Unrooted
-        | Stock::Cast
-        | Stock::Weighted
-        | Stock::Calm
-        | Stock::Settled
-        | Stock::Lone => Vec::new(),
-    };
-    for (id, title, members) in components {
+    for (id, title, members) in components(stock)? {
         record(
             id,
             "todo",

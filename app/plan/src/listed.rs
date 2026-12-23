@@ -133,11 +133,20 @@ pub struct Listed {
     pub unresolved: Vec<Unresolved>,
 }
 
+/// The side that stands, unwrapped: a value's fields, or the fault's `type` and `goals`.
+fn either<S: serde::Serializer>(root: &Result<Value, Unranked>, s: S) -> Result<S::Ok, S::Error> {
+    match root {
+        Ok(value) => value.serialize(s),
+        Err(why) => why.serialize(s),
+    }
+}
+
 /// The values of one store's groups, read from its plan.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Values {
     pub chain: ChainName,
     /// The root's value, or why the store has no root to value.
+    #[serde(serialize_with = "either")]
     pub root: Result<Value, Unranked>,
     /// Every other group.
     pub components: Vec<Value>,
