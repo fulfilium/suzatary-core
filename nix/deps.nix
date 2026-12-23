@@ -43,8 +43,12 @@ let
         registry.config + git.config;
       passAsFile = [ "config" ];
     } ''
-      mkdir -p $out
+      mkdir -p $out/registry
       cp "$configPath" $out/config.toml
+      # crane strips from a binary the paths its vendor directory links to, one level down.
+      ${lib.concatStrings (lib.mapAttrsToList (name: source: ''
+        ln -s ${source} $out/registry/${name}
+      '') registry.sources)}
       ${lib.concatStrings (lib.mapAttrsToList (name: source: ''
         ln -s ${source} $out/${name}
       '') git.sources)}
