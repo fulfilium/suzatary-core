@@ -403,9 +403,8 @@ mod tests {
             self.around(|| self.world.stands())
         }
 
-        fn puts(&self, set: bool) -> Result<(), String> {
+        fn puts(&self, set: bool) {
             self.around(|| *held(&self.world.set) = set);
-            Ok(())
         }
     }
 
@@ -439,11 +438,13 @@ mod tests {
 
     impl Writes for Reached<'_> {
         fn write_secret(&self, _: &Settable, _: &Secret) -> Result<(), String> {
-            self.puts(true)
+            self.puts(true);
+            Ok(())
         }
 
         fn clear_secret(&self, _: &Settable) -> Result<(), String> {
-            self.puts(false)
+            self.puts(false);
+            Ok(())
         }
     }
 
