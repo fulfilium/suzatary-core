@@ -192,7 +192,15 @@ case "$verb $#" in
   "uninstall 0")
     "${as[@]}" mkdir -p "$state"
     empty=$(mktemp -d)
+    # Where the installed units link their garbage collection roots; `--system` installs none.
+    roots=''
+    [ ! -e "$profile/suzatary-web.service" ] ||
+      roots=$(sed -n 's/^Environment="SUZATARY_ROOTS=\(.*\)"$/\1/p' "$profile/suzatary-web.service")
     apply "$empty"
+    if [ -d "$roots" ]; then
+      find "$roots" -maxdepth 1 -type l -lname '/nix/store/*' -delete
+      rmdir --ignore-fail-on-non-empty "$roots"
+    fi
     "${as[@]}" rm -f "$profile" "$profile"-*-link "$state/applied"
     "${as[@]}" rmdir "$state"
     rmdir "$empty"
