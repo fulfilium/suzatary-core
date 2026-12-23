@@ -287,5 +287,5 @@ app.scene("with the keyboard up on a phone, Add todo and a new conversation's Se
   // Held sideways, with nothing focused, a conversation page keeps its bar: the person can leave by it.
   await app.resize([844, 390]);
   await app.page.evaluate(`document.activeElement?.blur()`);
-  assert.equal(await app.page.evaluate<string>(`getComputedStyle(document.querySelector(".tabbar")).visibility`), "visible", "the bar is hidden with no field focused");
+  assert.equal(await app.page.evaluate<boolean>(`document.querySelector(".tabbar").getClientRects().length > 0`), true, "the bar is hidden with no field focused");
 });
