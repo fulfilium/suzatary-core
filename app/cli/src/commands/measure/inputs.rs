@@ -186,17 +186,16 @@ impl Github {
 
     fn list<T: DeserializeOwned>(
         &mut self,
-        listing: Listing,
+        listing: &Listing,
         query: &str,
         past: impl Fn(&[Value]) -> bool,
     ) -> Result<Vec<T>, Failed> {
-        let items = match self.listed.get(&listing.path) {
-            Some(items) => items.clone(),
-            None => {
-                let items = self.pages(&listing, query, past);
-                self.listed.insert(listing.path.clone(), items.clone());
-                items
-            }
+        let items = if let Some(items) = self.listed.get(&listing.path) {
+            items.clone()
+        } else {
+            let items = self.pages(listing, query, past);
+            self.listed.insert(listing.path.clone(), items.clone());
+            items
         }?;
         items
             .into_iter()
@@ -214,7 +213,7 @@ impl Github {
     pub(super) fn merges(&mut self, repo: &RepoName, window: Window) -> Result<Vec<Merge>, Failed> {
         let start = start(window);
         let pulls: Vec<Pull> = self.list(
-            Listing {
+            &Listing {
                 path: format!("{repo}/pulls"),
                 field: None,
                 asked: "the pull request listing",
@@ -239,7 +238,7 @@ impl Github {
     /// The commits of the default branch committed since shortly before `window`.
     pub(super) fn commits(&mut self, repo: &RepoName, window: Window) -> Result<Commits, Failed> {
         let listed: Vec<Listed> = self.list(
-            Listing {
+            &Listing {
                 path: format!("{repo}/commits"),
                 field: None,
                 asked: "the commit listing",
@@ -270,7 +269,7 @@ impl Github {
     ) -> Result<Vec<Comment>, Failed> {
         let asked = "the comment listing";
         let said: Vec<Said> = self.list(
-            Listing {
+            &Listing {
                 path: format!("{repo}/issues/comments"),
                 field: None,
                 asked,
@@ -305,7 +304,7 @@ impl Github {
     ) -> Result<Vec<Run>, Failed> {
         let start = start(window);
         let listed: Vec<Workflow> = self.list(
-            Listing {
+            &Listing {
                 path: format!("{repo}/actions/workflows/{workflow}/runs"),
                 field: Some("workflow_runs"),
                 asked: "the workflow run listing",
