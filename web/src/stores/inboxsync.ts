@@ -60,7 +60,7 @@ export namespace inboxsync {
         held,
         ask: storereads.inboxSkeletonText,
         form,
-        // A tap this tab kept that does not read is kept aside, never dropped (`LOCALWRITES` §5.5).
+        // A tap this tab kept that does not read is kept aside, never dropped: the box may not hold it.
         holds: "OwnWrites",
         // After the last landing the content no skeleton names is let go, like the lines' landing, and the content the
         // landing named is fetched at once: a reading then finds it held, and does not queue behind the lines' content on

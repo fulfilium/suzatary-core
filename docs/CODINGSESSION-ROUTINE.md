@@ -1,6 +1,6 @@
 # The coding routine's saved brief
 
-`docs/CODINGSESSION-PLAN-2026-09-27.md` §3. The text between the two rules
+The text between the two rules
 below is the saved prompt of the ONE routine, the instance file's `[coding]
 routine`, whose sessions work in `[coding] repo`. Nobody pastes it: at install,
 the installer's own Claude Code creates the routine through the routines API

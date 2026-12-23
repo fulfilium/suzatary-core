@@ -61,7 +61,7 @@ proptest-regressions/
 /secretary/
 /decisions/
 
-# A turn's rendered SVGs (`docs/APP.md`, "typstanswers") — a SIBLING of
+# A turn's rendered SVGs — a SIBLING of
 # `/secretary/` above and gitignored the same way, for the same reasons: it is
 # box-local and it is not rebuildable state's opposite — a DERIVED cache keyed
 # by the sha256 of a turn's own text, so it is never source. Kept OUT of
@@ -87,7 +87,7 @@ proptest-regressions/
 /secretary/
 /decisions/
 
-# THE CACHE TIER (docs/PLUGINS-PLAN-2026-10-02.md §4): the plugins' stores, cursors and
+# THE CACHE TIER (→ calendarplugin): the plugins' stores, cursors and
 # ledgers under the data root's `cache/`, a replica of outside truths rebuilt by syncing
 # again. Box-local, never pushed; the data repository ignores it the same way.
 /cache/
