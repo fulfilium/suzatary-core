@@ -11,9 +11,7 @@ use std::collections::BTreeMap;
 use suzatary_api::wire::{Attachment, Levelled, Membership, TodoPayload, UpdateTodo};
 use suzatary_base::escape::{Escaped, unescape_markup};
 use suzatary_base::reference::TodoRef;
-use suzatary_base::term_json;
 use suzatary_base::thirty::{Span, Thirty as Sampled};
-use suzatary_record::level::Level;
 use suzatary_record::todo::{Cycle, Patch, TodoPatch};
 use suzatary_record::wire::Work;
 use suzatary_record::wire::record::SubTodo;
@@ -717,9 +715,7 @@ impl Model {
 
     fn level_now(&self) -> String {
         self.entry()
-            .and_then(|e| e.authored.as_ref())
-            .and_then(|a| term_json::from_json(a.spec.as_deref()?).ok())
-            .and_then(|term| Level::judged(&term))
+            .and_then(|e| e.value?.number())
             .map_or_else(String::new, |level| format!("{:.0}", level * 100.0))
     }
 

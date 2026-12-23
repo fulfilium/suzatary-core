@@ -45,8 +45,7 @@ impl Level {
     }
 
     /// The level a person judged in `term`.
-    #[must_use]
-    pub fn judged(term: &Term) -> Option<f64> {
+    fn judged(term: &Term) -> Option<f64> {
         match term.out() {
             TermF::Kernel(KernelF::Flat { value }) => Some(*value),
             _ => None,
