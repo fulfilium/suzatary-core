@@ -248,7 +248,8 @@ Two commits, in this order.
 Proof: a law in `app/lines` over any sequence of uploads, sends and erasures. After the sweep, every
 file that a live turn names is there, every file that only erased turns named is gone, and a file
 that no turn has named yet is still there. It must cover one file sent in two turns with one turn
-erased, and a deletion that fails once. This is a privacy boundary, so AGENTS.md §8 asks for the standing test.
+erased, and a deletion that fails once. This is a privacy boundary, so AGENTS.md §8 asks for the
+standing test.
 
 **Commit 2. The rule in `SECRETARY.md`**, in "The web, the documents and the repositories", after the
 bullet on `web`:
@@ -275,8 +276,9 @@ The model's answers vary, so each question is asked three times and one failure 
 table of results goes in the pull request. It is not a standing test: it needs a live model.
 
 **The count.** After eight weeks, the person asks the assistant to `recall` "Could you show me one
-page". Each hit is one request, with its date and site. This count is approximate, because a model may
-change the words. It is enough to tell two from ten, and it needs no new code.
+page", with a limit of 50 (it answers ten when no limit is given). Each hit is one request, with its
+date and site. This count is approximate, because a model may change the words. It is enough to tell
+two from ten, and it needs no new code.
 
 **Stop after Stage 1 if** there are fewer than ten requests in the eight weeks, or if the person
 answers them without trouble. I expect to stop here.
