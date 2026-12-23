@@ -71,7 +71,7 @@ let
   '';
 
   # The units' root links: the module sets SUZATARY_ROOTS; a shell without it
-  # uses `roots-dev`, as scripts/app-bin.sh does.
+  # uses `roots-dev`, as scripts/roots.sh does.
   rootsDir = ''
     roots="''${SUZATARY_ROOTS:-''${XDG_STATE_HOME:-$HOME/.local/state}/suzatary/roots-dev}"
   '';

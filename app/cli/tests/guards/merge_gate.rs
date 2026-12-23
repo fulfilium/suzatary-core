@@ -1383,8 +1383,9 @@ fn merge_gate_every_script_run_by_path_is_executable() {
                     .chars()
                     .take_while(|c| c.is_ascii_alphanumeric() || "/._-".contains(*c))
                     .collect();
+                // A workflow's list item is a path its `paths:` watches, never a command.
                 let interpreted =
-                    i > 0 && [".", "source", "bash", "sh", "node"].contains(&words[i - 1]);
+                    i > 0 && ["-", ".", "source", "bash", "sh", "node"].contains(&words[i - 1]);
                 if Path::new(&path).extension().is_none_or(|e| e != "sh") || interpreted {
                     continue;
                 }

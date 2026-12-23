@@ -10,8 +10,8 @@ set -euo pipefail
 REPO="${SUZATARY_REPO:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
 cd "$REPO"
 
-roots="${SUZATARY_ROOTS:-${XDG_STATE_HOME:-$HOME/.local/state}/suzatary/roots-dev}"
-mkdir -p "$roots"
+# shellcheck source=scripts/roots.sh
+. scripts/roots.sh
 
 BIN="$(scripts/app-bin.sh)"
 PLUGINS="$(nix build "$REPO#suzatary-plugins" -o "$roots/plugins" --print-out-paths)"
