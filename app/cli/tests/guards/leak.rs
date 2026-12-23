@@ -1147,7 +1147,7 @@ fn public_tree_guard_admits_opaque_files_by_digest() {
     for said in [
         "fresh.txt holds base64 or hex; once you have looked at these bytes",
         "sha256sum fresh.txt >> scripts/public-admitted.sha256",
-        "scripts/train.sh publish --admit fresh.txt",
+        "the maintainer reads the line in the pull request",
         "plain.txt:3 names a term of the lists",
     ] {
         assert!(stderr(&out).contains(said), "{said}: {}", stderr(&out));

@@ -630,8 +630,8 @@ authorization-code and JWT-bearer flows. The code of `app/google/src/google/flow
       account with no calendar grant set is offered the sign-in card (b3). A table that names no provider keeps its calendar at Google, as a Gmail account does.
       b3 closed: a sign-in that fails for an administrator's approval read as a failure, not
       as the administrator class.
-    - **b2, done: the host's session for the rest.** `mail idle` waits on every plugin account
-      through `Session::idle`; the junk sweep asks `Ask::Junk`, and `search_older` asks
+    - **b2, done: the host's session for the rest.** `mail idle` waits through `Session::idle`
+      on every plugin account whose table has an `imap` grant; the junk sweep asks `Ask::Junk`, and `search_older` asks
       `Ask::Older`. A junk header and an older message arrive as `Message { leaf, seen, raw }`
       with no UID. The contract stays at 0.6, because the host can decide both from what it has:
       - **IDLE.** The host opens its own session on the table's `imap` grant (the slot rule

@@ -95,3 +95,28 @@ fn fed(args: &[&str], text: &str) -> Result<String, Error> {
     }
     Ok(String::from_utf8_lossy(&out.stdout).into_owned())
 }
+
+/// The repository on GitHub that the remote `core` names, `owner/name`.
+pub fn core_repo() -> Result<String, Error> {
+    out(&["config", "--get", "remote.core.url"])
+        .ok()
+        .as_deref()
+        .and_then(github_repo)
+        .ok_or_else(|| Error::Said("the remote `core` is not a GitHub repository.".into()))
+}
+
+/// `owner/name` of a GitHub remote's address.
+pub(crate) fn github_repo(url: &str) -> Option<String> {
+    let path = url.split_once("github.com")?.1.strip_prefix([':', '/'])?;
+    let path = path.strip_suffix(".git").unwrap_or(path);
+    let plain = |part: &str| {
+        !part.is_empty()
+            && part
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || "_.-".contains(c))
+    };
+    match path.split('/').collect::<Vec<_>>()[..] {
+        [owner, name] if plain(owner) && plain(name) => Some(path.to_owned()),
+        _ => None,
+    }
+}

@@ -18,7 +18,7 @@ use suzatary_plugin::imap::{
 use suzatary_plugin::{Ask, Credential, Effects, MailSource, Pulled};
 use suzatary_services::plugin::{self, Admitted, Grant, Places};
 
-use crate::tables::{SIGN_IN_WITHIN, Tables, slot_grant};
+use crate::tables::{SIGN_IN_WITHIN, Tables};
 
 /// The mailbox plugins of an instance, by table name, as a sync runs them.
 pub trait Mailboxes: Send + std::marker::Sync {
@@ -109,8 +109,8 @@ pub fn watch(
     account: &MailAccount,
     plugged: &ByPlugin,
 ) -> Result<Box<dyn Reading>, String> {
-    let grant = (tables.of(&plugged.plugin))
-        .and_then(|table| slot_grant(table, Slot::Imap))
+    let grant = tables
+        .grant(plugged, Slot::Imap)
         .ok_or_else(|| format!("the plugin {} declares no imap grant", plugged.plugin))?;
     let servers = Servers {
         user: account.email.to_string(),

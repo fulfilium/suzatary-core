@@ -8,7 +8,8 @@
 mod claim;
 mod commit;
 
-use crate::gate_run::{SCRIPTS, github_repo, said};
+use crate::gate_run::{SCRIPTS, said};
+use crate::git::github_repo;
 use crate::oid::Oid;
 use crate::scratch::Scratch;
 use crate::{Error, git, process};

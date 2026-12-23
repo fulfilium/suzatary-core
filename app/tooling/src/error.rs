@@ -7,7 +7,7 @@ use std::path::PathBuf;
 pub enum Error {
     #[error("{0}")]
     Usage(String),
-    /// The train's own words, for a gate it cannot run or a verdict that lands nothing.
+    /// The train's own words, for a gate it cannot run.
     #[error("{0}")]
     Said(String),
     #[error("another scripts/train.sh is running in this checkout ({0}); wait for it to finish.")]
@@ -15,8 +15,7 @@ pub enum Error {
     /// A signal stopped the run before it wrote anything; the status is a shell's, 128 plus it.
     #[error("stopped by signal {0}")]
     Stopped(i32),
-    /// A step the tool needs could not run, so it decided nothing: the leak guard, the matcher,
-    /// a fetch or a push.
+    /// A step the tool needs could not run, so it decided nothing: a fetch or a push.
     #[error("{0}")]
     Unrun(String),
     /// A word or a line not in the format it should be in.

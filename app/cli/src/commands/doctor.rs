@@ -219,7 +219,11 @@ fn deployment(path: &Path) {
                 };
                 println!("    {email:<28} {says}");
             }
-            let watched = super::mail::idle_watches(&read);
+            let tables = super::plugin::tables(&read);
+            let watched: Vec<&str> = tables
+                .watched(&read.mail.accounts)
+                .map(|(_, account, _)| account.email.as_str())
+                .collect();
             if watched.is_empty() {
                 println!("  idle      no IMAP accounts — nothing to watch");
             } else {

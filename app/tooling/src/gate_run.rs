@@ -1,27 +1,20 @@
-//! The edge of a gate run: each `Effect` of [`gating::step`] done, and each child's end parsed
-//! into its message. The verbs that run plans are in `verbs.rs`.
+//! One run of the merge gate's live half, in the train's worktree.
 
-use crate::data::{Beside, Data};
+use crate::data::Data;
 use crate::data_tree::DataTree;
-use crate::gating::{self, Alarm, Done, Effect, Gating, Msg, Plan, Steps};
-use crate::lock::{Holder, Lock};
+use crate::lock::Lock;
 use crate::oid::Oid;
-use crate::supervisor::{Child, Event, Status, Supervisor};
-use crate::{Ended, Error, Half, Reading, Row, Scope, Seen, Table, git};
-use rustix::process::Signal;
-use std::ffi::{OsStr, OsString};
+use crate::supervisor::{Cut, Supervisor};
+use crate::{Ended, Error, Table, git};
+use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::time::Duration;
 
 /// The train's own test seams and signing keys, and the variables it hands its own children: a
 /// gate is handed none.
-pub(crate) const TRAIN_READS: [&str; 8] = [
+pub(crate) const TRAIN_READS: [&str; 5] = [
     "SUZATARY_TRAIN_BIN",
     "SUZATARY_TRAIN_GATE",
-    "SUZATARY_TRAIN_GH",
-    "SUZATARY_TRAIN_POLL",
-    "SUZATARY_TRAIN_PUBLIC",
     "SUZATARY_BOX_KEY",
     "SUZATARY_AGENT_KEY",
     "SUZATARY_DEDUP_KEY",
@@ -29,55 +22,16 @@ pub(crate) const TRAIN_READS: [&str; 8] = [
 /// The directory of the `train.sh` that ran the tool, whose scripts the train runs.
 pub(crate) const SCRIPTS: &str = "SUZATARY_SCRIPTS";
 
-/// Who a child is: a half's run of the gate.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(crate) enum Key {
-    Gate(Half),
-}
-
-/// The gates' flag, and the rows they write.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(crate) enum Kept {
-    Selective,
-    Nightly,
-}
-
-/// Whether a run writes rows: a gate's, at the data read when it began, or none, for a train that
-/// began none.
-#[derive(Clone, PartialEq, Eq, Debug)]
-pub(crate) enum Depth {
-    Kept(Kept, Data),
-    Unkept,
-}
-
-/// The guards' seams (`seams`), else the deployed train's own.
-pub(crate) struct Seams {
-    pub(crate) gate: Option<PathBuf>,
-    pub(crate) gh: OsString,
-    pub(crate) poll: Duration,
-}
-
-fn seams() -> Seams {
+/// The gate a guard runs in place of the tree's (`seams`).
+fn stub() -> Option<PathBuf> {
     #[cfg(feature = "seams")]
     {
-        let var = |name| std::env::var_os(name).filter(|v| !v.is_empty());
-        let number = |name, or| {
-            var(name)
-                .and_then(|v| v.to_str()?.parse().ok())
-                .unwrap_or(or)
-        };
-        Seams {
-            gate: var("SUZATARY_TRAIN_GATE").map(PathBuf::from),
-            gh: var("SUZATARY_TRAIN_GH").unwrap_or_else(|| "gh".into()),
-            poll: Duration::from_secs(number("SUZATARY_TRAIN_POLL", 60)),
-        }
+        std::env::var_os("SUZATARY_TRAIN_GATE")
+            .filter(|v| !v.is_empty())
+            .map(PathBuf::from)
     }
     #[cfg(not(feature = "seams"))]
-    Seams {
-        gate: None,
-        gh: "gh".into(),
-        poll: Duration::from_mins(1),
-    }
+    None
 }
 
 /// The train in this checkout: the runner and every resource a run owns.
@@ -85,20 +39,12 @@ pub struct Train {
     pub(crate) root: PathBuf,
     pub(crate) scripts: PathBuf,
     pub(crate) state: PathBuf,
-    pub(crate) sup: Supervisor<Key, Alarm>,
-    pub(crate) seams: Seams,
+    pub(crate) sup: Supervisor,
+    pub(crate) stub: Option<PathBuf>,
     pub(crate) table: Table,
-    /// The repository `core` names on GitHub, `owner/name`.
-    pub(crate) repo: Option<String>,
     /// What the live half reads: the owner's stores, found once from the instance file.
     pub(crate) data: Option<DataTree>,
     pub(crate) lock: Option<Lock>,
-    pub(crate) depth: Depth,
-}
-
-/// How a run ended.
-pub(crate) struct Ran {
-    pub(crate) ended: [Ended; 2],
 }
 
 pub(crate) fn said(text: impl Into<String>) -> Error {
@@ -106,183 +52,59 @@ pub(crate) fn said(text: impl Into<String>) -> Error {
 }
 
 impl Train {
-    pub fn new(table: Table) -> Result<Train, Error> {
+    /// The train whose gates judge against the data tree of the instance file `asked` names, or
+    /// this checkout's; refused here if it is no data tree.
+    pub fn new(table: Table, asked: Option<&Path>) -> Result<Train, Error> {
         let root = git::top()?;
-        let url = git::out(&["config", "--get", "remote.core.url"]).ok();
         Ok(Train {
             scripts: std::env::var_os(SCRIPTS).map_or_else(|| root.join("scripts"), PathBuf::from),
             state: git::common_dir()?.join("train"),
             sup: Supervisor::new().map_err(|e| Error::Unrun(format!("the runner: {e}")))?,
-            seams: seams(),
+            stub: stub(),
             table,
-            repo: url.as_deref().and_then(github_repo),
-            data: None,
+            data: DataTree::asked(&root, asked)?,
             lock: None,
-            depth: Depth::Unkept,
             root,
         })
     }
 
-    /// The tree this train's live half judges against, refused here if it is no data tree.
-    pub fn gating(mut self, asked: Option<&Path>) -> Result<Train, Error> {
-        self.data = DataTree::asked(&self.root, asked)?;
-        Ok(self)
-    }
-
-    pub(crate) fn holder<'a>(&'a self, verb: &'a str) -> Holder<'a> {
-        Holder {
-            state: &self.state,
-            verb,
-        }
-    }
-
-    pub(crate) fn log(&self, half: Half, commit: &Oid) -> Result<PathBuf, Error> {
+    pub(crate) fn log(&self, commit: &Oid) -> Result<PathBuf, Error> {
         let logs = self.state.join("logs");
         std::fs::create_dir_all(&logs).map_err(|source| Error::Io {
             path: logs.clone(),
             source,
         })?;
         let tree = git::tree(&commit.to_string())?;
-        Ok(logs.join(format!("{}-{tree}.log", half.name())))
+        Ok(logs.join(format!("live-{tree}.log")))
     }
 
-    /// The nightly's rows are of full gates alone.
-    pub(crate) fn reading(&self, half: Half, commit: &Oid) -> Result<Reading, Error> {
-        let seen = match &self.depth {
-            Depth::Kept(Kept::Nightly, _) => Seen::Full,
-            Depth::Kept(Kept::Selective, _) | Depth::Unkept => Seen::Any,
-        };
-        self.table
-            .read(half, seen, &git::tree(&commit.to_string())?)
-    }
-
-    pub fn repo(&self) -> Result<&str, Error> {
-        self.repo
-            .as_deref()
-            .ok_or_else(|| said("the remote `core` is not a GitHub repository."))
-    }
-
-    /// Runs `plan` to its end. An effect that fails stops the run as a signal would, so no
-    /// half outlives it, and the run's error is that effect's.
-    pub(crate) fn run(&mut self, plan: Plan) -> Result<Ran, Error> {
-        let commit = plan.commit.clone();
-        let mut children: [Option<Child>; 2] = [None, None];
-        let mut failed = None;
-        let (mut gating, mut fx) = Gating::start(plan);
-        loop {
-            for effect in std::mem::take(&mut fx) {
-                if let Err(e) = self.effect(effect, &commit, &mut children) {
-                    failed.get_or_insert(e);
-                }
-            }
-            let msg = match (gating, failed.is_some()) {
-                (Gating::Done(done), _) => {
-                    return match (done, failed) {
-                        (_, Some(e)) => Err(e),
-                        (Done::Ran(ended), None) => Ok(Ran { ended }),
-                        (Done::Stopped(signal), None) => Err(Error::Stopped(signal.as_raw())),
-                    };
-                }
-                (going @ Gating::Going(_), true) => {
-                    gating = going;
-                    Msg::Stop(Signal::TERM)
-                }
-                (going, _) => {
-                    gating = going;
-                    match self.sup.recv() {
-                        Event::Exited {
-                            key: Key::Gate(half),
-                            status,
-                        } => {
-                            children[slot(half)] = None;
-                            Msg::Ended(half, Ended::of(status))
-                        }
-                        Event::Woke(Alarm::Poll) => continue,
-                        Event::Signal(signal) => Msg::Stop(signal),
-                        Event::Woke(Alarm::Grace) => Msg::Grace,
-                    }
-                }
-            };
-            (gating, fx) = gating::step(gating, msg);
-        }
-    }
-
-    fn effect(
-        &mut self,
-        effect: Effect,
-        commit: &Oid,
-        children: &mut [Option<Child>; 2],
-    ) -> Result<(), Error> {
-        let kept = match &self.depth {
-            Depth::Kept(Kept::Selective, data) => Some((Scope::Selective, data.clone())),
-            Depth::Kept(Kept::Nightly, data) => Some((Scope::Full, data.clone())),
-            Depth::Unkept => None,
-        };
-        match (effect, kept) {
-            // A run that could not start has ended, its status unread: the run reaches `Done`.
-            (Effect::Start(half, steps), _) => match self.start(half, steps, commit) {
-                Ok(child) => children[slot(half)] = child,
-                Err(e) => {
-                    let (key, status) = (Key::Gate(half), Status::Unread);
-                    self.sup.post(Event::Exited { key, status });
-                    return Err(e);
-                }
-            },
-            (Effect::SignalGroup(half, signal), _) => {
-                children[slot(half)].inspect(|child| child.signal(signal));
-            }
-            (Effect::WakeGrace, _) => self.sup.wake(crate::supervisor::GRACE, Alarm::Grace),
-            (Effect::Write(half, outcome), Some((scope, data))) => {
-                let row = Row {
-                    outcome,
-                    commit: commit.clone(),
-                    at: crate::instant::Instant::now(),
-                    beside: Beside::of(half, &data),
-                };
-                let tree = git::tree(&commit.to_string())?;
-                self.table.write(half, scope, &tree, &row)?;
-            }
-            (Effect::Write(..), None) => {}
-            (Effect::RemoveWorktree, _) => self.worktree_close(),
-            (Effect::Say(words), _) => eprintln!("train: {words}"),
-        }
-        Ok(())
-    }
-
-    fn start(&mut self, half: Half, steps: Steps, commit: &Oid) -> Result<Option<Child>, Error> {
+    /// The live half of `commit`, every step whatever one finds, its stores as `data` names them.
+    /// A signal stops it, and the stop is the error.
+    pub(crate) fn gate(&mut self, commit: &Oid, data: &Data) -> Result<Ended, Error> {
+        let log = self.log(commit)?;
         if !self.worktree_open(commit) {
             eprintln!("train: no worktree could be made at {}", commit.short());
-            let (key, status) = (Key::Gate(half), Status::Unread);
-            self.sup.post(Event::Exited { key, status });
-            return Ok(None);
+            self.worktree_close();
+            return Ok(Ended::Unjudged);
         }
-        let cmd = self.merge_gate(half, steps);
-        let child = self
-            .sup
-            .start(Key::Gate(half), cmd, self.log(half, commit)?);
-        if let Some(child) = child {
-            let (name, group) = (half.name(), child.group().as_raw_nonzero());
-            eprintln!("train: the {name} half runs as process group {group}");
+        let gate = self.merge_gate(data);
+        let (status, cut) = self.sup.run(gate, &log, None, |child| {
+            let group = child.group().as_raw_nonzero();
+            eprintln!("train: the live half runs as process group {group}");
+        });
+        self.worktree_close();
+        match cut {
+            Some(Cut::Signal(signal)) => Err(Error::Stopped(signal.as_raw())),
+            Some(Cut::Bound) | None => Ok(Ended::of(status)),
         }
-        Ok(child)
     }
 
-    /// The merge gate in the worktree, as `half`, with none of what the train reads for itself.
-    fn merge_gate(&self, half: Half, steps: Steps) -> Command {
+    /// The merge gate in the worktree, with none of what the train reads for itself.
+    fn merge_gate(&self, data: &Data) -> Command {
         let worktree = self.state.join("worktree");
-        let gate = self.seams.gate.clone();
+        let gate = self.stub.clone();
         let mut cmd = Command::new(gate.unwrap_or_else(|| worktree.join("scripts/merge-gate.sh")));
-        cmd.args(match &self.depth {
-            Depth::Kept(Kept::Nightly, _) => &["--nightly"][..],
-            Depth::Kept(Kept::Selective, _) | Depth::Unkept => &[],
-        });
-        cmd.arg(match half {
-            Half::Tree => "--no-live",
-            Half::Live => "--only-live",
-        });
-        if let Steps::Named(steps) = steps {
-            cmd.args(["--steps", steps]);
-        }
+        cmd.args(["--nightly", "--only-live"]);
         for name in TRAIN_READS.into_iter().chain([SCRIPTS]) {
             cmd.env_remove(name);
         }
@@ -290,9 +112,7 @@ impl Train {
             cmd.env("SUZATARY_INSTANCE", tree.instance());
         }
         // In every live step's pass key, so a pass is kept for the data it was judged at.
-        if let (Half::Live, Depth::Kept(_, data)) = (half, &self.depth) {
-            cmd.env("SUZATARY_GATE_DATA", data.to_string());
-        }
+        cmd.env("SUZATARY_GATE_DATA", data.to_string());
         cmd.env("SUZATARY_GATE_EVIDENCE", self.state.join("logs/evidence"));
         cmd.current_dir(worktree);
         cmd
@@ -317,7 +137,7 @@ impl Train {
     }
 
     /// The worktree gone, its target kept; safe when there is none.
-    pub(crate) fn worktree_close(&self) {
+    fn worktree_close(&self) {
         let (worktree, target) = (self.state.join("worktree"), self.state.join("target"));
         let built = worktree.join("app/target");
         if built.is_dir() && !target.exists() {
@@ -334,28 +154,5 @@ impl Train {
             let _ = std::fs::remove_dir_all(&worktree);
         }
         let _ = git::holds(&["worktree", "prune"]);
-    }
-}
-
-fn slot(half: Half) -> usize {
-    match half {
-        Half::Tree => 0,
-        Half::Live => 1,
-    }
-}
-
-/// `owner/name` of a GitHub remote's address.
-pub(crate) fn github_repo(url: &str) -> Option<String> {
-    let path = url.split_once("github.com")?.1.strip_prefix([':', '/'])?;
-    let path = path.strip_suffix(".git").unwrap_or(path);
-    let plain = |part: &str| {
-        !part.is_empty()
-            && part
-                .chars()
-                .all(|c| c.is_ascii_alphanumeric() || "_.-".contains(c))
-    };
-    match path.split('/').collect::<Vec<_>>()[..] {
-        [owner, name] if plain(owner) && plain(name) => Some(path.to_owned()),
-        _ => None,
     }
 }

@@ -1,7 +1,6 @@
 name: Gate
 
-# THE MERGE GATE'S TREE HALF, ON GITHUB'S RUNNERS, for a pull request to master, for a train's
-# branch `gate/<train sha>` and, full, every night
+# THE MERGE GATE'S TREE HALF, ON GITHUB'S RUNNERS, for a pull request to master and, full, every night
 # on master (`schedule`, or `workflow_dispatch`). Each job checks out one commit and runs one lane of
 # scripts/merge-gate.sh's tree half with `--steps`. On a pull request that commit is GitHub's merge
 # of the pull request into master, and the `pr-` lanes run the steps no job holds. A guard test
