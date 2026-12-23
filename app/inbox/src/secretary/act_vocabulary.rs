@@ -16,7 +16,7 @@ use suzatary_record::record::{Source, SubTodo};
 use suzatary_record::todo::price;
 use suzatary_services::web::WebRequest;
 
-/// None is a term's or an inbox event's, so one walker reads an `Asked` whole.
+/// No constructor here is a term's or an inbox event's, so one walker reads an `Asked` whole.
 pub static SIGNATURES: LazyLock<Vec<Constructor>> = LazyLock::new(|| {
     [
         Draft::CONSTRUCTORS,
