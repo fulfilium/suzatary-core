@@ -10,8 +10,7 @@ fn public_tree_script() -> PathBuf {
     repo().join("scripts/public-tree.sh")
 }
 
-/// A public tree is built from a checkout (`git archive HEAD`), and its link rule asks git which
-/// private history the checkout holds; the deployed code root is a store path with no `.git`,
+/// A public tree is built from a checkout (`git archive HEAD`); the deployed code root is a store path with no `.git`,
 /// where the triage push runs this suite, so there these guards say so and pass.
 fn a_checkout(guard: &str) -> bool {
     let checkout = repo().join(".git").exists();
@@ -33,7 +32,7 @@ fn public_tree(args: &[&Path], instance: Option<&Path>) -> Output {
     command.output().expect("public-tree.sh runs")
 }
 
-/// No tracked file, the private history included, holds a term from the data repository's lists.
+/// No tracked file holds a term from the data repository's lists.
 #[test]
 fn personal_terms_no_tracked_file_names_a_person() {
     let out = public_tree(&[Path::new("--check"), Path::new("--terms"), &repo()], None);

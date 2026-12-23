@@ -85,8 +85,6 @@ pub enum Part {
     Listed(&'static [&'static str]),
     /// Each `app/<member>/<entry>` but the script guards', the testkit's and the manifests.
     OtherMembers,
-    /// The paths `.gitattributes` marks export-ignore, but the changelog and the attributes.
-    PrivateHistory,
     /// The files of the `all` target's live modules.
     LiveModules,
 }
@@ -347,7 +345,6 @@ pub fn units_base(units: Units) -> Vec<String> {
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct Checkout {
     other_members: Vec<String>,
-    private: Vec<String>,
 }
 
 impl Checkout {
@@ -370,21 +367,8 @@ impl Checkout {
                     .then(|| parts[..3].join("/"))
             })
             .collect();
-        // The public tree holds no attributes, so it has no private history.
-        let path = root.join(".gitattributes");
-        let attributes = match std::fs::read_to_string(&path) {
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
-            read => read.map_err(|source| Error::Io { path, source })?,
-        };
-        let private = attributes
-            .lines()
-            .filter_map(|l| l.strip_prefix('/')?.strip_suffix(" export-ignore"))
-            .map(|p| p.strip_suffix("/**").unwrap_or(p).to_owned())
-            .filter(|p| !["CHANGELOG.md", ".gitattributes"].contains(&p.as_str()))
-            .collect();
         Ok(Checkout {
             other_members: other_members.into_iter().collect(),
-            private,
         })
     }
 
@@ -392,7 +376,6 @@ impl Checkout {
         match part {
             Part::Listed(paths) => paths.iter().map(|p| (*p).to_owned()).collect(),
             Part::OtherMembers => self.other_members.clone(),
-            Part::PrivateHistory => self.private.clone(),
             Part::LiveModules => table::LIVE_MODULES
                 .iter()
                 .map(|m| format!("app/cli/tests/{m}.rs"))

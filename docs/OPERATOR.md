@@ -122,11 +122,6 @@ push to core only a public tree whose leak guard passed whole
   `scripts/train.sh core-settings` hands the token to GitHub and pushes nothing.
   `publication.yml` is the one writer, and it runs only in core
   (`if: !github.event.repository.private`).
-- Master's `scripts/public-source.sh` runs over `./tree` before the builds.
-  It is a tripwire, not a boundary: it refuses a tree holding a file
-  `.gitattributes` marks `export-ignore`, as this private repository's own
-  checkout does. A public tree holds no `.gitattributes`, so it passes every
-  public tree, whatever else that tree holds.
 - Every build is pure (no `--impure`, no environment read), so no build
   reads the deployment.
 - A run on `master` reads only the Actions caches saved on `master`. So a

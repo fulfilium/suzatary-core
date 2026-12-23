@@ -21,9 +21,7 @@
 # can run code of its own here. A pull request never runs it.
 #
 # WHAT REACHES THE CACHE. The privacy boundary is the leak guard the box runs before pushing to
-# core (scripts/train.sh `checked`); scripts/public-source.sh, master's copy run on ./tree, is a
-# tripwire on top that refuses a tree holding the private history (a file `.gitattributes` marks
-# export-ignore). Every build is pure, so nothing of the deployment is read.
+# core (scripts/train.sh `checked`). Every build is pure, so nothing of the deployment is read.
 #
 # THE ACTIONS CACHE. A run on master reads only the Actions caches saved on master, which
 # gate-store.yml and any other job of a run on master could write; after the two jobs and the
@@ -108,9 +106,6 @@ jobs:
         with:
           primary-key: gate-store-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tree/flake.nix', 'tree/flake.lock', 'tree/app/Cargo.lock', 'tree/app/**/Cargo.toml') }}
           restore-prefixes-first-match: gate-store-${{ runner.os }}-${{ runner.arch }}-
-
-      - name: The tree holds no private history
-        run: scripts/public-source.sh tree
 
       # The box substitutes these because a checkout's store path is the path it fetches the commit
       # to, and a plugin's author substitutes `plugin-check`. In ONE `nix build`, so the outputs build side by side; `--json` lists them in the order

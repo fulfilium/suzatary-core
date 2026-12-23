@@ -643,8 +643,7 @@ fn merge_gate_roots_the_shell_it_runs_in_before_it_collects() {
 }
 
 /// Every path the gate's read lists name is in the tree, since a listed path that holds nothing
-/// keys a step by nothing and keeps it stale once something lands there; the private history may
-/// be absent.
+/// keys a step by nothing and keeps it stale once something lands there.
 #[test]
 fn merge_gate_every_path_a_read_list_names_is_in_the_tree() {
     let checkout = checkout();
@@ -657,10 +656,7 @@ fn merge_gate_every_path_a_read_list_names_is_in_the_tree() {
         })
         .chain(CRATE_READS.iter().map(|(_, path)| (*path).to_owned()))
         .chain(units_base(Units::Files(TestDir::E2e)));
-    let private: Vec<String> = PRIVATE_HISTORY.iter().map(|&p| private_path(p)).collect();
-    let missing: BTreeSet<String> = listed
-        .filter(|path| !private.contains(path) && !repo().join(path).exists())
-        .collect();
+    let missing: BTreeSet<String> = listed.filter(|path| !repo().join(path).exists()).collect();
     assert!(
         missing.is_empty(),
         "the merge gate's read lists name paths the tree does not hold: {missing:?}"
@@ -946,20 +942,7 @@ fn merge_gate_web_and_public_builds_read_no_skipped_path() {
             for file in files {
                 let rel = file.strip_prefix(&src).expect("under its source");
                 let rel = rel.to_string_lossy();
-                // The public tree's builds hold no private history, which its step skips too.
-                let reads = if name == "public-tree" {
-                    let private = spec
-                        .skips()
-                        .iter()
-                        .filter(|p| !["docs", "memory", "android"].contains(&p.as_str()));
-                    !["docs", "memory", "android"]
-                        .iter()
-                        .any(|p| rel.starts_with(&format!("{p}/")))
-                        || private.into_iter().any(|p| rel.starts_with(p))
-                } else {
-                    spec.reads(&rel)
-                };
-                if !reads {
+                if !spec.reads(&rel) {
                     read.push(format!("{name} skips {rel}, which {output} is built from"));
                 }
             }
@@ -1419,24 +1402,6 @@ fn merge_gate_every_script_run_by_path_is_executable() {
     );
 }
 
-/// The private history, as `.gitattributes` marks it export-ignore, each path as its directory and
-/// its name; the public tree holds neither these paths nor the attributes, and no line here spells
-/// a private file's path whole, which the leak guard would read as a link to it.
-const PRIVATE_HISTORY: &[(&str, &str)] = &[
-    ("docs", "reports"),
-    ("", "CHANGELOG.md"),
-    ("", "changelog.d"),
-    ("", ".gitattributes"),
-];
-
-fn private_path((dir, name): (&str, &str)) -> String {
-    if dir.is_empty() {
-        name.to_owned()
-    } else {
-        format!("{dir}/{name}")
-    }
-}
-
 /// A source's top-level functions: (name, whether it is a test, its body).
 fn functions(source: &str) -> Vec<(String, bool, String)> {
     let lines: Vec<&str> = source.lines().collect();
@@ -1530,20 +1495,6 @@ fn reads_beyond_the_public_tree(reads: &BTreeSet<Beyond>) -> bool {
 /// tree half's, and the table's `BOX_GUARDS` is the list this reading defines.
 #[test]
 fn merge_gate_live_guards_are_the_guards_that_read_beyond_the_public_tree() {
-    if let Ok(attributes) = std::fs::read_to_string(repo().join(".gitattributes")) {
-        let mut marked: Vec<String> = attributes
-            .lines()
-            .filter_map(|l| l.strip_suffix(" export-ignore"))
-            .map(|p| p.trim_start_matches('/').trim_end_matches("/**").to_owned())
-            .collect();
-        marked.sort();
-        let mut pinned: Vec<String> = PRIVATE_HISTORY.iter().map(|&p| private_path(p)).collect();
-        pinned.sort();
-        assert_eq!(
-            marked, pinned,
-            "PRIVATE_HISTORY is .gitattributes' export-ignore"
-        );
-    }
     let mut beyond = BTreeSet::new();
     for tests in ["app/cli/tests", "app/script-guards/tests"] {
         let tests = repo().join(tests);

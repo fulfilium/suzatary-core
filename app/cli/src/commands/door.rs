@@ -653,7 +653,7 @@ impl Lists {
             .map_err(|e| format!("the deployment's own words cannot be read ({e})"))?
             .into_iter()
             .collect();
-        Ok(Matcher::new(&self.terms()?, &words, &[], Scope::Whole))
+        Ok(Matcher::new(&self.terms()?, &words, Scope::Whole))
     }
 
     fn terms(&self) -> Result<Vec<String>, String> {
@@ -803,7 +803,7 @@ mod tests {
 
     /// The sentence of the least layer a matcher with no lists finds in `text`.
     fn phoned(text: &str) -> Option<String> {
-        let matcher = Matcher::new(&[], &[], &[], Scope::Whole);
+        let matcher = Matcher::new(&[], &[], Scope::Whole);
         matcher
             .hits(text)
             .into_values()

@@ -2,10 +2,8 @@
 //! workflow's source: `publication.yml` is the one writer of the binary cache, run only as
 //! master's copy, running nothing of the tree but Nix's evaluation and its sandboxed builds.
 
-use super::{Scratch, repo};
+use super::repo;
 use std::collections::BTreeSet;
-use std::path::Path;
-use std::process::Command;
 
 fn workflow(name: &str) -> String {
     std::fs::read_to_string(repo().join(".github/workflows").join(name))
@@ -121,14 +119,10 @@ fn publication_cache_runs_only_masters_code_over_the_tree() {
         job.find(needle)
             .unwrap_or_else(|| panic!("the job has {needle:?}"))
     };
-    let check = section(build, "      - name: The tree holds no private history");
     assert!(
-        check.contains("run: scripts/public-source.sh tree\n")
-            && !check.contains("continue-on-error"),
-        "master's tripwire over the tree, a step that fails the job: {check}"
+        at(build, "cache-nix-action/restore@")
+            < at(build, "      - name: Build what a deploy builds")
     );
-    assert!(at(build, "cache-nix-action/restore@") < at(build, check));
-    assert!(at(build, check) < at(build, "      - name: Build what a deploy builds"));
     assert!(!text.contains("cache-nix-action/save@"), "never saved");
     // Every build is of the tree, with no flake configuration of its own and no lock written, and of
     // an output this list names: what a deploy builds, the train's tool a deploy fetches, the
@@ -152,10 +146,7 @@ fn publication_cache_runs_only_masters_code_over_the_tree() {
     // Master's own tool, built from the flake of the checkout before anything of the tree is read.
     let tool = "nix build --option accept-flake-config false --no-update-lock-file --out-link train-tool .#suzatary-tooling";
     assert_eq!(build.matches(tool).count(), 1, "master's train tool, once");
-    assert!(
-        at(build, tool) < at(build, "      - name: Checkout the tree to build")
-            || at(build, tool) < at(build, "      - name: The tree holds no private history")
-    );
+    assert!(at(build, tool) < at(build, "      - name: Build what a deploy builds"));
     let builds: Vec<&str> = build
         .lines()
         .filter(|l| l.contains("nix build --") && !l.contains(".#suzatary-tooling"))
@@ -230,72 +221,6 @@ pub(super) fn published_outputs(text: &str) -> Vec<String> {
         .split_whitespace()
         .filter_map(|o| o.split_once('=').map(|(_, output)| output.to_owned()))
         .collect()
-}
-
-/// `scripts/public-source.sh` passes a checkout none of whose files `.gitattributes` marks
-/// `export-ignore`, and refuses one holding such a file, naming it, whether the mark is on the
-/// file or on a directory above it.
-#[test]
-fn public_source_refuses_a_checkout_holding_the_private_history() {
-    let scratch = Scratch::new("public-source");
-    let checkout = |name: &str, files: &[(&str, &str)]| {
-        let dir = scratch.join(name);
-        for (rel, body) in files {
-            let path = dir.join(rel);
-            std::fs::create_dir_all(path.parent().expect("a parent")).expect("a directory");
-            std::fs::write(path, body).expect("a file");
-        }
-        git(&dir, &["init", "-q"]);
-        git(&dir, &["add", "-A"]);
-        dir
-    };
-    let check = |dir: &Path| {
-        let out = Command::new(repo().join("scripts/public-source.sh"))
-            .arg(dir)
-            .output()
-            .expect("public-source.sh runs");
-        (
-            out.status.code(),
-            String::from_utf8_lossy(&out.stderr).into_owned(),
-        )
-    };
-    let public = checkout(
-        "public",
-        &[("flake.nix", "{}\n"), ("CHANGELOG.md", "# Changelog\n")],
-    );
-    assert_eq!(check(&public).0, Some(0), "{}", check(&public).1);
-    for (name, mark) in [
-        ("file", "/docs/history.md export-ignore\n"),
-        ("directory", "/docs/** export-ignore\n"),
-    ] {
-        let private = checkout(
-            name,
-            &[
-                ("flake.nix", "{}\n"),
-                ("docs/history.md", "private\n"),
-                (".gitattributes", mark),
-            ],
-        );
-        let (code, said) = check(&private);
-        assert_eq!(code, Some(1), "{name}: {said}");
-        assert!(said.contains("docs/history.md"), "{name}: {said}");
-        assert!(!said.contains("flake.nix"), "{name}: {said}");
-    }
-}
-
-fn git(dir: &Path, args: &[&str]) {
-    let out = Command::new("git")
-        .args(args)
-        .current_dir(dir)
-        .env("GIT_CONFIG_GLOBAL", "/dev/null")
-        .env("GIT_CONFIG_NOSYSTEM", "1")
-        .output()
-        .expect("git runs");
-    assert!(
-        out.status.success(),
-        "git {args:?}: {}",
-        String::from_utf8_lossy(&out.stderr)
-    );
 }
 
 /// No workflow but publication.yml, and no script or Nix file of the box but
