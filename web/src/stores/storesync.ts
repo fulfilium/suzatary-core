@@ -22,6 +22,7 @@ import sources from "../algebra/source"
 import type { ConversationsPayload, InboxProposalsPayload, MemoryPayload, ProposalRow, SearchPayload } from "../wire/generated/wire"
 import type { Offset } from "../wire/generated/pages"
 import { measure } from "../prosopon/measure"
+import writes from "../prosopon/writes"
 import text from "../wire/text"
 
 export namespace storesync {
@@ -198,6 +199,8 @@ export namespace storesync {
         return bars.dispatch(s.lines)
       case "Refused":
         return told(s.why)
+      case "Wrote":
+        return s.names.forEach(writes.wrote)
       case "Came": {
         const was = coming
         coming = { conversations: new Set([...(was?.conversations ?? []), ...s.conversations]), whole: new Set([...(was?.whole ?? []), ...s.whole]) }

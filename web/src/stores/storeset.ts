@@ -36,6 +36,7 @@ export namespace storeset {
     // held reads again.
     | { readonly type: "Came"; readonly conversations: readonly string[]; readonly whole: readonly string[] }
     | { readonly type: "Refused"; readonly why: string }
+    | { readonly type: "Wrote"; readonly names: readonly string[] }
 
   export type Scope = "Inbox" | "Asks" | "Stream" | "All"
 
@@ -245,7 +246,7 @@ export namespace storeset {
       inbox: { noun: TAP, store: proposals, exclusive: inbox.engine.exclusive, stepped: step => inbox.engine.stepped(step), post: post("inbox"), signs: () => "Signs", settle: () => decided.settle("inbox").then(s => s.unmade) },
       asks: { noun: ASK, store: asks.store, exclusive: asks.sync.exclusive, stepped: step => asks.sync.stepped(step), post: post("asks"), signs: () => "Signs", settle: () => decided.settle("asks").then(s => s.unmade) },
     }
-    const writes = written.of<stores.Written>(core, name => entries[name], why => say({ type: "Refused", why }))
+    const writes = written.of<stores.Written>(core, name => entries[name], why => say({ type: "Refused", why }), names => say({ type: "Wrote", names }))
     // What a person decided, kept before any store is read; each store settles its kept decisions before every hand-over,
     // and again whenever it hears the box, so a decision no object spells yet is spelled as soon as its store reads.
     const decided = decisions.of(
