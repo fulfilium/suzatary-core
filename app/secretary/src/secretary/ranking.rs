@@ -10,15 +10,9 @@ use suzatary_todo::one_store::Top;
 use crate::secretary::conditions::{Family, Reading, Verdict};
 use crate::secretary::keep::Evidence;
 
-const PREFIX: &str = "unranked";
-/// The hex digits of a store's digest in its row's id.
-const DIGITS: usize = 12;
-
-/// The row's id of the store `name`: a digest, since a todo id is letters and digits.
-fn id(name: &str) -> String {
-    use sha2::Digest as _;
-    let digest = hex::encode(sha2::Sha256::digest(name));
-    format!("{PREFIX}{}", &digest[..DIGITS])
+/// The family of the rows' ids, one per store.
+fn rows() -> Family {
+    Family::named("unranked")
 }
 
 /// What the store `name` says with `top` at the top of its groups, each goal called by `title`.
@@ -33,12 +27,12 @@ pub fn verdict(
         None => Verdict::Unread,
         Some(Top::NoGoals | Top::One(_)) => Verdict::Holds,
         Some(Top::Unranked(why)) => Verdict::Broken(Evidence::plain(
-            &format!("Give the goals of {name} one top"),
+            &format!("Put the goals of {name} under one goal"),
             &why.sentence(title),
             None,
         )),
     };
-    (id(name), verdict)
+    (rows().id(name), verdict)
 }
 
 /// The mounted stores' verdicts as one reading: a row of a store that is mounted no longer
@@ -47,10 +41,7 @@ pub fn verdict(
 pub fn reading(stores: BTreeMap<String, Verdict<Evidence>>) -> Reading<Evidence> {
     Reading {
         read: "The store has one goal at the top, or no goal.".to_owned(),
-        cleared: vec![Family {
-            prefix: PREFIX.to_owned(),
-            digits: DIGITS,
-        }],
+        cleared: vec![rows()],
         said: stores,
     }
 }
