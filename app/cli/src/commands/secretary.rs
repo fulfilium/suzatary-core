@@ -149,7 +149,7 @@ pub struct ActingStores {
 /// The fixture's local repositories under `fixture-repos/`, never GitHub.
 #[cfg(feature = "fixture")]
 #[must_use]
-pub fn fixture_mirrors(instance: &Instance) -> Arc<Mirrors> {
+pub(crate) fn fixture_mirrors(instance: &Instance) -> Arc<Mirrors> {
     Arc::new(Mirrors::new(
         instance.data().join("fixture-mirrors"),
         suzatary_io_sources::repos::Source::Local {
@@ -1402,7 +1402,7 @@ pub fn census(instance: &Instance, out: &mut dyn std::io::Write) -> anyhow::Resu
 }
 
 /// `prune-lines`: the census, in megabytes, then, with `apply`, each dead line husked.
-pub fn prune_lines(
+pub(crate) fn prune_lines(
     instance: &Instance,
     large: usize,
     apply: bool,
@@ -2098,7 +2098,7 @@ fn reviewed_json(reviewed: usize, standing: usize) -> serde_json::Value {
 }
 
 /// Exit status of a round paused by a model limit: neither a stamped sweep nor a failed pass.
-pub const PAUSED: i32 = 3;
+pub(crate) const PAUSED: i32 = 3;
 
 /// Say the round did not start, and exit [`PAUSED`].
 fn paused(what: &str, limited: &Limited, json: bool, mut counts: serde_json::Value) -> ! {

@@ -71,7 +71,7 @@ fn asks_begun(instance: &Instance) -> Arc<Objects<suzatary_stores::asks::AskEven
     Arc::new(asks)
 }
 
-pub async fn listen(
+pub(crate) async fn listen(
     instance: &Instance,
     serving: Serving,
     noticing: Noticing,
