@@ -386,8 +386,9 @@ jobs:
       matrix:
         include:
           # Each part runs web-inputs and build-web for e2e; scripts/e2e-part.sh deals the untimed
-          # files to the numbered parts, the timed ones to `timed`, and the gallery's scenes (the
-          # longest file, which no numbered part holds) by name to the three `gallery:` parts.
+          # files to the numbered parts, the timed ones to the `timed:` parts, which each run their
+          # share of those files' scenes, and the gallery's scenes (the longest file, which no
+          # numbered part holds) by name to the three `gallery:` parts.
           - { lane: e2e-1, steps: 'web-inputs,build-web,e2e', part: '1/3', builds: 'build-web-dev', deps: true, wasm: development }
           - { lane: e2e-2, steps: 'web-inputs,build-web,e2e', part: '2/3', builds: 'build-web-dev', deps: true, wasm: development }
           - { lane: e2e-3, steps: 'web-inputs,build-web,e2e', part: '3/3', builds: 'build-web-dev', deps: true, wasm: development }
@@ -420,7 +421,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { lane: e2e-timed, steps: 'web-inputs,build-web,e2e', part: 'timed', builds: 'build-web', deps: true, wasm: optimised }
+          - { lane: e2e-timed-1, steps: 'web-inputs,build-web,e2e', part: 'timed:1/2', builds: 'build-web', deps: true, wasm: optimised }
+          - { lane: e2e-timed-2, steps: 'web-inputs,build-web,e2e', part: 'timed:2/2', builds: 'build-web', deps: true, wasm: optimised }
           # The core journeys (web/e2e/journeys.test.ts) on the build a deploy ships.
           - { lane: journeys, steps: 'web-inputs,build-web,e2e', part: 'journeys', builds: 'build-web', deps: true, wasm: optimised }
     steps: *lane

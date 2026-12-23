@@ -143,31 +143,38 @@ fn train_runs_every_live_step_once_in_two_runs() {
     assert_eq!(named.len(), held.len(), "each once: {named:?}");
 }
 
-/// The timed scenes' part, the journeys' part, the gallery's parts and the parts 1/n to n/n of one n, and only
-/// they run e2e.
+/// The journeys' part, the gallery's parts, the parts 1/n to n/n of one n and `timed:1/m` to `timed:m/m`
+/// of one m, and only they run e2e.
 #[test]
 fn gate_yml_e2e_jobs_are_every_part_once() {
     let jobs = jobs();
-    let parts: Vec<&str> = jobs
+    let mut parts: Vec<&str> = jobs
         .values()
         .filter(|(s, _)| s.iter().any(|s| s == "e2e"))
         .map(|(_, part)| part.as_str())
+        .filter(|part| !part.starts_with("gallery:"))
         .collect();
-    let gallery = parts.iter().filter(|p| p.starts_with("gallery:")).count();
-    let n = parts.len() - 2 - gallery;
-    assert!(n > 1, "the scenes are split: {parts:?}");
-    let want: BTreeSet<String> = (1..=n)
-        .map(|k| format!("{k}/{n}"))
-        .chain(["timed".to_owned(), "journeys".to_owned()])
+    parts.sort_unstable();
+    let timed: Vec<&str> = parts
+        .iter()
+        .filter_map(|part| part.strip_prefix("timed:"))
+        .collect();
+    let numbered: Vec<&str> = parts
+        .iter()
+        .copied()
+        .filter(|part| *part != "journeys" && !part.starts_with("timed:"))
         .collect();
     assert_eq!(
-        parts
-            .iter()
-            .filter(|p| !p.starts_with("gallery:"))
-            .map(|p| (*p).to_owned())
-            .collect::<BTreeSet<_>>(),
-        want
+        parts.len(),
+        timed.len() + numbered.len() + 1,
+        "one journeys part: {parts:?}"
     );
+    for cut in [timed, numbered] {
+        let n = cut.len();
+        assert!(n > 1, "the scenes are split: {parts:?}");
+        let want: Vec<String> = (1..=n).map(|k| format!("{k}/{n}")).collect();
+        assert_eq!(cut, want, "each part once: {parts:?}");
+    }
     assert!(
         jobs.values()
             .all(|(s, part)| s.iter().any(|s| s == "e2e") || part.is_empty()),
@@ -398,8 +405,8 @@ fn gate_passes_yml_takes_passes_from_this_repositorys_gate_pushes_alone() {
     );
 }
 
-/// `scripts/e2e-part.sh <k>/<n>`: the same files on every run, `timed` those that read the page's
-/// clock, `journeys` the journeys' file alone, `gallery:<pattern>` the gallery's alone, and a part that is no part refused.
+/// `scripts/e2e-part.sh <k>/<n>`: the same files on every run, every `timed:` part those that read the
+/// page's clock (scripts/web-e2e.sh deals their scenes), `journeys` the journeys' file alone, `gallery:<pattern>` the gallery's alone, and a part that is no part refused.
 #[test]
 fn e2e_parts_hold_every_file_once() {
     let scratch = Scratch::new("e2e-part");
@@ -439,7 +446,9 @@ fn e2e_parts_hold_every_file_once() {
                 .collect::<Vec<_>>(),
         )
     };
-    assert_eq!(part("timed"), (Some(0), vec!["clock".to_owned()]));
+    for timed in ["timed:1/2", "timed:2/2"] {
+        assert_eq!(part(timed), (Some(0), vec!["clock".to_owned()]));
+    }
     assert_eq!(part("journeys"), (Some(0), vec!["journeys".to_owned()]));
     assert_eq!(
         part("gallery:^phone"),
@@ -460,7 +469,17 @@ fn e2e_parts_hold_every_file_once() {
         files.into_iter().collect::<Vec<_>>(),
         "each file once"
     );
-    for bad in ["5/4", "0/4", "1", "a/b", "gallery:", ""] {
+    for bad in [
+        "5/4",
+        "0/4",
+        "1",
+        "a/b",
+        "timed",
+        "timed:3/2",
+        "timed:0/2",
+        "gallery:",
+        "",
+    ] {
         assert_eq!(part(bad).0, Some(64), "{bad:?} is refused");
     }
 }
