@@ -5,7 +5,7 @@ use prodrome_data::instant::datetime_of;
 use prodrome_wasm_exports::wire::{parse_instant, parse_untrusted};
 use serde::Deserialize;
 use suzatary_api::authored::{self, Close, Ending, Writing};
-use suzatary_api::wire::{Levelled, Membership, Moved, NewTodo, UpdateTodo};
+use suzatary_api::wire::{Edited, Levelled, NewTodo, UpdateTodo};
 use suzatary_base::capability::{Datetime, Rejected, Typeset};
 use suzatary_base::zone::Zone;
 use wasm_bindgen::prelude::*;
@@ -90,21 +90,6 @@ impl Todos {
         })
     }
 
-    /// A todo attached to a group or detached from it, spelled as a revision of the group.
-    pub fn regroup(
-        &self,
-        membership: &str,
-        setting: &str,
-        at: &str,
-        actor: &str,
-        untrusted: &str,
-    ) -> Result<String, JsError> {
-        let membership: Membership = parsed("the membership", membership)?;
-        self.writing(setting, at, untrusted, |sides, at, writing| {
-            authored::regroup(sides, &membership, at, actor, writing)
-        })
-    }
-
     /// A situation's level, spelled with its reason.
     pub fn level(
         &self,
@@ -120,18 +105,18 @@ impl Todos {
         })
     }
 
-    /// A todo's moves, spelled as one revision of its effects.
-    pub fn moves(
+    /// One Save of the Edit sheet, spelled as an event for each part that changes.
+    pub fn edit(
         &self,
-        moved: &str,
+        edited: &str,
         setting: &str,
         at: &str,
         actor: &str,
         untrusted: &str,
     ) -> Result<String, JsError> {
-        let moved: Moved = parsed("the moves", moved)?;
+        let edited: Edited = parsed("the edit", edited)?;
         self.writing(setting, at, untrusted, |sides, at, writing| {
-            authored::moves(sides, &moved, at, actor, writing)
+            authored::edit(sides, &edited, at, actor, writing, &Parsing)
         })
     }
 
@@ -170,7 +155,7 @@ mod tests {
     use prodrome_data::event::canonical_envelope;
     use prodrome_data::policy::Untrusted;
     use proptest::prelude::*;
-    use suzatary_api::wire::{Attachment, Gives};
+    use suzatary_api::wire::{Attachment, Gives, Grouped, Timing};
     use suzatary_base::capability::Parses;
     use suzatary_record::record::{
         ChainEvent, MarkupSource, chain_vocabulary, mk_authored, stored,
@@ -327,11 +312,11 @@ mod tests {
     #[derive(Debug, Clone)]
     enum Touch {
         Level(Levelled),
-        Moves(Moved),
+        Edit(Box<Edited>),
     }
 
-    /// A level or the moves of one todo of [`a_plan`], over situations it has, one it has not and one
-    /// that is no situation, and over days that are none.
+    /// A level, or one Save over a todo of [`a_plan`]: situations it has, one it has not, one that is
+    /// no situation, and groups that are none.
     fn a_touch() -> impl Strategy<Value = Touch> {
         let situation = || prop::sample::select(vec!["calm", "tidy", "paytherent", "nothing"]);
         let level = (
@@ -358,29 +343,62 @@ mod tests {
                 goal: goal.to_owned()
             }),
         ];
-        let moves = (
+        let due = |day: &str| {
+            serde_json::from_value(serde_json::json!({ "when": "due", "day": day })).expect("a day")
+        };
+        let timing = prop::sample::select(vec![
+            due("2026-12-30"),
+            due("2026-11-20"),
+            Timing::Every { days: 30 },
+            Timing::Every { days: 0 },
+            Timing::Never,
+        ]);
+        let text = |of: [&'static str; 2]| prop::option::of(prop::sample::select(of.to_vec()));
+        let grouped = (
+            prop::sample::select(vec!["paytherentagain", "watertheferns", "freshid"]),
+            prop::sample::select(vec![Attachment::Attach, Attachment::Detach]),
+        )
+            .prop_map(|(group, how)| Grouped {
+                group: group.to_owned(),
+                how,
+            });
+        let edit = (
             prop::sample::select(vec![
                 "paytherent",
                 "paytherentagain",
                 "watertheferns",
                 "nothing",
             ]),
+            (
+                text(["Pay the rent.", ""]),
+                text(["By *transfer*.", ""]),
+                text(["a reply", ""]),
+            ),
+            prop::option::of(timing),
             prop::collection::vec(give, 0..3),
-            prop::option::of(prop::sample::select(vec![
-                "2027-01-01",
-                "2026-11-20",
-                "none",
-                "someday",
-            ])),
+            prop::collection::vec(grouped, 0..2),
         )
-            .prop_map(|(todo, edits, due)| {
-                Touch::Moves(Moved {
-                    todo: todo.to_owned(),
-                    edits,
-                    due: due.map(str::to_owned),
-                })
-            });
-        prop_oneof![level, moves]
+            .prop_map(
+                |(todo, (body, detail, waiting_on), timing, goals, groups)| {
+                    Touch::Edit(Box::new(Edited {
+                        todo: todo.to_owned(),
+                        body: body.map(str::to_owned),
+                        detail: detail.map(str::to_owned),
+                        waiting_on: waiting_on.map(str::to_owned),
+                        timing,
+                        goals,
+                        groups,
+                    }))
+                },
+            );
+        prop_oneof![1 => level, 4 => edit]
+    }
+
+    /// Whether the tab reads the todo as one that comes back.
+    fn repeats(tab: &Todos, todo: &str) -> bool {
+        let read = tab.fold(None, "[]").expect("the tab folds");
+        let read: serde_json::Value = serde_json::from_str(&read).expect("JSON");
+        read["specs"][todo].to_string().contains(r#""recur""#)
     }
 
     fn authoring_slug(body: &str) -> String {
@@ -459,10 +477,11 @@ mod tests {
             }
         }
 
-        /// A run of level sets and move edits is spelled in the tab as the box spells it, each step
-        /// over the chain the one before it left. A step the box refuses is skipped.
+        /// A run of level sets and Saves is spelled in the tab as the box spells it, each step
+        /// over the chain the one before it left. A step the box refuses is skipped. A todo repeats
+        /// after a Save exactly when that Save said so.
         #[test]
-        fn a_level_or_a_move_spelled_in_the_tab_is_the_one_the_box_spells(
+        fn a_level_or_an_edit_spelled_in_the_tab_is_the_one_the_box_spells(
             steps in prop::collection::vec(a_touch(), 1..6),
             zone in prop::sample::select(ZONES.to_vec()),
         ) {
@@ -479,13 +498,13 @@ mod tests {
                 let sides = store.sides().expect("the chain reads");
                 let boxed = match &step {
                     Touch::Level(set) => authored::level(&sides, set, at, "ada", writing()),
-                    Touch::Moves(moved) => authored::moves(&sides, moved, at, "ada", writing()),
+                    Touch::Edit(edited) => authored::edit(&sides, edited, at, "ada", writing(), &Parses),
                 };
                 // A refusal is the box's own words; the tab cannot make a `JsError` off the wasm target.
                 let Ok(written) = boxed else { continue };
                 let tabbed = match &step {
                     Touch::Level(set) => tab.level(&serde_json::to_string(set).expect("printed"), &setting, AT, "ada", r#"["triage"]"#),
-                    Touch::Moves(moved) => tab.moves(&serde_json::to_string(moved).expect("printed"), &setting, AT, "ada", r#"["triage"]"#),
+                    Touch::Edit(edited) => tab.edit(&serde_json::to_string(edited).expect("printed"), &setting, AT, "ada", r#"["triage"]"#),
                 };
                 prop_assert_eq!(
                     serde_json::from_str::<serde_json::Value>(&tabbed.expect("the tab spells what the box does")).expect("JSON"),
@@ -495,6 +514,10 @@ mod tests {
                     store.append(stored(event)).expect("appended");
                 }
                 tab = tab_of(&store);
+                if let Touch::Edit(edited) = &step && let Some(timing) = &edited.timing {
+                    let every = matches!(timing, Timing::Every { .. });
+                    prop_assert_eq!(repeats(&tab, &edited.todo), every, "{:?}", timing);
+                }
             }
         }
 
@@ -532,53 +555,6 @@ mod tests {
                 serde_json::from_str::<serde_json::Value>(&tab_spelled.expect("the tab spells what the box does")).expect("JSON"),
                 serde_json::to_value(box_spelled).expect("printed")
             );
-        }
-
-        /// A run of attaches and detaches is spelled in the tab as the box spells it, each step
-        /// over the chain the one before it left. A step the box refuses is skipped.
-        #[test]
-        fn a_membership_spelled_in_the_tab_is_the_one_the_box_spells(
-            steps in prop::collection::vec(
-                (
-                    prop::sample::select(vec!["paytherent", "watertheferns", "freshid"]),
-                    prop::sample::select(vec!["paytherent", "paytherentagain", "watertheferns"]),
-                    prop::sample::select(vec![Attachment::Attach, Attachment::Detach]),
-                ),
-                1..6,
-            ),
-            zone in prop::sample::select(ZONES.to_vec()),
-        ) {
-            let (store, mut tab) = a_chain();
-            let setting = serde_json::json!({
-                "chain": "life", "zone": zone,
-            });
-            let untrusted = Untrusted::of([prodrome_data::event::Actor::new("triage").expect("an actor")]);
-            let at = datetime_of(parse_instant("at", AT).expect("an instant")).expect("a day");
-            for (group, member, how) in steps {
-                let membership = Membership { group: group.to_owned(), member: member.to_owned(), how };
-                let sides = store.sides().expect("the chain reads");
-                let box_spelled = authored::regroup(
-                    &sides,
-                    &membership,
-                    at,
-                    "ada",
-                    Writing {
-                        chain: "life",
-                        untrusted: &untrusted,
-                            zone: Zone::named(zone).expect("a zone"),
-                    },
-                );
-                // A refusal is the box's own words; the tab cannot make a `JsError` off the wasm target.
-                let Ok(written) = box_spelled else { continue };
-                let membership_json = serde_json::to_string(&membership).expect("printed");
-                let tab_spelled = tab.regroup(&membership_json, &setting.to_string(), AT, "ada", r#"["triage"]"#);
-                prop_assert_eq!(
-                    serde_json::from_str::<serde_json::Value>(&tab_spelled.expect("the tab spells what the box does")).expect("JSON"),
-                    serde_json::to_value(written.spelled()).expect("printed")
-                );
-                store.append(stored(written.event)).expect("appended");
-                tab = tab_of(&store);
-            }
         }
     }
 }

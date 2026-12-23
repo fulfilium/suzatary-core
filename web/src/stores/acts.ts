@@ -64,9 +64,8 @@ export namespace acts {
     switch (a.type) {
       case "Add":
       case "Update":
-      case "Membership":
-      case "Level":
-      case "Moves": {
+      case "Edit":
+      case "Level": {
         const { todo } = await writeAct(a)
         return a.type === "Add" ? { todo } : {}
       }

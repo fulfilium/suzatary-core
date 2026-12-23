@@ -597,20 +597,15 @@ pub(crate) enum Act {
     Build { todo: String },
     /// A stored secret, by its handle, for which the box files the card asking for a new value.
     Replace { handle: String },
-    /// A todo attached to a group or detached from it, spelled and sealed likewise.
-    Membership {
+    /// One Save of the Edit sheet, spelled and sealed likewise.
+    Edit {
         chain: String,
-        membership: Box<suzatary_api::wire::Membership>,
+        edited: Box<suzatary_api::wire::Edited>,
     },
     /// A situation's level, spelled and sealed likewise.
     Level {
         chain: String,
         level: Box<suzatary_api::wire::Levelled>,
-    },
-    /// A todo's moves, spelled and sealed likewise.
-    Moves {
-        chain: String,
-        moves: Box<suzatary_api::wire::Moved>,
     },
     /// A todo's lifecycle event, spelled by the tab's core and sealed onto the chain's replica.
     Lifecycle {
