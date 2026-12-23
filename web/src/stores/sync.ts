@@ -5,9 +5,9 @@
  */
 
 import type { FoldPayload, Order } from "../wire/generated/wire"
-import type { Held, OnscreenWrites, Revision, UnsentRead } from "../wire/generated/pages"
+import type { Held, Revision, UnsentRead } from "../wire/generated/pages"
 import type { At } from "../wire/generated/viewtree"
-import http from "../wire/http"
+import writes from "../prosopon/writes"
 import primed from "../app/primed"
 import lease from "../app/lease"
 import { cacheKey, fits, parseFold, printFold } from "../app/cache"
@@ -95,25 +95,24 @@ export function watchOthers(listener: () => void): () => void {
 
 const NONE: UnsentRead = { todos: {}, acts: [], refused: [], stranded: 0, losses: [], waiting: 0 }
 // `named` is this tab's writes known before the store was read: it only grows, so it held them, and those it lists as waiting.
-const writesIn = (named: readonly string[], u: UnsentRead): OnscreenWrites => {
+// The state a store was read at: a write that neither waits nor was refused is one the box took.
+const writesIn = (named: readonly string[], u: UnsentRead): At => {
   const waiting = u.acts.map(a => a.name)
-  return { held: [...named, ...waiting], waiting, refused: u.refused.map(r => r.name) }
+  return { read: { tab: [...named, ...waiting] }, waiting, refused: u.refused.map(r => r.name) }
 }
-/** The state a store was read at: a write that neither waits nor was refused is one the box took. */
-export const atOf = (w: OnscreenWrites): At => ({ read: { tab: w.held }, waiting: w.waiting, refused: w.refused })
 
-type UnsentAt = { readonly read: UnsentRead; readonly writes: OnscreenWrites }
+type UnsentAt = { readonly read: UnsentRead; readonly writes: At }
 const NOTHING: UnsentAt = { read: NONE, writes: writesIn([], NONE) }
 const unsentNow = sources.create<UnsentAt, UnsentAt>(NOTHING, (_, u) => u)
 
 /** The open chain's unsent writes as the worker last read them. */
 export const unsent = (): UnsentRead => unsentNow.state().read
-export const unsentAt = (): At => atOf(unsentNow.state().writes)
+export const unsentAt = (): At => unsentNow.state().writes
 export const watchUnsent = (listener: () => void): (() => void) => unsentNow.subscribe(() => listener())
 
 const readUnsent = serial.of(async (): Promise<void> => {
   const chain = app.now().chain
-  const named = http.written()
+  const named = writes.recent()
   const u = await ask({ type: "Unsent", chain }, "Shell")
   if (app.now().chain !== chain) return
   unsentNow.dispatch({ read: u, writes: writesIn(named, u) })
@@ -176,20 +175,16 @@ async function fetchFold(chain: string): Promise<FoldPayload> {
 /** The box's fold of a chain, one per chain while nothing it read has moved. */
 export const boxFolds: folds.Cache = folds.cache(boxHeads, folds.keyOf, folds.untilOf, fetchFold, time.now)
 
-/** The last change an act sealed, which descends from the rest it made; absent where it made none. */
-export type Wrote = { readonly wrote: string | null }
-
-async function shown(done: questions.Acted, chain: string): Promise<Wrote> {
-  done.wrote.forEach(http.wrote)
-  if (done.listed.type === "Read") await showFold(done.listed, chain, http.written())
-  return { wrote: done.wrote.at(-1) ?? null }
+async function shown(done: questions.Acted, chain: string): Promise<void> {
+  done.wrote.forEach(writes.wrote)
+  if (done.listed.type === "Read") await showFold(done.listed, chain, writes.recent())
 }
 
 /**
  * `event` sealed by the worker as this tab's act onto the open chain, kept, and handed over behind the answer; the fold
  * it answers is shown at once, and with no network the act simply stays unsent.
  */
-export async function appendAct(event: string): Promise<Wrote> {
+export async function appendAct(event: string): Promise<void> {
   const actor = app.actor(app.now())
   if (actor === null) throw new Error("this device only reads, so it acts on nothing")
   const chain = app.now().chain
@@ -198,7 +193,7 @@ export async function appendAct(event: string): Promise<Wrote> {
 }
 
 /** The core spells how `how` revises todo `todo` from what this tab holds of it, and the worker seals it as `appendAct` does. */
-export async function reviseAct(todo: string, how: Revision): Promise<Wrote> {
+export async function reviseAct(todo: string, how: Revision): Promise<void> {
   const actor = app.actor(app.now())
   if (actor === null) throw new Error("this device only reads, so it acts on nothing")
   const chain = app.now().chain
@@ -207,13 +202,14 @@ export async function reviseAct(todo: string, how: Revision): Promise<Wrote> {
 }
 
 /** The core spells `write` from the replica and the worker seals it; the todo it is about. */
-export async function writeAct(write: questions.Writing): Promise<Wrote & { readonly todo: string }> {
+export async function writeAct(write: questions.Writing): Promise<{ readonly todo: string }> {
   const actor = app.actor(app.now())
   if (actor === null) throw new Error("this device only reads, so it acts on nothing")
   const { chain, zone } = app.now()
   const setting = { chain, zone: zone.name }
   const done = await ask({ type: "Write", chain, write, setting, at: time.moment(), actor }, "Page")
-  return { todo: done.todo, ...(await shown(done, chain)) }
+  await shown(done, chain)
+  return { todo: done.todo }
 }
 
 /** One exchange of the open chain: what the tab wrote handed over, then pulled. Never throws: the banner is the report. */
@@ -282,7 +278,7 @@ export function foldWhere(where: () => lanes.Lane): void {
  */
 export async function foldHeld(): Promise<boolean> {
   const chain = app.now().chain
-  const named = http.written()
+  const named = writes.recent()
   try {
     const listed = await ask({ type: "List", chain, at: time.moment() }, folding())
     if (listed.type === "Unheld") return false
@@ -319,10 +315,10 @@ async function showFold(listed: Extract<questions.Listed, { type: "Read" }>, cha
   const entries = await richkeep.fill(listed.fold.entries)
   if (app.now().chain !== chain) return false
   const mine = ownHeads(listed.fold, chain)
-  const writes = writesIn(named, listed.unsent)
+  const state = writesIn(named, listed.unsent)
   // Fresh only with everything taken, the box's heads ours, and the live stream up: only the stream says the last contact is now.
   const fresh = listed.settled && app.live(app.now()) === "on"
-  await ordered(chain, mine, order => ({ type: "Local", entries, at: listed.fold.at, next: listed.fold.next, heads: [...mine], fresh: fresh ? "Fresh" : "Stale", order, writes }))
+  await ordered(chain, mine, order => ({ type: "Local", entries, at: listed.fold.at, next: listed.fold.next, heads: [...mine], fresh: fresh ? "Fresh" : "Stale", order, writes: state }))
   return true
 }
 

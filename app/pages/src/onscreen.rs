@@ -64,17 +64,8 @@ pub(crate) enum Reader {
         fetched_at: i64,
     },
     Local {
-        writes: Writes,
+        writes: viewtree::At,
     },
-}
-
-/// This tab's writes in the store a fold was read from, by object name.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(rename = "OnscreenWrites")]
-pub(crate) struct Writes {
-    held: Vec<String>,
-    waiting: Vec<String>,
-    refused: Vec<String>,
 }
 
 /// Whether a reading about now is still current: a failed fetch makes it `Stale`.
@@ -105,7 +96,7 @@ pub(crate) enum Event {
         heads: BTreeSet<String>,
         fresh: Freshness,
         order: Order,
-        writes: Writes,
+        writes: viewtree::At,
     },
     Cached {
         fold: CachedFold,
@@ -485,7 +476,7 @@ mod tests {
                 heads: heads(h),
                 fresh,
                 order: ordered(h),
-                writes: Writes::default(),
+                writes: viewtree::At::default(),
             },
             Act::Cached(entries, fetched_at) => Event::Cached {
                 fold: CachedFold {
