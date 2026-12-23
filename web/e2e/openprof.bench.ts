@@ -11,7 +11,7 @@ import assert from "node:assert/strict"
 import { writeFileSync } from "node:fs"
 
 import type { TraceEvent } from "./cdp"
-import { PHONE, STEP_MS, suite, trustThisDevice } from "./harness"
+import { PHONE, STEP_MS, suite, trustThisDevice, ROWS } from "./harness"
 import { BULK, OBSERVE as LONG, PLACED, placed, settle as settled } from "./longtasks"
 import { mapped } from "./sourcemap"
 import { layoutsOf, measured, pageThread, threadKey } from "./trace"
@@ -454,7 +454,7 @@ const visit = async (load: string): Promise<Opening> => {
     return measuredVisit(load, stop, 0, release, null)
   }
   await app.page.navigate(`${LINES_BASE}/?${load}#/`)
-  await settle(`document.querySelectorAll(".tree .row").length > 0`)
+  await settle(`document.querySelector("${ROWS}") !== null`)
   const [to, drawn] = await (async (): Promise<readonly [string, string]> => {
     switch (PHASE) {
       case "stream":

@@ -12,7 +12,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 
 import type { HeapNode } from "./cdp"
-import { PHONE, REPLICA_ROWS, STEP_MS, snapshotKept, suite, trustThisDevice } from "./harness"
+import { PHONE, REPLICA_ROWS, STEP_MS, snapshotKept, suite, trustThisDevice, ROWS } from "./harness"
 import { BULK, OBSERVE, settle } from "./longtasks"
 import { mapped } from "./sourcemap"
 
@@ -138,7 +138,7 @@ app.scene("the collections of a warm load and a warm stream", async () => {
   try {
     await app.page.throttle(RATE)
     for (let n = 0; n < VISITS; n += 1) {
-      const boot = await measure("boot, warm", "New", () => app.page.navigate(`${BASE}/?warm${n}#/`), `document.querySelectorAll(".tree .row").length > 0`)
+      const boot = await measure("boot, warm", "New", () => app.page.navigate(`${BASE}/?warm${n}#/`), `document.querySelector("${ROWS}") !== null`)
       const stream = await measure("the stream, warm", "Same", () => app.page.evaluate(`void (location.hash = "#/secretary")`), BULK)
       const release = await app.page.holdRequests(["/api/"])
       const load = await (async () => {

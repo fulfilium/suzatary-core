@@ -6,7 +6,7 @@
 
 import assert from "node:assert/strict";
 
-import { BASE, fold, openInPlace, openTodo, shownTodos, suite } from "./harness";
+import { BASE, fold, openInPlace, openTodo, shownTodos, suite, ROWS } from "./harness";
 import cast from "../test/cast";
 
 const { todos } = cast.world;
@@ -25,7 +25,7 @@ app.scene("a read-only login gets no act controls at all", async () => {
 
   await openInPlace(app.page, todos.high.id);
   assert.equal(
-    await app.page.evaluate<number>(`document.querySelectorAll(".rowopen .act-done, .rowopen .addsub").length`),
+    await app.page.evaluate<number>(`document.querySelectorAll("${ROWS} .checkbox, [data-field=addhandle]").length`),
     0,
     "a login that cannot seal is not offered a button that seals",
   );

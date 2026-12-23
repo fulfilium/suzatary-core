@@ -9,7 +9,7 @@ import { mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { OPEN_PILE, letIn, ON_ITS_WAY, PHONE, SETTLED, WRITE_BASE, askAtTheTerminal, atTheTerminal, converse, freshConversation, doneFromList, fold, openInPlace, openInbox, piledSays, row, stillAround, suite, tapped, untilReplica } from "./harness";
+import { OPEN_PILE, letIn, ON_ITS_WAY, PHONE, SETTLED, WRITE_BASE, askAtTheTerminal, atTheTerminal, converse, freshConversation, doneFromList, fold, openInPlace, openInbox, piledSays, row, stillAround, suite, tapped, untilReplica, rowDone, ROWS } from "./harness";
 import cast from "../test/cast";
 
 const { todos } = cast.world;
@@ -51,7 +51,7 @@ app.scene("Done moves its row into the pile at the tap, and a late answer moves 
   await untilReplica(app.page);
   // The post is held after the line is open, so the reads the page makes to open it are not.
   await openInPlace(app.page, todos.high.id);
-  const done = `.rowopen[data-todo="${todos.high.id}"] .act-done`;
+  const done = rowDone(todos.high.id);
   await app.page.waitFor(`document.querySelector('${done}') !== null`, { timeout: 8000 });
   const release = await app.page.holdRequests(["/objects"]);
   await app.page.click(done);
@@ -90,7 +90,7 @@ app.scene("a fast double tap on Done never reaches the row that moved under it",
   await app.page.viewport(PHONE[0], PHONE[1], "Finger");
   try {
     await openInPlace(app.page, todos.agents.id);
-    const done = `.rowopen[data-todo="${todos.agents.id}"] .act-done`;
+    const done = rowDone(todos.agents.id);
     await app.page.waitFor(`document.querySelector('${done}') !== null`, { timeout: 8000 });
     const at = await app.page.evaluate<[number, number]>(`(() => { const r = document.querySelector('${done}').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`);
     const before = (await fold(app.page)).filter((e) => e.state === "completed").length;
@@ -102,7 +102,7 @@ app.scene("a fast double tap on Done never reaches the row that moved under it",
     // The box takes the one act; then the page is given the time the second tap would have needed.
     await app.page.waitFor(`fetch("/api/fold").then((r) => r.json()).then((b) => b.entries.filter((e) => e.state === "completed").length === ${before + 1})`, { timeout: 15000 });
     await new Promise((later) => setTimeout(later, 700));
-    assert.equal(await app.page.evaluate<number>(`document.querySelectorAll(".rowopen").length`), 0, "the second tap opened no row");
+    assert.equal(await app.page.evaluate<number>(`document.querySelectorAll('.unfolds-title[aria-expanded="true"]').length`), 0, "the second tap opened no row");
     assert.equal((await fold(app.page)).filter((e) => e.state === "completed").length, before + 1, "one act was kept");
   } finally {
     await app.page.viewport(PHONE[0], PHONE[1], "Mouse");
@@ -240,8 +240,7 @@ const READINGS: readonly Reading[] = [
       await app.open(WRITE_BASE);
       await untilReplica(app.page);
       await scrolled();
-      const first = await app.page.evaluate<Record<string, number>>(`Object.fromEntries([...document.querySelectorAll(".tree .row[data-todo]")].filter((r) => r.getBoundingClientRect().bottom < window.innerHeight - 40 && r.getBoundingClientRect().top > 0).map((r) => [r.dataset.todo, 1]))`);
-      const seen = Object.keys(first)[0];
+      const seen = (await app.page.evaluate<string[]>(visibleRows))[0];
       assert.ok(seen !== undefined, "the scene reads a window with a row in it");
       seeing = seen;
       return { row: row(seen), words: row(seen) };
@@ -386,10 +385,7 @@ app.scene("the updates control: a reload with a leftover refusal", async () => {
   assert.equal(/^\d+ updates?/.test(said), false, "a page's load is never held, so a reload opens with no updates line");
 });
 
-const visibleRows = `[...document.querySelectorAll(".tree .row[data-todo]")].filter((r) => r.getBoundingClientRect().bottom < window.innerHeight - 40 && r.getBoundingClientRect().top > 0).map((r) => r.dataset.todo)`;
-
-// One visible row from each of the first two groups: a group is a keyed row, and two writes inside one group are one update.
-const rowsOfTwoGroups = `(() => { const out = []; const seen = new Set(); for (const r of document.querySelectorAll(".tree .row[data-todo]")) { const b = r.getBoundingClientRect(); const g = r.closest("[data-group]")?.dataset.group ?? ""; if (b.bottom < window.innerHeight - 40 && b.top > 0 && !seen.has(g)) { seen.add(g); out.push(r.dataset.todo); } } return out; })()`;
+const visibleRows = `[...document.querySelectorAll("${ROWS} .unfolds-title")].filter((r) => r.getBoundingClientRect().bottom < window.innerHeight - 40 && r.getBoundingClientRect().top > 0).map((r) => r.dataset.todo)`;
 
 app.scene("the updates control: two outside writes count as two updates", async () => {
   await app.resize(PHONE);
@@ -399,11 +395,10 @@ app.scene("the updates control: two outside writes count as two updates", async 
   await touched();
   await app.page.scrollSettled();
   await app.page.evaluate(`window.scrollTo(0, 0)`);
-  await app.page.evaluate(`document.querySelector('button.fold[data-key="unattached"][aria-expanded="false"]')?.click()`);
   await app.page.scrollSettled();
   await app.page.scrollSettled();
-  const [one, two] = await app.page.evaluate<string[]>(rowsOfTwoGroups);
-  assert.ok(one !== undefined && two !== undefined, "the window holds rows of two groups");
+  const [one, two] = await app.page.evaluate<string[]>(visibleRows);
+  assert.ok(one !== undefined && two !== undefined, "the window holds two rows");
   atTheTerminal(["todo", "update", one, "--body", "Changed once elsewhere"]);
   await app.page.waitFor(`/^1 update(?!s)/.test(${WORDS})`, { timeout: 20000 });
   await picture("two writes", "1-one");

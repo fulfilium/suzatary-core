@@ -7,7 +7,7 @@
 
 import assert from "node:assert/strict"
 
-import { BASE, openTodo, suite } from "./harness"
+import { BASE, openTodo, suite, ROWS } from "./harness"
 import cast from "../test/cast"
 
 const app = await suite("phoneopen", [412, 900])
@@ -24,7 +24,7 @@ const opening = async (holdsContent: boolean): Promise<void> => {
   const journal = await app.page.journal()
   const release = holdsContent ? null : await app.page.holdRequests(["/api/stores/lines/content"])
   await app.page.navigate(`${BASE}/?holds=${holdsContent ? "all" : "skeleton"}#/`)
-  await app.page.waitFor(`document.querySelectorAll(".tree .row").length > 0`, { timeout: 20000 })
+  await app.page.waitFor(`document.querySelector("${ROWS}") !== null`, { timeout: 20000 })
   await new Promise((done) => setTimeout(done, QUIET_MS))
   const contentOf = (open: readonly string[]): string[] => open.filter((r) => r.includes("/lines/content"))
   const before = { content: contentOf(journal.inFlight()), streams: streams(journal.inFlight()), running: await app.page.evaluate<string>(`document.getElementById("view").dataset.running ?? "?"`) }

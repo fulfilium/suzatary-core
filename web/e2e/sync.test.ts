@@ -7,7 +7,7 @@
 
 import assert from "node:assert/strict";
 
-import { CHAIN_LITERALS, fold, ON_ITS_WAY, openInPlace, piledSays, shownTodos, suite, untilReplica, WRITE_BASE, WRITE_HEADERS } from "./harness";
+import { CHAIN_LITERALS, fold, ON_ITS_WAY, openInPlace, piledSays, shownTodos, suite, untilReplica, WRITE_BASE, WRITE_HEADERS, rowDone } from "./harness";
 import cast from "../test/cast";
 
 const { todos, owner } = cast.world;
@@ -25,12 +25,12 @@ const sending = async (todo: string): Promise<string> => app.page.evaluate<strin
 const tapDone = async (todo: string): Promise<void> => {
   // The button arrives with `GET /api/me`'s answer, after the list is drawn from the cached fold.
   await openInPlace(app.page, todo);
-  await app.page.waitFor(`document.querySelector('.rowopen[data-todo="${todo}"] .act-done') !== null`, {
+  await app.page.waitFor(`document.querySelector('${rowDone(todo)}') !== null`, {
     timeout: 8000,
   });
-  await app.page.click(`.rowopen[data-todo="${todo}"] .act-done`);
+  await app.page.click(rowDone(todo));
   // ⚠️ The button going is the act landing; the line going depends on the filter, which these scenes share in `localStorage`.
-  await app.page.waitFor(`document.querySelector('.rowopen[data-todo="${todo}"] .act-done') === null`, {
+  await app.page.waitFor(`document.querySelector('${rowDone(todo)}') === null`, {
     timeout: 4000,
   });
 };

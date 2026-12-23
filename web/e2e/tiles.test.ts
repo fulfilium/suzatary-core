@@ -10,7 +10,7 @@ import { mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { BASE, NO_PRESSES, PHONE, SETTLED, WRITE_BASE, addTodo, askAtTheTerminal, openInPlace, openTodo, reveal, row, suite, tapped } from "./harness";
+import { BASE, NO_PRESSES, PHONE, SETTLED, WRITE_BASE, addTodo, askAtTheTerminal, openInPlace, openTodo, reveal, row, suite, tapped, ROWS, rowActs, rowDone, ADD_HANDLE, ADD_SHEET } from "./harness";
 import cast from "../test/cast";
 import { launch } from "./cdp";
 import { TASKS, heaviestOf, tasksOf } from "./trace";
@@ -23,7 +23,7 @@ const app = await suite("tiles");
 const OUT = process.env["SUZATARY_SHOTS"] ?? join(tmpdir(), "suzatary-shots");
 mkdirSync(OUT, { recursive: true });
 
-const listed = `document.querySelectorAll(".tree .row").length > 0`;
+const listed = `document.querySelector("${ROWS}") !== null`;
 const todoDrawn = `document.querySelector(".tile .todoview .todobody") !== null`;
 const beside = `document.querySelector("#view.tiled .tile .todospane") !== null && ${todoDrawn}`;
 
@@ -36,9 +36,8 @@ type Seen = {
   // `room` is what the tile ends in under its last words, so that they scroll clear of what stands over it.
   tiles: { cls: string; x: number; y: number; w: number; bottom: number; room: number }[];
   header: number;
-  // The bar at the window's foot (a phone's chrome), and the add sheet's handle docked above it.
+  // The bar at the window's foot, a phone's chrome.
   foot: Box | null;
-  handle: (Box & { left: number; right: number }) | null;
   scrolls: boolean;
   sideways: boolean;
   inner: { w: number; h: number };
@@ -48,7 +47,6 @@ const SEEN = `(() => {
   const r = (e) => e.getBoundingClientRect();
   const fixed = (e) => e !== null && !e.hidden && getComputedStyle(e).position === "fixed" && r(e).height > 0;
   const bar = document.querySelector(".tabbar");
-  const picker = document.querySelector(".picker");
   return {
     wide: matchMedia("(min-width: ${tokens.measure.wide / 16}rem)").matches,
     tiled: document.querySelector("#view").classList.contains("tiled"),
@@ -57,7 +55,6 @@ const SEEN = `(() => {
     tiles: [...document.querySelectorAll("#view > .tile")].map((t) => ({ cls: t.querySelector(".todospane, .inboxpage") ? "list" : t.querySelector(".todoview") ? "todo" : t.querySelector(".panelbody") ? "aside" : "other", x: r(t).x, y: r(t).y, w: r(t).width, bottom: r(t).bottom, room: parseFloat(getComputedStyle(t, "::after").height) || 0 })),
     header: r(document.querySelector("header")).bottom,
     foot: fixed(bar) ? { top: r(bar).top, bottom: r(bar).bottom } : null,
-    handle: fixed(picker) && document.querySelector(".addsheet.open") === null ? { top: r(picker.querySelector(".pickerhandle")).top, bottom: r(picker.querySelector(".pickerhandle")).bottom, left: r(picker).left, right: r(picker).right } : null,
     scrolls: document.documentElement.scrollHeight > innerHeight,
     sideways: document.documentElement.scrollWidth > document.documentElement.clientWidth,
     inner: { w: innerWidth, h: innerHeight },
@@ -102,7 +99,6 @@ const stand = (s: Seen, where: string): void => {
     assert.ok(t.bottom <= s.inner.h + 0.5, `${at} is past the window's foot`);
     const clears = (top: number, what: string): void => assert.ok(t.room + 0.5 >= t.bottom - top, `${at} keeps ${t.room} px, under ${what} (from ${top})`);
     if (s.foot !== null) clears(s.foot.top, "the bar");
-    if (s.handle !== null && s.handle.left < t.x + t.w - 0.5 && s.handle.right > t.x + 0.5) clears(s.handle.top, "the add sheet's handle");
   }
   assert.equal(s.scrolls, false, `${where}: the page scrolls; its tiles should`);
 };
@@ -271,21 +267,21 @@ app.scene("on a phone, a crumb row with the keyboard keeps it while the window's
   await app.resize(PHONE);
 });
 
-app.scene("at 1440 px the row clicked stays under the pointer when its todo opens, and Back puts the list where it was", async () => {
+app.scene("at 1440 px the row stays under the pointer when its todo opens beside it, and Back puts the list where it was", async () => {
   await app.resize([1440, 420]);
   await app.page.navigate(`${BASE}/#/`);
   await app.page.waitFor(listed);
   await reveal(app.page, todos.urgent.id);
-  const rows = await app.page.evaluate<number>(`document.querySelectorAll(".tree .row").length`);
-  const pick = await app.page.evaluate<string>(`[...document.querySelectorAll(".tree .row")].at(-2).dataset.todo`);
+  const rows = await app.page.evaluate<number>(`document.querySelectorAll("${ROWS}").length`);
+  const pick = await app.page.evaluate<string>(`[...document.querySelectorAll("${ROWS} .unfolds-title")].at(-2).dataset.todo`);
   assert.ok(rows > 4, "the list is longer than the window");
-  await app.page.evaluate(`document.querySelector('${row("PICK")}'.replace("PICK", ${JSON.stringify(pick)})).scrollIntoView({ block: "center" })`);
+  await app.page.evaluate(`document.querySelector('${row(pick)}').scrollIntoView({ block: "center" })`);
   await app.page.evaluate(SETTLED);
-  const at = `document.querySelector('.tree .row[data-todo="${pick}"]').getBoundingClientRect().top`;
+  const at = `document.querySelector('${row(pick)}').getBoundingClientRect().top`;
   const before = await app.page.evaluate<number>(at);
   const scrolled = await app.page.evaluate<number>(`Math.round(window.scrollY)`);
   assert.ok(scrolled > 0, "the document scrolled to the row");
-  await app.page.click(`.tree .row[data-todo="${pick}"] .rowmain`);
+  await openTodo(app.page, pick);
   await app.page.waitFor(`location.hash === "#/todo/${pick}" && ${beside}`, { timeout: 20000 });
   const opened = await app.page.evaluate<number>(at);
   console.log(`row top ${before} -> ${opened}`);
@@ -304,34 +300,24 @@ app.scene("at 1440 px the row clicked stays under the pointer when its todo open
   await app.resize(PHONE);
 });
 
-app.scene("on a phone the add sheet's handle is docked over the bar, and its scrim, the window's, covers the window", async () => {
+app.scene("on a phone the add sheet's scrim covers the window", async () => {
   await app.resize(PHONE);
   await app.page.navigate(`${BASE}/#/`);
   await app.page.waitFor(listed);
-  // Docked against the window's foot, not the foot of the tile it stands in: the document's scroll does not move it.
-  const handle = `Math.round(document.querySelector(".picker .pickerhandle").getBoundingClientRect().bottom)`;
-  // From a desk's width the sheet slides to its dock (a transition): read it once it rests.
-  await app.page.waitFor(`document.getAnimations().length === 0`);
-  const top = await app.page.evaluate<number>(handle);
-  await app.page.evaluate(`window.scrollTo(0, 400)`);
-  await app.page.evaluate(SETTLED);
-  assert.ok(await app.page.evaluate<number>(`window.scrollY`) > 0, "the list scrolls the document");
-  assert.equal(await app.page.evaluate<number>(handle), top, "the handle moved with the document");
-  assert.ok(top > PHONE[1] - 120 && top <= PHONE[1], `the handle ends at ${top}, not at the window's foot`);
-  await app.page.click(".picker .pickerhandle");
-  await app.page.waitFor(`document.querySelector(".addsheet.open") !== null`);
+  await app.page.click(ADD_HANDLE);
+  await app.page.waitFor(`document.querySelector("${ADD_SHEET}") !== null`);
   const scrim = await app.page.evaluate<{ x: number; y: number; w: number; h: number }>(`(() => { const r = document.querySelector(".scrim").getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; })()`);
   assert.deepEqual(scrim, { x: 0, y: 0, w: PHONE[0], h: PHONE[1] }, "the scrim covers the window");
   await app.page.evaluate(`document.querySelector(".scrim").click()`);
-  await app.page.waitFor(`document.querySelector(".addsheet.open") === null`);
+  await app.page.waitFor(`document.querySelector("${ADD_SHEET}") === null`);
 });
 
 app.scene("at 390 x 470 px the add sheet's button is above the tab bar, and with the keyboard up the sheet ends where the keyboard begins and the bar is hidden", async () => {
   await app.resize([390, 470]);
   await app.page.navigate(`${BASE}/#/`);
   await app.page.waitFor(listed);
-  await app.page.click(".picker .pickerhandle");
-  await app.page.waitFor(`document.querySelector(".addsheet.open") !== null && document.getAnimations().length === 0`);
+  await app.page.click(ADD_HANDLE);
+  await app.page.waitFor(`document.querySelector("${ADD_SHEET}") !== null && document.getAnimations().length === 0`);
   const covered = `(() => { const b = document.querySelector(".addbtn"); const r = b.getBoundingClientRect(); return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) !== b && !b.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); })()`;
   await app.page.evaluate(`document.querySelector(".addbtn").scrollIntoView({ block: "nearest" })`);
   assert.equal(await app.page.evaluate<boolean>(covered), false, "nothing covers the Add button, the tab bar included");
@@ -345,12 +331,12 @@ app.scene("at 390 x 470 px the add sheet's button is above the tab bar, and with
   const foot = await app.page.evaluate<number>(`Math.round(document.querySelector("[data-layer=add] .sheet").getBoundingClientRect().bottom)`);
   assert.equal(foot, 270, "the sheet's foot is where the keyboard begins");
   await app.page.evaluate(`document.querySelector(".scrim").click()`);
-  await app.page.waitFor(`document.querySelector(".addsheet.open") === null`);
+  await app.page.waitFor(`document.querySelector("${ADD_SHEET}") === null`);
 });
 
 app.scene("a write in flight when its tile goes still lands, and says so", async () => {
   await app.open(WRITE_BASE);
-  const id = await addTodo(app.page, "Defer me while away", true);
+  const id = await addTodo(app.page, "Defer me while away", 7);
   const other = await addTodo(app.page, "Read me meanwhile");
   await app.resize([1440, 900]);
   await app.page.navigate(`${WRITE_BASE}/#/todo/${id}`);
@@ -364,17 +350,16 @@ app.scene("a write in flight when its tile goes still lands, and says so", async
   await app.page.waitFor(`document.getElementById("toast")?.textContent?.includes("deferred") === true`, { timeout: 15000 });
   await app.page.untilHeld();
   await reveal(app.page, other);
-  await app.page.click(`${row(other)} .rowmain`);
+  await openTodo(app.page, other);
   await app.page.waitFor(`location.hash === "#/todo/${other}" && document.querySelector(".tile .todoview") !== null`, { timeout: 20000 });
   await release();
   await app.page.waitFor(`fetch("/api/fold").then((r) => r.json()).then((b) => b.entries.find((e) => e.todo === "${id}")?.value === 1)`, { timeout: 15000 });
   await app.resize(PHONE);
 });
 
-// The place in the document of every row above `id` in another group, so a notice that moved the content would show, whatever the scroll does.
-// The tapped todo's own group is left out: once the list has dropped the done todo, a group of Fine lines folds to a peek by its own rule.
+// The place in the document of every row above `id`, so a notice that moved the content would show, whatever the scroll does.
 const ROWS_ABOVE = (id: string): string =>
-  `(() => { const at = document.querySelector('.tree .row[data-todo="${id}"], .rowopen[data-todo="${id}"]'); const top = at ? at.getBoundingClientRect().top : Infinity; const own = at?.closest("section.group"); return Object.fromEntries([...document.querySelectorAll(".tree .row[data-todo]")].filter((r) => r.getBoundingClientRect().top < top && r.closest("section.group") !== own).map((r) => [r.dataset.todo, r.getBoundingClientRect().top + scrollY])); })()`;
+  `(() => { const top = document.querySelector('${row(id)}')?.getBoundingClientRect().top ?? Infinity; return Object.fromEntries([...document.querySelectorAll("${ROWS} .unfolds-title")].filter((r) => r.getBoundingClientRect().top < top).map((r) => [r.dataset.todo, r.getBoundingClientRect().top + scrollY])); })()`;
 const TOAST_UP = `document.getElementById("toast")?.hidden === false && document.querySelector("#toast .toastact") !== null`;
 
 async function rowsAboveHold(id: string, tap: () => Promise<void>): Promise<void> {
@@ -383,7 +368,7 @@ async function rowsAboveHold(id: string, tap: () => Promise<void>): Promise<void
   await tap();
   // The notice and the list drawn without the todo: the reading that drops it can land before or after the notice.
   await app.page.waitFor(`${TOAST_UP} && document.querySelector('[data-todo="${id}"]') === null`, { timeout: 15000 });
-  const after = await app.page.evaluate<Record<string, number>>(`Object.fromEntries([...document.querySelectorAll(".tree .row[data-todo]")].map((r) => [r.dataset.todo, r.getBoundingClientRect().top + scrollY]))`);
+  const after = await app.page.evaluate<Record<string, number>>(`Object.fromEntries([...document.querySelectorAll("${ROWS} .unfolds-title")].map((r) => [r.dataset.todo, r.getBoundingClientRect().top + scrollY]))`);
   for (const [todo, y] of Object.entries(before)) assert.equal(after[todo], y, `the row ${todo} moved from ${y} to ${after[todo]} when the notice appeared`);
 }
 
@@ -394,11 +379,11 @@ app.scene("the notice of a write made from a scrolled list stands in view above 
   // Short enough that the list scrolls the document whatever the writer's chain holds by now.
   await app.resize([PHONE[0], 360]);
   await openInPlace(app.page, id);
-  await app.page.evaluate(`document.querySelector('.rowopen[data-todo="${id}"]').scrollIntoView({ block: "start" })`);
+  await app.page.evaluate(`document.querySelector('${row(id)}').scrollIntoView({ block: "start" })`);
   await app.page.evaluate(SETTLED);
   assert.ok((await app.page.evaluate<number>(`window.scrollY`)) > 0, "the list scrolls the document");
-  await app.page.waitFor(`document.querySelector('.rowopen[data-todo="${id}"] .act-done') !== null`, { timeout: 8000 });
-  await rowsAboveHold(id, () => tapped(app.page, `.rowopen[data-todo="${id}"] .act-done`));
+  await app.page.waitFor(`document.querySelector('${rowDone(id)}') !== null`, { timeout: 8000 });
+  await rowsAboveHold(id, () => tapped(app.page, rowDone(id)));
   const r = await app.page.evaluate<{ top: number; bottom: number; bar: number; act: number; role: string | null }>(
     `(() => { const r = document.getElementById("toast").getBoundingClientRect(); return { top: r.top, bottom: r.bottom, bar: document.getElementById("tabbar").getBoundingClientRect().top, act: document.querySelector("#toast .toastact").getBoundingClientRect().height, role: document.getElementById("toast").getAttribute("role") }; })()`,
   );
@@ -662,8 +647,8 @@ app.scene("with the add sheet up, its field takes a real tap at 412 and 960 px, 
     await app.resize([w, 900]);
     await app.page.navigate(`${WRITE_BASE}/${hash}`);
     await app.page.waitFor(w === 960 ? beside : listed, { timeout: 20000 });
-    await app.page.click(".picker .pickerhandle");
-    await app.page.waitFor(`document.querySelector(".addsheet.open") !== null && document.getAnimations().length === 0`);
+    await app.page.click(ADD_HANDLE);
+    await app.page.waitFor(`document.querySelector("${ADD_SHEET}") !== null && document.getAnimations().length === 0`);
     // The scrim and its sheet share one parent, so one stacking context orders them on every engine: the sheet above.
     const scrim = await app.page.evaluate<{ sibling: boolean; x: number; w: number; h: number }>(`(() => {
       const s = document.querySelector(".scrim");
@@ -678,7 +663,7 @@ app.scene("with the add sheet up, its field takes a real tap at 412 and 960 px, 
     assert.equal(await app.page.evaluate<boolean>(`document.activeElement?.classList.contains("sourcefield-text") === true`), true, `${w} px: the tap reached the field`);
     await app.page.screenshot(join(OUT, `layers-${w}-addsheet.png`));
     await app.page.evaluate(`document.querySelector(".scrim").click()`);
-    await app.page.waitFor(`document.querySelector(".addsheet.open") === null`);
+    await app.page.waitFor(`document.querySelector("${ADD_SHEET}") === null`);
   }
   await app.resize(PHONE);
 });
@@ -1214,7 +1199,7 @@ app.scene("at 390 and 412 px, and at 150 percent text, the header is as tall wit
   const measured = `(() => {
     const r = (e) => { const b = e.getBoundingClientRect(); return { x: b.x, y: b.y, w: b.width, h: b.height }; };
     const header = document.querySelector("body > header");
-    return { header: r(header), door: r(document.querySelector("#beside")), live: r(document.querySelector("#live")), first: document.querySelector(".tree .row")?.getBoundingClientRect().top ?? null, sideways: document.documentElement.scrollWidth > document.documentElement.clientWidth || document.querySelector("#beside").getBoundingClientRect().right > header.getBoundingClientRect().right + 0.5 };
+    return { header: r(header), door: r(document.querySelector("#beside")), live: r(document.querySelector("#live")), first: document.querySelector("${ROWS}")?.getBoundingClientRect().top ?? null, sideways: document.documentElement.scrollWidth > document.documentElement.clientWidth || document.querySelector("#beside").getBoundingClientRect().right > header.getBoundingClientRect().right + 0.5 };
   })()`;
   type Box = { x: number; y: number; w: number; h: number };
   type Measured = { header: Box; door: Box; live: Box; first: number | null; sideways: boolean };
@@ -1312,7 +1297,7 @@ app.scene("the list row's Ask is the secretary's own page about the todo", async
   await fresh("#/", [412, 900]);
   await app.page.waitFor(listed, { timeout: 20000 });
   await openInPlace(app.page, todos.agents.id);
-  const capsule = await app.page.evaluate<string | null>(`[...document.querySelectorAll('.rowopen[data-todo="${todos.agents.id}"] a.capsule')].find((a) => a.textContent.trim() === "Ask")?.getAttribute("href") ?? null`);
+  const capsule = await app.page.evaluate<string | null>(`[...document.querySelectorAll('${rowActs(todos.agents.id)} a')].find((a) => a.textContent.trim() === "Ask")?.getAttribute("href") ?? null`);
   assert.ok(capsule?.startsWith("#/secretary?ref=todo") === true && decodeURIComponent(capsule).endsWith(`/${todos.agents.id}`), `the row's Ask: ${String(capsule)}`);
   await app.resize(PHONE);
 });

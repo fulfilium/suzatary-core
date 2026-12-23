@@ -7,7 +7,7 @@
 
 import assert from "node:assert/strict";
 
-import { BASE, freshConversation, SETTLED, suite, WRITE_BASE } from "./harness";
+import { BASE, freshConversation, SETTLED, suite, WRITE_BASE, ROWS, ADD_HANDLE, ADD_SHEET } from "./harness";
 import cast from "../test/cast";
 
 const { todos, mail, counsel } = cast.world;
@@ -68,7 +68,7 @@ app.scene("slash puts the caret in the search field, and the field then owns the
       field.value = "";
       field.dispatchEvent(new Event("input", { bubbles: true }));
     })()`);
-    await app.page.waitFor(`document.querySelectorAll(".tree .row").length > 0`);
+    await app.page.waitFor(`document.querySelector("${ROWS}") !== null`);
   }
 });
 
@@ -87,8 +87,8 @@ app.scene("a key pressed in a field of any page is the field's, never the desk's
     await app.page.evaluate(SETTLED);
     // The add sheet's fields stand in the window's layer once it is up.
     if (hash === "#/") {
-      await app.page.click(".picker .pickerhandle");
-      await app.page.waitFor(`document.querySelector(".addsheet.open") !== null`);
+      await app.page.click(ADD_HANDLE);
+      await app.page.waitFor(`document.querySelector("${ADD_SHEET}") !== null`);
     }
     const count = await app.page.evaluate<number>(`${FIELDS}.length`);
     for (let i = 0; i < count; i += 1) {
@@ -106,7 +106,7 @@ app.scene("a key pressed in a field of any page is the field's, never the desk's
     }
     if (hash === "#/") {
       await app.page.evaluate(`document.querySelector(".scrim").click()`);
-      await app.page.waitFor(`document.querySelector(".addsheet.open") === null`);
+      await app.page.waitFor(`document.querySelector("${ADD_SHEET}") === null`);
     }
   }
   assert.ok(fields >= 4, `the pages drew ${fields} fields`);
@@ -252,8 +252,8 @@ const reached = (selector: string, scroll: boolean): string => `(() => {
 app.scene("with the keyboard up on a phone, Add todo and a new conversation's Send answer a tap", async () => {
   await app.resize([390, 844]);
   await app.open(WRITE_BASE);
-  await app.page.click(".picker .pickerhandle");
-  await app.page.waitFor(`document.querySelector(".addsheet.open") !== null && document.getAnimations().length === 0`);
+  await app.page.click(ADD_HANDLE);
+  await app.page.waitFor(`document.querySelector("${ADD_SHEET}") !== null && document.getAnimations().length === 0`);
   await app.page.waitFor(`document.querySelector(".sourcefield-text") !== null`);
   await app.page.type(".sourcefield-text", "one\ntwo\nthree\nfour\n*five*");
   await app.page.waitFor(`document.querySelector(".sourcefield-preview strong")?.textContent === "five"`, { timeout: 20000 });
@@ -265,7 +265,7 @@ app.scene("with the keyboard up on a phone, Add todo and a new conversation's Se
   const add = await app.page.evaluate<{ button: boolean; inWindow: boolean; covered: string }>(reached(".addbtn", false));
   assert.ok(add.button && add.inWindow, `Add todo at 400 px tall: ${JSON.stringify(add)}`);
   await app.page.evaluate(`document.querySelector(".scrim").click()`);
-  await app.page.waitFor(`document.querySelector(".addsheet.open") === null`);
+  await app.page.waitFor(`document.querySelector("${ADD_SHEET}") === null`);
 
   await app.resize([360, 330]);
   const id = await freshConversation(app.page, WRITE_BASE, "Keyboard");
