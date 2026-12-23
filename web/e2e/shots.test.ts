@@ -587,6 +587,8 @@ const SHOTS: readonly Shot[] = [
         await snap(`${name}-top`);
         await page.evaluate(`document.querySelector(".pricebox").scrollIntoView({ block: "center" })`);
         await snap(name);
+        await page.evaluate(`document.querySelector(".whytree").scrollIntoView({ block: "center" })`);
+        await snap(`${name}-why`);
       }
     },
   },
