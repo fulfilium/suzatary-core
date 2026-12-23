@@ -177,6 +177,11 @@ fn said<G: Log>(log: &G, node: &Node<G::Label>) -> Option<Body<G::Label>> {
     }
 }
 
+/// The words of `node` in a view of `log`: a leaf's line or a node's summary, if it has one.
+pub(crate) fn words<G: Log>(log: &G, node: &Node<G::Label>) -> Option<String> {
+    Some(said(log, node)?.text(node.span().len()))
+}
+
 /// The earliest of `shown` within `budget` bytes, a prefix a model's cache keeps; a line says how
 /// many were left out. The compactor's view; a reader's is `told`'s, which names what it cuts by a
 /// handle.

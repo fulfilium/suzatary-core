@@ -338,22 +338,15 @@ impl Ask {
     ) -> Option<(Self, Vec<Hash>)> {
         let asked = digest.node(node)?;
         let over = digest.over(node)?;
+        let conversations = Conversations::new(digest, entries);
         let span = asked
             .children()
             .iter()
-            .map(|child| {
-                Some(if child.is_leaf() {
-                    rendered(entries.get(digest.line(child.name()))?)
-                } else {
-                    digest.summary(child.name())?.as_str().to_owned()
-                })
-            })
+            .map(|child| digest_view::words(&conversations, child))
             .collect::<Option<_>>()?;
         let beside = Beside::of(asked.measure());
         let others = owed.get(&beside).map_or(0, |owed| owed.saturating_sub(1));
-        let (log, sharing) = logs.of(beside, others, || {
-            shown_log(&Conversations::new(digest, entries), beside.reads())
-        });
+        let (log, sharing) = logs.of(beside, others, || shown_log(&conversations, beside.reads()));
         Some((Self::new(log, span).shared(sharing), over))
     }
 }

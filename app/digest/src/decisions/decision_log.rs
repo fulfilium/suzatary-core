@@ -13,6 +13,7 @@ use suzatary_todo::decisions::{Area, Decision, DecisionId, Ledger, Summaries};
 
 use crate::log::Log;
 use crate::secretary::digest_line::Line;
+use crate::secretary::digest_view;
 use crate::secretary::indexed_tree::IndexedTree;
 
 /// Two decisions in force rest on each other, which the objects that wrote them do not allow.
@@ -142,14 +143,7 @@ impl DecisionLog {
         self.node(node)?
             .children()
             .iter()
-            .map(|child| {
-                if child.is_leaf() {
-                    self.line(child.name())
-                } else {
-                    self.summary(child.name())
-                        .map(|line| line.as_str().to_owned())
-                }
-            })
+            .map(|child| digest_view::words(self, child))
             .collect()
     }
 }
