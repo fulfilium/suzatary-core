@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { after } from "node:test";
 import { test } from "node:test";
 import type { TestContext } from "node:test";
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { execFile, execFileSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { basename, join, normalize } from "node:path";
@@ -16,6 +16,7 @@ import { basename, join, normalize } from "node:path";
 import type { Browser, Conditions, Journal, Page } from "./cdp";
 import { WAIT_MS, launch } from "./cdp";
 import { BASELINE_MS } from "./budget";
+import { dealer } from "./slice";
 import type { Fulfillment } from "../src/wire/generated/wire";
 import * as box from "../src/wire/box";
 import http from "../src/wire/http";
@@ -468,6 +469,10 @@ export async function suite(prefix: string, size: readonly [number, number] = PH
   let journal: Promise<Journal> | null = null;
   // Under a shuffle the scenes are held until the file has named them all, then registered in the seed's order.
   const named: { readonly name: string; readonly register: () => void }[] = [];
+  // This run's scenes of the file: those the name pattern matches, divided as `SUZATARY_E2E_SLICE` says.
+  const pattern = new RegExp(process.env["SUZATARY_E2E_SCENES"] ?? "");
+  const mine = dealer(process.env["SUZATARY_E2E_SLICE"] ?? "");
+  const held = (name: string): boolean => pattern.test(`${prefix}: ${name}`) && mine();
   // Once per browser: its profile, and so its key, lives as long as the suite.
   let trusted: Promise<string> | null = reach === "Writes" ? trustThisDevice(page, WRITE_BASE) : null;
   await trusted;
@@ -515,6 +520,7 @@ export async function suite(prefix: string, size: readonly [number, number] = PH
     },
     journal: () => (journal ??= page.journal()),
     bare(name: string, body: () => Promise<void>): void {
+      if (!held(name)) return;
       alone(`${prefix}: ${name}`, async () => {
         try {
           await blank();
@@ -527,6 +533,7 @@ export async function suite(prefix: string, size: readonly [number, number] = PH
       });
     },
     scene(name: string, body: (stop: AbortSignal) => Promise<void>, probe?: string): void {
+      if (!held(name)) return;
       const register = (): void => alone(`${prefix}: ${name}`, async (stop) => {
         try {
           await blank();
@@ -967,7 +974,8 @@ function recordReads(fetched: ReadonlySet<string>): void {
     }
   }
   mkdirSync(dir, { recursive: true });
-  writeFileSync(join(dir, basename(process.argv[1] ?? "", ".mjs").replace(/\.test$/, "")), [...reads].sort().join("\n") + "\n");
+  // Appended: shards that each hold a slice of one file add to the same record.
+  appendFileSync(join(dir, basename(process.argv[1] ?? "", ".mjs").replace(/\.test$/, "")), [...reads].sort().join("\n") + "\n");
 }
 
 /** Script run in the page: `literals` is every object of the box's chain, asked by the names its skeleton gives. */
