@@ -1896,7 +1896,7 @@ fn the_answers_vector_holds_every_answer() {
         &nothing,
         books,
         at,
-        routes::Cut::PIECE,
+        routes::Cut::piece(),
     )
     .expect("the lines")]);
     let skeleton = routes::lines_skeleton(
@@ -1904,7 +1904,7 @@ fn the_answers_vector_holds_every_answer() {
         &nothing,
         books,
         at,
-        routes::Cut::PIECE,
+        routes::Cut::piece(),
     )
     .expect("the skeleton");
     let mut names: Vec<&str> = skeleton
@@ -2217,12 +2217,14 @@ fn the_answers_vector_holds_every_answer() {
     let stream = suzatary_topics::secretary::stream::stream(
         skeleton.outlines(),
         suzatary_topics::secretary::stream::every(&opened),
+        suzatary_topics::wire::topics::Counted::Every,
         &suzatary_topics::secretary::topics::reading::Reading::default(),
         &std::collections::BTreeSet::new(),
         1,
         &readings::Dress::BARE,
     )
-    .expect("the stream reads");
+    .expect("the stream reads")
+    .expect("every round said");
     // The bundle holds no round of the box's own, so one is made of its first round, for the tab
     // to decode the other way a round is asked.
     let mut asked_by_the_box = stream.clone();

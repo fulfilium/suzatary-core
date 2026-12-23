@@ -1,12 +1,13 @@
-//! `suzatary measure` through the real binary, one test for each source: a recorded GitHub answer
-//! served from this machine and a fixture log in, the reason it writes out and the level the
-//! chain holds after.
+//! `suzatary measure` through the real binary: recorded GitHub answers served from this machine
+//! and a fixture deploy log in, the reason it writes out for each source and the rows it leaves.
 
 use std::io::Write as _;
-use std::path::PathBuf;
+use std::path::Path;
+use std::process::Output;
+use std::sync::{Arc, Mutex};
 
 use chrono::{Duration, SecondsFormat, Utc};
-use serde_json::json;
+use serde_json::{Value, json};
 
 use super::todos::{a_chain, an_instance, scratch};
 use crate::common::fake_http::{read, respond};
@@ -16,243 +17,258 @@ fn ago(hours: i64) -> String {
     (Utc::now() - Duration::hours(hours)).to_rfc3339_opts(SecondsFormat::Secs, true)
 }
 
-/// A pull request as GitHub lists it: merged `merged` hours ago when it was, and last updated then.
-fn pull(number: u64, merged: Option<i64>) -> serde_json::Value {
+fn commit(sha: &str, parents: &[&str], hours: i64) -> Value {
+    let parents: Vec<Value> = parents.iter().map(|sha| json!({ "sha": sha })).collect();
+    json!({"sha": sha, "parents": parents, "commit": {"author": {"date": ago(hours)}}})
+}
+
+/// One gate run that started `hours` before now and ended `minutes` later.
+fn run(id: u64, sha: &str, event: &str, conclusion: &str, hours: i64, minutes: i64) -> Value {
+    let started = Utc::now() - Duration::hours(hours);
+    let at = |at: chrono::DateTime<Utc>| at.to_rfc3339_opts(SecondsFormat::Secs, true);
     json!({
-        "number": number,
-        "merged_at": merged.map(ago),
-        "updated_at": merged.map_or_else(|| "2020-01-01T00:00:00Z".to_owned(), ago),
+        "id": id, "head_sha": sha, "event": event, "conclusion": conclusion, "run_attempt": 1,
+        "created_at": at(started), "updated_at": at(started + Duration::minutes(minutes)),
     })
 }
 
-/// One gate run as GitHub lists it.
-fn gate_run(sha: &str, conclusion: &str, hours: i64) -> serde_json::Value {
-    json!({"head_sha": sha, "conclusion": conclusion, "created_at": ago(hours)})
+/// The listings of `example/lib`, each by its path. Pull request 1 merged one commit with no
+/// comment; pull request 2 answered a marked comment with a second commit.
+fn listings() -> Vec<(&'static str, String)> {
+    let pull = |number: u64, merged: i64, sha: &str| {
+        json!({"number": number, "merged_at": ago(merged), "merge_commit_sha": sha,
+               "updated_at": ago(merged)})
+    };
+    let commits = [
+        commit("one", &["two", "b1"], 2),
+        commit("b1", &["two"], 5),
+        commit("two", &["base", "b3"], 30),
+        commit("b3", &["b2"], 31),
+        commit("b2", &["base"], 40),
+        commit("base", &[], 50),
+    ];
+    let said = json!([{"issue_url": "https://api.example.test/repos/example/lib/issues/2",
+                       "created_at": ago(35), "body": "please rename <!--r-->"}]);
+    let mut cured = run(2, "b", "pull_request", "success", 29, 40);
+    cured["run_attempt"] = json!(2);
+    let runs = json!({"workflow_runs": [
+        run(1, "a", "pull_request", "success", 30, 10),
+        cured,
+        run(3, "c", "pull_request", "failure", 28, 5),
+        run(4, "d", "schedule", "success", 50, 30),
+        run(5, "e", "schedule", "success", 80, 30),
+    ]});
+    vec![
+        (
+            "/repos/example/lib/pulls",
+            json!([pull(1, 2, "one"), pull(2, 30, "two")]).to_string(),
+        ),
+        ("/repos/example/lib/commits", json!(commits).to_string()),
+        ("/repos/example/lib/issues/comments", said.to_string()),
+        (
+            "/repos/example/lib/actions/workflows/gate.yml/runs",
+            runs.to_string(),
+        ),
+    ]
 }
 
-/// A server of the recorded answers; the address it listens on.
-fn serving(pulls: &[serde_json::Value], runs: &[serde_json::Value]) -> String {
+/// A server of the listings, 404 for any other path; its address and the paths it was asked.
+fn serving() -> (String, Arc<Mutex<Vec<String>>>) {
     let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
     let address = listener.local_addr().expect("an address");
-    let pulls = json!(pulls).to_string();
-    let runs = json!({ "workflow_runs": runs }).to_string();
+    let asked = Arc::new(Mutex::new(Vec::new()));
+    let seen = Arc::clone(&asked);
+    let listings = listings();
     std::thread::spawn(move || {
-        let mut pulls_asked = false;
         for stream in listener.incoming().flatten() {
             let Ok(request) = read(&stream) else { continue };
-            let (status, body) = match request.path.rsplit('/').next() {
-                // The first page holds the pulls, and the next is empty, as GitHub ends a listing.
-                Some("pulls") if std::mem::replace(&mut pulls_asked, true) => (200, "[]"),
-                Some("pulls") => (200, pulls.as_str()),
-                Some("runs") => (200, runs.as_str()),
-                _ => (404, "{}"),
-            };
+            let (status, body) = listings
+                .iter()
+                .find(|(path, _)| *path == request.path)
+                .map_or((404, "{}"), |(_, body)| (200, body.as_str()));
+            seen.lock().expect("the paths").push(request.path);
             respond(stream, status, &[], body);
         }
     });
-    format!("http://{address}")
+    (format!("http://{address}"), asked)
 }
 
-/// What one run of the verb is given.
-struct Case {
-    source: &'static str,
-    /// The field naming the log this source reads, and the lines of that log.
-    log: Option<(&'static str, Vec<String>)>,
-    anchors: &'static str,
-    pulls: Vec<serde_json::Value>,
-    runs: Vec<serde_json::Value>,
+fn suzatary(instance: &Path, api: &str, args: &[&str]) -> Output {
+    crate::binary::keyed_dev()
+        .env("SUZATARY_GITHUB_API", api)
+        .arg("--instance")
+        .arg(instance)
+        .args(args)
+        .output()
+        .expect("the binary runs")
 }
 
-/// The reason one run writes, and the level the chain then holds.
-fn written(case: &Case) -> (String, String) {
+fn succeeds(instance: &Path, api: &str, args: &[&str]) -> String {
+    let output = suzatary(instance, api, args);
+    assert!(
+        output.status.success(),
+        "{args:?}: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    String::from_utf8_lossy(&output.stdout).into_owned()
+}
+
+/// Each situation, the source and fields that measure it, and what the run says of it.
+const CASES: [(&str, &str, &str, &str); 9] = [
+    ("perday", "github.merged_per_day", "", "measured: 0.20"),
+    (
+        "firstcommit",
+        "github.first_commit_to_merge",
+        "",
+        "measured: 6.50",
+    ),
+    (
+        "live",
+        "deploy.merge_to_live",
+        "deploy_log = \"LOG\"",
+        "measured: 2.00",
+    ),
+    (
+        "sendback",
+        "github.no_send_back",
+        "marker = \"<!--r-->\"",
+        "measured: 0.50",
+    ),
+    (
+        "quick",
+        "github.gates_within_20m",
+        "workflow = \"gate.yml\"",
+        "measured: 0.50",
+    ),
+    (
+        "nights",
+        "github.green_nights",
+        "workflow = \"gate.yml\"",
+        "measured: 2.00",
+    ),
+    (
+        "reds",
+        "github.reds_from_change",
+        "workflow = \"gate.yml\"",
+        "measured: 0.50",
+    ),
+    ("moves", "store.moves_come_true", "", "not set, no move"),
+    (
+        "gone",
+        "github.green_nights",
+        "workflow = \"gone.yml\"",
+        "not set, GitHub answered 404",
+    ),
+];
+
+/// An instance that declares every case over ten days, each situation at 0.4 with its anchors.
+fn declared(api: &str) -> std::path::PathBuf {
     let root = scratch("measure");
     a_chain(&root);
     let instance = an_instance(&root);
-    let logs = case
-        .log
-        .as_ref()
-        .map_or_else(String::new, |(field, lines)| {
-            let log: PathBuf = root.join("log");
-            std::fs::write(&log, lines.join("\n")).expect("a log");
-            format!("{field} = \"{}\"\n", log.display())
-        });
-    let source = case.source;
+    let log = root.join("log");
+    let lines = format!("{} live 1\n\n{} live 2\n", ago(1), ago(27));
+    std::fs::write(&log, lines).expect("a log");
     let mut file = std::fs::OpenOptions::new()
         .append(true)
         .open(&instance)
         .expect("the instance file");
-    write!(
-        file,
-        "\n[upkeep]\nchain = \"life\"\n\n[[measures]]\nstore = \"life\"\nsituation = \"speed\"\n\
-         source = \"{source}\"\nrepository = \"example/lib\"\nwindow_days = 10\n{logs}"
-    )
-    .expect("the declaration");
-    let instance = instance.to_string_lossy();
-    let added = crate::binary::keyed_dev()
-        .args(["--instance", &instance, "situation", "add", "speed"])
-        .args([
+    write!(file, "\n[upkeep]\nchain = \"life\"\n").expect("the upkeep chain");
+    for (situation, source, fields, _) in CASES {
+        let fields = fields.replace("LOG", &log.display().to_string());
+        let repository = if source.starts_with("store.") {
+            ""
+        } else {
+            "repository = \"example/lib\""
+        };
+        write!(
+            file,
+            "\n[[measures]]\nstore = \"life\"\nsituation = \"{situation}\"\nwindow_days = 10\n\
+             source = \"{source}\"\n{repository}\n{fields}\n"
+        )
+        .expect("the declaration");
+    }
+    for (situation, ..) in CASES {
+        let add = [
+            "situation",
+            "add",
+            situation,
             "--body",
             "Work lands quickly",
+        ];
+        let level = [
             "--level",
             "0.5",
             "--actor",
             "ada",
-        ])
-        .args(["--why", "not yet measured"])
-        .output()
-        .expect("the binary runs");
-    assert!(
-        added.status.success(),
-        "{}",
-        String::from_utf8_lossy(&added.stderr)
-    );
-    // `situation add` keeps no reason, so the level is set once for the reason to be on the chain.
-    let set = crate::binary::keyed_dev()
-        .args(["--instance", &instance, "situation", "set", "speed", "0.4"])
-        .args(["--actor", "ada"])
-        .args(["--why", &format!("not yet measured; {}", case.anchors)])
-        .output()
-        .expect("the binary runs");
-    assert!(
-        set.status.success(),
-        "{}",
-        String::from_utf8_lossy(&set.stderr)
-    );
-    let api = serving(&case.pulls, &case.runs);
-    let measured = crate::binary::keyed_dev()
-        .env("SUZATARY_MEASURE_TOKEN", "a-token")
-        .env("SUZATARY_GITHUB_API", api)
-        .args(["--instance", &instance, "measure"])
-        .output()
-        .expect("the binary runs");
-    assert!(
-        measured.status.success(),
-        "{}",
-        String::from_utf8_lossy(&measured.stderr)
-    );
-    let shown = crate::binary::keyed_dev()
-        .args(["--instance", &instance, "todo", "show", "--json", "speed"])
-        .output()
-        .expect("the binary runs");
-    (
-        String::from_utf8_lossy(&measured.stdout)
-            .lines()
-            .find(|line| line.starts_with("life/"))
-            .unwrap_or_default()
-            .to_owned(),
-        String::from_utf8_lossy(&shown.stdout).into_owned(),
-    )
+            "--why",
+            "not yet measured",
+        ];
+        succeeds(&instance, api, &[&add[..], &level].concat());
+        // `situation add` keeps no reason, so the level is set once for the reason to be kept.
+        let set = ["situation", "set", situation, "0.4", "--actor", "ada"];
+        let why = ["--why", "not yet measured; anchors 0 = 0.1, 10 = 0.9"];
+        succeeds(&instance, api, &[&set[..], &why].concat());
+    }
+    instance
 }
 
 #[test]
-fn merged_pull_requests_a_day() {
-    let (said, shown) = written(&Case {
-        source: "github.merged_per_day",
-        log: None,
-        anchors: "anchors 0 = 0.1, 1 = 0.9",
-        pulls: vec![
-            pull(1, Some(2)),
-            pull(2, Some(30)),
-            pull(3, Some(50)),
-            pull(4, Some(70)),
-            pull(5, Some(90)),
-            pull(6, None),
-        ],
-        runs: vec![],
-    });
-    assert_eq!(
-        said,
-        "life/speed: measured: 0.50 over 10 days from github.merged_per_day; anchors 0 = 0.1, 1 = 0.9"
-    );
-    assert!(shown.contains(r#""level":"50.00%""#), "{shown}");
-    assert!(shown.contains(r#""actor":"measure""#), "{shown}");
+fn every_source_is_read_and_each_listing_is_asked_once() {
+    let (api, asked) = serving();
+    let instance = declared(&api);
+    let said = succeeds(&instance, &api, &["measure"]);
+    for (situation, _, _, expected) in CASES {
+        let line = format!("life/{situation}: {expected}");
+        assert!(
+            said.lines().any(|said| said.starts_with(&line)),
+            "{line}: {said}"
+        );
+    }
+    let show = |id: &str| succeeds(&instance, &api, &["todo", "show", "--json", id]);
+    let perday = show("perday");
+    assert!(perday.contains(r#""level":"11.60%""#), "{perday}");
+    assert!(perday.contains(r#""actor":"measure""#), "{perday}");
+    assert!(show("gone").contains(r#""level":"40.00%""#));
+    assert!(show("measurelifegone").contains("did not set life/gone"));
+    let mut asked = asked.lock().expect("the paths").clone();
+    asked.sort();
+    let mut once: Vec<String> = listings()
+        .iter()
+        .map(|(path, _)| (*path).to_owned())
+        .collect();
+    once.push("/repos/example/lib/actions/workflows/gone.yml/runs".to_owned());
+    once.sort();
+    assert_eq!(asked, once);
 }
 
 #[test]
-fn hours_from_launch_to_merge() {
-    let (said, shown) = written(&Case {
-        source: "reviewer.launch_to_merge",
-        log: Some((
-            "reviewer_log",
-            vec![
-                format!("{} launch 11", ago(10)),
-                format!("{} sendback 11", ago(9)),
-                String::new(),
-                format!("{} launch 12", ago(20)),
-            ],
-        )),
-        anchors: "anchors 24 = 0.1, 2 = 0.9",
-        pulls: vec![pull(11, Some(8)), pull(12, Some(16)), pull(13, None)],
-        runs: vec![],
-    });
-    assert_eq!(
-        said,
-        "life/speed: measured: 3.00 over 10 days from reviewer.launch_to_merge; anchors 24 = 0.1, 2 = 0.9"
-    );
-    assert!(shown.contains(r#""level":"86.36%""#), "{shown}");
-}
-
-#[test]
-fn hours_from_merge_to_live() {
-    let (said, shown) = written(&Case {
-        source: "deploy.merge_to_live",
-        log: Some((
-            "deploy_log",
-            vec![
-                format!("{} live 11", ago(9)),
-                format!("{} live 12", ago(17)),
-            ],
-        )),
-        anchors: "anchors 24 = 0.1, 1 = 0.9",
-        pulls: vec![pull(11, Some(10)), pull(12, Some(20))],
-        runs: vec![],
-    });
-    assert_eq!(
-        said,
-        "life/speed: measured: 2.00 over 10 days from deploy.merge_to_live; anchors 24 = 0.1, 1 = 0.9"
-    );
-    assert!(shown.contains(r#""level":"86.52%""#), "{shown}");
-}
-
-#[test]
-fn share_of_merges_with_no_send_back() {
-    let (said, shown) = written(&Case {
-        source: "reviewer.no_send_back",
-        log: Some(("reviewer_log", vec![format!("{} sendback 22", ago(7))])),
-        anchors: "anchors 0.3 = 0.1, 0.9 = 0.9",
-        pulls: vec![
-            pull(21, Some(5)),
-            pull(22, Some(6)),
-            pull(23, Some(7)),
-            pull(24, Some(8)),
-        ],
-        runs: vec![],
-    });
-    assert_eq!(
-        said,
-        "life/speed: measured: 0.75 over 10 days from reviewer.no_send_back; anchors 0.3 = 0.1, 0.9 = 0.9"
-    );
-    assert!(shown.contains(r#""level":"70.00%""#), "{shown}");
-}
-
-#[test]
-fn share_of_reds_that_stayed_red() {
-    let (said, shown) = written(&Case {
-        source: "github.reds_from_change",
-        log: None,
-        anchors: "anchors 0.5 = 0.1, 1 = 0.9",
-        pulls: vec![],
-        runs: vec![
-            gate_run("aaa", "failure", 30),
-            gate_run("aaa", "success", 29),
-            gate_run("bbb", "failure", 28),
-            gate_run("ccc", "failure", 27),
-            gate_run("ddd", "success", 26),
-        ],
-    });
-    assert_eq!(
-        said,
-        "life/speed: measured: 0.67 over 10 days from github.reds_from_change; anchors 0.5 = 0.1, 1 = 0.9"
-    );
-    assert!(shown.contains(r#""level":"36.67%""#), "{shown}");
+fn a_field_of_another_source_is_refused() {
+    for (source, field) in [
+        ("store.moves_come_true", "repository = \"example/lib\""),
+        (
+            "github.merged_per_day",
+            "repository = \"example/lib\"\nworkflow = \"gate.yml\"",
+        ),
+    ] {
+        let root = scratch("measure");
+        a_chain(&root);
+        let instance = an_instance(&root);
+        let mut file = std::fs::OpenOptions::new()
+            .append(true)
+            .open(&instance)
+            .expect("the instance file");
+        write!(
+            file,
+            "\n[[measures]]\nstore = \"life\"\nsituation = \"speed\"\nwindow_days = 10\n\
+             source = \"{source}\"\n{field}\n"
+        )
+        .expect("the declaration");
+        let refused = suzatary(&instance, "http://127.0.0.1:1", &["measure"]);
+        let why = String::from_utf8_lossy(&refused.stderr);
+        assert!(
+            !refused.status.success() && why.contains("unknown field"),
+            "{why}"
+        );
+    }
 }
