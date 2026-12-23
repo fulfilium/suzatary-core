@@ -54,10 +54,10 @@ mod set_up;
 mod signatures;
 #[path = "store_learnt.rs"]
 mod store_learnt;
-#[path = "store_memoised.rs"]
-mod store_memoised;
 #[path = "store_signing.rs"]
 mod store_signing;
+#[path = "store_version.rs"]
+mod store_version;
 #[path = "tap.rs"]
 mod tap;
 #[path = "title.rs"]
