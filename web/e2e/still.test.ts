@@ -9,7 +9,7 @@ import { mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { OPEN_PILE, letIn, ON_ITS_WAY, PHONE, SETTLED, WRITE_BASE, askAtTheTerminal, atTheTerminal, converse, freshConversation, doneFromList, fold, openInPlace, openInbox, piledSays, row, stillAround, suite, tapped, untilReplica } from "./harness";
+import { OPEN_PILE, ON_ITS_WAY, PHONE, SETTLED, WRITE_BASE, askAtTheTerminal, atTheTerminal, converse, freshConversation, doneFromList, fold, openInPlace, openInbox, piledSays, row, stillAround, suite, tapped, untilReplica } from "./harness";
 import cast from "../test/cast";
 
 const { todos } = cast.world;
@@ -79,7 +79,7 @@ app.scene("a refused Done brings the row back in the box's words", async () => {
   await untilReplica(app.page);
   await app.page.refuseObjects(["/objects"], "this device may not complete todos here.");
   await doneFromList(app.page, todos.flat.id);
-  await app.page.waitFor(letIn(`document.querySelector('${row(todos.flat.id)} .rowrefused')?.textContent === "Not taken by the box: this device may not complete todos here."`), { timeout: 15000 });
+  await app.page.waitFor(`document.querySelector('${row(todos.flat.id)} .rowrefused')?.textContent === "Not taken by the box: this device may not complete todos here."`, { timeout: 15000 });
   assert.equal(await app.page.evaluate<string>(piledSays(todos.flat.id)), "", "a refused item leaves the pile");
   await letGoOfRefusals();
 });
@@ -114,7 +114,7 @@ app.scene("a Done pressed after a refused Done goes to the pile and stays there,
   await untilReplica(app.page);
   await app.page.refuseObjects(["/objects"], "this device may not complete todos here.");
   await doneFromList(app.page, todos.urgent.id);
-  await app.page.waitFor(letIn(`document.querySelector('${row(todos.urgent.id)} .rowrefused') !== null`), { timeout: 15000 });
+  await app.page.waitFor(`document.querySelector('${row(todos.urgent.id)} .rowrefused') !== null`, { timeout: 15000 });
   // The old refusal stays in every reading until it is let go; the box takes what is sent now.
   await app.page.resumeRequests();
   await doneFromList(app.page, todos.urgent.id);
@@ -168,7 +168,7 @@ app.scene("a refused Inbox answer brings the card back in the box's words", asyn
   const id = await cardProposed("propose a held refused answer");
   await app.page.refuseObjects(["/objects"], "this device may not answer cards here.");
   await confirmed(id);
-  await app.page.waitFor(letIn(`document.querySelector('${card(id)} .problem') !== null`), { timeout: HOLD_MS + 15000 });
+  await app.page.waitFor(`document.querySelector('${card(id)} .problem') !== null`, { timeout: HOLD_MS + 15000 });
   assert.match(await app.page.evaluate<string>(`document.querySelector('${card(id)}').textContent`), /Not taken by the box: this device may not answer cards here\./);
   assert.equal(await app.page.evaluate<number>(`${pileWhen(HELD)} + ${pileWhen("on its way")}`), 0, "a refused answer leaves the pile");
   await letGoOfRefusals();
@@ -197,7 +197,7 @@ app.scene("Undo inside the hold brings the card back and nothing reaches the box
   await confirmed(id);
   await app.page.waitFor(`${pileWhen(HELD)} === 1`, { timeout: 4000 });
   await app.page.evaluate(`(${OPEN_PILE}, [...document.querySelectorAll(".settledtoday .settledbatch")].find((b) => b.querySelector(".settledwhen").textContent === ${JSON.stringify(HELD)}).querySelector("button").click())`);
-  await app.page.waitFor(letIn(`document.querySelector('${card(id)} .act-confirm') !== null`), { timeout: 8000 });
+  await app.page.waitFor(`document.querySelector('${card(id)} .act-confirm') !== null`, { timeout: 8000 });
   await new Promise((later) => setTimeout(later, HOLD_MS + 1500));
   assert.equal(await todoIn("e2eholdundo"), false, "the answer never reached the box");
   assert.equal(await app.page.evaluate<number>(pileWhen(HELD)), 0, "the pile holds nothing of it");
@@ -208,7 +208,7 @@ app.scene("the foot notice offers Undo for the hold, and its Undo brings the car
   await confirmed(id);
   await app.page.waitFor(`(document.getElementById("toast")?.textContent ?? "").startsWith("Answered:") || (document.getElementById("toast")?.textContent ?? "").startsWith("Sending:")`, { timeout: 4000 });
   await app.page.evaluate(`document.querySelector("#toast button").click()`);
-  await app.page.waitFor(letIn(`document.querySelector('${card(id)} .act-confirm') !== null`), { timeout: 4000 });
+  await app.page.waitFor(`document.querySelector('${card(id)} .act-confirm') !== null`, { timeout: 4000 });
   await new Promise((later) => setTimeout(later, HOLD_MS + 1500));
   assert.equal(await todoIn("e2eholdnotice"), false, "the answer never reached the box");
 });
@@ -375,7 +375,7 @@ app.scene("the updates control: a reload with a leftover refusal", async () => {
   await untilReplica(app.page);
   await app.page.refuseObjects(["/objects"], "this device may not complete todos here.");
   await doneFromList(app.page, todos.flat.id);
-  await app.page.waitFor(letIn(`document.querySelector('${row(todos.flat.id)} .rowrefused') !== null`), { timeout: 15000 });
+  await app.page.waitFor(`document.querySelector('${row(todos.flat.id)} .rowrefused') !== null`, { timeout: 15000 });
   await app.page.resumeRequests();
   await app.open(WRITE_BASE);
   await untilReplica(app.page);
@@ -413,7 +413,8 @@ app.scene("the updates control: two outside writes count as two updates", async 
 });
 
 app.scene("the updates control: after an act of this device, an outside write is still held", async () => {
-  await app.resize(PHONE);
+  // Taller than a phone: once the act closes its group, rows must still be in view below the one the outside write changes.
+  await app.resize([PHONE[0], 1100]);
   await app.open(WRITE_BASE);
   await untilReplica(app.page);
   await scrolled();
@@ -421,13 +422,62 @@ app.scene("the updates control: after an act of this device, an outside write is
   await app.page.scrollSettled();
   await app.page.evaluate(`document.querySelector('${row(todos.flat.id)}')?.scrollIntoView({ block: "center" })`);
   await app.page.scrollSettled();
-  const rows = await app.page.evaluate<string[]>(visibleRows);
-  const other = rows.find((r) => r !== todos.flat.id);
-  assert.ok(other !== undefined && rows.includes(todos.flat.id), "the window holds the row to finish and another");
+  assert.ok((await app.page.evaluate<string[]>(visibleRows)).includes(todos.flat.id), "the window holds the row to finish");
   await doneFromList(app.page, todos.flat.id);
-  // No scroll between the act and the outside write.
-  atTheTerminal(["todo", "update", other, "--body", "Changed beside the act"]);
+  await app.page.waitFor(`document.querySelector('${row(todos.flat.id)}') === null`, { timeout: 8000 });
+  await app.page.scrollSettled();
+  // Chosen after the act: the group it left may have closed, and a change to a closed group's one line moves nothing.
+  const [other, below] = await app.page.evaluate<string[]>(visibleRows);
+  assert.ok(other !== undefined && below !== undefined, "the window holds another row, and one below it to be moved");
+  // No scroll between the act and the outside write, which is long enough to wrap: its row grows and moves those below.
+  atTheTerminal(["todo", "update", other, "--body", "Changed beside the act, in words enough that the row stands a line or two taller than it stood"]);
   await app.page.waitFor(`/^\\d+ updates?/.test(${WORDS})`, { timeout: 20000 });
   assert.equal(await app.page.evaluate<boolean>(`document.querySelector('${row(other)}')?.textContent.includes("Changed beside the act") ?? false`), false, "the outside write waits behind the line");
   assert.ok(await gone(todos.flat.id), "the act's own answer left the list at once");
+});
+
+// The person's own act with the hold on: the page is touched and the card or the turn is in view, so a reading that moved it
+// would wait. The line is recorded as it is drawn, since one that stood for a moment is a failure too.
+const WATCH_THE_LINE = `(() => {
+  window.__lineStood = [];
+  const toast = document.getElementById("toast");
+  const look = () => { if (!toast.hidden && /^\\d+ updates?/.test(toast.textContent)) window.__lineStood.push(toast.textContent); };
+  new MutationObserver(look).observe(toast, { attributes: true, childList: true, characterData: true, subtree: true });
+  look();
+  return true;
+})()`;
+const LINE_STOOD = `window.__lineStood`;
+// How long past the box's answer a line is waited for: the tab retires its record of a write with the next readings.
+const AFTER_MS = 4000;
+
+app.scene("the updates control: the person's own Inbox answer is drawn at once, and no line follows it", async () => {
+  await app.resize(PHONE);
+  const id = await cardProposed("propose a held own answer");
+  await app.page.evaluate(`document.querySelector('${card(id)}').scrollIntoView({ block: "center" })`);
+  await touched();
+  await app.page.evaluate(WATCH_THE_LINE);
+  await confirmed(id);
+  await app.page.evaluate(SETTLED);
+  assert.equal(await app.page.evaluate<number>(`document.querySelectorAll('${card(id)}').length`), 0, "the card left at the tap");
+  await app.page.waitFor(`fetch("/api/fold").then((r) => r.json()).then((b) => b.entries.some((e) => e.todo === "e2eholdown"))`, { timeout: HOLD_MS + 15000 });
+  await app.page.waitFor(`${pileWhen(HELD)} + ${pileWhen("on its way")} === 0`, { timeout: 15000 });
+  await new Promise((later) => setTimeout(later, AFTER_MS));
+  assert.deepEqual(await app.page.evaluate<string[]>(LINE_STOOD), [], "no updates line stood");
+});
+
+app.scene("the updates control: the person's own line to the Secretary is drawn at once, and no line follows it", async () => {
+  await app.resize(PHONE);
+  const id = await converse(app.page, WRITE_BASE, "remember that I water the plants on Fridays");
+  await app.page.waitFor(`document.querySelectorAll(".turns .turn-model").length > 0`, { timeout: 20000 });
+  await app.resize([PHONE[0], 300]);
+  await touched();
+  await app.page.evaluate(WATCH_THE_LINE);
+  const answers = await app.page.evaluate<number>(`document.querySelectorAll(".turns .turn-model").length`);
+  await app.page.type("#compose", "remember the side door");
+  await tapped(app.page, ".composesend");
+  await app.page.waitFor(`document.querySelector(".turns").textContent.includes("remember the side door")`, { timeout: 4000 });
+  await app.page.waitFor(`document.querySelectorAll(".turns .turn-model").length > ${answers}`, { timeout: 20000 });
+  await new Promise((later) => setTimeout(later, AFTER_MS));
+  assert.ok((await app.page.evaluate<string>("location.hash")).includes(id), "the reader is on the conversation");
+  assert.deepEqual(await app.page.evaluate<string[]>(LINE_STOOD), [], "no updates line stood");
 });

@@ -372,6 +372,10 @@ cat > "$script" <<'SCRIPT'
     "reply": "{\"say\": \"I will propose adding a test todo.\", \"calls\": [{\"verb\": \"propose_changes\", \"args\": {\"chain\": \"life\", \"acts\": [{\"act\": \"add\", \"todo\": \"e2einboxtaptest\", \"body\": \"An inbox tap test todo\", \"rationale\": \"testing that a tap in the Inbox settles its decision\"}], \"why\": \"Testing that tapping a proposal in the Inbox drops the count.\", \"sources\": \"todo:life/file-permit\"}}]}"
   },
   {
+    "when": "propose a held own answer",
+    "reply": "{\"say\": \"Proposed.\", \"calls\": [{\"verb\": \"propose_changes\", \"args\": {\"chain\": \"life\", \"acts\": [{\"act\": \"add\", \"todo\": \"e2eholdown\", \"body\": \"A held own answer todo\", \"rationale\": \"an answer drawn at once\"}], \"why\": \"An answer drawn at once.\", \"sources\": \"todo:life/file-permit\"}}]}"
+  },
+  {
     "when": "propose a held late answer",
     "reply": "{\"say\": \"Proposed.\", \"calls\": [{\"verb\": \"propose_changes\", \"args\": {\"chain\": \"life\", \"acts\": [{\"act\": \"add\", \"todo\": \"e2eholdlate\", \"body\": \"A held late answer todo\", \"rationale\": \"an answer the box takes late\"}], \"why\": \"An answer the box takes late.\", \"sources\": \"todo:life/file-permit\"}}]}"
   },
