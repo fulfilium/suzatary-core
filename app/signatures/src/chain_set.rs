@@ -541,7 +541,7 @@ impl<'a> ChainSet<'a> {
 
     /// The set's stores with the member of `rows`, which are the chain `name`'s, under the key
     /// their genesis gives them.
-    fn stores_of_rows(
+    pub fn stores_of_rows(
         &self,
         name: &ChainName,
         rows: &[Entry],
