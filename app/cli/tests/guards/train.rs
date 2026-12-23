@@ -1,6 +1,6 @@
 //! What the box's merge-train scripts leave to guard: the nightly gate (`scripts/train.sh nightly`
 //! on a stub gate), the roadmap's push door (`scripts/roadmap-push.sh`), and the release
-//! cut's purity. The merge queue's own laws are `app/tooling/tests`.
+//! cut's purity. The table's and the run's own laws are `app/tooling/tests`.
 
 use super::Scratch;
 use super::repo;

@@ -1,6 +1,6 @@
 [package]
 name = "suzatary-tooling"
-description = "The merge train's typed program: its verdict table, the nightly gate and the poller of core's merge queue"
+description = "The merge train's typed program: its verdict table, the nightly gate, the release and the deploy"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -32,7 +32,7 @@ serde.workspace = true
 # `train data-push`: its arguments parsed, and the name a lines object is held to hashed.
 clap = { version = "4", features = ["derive", "env"] }
 sha2.workspace = true
-# The merge queue's answer read (`queue`) and its ruleset written (`settings`).
+# GitHub's answers read and core's settings written (`core_settings`), the nightly's report.
 serde_json.workspace = true
 toml.workspace = true
 toml_edit.workspace = true

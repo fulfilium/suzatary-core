@@ -5,9 +5,6 @@ use crate::oid::Oid;
 use crate::{Ended, Half, Outcome};
 use rustix::process::Signal;
 
-pub const LIVE_EARLY: &str = "live,live-all,live-guards,public-project,public-check";
-pub const LIVE_AFTER: &str = "web-live,pages-live,deploy-build,push-dry";
-
 /// Which of a half's gate steps one run of `merge-gate.sh` runs.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Steps {
@@ -47,18 +44,6 @@ impl Plan {
         }
     }
 
-    /// The live half of a merge queue's head (`live`): the steps in two runs, so a green early
-    /// run can start the builds the later one needs.
-    #[must_use]
-    pub fn live(commit: Oid) -> Plan {
-        Plan {
-            commit,
-            tree: Vec::new(),
-            live: vec![Steps::Named(LIVE_EARLY), Steps::Named(LIVE_AFTER)],
-            on_red: OnRed::Stop,
-        }
-    }
-
     fn steps(&self, half: Half) -> &[Steps] {
         match half {
             Half::Tree => &self.tree,
@@ -67,11 +52,9 @@ impl Plan {
     }
 }
 
-/// What a supervisor alarm is for: the poller's wait between polls, or the time a signalled group
-/// has before KILL.
+/// What a supervisor alarm is for: the time a signalled group has before KILL.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Alarm {
-    Poll,
     Grace,
 }
 

@@ -1,7 +1,7 @@
 //! The verbs that run a gate: `nightly`, `failing` and `locked`.
 
 use crate::data::Data;
-use crate::gate_run::{Depth, Kept, SCRIPTS, TRAIN_READS, Train, said};
+use crate::gate_run::{Depth, SCRIPTS, TRAIN_READS, Train, said};
 use crate::gating::Plan;
 use crate::job_log::Red;
 use crate::lock::Holder;
@@ -38,7 +38,7 @@ impl Train {
             "train: the live half is judged at the stores' digest {}",
             data.short()
         );
-        self.depth = Depth::Kept(Kept::Nightly, data);
+        self.depth = Depth::Kept(data);
         Ok(())
     }
 

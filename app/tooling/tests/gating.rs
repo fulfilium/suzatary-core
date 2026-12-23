@@ -1,15 +1,14 @@
 //! The laws of a gate run, over `gating::step` alone: law 2 (the stop) and the one worktree, over
-//! generated interleavings of what the runner can send, and law 4 (bisect) over generated tables.
+//! generated interleavings of what the runner can send.
 //! Each effect is witnessed once on real processes by the train guards
 //! (`app/cli/tests/guards/nightly.rs`).
 
 use proptest::prelude::*;
 use rustix::process::Signal;
-use suzatary_tooling::bisect::{Search, Stuck};
 use suzatary_tooling::gating::{self, Done, Effect, Gating, Msg, Plan, Steps};
 use suzatary_tooling::oid::Oid;
 use suzatary_tooling::supervisor::Status;
-use suzatary_tooling::{Ended, Half, Outcome, Reading};
+use suzatary_tooling::{Ended, Half, Outcome};
 
 const CASES: u32 = 2_000;
 
@@ -19,7 +18,7 @@ fn oid(n: u8) -> Oid {
 
 /// Every plan the verbs make.
 fn plans() -> Vec<Plan> {
-    vec![Plan::nightly(oid(1)), Plan::live(oid(1))]
+    vec![Plan::nightly(oid(1))]
 }
 
 fn slot(half: Half) -> usize {
@@ -191,29 +190,5 @@ fn a_green_end_needs_a_leader_status_of_0_read() {
         if Ended::of(status) == Ended::Judged(Outcome::Green) {
             prop_assert_eq!(status, Status::Read(0));
         }
-    });
-}
-
-/// Law 4: with red monotone over prefixes, the search finds the least red prefix in at most
-/// ⌈log₂ n⌉ probes and never probes a prefix the table has judged.
-#[test]
-fn law_4_bisect_finds_the_least_red_prefix() {
-    proptest!(|(n in 1usize..80, red in any::<prop::sample::Index>(), known in prop::collection::vec(any::<bool>(), 80))| {
-        struct Table { judged: Vec<Option<Outcome>>, probed: Vec<usize> }
-        let red = 1 + red.index(n);
-        let truth = |p: usize| if p >= red { Outcome::Red } else { Outcome::Green };
-        let mut table = Table {
-            judged: (0..=n).map(|p| known[p % 80].then(|| truth(p))).collect(),
-            probed: Vec::new(),
-        };
-        let before = table.judged.clone();
-        let found = Search { lo: 0, hi: n }.run(
-            &mut table,
-            |t, p| Ok::<_, Stuck>(t.judged[p].map_or(Reading::Unjudged, Reading::Agreed)),
-            |t, p| { t.probed.push(p); t.judged[p] = Some(truth(p)); Ok(()) },
-        ).expect("a monotone table is searched to its end");
-        prop_assert_eq!(found, Search { lo: red - 1, hi: red });
-        prop_assert!(table.probed.len() <= Search::most(n) as usize, "{:?} over {}", table.probed, n);
-        prop_assert!(table.probed.iter().all(|p| before[*p].is_none()), "a judged prefix probed: {:?}", table.probed);
     });
 }
