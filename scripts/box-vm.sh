@@ -129,7 +129,7 @@ phase "link the app"
 in_guest ada <<'EOF'
 cd suzatary
 source=$(nix eval --raw --impure --expr "(builtins.getFlake \"path:$PWD\").outPath")
-nix-store --add-root "$HOME/.local/state/suzatary/roots/app" --indirect -r "$source"
+nix build --out-link "$HOME/.local/state/suzatary/roots/app" "$source"
 touch "$HOME/user-repo/instance.toml"
 EOF
 

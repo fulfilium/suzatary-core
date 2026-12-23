@@ -41,7 +41,7 @@ user_units() {
     systemctl --user show -p Id -p ActiveEnterTimestampMonotonic \
       proton-bridge.service suzatary-roots.path 'suzatary-*.timer'
     find "$units" -type l -printf '%p %T@ %l\n' | sort
-    nix-env --profile "$profile" --list-generations
+    find "${profile%/*}" -name 'profile-*-link' -printf '%p %T@ %l\n' | sort
   }
   sleep 5
   state >"$work/before"
