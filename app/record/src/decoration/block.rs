@@ -35,8 +35,9 @@ pub struct Shown {
     /// `priority:` — the evaluated fulfillment as a ratio; `None` where the core
     /// has no number (no spec and no checklist, or a function that does not link).
     pub price: Option<f64>,
-    /// The `//` run above `priority:`: the recorded reason the number is what
-    /// it is, and the only place that reasoning exists.
+    /// The recorded reason for the number, and the only place that reasoning
+    /// exists: the `//` run above `priority:`, or above the block where the row
+    /// has no price.
     pub rationale: Vec<String>,
     /// `waitingOn:` — string source, or empty for `none`.
     pub waiting_on: StringSource,
@@ -123,7 +124,8 @@ fn subtodo_value(item: &SubTodo) -> Result<Value, DecorationError> {
 /// A row → the block AST and the comment run above it.
 ///
 /// `id`, `created` and `waitingOn` are always emitted: `none` says nothing is owed out loud rather
-/// than by omission.
+/// than by omission. A rationale with no price, and a note on a field the row does not carry, join
+/// that run, so neither is lost.
 pub fn raise_block(row: &Shown) -> Result<(Call, Vec<String>), DecorationError> {
     let mut notes: BTreeMap<NoteSite, Vec<String>> = BTreeMap::new();
     for note in &row.notes {
@@ -145,19 +147,17 @@ pub fn raise_block(row: &Shown) -> Result<(Call, Vec<String>), DecorationError> 
             take(&mut notes, NoteSite::Created),
         ),
     ];
-    match row.price {
-        Some(price) => args.push(Arg::explained(
-            "priority",
-            Value::Num(format!("{:.2}%", price * 100.0)),
-            row.rationale.clone(),
-        )),
-        None if !row.rationale.is_empty() => {
-            return Err(DecorationError(
-                "a rationale with no priority to explain has nowhere to render".to_owned(),
+    let unexplained = match row.price {
+        Some(price) => {
+            args.push(Arg::explained(
+                "priority",
+                Value::Num(format!("{:.2}%", price * 100.0)),
+                row.rationale.clone(),
             ));
+            Vec::new()
         }
-        None => {}
-    }
+        None => row.rationale.clone(),
+    };
     args.push(Arg::explained(
         "waitingOn",
         if row.waiting_on.as_str().is_empty() {
@@ -209,14 +209,10 @@ pub fn raise_block(row: &Shown) -> Result<(Call, Vec<String>), DecorationError> 
         args.push(Arg::named("resolvedAt", Value::Str(fpl::iso(outcome.at()))));
     }
 
-    let leading = take(&mut notes, NoteSite::Block);
+    let mut leading = take(&mut notes, NoteSite::Block);
     let tail = take(&mut notes, NoteSite::Tail);
-    if !notes.is_empty() {
-        let left: Vec<&str> = notes.keys().map(|site| site.as_str()).collect();
-        return Err(DecorationError(format!(
-            "notes on fields the row does not carry: {left:?}"
-        )));
-    }
+    leading.extend(unexplained);
+    leading.extend(notes.into_values().flatten());
     Ok((
         Call {
             callee: row.kind.as_str().to_owned(),

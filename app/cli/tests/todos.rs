@@ -857,16 +857,78 @@ fn a_finished_todo_raises_its_goal_with_no_event_of_the_goal() {
     assert_eq!(goal["reading"]["level"], "70.00%", "{goal}");
 }
 
+/// A link that replaced a todo's own price left the sentence that explained the price in its
+/// record: the row is still written and shown, the sentence with it. No verb writes that state now,
+/// so the record is written straight into the chain.
+#[test]
+fn a_rationale_with_no_price_left_is_written_and_shown() {
+    let root = scratch("unpriced-rationale");
+    a_chain(&root);
+    let own = "9".repeat(64);
+    let public = prodrome_dag::sign::Secret::new(&own)
+        .expect("a seed")
+        .public();
+    let instance = a_signing_instance(&root, &public);
+    let seeds = [
+        (suzatary_signatures::signatures::BOX_KEY, own),
+        (suzatary_signatures::signatures::AGENT_KEY, "8".repeat(64)),
+    ];
+    let run = |args: &[&str]| {
+        let output = signing(&instance, args, &seeds);
+        assert!(
+            output.status.success(),
+            "{args:?}: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        String::from_utf8(output.stdout).expect("text")
+    };
+    let goal = ["situation", "add", "calmhome", "--body", "The home is calm"];
+    run(&[
+        &goal[..],
+        &["--level", "0.6", "--why", "Two loud evenings a week."],
+    ]
+    .concat());
+    a_record(
+        &root,
+        "hangcurtains",
+        1,
+        fpl::mk_absent(),
+        "The goal carries it.",
+    );
+    run(&["todo", "update", "hangcurtains", "--moves", "+calmhome=0.7"]);
+    run(&[
+        "todo",
+        "update",
+        "hangcurtains",
+        "--detail-append",
+        "Bring the logbook.",
+    ]);
+    assert!(run(&["todo", "show", "hangcurtains"]).contains("Bring the logbook."));
+    let shown: serde_json::Value =
+        serde_json::from_str(&run(&["todo", "show", "--json", "hangcurtains"])).expect("JSON");
+    let block = shown["candidates"][0]["block"].as_str().expect("a block");
+    assert!(
+        block.starts_with("// The goal carries it.\n#todo("),
+        "{block}"
+    );
+    assert!(!block.contains("priority:"), "{block}");
+}
+
 /// A group `id` over the single member `member`, written straight into the chain on `day`.
 fn a_group_over(root: &Path, id: &str, member: &str, day: u32) {
-    let store = suzatary_record::record::open(
-        root.join("events"),
-        prodrome_data::policy::Untrusted::none(),
-    );
     let member = prodrome_data::event::TodoId::new(member).expect("an id");
     let group =
         prodrome_todo::group::Group::new(-4.0, vec![prodrome_todo::group::Edge::to(member)])
             .expect("a group");
+    a_record(root, id, day, group.term().clone(), "The root.");
+}
+
+/// A record of `ada`'s for the todo `id`, written straight into the chain on `day`.
+fn a_record(root: &Path, id: &str, day: u32, spec: prodrome_term::term::Term, rationale: &str) {
+    let store = suzatary_record::record::open(
+        root.join("events"),
+        prodrome_data::policy::Untrusted::none(),
+    );
     suzatary_store::store::append_to(
         &store,
         suzatary_record::record::GENESIS,
@@ -877,9 +939,9 @@ fn a_group_over(root: &Path, id: &str, member: &str, day: u32) {
                 "ada",
                 "todo",
                 at(day),
-                suzatary_record::record::MarkupSource::escaped("Everything"),
-                group.term().clone(),
-                vec!["The root.".to_owned()],
+                suzatary_record::record::MarkupSource::escaped(id),
+                spec,
+                vec![rationale.to_owned()],
                 "",
                 suzatary_record::record::MarkupSource::empty(),
                 None,

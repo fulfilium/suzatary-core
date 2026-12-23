@@ -137,16 +137,6 @@ prop_compose! {
         notes in notes(),
         outcome in outcome(),
     ) -> Shown {
-        // `raise_block` refuses a note on a field the row does not carry.
-        let notes: Vec<Note> = notes
-            .into_iter()
-            .filter(|note| match note.on {
-                NoteSite::Source => source.is_some(),
-                NoteSite::Detail => detail.as_ref().is_some_and(|d| !d.as_str().is_empty()),
-                NoteSite::Subtodos => !subtodos.is_empty(),
-                _ => true,
-            })
-            .collect();
         Shown {
             todo: TodoId::new(id).expect("a fixed pattern"),
             actor: Actor::new(actor).expect("a roster name"),
@@ -154,8 +144,7 @@ prop_compose! {
             created,
             body,
             price,
-            // `raise_block` refuses a rationale with no priority, so none is drawn.
-            rationale: if price.is_some() { rationale.unwrap_or_default() } else { Vec::new() },
+            rationale: rationale.unwrap_or_default(),
             waiting_on: waiting_on.unwrap_or_else(|| StringSource::new("")),
             detail: detail.unwrap_or_else(MarkupSource::empty),
             source,
