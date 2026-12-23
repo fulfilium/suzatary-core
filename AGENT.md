@@ -416,6 +416,17 @@ $ systemctl --user start suzatary-roots
   `systemctl --user is-active suzatary-web` prints `active`. From the phone, with
   Tailscale on, `https://ada-box.tailnet.ts.net` opens the app.
 
+**On a Linux that is not NixOS**, with Nix, one command installs the same user units:
+
+```console
+$ nix run git+<upstream>#box -- install /home/ada/secretary
+```
+
+It writes `~/.config/suzatary/box.nix`, which takes the options above without the
+`services.suzatary.` prefix, and prints the `sudo` lines the person has to run. After an
+edit of that file, or for a newer app, run `install` with no argument. `rollback` returns
+the units to the generation before, and `uninstall` removes them and keeps `box.nix`.
+
 ### 4.9 The box's own pushes
 
 Every five minutes the triage unit commits what the box wrote and pushes it to the user

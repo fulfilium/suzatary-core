@@ -196,6 +196,9 @@ Done. [`nix/units.nix`](../nix/units.nix) holds the units and
 
 ### Stage 2: one install command (level 0.55)
 
+Done. [`scripts/box.sh`](../scripts/box.sh) is the flake app `box`, and
+`.github/workflows/anylinux.yml` runs it on Ubuntu.
+
 - **Changes:** `nix run <app>#box -- install`, `rollback` and `uninstall`. It
   writes `box.nix`, sets the Nix profile, links the units, enables the timers
   and prints the `sudo` lines.
