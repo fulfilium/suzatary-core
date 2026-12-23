@@ -6,6 +6,7 @@
 
 use crate::prompt::Reads;
 pub mod failure;
+pub mod search;
 pub mod stream;
 pub mod stream_event;
 pub mod summary;
@@ -185,12 +186,15 @@ impl ClaudeCli {
         self
     }
 
+    fn signed(&self) -> Result<Option<Secret>, ModelError> {
+        self.token
+            .ask()
+            .map_err(|locked| ModelError::Unreachable(locked.to_string()))
+    }
+
     /// Every mode asks here, for the token and the fence, before anything is spawned.
     fn ready(&self) -> Result<Option<Secret>, ModelError> {
-        let token = self
-            .token
-            .ask()
-            .map_err(|locked| ModelError::Unreachable(locked.to_string()))?;
+        let token = self.signed()?;
         if !self.fence.stands() {
             return Err(ModelError::Unreachable(format!(
                 "the model's tool fence {} is not there, and the model is not run without it",
@@ -205,12 +209,26 @@ impl ClaudeCli {
         Ok((stdin_for(prompt, &Blocks::of(&self.stores, turns)?), token))
     }
 
+    fn fenced(&self, mode: Mode<'_>, stdin: Stdin, token: Option<&Secret>) -> Cmd {
+        let mut args = argv(&self.model, &self.fence, mode);
+        args.extend(stdin.args);
+        let cmd = self.command(args, stdin.payload, token);
+        match mode {
+            Mode::Plain {
+                cache: Cache::Off, ..
+            } => cmd.env(NO_CACHE_VAR, "1"),
+            Mode::Plain {
+                cache: Cache::Keep, ..
+            }
+            | Mode::Stateless { .. } => cmd,
+        }
+    }
+
     /// The prompt goes down stdin: a day's conversation outgrows one argv string's 128 KB.
-    fn command(&self, mode: Mode<'_>, stdin: Stdin, token: Option<&Secret>) -> Cmd {
+    fn command(&self, args: Vec<String>, prompt: String, token: Option<&Secret>) -> Cmd {
         let mut cmd = Cmd::new(&self.binary)
-            .args(argv(&self.model, &self.fence, mode))
-            .args(stdin.args)
-            .stdin(stdin.payload)
+            .args(args)
+            .stdin(prompt)
             // Where the CLI keeps its own login, when not under HOME; the token is set below.
             .pass(&["CLAUDE_CONFIG_DIR"])
             .pass(suzatary_io_access::run::NETWORK)
@@ -218,12 +236,6 @@ impl ClaudeCli {
             .timeout(self.timeout);
         for (name, value) in QUIET {
             cmd = cmd.env(name, value);
-        }
-        if let Mode::Plain {
-            cache: Cache::Off, ..
-        } = mode
-        {
-            cmd = cmd.env(NO_CACHE_VAR, "1");
         }
         if let Some(cwd) = &self.cwd {
             cmd = cmd.cwd(cwd);
@@ -249,13 +261,19 @@ impl ClaudeCli {
         }
     }
 
-    /// A failure reads stdout first, since the CLI prints a limit there and not on stderr.
     fn ended(&self, cmd: &Cmd) -> Result<Ended, ModelError> {
+        self.printed(cmd).map(|(_, ended)| ended)
+    }
+
+    /// The whole stream and how it ended. A failure reads stdout first, since the CLI prints a
+    /// limit there and not on stderr.
+    fn printed(&self, cmd: &Cmd) -> Result<(String, Ended), ModelError> {
         let ran = run(cmd).map_err(|e| self.failure(e))?;
         let out = ran.out();
         let heard = Heard::of(&out);
         zero(cmd, ran).map_err(|exited| heard.failure(exited.to_string(), now()))?;
-        clean(last_result(&out, &heard)?, &heard)
+        let ended = clean(last_result(&out, &heard)?, &heard)?;
+        Ok((out, ended))
     }
 }
 
@@ -285,7 +303,7 @@ impl Model for ClaudeCli {
         let (stdin, token) = self.feed(&prompt, &conversation.turns)?;
         // The manual and the verb list outgrow one argument, so they go by a file the call holds.
         let system = system_file(&prompt.system)?;
-        let cmd = self.command(
+        let cmd = self.fenced(
             Mode::Stateless {
                 system: system.path(),
             },
@@ -306,7 +324,7 @@ impl ClaudeCli {
             system,
             cache: Cache::Keep,
         };
-        let ended = self.ended(&self.command(mode, stdin, token.as_ref()))?;
+        let ended = self.ended(&self.fenced(mode, stdin, token.as_ref()))?;
         let usage = ended.usage.map(TokenUsage::from);
         reply_of(ended).map(|text| Plain { text, usage })
     }
@@ -330,7 +348,7 @@ impl ClaudeCli {
             ),
         };
         let mode = Mode::Plain { system, cache };
-        let ended = self.ended(&self.command(mode, stdin, token.as_ref()))?;
+        let ended = self.ended(&self.fenced(mode, stdin, token.as_ref()))?;
         let usage = ended.usage.map(TokenUsage::from);
         reply_of(ended).map(|text| Plain { text, usage })
     }
@@ -344,7 +362,7 @@ impl ClaudeCli {
             system,
             cache: Cache::Keep,
         };
-        let ended = self.ended(&self.command(mode, stdin, token.as_ref()))?;
+        let ended = self.ended(&self.fenced(mode, stdin, token.as_ref()))?;
         let usage = ended
             .usage
             .ok_or_else(|| ModelError::Failed("the model's result carried no usage".to_owned()))?;
@@ -1064,7 +1082,7 @@ mod tests {
             built.contains(&"--exclude-dynamic-system-prompt-sections".to_owned()),
             "{built:?}"
         );
-        let cmd = ClaudeCli::new("claude-haiku-4-5", shipped()).command(
+        let cmd = ClaudeCli::new("claude-haiku-4-5", shipped()).fenced(
             mode,
             stdin_of(ForModel::of(""), Blocks::default()),
             None,
@@ -1089,7 +1107,7 @@ mod tests {
             vec!["Owner: hi".to_owned()],
         );
         let text = ask.text();
-        let cmd = cli.command(
+        let cmd = cli.fenced(
             Mode::Plain {
                 system: &ForModel::of(PROMPT),
                 cache: Cache::Keep,
@@ -1166,7 +1184,7 @@ mod tests {
                 system: &system,
                 cache,
             };
-            let cmd = cli.command(mode, stdin_of(ForModel::of("t"), Blocks::default()), None);
+            let cmd = cli.fenced(mode, stdin_of(ForModel::of("t"), Blocks::default()), None);
             cmd.env
                 .iter()
                 .find(|(name, _)| name == NO_CACHE_VAR)

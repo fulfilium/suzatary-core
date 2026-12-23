@@ -144,7 +144,7 @@ pub(crate) fn place(
         return Placed::Elsewhere(reader);
     }
     let loaded = bundled::Files::pinned(manifest, roots).and_then(|files| {
-        host.load_hosted(manifest.allowed().clone(), files.loadable())
+        host.load_hosted(manifest.allowed().clone(), &files.component, &files.schema)
             .map_err(|refused| format!("not loaded: {refused}"))
     });
     match loaded {

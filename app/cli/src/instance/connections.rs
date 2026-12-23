@@ -423,7 +423,7 @@ inbox_folders = ["Inbox"]
     /// The release as these files pin it: an `ics` bundle, whose digests the tables above spell.
     fn release() -> Release {
         let ics = PluginName::parse("ics").expect("a name");
-        let pin = suzatary_services::plugin::Pin::Table {
+        let pin = suzatary_services::plugin::Pin {
             from: suzatary_services::plugin::Whence::Release(ics.clone()),
             component: suzatary_services::plugin::Digest::parse(
                 "sha256:0000000000000000000000000000000000000000000000000000000000000000",

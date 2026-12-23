@@ -1,8 +1,8 @@
 # suzatary-plugin
 
-The plugin host. It runs a WebAssembly component of `app/wit/plugin.wit`'s `source`, `mailbox`, `sink` or
-`lookup` world with its grant, lands the mail a `mailbox` returns, answers the question a
-`lookup` is asked, and sends the requests a `sink` renders for an object, once.
+The plugin host. It runs a WebAssembly component of `app/wit/plugin.wit`'s `source`, `mailbox` or
+`sink` world with its grant, lands the mail a `mailbox` returns, and sends the requests a `sink`
+renders for an object, once.
 
 ## Use
 

@@ -40,6 +40,12 @@ pub enum ManifestError {
     /// Not a relative `.schema` path of plain segments.
     #[error("{0:?} is not a schema path (relative, plain segments, ending in .schema)")]
     BadSchema(String),
+    /// A table with no `schema`, which only a search plugin's had.
+    #[error(
+        "the [[plugins]] table {0:?} pins no schema: search plugins are gone and the box searches \
+         through its model, so remove that whole table"
+    )]
+    NoSchema(String),
     /// Not `release:<bundle>`, `plugins:<commit>` or `data:<path>`.
     #[error(
         "{0:?} is not where a bundle comes from (release:<bundle>, plugins:<40-hex commit> or \

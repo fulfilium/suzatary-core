@@ -1672,11 +1672,11 @@ const SHOTS: readonly Shot[] = [
     hash: "#/secretary/default",
     ready: `document.querySelector("#view .pagetitle") !== null`,
   },
-  /** Three looks at the web, each ended by its one tap: the page, no answer, and a site that moved. */
+  /** Four looks at the web, each ended by its one tap: the page, no answer, a site that moved, and a search that failed. */
   {
     name: "conversation-looks",
     hash: "#/secretary/looks",
-    ready: `document.querySelectorAll("#view .proposal").length === 3`,
+    ready: `document.querySelectorAll("#view .proposal").length === 4`,
     base: WRITE_BASE,
   },
   /** The fixture script's `remember my accountant and my answers` line has the secretary remember two facts, once. */

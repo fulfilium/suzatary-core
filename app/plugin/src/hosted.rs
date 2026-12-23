@@ -2,7 +2,7 @@
 
 use suzatary_services::plugin::World;
 
-use crate::{Lookup, MailSource, Sink, Source};
+use crate::{MailSource, Sink, Source};
 
 /// A component that passed [`crate::Host::load_hosted`].
 pub enum Hosted {
@@ -12,8 +12,6 @@ pub enum Hosted {
     Mailbox(MailSource),
     /// A `sink`: `render` of an object.
     Sink(Sink),
-    /// A `lookup`: `ask` of a query.
-    Lookup(Lookup),
 }
 
 impl Hosted {
@@ -24,7 +22,6 @@ impl Hosted {
             Hosted::Source(_) => World::Source,
             Hosted::Mailbox(_) => World::Mailbox,
             Hosted::Sink(_) => World::Sink,
-            Hosted::Lookup(_) => World::Lookup,
         }
     }
 }

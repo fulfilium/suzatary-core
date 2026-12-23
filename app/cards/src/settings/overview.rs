@@ -115,6 +115,7 @@ enum Slot {
     Credential(PluginName, String),
     Plugin(PluginName),
     Drive,
+    Search,
     Sender,
     Job(String),
     Routine,
@@ -134,6 +135,7 @@ impl Slot {
             Self::Credential(plugin, label) => format!("credential:{plugin}/{label}"),
             Self::Plugin(plugin) => format!("plugin:{plugin}"),
             Self::Drive => "drive".to_owned(),
+            Self::Search => "search".to_owned(),
             Self::Sender => "sender".to_owned(),
             Self::Job(label) => format!("job:{label}"),
             Self::Routine => "routine".to_owned(),
@@ -544,7 +546,7 @@ pub fn overview(declared: &Declared<'_>, observed: &Observed<'_>) -> Overview {
         models(declared, observed),
         coding(declared, observed),
         this_box(declared),
-        devices(observed),
+        troubles(observed),
     ]
     .into_iter()
     .fold(Overview::default(), Overview::join)
@@ -931,26 +933,33 @@ fn coding(declared: &Declared<'_>, observed: &Observed<'_>) -> Overview {
         })
 }
 
-/// One line for each device whose last report says it holds answers it could not hand over; a
-/// device that holds nothing has no line, and a device that never reports has none either.
-fn devices(observed: &Observed<'_>) -> Overview {
+/// One line for a web search that fails, and one for each device whose last report says it holds
+/// answers it could not hand over. Neither has a line while nothing is wrong.
+fn troubles(observed: &Observed<'_>) -> Overview {
     observed
         .registers
         .health
         .readings()
         .filter_map(|(source, reading)| {
-            let (SourceKey::Device(key), Reading::Failing { .. }) = (source, &reading) else {
-                return None;
-            };
-            Some(Overview::line(
-                Group::Box,
-                Slot::Device(key.as_str().to_owned()),
-                line(
+            let (slot, name) = match source {
+                SourceKey::Device(key) => (
+                    Slot::Device(key.as_str().to_owned()),
                     format!("Device {}…", &key.as_str()[..8]),
-                    None,
-                    Standing::of_health(Some(reading)),
                 ),
-            ))
+                SourceKey::Search => (Slot::Search, "Web search".to_owned()),
+                SourceKey::Mail(_)
+                | SourceKey::Plugin(_)
+                | SourceKey::Link { .. }
+                | SourceKey::Drive => return None,
+            };
+            match reading {
+                Reading::Failing { .. } => Some(Overview::line(
+                    Group::Box,
+                    slot,
+                    line(name, None, Standing::of_health(Some(reading))),
+                )),
+                Reading::Ok { .. } => None,
+            }
         })
         .fold(Overview::default(), Overview::join)
 }
@@ -1330,7 +1339,7 @@ pub(crate) mod tests {
         fn a_tables_line_reads_the_register_of_what_runs_it(
             world in world(),
             worlds in proptest::collection::vec(
-                proptest::sample::select(vec![Exports::Source, Exports::Mailbox, Exports::Sink, Exports::Lookup]),
+                proptest::sample::select(vec![Exports::Source, Exports::Mailbox, Exports::Sink]),
                 8,
             ),
         ) {
