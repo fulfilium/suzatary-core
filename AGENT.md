@@ -38,7 +38,7 @@ Check that each of these is in place before any install. Say plainly that the fi
 take some effort: there is no shortcut for them today.
 
 1. **A Linux box they control that runs systemd and stays on.** NixOS, or another Linux
-   with Nix (tested on Ubuntu only). A small home server, an old laptop or a VM they own
+   with Nix (tested on Ubuntu, Debian 13 and Fedora 45). A small home server, an old laptop or a VM they own
    will do. *Why:* the box holds their mail, keys and history, so it must be theirs, and
    systemd runs the background jobs.
    - Check: `ps -p 1 -o comm=` prints `systemd`.
@@ -60,12 +60,33 @@ take some effort: there is no shortcut for them today.
    $ sudo systemctl restart nix-daemon
    ```
    Then open a new shell, so that it finds `nix`.
+
+   On Debian and Fedora, take the distribution's own Nix. On Debian:
+   ```console
+   $ sudo apt-get update
+   $ sudo apt-get install -y git jq pass gnupg nix-setup-systemd dbus-user-session
+   $ sudo usermod -aG nix-users "$USER"
+   ```
+   On Fedora, where SELinux also needs a label for the daemon's socket:
+   ```console
+   $ sudo dnf install -y git jq pass gnupg2 nix-daemon nix-legacy policycoreutils-python-utils
+   $ sudo semanage fcontext -a -t var_run_t '/nix/var/nix/daemon-socket(/.*)?'
+   $ sudo restorecon -RF /nix/var/nix/daemon-socket
+   ```
+   Then on either, turn flakes on and start the daemon:
+   ```console
+   $ echo 'experimental-features = nix-command flakes' | sudo tee -a /etc/nix/nix.conf
+   $ sudo systemctl enable nix-daemon.socket
+   $ sudo systemctl restart nix-daemon.socket
+   $ sudo systemctl try-restart nix-daemon.service
+   ```
+   Then log out and in again.
    - Check: `nix config show experimental-features` lists `flakes` and `nix-command` (with
      flakes off it fails), and `pass version` prints a version.
 3. **A Tailscale account, with the box and their phone on it.**
    1. Sign up at <https://login.tailscale.com/start>.
    2. Install Tailscale on the box. On NixOS, add `services.tailscale.enable = true;` and
-      rebuild. On Ubuntu, run
+      rebuild. On Ubuntu, Debian or Fedora, run
       `curl -fsSL https://tailscale.com/install.sh | sh`
       ([other ways](https://tailscale.com/download/linux)). Then run `sudo tailscale up`
       and sign in from the link it prints.
@@ -467,7 +488,9 @@ After an edit of `box.nix`, or for a newer app, run both again with no user repo
 `box -- install`, then `box -- install --system`. Add `--refresh` after `nix run` so that
 Nix fetches the newer app. `box -- rollback` returns the units to the generation before,
 and `box -- uninstall` removes them and keeps `box.nix`; each takes `--system` for what is
-under `/etc`. `install --system` needs a Nix installed for all users.
+under `/etc`. `install --system` needs a Nix installed for all users. With SELinux it also
+labels what systemd reads and runs from the store; after a relabel of the whole filesystem,
+run it again.
 
 #### Start, on both
 
