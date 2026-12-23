@@ -472,7 +472,13 @@ export async function suite(prefix: string, size: readonly [number, number] = PH
   // This run's scenes of the file: those the name pattern matches, divided as `SUZATARY_E2E_SLICE` says.
   const pattern = new RegExp(process.env["SUZATARY_E2E_SCENES"] ?? "");
   const mine = dealer(process.env["SUZATARY_E2E_SLICE"] ?? "");
-  const held = (name: string): boolean => pattern.test(`${prefix}: ${name}`) && mine();
+  // A scene this run does not hold is registered as skipped: a file that registered no test would never end, because
+  // `after`, which closes the browser, runs only once a test has.
+  const passedOver = (name: string): boolean => {
+    if (pattern.test(`${prefix}: ${name}`) && mine()) return false;
+    test(`${prefix}: ${name}`, { skip: "another run holds it" }, () => {});
+    return true;
+  };
   // Once per browser: its profile, and so its key, lives as long as the suite.
   let trusted: Promise<string> | null = reach === "Writes" ? trustThisDevice(page, WRITE_BASE) : null;
   await trusted;
@@ -520,7 +526,7 @@ export async function suite(prefix: string, size: readonly [number, number] = PH
     },
     journal: () => (journal ??= page.journal()),
     bare(name: string, body: () => Promise<void>): void {
-      if (!held(name)) return;
+      if (passedOver(name)) return;
       alone(`${prefix}: ${name}`, async () => {
         try {
           await blank();
@@ -533,7 +539,7 @@ export async function suite(prefix: string, size: readonly [number, number] = PH
       });
     },
     scene(name: string, body: (stop: AbortSignal) => Promise<void>, probe?: string): void {
-      if (!held(name)) return;
+      if (passedOver(name)) return;
       const register = (): void => alone(`${prefix}: ${name}`, async (stop) => {
         try {
           await blank();
