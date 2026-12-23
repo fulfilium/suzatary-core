@@ -8,42 +8,12 @@ use prodrome_data::policy::Untrusted;
 use prodrome_term::fpl::{PRIORITY_POWER, mk_conj, mk_flat, mk_ref};
 use prodrome_term::term::Term;
 use prodrome_todo::event::{mk_created, mk_spec_revised};
-use suzatary_api::routes;
-use suzatary_api::wire::TodoPayload;
-use suzatary_base::capability::{Rejected, RenderError, Typeset};
 use suzatary_base::chains::{ChainName, ChainPolicy, Naming};
-use suzatary_base::escape::Escaped;
 use suzatary_record::record::{ChainEvent, MarkupSource, TodoEvent, mk_authored};
 use suzatary_signatures::chain_set::Read;
-use suzatary_todo::render::{Html, Render};
-use suzatary_todo::template::Called;
+
+use crate::kit::page;
 use suzatary_todo::wire::todo::Fulfillment;
-
-struct Unrendered;
-
-impl Typeset for Unrendered {
-    fn closed(&self, _source: &str) -> Result<String, Rejected> {
-        Err(Rejected::whole("the scene renders nothing"))
-    }
-}
-
-impl Render for Unrendered {
-    fn html(&self, _markup: &Escaped) -> Result<Html, RenderError> {
-        Err(RenderError::Refused("the scene renders nothing".into()))
-    }
-
-    fn cached(&self, _markup: &Escaped) -> Option<Html> {
-        None
-    }
-
-    fn warm(&self, _markup: &[Escaped]) -> usize {
-        0
-    }
-
-    fn page(&self, _page: &Called) -> Result<Html, RenderError> {
-        Err(RenderError::Refused("the scene renders nothing".into()))
-    }
-}
 
 fn at(day: u32) -> Datetime {
     Datetime::new(2026, 10, day, 12, 0, 0, 0).expect("a real instant")
@@ -100,18 +70,6 @@ fn chain() -> Vec<(Hash, Envelope<ChainEvent>)> {
     objects
 }
 
-fn page(read: &Read, policy: &ChainPolicy, day: u32, todo: &str) -> TodoPayload {
-    routes::todo(
-        &Unrendered,
-        policy,
-        suzatary_base::zone::Zone::UTC,
-        &read.set(at(day)),
-        todo,
-        None,
-    )
-    .expect("the todo's page")
-}
-
 #[test]
 fn two_todos_on_a_loop_show_it_on_both_pages_and_a_revise_heals_both() {
     let name = ChainName::new("life").expect("a slug");
@@ -133,7 +91,7 @@ fn two_todos_on_a_loop_show_it_on_both_pages_and_a_revise_heals_both() {
             "on a loop: egg → hen → egg; to end the loop, revise egg or hen to remove its reference",
         ),
     ] {
-        let looped = page(&read, &policy, 3, todo);
+        let looped = page(&read, &policy, at(3), todo);
         let on_loop = looped.entry.on_loop.expect("on a loop on day 3");
         assert_eq!(on_loop.text, text);
         assert_eq!(
@@ -147,7 +105,7 @@ fn two_todos_on_a_loop_show_it_on_both_pages_and_a_revise_heals_both() {
                 says: format!("It has no number now: it is {text}."),
             }
         );
-        let healed = page(&read, &policy, 6, todo);
+        let healed = page(&read, &policy, at(6), todo);
         assert_eq!(healed.entry.on_loop, None, "{todo} is healed on day 6");
         assert!(
             healed.entry.value.and_then(Fulfillment::number).is_some(),
