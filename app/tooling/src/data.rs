@@ -1,4 +1,4 @@
-//! What a live half's row was judged at beside its tree: the owner's stores as they stood.
+//! What a row was judged at beside its tree: the owner's stores as they stood.
 
 use crate::data_tree::DataTree;
 use crate::oid::Oid;
@@ -64,33 +64,4 @@ fn is_object(name: &str) -> bool {
     name.strip_suffix(".py").is_some_and(|hash| {
         hash.len() == 64 && hash.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
     })
-}
-
-/// A key beside its tree: nothing for the tree half and for a live row of the old form.
-#[derive(Clone, PartialEq, Eq, Debug)]
-pub enum Beside {
-    Nothing,
-    Data(Data),
-}
-
-impl Beside {
-    /// `-` for nothing, `data:<digest>` for the data: its word in a set-aside.
-    pub(crate) fn parse(word: &str) -> Result<Beside, Error> {
-        match word.strip_prefix("data:") {
-            Some(digest) => Data::parse(digest).map(Beside::Data),
-            None if word == "-" => Ok(Beside::Nothing),
-            None => Err(Error::Malformed(format!(
-                "\"{word}\" is neither - nor data:<digest>"
-            ))),
-        }
-    }
-}
-
-impl fmt::Display for Beside {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Beside::Nothing => f.write_str("-"),
-            Beside::Data(data) => write!(f, "data:{data}"),
-        }
-    }
 }

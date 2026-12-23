@@ -527,8 +527,8 @@ Stage 8 is split in two. Its first half deleted the train's code and its guards.
 because the settings of stage 7 are not changed yet: `scripts/public-source.sh` and its tripwire
 step in `publication.yml`, the projection (`public-tree.sh`, `public-changelog.md`), the
 `gate/**` trigger, the `gate/nightly-*` case of `gate.yml` and `gate-passes.yml`, the
-`Source:` and `Skipped:` lookup of `deploy.sh`, the set-aside rows of the verdict table, and
-`report_nightly` in `train.sh`. The second half deletes them with the cut-over.
+`Source:` and `Skipped:` lookup of `deploy.sh`. The set-aside rows of the verdict table went with
+the poller.
 
 **Stages 6 and 7 are withdrawn** (2026-12-23). Pull requests have landed in core since the
 beginning of December without a queue: GitHub's checks run the tree half, the maintainer runs

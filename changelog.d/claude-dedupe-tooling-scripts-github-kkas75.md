@@ -8,3 +8,8 @@
 
 - `scripts/train.sh live` and `admit`, and `core-settings --queue`: the poller of a merge queue that
   core never turned on. The live half runs before a deploy and every night, as before.
+
+### Fixed
+
+- A night whose live half gives no verdict says so. It used to report the verdict of an earlier
+  night on the same commit, even one judged when the owner's stores held other data.

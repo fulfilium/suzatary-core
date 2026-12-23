@@ -1,12 +1,12 @@
 //! The nightly gate.
 
-use crate::data::{Beside, Data};
+use crate::data::Data;
 use crate::gate_run::{SCRIPTS, TRAIN_READS, Train, said};
 use crate::instant::Instant;
 use crate::job_log::Red;
 use crate::lock::Holder;
 use crate::oid::Oid;
-use crate::{Ended, Error, Half, Reading, Row, Scope, Seen, git};
+use crate::{Ended, Error, Reading, Row, git};
 
 impl Train {
     /// A nightly gate's start: inside `.#triage` with nothing beside it, the lock taken (after a
@@ -98,12 +98,12 @@ impl Train {
                     outcome,
                     commit: commit.clone(),
                     at: Instant::now(),
-                    beside: Beside::Data(data),
+                    data: data.clone(),
                 };
-                self.table.write(Half::Live, Scope::Full, &tree, &row)?;
+                self.table.write(&tree, &row)?;
             }
         }
-        match self.table.read(Half::Live, Seen::Full, &tree)? {
+        match self.table.read(&tree, &data)? {
             Reading::Agreed(outcome) => self.report_nightly(&commit, outcome),
             Reading::Unjudged | Reading::Finding => Err(said(format!(
                 "the live half gave no verdict on origin/master {}; the logs are in {}/.",

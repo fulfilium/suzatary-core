@@ -42,4 +42,4 @@ pub use half::Half;
 pub use outcome::{Ended, Outcome};
 pub use reading::Reading;
 pub use row::Row;
-pub use table::{Scope, Seen, Table};
+pub use table::Table;

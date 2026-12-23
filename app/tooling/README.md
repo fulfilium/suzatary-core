@@ -26,8 +26,8 @@ the release, the deploy, the merge gate's steps and the lock.
 - `train deploy <rev> [--instance <file>] [--flake <file>] [--ref <branch>]` (`scripts/deploy.sh`,
   builds it with Nix): the one commit that moves the user repository's lock. Where a stop leaves it
   is `deploy::ending::Reached`.
-- Exit 64 is a usage error, 3 a needed step that could not run. A table line that does not parse
-  (`row::Line`) is an error naming its file and line.
+- Exit 64 is a usage error, 3 a needed step that could not run. A table row that does not parse
+  (`row::Row`) is an error naming its file and line.
 - The `seams` feature reads the guards' `SUZATARY_TRAIN_GATE` and `SUZATARY_TRAIN_BIN`. The train's
   own build has no `seams`.
 
