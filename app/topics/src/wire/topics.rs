@@ -243,6 +243,8 @@ pub enum ProposalState {
     /// An act's device-code flow is running; a second tap is refused.
     Started,
     Acted,
+    /// A look ended, with a page or without; `outcome` is the whole sentence.
+    Looked,
     /// Its responses read as no state (a check of nothing): shown with why, never acted on.
     Unreadable,
 }

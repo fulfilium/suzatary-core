@@ -2,7 +2,7 @@ use schemars::JsonSchema;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use crate::secretary::verbs::{Reasoned, propose};
+use crate::secretary::verbs::FilingArgs;
 use crate::secretary::{Call, SecretarySurface};
 use crate::verb::Verb;
 use suzatary_base::refusal::Refusal;
@@ -20,7 +20,7 @@ pub struct WebArgs {
     url: Option<String>,
     always: Option<String>,
     #[serde(flatten)]
-    reasoned: Reasoned,
+    filing: FilingArgs,
 }
 
 impl Verb for Web {
@@ -42,11 +42,14 @@ impl Verb for Web {
         `host.example`, `*.example.org` for a domain and its subdomains, either \
         followed by `/path` to narrow it. Offer one only for a site they will \
         plainly want read again (official docs, a government site); they decide. \
-        Redirects are not followed: a redirect answers where it pointed, which \
-        is a new request. `why` and `sources` are required as for proposals.";
+        A redirect within one site is followed; one to another site answers the \
+        new address, which is a new request. One tap ends a request, with the \
+        page or with why none came; to try again, ask again, with `revises` \
+        naming the older request's card. `why` and `sources` are required as \
+        for proposals.";
 
     fn run(call: &Call<'_>, args: WebArgs) -> Result<Value, Refusal> {
-        let reasons = args.reasoned.reasons()?;
+        let reasons = args.filing.reasons()?;
         let request = match (args.search, args.url) {
             (Some(words), None) => WebRequest::Search {
                 query: SearchQuery::try_from(words)
@@ -80,15 +83,9 @@ impl Verb for Web {
             });
         }
         let sentence = request.sentence();
-        let index = propose(
-            call.caps,
-            call.chains,
-            call.conversation,
-            Proposal::Act(Act::Web { request, rule }),
-            &reasons,
-            None,
-            None,
-        )?;
+        let index = args
+            .filing
+            .file(call, Proposal::Act(Act::Web { request, rule }), &reasons)?;
         Ok(json!({
             "asked": index,
             "request": sentence,

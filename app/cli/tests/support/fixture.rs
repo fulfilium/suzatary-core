@@ -248,6 +248,7 @@ pub fn build(args: &Args) -> anyhow::Result<()> {
         a_coding_session(root)?;
         a_lease_card(root)?;
         undo_cards(root)?;
+        ended_looks(root)?;
     }
     let (open, done) = stock.stands();
     println!(
@@ -723,6 +724,81 @@ fn undo_cards(root: &Path) -> anyhow::Result<()> {
         }),
     )
     .map_err(refused)?;
+    Ok(())
+}
+
+/// The conversation three ended looks stand in: a page, no answer, a site that moved.
+pub const LOOKS_CONVERSATION: &str = "looks";
+
+/// One look per end, each performed over the fixture's web as a tap performs it.
+fn ended_looks(root: &Path) -> anyhow::Result<()> {
+    use suzatary_base::conversation_id::ConversationId;
+    use suzatary_conversations::secretary::store::{Entry, Kind};
+    use suzatary_inbox::secretary::acts::Act as BoxAct;
+    use suzatary_inbox::secretary::proposal::{Proposal, Reasons};
+    use suzatary_services::web::{WebRequest, WebUrl};
+
+    let refused =
+        |refusal: suzatary_base::refusal::Refusal| anyhow::anyhow!("{}", refusal.message());
+    let read = crate::instance::Instance::open(&root.join("instance.toml"))?;
+    let store = read.conversation_stores();
+    let inbox = read.inbox_store();
+    let id = ConversationId::new(LOOKS_CONVERSATION)?;
+    let now = SystemClock.now();
+    transcript::start(
+        store.conversations(),
+        &id,
+        &Entry::Opened {
+            at: now,
+            title: suzatary_memory::secretary::words::Words::kept("The opening hours".to_owned()),
+            model: "scripted".to_owned(),
+            kind: Kind::Topic,
+        },
+    )?;
+    for url in [
+        "https://www.example.org/hours",
+        "https://down.example.org/hours",
+        "https://moved.example.org/hours",
+    ] {
+        let request = WebRequest::Fetch {
+            url: url.parse::<WebUrl>()?,
+        };
+        let (_, card) = suzatary_topics::secretary::filed::file(
+            store.conversations(),
+            &inbox,
+            &[],
+            now,
+            suzatary_topics::secretary::filed::Filing {
+                conversation: &id,
+                proposer: proposer::Proposer::Secretary,
+                proposal: Proposal::Act(BoxAct::Web {
+                    request: request.clone(),
+                    rule: None,
+                }),
+                reasons: Reasons::new(
+                    "the page has the opening hours",
+                    vec![format!("todo:life/{}", CAST.todos.urgent.id).parse()?],
+                )?,
+                serves: None,
+                revises: None,
+            },
+        )
+        .map_err(refused)?;
+        let performed = crate::commands::secretary::web_turn(
+            &store,
+            &id,
+            &request,
+            crate::commands::secretary::fixture_web(&request),
+        );
+        inbox::submit(
+            &inbox,
+            &card,
+            &prodrome_data::event::Actor::new(CAST.owner.actor)?,
+            now,
+            performed,
+        )
+        .map_err(refused)?;
+    }
     Ok(())
 }
 
