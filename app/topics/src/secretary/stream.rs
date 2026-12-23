@@ -109,7 +109,7 @@ pub fn choose<'o>(
     match held {
         Counted::Every => {}
         Counted::SoFar => {
-            shown.retain(|one| oldest_held.is_some_and(|held| (one.0, one.1) >= held))
+            shown.retain(|one| oldest_held.is_some_and(|held| (one.0, one.1) >= held));
         }
     }
     shown.sort_by(|a, b| (a.0, a.1, a.2).cmp(&(b.0, b.1, b.2)));
