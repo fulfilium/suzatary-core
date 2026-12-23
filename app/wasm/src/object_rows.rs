@@ -476,7 +476,6 @@ impl<E: Opened, N: Rows<E>, const SIGNATURES: bool> Store<E, N, SIGNATURES> {
         done
     }
 
-    /// A new version: the reading made before no longer stands.
     fn bump(&mut self) {
         self.read = OnceCell::new();
         self.version = self.version.wrapping_add(1);
