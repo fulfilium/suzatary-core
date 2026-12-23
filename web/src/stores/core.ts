@@ -890,9 +890,11 @@ export const planOf = (lines: Lines, quota: number | undefined): { readonly keep
 export const chosenOf = (lines: Lines, topics: TopicReading, chosen: readonly string[], pages: number): readonly SkeletonNode[] =>
   checked("chosen", lines.chosen(topics, JSON.stringify(chosen), pages), arr(payload.SkeletonNode));
 
-/** Said beside it: every block of its rounds' answers. */
-export const streamOf = (lines: Lines, topics: TopicReading, chosen: readonly string[], pages: number): Beside<StreamPayload, readonly AnsweredBlock[]> =>
-  said("stream", lines.stream(topics, JSON.stringify(chosen), pages), AnsweredBlocks);
+/** Said beside it: every block of its rounds' answers. Null while the lines held are too few to say any round. */
+export const streamOf = (lines: Lines, topics: TopicReading, chosen: readonly string[], pages: number): Beside<StreamPayload, readonly AnsweredBlock[]> | null => {
+  const read = lines.stream(topics, JSON.stringify(chosen), pages);
+  return read === undefined ? null : said("stream", read, AnsweredBlocks);
+};
 
 export const barOf = (topics: TopicReading): text.Text<TopicsPayload> => text.said(topics.bar());
 

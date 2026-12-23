@@ -1077,6 +1077,14 @@ impl HeldReplica {
         Ok(self.kept.rows.piece(said, keys, fetched_at))
     }
 
+    /// Whether every head the box last spoke of is landed. Each conversation has a head of its
+    /// own, so the rows then hold some of every conversation the box held.
+    #[must_use]
+    pub fn holds_all_said(&self) -> bool {
+        let read = self.kept.rows.landed().replica().read();
+        read.word().is_some_and(|word| !read.behind(&word.heads))
+    }
+
     /// The pending pieces landed.
     pub fn land(&mut self) -> Took {
         self.took(LinePulling::land)

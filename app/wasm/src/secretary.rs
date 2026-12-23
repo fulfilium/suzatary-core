@@ -31,8 +31,8 @@ use suzatary_topics::secretary::readings::{self, DEFAULT_TURN_WINDOW, Dress, Win
 use suzatary_topics::secretary::rounds::{self, About};
 use suzatary_topics::secretary::stream;
 use suzatary_topics::wire::topics::{
-    ConversationPayload, ConversationRow, ConversationsPayload, MemoryPayload, ProposalRow,
-    RowWords, Speaker, TurnRow,
+    ConversationPayload, ConversationRow, ConversationsPayload, Counted, MemoryPayload,
+    ProposalRow, RowWords, Speaker, TurnRow,
 };
 use wasm_bindgen::prelude::*;
 
@@ -57,6 +57,15 @@ fn named(what: &str, names: Vec<String>) -> Result<Copied, JsError> {
         .collect::<Result<Vec<_>, _>>()
         .map(Copied::of)
         .map_err(|e| refused(format!("{what}: {e}")))
+}
+
+/// What the skeleton is of the box's: `whole` where it names every conversation.
+fn counted(whole: bool) -> Counted {
+    if whole {
+        Counted::Every
+    } else {
+        Counted::SoFar
+    }
 }
 
 /// What every answer block's key begins with: its template's function.
@@ -465,6 +474,7 @@ impl Lines {
         let chosen = crate::topics::topics_of(chosen)?;
         let choice = stream::choose(
             self.0.outlines().outlines(),
+            self.held_of(),
             &topics.0,
             &chosen,
             pages_of(pages)?,
@@ -482,26 +492,31 @@ impl Lines {
     /// The newest `pages` pages of the rounds of every conversation carrying each topic of
     /// `chosen` (a JSON array), oldest first, with how many the filter shows in all. Said beside
     /// it: each block of the rounds' answers, `{conversation, source, key}`, `key` the one the box
-    /// keeps its HTML under.
+    /// keeps its HTML under. None while the lines held are too few to say any round.
     pub fn stream(
         &mut self,
         topics: &TopicReading,
         chosen: &str,
         pages: u32,
-    ) -> Result<Read, JsError> {
+    ) -> Result<Option<Read>, JsError> {
         let chosen = crate::topics::topics_of(chosen)?;
         let pages = pages_of(pages)?;
         let rulings = self.rulings_of(&DEFAULT);
+        let counted = self.held_of();
         let (outlines, held) = self.0.reading();
-        let mut stream = stream::stream(
+        let Some(mut stream) = stream::stream(
             outlines.outlines(),
             |id, turn, objects| held.part(id, Part::Round(turn), objects),
+            counted,
             &topics.0,
             &chosen,
             pages,
             &Dress::BARE,
         )
-        .map_err(|e| refused(e.to_string()))?;
+        .map_err(|e| refused(e.to_string()))?
+        else {
+            return Ok(None);
+        };
         (stream.waiting, stream.refused) = ruled(&stream.rounds, outlines, rulings);
         let blocks = answered_blocks(
             stream
@@ -511,18 +526,14 @@ impl Lines {
             // The stream reads rounds, not whole conversations: its drawings record no slot.
             |_, _| Copied::NoSlot,
         )?;
-        read(&stream, &blocks)
+        read(&stream, &blocks).map(Some)
     }
 
     /// The turns holding `q`, newest first, of every conversation whose every line is held, said
     /// as read from those of all the skeleton names; `whole` where the device's pull of the
     /// skeleton ended whole, so the skeleton names every conversation.
     pub fn search(&mut self, q: &str, whole: bool) -> Result<String, JsError> {
-        let counted = if whole {
-            suzatary_topics::wire::topics::Counted::Every
-        } else {
-            suzatary_topics::wire::topics::Counted::SoFar
-        };
+        let counted = counted(whole);
         let (whole, of) = self.0.held_whole();
         let read: Vec<std::sync::Arc<suzatary_lines::secretary::transcript::Transcript>> = whole
             .into_iter()
@@ -701,6 +712,12 @@ impl Lines {
 
     /// Each own line of conversation `id` the box does not hold, with the lines its ruling is
     /// drawn on.
+    /// Every conversation once a pull has ended whole, and after a reload, which forgets that,
+    /// once every head the box spoke of is held.
+    fn held_of(&self) -> Counted {
+        counted(self.ever_whole() || self.0.holds_all_said())
+    }
+
     fn rulings_of(&self, id: &ConversationId) -> Vec<Ruled> {
         self.0
             .rulings(id)

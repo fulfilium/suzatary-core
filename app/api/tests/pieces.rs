@@ -28,6 +28,7 @@ use suzatary_memory::secretary::words::Words;
 use suzatary_store::store::Reads as _;
 use suzatary_store::store::{Doc as _, Prodrome as _};
 use suzatary_stores::stores::conversations::InMemory;
+use suzatary_topics::wire::topics::Counted;
 
 use crate::scene::{Ledgers, skeleton_at, take_piece};
 
@@ -1359,4 +1360,97 @@ fn every_conversation_of_the_known_store_pulled_has_a_closed_frontier() {
         "the store's conversations read"
     );
     assert_eq!(open, Vec::<&ConversationId>::new());
+}
+
+/// The stream a device draws from what `replica` holds, every page of it, after fetching the
+/// content of the lines it chooses.
+fn drawn(
+    store: &Writer,
+    replica: &mut suzatary_lines::secretary::held_replica::HeldReplica,
+) -> Option<Vec<suzatary_topics::wire::topics::StreamRound>> {
+    use suzatary_lines::secretary::held_lines::Part;
+    use suzatary_topics::secretary::stream;
+    let counted = if replica.holds_all_said() {
+        Counted::Every
+    } else {
+        Counted::SoFar
+    };
+    let topics = suzatary_topics::secretary::topics::reading::Reading::default();
+    let chosen = BTreeSet::new();
+    let names = stream::choose(
+        replica.outlines().outlines(),
+        counted,
+        &topics,
+        &chosen,
+        100,
+    )
+    .expect("chooses")
+    .objects();
+    let sizes: BTreeMap<String, usize> = names
+        .iter()
+        .filter_map(|name| replica.outlines().node(name))
+        .map(|node| (node.hash.clone(), node.size))
+        .collect();
+    replica
+        .take(
+            fetched(store.lines.conversations(), &sizes)
+                .into_values()
+                .collect(),
+        )
+        .expect("taken");
+    let (outlines, held) = replica.reading();
+    stream::stream(
+        outlines.outlines(),
+        |id, turn, objects| held.part(id, Part::Round(turn), objects),
+        counted,
+        &topics,
+        &chosen,
+        100,
+        &suzatary_topics::secretary::readings::Dress::BARE,
+    )
+    .expect("drawn")
+    .map(|stream| stream.rounds)
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(64))]
+
+    /// Over a store delivered piece by piece, what the stream draws after each landing is the
+    /// newest rounds of the whole, each drawn as the whole draws it: no round is older than one
+    /// left out, and none calls words lost that a later piece holds.
+    #[test]
+    fn law_each_piece_draws_the_newest_rounds_of_the_whole(
+        script in prop::collection::vec(write(), 1..24),
+        budget in 200..4000usize,
+    ) {
+        let mut store = Writer::new();
+        for write in &script {
+            store.apply(write);
+        }
+        let ledgers = Ledgers::new();
+        let books = ledgers.books();
+        let mut replica = suzatary_lines::secretary::held_replica::HeldReplica::default();
+        let mut since = Since::Nothing;
+        let mut readings = Vec::new();
+        loop {
+            let piece = skeleton_at(books, store.lines.conversations(), &since, now(), Cut::Bytes(budget));
+            let rest = piece.rest;
+            since = Since::Frontier(Token::parse(&piece.frontier.digest).expect("a digest"));
+            take_piece(&mut replica, piece, 1);
+            let _ = replica.land();
+            prop_assert_eq!(replica.holds_all_said(), rest == 0);
+            readings.push(drawn(&store, &mut replica));
+            if rest == 0 {
+                break;
+            }
+        }
+        let whole = readings.pop().flatten().expect("the whole says its rounds");
+        for reading in readings.iter().flatten() {
+            prop_assert!(!reading.is_empty(), "a part said there is no round");
+            prop_assert!(
+                whole.ends_with(reading),
+                "drew {:#?}\nnot the newest of {:#?}", reading, whole
+            );
+        }
+    }
 }

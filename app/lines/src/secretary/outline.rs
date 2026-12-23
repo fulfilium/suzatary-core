@@ -46,6 +46,8 @@ pub struct Rounds {
     /// for, as the fold reads it.
     opening: Hash,
     opened: Datetime,
+    /// When its latest line was written.
+    latest: Datetime,
     kind: Kind,
     /// The line whose words title the conversation.
     title: Hash,
@@ -132,6 +134,12 @@ impl Rounds {
     #[must_use]
     pub fn openings(&self) -> Vec<Opening> {
         self.live.iter().map(|round| round.opening).collect()
+    }
+
+    /// When the latest line was written.
+    #[must_use]
+    pub fn latest(&self) -> Datetime {
+        self.latest
     }
 
     #[must_use]
@@ -313,6 +321,9 @@ pub(crate) fn of_steps(id: &ConversationId, lines: &[Line<'_>]) -> Outline {
         live: live(&turns, &aside),
         opening: *opening,
         opened,
+        latest: lines
+            .iter()
+            .fold(opened, |latest, line| latest.max(line.at)),
         kind,
         title: *title,
         said: turns.iter().map(|(at, _, _)| *at).collect(),

@@ -192,8 +192,9 @@ export namespace questions {
     // Blocks the box refused: a refusal is final for a key, so they are drawn as source and not asked again.
     RefuseBlocks: { q: { readonly keys: readonly string[] }; a: null }
     BlocksUsage: { q: Record<never, never>; a: rendered.Usage }
-    // Answered once the lines of the conversations the rounds are in are held.
-    Stream: { q: { readonly chosen: readonly string[]; readonly pages: number }; a: Whole<Worded<Dressed<Streamed>>> }
+    // Answered once the lines of the conversations the rounds are in are held; null while what the device holds
+    // says no round yet.
+    Stream: { q: { readonly chosen: readonly string[]; readonly pages: number }; a: Whole<Worded<Dressed<Streamed>> | null> }
     // A refusal fails in the box's words.
     Topic: { q: { readonly write: topics.Write; readonly at: string; readonly actor: string }; a: null }
     // Sealed as this tab's line, read at once and handed over behind the answer: its name and its conversation.
@@ -553,12 +554,14 @@ export namespace questions {
               const read = stores.topics()
               const stream = streamOf(held, read.reading, q.chosen, q.pages)
               phases.mark("stream drawn")
-              const answer = { read: text.object<Streamed>({ stream: stream.text, bar: barOf(read.reading) }), blocks: stream.said }
+              const answer = stream === null ? null : { read: text.object<Streamed>({ stream: stream.text, bar: barOf(read.reading) }), blocks: stream.said }
               measure("stream:read", start)
               return answer
             },
             "Stream",
-          ).then(async (w): Promise<Whole<Worded<Dressed<Streamed>>>> => (w.type === "Held" ? { type: "Held", v: await dressing(w.v.read, w.v.blocks, []) } : w))
+          ).then(async (w): Promise<Whole<Worded<Dressed<Streamed>> | null>> =>
+            w.type === "Held" ? { type: "Held", v: w.v === null ? null : await dressing(w.v.read, w.v.blocks, []) } : w,
+          )
         case "Topic":
           return stores.write(q.write, q.at, q.actor).then(() => null)
         case "Line":

@@ -823,11 +823,12 @@ proptest! {
         let skeleton = skeleton(&held);
         let objects = held.lines.objects().expect("objects");
         let opened = transcript::opened(&objects, &|name: &suzatary_memory::secretary::locked_text::KeyName| held.conversations().reads().key(name));
-        let eager = stream::stream(skeleton.outlines(), stream::every(&opened), &topics, &chosen, pages, &Dress::BARE)
-            .expect("reads");
+        let eager = stream::stream(skeleton.outlines(), stream::every(&opened), wire::Counted::Every, &topics, &chosen, pages, &Dress::BARE)
+            .expect("reads")
+            .expect("every round said");
         prop_assert_eq!(&eager, &read_whole);
 
-        let names = stream::choose(skeleton.outlines(), &topics, &chosen, pages).expect("chooses").objects();
+        let names = stream::choose(skeleton.outlines(), wire::Counted::Every, &topics, &chosen, pages).expect("chooses").objects();
         let slots: usize = objects
             .iter()
             .filter(|(name, _)| names.contains(name))
@@ -846,8 +847,9 @@ proptest! {
             &[],
         );
         let draw = |lazy: &mut HeldLines| {
-            stream::stream(skeleton.outlines(), |id, turn, objects| lazy.part(id, Part::Round(turn), objects), &topics, &chosen, pages, &Dress::BARE)
+            stream::stream(skeleton.outlines(), |id, turn, objects| lazy.part(id, Part::Round(turn), objects), wire::Counted::Every, &topics, &chosen, pages, &Dress::BARE)
                 .expect("reads")
+            .expect("every round said")
         };
         let first = draw(&mut lazy);
         let after = costs();
@@ -947,6 +949,7 @@ fn the_first_stream_at_the_live_shape_reads_only_its_rounds() {
     let skeleton = skeleton(&held);
     let choice = stream::choose(
         skeleton.outlines(),
+        wire::Counted::Every,
         &Reading::default(),
         &BTreeSet::new(),
         1,
@@ -983,12 +986,14 @@ fn the_first_stream_at_the_live_shape_reads_only_its_rounds() {
         stream::stream(
             skeleton.outlines(),
             |id, turn, objects| lazy.part(id, Part::Round(turn), objects),
+            wire::Counted::Every,
             &Reading::default(),
             &BTreeSet::new(),
             1,
             &Dress::BARE,
         )
         .expect("reads")
+        .expect("every round said")
     };
     let first = draw(&mut lazy);
     let after = costs();
@@ -1034,13 +1039,16 @@ fn a_print_that_does_not_decode_leaves_out_its_round_and_draws_the_rest() {
         stream::stream(
             skeleton.outlines(),
             |id, turn, objects| lines.part(id, Part::Round(turn), objects),
+            wire::Counted::Every,
             &Reading::default(),
             &BTreeSet::new(),
             1,
             &Dress::BARE,
         )
     };
-    let whole = read(prints(&held)).expect("reads");
+    let whole = read(prints(&held))
+        .expect("reads")
+        .expect("every round said");
     // The ninth line of twelve, a question that opens a round.
     let ninth = transcript::read(held.conversations(), &id(0))
         .expect("read")
@@ -1055,7 +1063,9 @@ fn a_print_that_does_not_decode_leaves_out_its_round_and_draws_the_rest() {
             (name, bytes)
         })
         .collect();
-    let part = read(forged).expect("still reads");
+    let part = read(forged)
+        .expect("still reads")
+        .expect("every round said");
     assert_eq!(part.total, whole.total, "the count is the skeleton's");
     assert_eq!(part.rounds.len(), whole.rounds.len() - 1);
     assert!(part.rounds.iter().all(|round| whole.rounds.contains(round)));
@@ -1119,12 +1129,14 @@ fn the_box_s_notes_are_left_out_and_the_owner_s_reason_is_drawn() {
     let drawn = stream::stream(
         skeleton(&held).outlines(),
         stream::every(&opened),
+        wire::Counted::Every,
         &Reading::default(),
         &BTreeSet::new(),
         1,
         &Dress::BARE,
     )
-    .expect("reads");
+    .expect("reads")
+    .expect("every round said");
     assert_eq!(drawn.total, 1, "{drawn:?}");
     let round = &drawn.rounds[0];
     assert_eq!(round.turn, 2, "the owner's reason opens it");
