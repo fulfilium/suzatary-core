@@ -1,12 +1,12 @@
 //! The mail verbs; `send` alone bypasses the corpus operator, which holds no send path, so
 //! sending stays human-only on both sides of the seam.
 
-use crate::wiring::Ground;
 use std::io::IsTerminal as _;
 use std::path::{Path, PathBuf};
-use std::sync::mpsc;
+use std::sync::{Arc, mpsc};
 use std::thread;
 use std::time::{Duration, Instant};
+use suzatary_io_chains::watches::Watches;
 use suzatary_io_local::state::Ledger;
 use suzatary_mail::mail::slot::Slot;
 use suzatary_triage::mail::verbs::NoiseAdded;
@@ -18,6 +18,7 @@ use suzatary_held::message_part::Attachment;
 use suzatary_io_mail::corpus::Operator;
 use suzatary_io_mail::mail_sync::{TRIAGE_UNIT, Timer};
 use suzatary_io_mail::mailbox::Notmuch;
+use suzatary_io_mail::mailbox::located::Located;
 use suzatary_io_mail::signing::{Signing, microsoft_table};
 use suzatary_io_mail::smtp::{self, Identity, Submit};
 use suzatary_io_mail::sync::Syncer;
@@ -51,21 +52,60 @@ pub fn ledger(instance: &Instance) -> Ledger {
     )
 }
 
+/// The corpus, read-only.
 #[must_use]
 pub fn notmuch(instance: &Instance) -> Notmuch {
-    Ground::of(instance).notmuch(instance.code())
+    notmuch_by(instance, ledger(instance))
+}
+
+pub(crate) fn notmuch_by(instance: &Instance, ledger: Ledger) -> Notmuch {
+    let notmuch = Notmuch::new(
+        instance.mail.root.clone(),
+        ledger,
+        Located::open(instance.paths.mail_hashes.clone()),
+        instance.mail.accounts.clone(),
+    )
+    .with_binary(instance.mail.notmuch.clone())
+    .with_pdftotext_repo(instance.code().to_path_buf());
+    match &instance.mail.notmuch_config {
+        Some(config) => notmuch.with_config(config.clone()),
+        None => notmuch,
+    }
 }
 
 #[must_use]
 pub fn syncer(instance: &Instance) -> Syncer {
-    Ground::of(instance).syncer()
+    let syncer = Syncer::new(
+        instance.mail.accounts.clone(),
+        instance.mail.root.clone(),
+        instance.mail.notmuch.clone(),
+        instance.mail.mbsyncrc.clone(),
+        instance.paths.imap_state.clone(),
+        Arc::new(super::plugin::mailboxes::Deployed::of(instance)),
+    );
+    match &instance.mail.notmuch_config {
+        Some(config) => syncer.with_config(config.clone()),
+        None => syncer,
+    }
 }
 
 /// The mechanical operations, shared with `suzatary mcp` so the agent and the operator run against
 /// one corpus, dedup authority and syncer.
 #[must_use]
 pub fn operator(instance: &Instance) -> Operator {
-    Ground::of(instance).operator(instance.code(), instance.persona.zone)
+    operator_by(instance, ledger(instance))
+}
+
+pub(crate) fn operator_by(instance: &Instance, ledger: Ledger) -> Operator {
+    Operator::new(
+        notmuch_by(instance, ledger.clone()),
+        ledger,
+        syncer(instance),
+        instance.mail.heartbeat.clone(),
+        instance.paths.last_sync.clone(),
+        instance.persona.zone,
+        Watches::open(instance.local.watches()),
+    )
 }
 
 /// `suzatary sync`: pull, reindex, re-tag (ringing each matched watch), then push each ring
