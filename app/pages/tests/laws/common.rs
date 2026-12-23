@@ -298,7 +298,6 @@ pub(crate) fn standing() -> impl Strategy<Value = (Value, Value, Value)> {
     ]
 }
 
-/// The text of every node of `seen`, in order.
 pub(crate) fn text_of(seen: &[viewtree::dom::Seen]) -> String {
     seen.iter()
         .map(|node| match node {
@@ -523,7 +522,6 @@ where
         rt.send(msg.clone());
     }
     crate::presses::every_press_answers::<P>(rt.model(), msgs);
-    // Every frame a page waits for is answered, as the host does, until it waits for none.
     let mut asks = viewtree::Asks::default();
     for _ in 0..100_000 {
         let Some(slot) = rt

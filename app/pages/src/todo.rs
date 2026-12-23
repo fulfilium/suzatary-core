@@ -853,8 +853,6 @@ impl Model {
         }
     }
 
-    /// A new reading of the todo: an edit opened over content another writer has since changed starts afresh, and a tick
-    /// the reading holds is no longer pending.
     fn reread(&mut self) {
         let held: Vec<bool> = self
             .entry()
@@ -974,7 +972,6 @@ impl Model {
                 if self.resetting == Pressing::Running {
                     self.resetting = Pressing::Idle;
                 }
-                // A commit to the replica moves the thirty days.
                 let mut out = self.instant().map_or_else(Vec::new, |at| self.sample(at));
                 out.extend(self.caught_up(Owed::Nothing));
                 out
@@ -1191,7 +1188,6 @@ impl Model {
         let offsets = &self.context.offsets;
         let entry = self.entry();
         let status = match (&self.page.reading, entry) {
-            // A page never fetched is drawn from the fold, and says so.
             (Reading::Error { .. }, Some(_)) => Status::Quiet,
             (r, _) => chrome::status(r, None, offsets, Msg::Retry),
         };
@@ -1268,8 +1264,6 @@ impl Model {
         (!held.is_empty()).then(|| view! { Div "cardmeta" [held] })
     }
 
-    /// Its price as the list shows it: the price of a todo that waits on it where one is more
-    /// urgent, with its own price and that todo, and a mark while a need is open.
     fn fulfil(&self, e: &Entry) -> Node<Msg> {
         let needs = match &self.fold {
             Reading::Val { v: Some(f) } => Some(f.needs(&self.chain)),
@@ -1521,8 +1515,6 @@ impl Model {
         ] })
     }
 
-    /// The reset of this copy from the box: it asks first, naming what it drops, and is busy until the
-    /// replica's unsent reading comes again.
     fn reset(&self, lost: usize) -> Node<Msg> {
         match self.resetting {
             Pressing::Idle => {
@@ -2131,8 +2123,6 @@ mod tests {
         })
     }
 
-    /// One thing the page hears about a write: its answer, or a reading of the replica's unsent
-    /// acts, with or without one of this todo.
     #[derive(Debug, Clone, Copy, PartialEq, Eq)]
     enum Heard {
         Answer,
@@ -2189,7 +2179,6 @@ mod tests {
         ];
         for order in orders {
             let mut m = opened();
-            // The reading before the write: nothing of it unsent.
             assert!(
                 !hear(&mut m, Heard::Taken),
                 "{order:?}: nothing is owed before a write"

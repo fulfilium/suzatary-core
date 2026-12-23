@@ -63,7 +63,6 @@ fn todo_answer() -> impl Strategy<Value = Input<todo::Hold, todo::Ask>> {
     todo_asked().prop_map(|(ask, answer)| Input::Answered { ask, answer })
 }
 
-/// What the page hears from its host.
 fn todo_heard() -> impl Strategy<Value = todo::Msg> {
     use todo::Msg;
     let fold = (todo_entry(), 0u8..3).prop_map(|(e, held)| match held {
@@ -127,9 +126,8 @@ proptest! {
 }
 
 proptest! {
-    /// Law: the thirty days stand only under a number, draw a placeholder only while the page has an ask for them open,
-    /// and once drawn leave only with the number or by their own next answer, whatever the page hears and in whatever
-    /// order.
+    /// Law: the thirty days stand only under a number, draw a placeholder only while an ask for them is open,
+    /// and once drawn leave only with the number or by their own next answer.
     #[test]
     fn the_thirty_days_wait_only_while_they_are_asked_for(
         msgs in proptest::collection::vec(prop_oneof![3 => todo_heard(), 1 => todo_msg()], 0..24),
