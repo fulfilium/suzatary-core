@@ -134,7 +134,7 @@ file = "docs/design/gatework.md"
 task = "gatework"
 [[in_force]]
 file = "docs/design/writepath.md"
-task = "writepath3"
+task = "journalall1"
 
 # One unit per workspace member, and the web app. `depends` names the units and the external
 # libraries this unit's code uses: for a crate, its Cargo.toml's `[dependencies]` (crates.io

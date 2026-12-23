@@ -1,6 +1,6 @@
 # Every write of a device goes through the journal
 
-Task `writepath3`. A card's answer and a question already go through the journal of decisions. This
+Task `journalall1`. A card's answer and a question already go through the journal of decisions. This
 design guides the rest: the acts on todos, the writes to topics and the lines of a conversation.
 
 ## What a decision is
