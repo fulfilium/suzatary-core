@@ -131,6 +131,8 @@ export namespace chainsync {
         }
       },
       fx.refused,
+      // A chain's write is named by the page as it is made (sync.ts).
+      () => {},
     )
 
     const of1 = (name: string): Chain => {

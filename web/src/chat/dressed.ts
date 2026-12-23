@@ -5,6 +5,7 @@ import type { MemoryPayload, ProposalRow } from "../wire/generated/wire"
 import type { Dressed, Streamed, Windowed } from "../wire/generated/pages"
 import { blockBySource, drawnProposals, getMemory } from "../wire/api"
 import box from "../app/asked"
+import remote from "../stores/remote"
 import rendered from "../app/rendered"
 import storesync from "../stores/storesync"
 import { watchOthers, watchReplica } from "../stores/sync"
@@ -101,35 +102,35 @@ export namespace dressed {
   export const asked = (): Promise<MemoryPayload | null> => (memory ??= getMemory().catch(() => (forget(), null)))
 
   // Nothing waits on the network before the pricing, so `held` is what was priced.
-  export const inbox = (at: string, memory: MemoryPayload | null, lane: lanes.Lane): Promise<text.Text<storesync.Proposals>> => storesync.proposals(at, memory, lane)
+  export const inbox = (at: string, memory: MemoryPayload | null, lane: lanes.Lane): Promise<remote.Stood<text.Text<storesync.Proposals>>> => storesync.proposals(at, memory, lane)
 
   // The worker's text as it printed it, read again while it lacks a block the box was not yet asked for.
-  export const stream = async (chosen: readonly string[], pages: number, lane: lanes.Lane): Promise<text.Text<Dressed<Streamed>> | null> => {
+  export const stream = async (chosen: readonly string[], pages: number, lane: lanes.Lane): Promise<remote.Stood<text.Text<Dressed<Streamed>>> | null> => {
     const start = performance.now()
-    const ask = (): Promise<questions.Worded<Dressed<Streamed>> | null> => storesync.streamed(chosen, pages, lane)
-    const read = await dressedBy(await ask(), ask, w => ({ missing: w?.missing ?? [], drawing: [] }), () => Promise.resolve([]))
+    const ask = (): Promise<remote.Stood<questions.Worded<Dressed<Streamed>> | null>> => storesync.streamed(chosen, pages, lane)
+    const { v, at } = await dressedBy(await ask(), ask, s => ({ missing: s.v?.missing ?? [], drawing: [] }), () => Promise.resolve([]))
     measure("read:Stream", start)
-    return read === null ? null : read.text
+    return v === null ? null : { v: v.text, at }
   }
 
-  export const window = async (id: string, w: AskedWindow, offsets: readonly Offset[], lane: lanes.Lane): Promise<text.Text<Windowed>> => {
+  export const window = async (id: string, w: AskedWindow, offsets: readonly Offset[], lane: lanes.Lane): Promise<remote.Stood<text.Text<Windowed>>> => {
     const start = performance.now()
     const answer = await dressedWindow(id, w, offsets, lane)
-    measure("read:Window", start, { bytes: answer.bytes.length })
+    measure("read:Window", start, { bytes: answer.v.bytes.length })
     return answer
   }
 
-  const dressedWindow = async (id: string, w: AskedWindow, offsets: readonly Offset[], lane: lanes.Lane): Promise<text.Text<Windowed>> => {
-    type At = Exclude<questions.Grouped, { readonly type: "Absent" }>
-    const at = (m: MemoryPayload | null, drawn: readonly questions.Drawn[] = drawnOf(id)): Promise<At> =>
-      storesync.window(id, w, m, drawn, offsets, lane).then((one): At => (one.type === "Absent" ? storesync.absent(id) : one))
+  const dressedWindow = async (id: string, w: AskedWindow, offsets: readonly Offset[], lane: lanes.Lane): Promise<remote.Stood<text.Text<Windowed>>> => {
+    type Found = remote.Stood<Exclude<questions.Grouped, { readonly type: "Absent" }>>
+    const at = (m: MemoryPayload | null, drawn: readonly questions.Drawn[] = drawnOf(id)): Promise<Found> =>
+      storesync.window(id, w, m, drawn, offsets, lane).then(s => remote.restood(s, one => (one.type === "Absent" ? storesync.absent(id) : one)))
     const bare = await at(null)
-    if (bare.type !== "Held") return text.printed(bare)
-    const m = bare.receipts === 0 ? null : await asked()
+    if (bare.v.type !== "Held") return { v: text.printed<Windowed>(bare.v), at: bare.at }
+    const m = bare.v.receipts === 0 ? null : await asked()
     // Each ask is handed the rows this reading drew: a move between clears what the tab keeps, not those.
-    const ask = (drawn: readonly questions.Drawn[]): Promise<At> => at(m, [...drawnOf(id), ...drawn])
-    const read = await dressedBy(m === null ? bare : await ask([]), ask, r => (r.type === "Held" ? r : NOTHING), ds => draw(id, ds))
-    return read.type === "Held" ? read.text : text.printed(read)
+    const ask = (drawn: readonly questions.Drawn[]): Promise<Found> => at(m, [...drawnOf(id), ...drawn])
+    const read = await dressedBy(m === null ? bare : await ask([]), ask, r => (r.v.type === "Held" ? r.v : NOTHING), ds => draw(id, ds))
+    return { v: read.v.type === "Held" ? read.v.text : text.printed<Windowed>(read.v), at: read.at }
   }
 }
 export default dressed
