@@ -1,5 +1,6 @@
 //! What a todo does for its goals: the edits a person asks for, and the levels a person reads.
 
+use std::borrow::Cow;
 use std::collections::BTreeSet;
 
 use chrono::NaiveDate;
@@ -58,29 +59,40 @@ pub fn shown(
     stores: &Stores,
 ) -> Result<Vec<Work>, FplError> {
     let at = instant_of(now.at);
-    let mut world = rows.to_vec();
-    let Some(place) = world.iter().position(|row| row.key == *todo) else {
+    let Some(place) = rows.iter().position(|row| row.key == *todo) else {
         return Ok(Vec::new());
     };
-    let candidates = world[place].reading.effects.clone();
+    let candidates = &rows[place].reading.effects;
     let mut works = Vec::with_capacity(candidates.len());
     for effects in candidates {
-        let deadline = match (&effects, Function::of(world[place].spec(), at)) {
+        let deadline = match (effects, Function::of(rows[place].spec(), at)) {
             (Effects::Due { deadline, .. }, _) => Some(instant_of(*deadline)),
             (Effects::Open { .. }, Function::Due(end)) => Some(end),
             (Effects::Open { .. }, Function::Open | Function::Parts | Function::More) => None,
         };
-        world[place].reading.effects = vec![effects];
-        let moved = Plan::moved_with(&world, &world[place], at, &Moves::of(&world), stores)?;
-        let goals = moved.into_iter().map(|(goal, moved)| Does {
-            goal: goal.to_string(),
-            now: moved.now,
-            done: moved.done,
-            missed: moved.missed.map(Level::get),
-        });
+        let goals = if effects.situations().is_empty() {
+            Vec::new()
+        } else {
+            let world = if candidates.len() == 1 {
+                Cow::Borrowed(rows)
+            } else {
+                let mut world = rows.to_vec();
+                world[place].reading.effects = vec![effects.clone()];
+                Cow::Owned(world)
+            };
+            Plan::moved_with(&world, &world[place], at, &Moves::of(&world), stores)?
+                .into_iter()
+                .map(|(goal, moved)| Does {
+                    goal: goal.to_string(),
+                    now: moved.now,
+                    done: moved.done,
+                    missed: moved.missed.map(Level::get),
+                })
+                .collect()
+        };
         let work = Work {
             due: deadline.map(|end| day_text(now.zone.last_day(end))),
-            goals: goals.collect(),
+            goals,
         };
         if work != Work::default() {
             works.push(work);
