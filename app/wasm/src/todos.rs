@@ -64,7 +64,7 @@ impl Todos {
         let f = self.folded(Some(at.to_owned()), untrusted)?;
         if !f.flat.keys().any(|todo| todo.as_str() == id) {
             return crate::json(&if f.stream.get(id).is_some() {
-                Thirty::Unpriced
+                Thirty::Nothing
             } else {
                 Thirty::Unheld
             });
@@ -80,9 +80,10 @@ impl Todos {
         let knots = set
             .level_series(&name, &rows, row, (from, to), |t| past.at(t))
             .map_err(|e| refused(e.to_string()))?;
-        crate::json(&Thirty::Drawn {
-            span: thirty::span(window, knots.into_iter().map(|k| (k.at, k.value))),
-        })
+        crate::json(&thirty::through(
+            window,
+            knots.into_iter().map(|k| (k.at, k.value)),
+        ))
     }
 }
 
@@ -495,9 +496,7 @@ mod tests {
             .thirty("calm", now, "[]", "life", &chains)
             .unwrap_or_else(|_| panic!("a curve"));
         let thirty: serde_json::Value = serde_json::from_str(&thirty).expect("JSON");
-        let knot = thirty["span"]["drawn"]["now"]["v"]
-            .as_f64()
-            .expect("a knot");
+        let knot = thirty["drawn"]["now"]["v"].as_f64().expect("a knot");
 
         assert!((number - 0.7).abs() < 1e-9, "the page says {number}");
         assert!((knot - number).abs() < 1e-9, "the curve says {knot}");
