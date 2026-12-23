@@ -1,6 +1,8 @@
 //! How the inbox's schema crosses into the browser's module: each proposal under `proposal`, its
 //! two registers by name, and each register's value as JSON, a function of the value alone.
 
+use std::borrow::Cow;
+
 use prodrome_data::schema::Schema;
 use prodrome_wasm_exports::Json;
 use prodrome_wasm_exports::wire::json_literal;
@@ -18,12 +20,12 @@ impl Json for InboxEvent {
         vec![Value::from(key.as_ref())]
     }
 
-    fn register(_: &InboxVocabulary, register: InboxRegister) -> &'static str {
-        match register {
+    fn register(_: &InboxVocabulary, register: InboxRegister) -> Cow<'_, str> {
+        Cow::Borrowed(match register {
             InboxRegister::Content => "content",
             InboxRegister::State => "state",
             InboxRegister::Tap => "tap",
-        }
+        })
     }
 
     /// The content register's JSON is the `Asked` or `Removed` event's literal and the state

@@ -5,6 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::record::{Folded, Sides, TodoEvent};
 use prodrome_data::event::{Hash, TodoId};
+use prodrome_data::fold::Product;
 use prodrome_data::policy::Untrusted;
 use prodrome_fpl::fpl::{Prodrome as Store, Stores, instant_of};
 use prodrome_json::FromJson;
@@ -12,6 +13,7 @@ use prodrome_reading::context::{context, cut};
 use prodrome_reading::fold::{read, specs};
 use prodrome_reading::groups::Groups;
 use prodrome_todo::event::{Entry, EntryKind};
+use prodrome_todo::todo::Kind as Written;
 use serde::{Deserialize, Serialize};
 use suzatary_base::capability::Datetime;
 use ts_rs::TS;
@@ -101,9 +103,12 @@ pub fn of(sides: &Sides, untrusted: &Untrusted, todo: &TodoId, at: Datetime) -> 
         .flat_map(|ancestor| {
             let stream = prodrome.get(ancestor).map_or(&[][..], Vec::as_slice);
             read(stream, Some(now), untrusted)
-                .entry_conflicts()
+                .conflicts()
                 .into_keys()
-                .map(|entry| (ancestor.clone(), entry))
+                .filter_map(|kind| match kind {
+                    Written::Entry(entry) => Some((ancestor.clone(), entry)),
+                    Written::State | Written::Spec | Written::Content | Written::Effects => None,
+                })
                 .collect::<Vec<_>>()
         })
         .collect();
@@ -128,11 +133,14 @@ pub fn own(sides: &Sides, untrusted: &Untrusted, at: Datetime) -> BTreeMap<Strin
         .flat_map(|prodrome| prodrome.iter())
         .filter_map(|(todo, stream)| {
             let registers = read(stream, Some(now), untrusted);
-            let conflicts = registers.entry_conflicts();
+            let conflicts = registers.conflicts();
             let held: Vec<Reaching> = registers
                 .entries_in_force()
                 .iter()
-                .map(|entry| reaching(0, todo, entry, standing(conflicts.contains_key(&entry.id))))
+                .map(|entry| {
+                    let conflicted = conflicts.contains_key(&Written::Entry(entry.id));
+                    reaching(0, todo, entry, standing(conflicted))
+                })
                 .collect();
             (!held.is_empty()).then(|| (todo.as_str().to_owned(), held))
         })

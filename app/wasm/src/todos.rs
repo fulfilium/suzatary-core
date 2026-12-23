@@ -293,7 +293,7 @@ mod tests {
     use prodrome_data::event::canonical_envelope;
     use prodrome_data::instant::datetime_of;
     use prodrome_wasm_exports::wire::parse_instant;
-    use prodrome_wasm_exports::{Replica, Sender};
+    use prodrome_wasm_exports::{Opening, Replica};
     use suzatary_base::chains::ChainName;
     use suzatary_record::record::{
         ChainEvent, MarkupSource, Record, chain_vocabulary, mk_authored, stored,
@@ -333,7 +333,8 @@ mod tests {
         let held = || {
             let mut chains = Chains::new();
             let name = ChainName::new("life").expect("a name");
-            let replica = Replica::composed(&objects, Sender::Stranger).expect("reads");
+            let replica =
+                Replica::composed(Opening::keeper(&objects).expect("rows")).expect("reads");
             let actor = prodrome_data::event::Actor::new("triage").expect("an actor");
             let policy = prodrome_data::policy::Untrusted::of([actor]);
             chains.hold(name, Ok((&replica, Marks::default(), policy)));
@@ -473,7 +474,7 @@ mod tests {
             })
             .collect();
         let objects = serde_json::Value::Array(objects).to_string();
-        let replica = Replica::composed(&objects, Sender::Stranger).expect("reads");
+        let replica = Replica::composed(Opening::keeper(&objects).expect("rows")).expect("reads");
         let mut chains = Chains::new();
         let name = ChainName::new("life").expect("a name");
         let policy = prodrome_data::policy::Untrusted::of([]);
