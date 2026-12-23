@@ -86,7 +86,9 @@ todo compares the root as it is now with the root once the todo is done, so a to
 no price and stands below every priced row. The number is a *fulfillment*: low means urgent. It is
 computed by `app/plan` over the Prodrome's evaluator, on the box and in the tab alike. An objective
 may refer to a situation of another store by that store's whole genesis; the reference writes
-nothing there and never changes how the other store reads.
+nothing there and never changes how the other store reads. A person's total objective has a private
+store of its own, which holds components and no actions: in the store of their todos it would become
+that store's root, and the list would change.
 
 ## 2. The units
 
@@ -179,6 +181,10 @@ at `io-access/src/run.rs` (every subprocess), `io-chains/src/objects.rs` (a stor
   event's `preventDefault` must be decided while the event is dispatched. The tab therefore loads two
   wasm modules, `views_bg.wasm` for the pages and `prodrome_bg.wasm` for the core. They stay two
   because each thread compiles only the code it runs.
+
+  A page's Typst compiles on the page's thread too; only the editor's has a worker. The first compile
+  in a tab holds that thread for 0.3 to 0.6 s (desktop Chrome slowed four times, not measured on a
+  phone), so a motion starts only after its Typst is shown.
 
   Each tab runs its own worker, and so its own core. Two tabs of one device share the log in
   IndexedDB: a message between them only says that the log grew, and each tab reads the new frames
