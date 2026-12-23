@@ -4,3 +4,4 @@
   packages, as on Debian and Fedora.
 - `uninstall` removes the units' garbage collection roots, so a collection can take the
   application.
+- `box` needs the `nix` command alone. On Fedora, whose `nix-daemon` package brings no `nix-env` and no `nix-instantiate`, `install` wrote a broken settings file and stopped.
