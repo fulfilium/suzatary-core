@@ -6,6 +6,7 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 use suzatary_api::wire::{Priced, PricesPayload};
+use suzatary_record::wire::work::Work;
 use suzatary_todo::wire::todo::Entry;
 use ts_rs::TS;
 
@@ -25,6 +26,10 @@ pub(crate) struct Folded {
     #[serde(skip)]
     #[ts(skip)]
     prices: Vec<Priced>,
+    /// What each open todo does for its goals, as the box last worked it out.
+    #[serde(skip)]
+    #[ts(skip)]
+    works: BTreeMap<String, Vec<Work>>,
     /// Read from `entries` and `prices` on first use, so once for each fold the tab reads.
     #[serde(skip)]
     #[ts(skip)]
@@ -36,11 +41,12 @@ pub(crate) struct Folded {
 }
 
 impl Folded {
-    /// This fold with the todos priced at `prices`.
+    /// This fold with the todos priced as `sent`.
     #[must_use]
-    pub(crate) fn priced(self, prices: Vec<Priced>) -> Folded {
+    pub(crate) fn priced(self, sent: Prices) -> Folded {
         Folded {
-            prices,
+            prices: sent.prices,
+            works: sent.works,
             needs: OnceCell::new(),
             ..self
         }
@@ -59,6 +65,13 @@ impl Folded {
         self.groups.get_or_init(|| Groups::of(&self.entries))
     }
 
+    /// What `todo` does for its goals: a reading for each side of a conflict, and none for a todo
+    /// the box has not answered about.
+    #[must_use]
+    pub(crate) fn works(&self, todo: &str) -> &[Work] {
+        self.works.get(todo).map_or(&[], Vec::as_slice)
+    }
+
     /// The row of `todo`.
     #[must_use]
     pub(crate) fn entry(&self, todo: &str) -> Option<&Entry> {
@@ -70,22 +83,30 @@ impl Folded {
 /// arrives, and asks again when its fold moves, once the box has sent any: a chain that declares no
 /// objectives sends none, and is never asked again.
 #[derive(Debug, Clone, Default)]
-pub(crate) struct Prices(Vec<Priced>);
+pub(crate) struct Prices {
+    prices: Vec<Priced>,
+    works: BTreeMap<String, Vec<Work>>,
+}
 
 impl Prices {
     pub(crate) fn heard(&mut self, sent: PricesPayload) {
-        self.0 = sent.prices;
+        self.prices = sent.prices;
+        self.works = sent
+            .works
+            .into_iter()
+            .map(|of| (of.todo, of.works))
+            .collect();
     }
 
     /// `fold` with its todos priced at these prices.
     #[must_use]
     pub(crate) fn on(&self, fold: Folded) -> Folded {
-        fold.priced(self.0.clone())
+        fold.priced(self.clone())
     }
 
     /// The effect that asks the box for the prices of `chain` again, where it has sent any.
     pub(crate) fn again<A>(&self, ask: A, chain: &str) -> Option<Effect<A>> {
-        (!self.0.is_empty()).then(|| Effect::Again {
+        (!self.prices.is_empty()).then(|| Effect::Again {
             ask,
             path: Question::Prices { chain }.path(),
         })

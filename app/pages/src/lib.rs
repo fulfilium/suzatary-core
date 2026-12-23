@@ -6,6 +6,7 @@
 #![allow(private_interfaces)]
 
 pub mod about;
+mod actions;
 pub mod answer;
 pub mod briefing;
 pub mod briefings;
