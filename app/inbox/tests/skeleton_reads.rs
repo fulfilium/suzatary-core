@@ -238,7 +238,7 @@ proptest! {
     /// The headers alone name every proposal that waits on the owner. They name a failed look too,
     /// since a header holds no act.
     #[test]
-    fn the_headers_say_what_the_fold_says_is_open(acts in store()) {
+    fn the_headers_name_every_proposal_the_fold_says_is_open(acts in store()) {
         let objects = objects(&acts);
         let replica = device(&objects, &[true]);
         let Standing::Whole(whole) = replica.standing() else {
