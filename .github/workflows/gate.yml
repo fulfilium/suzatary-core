@@ -1,15 +1,15 @@
 name: Gate
 
-# THE MERGE GATE'S TREE HALF, ON GITHUB'S RUNNERS, for a pull request to master, for a train's
-# branch `gate/<train sha>` and, full, every night
-# on master (`schedule`, or `workflow_dispatch`). Each job checks out one commit and runs one lane of
+# THE MERGE GATE'S TREE HALF, ON GITHUB'S RUNNERS, for a pull request to master, for a
+# pushed branch `gate/<sha>` and, full, every night on master (`schedule`, or
+# `workflow_dispatch`). Each job checks out one commit and runs one lane of
 # scripts/merge-gate.sh's tree half with `--steps`. On a pull request that commit is GitHub's merge
 # of the pull request into master, and the `pr-` lanes run the steps no job holds. A guard test
 # holds the lists to every step of the half.
 #
 # A PULL REQUEST RUNS WHAT IT CAN AFFECT: a lane none of whose steps reads a path the pull request
 # changes from master (`merge-gate.sh --affected`) ends green after its first step, "skipped: no
-# affected path", since master's verdict on what those steps read stands. A train's gate runs
+# affected path", since master's verdict on what those steps read stands. A `gate/` branch runs
 # every lane. The nightly runs the lanes that run off a pull request, full (`--nightly`);
 # the `pr-` lanes stay with the pull request.
 #

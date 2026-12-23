@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Whether a checkout holds the private history: a tripwire publication.yml runs before any build.
-# The privacy boundary is the box's leak guard; this only catches pushing this private tree
-# itself. A public tree (scripts/public-tree.sh, `git archive`) drops every `export-ignore` path.
+# The privacy boundary is the box's leak guard; this only catches a push of a private
+# tree. A public tree (scripts/public-tree.sh, `git archive`) drops every `export-ignore` path.
 #
 #   scripts/public-source.sh [<dir>]   (default: the current directory)
 #

@@ -13,8 +13,7 @@ name: Quick checks
 on:
   push:
     branches: [ master ]
-  # Not on pull requests: every train is gated again on the merged tree, so a run per push to
-  # a PR branch only spends the private repository's minutes.
+  # Not on pull requests: gate.yml runs there, on the merged tree.
   workflow_dispatch: {}
 
 concurrency:
