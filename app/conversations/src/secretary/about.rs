@@ -41,18 +41,15 @@ pub fn round_touches(turns: &[Said], span: (usize, usize), reference: &Reference
         })
 }
 
-/// The span owning turn index `target`, clamped to the nearest end; mirrors the page's proposal
-/// placement.
+/// Which of the rounds that start at `starts` a card said after `after_turn` turns stands in: the
+/// last begun by then, else the first.
 #[must_use]
-pub fn owning_span(spans: &[(usize, usize)], target: usize) -> usize {
-    match spans
-        .iter()
-        .position(|&(start, end)| target >= start && target <= end)
-    {
-        Some(index) => index,
-        None if spans.is_empty() => 0,
-        None => usize::from(target >= spans[0].0) * (spans.len() - 1),
-    }
+pub fn owner(
+    starts: impl DoubleEndedIterator<Item = usize> + ExactSizeIterator,
+    after_turn: usize,
+) -> usize {
+    let mut starts = starts;
+    starts.rposition(|start| start < after_turn).unwrap_or(0)
 }
 
 #[cfg(test)]

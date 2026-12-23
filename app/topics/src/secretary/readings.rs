@@ -490,8 +490,10 @@ pub fn conversation(
             .standings()
             .filter(|standing| {
                 spans.is_empty()
-                    || touched
-                        [about::owning_span(&spans, standing.asking.after_turn.saturating_sub(1))]
+                    || touched[about::owner(
+                        spans.iter().map(|&(start, _)| start),
+                        standing.asking.after_turn,
+                    )]
             })
             .map(|standing| {
                 drawn(
