@@ -49,7 +49,7 @@ flowchart LR
   app -->|"your tap, and only your tap"| out["Mail sent · a sign-in started"]
 ```
 
-1. **Mail is synced** every five minutes, plus a push wake for Microsoft accounts (IMAP IDLE).
+1. **Mail is synced** every five minutes, and sooner for an account whose plugin signs in to IMAP (IDLE).
 2. **The triage agent** reads each new message and writes what it implies —
    a new todo, a change of deadline, a completion — as a *card in your Inbox*.
    Nothing reaches your todos until you tap the card. It runs behind a fence
