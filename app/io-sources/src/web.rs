@@ -182,33 +182,37 @@ mod tests {
         text.parse().expect("a public URL")
     }
 
-    fn resp(status: u16, (name, value): (&str, &str)) -> Result<Resp, HttpError> {
-        Ok(Resp {
+    fn resp(status: u16, (name, value): (&str, &str)) -> Resp {
+        Resp {
             status,
             headers: vec![(name.to_owned(), value.to_owned())],
             body: b"the page".to_vec(),
-        })
+        }
     }
 
     /// One site: `www.example.org` sends to its home, the bare name to `www.`, `/away` to
     /// another site, `/in` to a private address, `/inside` to a name that resolves to one, and
     /// `/round` to itself.
     fn site(pass: Pass<'_>, from: &str) -> Result<String, WebFailure> {
-        let http = Scripted::new(|req| match req.url.as_str() {
-            "https://example.org/" => resp(301, ("location", "https://www.example.org/")),
-            "https://www.example.org/" => resp(302, ("location", "/home")),
-            "https://www.example.org/home" => resp(200, ("content-type", "text/plain")),
-            "https://www.example.org/away" => resp(302, ("location", "https://other.example/")),
-            "https://www.example.org/in" => resp(302, ("location", "http://10.0.0.1/")),
-            "https://www.example.org/inside" => {
-                resp(302, ("location", "https://example.org/rebound"))
-            }
-            "https://example.org/rebound" => Err(HttpError::Private {
-                host: "example.org".to_owned(),
-                ip: std::net::IpAddr::from([10, 0, 0, 1]),
-            }),
-            "https://www.example.org/round" => resp(302, ("location", "/round")),
-            _ => resp(503, ("content-type", "text/html")),
+        let http = Scripted::new(|req| {
+            Ok(match req.url.as_str() {
+                "https://example.org/" => resp(301, ("location", "https://www.example.org/")),
+                "https://www.example.org/" => resp(302, ("location", "/home")),
+                "https://www.example.org/home" => resp(200, ("content-type", "text/plain")),
+                "https://www.example.org/away" => resp(302, ("location", "https://other.example/")),
+                "https://www.example.org/in" => resp(302, ("location", "http://10.0.0.1/")),
+                "https://www.example.org/inside" => {
+                    resp(302, ("location", "https://example.org/rebound"))
+                }
+                "https://example.org/rebound" => {
+                    return Err(HttpError::Private {
+                        host: "example.org".to_owned(),
+                        ip: std::net::IpAddr::from([10, 0, 0, 1]),
+                    });
+                }
+                "https://www.example.org/round" => resp(302, ("location", "/round")),
+                _ => resp(503, ("content-type", "text/html")),
+            })
         });
         Fetcher::over(Arc::new(http), Duration::from_secs(1))
             .page(&url(from), pass)
