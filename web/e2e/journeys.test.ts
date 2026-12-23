@@ -489,10 +489,8 @@ if (COPY !== undefined) {
     await copyStep(done, "the device is trusted in the copy", () => trustThisDevice(page, COPY, instance).then(() => undefined));
     await copyStep(done, "the page loads the copy cold", () => cold(COPY));
     await copyStep(done, "the journey files its cards", async () => {
-      for (const todo of [dismissed, confirmed]) {
-        const filed = rerunTriageAt(instance, "--hold", todo);
-        assert.ok(filed.ran, `the copy took no card for ${todo}: ${filed.refused}`);
-      }
+      const filed = rerunTriageAt(instance, "--hold", dismissed, "--hold", confirmed);
+      assert.ok(filed.ran, `the copy took no cards: ${filed.refused}`);
     });
     let [dismissCard, confirmCard] = ["", ""];
     await copyStep(done, "the Inbox draws the cards", async () => {
