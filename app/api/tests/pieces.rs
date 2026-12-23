@@ -28,6 +28,7 @@ use suzatary_memory::secretary::words::Words;
 use suzatary_store::store::Reads as _;
 use suzatary_store::store::{Doc as _, Prodrome as _};
 use suzatary_stores::stores::conversations::InMemory;
+use suzatary_topics::wire::topics::Counted;
 
 use crate::scene::{Ledgers, skeleton_at, take_piece};
 
@@ -223,6 +224,11 @@ impl Writer {
     }
 }
 
+/// The conversation a piece holds whole or not at all.
+fn group_of(object: &Envelope<LineEvent>) -> Option<ConversationId> {
+    object.event().map(|line| line.conversation().clone())
+}
+
 /// Everything an object rests on, as named in it: its parents, and a change's genesis.
 fn rests_on(object: &Envelope<LineEvent>) -> Vec<Hash> {
     let mut on = parents_of(object);
@@ -281,13 +287,23 @@ proptest! {
             prop_assert!(asked <= first.len() + moves.len() * 4 + 1, "the pull ends");
             let objects = store.lines.lines.objects().expect("reads");
             let by_name: BTreeMap<&Hash, &Envelope<LineEvent>> = objects.iter().map(|(n, o)| (n, o)).collect();
-            let piece = routes::store_objects_since(&store.lines.lines, &since, books, now(), Cut::Bytes(budget)).expect("a piece");
+            let piece = routes::store_objects_since(&store.lines.lines, &since, books, now(), crate::scene::cut_of(budget)).expect("a piece");
             prop_assert_eq!(piece.objects.since, suzatary_store::wire::store::SinceRead::Known);
             let lacked = objects.len() - held.len();
             prop_assert_eq!(piece.objects.objects.is_empty(), lacked == 0);
             prop_assert_eq!(piece.rest, lacked - piece.objects.objects.len());
-            let bytes: usize = piece.objects.objects.iter().map(|o| o.literal.len()).sum();
-            prop_assert!(bytes <= budget || piece.objects.objects.len() == 1, "{} bytes over {}", bytes, budget);
+            // It ends a conversation, and every run of whole ones in it but the last is under the
+            // budget.
+            let mut runs: Vec<(Option<ConversationId>, usize)> = Vec::new();
+            for object in &piece.objects.objects {
+                let group = group_of(by_name[&Hash::new(object.hash.clone()).expect("a name")]);
+                match runs.last_mut() {
+                    Some((last, bytes)) if group.is_some() && *last == group => *bytes += object.literal.len(),
+                    _ => runs.push((group, object.literal.len())),
+                }
+            }
+            let under: usize = runs.iter().rev().skip(1).map(|(_, bytes)| bytes).sum();
+            prop_assert!(under < budget, "{} bytes before the last group, budget {}", under, budget);
             for object in &piece.objects.objects {
                 let name = Hash::new(object.hash.clone()).expect("a name");
                 prop_assert!(held.insert(name), "{} sent again", object.hash);
@@ -385,7 +401,7 @@ proptest! {
         let mut since = Since::Nothing;
         let mut nodes: Vec<suzatary_lines::wire::lines::SkeletonNode> = Vec::new();
         loop {
-            let piece = skeleton_at(books, store.lines.conversations(), &since, now(), Cut::Bytes(budget));
+            let piece = skeleton_at(books, store.lines.conversations(), &since, now(), crate::scene::cut_of(budget));
             nodes.extend(piece.nodes.clone());
             if piece.rest == 0 {
                 break;
@@ -453,7 +469,7 @@ fn landed_by_pieces(
             store.lines.conversations(),
             &since,
             now(),
-            Cut::Bytes(budget),
+            crate::scene::cut_of(budget),
         );
         let heads: BTreeSet<Hash> = match &piece.heads {
             suzatary_lines::wire::lines::Heads::These { heads } => heads
@@ -589,7 +605,7 @@ proptest! {
         let mut moved = false;
         let mut asked = 0usize;
         let last = loop {
-            let piece = skeleton_at(books, store.lines.conversations(), &since_now, now(), Cut::Bytes(budget));
+            let piece = skeleton_at(books, store.lines.conversations(), &since_now, now(), crate::scene::cut_of(budget));
             for node in &piece.nodes {
                 for parent in &node.parents {
                     let parent = Hash::new(parent.clone()).expect("a name");
@@ -1202,7 +1218,7 @@ fn a_pull_s_size_is_the_weight_its_pieces_send() {
             store.lines.conversations(),
             &since,
             now(),
-            Cut::Bytes(2000),
+            crate::scene::cut_of(2000),
         );
         said.get_or_insert(piece.size);
         sent += piece.weight;
@@ -1214,9 +1230,14 @@ fn a_pull_s_size_is_the_weight_its_pieces_send() {
     assert_eq!(said, Some(sent), "the skeleton");
     let (mut since, mut sent, mut said) = (Since::Nothing, 0usize, None);
     loop {
-        let piece =
-            routes::store_objects_since(&store.lines.lines, &since, books, now(), Cut::Bytes(2000))
-                .expect("a piece");
+        let piece = routes::store_objects_since(
+            &store.lines.lines,
+            &since,
+            books,
+            now(),
+            crate::scene::cut_of(2000),
+        )
+        .expect("a piece");
         said.get_or_insert(piece.size);
         sent += piece.weight;
         if piece.rest == 0 {
@@ -1324,7 +1345,7 @@ fn every_conversation_of_the_known_store_pulled_has_a_closed_frontier() {
             lines.conversations(),
             &since,
             now(),
-            Cut::PIECE,
+            Cut::piece(),
         ))
     })
     .expect("pulled");
@@ -1344,4 +1365,97 @@ fn every_conversation_of_the_known_store_pulled_has_a_closed_frontier() {
         "the store's conversations read"
     );
     assert_eq!(open, Vec::<&ConversationId>::new());
+}
+
+/// The stream a device draws from what `replica` holds, every page of it, after fetching the
+/// content of the lines it chooses.
+fn drawn(
+    store: &Writer,
+    replica: &mut suzatary_lines::secretary::held_replica::HeldReplica,
+) -> Option<Vec<suzatary_topics::wire::topics::StreamRound>> {
+    use suzatary_lines::secretary::held_lines::Part;
+    use suzatary_topics::secretary::stream;
+    let counted = if replica.holds_all_said() {
+        Counted::Every
+    } else {
+        Counted::SoFar
+    };
+    let topics = suzatary_topics::secretary::topics::reading::Reading::default();
+    let chosen = BTreeSet::new();
+    let names = stream::choose(
+        replica.outlines().outlines(),
+        counted,
+        &topics,
+        &chosen,
+        100,
+    )
+    .expect("chooses")
+    .objects();
+    let sizes: BTreeMap<String, usize> = names
+        .iter()
+        .filter_map(|name| replica.outlines().node(name))
+        .map(|node| (node.hash.clone(), node.size))
+        .collect();
+    replica
+        .take(
+            fetched(store.lines.conversations(), &sizes)
+                .into_values()
+                .collect(),
+        )
+        .expect("taken");
+    let (outlines, held) = replica.reading();
+    stream::stream(
+        outlines.outlines(),
+        |id, turn, objects| held.part(id, Part::Round(turn), objects),
+        counted,
+        &topics,
+        &chosen,
+        100,
+        &suzatary_topics::secretary::readings::Dress::BARE,
+    )
+    .expect("drawn")
+    .map(|stream| stream.rounds)
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(64))]
+
+    /// Over a store delivered piece by piece, what the stream draws after each landing is the
+    /// newest rounds of the whole, each drawn as the whole draws it: no round is older than one
+    /// left out, and none calls words lost that a later piece holds.
+    #[test]
+    fn law_each_piece_draws_the_newest_rounds_of_the_whole(
+        script in prop::collection::vec(write(), 1..24),
+        budget in 200..4000usize,
+    ) {
+        let mut store = Writer::new();
+        for write in &script {
+            store.apply(write);
+        }
+        let ledgers = Ledgers::new();
+        let books = ledgers.books();
+        let mut replica = suzatary_lines::secretary::held_replica::HeldReplica::default();
+        let mut since = Since::Nothing;
+        let mut readings = Vec::new();
+        loop {
+            let piece = skeleton_at(books, store.lines.conversations(), &since, now(), crate::scene::cut_of(budget));
+            let rest = piece.rest;
+            since = Since::Frontier(Token::parse(&piece.frontier.digest).expect("a digest"));
+            take_piece(&mut replica, piece, 1);
+            let _ = replica.land();
+            prop_assert_eq!(replica.holds_all_said(), rest == 0);
+            readings.push(drawn(&store, &mut replica));
+            if rest == 0 {
+                break;
+            }
+        }
+        let whole = readings.pop().flatten().expect("the whole says its rounds");
+        for reading in readings.iter().flatten() {
+            prop_assert!(!reading.is_empty(), "a part said there is no round");
+            prop_assert!(
+                whole.ends_with(reading),
+                "drew {:#?}\nnot the newest of {:#?}", reading, whole
+            );
+        }
+    }
 }
