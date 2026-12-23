@@ -30,7 +30,7 @@ use std::process::{Command, Stdio};
 
 #[derive(Parser, Clone, PartialEq, Eq, Debug)]
 #[command(name = "scripts/deploy.sh")]
-pub struct Asked {
+pub(crate) struct Asked {
     #[arg(value_parser = commit)]
     rev: Oid,
     #[arg(long)]
@@ -46,7 +46,7 @@ fn commit(text: &str) -> Result<Oid, String> {
 }
 
 impl Asked {
-    pub fn parse(words: &[&str]) -> Result<Asked, Error> {
+    pub(crate) fn parse(words: &[&str]) -> Result<Asked, Error> {
         Asked::try_parse_from(std::iter::once("scripts/deploy.sh").chain(words.iter().copied()))
             .map_err(|e| Error::Usage(e.to_string()))
     }
@@ -147,7 +147,7 @@ struct Deploy {
 }
 
 /// Runs the deploy; the status to exit with: 0 live, 1 refused, 128 plus a signal that stopped it.
-pub fn run(asked: &Asked) -> Result<u8, Error> {
+pub(crate) fn run(asked: &Asked) -> Result<u8, Error> {
     let environment = Environment::read()?;
     let host = Host {
         signals: Signals::heeded()?,

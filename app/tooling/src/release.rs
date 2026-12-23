@@ -71,7 +71,7 @@ struct Release {
 }
 
 /// Cuts and records the release; the status to exit with.
-pub fn run() -> Result<u8, Error> {
+pub(crate) fn run() -> Result<u8, Error> {
     let root = git::top()?;
     std::env::set_current_dir(&root).map_err(|source| Error::Io {
         path: root.clone(),

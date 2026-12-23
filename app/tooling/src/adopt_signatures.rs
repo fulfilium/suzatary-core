@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 /// Everything that writes a chain, as nix/services.nix names the units.
-pub const WRITERS: [&str; 3] = [
+pub(crate) const WRITERS: [&str; 3] = [
     "suzatary-web.service",
     "suzatary-triage.timer",
     "suzatary-mail-idle.service",
@@ -278,7 +278,7 @@ fn env(name: &str) -> Option<std::ffi::OsString> {
 
 /// Adopts signatures on this box: the deployed tree and binary under `SUZATARY_ROOTS` and the
 /// instance the units read, `SUZATARY_INSTANCE`.
-pub fn run() -> Result<u8, Error> {
+pub(crate) fn run() -> Result<u8, Error> {
     // `systemctl --user` with no runtime directory answers empty rather than failing, so every
     // check would pass while asking nothing.
     if env("XDG_RUNTIME_DIR").is_none() {

@@ -15,7 +15,7 @@ use spec::{Spec, under};
 use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::path::Path;
-pub use verb::{Asked, run};
+pub(crate) use verb::{Asked, run};
 
 /// The environment a step runs in.
 pub(crate) type Env = BTreeMap<OsString, OsString>;

@@ -11,11 +11,11 @@ use std::io::IsTerminal;
 /// let terminal = suzatary_tooling::admitted::Terminal(());
 /// ```
 #[derive(Debug)]
-pub struct Terminal(());
+pub(crate) struct Terminal(());
 
 impl Terminal {
     #[must_use]
-    pub fn stdin() -> Option<Terminal> {
+    pub(crate) fn stdin() -> Option<Terminal> {
         std::io::stdin().is_terminal().then_some(Terminal(()))
     }
 }

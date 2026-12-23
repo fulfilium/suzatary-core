@@ -97,7 +97,7 @@ impl Supervisor {
     /// The runner of this process, made once: HUP, INT and TERM become events, and the process
     /// is its children's subreaper, so a group's orphans are reaped here and a group is gone only
     /// when the last of them is.
-    pub fn new() -> std::io::Result<Self> {
+    pub(crate) fn new() -> std::io::Result<Self> {
         rustix::process::set_child_subreaper(Some(rustix::process::getpid()))?;
         let (to, mail) = channel();
         let mut signals = signal_hook::iterator::Signals::new([
@@ -120,7 +120,7 @@ impl Supervisor {
     /// `started` is handed the group once it runs. Gives its status and what cut it: the group is
     /// sent TERM past `bound` or at a signal, whichever comes first, and KILL `GRACE` after that.
     /// A command that cannot start is said, and its status is `Unread`.
-    pub fn run(
+    pub(crate) fn run(
         &mut self,
         cmd: Command,
         log: &Path,
@@ -207,7 +207,7 @@ impl Supervisor {
 
     /// `work`'s value, or the first signal that comes before it: a wait with no child, as the
     /// nightly's for the lock.
-    pub fn until<T: Send + 'static>(
+    pub(crate) fn until<T: Send + 'static>(
         &mut self,
         work: impl FnOnce() -> T + Send + 'static,
     ) -> Result<T, Signal> {
