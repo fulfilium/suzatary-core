@@ -257,6 +257,8 @@ export interface Proposals extends Replicated, Written, Literals {
   taps: (rows: string, decisions: string) => string;
   /** Whether the card `decision` answers no longer asks for an answer, or is gone; throws where the inbox does not read. */
   card_ended: (decision: string) => boolean;
+  /** The taps the box has still to perform at `at`; none where the inbox does not read. */
+  unperformed: (at: string) => string[];
 }
 
 export interface Chains {

@@ -519,7 +519,8 @@ export namespace storeset {
     // spells it over the heads of the proposal's register, signs it and hands it over, as it does every decision it holds. A
     // hand-over that fails is tried again by the pacer, and the shell's mark says so once it is late: no toast speaks for it.
     const tap = async (proposal: string, answer: Tap, at: string, actor: string, holdMs: number): Promise<void> => {
-      await decided.answer(proposal, answer, at, actor, holdMs)
+      const row = await decided.answer(proposal, answer, at, actor, holdMs)
+      if (row !== null) say({ type: "Wrote", names: [row] })
       void writes.handOver("inbox").catch(() => {})
     }
 
@@ -530,7 +531,7 @@ export namespace storeset {
     // The ask, kept the same way; the box performs it once and answers it, and the answer is read from the store.
     const ask = async (text: string, at: string, actor: string): Promise<void> => {
       hearsAsks()
-      await decided.ask(text, at, actor)
+      say({ type: "Wrote", names: [await decided.ask(text, at, actor)] })
       void writes.handOver("asks").catch(() => {})
     }
 

@@ -16,6 +16,7 @@ use suzatary_base::conversation_id::ConversationId;
 use suzatary_base::offsets::Offset;
 use suzatary_base::reference::Reference;
 use suzatary_conversations::secretary::store::Stored;
+use suzatary_inbox::secretary::executor::{Verdict, verdict};
 use suzatary_inbox::secretary::inbox::Fold;
 use suzatary_lines::secretary::held_lines::{Admitted, Part};
 use suzatary_lines::secretary::held_replica::HeldReplica;
@@ -127,6 +128,25 @@ impl Proposals {
         let memory = memory_of(memory)?;
         let inbox = readings::inbox(&self.fold()?, &chains.set(now), memory.as_ref());
         read(&inbox, &inbox.failed)
+    }
+
+    /// The taps the box has still to perform at `at` (ISO): the writes that are not
+    /// over until it answers them, though it holds them. None where the inbox does not read.
+    pub fn unperformed(&self, at: &str) -> Result<Vec<String>, JsError> {
+        let at = parse_instant("at", at).map_err(refused)?;
+        let now = datetime_of(at).map_err(|e| refused(format!("at: {e}")))?;
+        let fold = self.fold().ok();
+        Ok(fold
+            .iter()
+            .flat_map(Fold::objects)
+            .flat_map(|object| {
+                object
+                    .taps
+                    .iter()
+                    .filter(move |tap| verdict(object, tap, now) == Verdict::Perform)
+                    .map(|tap| tap.name.to_hex())
+            })
+            .collect())
     }
 
     /// `rows` (`[ProposalRow]`, as the box drew them) decided as `decisions` (`{proposal: Standing}`)
