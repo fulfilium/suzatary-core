@@ -719,10 +719,10 @@ mkdir -p "$tls"
   cat leaf.pem ca.pem >cert.pem
 )
 spki="$(openssl x509 -in "$tls/leaf.pem" -pubkey -noout | openssl pkey -pubin -outform der | openssl dgst -sha256 -binary | base64)"
-# $SUZATARY_E2E_FIXTURES names the servers a run starts (scripts/look.sh needs six); empty, all.
+# $SUZATARY_E2E_FIXTURES names the servers a run starts (scripts/look.sh needs seven); empty, all.
 # `read` always starts: it is E2E_BASE.
 wanted() { [[ -z "${SUZATARY_E2E_FIXTURES:-}" || "$1" == read || " $SUZATARY_E2E_FIXTURES " == *" $1 "* ]]; }
-fixtures=(read proposed bootstrap connect links epoch lines rescrub wide calm lone settled planned unrooted weighted apart shell)
+fixtures=(read proposed bootstrap connect links epoch lines rescrub wide calm lone settled planned unrooted split weighted apart shell)
 # Journey 6's server needs the newest release's bundle, so only a run of web/e2e/journeys.test.ts starts it.
 if [[ ${#names_given[@]} -eq 0 || " ${names_given[*]} " == *" journeys "* ]]; then fixtures+=(before); fi
 # Journey 8 (web/e2e/journeys.test.ts) runs over the deploy's copy; the tree half sets none.
@@ -750,7 +750,9 @@ lines_shape=(
   # takes no write from the fixture (door 1 reads its personal terms).
   --todos "suzatary=${SUZATARY_E2E_TODOS_UPKEEP:-0}"
 )
-begin lines && start lines "${lines_shape[@]}"
+# A store with no groups is unranked: a ranked fold moves at once (`next` is its own instant and a microsecond), and
+# the tab's folding it again is not what web/e2e/bigstore.test.ts measures.
+begin lines && start lines --stock lone "${lines_shape[@]}"
 begin rescrub && start rescrub --lines "${SUZATARY_E2E_RESCRUB_LINES:-500}" --conversations "${SUZATARY_E2E_RESCRUB_CONVERSATIONS:-30}" --sealed unversioned
 begin wide && start wide --wide 400
 # web/e2e/pages.test.ts: the Todos page over each state a store can be in that the cast never shows.
@@ -761,6 +763,8 @@ begin settled && start settled --stock settled
 # Its situations under no group: no root, so the box sends no price.
 begin planned && start planned --stock planned
 begin unrooted && start unrooted --stock unrooted
+# Two goals at the top, so nothing is ranked (the gallery only).
+begin split && start split --stock split
 # The Todos page over a group whose member has an offset, so it draws a note (the gallery only).
 begin weighted && start weighted --stock weighted
 # One todo that two writers changed apart, for the notice on its page (the gallery only).

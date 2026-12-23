@@ -1513,6 +1513,37 @@ fn reach(situation: &str, level: f64) -> anyhow::Result<prodrome_data::moves::Mo
     })
 }
 
+/// The groups over the situations of `stock`'s plan: the id, the title and the members of each.
+fn components(stock: Stock) -> anyhow::Result<Vec<(&'static str, &'static str, Vec<Edge>)>> {
+    let to = |id: &str| -> anyhow::Result<Edge> { Ok(Edge::to(TodoId::new(id)?)) };
+    Ok(match stock {
+        Stock::Planned => vec![
+            (
+                "household",
+                "The household",
+                vec![to("home")?, to("garden")?],
+            ),
+            ("records", "The records", vec![to("papers")?]),
+            ("plan", "The plan", vec![to("household")?, to("records")?]),
+        ],
+        Stock::Split => vec![
+            (
+                "household",
+                "The household",
+                vec![to("home")?, to("garden")?],
+            ),
+            ("records", "The records", vec![to("papers")?]),
+        ],
+        Stock::Unrooted
+        | Stock::Cast
+        | Stock::Weighted
+        | Stock::Calm
+        | Stock::Settled
+        | Stock::Lone
+        | Stock::Apart => Vec::new(),
+    })
+}
+
 /// The planned stock's store: three situations under two components and one root, so the box
 /// prices each action by the situations it moves, and nine actions.
 fn write_plan<E: std::error::Error + Send + std::marker::Sync + 'static>(
@@ -1550,26 +1581,7 @@ fn write_plan<E: std::error::Error + Send + std::marker::Sync + 'static>(
     for (id, title, level) in SITUATIONS {
         record(id, suzatary_record::role::SITUATION, title, mk_flat(level)?)?;
     }
-    let to = |id: &str| -> anyhow::Result<Edge> { Ok(Edge::to(TodoId::new(id)?)) };
-    let components = match stock {
-        Stock::Planned => vec![
-            (
-                "household",
-                "The household",
-                vec![to("home")?, to("garden")?],
-            ),
-            ("records", "The records", vec![to("papers")?]),
-            ("plan", "The plan", vec![to("household")?, to("records")?]),
-        ],
-        Stock::Unrooted
-        | Stock::Cast
-        | Stock::Weighted
-        | Stock::Calm
-        | Stock::Settled
-        | Stock::Lone
-        | Stock::Apart => Vec::new(),
-    };
-    for (id, title, members) in components {
+    for (id, title, members) in components(stock)? {
         record(
             id,
             "todo",
@@ -1616,8 +1628,8 @@ fn write_plan<E: std::error::Error + Send + std::marker::Sync + 'static>(
     Ok(())
 }
 
-/// One group for each group the cast names, so the list draws sections. No group is the root: a
-/// store with one root prices its todos under its objectives, which the cast leaves out.
+/// One group for each group the cast names, so the list draws sections, and one group over them,
+/// so the store has one top and is ranked.
 fn write_cast_groups<E: std::error::Error + Send + std::marker::Sync + 'static>(
     write: &impl Fn(suzatary_record::record::TodoEvent) -> Result<Hash, E>,
     stock: Stock,
@@ -1641,6 +1653,7 @@ fn write_cast_groups<E: std::error::Error + Send + std::marker::Sync + 'static>(
         return Ok(());
     }
     let edges = |ids: Vec<TodoId>| ids.into_iter().map(Edge::to).collect::<Vec<_>>();
+    let mut groups = Vec::new();
     for (at, (name, ids)) in members.into_iter().enumerate() {
         let mut edges = edges(ids);
         if let (Stock::Weighted, 0, Some(first)) = (stock, at, edges.first_mut()) {
@@ -1649,7 +1662,17 @@ fn write_cast_groups<E: std::error::Error + Send + std::marker::Sync + 'static>(
         let body = format!("{}{}", name[..1].to_uppercase(), &name[1..]);
         let id = TodoId::new(name)?;
         write_group(&write, id.as_str(), &body, born_at, made_at, owner, edges)?;
+        groups.push(id);
     }
+    write_group(
+        &write,
+        "everything",
+        "Everything",
+        born_at,
+        made_at,
+        owner,
+        edges(groups),
+    )?;
     Ok(())
 }
 
@@ -2516,6 +2539,8 @@ pub enum Stock {
     Planned,
     /// The planned stock's situations and actions under no group, so no root and no price.
     Unrooted,
+    /// The planned stock without its top group, so two groups stand at the top and no root.
+    Split,
     /// Every todo of the cast, the first member of the first group counting little to it, so the
     /// list draws that group's note.
     Weighted,
@@ -2533,13 +2558,13 @@ impl Stock {
             Stock::Calm => vec![&todos.flat, &todos.checklist, &todos.high],
             Stock::Settled => vec![&todos.resolved],
             Stock::Lone | Stock::Apart => vec![&todos.flat],
-            Stock::Planned | Stock::Unrooted => Vec::new(),
+            Stock::Planned | Stock::Unrooted | Stock::Split => Vec::new(),
         }
     }
 
     /// Whether it writes the situations and actions of the plan.
     fn plans(self) -> bool {
-        matches!(self, Stock::Planned | Stock::Unrooted)
+        matches!(self, Stock::Planned | Stock::Unrooted | Stock::Split)
     }
 }
 

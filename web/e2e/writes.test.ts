@@ -268,6 +268,10 @@ app.scene("ticking a subtodo moves the chip", async () => {
 app.scene("deferring a todo takes it to the bottom of the list, fully fulfilled until the day", async () => {
   await app.open(WRITE_BASE);
   const id = await addTodo(app.page, "Defer me until later", true);
+  // In a ranked store a todo in no group has no price, so the terminal puts it under one before the order is read.
+  atTheTerminal(["todo", "update", "home", "--members", `+${id}`]);
+  // The group's reading lands after the row's price does, so the order is read once the row stands under the group.
+  await app.page.waitFor(`document.querySelector('.tree .group[data-group="t:home"] ${row(id).replace(".tree ", "")}') !== null`, { timeout: 15000 });
   const before = await everyTodo(app.page);
   const indexBefore = before.indexOf(id);
   assert.ok(indexBefore >= 0);
@@ -343,7 +347,6 @@ app.scene("the toast's Undo button reopens what was just completed, and U redoes
     await app.open(WRITE_BASE);
     assert.equal(await stateOf(id), "open");
     await untilReplica(app.page);
-    const open = await app.page.evaluate<string>(`document.querySelector('${row(id)}').dataset.worth`);
 
     await doneFromList(app.page, id);
     // The act takes the line off the OPEN list once the box has it, so the toast's own button — not the list's cursor —
@@ -369,8 +372,8 @@ app.scene("the toast's Undo button reopens what was just completed, and U redoes
       `fetch("/api/fold").then((r) => r.json()).then((b) => b.entries.some((e) => e.todo === "${id}" && e.state === "open"))`,
       { timeout: 15000 },
     );
-    // Settled once a reading that believes the undo is drawn: it prices the line open again.
-    await app.page.waitFor(`document.querySelector('${row(id)}')?.dataset.worth === ${JSON.stringify(open)}`, { timeout: 15000 });
+    // Settled once the line has a price again and nothing is on its way; the price itself moves with the clock.
+    await app.page.waitFor(`(document.querySelector('${row(id)}')?.dataset.worth ?? "null") !== "null" && ${ON_ITS_WAY} === 0`, { timeout: 15000 });
     const seen = await app.page.evaluate<(string | null)[]>(`(window.__lineWatch.disconnect(), (window.__lineWatch = null), window.__line)`);
     const back = seen.findIndex((worth) => worth !== null);
     assert.ok(back !== -1, "the line came back");

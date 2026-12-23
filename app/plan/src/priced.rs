@@ -7,10 +7,11 @@ use std::collections::{BTreeMap, BTreeSet};
 use prodrome_data::event::TodoId;
 use prodrome_data::instant::instant_of;
 use prodrome_fpl::fpl::{Env, Instant, Member, Prodrome, Stores};
-use prodrome_reading::groups::{Gap, Groups, Located, Moves, Plan, Root, Shape, Step, located};
+use prodrome_reading::groups::{Gap, Groups, Located, Moves, Plan, Shape, Step, located};
 use prodrome_todo::event::Effects;
 use suzatary_record::moves::moves_of;
 use suzatary_record::record::Entry;
+use suzatary_todo::one_store::{self, Top};
 
 /// An open todo: what it costs, and the goals its effects name, in id order.
 #[derive(Debug, Clone, PartialEq)]
@@ -60,16 +61,20 @@ impl<'a> Rows<'a> {
         self.entries.first().map(|entry| located(entry).0)
     }
 
-    /// The store alone, and its one root, the objective of its own plan. A store with no rows has
-    /// neither.
-    fn alone(&self, now: Instant) -> Option<(Stores, Option<Located>)> {
+    /// What stands at the top of this store's groups, read at `now`. A store with no rows has no
+    /// group.
+    #[must_use]
+    pub fn top(&self, now: Instant) -> Top {
+        self.alone(now).map_or(Top::NoGoals, |(.., top)| top)
+    }
+
+    /// The store alone, its prodrome, and what stands at the top of its groups. A store with no
+    /// rows has none.
+    fn alone(&self, now: Instant) -> Option<(Stores, Prodrome, Top)> {
         let home = self.home()?;
         let stores = Stores::new().with(home.clone(), member(self.env));
-        let root = match Groups::read(self.entries, now, &stores).root(&home) {
-            Root::One(root) => Some((home, root)),
-            Root::Missing | Root::Several(_) => None,
-        };
-        Some((stores, root))
+        let top = one_store::top(&Groups::read(self.entries, now, &stores), &home);
+        Some((stores, home, top))
     }
 
     /// The plan of this store alone: the levels of its goals, and the prices of its todos under its
@@ -77,10 +82,12 @@ impl<'a> Rows<'a> {
     /// plan.
     #[must_use]
     pub fn own(&self, now: Instant) -> Option<Plan> {
-        let (stores, root) = self.alone(now)?;
-        match root {
-            Some(root) => plan(&[*self], &stores, &root, now),
-            None => Plan::read_unpriced(self.entries, now, &Moves::of(self.entries), &stores).ok(),
+        let (stores, home, top) = self.alone(now)?;
+        match top {
+            Top::One(root) => plan(&[*self], &stores, &(home, root), now),
+            Top::NoGoals | Top::Unranked(_) => {
+                Plan::read_unpriced(self.entries, now, &Moves::of(self.entries), &stores).ok()
+            }
         }
     }
 
@@ -96,8 +103,11 @@ impl<'a> Rows<'a> {
         now: Instant,
         step: Step,
     ) -> Option<BTreeMap<Located, Gap>> {
-        let (stores, root) = self.alone(now)?;
-        let root = root?;
+        let (stores, home, top) = self.alone(now)?;
+        let root = match top {
+            Top::One(root) => (home, root),
+            Top::NoGoals | Top::Unranked(_) => return None,
+        };
         let goals: BTreeSet<Located> = self
             .entries
             .iter()

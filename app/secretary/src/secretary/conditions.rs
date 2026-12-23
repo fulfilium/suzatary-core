@@ -25,6 +25,28 @@ pub struct Family {
 }
 
 impl Family {
+    /// The family of the ids [`Family::id`] makes under `prefix`.
+    #[must_use]
+    pub fn named(prefix: &str) -> Self {
+        Self {
+            prefix: prefix.to_owned(),
+            digits: 12,
+        }
+    }
+
+    /// The id of `name` in this family: its prefix and the first hex digits of the name's
+    /// digest, since a todo id is letters and digits and a name may not be.
+    #[must_use]
+    pub fn id(&self, name: &str) -> String {
+        use sha2::Digest as _;
+        let digest = hex::encode(sha2::Sha256::digest(name));
+        format!(
+            "{}{}",
+            self.prefix,
+            &digest[..self.digits.min(digest.len())]
+        )
+    }
+
     fn has(&self, id: &str) -> bool {
         id.strip_prefix(&self.prefix).is_some_and(|rest| {
             rest.len() == self.digits && rest.bytes().all(|byte| byte.is_ascii_hexdigit())

@@ -13,8 +13,6 @@ use crate::secretary::keep::{Evidence, on_the_owners_clock};
 
 const MAIL: &str = "mailsync";
 const DEVICE: &str = "devicereport";
-/// The hex digits of a source's digest in its row's id.
-const DIGITS: usize = 12;
 
 /// What a stalled source names: the account whose sync failed, or the device that holds answers.
 enum Subject<'a> {
@@ -34,16 +32,13 @@ impl<'a> Subject<'a> {
         }
     }
 
-    /// Its row's id: a prefix and a digest of its name, since a todo id is letters and digits
-    /// and an address is not.
+    /// Its row's id, in the family of its kind.
     fn todo(&self) -> String {
-        use sha2::Digest as _;
         let (prefix, name) = match self {
             Self::Mail(account) => (MAIL, account.to_lowercase()),
             Self::Device(key) => (DEVICE, key.as_str().to_owned()),
         };
-        let digest = hex::encode(sha2::Sha256::digest(name));
-        format!("{prefix}{}", &digest[..DIGITS])
+        Family::named(prefix).id(&name)
     }
 
     /// Its failure since `since`: the box's own text, with every name escaped as data. A mail
@@ -101,10 +96,7 @@ pub fn reading(healths: &Healths<SourceKey>, now: Instant, zone: Zone) -> Readin
         read: "The health register shows this source working, or no longer holds it.".to_owned(),
         cleared: families
             .iter()
-            .map(|prefix| Family {
-                prefix: (*prefix).to_owned(),
-                digits: DIGITS,
-            })
+            .map(|prefix| Family::named(prefix))
             .collect(),
         said,
     }
