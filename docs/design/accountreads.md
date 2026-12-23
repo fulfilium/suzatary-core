@@ -26,7 +26,8 @@ The wish had two halves. "The model never sees a password, a cookie or a token" 
 the box has none. "The server signs in" is the half this design refuses.
 
 Two stages are specified below. The first is one bullet in `SECRETARY.md` and one repair: today,
-erasing a turn does not delete the file that was sent with it.
+erasing a turn does not delete the file that was sent with it. Section 9 is about a gap that is there
+with or without this design: pasted text counts as the person's own words.
 
 ## 1. Ten questions, and what already answers them
 
@@ -100,14 +101,22 @@ of what the box lacks:
 | What remains after | a session, and the pages already read | the file, until its turn is erased |
 
 **What remains is wrong today, and Stage 1 repairs it.** When a turn is erased, its file leaves the
-search index and `upload_read` refuses it. I found no code that deletes the file's bytes:
-`app/io-local/src/blobs.rs` has `put` and `read` only, and `Holder::ALL`, the list of what an erasure
-empties, does not name uploads. The bytes stay in `secretary/attachments` on the box, and
-`scripts/vault-backup.sh` copies that directory into each daily snapshot. An assistant that asks for
-a page of test results must be able to delete it.
+search index and `upload_read` refuses it. The file's bytes stay. `Blobs` is a `Docs`, whose `remove`
+exists and takes an absent file as success (`app/io-local/src/docs.rs`), but I found no code that
+calls it for an upload, and `Holder::ALL`, the list of what an erasure empties, does not name
+uploads. The bytes stay in `secretary/attachments` on the box, and `scripts/vault-backup.sh` copies
+that directory into each daily snapshot. An assistant that asks for a page of test results must be
+able to delete it.
 
 After the repair, this remains when a turn is erased:
 
+- **the assistant's answer**, which is another turn and can quote the page. "Erase" names one turn.
+  I recommend that the person erases the answer too, with the answer's own "Erase"; that needs no
+  code. One control that offers both is a later step, if the person asks for it;
+- a summary that read the answer, until the answer is erased. A summary that read the erased turn
+  itself goes in the same sweep (`app/stores/tests/digest.rs` tests this);
+- a remembered fact that holds the page's words, until the person forgets that fact;
+- the same file, if it was picked again and not sent (Stage 1 says why);
 - a copy in the vault's encrypted snapshots, for up to seven days;
 - a card or a briefing that quoted the page, in the data repository's history (`Holder::DataHistory`
   already says so);
@@ -132,8 +141,8 @@ After the repair, this remains when a turn is erased:
   prevents it.
 - **Pasted text counts as the person's own words.** `taint::of_turn` calls a person's turn with no
   attachment `Clean`. So if the person copies the page's text into the box, the page's orders arrive
-  as theirs, and a write to memory needs no card. This gap exists today. Stage 1 asks for a file, never
-  a paste; Stage 2 closes more of it.
+  as theirs, and a write to memory needs no card. This gap exists today, with or without this design.
+  Stage 1 asks for a file, never a paste. Section 9 is about the gap itself.
 - **A picture cannot be masked.** A PDF whose text names an identity number is held back, and the
   composer offers to keep it private. A screenshot has no text to check, so the model sees every
   number in it, and any token in the address bar. The request therefore asks for only the part of the
@@ -163,17 +172,49 @@ store and redirects, all in the host. Each site then needs its own plugin, which
 changes. Three large sites (two parcel carriers and a shop) refused an ordinary automated GET of even
 their public terms page while I wrote this.
 
-**A real browser on the person's own computer.** There are two forms:
+**A real browser on the person's own computer.** There are three forms:
 
 - *The box drives it.* Since version 136, Chrome refuses remote debugging of the person's normal
   profile, because of "an increase in attackers using Chrome Remote Debugging to extract cookies"
-  ([Chrome][debug]). A separate profile means a second set of sign-ins, open to whatever can reach the
-  debugging port.
+  ([Chrome][debug]). A separate profile means a second set of sign-ins, open to whatever can reach
+  the debugging port.
 - *An extension the person clicks.* With `activeTab`, it gets "temporary access to the currently
   active tab when the user invokes the extension", which ends when they leave the page
   ([Chrome][activetab]). This is the only automatic form with the right authority: one page, one
   click, no password. It costs one more program to sign, publish and update, and it does not help on
   the phone. It is the design to reach for if Stage 1 shows a real need.
+- *An extension that exists: Claude in Chrome*, driven by a Claude Code session on that computer. We
+  write no extension and no password reaches us. This is from its public documentation, read on
+  2026-12-23; I did not run it.
+  - *Authority.* It "shares your browser's login state, so it can access any site you're already
+    signed into" ([Claude Code][chrome]). It clicks and types as well as reads; the documentation
+    describes no read-only mode. The person allows one action, or all actions on one site
+    ([permissions][chromeperm]). In a Claude Code session the grant for a site is "for the session";
+    an "always allow" given in the extension stays until the person revokes it in its settings. In
+    the automatic modes most actions do not ask. No grant means "read this one page".
+  - *A hostile page.* The model reads the page while it holds a browser with every sign-in of the
+    person. Its makers call prompt injection "the biggest risk facing browser-using AI tools" and say
+    that "the risk is not zero". They advise a separate browser profile without banking, health or
+    government accounts ([safety][chromesafe]), which are the pages this design is about. In their
+    test of November 2025, an attacker with 100 attempts per case succeeded in 1.4% of attacks
+    against the best model, with safeguards ([research][chromeinj]); the safety page now says less
+    than 0.08% for a newer model. In the chat, an order in an attached picture meets no signed-in
+    browser, and each write after it is a card.
+  - *What runs, and where.* Chrome, open; the extension; and a Claude Code session on that computer,
+    awake. It does not run on mobile devices. The session needs its own sign-in to a paid plan: the
+    `setup-token` kind that the box uses is not supported. At a sign-in page or a CAPTCHA it pauses,
+    and the person does that part.
+  - *How a request would reach it.* Through Remote Control: a session on that computer, started with
+    `--chrome`, can be steered from another device while the computer stays on ([Remote
+    Control][remote]). The documentation describes no way for a program such as our box to hand it
+    one request, and does not say whether the browser's own prompts can be answered from the phone.
+    So the yes would be given in Claude Code's prompt, for an action or a site, and not on our card
+    for one act.
+
+  It is better than the click-only extension when the person already sits at that computer, when the
+  answer takes several pages, or when it is needed once: there is nothing to build. It is worse on
+  authority, on what a hostile page can reach, and on the rule of one card for one act. The person
+  can use it today without us. The box should not depend on it.
 
 **A real browser on the server.** It costs the memory and disk above. Chrome now ships a new stable
 version every two weeks ([Chrome][twoweeks]), so the server gets an update that often or runs an old
@@ -206,7 +247,8 @@ copying, and then the person decides.
 
 ## 7. What the person sees, on a phone
 
-All of these are drawn today. Stage 1 adds no control and no new words on the page.
+All of these are drawn today. Stage 1 adds no control. It changes one sentence, the reason on the
+card in the last row.
 
 | State | What shows |
 |---|---|
@@ -218,7 +260,8 @@ All of these are drawn today. Stage 1 adds no control and no new words on the pa
 | Refused: too large | "the file is … bytes; the limit for its type is …" |
 | Held back: a PDF that names an identity number | The composer offers "Keep it private" or "Don't send it". |
 | Done | The picture or the PDF's chip on the turn, then the answer, which names the page it read. |
-| Undone | "Erase" on the turn, then "Erase these words for good?". After Stage 1 the file goes too. |
+| Undone | "Erase" on the turn, then "Erase these words for good?". After Stage 1 the file goes too. The answer stays, with the page's words in it, until the person taps "Erase" on the answer as well. |
+| A card that attaches the erased file, tapped | The card says that nothing was sent, and why: "the attached file … is not on the box: it was erased, or never sent". |
 
 If the person ignores the request, nothing happens. The assistant does not ask again, and nothing
 waits in the Inbox.
@@ -235,21 +278,62 @@ Two commits, in this order.
   `Holder::Keys` in `ALL`. Its name is "the files sent with them".
 - Change the name of `Holder::Vault` so that it also covers the files: "the keys and the files in the
   vault's encrypted snapshots on Drive". Its fate stays "for up to seven days".
-- `Blobs` and `AttachmentStore` get a `delete` by `AttachmentId`. A file that is already absent is
-  success. For a private file, it deletes the box's note and masked text; the Drive file stays.
-- The sweep reads the erased turn's attachment ids while the turn's key still exists. It deletes each
-  file that no live turn names, and only then destroys the key. If a deletion fails, the key stays and
-  the next sweep tries again, which is the rule the other holders follow.
-- Do not delete "every file that no live turn names" in the regular sweep: a file is uploaded before
-  the turn that names it, so that rule would delete a file on its way.
+- `AttachmentStore` gets one method, `remove`, by `AttachmentId`. It removes the file, the private
+  file's note with its masked text, and the mark described below, through the `remove` that `Docs`
+  has. `Blobs` gets nothing new. The Drive copy of a private file stays.
+- The sweep reads the erased turn's attachment ids while the turn's key still exists. It removes each
+  file that the rule below lets go, and only then destroys the key. If a removal fails, the key stays
+  and the next sweep tries again, which is the rule the other holders follow.
 - Files whose turns were erased before this change have lost their names. A one-time migration
-  deletes each file that no live turn names and that is more than seven days old.
+  removes each file that no live turn names, that has no mark, and that is more than seven days old.
+  A draft that still holds such a file must attach it again.
 
-Proof: a law in `app/lines` over any sequence of uploads, sends and erasures. After the sweep, every
-file that a live turn names is there, every file that only erased turns named is gone, and a file
-that no turn has named yet is still there. It must cover one file sent in two turns with one turn
-erased, and a deletion that fails once. This is a privacy boundary, so AGENTS.md §8 asks for the
-standing test.
+*The rule for the same file sent again.* An id is the hash of the bytes, so a file sent again lands
+on the old one. The page puts a file on the box when the person picks it, and drops its own copy when
+the box answers `kept`. So the device cannot send the file a second time, and the box must decide:
+
+- `put` and `keep_private` write an empty mark beside the file, `<id>.unsent`: this file was
+  uploaded, and no turn has taken it since.
+- The door that takes a person's line removes the mark of each file the line names. This goes in the
+  `keep` step of the lines' post, which already runs for the taken lines before they are stored.
+- **The sweep removes a file only when no live turn names it and it has no mark.**
+- The upload, the post and the sweep's step from reading the lines to removing the file all run under
+  the lines' lock. The post holds that lock today. The sweep takes no hold today, so its comment
+  changes too.
+
+I chose a mark and not a comparison of times. An erasure's time is the claim of the device that wrote
+it, and a file picked before the erasure but sent after it would be lost. The mark has two costs. A
+file that is picked again and never sent stays on the box, like every unsent file today. If the box
+stops between removing the mark and storing the line, and an erasure of an older turn is swept before
+the device posts again, the file is gone and the turn waits.
+
+A turn can also name an erased file with no new upload, for example an edit from a second device that
+has not heard of the erasure. It is not taken, and shows "Not taken yet: no upload … on the box yet",
+as today. Picking the file again lets it through.
+
+*A card that names the file.* An email proposal can attach an upload by its id. The file goes and the
+card does not keep it, because an erasure is a promise. A tap on that card then sends nothing: the
+absent file is a refusal in `secretary/opening.rs`, which the tap records as `Tried::NotSent`. Today
+its reason is "no file <64 characters> was uploaded". Change it to "the attached file <first 12> is
+not on the box: it was erased, or never sent".
+
+Proof: a law in `app/lines` over any sequence of uploads, sends, erasures and sweeps. After a sweep
+that succeeds, a file that was uploaded is there **exactly when** a live turn names it, or it was
+uploaded again after the last line that names it was taken, or no line has named it. The sequences
+must include:
+
+- one file sent in two turns, with one turn erased;
+- a removal that fails once;
+- a turn erased, a sweep that fails, the same file sent again, then a sweep that succeeds: the file
+  stays and the new turn is taken;
+- the same file picked before the erasure and sent after it: the same result.
+
+One more test taps an email card whose file was erased: nothing is sent. This is a privacy boundary,
+so AGENTS.md §8 asks for the standing tests.
+
+Files that the assistant read from Drive on a tap are kept in another directory, `secretary/files`.
+An erased conversation leaves those behind as well: I found no code that removes one. That is outside
+Stage 1.
 
 **Commit 2. The rule in `SECRETARY.md`**, in "The web, the documents and the repositories", after the
 bullet on `web`:
@@ -285,31 +369,67 @@ answers them without trouble. I expect to stop here.
 
 ### Stage 2: less work to hand a page over
 
-Build it only if the person says that sending the page is the trouble. It has two parts, which can
-land apart.
+Build it only if the person says that sending the page is the trouble.
 
-- **The Android app takes a shared picture or PDF.** Today its share sheet takes `text/plain` alone
-  and opens the form for a new todo. Add an `ACTION_SEND` filter for `image/*` and `application/pdf`
-  ([Android][share]). The file opens the conversation with its chip in the composer, not sent. The
-  person sends it. A refused file says the words of section 7.
-- **Text can be a file.** Add a constructor for plain text to `Enclosure`. The composer offers "Attach
-  as a page" when a paste is longer than 1,000 characters. A page attached this way is tainted, and
-  its identity numbers are masked, which a screenshot cannot do. It is an offer, because a long paste
-  can be the person's own words.
+**The Android app takes a shared picture or PDF.** Today its share sheet takes `text/plain` alone and
+opens the form for a new todo. Add an `ACTION_SEND` filter for `image/*` and `application/pdf`
+([Android][share]). The file opens the conversation with its chip in the composer, not sent. The
+person sends it. A refused file says the words of section 7.
 
 ### Later: the extension
 
 Build the click-only extension only if the condition below is met. Its whole permission is
-`activeTab`. It sends the page's text as a Stage 2 text file, through the same upload route, and it
-can never start a read by itself.
+`activeTab`. It sends the page's text as a text file, through the same upload route, and it can never
+start a read by itself. The text file needs a plain-text constructor on `Enclosure`, which section 9
+would also use; whichever comes first adds it.
+
+Claude in Chrome exists and costs us nothing to build, but it does not do this job. Its smallest
+lasting grant is a whole site, with clicks and typing. The model that reads the page also holds the
+signed-in browser. It needs a session running on that computer, and the box has no documented way to
+ask it for one page. The click-only extension runs no model, sees one page, and stops. If its makers
+add a grant to read one page once, which our card could carry, use that and do not build ours.
+
+## 9. Pasted text is taken as the person's words
+
+This is a question of safety. It is true today, and it does not depend on the stages above.
+
+**What a pasted order can do today without a card.** In a round that the person opened with typed or
+pasted text alone, and before the model reads anything from outside:
+
+| Act | Where the code allows it |
+|---|---|
+| Write, replace or delete a remembered fact (`remember`, `consolidate`, `forget`) | `Gate::of` answers `Binds` |
+| Add or change a todo, as the trusted actor `assistant` (`todo_add`, `todo_update`, `record`) | the same gate |
+| Search the web, with words the order chose | `WebRequest::untapped`; the search goes to the model's provider, which already reads the conversation |
+| Open any address on a host the person has allowed | the same; the address can carry words out to that host |
+
+It also removes two warnings. A proposed coding session is refused in a tainted round, but here it
+becomes a card. A card that `propose_act` files loses the line "This round was not the owner's own
+words alone". The order still sends no mail and performs no card: those need the tap.
+
+**What an offer changes: little.** The composer could offer "Attach as a page" on a long paste. A
+person who takes the offer gets a tainted round and masked identity numbers. A person who ignores it
+gets exactly the table above, and the person who does not suspect the text is the one who ignores it.
+
+**What would change it** is a default. The composer knows that text was pasted. It attaches a long
+paste as a text file at once, and the person can turn it back into their own words with one tap. Then
+the unsafe case needs an act, not the safe one. It needs a plain-text constructor on `Enclosure`. Its
+cost is a card where the person pasted their own words and did not say so.
+
+**When to build it.** Not with Stage 2, and not after eight weeks. The maintainer can look now: list
+the person's turns longer than 1,000 characters whose round wrote a fact or a todo, or opened a page,
+with no card. If one of those turns holds somebody else's text, build the default as its own change.
+If none does, look again when the assistant is given a new act that needs no tap.
 
 ## What would change my mind
 
 - **A site offers a read-only scope or token.** Then write a `source` plugin for it, now.
-- **Ten or more requests in eight weeks for one site** that sends no useful mail, feed or export. Then
-  build the extension.
+- **Ten or more requests in eight weeks for one site** that sends no useful mail, feed or export.
+  Then build the extension.
 - **Rows 1 to 8 are wrong for this person.** If the count shows that the mail rarely answers, the
   first reason above falls. The second still stands, so the answer is the extension, not the server.
+- **Claude in Chrome gains a grant to read one page once**, which our card could carry. Then it takes
+  the place of our own extension.
 
 Nothing on this list leads to a stored password. That would need sites to sell a sign-in that can only
 read, and such a sign-in is the first item.
@@ -321,3 +441,8 @@ read, and such a sign-in is the first item.
 [twoweeks]: https://developer.chrome.com/blog/chrome-two-week-release
 [signin]: https://support.google.com/accounts/answer/7675428
 [share]: https://developer.android.com/training/sharing/receive
+[chrome]: https://code.claude.com/docs/en/chrome
+[chromeperm]: https://support.claude.com/en/articles/12902446-claude-in-chrome-permissions-guide
+[chromesafe]: https://support.claude.com/en/articles/12902428-using-claude-in-chrome-safely
+[chromeinj]: https://www.anthropic.com/research/prompt-injection-defenses
+[remote]: https://code.claude.com/docs/en/remote-control
