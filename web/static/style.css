@@ -512,9 +512,7 @@ header::before {
   }
 }
 
-/* The library places a notice (`components.css`). This application adds three things: a tab bar and home indicator
-   on a phone, the span of the tile the notice came from and the composer it stands above (`--toast-*`, view/toast.ts),
-   and the sheet's colours, on which the Undo's accent can be read. */
+/* Over the library's notice: the tab bar, its tile and composer (view/toast.ts), and colours Undo reads on. */
 .toast {
   --toast-foot: calc(var(--pinned, 0px) + var(--s-4) + env(safe-area-inset-bottom));
   inset-inline: calc(var(--toast-left, 0px) + var(--s-3)) calc(var(--toast-right, 0px) + var(--s-3));
@@ -534,7 +532,7 @@ header::before {
   color: var(--primary);
 }
 
-/* The library pads a notice at its sides alone: a long refusal, which has no press to give it height, touched its border. */
+/* With no press to give it height, the library's notice has no padding above its words. */
 .toast:not(:has(button)) {
   padding-block: var(--s-2);
 }
