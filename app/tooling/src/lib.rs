@@ -43,6 +43,7 @@ pub mod scratch;
 pub(crate) mod settings;
 pub mod steps;
 pub mod supervisor;
+pub mod system;
 pub mod table;
 pub mod unserved;
 pub mod verbs;

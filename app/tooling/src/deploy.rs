@@ -17,6 +17,7 @@ mod served_copy;
 
 use crate::oid::Oid;
 use crate::scratch::Scratch;
+use crate::system::{NIXOS_MARKER, System};
 use crate::{Error, gate_run::SCRIPTS};
 use clap::{Parser, builder::NonEmptyStringValueParser};
 use ending::{Paused, Reached};
@@ -78,6 +79,8 @@ struct Environment {
     app_url: Option<String>,
     /// The `owner/name` whose publication runs are asked; else the input's GitHub URL.
     publications: Option<String>,
+    /// The box's Linux, which decides the command a refusal names.
+    system: System,
     /// The checkout's `scripts/`, whose launcher ran the tool.
     scripts: PathBuf,
 }
@@ -107,6 +110,11 @@ impl Environment {
             units_interval: seconds(interval, 3)?,
             app_url: given("SUZATARY_APP_URL"),
             publications: given("SUZATARY_DEPLOY_PUBLICATIONS"),
+            system: System::read(Path::new(
+                given("SUZATARY_DEPLOY_NIXOS_MARKER")
+                    .as_deref()
+                    .unwrap_or(NIXOS_MARKER),
+            )),
             scripts: given(SCRIPTS).map(PathBuf::from).ok_or_else(|| {
                 Error::Usage(format!(
                     "train deploy runs from scripts/deploy.sh, which names its scripts in {SCRIPTS}"

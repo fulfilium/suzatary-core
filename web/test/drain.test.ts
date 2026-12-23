@@ -11,7 +11,7 @@ test("a two-phase write whose page is left between the phases is sealed, said, t
   // Printed (Post) asked; the page left; the print answers and the program asks the seal (Act); the seal answers.
   const left = run(["Wrote", "Left"]);
   assert.equal(left.type, "Leaving");
-  for (const k of ["Act", "Post", "Toast", "Offer"] as const) assert.equal(verdict(left, k), "Performs", k);
+  for (const k of ["Act", "Post", "Toast"] as const) assert.equal(verdict(left, k), "Performs", k);
   for (const k of ["Go", "Replace", "Focus", "Scroll", "Timer", "Get"] as const) assert.equal(verdict(left, k), "Drops", k);
   // The program steps on the print's answer before it is counted answered, so the seal it asks is owed first.
   const sealing = run(["Wrote", "Left", "Wrote", "Answered"]);
@@ -19,10 +19,11 @@ test("a two-phase write whose page is left between the phases is sealed, said, t
   assert.equal(run(["Wrote", "Left", "Wrote", "Answered", "Answered"]).type, "Gone");
 });
 
-test("an Undo offered by a gone page keeps it until the offer expires, and an Undo taken is a write of its own", () => {
-  assert.equal(run(["Wrote", "Left", "Offered", "Answered"]).type, "Leaving");
-  assert.equal(run(["Wrote", "Left", "Offered", "Answered", "Expired"]).type, "Gone");
-  assert.equal(run(["Wrote", "Left", "Offered", "Answered", "Wrote", "Expired"]).type, "Leaving");
+test("an Undo not yet answered keeps a gone page, and an Undo taken is a write of its own", () => {
+  assert.equal(verdict(run(["Wrote", "Left"]), "Undoable"), "Performs");
+  assert.equal(run(["Wrote", "Left"]).type, "Leaving");
+  assert.equal(run(["Wrote", "Left", "Answered"]).type, "Gone");
+  assert.equal(run(["Wrote", "Left", "Wrote", "Answered"]).type, "Leaving");
 });
 
 test("a page left with nothing owed is gone at once, and a gone page performs nothing", () => {
@@ -35,11 +36,11 @@ test("a page left with nothing owed is gone at once, and a gone page performs no
 test("a hidden page reads and writes, its focus and scroll wait for it to be drawn, and its moves of the address drop", () => {
   const hidden = run(["Hid"]);
   assert.equal(hidden.type, "Hidden");
-  for (const k of ["Core", "Get", "Act", "Post", "Toast", "Offer", "Timer"] as const) assert.equal(verdict(hidden, k), "Performs", k);
+  for (const k of ["Core", "Get", "Act", "Post", "Toast", "Undoable", "Timer"] as const) assert.equal(verdict(hidden, k), "Performs", k);
   for (const k of ["Focus", "Scroll"] as const) assert.equal(verdict(hidden, k), "Waits", k);
   for (const k of ["Go", "Replace", "Leave", "Back"] as const) assert.equal(verdict(hidden, k), "Drops", k);
   // A write made while hidden is still owed when it is drawn again, and when it is let go.
-  assert.deepEqual(run(["Hid", "Wrote", "Showed"]), { type: "Drawn", owed: { writes: 1, offers: 0 } });
+  assert.deepEqual(run(["Hid", "Wrote", "Showed"]), { type: "Drawn", owed: 1 });
   assert.equal(run(["Hid", "Wrote", "Left"]).type, "Leaving");
   assert.equal(run(["Hid", "Left"]).type, "Gone");
   assert.equal(run(["Wrote", "Left", "Showed"]).type, "Leaving", "a page let go is never drawn again");

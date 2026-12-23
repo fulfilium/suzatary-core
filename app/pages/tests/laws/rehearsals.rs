@@ -120,7 +120,10 @@ fn every_arm_of_an_input_and_a_reply_is_read() {
     assert!(matches!(read[7], Input::Lost { ask: Handle(3) }));
 
     for (reply, held) in [
-        (json!({"type": "Held", "ask": 1, "behind": null}), true),
+        (
+            json!({"type": "Held", "ask": 1, "behind": null, "at": null}),
+            true,
+        ),
         (json!({"type": "Answered", "ask": 2}), false),
     ] {
         let read: Replied =

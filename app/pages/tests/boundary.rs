@@ -24,6 +24,7 @@ fn generates_the_pages_boundary_types() {
     d.visit::<prosopon::Reply<viewtree::Handle, viewtree::Handle>>();
     d.visit::<viewtree::SubPatch<viewtree::Handle, runtime::Sub>>();
     d.visit::<runtime::Local>();
+    d.visit::<runtime::Offered>();
     d.visit::<runtime::KeyKind>();
     d.visit::<mail::Flags>();
     d.visit::<settings::Flags>();
@@ -72,7 +73,7 @@ fn generates_the_pages_boundary_types() {
     let mut out = String::from(
         "// GENERATED FROM app/pages/src BY `cargo test -p suzatary-pages`. DO NOT EDIT.\n",
     );
-    out.push_str("import type { Verdicts } from \"./viewtree\"\n");
+    out.push_str("import type { At, Verdicts } from \"./viewtree\"\n");
     out.push_str("import type * as prosopon from \"./prosopon\"\n");
     out.push_str("import type { Drawing, Opens } from \"./tileshost\"\n");
     out.push_str("\nexport ");

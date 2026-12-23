@@ -57,8 +57,7 @@ export namespace acts {
     }
   }
 
-  // What an act answers: the todo a new one is, and the last change it sealed into a chain; the acts into the other
-  // stores name no object here, so their turns end with their own answer.
+  // What an act answers: the todo a new one is.
   const perform = async (a: Act, secret: string | undefined): Promise<Kept> => {
     switch (a.type) {
       case "Add":
@@ -66,15 +65,16 @@ export namespace acts {
       case "Membership":
       case "Level":
       case "Moves": {
-        const { todo, wrote } = await writeAct(a)
-        return a.type === "Add" ? { todo, wrote } : { wrote }
+        const { todo } = await writeAct(a)
+        return a.type === "Add" ? { todo } : {}
       }
       case "Lifecycle":
         return a.kind === "Completed" || a.kind === "Cancelled"
-          ? writeAct({ type: a.kind === "Completed" ? "Complete" : "Cancel", todo: a.todo, note: a.note }).then(({ wrote }) => ({ wrote }))
-          : appendAct(lifecycleEvent(await remote.core(), a.kind, a.todo, time.moment(), app.actor(app.now()) ?? "", a.note))
+          ? writeAct({ type: a.kind === "Completed" ? "Complete" : "Cancel", todo: a.todo, note: a.note }).then(() => ({}))
+          : appendAct(lifecycleEvent(await remote.core(), a.kind, a.todo, time.moment(), app.actor(app.now()) ?? "", a.note)).then(() => ({}))
       case "Revise":
-        return reviseAct(a.todo, a.how)
+        await reviseAct(a.todo, a.how)
+        return {}
       case "Topic":
         await storesync.write(a.write, time.moment())
         return {}
@@ -97,7 +97,7 @@ export namespace acts {
     }
   }
 
-  export type Kept = { readonly todo?: string; readonly wrote?: string | null }
+  export type Kept = { readonly todo?: string }
 
   // Resolves once the replica holds the write; rejects in the words of whatever refused to keep it.
   export const keep = (a: Act, secret: string | undefined): Promise<Kept> => perform(a, secret)
