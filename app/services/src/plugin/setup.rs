@@ -96,7 +96,7 @@ impl Account {
         option: Option<&str>,
     ) -> Option<Table> {
         let (from, to) = (
-            pin.from().bundle().credential_prefix(),
+            pin.from.bundle().credential_prefix(),
             plugin.credential_prefix(),
         );
         let table = self.spelled(plugin, (pin, origins), option)?;
@@ -162,7 +162,7 @@ impl Account {
     /// Each option's table through the manifest parser, so a table written for any option
     /// reads back.
     fn check(&self, plugin: &PluginName, origins: &[Origin]) -> Result<(), ManifestError> {
-        let probe = Pin::Table {
+        let probe = Pin {
             from: Whence::Release(plugin.clone()),
             component: Digest::of(b""),
             schema: Digest::of(b""),
@@ -974,7 +974,7 @@ mod tests {
         let Steps::Account(account) = setup.steps() else {
             panic!("an account setup");
         };
-        let pin = Pin::Table {
+        let pin = Pin {
             from: Whence::Release(plugin.clone()),
             component: Digest::of(b""),
             schema: Digest::of(b""),
@@ -1002,7 +1002,7 @@ mod tests {
         let second = PluginName::known("microsoft2");
         let table = account.table(&second, (&pin, setup.origins()), Some("consumers"));
         let manifest = Manifest::from_table(table.expect("an option")).expect("it reads back");
-        assert_eq!(manifest.pin().from().bundle(), &plugin);
+        assert_eq!(manifest.pin().from.bundle(), &plugin);
         let names: Vec<&str> = (manifest.allowed().grants())
             .map(|grant| grant.name().as_str())
             .collect();
@@ -1084,7 +1084,7 @@ mod tests {
             names.each_ref().map(CredentialName::as_str),
             ["PLUGIN_GMAIL_CLIENT_ID", "PLUGIN_GMAIL_CLIENT_SECRET"]
         );
-        let pin = Pin::Table {
+        let pin = Pin {
             from: Whence::Release(plugin.clone()),
             component: Digest::of(b""),
             schema: Digest::of(b""),

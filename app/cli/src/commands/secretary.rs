@@ -108,6 +108,7 @@ pub enum Acting {
         tables: Arc<Tables>,
         /// Loads the sink tables an insert is performed through.
         sinks: Arc<Deployed>,
+        searching: Box<crate::interpreters::Searching>,
         /// Claims each performed insert, once.
         inserts: Dir,
         inbox: ActingInbox,
@@ -264,6 +265,7 @@ impl Acting {
             conversations: stores.conversations,
             tables: Arc::new(crate::commands::plugin::tables(instance)),
             sinks: Arc::new(Deployed::of(instance)),
+            searching: Box::new(crate::interpreters::Searching::of(instance)),
             inserts: Dir::new(instance.paths.sinks.clone()),
             inbox: stores.inbox,
             publishing: Arc::new(Publishing {
@@ -500,7 +502,7 @@ impl suzatary_server::secretary::routes::Perform for Acting {
                 }
                 Acting::Real {
                     conversations,
-                    sinks,
+                    searching,
                     ..
                 } => {
                     let fetcher =
@@ -511,7 +513,7 @@ impl suzatary_server::secretary::routes::Perform for Acting {
                         request,
                         crate::interpreters::web_performed(
                             &fetcher,
-                            sinks,
+                            searching,
                             request,
                             suzatary_io_sources::web::Pass::Tapped,
                         ),
@@ -759,7 +761,7 @@ fn finish_act(
     workers.announce(id);
 }
 
-/// The fixture's web: `down.example.org` answers nothing, `moved.example.org` sends to another
+/// The fixture's web: a search for `an outage` does not run, `down.example.org` answers nothing, `moved.example.org` sends to another
 /// site, and every other address has a page.
 #[cfg(feature = "fixture")]
 pub(crate) fn fixture_web(request: &web::WebRequest) -> Result<WebAnswer, web::WebFailure> {
@@ -769,6 +771,11 @@ pub(crate) fn fixture_web(request: &web::WebRequest) -> Result<WebAnswer, web::W
     let page = format!("the fixture's page for: {}", request.sentence());
     let url = match request {
         web::WebRequest::Fetch { url } => url,
+        web::WebRequest::Search { query } if query.as_str() == "an outage" => {
+            return Err(web::WebFailure::Search(
+                "Web search error: unavailable".to_owned(),
+            ));
+        }
         web::WebRequest::Search { .. } => {
             return Ok(WebAnswer {
                 url: request.sentence(),
@@ -825,7 +832,7 @@ pub(crate) fn web_turn(
                 | web::WebFailure::Status(_)
                 | web::WebFailure::Redirects(_)
                 | web::WebFailure::NotText(_)
-                | web::WebFailure::NotSetUp => Performed::Tried(Tried::NotSent {
+                | web::WebFailure::Search(_) => Performed::Tried(Tried::NotSent {
                     reason: failed.to_string(),
                 }),
             },

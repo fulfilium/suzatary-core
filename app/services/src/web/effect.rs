@@ -35,9 +35,8 @@ pub enum WebFailure {
     /// What it answered is not text.
     #[error("{0} is not a page this box reads as text")]
     NotText(String),
-    /// No `[[plugins]]` table pins a lookup, so a search has nowhere to go.
-    #[error("web search is not set up: no [[plugins]] table declares a lookup")]
-    NotSetUp,
+    #[error("the search did not run ({0})")]
+    Search(String),
 }
 
 /// The web, as the secretary may read it.

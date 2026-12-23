@@ -14,9 +14,9 @@ use wasmtime_wasi::p2::pipe::MemoryOutputPipe;
 use wasmtime_wasi::{HostWallClock, WasiCtxBuilder};
 
 use crate::budget::{Limits, TICK};
-use crate::call::{Call, Mail, lookup, mailbox, sink, source};
+use crate::call::{Call, Mail, mailbox, sink, source};
 use crate::contract::{self, Built};
-use crate::{Budget, Effects, Hosted, Lookup, MailSource, Run, RunError, Sink, Synced, Wall};
+use crate::{Budget, Effects, Hosted, MailSource, Run, RunError, Sink, Synced, Wall};
 use suzatary_services::plugin::World;
 
 /// The most bytes of standard error a call may write; past it the write traps the plugin.
@@ -66,7 +66,7 @@ pub enum LoadError {
     /// never runs.
     #[error("not a plugin this host runs: {0}")]
     NotASource(String),
-    /// Its manifest says it reaches others, and only a sink can: a source, a mailbox or a lookup sends no
+    /// Its manifest says it reaches others, and only a sink can: a source or a mailbox sends no
     /// request that carries anything of the owner's.
     #[error("its manifest says `reaches = \"others\"`, and a {world} reaches no one but its owner")]
     Reaches {
@@ -76,36 +76,6 @@ pub enum LoadError {
     /// Its declared schema breaks a law of admission, which the refusal names.
     #[error("its schema is {0}")]
     Schema(#[from] Refusal),
-    /// A world that writes a table was given no schema.
-    #[error("a {world} writes a table, and its bundle holds no schema")]
-    NoSchema {
-        /// The world the component exports.
-        world: &'static str,
-    },
-    /// A lookup was given a schema, and it writes no table.
-    #[error("a lookup writes no table, and its bundle holds a schema")]
-    ExtraSchema,
-}
-
-/// What a bundle holds of a component: the worlds that write a table bring the schema of the
-/// table, and a lookup writes none, so it cannot bring one.
-#[derive(Debug, Clone, Copy)]
-pub enum Files<'a> {
-    Table {
-        component: &'a [u8],
-        schema: &'a str,
-    },
-    Lookup {
-        component: &'a [u8],
-    },
-}
-
-impl Files<'_> {
-    fn component(&self) -> &[u8] {
-        match self {
-            Self::Table { component, .. } | Self::Lookup { component } => component,
-        }
-    }
 }
 
 /// A `source` component that passed [`Host::load`], ready to instantiate.
@@ -201,30 +171,26 @@ impl Host {
     }
 
     /// Compile `component` once and prepare it in the world it exports: a `sync` is a `source`,
-    /// a `pull` a `mailbox`, a `render` a `sink` and an `ask` a `lookup`. The bundle's schema is admitted for a source and
-    /// read by no mailbox or sink; a lookup has none, and the others need one.
-    pub fn load_hosted(&self, allowed: Allowed, files: Files<'_>) -> Result<Hosted, LoadError> {
-        let compiled = self.compile(files.component())?;
+    /// a `pull` a `mailbox` and a `render` a `sink`. `schema` is admitted for a source and read by
+    /// no mailbox or sink.
+    pub fn load_hosted(
+        &self,
+        allowed: Allowed,
+        component: &[u8],
+        schema: &str,
+    ) -> Result<Hosted, LoadError> {
+        let compiled = self.compile(component)?;
         let names = contract::names(&self.engine, &compiled);
         match contract::world(names.iter().map(String::as_str)) {
             Some(World::Source) => self
-                .prepare_source(&compiled, allowed, tabled(&files, "source")?)
+                .prepare_source(&compiled, allowed, schema)
                 .map(Hosted::Source),
-            Some(World::Mailbox) => {
-                tabled(&files, "mailbox")?;
-                self.prepare_mailbox(&compiled, allowed)
-                    .map(Hosted::Mailbox)
-            }
-            Some(World::Sink) => {
-                tabled(&files, "sink")?;
-                self.prepare_sink(&compiled, allowed).map(Hosted::Sink)
-            }
-            Some(World::Lookup) => match files {
-                Files::Lookup { .. } => self.prepare_lookup(&compiled, allowed).map(Hosted::Lookup),
-                Files::Table { .. } => Err(LoadError::ExtraSchema),
-            },
+            Some(World::Mailbox) => self
+                .prepare_mailbox(&compiled, allowed)
+                .map(Hosted::Mailbox),
+            Some(World::Sink) => self.prepare_sink(&compiled, allowed).map(Hosted::Sink),
             None => Err(LoadError::NotASource(
-                "it exports none of `sync`, `pull`, `render` and `ask`".to_owned(),
+                "it exports none of `sync`, `pull` and `render`".to_owned(),
             )),
         }
     }
@@ -242,16 +208,6 @@ impl Host {
             .map_err(unprepared)?;
         let pre = mailbox::MailboxPre::new(prepared).map_err(unprepared)?;
         Ok(MailSource::new(Arc::new(allowed), pre, self.budget))
-    }
-
-    /// A lookup imports what a source does, so it runs on the source linker and under the same
-    /// grant: the same origins and paths, response cap and time.
-    fn prepare_lookup(&self, compiled: &Component, allowed: Allowed) -> Result<Lookup, LoadError> {
-        reaches_only_its_owner(&allowed, "lookup")?;
-        let unprepared = |e: wasmtime::Error| LoadError::NotASource(format!("{e:#}"));
-        let prepared = self.sources.instantiate_pre(compiled).map_err(unprepared)?;
-        let pre = lookup::LookupPre::new(prepared).map_err(unprepared)?;
-        Ok(Lookup::new(allowed, pre, self.budget))
     }
 
     fn prepare_sink(&self, compiled: &Component, allowed: Allowed) -> Result<Sink, LoadError> {
@@ -275,15 +231,7 @@ impl Host {
     }
 }
 
-/// The schema of a bundle for a world that writes a table.
-fn tabled<'a>(files: &Files<'a>, world: &'static str) -> Result<&'a str, LoadError> {
-    match files {
-        Files::Table { schema, .. } => Ok(schema),
-        Files::Lookup { .. } => Err(LoadError::NoSchema { world }),
-    }
-}
-
-/// A source, a mailbox and a lookup reach no one but their owner, so a manifest that says otherwise is for
+/// A source and a mailbox reach no one but their owner, so a manifest that says otherwise is for
 /// a plugin of another world.
 fn reaches_only_its_owner(allowed: &Allowed, world: &'static str) -> Result<(), LoadError> {
     match allowed.reaches() {

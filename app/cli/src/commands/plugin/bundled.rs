@@ -4,9 +4,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use suzatary_health::health::plugin::PluginName;
-use suzatary_services::plugin::{
-    Bundle, Digest, Manifest, Pin, Release, Roots, Shape, Shipped, Whence,
-};
+use suzatary_services::plugin::{Bundle, Digest, Manifest, Pin, Release, Roots, Shipped, Whence};
 
 /// The bundle's own manifest, at its directory's root.
 pub const MANIFEST: &str = "plugin.toml";
@@ -15,13 +13,8 @@ pub const MANIFEST: &str = "plugin.toml";
 /// so the bytes the host loads are the bytes the digests are of.
 pub struct Files {
     pub bundle: Bundle,
-    held: Held,
-}
-
-/// The bytes a bundle's shape names: a lookup holds no schema.
-enum Held {
-    Table { component: Vec<u8>, schema: String },
-    Lookup { component: Vec<u8> },
+    pub component: Vec<u8>,
+    pub schema: String,
 }
 
 impl Files {
@@ -36,89 +29,42 @@ impl Files {
             .map_err(|err| format!("{} is unreadable: {err}", manifest.display()))?;
         let bundle: Bundle = toml::from_str(&text)
             .map_err(|err| format!("{}: {}", manifest.display(), err.message()))?;
-        let component = |path: &str| {
-            let path = inside(dir, path)?;
-            std::fs::read(&path)
-                .map_err(|err| format!("its component {} is unreadable: {err}", path.display()))
-        };
-        let held = match bundle.shape() {
-            Shape::Table {
-                component: wasm,
-                schema,
-            } => {
-                let component = component(wasm.as_str())?;
-                let schema = inside(dir, schema.as_str())?;
-                let schema = std::fs::read_to_string(&schema).map_err(|err| {
-                    format!("its schema {} is unreadable: {err}", schema.display())
-                })?;
-                Held::Table { component, schema }
-            }
-            Shape::Lookup { component: wasm } => Held::Lookup {
-                component: component(wasm.as_str())?,
-            },
-        };
-        Ok(Self { bundle, held })
-    }
-
-    /// The component's bytes.
-    #[must_use]
-    pub fn component(&self) -> &[u8] {
-        match &self.held {
-            Held::Table { component, .. } | Held::Lookup { component } => component,
-        }
-    }
-
-    /// The files as the host loads them.
-    #[must_use]
-    pub fn loadable(&self) -> suzatary_plugin::Files<'_> {
-        match &self.held {
-            Held::Table { component, schema } => {
-                suzatary_plugin::Files::Table { component, schema }
-            }
-            Held::Lookup { component } => suzatary_plugin::Files::Lookup { component },
-        }
+        let path = inside(dir, bundle.component().as_str())?;
+        let component = std::fs::read(&path)
+            .map_err(|err| format!("its component {} is unreadable: {err}", path.display()))?;
+        let path = inside(dir, bundle.schema().as_str())?;
+        let schema = std::fs::read_to_string(&path)
+            .map_err(|err| format!("its schema {} is unreadable: {err}", path.display()))?;
+        Ok(Self {
+            bundle,
+            component,
+            schema,
+        })
     }
 
     /// The pin these files would be declared by, coming `from`.
     #[must_use]
     pub fn pin(&self, from: Whence) -> Pin {
-        match &self.held {
-            Held::Table { component, schema } => Pin::Table {
-                from,
-                component: Digest::of(component),
-                schema: Digest::of(schema.as_bytes()),
-            },
-            Held::Lookup { component } => Pin::Lookup {
-                from,
-                component: Digest::of(component),
-            },
+        Pin {
+            from,
+            component: Digest::of(&self.component),
+            schema: Digest::of(self.schema.as_bytes()),
         }
     }
 
     /// `manifest`'s bundle under `roots`, refused when a file is not the one it pins.
     ///
     /// # Errors
-    /// Each refusal of [`Files::read`], a component or a schema of another digest, and a
-    /// bundle of another shape than its pin.
+    /// Each refusal of [`Files::read`], and a component or a schema of another digest.
     pub fn pinned(manifest: &Manifest, roots: &Roots) -> Result<Self, String> {
         let pinned = manifest.pin();
-        let dir = pinned.from().dir(roots, manifest.name());
+        let dir = pinned.from.dir(roots, manifest.name());
         let files = Self::read(&dir)?;
-        let found = files.pin(pinned.from().clone());
-        let mut digests = vec![("component", pinned.component(), found.component())];
-        match (pinned, &found) {
-            (Pin::Table { schema: held, .. }, Pin::Table { schema, .. }) => {
-                digests.push(("schema", held, schema));
-            }
-            (Pin::Lookup { .. }, Pin::Lookup { .. }) => {}
-            (Pin::Table { .. }, Pin::Lookup { .. }) | (Pin::Lookup { .. }, Pin::Table { .. }) => {
-                return Err(format!(
-                    "its bundle in {} names a schema or none, and the instance pins the other",
-                    dir.display()
-                ));
-            }
-        }
-        for (what, pinned, found) in digests {
+        let found = files.pin(pinned.from.clone());
+        for (what, pinned, found) in [
+            ("component", &pinned.component, &found.component),
+            ("schema", &pinned.schema, &found.schema),
+        ] {
             if pinned != found {
                 return Err(format!(
                     "its {what} in {} is {found}, and the instance pins {pinned}",
@@ -196,7 +142,7 @@ mod tests {
         let pinned = Files::read(&dir).expect("the bundle").pin(from.clone());
         let manifest = |pin: Pin| Manifest::declare("mine", pin, &[]).expect("a manifest");
         assert!(Files::pinned(&manifest(pinned.clone()), &roots).is_ok());
-        let table = |from: Whence, component: &[u8], schema: &[u8]| Pin::Table {
+        let table = |from: Whence, component: &[u8], schema: &[u8]| Pin {
             from,
             component: Digest::of(component),
             schema: Digest::of(schema),

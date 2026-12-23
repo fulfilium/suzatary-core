@@ -159,6 +159,21 @@ pub enum Cached {
     Mail,
 }
 
+/// Exactly what would leave the box.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, FromJson, TS)]
+#[serde(tag = "look", rename_all = "lowercase")]
+pub enum WebLook {
+    Search {
+        query: String,
+    },
+    Page {
+        url: String,
+        host: String,
+        /// The drafted "Always allow" rule, `""` for none.
+        always: String,
+    },
+}
+
 /// A tagged union; each act's `sentence` is `Act::sentence`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, FromJson, TS)]
 #[serde(tag = "kind", rename_all = "lowercase")]
@@ -204,13 +219,8 @@ pub enum ProposedAct {
         /// The page that issues it, for a secret a template knows.
         link: Option<String>,
     },
-    /// `target` is exactly what would leave the box.
     Web {
-        request: suzatary_services::web::WebKind,
-        target: String,
-        host: String,
-        /// The drafted "Always allow" rule, `""` for none.
-        always: String,
+        look: WebLook,
         sentence: String,
     },
     /// The tap pushes exactly `patch`.

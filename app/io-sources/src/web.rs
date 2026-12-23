@@ -5,9 +5,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use suzatary_services::web::{
-    AllowRule, WebAnswer, WebError, WebFailure, WebRequest, WebUrl, allowed,
-};
+use suzatary_services::web::{AllowRule, WebAnswer, WebError, WebFailure, WebUrl, allowed};
 
 use suzatary_io_access::http::{Http, HttpError, Req, Resp, Ureq};
 
@@ -35,7 +33,7 @@ impl Pass<'_> {
         from.same_site(to)
             && match self {
                 Pass::Tapped => true,
-                Pass::Allowed(rules) => allowed(rules, &WebRequest::Fetch { url: to.clone() }),
+                Pass::Allowed(rules) => allowed(rules, to),
             }
     }
 }
