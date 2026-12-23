@@ -310,6 +310,7 @@ pub(crate) fn said(p: &ProposalRow) -> String {
         ProposalState::Applied => format!("Applied: {o}{again}"),
         ProposalState::Started => format!("Running: {o}"),
         ProposalState::Acted => format!("Done: {o}{again}"),
+        ProposalState::Looked => o.clone(),
         ProposalState::Failed => format!("{}, {}: {o}", p.card.failed, tried(p.tries)),
         ProposalState::Refused => format!(
             "{}, {}: {o}. Trying again would be refused the same way.",

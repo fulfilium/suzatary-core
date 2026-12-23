@@ -1,5 +1,7 @@
 //! The responses a proposal's state register records; the constructors below are a stored format.
 
+use std::convert::Infallible;
+
 use prodrome_data::literal::codec::{
     Constructor, Fields, Literal, Sum, headed_constructors, record,
 };
@@ -77,6 +79,20 @@ impl Tried {
             | Status::UpgradeRequired
             | Status::OtherBuild
             | Status::Internal => Tried::NotSent { reason },
+        }
+    }
+}
+
+impl Tried {
+    /// Why the try ended with nothing done; none while its flow runs.
+    #[must_use]
+    pub fn ended(&self) -> Option<String> {
+        match self {
+            Tried::NotSent { reason }
+            | Tried::Refused { reason }
+            | Tried::Unfinished { reason, .. } => Some(reason.clone()),
+            Tried::Lacks { lacking } => Some(lacking.sentence()),
+            Tried::Running { .. } => None,
         }
     }
 }
@@ -166,15 +182,23 @@ impl Performed {
     }
 }
 
-pub trait CheckFields {
+/// What a reading finds and a store does not hold, as the reading prints it.
+pub trait ReadFields {
     /// Its signature and values, in print order.
     fn body(&self) -> (Constructor, Vec<Value>);
 }
 
 /// A check as written holds nothing.
-impl CheckFields for () {
+impl ReadFields for () {
     fn body(&self) -> (Constructor, Vec<Value>) {
         (CHECKED, Vec::new())
+    }
+}
+
+/// A stored response is never a look's end: a reading says it, by the act that was asked.
+impl ReadFields for Infallible {
+    fn body(&self) -> (Constructor, Vec<Value>) {
+        match *self {}
     }
 }
 
@@ -184,12 +208,13 @@ const DISMISSED: Constructor = ("Dismissed", &["reason"]);
 /// What a try stores: the number of the try, then the fields of its kind.
 const TRIES: &[Constructor] = headed_constructors!(head: ["attempt"], sums: [Tried::CONSTRUCTORS]);
 
-/// One response; a check holds `C`, the send it checks once a reading finds it.
+/// One response; a check holds `C`, the send it checks once a reading finds it, and a look that
+/// ended holds `L`, what its card says, which only a reading makes.
 ///
 /// By hand: the derive refuses a variant that holds a type that names a parameter, and `Checked(C)`
 /// is one. Its stored form is that of `Responded<()>`.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Responded<C = ()> {
+pub enum Responded<C = (), L = Infallible> {
     Tried {
         /// One for the first try.
         attempt: u32,
@@ -203,6 +228,8 @@ pub enum Responded<C = ()> {
         reason: String,
     },
     Withdrawn(Withdrawal),
+    /// A look that ended, with its page or without.
+    Looked(L),
 }
 
 impl Responded {
@@ -217,7 +244,7 @@ impl Responded {
     }
 }
 
-impl<C> Responded<C> {
+impl<C, L> Responded<C, L> {
     #[must_use]
     pub fn phase(&self) -> Phase {
         match self {
@@ -227,7 +254,7 @@ impl<C> Responded<C> {
             },
             Responded::Done(Done::Sent { .. } | Done::Found { .. }) => Phase::Sent,
             Responded::Done(Done::Applied { .. }) => Phase::Applied,
-            Responded::Done(Done::Acted { .. }) => Phase::Acted,
+            Responded::Done(Done::Acted { .. }) | Responded::Looked(_) => Phase::Acted,
             Responded::Done(Done::MayHaveGone { .. }) => Phase::MayHaveGone,
             Responded::Checked(_) => Phase::Checked,
             Responded::Dismissed { .. } => Phase::Dismissed,
@@ -251,6 +278,7 @@ impl<C> Responded<C> {
                 ..
             }
             | Responded::Done(_)
+            | Responded::Looked(_)
             | Responded::Checked(_)
             | Responded::Dismissed { .. }
             | Responded::Withdrawn(_) => None,
@@ -273,6 +301,7 @@ impl<C> Responded<C> {
                 ..
             }
             | Responded::Done(_)
+            | Responded::Looked(_)
             | Responded::Checked(_)
             | Responded::Dismissed { .. }
             | Responded::Withdrawn(_) => None,
@@ -295,7 +324,7 @@ impl<C> Responded<C> {
     }
 }
 
-impl<C: CheckFields> Responded<C> {
+impl<C: ReadFields, L: ReadFields> Responded<C, L> {
     /// Its signature and values, in print order.
     #[must_use]
     pub fn body(&self) -> (Constructor, Vec<Value>) {
@@ -311,11 +340,12 @@ impl<C: CheckFields> Responded<C> {
             Responded::Dismissed { reason } => (DISMISSED, vec![reason.to_value()]),
             Responded::Withdrawn(withdrawal) => withdrawal.arm(),
             Responded::Checked(check) => check.body(),
+            Responded::Looked(look) => look.body(),
         }
     }
 }
 
-impl<C: CheckFields> std::fmt::Display for Responded<C> {
+impl<C: ReadFields, L: ReadFields> std::fmt::Display for Responded<C, L> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         let (signature, values) = self.body();
         f.write_str(&prodrome_data::literal::print_literal(&record(
@@ -351,6 +381,7 @@ impl Sum for Responded {
             Responded::Tried { tried, .. } => tried.position(),
             Responded::Done(done) => TRIES.len() + done.position(),
             Responded::Checked(()) => dones,
+            Responded::Looked(never) => match *never {},
             Responded::Dismissed { .. } => dones + 1,
             Responded::Withdrawn(withdrawal) => dones + 2 + withdrawal.position(),
         }

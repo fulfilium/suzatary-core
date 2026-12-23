@@ -235,7 +235,8 @@ proptest! {
         }
     }
 
-    /// The headers alone say which proposals wait on the owner, as the fold of the whole pull does.
+    /// The headers alone name every proposal that waits on the owner. They name a failed look too,
+    /// since a header holds no act.
     #[test]
     fn the_headers_say_what_the_fold_says_is_open(acts in store()) {
         let objects = objects(&acts);
@@ -248,6 +249,6 @@ proptest! {
             .filter(|object| object.reading.open())
             .map(|object| object.id.to_string())
             .collect();
-        prop_assert_eq!(replica.open(), by_fold);
+        prop_assert!(by_fold.is_subset(&replica.open()));
     }
 }

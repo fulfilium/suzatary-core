@@ -164,7 +164,11 @@ fn ended(inbox: &inbox::Fold, asks: impl Fn(&Proposal) -> bool) -> Option<&inbox
         .filter(|object| {
             object.asked.proposer == Proposer::Box
                 && match object.reading.shown().map(|answer| &answer.response) {
-                    Some(Responded::Done(Done::Acted { .. }) | Responded::Withdrawn(_)) => true,
+                    Some(
+                        Responded::Done(Done::Acted { .. })
+                        | Responded::Looked(_)
+                        | Responded::Withdrawn(_),
+                    ) => true,
                     None
                     | Some(
                         Responded::Tried { .. }

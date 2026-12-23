@@ -105,7 +105,7 @@ fn with_one_started(store: &InMemory) -> ConversationId {
 }
 
 /// What proposal 0 of `id` reads as answered.
-fn shown(store: &InMemory, id: &ConversationId) -> Option<Responded<inbox::Check>> {
+fn shown(store: &InMemory, id: &ConversationId) -> Option<Responded<inbox::Check, inbox::Looked>> {
     let fold = inbox::fold(&store.inbox).expect("the inbox reads");
     conversations::read(store.lines.conversations(), id)
         .expect("reads")
