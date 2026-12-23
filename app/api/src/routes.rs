@@ -5,7 +5,9 @@ use prodrome_dag::dag::Dag;
 use prodrome_data::event::{Actor, Hash, TodoId, canonical_envelope, parse_envelope};
 use prodrome_data::schema::Schema;
 use prodrome_store::store::frontier::{Frontiers, Reached, Since};
+use prodrome_store::store::pieces::{self, Schedule};
 use std::collections::BTreeMap;
+use std::num::NonZeroUsize;
 use suzatary_base::escape::Escaped;
 use suzatary_held::mail_error::MailError;
 use suzatary_lines::secretary::{act_lines, conversations, line_event};
@@ -295,9 +297,9 @@ pub fn todo(
             .iter()
             .filter_map(|name| by_hash.get(name).map(|e| view::link(name, e)))
             .collect(),
-        diffs: view::diffs(&row.stream, &by_hash, &titled),
-        rule: view::rule(row, &by_hash, &titled),
-        calibrated: view::calibrated(id, &rows, &by_hash, &titled),
+        diffs: view::diffs(&row.stream, &by_hash, untrusted, &titled),
+        rule: view::rule(row, &by_hash, untrusted, fpl::instant_of(at), &titled),
+        calibrated: view::calibrated(id, &rows, &by_hash, untrusted, &titled),
         moves,
         context,
         links: wire::TodoLinks {
@@ -573,13 +575,29 @@ pub struct Books<'a> {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Cut {
     Whole,
-    /// The longest run, parents first, whose literals fit this many bytes; at least one object.
-    Bytes(usize),
+    /// The first of the schedule's pieces ([`pieces::cut`]): whole groups, parents first, until
+    /// the literals reach its first size. A group is a conversation's lines, or one object of a
+    /// store that has none.
+    Pieces(Schedule),
 }
 
 impl Cut {
-    /// A megabyte of literals, well under a tab's read timeout.
-    pub const PIECE: Cut = Cut::Bytes(1 << 20);
+    /// A megabyte of literals and the rest of its last group.
+    #[must_use]
+    pub fn piece() -> Cut {
+        Cut::bytes(NonZeroUsize::MIN.saturating_add((1 << 20) - 1))
+    }
+
+    /// Pieces that each hold `most` bytes of literals and the rest of their last group.
+    ///
+    /// # Panics
+    ///
+    /// Never: the ceiling is the first size, so it is not below it.
+    #[must_use]
+    pub fn bytes(most: NonZeroUsize) -> Cut {
+        let schedule = Schedule::new(most, NonZeroUsize::MIN, most);
+        Cut::Pieces(schedule.expect("a ceiling equal to the first size"))
+    }
 }
 
 /// `GET /api/stores/<store>/objects?since=<frontier>`: what a replica lacks, cut by `cut`.
@@ -690,12 +708,23 @@ trait Sends<E: Schema> {
     const WEIGHTS: &'static str;
     fn emit(&self, name: &Hash, envelope: &event::Envelope<E>) -> (Self::Item, usize);
     fn weigh(&self, name: &Hash, envelope: &event::Envelope<E>) -> usize;
+    /// What an answer holds whole or not at all.
+    fn group<'a>(&self, name: &'a Hash, _envelope: &'a event::Envelope<E>) -> Group<'a> {
+        Group::Alone(name)
+    }
     /// The order to send `lacking` in, as its indices: a linear extension of the causal order,
     /// so each prefix joined to what the asker holds is closed under parents. The store's linear
     /// order unless a store says which objects a reader wants first.
     fn order(&self, _graph: &Graph<E>, lacking: &[(&Hash, &event::Envelope<E>)]) -> Vec<usize> {
         (0..lacking.len()).collect()
     }
+}
+
+/// See [`Sends::group`].
+#[derive(PartialEq, Eq, PartialOrd, Ord)]
+enum Group<'a> {
+    Alone(&'a Hash),
+    Conversation(&'a suzatary_base::conversation_id::ConversationId),
 }
 
 struct Literals;
@@ -733,6 +762,17 @@ impl Sends<line_event::LineEvent> for Nodes {
 
     fn weigh(&self, name: &Hash, envelope: &event::Envelope<line_event::LineEvent>) -> usize {
         weight(&node_of(name, envelope, 0))
+    }
+
+    fn group<'a>(
+        &self,
+        name: &'a Hash,
+        envelope: &'a event::Envelope<line_event::LineEvent>,
+    ) -> Group<'a> {
+        match envelope.event() {
+            Some(line) => Group::Conversation(line.conversation()),
+            None => Group::Alone(name),
+        }
     }
 
     /// The newest conversation first, each in the store's linear order, every object after the
@@ -791,11 +831,11 @@ fn newest_first(every: &[(&Hash, &event::Envelope<line_event::LineEvent>)]) -> V
         .map(|(at, (_, envelope))| {
             let conversation = envelope.event().map(line_event::LineEvent::conversation);
             let newest = conversation.and_then(|id| latest.get(id)).copied();
-            (std::cmp::Reverse(newest), conversation, at)
+            (std::cmp::Reverse((newest, conversation)), at)
         })
         .collect();
     wanted.sort_unstable();
-    closed_order(every, wanted.into_iter().map(|(_, _, at)| at))
+    closed_order(every, wanted.into_iter().map(|(_, at)| at))
 }
 
 /// `wanted`, `lacking`'s indices in the order wanted (each at least once; a repeat is passed over),
@@ -891,29 +931,40 @@ where
             }
         };
         parts::part("emit", || {
-            let mut full = false;
-            for (name, envelope) in order.into_iter().map(|at| lacking.lacking()[at]) {
-                piece.rest += 1;
-                if full {
-                    piece.size += weights
+            let ordered: Vec<_> = order
+                .into_iter()
+                .map(|at| {
+                    let (name, envelope) = lacking.lacking()[at];
+                    let weight = weights
                         .get(name)
                         .copied()
                         .unwrap_or_else(|| sends.weigh(name, envelope));
-                    continue;
-                }
+                    (name, envelope, weight)
+                })
+                .collect();
+            let first = match cut {
+                Cut::Whole => &ordered[..],
+                Cut::Pieces(schedule) => pieces::cut(
+                    &ordered,
+                    &schedule,
+                    |&(_, _, weight)| weight,
+                    |&(name, envelope, _)| sends.group(name, envelope),
+                )
+                .first()
+                .copied()
+                .unwrap_or_default(),
+            };
+            for &(name, envelope, _) in first {
                 let (item, weight) = sends.emit(name, envelope);
-                match cut {
-                    Cut::Bytes(most) if piece.weight + weight > most && !piece.sent.is_empty() => {
-                        full = true;
-                    }
-                    Cut::Whole | Cut::Bytes(_) => {
-                        piece.sent.push((*name, item));
-                        piece.weight += weight;
-                    }
-                }
-                piece.size += weight;
+                piece.sent.push((*name, item));
+                piece.weight += weight;
             }
-            piece.rest -= piece.sent.len();
+            piece.rest = ordered.len() - first.len();
+            piece.size = piece.weight
+                + ordered[first.len()..]
+                    .iter()
+                    .map(|&(_, _, weight)| weight)
+                    .sum::<usize>();
         });
         // The pieces are sent in `order`, not as a prefix of the linear order, so the frontier is
         // what the asker held joined to the closure of what it was sent.

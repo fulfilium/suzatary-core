@@ -136,7 +136,7 @@ pub(crate) fn objects(call: &Call<Reader, Since, ()>) -> Result<Json<wire::Store
     let caps = call.state.first.caps;
     let Since { store, since } = &call.params;
     let (books, now) = (call.state.books(), caps.secretary.clock.now());
-    let cut = routes::Cut::PIECE;
+    let cut = routes::Cut::piece();
     match store {
         Pulled::Topics => {
             routes::store_objects_since(caps.secretary.topics.memberships, since, books, now, cut)
@@ -449,7 +449,7 @@ pub(crate) fn skeleton(
         &call.params.0,
         call.state.books(),
         caps.secretary.clock.now(),
-        routes::Cut::PIECE,
+        routes::Cut::piece(),
     )
     .map(Json)
 }
@@ -464,7 +464,7 @@ pub(crate) fn inbox_skeleton(
         &call.params.0,
         call.state.books(),
         caps.secretary.clock.now(),
-        routes::Cut::PIECE,
+        routes::Cut::piece(),
     )
     .map(Json)
 }

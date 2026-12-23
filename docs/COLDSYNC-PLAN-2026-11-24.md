@@ -119,12 +119,13 @@ Each lands alone, with its law and its measure from `coldsync.bench.ts`.
 2. **Search says its coverage** (made, §4). Offline or partial, search answers over the held content with
    "searched N of M conversations on this device"; a full search asks for the rest by name, newest
    first, as the prefetch does. No search on the box (it would read words the device has not asked).
-3. **Pieces sized to the link.** The skeleton's first piece small, each later one larger, cut only at
-   a conversation's end: a piece cut inside the newest conversation would hold its oldest lines (the
-   order is parents first) and the stream would draw old rounds as the newest. Generic over a store's
-   order, so it is Prodrome's (`prodrome_core::store::frontier`'s cut), not this repository's.
-   *Measure:* the first piece on Fast 4G is 0.7 s of 5.9 s here; the stage is worth it only where the
-   live first piece is more than a tenth of the first draw.
+3. **Pieces sized to the link.** The skeleton's first piece small, each later one larger. Each already
+   ends at a conversation's end (`Cut::Pieces`, over `prodrome_store::store::pieces::cut`): a piece cut
+   inside the newest conversation would hold its oldest lines (the order is parents first) and the
+   stream would draw old rounds as the newest. Sizing to the link is Prodrome's `Schedule`, which the cut
+   already takes. *Measure:* the first piece on Fast 4G is 0.7 s of 5.9 s here; the stage is worth it
+   only where the live first piece is more than a tenth of the first draw. The cost of whole
+   conversations: a conversation over a megabyte is one piece, however big.
 4. **The skeleton by conversation.** An eager spine (per conversation: its id, newest instant, nodes
    and bytes, about 150 bytes, so some 15 KB for the 102 conversations here) and each conversation's nodes pulled when
    it is read or prefetched. *Deletes:* nothing, and adds a second way of holding a store.
@@ -166,11 +167,12 @@ says "Not on this device yet", with its turns, its instant and how many lines ar
 wherever its newest turn says words); nothing that places it is read from its words, so it never moves
 when they land. Laws: `app/api/tests/listed.rs`.
 
-**What a row does not settle.** A skeleton piece is a prefix of the store newest conversation first, each
-conversation oldest line first, cut by bytes, so a piece may end inside one conversation: that row stands
-with its older turns until the next piece lands, when its turns and last instant grow and it may move
-up. It is the skeleton landing, not its words; stage 3 (pieces cut only at a conversation's end) is what
-removes it.
+**What a part may say.** A skeleton piece holds whole conversations, newest first
+(`app/api/src/routes.rs`), so a row that stands is whole. The stream draws a part's rounds only where
+no conversation still to come could hold a newer one, and says nothing (the page keeps its skeleton)
+while that leaves none. A device is whole once a pull has ended whole, or once it holds every word the
+replica's heads name (`HeldReplica::holds_all_said`), so a reload asks no pull first. Law:
+`law_each_piece_draws_the_newest_rounds_of_the_whole` in `app/api/tests/pieces.rs`.
 
 **The order on a new device.** The stream's lines (`First`), then every row's (`Titles`: in `Behind` when the
 list asks, first in the prefetch otherwise), then the plan's prefetch (`Ahead`). The list and a search

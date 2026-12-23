@@ -1648,7 +1648,7 @@ fn conflicts_block(e: &Entry) -> Option<Node<Msg>> {
         states,
         candidates,
         list,
-        para("conflictwhat", "Two writers changed this at once. Every version stands until one is chosen, and the number is the most urgent version's. Any change you make now settles it."),
+        para("conflictwhat", "Two writers changed this at once, and every version stands until it is settled. Under Edit, changing the words settles the words, and a new cycle “On the calendar” settles the number. A plain number is set at the terminal: suzatary todo update --percent. Until then the number is the most urgent version's."),
     ] })
 }
 

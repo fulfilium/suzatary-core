@@ -4,6 +4,7 @@
 use std::collections::BTreeMap;
 
 use prodrome_data::event::Hash;
+use prodrome_data::policy::Untrusted;
 use prodrome_reading::groups::Groups;
 use prodrome_reading::view::Standing;
 use schemars::JsonSchema;
@@ -186,6 +187,7 @@ pub fn shown(
     entry: &Entry,
     levels: &Levels,
     by_hash: &BTreeMap<Hash, &Envelope>,
+    untrusted: &Untrusted,
     titled: &dyn Fn(&str) -> String,
 ) -> Result<Option<Shown>, Refusal> {
     let state = one_outcome(entry.outcome());
@@ -212,7 +214,7 @@ pub fn shown(
     if candidates.is_empty() {
         return Ok(None);
     }
-    let mut changed = crate::view::diffs(&entry.stream, by_hash, titled);
+    let mut changed = crate::view::diffs(&entry.stream, by_hash, untrusted, titled);
     let history = entry
         .stream
         .iter()

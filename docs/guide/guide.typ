@@ -11,8 +11,8 @@ made-up correspondents, every address under a reserved domain.
 == What you need
 
 - A Linux box that stays on and runs systemd: NixOS, or another Linux with
-  #link("https://nixos.org/download")[Nix] and flakes enabled (tested on Ubuntu
-  only). `AGENT.md` section 1 says how to set it up.
+  #link("https://nixos.org/download")[Nix] and flakes enabled (tested on
+  Ubuntu, Debian 13 and Fedora 45). `AGENT.md` section 1 says how to set it up.
 - A #link("https://tailscale.com")[Tailscale] network with the box and your
   phone on it. It is the only way into the app.
 - A Claude subscription.

@@ -273,3 +273,8 @@ pub fn handed(
 ) -> Vec<(Hash, Answer)> {
     handed_with_keys(lines, posted, writer).0
 }
+
+/// The box's cut into pieces of `bytes`.
+pub fn cut_of(bytes: usize) -> Cut {
+    Cut::bytes(std::num::NonZeroUsize::new(bytes).expect("a budget of at least a byte"))
+}
