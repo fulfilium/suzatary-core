@@ -121,7 +121,7 @@ fold. Native code exists only for OS integration: deep links, push (`Push.java`,
 Gradle; `scripts/sign-apk.sh` signs it. Every update uses the same signing key.
 
 **scripts** (`scripts/`). The operator's shell, with no interpreter: decisions over data are
-verbs of the binary. The merge gate (`merge-gate.sh`), the merge queue (`train.sh`), the
+verbs of the binary. The merge gate (`merge-gate.sh`), the nightly gate and the release (`train.sh`), the
 deploy (`deploy.sh`), the data push (`train data-push`), the triage pass (`hourly-triage.sh`),
 the agent's fence (`tool-guard.sh`, `triage-fence.sh`), the web build and tests
 (`build-web.sh`, `web-test.sh`, `web-e2e.sh`, `web-static.sh`) and the generators
