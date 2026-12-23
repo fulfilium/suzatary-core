@@ -535,7 +535,7 @@ inbox_folders = ["Inbox"]
                     prop_assert!(one_insertion(&text, &granted));
                     prop_assert_eq!(add_origin(&path(), &granted, &ics, &origin, &release()), Ok(granted.clone()));
                     let declared = declared(&path(), &granted, &release()).expect("it reads");
-                    prop_assert!(declared.plugins.iter().any(|plugin| plugin.allows(&origin)));
+                    prop_assert!(declared.plugins.iter().any(|plugin| plugin.allowed().allows(&origin)));
                 }
                 Err(refused) => prop_assert_eq!(refused, EditError::Connection(Refused::NoPlugin("ics".to_owned()))),
             }
