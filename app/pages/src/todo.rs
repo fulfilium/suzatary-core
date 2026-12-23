@@ -788,9 +788,8 @@ impl Model {
 
     fn served(&mut self, m: ServesMsg) -> Vec<Fx> {
         let Moving::Open(form) = &mut self.moving else {
-            if let ServesMsg::Toggle(true) = m {
-                let work = self.payload().and_then(|p| p.moves.first());
-                self.moving = Moving::Open(Serving::of(work));
+            if let (ServesMsg::Toggle(true), Some(p)) = (m, self.payload()) {
+                self.moving = Moving::Open(Serving::of(p.moves.first()));
             }
             return Vec::new();
         };
@@ -1374,7 +1373,11 @@ impl Model {
     }
 
     fn moves_box(&self, e: &Entry) -> Option<Node<Msg>> {
-        is_open(e).then_some(())?;
+        let payload = self.payload().filter(|p| is_open(e) && p.rule.is_empty())?;
+        // A store can hold a link from a goal; only this form takes it off.
+        let linked = payload.moves.iter().any(|work| !work.goals.is_empty());
+        let goal = e.authored.as_ref().is_some_and(|a| kind(a) == "situation");
+        (linked || !goal).then_some(())?;
         let (open, form) = match &self.moving {
             Moving::Shut => (false, None),
             Moving::Open(form) => (true, Some(form)),
