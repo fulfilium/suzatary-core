@@ -22,9 +22,10 @@ pub struct Grouped<'a> {
 }
 
 /// `rows` as a tree. A group no group of its store names stands at the top, and so does the first
-/// group of a circle that none of those reaches. Each group is followed by the open members it names, in the order of `rows`. A situation is followed by the
-/// todos that move it, so a todo that moves two situations stands under both; a group that names
-/// one of its own ancestors does not repeat it.
+/// group of a circle that none of those reaches. Each group is followed by the open members it
+/// names, in the order of `rows`. A situation is followed by the todos that move it, so a todo
+/// that moves two situations stands under both; a group that names one of its own ancestors does
+/// not repeat it.
 #[must_use]
 pub fn grouped(rows: &[ListRow]) -> Grouped<'_> {
     let unnamed = || rows.iter().filter(|row| !named(rows, row));
