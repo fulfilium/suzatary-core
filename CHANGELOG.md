@@ -8,6 +8,34 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.2.21] - 2026-12-23
+
+- Completes `pinone`: One command moves the pin of a library, and core keeps no list of a library's exports
+- Completes `pinchecksnapshot`: The live gate reads one consistent snapshot of each store for its pin check
+- Completes `tabletters`: The tab bar shows its words whole: the feet of y and g are not cut
+
+### Changed
+- The box's user units are written once, as data (`nix/units.nix`). The NixOS module prints them,
+  and `lib.<system>.units` in the flake builds them for a Linux that is not NixOS.
+- A `services.suzatary` user, path or checkout may no longer hold `%`, a quote, a backslash, a
+  control character or an outer space, which a unit file reads as syntax.
+- To override a Suzatary unit, set `services.suzatary.units`, not `systemd.user.services`.
+- Before you deploy this version, point the NixOS configuration's `suzatary` input at it (or a
+  later one) and run `nixos-rebuild switch`. A deploy before the rebuild leaves the web app
+  refusing to start, because the unit's PATH has no `tailscale` yet.
+- The journeys print each step's name and time, and journey 2 no longer waits for the last card's
+  notice to leave before it dismisses the next card.
+- `scripts/pin.sh <library> <rev>` moves a library's pin: every file that holds the revision, what
+  `flake.lock` says of it, and `app/Cargo.lock`. It works where Nix cannot download the source.
+- The repository keeps no list of a library's exports: `docs/libraries.md` and its gate step are
+  gone, and AGENTS.md names the command that prints a library's catalogue.
+
+### Fixed
+- `suzatary verify --pins` and `suzatary prodrome record --pins` take the heads, the pin claims and
+  the priced count from one reading of each chain, so a write that lands during the check no longer
+  fails it with a head "that is no object it reads".
+- The bar at the foot of the page shows its words whole: the feet of "y" and "g" in Secretary and Briefing are no longer cut.
+
 ## [2.2.20] - 2026-12-22
 
 - Completes `mergescan`: The pull request scan reads a merge of master as what the merge adds
