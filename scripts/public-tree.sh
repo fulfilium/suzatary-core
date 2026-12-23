@@ -10,9 +10,7 @@
 #   scripts/public-tree.sh --check --lists [--admitted <manifest> | --text] <dir>   secrets, admitted files and lists; `--text` admits nothing
 #   scripts/public-tree.sh --check --terms <dir>  the data repository's lists alone
 #
-# The tree is <rev>'s `git archive` (never an uncommitted edit) minus `export-ignore` paths, with
-# scripts/public-changelog.md as its changelog, dated from the real changelog or `unreleased`,
-# never the clock. Nothing else is removed: whatever else would leak is the guard's to find.
+# The tree is <rev>'s `git archive`, never an uncommitted edit: the bytes GitHub serves at <rev>.
 #
 # Invariant: every byte of <dir> is either plain text read by both gitleaks and `suzatary leaks`,
 # or in a file scripts/public-admitted.sha256 lists by path and SHA-256, admitted at a terminal.
@@ -52,16 +50,6 @@ files_of() {
   fi
 }
 
-# app/Cargo.toml for a commit older than app/release.toml.
-fresh_changelog() {
-  local rev="$1" version date
-  version="$( { git -C "$REPO" show "$rev:app/release.toml" 2>/dev/null \
-    || git -C "$REPO" show "$rev:app/Cargo.toml"; } | sed -n 's/^version = "\(.*\)"$/\1/p' | head -1)"
-  date="$(git -C "$REPO" show "$rev:CHANGELOG.md" | sed -n "s/^## \[$version\] - \(.*\)$/\1/p" | head -1)"
-  [ -n "$date" ] || date=unreleased
-  git -C "$REPO" show "$rev:scripts/public-changelog.md" | sed "s/@VERSION@/$version/; s/@DATE@/$date/"
-}
-
 # `page:line` for each relative link of a front page that names no file of <dir>.
 dangling_links() {
   local dir="$1" page line target path
@@ -98,7 +86,6 @@ materialise() {
   git -C "$REPO" archive --format=tar "$rev" | tar -x -C "$out"
   # git holds no empty directory.
   find "$out" -mindepth 1 -type d -empty -delete
-  fresh_changelog "$rev" >"$out/CHANGELOG.md"
   echo "public-tree: wrote $(find "$out" -type f | wc -l) files to $out" >&2
 }
 
