@@ -20,7 +20,7 @@ use prodrome_fpl::breaks::{Knot, linked_series_knots};
 use prodrome_fpl::fpl::{self, FplError, Prodrome, Stores};
 use prodrome_fpl::observe::{self, NextChange, Observation};
 use prodrome_reading::fold;
-use prodrome_reading::groups::{Located, Moves, Plan, Shape, located};
+use prodrome_reading::groups::{Accounted, Located, Moves, Plan, Shape, located};
 use prodrome_reading::view::{Price, Unlinked};
 use prodrome_todo::event::Effects;
 
@@ -87,6 +87,11 @@ impl Levels {
             home: None,
             planned,
         })
+    }
+
+    /// Whether the number of `row` is the plan's level and not its own term's reading.
+    fn plans(&self, row: &Entry) -> bool {
+        row.unlinked().is_none() && self.planned.contains_key(&located(row))
     }
 
     /// The level of `row`, which is one of the rows these levels were read from: the plan's, or
@@ -471,6 +476,29 @@ impl<'a> ChainSet<'a> {
         Ok(Levels { home, ..levels })
     }
 
+    /// How the plan came to [`Levels::value`] of `row`, one of the chain `name`'s `rows`, whose
+    /// `levels` these are. `None` where the plan does not level the row.
+    pub fn account(
+        &self,
+        name: &ChainName,
+        rows: &[Entry],
+        levels: &Levels,
+        row: &Entry,
+    ) -> Result<Option<Accounted<Located>>, NotAMember> {
+        if !levels.plans(row) {
+            return Ok(None);
+        }
+        let stores = self.stores_of_rows(name, rows)?;
+        Plan::account_with(
+            rows,
+            &located(row),
+            self.instant(),
+            &Moves::of(rows),
+            &stores,
+        )
+        .map_err(|failed| NotAMember::Unread(name.clone(), failed.to_string()))
+    }
+
     /// The level of `row`, one of the chain `name`'s `rows`, over `[from, to]`: the function that
     /// [`Levels::value`] reads at the set's instant, so the knot there is that value. `past` gives
     /// the chain's bindings as they were believed at an instant.
@@ -486,7 +514,7 @@ impl<'a> ChainSet<'a> {
         let stores = self.stores_of_rows(name, rows)?;
         let now = self.instant();
         let at = located(row);
-        let planned = row.unlinked().is_none() && levels.planned.contains_key(&at);
+        let planned = levels.plans(row);
         let series = |from, to| {
             if !planned {
                 return Ok(linked_series_knots(row.linked(), from, to, &past));

@@ -3,7 +3,12 @@
 //! kind a tab or the box writes, each a line of its own.
 
 use prodrome_data::event::{Actor, Hash};
+use suzatary_api::routes;
+use suzatary_api::wire::TodoPayload;
 use suzatary_base::capability::{Datetime, Entropy};
+use suzatary_base::capability::{Rejected, RenderError, Typeset};
+use suzatary_base::chains::ChainPolicy;
+use suzatary_base::escape::Escaped;
 use suzatary_conversations::secretary::model::Turn;
 use suzatary_conversations::secretary::store::{Covered, Entry, Kind, Namer, Rewind, RunId, Title};
 use suzatary_conversations::secretary::taint::Taint;
@@ -12,6 +17,9 @@ use suzatary_lines::secretary::spoken::Spoken;
 use suzatary_memory::secretary::erasure::Erasure;
 use suzatary_memory::secretary::locked_text::KeyName;
 use suzatary_memory::secretary::words::Words;
+use suzatary_signatures::chain_set::Read;
+use suzatary_todo::render::{Html, Render};
+use suzatary_todo::template::Called;
 
 /// Second `second` of 09:00 on the day of the laws.
 pub fn at(second: u32) -> Datetime {
@@ -254,4 +262,44 @@ pub fn proton_setup<T>(second: u32) -> Entry<T> {
         title: Words::kept(TemplateId::Proton.template().called()),
         template: TemplateId::Proton,
     }
+}
+
+/// A renderer for a law that reads no HTML.
+struct Unrendered;
+
+impl Typeset for Unrendered {
+    fn closed(&self, _source: &str) -> Result<String, Rejected> {
+        Err(Rejected::whole("a law renders nothing"))
+    }
+}
+
+impl Render for Unrendered {
+    fn html(&self, _markup: &Escaped) -> Result<Html, RenderError> {
+        Err(RenderError::Refused("a law renders nothing".into()))
+    }
+
+    fn cached(&self, _markup: &Escaped) -> Option<Html> {
+        None
+    }
+
+    fn warm(&self, _markup: &[Escaped]) -> usize {
+        0
+    }
+
+    fn page(&self, _page: &Called) -> Result<Html, RenderError> {
+        Err(RenderError::Refused("a law renders nothing".into()))
+    }
+}
+
+/// The page of `todo` as the route answers it at `now`, in UTC.
+pub fn page(read: &Read, policy: &ChainPolicy, now: Datetime, todo: &str) -> TodoPayload {
+    routes::todo(
+        &Unrendered,
+        policy,
+        suzatary_base::zone::Zone::UTC,
+        &read.set(now),
+        todo,
+        None,
+    )
+    .expect("the todo's page")
 }

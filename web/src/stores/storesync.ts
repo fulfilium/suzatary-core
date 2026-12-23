@@ -22,6 +22,7 @@ import sources from "../algebra/source"
 import type { ConversationsPayload, InboxProposalsPayload, MemoryPayload, ProposalRow, SearchPayload } from "../wire/generated/wire"
 import type { Offset } from "../wire/generated/pages"
 import { measure } from "../prosopon/measure"
+import writes from "../prosopon/writes"
 import text from "../wire/text"
 
 export namespace storesync {
@@ -50,11 +51,11 @@ export namespace storesync {
 
   // The Inbox's rows at `at` and the chains they were priced through, read from the inbox alone: it never pulls the lines.
   export type Proposals = { readonly payload: InboxProposalsPayload; readonly held: readonly string[] }
-  export const proposals = (at: string, memory: MemoryPayload | null, lane: lanes.Lane): Promise<text.Text<Proposals>> =>
-    chains.ask({ type: "Proposals", at, memory }, lane)
+  export const proposals = (at: string, memory: MemoryPayload | null, lane: lanes.Lane): Promise<remote.Stood<text.Text<Proposals>>> =>
+    chains.stood({ type: "Proposals", at, memory }, lane)
 
   // Cards the box drew, each with its tap as this tab's inbox holds it: a tap kept here and not yet taken is drawn so.
-  export const taps = (rows: readonly ProposalRow[], lane: lanes.Lane): Promise<text.Text<readonly ProposalRow[]>> => chains.ask({ type: "Taps", rows }, lane)
+  export const taps = (rows: readonly ProposalRow[], lane: lanes.Lane): Promise<remote.Stood<text.Text<readonly ProposalRow[]>>> => chains.stood({ type: "Taps", rows }, lane)
 
   // A decision the device could not make, let go: the card shows its buttons again.
   export const letGoRow = async (id: string): Promise<void> => void (await inflight.held(remote.ask({ type: "LetGoRow", id }, "Page")))
@@ -62,10 +63,10 @@ export namespace storesync {
 
   // Asked of the worker, which answers once every store it reads is ready and every line it reads is held; measured as
   // `ask:<question>`.
-  const over = async <K extends questions.Kind>(question: questions.Of<K>, whole: boolean, lane: lanes.Lane): Promise<questions.Answer<K>> => {
+  const over = async <K extends questions.Kind>(question: questions.Of<K>, whole: boolean, lane: lanes.Lane): Promise<remote.Stood<questions.Answer<K>>> => {
     void showing.get()
     const start = performance.now()
-    const answer = await remote.ask(question, lane)
+    const answer = await remote.stood(question, lane)
     measure(`ask:${question.type}`, start)
     // Asked behind the answer, so it says what the reading left out and the answer waits for none of it.
     if (whole) void remote.ask({ type: "Left" }, "Shell")
@@ -80,21 +81,21 @@ export namespace storesync {
 
   // The list, every conversation with its words as the device holds them, and a search over those it holds whole:
   // neither waits on the box, and both say what they left out.
-  export const list = (lane: lanes.Lane = lanes.FIRST): Promise<ConversationsPayload> =>
+  export const list = (lane: lanes.Lane = lanes.FIRST): Promise<remote.Stood<ConversationsPayload>> =>
     over({ type: "Conversations" }, true, lane).then(p => {
-      waiting = new Set(p.conversations.flatMap(c => (c.words.held === "read" ? [] : [c.id])))
+      waiting = new Set(p.v.conversations.flatMap(c => (c.words.held === "read" ? [] : [c.id])))
       return p
     })
-  export const search = (q: string, lane: lanes.Lane): Promise<SearchPayload> =>
+  export const search = (q: string, lane: lanes.Lane): Promise<remote.Stood<SearchPayload>> =>
     over({ type: "Search", q }, true, lane).then(p => {
-      if (p.searched < p.of || p.counted === "sofar") partial.add(q)
+      if (p.v.searched < p.v.of || p.v.counted === "sofar") partial.add(q)
       else partial.delete(q)
       return p
     })
 
   // The stream a filter shows and the topics in use, read in the worker from one holding of the stores.
   export type Streamed = questions.Answer<"Stream"> extends questions.Whole<infer A> ? A : never
-  export const streamed = (chosen: readonly string[], pages: number, lane: lanes.Lane): Promise<Streamed> => over({ type: "Stream", chosen, pages }, true, lane).then(held)
+  export const streamed = (chosen: readonly string[], pages: number, lane: lanes.Lane): Promise<remote.Stood<Streamed>> => over({ type: "Stream", chosen, pages }, true, lane).then(s => remote.restood(s, held))
 
   // `w` written by the worker as this tab's actor, kept, and handed to the box with the next sync; a refusal is thrown.
   export const write = async (w: topics.Write, at: string): Promise<void> => {
@@ -135,7 +136,7 @@ export namespace storesync {
   }
 
   // The asks a page draws, each as its latest asking stands, in the text a page parses.
-  export const asks = (): Promise<string> => remote.ask({ type: "Asked" }, "Page")
+  export const asks = (): Promise<remote.Stood<string>> => remote.stood({ type: "Asked" }, "Page")
 
   // The person acted on the refusals of the own lines named `lines`, by the worker, which lets their words go.
   export const acted = (lines: readonly string[]): Promise<void> => inflight.held(remote.ask({ type: "Acted", lines }, "Page")).then(() => undefined)
@@ -145,10 +146,10 @@ export namespace storesync {
   export type One = questions.One
 
   export const conversation = (id: string, window: Window, memory: MemoryPayload | null, lane: lanes.Lane = lanes.FIRST): Promise<One> =>
-    over({ type: "Conversation", id, window, memory }, false, lane)
+    over({ type: "Conversation", id, window, memory }, false, lane).then(s => s.v)
 
   // Whether the conversation `id`, as the device holds it whole, has a turn about `about`; nothing is fetched for it.
-  export const talk = (id: string, about: string, lane: lanes.Lane): Promise<"Quiet" | "Talking"> => over({ type: "Talk", id, about }, false, lane)
+  export const talk = (id: string, about: string, lane: lanes.Lane): Promise<"Quiet" | "Talking"> => over({ type: "Talk", id, about }, false, lane).then(s => s.v)
 
   export const notHere = (lines: number, of: string, why: string): string => `Not on this device yet: ${lines} ${lines === 1 ? "line" : "lines"} of ${of} (${why}).`
 
@@ -160,7 +161,7 @@ export namespace storesync {
     drawn: readonly questions.Drawn[],
     offsets: readonly Offset[],
     lane: lanes.Lane,
-  ): Promise<questions.Grouped> => over({ type: "Window", id, window, memory, drawn, offsets }, false, lane)
+  ): Promise<remote.Stood<questions.Grouped>> => over({ type: "Window", id, window, memory, drawn, offsets }, false, lane)
 
   // A conversation read where the box holds none of it, in the words the core refuses one with.
   export const absent = (id: string): never => {
@@ -198,6 +199,8 @@ export namespace storesync {
         return bars.dispatch(s.lines)
       case "Refused":
         return told(s.why)
+      case "Wrote":
+        return s.names.forEach(writes.wrote)
       case "Came": {
         const was = coming
         coming = { conversations: new Set([...(was?.conversations ?? []), ...s.conversations]), whole: new Set([...(was?.whole ?? []), ...s.whole]) }
