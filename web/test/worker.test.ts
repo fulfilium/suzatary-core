@@ -15,7 +15,6 @@ import lo from "../src/algebra/lo"
 import time from "../src/app/time"
 import { forAllAsync } from "./gen"
 import { chainContentOf, chainSkeletonOf, entriesOf, heldChain, holdAll } from "./held"
-import type text from "../src/wire/text"
 
 const built = process.env["SUZATARY_PRODROME_WASM"]
 if (built === undefined || built === "") throw new Error("SUZATARY_PRODROME_WASM is unset — run scripts/web-test.sh")
@@ -42,7 +41,6 @@ Object.assign(globalThis, {
   },
 })
 
-// A core whose folds are counted.
 // The box serving `chains`, and the worker told of them and pulled.
 const serving = async (r: remote.Remote, chains: readonly { readonly name: string; readonly objects: readonly Named[]; readonly untrusted: readonly string[] }[]): Promise<void> => {
   served.clear()
