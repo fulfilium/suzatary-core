@@ -76,6 +76,17 @@ unit_of() {
   [[ $1 == "$unitdir"* && $name != */* ]] && echo "$name"
 }
 
+# SELinux gives the store no type of its own: systemd may not read a unit there, and runs a program
+# there inside its own domain, which may do little.
+label() {
+  [ "$output" = etc ] && [ -e /sys/fs/selinux/enforce ] || return 0
+  local unit
+  "${as[@]}" chcon -R -t etc_t "$1"
+  for unit in "$1"/systemd/system/*.service; do
+    "${as[@]}" chcon -t bin_t "$(sed -n 's/^ExecStart=//p' "$unit")"
+  done
+}
+
 apply() {
   local new=$1 link sub path name changed sysctl=''
   local stale=() gone=() stop=() links=() plain=() enable=() restart=() run=()
@@ -177,6 +188,7 @@ case "$verb $#" in
     [ "$BOX_SETTINGS" = "$conf" ] || mv "$BOX_SETTINGS" "$conf"
     "${as[@]}" mkdir -p "$state"
     on_profile build --no-link "$new"
+    label "$new"
     apply "$new"
     if [ "$output" = etc ]; then
       echo "box: installed. The root parts are in /etc."
