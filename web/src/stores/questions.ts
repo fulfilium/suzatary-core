@@ -212,7 +212,7 @@ export namespace questions {
   export type Answer<K extends Kind> = Table[K]["a"]
 
   export type Asked = { readonly id: number; readonly lane: lanes.Lane; readonly question: Question }
-  export type Answered = { readonly id: number; readonly answer: lo.Settled<Answer<Kind>> }
+  export type Answered = { readonly id: number; readonly answer: lo.Settled<Answer<Kind>>; readonly outstanding: Outstanding }
 
   // Said unasked. `Heard`: a word of the stores' stream; `Left`: what every reading left out, once that moved; `Gone`: the box
   // refused this device's key on a worker read; `Stale`: refused this build's contract; `Unloaded`: the core did not load.
@@ -230,7 +230,9 @@ export namespace questions {
   // Resolves once the lane may run; an answer awaits it after waiting on a store.
   export type Turn = () => Promise<void>
 
-  export type Answering = (q: Question, turn: Turn) => Answer<Kind> | Promise<Answer<Kind>>
+  // The tab's writes the replicas hold that the box has not had its last word on, and those it or this device refused.
+  export type Outstanding = { readonly waiting: readonly string[]; readonly refused: readonly string[] }
+  export type Answering = ((q: Question, turn: Turn) => Answer<Kind> | Promise<Answer<Kind>>) & { readonly outstanding: () => Outstanding }
 
   // `decided` is told the device's decisions once, as the stores are made.
   export const serve = (core: Core, say: (s: Said) => void = () => {}, decided: (d: decisions.T) => void = () => {}): Answering => {
@@ -387,7 +389,13 @@ export namespace questions {
       return text.said(readings.read(todosOf(c), set, c.name, version, at, JSON.stringify(untrusted)))
     }
 
-    return (q, turn) => {
+    const outstanding = (): Outstanding => {
+      const held = [...chains.held().flatMap(c => replicasync.held(c.store)), ...stores.held()]
+      const over = (h: (typeof held)[number]): boolean => h.standing.type === "Refused" || h.standing.type === "Unmade"
+      return { waiting: held.filter(h => !over(h)).map(h => h.name), refused: held.filter(over).map(h => h.name) }
+    }
+
+    const answer = (q: Question, turn: Turn): Answer<Kind> | Promise<Answer<Kind>> => {
       switch (q.type) {
         case "Served":
           chains.serve(q.chains)
@@ -582,6 +590,7 @@ export namespace questions {
           return stores.asked()
       }
     }
+    return Object.assign(answer, { outstanding })
   }
 
   export type Port<In, Out> = {
@@ -616,9 +625,9 @@ export namespace questions {
             queue = lanes.arrived(queue, lane, { type: "Turn", go })
             schedule()
           })
-    const settle = (asked: Asked, answer: lo.Settled<Answer<Kind>>): void => {
+    const settle = (asked: Asked, answer: lo.Settled<Answer<Kind>>, outstanding: Outstanding): void => {
       queue = lanes.ended(queue, asked.lane)
-      port.postMessage({ id: asked.id, answer })
+      port.postMessage({ id: asked.id, answer, outstanding })
       schedule()
     }
     const start = (answer: Answering, asked: Asked, arrived: number): void => {
@@ -629,9 +638,11 @@ export namespace questions {
         const asking = performance.now()
         return turn(asked.lane)().then(() => void (turned += performance.now() - asking))
       }
+      // Read before the answer is: the replicas only grow, so what it reads holds every write listed here.
+      const outstanding = answer.outstanding()
       const done = (result: lo.Settled<Answer<Kind>>): void => {
         measure(`question:${asked.lane}`, arrived, { type: asked.question.type, queued: began - arrived, turned })
-        settle(asked, result)
+        settle(asked, result, outstanding)
       }
       const settled = ((): lo.Settled<Answer<Kind>> | Promise<lo.Settled<Answer<Kind>>> => {
         try {
@@ -667,9 +678,13 @@ export namespace questions {
     void ready
       .then(
         answer => answer,
-        (x: unknown): Answering => () => {
-          throw x
-        },
+        (x: unknown): Answering =>
+          Object.assign(
+            () => {
+              throw x
+            },
+            { outstanding: () => ({ waiting: [], refused: [] }) },
+          ),
       )
       .then(answer => {
         answering = { type: "Ready", answer }

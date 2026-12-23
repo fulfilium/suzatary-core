@@ -853,3 +853,23 @@ fn a_trusted_tab_asks_and_the_box_answers_once() {
     assert_eq!(answers.len(), 1, "{answers:?}");
     text("the answer", &answers[0], [has("no standing fact")]);
 }
+
+/// The Inbox and the lines are no chain; a read says it holds their writes all the same, and not
+/// one the box never saw.
+#[test]
+fn a_read_holds_the_writes_of_every_store() {
+    let live = writing("stores-holds");
+    let _ = answered(&live);
+    let first_of = |store: &str| literals(&live, store).keys().next().expect("held").clone();
+    let held = format!("{},{}", first_of("inbox"), first_of("lines"));
+    let read = common::agent()
+        .get(&format!("{}/api/tip", live.base))
+        .header("x-suzatary-wrote", &format!("{held},{}", "0".repeat(64)))
+        .call()
+        .expect("the request completes");
+    let holds = read
+        .headers()
+        .get("x-suzatary-holds")
+        .expect("the answer says it");
+    assert_eq!(holds.to_str().expect("text"), held);
+}

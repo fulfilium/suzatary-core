@@ -12,7 +12,7 @@ use std::iter::once;
 use suzatary_api::wire::{Attachment, Levelled, Membership, TodoPayload, UpdateTodo};
 use suzatary_base::escape::{Escaped, unescape_markup};
 use suzatary_base::reference::TodoRef;
-use suzatary_base::thirty::{Span, Thirty as Sampled};
+use suzatary_base::thirty::Thirty as Sampled;
 use suzatary_record::todo::{Cycle, Patch, TodoPatch};
 use suzatary_record::wire::Work;
 use suzatary_record::wire::record::SubTodo;
@@ -204,11 +204,13 @@ enum Levelling {
 
 #[derive(Debug, Clone, PartialEq)]
 enum Thirty {
-    Sampling,
-    Unheld,
-    Unpriced,
-    Drawn(Span),
-    Failed(String),
+    Unasked,
+    Asked(i64),
+    /// Stays drawn while a later ask, at `at`, is on its way.
+    Answered {
+        at: i64,
+        said: Result<Sampled, String>,
+    },
 }
 
 #[derive(Debug, Clone)]
@@ -226,7 +228,6 @@ pub struct Model {
     asks: Heard,
     filing: bool,
     thirty: Thirty,
-    sampled: Option<i64>,
     note: String,
     edit: Editing,
     defer: Deferring,
@@ -307,8 +308,7 @@ impl Model {
             proposed: 0,
             asks: Heard::default(),
             filing: false,
-            thirty: Thirty::Sampling,
-            sampled: None,
+            thirty: Thirty::Unasked,
             note: String::new(),
             edit: Editing::Shut,
             defer: Deferring::Shut,
@@ -417,13 +417,6 @@ impl Model {
         }
     }
 
-    fn sample_at(&self) -> Option<i64> {
-        match &self.fold {
-            Reading::Val { v: Some(f) } => crate::zone::ms(&f.at),
-            Reading::Val { v: None } | Reading::Error { .. } | Reading::Loading => None,
-        }
-    }
-
     fn build(&self) -> Act {
         Act::Build {
             todo: self.reference(),
@@ -441,19 +434,34 @@ impl Model {
     }
 
     fn resample(&mut self) -> Vec<Fx> {
-        let at = self.sample_at();
-        if at.is_none() || at == self.sampled {
-            return Vec::new();
+        let asked = match &self.thirty {
+            Thirty::Unasked => None,
+            Thirty::Asked(at) | Thirty::Answered { at, .. } => Some(*at),
+        };
+        match self.instant() {
+            Some(now) if Some(now) != asked => self.sample(now),
+            Some(_) | None => Vec::new(),
         }
-        self.sampled = at;
+    }
+
+    /// A curve that is drawn stands until the answer.
+    fn sample(&mut self, at: i64) -> Vec<Fx> {
+        match &mut self.thirty {
+            Thirty::Answered { at: last, .. } => *last = at,
+            Thirty::Unasked | Thirty::Asked(_) => self.thirty = Thirty::Asked(at),
+        }
         vec![Effect::Other(AppEffect::Core {
             ask: Ask::Thirty,
             question: Core::Thirty {
                 chain: self.chain.clone(),
                 id: self.id.clone(),
-                ms: at.unwrap_or_default(),
+                ms: at,
             },
         })]
+    }
+
+    fn instant(&self) -> Option<i64> {
+        crate::zone::ms(&self.rows()?.at)
     }
 
     fn fold(&self, part: Part) -> Fold {
@@ -831,7 +839,7 @@ impl Model {
     }
 
     fn page_now(&self) -> i64 {
-        self.sample_at().unwrap_or_else(|| {
+        self.instant().unwrap_or_else(|| {
             self.today
                 .and_hms_opt(12, 0, 0)
                 .map_or(0, |t| t.and_utc().timestamp_millis())
@@ -845,8 +853,6 @@ impl Model {
         }
     }
 
-    /// A new reading of the todo: an edit opened over content another writer has since changed starts afresh, and a tick
-    /// the reading holds is no longer pending.
     fn reread(&mut self) {
         let held: Vec<bool> = self
             .entry()
@@ -966,9 +972,7 @@ impl Model {
                 if self.resetting == Pressing::Running {
                     self.resetting = Pressing::Idle;
                 }
-                // A commit to the replica moves the thirty days.
-                self.sampled = None;
-                let mut out = self.resample();
+                let mut out = self.instant().map_or_else(Vec::new, |at| self.sample(at));
                 out.extend(self.caught_up(Owed::Nothing));
                 out
             }
@@ -1006,12 +1010,13 @@ impl Model {
     fn answered(&mut self, ask: Ask, answer: Answer) -> Vec<Fx> {
         match ask {
             Ask::Thirty => {
-                self.thirty = match answered::<Sampled>(answer) {
-                    Err(e) => Thirty::Failed(e),
-                    Ok(Sampled::Unheld) => Thirty::Unheld,
-                    Ok(Sampled::Unpriced) => Thirty::Unpriced,
-                    Ok(Sampled::Drawn { span }) => Thirty::Drawn(span),
-                };
+                match self.thirty {
+                    Thirty::Unasked => {}
+                    Thirty::Asked(at) | Thirty::Answered { at, .. } => {
+                        let said = answered::<Sampled>(answer);
+                        self.thirty = Thirty::Answered { at, said };
+                    }
+                }
                 Vec::new()
             }
             Ask::Built => match answered::<Kept>(answer) {
@@ -1183,7 +1188,6 @@ impl Model {
         let offsets = &self.context.offsets;
         let entry = self.entry();
         let status = match (&self.page.reading, entry) {
-            // A page never fetched is drawn from the fold, and says so.
             (Reading::Error { .. }, Some(_)) => Status::Quiet,
             (r, _) => chrome::status(r, None, offsets, Msg::Retry),
         };
@@ -1260,8 +1264,6 @@ impl Model {
         (!held.is_empty()).then(|| view! { Div "cardmeta" [held] })
     }
 
-    /// Its price as the list shows it: the price of a todo that waits on it where one is more
-    /// urgent, with its own price and that todo, and a mark while a need is open.
     fn fulfil(&self, e: &Entry) -> Node<Msg> {
         let needs = match &self.fold {
             Reading::Val { v: Some(f) } => Some(f.needs(&self.chain)),
@@ -1305,7 +1307,7 @@ impl Model {
             self.news(),
             claim(e),
             self.proposed(),
-            Some(self.curve()),
+            self.curve(e),
             Some(payload.map_or_else(
                 || {
                     para(
@@ -1426,7 +1428,13 @@ impl Model {
                 ] }
             });
         let rule = self.payload().and_then(|p| rule(&p.rule));
-        let why = self.payload().map(|p| why(&p.why, self.dated()));
+        let why = match Standing::of_entry(e) {
+            Standing::Absent => None,
+            Standing::Value(_)
+            | Standing::NotYet(_)
+            | Standing::OnLoop(_)
+            | Standing::Unlinked(_) => self.payload().map(|p| why(&p.why, self.dated())),
+        };
         view! { Div "reading" [detail, rule, why] }
     }
 
@@ -1507,8 +1515,6 @@ impl Model {
         ] })
     }
 
-    /// The reset of this copy from the box: it asks first, naming what it drops, and is busy until the
-    /// replica's unsent reading comes again.
     fn reset(&self, lost: usize) -> Node<Msg> {
         match self.resetting {
             Pressing::Idle => {
@@ -1563,28 +1569,43 @@ impl Model {
         })
     }
 
-    fn curve(&self) -> Node<Msg> {
-        let say = |s: &str| para("legend", s);
+    fn curve(&self, e: &Entry) -> Option<Node<Msg>> {
+        match Standing::of_entry(e) {
+            Standing::Value(_) => {}
+            Standing::Absent
+            | Standing::NotYet(_)
+            | Standing::OnLoop(_)
+            | Standing::Unlinked(_) => return None,
+        }
         let inside = match &self.thirty {
-            Thirty::Sampling | Thirty::Drawn(Span::Unsampled) => placeholder(Shape::Lines),
-            Thirty::Unheld => say(
+            Thirty::Unasked
+            | Thirty::Answered {
+                said: Ok(Sampled::Nothing),
+                ..
+            } => return None,
+            Thirty::Asked(_) => placeholder(Shape::Lines),
+            Thirty::Answered {
+                said: Ok(Sampled::Unheld),
+                ..
+            } => para(
+                "legend",
                 "No curve yet: this browser does not hold this todo's events. It draws once they sync.",
             ),
-            Thirty::Unpriced => say(
-                "No curve: nothing recorded by now gives this todo a spec or a checklist, so it has no function to draw.",
-            ),
-            Thirty::Failed(e) => para("problem", format!("No curve: {e}")),
-            Thirty::Drawn(Span::Sampled { drawn }) => crate::part::part(
+            Thirty::Answered { said: Err(e), .. } => para("problem", format!("No curve: {e}")),
+            Thirty::Answered {
+                said: Ok(Sampled::Drawn { drawn }),
+                ..
+            } => crate::part::part(
                 &self.id,
                 &crate::part::Part::Curve {
                     drawn: drawn.clone(),
                 },
             ),
         };
-        view! { Section "pricebox" [
+        Some(view! { Section "pricebox" [
             view! { H2 "priceheading" ["Fulfillment, 30 days"] },
             view! { Div "curvebox" [inside] },
-        ] }
+        ] })
     }
 
     fn noted(&self, p: &TodoPayload) -> Option<Node<Msg>> {
@@ -1656,6 +1677,16 @@ fn why(w: &suzatary_todo::reading::Why, dated: Option<Node<Msg>>) -> Node<Msg> {
             passes.iter().map(|l| para("pass", l.as_str())).collect::<Vec<_>>(),
             (!parts.is_empty()).then(|| view! { Ul "tree" [parts.iter().map(item).collect::<Vec<_>>()] }),
             (!parts.is_empty()).then(|| para("legend", "Each part is priced at the moment its parent read it. The box computed every number.")),
+        ] },
+        Why::Leveled {
+            heading,
+            says,
+            steps,
+        } => view! { Section "whytree" [
+            view! { H2 [heading.as_str()] },
+            dated,
+            para("says", says.as_str()),
+            view! { Ul "tree" [steps.iter().map(item).collect::<Vec<_>>()] },
         ] },
     }
 }
@@ -2102,8 +2133,6 @@ mod tests {
         })
     }
 
-    /// One thing the page hears about a write: its answer, or a reading of the replica's unsent
-    /// acts, with or without one of this todo.
     #[derive(Debug, Clone, Copy, PartialEq, Eq)]
     enum Heard {
         Answer,
@@ -2160,7 +2189,6 @@ mod tests {
         ];
         for order in orders {
             let mut m = opened();
-            // The reading before the write: nothing of it unsent.
             assert!(
                 !hear(&mut m, Heard::Taken),
                 "{order:?}: nothing is owed before a write"
