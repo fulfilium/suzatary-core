@@ -447,9 +447,23 @@ pub enum Explaining<'a> {
     Unlinked,
 }
 
-/// "Why this number" for a todo as `explaining` reads it, its todos named by `titled`.
+/// The function in force: the head of the schedule.
+fn head(mut node: &Explanation) -> &Explanation {
+    while let KernelF::Piecewise(schedule) = &*node.node {
+        node = schedule.head();
+    }
+    node
+}
+
+/// "Why this number" for a todo as `explaining` reads it, its todos named by `titled` and the
+/// function of each member of a group given by `explained`.
 #[must_use]
-pub fn why(z: Zone, explaining: Explaining<'_>, titled: &dyn Fn(&str) -> String) -> Why {
+pub fn why(
+    z: Zone,
+    explaining: Explaining<'_>,
+    titled: &dyn Fn(&str) -> String,
+    explained: &dyn Fn(&Located) -> Option<Explained>,
+) -> Why {
     let (Explained(root), account) = match explaining {
         Explaining::Tree(tree) => (tree, None),
         Explaining::Planned(tree, account) => (tree, Some(account)),
@@ -470,18 +484,24 @@ pub fn why(z: Zone, explaining: Explaining<'_>, titled: &dyn Fn(&str) -> String)
             says: "The chain records no priority spec for this todo.".to_owned(),
         };
     }
-    let mut price = root;
-    let mut revision = None;
-    while let KernelF::Piecewise(schedule) = &*price.node {
-        revision.get_or_insert_with(|| spec(z, price));
-        price = schedule.head();
-    }
+    let revision = matches!(*root.node, KernelF::Piecewise(_)).then(|| spec(z, root));
+    let price = head(root);
     let value = account.map_or(root.value, Accounted::level);
     let heading = format!("Why this number — {}", reads(value));
     if let Some(account) = account.filter(|account| account.moved()) {
         let (says, steps) = match account {
-            Accounted::Todo(account) => (judged(z, account), steps(account, titled)),
-            Accounted::Group { members, .. } => (says(z, price), by_member(z, members, titled)),
+            Accounted::Todo(account) => (judged(z, account, Some(price)), steps(account, titled)),
+            // Not `says` of the group's own term: its reading holds none of the finished work.
+            Accounted::Group { members, .. } => (
+                format!(
+                    "{} taken together by weight, the lowest pulling hardest:",
+                    counted(
+                        f64::from(u32::try_from(members.len()).unwrap_or(u32::MAX)),
+                        "part"
+                    )
+                ),
+                by_member(z, members, titled, explained),
+            ),
         };
         return Why::Leveled {
             heading,
@@ -504,16 +524,17 @@ pub fn why(z: Zone, explaining: Explaining<'_>, titled: &dyn Fn(&str) -> String)
     }
 }
 
-/// What the level of a todo started from: its last judgment, and that judgment's day. The steps
-/// that moved it follow.
-fn judged(z: Zone, account: &Account<Located>) -> String {
+/// What the level of a todo started from: what its function gives, and the day of its last
+/// judgment. The steps that moved it follow.
+fn judged(z: Zone, account: &Account<Located>, function: Option<&Explanation>) -> String {
+    let moving = function.filter(|node| !matches!(*node.node, KernelF::Flat { .. }));
+    let day = account.judged.map(|at| z.wall(at).format("%b %-d"));
     let from = reads(account.from);
-    match account.judged {
-        Some(at) => format!(
-            "{from} as judged on {}. Since then:",
-            z.wall(at).format("%b %-d")
-        ),
-        None => format!("{from} to start. Since then:"),
+    match (moving, day) {
+        (None, Some(day)) => format!("{from} as judged on {day}. Since then:"),
+        (None, None) => format!("{from} to start. Since then:"),
+        (Some(node), Some(day)) => format!("{} Judged on {day}. Since then:", says(z, node)),
+        (Some(node), None) => format!("{} Since then:", says(z, node)),
     }
 }
 
@@ -541,6 +562,7 @@ fn by_member(
     z: Zone,
     members: &[(Located, Accounted<Located>)],
     titled: &dyn Fn(&str) -> String,
+    explained: &dyn Fn(&Located) -> Option<Explained>,
 ) -> Vec<Part> {
     members
         .iter()
@@ -548,11 +570,18 @@ fn by_member(
             says: format!("{}: {}.", titled(member.1.as_str()), reads(account.level())),
             parts: if account.moved() {
                 match account {
-                    Accounted::Todo(own) => vec![Part {
-                        says: judged(z, own),
-                        parts: steps(own, titled),
-                    }],
-                    Accounted::Group { members, .. } => by_member(z, members, titled),
+                    Accounted::Todo(own) => {
+                        let function = explained(member);
+                        vec![Part {
+                            says: judged(
+                                z,
+                                own,
+                                function.as_ref().map(|Explained(root)| head(root)),
+                            ),
+                            parts: steps(own, titled),
+                        }]
+                    }
+                    Accounted::Group { members, .. } => by_member(z, members, titled, explained),
                 }
             } else {
                 Vec::new()
@@ -619,7 +648,7 @@ mod tests {
                 .expect("a decay");
             let closed = prodrome_fpl::fpl::Closed::of(&term).expect("closed");
             let env = Env::new();
-            let page = |t: Instant| why(Zone::UTC, Explaining::Tree(&Explained::of(explained(&closed, t, &env))), &str::to_owned);
+            let page = |t: Instant| why(Zone::UTC, Explaining::Tree(&Explained::of(explained(&closed, t, &env))), &str::to_owned, &|_| None);
             let t0 = at("2026-09-01T00:00:00") + Duration::minutes(from);
             let next = prodrome_fpl::observe::next_change(&closed, t0, &env, SHOWN);
             let Some(changes) = next.at else {

@@ -6,7 +6,8 @@ use prodrome_data::level::{Likelihood, Share};
 use prodrome_data::literal::Datetime;
 use prodrome_data::moves::{Bound, Move};
 use prodrome_data::policy::Untrusted;
-use prodrome_term::fpl::mk_flat;
+use prodrome_term::fpl::{mk_decay, mk_flat, mk_mean, mk_ref};
+use prodrome_term::term::{Member, Term};
 use prodrome_todo::event::{Effects, mk_completed, mk_effects_revised};
 use suzatary_base::chains::{ChainName, ChainPolicy, Naming};
 use suzatary_record::record::{ChainEvent, MarkupSource, Record, TodoEvent, mk_authored};
@@ -21,6 +22,10 @@ fn day(month: u32, day: u32) -> Datetime {
 }
 
 fn judged(todo: &str, kind: &str, value: f64) -> TodoEvent {
+    authored(todo, kind, mk_flat(value).expect("a flat"))
+}
+
+fn authored(todo: &str, kind: &str, spec: Term) -> TodoEvent {
     mk_authored(
         todo,
         day(11, 1),
@@ -28,7 +33,7 @@ fn judged(todo: &str, kind: &str, value: f64) -> TodoEvent {
         kind,
         day(11, 1),
         MarkupSource::escaped(todo),
-        mk_flat(value).expect("a flat"),
+        spec,
         vec!["Because.".to_owned()],
         "",
         MarkupSource::empty(),
@@ -40,7 +45,27 @@ fn judged(todo: &str, kind: &str, value: f64) -> TodoEvent {
     .expect("a record")
 }
 
+fn group(members: &[&str]) -> Term {
+    let members = members
+        .iter()
+        .map(|id| Member {
+            weight: 1.0,
+            term: mk_ref((*id).to_owned()).expect("a reference"),
+        })
+        .collect();
+    mk_mean(members, -4.0).expect("a mean")
+}
+
+fn falling() -> Term {
+    let end = chrono::NaiveDate::from_ymd_opt(2026, 12, 31)
+        .and_then(|day| day.and_hms_opt(12, 0, 0))
+        .expect("a real instant");
+    mk_decay(0.9, 0.2, end, chrono::Duration::days(60), None).expect("a decay")
+}
+
 /// `calm` is judged at 30%, `sweep` is linked to close four sevenths of the rest, and is finished.
+/// `home` is a group that holds `calm`; `walk` falls toward the end of the year and `sweep` moved it
+/// too.
 fn chain() -> Vec<(Hash, Envelope<ChainEvent>)> {
     let gives_seventy = Move {
         bound: Bound::Closes {
@@ -51,12 +76,17 @@ fn chain() -> Vec<(Hash, Envelope<ChainEvent>)> {
     let events = vec![
         judged("calm", "situation", 0.3),
         judged("sweep", "todo", 0.9),
+        judged("desk", "todo", 0.9),
+        authored("home", "situation", group(&["calm", "desk"])),
+        authored("walk", "situation", falling()),
         mk_effects_revised::<Record>(
             "sweep",
             day(11, 1),
             "ada",
             Effects::Open {
-                moves: [(TodoId::new("calm").expect("an id"), gives_seventy)].into(),
+                moves: ["calm", "walk"]
+                    .map(|goal| (TodoId::new(goal).expect("an id"), gives_seventy))
+                    .into(),
             },
             "moves",
         )
@@ -85,13 +115,27 @@ fn the_heading_of_why_is_the_number_of_the_row() {
         naming: Naming::AsActs,
     };
     let read = Read::of_objects([(name, Untrusted::none(), chain())]);
-    let numbers: Vec<(&str, f64)> = ["calm", "sweep"]
+    let mut leveled = Vec::new();
+    let numbers: Vec<(&str, f64)> = ["calm", "sweep", "home", "walk"]
         .into_iter()
         .filter_map(|todo| {
             let shown = page(&read, &policy, day(11, 22), todo);
             let number = shown.entry.value.and_then(Fulfillment::number)?;
             let heading = match shown.why {
-                Why::Priced { heading, .. } | Why::Leveled { heading, .. } => heading,
+                Why::Priced { heading, .. } => heading,
+                // Under a heading that reads the level, no other number stands for the todo.
+                Why::Leveled { heading, says, .. } => {
+                    leveled.push(todo);
+                    match todo {
+                        "home" => assert!(!says.contains('%'), "{todo}: {says}"),
+                        "walk" => assert!(
+                            says.contains("Judged on Nov 1.") && !says.contains("as judged"),
+                            "{todo}: {says}"
+                        ),
+                        _ => {}
+                    }
+                    heading
+                }
                 Why::Unpriced { says } => panic!("{todo} has a number and no account: {says}"),
             };
             let reads = format!("{:.1}%", number * 100.0);
@@ -108,4 +152,5 @@ fn the_heading_of_why_is_the_number_of_the_row() {
             .any(|(todo, number)| *todo == "calm" && (number - 0.7).abs() < 1e-9),
         "the goal reads its level: {numbers:?}"
     );
+    assert_eq!(leveled, ["calm", "home", "walk"]);
 }
