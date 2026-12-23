@@ -16,7 +16,7 @@ name: Gate store
 # `app/target` through the cargo-target action (`for: gate`), which gate.yml's cargo and e2e
 # lanes restore; a lane then compiles only what its pull request changed and what depends on it.
 #
-# WHO REACHES WHAT. Only a push to master runs this, in the public repository alone; it names no
+# WHO REACHES WHAT. Only a push to master runs this; it names no
 # secret and pushes nothing to the Cachix. Its token may delete this repository's Actions caches
 # (`actions: write`), which the purge needs; no job of gate.yml holds that.
 on:
@@ -31,7 +31,6 @@ concurrency:
 
 jobs:
   store:
-    if: ${{ !github.event.repository.private }}
     # The gate's runners: the store is theirs.
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 300

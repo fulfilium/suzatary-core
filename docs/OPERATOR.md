@@ -115,8 +115,7 @@ push to core only a public tree whose leak guard passed whole
 
 - No script or Nix file on the box pushes to the Cachix or names its token;
   `scripts/train.sh core-settings` hands the token to GitHub and pushes nothing.
-  `publication.yml` is the one writer, and it runs only in core
-  (`if: !github.event.repository.private`).
+  `publication.yml` is the one writer.
 - Every build is pure (no `--impure`, no environment read), so no build
   reads the deployment.
 - A run on `master` reads only the Actions caches saved on `master`. So a

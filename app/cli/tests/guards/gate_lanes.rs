@@ -7,6 +7,7 @@ use super::{Scratch, repo};
 use std::collections::{BTreeMap, BTreeSet};
 use std::process::Command;
 use suzatary_tooling::Half;
+use suzatary_tooling::core_settings::CORE_WORKFLOWS;
 use suzatary_tooling::steps::table::STEPS;
 
 fn tree_steps() -> BTreeSet<String> {
@@ -240,7 +241,7 @@ fn gate_yml_runs_on_a_pull_request_holding_no_secret() {
     );
 }
 
-/// In the public repository alone, with no secret, the one token that may write (for the purge),
+/// With no secret, the one token that may write (for the purge),
 /// the key gate.yml restores, and a failure over half of the repository's 10 GB cache.
 #[test]
 fn gate_store_yml_saves_the_one_store_on_master() {
@@ -252,7 +253,6 @@ fn gate_store_yml_saves_the_one_store_on_master() {
         "a push to master and nothing else"
     );
     assert!(!store.contains("pull_request"));
-    assert!(store.contains("if: ${{ !github.event.repository.private }}"));
     assert!(!store.contains("secrets."), "no secret");
     assert!(!store.contains("cachix push") && !store.contains("cachix-action"));
     assert!(store.contains("persist-credentials: false"));
@@ -312,30 +312,6 @@ fn gate_store_yml_saves_the_one_store_on_master() {
         "measured once saved"
     );
     assert!(store.contains("if ((bytes > LIMIT)); then"));
-}
-
-/// The `if:` of `job` in `body`, folded or not, as the set of its conjuncts; `None` where it is
-/// not one `${{ }}` expression or a conjunct holds an `||`, so the set is the whole condition.
-fn conjuncts(body: &str, job: &str) -> Option<BTreeSet<String>> {
-    let mut lines = body
-        .lines()
-        .skip_while(|l| l.trim_end() != format!("  {job}:"))
-        .skip(1);
-    let first = lines.find_map(|l| l.strip_prefix("    if: "))?;
-    let text = if first == ">-" {
-        let folded: Vec<&str> = lines
-            .take_while(|l| l.starts_with("      "))
-            .map(str::trim)
-            .collect();
-        folded.join(" ")
-    } else {
-        first.to_owned()
-    };
-    let inner = text.strip_prefix("${{")?.strip_suffix("}}")?;
-    inner
-        .split("&&")
-        .map(|c| (!c.contains("||")).then(|| c.trim().to_owned()))
-        .collect()
 }
 
 /// `scripts/e2e-part.sh <k>/<n>`: the same files on every run, every `timed:` part those that read the
@@ -417,47 +393,14 @@ fn e2e_parts_hold_every_file_once() {
     }
 }
 
-/// Those whose every job skips in a private repository, and gate.yml's kind, which a pull request starts.
+/// `core-settings` turns every workflow off but the ones it lists, so a renamed file would be
+/// turned off by its own rename.
 #[test]
-fn core_settings_turns_on_exactly_the_workflows_that_run_in_core() {
-    let settings = read("app/tooling/src/core_settings.rs");
-    let list = settings
-        .split_once("CORE_WORKFLOWS: [&str; 3] = [")
-        .and_then(|(_, rest)| rest.split_once("];"))
-        .expect("the list CORE_WORKFLOWS");
-    let listed: BTreeSet<&str> = list.0.split('"').skip(1).step_by(2).collect();
-    let runs_in_core = |body: &str| {
-        let jobs: Vec<&str> = body
-            .lines()
-            .skip_while(|line| *line != "jobs:")
-            .filter_map(|line| line.strip_prefix("  ")?.strip_suffix(':'))
-            .filter(|name| !name.starts_with(' '))
-            .collect();
-        trigger(body) == GATE_ON
-            || jobs.iter().all(|job| {
-                conjuncts(body, job)
-                    .is_some_and(|all| all.contains("!github.event.repository.private"))
-            })
-    };
-    let mut in_core = BTreeSet::new();
-    for entry in std::fs::read_dir(repo().join(".github/workflows")).expect("the workflows") {
-        let name = entry.expect("a workflow").file_name();
-        let name = name.to_str().expect("a UTF-8 name").to_owned();
-        if runs_in_core(&code(&format!(".github/workflows/{name}"))) {
-            in_core.insert(name);
-        }
+fn core_settings_lists_workflows_that_exist() {
+    for name in CORE_WORKFLOWS {
+        let path = repo().join(".github/workflows").join(name);
+        assert!(path.is_file(), "{name} is no workflow of this tree");
     }
-    let in_core: BTreeSet<&str> = in_core.iter().map(String::as_str).collect();
-    assert_eq!(
-        listed, in_core,
-        "CORE_WORKFLOWS in app/tooling/src/core_settings.rs names the workflows that run in core"
-    );
-    assert!(
-        !runs_in_core(
-            "on:\n  push:\n    branches: [ master ]\njobs:\n  a:\n    if: ${{ github.event.repository.private }}\n"
-        ),
-        "a workflow that skips in the public repository is not one"
-    );
 }
 
 /// By build job: the steps it runs for, and by lane, the builds it reads (a glob).

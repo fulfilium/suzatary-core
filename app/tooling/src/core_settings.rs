@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 use std::io::Write;
 use std::process::{Command, Stdio};
 
-/// The workflows that run in core; the CLI's guard holds the list to their own `on:` and `if:`.
+/// The workflows that run in core; every other one is turned off.
 pub const CORE_WORKFLOWS: [&str; 3] = ["gate.yml", "gate-store.yml", "publication.yml"];
 /// The ruleset under which only an administrator may move master.
 const UPDATE_RULES: &str = "master-updates-admin-only";

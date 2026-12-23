@@ -48,8 +48,7 @@ fn publication_cache_holds_its_token_on_master_alone() {
     assert!(text.contains("\nrun-name: Publication cache ${{ inputs.commit || github.sha }}\n"));
     let build = section(&text, "\n  build:");
     let push = section(&text, "\n  push:\n    needs: build");
-    let gate = "    if: ${{ !github.event.repository.private && github.ref == 'refs/heads/master' \
-                && github.triggering_actor == 'bmabsout' }}\n";
+    let gate = "    if: ${{ github.ref == 'refs/heads/master' && github.triggering_actor == 'bmabsout' }}\n";
     for (name, job) in [("build", build), ("push", push)] {
         assert!(
             job.contains(gate),
