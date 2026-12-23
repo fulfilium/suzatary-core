@@ -17,7 +17,7 @@ use suzatary_base::topic_target::Target;
 use suzatary_lines::secretary::line_form;
 use suzatary_store::replica::frontier::Frontier;
 use suzatary_store::replica::held::{Node, Said};
-use suzatary_store::replica::objects::{Move, Object, Objects, Policy, frame, unframe};
+use suzatary_store::replica::objects::{Heard, Move, Object, Objects, Policy, frame, unframe};
 use suzatary_store::replica::writes::{Answer, Refusal};
 use suzatary_store::snapshot::{from_snapshot, snapshot};
 use suzatary_store::wire::store::SinceRead;
@@ -147,6 +147,7 @@ fn answer(n: u8) -> Answer {
     }
 }
 
+/// A piece heard leaves its policy the one held, whatever was heard before it.
 fn step(replica: &mut Objects, all: &[Object], op: &Op) -> Move {
     match op {
         Op::Piece {
@@ -155,14 +156,19 @@ fn step(replica: &mut Objects, all: &[Object], op: &Op) -> Move {
             digest,
             untrusted,
             root,
-        } => replica.piece(
-            said(all, *held, *epoch, *digest),
-            Policy {
+        } => {
+            let policy = Policy {
                 untrusted: untrusted.then(|| "triage".to_owned()).into_iter().collect(),
                 root: (*root > 0).then(|| format!("{root:064x}")),
-            },
-            7 + u64::from(*digest),
-        ),
+            };
+            let moved = replica.piece(
+                said(all, *held, *epoch, *digest),
+                policy.clone(),
+                7 + u64::from(*digest),
+            );
+            assert_eq!(replica.policy(), Some(&policy));
+            moved
+        }
         Op::Land => replica.land(),
         Op::StartOver => replica.start_over(),
         Op::Write(i) => replica.write(vec![all[*i].clone()]),
@@ -212,12 +218,14 @@ proptest! {
     /// Two tabs from one start, each pulling under policies whose root and untrusted actors change,
     /// writing, hearing answers, letting go and starting over in its own order, hold one replica once
     /// each has the other's frames, and so does a load that joins one into the other; in it a write
-    /// the box took stands, and the policy is that of the latest generation and frontier heard.
+    /// the box took stands, nobody whom an answer at the latest frontier heard refused is believed,
+    /// and the next answer's policy is held as it was said.
     #[test]
     fn law_two_replicas_that_diverge_join_and_a_taken_write_is_never_hidden(
         start in prop::collection::vec(op(6), 0..8),
         a in prop::collection::vec(op(6), 0..12),
         b in prop::collection::vec(op(6), 0..12),
+        next in op(6),
     ) {
         let all = universe(5);
         let mut left = Objects::default();
@@ -240,6 +248,24 @@ proptest! {
         prop_assert_eq!(&left, &right);
         prop_assert_eq!(&joined, &left);
         prop_assert_eq!(left.policy(), right.policy());
+        if let Some(policy) = left.policy() {
+            let heard: Vec<&Heard> = [&from_left, &from_right, &common]
+                .into_iter()
+                .flatten()
+                .filter_map(|m| match m {
+                    Move::Piece { heard, .. } => Some(heard),
+                    Move::Rows(_) | Move::Own(_) => None,
+                })
+                .collect();
+            let latest = heard.iter().map(|h| (h.generation, &h.frontier)).max();
+            let refused: BTreeSet<String> = heard
+                .iter()
+                .filter(|h| Some((h.generation, &h.frontier)) == latest)
+                .flat_map(|h| h.policy.untrusted.iter().cloned())
+                .collect();
+            prop_assert_eq!(&policy.untrusted, &refused);
+        }
+        step(&mut right, &all, &next);
         let standing: BTreeSet<Hash> = left.standing().iter().map(|o| *o.name()).collect();
         let reading = left.rows().landed().replica().read();
         for own in left.untaken() {
