@@ -145,31 +145,30 @@ const offered = (key: string): Promise<{ kind: string; acts: string[] } | null> 
     return { kind, acts };
   })()`);
 
-/** Every act of the card `key` pressed as a person presses it, answered within `TAP_MS`, while the box takes no tap. Its first press is watched for `TAP_MS` for a fall back, and each later one until the page has settled. */
+/**
+ * Every act of the card `key` pressed as a person presses it, answered within `TAP_MS`, while the box takes no tap. A
+ * press is watched until the page has settled, save `act-store`'s, watched for the whole `TAP_MS`: it asks a value, and
+ * each other act opens a question or a reason, as `tapForReal`'s presses, watched that long, do.
+ */
 async function pressEveryAct(key: string, acts: readonly string[]): Promise<void> {
   const card = `.inboxpage .proposal[data-key="${key}"]`;
-  let stays: "timed" | "settled" = "timed";
-  const press = async (selector: string, what: string): Promise<void> => {
-    await answered(page, `${what} on ${key}`, () => page.click(selector), stays);
-    stays = "settled";
-  };
+  const press = (selector: string, what: string, stays: "timed" | "settled" = "settled"): Promise<void> =>
+    answered(page, `${what} on ${key}`, () => page.click(selector), stays);
   const asks = (selector: string): Promise<boolean> => page.evaluate<boolean>(`document.querySelector('${card} ${selector}') !== null`);
   const heldHere = async (act: string): Promise<void> =>
     page.waitFor(`document.querySelector('${card}') === null`, { timeout: 5000 }).catch(async () => {
       assert.fail(`${key} ${act}: the card does not leave at the tap (${await seen(key)})`);
     });
   for (const act of acts) {
-    await press(`${card} .${act}`, act);
+    await press(`${card} .${act}`, act, act === "act-store" ? "timed" : "settled");
     if (act === "act-dismiss") {
       assert.ok(!(await seen(key)).includes("Say why first"), "no earlier refusal is on screen");
       await press(`${card} .act-dismiss.confirming`, "a dismissal with no reason");
       assert.match(await seen(key), /Say why first/);
       await press(`${card} .act-canceldismiss`, "keeping the card");
-    } else if (await asks(".act-cancelsend")) {
+    } else if (act !== "act-store") {
+      assert.ok(await asks(".act-cancelsend"), `${key} ${act}: the press opens a question, as tapForReal's Confirm does`);
       await press(`${card} .act-cancelsend`, `no to ${act}`);
-    } else if (!(await asks(`.${act}`))) {
-      await heldHere(act);
-      return;
     }
   }
   const act = acts.find((a) => a !== "act-dismiss" && a !== "act-store") ?? "act-dismiss";
@@ -220,9 +219,10 @@ async function tapForReal(closed: string, done: (step: string) => void): Promise
   done("a confirm is taken and lands");
 }
 
-/** Every act of every card of `cards` pressed while the box takes no tap; the kinds of the cards that offered one. */
+/** Every act of each offer among `cards` (a kind and its acts) pressed while the box takes no tap, on one card of it; the kinds of the cards that offered one. */
 async function holdEveryAct(cards: readonly { key: string }[], done: (step: string) => void): Promise<Set<string>> {
   const pressed = new Set<string>();
+  const offers = new Set<string>();
   for (const { key } of cards) {
     await unfolded();
     // A person presses a card once it offers an act. The page keeps replacing cards while it hears the box (a card
@@ -235,6 +235,9 @@ async function holdEveryAct(cards: readonly { key: string }[], done: (step: stri
       continue;
     }
     pressed.add(card.kind);
+    const offer = JSON.stringify(card);
+    if (offers.has(offer)) continue;
+    offers.add(offer);
     await pressEveryAct(key, card.acts);
     done(`every act of a card of kind ${card.kind}`);
   }
@@ -488,10 +491,8 @@ if (COPY !== undefined) {
     await copyStep(done, "the device is trusted in the copy", () => trustThisDevice(page, COPY, instance).then(() => undefined));
     await copyStep(done, "the page loads the copy cold", () => cold(COPY));
     await copyStep(done, "the journey files its cards", async () => {
-      for (const todo of [dismissed, confirmed]) {
-        const filed = rerunTriageAt(instance, "--hold", todo);
-        assert.ok(filed.ran, `the copy took no card for ${todo}: ${filed.refused}`);
-      }
+      const filed = rerunTriageAt(instance, "--hold", dismissed, "--hold", confirmed);
+      assert.ok(filed.ran, `the copy took no cards: ${filed.refused}`);
     });
     let [dismissCard, confirmCard] = ["", ""];
     await copyStep(done, "the Inbox draws the cards", async () => {

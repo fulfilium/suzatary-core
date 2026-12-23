@@ -1060,51 +1060,67 @@ pub fn triage_run(instance: &Path) -> anyhow::Result<()> {
     let proposed = &CAST.proposed;
     filed(
         instance,
-        &serde_json::json!({
-            "todo_id": proposed.id,
-            "body": proposed.body,
-            "rationale": proposed.rationale.concat(),
-            "why": "A message asks for this.",
-            "sources": "briefing:2025-09-01",
-        }),
-        &serde_json::json!({
-            "kind": "completed",
-            "todo": proposed.id,
-            "note": "the rain did it",
-            "why": "A later message says it is done.",
-            "sources": "briefing:2025-09-01",
-        }),
+        [
+            (
+                "todo_add",
+                serde_json::json!({
+                    "todo_id": proposed.id,
+                    "body": proposed.body,
+                    "rationale": proposed.rationale.concat(),
+                    "why": "A message asks for this.",
+                    "sources": "briefing:2025-09-01",
+                }),
+            ),
+            (
+                "record",
+                serde_json::json!({
+                    "kind": "completed",
+                    "todo": proposed.id,
+                    "note": "the rain did it",
+                    "why": "A later message says it is done.",
+                    "sources": "briefing:2025-09-01",
+                }),
+            ),
+        ],
     )
 }
 
 /// # Errors
 /// The instance being unreadable, or a verb refusing.
-pub fn held_run(instance: &Path, todo: &str) -> anyhow::Result<()> {
+pub fn held_run(instance: &Path, todos: &[String]) -> anyhow::Result<()> {
     filed(
         instance,
-        &serde_json::json!({
-            "todo_id": todo,
-            "body": "A triage card, read from its summary",
-            "rationale": "testing a triage card's summary",
-            "why": "testing a triage card",
-            "sources": "briefing:2025-09-01",
-        }),
-        &serde_json::json!({
-            "kind": "completed",
-            "todo": todo,
-            "note": "done, testing",
-            "why": "testing a triage card",
-            "sources": "briefing:2025-09-01",
+        todos.iter().flat_map(|todo| {
+            [
+                (
+                    "todo_add",
+                    serde_json::json!({
+                        "todo_id": todo,
+                        "body": "A triage card, read from its summary",
+                        "rationale": "testing a triage card's summary",
+                        "why": "testing a triage card",
+                        "sources": "briefing:2025-09-01",
+                    }),
+                ),
+                (
+                    "record",
+                    serde_json::json!({
+                        "kind": "completed",
+                        "todo": todo,
+                        "note": "done, testing",
+                        "why": "testing a triage card",
+                        "sources": "briefing:2025-09-01",
+                    }),
+                ),
+            ]
         }),
     )
 }
 
-/// `todo_add` with `adding`, then `record` with `recording`, through the triage agent's surface
-/// over the fixture's stores.
+/// Each verb of `calls` in order, through the triage agent's surface over the fixture's stores.
 fn filed(
     instance: &Path,
-    adding: &serde_json::Value,
-    recording: &serde_json::Value,
+    calls: impl IntoIterator<Item = (&'static str, serde_json::Value)>,
 ) -> anyhow::Result<()> {
     let read = crate::instance::Instance::open(instance)?;
     let caps = crate::commands::mcp::Interpreters::assemble(&read, read.first());
@@ -1116,7 +1132,7 @@ fn filed(
     let inbox = read.inbox_store();
     let cards =
         suzatary_topics::secretary::filed::TriageCards::new(conversations.conversations(), &inbox);
-    for (verb, args) in [("todo_add", adding), ("record", recording)] {
+    for (verb, args) in calls {
         let args = args
             .as_object()
             .context("a verb's arguments are an object")?;
@@ -2428,9 +2444,9 @@ pub struct TriageArgs {
     /// The fixture deployment's instance file.
     #[arg(long)]
     instance: PathBuf,
-    /// Instead, add and complete this todo at 40%, filed as its own card.
+    /// Instead, add and complete each of these todos at 40%, each filed as its own card.
     #[arg(long)]
-    hold: Option<String>,
+    hold: Vec<String>,
 }
 
 /// `suzatary-dev fixture-triage`: run the agent's writer again, so a scene can check that the
@@ -2439,9 +2455,9 @@ pub struct TriageArgs {
 /// # Errors
 /// The instance being unreadable.
 pub fn triage(args: &TriageArgs) -> anyhow::Result<()> {
-    let ran = match &args.hold {
-        Some(todo) => held_run(&args.instance, todo),
-        None => triage_run(&args.instance),
+    let ran = match args.hold.as_slice() {
+        [] => triage_run(&args.instance),
+        todos => held_run(&args.instance, todos),
     };
     match ran {
         Ok(()) => {
