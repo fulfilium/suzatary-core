@@ -12,7 +12,7 @@ use std::iter::once;
 use suzatary_api::wire::{Attachment, Levelled, Membership, TodoPayload, UpdateTodo};
 use suzatary_base::escape::{Escaped, unescape_markup};
 use suzatary_base::reference::TodoRef;
-use suzatary_base::thirty::{Drawn, Thirty as Sampled};
+use suzatary_base::thirty::Thirty as Sampled;
 use suzatary_record::todo::{Cycle, Patch, TodoPatch};
 use suzatary_record::wire::Work;
 use suzatary_record::wire::record::SubTodo;
@@ -204,20 +204,13 @@ enum Levelling {
 
 #[derive(Debug, Clone, PartialEq)]
 enum Thirty {
-    /// No fold has been read.
     Unasked,
-    /// The first ask, at this instant, is on its way.
     Asked(i64),
     /// The last answer, which stays drawn while a later ask, at `at`, is on its way.
-    Answered { at: i64, said: Said },
-}
-
-#[derive(Debug, Clone, PartialEq)]
-enum Said {
-    Unheld,
-    Nothing,
-    Drawn(Drawn),
-    Failed(String),
+    Answered {
+        at: i64,
+        said: Result<Sampled, String>,
+    },
 }
 
 #[derive(Debug, Clone)]
@@ -440,7 +433,6 @@ impl Model {
             )
     }
 
-    /// Asks for the thirty days at the fold's instant, where they are not asked for at it yet.
     fn resample(&mut self) -> Vec<Fx> {
         let asked = match &self.thirty {
             Thirty::Unasked => None,
@@ -468,7 +460,6 @@ impl Model {
         })]
     }
 
-    /// The instant of the fold this device holds.
     fn instant(&self) -> Option<i64> {
         crate::zone::ms(&self.rows()?.at)
     }
@@ -848,13 +839,11 @@ impl Model {
     }
 
     fn page_now(&self) -> i64 {
-        self.rows()
-            .and_then(|f| crate::zone::ms(&f.at))
-            .unwrap_or_else(|| {
-                self.today
-                    .and_hms_opt(12, 0, 0)
-                    .map_or(0, |t| t.and_utc().timestamp_millis())
-            })
+        self.instant().unwrap_or_else(|| {
+            self.today
+                .and_hms_opt(12, 0, 0)
+                .map_or(0, |t| t.and_utc().timestamp_millis())
+        })
     }
 
     fn group_chips(&self) -> Vec<Chip> {
@@ -1024,15 +1013,10 @@ impl Model {
     fn answered(&mut self, ask: Ask, answer: Answer) -> Vec<Fx> {
         match ask {
             Ask::Thirty => {
-                let said = match answered::<Sampled>(answer) {
-                    Err(e) => Said::Failed(e),
-                    Ok(Sampled::Unheld) => Said::Unheld,
-                    Ok(Sampled::Nothing) => Said::Nothing,
-                    Ok(Sampled::Drawn { drawn }) => Said::Drawn(drawn),
-                };
                 match self.thirty {
                     Thirty::Unasked => {}
                     Thirty::Asked(at) | Thirty::Answered { at, .. } => {
+                        let said = answered::<Sampled>(answer);
                         self.thirty = Thirty::Answered { at, said };
                     }
                 }
@@ -1604,22 +1588,20 @@ impl Model {
         let inside = match &self.thirty {
             Thirty::Unasked
             | Thirty::Answered {
-                said: Said::Nothing,
+                said: Ok(Sampled::Nothing),
                 ..
             } => return None,
             Thirty::Asked(_) => placeholder(Shape::Lines),
             Thirty::Answered {
-                said: Said::Unheld, ..
+                said: Ok(Sampled::Unheld),
+                ..
             } => para(
                 "legend",
                 "No curve yet: this browser does not hold this todo's events. It draws once they sync.",
             ),
+            Thirty::Answered { said: Err(e), .. } => para("problem", format!("No curve: {e}")),
             Thirty::Answered {
-                said: Said::Failed(e),
-                ..
-            } => para("problem", format!("No curve: {e}")),
-            Thirty::Answered {
-                said: Said::Drawn(drawn),
+                said: Ok(Sampled::Drawn { drawn }),
                 ..
             } => crate::part::part(
                 &self.id,
