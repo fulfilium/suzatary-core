@@ -577,7 +577,7 @@ proptest::proptest! {
         .map(|(ok, out)| {
             let named = String::from_utf8_lossy(&out)
                 .replace(r#""chain":"store""#, r#""chain":"life""#)
-                .replace("  store      ", "  life       ");
+                .replace("store      ", "life       ");
             (ok, named.into_bytes())
         })
         .collect();

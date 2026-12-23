@@ -295,7 +295,7 @@ pub fn todo(
     )
     .map_err(|e| Refusal::internal(e.to_string()))?;
     let moves =
-        suzatary_record::moves::shown(&world.entries, &row.key, Moment { at, zone }, &world.set)
+        suzatary_record::moves::shown_of(&world.entries, &row.key, Moment { at, zone }, &world.set)
             .map_err(|e| Refusal::internal(e.to_string()))?;
     Ok(wire::TodoPayload {
         todo: id.to_owned(),
