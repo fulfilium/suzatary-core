@@ -1,4 +1,4 @@
-//! A file's lock (the laws let this crate link no `suzatary_os::durable`), and the train's.
+//! A file's lock, and the train's.
 
 use crate::Error;
 use crate::instant::Instant;
@@ -6,6 +6,7 @@ use std::fs::{File, TryLockError};
 use std::path::{Path, PathBuf};
 
 /// An `flock` held while this value lives. Std opens it close-on-exec, so no child keeps it.
+/// The laws let this crate link no `suzatary_os::durable`, whose lock this would else be.
 #[derive(Debug)]
 pub(crate) struct Lock {
     _held: File,
