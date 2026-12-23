@@ -33,6 +33,7 @@ use viewtree::node::slot;
 use viewtree::{Node, Program, view};
 
 use crate::chrome::{self, Chrome, Masthead, Shape, Width, chip, empty, mark, percent, value};
+use crate::dock::Chrome as Window;
 
 use crate::form::{self, Markup, PriceMsg, Pricing, Refusal};
 use crate::held::{Folded, Prices, Unsents};
@@ -71,6 +72,7 @@ pub enum Hold {
     Unsent,
     Route,
     Inset,
+    Chrome,
     Kept(Kept),
     Briefings,
     Overview,
@@ -80,7 +82,7 @@ pub enum Hold {
 /// The add sheet's handle: where its focus goes back to.
 const ADD_HANDLE: &str = "addhandle";
 
-viewtree::kinded!(Hold: Fold, Unsent, Route, Inset, Kept, Briefings, Overview, Prices);
+viewtree::kinded!(Hold: Fold, Unsent, Route, Inset, Chrome, Kept, Briefings, Overview, Prices);
 
 /// A register the list keeps of its own: on this device across loads, or in this tab.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -743,6 +745,7 @@ pub struct Model {
     folds: Folds<FoldKey, FOLDS>,
     lift: Fold,
     inset: Inset,
+    window: Window,
     last: String,
     today: Today,
     setup: Setup,
@@ -851,6 +854,7 @@ impl Model {
             folds: Folds::new(),
             lift: Fold::Shut,
             inset: Inset::NONE,
+            window: Window::Phone,
             last: String::new(),
             today: Today::Unknown,
             setup: Setup::Unknown,
@@ -873,6 +877,7 @@ impl Model {
             watch(Hold::Unsent, Local::Unsent),
             watch(Hold::Route, Local::Route),
             watch(Hold::Inset, Local::Inset),
+            watch(Hold::Chrome, Local::Chrome),
             hold(Hold::Briefings, Question::Briefings.path()),
             hold(Hold::Overview, Question::Overview.path()),
             hold(Hold::Prices, Question::Prices { chain: &self.chain }.path()),
@@ -1615,6 +1620,12 @@ impl Model {
             Hold::Inset => {
                 if let Reading::Val { v } = read::<f64>(reading) {
                     self.inset = Inset::clamped(v);
+                }
+                Vec::new()
+            }
+            Hold::Chrome => {
+                if let Reading::Val { v } = read::<Window>(reading) {
+                    self.window = v;
                 }
                 Vec::new()
             }
@@ -2476,7 +2487,9 @@ impl Model {
             form::compact("sheet-why", "Why this cycle", "why this cycle (optional)", &s.rationale, |r| Msg::Sheet(SheetMsg::Rationale(r)), Some(Msg::Sheet(SheetMsg::Add))),
             by(About::Whole).view(),
             crate::chats::readonly(&self.context.reach),
-            view! { Button "addbtn" {Type => "button", Disabled => self.adding != Adding::Typing || !self.writes()} @click(Msg::Sheet(SheetMsg::Add)) [mark(Mark::Plus), "Add todo"] },
+            view! { Div "addfoot" [
+                view! { Button "addbtn" {Type => "button", Disabled => self.adding != Adding::Typing || !self.writes()} @click(Msg::Sheet(SheetMsg::Add)) [mark(Mark::Plus), "Add todo"] },
+            ] },
         ] };
         let open = self.lift == Fold::Open;
         let shown = if open { Share::FULL } else { Share::EMPTY };
@@ -2490,7 +2503,8 @@ impl Model {
             Opener::Field(ADD_HANDLE.to_owned()),
         );
         vec![
-            view! { Div "picker" [
+            // The handle is docked at the foot only where the tabs are too; on a wide window it follows the list.
+            view! { Div "picker" {Data("foot") => (self.window == Window::Phone).then_some("dock")} [
                 view! { Button "pickerhandle" {Type => "button", AriaControls => "addsheet", AriaExpanded => expanded(open), Data("field") => ADD_HANDLE} @click(Msg::Sheet(SheetMsg::Handle)) [
                     view! { Span "addicon" [mark(Mark::Plus)] },
                     view! { Strong ["Add a todo"] },
@@ -2596,7 +2610,6 @@ impl Model {
             Some(tree),
             (!waiting && cards.is_empty()).then(|| empty(self.nothing())),
             self.pile_view(),
-            Some(view! { Div "sheetspacer" }),
         ]
         .into_iter()
         .flatten()

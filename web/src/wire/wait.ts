@@ -4,8 +4,11 @@
 export namespace wait {
   export const MS = 30_000
 
+  // A request's failure in the page's words, never the browser's: `fetch` and a body's read reject with a `TypeError`.
   export const waited = (path: string) => (e: unknown): never => {
-    throw e instanceof DOMException && e.name === "TimeoutError" ? new Error(`${path}: the box did not answer in ${MS / 1000} s`) : e
+    throw e instanceof DOMException && e.name === "TimeoutError" ? new Error(`${path}: the box did not answer in ${MS / 1000} s`)
+      : e instanceof TypeError ? new Error("the box could not be reached")
+      : e
   }
 }
 export default wait

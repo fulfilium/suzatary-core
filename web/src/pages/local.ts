@@ -33,6 +33,7 @@ import text from "../wire/text"
 import share from "../todo/share"
 import lo from "../algebra/lo"
 import address from "../shell/address"
+import width from "../shell/width"
 
 export namespace local {
   type Kind = Local["type"]
@@ -321,6 +322,7 @@ export namespace local {
       return printed(reading.held(watched.now, watched.hear))
     },
     Inset: () => printed(reading.held(sources.inset, sources.viewport)),
+    Chrome: () => printed(reading.held(width.now, width.hear)),
     Rested: (_, box, root) => printed(rested.of(box, root)),
     Route: () => printed(route),
     Fold: () => stating(folded, v => ({ v: text.printed(v), at: foldAt() })),

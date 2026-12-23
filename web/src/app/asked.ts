@@ -1,6 +1,6 @@
 // What the tab asks the box and holds no replica of: one register per question, its answers ordered by the ask that
 // brought each, so a late answer to an earlier ask is never shown and a failed ask leaves the answer that stands.
-// Asked when first read, when read again after nobody read it, and when the box moves; one nobody reads is never asked.
+// Asked when first read, when read again after nobody read it, when the box moves, and, where the newest ask failed, when the box is reached; one nobody reads is never asked.
 
 import data from "../algebra/data"
 import lo from "../algebra/lo"
@@ -29,23 +29,33 @@ export namespace asked {
   export const answer = <V>(r: Register<V>, n: number, v: V, at: number): Register<V> => join(r, { ...empty, answer: { n, v, at } })
   export const fail = <V>(r: Register<V>, n: number, e: string): Register<V> => join(r, { ...empty, failed: { n, v: e } })
 
+  // The failure of the newest ask made; null where it has not failed.
+  const unmet = <V>(r: Register<V>): Register<V>["failed"] => r.failed !== null && r.failed.n === r.asked ? r.failed : null
+
   // An answer stands; with none, the newest ask's failure is said, else it is on its way.
-  export const read = <V>(r: Register<V>): lo.T<V> =>
-    r.answer !== null ? lo.val(r.answer.v) : r.failed !== null && r.failed.n === r.asked ? lo.error(r.failed.v) : lo.loading
+  export const read = <V>(r: Register<V>): lo.T<V> => {
+    if (r.answer !== null) return lo.val(r.answer.v)
+    const failed = unmet(r)
+    return failed === null ? lo.loading : lo.error(failed.v)
+  }
 
   // Whether what is held may be behind: the newest ask failed after an answer stood, or, `slow`, one is long on its way.
-  export const behind = <V>(r: Register<V>, slow: boolean): reading.Behind | null =>
-    r.answer === null ? null
-    : r.failed !== null && r.failed.n === r.asked && r.failed.n > r.answer.n ? { why: r.failed.v, since: r.answer.at }
-    : slow && r.asked > r.answer.n ? { why: null, since: r.answer.at }
-    : null
+  export const behind = <V>(r: Register<V>, slow: boolean): reading.Behind | null => {
+    if (r.answer === null) return null
+    const failed = unmet(r)
+    return failed !== null && failed.n > r.answer.n ? { why: failed.v, since: r.answer.at }
+      : slow && r.asked > r.answer.n ? { why: null, since: r.answer.at }
+      : null
+  }
 
   // An ask on its way this long is said to be; bounding it is the request's (`wire/wait.ts`), never the register's,
   // since an ask may be the tab's own work too.
   export const SLOW_MS = 1500
 
   let count = 0
-  const families = new Set<() => void>()
+  // How many times the box has been reached: an ask that fails after a reach it was sent before is made again.
+  let reaches = 0
+  const families = new Set<{ readonly moved: () => void; readonly reached: () => void }>()
   const ears = new Set<() => void>()
 
   // Unread registers kept per shape: one evicted is asked again when read, so the bound never changes what is read.
@@ -76,6 +86,7 @@ export namespace asked {
       if (c.asking) return void (c.due = true)
       const n = (count += 1)
       c.asking = true
+      const sent = reaches
       c.r = asking(c.r, n)
       told(c)
       const slow = setTimeout(() => ((c.slow = true), told(c)), SLOW_MS)
@@ -85,7 +96,7 @@ export namespace asked {
         c.asking = false
         c.slow = false
         told(c)
-        if (c.due) {
+        if (c.due || (unmet(r) !== null && reaches !== sent)) {
           c.due = false
           again(c)
         }
@@ -102,7 +113,12 @@ export namespace asked {
         if (c.ears.size === 0) cells.delete(name)
       }
     }
-    families.add(() => cells.forEach(c => c.ears.size > 0 && again(c)))
+    const heard = (): Cell[] => [...cells.values()].filter(c => c.ears.size > 0)
+    families.add({
+      moved: () => heard().forEach(again),
+      // An ask in flight is judged when it lands.
+      reached: () => heard().filter(c => !c.asking && unmet(c.r) !== null).forEach(again),
+    })
     return a => {
       const name = print(a)
       const cell = (): Cell => {
@@ -150,7 +166,13 @@ export namespace asked {
     family<null, V>(() => "", ask, same)(null)
 
   // The box moved: every question a page reads is asked again, and what reads the box another way hears it.
-  export const moved = (): void => (families.forEach(f => f()), ears.forEach(e => e()))
+  export const moved = (): void => (families.forEach(f => f.moved()), ears.forEach(e => e()))
+
+  // The box was reached: what it has not answered is asked again.
+  export const reached = (): void => {
+    reaches += 1
+    families.forEach(f => f.reached())
+  }
 
   export const hearMoves = (ear: () => void): (() => void) => (ears.add(ear), () => void ears.delete(ear))
 }

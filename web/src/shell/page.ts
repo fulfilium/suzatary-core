@@ -4,7 +4,7 @@
 import { el } from "../view/dom"
 
 export namespace page {
-  const bar = (id: string, cls: string) => el("div", { id, class: cls, role: "status", "aria-live": "polite", hidden: true })
+  const bar = (id: string, cls: string, foot?: string) => el("div", { id, class: cls, "data-foot": foot, role: "status", "aria-live": "polite", hidden: true })
 
   // The sticky header, which covers the top of the page's own scroll box.
   let made: HTMLElement | undefined
@@ -29,7 +29,7 @@ export namespace page {
     header(),
     bar("syncing", "syncbar"),
     // A refusal and a chain move are announced, not merely drawn: the only place the app says a write was refused.
-    bar("toast", "toast"),
+    bar("toast", "toast", "notice"),
     el("div", { id: "needsyou", class: "needsyouhost", "aria-live": "assertive" }),
     // What this device's readings left out, never silently (`shell/leftout.ts`).
     bar("excluded", "excludedbar"),
