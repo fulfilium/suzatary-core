@@ -14,6 +14,7 @@ import { OPEN_PILE, BASE, atTheTerminal, longDigestCard, doneFromList, MIDDLE, O
 import type { Press } from "./harness";
 import type { Page } from "./cdp";
 import cast from "../test/cast";
+import { GALLERY, type GalleryScene } from "./shots.scenes";
 
 const { todos } = cast.world;
 
@@ -2571,21 +2572,12 @@ const gallery = async (stop: AbortSignal, label: string, size: readonly [number,
   assert.equal(await app.page.evaluate<boolean>(LOST), false);
 };
 
-// The widths the audit reads a page at: a phone, a small laptop and a wide window.
-for (const [size, label] of [
-  [PHONE, "phone"],
-  [MIDDLE, "middle"],
-  [WIDE, "wide"],
-] as const) {
-  for (const theme of ["light", "dark"] as const) {
-    app.scene(`${label}, ${theme}`, (stop) => gallery(stop, label, size, theme, (shot) => shot.split !== true && shot.cards !== true));
-  }
+const SIZES = { phone: PHONE, middle: MIDDLE, wide: WIDE } as const;
+const TAKES: Readonly<Record<GalleryScene["takes"], (shot: Shot) => boolean>> = {
+  rest: (shot) => shot.split !== true && shot.cards !== true,
+  cards: (shot) => shot.cards === true,
+  split: (shot) => shot.split === true,
+};
+for (const { name, width, theme, takes } of GALLERY) {
+  app.scene(name, (stop) => gallery(stop, width, SIZES[width], theme, TAKES[takes]));
 }
-
-// The card states file a card each and wait on the box, so they take a scene of their own.
-for (const theme of ["light", "dark"] as const) {
-  app.scene(`phone cards, ${theme}`, (stop) => gallery(stop, "phone", PHONE, theme, (shot) => shot.cards === true));
-}
-
-// The small fixes' pictures take a scene of their own: the phone scene alone runs close to the test's time limit.
-app.scene("phone, light, small fixes", (stop) => gallery(stop, "phone", PHONE, "light", (shot) => shot.split === true));

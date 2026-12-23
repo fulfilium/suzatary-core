@@ -100,25 +100,13 @@ pub(crate) fn of(
     scratch: &Path,
 ) -> Result<Vec<Unit>, Error> {
     match units {
-        Units::Crates => {
-            let metadata = process::out(Command::new("cargo").current_dir(root).args([
-                "metadata",
-                "--manifest-path",
-                "app/Cargo.toml",
-                "--no-deps",
-                "--format-version",
-                "1",
-                "--offline",
-            ]))?;
-            let declared: Vec<(&str, &str)> = CRATE_READS.to_vec();
-            crates(
-                metadata.as_bytes(),
-                root,
-                tree,
-                &units_base(units),
-                &declared,
-            )
-        }
+        Units::Crates => crates(
+            &metadata(root)?,
+            root,
+            tree,
+            &units_base(units),
+            CRATE_READS,
+        ),
         Units::Files(dir) => {
             let entries = std::fs::read_dir(root.join(dir.dir()))
                 .map_err(|source| Error::Io {
@@ -158,17 +146,59 @@ pub(crate) fn of(
                             "--define:__CHUNKS__=[]",
                         ],
                     )?;
-                    scenes(
+                    let mut units = scenes(
                         &tests,
                         &parse(&app.join("meta.json"))?,
                         &parse(&fixed.join("meta.json"))?,
                         root,
                         tree,
-                    )
+                    )?;
+                    let unserved = unserved(&metadata(root)?, root, tree)?;
+                    for unit in &mut units {
+                        unit.skips.extend(unserved.iter().cloned());
+                    }
+                    Ok(units)
                 }
             }
         }
     }
+}
+
+fn metadata(root: &Path) -> Result<Vec<u8>, Error> {
+    let out = process::out(Command::new("cargo").current_dir(root).args([
+        "metadata",
+        "--manifest-path",
+        "app/Cargo.toml",
+        "--no-deps",
+        "--format-version",
+        "1",
+        "--offline",
+    ]))?;
+    Ok(out.into_bytes())
+}
+
+/// What of the workspace a scene's run builds nothing from: what none of [`table::SERVED`] reads.
+/// What a member's tests alone read (`CRATE_READS` of the whole `app`) is not the binary's.
+fn unserved(metadata: &[u8], root: &Path, tree: &[String]) -> Result<Vec<String>, Error> {
+    let declared: Vec<(&str, &str)> = CRATE_READS
+        .iter()
+        .copied()
+        .filter(|(_, path)| *path != "app")
+        .collect();
+    let units = crates(metadata, root, tree, &[], &declared)?;
+    let mut skips: Option<BTreeSet<String>> = None;
+    for name in table::SERVED {
+        let unit = units
+            .iter()
+            .find(|u| u.name == *name)
+            .ok_or_else(|| Error::Malformed(format!("{name} is no workspace member")))?;
+        let own: BTreeSet<String> = unit.skips.iter().cloned().collect();
+        skips = Some(match skips {
+            Some(all) => all.intersection(&own).cloned().collect(),
+            None => own,
+        });
+    }
+    Ok(skips.unwrap_or_default().into_iter().collect())
 }
 
 /// esbuild's bundle of `entries`, its metafile `<out>/meta.json`.
