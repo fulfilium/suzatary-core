@@ -62,7 +62,7 @@ pub struct Mailbox {
 }
 
 /// A message that names a leaf its account does not declare. It is named by its place, since
-/// the leaf is the puller's text.
+/// the leaf is the plugin's text.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[error("message {at} names a leaf that {account} does not declare")]
 pub struct Undeclared {
@@ -132,7 +132,7 @@ impl Mailbox {
         }
     }
 
-    /// An account of the roster, as its puller declares it to the lander: its inbox leaves, then
+    /// An account of the roster, as the sync declares it to the lander: its inbox leaves, then
     /// those it keeps.
     #[must_use]
     pub fn of(mail_root: &Path, account: &MailAccount) -> Self {
@@ -232,7 +232,7 @@ impl<'m> Batch<'m> {
         (self.messages.iter()).map(|(leaf, _, raw)| (*leaf, raw.as_slice()))
     }
 
-    /// No message, for a mailbox whose puller wrote its own files and wants them indexed and
+    /// No message, for a mailbox whose program wrote its own files and wants them indexed and
     /// tagged.
     #[must_use]
     pub fn empty(mailbox: &'m Mailbox) -> Self {
@@ -519,7 +519,7 @@ mod tests {
         assert_eq!(files(scratch.path()), before);
     }
 
-    /// A puller names leaves as text, and the lander writes only where the account declares.
+    /// A plugin names leaves as text, and the lander writes only where the account declares.
     #[test]
     fn a_leaf_the_account_does_not_declare_is_refused_by_place() {
         let scratch = suzatary_testkit::scratch("land-undeclared");

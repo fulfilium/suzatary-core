@@ -132,7 +132,7 @@ pub enum NeedsLogin {
 }
 
 /// An OAuth 2.0 `error` that only a person can answer: the provider ended the grant or the
-/// client, and no retry mends it. The one list every puller reads a refusal against.
+/// client, and no retry mends it. The one list a refusal is read against.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Lapse {
     InvalidGrant,

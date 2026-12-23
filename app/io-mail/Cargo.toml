@@ -1,11 +1,10 @@
 [package]
 name = "suzatary-io-mail"
-description = "Suzatary's mail transports: SMTP, the Gmail API and OAuth, the pullers and their sync, the junk sweep, the older search and the notmuch corpus"
+description = "Suzatary's mail transports: SMTP, the Gmail API and OAuth, the sync, the junk sweep, the older search and the notmuch corpus"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
-autotests = false
 
 [lib]
 name = "suzatary_io_mail"
@@ -60,15 +59,7 @@ workspace = true
 toml.workspace = true
 # The TLS side of the scripted SMTP server a submission is run against.
 rustls.workspace = true
-# The conformance suites the pullers and the transports are run against.
+# The conformance suite a submission is run against.
 suzatary-connect.workspace = true
 # Programs a test makes and runs, never executing a file its process wrote.
 suzatary-testkit = { path = "../testkit" }
-# A test's private scratch directory.
-tempfile = "3"
-
-# ONE TEST BINARY (`autotests = false` above): every file under `tests/` is a
-# module of `tests/all.rs`, so the suite links the application once, not per file.
-[[test]]
-name = "all"
-path = "tests/all.rs"

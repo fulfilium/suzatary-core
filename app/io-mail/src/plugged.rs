@@ -7,9 +7,7 @@ use std::sync::Arc;
 
 use suzatary_health::health::plugin::Refusal;
 use suzatary_mail::mail::account::{ByPlugin, MailAccount};
-use suzatary_mail::mail::fault::Fault;
 use suzatary_mail::mail::imap::INBOX;
-use suzatary_mail::mail::puller::Unpulled;
 use suzatary_mail::mail::slot::Slot;
 use suzatary_os::present::Present as _;
 use suzatary_plugin::imap::{
@@ -54,25 +52,18 @@ impl Plugged {
         state_dir: &Path,
         (account, plugged): (&MailAccount, &ByPlugin),
         since: chrono::NaiveDate,
-    ) -> Result<Self, Unpulled> {
-        let unpulled = |said: String| Unpulled {
-            class: Fault::Unclassified,
-            said: suzatary_plugin::land::tail(&said),
-        };
+    ) -> Result<Self, String> {
         let cursor = cursor_file(state_dir, account, &plugged.plugin);
         let held = std::fs::read(&cursor)
             .present()
-            .map_err(|failed| unpulled(format!("its cursor could not be read: {failed}")))?;
-        let asked = ask(
+            .map_err(|failed| format!("its cursor could not be read: {failed}"))?;
+        let pulled = ask(
             mailboxes,
             (account, plugged),
             &Ask::Routine(since),
             held.as_deref(),
-        );
-        Ok(Self {
-            pulled: asked.map_err(unpulled)?,
-            cursor,
-        })
+        )?;
+        Ok(Self { pulled, cursor })
     }
 }
 
