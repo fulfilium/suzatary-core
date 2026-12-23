@@ -43,7 +43,7 @@ says what was decided, who decided it, when, and why. `CLAUDE.md` names a rule's
    with `--at` set to the date the decision was made. The actor is `owner` or `assistant`,
    never a name. `memory/` is published with the code, so a decision holds nothing personal.
 7. A decision names the parts of the tree it governs with `--area <path>` (repeat it), for example
-   `--area app/tiles`. The brief shows a decision whole when its area holds or lies in a path
+   `--area app/pages`. The brief shows a decision whole when its area holds or lies in a path
    your task names, or when its title, body or rationale holds that path or word.
 8. After it records, the main session runs `suzatary decision summarize --store memory`. A model
    writes one summary line for each span of decisions that has none, and each is stored in
@@ -206,9 +206,7 @@ The code allows one exception. An `expect` on a constant that the program itself
 acceptable, such as a literal regular expression or a fixed identifier. The message must say
 why the constant is valid, for example `.expect("a literal pattern")`.
 
-Known debt: `secretary::card::decision` uses `let … else { unreachable!() }`. `view.rs` calls
-`.expect("ancestry is acyclic")`. `secretary/store.rs` has an `unreachable!` for a day with
-more than `u32::MAX` conversations.
+Known debt: `app/todo/src/view.rs` calls `.expect("ancestry is acyclic")`.
 
 ### 4. Match exhaustively
 
@@ -222,11 +220,7 @@ as a string from a user or a key name.
 - TypeScript: the `switch` over `Event` in `app.step` has no `default`. `d.Fields<A>` makes
   the author give a decoder for every field of `A`.
 
-Known debt:
-
-- `line_shape::join` uses `_ => None` over `LineWords`.
-- `digest.phrase` (`web/src/inbox/digest.ts`) uses `default` over strings. The wire sends a
-  string where a sum type belongs.
+Known debt: `line_shape::join` uses `_ => None` over `LineWords`.
 
 ### 5. Defunctionalize a closed set of behaviours
 
@@ -234,12 +228,12 @@ When the set of behaviours is closed and known, write it as a sum type. Then wri
 that interprets the sum. Do not pass closures, callbacks or trait objects for a closed set. A
 sum can be stored, printed, compared and tested. A closure cannot.
 
-- Rust: `secretary::changes::Act` is the closed set of changes that the secretary can propose
-  to a todo: `Add`, `Update`, `Complete`, `Cancel`, `Tend`, `Reprice` and others. A proposal
-  stores the `Act` as data. `Act::event` is the one function that turns an `Act` into a chain
-  event.
+- Rust: `secretary::changes::Act` is the closed set of changes that the secretary can propose to a
+  todo: `Add`, `Update`, `Complete`, `Cancel`, `Tend`, `Reprice` and others. A proposal stores the
+  `Act` as data. `secretary::changes::events_of` is the one function that turns the acts of a
+  changeset into chain events.
 - Rust: `secretary::acts::Act` is the closed set of actions that the server performs on a tap,
-  such as `Auth`, `Secret` and `Web`. The tap's handler interprets it.
+  such as `Consent`, `Secret` and `Web`. The tap's handler interprets it.
 - Rust: `suzatary_io_access::run::Cmd` is the description of a subprocess, as data. One function,
   `run(&Cmd) -> Result<Ran, RunError>`, runs every subprocess.
 - TypeScript: `app.Event` has one case for each change to the shell's state. `app.step` is the
@@ -258,15 +252,16 @@ Code that decides is pure. Code that reads files, calls the network or reads the
 separate. The model crates are pure and never see a file path. The `suzatary-io-*` crates
 contain the implementations of the effects. The binary in `app/cli` connects the two.
 
-- **Effects are values.** A function receives the effects it may use as an argument. The
-  argument is a record with one trait object for each effect. `agent::Agent` has seven
-  fields, from `chain` to `clock`, and no field that can send mail. A test replaces one field
-  with struct update syntax, for example `Agent { clock, ..agent }`.
-- **State between steps is an explicit value.** `coding::Session` is the state of a coding
-  session, and only `Session::step` changes it. In the web app, `source.create(initial, step)`
-  (`web/src/algebra/source.ts`) holds a page's state and changes it only through a pure `step`.
+- **Effects are values.** A function receives the effects it may use as an argument. The argument
+  is a record with one trait object for each effect. `agent::Agent` holds only what the agent may
+  use, and no field can send mail. A test replaces one field with struct update syntax, for
+  example `Agent { clock, ..agent }`.
+- **State between steps is an explicit value.** `coding::next` reads the state of a coding session
+  and what GitHub shows, and returns the next `Step` or none. In the web app,
+  `source.create(initial, step)` (`web/src/algebra/source.ts`) holds a page's state and changes it
+  only through a pure `step`.
 - **A run is a fold.** A state is the result of a fold of all events over the start state.
-  `prodrome_core::fold` is a monoid action, so `extend` folds new events into an old result.
+  `prodrome_dag::fold` is a monoid action, so `extend` folds new events into an old result.
   `sourcelaws.test.ts` tests "law: a source is the fold of its events".
 - **A view is a function of a value.** In TypeScript, a view takes a value and its effects and
   returns DOM nodes. A view does not fetch data. It does not keep flags in a closure.
@@ -299,8 +294,7 @@ make it smaller by removing a capability that someone uses.
 - TypeScript: `lo.combine` is a monoid whose identity is `val([])`. `lo.map`, `lo.bind` and
   `lo.fold` serve every loading state in the app. A caller uses these functions and does not
   `switch` on the tag of `lo.T`.
-- TypeScript: `tree.cata` folds any `Tree<A>`. `tree.size`, `tree.nodes` and `tree.sort` use
-  it.
+- Rust: `Tree::cata` (`app/base/src/tree.rs`) folds any tree.
 
 ### 8. State each law as a test, and name the test
 
@@ -312,10 +306,10 @@ generated inputs. Write the test's name next to the law in the docs, except for 
 - Rust tests use `proptest`. For example, `inbox_schema.rs` has
   `the_state_order_is_a_partial_order`.
 - TypeScript tests run in `node:test` over the seeded generator in `web/test/gen.ts`. A failure
-  prints the seed. `lo.test.ts` has "law: map preserves identity and composition".
-- In `web/`, the test is the law, and its name states the law: `laws.test.ts` has "a route
-  survives print and parse". No document repeats it. `docs/WEB-SPEC.md` §3 holds only the
-  laws that no test can check, one sentence each.
+  prints the seed.
+- In `web/`, the test is the law, and its name states the law: `lo.test.ts` has "law: map
+  preserves identity and composition". No document repeats it. `docs/WEB-SPEC.md` §3 holds only
+  the laws that no test can check, one sentence each.
 - The Rust code writes test vectors to `app/api/tests/web/`. The TypeScript modules must give
   the same answers for them.
 
@@ -350,11 +344,11 @@ from its folder names and types.
 
 - Rust: `app/inbox/src/secretary/phase.rs` contains `Phase`. `app/store/src/store/` has one file
   for each store shape.
-- TypeScript: a module is a namespace named for one idea, such as `lo`, `tree` or `parsed`.
+- TypeScript: a module is a namespace named for one idea, such as `lo`, `memo` or `parsed`.
   The details are in `docs/TS-STYLE.md`.
 
-Known debt: `app/conversations/src/secretary/store/` contains 28 public types, from `ConversationId` to
-`Kept`.
+Known debt: `app/conversations/src/secretary/store/` contains many public types, from
+`ConversationId` to `Kept`.
 
 ### 10. No defensive programming, and no backward compatibility
 
@@ -393,8 +387,9 @@ The old data stays in the history of the data repository, beside the code that r
 event objects on a todo chain are different: they are the history, and the code reads them
 forever.
 
-Known debt: some fields of `capability::Turn` have `#[serde(default)]` only so that the code can
-still read older transcripts.
+Known debt: `carries` in `TurnShape` (`app/conversations/src/secretary/turn_shape.rs`) is an
+`Option`. `None` means both a turn that was not split from a line and an older answer that
+stored no class.
 
 ### 11. Simple, not simpler
 
@@ -424,8 +419,7 @@ when its name and type do not say what it is. Use one line when one line is enou
   only in the tap's body, never stored."
 - Bad (an invented example): `// Added on 2026-09-14 for the secret card (see the plan).`
 
-Known debt: some comments still carry history. An example is the model comment in
-`app/cli/src/instance/file.rs`.
+Known debt: some comments still carry history.
 
 ### Review questions
 

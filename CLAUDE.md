@@ -33,12 +33,12 @@ confirm. Everything below derives from this.
   `train data-push` runs no cargo and builds nothing (→ `datapushverifiesdata`).
   Per clone: `git config blame.ignoreRevsFile .git-blame-ignore-revs` (→
   `blameignorerevs`).
-- **The web app is held to the same standard**: a page is a closed
-  `PageState` with a pure `step` and an idempotent `draw` over one `Source`,
-  the web's laws are its tests (`docs/WEB-SPEC.md` holds the three doors and
-  the laws no test can check), and the cast ceiling in `scripts/web-static.sh`
-  only moves down (→ `webalgebra`). The TypeScript follows `docs/TS-STYLE.md`
-  (→ `tsstyle`).
+- **The web app is held to the same standard**: a page is a `viewtree` program
+  in `app/pages`, and the TypeScript paints the patches it returns; the web's
+  laws are its tests (`docs/WEB-SPEC.md` holds the three doors and the laws no
+  test can check), and the cast ceiling in `scripts/web-static.sh` only moves
+  down (→ `webalgebra`). The TypeScript follows `docs/TS-STYLE.md` (→
+  `tsstyle`).
 - **The look is the owner's design system**, `@local/typst-design`;
   `tokens.typ` names each colour role and `scripts/gen-tokens.mjs` prints the
   rest. Keep no second definition of a colour, mark or template; HTML pages
@@ -95,14 +95,14 @@ confirm. Everything below derives from this.
   `inboxschema`). A proposal is priced by the todo
   it serves, through `chain_set::ChainSet` (→ `proposalpriced`). A remember
   card names its words and never holds them (→ `remembercard`).
-- **A register holds its frontier** (`prodrome_core::fold`): the writes to one
+- **A register holds its frontier** (`prodrome_dag::fold`): the writes to one
   (todo, kind) that no later write to it descends from. One candidate is a
   value; more is a CONFLICT the app shows WHOLE and the next write settles.
   Nothing picks a winner: a conflict prices as its most urgent world
   (`Least`), and a reading that can show only one record takes the candidate
   of the least object name and says so. The fold is a monoid action
   (`extend`, law-tested); no read path keeps state.
-- **One todo as the folds see it is one query**, `prodrome_core::view`, the
+- **One todo as the folds see it is one query**, `prodrome_reading::view`, the
   same reading on the server and in the browser (→ `onequery`).
 - **The % IS a fulfillment: LOW = urgent**, sort ascending. Conjunction = power
   mean, p = −4 — read p_mean as a graded ∀—∃ quantifier, not a
@@ -126,7 +126,7 @@ confirm. Everything below derives from this.
   prices; the merge gate's live half runs the candidate's verb (→
   `oneevaluator`).
 - Typst only DRAWS a fulfillment the core wrote in: the number on a page, in a
-  block and in a briefing is one `prodrome_core::view::entries` call, and
+  block and in a briefing is one `prodrome_reading::view::entries` call, and
   `suzatary todos open` prices with the same function. There is no PDF (→
   `nopdf`).
 - Term algebra: atoms `Flat|Decay|Curve`; ops
@@ -143,6 +143,11 @@ confirm. Everything below derives from this.
   horizons, and the meta-conjunction across them takes p = 0.
 
 ## Limits (stated, not hidden)
+
+- **A price orders the todos of one store.** It is not a level on the anchored
+  scale: it moves toward 1 as a store gains goals. Each store is priced under
+  its own root, so where `todos open` lists several stores together, the order
+  between two stores does not say which matters more.
 
 - **One writer model, over a DAG**: every writer (the box, the phone, the
   agent's run) appends a `Change(genesis, deps, event)` over its todo's HEADS
@@ -175,7 +180,7 @@ confirm. Everything below derives from this.
   synced words sit unencrypted in its storage, behind the phone's own lock alone.
   A public store holds no signature or key object: the push right proves its
   writes (→ `signatures`).
-- **Ancestry is a bitset per object** (`prodrome_core::registers`): per
+- **Ancestry is a bitset per object** (`prodrome_dag::registers`): per
   (genesis, todo) for changes, over every object for legacy ones — O(n²) bits
   for a legacy store, fine at thousands; the core states the same limit.
 - **Trust is a set of names.** A chain's untrusted actors are the whole
@@ -187,13 +192,12 @@ confirm. Everything below derives from this.
 
 - **"Found nothing" requires "here's what I searched."** The routine sync is
   INBOX + 7 days; anything older or elsewhere needs the secretary's
-  `search_older` (→ `syncanddeepsearch`). The queue is HASH-gated,
-  not read-flag-gated (→ `hashgatedqueue`). Sent = continuous everywhere.
-  **Junk syncs only where an account names it in `inbox_folders`** (else the
-  monthly `junksweep`). Every folder an account declares syncs on its own, and
-  one the server does not list fails the account by name. A folder is not an
-  account. `suzatary mail idle` only triggers the 5-minute timer early (→
-  `mailidle`).
+  `search_older` (→ `syncanddeepsearch`). The queue is HASH-gated, not
+  read-flag-gated (→ `hashgatedqueue`). Sent = continuous everywhere. **Junk
+  syncs only where an account names it in `inbox_folders`** (else the monthly
+  `junksweep`). Every folder an account declares syncs on its own, and one the
+  server does not list fails the account by name. A folder is not an account.
+  `suzatary mail idle` only triggers the 5-minute timer early (→ `mailidle`).
 - Read full bodies (`suzatary show` strips HTML); never truncate. Never read
   suppressed stderr as a negative result.
 - **The open list is swept, by proposal**, once a day after `review`: the
@@ -220,17 +224,17 @@ confirm. Everything below derives from this.
   for rebuilds/sudo/service changes — capability (passwordless sudo) is not
   permission. All 7 accounts send (the plugin accounts by their tables' submissions, Proton
   Bridge); Bcc unsupported by design.
-- **Sending is structurally human-only, as a TYPE**: the agent's
-  verbs take an `Agent` record, whose fields hold no `Notify`, no `Whois` and
-  nothing that sends, so a send verb would not compile
-  (one file per effect and per record, as `app/secretary/src/agent/record.rs`; its
-  `compile_fail` doc tests and the field-by-field destructuring are the pin;
-  the verb list's snapshot is `app/secretary/tests/mcp-surface.json`).
-  `suzatary_io_mail::corpus::Operator` holds no send path either. `suzatary send`
-  over `suzatary_io_mail::smtp` is the one command that reaches outward, and the
-  SMTP grant is a separate consent from the IMAP one, in a separate slot, so a
-  leaked IMAP token cannot send; Gmail's one grant reads and sends, so its
-  sign-in card sends (`Sending::granting`). Do not "helpfully" add a send MCP tool.
+- **Sending is structurally human-only, as a TYPE**: the agent's verbs take an
+  `Agent` record, whose fields hold no `Notify`, no `Whois` and nothing that
+  sends, so a send verb would not compile (one file per effect and per record,
+  as `app/secretary/src/agent/record.rs`; its `compile_fail` doc tests and the
+  field-by-field destructuring are the pin; the verb list's snapshot is
+  `app/secretary/tests/mcp-surface.json`). `suzatary_io_mail::corpus::Operator`
+  holds no send path either. `suzatary send` over `suzatary_io_mail::smtp` is
+  the one command that reaches outward, and the SMTP grant is a separate consent
+  from the IMAP one, in a separate slot, so a leaked IMAP token cannot send;
+  Gmail's one grant reads and sends, so its sign-in card counts as one that
+  sends (`Sending::of`). Do not "helpfully" add a send MCP tool.
 - **The secretary proposes and the owner taps**: only a signed `Tapped` object
   that the inbox's door took turns a proposal into mail, and the executor
   performs it through a `Tap` that `Tap::of_stored` mints at the device seat;
@@ -238,9 +242,10 @@ confirm. Everything below derives from this.
   never a body. Exactly ONE file names the transport,
   `commands::mail::deliver` (→ `secretaryproposes`).
 - **A proposal carries its reasons and can be answered no**: `why` and
-  `sources` are required, and dismissing sits behind the same `Tap`. There is
-  NO CLI twin of the tap (→ `proposalreasons`).
-- **A proposal can be the box's own act** (`Auth`, `Secret`), performed by the
+  `sources` are required, and dismissing sits behind the same `Tap`. `suzatary
+  tap` is the operator's tap at a terminal, and the inbox's door refuses it on
+  every card that sends (→ `proposalreasons`).
+- **A proposal can be the box's own act** (`Consent`, `Secret`), performed by the
   same `Tap` through `Perform`, held in no record (→ `boxacts`).
 
 ## Containment (the agent reads attacker-controlled mail)
@@ -285,12 +290,12 @@ Threat model: an injected email can at worst mis-triage or write bad todo text
 - ⚠️ **A request from this box is local wherever it dials**: the gate answers
   this box's own node as `Local`, which reads and never writes; a failed lookup
   refuses (→ `localnode`).
-- **Replica writes widen none of it.** `POST /api/objects` needs a named
+- **Replica writes widen none of it.** `POST /api/{chain}/objects` needs a named
   tailnet peer in `web.act_as` and the CSRF triple; loopback may not write. The
-  client gains `at` and the ORDER, both always data (SPEC §1). It does not
-  gain the ACTOR (the box refuses any object whose event names an actor other
-  than the poster's mapped one, so a page cannot write as `triage`) nor a name
-  (the box rehashes every literal by REPRINTING it).
+  client gains `at` and the ORDER, both always data (SPEC §1). It does not gain
+  the ACTOR (the box refuses any object whose event names an actor other than
+  the poster's mapped one, so a page cannot write as `triage`) nor a name (the
+  box rehashes every literal by REPRINTING it).
 - `Read(<glob>)` scoping is enforced; `Bash()` and `Edit()` argument scoping is
   NOT. Remaining layers, each live-fire tested: the edit-guard hook, the
   alarm-only nix-store trust gate, the data push's allowlist (→ `fencelayers`).
@@ -384,13 +389,14 @@ Threat model: an injected email can at worst mis-triage or write bad todo text
   that can touch mail, secrets, units or roots forbids the live ones by name;
   the reviewer reads any `notmuch-config` an agent wrote before merging (→
   `worktreenotsandbox`).
-- **The merge gate is `scripts/merge-gate.sh`**, and a branch reaches master
-  only through a green run of it (→ `mergegate`). `--no-live` is the tree half,
-  `--only-live` the live half that reads the owner's stores; `--list`
-  names each step's half, what it reads beside the tree, and its reads (→
-  `gatehalves`). A step's pass is kept by what it reads; `memory/` and `docs/` are among
-  the paths the cargo and web steps never read (→ `gatekeptpasses`,
-  `gatebuildonce`, `codespacewarm`).
+- **The merge gate is `scripts/merge-gate.sh`**: a pull request merges only
+  after the tree half is green on GitHub, and a deploy moves only after the live
+  half is green on the box (→ `mergegate`). `--no-live` is the tree half,
+  `--only-live` the live half that reads the owner's stores; `--list` names each
+  step's half, what it reads beside the tree, and its reads (→ `gatehalves`). A
+  step's pass is kept by what it reads; `memory/` and `docs/` are among the
+  paths the cargo and web steps never read (→ `gatekeptpasses`, `gatebuildonce`,
+  `codespacewarm`).
 - **A change lands as a pull request to this repository**: GitHub's checks run
   the tree half (`.github/workflows/gate.yml`), and the maintainer merges it
   once it is reviewed, `scripts/pr-scan.sh <pr>` is clean and the checks are
@@ -429,10 +435,10 @@ Threat model: an injected email can at worst mis-triage or write bad todo text
   owner's list the briefing reads.
 - **The server is `app/`, in Rust** (`suzatary serve`, axum, default
   127.0.0.1:8787; the unit binds the tailnet via `scripts/serve-web.sh`).
-  - Reads are GETs. The ONE chain write is `POST /api/objects`, a replica
-    handing over its objects; its rule compiles each record's markup in the
-    closed world, since a tab holds no compiler.
-    `app/cli/tests/writes.rs` pins that nothing else answers a POST.
+  - Reads are GETs. The ONE chain write is `POST /api/{chain}/objects`, a
+    replica handing over its objects; its rule compiles each record's markup in
+    the closed world, since a tab holds no compiler. `app/cli/tests/writes.rs`
+    pins that nothing else answers a POST.
   - A tab is a trusted actor exactly when the local Tailscale daemon names its
     peer as a login in `web.act_as` (the actor is that mapping's value, never a
     request field) AND the request carries the CSRF half whois cannot cover:
@@ -474,8 +480,9 @@ Threat model: an injected email can at worst mis-triage or write bad todo text
     never a stored kind.
   - **Local-first, and staleness is DATED**: the service worker keeps the SHELL
     and nothing else (→ `shellworker`).
-  - Wire types AND their decoders are generated from `app/api/src/wire.rs` and core's `wire/`
-    (`scripts/wire.sh`), and `api.ts` names each route once over `http.ts`.
+  - Wire types AND their decoders are generated from `app/api/src/wire.rs` and
+    the `wire/` modules of the crates below it (`scripts/wire.sh`), and `api.ts`
+    names each route once over `http.ts`.
   - **A todo's body and detail are edited as Typst**; the box is still the one
     that refuses (→ `typsteditor`).
   - **Browser tests are the UI's evidence; screenshots are for the eye**
@@ -531,17 +538,17 @@ Threat model: an injected email can at worst mis-triage or write bad todo text
 
 ## Versioning, changelog, roadmap
 
-- **THE VERSION IS A READING OF THE ROADMAP**: a release is a todo of the
-  public roadmap store whose spec composes its items, declared in the
-  `releases.toml` beside that store; `scripts/train.sh release` cuts it from master
-  and one roadmap commit (`Tasks:`), and completes there the `Completes:` todos
-  of the pull requests merged since the last release. Never set
-  the version by hand; how a PR names what it
-  completes is AGENTS.md's "Releases and `Completes:`" (→ `versionreading`).
-  The version is no compiled input: the binary reads `app/release.toml` at run
-  time (→ `versionnotcompiled`). The contracts keep their own snapshots
-  (`app/secretary/tests/mcp-surface.json`, the stored vocabulary under
-  `app/secretary/tests/`), so widening one fails a test instead of drifting.
+- **THE VERSION IS A READING OF THE ROADMAP**: a release is a todo of the public
+  roadmap store whose spec composes its items, declared in the `releases.toml`
+  beside that store; `scripts/train.sh release` cuts it from master and one
+  roadmap commit (`Tasks:`), and completes there the `Completes:` todos of the
+  pull requests merged since the last release. Never set the version by hand;
+  how a PR names what it completes is AGENTS.md's "Releases and `Completes:`" (→
+  `versionreading`). The version is no compiled input: the binary reads
+  `app/release.toml` at run time (→ `versionnotcompiled`). The contracts keep
+  their own snapshots (`app/secretary/tests/mcp-surface.json`, the stored
+  vocabularies in `app/*/tests/*.golden`), so widening one fails a test instead
+  of drifting.
 - `CHANGELOG.md` — what changed, per release, written only by a release. A
   pull request's entry is its own fragment, `changelog.d/<branch>.md`, which
   the release cut folds and deletes; the merge gate's `changelog` step refuses
