@@ -19,19 +19,9 @@ const DAY: f64 = 24.0 * HOUR;
 pub enum Thirty {
     /// No object the tab holds names the todo: the replica has not taken it yet.
     Unheld,
-    /// Held, but nothing believed by now gives it a spec or a checklist, so it has no function.
-    Unpriced,
+    /// Held, with no number from now on.
+    Nothing,
     Drawn {
-        span: Span,
-    },
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, FromJson, TS)]
-#[serde(tag = "type")]
-pub enum Span {
-    /// Nothing numbered from now on, so nothing to draw.
-    Unsampled,
-    Sampled {
         drawn: Drawn,
     },
 }
@@ -93,7 +83,10 @@ fn instant(seconds: f64) -> NaiveDateTime {
 
 /// The run through `window`'s now of `knots`, ascending in time, `None` for `∅`.
 #[must_use]
-pub fn span(window: Window, knots: impl IntoIterator<Item = (NaiveDateTime, Option<f64>)>) -> Span {
+pub fn through(
+    window: Window,
+    knots: impl IntoIterator<Item = (NaiveDateTime, Option<f64>)>,
+) -> Thirty {
     let mut run = Vec::new();
     for (t, v) in knots {
         let t = seconds(t);
@@ -105,13 +98,13 @@ pub fn span(window: Window, knots: impl IntoIterator<Item = (NaiveDateTime, Opti
     }
     let ahead = run.iter().position(|s| s.t >= window.now);
     match ahead {
-        None => Span::Unsampled,
+        None => Thirty::Nothing,
         Some(k) => {
             let after = run.split_off(k + 1);
             let now = run[k];
             run.truncate(k);
             let label = label(window, now, &after);
-            Span::Sampled {
+            Thirty::Drawn {
                 drawn: Drawn {
                     window,
                     past: run,
@@ -269,9 +262,10 @@ mod tests {
                 .iter()
                 .filter_map(|(t, v)| v.map(|v| Sample { t: *t, v }))
                 .collect();
-            match span(w, ks.iter().map(|(t, v)| (instant(*t), *v))) {
-                Span::Unsampled => prop_assert!(run.iter().all(|s| s.t < w.now)),
-                Span::Sampled { drawn } => {
+            match through(w, ks.iter().map(|(t, v)| (instant(*t), *v))) {
+                Thirty::Unheld => prop_assert!(false, "knots are of a held todo"),
+                Thirty::Nothing => prop_assert!(run.iter().all(|s| s.t < w.now)),
+                Thirty::Drawn { drawn } => {
                     prop_assert!(drawn.past.iter().all(|s| s.t < w.now));
                     prop_assert!(drawn.now.t >= w.now);
                     let again: Vec<Sample> = drawn.past.iter().copied().chain([drawn.now]).chain(drawn.after).collect();
