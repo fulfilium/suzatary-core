@@ -5,6 +5,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use suzatary_health::health::plugin::ManifestError;
 
+use crate::declared::{refused, token};
+
 /// Asked beside every consent, so the grant names the account it was given for (OIDC Core).
 const IDENTITY: [&str; 2] = ["openid", "email"];
 
@@ -82,19 +84,13 @@ impl Parts {
         grant: &str,
         parts: impl IntoIterator<Item = (&'a str, &'a str, &'a [String])>,
     ) -> Result<Self, ManifestError> {
-        let refused = |why: String| ManifestError::FlowData {
-            grant: grant.to_owned(),
-            why,
-        };
+        let refused = refused(grant);
         let mut declared = BTreeMap::new();
         for (name, sentence, scopes) in parts {
             if !named(name) {
                 return Err(refused(format!("{name:?} is no part name")));
             }
-            let token = |scope: &String| {
-                !scope.is_empty() && scope.bytes().all(|byte| byte.is_ascii_graphic())
-            };
-            if scopes.is_empty() || !scopes.iter().all(token) {
+            if scopes.is_empty() || !scopes.iter().all(|scope| token(scope)) {
                 return Err(refused(format!(
                     "the part {name} has no scopes of printable text"
                 )));
