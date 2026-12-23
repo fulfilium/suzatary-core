@@ -16,7 +16,7 @@ use suzatary_held::mail_error::MailError;
 use suzatary_inbox::secretary::inbox;
 use suzatary_inbox::secretary::proposal::{Proposal, Reasons};
 use suzatary_inbox::secretary::proposer::Proposer;
-use suzatary_inbox::secretary::responded::Withdrawal;
+use suzatary_inbox::secretary::responded::{Responded, Withdrawal};
 use suzatary_lines::secretary::{conversations, transcript};
 use suzatary_memory::secretary::memory;
 use suzatary_topics::secretary::filed::{Filed, Filing};
@@ -146,7 +146,7 @@ pub fn propose(
 ) -> Result<usize, Refusal> {
     let stored = conversations::read(caps.conversations, id)?;
     if let Some(old) = revises {
-        withdrawable(caps, &stored, old)?;
+        replaceable(caps, &stored, old)?;
     }
     // The box names the round a card was asked in; the model knows no conversation's id.
     let reasons = match add_topics::round_answered(&stored) {
@@ -172,19 +172,46 @@ pub fn propose(
     };
     if let Some(old) = revises {
         let stored = conversations::read(caps.conversations, id)?;
-        let standing = withdrawable(caps, &stored, old)?;
-        inbox::withdraw(
-            caps.inbox,
-            &standing.object.id,
-            &transcript::writer(),
-            caps.clock.now(),
-            Withdrawal::Superseded,
-        )?;
+        if let Some(standing) = replaceable(caps, &stored, old)? {
+            inbox::withdraw(
+                caps.inbox,
+                &standing.object.id,
+                &transcript::writer(),
+                caps.clock.now(),
+                Withdrawal::Superseded,
+            )?;
+        }
         // A remember card files with no `revises`, under the memory's hold, so this never runs
         // beneath it.
         caps.memories.sweep_after_write();
     }
     Ok(index)
+}
+
+/// Proposal `index` as a later card replaces it: what to withdraw, and none for a look that
+/// ended, which is asked again and leaves nothing standing.
+fn replaceable(
+    caps: &Secretary<'_>,
+    stored: &store::Stored,
+    index: usize,
+) -> Result<Option<store::Standing>, Refusal> {
+    let standing = stored.standing(index, &inbox::fold(caps.inbox)?)?;
+    match standing
+        .object
+        .reading
+        .shown()
+        .map(|answer| &answer.response)
+    {
+        Some(Responded::Looked(_)) => Ok(None),
+        Some(
+            Responded::Tried { .. }
+            | Responded::Done(_)
+            | Responded::Checked(_)
+            | Responded::Dismissed { .. }
+            | Responded::Withdrawn(_),
+        )
+        | None => withdrawable(caps, stored, index).map(Some),
+    }
 }
 
 /// Proposal `index`, if nothing has completed it yet so the secretary may withdraw or revise it.

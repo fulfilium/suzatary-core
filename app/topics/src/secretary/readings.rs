@@ -333,11 +333,12 @@ pub fn inbox(
                             at: stamp(answer.at),
                         }
                     }
-                    Responded::Tried { .. } | Responded::Done(_) | Responded::Checked(_) => {
-                        wire::InboxState::Completed {
-                            at: stamp(answer.at),
-                        }
-                    }
+                    Responded::Tried { .. }
+                    | Responded::Done(_)
+                    | Responded::Looked(_)
+                    | Responded::Checked(_) => wire::InboxState::Completed {
+                        at: stamp(answer.at),
+                    },
                 },
             };
             (
@@ -1140,6 +1141,7 @@ pub fn state(reading: &Reading) -> (wire::ProposalState, String) {
             },
         ),
         Some(Responded::Done(Done::Acted { what })) => (wire::ProposalState::Acted, what.clone()),
+        Some(Responded::Looked(looked)) => (wire::ProposalState::Looked, looked.said().to_owned()),
         Some(Responded::Done(Done::MayHaveGone { reason })) => {
             (wire::ProposalState::Unknown, reason.clone())
         }

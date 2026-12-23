@@ -18,6 +18,7 @@ use prodrome_todo::payload::spec_field;
 use suzatary_todo::wire::todo::Fulfillment;
 
 use crate::content_id::ContentId;
+use crate::secretary::acts::Act;
 use crate::secretary::inbox_event::{InboxEvent, Said};
 use crate::secretary::inbox_reading::{Answer, Conflict, Reading};
 use crate::secretary::inbox_registers::{
@@ -25,13 +26,14 @@ use crate::secretary::inbox_registers::{
 };
 use crate::secretary::proposal::{Proposal, Reasons};
 use crate::secretary::proposer::Proposer;
-use crate::secretary::responded::{CheckFields, Done, Performed, Responded, Tried, Withdrawal};
+use crate::secretary::responded::{Done, Performed, ReadFields, Responded, Tried, Withdrawal};
 use crate::secretary::tap_held::TapHeld;
 use crate::secretary::tapped::Tapped;
 use prodrome_data::literal::codec::{Constructor, Fields, Literal, Sum};
 use suzatary_base::reference::{ProposalRef, TodoRef};
 use suzatary_base::refusal::Refusal;
 use suzatary_health::health::plugin::PluginName;
+use suzatary_services::plugin::Release;
 use suzatary_signatures::chain_set::ChainSet;
 use suzatary_store::store::Prodrome;
 
@@ -390,9 +392,51 @@ impl Check {
     }
 }
 
-impl CheckFields for Check {
+impl ReadFields for Check {
     fn body(&self) -> (Constructor, Vec<Value>) {
         (("Checked", &["reason"]), vec![self.reason.to_value()])
+    }
+}
+
+/// How a look ended, as one sentence.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Looked {
+    said: String,
+}
+
+impl Looked {
+    #[must_use]
+    pub fn said(&self) -> &str {
+        &self.said
+    }
+
+    /// The end `response` is to a look; none for a response that says the same of every act.
+    fn of(looked: &Act, response: &Responded) -> Option<Self> {
+        let said = match response {
+            Responded::Done(Done::Acted { what }) => what.clone(),
+            Responded::Tried { tried, .. } => format!(
+                "Could not {}: {}",
+                looked.sentence(Release::none()),
+                tried.said()?
+            ),
+            Responded::Done(
+                Done::Sent { .. }
+                | Done::Applied { .. }
+                | Done::MayHaveGone { .. }
+                | Done::Found { .. },
+            )
+            | Responded::Checked(())
+            | Responded::Dismissed { .. }
+            | Responded::Withdrawn(_) => return None,
+            Responded::Looked(never) => match *never {},
+        };
+        Some(Self { said })
+    }
+}
+
+impl ReadFields for Looked {
+    fn body(&self) -> (Constructor, Vec<Value>) {
+        (("Looked", &["said"]), vec![self.said.to_value()])
     }
 }
 
@@ -431,8 +475,21 @@ fn checked<'s>(stream: &'s [Stamp<InboxEvent>], check: &Stamp<InboxEvent>) -> Op
 }
 
 /// A state write as the reading holds it; `None` for a check with no send beneath it.
-fn answer(stream: &[Stamp<InboxEvent>], stamp: &Stamp<InboxEvent>) -> Option<Answer> {
-    let response = match responded(stamp)? {
+fn answer(
+    asked: &Proposal,
+    stream: &[Stamp<InboxEvent>],
+    stamp: &Stamp<InboxEvent>,
+) -> Option<Answer> {
+    let stored = responded(stamp)?;
+    if let Some(looked) = asked.look().and_then(|act| Looked::of(act, stored)) {
+        return Some(Answer {
+            name: stamp.name,
+            at: stamp.event.at,
+            response: Responded::Looked(looked),
+        });
+    }
+    let response = match stored {
+        Responded::Looked(never) => match *never {},
         Responded::Tried { attempt, tried } => Responded::Tried {
             attempt: *attempt,
             tried: tried.clone(),
@@ -470,7 +527,7 @@ fn object(id: &ProposalId, stream: &[Stamp<InboxEvent>]) -> Option<Object> {
         .state
         .reading::<StateRegister>()
         .into_iter()
-        .map(|stamp| answer(stream, stamp))
+        .map(|stamp| answer(&asked.proposal, stream, stamp))
         .collect::<Option<Vec<Answer>>>();
     let reading = answers.map_or(Reading::Unreadable(Unchecked), |answers| {
         let mut answers = answers.into_iter();
@@ -864,7 +921,7 @@ pub fn end<C: Prodrome<InboxEvent> + ?Sized>(
         .map(|response| matches!(response, Response::Ran(_)))
 }
 
-fn shown(object: &Object) -> Option<&Responded<Check>> {
+fn shown(object: &Object) -> Option<&Responded<Check, Looked>> {
     object.reading.shown().map(|answer| &answer.response)
 }
 
@@ -901,10 +958,12 @@ fn closing(object: &Object, closed: Responded) -> Result<Step, Refusal> {
             "proposal {} is running and ends by itself",
             object.id
         ))),
-        Some(Responded::Done(_) | Responded::Checked(_)) => Err(Refusal::conflict(format!(
-            "proposal {} was already performed and cannot be answered no",
-            object.id
-        ))),
+        Some(Responded::Done(_) | Responded::Looked(_) | Responded::Checked(_)) => {
+            Err(Refusal::conflict(format!(
+                "proposal {} was already performed and cannot be answered no",
+                object.id
+            )))
+        }
     }
 }
 

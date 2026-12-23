@@ -599,6 +599,7 @@ fn every_response() -> Vec<Responded> {
 
 fn arm(response: &Responded) -> usize {
     match response {
+        Responded::Looked(never) => match *never {},
         Responded::Done(Done::Applied { .. }) => 0,
         Responded::Done(Done::Sent { .. }) => 1,
         Responded::Tried {

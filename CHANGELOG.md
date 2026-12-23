@@ -8,6 +8,78 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.2.23] - 2026-12-23
+
+- Completes `nonnixosdeploy`: A deployment runs on a Linux that is not NixOS: one binary or a container image with its units, beside the NixOS module
+- Completes `coldrounds`: On a new device the Secretary never draws old rounds as the newest, nor says that words are lost before the box has been asked for them
+- Completes `linklevels`: Every link says what its goal would read with the todo done, and what it would read if the todo is missed
+
+### Added
+- On a Linux that is not NixOS, `nix run <app>#box -- install --system` puts the root parts
+  under `/etc`: the certificate's service and weekly timer, port 443's sysctl and the units'
+  resource settings. A person there serves on 443 with a certificate that renews itself.
+- `./suzatary doctor` says what a box lacks for the units to serve: lingering is off, the port
+  the web unit binds is one only root may give, or Tailscale does not answer. Each line says
+  what to run.
+- The box "What it does for goals…" on a todo's page states what the todo does for its goals: pick a goal, type its level once the todo is done, and with a date also its level if the date is missed.
+- `suzatary todo add` takes `--moves` and `--due`, as `todo update` does.
+- `suzatary todos migrate-work --chain NAME [--levels FILE]` moves the links that a goal's spec holds to the todos. Run it once for each store. The next release removes it.
+
+### Changed
+- A held chain is read once for each version of its store: the todo list and the set of chains
+  take the reading that the store already keeps, so the first card of a page takes less work.
+- The journeys a deploy runs take less time: a card offering the same acts as one already
+  pressed is not pressed again, and one run files both cards over the copy of the stores.
+- `suzatary measure` reads GitHub's public API with no token and no reviewer's log. It gets two
+  new readings, the share of pull request gates that end within 20 minutes and the number of green
+  nights. `reviewer.launch_to_merge` is now `github.first_commit_to_merge` and
+  `reviewer.no_send_back` is `github.no_send_back`, which reads the marked comments and the commits
+  after them. A rerun that cured a red gate now counts as a flake. The secret
+  `SUZATARY_MEASURE_TOKEN` is gone.
+- The app is built on the newer Prosopon. The notice at the foot of the screen takes the library's shape and stays above the composer as the composer grows.
+- Undo on a finished todo or a sent mail still works after you leave the page, for as long as its notice stands.
+- A look at the web, or at a file on Drive, ends with its one tap. The card says "Opened …", "Could not open …" with the reason, or "This site moved to …", and leaves the Inbox.
+- The secretary can replace an older request to look with a newer one.
+- A todo's link to a goal is stored with the todo, as the part of the goal's shortfall that the todo closes. A person states and reads levels: `--moves +goal=0.7` is the goal's level once the todo is done, and `+goal=0.7/0.4` also its level if the deadline is missed. `suzatary todo show`, the cards and the page print `60 → 70%, 40% if missed`.
+- Completing or cancelling a todo writes nothing on its goals. The plan reads the completion, and a group above the goal follows it.
+- An edit that sets one goal twice is refused.
+- A todo that moves nothing has no price, and its page says "moves no situation".
+- `suzatary todos replay --moves` and the measure of what came true compare the level a completion claimed with the next judgment of the goal.
+- A page built before this release must reload before it can write.
+
+### Removed
+- `suzatary todos migrate-links` and `suzatary todos trial`.
+- The likelihood and the cap of a move.
+- The moves box on a todo's page. The new form follows in the same release.
+
+### Fixed
+- `nix run <app>#box -- install --system` works with a Nix from the distribution's own
+  packages, as on Debian and Fedora.
+- `uninstall` removes the units' garbage collection roots, so a collection can take the
+  application.
+- `box` needs the `nix` command alone. On Fedora, whose `nix-daemon` package brings no `nix-env` and no `nix-instantiate`, `install` wrote a broken settings file and stopped.
+- On a system with SELinux, as Fedora, `install --system` labels what systemd reads and runs from
+  the Nix store. Before, systemd was denied the units, the drop-ins and the sysctl setting.
+- `AGENT.md` section 1 gives the install commands for Debian and Fedora.
+- The certificate's job no longer changes, as root, the owner or mode of a path inside a
+  directory the person owns. Root mints into its own directory and the person's account writes
+  the two files.
+- A deploy that refuses names the command for the system the box runs: `nixos-rebuild switch`
+  on NixOS, `box -- install` on another Linux.
+- The setup text covers NixOS and another Linux with Nix. It says to set `web.tlsDomain` in
+  `box.nix`, to give git a name before the first commit, and how to check that flakes are on.
+- On a device that holds nothing yet, the Secretary no longer draws old rounds as the newest, and
+  no longer says that words are lost while they are still on the way. It keeps the skeleton until it
+  can show the newest rounds.
+- Editing the words of a todo or a goal no longer changes its number. A level set by itself used to
+  go back to an older one, and a goal could lose its links, when a paragraph was added after it.
+- Confirming a todo keeps the number it has, and judges it again only where the agent wrote that
+  number.
+- A todo's history shows a changed priority only where the priority changed.
+- A new subtodo joins its group as one more member. The group used to be replaced by a mean of its
+  old self and the new todo, so its members lost their offsets and the groups under it their parent.
+- A web page that redirects within its own site is opened. A redirect to another site names the new address, and the owner is asked for it.
+
 ## [2.2.22] - 2026-12-23
 
 ### Added

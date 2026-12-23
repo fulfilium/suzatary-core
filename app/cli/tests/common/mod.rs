@@ -3822,6 +3822,7 @@ fn card_acted(
         "dismissed",
         "unknown",
         "checked",
+        "looked",
         "superseded",
         "withdrawn",
         "doneelsewhere",

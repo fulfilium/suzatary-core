@@ -60,7 +60,9 @@ pub fn lacking_first<'r>(
 
 /// The proposals that wait on the owner or on their own flow, as a fold shows them: asked, and
 /// either answered by nothing, or by the least named of the responses no other response of the
-/// proposal rests on, a try or a send that may have gone. Read from headers alone.
+/// proposal rests on, a try or a send that may have gone. Read from headers alone, which hold no
+/// act, so a failed look is named here though the fold calls it ended; that costs nothing, since
+/// [`lacking_first`], the one caller, only orders what is fetched first.
 #[must_use]
 pub fn open(landed: &[&Node]) -> BTreeSet<String> {
     let nodes: BTreeMap<&Hash, &Node> =
