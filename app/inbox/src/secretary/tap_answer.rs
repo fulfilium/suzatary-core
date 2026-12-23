@@ -6,6 +6,7 @@
 
 use prodrome_data::literal::codec::Literal;
 use prodrome_data::sign::{PublicKey, Signature};
+use suzatary_signatures::signatures::as_text;
 
 use crate::secretary::sealed_value::SealedValue;
 
@@ -53,60 +54,12 @@ pub enum TapAnswer {
     Fix,
 }
 
-/// A type that prints as a string and reads back from one, as serde's `with` and the literal's.
-mod as_text {
-    use std::fmt::Display;
-
-    use prodrome_data::literal::codec::Literal as _;
-    use prodrome_data::literal::{ProdromeError, Value};
-    use serde::{Deserialize as _, Deserializer, Serializer};
-
-    pub trait Text: Sized {
-        fn print(&self) -> String;
-        fn read(text: String) -> Result<Self, String>;
+impl as_text::Text for SealedValue {
+    fn print(&self) -> String {
+        self.print()
     }
-
-    impl Text for super::SealedValue {
-        fn print(&self) -> String {
-            self.print()
-        }
-        fn read(text: String) -> Result<Self, String> {
-            Self::try_from(text).map_err(|e| e.to_string())
-        }
-    }
-
-    impl Text for super::PublicKey {
-        fn print(&self) -> String {
-            self.as_str().to_owned()
-        }
-        fn read(text: String) -> Result<Self, String> {
-            Self::new(text).map_err(|e| e.to_string())
-        }
-    }
-
-    impl Text for super::Signature {
-        fn print(&self) -> String {
-            self.as_str().to_owned()
-        }
-        fn read(text: String) -> Result<Self, String> {
-            Self::new(text).map_err(|e| e.to_string())
-        }
-    }
-
-    pub fn to_value<T: Text>(value: &T) -> Value {
-        Value::str(value.print())
-    }
-
-    pub fn from_field<T: Text>(value: Value, context: &dyn Display) -> Result<T, ProdromeError> {
-        T::read(String::from_field(value, context)?).map_err(ProdromeError::invalid)
-    }
-
-    pub fn serialize<T: Text, S: Serializer>(value: &T, to: S) -> Result<S::Ok, S::Error> {
-        to.serialize_str(&value.print())
-    }
-
-    pub fn deserialize<'de, T: Text, D: Deserializer<'de>>(from: D) -> Result<T, D::Error> {
-        T::read(String::deserialize(from)?).map_err(serde::de::Error::custom)
+    fn read(text: String) -> Result<Self, String> {
+        Self::try_from(text).map_err(|e| e.to_string())
     }
 }
 
