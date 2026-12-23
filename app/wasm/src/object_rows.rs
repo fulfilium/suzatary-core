@@ -34,6 +34,10 @@ pub(crate) trait Opened: Schema {
     fn vocabulary() -> Self::Vocabulary;
 }
 
+/// A standing object as a reading takes it: its name, its literal, and the box's words where the
+/// box refused it.
+pub(crate) type Standing<'s> = (&'s Hash, &'s str, Option<&'s str>);
+
 /// `N` is the node of the rows of its pull: a whole object, or a skeleton node whose literal is
 /// held in `prints`. `SIGNATURES`: whether a signature is read with what it signs. A todo chain's
 /// are, since who is trusted is read off them; a store's are not, so a signing keeps its reading.
@@ -379,10 +383,15 @@ impl<E: Opened, N: Rows<E>, const SIGNATURES: bool> Store<E, N, SIGNATURES> {
 
     /// The Prodrome's replica of the standing objects, made once per move.
     pub fn reading(&self) -> Result<&Replica<E>, JsError> {
+        self.kept().map_err(refused)
+    }
+
+    /// [`Store::reading`], or in words why the standing objects do not read.
+    pub(crate) fn kept(&self) -> Result<&Replica<E>, &str> {
         self.read
             .get_or_init(|| self.fresh())
             .as_ref()
-            .map_err(refused)
+            .map_err(String::as_str)
     }
 
     fn fresh(&self) -> Result<Replica<E>, String> {
@@ -393,22 +402,21 @@ impl<E: Opened, N: Rows<E>, const SIGNATURES: bool> Store<E, N, SIGNATURES> {
     /// `{excluded}`: what the reading leaves out.
     pub fn tips(&self) -> Result<String, JsError> {
         let tips = prodrome_wasm_exports::tips(self.reading()?).map_err(refused)?;
-        let mut marks = crate::left_out::Marks::default();
-        for own in self.replica.standing_own() {
-            let name = own.node.name().to_hex();
-            if own.node.is_signature() {
-                marks.signatures.insert(name.clone());
-            }
-            if own.answer.refusal().is_some() {
-                marks.refused.insert(name);
-            }
-        }
+        let marks = crate::left_out::Marks::of(self.own_rows());
         crate::left_out::cured(&tips, &marks).map_err(refused)
     }
 
-    /// The read objects as the Prodrome's replica reads them, `[{hash, text}]`; refused while a
-    /// literal is lacking.
-    pub(crate) fn standing(&self) -> Result<String, String> {
+    /// This device's standing writes.
+    fn own_rows(&self) -> impl Iterator<Item = Standing<'_>> {
+        self.replica
+            .standing_own()
+            .into_iter()
+            .map(|own| (own.node.name(), own.node.literal(), own.answer.refusal()))
+    }
+
+    /// Every standing object, the box's and then this device's; refused while a literal is
+    /// lacking.
+    pub(crate) fn standing_rows(&self) -> Result<Vec<Standing<'_>>, String> {
         let landed = self.replica.rows().landed().replica().read();
         let theirs =
             N::reading(landed.nodes().collect(), &self.prints, SIGNATURES).map_err(|lacking| {
@@ -417,18 +425,29 @@ impl<E: Opened, N: Rows<E>, const SIGNATURES: bool> Store<E, N, SIGNATURES> {
                     lacking.len()
                 )
             })?;
-        let theirs = theirs
+        Ok(theirs
             .into_iter()
-            .map(|(name, text)| serde_json::json!({ "hash": name.to_hex(), "text": text }));
-        let mine = self.replica.standing_own().into_iter().map(|own| {
-            let (name, text) = (own.node.name().to_hex(), own.node.literal());
-            match own.answer.refusal() {
-                Some(words) => serde_json::json!({ "hash": name, "text": text, "refused": words }),
-                None => serde_json::json!({ "hash": name, "text": text }),
-            }
-        });
-        serde_json::to_string(&theirs.chain(mine).collect::<Vec<_>>())
-            .map_err(|e| format!("could not print the objects: {e}"))
+            .map(|(name, text)| (name, text, None))
+            .chain(self.own_rows())
+            .collect())
+    }
+
+    /// The standing objects as the Prodrome's replica reads them, `[{hash, text}]`.
+    pub(crate) fn standing(&self) -> Result<String, String> {
+        let rows: Vec<_> = self
+            .standing_rows()?
+            .into_iter()
+            .map(|(name, text, refused)| {
+                let name = name.to_hex();
+                match refused {
+                    Some(words) => {
+                        serde_json::json!({ "hash": name, "text": text, "refused": words })
+                    }
+                    None => serde_json::json!({ "hash": name, "text": text }),
+                }
+            })
+            .collect();
+        serde_json::to_string(&rows).map_err(|e| format!("could not print the objects: {e}"))
     }
 
     fn moved_step(&mut self, f: impl FnOnce(&mut Objects<N>) -> Move<N>) -> Stepped {

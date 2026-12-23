@@ -5,6 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use prodrome_data::event::{Hash, parse_envelope};
 use prodrome_data::instant::instant_of;
+use prodrome_wasm_exports::SideReplica;
 use suzatary_api::wire::Order;
 use suzatary_record::record::todo_event;
 use suzatary_store::replica::held::Node as _;
@@ -15,7 +16,7 @@ use wasm_bindgen::prelude::*;
 use suzatary_signatures::signatures::KeyStanding;
 
 use crate::line_rows::{hash_list, hashes};
-use crate::{Event, Todos, json, refused};
+use crate::{Event, Todos, json};
 
 crate::object_rows::objects_store!(Chain = Event, chain);
 
@@ -31,7 +32,7 @@ enum Unsent {
 impl Chain {
     /// The reading of what stands, the read objects of the landed row and the tab's writes.
     pub fn todos(&self) -> Result<Todos, JsError> {
-        Todos::new(&self.0.standing().map_err(refused)?)
+        Ok(Todos(SideReplica::of(self.0.reading()?.clone())))
     }
 
     /// `{todos, acts, refused, stranded, losses, waiting}`: per todo where its unsent acts stand, none for
