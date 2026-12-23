@@ -366,7 +366,7 @@ scripts = []
 name = "io-access"
 path = "app/io-access"
 shape = "crate"
-depends = ["base", "connect", "health", "held", "inbox", "lines", "os", "services"]
+depends = ["base", "connect", "health", "held", "inbox", "lines", "os", "prodrome-data", "prodrome-memo", "services"]
 scripts = []
 
 [[unit]]

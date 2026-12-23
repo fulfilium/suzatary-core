@@ -4770,6 +4770,8 @@ version = "0.0.0"
 dependencies = [
  "chrono",
  "hex",
+ "prodrome-data",
+ "prodrome-memo",
  "proptest",
  "ring",
  "rustix",
