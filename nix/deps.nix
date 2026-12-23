@@ -84,15 +84,16 @@ let
           then removeAttrs d [ "version" ] // { path = "../${d.package or name}-${noVersion}"; }
           else if d ? git then d // { rev = noRev; }
           else d;
-      tables = of: lib.genAttrs
-        (builtins.filter (t: of ? ${t}) [ "dependencies" "build-dependencies" ])
-        (t: lib.mapAttrs dependency of.${t});
+      # An empty table is left out, so a library's dev-dependencies do not show.
+      nonEmpty = lib.filterAttrs (_: t: t != { });
+      tables = of: nonEmpty (lib.genAttrs [ "dependencies" "build-dependencies" ]
+        (t: lib.mapAttrs dependency (of.${t} or { })));
     in tables manifest // {
       package = { inherit (manifest.package) name; version = noVersion; edition = "2021"; };
       lib = lib.filterAttrs (k: _: k == "name" || k == "proc-macro") (manifest.lib or { })
         // { path = "src/lib.rs"; };
       features = manifest.features or { };
-      target = lib.mapAttrs (_: tables) (manifest.target or { });
+      target = nonEmpty (lib.mapAttrs (_: tables) (manifest.target or { }));
     };
 
   stubCheckout = locked: _:
