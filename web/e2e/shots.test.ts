@@ -162,7 +162,6 @@ const undoFromToast = async (page: Page): Promise<void> => {
   await page.waitFor(toastSays("Undid: "), { timeout: 8000 });
 };
 
-/** True while the bar at the top counts a write that the box has not taken. */
 const UNSENT = `(document.getElementById("outbox")?.textContent ?? "").includes("not sent yet")`;
 
 /** How far `keptEdit` takes a todo's edit: the editor open, one character typed, saved with the box out of reach, then the box back. */
@@ -573,7 +572,7 @@ const SHOTS: readonly Shot[] = [
       await snap("moves-linked-due");
     },
   },
-  // The thirty days of a goal whose finished linked work moved its level, and of a todo that nothing moves; a todo that has only effects has none.
+  // The thirty days of a goal whose finished linked work moved its level, and of one that nothing moves; one with only effects has none.
   {
     name: "thirty",
     split: true,
