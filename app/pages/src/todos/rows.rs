@@ -281,15 +281,12 @@ impl Model {
             .map(|a| rich(a.rich.detail.as_deref(), &a.detail, "rowdetail"));
         let verb = |v: Verb| button(v.label(), Go::Act(Msg::Act(id.clone(), v)));
         let offers = |v: Verb| self.writes() && applicable(e).contains(&v);
-        let to_page = if self.writes() && is_open(e) {
-            "Edit"
-        } else {
-            "Open"
-        };
         let acts: Vec<Node<Msg>> = [
             offers(Verb::Confirm).then(|| verb(Verb::Confirm)),
             offers(Verb::Reopen).then(|| verb(Verb::Reopen)),
-            Some(button(to_page, Go::Link(To::Todo(id).href()))),
+            (self.writes() && is_open(e))
+                .then(|| button("Edit", Go::Act(Msg::OpenEdit(id.clone())))),
+            Some(button("Open", Go::Link(To::Todo(id).href()))),
             Some(button(
                 "Ask",
                 Go::Link(To::Ask(&format!("todo:{}/{id}", self.chain)).href()),

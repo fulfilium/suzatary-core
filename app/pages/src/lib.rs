@@ -21,6 +21,7 @@ pub mod desk;
 mod destination;
 pub mod digest;
 mod dock;
+mod editing;
 pub mod form;
 pub mod frame;
 mod groups;

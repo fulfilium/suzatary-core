@@ -5,15 +5,14 @@ use crate::part::{Mark, PieKind};
 use prosopon::ToastKind;
 
 use chrono::NaiveDate;
-use components::{Disclosure, Fold, Folds, Go, Role as ToggleRole, Switch, Tick, checkbox, toggle};
+use components::layers::Opener;
+use components::{Disclosure, Fold, Folds, Go, Inset, Switch, Tick, button, checkbox};
 use prodrome_json::FromJson;
 use std::collections::BTreeMap;
-use std::iter::once;
-use suzatary_api::wire::{Attachment, Membership, TodoPayload, UpdateTodo};
-use suzatary_base::escape::{Escaped, unescape_markup};
+use suzatary_api::wire::{TodoPayload, UpdateTodo};
 use suzatary_base::reference::TodoRef;
 use suzatary_base::thirty::Thirty as Sampled;
-use suzatary_record::todo::{Cycle, Patch, TodoPatch};
+use suzatary_record::todo::{Patch, TodoPatch};
 use suzatary_record::wire::Work;
 use suzatary_record::wire::record::SubTodo;
 use suzatary_todo::wire::todo::{
@@ -22,7 +21,7 @@ use suzatary_todo::wire::todo::{
 use suzatary_topics::secretary::build;
 use suzatary_topics::wire::topics::InboxState;
 use ts_rs::TS;
-use viewtree::Attr::{AriaLabel, Class, Data, Disabled, Href, Role, Title, Type};
+use viewtree::Attr::{Class, Data, Disabled, Href, Role, Title, Type};
 use viewtree::kit::{Reading, para};
 use viewtree::node::text;
 use viewtree::{Node, Program, view};
@@ -32,9 +31,11 @@ use crate::chrome::{
     placeholder, value,
 };
 
-use crate::form::{self, Kind, Markup, PriceMsg, Pricing, Refusal};
-use crate::groups::Chip;
+use crate::editing::{Does, Editing};
+pub use crate::editing::{EditMsg, WhenKind};
+use crate::form::{self, Refusal};
 use crate::held::{Folded, Prices, Unsents};
+use crate::layers::{Sheeted, raised};
 pub use crate::level::LevelMsg;
 use crate::level::{self, Levelling};
 use crate::pending::{Asks, Heard, Pending};
@@ -44,10 +45,9 @@ use crate::runtime::{
     self, Act, AppEffect, Context, Core, Effect, Gate, Input, Kept, Listening, Local, Secret, When,
     alert, pressed,
 };
-use crate::serves::{ServesMsg, Serving};
 use crate::todoparts::{
-    Acting, Standing, Verb, acts, begin, chips, conflicts, gained, headline, is_open, kind, markup,
-    moving, said, worded,
+    Acting, Standing, Verb, acts, begin, chips, conflicts, headline, is_open, kind, markup, said,
+    worded,
 };
 use crate::waiting::InboxRead;
 use crate::zone::{Offset, day_ms, minute, next_day_ms};
@@ -74,9 +74,10 @@ pub enum Hold {
     Prices,
     Shelf,
     Rested,
+    Inset,
 }
 
-viewtree::kinded!(Hold: Page, Fold, Unsent, Proposals, Asks, Prices, Shelf, Rested);
+viewtree::kinded!(Hold: Page, Fold, Unsent, Proposals, Asks, Prices, Shelf, Rested, Inset);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Write {
@@ -84,9 +85,7 @@ pub enum Write {
     Save,
     Defer,
     Tick { line: usize },
-    Regroup,
     Level,
-    Moves,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -155,43 +154,10 @@ impl Part {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Reprice {
-    Kept,
-    Moved,
-}
-
-#[derive(Debug, Clone)]
-struct Edit {
-    of: Authored,
-    opening: (String, String),
-    was_prose: bool,
-    body: Markup,
-    detail: Markup,
-    waiting: String,
-    reprice: Reprice,
-    price: Pricing,
-    rationale: String,
-    note: String,
-    said: Refusal,
-}
-
-#[derive(Debug, Clone)]
-enum Editing {
-    Shut,
-    Open(Box<Edit>),
-}
-
 #[derive(Debug, Clone)]
 enum Deferring {
     Shut,
     Open { day: String, said: Refusal },
-}
-
-#[derive(Debug, Clone)]
-enum Moving {
-    Shut,
-    Open(Serving),
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -221,28 +187,14 @@ pub struct Model {
     filing: bool,
     thirty: Thirty,
     note: String,
-    edit: Editing,
+    editing: Editing,
+    inset: Inset,
     defer: Deferring,
     level: Levelling,
-    moving: Moving,
     folds: Folds<Part, 3>,
     owed: Owed,
     ticking: BTreeMap<usize, bool>,
     restore: Restore,
-}
-
-#[derive(Debug, Clone)]
-pub enum EditMsg {
-    Toggle(bool),
-    Body(String),
-    Detail(String),
-    Waiting(String),
-    Reprice,
-    Price(PriceMsg),
-    Rationale(String),
-    Note(String),
-    Cancel,
-    Save,
 }
 
 #[derive(Debug, Clone)]
@@ -259,12 +211,11 @@ pub enum Msg {
     Run(Verb),
     Note(String),
     Build,
+    OpenEdit,
     Edit(EditMsg),
     Defer(DeferMsg),
     Level(LevelMsg),
-    Serves(ServesMsg),
     Tick(usize),
-    Regroup(String, Attachment),
     Flip(Part),
     Reset,
     Resetting(Pressing),
@@ -294,10 +245,10 @@ impl Model {
             filing: false,
             thirty: Thirty::Unasked,
             note: String::new(),
-            edit: Editing::Shut,
+            editing: Editing::default(),
+            inset: Inset::NONE,
             defer: Deferring::Shut,
             level: Levelling::Shut,
-            moving: Moving::Shut,
             folds: Folds::new(),
             owed: Owed::Nothing,
             ticking: BTreeMap::new(),
@@ -316,6 +267,7 @@ impl Model {
             hold(Hold::Prices, Question::Prices { chain: &self.chain }.path()),
             watch(Hold::Shelf, places),
             watch(Hold::Rested, resting),
+            watch(Hold::Inset, Local::Inset),
         ]
         .into_iter()
         .collect()
@@ -457,7 +409,7 @@ impl Model {
             .into_iter()
             .filter(|p| self.fold(*p) == Fold::Open)
             .map(Part::name);
-        let edit = matches!(self.edit, Editing::Open(_)).then_some(EDIT);
+        let edit = (self.editing.fold() == Fold::Open).then_some(EDIT);
         let defer = matches!(self.defer, Deferring::Open { .. }).then_some(DEFER);
         parts.chain(edit).chain(defer).map(str::to_owned).collect()
     }
@@ -477,7 +429,7 @@ impl Model {
         }
         let mut effects = Vec::new();
         if was(EDIT) {
-            effects.extend(self.update(Msg::Edit(EditMsg::Toggle(true))));
+            effects.extend(self.update(Msg::OpenEdit));
         }
         if was(DEFER) {
             effects.extend(self.update(Msg::Defer(DeferMsg::Toggle(true))));
@@ -509,16 +461,35 @@ impl Model {
                     secret: Secret::None,
                 })]
             }
-            Msg::Edit(m) => self.edited(m),
+            Msg::OpenEdit => {
+                let now = self.entry().cloned();
+                if let (Some(e), Reading::Val { v: page }) = (now, &self.page.reading) {
+                    // A todo whose fulfillment its members make has no goals of its own.
+                    let does = if page.rule.is_empty() {
+                        Does::of(&e, &page.moves)
+                    } else {
+                        Does::Holds
+                    };
+                    self.editing.open(&e, &does);
+                }
+                Vec::new()
+            }
+            Msg::Edit(m) => {
+                let rows = match &self.fold {
+                    Reading::Val { v } => v.as_ref(),
+                    Reading::Loading | Reading::Error { .. } => None,
+                };
+                self.editing
+                    .update(&self.chain, rows, m)
+                    .effects(Ask::Written { write: Write::Save })
+            }
             Msg::Defer(m) => self.deferred(m),
             Msg::Level(m) => match self.level.update(&self.chain, m) {
                 level::Asks::Nothing => Vec::new(),
                 level::Asks::Say(words) => vec![alert(words.to_owned())],
                 level::Asks::Act(act) => self.keep(Write::Level, act),
             },
-            Msg::Serves(m) => self.served(m),
             Msg::Tick(line) => self.tick(line),
-            Msg::Regroup(group, how) => self.regroup(group, how),
             Msg::Flip(part) => {
                 self.folds.set(part, self.fold(part).flip()).ok();
                 Vec::new()
@@ -558,18 +529,6 @@ impl Model {
             act,
             secret: Secret::None,
         })]
-    }
-
-    fn regroup(&mut self, group: String, how: Attachment) -> Vec<Fx> {
-        let act = Act::Membership {
-            chain: self.chain.clone(),
-            membership: Box::new(Membership {
-                group,
-                member: self.id.clone(),
-                how,
-            }),
-        };
-        self.keep(Write::Regroup, act)
     }
 
     fn run(&mut self, acting: Acting) -> Vec<Fx> {
@@ -642,38 +601,6 @@ impl Model {
             .collect()
     }
 
-    fn edited(&mut self, m: EditMsg) -> Vec<Fx> {
-        match (m, &mut self.edit) {
-            (EditMsg::Toggle(true), Editing::Shut) => {
-                if let Some(a) = self.entry().and_then(|e| e.authored.clone()) {
-                    self.edit = Editing::Open(Box::new(Edit::of(a)));
-                }
-                Vec::new()
-            }
-            (EditMsg::Toggle(false) | EditMsg::Cancel, Editing::Open(_)) => {
-                self.edit = Editing::Shut;
-                Vec::new()
-            }
-            (EditMsg::Save, Editing::Open(e)) => match e.read() {
-                Err(why) => {
-                    e.said.say(&why);
-                    vec![alert(why)]
-                }
-                Ok(update) => {
-                    e.said.edited();
-                    let note = e.note.trim().to_owned();
-                    self.update_todo(Write::Save, update, note)
-                }
-            },
-            (m, Editing::Open(e)) => {
-                e.said.edited();
-                e.typed(m);
-                Vec::new()
-            }
-            (_, Editing::Shut) => Vec::new(),
-        }
-    }
-
     fn tomorrow(&self) -> String {
         day_ms(
             &self.context.offsets,
@@ -728,63 +655,12 @@ impl Model {
         }
     }
 
-    fn served(&mut self, m: ServesMsg) -> Vec<Fx> {
-        let Moving::Open(form) = &mut self.moving else {
-            if let (ServesMsg::Toggle(true), Some(p)) = (m, self.payload()) {
-                self.moving = Moving::Open(Serving::of(p.moves.first()));
-            }
-            return Vec::new();
-        };
-        match m {
-            ServesMsg::Toggle(true) => {}
-            ServesMsg::Toggle(false) => self.moving = Moving::Shut,
-            ServesMsg::Due(day) => form.due(day),
-            ServesMsg::Typed { goal, level, words } => form.typed(goal, level, words),
-            ServesMsg::Find(words) => form.find(words),
-            ServesMsg::Add(goal) => {
-                return form
-                    .add(goal)
-                    .map(|field| Effect::Focus { field })
-                    .into_iter()
-                    .collect();
-            }
-            ServesMsg::TakeOff(goal) => form.take_off(goal),
-            ServesMsg::Send => {
-                let rows = match &self.fold {
-                    Reading::Val { v } => v.as_ref(),
-                    Reading::Loading | Reading::Error { .. } => None,
-                };
-                return match form.read(&self.id, rows) {
-                    Err(words) => {
-                        let field = form.asked().map(|field| Effect::Focus { field });
-                        once(alert(words)).chain(field).collect()
-                    }
-                    Ok(moved) => {
-                        let act = Act::Moves {
-                            chain: self.chain.clone(),
-                            moves: Box::new(moved),
-                        };
-                        self.keep(Write::Moves, act)
-                    }
-                };
-            }
-        }
-        Vec::new()
-    }
-
     fn page_now(&self) -> i64 {
         self.instant().unwrap_or_else(|| {
             self.today
                 .and_hms_opt(12, 0, 0)
                 .map_or(0, |t| t.and_utc().timestamp_millis())
         })
-    }
-
-    fn group_chips(&self) -> Vec<Chip> {
-        match &self.fold {
-            Reading::Val { v: Some(f) } => f.groups().chips(&self.id),
-            Reading::Val { v: None } | Reading::Loading | Reading::Error { .. } => Vec::new(),
-        }
     }
 
     fn reread(&mut self) {
@@ -795,25 +671,6 @@ impl Model {
             .unwrap_or_default();
         self.ticking
             .retain(|&line, done| held.get(line) != Some(&*done));
-        let now = self.payload().and_then(|p| p.entry.authored.clone());
-        if let (Editing::Open(e), Some(now)) = (&mut self.edit, now) {
-            // Only a change to what the edit reads starts it afresh: Typst's HTML arriving, or a
-            // field it never reads moving, does not.
-            let read = |a: &Authored| {
-                (
-                    a.body.clone(),
-                    a.detail.clone(),
-                    a.waiting_on.clone(),
-                    a.rationale.clone(),
-                    a.spec.clone(),
-                )
-            };
-            if read(&now) == read(&e.of) {
-                e.of = now;
-            } else {
-                **e = Edit::of(now);
-            }
-        }
     }
 
     fn proposals(&self, reading: Reading<Answer>) -> usize {
@@ -936,6 +793,16 @@ impl Model {
                 self.proposed = self.proposals(reading);
                 Vec::new()
             }
+            Input::Held {
+                ask: Hold::Inset,
+                reading,
+                ..
+            } => {
+                if let Reading::Val { v } = read::<f64>(reading) {
+                    self.inset = Inset::clamped(v);
+                }
+                Vec::new()
+            }
             Input::Answered { ask, answer } => self.answered(ask, answer),
             Input::Heard { ask, .. } | Input::Opened { ask } => match ask {},
         }
@@ -976,28 +843,14 @@ impl Model {
         if let Write::Tick { line } = write {
             self.ticking.remove(&line);
         }
-        let form = match (write, &mut self.edit, &mut self.level) {
-            (Write::Save, Editing::Open(e), _) => Some(&mut e.said),
-            (Write::Defer, _, _) => match &mut self.defer {
+        let form = match (write, &mut self.level) {
+            (Write::Save, _) => return self.editing.refused(words),
+            (Write::Defer, _) => match &mut self.defer {
                 Deferring::Open { said, .. } => Some(said),
                 Deferring::Shut => None,
             },
-            (Write::Level, _, Levelling::Open { said, .. }) => Some(said),
-            (Write::Moves, _, _) => {
-                if let Moving::Open(form) = &mut self.moving {
-                    form.refuse(&words);
-                    return vec![alert(words)];
-                }
-                None
-            }
-            (
-                Write::Act { .. }
-                | Write::Save
-                | Write::Tick { .. }
-                | Write::Regroup
-                | Write::Level,
-                ..,
-            ) => None,
+            (Write::Level, Levelling::Open { said, .. }) => Some(said),
+            (Write::Act { .. } | Write::Tick { .. } | Write::Level, _) => None,
         };
         match form {
             Some(said) => {
@@ -1077,13 +930,7 @@ impl Model {
                 let title = self.entry().map_or_else(|| self.id.clone(), headline);
                 said(acting, &title, |of| Ask::Undo { of })
             }
-            Write::Save => {
-                self.edit = Editing::Shut;
-                vec![Effect::Toast {
-                    words: format!("updated {}", self.id),
-                    kind: ToastKind::Info,
-                }]
-            }
+            Write::Save => self.editing.saved(),
             Write::Defer => {
                 let day = match &self.defer {
                     Deferring::Open { day, .. } => day.clone(),
@@ -1096,17 +943,6 @@ impl Model {
                 }]
             }
             Write::Tick { .. } => Vec::new(),
-            Write::Regroup => vec![Effect::Toast {
-                words: format!("regrouped {}", self.id),
-                kind: ToastKind::Info,
-            }],
-            Write::Moves => {
-                self.moving = Moving::Shut;
-                vec![Effect::Toast {
-                    words: format!("set the moves of {}", self.id),
-                    kind: ToastKind::Info,
-                }]
-            }
             Write::Level => {
                 self.level = Levelling::Shut;
                 vec![Effect::Toast {
@@ -1217,10 +1053,9 @@ impl Model {
         match needs.and_then(|n| n.listed(&e.todo)) {
             None => view! { Div "todofulfil" [view! { Span "todopct" [own] }, waiting] },
             Some(listed) => view! { Div "todofulfil" [
-                view! { Span "todopct" {Title => gained(listed).1} [gained(listed).0] },
                 match listed {
-                    Listed::Raised { by, .. } => view! { Span "todoraised" ["raised by ", view! { A {Href => Place::Todo(by).href()} [titled(by)] }, format!(" · own price {own}")] },
-                    Listed::Priced { .. } | Listed::Missed { .. } | Listed::Unpriced => view! { Span "todoraised" [moving(listed, &titled)] },
+                    Listed::Raised { by, .. } => view! { Span "todoraised" ["raised by ", view! { A {Href => Place::Todo(by).href()} [titled(by)] }] },
+                    Listed::Priced { .. } | Listed::Missed { .. } | Listed::Unpriced => view! { Span "todoraised" },
                 },
                 waiting,
             ] },
@@ -1278,15 +1113,21 @@ impl Model {
 
     fn edit_panel(&self, e: &Entry) -> Option<Node<Msg>> {
         e.authored.as_ref().filter(|_| self.writes())?;
-        let edit = match &self.edit {
-            Editing::Shut => view! { Div "pickerhead draftform" },
-            Editing::Open(f) => f.view(e.unconfirmed, &self.group_chips()),
-        };
-        let open = matches!(self.edit, Editing::Open(_));
-        let editbox = view! { Div "why editbox" [
-            Disclosure::new("Edit", Fold::of_open(open), "editbody")
-                .drawn("", Msg::Edit(EditMsg::Toggle(!open)), || vec![edit]),
-        ] };
+        let form = self
+            .editing
+            .view(self.rows(), self.today)
+            .into_iter()
+            .map(|form| form.map(Msg::Edit))
+            .collect();
+        let sheet = raised(
+            Sheeted::Edit,
+            "Edit",
+            self.editing.fold(),
+            self.inset,
+            Opener::Page,
+            Msg::Edit(EditMsg::Shut),
+            || form,
+        );
         let defer = is_open(e).then(|| {
             let tomorrow = self.tomorrow();
             let quiet = Refusal::default();
@@ -1305,27 +1146,9 @@ impl Model {
                     .drawn("", Msg::Defer(DeferMsg::Toggle(!open)), || vec![view! { Div "pickerhead draftform" [inner] }]),
             ] }
         });
-        Some(view! { Div "editpanels" [editbox, self.moves_box(e), defer, self.level_box(e)] })
-    }
-
-    fn moves_box(&self, e: &Entry) -> Option<Node<Msg>> {
-        let payload = self.payload().filter(|p| is_open(e) && p.rule.is_empty())?;
-        // A store can hold a link from a goal; only this form takes it off.
-        let linked = payload.moves.iter().any(|work| !work.goals.is_empty());
-        let goal = e.authored.as_ref().is_some_and(|a| kind(a) == "situation");
-        (linked || !goal).then_some(())?;
-        let (open, form) = match &self.moving {
-            Moving::Shut => (false, None),
-            Moving::Open(form) => (true, Some(form)),
-        };
-        let form = form.map(|form| {
-            form.view(&self.id, self.rows(), self.today)
-                .map(Msg::Serves)
-        });
-        Some(view! { Div "why editbox movesbox" [
-            Disclosure::new("What it does for goals…", Fold::of_open(open), "movesbody")
-                .drawn("", Msg::Serves(ServesMsg::Toggle(!open)), || form.into_iter().collect()),
-        ] })
+        Some(
+            view! { Div "editpanels" [button("Edit", Go::Act(Msg::OpenEdit)), defer, self.level_box(e), sheet] },
+        )
     }
 
     fn level_box(&self, e: &Entry) -> Option<Node<Msg>> {
@@ -1689,7 +1512,7 @@ fn conflicts_block(e: &Entry) -> Option<Node<Msg>> {
         states,
         candidates,
         list,
-        para("conflictwhat", "Two writers changed this at once, and every version stands until it is settled. Under Edit, changing the words settles the words, and a new cycle “On the calendar” settles the number. A plain number is set at the terminal: suzatary todo update --percent. Until then the number is the most urgent version's."),
+        para("conflictwhat", "Two writers changed this at once, and every version stands until it is settled. Under Edit, changing the words settles the words, and a new deadline or repeat settles the number. A plain number is set at the terminal: suzatary todo update --percent. Until then the number is the most urgent version's."),
     ] })
 }
 
@@ -1830,173 +1653,6 @@ fn event(
         diff(changes),
         view! { Div "hashes" ["hash ", short(&l.hash), l.parents.is_empty().then_some(" · genesis")] },
     ] }
-}
-
-impl Edit {
-    fn of(a: Authored) -> Edit {
-        let opened = |stored: &str| match unescape_markup(&Escaped::from_chain(stored.to_owned())) {
-            Ok(p) if p != stored => (p, true),
-            Ok(_) | Err(_) => (stored.to_owned(), false),
-        };
-        let (body, was_body) = opened(&a.body);
-        let (detail, was_detail) = opened(&a.detail);
-        let price = Pricing::of(a.spec.as_deref().and_then(cycle_of));
-        Edit {
-            opening: (body.clone(), detail.clone()),
-            was_prose: was_body || was_detail,
-            body: Markup::of(body),
-            detail: Markup::of(detail),
-            waiting: a.waiting_on.clone(),
-            reprice: Reprice::Kept,
-            price,
-            rationale: String::new(),
-            note: String::new(),
-            said: Refusal::default(),
-            of: a,
-        }
-    }
-
-    fn typed(&mut self, m: EditMsg) {
-        match m {
-            EditMsg::Body(t) => self.body.text = t,
-            EditMsg::Detail(t) => self.detail.text = t,
-            EditMsg::Waiting(w) => self.waiting = w,
-            EditMsg::Reprice => {
-                self.reprice = match self.reprice {
-                    Reprice::Kept => Reprice::Moved,
-                    Reprice::Moved => Reprice::Kept,
-                };
-            }
-            EditMsg::Price(p) => self.price.update(p),
-            EditMsg::Rationale(r) => self.rationale = r,
-            EditMsg::Note(n) => self.note = n,
-            EditMsg::Toggle(_) | EditMsg::Cancel | EditMsg::Save => {}
-        }
-    }
-
-    fn read(&self) -> Result<TodoPatch, String> {
-        let a = &self.of;
-        let (body, detail, waiting) = (
-            self.body.text.trim(),
-            self.detail.text.trim(),
-            self.waiting.trim(),
-        );
-        if body != self.opening.0 && body.is_empty() {
-            return Err("The action line cannot be empty.".to_owned());
-        }
-        let set = |now: &str, was: &str| {
-            if now == was.trim() {
-                Patch::Keep
-            } else {
-                Patch::Set(now.to_owned())
-            }
-        };
-        let mut patch = TodoPatch {
-            body: set(body, &self.opening.0),
-            detail: set(detail, &self.opening.1),
-            waiting_on: if waiting == a.waiting_on || waiting.is_empty() {
-                Patch::Keep
-            } else {
-                Patch::Set(waiting.to_owned())
-            },
-            clear_waiting_on: waiting.is_empty() && !a.waiting_on.is_empty(),
-            ..TodoPatch::default()
-        };
-        if self.reprice == Reprice::Moved {
-            let Some(price) = self.price.read().map_err(str::to_owned)? else {
-                return Err("Pick a cycle, or leave the cycle alone.".to_owned());
-            };
-            let rationale = self.rationale.trim();
-            if rationale.is_empty() {
-                return Err("Say why the cycle is changing.".to_owned());
-            }
-            patch.price = Patch::Set(price);
-            patch.rationale = Patch::Set(rationale.to_owned());
-        }
-        Ok(patch)
-    }
-
-    fn view(&self, unconfirmed: bool, groups: &[Chip]) -> Node<Msg> {
-        let e = |m: EditMsg| Msg::Edit(m);
-        view! { Div "pickerhead draftform" [
-            unconfirmed.then(|| para("meta editprov", "Written by triage and not yet confirmed: saving an edit makes it yours, like confirming it.")),
-            self.was_prose.then(|| para("meta", "Saved in plain text before, so it opens the way you would type it; characters like $ # @ * now read in Typst, which the preview shows.")),
-            self.body.view("body", "the todo's action line, in Typst markup", |t| Msg::Edit(EditMsg::Body(t))),
-            para("meta", "Typst markup: *bold*, _emphasis_, - lists, #link(\"https://…\")[text]. The preview is what the list shows."),
-            self.detail.view("detail", "detail, in Typst markup — empty clears it", |t| Msg::Edit(EditMsg::Detail(t))),
-            groups_row(groups),
-            form::compact("edit-waiting", "What it is blocked on", "what it is blocked on — empty clears it", &self.waiting, |w| Msg::Edit(EditMsg::Waiting(w)), Some(Msg::Edit(EditMsg::Save))),
-            checkbox("change the cycle", Tick::from(Switch::from(self.reprice == Reprice::Moved)), e(EditMsg::Reprice)),
-            (self.reprice == Reprice::Moved).then(|| view! { Div "editprice" [
-                self.price.view().map(|p| Msg::Edit(EditMsg::Price(p))),
-                form::compact("edit-why", "Why the new cycle", "why this cycle", &self.rationale, |r| Msg::Edit(EditMsg::Rationale(r)), Some(Msg::Edit(EditMsg::Save))),
-            ] }),
-            view! { Div "editactions" [
-                view! { Button "cancelbtn" {Type => "button"} @click(e(EditMsg::Cancel)) ["Cancel"] },
-                view! { Button "addbtn" {Type => "button"} @click(e(EditMsg::Save)) ["Save changes"] },
-                form::compact("edit-note", "Why, or what next", "Why, or what next", &self.note, |n| Msg::Edit(EditMsg::Note(n)), Some(Msg::Edit(EditMsg::Save))),
-            ] },
-            self.said.view(),
-        ] }
-    }
-}
-
-fn groups_row(groups: &[Chip]) -> Option<Node<Msg>> {
-    let chip = |c: &Chip| {
-        let (group, tap) = (c.group.clone(), c.tap);
-        let on = Switch::from(tap == Attachment::Detach);
-        toggle(
-            ToggleRole::Switch,
-            c.group.as_str(),
-            on,
-            Go::Act(Msg::Regroup(group, tap)),
-        )
-    };
-    (!groups.is_empty()).then(|| view! { Div "chipfield" [
-        para("chipprompt", "Groups"),
-        view! { Div "chiprow" {Role => "group", AriaLabel => "Groups"} [groups.iter().map(chip).collect::<Vec<_>>()] },
-    ] })
-}
-
-fn cycle_of(spec: &serde_json::Value) -> Option<(Kind, Cycle)> {
-    let own = |t: &serde_json::Value| -> Option<(Kind, Cycle)> {
-        let kind = match t.get("kind")?.as_str()? {
-            "recur" => Kind::Recur,
-            "periodic" => Kind::Periodic,
-            _ => return None,
-        };
-        let points = t.get("term")?.get("points")?.as_array()?;
-        let [a, b] = points.as_slice() else {
-            return None;
-        };
-        let at = |p: &serde_json::Value| crate::zone::ms(p.get("at")?.as_str()?);
-        let percent = |p: &serde_json::Value| -> Option<u32> {
-            // A ratio in [0, 1], so its percent fits.
-            #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-            let p = (p.get("value")?.as_f64()? * 100.0).round() as u32;
-            Some(p)
-        };
-        let days = u32::try_from((at(b)? - at(a)? + 43_200_000) / 86_400_000).ok()?;
-        Some((
-            kind,
-            Cycle {
-                days,
-                from_percent: percent(a)?,
-                to_percent: percent(b)?,
-            },
-        ))
-    };
-    own(spec).or_else(|| match spec {
-        serde_json::Value::Object(o) => o
-            .iter()
-            .filter(|(k, _)| k.as_str() != "kind")
-            .find_map(|(_, v)| cycle_of(v)),
-        serde_json::Value::Array(xs) => xs.iter().find_map(cycle_of),
-        serde_json::Value::Null
-        | serde_json::Value::Bool(_)
-        | serde_json::Value::Number(_)
-        | serde_json::Value::String(_) => None,
-    })
 }
 
 impl Program for Todo {

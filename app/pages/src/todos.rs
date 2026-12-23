@@ -9,24 +9,21 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use chrono::NaiveDate;
 use components::layers::Opener;
-use components::sheet::Sheet as Panel;
-use components::stack::Named as _;
-use components::{Count, Disclosure, Fold, Folds, Go, Header, Inset, Label, Share, button};
+use components::{Count, Disclosure, Fold, Folds, Go, Header, Inset, Label, button};
 use prodrome_json::FromJson;
 use prosopon::{Slot, ToastKind, answered, hold, keys, read, watch};
 use serde_json::{Value, json};
 use suzatary_api::wire::{NewTodo, PricesPayload};
 use suzatary_base::opaque::{self, Opaque};
 use suzatary_cards::wire::cards::Overview;
-use suzatary_record::todo::{Price, TodoFields};
+use suzatary_record::todo::{Cycle, Price, TodoFields};
 use suzatary_todo::one_store::Top;
 use suzatary_todo::wire::todo::{Entry, EntryState};
 use ts_rs::TS;
 use viewtree::Attr::{
-    AriaControls, AriaExpanded, AriaLabel, Class, Data, Disabled, Hidden, Href, Id, Title, Type,
+    AriaControls, AriaExpanded, AriaLabel, Data, Disabled, Hidden, Href, Title, Type,
 };
 use viewtree::kit::{Reading, para};
-use viewtree::node::slot;
 use viewtree::{Answer, Node, Program, view};
 
 use self::late::Late;
@@ -35,9 +32,10 @@ pub use self::rows::Spot;
 use self::rows::{Shown, Within};
 use crate::actions::Actions;
 use crate::chrome::{self, Chrome, Masthead, Shape, Width, empty, mark};
-use crate::form::{self, Markup, PriceMsg, Pricing, Refusal};
+use crate::editing::{Does, EditMsg, Editing};
+use crate::form::{self, Markup, Refusal};
 use crate::held::{Folded, Prices, Unsents};
-use crate::layers::Sheeted;
+use crate::layers::{Sheeted, raised};
 use crate::level::{Asks, LevelMsg, Levelling};
 use crate::needsyou::Route;
 use crate::part::Mark;
@@ -114,9 +112,10 @@ pub enum Ask {
     Level,
     /// The new date of a todo past its deadline.
     NewDate,
+    Edited,
 }
 
-viewtree::kinded!(Ask: Fold, Added, Act, Reread, Level, NewDate);
+viewtree::kinded!(Ask: Fold, Added, Act, Reread, Level, NewDate, Edited);
 
 #[derive(Debug, Clone, Copy, PartialEq, PartialOrd, Ord, Eq)]
 pub enum Listen {
@@ -166,15 +165,15 @@ struct Parent {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum About {
     Body,
-    Price,
+    Days,
     Whole,
 }
 
 #[derive(Debug, Clone)]
 struct Sheet {
     body: Markup,
-    price: Pricing,
-    rationale: String,
+    /// Every how many days it repeats; empty where it is done once.
+    days: String,
     parent: Option<Parent>,
     said: (About, Refusal),
 }
@@ -190,8 +189,7 @@ impl Sheet {
     fn blank() -> Sheet {
         Sheet {
             body: Markup::of(String::new()),
-            price: Pricing::default(),
-            rationale: String::new(),
+            days: String::new(),
             parent: None,
             said: (About::Whole, Refusal::default()),
         }
@@ -201,9 +199,12 @@ impl Sheet {
         if self.body.text.trim().is_empty() {
             Err((About::Body, "Say what the todo is.".to_owned()))
         } else {
-            self.price
-                .read()
-                .map_err(|words| (About::Price, words.to_owned()))
+            match self.days.trim() {
+                "" => Ok(None),
+                typed => form::days(typed)
+                    .map(|days| Some(Price::Recur(Cycle::every(days))))
+                    .map_err(|words| (About::Days, words.to_owned())),
+            }
         }
     }
 
@@ -266,6 +267,7 @@ pub struct Model {
     sheet: Sheet,
     late: Late,
     level: Levelling,
+    editing: Editing,
 }
 
 #[derive(Debug, Clone)]
@@ -274,8 +276,7 @@ pub enum SheetMsg {
     Body(String),
     /// The group the todo joins; `""` clears it.
     Group(String),
-    Price(PriceMsg),
-    Rationale(String),
+    Days(String),
     Unparent,
     Add,
 }
@@ -294,6 +295,9 @@ pub enum Msg {
     Sheet(SheetMsg),
     Late(LateMsg),
     Level(LevelMsg),
+    /// The Edit sheet, opened on a todo.
+    OpenEdit(String),
+    Edit(EditMsg),
     Retry,
 }
 
@@ -333,6 +337,7 @@ impl Model {
             sheet: Sheet::blank(),
             late: Late::default(),
             level: Levelling::default(),
+            editing: Editing::default(),
         }
     }
 
@@ -629,7 +634,7 @@ impl Model {
                 let title = self.entry(&todo).map_or_else(|| todo.clone(), headline);
                 self.sheet.parent = Some(Parent { todo, title });
                 // The field draws what it was opened on, so a new editor opens on what is typed.
-                self.sheet.body.reset(self.sheet.body.text.clone());
+                self.sheet.body.reopen();
                 let mut out = self.raise();
                 out.push(self.draft());
                 out
@@ -645,6 +650,25 @@ impl Model {
                     secret: runtime::Secret::None,
                 })],
             },
+            Msg::OpenEdit(todo) => {
+                if let Some((fold, e)) = self
+                    .fold
+                    .as_ref()
+                    .and_then(|fold| Some((fold, fold.entry(&todo)?)))
+                {
+                    let does = if fold.needs(&self.chain).prices() {
+                        Does::of(e, fold.works(&todo))
+                    } else {
+                        Does::Holds
+                    };
+                    self.editing.open(e, &does);
+                }
+                Vec::new()
+            }
+            Msg::Edit(m) => self
+                .editing
+                .update(&self.chain, self.fold.as_ref(), m)
+                .effects(Ask::Edited),
             Msg::Retry => self.retry(),
         }
     }
@@ -715,7 +739,7 @@ impl Model {
     fn sheeted(&mut self, m: SheetMsg) -> Vec<Fx> {
         let typed = matches!(
             m,
-            SheetMsg::Body(_) | SheetMsg::Group(_) | SheetMsg::Rationale(_) | SheetMsg::Unparent
+            SheetMsg::Body(_) | SheetMsg::Group(_) | SheetMsg::Days(_) | SheetMsg::Unparent
         );
         if !matches!(m, SheetMsg::Handle | SheetMsg::Add) {
             self.sheet.said.1.edited();
@@ -730,7 +754,7 @@ impl Model {
     fn draft(&self) -> Fx {
         self.keep(
             Kept::Draft,
-            json!({"body": self.sheet.body.text, "group": self.sheet.parent.as_ref().map(|p| p.todo.as_str()), "rationale": self.sheet.rationale}),
+            json!({"body": self.sheet.body.text, "group": self.sheet.parent.as_ref().map(|p| p.todo.as_str()), "days": self.sheet.days}),
         )
     }
 
@@ -746,12 +770,8 @@ impl Model {
                 self.sheet.parent = (!g.is_empty()).then(|| self.parent_of(g));
                 Vec::new()
             }
-            SheetMsg::Price(p) => {
-                self.sheet.price.update(p);
-                Vec::new()
-            }
-            SheetMsg::Rationale(r) => {
-                self.sheet.rationale = r;
+            SheetMsg::Days(days) => {
+                self.sheet.days = days;
                 Vec::new()
             }
             SheetMsg::Unparent => {
@@ -778,7 +798,7 @@ impl Model {
                 let todo = NewTodo {
                     fields: TodoFields {
                         body: body.to_owned(),
-                        rationale: s.rationale.trim().to_owned(),
+                        rationale: String::new(),
                         kind: "todo".to_owned(),
                         category: String::new(),
                         price,
@@ -895,7 +915,7 @@ impl Model {
                     self.sheet.parent = Some(word("group"))
                         .filter(|g| !g.is_empty())
                         .map(|g| self.parent_of(g));
-                    self.sheet.rationale = word("rationale");
+                    self.sheet.days = word("days");
                 }
             }
         }
@@ -1025,6 +1045,10 @@ impl Model {
                     self.level.refused(&words);
                     vec![alert(words)]
                 }
+            },
+            Ask::Edited => match answered::<runtime::Kept>(answer) {
+                Ok(runtime::Kept {}) => self.editing.saved(),
+                Err(words) => self.editing.refused(words),
             },
             Ask::NewDate => {
                 self.redated(answered::<runtime::Kept>(answer).map(|runtime::Kept {}| ()))
@@ -1187,31 +1211,46 @@ impl Model {
             by(About::Body).view(),
             para("meta", "Typst markup: *bold*, _emphasis_, #link(\"https://…\")[text]. The preview is what the list shows."),
             form::chips("Add it to a group", &groups, &chosen, |g| Msg::Sheet(SheetMsg::Group(g))),
-            s.price.view().map(|p| Msg::Sheet(SheetMsg::Price(p))),
-            by(About::Price).view(),
-            form::compact("sheet-why", "Why this cycle", "why this cycle (optional)", &s.rationale, |r| Msg::Sheet(SheetMsg::Rationale(r)), Some(Msg::Sheet(SheetMsg::Add))),
+            form::submits(
+                &components::Field::new("sheet-days", "Repeats every … days (empty for once)", form::LINE, s.days.as_str())
+                    .said(by(About::Days).said()),
+                &s.days,
+                |days| Msg::Sheet(SheetMsg::Days(days)),
+                Some(Msg::Sheet(SheetMsg::Add)),
+            ),
             by(About::Whole).view(),
             crate::chats::readonly(&self.context.reach),
             view! { Div "addfoot" [
                 view! { Button "addbtn" {Type => "button", Disabled => self.adding != Adding::Typing || !self.writes()} @click(Msg::Sheet(SheetMsg::Add)) [mark(Mark::Plus), "Add todo"] },
             ] },
         ] };
-        let open = self.lift == Fold::Open;
-        let shown = if open { Share::FULL } else { Share::EMPTY };
-        let panel = Panel::new(
-            Sheeted::Add.id(),
-            "Add a todo",
-            self.lift,
-            "addsheetbody",
-            shown,
-            self.inset,
-            Opener::Field(ADD_HANDLE.to_owned()),
-        );
+        let edits = self
+            .editing
+            .view(self.fold.as_ref(), self.today())
+            .into_iter()
+            .map(|form| form.map(Msg::Edit))
+            .collect();
         vec![
-            // Drawn in the window's layer, which stands above the page's header and tab bar.
-            view! { Div {Class => if open { "addsheet open" } else { "addsheet" }, Id => "addsheet"} [
-                slot(panel.drawn(Msg::Sheet(SheetMsg::Handle), || vec![head])),
-            ] },
+            raised(
+                Sheeted::Add,
+                "Add a todo",
+                self.lift,
+                self.inset,
+                Opener::Field(ADD_HANDLE.to_owned()),
+                Msg::Sheet(SheetMsg::Handle),
+                || vec![head],
+            ),
+            raised(
+                Sheeted::Edit,
+                "Edit",
+                self.editing.fold(),
+                self.inset,
+                self.opened
+                    .as_ref()
+                    .map_or(Opener::Page, |row| Opener::Field(row.key())),
+                Msg::Edit(EditMsg::Shut),
+                || edits,
+            ),
         ]
     }
 

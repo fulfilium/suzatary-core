@@ -85,22 +85,22 @@ fn todo_heard() -> impl Strategy<Value = todo::Msg> {
 }
 
 fn todo_msg() -> impl Strategy<Value = todo::Msg> {
-    use todo::{DeferMsg, EditMsg, Msg};
+    use todo::{DeferMsg, EditMsg, Msg, WhenKind};
     prop_oneof![
         4 => todo_heard(),
         1 => any::<bool>().prop_map(|w| Msg::Host(Box::new(Input::Context(context(w))))),
         1 => prop::sample::select(vec![Verb::Done, Verb::Cancel, Verb::Reopen, Verb::Confirm])
             .prop_map(Msg::Run),
         1 => words().prop_map(Msg::Note),
-        1 => any::<bool>().prop_map(|o| Msg::Edit(EditMsg::Toggle(o))),
+        1 => Just(Msg::OpenEdit),
         1 => words().prop_map(|w| Msg::Edit(EditMsg::Body(w))),
         1 => words().prop_map(|w| Msg::Edit(EditMsg::Waiting(w))),
-        1 => Just(Msg::Edit(EditMsg::Reprice)),
-        1 => Just(Msg::Edit(EditMsg::Price(
-            suzatary_pages::form::PriceMsg::Kind(suzatary_pages::form::Kind::Periodic)
-        ))),
+        1 => Just(Msg::Edit(EditMsg::Shut)),
+        1 => prop::sample::select(vec![WhenKind::Deadline, WhenKind::Repeats, WhenKind::Neither])
+            .prop_map(|kind| Msg::Edit(EditMsg::Kind(kind))),
+        1 => prop::sample::select(vec!["2026-10-01", "7", "not a day"])
+            .prop_map(|when| Msg::Edit(EditMsg::When(when.to_owned()))),
         1 => Just(Msg::Edit(EditMsg::Save)),
-        1 => Just(Msg::Edit(EditMsg::Cancel)),
         1 => any::<bool>().prop_map(|o| Msg::Defer(DeferMsg::Toggle(o))),
         1 => prop::sample::select(vec!["2026-10-01", "not a day"])
             .prop_map(|d| Msg::Defer(DeferMsg::Day(d.to_owned()))),
@@ -361,8 +361,8 @@ proptest! {
 }
 
 proptest! {
-    /// Law: an edit with text typed in it keeps what was typed when the box's page is read again with
-    /// Typst's HTML for the same words, and loses it when a word changed under it.
+    /// Law: an open edit keeps what was typed when the box's page is read again, whether or not
+    /// another device changed the todo under it: a save sends only what was typed.
     #[test]
     fn a_reread_with_only_new_html_keeps_the_typed_edit(payload in todo_payload(), moved: bool) {
         let mut payload = payload;
@@ -383,7 +383,7 @@ proptest! {
             })));
         };
         read(&mut page, &payload);
-        page.step(todo::Msg::Edit(todo::EditMsg::Toggle(true)));
+        page.step(todo::Msg::OpenEdit);
         page.step(todo::Msg::Edit(todo::EditMsg::Body("typed".to_owned())));
         let mut later = payload.clone();
         later["entry"]["authored"]["rich"]["body"] = json!("<p>drawn later</p>");
@@ -392,6 +392,6 @@ proptest! {
         }
         read(&mut page, &later);
         let seen = viewtree::dom::fresh(&<todo::Todo as viewtree::program::Program>::view(page.model()));
-        prop_assert_eq!(classed(&seen, "changed").is_some(), !moved);
+        prop_assert!(classed(&seen, "changed").is_some());
     }
 }

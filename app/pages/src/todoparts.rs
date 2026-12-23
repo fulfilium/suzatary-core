@@ -5,16 +5,14 @@ use prosopon::ToastKind;
 use suzatary_base::spelling::clip;
 use suzatary_record::context::{EntryStanding, Kind as EntryKind, Reaching};
 use suzatary_todo::wire::todo::{Authored, Block, Entry, EntryState, Fulfillment, Loop, Neighbour};
-use viewtree::Attr::{Class, Href, Title};
+use viewtree::Attr::{Class, Href};
 use viewtree::kit::button;
 use viewtree::{Node, view};
 
 use crate::chrome::{chip, pct};
-use crate::needs::Listed;
 use crate::places::Place;
 use crate::runtime::{AppEffect, Effect, Gate, Kept, Lifecycle, When, pressed};
 use prosopon::answered;
-use suzatary_todo::shown::gain;
 
 /// An act on a todo: a lifecycle event this tab's core spells, or a confirmation the box prints.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -338,39 +336,6 @@ pub(crate) fn chips<M>(e: &Entry) -> Node<M> {
         (!conflicts(e).is_empty()).then(|| chip("conflict", "prov")),
         subtodos(e).map(|s| chip(&s, "")),
     ] }
-}
-
-/// A listed action's number as the list prints it, the gain of doing it, and what it means.
-pub(crate) fn gained(listed: &Listed) -> (String, &'static str) {
-    match listed {
-        Listed::Priced { price, .. } | Listed::Raised { price, .. } => {
-            (gain(*price), "What doing it gains.")
-        }
-        Listed::Missed { .. } => ("missed".to_owned(), "Its deadline has passed."),
-        Listed::Unpriced => ("—".to_owned(), "No gain: it moves no situation."),
-    }
-}
-
-/// What doing a listed action moves, said by the titles `titled` gives the todos it names: the
-/// situations it moves, the todo whose price it takes, or that it moves none. Each title stands
-/// on a line of its own, so two titles that begin alike are told apart, and the layout shortens
-/// each one on its line.
-pub(crate) fn moving<M>(listed: &Listed, titled: &dyn Fn(&str) -> String) -> Node<M> {
-    let named = |said: &str, ids: &[String]| {
-        let lines: Vec<Node<M>> = ids
-            .iter()
-            .map(|id| view! { Span "rowmove" {Title => titled(id)} [titled(id)] })
-            .collect();
-        view! { Span "rowmoves" [
-            view! { Span "rowsaid" [said.to_owned()] },
-            (!lines.is_empty()).then(|| view! { Span "rowmovelist" [lines] }),
-        ] }
-    };
-    match listed {
-        Listed::Priced { moves, .. } | Listed::Missed { moves } => named("moves ", moves),
-        Listed::Raised { by, .. } => named("raised by ", std::slice::from_ref(by)),
-        Listed::Unpriced => named("moves no situation", &[]),
-    }
 }
 
 /// Its title: the box's block once the row carries the HTML, so one reading draws one list; else

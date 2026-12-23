@@ -3,7 +3,7 @@
 
 use chrono::NaiveDate;
 use components::{Go, button};
-use suzatary_api::wire::Moved;
+use suzatary_api::wire::{Edited, Timing};
 use viewtree::Attr::{AriaLabel, Data, Role};
 use viewtree::{Node, view};
 
@@ -127,12 +127,16 @@ impl Model {
             }
             Closing::NewDate => vec![Effect::Other(AppEffect::Act {
                 ask: super::Ask::NewDate,
-                act: Act::Moves {
+                act: Act::Edit {
                     chain: self.chain.clone(),
-                    moves: Box::new(Moved {
+                    edited: Box::new(Edited {
                         todo,
-                        edits: Vec::new(),
-                        due: Some(day.to_string()),
+                        body: None,
+                        detail: None,
+                        waiting_on: None,
+                        timing: Some(Timing::Due { day }),
+                        goals: Vec::new(),
+                        groups: Vec::new(),
                     }),
                 },
                 secret: runtime::Secret::None,

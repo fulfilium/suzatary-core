@@ -18,19 +18,13 @@ const KNOWN: &[(&[&str], &[&str], &str)] = &[
         "the row beside it holds several acts, so Enter has no one action to take",
     ),
     (
-        &["Todo"],
-        &[
-            "fulfillment just after a pass",
-            "fulfillment the cycle settles at",
-        ],
-        "the law's sample words are no number, and the host sends a range only a number",
+        &["Todo", "Todos"],
+        &["Edit"],
+        "the open sheet stands over the button that raised it, so nobody can press it",
     ),
     (
-        &["Todo"],
-        &[
-            "the todo's action line, in Typst markup",
-            "detail, in Typst markup — empty clears it",
-        ],
+        &["Todo", "Todos"],
+        &["Todo", "Details"],
         "after the first change, the host's editor (a part) draws each keystroke; the page's tree has nothing more to show",
     ),
 ];

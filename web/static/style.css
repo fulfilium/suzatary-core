@@ -1530,24 +1530,6 @@ dl.facts dd {
   flex: 1 1 8rem;
 }
 
-.draftrange {
-  flex: 1 1 auto;
-  min-width: 0;
-  height: 2.5rem;
-  accent-color: var(--primary);
-}
-
-.draftpct {
-  display: inline-flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: var(--s-1);
-  min-width: 4.6rem;
-  text-align: right;
-  font-variant-numeric: tabular-nums;
-  font-weight: 600;
-}
-
 .draftdays {
   width: 5rem;
   flex: none;
@@ -1579,65 +1561,108 @@ dl.facts dd {
   font-weight: 600;
 }
 
-/* The goals of the form are chosen and let go with quiet buttons, so Save is the one filled button of the box. */
-.movesbox .servespicks .button,
-.movesbox .serveshead .button {
-  border-color: var(--line);
-  background: none;
+/* The Edit sheet: the todo's words, when it is due, then one part for each goal, each closed by a hairline. */
+.editform {
+  gap: var(--s-3);
+}
+
+.editlabel {
+  margin: 0;
+  font: 600 var(--t-small) / 1.4 var(--f-sans);
+}
+
+.editwhen:empty {
+  display: none;
+}
+
+.editdays .meta {
+  margin: var(--s-1) 0 0;
+  font-family: var(--f-sans);
+}
+
+.edithead {
+  margin: var(--s-3) 0 0;
   color: var(--ink);
-  font-weight: 500;
+  font: 600 var(--t-body) / 1.3 var(--f-serif);
+  letter-spacing: 0;
+  text-transform: none;
 }
 
-.movesbox .servespicks {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--s-2);
-}
-
-.movesbox .servespicks .button {
-  flex: 0 1 auto;
-  padding-block: var(--s-2);
-  line-height: 1.3;
-  text-align: left;
-  white-space: normal;
-}
-
-.movesbox .servesgoal {
+.servesgoal {
   display: flex;
   flex-direction: column;
   gap: var(--s-2);
   padding-block: var(--s-3);
-  border-top: 2px solid var(--line);
+  border-bottom: 1px solid var(--rule);
 }
 
-/* The two levels of a goal share a line on a phone. */
-.movesbox .draftrow {
-  align-items: flex-start;
-}
-
-.movesbox .draftrow > .field {
-  flex-basis: 7rem;
-}
-
-.movesbox .serveshead {
+.serveshead {
   display: flex;
-  align-items: flex-start;
+  align-items: baseline;
   justify-content: space-between;
   gap: var(--s-3);
 }
 
-.movesbox .servestitle {
+.servestitle {
   min-width: 0;
-  font-weight: 600;
+  font-family: var(--f-serif);
   overflow-wrap: anywhere;
 }
 
-.movesbox .servesadd {
+.servesnow {
+  flex: none;
+  color: var(--ink-muted);
+  font-size: var(--t-small);
+}
+
+/* The two levels of a goal share a line on a phone, and Remove stands at its end. */
+.serveslevels {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s-3);
+}
+
+/* A refusal grows its own field, so Remove stays beside the boxes: it stands one label lower than the fields. */
+.serveslevels > .button {
+  margin-top: calc(1.4 * var(--t-small) + var(--s-1));
+}
+
+.editmore .fold {
+  padding-inline: 0;
+}
+
+.serveslevels > .field {
+  flex: 1 1 6rem;
+  min-width: 0;
+}
+
+/* Goals are chosen and let go with quiet buttons, so Save is the one filled button of the sheet. */
+.serves .button {
+  border-color: transparent;
+  background: none;
+  color: var(--ink-muted);
+  font-weight: 500;
+}
+
+.servesadd {
   display: flex;
   flex-direction: column;
   gap: var(--s-2);
   padding-block: var(--s-3);
-  border-top: 2px solid var(--line);
+}
+
+.servespicks {
+  display: flex;
+  flex-direction: column;
+}
+
+.servespicks .button {
+  justify-content: flex-start;
+  padding-inline: 0;
+  color: var(--ink);
+  line-height: 1.3;
+  text-align: left;
+  white-space: normal;
 }
 
 .addbtn svg {
@@ -1708,7 +1733,7 @@ dl.facts dd {
    the composer has the focus, and while the modal add sheet is open. Send keeps the focus in the composer when pressed
    (`main.ts`), so the press never brings the bar back and moves the composer. */
 @media (max-width: 61.99rem) and (max-height: 36rem) {
-  html:has(textarea:focus, [contenteditable="true"]:focus, input:focus:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="button"], [type="submit"]), .compose:focus-within, .addsheet.open) {
+  html:has(textarea:focus, [contenteditable="true"]:focus, input:focus:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="button"], [type="submit"]), .compose:focus-within, .raised.open) {
     :is(.tabbar, .picker) {
       display: none;
     }
@@ -5113,40 +5138,9 @@ h1[tabindex="-1"]:focus {
 
 /* "moves" and beside it each situation's title on a line of its own, so two titles that begin
    alike are told apart. */
-.rowmoves {
-  display: flex;
-  flex: 0 1 auto;
-  align-items: baseline;
-  min-width: 0;
-  font-size: var(--t-small);
-  line-height: 1.3;
-  color: var(--ink-muted);
-}
-
-.rowsaid {
-  flex: none;
-  white-space: pre;
-}
-
-.rowmovelist {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-}
-
 /* One line, clamped rather than cut with text-overflow: a clamp breaks the line at a word, where
    the space before the ellipsis falls away, and a word longer than the line breaks anywhere. No
    vertical padding: the clip is at the padding edge. */
-.rowmove {
-  display: -webkit-box;
-  min-width: 0;
-  overflow: hidden;
-  overflow-wrap: anywhere;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 1;
-  line-clamp: 1;
-}
-
 /* Two lines before the cut, and the whole of it on a line opened in place. */
 .rowtitle {
   display: -webkit-box;
@@ -6346,6 +6340,7 @@ h1[tabindex="-1"]:focus {
 
 /* A Typst field whose text differs from what it opened on is marked by the colour of a border it always has, so the text does not move. */
 .markupfield {
+  margin-inline-start: calc(-3px - var(--s-2));
   border-inline-start: 3px solid transparent;
   padding-inline-start: var(--s-2);
 }
