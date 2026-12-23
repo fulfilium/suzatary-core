@@ -8,6 +8,30 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.2.25] - 2026-12-23
+
+- Completes `readingallstores`: The Inbox and your conversations know which of your changes they already have
+- Completes `whylevel`: "Why this number" explains the number you see
+
+### Changed
+- A notice now stands above an open sheet, so a refusal can be read while the sheet is open.
+  An open sheet is lower by the room of that notice, and the add sheet's button stays at its foot
+  while the form scrolls.
+  The bar, the docked handle, the composers and the notice at the foot of a page are placed by
+  one rule of the page library.
+
+### Fixed
+- A reading of the Inbox or of a conversation now says which of your own writes it holds, as a
+  todo reading does. An answer you give in the Inbox and a line you send to the Secretary are no
+  longer taken for news from somewhere else.
+- A todo that has no level of its own shows no "Fulfillment, 30 days" box. The box showed the loading picture and never ended.
+- The page of such a todo no longer says that it is priced by a spec.
+- A card that was read while the box was away, as during a deploy, is read again when the box is back, and has its buttons with no reload. Until then it says "the box could not be reached" and never the browser's own words.
+- "Why this number" on a todo's page now states the number the page shows. Where the plan
+  levels a todo, the section says what it was judged at and when, then each finished todo that
+  moved the level since. It explained the todo's own term, so it could show 30% under a header
+  that read 70%.
+
 ## [2.2.24] - 2026-12-23
 
 - Completes `goalcurve`: The thirty-day curve of a goal shows the work finished since its last judgment
