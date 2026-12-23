@@ -163,7 +163,7 @@ in `decoration::KINDS`.
 |---|---|---|
 | It exists, with its id | `Created(id, at, actor, text, note)` | yes |
 | Its title, and that it is a situation | `Authored` record of kind `situation`; `body` is the title | the kind name is new |
-| Its level, with the time and the reason | the record's `spec` = `Flat(level)` and its `rationale`, written by `authoring::update_todo`, as a reprice writes them today | yes |
+| Its level, with the time and the reason | the record's `spec` = `Flat(level)` and its `rationale`, written by `situations::set_level` | yes |
 | The component it sits in | the component's `Mean` names it, with an offset on its edge (section 5) | yes |
 | It no longer matters | `Cancelled`: it reads 1 from then (SPEC §7.2), and a report names it, as for every cancelled upstream | yes |
 
@@ -319,7 +319,7 @@ takes.
   - a situation whose term in force is not a `Flat`: the door refuses such a move, so only a
     stale move reaches here, and `verify` names it;
   - a situation whose register holds a conflict: the page shows the done effect beside the
-    conflict, and the next write settles it;
+    conflict, and the next level settles it;
   - a todo with a deadline, completed after the deadline, which writes the missed level instead (below, "Dropped");
   - a situation that a measure writes: the next reading supersedes any level (open question 3).
 - **Dropped.** `Cancelled` writes no level before the deadline. Past it, cancelling or completing writes, for each such move, the lower of the level in force and the missed level, so ending a missed todo never raises a level.

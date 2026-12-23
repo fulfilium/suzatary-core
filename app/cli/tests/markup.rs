@@ -67,11 +67,15 @@ fn confirm(base: &str, caps: &Fakes, todo: &str) {
     use suzatary_signatures::believed::ChainSides as _;
     let at = caps.clock.now();
     let sides = caps.chain.sides().expect("the chain reads");
-    let before =
-        suzatary_todo::todos::current(&sides.0, at, todo).expect("the todo is on the chain");
-    let event =
-        suzatary_todo::authoring::confirm_todo(&before, at, "ada", &common::chain().untrusted, "")
-            .expect("an unconfirmed todo is confirmed by its owner");
+    let event = suzatary_todo::authoring::confirm_todo(
+        &sides,
+        todo,
+        at,
+        "ada",
+        &common::chain().untrusted,
+        "",
+    )
+    .expect("an unconfirmed todo is confirmed by its owner");
     let object = common::written(&caps.chain, event);
     let mut posted = common::act(
         &format!("{base}/api/objects"),

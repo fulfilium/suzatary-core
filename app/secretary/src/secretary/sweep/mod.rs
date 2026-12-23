@@ -290,8 +290,18 @@ fn gather(chain: &Bound<'_>, zone: suzatary_base::zone::Zone) -> Result<Bounded,
         )
         .map_err(|failed| Refusal::internal(failed.to_string()))?;
         let (subject, since) = if record.payload.is_situation() {
-            match Level::words(&record.payload.spec) {
-                Some(level) => (Subject::Situation { level }, record.at),
+            match Level::words(suzatary_todo::one_store::in_force(&entry)) {
+                Some(level) => (
+                    Subject::Situation { level },
+                    // Rewriting the words judges nothing, so the mail counts from the judgment.
+                    entry
+                        .reading
+                        .judged
+                        .iter()
+                        .copied()
+                        .max()
+                        .unwrap_or(created),
+                ),
                 // A level a measure writes is the measure's, not the mail's.
                 None => continue,
             }

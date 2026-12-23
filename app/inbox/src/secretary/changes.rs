@@ -13,7 +13,7 @@ use serde_json::{Map, Value};
 
 use crate::priced::Priced;
 use crate::secretary::saying::{Said, Saying};
-use crate::situations::{self, Situation};
+use crate::situations;
 use prodrome_data::literal::codec::{Constructor, Fields, Literal, arm, no_arm, record};
 use suzatary_base::capability::{Datetime, Typeset};
 use suzatary_base::refusal::{Refusal, shown as quoted};
@@ -27,6 +27,7 @@ use suzatary_record::todo::price::FLAT_PRICE;
 use suzatary_record::todo::{Patch, Price, TodoFields, TodoPatch};
 use suzatary_signatures::believed::{Believed, Preview};
 use suzatary_todo::authoring::{self, NewTodo};
+use suzatary_todo::held::Held;
 use suzatary_todo::members;
 use suzatary_todo::waits::Waits;
 
@@ -380,9 +381,7 @@ impl Act {
         let at = now.at;
         match self {
             Act::Add { todo, fields, from } => added(todo, fields, from, chain, sides, building),
-            Act::Update { todo, fields } => {
-                revised(&existing(nodes, at, todo)?, fields, chain, sides, building)
-            }
+            Act::Update { todo, fields } => revised(todo, fields, chain, sides, building),
             Act::Reprice {
                 todo,
                 level,
@@ -394,7 +393,7 @@ impl Act {
                         quoted(todo)
                     )));
                 }
-                levelled(todo, *level, rationale, chain, sides, building)
+                levelled(todo, *level, rationale, sides, building)
             }
             Act::Situation {
                 situation,
@@ -496,7 +495,7 @@ fn regrouped(
     let believed = Believed::of(sides, at, building.untrusted)
         .map_err(|failed| Refusal::internal(failed.to_string()))?;
     members::recompose(
-        &existing(&sides.0, at, group)?,
+        &Held::of(&believed, group)?,
         &attaching(add)?,
         &detaching(remove)?,
         &Patch::Keep,
@@ -506,9 +505,9 @@ fn regrouped(
     )
 }
 
-/// `before` with `patch` applied, judged against the waits of `sides`.
+/// `todo` with `patch` applied, judged against the waits of `sides`.
 fn revised(
-    before: &suzatary_record::record::Authored,
+    todo: &str,
     patch: &TodoPatch,
     chain: &str,
     sides: &Sides,
@@ -516,7 +515,7 @@ fn revised(
 ) -> Result<Vec<TodoEvent>, Refusal> {
     let waits = Waits::of(chain, sides, building.now.at, building.untrusted)?;
     authoring::update_todo(
-        before,
+        &Held::read(sides, todo, building.now.at, building.untrusted)?,
         patch,
         building.now,
         building.by.actor(),
@@ -566,12 +565,11 @@ fn added(
             typeset,
         )?],
         Some(parent) => {
-            let parent = existing(nodes, at, parent)?;
             let believed = Believed::of(sides, at, untrusted)
                 .map_err(|failed| Refusal::internal(failed.to_string()))?;
             let (child, revision) = authoring::build_subtodo(
                 &new,
-                &parent,
+                &Held::of(&believed, parent)?,
                 &believed.stores(),
                 now,
                 by.actor(),
@@ -647,27 +645,13 @@ fn levelled(
     todo: &str,
     level: u32,
     why: &str,
-    chain: &str,
     sides: &Sides,
     building: &Building<'_>,
 ) -> Result<Vec<TodoEvent>, Refusal> {
-    let key = TodoId::new(todo).map_err(|failed| Refusal::bad_request(failed.to_string()))?;
-    let Some(before) = Situation::read(sides, &key, building.now.at, building.untrusted)? else {
-        return Err(Refusal::not_found(format!(
-            "no todo with id {} on the chain",
-            quoted(todo)
-        )));
-    };
-    situations::set_level(
-        &before,
-        &level_of(level)?,
-        why,
-        building.now,
-        building.by.actor(),
-        &Waits::of(chain, sides, building.now.at, building.untrusted)?,
-        building.typeset,
-    )
-    .map(|event| vec![event])
+    let at = building.now.at;
+    let before = Held::read(sides, todo, at, building.untrusted)?.stretch(at);
+    situations::set_level(&before, &level_of(level)?, why, at, building.by.actor())
+        .map(|event| vec![event])
 }
 
 #[derive(Clone, Copy)]

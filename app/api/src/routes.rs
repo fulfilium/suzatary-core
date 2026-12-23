@@ -295,9 +295,9 @@ pub fn todo(
             .iter()
             .filter_map(|name| by_hash.get(name).map(|e| view::link(name, e)))
             .collect(),
-        diffs: view::diffs(&row.stream, &by_hash, &titled),
-        rule: view::rule(row, &by_hash, &titled),
-        calibrated: view::calibrated(id, &rows, &by_hash, &titled),
+        diffs: view::diffs(&row.stream, &by_hash, untrusted, &titled),
+        rule: view::rule(row, &by_hash, untrusted, fpl::instant_of(at), &titled),
+        calibrated: view::calibrated(id, &rows, &by_hash, untrusted, &titled),
         moves,
         context,
         links: wire::TodoLinks {
