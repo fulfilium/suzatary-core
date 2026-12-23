@@ -11,13 +11,13 @@ use prodrome_data::instant::instant_of;
 use prodrome_data::literal::Datetime;
 use prodrome_data::policy::Untrusted;
 use prodrome_fpl::fpl::{FplError, Stores};
-use prodrome_reading::groups::{Moves, Plan, located};
 use prodrome_reading::view;
 use prodrome_term::fpl::Outcome;
 use prodrome_term::term::Term;
 use prodrome_todo::payload::Payload as _;
 use suzatary_record::record::{Authored, Node, Sides};
 use suzatary_signatures::believed::{Believed, one_outcome, records};
+use suzatary_signatures::chain_set::Levels;
 
 use suzatary_base::escape::markup_text;
 use suzatary_base::refusal::Refusal;
@@ -47,27 +47,12 @@ pub fn render_current(
 ) -> Result<String, Refusal> {
     let believed = Believed::of(sides, at, untrusted)
         .map_err(|e| Refusal::internal(format!("the chain's specs could not be folded: {e}")))?;
-    let levels = levels(sides, at, untrusted)?;
+    let values = values(sides, at, untrusted)?;
     render_todo(
         a,
         one_outcome(&believed.outcome(&a.todo)),
-        value(&believed, &believed.stores(), &levels, a, at),
+        values.get(&a.todo).copied(),
     )
-}
-
-/// The level of a situation by the plan, and any other todo's own fulfillment.
-fn value(
-    believed: &Believed,
-    stores: &Stores,
-    levels: &BTreeMap<TodoId, f64>,
-    a: &Authored,
-    at: Datetime,
-) -> Option<f64> {
-    if a.payload.is_situation() {
-        levels.get(&a.todo).copied()
-    } else {
-        believed.value(stores, &a.todo, at)
-    }
 }
 
 #[must_use]
@@ -82,7 +67,7 @@ pub fn current(nodes: &[Node], at: Datetime, todo: &str) -> Option<Authored> {
 pub struct OpenTodo {
     pub id: TodoId,
     pub kind: String,
-    /// A situation's level by the plan, or another todo's own fulfillment, as `"12.34%"`. `None`
+    /// The todo's value as [`Levels`] reads it, as `"12.34%"`. `None`
     /// where there is no number: a record with no spec (`∅`), one on a loop, or one that does not
     /// link.
     pub priority: Option<String>,
@@ -102,8 +87,7 @@ pub fn open_todos(
 ) -> Result<Vec<OpenTodo>, Refusal> {
     let believed = Believed::of(sides, at, untrusted)
         .map_err(|e| Refusal::internal(format!("the chain's specs could not be folded: {e}")))?;
-    let stores = believed.stores();
-    let levels = levels(sides, at, untrusted)?;
+    let values = values(sides, at, untrusted)?;
     Ok(believed
         .content
         .keys()
@@ -112,7 +96,8 @@ pub fn open_todos(
         .map(|(todo, a)| OpenTodo {
             id: todo.clone(),
             kind: a.payload.kind.as_str().to_owned(),
-            priority: value(&believed, &stores, &levels, a, at)
+            priority: values
+                .get(todo)
                 .map(|value| format!("{:.2}%", value * 100.0)),
             body: markup_text(a.payload.body.as_str()),
             spec: believed
@@ -131,8 +116,8 @@ pub fn open_todos(
         .collect())
 }
 
-/// The level of each todo that counts, by the plan.
-fn levels(
+/// The value of each todo of the chain that has one, as [`Levels`] reads it.
+fn values(
     sides: &Sides,
     at: Datetime,
     untrusted: &Untrusted,
@@ -141,17 +126,11 @@ fn levels(
         |e: FplError| Refusal::internal(format!("the chain's levels could not be read: {e}"));
     let read = view::read_with(&sides.0, &sides.1, at, untrusted, &Stores::new())
         .map_err(|e| refused(e.into()))?;
-    let plan = Plan::read_unpriced(
-        &read.entries,
-        instant_of(at),
-        &Moves::of(&read.entries),
-        &read.set,
-    )
-    .map_err(refused)?;
+    let levels = Levels::of(&read.entries, &read.set, instant_of(at)).map_err(refused)?;
     Ok(read
         .entries
         .iter()
-        .filter_map(|entry| Some((entry.key.clone(), plan.level(&located(entry))?)))
+        .filter_map(|entry| Some((entry.key.clone(), levels.value(entry).ok()??)))
         .collect())
 }
 

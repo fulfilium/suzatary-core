@@ -758,8 +758,32 @@ fn a_situation_with(root: &Path, id: &str, day: u32, spec: prodrome_term::term::
     .expect("appends");
 }
 
+/// The level of `todo` on a row of the page, by the two readings of the chain set that the
+/// `/api/chains/life` route calls.
+fn level_on_the_page(root: &Path, todo: &str) -> Option<f64> {
+    let life = suzatary_base::chains::ChainName::new("life").expect("a slug");
+    let objects = objects(root)
+        .into_iter()
+        .map(|object| (prodrome_data::event::seal_hash(&object), object))
+        .collect();
+    let read = suzatary_signatures::chain_set::Read::of_objects([(
+        life.clone(),
+        prodrome_data::policy::Untrusted::none(),
+        objects,
+    )]);
+    let set = read.set(Datetime::new(2100, 1, 1, 0, 0, 0, 0).expect("an instant"));
+    let rows = set.entries(&life).expect("rows");
+    let levels = set.levels(&life, &rows).expect("levels");
+    let row = rows
+        .iter()
+        .find(|row| row.key.as_str() == todo)
+        .expect("a row");
+    levels.value(row).expect("every member is held")
+}
+
 /// A todo that reaches a level of its goal: `todo show` prints the pair, and finishing it writes
-/// nothing on the goal, whose level the plan then reads as the one that was stated.
+/// nothing on the goal. The goal then reads the level that was stated, and so does the group above
+/// it, on the command line and on the page.
 #[test]
 fn a_finished_todo_raises_its_goal_with_no_event_of_the_goal() {
     let root = scratch("link-journey");
@@ -810,15 +834,27 @@ fn a_finished_todo_raises_its_goal_with_no_event_of_the_goal() {
         "+calmhome=0.7",
     ]);
     assert!(run(&["todo", "show", "hangcurtains"]).contains("60 → 70%"));
+    a_group_over(&root, "everything", "calmhome", 2);
+    let both_read = |level: f64| {
+        for todo in ["calmhome", "everything"] {
+            let shown: serde_json::Value =
+                serde_json::from_str(&run(&["todo", "show", "--json", todo])).expect("JSON");
+            let printed = format!("{:.2}%", level * 100.0);
+            let block = shown["candidates"][0]["block"].as_str().expect("a block");
+            assert!(block.contains(&format!("priority: {printed}")), "{block}");
+            let on_the_page = level_on_the_page(&root, todo).expect("a level");
+            assert!((on_the_page - level).abs() < 1e-9, "{todo}: {on_the_page}");
+        }
+    };
+    both_read(0.6);
 
     let before = of_the_goal();
     run(&["todo", "done", "hangcurtains"]);
     assert_eq!(of_the_goal(), before);
-    let listed: serde_json::Value =
+    both_read(0.7);
+    let goal: serde_json::Value =
         serde_json::from_str(&run(&["todo", "show", "--json", "calmhome"])).expect("JSON");
-    assert_eq!(listed["reading"]["level"], "70.00%", "{listed}");
-    let block = listed["candidates"][0]["block"].as_str().expect("a block");
-    assert!(block.contains("priority: 70.00%"), "{block}");
+    assert_eq!(goal["reading"]["level"], "70.00%", "{goal}");
 }
 
 /// A group `id` over the single member `member`, written straight into the chain on `day`.

@@ -128,17 +128,6 @@ impl Believed {
     /// The prodrome [`Believed::stores`] keys the chain by: its folds read every prodrome of the
     /// chain as one.
     pub const HOME: fpl::Prodrome = fpl::Prodrome::Legacy;
-
-    /// `None` for `∅`, a todo on a loop at `at`, or one that does not link at `at`; `stores` is
-    /// [`Believed::stores`].
-    #[must_use]
-    pub fn value(&self, stores: &fpl::Stores, todo: &TodoId, at: Datetime) -> Option<f64> {
-        let node = fpl::Node::new(Believed::HOME, todo.as_str());
-        match fpl::link(&node, stores).fulfillment(fpl::instant_of(at), &self.env) {
-            fpl::Standing::Term(value) => value,
-            fpl::Standing::OnLoop | fpl::Standing::Unknown(_) => None,
-        }
-    }
 }
 
 /// Why a link does not link, in the library's words ([`prodrome_reading::view::Unlinked`]), a
