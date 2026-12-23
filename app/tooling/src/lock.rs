@@ -1,21 +1,18 @@
-//! A lock on a file, and the train's: one train at a time in a checkout. The laws let this crate
-//! link no member of the workspace, so the lock is its own and not `suzatary_os::durable`'s.
+//! A file's lock (the laws let this crate link no `suzatary_os::durable`), and the train's.
 
 use crate::Error;
 use crate::instant::Instant;
 use std::fs::{File, TryLockError};
 use std::path::{Path, PathBuf};
 
-/// An `flock` on a file, held while this value lives. Its descriptor is the `File`'s own, which
-/// std opens close-on-exec and nothing here hands to a command, so no child holds the lock: it is
-/// free the moment this process ends, whatever the children left running.
+/// An `flock` held while this value lives. Std opens it close-on-exec, so no child keeps it.
 #[derive(Debug)]
 pub(crate) struct Lock {
     _held: File,
 }
 
 impl Lock {
-    /// The lock on `path`, created empty when absent, or `None` while another holds it.
+    /// `None` while another holds it.
     pub(crate) fn attempt(path: &Path) -> Result<Option<Self>, Error> {
         let file = open(path)?;
         match file.try_lock() {
@@ -25,7 +22,6 @@ impl Lock {
         }
     }
 
-    /// The lock on `path` once no other holds it.
     pub(crate) fn wait(path: &Path) -> Result<Self, Error> {
         let file = open(path)?;
         file.lock().map_err(|source| io(path, source))?;
