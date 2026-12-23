@@ -1,9 +1,7 @@
 # suzatary-tooling
 
 The repository's own tool, the binary `train`, which `scripts/train.sh` builds from its own
-checkout before every verb: the merge gate's steps, the nightly gate and its verdict table under
-`.git/train/gates`, the deploy, the release, the context budget, and the poller of GitHub's merge
-queue, which is off.
+checkout before every verb. Its verdict table is under `.git/train/gates`.
 
 ## Use
 
@@ -37,8 +35,8 @@ queue, which is off.
   (`row::Line`) is an error naming its file and line.
 - The `seams` feature reads the guards' `SUZATARY_TRAIN_GATE`, `SUZATARY_TRAIN_PUBLIC`,
   `SUZATARY_TRAIN_BIN`, `SUZATARY_TRAIN_GH` and `SUZATARY_TRAIN_POLL`. The build that
-  `scripts/train.sh` makes has no `seams`: its leak guard's matcher is the deployed app
-  (`Matcher::deployed`), and its driver the checkout's `scripts/public-tree.sh`.
+  `scripts/train.sh` makes has no `seams`: its leak guard is the deployed app's
+  (`Matcher::deployed`), driven by the checkout's `scripts/public-tree.sh`.
 
 ## Depends on
 
@@ -56,8 +54,7 @@ all, with every event on one channel. `gate_run.rs` does the effects.
 
 ## How a poll works
 
-No repository setting turns the queue on today, so nothing runs this. `train core-settings --queue
-shadow` turns it on.
+GitHub's queue is off, so nothing runs this until `train core-settings --queue shadow`.
 
 `poll::step` is pure over the queue (`queue::Queue`, its units front first, a native stack one unit)
 and the table's reading of each head. A green group is judged once, at its deepest head; on a red,
