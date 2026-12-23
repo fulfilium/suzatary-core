@@ -14,6 +14,7 @@ import { OPEN_PILE, BASE, atTheTerminal, longDigestCard, doneFromList, MIDDLE, O
 import type { Press } from "./harness";
 import type { Page } from "./cdp";
 import cast from "../test/cast";
+import { GALLERY, type GalleryScene } from "./shots.scenes";
 
 const { todos } = cast.world;
 
@@ -264,6 +265,7 @@ const PRICED = `document.querySelectorAll(".tree .row .markpct").length > 0`;
 
 /** The store whose situations stand under no group: no root, so the box sends no price. */
 const UNROOTED = required("E2E_BASE_UNROOTED");
+const SPLIT = required("E2E_BASE_SPLIT");
 const WEIGHTED = required("E2E_BASE_WEIGHTED");
 /** The store of one todo that two writers changed apart, in its words and in its number. */
 const APART = required("E2E_BASE_APART");
@@ -424,6 +426,8 @@ const SHOTS: readonly Shot[] = [
   { name: "list-planned", hash: "#/", base: PLANNED, ready: PRICED },
   // A store that sends no price: a situation no group holds is a section of its own, the todos that move it stand under it, and the page waits until no chain is reported unread.
   { name: "list-unrooted", hash: "#/", base: UNROOTED, ready: `document.querySelectorAll(".tree .row").length > 0 && !document.body.innerText.includes("could not be read")` },
+  // Two goals at the top: the list says why nothing is ranked.
+  { name: "list-split", hash: "#/", base: SPLIT, ready: `document.querySelectorAll(".tree .row").length > 0 && !document.body.innerText.includes("could not be read")` },
   { name: "list-weighted", hash: "#/", base: WEIGHTED, ready: `document.body.innerText.includes("matters little")` },
   // A weighted group's own page: how it is composed, its rule line and the note on the member with an offset.
   { name: "todo-weighted-group", hash: "#/todo/home", base: WEIGHTED, ready: `document.querySelector(".todoview .grouprule .rationale") !== null` },
@@ -2570,21 +2574,12 @@ const gallery = async (stop: AbortSignal, label: string, size: readonly [number,
   assert.equal(await app.page.evaluate<boolean>(LOST), false);
 };
 
-// The widths the audit reads a page at: a phone, a small laptop and a wide window.
-for (const [size, label] of [
-  [PHONE, "phone"],
-  [MIDDLE, "middle"],
-  [WIDE, "wide"],
-] as const) {
-  for (const theme of ["light", "dark"] as const) {
-    app.scene(`${label}, ${theme}`, (stop) => gallery(stop, label, size, theme, (shot) => shot.split !== true && shot.cards !== true));
-  }
+const SIZES = { phone: PHONE, middle: MIDDLE, wide: WIDE } as const;
+const TAKES: Readonly<Record<GalleryScene["takes"], (shot: Shot) => boolean>> = {
+  rest: (shot) => shot.split !== true && shot.cards !== true,
+  cards: (shot) => shot.cards === true,
+  split: (shot) => shot.split === true,
+};
+for (const { name, width, theme, takes } of GALLERY) {
+  app.scene(name, (stop) => gallery(stop, width, SIZES[width], theme, TAKES[takes]));
 }
-
-// The card states file a card each and wait on the box, so they take a scene of their own.
-for (const theme of ["light", "dark"] as const) {
-  app.scene(`phone cards, ${theme}`, (stop) => gallery(stop, "phone", PHONE, theme, (shot) => shot.cards === true));
-}
-
-// The small fixes' pictures take a scene of their own: the phone scene alone runs close to the test's time limit.
-app.scene("phone, light, small fixes", (stop) => gallery(stop, "phone", PHONE, "light", (shot) => shot.split === true));

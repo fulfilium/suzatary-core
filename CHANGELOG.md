@@ -8,6 +8,28 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.2.24] - 2026-12-23
+
+- Completes `goalcurve`: The thirty-day curve of a goal shows the work finished since its last judgment
+
+### Changed
+- A pull request's gate runs the timed browser scenes in two lanes, and the gallery's browsers
+  share its pictures scene by scene.
+- The gate runs the browser scenes again when the server they drive changes.
+- The secretary's web search runs through the box's own Claude command. It runs at once until something from outside is in the round, and asks for one tap after that. The settings page shows "Web search" with the reason while it fails.
+
+### Removed
+- The search plugin. A `[[plugins]]` table with no `schema` is refused by name: remove that whole table from the instance file.
+
+### Fixed
+- The thirty days' curve on a goal's page follows the same level as the number above it: the
+  last judgment and the linked work finished after it. It drew the goal's own term, so a goal
+  with finished work showed one value and a curve at another.
+- A todo that lost its own price to a link can be shown and edited again. Its rationale is printed above its block.
+- A list whose goals have no one top now says so above the rows and names the goals, on the
+  Todos page and in `suzatary todos open`, which no longer says of those rows that they move no
+  situation. The upkeep chain holds a row for such a store while it lasts.
+
 ## [2.2.23] - 2026-12-23
 
 - Completes `nonnixosdeploy`: A deployment runs on a Linux that is not NixOS: one binary or a container image with its units, beside the NixOS module

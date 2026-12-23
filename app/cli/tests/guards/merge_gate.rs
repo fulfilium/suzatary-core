@@ -306,6 +306,15 @@ const NAMED_AS_DATA: &[(&str, &str)] = &[
     ("app/inbox/tests/act_literal.rs", "docs"),
     ("app/server/tests/web_vectors.rs", "docs"),
     ("app/io-sources/src/repos.rs", "docs"),
+    // Files of the scratch workspace that the gate's runs are tried in.
+    (
+        "app/script-guards/tests/guards/gate_runs.rs",
+        "app/plugin-fence/src",
+    ),
+    (
+        "app/script-guards/tests/guards/gate_runs.rs",
+        "app/wasm/src",
+    ),
     ("app/tooling/src/deploy/cache.rs", "docs"),
     // `memory` is also the data tree's store of the secretary's memory and its route's segment.
     ("app/cli/tests/support/fixture.rs", "memory"),

@@ -128,6 +128,9 @@ pub const fn shared(dir: TestDir) -> &'static [Shared] {
     }
 }
 
+/// The members a scene's run builds: the server, and the plugin the links server loads.
+pub(crate) const SERVED: &[&str] = &["suzatary", "suzatary-plugin-fence"];
+
 /// The step that makes web-inputs' outputs.
 pub(crate) const OUTPUTS_MAKER: &str = "web-inputs";
 

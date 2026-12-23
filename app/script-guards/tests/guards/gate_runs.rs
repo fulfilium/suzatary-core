@@ -1007,7 +1007,7 @@ fn merge_gate_keys_the_ignored_counterexamples_and_the_time_zone() {
 fn units_fixture(gate: &Gate) {
     gate.write(
         "app/Cargo.toml",
-        "[workspace]\nresolver = \"3\"\nmembers = [\"stores\", \"secretary\", \"services\", \"io-local\", \"io-typeset\", \"io-sources\", \"cli\", \"wasm\", \"plugin\", \"tooling\"]\n",
+        "[workspace]\nresolver = \"3\"\nmembers = [\"stores\", \"secretary\", \"services\", \"io-local\", \"io-typeset\", \"io-sources\", \"cli\", \"wasm\", \"plugin\", \"plugin-fence\", \"tooling\"]\n",
     );
     for (dir, name, dep) in [
         ("stores", "suzatary-stores", ""),
@@ -1020,6 +1020,7 @@ fn units_fixture(gate: &Gate) {
         ("io-local", "suzatary-io-local", ""),
         ("io-typeset", "suzatary-io-typeset", ""),
         ("plugin", "suzatary-plugin", ""),
+        ("plugin-fence", "suzatary-plugin-fence", ""),
         ("tooling", "suzatary-tooling", ""),
         (
             "io-sources",
@@ -1123,6 +1124,28 @@ fn merge_gate_runs_only_the_units_whose_inputs_moved() {
         "the member and the member that depends on it, never the stores, the secretary or the wasm module"
     );
     assert!(!gate.units_ran().contains_key("web-test"));
+    assert_eq!(
+        gate.units_ran()["e2e"],
+        set(&["*"]),
+        "every scene drives the server"
+    );
+
+    gate.write("app/plugin-fence/src/lib.rs", "a changed line\n");
+    gate.commit();
+    assert!(gate.run(&[]).0);
+    assert_eq!(
+        gate.units_ran()["e2e"],
+        set(&["*"]),
+        "and the plugin the links server loads"
+    );
+
+    gate.write("app/wasm/src/lib.rs", "a changed line\n");
+    gate.commit();
+    assert!(gate.run(&[]).0);
+    assert!(
+        !gate.units_ran().contains_key("e2e"),
+        "the server is not built from the wasm member"
+    );
 
     gate.write("web/src/b.ts", "export const b = 3\n");
     gate.commit();
@@ -1256,7 +1279,7 @@ fn merge_gate_a_scene_is_kept_by_what_it_fetched() {
         "the scene that fetched the chunk, and no other"
     );
 
-    gate.write("app/secretary/src/lib.rs", "another page\n");
+    gate.write("app/wasm/src/lib.rs", "another page\n");
     gate.write("stub.outputs", &outputs("w", "p", "v2"));
     gate.commit();
     assert!(gate.run(&[]).0);
@@ -1303,7 +1326,7 @@ fn merge_gate_keys_the_web_units_by_the_content_of_what_they_load() {
     let mut rust = 0;
     let mut moved = |gate: &Gate, outputs: &str| {
         rust += 1;
-        gate.write("app/secretary/src/lib.rs", &format!("a line {rust}\n"));
+        gate.write("app/wasm/src/lib.rs", &format!("a line {rust}\n"));
         gate.write("stub.outputs", outputs);
         gate.commit();
         let (green, ran) = gate.run(&[]);

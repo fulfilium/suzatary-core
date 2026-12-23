@@ -13,7 +13,7 @@ use prodrome_data::event::{Hash, TodoId};
 use prodrome_data::policy::Standing;
 use prodrome_data::schema::Schema;
 use prodrome_fpl::fpl::{self, Instant, Stores};
-use prodrome_reading::groups::{Groups, Located, Plan, Root, located};
+use prodrome_reading::groups::{Groups, Located, Plan, located};
 use prodrome_term::term::Term;
 use prodrome_todo::group::Group;
 use serde::Serialize;
@@ -29,7 +29,7 @@ use crate::priced::{self, Objective, Price, Priced, Rows};
 use crate::wait::{self, Held, Kept, Missing, Wait};
 use crate::waits::{self, Reading};
 use suzatary_record::role::Role;
-use suzatary_todo::one_store;
+use suzatary_todo::one_store::{self, Top, Unranked};
 use suzatary_todo::shown::{OpenRow, open, open_row, percent};
 use suzatary_todo::view::recalibrated;
 
@@ -96,6 +96,9 @@ pub enum Urgency {
     /// It moves nothing, or its store has no one root, so it has no price. It stands below the
     /// numbered rows.
     Unpriced,
+    /// Its store has groups and no one root, so nothing ranks it. It stands below the numbered
+    /// rows.
+    Unranked,
     /// It moves a situation, and the objective reaches no store that holds that situation, so it
     /// has no price under it. It stands below the numbered rows.
     Outside,
@@ -131,12 +134,20 @@ pub struct Listed {
     pub unresolved: Vec<Unresolved>,
 }
 
+/// The reading of the group that no group names.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(untagged)]
+pub enum Root {
+    NoGoals,
+    One(Value),
+    Unranked(Unranked),
+}
+
 /// The values of one store's groups, read from its plan.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Values {
     pub chain: ChainName,
-    /// The group that no group names; none where the store has no one such group.
-    pub root: Option<Value>,
+    pub root: Root,
     /// Every other group.
     pub components: Vec<Value>,
 }
@@ -149,32 +160,31 @@ pub struct Value {
 }
 
 impl Values {
-    fn of(chain: ChainName, plan: &Plan, entries: &[Entry]) -> Values {
-        let Some(first) = entries.first() else {
-            return Values {
-                chain,
-                root: None,
-                components: Vec::new(),
-            };
-        };
-        let (home, _) = located(first);
-        let root = match plan.root(&home) {
-            Root::One(id) => Some(id),
-            Root::Missing | Root::Several(_) => None,
-        };
+    fn of(chain: ChainName, top: Top, plan: &Plan, entries: &[Entry]) -> Values {
+        let home = entries
+            .first()
+            .map_or(one_store::HOME, |first| located(first).0);
         let value = |id: &TodoId| Value {
             id: id.as_str().to_owned(),
             reading: plan.reading(&(home.clone(), id.clone())),
+        };
+        let root = match &top {
+            Top::One(id) => Some(id),
+            Top::NoGoals | Top::Unranked(_) => None,
         };
         Values {
             chain,
             components: entries
                 .iter()
                 .filter(|entry| entry.is_open() && plan.group(&located(entry)).is_some())
-                .filter(|entry| root.as_ref() != Some(&entry.key))
+                .filter(|entry| root != Some(&entry.key))
                 .map(|entry| value(&entry.key))
                 .collect(),
-            root: root.as_ref().map(value),
+            root: match top {
+                Top::NoGoals => Root::NoGoals,
+                Top::One(id) => Root::One(value(&id)),
+                Top::Unranked(why) => Root::Unranked(why),
+            },
         }
     }
 }
@@ -303,12 +313,17 @@ fn owned(held: &[(usize, Rows<'_>)], stores: &[Store<'_>], now: Instant) -> Owne
             let level = |entry: &Entry| Some((entry.key.clone(), plan.level(&located(entry))?));
             own.levels
                 .insert(*place, rows.entries().iter().filter_map(level).collect());
-            own.prices.insert(
-                *place,
-                Under::Priced(priced::priced(rows.entries(), &plan, now)),
-            );
+            let top = rows.top(now);
+            let under = match top {
+                Top::NoGoals | Top::One(_) => {
+                    Under::Priced(priced::priced(rows.entries(), &plan, now))
+                }
+                Top::Unranked(_) => Under::Unranked,
+            };
+            own.prices.insert(*place, under);
             own.values.push(Values::of(
                 stores[*place].chain.clone(),
+                top,
                 &plan,
                 rows.entries(),
             ));
@@ -323,15 +338,8 @@ enum Under {
     Priced(BTreeMap<TodoId, Priced>),
     /// The objective reaches no situation of the store.
     Outside,
-}
-
-impl Under {
-    fn price(&self, key: &TodoId) -> Option<&Priced> {
-        match self {
-            Under::Priced(prices) => prices.get(key),
-            Under::Outside => None,
-        }
-    }
+    /// The objective is the store's own root, and it has groups and no one root.
+    Unranked,
 }
 
 /// What `objective` makes of the actions of each store of `held`: its price where the objective's
@@ -370,15 +378,19 @@ enum Basis {
     Unpriced,
     /// It moves a situation, and the objective reaches no store that holds one.
     Outside,
+    /// Its store has no one root.
+    Unranked,
 }
 
 impl Basis {
     fn value(&self) -> Option<f64> {
         match self {
             Basis::Priced(Price::Open(price)) => Some(*price),
-            Basis::Level(_) | Basis::Priced(Price::Missed) | Basis::Unpriced | Basis::Outside => {
-                None
-            }
+            Basis::Level(_)
+            | Basis::Priced(Price::Missed)
+            | Basis::Unpriced
+            | Basis::Outside
+            | Basis::Unranked => None,
         }
     }
 }
@@ -422,12 +434,7 @@ fn ordered(
                     row,
                     reading: urgency(reading, *basis, refs),
                     own_root: urgency(Reading::Own, *own_basis, refs),
-                    moves: own
-                        .get(&place)
-                        .and_then(|own| own.price(&entry.key))
-                        .map_or_else(Vec::new, |priced| {
-                            priced.moves.iter().map(|s| s.as_str().to_owned()).collect()
-                        }),
+                    moves: moved(own.get(&place), entry),
                     composition: composition(role, one_store::in_force(entry)),
                     calibration,
                 },
@@ -441,6 +448,19 @@ fn ordered(
             .then_with(|| (&left.genesis, &left.key).cmp(&(&right.genesis, &right.key)))
     });
     rows.into_iter().map(|(.., row)| row).collect()
+}
+
+/// The situations a row is listed under: those its price reads, or, where its store is unranked
+/// and nothing has a price, those its record names.
+fn moved(own: Option<&Under>, entry: &Entry) -> Vec<String> {
+    let spelled = |moves: &BTreeSet<TodoId>| moves.iter().map(|s| s.as_str().to_owned()).collect();
+    match own {
+        Some(Under::Unranked) => spelled(&moves_of(entry)),
+        Some(Under::Priced(prices)) => prices
+            .get(&entry.key)
+            .map_or_else(Vec::new, |priced| spelled(&priced.moves)),
+        Some(Under::Outside) | None => Vec::new(),
+    }
 }
 
 /// The one list's order of two rows by the numbers their readings order by: the lower first,
@@ -550,6 +570,7 @@ fn urgency(reading: Reading, basis: Basis, refs: &[TodoRef]) -> Urgency {
         },
         (Reading::Own, Basis::Unpriced) => Urgency::Unpriced,
         (Reading::Own, Basis::Outside) => Urgency::Outside,
+        (Reading::Own, Basis::Unranked) => Urgency::Unranked,
         (Reading::Own, Basis::Priced(Price::Open(price))) => Urgency::Priced { price },
         (Reading::Own, Basis::Priced(Price::Missed)) => Urgency::Missed,
         (Reading::Raised { value, by }, _) => Urgency::Raised {
@@ -602,6 +623,7 @@ fn bases(
                     .get(&open.entry.key)
                     .map_or(Basis::Unpriced, |priced| Basis::Priced(priced.price)),
                 Some(Under::Outside) if !moves_of(open.entry).is_empty() => Basis::Outside,
+                Some(Under::Unranked) => Basis::Unranked,
                 Some(Under::Outside) | None => Basis::Unpriced,
             }
         })
