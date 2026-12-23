@@ -171,7 +171,7 @@ fn effects_of(t: usize) -> Effects {
 
 /// The price of open todo `t` by its own spec, in the four shapes the live chain holds: a decay
 /// toward a deadline (the exact fragment), a `Conj` of two, a `Recur` of its tendings and a
-/// `Within`, which the core answers conservatively.
+/// `Within`, whose next change the core searches for.
 fn priced_as(t: usize) -> Term {
     let lead = 24 + i64::try_from(t % 30).expect("small") * 12;
     let decay = |lead: i64| {

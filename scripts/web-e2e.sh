@@ -779,9 +779,7 @@ lines_shape=(
   # takes no write from the fixture (door 1 reads its personal terms).
   --todos "suzatary=${SUZATARY_E2E_TODOS_UPKEEP:-0}"
 )
-# A store with no groups is unranked: a ranked fold moves at once (`next` is its own instant and a microsecond), and
-# the tab's folding it again is not what web/e2e/bigstore.test.ts measures.
-begin lines && start lines --stock lone "${lines_shape[@]}"
+begin lines && start lines "${lines_shape[@]}"
 begin rescrub && start rescrub --lines "${SUZATARY_E2E_RESCRUB_LINES:-500}" --conversations "${SUZATARY_E2E_RESCRUB_CONVERSATIONS:-30}" --sealed unversioned
 begin wide && start wide --wide 400
 # web/e2e/pages.test.ts: the Todos page over each state a store can be in that the cast never shows.

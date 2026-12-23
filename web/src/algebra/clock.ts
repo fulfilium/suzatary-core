@@ -11,8 +11,8 @@ export namespace clock {
   export const fold = <R>(n: Next, k: { readonly Never: () => R; readonly At: (ms: number, exact: boolean) => R }): R =>
     n.type === "At" ? k.At(n.ms, n.exact) : k.Never()
 
-  // A conservative bound asked again at once could come back at once again (a window over a moving term answers
-  // "now"), so it is paced from the first wait, doubling to the longest; an exact answer is waited for exactly.
+  // The core ends a costly search early and answers a bound, which asked again at once could come back at once again, so
+  // it is paced from the first wait, doubling to the longest; an exact answer is waited for exactly.
   export const FIRST_PACE_MS = 1000
   export const LONGEST_PACE_MS = 60_000
 

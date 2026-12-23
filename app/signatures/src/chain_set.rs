@@ -612,7 +612,7 @@ impl<'a> ChainSet<'a> {
 
     /// The first of every row's next change, every later deadline of an open todo, which lowers
     /// the goals it is missed for, and every later object stamp, since a fold believes an event
-    /// from its `at` on (SPEC §1); never late, possibly early.
+    /// from its `at` on (SPEC §1).
     pub fn next(
         &self,
         name: &ChainName,
@@ -636,9 +636,6 @@ impl<'a> ChainSet<'a> {
             let Some((_, member)) = node_of(&stores, row, home.as_ref()) else {
                 return first;
             };
-            if cannot_improve(first, row.linked(), now, &member.env, observation) {
-                return first;
-            }
             first.sooner(observe::linked_next_change_before(
                 row.linked(),
                 now,
@@ -658,35 +655,6 @@ fn deadlines(rows: &[Entry]) -> impl Iterator<Item = Instant> {
             Effects::Due { deadline, .. } => Some(fpl::instant_of(*deadline)),
             Effects::Open { .. } => None,
         })
-}
-
-/// Whether `first.sooner(answer)` is `first` for the answer of `linked`, known without asking
-/// it. Nothing answers before the microsecond after `now`. A row whose stretch at `now` the exact
-/// fragment does not cover, with no knot up to that microsecond, answers a bound, which is never exact, and the bound search is the
-/// slow part of a fold; where `first` already stands at that microsecond it can neither move
-/// `first.at` nor make it exact.
-fn cannot_improve(
-    first: NextChange,
-    linked: &fpl::Linked,
-    now: Instant,
-    env: &fpl::Env,
-    observation: Observation,
-) -> bool {
-    let Some(at) = first.at else {
-        return false;
-    };
-    let least = now + chrono::Duration::microseconds(1);
-    if at > least {
-        return false;
-    }
-    first.exact
-        || (linked
-            .schedule()
-            .knots()
-            .iter()
-            .all(|(knot, _)| *knot <= now || *knot > least)
-            && matches!(linked.at(now), fpl::Standing::Term(closed)
-                if observe::observed(closed, now, env, observation).is_none()))
 }
 
 #[cfg(test)]
