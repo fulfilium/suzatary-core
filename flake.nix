@@ -715,15 +715,17 @@
           TYPST_PACKAGE_PATH = "${typstPackages}";
         };
 
-        # The user units as a directory of files, for settings named as `services.suzatary`'s. The
+        # The units as directories of files, for settings named as `services.suzatary`'s. The
         # programs are Nix's but for `systemctl` and `tailscale`, which talk to daemons the host
         # runs, so they are the host's.
         checkedSettings = settings: (pkgs.lib.evalModules {
           modules = [ ./nix/options.nix { services.suzatary = settings; } ];
         }).config.services.suzatary;
-        unitsDirectory = settings:
+        hostUnits = settings:
           let
-            unitFiles = import ./nix/units.nix {
+            hostProgram = name: pkgs.linkFarm "host-${name}" { "bin/${name}" = "/usr/bin/${name}"; };
+          in
+            import ./nix/units.nix {
               inherit pkgs;
               settings = checkedSettings settings;
               host = {
@@ -736,11 +738,14 @@
                 };
               };
             };
-            hostProgram = name: pkgs.linkFarm "host-${name}" { "bin/${name}" = "/usr/bin/${name}"; };
-          in
-          # Regular files: `systemctl link` refuses a path that is a link.
-          pkgs.runCommandLocal "suzatary-units" { } "cp -rL ${pkgs.linkFarm "suzatary-unit-links"
-            (pkgs.lib.mapAttrs (name: unit: pkgs.writeText name (unitFiles.print unit)) unitFiles.units)} $out";
+        # Regular files: `systemctl link` refuses a path that is a link.
+        directory = name: texts: pkgs.runCommandLocal name { } "cp -rL ${pkgs.linkFarm "${name}-links"
+          (pkgs.lib.mapAttrs (path: pkgs.writeText (baseNameOf path)) texts)} $out";
+        # The user's units, and the files only root may put under /etc.
+        unitsDirectory = settings:
+          let unitFiles = hostUnits settings;
+          in directory "suzatary-units" (pkgs.lib.mapAttrs (_: unitFiles.print) unitFiles.units);
+        etcDirectory = settings: directory "suzatary-etc" (hostUnits settings).etc;
       in
       {
         packages = {
@@ -827,8 +832,7 @@
         lib.apk = { profile }: apk.unsigned (apkProfile profile);
         # `inputs.suzatary.lib.<system>.units { user = …; userRepo = …; rootsDir = …; }`.
         lib.units = unitsDirectory;
-        lib.rootLines = settings:
-          import ./nix/root-lines.nix { inherit (pkgs) lib; } (checkedSettings settings);
+        lib.etc = etcDirectory;
         # `nix run <app>#box -- install`, for a Linux that is not NixOS.
         apps.box = {
           type = "app";

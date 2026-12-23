@@ -1,6 +1,6 @@
-# The user units, once, as data: a set of files, each in systemd's own section and key names, and
-# `print`, which turns one into a unit file. nix/nixos-module.nix and the flake's `lib.<system>.units`
-# both print what this returns.
+# The units, once, as data: files in systemd's own section and key names, and `print`, which turns
+# one into a unit file. `units` are the user's; `root` is what only root may set, and `etc` is `root`
+# as files under /etc. nix/nixos-module.nix and the flake's `lib.<system>.units` and `.etc` read them.
 #
 # `settings` is `services.suzatary` (nix/options.nix, whose types refuse what a unit file would read
 # as syntax). `host` is what differs between Linux systems: `nix`, `systemd` and `tailscale`, the
@@ -196,6 +196,70 @@ let
     "suzatary-nightly-gate.timer" = timer "Run Suzatary's nightly gate at 01:43" "*-*-* 01:43:00" false;
   };
 
+  # THE CERTIFICATE is minted by root, because tailscale's socket is root's, and written by the
+  # person's account, because the directory is theirs: root must not follow a link they put there.
+  # The person's shell reads what root already opened, and reopens no path of root's.
+  # The web unit is restarted because the server does not reload the files. `tailscale cert` returns
+  # the cached certificate until renewal is due, so weekly is a check, not a fetch.
+  mint =
+    let
+      user = lib.escapeShellArg cfg.user;
+      dir = lib.escapeShellArg cfg.web.tlsDir;
+      write = mode: file:
+        ''setpriv --reuid=${user} --regid="$(id -g ${user})" --clear-groups ${pkgs.runtimeShell} -c 'umask 077 && cat >"$2.new" && chmod "$1" "$2.new" && mv "$2.new" "$2"' sh ${mode} ${dir}/${file} <"$RUNTIME_DIRECTORY/${file}"'';
+    in
+    pkgs.writeShellScript "suzatary-tls" ''
+      set -euo pipefail
+      [ -d ${dir} ] || install -d -m 700 -o ${user} ${dir}
+      tailscale cert --cert-file "$RUNTIME_DIRECTORY/cert.pem" --key-file "$RUNTIME_DIRECTORY/key.pem" ${lib.escapeShellArg cfg.web.tlsDomain}
+      ${write "644" "cert.pem"}
+      ${write "600" "key.pem"}
+      systemctl --machine=${user}@.host --user restart suzatary-web.service || true
+    '';
+
+  root = {
+    units = lib.optionalAttrs (cfg.web.tlsDomain != null) {
+      "suzatary-tls.service" = {
+        Unit = {
+          Description = "Suzatary: mint or renew the tailnet TLS certificate for the web app";
+          After = "tailscaled.service network-online.target";
+          Wants = "tailscaled.service network-online.target";
+        };
+        Service = {
+          Type = "oneshot";
+          ExecStart = "${mint}";
+          Environment = environment [ host.tailscale pkgs.coreutils pkgs.util-linux host.systemd ] { };
+          RuntimeDirectory = "suzatary-tls";
+          RuntimeDirectoryMode = "0700";
+        };
+      };
+      "suzatary-tls.timer" = lib.recursiveUpdate
+        (timer "Weekly renewal check of the web app's tailnet certificate" "weekly" true)
+        { Timer.RandomizedDelaySec = "1h"; };
+    };
+
+    dropIns = {
+      # The user manager hands its units the cpu controller and, with this, the io one. It takes it
+      # at its next start.
+      "user@.service".Service.Delegate = "io";
+      # Nix builds run under the daemon, outside any user's slice, so they get the background weight here.
+      "nix-daemon.service".Service = { CPUWeight = classes.background.weight; IOWeight = classes.background.weight; };
+    };
+
+    sysctl = lib.optionalAttrs cfg.web.unprivilegedPorts {
+      "net.ipv4.ip_unprivileged_port_start" = lib.min 443 cfg.web.port;
+    };
+  };
+
+  etc =
+    let at = path: lib.mapAttrs' (name: unit: lib.nameValuePair "systemd/system/${path name}" (print unit));
+    in at (name: name) root.units
+    // at (name: "${name}.d/50-suzatary.conf") root.dropIns
+    // lib.optionalAttrs (root.sysctl != { }) {
+      "sysctl.d/50-suzatary.conf" =
+        lib.concatStrings (lib.mapAttrsToList (key: v: "${key}=${toString v}\n") root.sysctl);
+    };
+
   # A section or a key this does not know cannot be dropped: an unknown section fails the sort.
   sections = { Unit = 0; Service = 1; Timer = 1; Path = 1; Slice = 1; Install = 2; };
   value = v: if builtins.isBool v then lib.boolToString v else toString v;
@@ -210,5 +274,5 @@ let
     (lib.sort (a: b: sections.${a} < sections.${b}) (lib.attrNames unit));
 in
 {
-  inherit units print;
+  inherit units print root etc;
 }

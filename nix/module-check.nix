@@ -67,8 +67,8 @@ let
       (made "timer")
       (made "path")
       (made "target")
-      (named "service" (prefixed c.services))
-      (named "timer" (prefixed c.timers))
+      # Every system unit, however the module states it.
+      (lib.attrNames (prefixed c.units))
     ]);
   # What every host runs: the units whose work is a function of the instance
   # the binary reads at run time (an empty roster or plugin list is no work).
