@@ -786,8 +786,8 @@ pub fn respecified(
 /// The event that gives a todo its whole effects after the edit `moving`.
 ///
 /// # Errors
-/// What [`Refused`] says of a link, a goal that is both set and dropped, a dropped goal that the
-/// todo does not move, and an edit that changes nothing.
+/// What [`Refused`] says of a link, a goal that is set twice or both set and dropped, a dropped
+/// goal that the todo does not move, and an edit that changes nothing.
 pub fn revise_effects(
     sides: &Sides,
     moving: &Moving,
@@ -805,10 +805,16 @@ pub fn revise_effects(
     )
     .map_err(|e| Refusal::internal(e.to_string()))?;
     let (rows, against) = (read.entries, read.set);
-    let mut links = Vec::new();
+    let mut links: Vec<Link<Level>> = Vec::new();
     let mut leaving = BTreeSet::new();
     for edit in &moving.edits {
         match edit {
+            MoveEdit::Set(link) if links.iter().any(|set| set.goal == link.goal) => {
+                return Err(Refusal::bad_request(format!(
+                    "{} is set twice, so state its level once",
+                    shown(link.goal.as_str())
+                )));
+            }
             MoveEdit::Set(link) => links.push(link.clone()),
             MoveEdit::Drop(goal) => {
                 leaving.insert(goal.clone());
