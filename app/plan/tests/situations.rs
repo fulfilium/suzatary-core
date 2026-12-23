@@ -184,7 +184,8 @@ fn open(price: &Price) -> f64 {
 
 /// The lines that the todo page draws of a goal are the plan's: at now they give the levels beside
 /// them, and over the plan's days the mean of the root's line with nothing done, divided by the mean
-/// of its line with the todo done, is the price that the list prints as the gain.
+/// of its line with the todo done, is the price that the list prints as the gain, for a todo whose
+/// moves are certain and in no conflict, as all are here (the Prodrome's law 262).
 #[test]
 fn the_lines_of_the_goals_give_the_printed_gain() {
     let chain = chain();
