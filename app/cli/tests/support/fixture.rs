@@ -1497,8 +1497,8 @@ fn write_plan<E: std::error::Error + Send + std::marker::Sync + 'static>(
     Ok(())
 }
 
-/// One group for each group the cast names, so the list draws sections. No group is the root: a
-/// store with one root prices its todos under its objectives, which the cast leaves out.
+/// One group for each group the cast names, so the list draws sections, and one group over them,
+/// so the store has one top and is ranked.
 fn write_cast_groups<E: std::error::Error + Send + std::marker::Sync + 'static>(
     write: &impl Fn(suzatary_record::record::TodoEvent) -> Result<Hash, E>,
     stock: Stock,
@@ -1522,6 +1522,7 @@ fn write_cast_groups<E: std::error::Error + Send + std::marker::Sync + 'static>(
         return Ok(());
     }
     let edges = |ids: Vec<TodoId>| ids.into_iter().map(Edge::to).collect::<Vec<_>>();
+    let mut groups = Vec::new();
     for (at, (name, ids)) in members.into_iter().enumerate() {
         let mut edges = edges(ids);
         if let (Stock::Weighted, 0, Some(first)) = (stock, at, edges.first_mut()) {
@@ -1530,7 +1531,17 @@ fn write_cast_groups<E: std::error::Error + Send + std::marker::Sync + 'static>(
         let body = format!("{}{}", name[..1].to_uppercase(), &name[1..]);
         let id = TodoId::new(name)?;
         write_group(&write, id.as_str(), &body, born_at, made_at, owner, edges)?;
+        groups.push(id);
     }
+    write_group(
+        &write,
+        "everything",
+        "Everything",
+        born_at,
+        made_at,
+        owner,
+        edges(groups),
+    )?;
     Ok(())
 }
 
