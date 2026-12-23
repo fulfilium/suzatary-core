@@ -19,7 +19,7 @@ use suzatary_lines::secretary::transcript;
 use suzatary_record::record::{EventStore, TodoEvent, mk_source, stored, todo_event};
 use suzatary_secretary::secretary::Bound;
 use suzatary_secretary::secretary::daily::Run;
-use suzatary_secretary::secretary::sweep::{Swept, dry_run};
+use suzatary_secretary::secretary::sweep::{DryRun, Swept, dry_run};
 use suzatary_store::store::Reads as _;
 use suzatary_todo::authoring::{NewTodo, build_todo};
 
@@ -82,6 +82,11 @@ fn a_sourced_todo(events: &EventStore, id: &str, thread: &str, sender: &str) {
 }
 
 fn a_plain_todo(events: &EventStore, id: &str, body: &str) {
+    words(events, id, body, created());
+}
+
+/// The words of `id`, written at `at`: its first, or the ones that replace them.
+fn words(events: &EventStore, id: &str, body: &str, at: Datetime) {
     let event = build_todo(
         &NewTodo {
             todo: id.to_owned(),
@@ -98,7 +103,7 @@ fn a_plain_todo(events: &EventStore, id: &str, body: &str) {
             subtodos: Vec::new(),
         },
         suzatary_base::zone::Moment {
-            at: created(),
+            at,
             zone: suzatary_base::zone::Zone::UTC,
         },
         "ada",
@@ -270,10 +275,10 @@ fn an_open_todo_with_no_later_mail_gets_no_proposal() {
     );
 }
 
-/// Law: a `complete` for a todo the round was not offered, because it is already resolved or
-/// because no later mail names it though the chain calls it open, is refused and proposes nothing.
+/// Law: a `complete` for a todo that is already resolved, or that rests on mail the round listed
+/// under another todo, is refused and proposes nothing.
 #[test]
-fn completing_a_todo_the_round_never_offered_is_refused_and_proposes_nothing() {
+fn completing_a_todo_on_what_the_round_never_offered_is_refused_and_proposes_nothing() {
     for (tag, resolved) in [("sweep-resolved", true), ("sweep-unswept", false)] {
         let (todo, hash) = if resolved {
             ("alreadydone", "bbbbbbbbbbbb")
@@ -361,7 +366,7 @@ fn a_swept_completion_is_applied_through_the_real_tap_route() {
     let root = common::scratch("sweep-tap");
     let events = store(&root);
     a_sourced_todo(&events, "flightcheckin", "th1", "noreply@airline.example");
-    // `th2` has no later mail, so the model never sees this one.
+    // `th2` has no later mail, so nothing shows that this one is done.
     a_sourced_todo(&events, "trainbooking", "th2", "tickets@rail.example");
     let caps = Fakes::with_store("sweep-tap", events)
         .whois(common::FakeWhois::new().naming(common::v4(), common::login("ada@example.com")))
@@ -465,19 +470,20 @@ fn a_swept_completion_is_applied_through_the_real_tap_route() {
 }
 
 #[test]
-fn dry_run_over_the_fixture_opens_no_conversation_and_reports_counts() {
+fn a_dry_run_counts_the_cards_and_files_none() {
     let root = common::scratch("sweep-dryrun");
     let events = store(&root);
     a_sourced_todo(&events, "flightcheckin", "th1", "noreply@airline.example");
-    let caps =
-        Fakes::with_store("sweep-dryrun", events).corpus(FakeCorpus::new().with(FakeMessage {
+    let caps = Fakes::with_store("sweep-dryrun", events)
+        .corpus(FakeCorpus::new().with(FakeMessage {
             hash: "eeeeeeeeeeee".to_owned(),
             thread: "th1".to_owned(),
             sender: "noreply@airline.example".to_owned(),
             subject: "You're checked in".to_owned(),
             body: "You are checked in for flight UA523.".to_owned(),
             timestamp: "2026-08-25 09:00:00".to_owned(),
-        }));
+        }))
+        .model(propose_completion_script("flightcheckin", "eeeeeeeeeeee"));
     let policy = common::chain();
     let deployment = common::ada_deployment();
     let chains = [Bound {
@@ -486,30 +492,37 @@ fn dry_run_over_the_fixture_opens_no_conversation_and_reports_counts() {
         policy: &policy,
     }];
 
-    let report = dry_run(
+    let run = dry_run(
         &caps.secretary(),
         &deployment,
         &suzatary_connect::settings::Settables::default(),
         &chains,
+        "a brief",
     )
     .expect("the dry run runs");
+    let Run::Done(report) = run else {
+        panic!("a scripted model is never limited");
+    };
 
-    // The one message matches both the thread and the sender query, so candidates reports it
-    // twice.
-    assert_eq!(report.considered, 1);
-    assert_eq!(report.in_round, 1);
-    assert_eq!(report.candidates, 2);
-    assert_eq!(report.todos.len(), 1);
-    assert_eq!(report.todos[0].0.as_str(), "flightcheckin");
-    assert_eq!(report.todos[0].1, 2);
     assert!(report.turn_chars > 0, "a real user turn was built to count");
-
-    assert!(
-        transcript::keys(caps.conversations.conversations())
-            .expect("the store reads")
-            .is_empty(),
-        "a dry run must not open a conversation"
+    assert_eq!(
+        report,
+        DryRun {
+            open: 1,
+            considered: 1,
+            in_round: 1,
+            // The one message matches both the thread and the sender query.
+            candidates: 2,
+            turn_chars: report.turn_chars,
+            cards: 1,
+            on_mail: 1,
+            on_twin: 0,
+            on_over: 0,
+        }
     );
+    let filed =
+        suzatary_inbox::secretary::inbox::fold(caps.secretary().inbox).expect("the inbox reads");
+    assert_eq!(filed.objects().count(), 0, "a rehearsal files no card");
 }
 
 #[test]
@@ -556,6 +569,163 @@ fn the_sweeps_round_is_pinned() {
 
     assert_eq!(swept.rounds, 2);
     common::pinned("sweep", &common::scene(&caps, &swept.stored.id));
+}
+
+const TWIN_WHY: &str = "Both ask the housing office to service the boiler; the booking page moves \
+                        to the one that stays.";
+
+/// A model that files the pair's card and the passed event's card, and also tries to close an old
+/// todo with itself as the evidence.
+fn reads_the_whole_list() -> [String; 2] {
+    let card = |acts: &str, why: &str, source: &str| {
+        format!(
+            r#"{{"verb": "propose_changes", "args": {{"acts": [{acts}], "why": "{why}", "sources": "todo:life/{source}"}}}}"#
+        )
+    };
+    let twin = card(
+        r#"{"act": "cancel", "todo": "boilercheck", "note": "the same as boilerservice"},
+           {"act": "update", "todo": "boilerservice", "detail_append": "Book at https://housing.example.test/boiler"}"#,
+        TWIN_WHY,
+        "boilerservice",
+    );
+    let over = card(
+        r#"{"act": "cancel", "todo": "choirevening", "note": "the evening is over"}"#,
+        "The choir's open evening was on 22 August.",
+        "choirevening",
+    );
+    let old = card(
+        r#"{"act": "cancel", "todo": "sortphotos", "note": "old"}"#,
+        "It has been open since spring.",
+        "sortphotos",
+    );
+    [
+        format!(r#"{{"say": "Two cards.", "calls": [{twin}, {over}, {old}]}}"#),
+        r#"{"say": "Done."}"#.to_owned(),
+    ]
+}
+
+/// The acts of each card, as `act todo`, and the answers the refused calls got.
+fn cards_and_refusals(swept: &Swept) -> (Vec<Vec<String>>, Vec<String>) {
+    let cards = swept
+        .proposed
+        .iter()
+        .map(|(_, standing)| match &standing.object.asked.proposal {
+            Proposal::Changes(changeset) => changeset
+                .acts()
+                .iter()
+                .map(|act| format!("{} {}", act.word(), act.todo()))
+                .collect(),
+            other => panic!("expected a changeset, got {other:?}"),
+        })
+        .collect();
+    let refusals = swept
+        .stored
+        .turns
+        .iter()
+        .filter_map(|said| match &said.turn {
+            model::Turn::Tool {
+                answer, outcome, ..
+            } if outcome.refused() => Some(answer.clone()),
+            _ => None,
+        })
+        .collect();
+    (cards, refusals)
+}
+
+/// Law: over a whole list the round files a card for the same request twice and one for an event
+/// that is over, and an answered question stays answered until one of its todos says more. The
+/// model is scripted, so this shows what the round shows and admits, not what a model judges.
+#[test]
+fn a_pair_and_a_passed_event_get_one_card_each_and_a_dismissed_one_stays_away() {
+    let root = common::scratch("sweep-whole-list");
+    let events = store(&root);
+    let spring = Datetime::new(2026, 3, 2, 12, 0, 0, 0).expect("a real instant");
+    for (id, body, at) in [
+        (
+            "boilerservice",
+            "Ask the housing office to service the boiler",
+            created(),
+        ),
+        (
+            "boilercheck",
+            "Get the boiler serviced by the housing office (https://housing.example.test/boiler)",
+            created(),
+        ),
+        ("wateraugust", "Pay the water bill for August", created()),
+        (
+            "waterseptember",
+            "Pay the water bill for September",
+            created(),
+        ),
+        (
+            "choirevening",
+            "Go to the choir's open evening on 22 August",
+            created(),
+        ),
+        ("sortphotos", "Sort the photos", spring),
+    ] {
+        words(&events, id, body, at);
+    }
+    let script = reads_the_whole_list();
+    let days = [script.clone(), script.clone(), script].concat();
+    let caps = Fakes::with_store("sweep-whole-list", events).model(FakeModel::saying_owned(days));
+    let policy = common::chain();
+    let deployment = common::ada_deployment();
+    let settables = suzatary_connect::settings::Settables::default();
+    let chains = [Bound {
+        name: "life",
+        caps: caps.secretary(),
+        policy: &policy,
+    }];
+    let run = || {
+        sweep(
+            &caps.secretary(),
+            &deployment,
+            &settables,
+            &chains,
+            "a brief",
+        )
+        .expect("the sweep runs")
+    };
+
+    let first = run();
+    let (cards, refusals) = cards_and_refusals(&first);
+    let twin = vec![
+        "cancel boilercheck".to_owned(),
+        "update boilerservice".to_owned(),
+    ];
+    assert_eq!(
+        cards,
+        [twin.clone(), vec!["cancel choirevening".to_owned()]]
+    );
+    assert_eq!(refusals.len(), 1, "{refusals:?}");
+    assert!(refusals[0].contains("sortphotos"), "{refusals:?}");
+
+    for (_, standing) in &first.proposed {
+        suzatary_inbox::secretary::inbox::dismiss(
+            caps.secretary().inbox,
+            &standing.object.id,
+            &common::actor("ada"),
+            common::now(),
+            "",
+        )
+        .expect("the card is dismissed");
+    }
+    let day = |day| Datetime::new(2026, 9, day, 12, 0, 0, 0).expect("a real instant");
+    caps.clock.set(day(3));
+    let (cards, refusals) = cards_and_refusals(&run());
+    assert!(cards.is_empty(), "a dismissed card came back: {cards:?}");
+    assert_eq!(refusals.len(), 3, "{refusals:?}");
+
+    words(
+        &store(&root),
+        "boilerservice",
+        "Ask the housing office to service the boiler and the radiators",
+        day(3),
+    );
+    caps.clock.set(day(4));
+    let (cards, _) = cards_and_refusals(&run());
+    assert_eq!(cards, [twin], "one of the pair says more, so it is asked");
 }
 
 /// Day `day`'s sweep conversation.

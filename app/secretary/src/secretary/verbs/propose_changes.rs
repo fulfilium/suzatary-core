@@ -7,8 +7,8 @@ use crate::secretary::{Call, SecretarySurface};
 use crate::verb::{Chained, Verb};
 use suzatary_base::refusal::Refusal;
 use suzatary_inbox::secretary::changes;
-use suzatary_inbox::secretary::changes::Changeset;
-use suzatary_inbox::secretary::proposal::Proposal;
+use suzatary_inbox::secretary::changes::{Act, Changeset};
+use suzatary_inbox::secretary::proposal::{Proposal, Reasons};
 
 /// Propose chain acts, which only a tap applies.
 pub struct ProposeChanges;
@@ -22,9 +22,21 @@ pub struct ProposeChangesArgs {
 }
 
 impl ProposeChangesArgs {
-    /// The acts as the model sent them, which the sweep checks before the verb runs.
-    pub(crate) fn acts(&self) -> Option<&Value> {
-        self.acts.as_ref()
+    /// What the call asks for, read and not yet built against a chain.
+    pub(crate) fn asked(&self) -> Result<(Vec<Act>, Reasons), Refusal> {
+        Ok((
+            changes::acts_of(self.acts.as_ref())?,
+            self.filing.reasons()?,
+        ))
+    }
+
+    /// The card the call would file, built against the chain and filed nowhere.
+    pub(crate) fn built(&self, call: &Call<'_>) -> Result<(Changeset, Reasons), Refusal> {
+        let (acts, reasons) = self.asked()?;
+        let changeset = Changeset::new(call.chain.name.as_str(), acts)
+            .map_err(|failed| Refusal::bad_request(failed.to_string()))?;
+        check(call, &changeset)?;
+        Ok((changeset, reasons))
     }
 }
 
@@ -73,14 +85,7 @@ impl Verb for ProposeChanges {
         takes, and mean the same thing.";
 
     fn run(call: &Call<'_>, Chained(args): Chained<ProposeChangesArgs>) -> Result<Value, Refusal> {
-        let reasons = args.filing.reasons()?;
-        let changeset = Changeset::new(
-            call.chain.name.as_str(),
-            changes::acts_of(args.acts.as_ref())?,
-        )
-        .map_err(|failed| Refusal::bad_request(failed.to_string()))?;
-
-        check(call, &changeset)?;
+        let (changeset, reasons) = args.built(call)?;
         let index = args
             .filing
             .file(call, Proposal::Changes(changeset.clone()), &reasons)?;
