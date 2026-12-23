@@ -530,6 +530,13 @@ step in `publication.yml`, the projection (`public-tree.sh`, `public-changelog.m
 `Source:` and `Skipped:` lookup of `deploy.sh`, the set-aside rows of the verdict table, and
 `report_nightly` in `train.sh`. The second half deletes them with the cut-over.
 
+**Stages 6 and 7 are withdrawn** (2026-12-23). Pull requests have landed in core since the
+beginning of December without a queue: GitHub's checks run the tree half, the maintainer runs
+`scripts/pr-scan.sh` and merges, and the live half runs before a deploy and every night. No
+ruleset of core has a merge queue, no unit runs `train live`, and `gate.yml` has no `merge_group`
+trigger, so a queue turned on today would get no check of the tree half. The poller, the held
+admissions and the queue's settings go. Core at `e2cb5ac` holds them if a queue is wanted again.
+
 **The one experiment.** On a scratch public repository in the same organisation, the owner turns
 on a merge queue (concurrency 5, group size 1, "Only merge non-failing pull requests" = No) with a
 required status `live` whose expected source is a test GitHub App. A script on the box, running as
