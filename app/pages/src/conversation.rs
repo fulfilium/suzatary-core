@@ -739,8 +739,8 @@ impl Program for Conversation {
                         panel_header(m, about),
                         view! { Button {Type => "button", Class => "hidesecretary", AriaLabel => "Hide the secretary"} @click(Msg::Hide) ["Hide"] },
                     ] },
-                    view! { Div "panelscroll" [transcript] },
-                    view! { Div "panelcompose" [compose] },
+                    transcript,
+                    compose,
                 ] }
             }
             At::Page { .. } => {

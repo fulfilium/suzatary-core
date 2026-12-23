@@ -14,7 +14,7 @@ use suzatary_held::attachment::{Attachment, AttachmentId};
 use suzatary_topics::wire::topics::{AttachmentRow, TurnRow};
 use ts_rs::TS;
 use viewtree::Attr::{
-    Accept, AriaDisabled, AriaLabel, Class, Disabled, Hidden, Multiple, Title, Type,
+    Accept, AriaDisabled, AriaLabel, Class, Data, Disabled, Hidden, Multiple, Title, Type,
 };
 use viewtree::{Key, Node, Picked, view};
 
@@ -716,7 +716,9 @@ pub(crate) fn view(c: &Composer, reach: &Reach, keys: Keys, affords: Affords) ->
     match reach {
         Reach::Writes => {}
         Reach::Waits => return view! { Div "compose" },
-        Reach::Reads { .. } => return view! { Div "compose" [readonly(reach)] },
+        Reach::Reads { .. } => {
+            return view! { Div "compose" {Data("foot") => "dock"} [readonly(reach)] };
+        }
     }
     let held: Vec<Node<Ev>> = c
         .withheld()
@@ -781,7 +783,7 @@ pub(crate) fn view(c: &Composer, reach: &Reach, keys: Keys, affords: Affords) ->
         .child(view! { Button "composesend" {Type => "button", Title => "Send", AriaLabel => "Send", AriaDisabled => (!c.sendable()).then_some("true")} @click(Ev::Send) [mark(Mark::Send)] })
         .keydown_of(pressing, key)
         .node();
-    view! { Div "compose" [
+    view! { Div "compose" {Data("foot") => "dock"} [
         c.editing().then(|| view! { Div "composeediting" [
             view! { Span ["Editing your question — Send asks it again"] },
             view! { Button "composecancel" {Type => "button"} @click(Ev::Cancel) ["Cancel"] },

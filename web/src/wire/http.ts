@@ -353,7 +353,7 @@ export namespace http {
     const [sent, at] = [performance.now(), Date.now()]
     const response = await fetch(path, { ...init, signal: bound === undefined ? null : AbortSignal.timeout(bound) }).catch((e: unknown) => {
       said(path, trace, 0, performance.now() - sent)
-      throw e
+      return wait.waited(path)(e)
     })
     timed(response, at)
     said(path, trace, response.status, performance.now() - sent)

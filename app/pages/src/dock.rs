@@ -2,6 +2,7 @@
 
 use std::collections::BTreeMap;
 
+use prodrome_json::FromJson;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
@@ -23,7 +24,7 @@ pub(crate) type Presses = BTreeMap<String, Press>;
 
 /// The window's chrome: a phone's header has no door for a page of many things, whose own door is
 /// the bar's Secretary.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize, FromJson, TS)]
 pub(crate) enum Chrome {
     Wide,
     Phone,
