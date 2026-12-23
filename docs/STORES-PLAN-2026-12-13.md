@@ -255,11 +255,13 @@ A situation whose reading is not yet measured is written at 0.5, a judged level,
   window_days = 14
   ```
 
-  `source` is a closed enum, one constructor per reading of the contribution component (below),
-  each with the inputs it reads: the GitHub REST API (merge times, review comments, check runs),
-  the reviewer's log (launch, send-back and deploy lines) and the deploy log. Each input is a
-  path or a repository that the declaration names. The GitHub token is a declared secret, read
-  only, resolved by name (`secretask`).
+  `source` is a closed enum, one constructor per reading, each with the fields it reads and no
+  other: `github.merged_per_day`, `github.first_commit_to_merge`, `deploy.merge_to_live` (with
+  `deploy_log`), `github.no_send_back` (with `marker`, the text that ends a reviewer's comment),
+  `github.gates_within_20m`, `github.green_nights` and `github.reds_from_change` (each with
+  `workflow`, the file name of the gate's workflow), and `store.moves_come_true`. GitHub is read
+  through its public REST API with no token, which allows 60 requests an hour, so one run asks
+  for each listing of a repository once and every measure of that repository reads that answer.
 - **What it may set.** Only the situations its declaration names, each in the store named beside
   it. At each run it refuses, by name, a key that is not a situation of that store, and files the
   refusal on the upkeep chain (`failuresaretodos`). An action's moves are never its business, so
@@ -288,13 +290,15 @@ trees; only the application has `mergetolive`. Each store writes its own anchors
 | sub-component | situation | reading over 14 days | higher is | source |
 |---|---|---|---|---|
 | `speed` | `prsperday` | merged pull requests a day | better | GitHub |
-| | `launchtomerge` | median hours from a session's launch to its merge | worse | reviewer's log, GitHub |
+| | `launchtomerge` | median hours from a pull request's first commit to its merge | worse | GitHub |
 | | `mergetolive` | median hours from merge to live (application only) | worse | GitHub, deploy log |
+| | `gatequick` | share of the green pull request gates that ended within 20 minutes (application only) | better | GitHub workflow runs |
+| | `nightlygreen` | number of days with a green nightly gate (application only) | better | GitHub workflow runs |
 | | `noidlewithwork` | share of checks at which 3 or more sessions worked while a ready row existed | better | reviewer's log, the store |
 | | `noneedlesswait` | hours a row waited on another row or on a person when the wait was not needed: after its blocker closed, or with green checks and no review | worse | the store, reviewer's log, GitHub |
-| `quality` | `nosendback` | share of pull requests merged without a send-back | better | GitHub review comments, reviewer's log |
+| `quality` | `nosendback` | share of pull requests merged without a send-back | better | GitHub comments and commits |
 | | `nolaterfix` | share of pull requests that needed no fix or revert within 7 days | better | GitHub |
-| | `redsfromchange` | share of red gate runs that stayed red until a new push, so the change caused them and not a flake | better | GitHub check runs |
+| | `redsfromchange` | share of red gate runs that stayed red until a new push, so the change caused them and not a flake; a green run with a second attempt counts as a red that a rerun cured | better | GitHub workflow runs |
 | | `fewpostdeploy` | defects found only after deploy (application) or release (library, framework) per live release: a red live gate, a go-back, a report from a user | worse | deploy log, reviewer's log, GitHub issues |
 | | `closedwithproof` | share of rows closed with their stated proof | better | the store, GitHub |
 
@@ -472,8 +476,9 @@ and the page's "measured" mark on a level whose writer is `measure`. Files:
 `nix/` (the unit), `app/pages/src/todos.rs` (the mark). Proof: one generated law, over generated
 readings and anchors with `r₁ ≠ r₉`: the level that a run writes equals `calibrate(r, anchors)`
 for the anchors parsed from the situation's reason, and the reason it writes parses back to the
-same anchors, so the next run reads the same rule. Each source reader is pinned by one CLI test
-over a fixture log and a recorded API answer. Nothing is replaced: a level set by hand stays, and
+same anchors, so the next run reads the same rule. The sources are pinned by one CLI test over
+recorded API answers and a fixture deploy log, and the walk that finds a pull request's commits
+by a generated law. Nothing is replaced: a level set by hand stays, and
 the job is a second writer of the same register.
 
 **C1, C2, C3 (core): a private store shared with one person.** C1 adds `Kept::Shared` and
