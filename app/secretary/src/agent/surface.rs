@@ -108,7 +108,7 @@ impl Holds for TriageSurface {
         `parent`: the id of the todo this is a SUBTODO of. The parent's price \
         gains a reference to this one in the same write, so its value composes \
         this one's. A todo with no `parent` is in no group: the owner sees it under \
-        \"Not attached\". `context` lists the groups.\n\
+        \"Moves no situation\". `context` lists the groups.\n\
         `moves`: what this todo does for its goals, over situations that already \
         exist (`context` lists each with its level now and its last reason). `+filing=0.7` \
         says that `filing` stands at 0.7 once this todo is done and all else is as it is \

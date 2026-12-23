@@ -1,7 +1,7 @@
 # OPERATOR.md — running Suzatary as a secretary
 
 Self-contained guide for the UNATTENDED TRIAGE AGENT. Read this and you can
-triage with no other context. Pairs with CLAUDE.md "Design principles".
+triage with no other context. Pairs with CLAUDE.md, "The core principle".
 
 ⚠️ THERE IS A SECOND AGENT AND IT IS NOT YOU. The SECRETARY (`SECRETARY.md`)
 answers {{persona.name}} in a conversation the owner is reading, writes as the trusted
@@ -186,7 +186,7 @@ refused with its line and column if it fails, so backslash a literal `\$ \@ \#
   others. It is the `why` of the todo's moves, so a later run can read it back.
 - `parent` — the group the todo belongs to: `context` lists the groups (id and title, the
   root first), and the owner's list draws one section for each. A todo with no `parent` is in
-  no group, and the owner sees it under "Not attached".
+  no group, and the owner sees it under "Moves no situation".
 - `moves`, `due` — the situations the todo moves once done, and their deadline (below). The
   situations a todo moves are its price: a todo has no number of its own, and one with no `moves`
   moves no situation and sorts last.
@@ -214,8 +214,9 @@ A MOVE links a todo to a situation and states a level: `+filing=0.7` says that `
 70% once the todo is done and all else is as it is now. The level must be above the one `context`
 prints for it now, and the distance between the two is what the todo is worth. `due` is the
 todo's deadline. A todo with one also needs, for each situation, the level if it is missed:
-`+filing=0.7/0.4`. Name only situations `context` lists. You declare no situation and do not set
-the level one has now: the secretary does.
+`+filing=0.7/0.4`. Name only situations `context` lists. Two ways to do the
+same thing are one todo, because links to one goal add up. You declare no situation and do
+not set the level one has now: the secretary does.
 
 A deadline bounds WHEN a thing can be done, not how much it matters: the level a move names
 for a missed deadline (`/<level>`) must still encode the STAKES. A trivial dated item — an RSVP, a
@@ -270,7 +271,7 @@ A todo's lifecycle state is the chain's fold, never a field you write.
 
 To close, cancel, or reopen a todo you author or find, call the **`record`** MCP
 verb: `record("completed" | "cancelled" | "reopened", "<todo-id>", note: "...")`.
-Each one goes onto the todo's CARD, not onto the chain (§10.6): it changes
+Each one goes onto the todo's CARD, not onto the chain: it changes
 nothing until {{persona.name}} taps the card. A `record` on a todo you added in an
 open card joins that card, after the add, so one tap adds it and closes it.
 

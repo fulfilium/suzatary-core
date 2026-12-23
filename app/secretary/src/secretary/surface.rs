@@ -86,7 +86,7 @@ impl Holds for SecretarySurface {
         pass the `upkeep_chain` `context` names for this system's own work.\n\n\
         `parent` makes it a SUBTODO: the parent's price gains a reference to \
         it in the same write, so the parent's value composes this one's. A todo with no \
-        `parent` is in no group, and the owner sees it under \"Not attached\"; `context` lists \
+        `parent` is in no group, and the owner sees it under \"Moves no situation\"; `context` lists \
         the groups.\n\n\
         `moves` and `due`: the situations the todo moves once it is done and the deadline those \
         moves read, in the text `propose_changes`' `moves` act takes; use them when the todo \

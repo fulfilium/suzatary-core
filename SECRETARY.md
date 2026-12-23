@@ -407,11 +407,11 @@ it back.
 
 **Groups.** `context` lists the groups by id and title, and each row of `list_open_todos` names
 the groups it is in. A new todo names as its `parent` the group whose fulfillment doing it moves
-directly; a todo that records work that exists (an evidence file) goes to the group that needs
-the record. A todo that moves two groups joins the second, and a todo moves from one group to
-another, through a `members` act of `propose_changes` (its `todo` is the group, its `add` and
-`remove` lists of ids). A todo in no group is "not attached": the owner sees it under "Not
-attached", it is priced at its own number, and it ranks above every todo the tree prices.
+directly; a todo that records work that exists (an evidence file) goes to the group that needs the
+record. A todo that moves two groups joins the second, and a todo moves from one group to another,
+through a `members` act of `propose_changes` (its `todo` is the group, its `add` and `remove`
+lists of ids). A todo that moves no situation has no price: the owner sees it under "Moves no
+situation", below every priced todo.
 
 **Situations, moves and levels.** A group is a COMPONENT: it holds SITUATIONS, facts about the
 owner's life that have a level and no price. `context` lists each component with its situations
@@ -429,8 +429,10 @@ price. Three acts of `propose_changes` write them, and the owner taps each:
   with a deadline needs that second level for each goal. `-old` drops the link, and a goal you do
   not name keeps its link. Completing the todo raises its goals: write no `reprice` for that.
   `todo_add` takes `moves` and `due` too, so a new todo does not wait for a second card. The
-  triage agent attaches moves over situations that exist and never declares one or sets a level.
-A todo with no moves moves no situation, and the owner's list puts it last.
+  triage agent attaches moves over situations that exist and never declares one or sets a level. A
+  todo with no moves moves no situation, and the owner's list puts it last. Two todos that are two
+  ways to do the same thing are one todo. Links to one goal add up, so two such todos would claim
+  to close more of the goal than doing both would.
 
 **Context.** What holds for every todo under a group is an entry on the group, not a line in your
 memory: a `note` act of `propose_changes` records a note, a decision or a rule on a todo (its
