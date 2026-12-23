@@ -24,14 +24,17 @@ const chain = JSON.parse(readFileSync("app/api/tests/web/chain.json", "utf8")) a
   untrusted: string[]
 }
 const urgent = cast.world.todos.urgent.id
-// The set the line links through: none held, so only what the todo's own chain says draws.
+// No chain held: a reference into one reads ∅.
 const none = new wasm.Chains()
 // A sample of `links`, read once by the core and freed after it.
 const sample = (links: readonly { hash: string; literal: string }[], untrusted: readonly string[], id: string, ms: number): Thirty => {
   const t = new wasm.Todos(objectsOf(links))
+  // The set holds the todo's own chain alone, so only what it says draws.
+  const alone = holdAll(new wasm.Chains(), [heldChain(wasm, "life", links, untrusted)])
   try {
-    return JSON.parse(new TextDecoder().decode(thirtyOf(t, none, untrusted, id, time.moment(ms)).bytes)) as Thirty
+    return JSON.parse(new TextDecoder().decode(thirtyOf(t, alone, untrusted, "life", id, time.moment(ms)).bytes)) as Thirty
   } finally {
+    alone.free()
     t.free()
   }
 }

@@ -13,25 +13,31 @@ pub struct Placed<'a> {
 /// The list in two parts: what a group of the store reaches, then what none does.
 #[derive(Debug, Clone)]
 pub struct Grouped<'a> {
-    /// A group no group names, with what it names beneath it.
+    /// A group no group names, with what it names beneath it; then any group of a circle, which
+    /// no such group reaches.
     pub sections: Vec<Placed<'a>>,
     /// The situations no group names, each with the todos that move it, and the todos that move
     /// no situation.
     pub moves_no_situation: Vec<Placed<'a>>,
 }
 
-/// `rows` as a tree. A group no group of its store names stands at the top, and each group is
-/// followed by the open members it names, in the order of `rows`. A situation is followed by the
-/// todos that move it, so a todo that moves two situations stands under both; a group that names
-/// one of its own ancestors does not repeat it.
+/// `rows` as a tree. A group no group of its store names stands at the top, and so does the first
+/// group of a circle that none of those reaches. Each group is followed by the open members it
+/// names, in the order of `rows`. A situation is followed by the todos that move it, so a todo
+/// that moves two situations stands under both; a group that names one of its own ancestors does
+/// not repeat it.
 #[must_use]
 pub fn grouped(rows: &[ListRow]) -> Grouped<'_> {
     let unnamed = || rows.iter().filter(|row| !named(rows, row));
+    let is_group = |row: &&ListRow| matches!(row.composition, Composition::Group { .. });
+    let mut sections = below_each(rows, unnamed().filter(is_group));
+    for row in rows.iter().filter(is_group) {
+        if !sections.iter().any(|placed| std::ptr::eq(placed.row, row)) {
+            place(rows, row, 0, &mut Vec::new(), &mut sections);
+        }
+    }
     Grouped {
-        sections: below_each(
-            rows,
-            unnamed().filter(|row| matches!(row.composition, Composition::Group { .. })),
-        ),
+        sections,
         moves_no_situation: below_each(
             rows,
             unnamed().filter(|row| match row.composition {
