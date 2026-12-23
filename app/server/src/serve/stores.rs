@@ -47,15 +47,13 @@ trait Replica {
     fn sizes(&self, names: &[Hash]) -> Result<Vec<Option<usize>>, StoreError>;
 }
 
-struct Of<'a, E: Schema>(&'a dyn Prodrome<E>);
-
-impl<E: Schema> Replica for Of<'_, E> {
+impl<E: Schema> Replica for &dyn Prodrome<E> {
     fn tips(&self) -> Result<Vec<Hash>, StoreError> {
-        self.0.tips()
+        (**self).tips()
     }
 
     fn sizes(&self, names: &[Hash]) -> Result<Vec<Option<usize>>, StoreError> {
-        self.0.sizes(names)
+        (**self).sizes(names)
     }
 }
 
@@ -65,11 +63,11 @@ fn at<'a>(
     asks: &'a dyn Prodrome<AskEvent>,
 ) -> Box<dyn Replica + 'a> {
     match store {
-        StoreName::Inbox => Box::new(Of(caps.secretary.inbox)),
-        StoreName::Lines => Box::new(Of(caps.secretary.conversations.lines)),
-        StoreName::Topics => Box::new(Of(caps.secretary.topics.memberships)),
-        StoreName::TopicAliases => Box::new(Of(caps.secretary.topics.aliases)),
-        StoreName::Asks => Box::new(Of(asks)),
+        StoreName::Inbox => Box::new(caps.secretary.inbox),
+        StoreName::Lines => Box::new(caps.secretary.conversations.lines),
+        StoreName::Topics => Box::new(caps.secretary.topics.memberships),
+        StoreName::TopicAliases => Box::new(caps.secretary.topics.aliases),
+        StoreName::Asks => Box::new(asks),
     }
 }
 
