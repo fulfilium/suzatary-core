@@ -125,7 +125,8 @@ fn pointed(from: &WebUrl, location: &str) -> Result<WebUrl, WebFailure> {
 fn text(resp: &Resp) -> Result<String, WebFailure> {
     let kind = resp
         .header("content-type")
-        .unwrap_or_default()
+        .filter(|kind| !kind.trim().is_empty())
+        .unwrap_or("content of no named type")
         .to_ascii_lowercase();
     if kind.contains("html") {
         Ok(capped(&suzatary_io_mail::mailbox::text::html_to_text(
