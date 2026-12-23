@@ -12,12 +12,11 @@ use chrono::{Duration, NaiveDate};
 use prodrome_dag::policy::Policy;
 use prodrome_data::event::{Hash, TodoId};
 use prodrome_data::instant::{datetime_of, instant_of};
-use prodrome_data::level::{Level, Share};
+use prodrome_data::level::Level;
 use prodrome_data::policy::{Everything, Untrusted};
 use prodrome_fpl::fpl;
 use prodrome_reading::fold;
-use prodrome_reading::groups::{Plan, Unshared, located};
-use prodrome_reading::work::{Function, Link, Refused, linked};
+use prodrome_reading::work::{Function, Link, Refused, checked_share, linked, open_todo};
 use prodrome_term::fpl::mk_flat;
 use prodrome_term::term::{KernelF, Term, TermF};
 use prodrome_todo::event::{
@@ -27,8 +26,7 @@ use prodrome_todo::group::Edge;
 use prodrome_todo::payload::Payload as _;
 use regex::Regex;
 use suzatary_record::record::{
-    Authored, Entry, MarkupSource, Record, Sides, Source, SubTodo, TodoEvent, mk_authored,
-    mk_source,
+    Authored, MarkupSource, Record, Sides, Source, SubTodo, TodoEvent, mk_authored, mk_source,
 };
 
 use suzatary_base::capability::{Datetime, Typeset};
@@ -39,7 +37,6 @@ use suzatary_base::zone::Moment;
 use suzatary_record::todo::{Patch, TodoFields, TodoPatch};
 use suzatary_signatures::believed::Believed;
 
-use crate::effects;
 use crate::held::Held;
 use crate::members::{Parent, recompose};
 use crate::waits::Waits;
@@ -712,7 +709,7 @@ pub fn revise_effects(
     .map_err(|e| Refusal::internal(e.to_string()))?;
     let (rows, against) = (read.entries, read.set);
     let mut links: Vec<Link<Level>> = Vec::new();
-    let mut leaving = BTreeSet::new();
+    let mut leaving: Vec<TodoId> = Vec::new();
     for edit in &moving.edits {
         match edit {
             MoveEdit::Set(link) if links.iter().any(|set| set.goal == link.goal) => {
@@ -723,7 +720,7 @@ pub fn revise_effects(
             }
             MoveEdit::Set(link) => links.push(link.clone()),
             MoveEdit::Drop(goal) => {
-                leaving.insert(goal.clone());
+                leaving.push(goal.clone());
             }
         }
     }
@@ -733,10 +730,8 @@ pub fn revise_effects(
             shown(link.goal.as_str())
         )));
     }
-    let entry = open_with_work(&rows, &todo, now.at).map_err(link_refusal)?;
-    let [held] = &entry.reading.effects[..] else {
-        return Err(link_refusal(Refused::Conflict(todo)));
-    };
+    let at = instant_of(now.at);
+    let (entry, held) = open_todo(&rows, at, &todo).map_err(link_refusal)?;
     if let Some(goal) = leaving
         .iter()
         .find(|goal| !held.situations().contains(goal))
@@ -746,14 +741,14 @@ pub fn revise_effects(
             shown(goal.as_str())
         )));
     }
-    let own_deadline = match Function::of(entry.spec(), instant_of(now.at)) {
+    let own_deadline = match Function::of(entry.spec(), at) {
         Function::Due(end) => Some(end),
         Function::Open | Function::Parts | Function::More => None,
     };
-    let kept = effects::without(held.clone(), &leaving);
+    let kept = held.clone().without_goals(&leaving);
     let (kept, deadline) = match (&moving.due, own_deadline) {
         (Patch::Set(Due::Day(day)), _) => (kept, Some(now.zone.end(*day))),
-        (Patch::Set(Due::Never), None) => (effects::undated(kept), None),
+        (Patch::Set(Due::Never), None) => (kept.without_deadline(), None),
         (Patch::Set(Due::Never), Some(_)) => {
             return Err(Refusal::bad_request(format!(
                 "the spec of {} holds a deadline too, and an edit of its moves writes no spec: \
@@ -773,7 +768,7 @@ pub fn revise_effects(
         .map_err(|e| Refusal::bad_request(e.to_string()))?;
     let after = links
         .into_iter()
-        .map(|link| shared(&rows, entry, link, now.at, &against))
+        .map(|link| checked_share(&rows, &against, at, &todo, link))
         .collect::<Result<Vec<_>, _>>()
         .and_then(|links| linked(&todo, kept, deadline, links))
         .map_err(link_refusal)?;
@@ -790,64 +785,6 @@ pub fn revise_effects(
     }
     mk_effects_revised(todo.as_str(), now.at, actor, after, &moves_note(moving))
         .map_err(|e| Refusal::bad_request(e.to_string()))
-}
-
-/// The open todo `todo` of `rows`, which is no group.
-fn open_with_work<'a>(
-    rows: &'a [Entry],
-    todo: &TodoId,
-    at: Datetime,
-) -> Result<&'a Entry, Refused> {
-    let entry = no_group(rows, todo, at)?;
-    if entry.is_open() {
-        Ok(entry)
-    } else {
-        Err(Refused::NotOpen(todo.clone()))
-    }
-}
-
-fn no_group<'a>(rows: &'a [Entry], todo: &TodoId, at: Datetime) -> Result<&'a Entry, Refused> {
-    let entry = rows
-        .iter()
-        .find(|entry| entry.key == *todo)
-        .ok_or_else(|| Refused::NoSuchTodo(todo.clone()))?;
-    match Function::of(entry.spec(), instant_of(at)) {
-        Function::Parts => Err(Refused::Parts(todo.clone())),
-        Function::Open | Function::Due(_) | Function::More => Ok(entry),
-    }
-}
-
-/// The link `link` of `entry` with the share that gives its level at `at`.
-fn shared(
-    rows: &[Entry],
-    entry: &Entry,
-    link: Link<Level>,
-    at: Datetime,
-    against: &fpl::Stores,
-) -> Result<Link<Share>, Refused> {
-    let Link { goal, done, missed } = link;
-    if goal == entry.key {
-        return Err(Refused::Itself(goal));
-    }
-    let end = no_group(rows, &goal, at)?;
-    if let Some(missed) = missed.filter(|missed| *missed > done) {
-        return Err(Refused::MissedAbove { goal, done, missed });
-    }
-    match Plan::share_with(
-        rows,
-        (&located(entry), &located(end)),
-        done,
-        instant_of(at),
-        against,
-    ) {
-        Ok(done) => Ok(Link { goal, done, missed }),
-        Err(Unshared::NotAbove { now }) => Err(Refused::NotAbove { goal, now, done }),
-        Err(Unshared::Counted) => Err(Refused::Counted {
-            todo: entry.key.clone(),
-            goal,
-        }),
-        Err(Unshared::Refused(error)) => Err(Refused::Fpl(error)),
-    }
 }
 
 /// The event that gives `todo` the own percent `percent`.

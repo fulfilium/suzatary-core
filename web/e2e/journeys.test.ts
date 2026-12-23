@@ -420,6 +420,26 @@ app.scene("journey 5: a situation's level is set from its page, and the list dra
   done("the list draws the level");
 });
 
+app.scene("journey 9: a goal is picked on a todo's page, its level typed and saved, and the todo shows the pair", async () => {
+  const done = laps(9);
+  await cold();
+  done("the page loads cold");
+  const goal = "calmness";
+  atTheTerminal(["situation", "add", goal, "--body", "Calmness", "--level", "0.6", "--why", "Declared by the journey."]);
+  const todo = await add("Close the window");
+  done("a situation and a todo are added");
+  await page.navigate(`${WRITE_BASE}/#/todo/${todo}`);
+  await page.waitFor(`document.querySelector(".movesbox .fold") !== null`);
+  await unfold(".movesbox");
+  await fill("#serves-find", "calmness");
+  await page.waitFor(`document.querySelectorAll(".servespicks .button").length === 1`);
+  await page.click(".servespicks .button");
+  await fill(`#serves-done-${goal}`, "70");
+  await answered(page, "Save", () => page.click(".servessave .button"));
+  await page.waitFor(`document.querySelector(".todomoves")?.textContent.includes("60 → 70%") === true`);
+  done("the level is saved and the pair drawn");
+});
+
 /** The server journey 6 deploys under: it serves the newest release's bundle (`scripts/before-web.sh`) until the scene
  * copies this tree's over it and names the new build in its build file. */
 const BEFORE = required("E2E_BASE_BEFORE");
