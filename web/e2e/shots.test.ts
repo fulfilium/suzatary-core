@@ -264,6 +264,7 @@ const PRICED = `document.querySelectorAll(".tree .row .markpct").length > 0`;
 
 /** The store whose situations stand under no group: no root, so the box sends no price. */
 const UNROOTED = required("E2E_BASE_UNROOTED");
+const SPLIT = required("E2E_BASE_SPLIT");
 const WEIGHTED = required("E2E_BASE_WEIGHTED");
 /** The store of one todo that two writers changed apart, in its words and in its number. */
 const APART = required("E2E_BASE_APART");
@@ -424,6 +425,8 @@ const SHOTS: readonly Shot[] = [
   { name: "list-planned", hash: "#/", base: PLANNED, ready: PRICED },
   // A store that sends no price: a situation no group holds is a section of its own, the todos that move it stand under it, and the page waits until no chain is reported unread.
   { name: "list-unrooted", hash: "#/", base: UNROOTED, ready: `document.querySelectorAll(".tree .row").length > 0 && !document.body.innerText.includes("could not be read")` },
+  // Two goals at the top: the list says why nothing is ranked.
+  { name: "list-split", hash: "#/", base: SPLIT, ready: `document.querySelectorAll(".tree .row").length > 0 && !document.body.innerText.includes("could not be read")` },
   { name: "list-weighted", hash: "#/", base: WEIGHTED, ready: `document.body.innerText.includes("matters little")` },
   // A weighted group's own page: how it is composed, its rule line and the note on the member with an offset.
   { name: "todo-weighted-group", hash: "#/todo/home", base: WEIGHTED, ready: `document.querySelector(".todoview .grouprule .rationale") !== null` },
@@ -564,6 +567,30 @@ const SHOTS: readonly Shot[] = [
       atTheTerminal(["todo", "update", todo, "--moves", `+${situation}=0.7/0.4`, "--due", due]);
       await shown("40% if missed");
       await snap("moves-linked-due");
+    },
+  },
+  // The thirty days of a goal whose finished linked work moved its level, and of a todo that nothing moves.
+  {
+    name: "thirty",
+    split: true,
+    hash: "#/",
+    ready: `document.querySelectorAll(".tree .row").length > 0`,
+    base: WRITE_BASE,
+    act: async (page: Page, snap: (name: string) => Promise<void>): Promise<void> => {
+      const [goal, work, still] = ["tidyrooms", "scrubfloor", "waterplant"];
+      atTheTerminal(["situation", "add", goal, "--body", "Tidy rooms", "--level", "0.3", "--why", "Declared by the gallery."]);
+      atTheTerminal(["todo", "add", work, "--body", "Scrub the floor"]);
+      atTheTerminal(["todo", "update", work, "--moves", `+${goal}=0.7`]);
+      atTheTerminal(["todo", "done", work]);
+      atTheTerminal(["todo", "add", still, "--body", "Water the plant", "--periodic-days", "20", "--from", "90", "--to", "30", "--rationale", "It dries out."]);
+      for (const [id, name] of [[goal, "thirty-goal"], [still, "thirty-still"]] as const) {
+        await page.navigate(`${WRITE_BASE}/api/about`);
+        await page.navigate(`${WRITE_BASE}/#/todo/${id}`);
+        await page.waitFor(`document.querySelector(".curvebox svg") !== null`, { timeout: 30000 });
+        await snap(`${name}-top`);
+        await page.evaluate(`document.querySelector(".pricebox").scrollIntoView({ block: "center" })`);
+        await snap(name);
+      }
     },
   },
   // The form that states what a todo does for its goals: shut, nothing linked, a refusal, two goals with a date, just tapped, on its way, saved, a goal taken off, kept with the box out of reach, and undone.
