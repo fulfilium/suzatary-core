@@ -278,13 +278,15 @@ app.scene("at 1440 px the row clicked stays under the pointer when its todo open
   assert.ok(rows > 4, "the list is longer than the window");
   await app.page.evaluate(`document.querySelector('${row("PICK")}'.replace("PICK", ${JSON.stringify(pick)})).scrollIntoView({ block: "center" })`);
   await app.page.evaluate(SETTLED);
-  const at = `Math.round(document.querySelector('.tree .row[data-todo="${pick}"]').getBoundingClientRect().top)`;
+  const at = `document.querySelector('.tree .row[data-todo="${pick}"]').getBoundingClientRect().top`;
   const before = await app.page.evaluate<number>(at);
   const scrolled = await app.page.evaluate<number>(`Math.round(window.scrollY)`);
   assert.ok(scrolled > 0, "the document scrolled to the row");
   await app.page.click(`.tree .row[data-todo="${pick}"] .rowmain`);
   await app.page.waitFor(`location.hash === "#/todo/${pick}" && ${beside}`, { timeout: 20000 });
-  assert.equal(await app.page.evaluate<number>(at), before, "the clicked row moved when its todo opened beside it");
+  const opened = await app.page.evaluate<number>(at);
+  console.log(`row top ${before} -> ${opened}`);
+  assert.ok(Math.abs(opened - before) < 1, `the clicked row moved when its todo opened beside it: ${before} to ${opened}`);
   // A click that focuses nothing (a button in Safari, a tap): what anchors the list is what the person sees, not the keyboard.
   await app.page.evaluate(`document.activeElement?.blur()`);
   await app.page.click(".tile .todoview .todobody");
@@ -292,7 +294,9 @@ app.scene("at 1440 px the row clicked stays under the pointer when its todo open
   await app.page.evaluate(`history.back()`);
   await app.page.waitFor(`location.hash === "#/" && !document.querySelector("#view").classList.contains("tiled") && document.querySelector(".todoview") === null`);
   await app.page.evaluate(SETTLED);
-  assert.equal(await app.page.evaluate<number>(at), before, "Back did not put the list where it was");
+  const back = await app.page.evaluate<number>(at);
+  console.log(`row top after Back ${back}`);
+  assert.ok(Math.abs(back - before) < 1, `Back did not put the list where it was: ${before} to ${back}`);
   assert.equal(await app.page.evaluate<number>(`Math.round(window.scrollY)`), scrolled);
   await app.resize(PHONE);
 });

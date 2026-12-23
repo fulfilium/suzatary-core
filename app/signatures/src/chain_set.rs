@@ -16,6 +16,7 @@ use prodrome_data::event::Hash;
 use prodrome_data::instant::Instant;
 use prodrome_data::literal::Datetime;
 use prodrome_data::policy::Untrusted;
+use prodrome_fpl::breaks::{Knot, linked_series_knots};
 use prodrome_fpl::fpl::{self, FplError, Prodrome, Stores};
 use prodrome_fpl::observe::{self, NextChange, Observation};
 use prodrome_reading::fold;
@@ -458,20 +459,78 @@ impl<'a> ChainSet<'a> {
     /// The levels of `rows`, which are the chain `name`'s.
     pub fn levels(&self, name: &ChainName, rows: &[Entry]) -> Result<Levels, NotAMember> {
         let home = self.home(name)?;
-        let stores = self.stores_of(name);
-        let member = rows
-            .first()
-            .and_then(|row| Some((located(row).0, node_of(&stores, row, home.as_ref())?.1)));
-        let Some((prodrome, member)) = member else {
+        if rows.is_empty() {
             return Ok(Levels {
                 home,
                 ..Levels::default()
             });
-        };
-        let own = Stores::clone(&stores).with(prodrome, member.clone());
-        let levels = Levels::of(rows, &own, self.instant())
+        }
+        let stores = self.stores_of_rows(name, rows)?;
+        let levels = Levels::of(rows, &stores, self.instant())
             .map_err(|failed| NotAMember::Unread(name.clone(), failed.to_string()))?;
         Ok(Levels { home, ..levels })
+    }
+
+    /// The level of `row`, one of the chain `name`'s `rows`, over `[from, to]`: the function that
+    /// [`Levels::value`] reads at the set's instant, so the knot there is that value. `past` gives
+    /// the chain's bindings as they were believed at an instant.
+    pub fn level_series(
+        &self,
+        name: &ChainName,
+        rows: &[Entry],
+        row: &Entry,
+        (from, to): (Instant, Instant),
+        past: impl Fn(Instant) -> fpl::Env,
+    ) -> Result<Vec<Knot>, NotAMember> {
+        let levels = self.levels(name, rows)?;
+        let stores = self.stores_of_rows(name, rows)?;
+        let now = self.instant();
+        let at = located(row);
+        let planned = row.unlinked().is_none() && levels.planned.contains_key(&at);
+        let series = |from, to| {
+            if !planned {
+                return Ok(linked_series_knots(row.linked(), from, to, &past));
+            }
+            // Every situation and action of a plan is a row's, so it asks for this chain's past
+            // alone.
+            Plan::level_series_with(
+                rows,
+                &at,
+                (from, to),
+                now,
+                &Moves::of(rows),
+                &stores,
+                |_, t| past(t),
+            )
+            .map_err(|failed| NotAMember::Unread(name.clone(), failed.to_string()))
+        };
+        // Read in two parts, so that a knot stands at now.
+        let mut knots = series(from, now)?.knots;
+        knots.retain(|knot| knot.at < now);
+        knots.extend(series(now, to)?.knots);
+        Ok(knots)
+    }
+
+    /// The set's stores with the member of `rows`, which are the chain `name`'s, under the key
+    /// their genesis gives them.
+    fn stores_of_rows(
+        &self,
+        name: &ChainName,
+        rows: &[Entry],
+    ) -> Result<std::borrow::Cow<'_, Stores>, NotAMember> {
+        let home = self.home(name)?;
+        let stores = self.stores_of(name);
+        let member = rows.first().and_then(|row| {
+            let (prodrome, _) = located(row);
+            let (_, member) = node_of(&stores, row, home.as_ref())?;
+            Some((prodrome, member.clone()))
+        });
+        Ok(match member {
+            Some((prodrome, member)) => {
+                std::borrow::Cow::Owned(Stores::clone(&stores).with(prodrome, member))
+            }
+            None => stores,
+        })
     }
 
     /// The entries each todo of chain `name` holds itself, for the todos that hold any.

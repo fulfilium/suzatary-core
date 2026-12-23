@@ -23,8 +23,6 @@ use suzatary_base::chains::ChainName;
 use prodrome_data::event::canonical;
 use prodrome_data::instant::{Instant, datetime_of};
 use prodrome_data::policy::Untrusted;
-use prodrome_fpl::breaks::linked_series_knots;
-use prodrome_term::fpl::mk_ref;
 use prodrome_term::term::Term;
 use prodrome_wasm_exports::wire::History;
 use prodrome_wasm_exports::wire::parse_instant;
@@ -53,13 +51,14 @@ impl Todos {
     }
 
     /// Todo `id`'s thirty days at `at` (ISO to the millisecond, so what the box authored earlier
-    /// in that second is believed) under `untrusted`, each reference linked through `chains`, the
-    /// set its row is priced through: a `thirty::Thirty`.
+    /// in that second is believed) under `untrusted`, as a row of the chain `chain` of `chains`,
+    /// the set that [`Todos::list`] prices it through: a `thirty::Thirty`.
     pub fn thirty(
         &self,
         id: &str,
         at: &str,
         untrusted: &str,
+        chain: &str,
         chains: &Chains,
     ) -> Result<String, JsError> {
         let f = self.folded(Some(at.to_owned()), untrusted)?;
@@ -71,19 +70,18 @@ impl Todos {
             });
         }
         let (window, from, to) = thirty::Window::around(f.now);
-        let at = datetime_of(f.now).map_err(|e| refused(format!("at: {e}")))?;
-        let term = mk_ref(id.to_owned()).map_err(|e| refused(e.to_string()))?;
-        let linked = chains.linker_of(f.functions, at).linked(&term);
-        let past = History::parse(&f.history.to_string()).map_err(refused)?;
-        let knots = |from: Instant, to: Instant| {
-            linked_series_knots(&linked, from, to, |t| past.at(t))
-                .knots
-                .into_iter()
-                .map(|k| (k.at, k.value))
+        let name = ChainName::new(chain).map_err(|e| refused(e.to_string()))?;
+        let set = chains.set(datetime_of(f.now).map_err(|e| refused(format!("at: {e}")))?);
+        let rows = set.entries(&name).map_err(|e| refused(e.to_string()))?;
+        let Some(row) = rows.iter().find(|row| row.key.as_str() == id) else {
+            return crate::json(&Thirty::Unheld);
         };
-        let before: Vec<_> = knots(from, f.now).filter(|(t, _)| *t < f.now).collect();
+        let past = History::parse(&f.history.to_string()).map_err(refused)?;
+        let knots = set
+            .level_series(&name, &rows, row, (from, to), |t| past.at(t))
+            .map_err(|e| refused(e.to_string()))?;
         crate::json(&Thirty::Drawn {
-            span: thirty::span(window, before.into_iter().chain(knots(f.now, to))),
+            span: thirty::span(window, knots.into_iter().map(|k| (k.at, k.value))),
         })
     }
 }
@@ -291,8 +289,16 @@ fn streams(nodes: &[Node]) -> BTreeMap<&str, Vec<(&Hash, &TodoEvent)>> {
 
 #[cfg(test)]
 mod tests {
+    use prodrome_data::event::canonical_envelope;
+    use prodrome_data::instant::datetime_of;
+    use prodrome_wasm_exports::wire::parse_instant;
     use prodrome_wasm_exports::{Replica, Sender};
     use suzatary_base::chains::ChainName;
+    use suzatary_record::record::{
+        ChainEvent, MarkupSource, Record, chain_vocabulary, mk_authored, stored,
+    };
+    use suzatary_store::store::{Prodrome as _, Reads as _};
+    use suzatary_stores::stores::{Healthy, InMemory};
 
     use crate::left_out::Marks;
     use crate::{Chains, Todos};
@@ -401,6 +407,100 @@ mod tests {
         }
         read.sort();
         assert_eq!(read.join("\n") + "\n", pinned);
+    }
+
+    /// The thirty days' law: the curve's knot at now is the number the page shows. A situation
+    /// judged at 30% with finished work linked to it that gives 70% reads 70% in both.
+    #[test]
+    fn the_curve_at_now_is_the_number_on_the_page() {
+        use prodrome_data::level::{Likelihood, Share};
+        use prodrome_data::moves::{Bound, Move};
+        use prodrome_todo::event::{Effects, mk_completed, mk_effects_revised};
+
+        let store = InMemory::<ChainEvent, Healthy>::at(chain_vocabulary());
+        let day =
+            |at: &str| datetime_of(parse_instant("at", at).expect("an instant")).expect("a day");
+        let judged = day("2026-11-01T12:00:00");
+        for (name, kind, value) in [("calm", "situation", 0.3), ("sweep", "todo", 0.9)] {
+            let record = mk_authored(
+                name,
+                judged,
+                "ada",
+                kind,
+                judged,
+                MarkupSource::escaped(name),
+                prodrome_term::fpl::mk_flat(value).expect("a term"),
+                vec!["Because.".to_owned()],
+                "",
+                MarkupSource::empty(),
+                None,
+                Vec::new(),
+                Vec::new(),
+                "",
+            )
+            .expect("a record");
+            store.append(stored(record)).expect("appended");
+        }
+        let gives_seventy = Move {
+            bound: Bound::Closes {
+                share: Share::new(4.0 / 7.0).expect("a share"),
+            },
+            likelihood: Likelihood::CERTAIN,
+        };
+        let calm = prodrome_data::event::TodoId::new("calm").expect("an id");
+        let linked = mk_effects_revised::<Record>(
+            "sweep",
+            judged,
+            "ada",
+            Effects::Open {
+                moves: [(calm, gives_seventy)].into(),
+            },
+            "moves",
+        )
+        .expect("effects");
+        store.append(stored(linked)).expect("appended");
+        let done =
+            mk_completed("sweep", day("2026-11-20T12:00:00"), "ada", "").expect("a completion");
+        store.append(stored(done)).expect("appended");
+
+        let objects: Vec<serde_json::Value> = store
+            .objects()
+            .expect("read")
+            .iter()
+            .map(|(name, envelope)| {
+                serde_json::json!({ "hash": name.to_hex(), "text": canonical_envelope(envelope) })
+            })
+            .collect();
+        let objects = serde_json::Value::Array(objects).to_string();
+        let replica = Replica::composed(&objects, Sender::Stranger).expect("reads");
+        let mut chains = Chains::new();
+        let name = ChainName::new("life").expect("a name");
+        let policy = prodrome_data::policy::Untrusted::of([]);
+        chains.hold(name, Ok((&replica, Marks::default(), policy)));
+        let todos = Todos::new(&objects).expect("reads");
+        let now = "2026-12-01T12:00:00";
+
+        let list = todos
+            .list(Some(now.to_owned()), "[]", "life", &chains)
+            .unwrap_or_else(|_| panic!("a list"));
+        let list: serde_json::Value = serde_json::from_str(&list).expect("JSON");
+        let mut rows = Vec::new();
+        rows_of(&list, &mut rows);
+        let number = rows
+            .iter()
+            .find(|row| row["todo"] == "calm")
+            .and_then(|row| row["value"].as_f64())
+            .expect("a number");
+        let thirty = todos
+            .thirty("calm", now, "[]", "life", &chains)
+            .unwrap_or_else(|_| panic!("a curve"));
+        let thirty: serde_json::Value = serde_json::from_str(&thirty).expect("JSON");
+        let knot = thirty["span"]["drawn"]["now"]["v"]
+            .as_f64()
+            .expect("a knot");
+
+        assert!((number - 0.7).abs() < 1e-9, "the page says {number}");
+        assert!((knot - number).abs() < 1e-9, "the curve says {knot}");
     }
 
     /// Every row of an answer: each object that names a `todo`.

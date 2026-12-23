@@ -17,7 +17,7 @@ use prodrome_term::term::Term;
 use prodrome_todo::event::{Effects, mk_completed, mk_effects_revised};
 use prodrome_todo::group::{Edge, Group};
 use suzatary_base::chains::ChainName;
-use suzatary_plan::listed::{Composition, Listed, Store, Urgency, listed};
+use suzatary_plan::listed::{Composition, Listed, Root, Store, Urgency, listed};
 use suzatary_plan::priced::{self, Objective, Price};
 use suzatary_plan::wait::Kept;
 use suzatary_record::record::{Envelope, MarkupSource, Record, TodoEvent, mk_authored, stored};
@@ -334,8 +334,7 @@ fn a_group_emptied_and_dropped_is_an_action_to_the_list_and_the_plan() {
     }
     let read = Read::of_objects([(chain.clone(), Untrusted::none(), preview.objects().to_vec())]);
     let done = listed(&read.set(at(6)), &stores, &Objective::Own);
-    let root = done.values[0].root.as_ref().map(|root| root.id.as_str());
-    assert_eq!(root, Some("root"));
+    assert!(matches!(&done.values[0].root, Root::One(value) if value.id == "root"));
     assert!(done.values[0].components.is_empty());
     assert_eq!(shown(&done, "child"), Composition::Leaf);
     let a = done
