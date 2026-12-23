@@ -1,204 +1,278 @@
 # The architecture
 
-This document is the map. It names each unit of the repository, shows how data flows between
-them, and lists the invariants that a change can break. `CLAUDE.md` holds the rules and wins
-where the two disagree. Each unit's `README.md` describes how to use it, and `context.toml` lists the
-units and their dependencies. The database's contract is the Prodrome's `SPEC.md`
-(<https://github.com/fulfilium/prodrome>).
+This document explains the shape of the system: what the parts are, what each one means, which
+crate owns it, and how a fact goes from a mail to a page. Read it before you change something you
+do not know yet. `CLAUDE.md` holds the rules and wins where the two disagree.
 
-## 1. The data flow
+Suzatary reads its owner's mail, turns what the mail implies into todos, orders the todos by what
+they are worth doing, and proposes the acts that only the owner may allow. Four ideas carry it:
 
+- **A store is a set of objects that only grows.** Each object names the objects it was written
+  after, and nothing is edited. A reading of a store is a function of the set, a *fold*, so two
+  holders of the same objects always read the same thing.
+- **A model proposes, and the owner taps.** The triage agent reads hostile mail, so all it can do is
+  file a *card* in the Inbox. The secretary may write the todos that the owner asks it for, and it
+  files a card for every act that leaves the box. Only the owner's tap performs a card.
+- **A phone is a replica.** A device holds the objects itself, folds them with the box's own code
+  and works without the network.
+- **A todo is priced by what doing it would change**, not by a number somebody chose for it.
+
+## 1. From a mail to a page
+
+```mermaid
+flowchart TB
+  server["Mail server"] -->|"1 · sync"| maildir["Maildir and notmuch<br/>a cache"]
+  maildir -->|"2 · read, inside a fence"| agent["Triage agent<br/>secretary crate"]
+  agent -->|"3 · files a card"| inbox
+
+  subgraph data["The data root: the owner's private repository"]
+    inbox[("Inbox store<br/>cards and their phases")]
+    chain[("Todo chain<br/>life")]
+    lines[("Conversations")]
+  end
+
+  inbox -->|"4 · objects"| replica
+  subgraph tab["The tab, on a phone or a desktop"]
+    replica[("Replica<br/>and the core, app/wasm")] --> pages["Pages<br/>app/pages, painted by web/"]
+  end
+  pages -->|"5 · the owner's tap, signed"| door["The door<br/>app/server, app/api"]
+  door --> executor["The executor<br/>the one performer"]
+  executor -->|"6 · a todo changes"| chain
+  executor -->|"6 · a mail is sent"| out["SMTP"]
+  chain -->|"7 · objects"| replica
+  lines <--> secretary["The secretary<br/>through the model port"]
+  secretary -->|"proposes"| inbox
 ```
- mail servers ──IMAP/Bridge──▶ maildir + notmuch ◀── suzatary mail … (cli, io-mail)
-                                          │
-                           every 5 min: scripts/hourly-triage.sh
-                                          │
-                       claude -p, fenced to the `suzatary mcp` verbs
-                                          ▼
- ┌──────────────── the data root (the user repository) ─────────────────┐
- │ events/, events-suzatary/  the todo chains (Prodrome DAGs)          │
- │ inbox/                      the proposals: triage cards, emails …   │
- │ secretary-lines/ …          conversations, memory, digests, topics  │
- │ state.json, local/, cache/  dedup, box-local tier, plugin stores    │
- └───────────┬──────────────────────────────▲─────────────────────────────┘
-             │ fold (prodrome-core, core)   │ append (a tap, a trusted write)
-             ▼                              │
-     suzatary serve (cli) ── GET reads, POST /api/objects, taps ──┐
-             │  ▲                                                  │
-             │  └─ secretary: model port (claude CLI) ─ verbs ─ proposals
-             ▼                                                  │
-   tab: web/ + app/wasm + app/pages ◀── IndexedDB replica ──────┘
-             ▲
-   android/ portal (a WebView, push)
 
- train data-push    ─▶ the data repository's remote      vault ─▶ Proton Drive
- suzatary send / a tap ─▶ io_mail::smtp (the one path outward for mail)
- plugins timer ─▶ app/plugin host ─▶ plugin-ics ─▶ cache/plugins/<name>/store
-```
+A mail says that a form is due on Friday. This is its way to the Todos page:
 
-- The mail is a cache. The routine sync reads INBOX and the last seven days; the timer runs
-  `scripts/hourly-triage.sh`, which syncs, runs the triage agent, and hands the data to
-  `train data-push`.
-- The triage agent reads attacker-controlled mail. It holds only the `suzatary mcp` verbs, and
-  each of its writes becomes a card in the inbox. Only the owner's tap performs a card.
-- The secretary is a conversation in the app. The box asks the model through the model port,
-  runs the verbs the model asks for, and stores each proposal in the inbox. The tap route
-  performs it.
-- The tab holds a replica of each store and folds it with the same core as the box (through
-  `app/wasm`). It exchanges objects with the box by name through `/api/objects` and
-  `/api/stores/<store>/objects`.
-- A deploy is a commit to the user repository by `scripts/deploy.sh`. The units run the app
-  that the user repository's lock names.
+1. **Sync.** `suzatary sync` (`app/io-mail`) copies INBOX and the last seven days into the Maildir,
+   and notmuch indexes it. The mail is a cache: the server can always give it again.
+2. **Triage.** Every five minutes `scripts/hourly-triage.sh` starts a model run. The run reads each
+   message that `state.json` does not hold yet. The mail may be hostile, so the run gets the verbs
+   of `suzatary mcp` and nothing else.
+3. **A card.** The agent asks for a new todo. Its verb writes a `Proposal::Changes` into the Inbox
+   store and no todo exists yet. The secretary may later withdraw the card as a duplicate, with a
+   reason.
+4. **To the phone.** The tab pulls the objects it lacks. The core in its worker folds them, and the
+   Inbox page draws the card.
+5. **The tap.** The owner taps the card. The tab signs a `Tapped` object that names the card, keeps it
+   until the box has it, and posts it. The door asks tailscaled who is calling and asks the trust
+   rule whether the key may write.
+6. **The effect.** The executor (`app/inbox/src/secretary/executor.rs`, run by
+   `app/server/src/serve/executor.rs`) performs the card. Here that appends a `Change` to the `life` chain. For an
+   email it would hand the text on the card to `commands::mail::deliver`, the one place that names
+   the mail transport.
+7. **Back to the page.** The box's event stream says that the chain grew. The tab pulls the new
+   object, prices the list again and draws the todo where its price puts it.
+
+A change that starts with the owner is shorter: the page signs an object, the tab holds it, and the
+box takes it at `/api/{chain}/objects`. A question to the secretary is a line in the conversations'
+store: the box asks the model, runs the verbs the model asks for, and files what needs a tap as a
+card.
+
+**What the owner sees** is three centres: the *list* of what is owed (Todos, with its Typst reading
+and the calendar), the *Inbox* of what waits for a decision, and the *conversation* with the
+secretary (with its memory and its other conversations). Mail, briefings, settings and About stand
+beside them. `Route` in `app/pages/src/route.rs` is the closed list. Four things stay out on
+purpose. There is no compose box, because it would be a second way to the mail transport. There is
+no snooze, because a todo's own curve already says when it matters. There is no dragging into order,
+because the order is computed. A push carries a title, a count and an address, never content.
+
+**How a todo is priced.** A todo has no urgency of its own. A *situation* is a fact about the
+owner's life with a judged level. A *group* composes situations and other groups, into one root for
+each store. A todo states by its links which part of a goal's shortfall it closes. The price of a
+todo compares the root as it is now with the root once the todo is done, so a todo with no link has
+no price and stands below every priced row. The number is a *fulfillment*: low means urgent. It is
+computed by `app/plan` over the Prodrome's evaluator, on the box and in the tab alike. An objective
+may refer to a situation of another store by that store's whole genesis; the reference writes
+nothing there and never changes how the other store reads.
 
 ## 2. The units
 
-Arrows point down: a unit depends only on the units below it in its list of dependencies.
+`context.toml` lists every unit with its dependencies.
+`scripts/context.sh` prints what each costs to read. A crate depends only on crates below it, and
+`members` in `app/Cargo.toml` lists them bottom up. To learn a crate, read its `README.md` where it is
+linked here, and otherwise the head of its `src/lib.rs`.
 
-**The Prodrome** (external, `prodrome-core`, `prodrome-wasm-exports`).
-The temporal FPL database: literals, objects and the DAG, the trust rule, folds and registers,
-the evaluator. It knows nothing of Suzatary. It is pinned by
-revision, the same sha in `app/Cargo.toml` and `flake.nix`. Read its `README.md` and `SPEC.md`.
+**The Prodrome** (external, <https://github.com/fulfilium/prodrome>). The database: content-addressed
+objects, their DAG and its registers (`prodrome-dag`), data and its printed form (`prodrome-data`),
+stores of files (`prodrome-store`), the terms and the evaluator (`prodrome-term`, `prodrome-fpl`), and one
+todo as a query (`prodrome-reading`). It knows nothing of mail or of Suzatary. Its `SPEC.md` is the
+contract. `app/Cargo.toml` and `flake.nix` pin the same revision.
 
-**The model crates** (`app/base` … `app/api`, each `suzatary-<name>`). The application's
-meaning, pure: no I/O, no async, no clock. Each depends on the Prodrome and the crates below it
-(`app/Cargo.toml`'s `members` lists them bottom up), and its `lib.rs` describes what it holds. The top
-two are `secretary`, a turn of the secretary or the triage agent, the records of effects each
-role holds and the `stores!` table of every store's row, and `api`, the routes, the gate's
-decisions and the wire the browser and the server share.
+**The model crates**: what things mean. They hold no I/O, no async and no clock.
 
-**The interpreters** (`app/os`, `app/io-*`). Each capability trait run against the world; they
-make no decisions. Bottom first: `os` (files), `io-access` (subprocesses, HTTP, secrets),
-`io-local` (the box's stores), `io-typeset`, `io-chains`, `io-model`, `io-mail`, and `io-sources`
-(Drive, GitHub, the web, push). Start at `io-access/src/run.rs` (every subprocess),
-`io-chains/src/objects.rs` (a store on disk) and `io-model/src/model.rs` (the model port).
+| Crate | What it means |
+|---|---|
+| `address` | what counts as an email address, for the application and for the calendar plugin |
+| `base` | the names every crate shares: ids, references, chains, zones, refusals, ports |
+| `record` | one todo record: its kinds, its fields and its two markup languages |
+| `release` | a release, as a todo whose spec composes its items |
+| `store` | a store of signed objects and its replica, at any schema |
+| [`skeleton`](../app/skeleton/README.md) | a store pulled as names and parents first, its content by name later |
+| `signatures` | who may write: trust, devices, signed requests |
+| `todo` | one todo as the folds read it: writing one, viewing one, drawing one |
+| `plan` | the work of every store as one priced and ordered list |
+| `held` | values a model sees only by placeholder: files, uploads, redaction, the leak guard |
+| `memory` | words the owner can erase, each sealed under its own key |
+| `mail` | one account's mail as the protocols carry it |
+| `health` | what went wrong with a source, and which remedy fixes it |
+| `triage` | what the box decided about each message |
+| `services` | the sources read by a grant beside mail: Drive, repositories, the web, plugins |
+| [`grant`](../app/grant/README.md) | the ways to sign in, as machines that do no I/O |
+| `google` | what a calendar plugin learned, and what an event to insert holds |
+| `connect` | the declared connections and settings, their secrets and checks |
+| `inbox` | proposals, taps and phases: a machine that only climbs |
+| `conversations` | a conversation's entries and their fold, and the model's port |
+| `lines` | the conversations' store: written, held, opened, replicated |
+| `topics` | the readings of a conversation that the browser shares |
+| `digest` | a conversation compacted into summaries, and the memories recalled beside it |
+| `stores` | every store as one row of a table |
+| `cards` | the cards the box files on its own, such as a failing connection |
+| [`secretary`](../app/secretary/README.md) | one turn of the secretary or of the triage agent |
+| `api` | the routes, the gate's decisions and the wire that the box and the browser share |
 
-**server** (`app/server`, `suzatary-server`). The axum shell that answers the routes: the gate
-(`gate.rs`, the door's rules and the layer that applies them), the box's half of the routes, and
-`serve/`, the state a running server reads, its handlers and its route table (`serve/table.rs`).
-It is handed a built `State` and never reads the instance file. It depends on the model crates and
-the interpreters. Start at `serve/table.rs`, then the handler you change.
+The `stores!` table stands above `digest` because its rows name the event type of every store below
+it. The in-memory test store is there too, because it takes its lock from that table.
 
-**plugin** (`app/plugin`). The plugin host: wasmtime components of `app/wit/plugin.wit`,
-each call in a fresh store under a time and memory budget, each `fetch` admitted against the
-plugin's manifest. It depends on the secretary crate and io-access. Start at its `README.md` and `Host::load`.
+**The interpreters**: how the box does what a model crate describes. They decide nothing. `os`
+(files and locks), `io-access` (subprocesses, HTTP, secrets), `io-local` (the box's own documents),
+`io-typeset` (Typst), `io-chains` (stores on disk), `io-model` (the `claude` CLI), `io-mail` (IMAP,
+SMTP, notmuch) and [`io-sources`](../app/io-sources/README.md) (Drive, GitHub, the web, push). Start
+at `io-access/src/run.rs` (every subprocess), `io-chains/src/objects.rs` (a store on disk) and
+`io-model/src/model.rs` (the model port).
 
-**plugin-ics** (`app/plugin-ics`). The calendar plugin, built to a bundle: `ics.wasm`, the
-calendar's reading schema `app/wit/schemas/calendar.schema`, its `plugin.toml` and the tapes
-`suzatary plugin check` replays it over. **plugin-fence** (`app/plugin-fence`) is a hostile
-plugin that `app/plugin/tests/fence.rs` runs against the host; its `emit` mode stands in for a
-connector in the tests that need a source. **testkit** (`app/testkit`) writes and runs
-fake programs for tests, and makes their scratch directories, each removed when its test ends.
+**The programs.**
 
-**cli** (`app/cli`, the binary `suzatary`; `suzatary-dev` adds the fixtures). One module per
-verb, `src/commands/<verb>.rs`; `src/verb.rs` is the argument tree and the one `match`. It
-owns the runtime (tokio), the instance file (`instance/`), the run of the HTTP server
-(`commands/serve.rs`, which builds the server's `State` from the instance), the tap that performs a proposal
-(`commands/tap.rs`) and the one file that names the mail transport
-(`commands::mail::deliver`). It depends on the model crates, the interpreters, server and plugin. Start at `verb.rs`, then the
-verb you change.
+- **server** (`app/server`): the HTTP shell. It is handed a built `State` and never reads the
+  instance file. Start at `serve/table.rs`, the one table of routes, then the handler you change. `serve/executor.rs` performs a tapped card.
+- **[cli](../app/cli/README.md)** (`app/cli`, the binary `suzatary`): one module for each verb, in
+  `src/commands/`; `src/verb.rs` is the argument tree and the one `match`. It owns the runtime, the
+  instance file (`instance/`), the run of the server (`commands/serve.rs`) and the operator's tap at a
+  terminal (`commands/tap.rs`).
+- **[plugin](../app/plugin/README.md)** (`app/plugin`): the host of WebAssembly components declared in
+  `app/wit/`. Each call gets a fresh store, a time and memory budget, and only the addresses its
+  manifest names. [plugin-ics](../app/plugin-ics/README.md) is the calendar plugin, and
+  [plugin-fence](../app/plugin-fence/README.md) is a hostile one that tests run against the host.
+- **[tooling](../app/tooling/README.md)** (`app/tooling`, the binary `train`): the repository's own
+  tool: the gate's verdicts, the release, the data push, the context table.
+- **[testkit](../app/testkit/README.md)** makes the fake programs and scratch directories of tests, and
+  **script-guards** holds the tests of `scripts/`.
 
-**wasm** (`app/wasm`). The tab's module: the Prodrome's exports at this application's schemas,
-with the evaluator, so the tab and the box give the same answers. It depends on the model
-crates. Start at
-its `README.md`.
+**The browser.**
 
-**pages** (`app/pages`). The app's pages as `viewtree` programs, compiled to wasm for the tab.
-`viewtree`, `tiles` and `prosopon` are the page framework, github.com/fulfilium/prosopon, taken by revision
-(`app/Cargo.toml`, `flake.nix`); its TypeScript is put in `web/src/prosopon` by `scripts/web-inputs.sh`.
-It depends on the model crates, viewtree and tiles; `desk.rs` holds the app's tiles. Start at `lib.rs` and `runtime.rs`.
+- **[pages](../app/pages/README.md)** (`app/pages`): each page as a `viewtree` program, a state, a
+  `step` and a view. `viewtree`, `tiles` and `prosopon` are the page framework,
+  <https://github.com/fulfilium/prosopon>, pinned by revision. `desk.rs` holds the app's tiles.
+- **[wasm](../app/wasm/README.md)** (`app/wasm`): the core as the tab runs it, the Prodrome at this
+  application's schemas, so that the tab and the box give the same answers.
+- **[web](../web/README.md)** (`web/`): the TypeScript that touches the browser, one esbuild bundle
+  with no npm package. `src/shell/` and `src/app/` hold what stands around a page. `src/prodrome/` hosts
+  any store's replica on a device (the log, the content, the pull) and names no type of this
+  application; `src/stores/` holds this application's stores, their questions and the worker that
+  answers them. `src/prosopon/` paints the pages' patches, and `scripts/web-inputs.sh` writes it from
+  the pinned framework. `docs/WEB-SPEC.md` is its contract.
 
-**web** (`web/`). The frontend: TypeScript, one esbuild bundle, no framework, no npm. It owns
-the shell (`src/app/`, `src/shell/`), the replicas' sync (`src/prodrome/`), the painter of the
-pages' patches (`src/painter/`), the DOM door (`src/view/dom.ts`) and the one door for Typst's
-HTML (`src/rich.ts`). Its wire types and decoders are generated from `app/api/src/wire.rs`
-(`src/wire/generated/`). It depends on core, wasm, pages, viewtree, Prosopon's `typeset` and
-the design system `typst-design`. Start at its `README.md`, `src/main.ts` and `src/app/app.ts`;
-`docs/WEB-SPEC.md` holds its doors and the laws no test checks.
+  The pages' programs run on the page's own thread, and the core and its replicas run in a worker. A
+  page in the worker would wait behind the core's store work before it could answer a press, and an
+  event's `preventDefault` must be decided while the event is dispatched. The tab therefore loads two
+  wasm modules, `views_bg.wasm` for the pages and `prodrome_bg.wasm` for the core. They stay two
+  because each thread compiles only the code it runs.
 
-**android** (`android/`). A portal: a WebView onto the box, https only, no credential and no
-fold. Native code exists only for OS integration: deep links, push (`Push.java`,
-`PushReceiver`), the share target and the widget. `nix/apk.nix` builds the APK without
-Gradle; `scripts/sign-apk.sh` signs it. Every update uses the same signing key.
+  Each tab runs its own worker, and so its own core. Two tabs of one device share the log in
+  IndexedDB: a message between them only says that the log grew, and each tab reads the new frames
+  itself. The content store and the browser's HTTP cache are caches of literals by name, so they
+  never hold a wrong value.
+- **android** (`android/`): a portal, a WebView onto the box over https with no credential. Native
+  code exists only for the operating system's features: links, push, the share sheet, the widget.
 
-**scripts** (`scripts/`). The operator's shell, with no interpreter: decisions over data are
-verbs of the binary. The merge gate (`merge-gate.sh`), the merge queue (`train.sh`), the
-deploy (`deploy.sh`), the data push (`train data-push`), the triage pass (`hourly-triage.sh`),
-the agent's fence (`tool-guard.sh`, `triage-fence.sh`), the web build and tests
-(`build-web.sh`, `web-test.sh`, `web-e2e.sh`, `web-static.sh`) and the generators
-(`wire.sh`, `gen-tokens.mjs`).
+**The deployment.**
 
-**nix** (`flake.nix`, `nix/`). The build and the deployment. The flake builds every package
-(`.#suzatary`, `.#suzatary-wasm`, `.#suzatary-plugins`, the APK) and the dev shells (`.#triage`
-is the operator's). `nix/units.nix` holds the units as data, which `nix/nixos-module.nix`
-and the flake's `lib.<system>.units` and `lib.<system>.etc` print. Root's are the certificate's
-`suzatary-tls` (and timer), drop-ins and a sysctl. The user's are `suzatary-web`,
-`suzatary-triage` (its timer), `suzatary-plugins`, `suzatary-mail-idle`, `suzatary-roots`,
-`suzatary-vault` and `proton-bridge`.
+- **scripts** (`scripts/`): the operator's shell. A decision over data is a verb of a binary, never a
+  script's. `merge-gate.sh` is the gate, `deploy.sh` the deploy, `hourly-triage.sh` the triage pass,
+  `tool-guard.sh` and `triage-fence.sh` the agent's fence, `wire.sh` and `gen-tokens.mjs` the generators.
+- **nix** (`flake.nix`, `nix/`): the packages, the dev shells (`.#triage` is the operator's) and the
+  units. `nix/units.nix` holds the units as data. The owner's units are `suzatary-web`,
+  `suzatary-triage`, `suzatary-plugins`, `suzatary-mail-idle`, `suzatary-roots`, `suzatary-follows`,
+  `suzatary-measure` and `suzatary-nightly-gate`, held by `suzatary-app.target`; two options add
+  `suzatary-vault` and `proton-bridge`. Another Linux runs the same Nix-built units as NixOS,
+  not a container or a bare binary, because this keeps one definition of each job, of the deploy and
+  of the rollback.
 
-**The manuals.** `OPERATOR.md` is the triage agent's prompt, `SECRETARY.md` the secretary's,
-both read at run time through `capability::Manuals`. `AGENT.md` is the guide for setting up a
-deployment; a guard holds its commands to the binary. `memory/` holds the project's recorded
-decisions.
+A deployment is two repositories. This one names no user, path or store. The owner's private one
+holds the data, `instance.toml` and a lock that pins this one, never the reverse. A deploy is a
+commit there, made by `scripts/deploy.sh`.
+
+**The manuals** are read at run time: `OPERATOR.md` is the triage agent's and `SECRETARY.md` the
+secretary's.
 
 ## 3. The stores
 
-Every store is one row of `stores!` in `app/stores/src/stores.rs`, with its tier: PUSHED
-(committed to the data repository), LOCAL (on the box and in the vault, never pushed) or CACHE
-(on the box, rebuilt by syncing). A prodrome store has its own schema and its own hold.
+Every store is one row of `stores!` in `app/stores/src/stores.rs`. Its tier says where it goes:
+*pushed* (committed to the data repository), *local* (on the box and in the vault) or *cache* (built
+again by a sync).
 
 | Store | What it holds | Tier |
 |---|---|---|
-| chains (`events/`, `events-suzatary/`) | the owner's todos (`life`, first) and the system's (`suzatary`) | pushed |
-| inbox | each proposal and its phase, a register that only climbs | pushed |
-| lines | the conversations; each line's words sealed per slot | pushed |
-| line keys | the keys of the lines' words | local |
-| memory, memory texts | which facts stand; each fact's words | pushed, local |
-| digests, digest texts | the summary tree of the conversations; its words | pushed, local |
+| chain (`events/`, `events-suzatary/`) | the owner's todos (`life`) and the system's own work | pushed |
+| inbox | each proposal, and how far it has come | pushed |
+| lines | the conversations, every word sealed | pushed |
+| line keys | the keys of those words; destroying one erases its words | local |
+| memory, memory texts | which facts the secretary keeps, and their words | pushed, local |
+| digests, digest texts | the conversations' summaries, and their words | pushed, local |
 | decisions | the recorded decisions | pushed |
-| topics, topic-aliases | the topics on rounds and notes | local |
-| plugin | what a plugin learned, at its declared schema | cache |
-| triage (`state.json`) | the dedup authority, an HMAC per message | pushed |
-| requests | each signed request the server performed | pushed |
+| topics, topic-aliases | the topics on the secretary's rounds and notes | local |
+| asks | each request a person makes of the box that is no card's answer, and what the box answered | local |
+| plugin | what a plugin learned, at the schema it declares | cache |
+| triage (`state.json`) | which messages were decided, by keyed name | pushed |
+| requests | each signed request the box performed | pushed |
+| local, uploads, kept | the box's own files, the owner's uploads, the files a verb kept for the model | local |
 
-## 4. The invariants a change can break
+A device holds the skeleton of a store and some of its content. A reading over them gives what the
+box would give at the same skeleton, or names the content it waits for; it never gives a partial
+answer. Held by `app/stores/tests/chain_skeleton.rs` and `app/inbox/tests/skeleton_reads.rs`.
 
-Each invariant names the mechanism that holds it. When the mechanism refuses your change, the
-change is wrong, not the mechanism.
+## 4. The laws a change can break
+
+Each law names the mechanism that holds it. When the mechanism refuses your change, the change is
+wrong, not the mechanism.
 
 **Meaning**
 
-- A todo's history is one fulfillment function, a `Piecewise` derived by `flatten`. A later
-  event never changes how an earlier moment reads. Held by the Prodrome's laws and
-  `suzatary verify --pins`, which the merge gate's live half runs over each chain.
-- Order is causal and time is data: ancestry alone decides what a write supersedes. Two
-  concurrent writes to one register are a conflict, shown whole, never a winner. Held by
-  `prodrome_core::fold` and its laws.
-- One evaluator prices: the Prodrome's core, on the box, in the CLI and in the tab
-  (`app/wasm`). The browser computes no fulfillment of its own. The conformance vectors are
-  frozen. Held by `web/test/wasm.test.ts` and the Prodrome's conformance tests.
+- A todo's history is one fulfillment function. A later event never changes how an earlier moment
+  reads. Held by the Prodrome's laws and by `suzatary verify --pins`.
+- Order is causal and time is data: ancestry alone decides what a write supersedes. Two concurrent
+  writes to one register are a conflict, shown whole, never a winner. Held by `prodrome_dag::fold`
+  and its laws.
+- One evaluator prices, on the box, at the terminal and in the tab. Held by `web/test/wasm.test.ts`
+  and the Prodrome's frozen conformance vectors.
 - Low fulfillment is urgent. Never flip the renderer.
-- The inbox's phase only climbs. The executor is the one performer of a tap, and `inbox::submit`
-  records an outcome under `submit.lock` and runs no effect. Held by
-  `app/stores/tests/executor.rs` and `inbox_schema.rs`.
-- Every stored format is frozen once shipped; evolution adds kinds. Held by the stored
-  vocabulary snapshots under `app/secretary/tests/` and `suzatary verify --pins`.
+- A card's phase only climbs. The executor is the one performer of a tap, and no effect runs under
+  the store's lock. Held by `app/stores/tests/executor.rs` and `inbox_schema.rs`.
+- One box performs effects. A claim on a round is a hold on that box
+  (`app/lines/src/secretary/run.rs`), so two boxes that perform from the same stores could each answer
+  a question and each send a message. `<data>/FETCHER` names the one box.
+- A stored format is frozen once shipped; evolution adds kinds. Held by the `.golden` files beside
+  the crates that store (`app/lines/tests/stored.golden`, `app/inbox/tests/inbox_events.golden` and the
+  others) and by `suzatary verify --pins`.
 
 **Authority**
 
-- The triage agent cannot send and cannot write a chain. Its verbs take an `Agent` record
-  with no field that sends; its writes are cards. Held by the `compile_fail` doc tests in
-  `app/secretary/src/agent/record.rs`, the snapshot `app/secretary/tests/mcp-surface.json` and the fence
-  `scripts/tool-guard.sh`.
-- Only the owner's tap sends mail or performs a proposal: a `Tap` minted by `Tap::of` from the
-  door's proof. Exactly one file names the transport. Held by `app/cli/tests/writes.rs`.
+- The triage agent cannot send and cannot write a chain. Its verbs take an `Agent` record with no
+  field that sends. Held by the `compile_fail` doc tests in `app/secretary/src/agent/record.rs`, the
+  snapshot `app/secretary/tests/mcp-surface.json` and the fence `scripts/tool-guard.sh`.
+- Only the owner's tap performs a proposal, through a `Tap` that `Tap::of_stored` mints from an
+  object the door took. Held by `app/cli/tests/writes.rs`.
 - The secretary's verb list is closed. Held by `app/secretary/tests/secretary-surface.json`.
-- An address is not an identity: every request asks tailscaled whose peer it is; loopback
-  never writes. The one chain write is `POST /api/objects`. Held by `app/cli/tests/writes.rs`
-  and `gate.rs`.
-- Every writer signs, and every write route asks `Trust::admits`. Held by
-  `app/cli/tests/signatures.rs`.
-- A secret is set by a tap and never read back. A probe never demands a login (`Consent` has
-  two constructors).
+- An address is not an identity: every request asks tailscaled whose peer it is, and loopback never
+  writes. Held by `app/cli/tests/writes.rs` and `app/cli/tests/gate.rs`.
+- A page writes only by handing over signed objects, to `POST /api/{chain}/objects` or
+  `POST /api/stores/{store}/objects`. The other POST routes take an error report, a device's request
+  to be trusted and a device's report, and none of them writes a chain. Every object taken asks
+  `Trust::admits`. Held by `app/cli/tests/writes.rs` and `app/cli/tests/signatures.rs`.
+- A secret is set by a tap and never read back. A probe never demands a login: `Consent` has two
+  constructors.
 
 **Content and escaping**
 
@@ -211,7 +285,7 @@ change is wrong, not the mechanism.
   `scripts/wire.sh` writes it into `web/src/wire/generated/`, which git ignores, and the type
   check reads the page against it.
 - Every identity number is redacted before a model sees it. Held by the redaction laws in
-  core.
+  `app/held/src/redact.rs`.
 
 **The repository**
 
@@ -219,6 +293,21 @@ change is wrong, not the mechanism.
   (`app/cli/tests/guards/leak.rs`, `scripts/public-tree.sh`).
 - A unit's USE stays within `budget.use`, or the unit is listed in `budget.over_use`.
   Held by `app/cli/tests/guards/context.rs`.
-- A branch reaches master only through a green `scripts/merge-gate.sh` run and the train.
+- A change lands as a pull request: GitHub runs the tree half of `scripts/merge-gate.sh`, the
+  maintainer merges, and `scripts/deploy.sh` runs the live half before it pins a revision.
 - An `app/` or `web/` change adds a fragment, `changelog.d/<branch>.md`, that the release cut
   folds. Held by the gate's `changelog` step, which reads the tree with the cut's own code.
+
+## 5. Where to look next
+
+| To | Read |
+|---|---|
+| write code here | [`AGENTS.md`](../AGENTS.md), and for TypeScript [`TS-STYLE.md`](TS-STYLE.md) |
+| change a page | [`app/pages/README.md`](../app/pages/README.md), then [`WEB-SPEC.md`](WEB-SPEC.md) |
+| add a route | `app/api/src/wire.rs`, then `app/server/src/serve/table.rs` |
+| add a verb for the secretary or the agent | [`app/secretary/README.md`](../app/secretary/README.md) |
+| connect a new source | [`app/plugin/README.md`](../app/plugin/README.md) |
+| change what is stored | `app/stores/src/stores.rs`, then the Prodrome's `SPEC.md` |
+| change who may do what | [`SECURITY.md`](../SECURITY.md) |
+| know why a rule is as it is | `suzatary decision list --store memory --grep <word>` |
+| see what is being designed | `docs/design/`, listed in [`docs/README.md`](README.md) |
