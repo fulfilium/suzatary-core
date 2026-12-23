@@ -5041,7 +5041,6 @@ h1[tabindex="-1"]:focus {
   text-decoration: none;
 }
 
-/* Its header stands still while its talk scrolls under it, in its tile or, alone, in the document. */
 /* Beside other tiles it scrolls its own tile, whose top no header covers. */
 .tiled .panelheader {
   top: 0;
