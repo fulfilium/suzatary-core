@@ -21,7 +21,11 @@ mkdirSync(OUT, { recursive: true });
 
 const picture = async (page: string, state: string): Promise<void> => {
   await new Promise((later) => setTimeout(later, 300));
-  await app.page.screenshot(join(OUT, `phone-light-updates-${page.replace(/[^a-z]+/gi, "-")}-${state}.png`));
+  for (const theme of ["light", "dark"] as const) {
+    await app.page.colorScheme(theme);
+    await app.page.screenshot(join(OUT, `phone-${theme}-updates-${page.replace(/[^a-z]+/gi, "-")}-${state}.png`));
+  }
+  await app.page.colorScheme(null);
 };
 
 // A page is told what is in view when that changes, so a touch is a real scroll there and back.
@@ -426,6 +430,11 @@ app.scene("the updates control: after an act of this device, an outside write is
   await doneFromList(app.page, todos.flat.id);
   await app.page.waitFor(`document.querySelector('${row(todos.flat.id)}') === null`, { timeout: 8000 });
   await app.page.scrollSettled();
+  await picture("own done", "4-own-act");
+  // The end of the Undo window is the answer to the person's own ask, which draws what waits with it. Until the box
+  // takes the act, a reading that holds it is the person's too, whatever else it holds.
+  await app.page.waitFor(`!document.getElementById("toast").textContent.includes("Undo")`, { timeout: HOLD_MS + 8000 });
+  await app.page.waitFor(`/^\\d\\d:\\d\\d$/.test(${piledSays(todos.flat.id)})`, { timeout: 15000 });
   // Chosen after the act: the group it left may have closed, and a change to a closed group's one line moves nothing.
   const [other, below] = await app.page.evaluate<string[]>(visibleRows);
   assert.ok(other !== undefined && below !== undefined, "the window holds another row, and one below it to be moved");
@@ -462,6 +471,7 @@ app.scene("the updates control: the person's own Inbox answer is drawn at once, 
   await app.page.waitFor(`fetch("/api/fold").then((r) => r.json()).then((b) => b.entries.some((e) => e.todo === "e2eholdown"))`, { timeout: HOLD_MS + 15000 });
   await app.page.waitFor(`${pileWhen(HELD)} + ${pileWhen("on its way")} === 0`, { timeout: 15000 });
   await new Promise((later) => setTimeout(later, AFTER_MS));
+  await picture("own answer", "4-own-act");
   assert.deepEqual(await app.page.evaluate<string[]>(LINE_STOOD), [], "no updates line stood");
 });
 
@@ -477,6 +487,7 @@ app.scene("the updates control: the person's own line to the Secretary is drawn 
   await tapped(app.page, ".composesend");
   await app.page.waitFor(`document.querySelector(".turns").textContent.includes("remember the side door")`, { timeout: 4000 });
   await app.page.waitFor(`document.querySelectorAll(".turns .turn-model").length > ${answers}`, { timeout: 20000 });
+  await picture("own line", "4-own-act");
   await new Promise((later) => setTimeout(later, AFTER_MS));
   assert.ok((await app.page.evaluate<string>("location.hash")).includes(id), "the reader is on the conversation");
   assert.deepEqual(await app.page.evaluate<string[]>(LINE_STOOD), [], "no updates line stood");
