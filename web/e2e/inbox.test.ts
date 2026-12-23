@@ -6,8 +6,6 @@
 
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 
 import { atTheTerminal, fold, INBOX_HELD, openInbox, PHONE, PROPOSED_BASE, rerunTriage, SIGNED_POST, suite, tapAtTheFoot, tapped, WRITE_BASE, converse } from "./harness";
 import cast from "../test/cast";
@@ -15,8 +13,6 @@ import cast from "../test/cast";
 const { proposed } = cast.world;
 
 const app = await suite("inbox");
-const SHOTS = process.env["SUZATARY_SHOTS"] ?? join(tmpdir(), "suzatary-shots");
-const photographed = (name: string): Promise<void> => app.page.screenshot(join(SHOTS, `${name}.png`));
 
 /** The todo the fixture's run proposes adding, and the one it proposes closing. */
 const ADDED = proposed.id;
@@ -288,7 +284,7 @@ app.scene("a send that sent nothing offers Try again, and trying again sends it 
   assert.equal(await decisionOf(id), "completed", "sending it closed its decision");
 });
 
-/** Where the phone-width pictures of a folded and an opened diff go, when a run asks for them. */
+/** Where the phone-width pictures of a scene go, when a run asks for them. */
 const SHOTS = process.env["SUZATARY_DIFF_SHOTS"];
 const shoot = async (selector: string, name: string): Promise<void> => {
   if (SHOTS === undefined) return;
@@ -408,13 +404,13 @@ app.scene("a card read while the box is away says so in the page's words, and ha
   assert.equal(said.includes("Failed to fetch"), false, said);
   for (const scheme of ["light", "dark"] as const) {
     await app.page.colorScheme(scheme);
-    await photographed(`phone-${scheme}-inbox-box-away`);
+    await shoot(".inboxpage .decision-unresolved", `phone-${scheme}-inbox-box-away`);
   }
   await app.page.colorScheme(null);
   await app.page.evaluate(`(window.e2eSameDocument = true)`);
   await app.page.resumeRequests();
   await app.page.waitFor(`document.querySelector('${card} .act-send') !== null`, { timeout: 45000 });
   assert.equal(await app.page.evaluate<boolean>(`window.e2eSameDocument === true`), true);
-  await photographed("phone-light-inbox-box-back");
+  await shoot(card, "phone-light-inbox-box-back");
   await dismissed(card, "e2e cleanup");
 });
