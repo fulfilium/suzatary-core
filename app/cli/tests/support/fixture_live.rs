@@ -132,7 +132,7 @@ fn no_certificate(root: &Path) -> anyhow::Result<PathBuf> {
 /// without the directory `except`, and without any store's record of heads: the copy takes no
 /// store's lock, so a record copied beside objects copied at another instant could name another
 /// history, and a store with no record derives its heads.
-fn copy_tree(from: &Path, to: &Path, except: &Path) -> std::io::Result<()> {
+pub(super) fn copy_tree(from: &Path, to: &Path, except: &Path) -> std::io::Result<()> {
     std::fs::create_dir_all(to)?;
     for entry in std::fs::read_dir(from)? {
         let entry = entry?;

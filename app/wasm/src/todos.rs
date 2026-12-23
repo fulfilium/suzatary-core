@@ -103,14 +103,8 @@ impl Todos {
         note: &str,
     ) -> Result<String, JsError> {
         let (at, untrusted) = revising(at, untrusted)?;
-        let (_, (nodes, _)) = self.0.read().map_err(refused)?;
-        let before = suzatary_todo::todos::current(nodes, at, id).ok_or_else(|| {
-            refused(format!(
-                "the chain holds no content for todo {}",
-                suzatary_base::refusal::shown(id)
-            ))
-        })?;
-        let event = authoring::confirm_todo(&before, at, actor, &untrusted, note)
+        let (_, sides) = self.0.read().map_err(refused)?;
+        let event = authoring::confirm_todo(sides, id, at, actor, &untrusted, note)
             .map_err(|e| refused(e.to_string()))?;
         Ok(canonical(&event))
     }
@@ -297,6 +291,10 @@ fn streams(nodes: &[Node]) -> BTreeMap<&str, Vec<(&Hash, &TodoEvent)>> {
 
 #[cfg(test)]
 mod tests {
+    use prodrome_wasm_exports::{Replica, Sender};
+    use suzatary_base::chains::ChainName;
+
+    use crate::left_out::Marks;
     use crate::{Chains, Todos};
 
     /// The objects of the chain written under `written`, as `Todos::new` takes them.
@@ -327,7 +325,11 @@ mod tests {
         let untrusted = r#"["triage"]"#;
         let held = || {
             let mut chains = Chains::new();
-            chains.hold("life", &objects, untrusted).expect("holds");
+            let name = ChainName::new("life").expect("a name");
+            let replica = Replica::composed(&objects, Sender::Stranger).expect("reads");
+            let actor = prodrome_data::event::Actor::new("triage").expect("an actor");
+            let policy = prodrome_data::policy::Untrusted::of([actor]);
+            chains.hold(name, Ok((&replica, Marks::default(), policy)));
             (Todos::new(&objects).expect("reads"), chains)
         };
         let pinned = std::fs::read_to_string(written.join("readings.txt")).expect("the pin");

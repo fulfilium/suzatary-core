@@ -265,6 +265,8 @@ const PRICED = `document.querySelectorAll(".tree .row .markpct").length > 0`;
 /** The store whose situations stand under no group: no root, so the box sends no price. */
 const UNROOTED = required("E2E_BASE_UNROOTED");
 const WEIGHTED = required("E2E_BASE_WEIGHTED");
+/** The store of one todo that two writers changed apart, in its words and in its number. */
+const APART = required("E2E_BASE_APART");
 
 /** The list grouped `by`, its finder shut again. */
 const groupedBy =
@@ -425,6 +427,16 @@ const SHOTS: readonly Shot[] = [
   { name: "list-weighted", hash: "#/", base: WEIGHTED, ready: `document.body.innerText.includes("matters little")` },
   // A weighted group's own page: how it is composed, its rule line and the note on the member with an offset.
   { name: "todo-weighted-group", hash: "#/todo/home", base: WEIGHTED, ready: `document.querySelector(".todoview .grouprule .rationale") !== null` },
+  // Two writers changed the todo apart: both versions of its words, and the notice of what settles them.
+  {
+    name: "todo-changed-apart",
+    hash: `#/todo/${todos.flat.id}`,
+    base: APART,
+    ready: `document.querySelector(".conflictbox .candidates") !== null`,
+    act: async (page: Page): Promise<void> => {
+      await page.evaluate(`document.querySelector(".conflictbox").scrollIntoView({ block: "center" })`);
+    },
+  },
   // The same store as one flat list, in the order `todos open` gives.
   { name: "list-planned-flat", hash: "#/", base: PLANNED, ready: PRICED, act: groupedBy("Flat"), undo: groupedBy("Groups") },
   // The flat list's foot on a phone: the action that moves nothing stands last, with no gain.

@@ -64,7 +64,7 @@ const read = (i: readonly Named[], t: Lines, held = chains): string[] => {
   const p = inboxStoreOf(new core.Proposals(), i)
   const priced = new core.Chains()
   try {
-    for (const h of held) priced.hold(h.name, objectsOf(h.objects), JSON.stringify(h.untrusted))
+    holdAll(priced, held.map(c => heldChain(core, c.name, c.objects, c.untrusted)))
     const memory = JSON.stringify(box.memory)
     return [
       ((r): string => {

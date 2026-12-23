@@ -145,11 +145,11 @@ evaluating one copies the data tree into the Nix store.
 **Also tried, and not tried.** On Ubuntu 24.04 (x86_64, no NixOS) the web
 unit's start script ran with the unit's `PATH` and refused with no Tailscale
 address. A dry run shows 438 derivations to build `.#suzatary` from source there:
-the public binary cache holds aarch64 only. We did not run any unit under a
-systemd manager, start the web app, use a real tailnet, or try Debian or Fedora.
-Fedora with SELinux, certificate bundle paths for `git` and `nix` in a unit, and
-the `tailscaled` socket path (`/run/tailscale/tailscaled.sock`, fixed in
-`app/cli/src/paths.rs`) are open until stage 5.
+the public binary cache holds aarch64 only. Stage 5 ran the units under systemd
+on Debian 13 and on Fedora 45 with SELinux enforcing, fetched over HTTPS with
+`git` and `nix` in a unit's environment, and found that Tailscale's own package
+listens on the socket `app/cli/src/paths.rs` names. We have not built or started
+the web app on another Linux, or used a real tailnet there.
 
 We also did not try tools that apply NixOS modules on other distributions, or a
 user-level Nix module manager. Each adds a dependency and a second way to say
@@ -243,6 +243,12 @@ for a bare server were run only as far as a container without systemd allows.
 - **Waits for:** stage 3.
 
 ### Stage 5: two distributions, after a reboot (level 0.80)
+
+Done. [`scripts/box-vm.sh`](../scripts/box-vm.sh) boots a Debian 13 and a Fedora
+45 cloud image, installs with a stub `tailscale` and reboots, and
+`.github/workflows/anylinux.yml` runs it weekly and when what it reads changes.
+The application is not built there: the web unit runs its start script from the
+checkout, which refuses without a Tailscale address.
 
 - **Changes:** a scheduled workflow boots a Debian and a Fedora cloud image,
   installs with a stub `tailscale`, reboots, and checks the timers and the web

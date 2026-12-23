@@ -148,7 +148,8 @@ pub struct Authored {
     pub waiting_on: String,
     /// The `//` comment above the priority, line by line.
     pub rationale: Vec<String>,
-    /// The authored FPL spec, printed by [`suzatary_base::term_json::to_json`].
+    /// The todo's spec in force, printed by [`suzatary_base::term_json::to_json`]: a later write of
+    /// the spec leaves the record. Of two written apart it is the one of the least object name.
     #[ts(type = "SpecNode | null")]
     pub spec: Option<Opaque>,
     pub actor: String,

@@ -95,7 +95,7 @@ fn instance_key(data: &DataRoot) -> String {
         .collect()
 }
 
-/// Where tailscaled's socket is on NixOS.
+/// Where tailscaled's socket is, with NixOS's package and with Tailscale's own.
 const TAILSCALED_SOCKET: &str = "/run/tailscale/tailscaled.sock";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
