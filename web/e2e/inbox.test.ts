@@ -284,7 +284,7 @@ app.scene("a send that sent nothing offers Try again, and trying again sends it 
   assert.equal(await decisionOf(id), "completed", "sending it closed its decision");
 });
 
-/** Where the phone-width pictures of a scene go, when a run asks for them. */
+/** Where the phone-width pictures of a folded and an opened diff go, when a run asks for them. */
 const SHOTS = process.env["SUZATARY_DIFF_SHOTS"];
 const shoot = async (selector: string, name: string): Promise<void> => {
   if (SHOTS === undefined) return;
@@ -392,25 +392,24 @@ app.scene("cards of interleaved conversations stay where they were first drawn",
 
 // A deploy restarts the box under an open page. What a card's read did not get is asked again when the stream reopens.
 app.scene("a card read while the box is away says so in the page's words, and has its buttons once it is back, with no reload", async () => {
-  const id = await propose(WRITE_BASE, "propose the reply opened by its question", 0);
+  // Its own reply: one that an earlier scene answered makes no new card.
+  const id = await propose(WRITE_BASE, "propose the reply met while the box restarts", 0);
   const card = `.inboxpage .proposal[data-conversation="${id}"]`;
+  await openInbox(app.page, WRITE_BASE);
+  await app.page.waitFor(`document.querySelector('${card} .act-send') !== null`, { timeout: 15000 });
   await app.page.navigate(`${WRITE_BASE}/#/`);
   await app.page.failRequests(["/events", "/drawn"]);
   await app.page.navigate(`${WRITE_BASE}/#/inbox`);
   await app.page.reload();
-  await app.page.waitFor(`document.querySelector(".inboxpage .decision-unresolved .problem") !== null`, { timeout: 15000 });
-  const said = await app.page.evaluate<string>(`document.querySelector(".inboxpage").textContent`);
+  // Unread, the card carries no conversation of its own to find it by: its subject names it.
+  const unread = `[...document.querySelectorAll(".inboxpage .decision-unresolved")].find((e) => e.textContent.includes("The reply met while the box restarts") && e.querySelector(".problem") !== null)`;
+  await app.page.waitFor(`${unread} !== undefined`, { timeout: 15000 });
+  const said = await app.page.evaluate<string>(`${unread}.textContent`);
   assert.match(said, /the box could not be reached/);
-  assert.equal(said.includes("Failed to fetch"), false, said);
-  for (const scheme of ["light", "dark"] as const) {
-    await app.page.colorScheme(scheme);
-    await shoot(".inboxpage .decision-unresolved", `phone-${scheme}-inbox-box-away`);
-  }
-  await app.page.colorScheme(null);
+  assert.equal((await app.page.evaluate<string>(`document.querySelector(".inboxpage").textContent`)).includes("Failed to fetch"), false);
   await app.page.evaluate(`(window.e2eSameDocument = true)`);
   await app.page.resumeRequests();
   await app.page.waitFor(`document.querySelector('${card} .act-send') !== null`, { timeout: 45000 });
   assert.equal(await app.page.evaluate<boolean>(`window.e2eSameDocument === true`), true);
-  await shoot(card, "phone-light-inbox-box-back");
   await dismissed(card, "e2e cleanup");
 });
