@@ -201,13 +201,17 @@
           sourceRoot = "source/app";
           CARGO_TARGET_DIR = "target";
           strictDeps = true;
+          cargoVendorDir = dependencies.vendor;
         };
         # THE DEPENDENCY BUILDS DO NOT READ THE RELEASE: the workspace's version is fixed
         # (`app/Cargo.toml`), and the release is a stamp on the binary alone.
-        depsOf = craneLib.buildDepsOnly;
+        dependencies = import ./nix/deps.nix {
+          inherit lib pkgs craneLib;
+          lock = ./app/Cargo.lock;
+          manifest = ./app/Cargo.toml;
+        };
+        inherit (dependencies) depsOf;
         cargoArtifacts = depsOf commonArgs;
-        # The vendored lock, for the wasm builds that start from no dependency build.
-        cargoVendorDir = craneLib.vendorCargoDeps { cargoLock = ./app/Cargo.lock; };
         appCrate = args: craneLib.buildPackage (commonArgs // { inherit cargoArtifacts; } // args);
 
         # THE MODEL CRATES ALONE: what the wire's generator and the conformance vectors compile, so
@@ -337,12 +341,8 @@
           '';
           args = commonArgs // {
             src = wasmSrc [ ];
-            inherit cargoVendorDir;
-            preBuild = ''
-              for registry in "$cargoVendorDir"/*/; do
-                export CARGO_BUILD_RUSTFLAGS="--remap-path-prefix=''${registry%/}=/build/cargo-vendor-dir"
-              done
-            '';
+            CARGO_BUILD_RUSTFLAGS = lib.concatMapStringsSep " "
+              (dir: "--remap-path-prefix=${dir}=/build/cargo-vendor-dir") dependencies.registryDirs;
             nativeBuildInputs = [ pkgs.lld ];
             doCheck = false;
           };
@@ -445,7 +445,6 @@
             ] ++ members "/Cargo.toml" [ "plugin-fence" ] ++ library "/Cargo.toml");
           };
           cargoArtifacts = null;
-          inherit cargoVendorDir;
           nativeBuildInputs = [ pkgs.lld pkgs.wasm-tools ];
           doCheck = false;
           doInstallCargoArtifacts = false;
@@ -496,7 +495,6 @@
             ] ++ members "/Cargo.toml" [ "plugin-ics" ] ++ library "/Cargo.toml");
           };
           cargoArtifacts = null;
-          inherit cargoVendorDir;
           doCheck = false;
           doInstallCargoArtifacts = false;
           buildPhaseCargoCommand = ''
@@ -806,7 +804,7 @@
             module = self.nixosModules.default;
             # Every cargo build of the workspace reads the vendored lock, so a closure that holds a
             # build of the app holds this.
-            workspace = cargoVendorDir;
+            workspace = dependencies.vendor;
             anAppBuild = suzatary-junk-seed;
           };
           # systemd reads every unit, all the optional ones included. It only warns of a key or a
