@@ -118,9 +118,6 @@ impl NewEvent {
     }
 }
 
-/// The text of `app/wit/schemas/event.schema`: the event a calendar sink's `render` reads.
-pub const SINK_SCHEMA: &str = include_str!("../../../wit/schemas/event.schema");
-
 /// The `actor` of every insert object, which the schema requires of an event.
 const ACTOR: &str = "box";
 
@@ -163,6 +160,9 @@ impl<'de> serde::Deserialize<'de> for NewEvent {
 mod tests {
     use prodrome_data::event::{canonical, parse_event};
     use prodrome_declared::{Declaration, Declared};
+
+    /// The event a calendar sink's `render` reads.
+    const SINK_SCHEMA: &str = include_str!("../../../wit/schemas/event.schema");
 
     use super::*;
 

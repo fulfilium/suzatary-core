@@ -15,6 +15,8 @@ pub enum Provider {
 }
 
 impl Provider {
+    pub const ALL: [Self; 2] = [Provider::Google, Provider::Microsoft];
+
     /// The actor its occurrences are written as, which names their calendars
     /// (`PLUGIN_<ACTOR>_…`).
     #[must_use]
@@ -43,7 +45,7 @@ impl Provider {
     /// The provider spelt `word`.
     #[must_use]
     pub fn of_word(word: &str) -> Option<Self> {
-        [Provider::Google, Provider::Microsoft]
+        Self::ALL
             .into_iter()
             .find(|provider| provider.word() == word)
     }
@@ -124,7 +126,7 @@ impl Provider {
     #[must_use]
     pub fn of_table(table: &Manifest) -> Option<Self> {
         let bundle = table.pin().from.bundle().as_str();
-        [Provider::Google, Provider::Microsoft]
+        Self::ALL
             .into_iter()
             .find(|provider| provider.bundles().contains(&bundle))
     }

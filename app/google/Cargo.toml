@@ -23,8 +23,6 @@ suzatary-health.workspace = true
 thiserror.workspace = true
 serde.workspace = true
 chrono.workspace = true
-sha2.workspace = true
-hex.workspace = true
 
 [features]
 nothing = ["suzatary-base/nothing", "suzatary-store/nothing", "suzatary-todo/nothing", "suzatary-mail/nothing", "suzatary-services/nothing"]

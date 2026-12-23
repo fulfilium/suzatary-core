@@ -12,19 +12,21 @@ const MAX: usize = 500;
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct CalendarName(String);
 
+/// The plugin and the calendar that `PLUGIN_<PLUGIN>_<CALENDAR>` names.
+fn parts(name: &str) -> Option<(&str, &str)> {
+    name.strip_prefix("PLUGIN_")?.split_once('_')
+}
+
 impl CalendarName {
     pub fn parse(text: &str) -> Result<Self, NotAnOccurrence> {
         let shaped = text.len() <= 96
-            && text
-                .strip_prefix("PLUGIN_")
-                .and_then(|rest| rest.split_once('_'))
-                .is_some_and(|(plugin, calendar)| {
-                    !plugin.is_empty()
-                        && !calendar.is_empty()
-                        && text
-                            .bytes()
-                            .all(|b| b.is_ascii_uppercase() || b.is_ascii_digit() || b == b'_')
-                });
+            && parts(text).is_some_and(|(plugin, calendar)| {
+                !plugin.is_empty()
+                    && !calendar.is_empty()
+                    && text
+                        .bytes()
+                        .all(|b| b.is_ascii_uppercase() || b.is_ascii_digit() || b == b'_')
+            });
         if shaped {
             Ok(Self(text.to_owned()))
         } else {
@@ -32,36 +34,6 @@ impl CalendarName {
                 suzatary_base::spelling::shorten(text, 100).to_owned(),
             ))
         }
-    }
-
-    /// The name a calendar's occurrences are kept under: `PLUGIN_<PROVIDER>_` and the account's
-    /// folder for its own calendar, and a digest of the calendar's id after it for each other, so
-    /// a calendar keeps its name however the list is ordered. A folder too long for a calendar's
-    /// name is spelt by its digest.
-    ///
-    /// # Errors
-    /// None for any account and calendar the box reads.
-    pub fn of(
-        provider: super::Provider,
-        account: &suzatary_mail::mail::address::EmailAddress,
-        calendar: &super::Listed,
-    ) -> Result<Self, NotAnOccurrence> {
-        use sha2::Digest as _;
-        let digest = |text: &str, digits: usize| {
-            hex::encode_upper(sha2::Sha256::digest(text.as_bytes()))[..digits].to_owned()
-        };
-        let folder = account_folder(account);
-        let folder = if folder.len() <= 60 {
-            folder
-        } else {
-            digest(&folder, 16)
-        };
-        let plugin = provider.actor().to_ascii_uppercase();
-        Self::parse(&if calendar.primary {
-            format!("PLUGIN_{plugin}_{folder}")
-        } else {
-            format!("PLUGIN_{plugin}_{folder}_{}", digest(&calendar.id, 8))
-        })
     }
 
     #[must_use]
@@ -72,7 +44,7 @@ impl CalendarName {
     /// The provider whose namespace it is in.
     #[must_use]
     pub fn provider(&self) -> Option<super::Provider> {
-        [super::Provider::Google, super::Provider::Microsoft]
+        super::Provider::ALL
             .into_iter()
             .find(|provider| self.of_plugin(provider.actor()))
     }
@@ -81,19 +53,13 @@ impl CalendarName {
     /// calendars that plugin reads, and so the only ones it may report.
     #[must_use]
     pub(crate) fn of_plugin(&self, plugin: &str) -> bool {
-        self.0
-            .strip_prefix("PLUGIN_")
-            .and_then(|rest| rest.split_once('_'))
-            .is_some_and(|(namespace, _)| namespace.eq_ignore_ascii_case(plugin))
+        parts(&self.0).is_some_and(|(namespace, _)| namespace.eq_ignore_ascii_case(plugin))
     }
 
     /// The part after the plugin's namespace, as a page labels it: `WORK` of `PLUGIN_ICS_WORK`.
     #[must_use]
     pub fn label(&self) -> &str {
-        self.0
-            .strip_prefix("PLUGIN_")
-            .and_then(|rest| rest.split_once('_'))
-            .map_or(self.0.as_str(), |(_, calendar)| calendar)
+        parts(&self.0).map_or(self.0.as_str(), |(_, calendar)| calendar)
     }
 }
 
@@ -101,14 +67,6 @@ impl fmt::Display for CalendarName {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(&self.0)
     }
-}
-
-/// An account's maildir folder in capitals, what its calendars and its Google grant are named by.
-#[must_use]
-pub fn account_folder(account: &suzatary_mail::mail::address::EmailAddress) -> String {
-    suzatary_mail::mail::account::slug_of(account.as_str())
-        .to_ascii_uppercase()
-        .replace(|c: char| !c.is_ascii_alphanumeric(), "_")
 }
 
 /// One occurrence of one event: the store's key.
@@ -234,39 +192,5 @@ mod tests {
         assert_eq!(spaced.key(), "PLUGIN_ICS_HOME 20261005T130000Z a b@c");
         assert_eq!(OccurrenceId::parse(&spaced.key()), Ok(spaced));
         assert!(OccurrenceId::parse("PLUGIN_ICS_HOME 20261005").is_err());
-    }
-
-    /// Every provider names its calendars in its own namespace, the account's own as its folder,
-    /// and a long address by its digest.
-    #[test]
-    fn a_calendars_name_is_its_own() {
-        use crate::calendar::{Listed, Provider};
-        use suzatary_mail::mail::address::EmailAddress;
-        let ada = suzatary_testkit::world::mail::ada_address();
-        let long =
-            EmailAddress::new(&format!("{}@example.test", "a".repeat(120))).expect("an address");
-        let listed = |id: &str, primary| Listed {
-            id: id.to_owned(),
-            primary,
-        };
-        for (provider, namespace) in [
-            (Provider::Google, "PLUGIN_GOOGLE_"),
-            (Provider::Microsoft, "PLUGIN_MICROSOFT_"),
-        ] {
-            let own = CalendarName::of(provider, &ada, &listed("a", true)).expect("a name");
-            assert_eq!(own.as_str(), format!("{namespace}ADA_AT_EXAMPLE_TEST"));
-            let team = CalendarName::of(provider, &ada, &listed("team", false)).expect("a name");
-            assert!(
-                team.as_str()
-                    .starts_with(&format!("{namespace}ADA_AT_EXAMPLE_TEST_")),
-                "{team}"
-            );
-            assert!(team.of_plugin(provider.actor()));
-            for primary in [true, false] {
-                let name = CalendarName::of(provider, &long, &listed("x", primary))
-                    .expect("a long address's calendar is named by its digest");
-                assert!(name.of_plugin(provider.actor()), "{name}");
-            }
-        }
     }
 }

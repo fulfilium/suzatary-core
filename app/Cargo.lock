@@ -4647,12 +4647,10 @@ name = "suzatary-google"
 version = "0.0.0"
 dependencies = [
  "chrono",
- "hex",
  "prodrome-data",
  "prodrome-declared",
  "proptest",
  "serde",
- "sha2",
  "suzatary-address",
  "suzatary-base",
  "suzatary-google",
