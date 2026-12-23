@@ -56,7 +56,7 @@ const served = (): readonly string[] => {
 let toldServed = ""
 
 /** `q` asked of the worker in `lane`, behind the chains served as the tab knows them now. */
-export async function ask<K extends questions.Kind>(q: questions.Of<K>, lane: lanes.Lane): Promise<questions.Answer<K>> {
+export async function stood<K extends questions.Kind>(q: questions.Of<K>, lane: lanes.Lane): Promise<remote.Stood<questions.Answer<K>>> {
   await turnOf(lane)
   const names = served()
   const key = JSON.stringify(names)
@@ -65,7 +65,11 @@ export async function ask<K extends questions.Kind>(q: questions.Of<K>, lane: la
     toldServed = key
     void remote.ask({ type: "Served", chains: names }, lanes.FIRST)
   }
-  return remote.ask(q, lane)
+  return remote.stood(q, lane)
+}
+
+export async function ask<K extends questions.Kind>(q: questions.Of<K>, lane: lanes.Lane): Promise<questions.Answer<K>> {
+  return (await stood(q, lane)).v
 }
 
 type Heard = { readonly chain: string; readonly box: ReadonlyMap<string, heads.Heads | null> }
@@ -94,12 +98,7 @@ export function watchOthers(listener: () => void): () => void {
 }
 
 const NONE: UnsentRead = { todos: {}, acts: [], refused: [], stranded: 0, losses: [], waiting: 0 }
-// `named` is this tab's writes known before the store was read: it only grows, so it held them, and those it lists as waiting.
-// The state a store was read at: a write that neither waits nor was refused is one the box took.
-const writesIn = (named: readonly string[], u: UnsentRead): At => {
-  const waiting = u.acts.map(a => a.name)
-  return { read: { tab: [...named, ...waiting] }, waiting, refused: u.refused.map(r => r.name) }
-}
+const writesIn = (named: readonly string[], u: UnsentRead): At => remote.writesAt(named, u.acts.map(a => a.name), u.refused.map(r => r.name))
 
 type UnsentAt = { readonly read: UnsentRead; readonly writes: At }
 const NOTHING: UnsentAt = { read: NONE, writes: writesIn([], NONE) }
@@ -381,4 +380,4 @@ export function restoreFold(): void {
   if (cached !== null) store.dispatch({ type: "Cached", fold: cached })
 }
 
-export default { ask }
+export default { ask, stood }

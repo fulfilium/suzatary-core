@@ -162,6 +162,8 @@ const undoFromToast = async (page: Page): Promise<void> => {
   await page.waitFor(toastSays("Undid: "), { timeout: 8000 });
 };
 
+const UNSENT = `(document.getElementById("outbox")?.textContent ?? "").includes("not sent yet")`;
+
 /** How far `keptEdit` takes a todo's edit: the editor open, one character typed, saved with the box out of reach, then the box back. */
 type Stage = "open" | "typed" | "kept" | "done";
 
@@ -210,11 +212,11 @@ async function keptSteps(page: Page, stage: Stage): Promise<void> {
       );
       throw new Error(`${String(e)}; the page was ${state}`);
     });
-  await page.waitFor(`document.querySelector(".todoview .legend.stale") !== null`, { timeout: 15000 });
+  await page.waitFor(UNSENT, { timeout: 15000 });
   await toastAway(page);
   if (stage === "kept") return;
   await keptLetGo();
-  await page.waitFor(`document.querySelector(".todoview .legend.stale") === null`, { timeout: 15000 });
+  await page.waitFor(`!(${UNSENT})`, { timeout: 15000 });
 }
 
 /** The box let through again, so the next scene starts from a page that can load. */
@@ -394,7 +396,7 @@ function sendInInbox(width: number): Shot {
 const workerAnswers = (mode: "hold" | "refuse", kinds: readonly string[], replay: boolean, strand = false): string => `(() => {
   const orig = Worker.prototype.postMessage;
   const held = [];
-  const say = (w, id, v) => setTimeout(() => w.dispatchEvent(new MessageEvent("message", { data: { id, answer: { type: "Val", v } } })), 30);
+  const say = (w, id, v) => setTimeout(() => w.dispatchEvent(new MessageEvent("message", { data: { id, answer: { type: "Val", v }, outstanding: { waiting: [], refused: [] } } })), 30);
   window.__release = () => {
     Worker.prototype.postMessage = orig;
     if (${replay}) for (const [w, m] of held) orig.call(w, m);
@@ -531,8 +533,8 @@ const SHOTS: readonly Shot[] = [
     undo: async (page: Page): Promise<void> => tickedTo(page, 1, false),
   },
   // A todo's body edited on its page: the field before and after its first keystroke, the edit kept on the device
-  // with the box out of reach (the head shows it with no note, and the box's parts say when they were read), and the
-  // box back (the page is read again and the dates go).
+  // with the box out of reach (the head shows the new words, and the bar at the top counts the write), and the box back
+  // (the bar goes).
   ...(["open", "typed", "kept", "done"] as const).map(
     (stage): Shot => ({
       name: `todo-edit-${stage}`,
@@ -570,7 +572,7 @@ const SHOTS: readonly Shot[] = [
       await snap("moves-linked-due");
     },
   },
-  // The thirty days of a goal whose finished linked work moved its level, and of a todo that nothing moves.
+  // The thirty days of a goal whose finished linked work moved its level, and of one that nothing moves; one with only effects has none.
   {
     name: "thirty",
     split: true,
@@ -578,7 +580,7 @@ const SHOTS: readonly Shot[] = [
     ready: `document.querySelectorAll(".tree .row").length > 0`,
     base: WRITE_BASE,
     act: async (page: Page, snap: (name: string) => Promise<void>): Promise<void> => {
-      const [goal, work, still] = ["tidyrooms", "scrubfloor", "waterplant"];
+      const [goal, work, still, open] = ["tidyrooms", "scrubfloor", "waterplant", "airrooms"];
       atTheTerminal(["situation", "add", goal, "--body", "Tidy rooms", "--level", "0.3", "--why", "Declared by the gallery."]);
       atTheTerminal(["todo", "add", work, "--body", "Scrub the floor"]);
       atTheTerminal(["todo", "update", work, "--moves", `+${goal}=0.7`]);
@@ -592,6 +594,14 @@ const SHOTS: readonly Shot[] = [
         await page.evaluate(`document.querySelector(".pricebox").scrollIntoView({ block: "center" })`);
         await snap(name);
       }
+      atTheTerminal(["todo", "add", open, "--body", "Air the rooms"]);
+      atTheTerminal(["todo", "update", open, "--moves", `+${goal}=0.9`]);
+      await page.navigate(`${WRITE_BASE}/api/about`);
+      await page.navigate(`${WRITE_BASE}/#/todo/${open}`);
+      await page.waitFor(`document.querySelector(".todomoves") !== null && (document.querySelector(".todohead")?.textContent ?? "").includes("moves Tidy rooms")`, { timeout: 30000 });
+      await snap("thirty-effects-top");
+      await page.evaluate(`document.querySelector(".todomoves").scrollIntoView({ block: "start" })`);
+      await snap("thirty-effects");
     },
   },
   // The form that states what a todo does for its goals: shut, nothing linked, a refusal, two goals with a date, just tapped, on its way, saved, a goal taken off, kept with the box out of reach, and undone.
@@ -651,7 +661,7 @@ const SHOTS: readonly Shot[] = [
       await page.click(".servessave .button");
       await page.waitFor(`document.querySelector(".servessave") === null`);
       await snap("moves-form-tapped");
-      await page.waitFor(`document.querySelector(".todoview .legend.stale") !== null`, { timeout: 15000 });
+      await page.waitFor(UNSENT, { timeout: 15000 });
       await centre(".movesbox");
       await snap("moves-form-sent");
       await release();
@@ -668,7 +678,7 @@ const SHOTS: readonly Shot[] = [
       await snap("moves-form-leaves");
       await page.block(["*/objects*"]);
       await page.click(".servessave .button");
-      await page.waitFor(`(document.getElementById("outbox")?.textContent ?? "").includes("not sent yet")`, { timeout: 15000 });
+      await page.waitFor(UNSENT, { timeout: 15000 });
       await centre("#outbox");
       await snap("moves-form-kept");
       await page.block([]);

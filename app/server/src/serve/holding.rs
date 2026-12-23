@@ -1,5 +1,5 @@
 //! Which of the writes a reader names the state it is answered from holds, said once for every
-//! read, a 304 too.
+//! read, a 304 too: the todo chains and every store a tab holds are asked.
 //!
 //! The reader names its writes because heads would not tell it: a write with another on top is no
 //! head, and every chain's heads are longer than most answers.
@@ -14,6 +14,7 @@ use suzatary_base::refusal::Refusal;
 use super::State;
 use super::reply::refused;
 use super::route::blocking;
+use super::stores;
 
 /// The writes the reader asks about, comma-separated.
 pub const WROTE_HEADER: &str = "x-suzatary-wrote";
@@ -51,8 +52,14 @@ pub(crate) async fn said(
     let holds = match named(request.headers()) {
         Ok(names) => {
             blocking(move || {
-                let read = state.chains_read();
-                let held: Vec<Hash> = names.into_iter().filter(|name| read.holds(name)).collect();
+                let stored = stores::hold(&names, state.first.caps, &*state.asks);
+                let chains = state.chains_read();
+                let held: Vec<Hash> = names
+                    .into_iter()
+                    .zip(stored)
+                    .filter(|(name, stored)| *stored || chains.holds(name))
+                    .map(|(name, _)| name)
+                    .collect();
                 listed(&held)
             })
             .await
