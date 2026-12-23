@@ -324,11 +324,8 @@ impl Notmuch {
     fn rows(&self, query: &str, limit: usize) -> Result<Vec<MailRow>, MailError> {
         let messages = self.load_messages(query)?;
         let state = self.load_state()?;
-        let mut ordered: Vec<&CanonicalMessage> = messages.values().collect();
-        ordered.sort_by_key(|m| std::cmp::Reverse(epoch_of(m)));
-        ordered.truncate(limit);
-        Ok(ordered
-            .into_iter()
+        Ok(newest(messages, Some(limit))
+            .iter()
             .map(|m| row_of(m, state.as_ref()))
             .collect())
     }
@@ -359,16 +356,14 @@ impl Notmuch {
         }
     }
 
-    fn newest_first(
+    fn summaries_of(
         messages: BTreeMap<String, CanonicalMessage>,
         limit: Option<usize>,
     ) -> Vec<verbs::Summary> {
-        let mut ordered: Vec<CanonicalMessage> = messages.into_values().collect();
-        ordered.sort_by_key(|m| std::cmp::Reverse(epoch_of(m)));
-        if let Some(cap) = limit {
-            ordered.truncate(cap);
-        }
-        ordered.iter().map(Self::summary_of).collect()
+        newest(messages, limit)
+            .iter()
+            .map(Self::summary_of)
+            .collect()
     }
 
     /// Any notmuch query as the agent's summaries, newest first.
@@ -377,7 +372,7 @@ impl Notmuch {
         query: &str,
         limit: Option<usize>,
     ) -> Result<Vec<verbs::Summary>, MailError> {
-        Ok(Self::newest_first(self.load_messages(query)?, limit))
+        Ok(Self::summaries_of(self.load_messages(query)?, limit))
     }
 
     /// The triage queue: inbox mail whose hash `state.json` has not seen. Gated on the hash, not
@@ -398,7 +393,7 @@ impl Notmuch {
                 state.decided(hash).is_none() && !state.is_noise(&message.sender)
             })
             .collect();
-        Ok(Self::newest_first(fresh, limit))
+        Ok(Self::summaries_of(fresh, limit))
     }
 
     /// The message whose canonical hash is exactly `hash`, found by the locator its listing
@@ -445,19 +440,21 @@ impl Notmuch {
         }
     }
 
-    /// The raw maildir file behind `id`, since notmuch's JSON never carries a binary part.
-    fn raw_bytes(&self, id: &str) -> Result<Vec<u8>, MailError> {
+    /// The message `id` names, as `show` prints it and as it is stored.
+    fn one(&self, id: &str) -> Result<(Shown, CanonicalMessage), MailError> {
         let absent = || MailError::Absent {
             kind: "message",
             name: id.to_owned(),
         };
-        let Some(shown) = self.resolve_show(id)? else {
-            return Err(absent());
-        };
-        let query = by_id_query(std::iter::once(shown.id.as_str()));
-        let messages = self.load_messages(&query)?;
-        let message = messages.values().next().ok_or_else(absent)?;
-        std::fs::read(&message.primary.path)
+        let shown = self.resolve_show(id)?.ok_or_else(absent)?;
+        let messages = self.load_messages(&by_id_query([shown.id.as_str()]))?;
+        let message = messages.into_values().next().ok_or_else(absent)?;
+        Ok((shown, message))
+    }
+
+    /// The raw maildir file behind `id`, since notmuch's JSON never carries a binary part.
+    fn raw_bytes(&self, id: &str) -> Result<Vec<u8>, MailError> {
+        std::fs::read(&self.one(id)?.1.primary.path)
             .map_err(|failed| MailError::Unreachable(failed.to_string()))
     }
 
@@ -568,6 +565,17 @@ fn epoch_of(message: &CanonicalMessage) -> i64 {
         .timestamp
         .and_then(dedup::ParsedDate::epoch_seconds)
         .unwrap_or(0)
+}
+
+/// The newest `limit` of `messages`, newest first; `None` for all of them.
+fn newest(
+    messages: BTreeMap<String, CanonicalMessage>,
+    limit: Option<usize>,
+) -> Vec<CanonicalMessage> {
+    let mut ordered: Vec<CanonicalMessage> = messages.into_values().collect();
+    ordered.sort_by_key(|m| std::cmp::Reverse(epoch_of(m)));
+    ordered.truncate(limit.unwrap_or(usize::MAX));
+    ordered
 }
 
 fn row_of(message: &CanonicalMessage, state: Option<&Known>) -> MailRow {
@@ -802,31 +810,19 @@ impl Mailbox for Notmuch {
     }
 
     fn message(&self, id: &str) -> Result<MailMessage, MailError> {
-        let absent = || MailError::Absent {
-            kind: "message",
-            name: id.to_owned(),
-        };
-        let Some(shown) = self.resolve_show(id)? else {
-            return Err(absent());
-        };
-        let query = by_id_query(std::iter::once(shown.id.as_str()));
-        let messages = self.load_messages(&query)?;
-        let Some(message) = messages.values().next() else {
-            return Err(absent());
-        };
+        let (shown, message) = self.one(id)?;
+        let query = by_id_query([shown.id.as_str()]);
         let thread = self.thread_ids(&query)?.into_iter().next().ok_or_else(|| {
             MailError::Unreachable(format!("notmuch names no thread for {}", shown.id))
         })?;
         let state = self.load_state()?;
-        Ok(full(message, Some(&shown), state.as_ref(), thread))
+        Ok(full(&message, Some(&shown), state.as_ref(), thread))
     }
 
     fn thread(&self, thread: &str, limit: usize) -> Result<Vec<MailMessage>, MailError> {
         let query = format!("thread:{thread}");
         let messages = self.load_messages(&query)?;
-        let mut ordered: Vec<&CanonicalMessage> = messages.values().collect();
-        ordered.sort_by_key(|m| std::cmp::Reverse(epoch_of(m)));
-        ordered.truncate(limit);
+        let ordered = newest(messages, Some(limit));
 
         let shown = self.show_query(&query)?;
         let by_native: HashMap<&str, &Shown> = shown.iter().map(|s| (s.id.as_str(), s)).collect();
@@ -834,7 +830,7 @@ impl Mailbox for Notmuch {
 
         // The newest `limit`, shown oldest first: the end of a thread is what is being read.
         Ok(ordered
-            .into_iter()
+            .iter()
             .rev()
             .map(|m| {
                 let native = m.primary.native_id.as_str();
