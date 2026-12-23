@@ -7,11 +7,12 @@ mod day;
 mod evidence;
 mod prior;
 mod rehearsal;
+mod wording;
 
 pub use rehearsal::{DryRun, dry_run};
 
 use std::cell::RefCell;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 use serde_json::{Map, Value};
 use suzatary_lines::secretary::conversations;
@@ -28,8 +29,7 @@ use crate::conversation::ask::Ask;
 use crate::conversation::round::{Rules, Sink};
 use crate::secretary::Secretary;
 use crate::verb::{Chained, Request, Verb};
-use candidates::{Candidate, Match, OpenTodo, Subject};
-use chrono::NaiveDate;
+use candidates::{Candidate, Match, OpenTodo, Shown, Subject};
 use evidence::Claim;
 use prior::Prior;
 use prodrome_data::event::TodoId;
@@ -44,6 +44,7 @@ use suzatary_conversations::secretary::model::Halt;
 use suzatary_conversations::secretary::store::Stored;
 use suzatary_conversations::secretary::taint::Taint;
 use suzatary_conversations::secretary::verb_name::Effect;
+use suzatary_held::held_value::withheld;
 use suzatary_inbox::secretary::proposal::Proposal;
 use suzatary_record::level::Level;
 use suzatary_record::record::TodoEvent;
@@ -104,12 +105,7 @@ const ASK_HEADER: &str = "Below is the whole open list, one line for each todo, 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Listed {
     pub todo: OpenTodo,
-    pub made: NaiveDate,
     pub mail: Vec<Candidate>,
-    /// The last day its words name, when that day is past and the owner was not asked about it.
-    pub over: Option<NaiveDate>,
-    /// The todos the owner already answered about, when asked whether they are the same as this.
-    pub apart: BTreeSet<TodoId>,
 }
 
 /// The open list after the bounds, so an unbounded turn cannot be built.
@@ -128,10 +124,13 @@ impl Bounded {
             .find(|listed| listed.todo.id.as_str() == id)
     }
 
-    fn todos(&self) -> impl Iterator<Item = &Listed> {
+    fn todos(&self) -> impl Iterator<Item = (&OpenTodo, &Shown)> {
         self.listed
             .iter()
-            .filter(|listed| listed.todo.subject == Subject::Todo)
+            .filter_map(|listed| match &listed.todo.subject {
+                Subject::Todo(shown) => Some((&listed.todo, shown)),
+                Subject::Situation { .. } => None,
+            })
     }
 
     fn with_mail(&self) -> impl Iterator<Item = &Listed> {
@@ -141,7 +140,7 @@ impl Bounded {
     /// Whether any card could be admitted at all.
     fn holds_a_question(&self) -> bool {
         self.with_mail().next().is_some()
-            || self.todos().any(|listed| listed.over.is_some())
+            || self.todos().any(|(_, shown)| shown.over.is_some())
             || self.todos().nth(1).is_some()
     }
 }
@@ -158,7 +157,10 @@ fn bound(mut listed: Vec<Listed>) -> Bounded {
     for late in listed.iter_mut().skip(PER_ROUND) {
         late.mail.clear();
     }
-    listed.retain(|one| one.todo.subject == Subject::Todo || !one.mail.is_empty());
+    listed.retain(|one| match &one.todo.subject {
+        Subject::Todo(_) => true,
+        Subject::Situation { .. } => !one.mail.is_empty(),
+    });
     Bounded { listed, considered }
 }
 
@@ -345,14 +347,13 @@ fn gather(chain: &Bound<'_>, zone: suzatary_base::zone::Zone) -> Result<(Bounded
     let nodes = &sides.0;
     let records = suzatary_record::decoration::records_of(nodes);
     let events = suzatary_todo::view::events_of(nodes);
-    let said = last_said(&events, &chain.policy.untrusted);
+    let worded = wording::worded(&events, &chain.policy.untrusted, zone);
     let prior = Prior::of(
         chain.name,
         suzatary_inbox::secretary::inbox::fold(chain.caps.inbox)?.objects(),
-        &said,
+        &worded,
     );
     let mut open = Vec::new();
-    let mut days = Vec::new();
     for entry in prodrome_reading::view::entries(nodes, &sides.1, now, &chain.policy.untrusted)
         .map_err(|failed| Refusal::internal(failed.to_string()))?
     {
@@ -383,22 +384,19 @@ fn gather(chain: &Bound<'_>, zone: suzatary_base::zone::Zone) -> Result<(Bounded
                 None => continue,
             }
         } else {
+            let over = worded
+                .get(&entry.key)
+                .and_then(|worded| day::last_named(&worded.wordings))
+                .filter(|day| made <= *day && *day < today && !prior.over_answered(&entry.key));
             (
-                Subject::Todo,
+                Subject::Todo(Shown {
+                    made,
+                    over,
+                    apart: prior.apart(&entry.key),
+                }),
                 since(&events, &entry.key, created, &chain.policy.untrusted),
             )
         };
-        let written = said
-            .get(&entry.key)
-            .map_or(made, |at| zone.day(instant_of(*at)));
-        let words = format!(
-            "{}\n{}",
-            record.payload.body.as_str(),
-            record.payload.detail.as_str()
-        );
-        let over = day::last_named(&words, written)
-            .filter(|day| made <= *day && *day < today && !prior.over_answered(&entry.key));
-        days.push((made, over));
         open.push(OpenTodo {
             id: entry.key.clone(),
             subject,
@@ -424,44 +422,12 @@ fn gather(chain: &Bound<'_>, zone: suzatary_base::zone::Zone) -> Result<(Bounded
     }
     let listed = open
         .into_iter()
-        .zip(days)
-        .map(|(todo, (made, over))| Listed {
-            made,
+        .map(|todo| Listed {
             mail: grouped.remove(&todo.id).unwrap_or_default(),
-            over,
-            apart: prior.apart(&todo.id),
             todo,
         })
         .collect();
     Ok((bound(listed), prior))
-}
-
-/// When each todo's own words, or how it is priced, last changed by a trusted hand. Closing,
-/// reopening and tending say nothing new about what a todo asks for.
-fn last_said(
-    events: &[TodoEvent],
-    untrusted: &prodrome_data::policy::Untrusted,
-) -> BTreeMap<TodoId, Datetime> {
-    let mut said = BTreeMap::new();
-    for event in events {
-        match event {
-            TodoEvent::SpecRevised(_)
-            | TodoEvent::EffectsRevised(_)
-            | TodoEvent::EntryRevised(_)
-            | TodoEvent::Authored(_) => {
-                if !untrusted.actors().contains(event.actor()) {
-                    let latest = said.entry(event.todo().clone()).or_insert(event.at());
-                    *latest = event.at().max(*latest);
-                }
-            }
-            TodoEvent::Created(_)
-            | TodoEvent::Completed(_)
-            | TodoEvent::Cancelled(_)
-            | TodoEvent::Reopened(_)
-            | TodoEvent::Tended(_) => {}
-        }
-    }
-    said
 }
 
 /// The floor a todo's evidence must be after: the start of its `created` day, or its latest
@@ -497,25 +463,24 @@ fn user_turn(
 
     let mut out = String::from(ASK_HEADER);
     out.push_str("\n\n## Every open todo\n\n");
-    for listed in gathered.todos() {
-        out.push_str(&line(chain, listed));
+    for (todo, shown) in gathered.todos() {
+        out.push_str(&line(chain, todo, shown));
     }
     out.push_str("\n## With later mail\n\n");
-    for Listed { todo, mail, .. } in gathered.with_mail() {
+    for Listed { todo, mail } in gathered.with_mail() {
+        let body = withheld(todo.body.as_str());
         let _ = match &todo.subject {
-            Subject::Todo => write!(
+            Subject::Todo(_) => write!(
                 out,
-                "### todo:{chain}/{}\nopen since: {}\n\n{}\n\n",
+                "### todo:{chain}/{}\nopen since: {}\n\n{body}\n\n",
                 todo.id.as_str(),
                 iso(instant_of(todo.since)),
-                todo.body.as_str(),
             ),
             Subject::Situation { level } => write!(
                 out,
-                "### situation:{}\nlevel {level}, last written {}\n\n{}\n\n",
+                "### situation:{}\nlevel {level}, last written {}\n\n{body}\n\n",
                 todo.id.as_str(),
                 iso(instant_of(todo.since)),
-                todo.body.as_str(),
             ),
         };
         for candidate in mail {
@@ -543,23 +508,17 @@ fn user_turn(
 }
 
 /// One todo as a line of the list, named as `sources` would name it.
-fn line(chain: &str, listed: &Listed) -> String {
+fn line(chain: &str, todo: &OpenTodo, shown: &Shown) -> String {
     use std::fmt::Write as _;
 
-    let Listed {
-        todo,
-        made,
-        mail: _,
-        over,
-        apart,
-    } = listed;
+    let Shown { made, over, apart } = shown;
     let mut out = format!("- todo:{chain}/{} (made {made}", todo.id.as_str());
     if let Some(source) = &todo.source {
         let _ = write!(
             out,
             "; from {}, \"{}\"",
-            source.sender.as_str(),
-            source.subject.as_str()
+            withheld(source.sender.as_str()),
+            withheld(source.subject.as_str())
         );
     }
     if let Some(day) = over {
@@ -578,6 +537,8 @@ fn line(chain: &str, listed: &Listed) -> String {
         .split_whitespace()
         .collect::<Vec<_>>()
         .join(" ");
+    // Before the cut, so that a number across it is found whole.
+    let words = withheld(&words);
     let (words, cut) = suzatary_base::spelling::clip(&words, LINE_CHARS);
     let _ = writeln!(out, "): {words}{}", if cut { " …" } else { "" });
     out

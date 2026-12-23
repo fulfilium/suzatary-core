@@ -115,6 +115,20 @@ fn words(events: &EventStore, id: &str, body: &str, at: Datetime) {
         .expect("appends");
 }
 
+/// A new price for `id`, with its words as they were.
+fn repriced(events: &EventStore, id: &str, at: Datetime) {
+    let event = prodrome_todo::event::mk_spec_revised(
+        id,
+        at,
+        "ada",
+        prodrome_term::fpl::mk_flat(0.6).expect("a level"),
+        "",
+    )
+    .expect("a price");
+    suzatary_store::store::append_to(events, suzatary_record::record::GENESIS, stored(event))
+        .expect("appends");
+}
+
 const WHY: &str = "The airline confirmation says he is checked in.";
 
 fn propose_completion_script(todo: &str, hash: &str) -> FakeModel {
@@ -666,6 +680,7 @@ fn a_pair_and_a_passed_event_get_one_card_each_and_a_dismissed_one_stays_away() 
     ] {
         words(&events, id, body, at);
     }
+    repriced(&events, "choirevening", common::now());
     let script = reads_the_whole_list();
     let days = [script.clone(), script.clone(), script].concat();
     let caps = Fakes::with_store("sweep-whole-list", events).model(FakeModel::saying_owned(days));
@@ -712,6 +727,7 @@ fn a_pair_and_a_passed_event_get_one_card_each_and_a_dismissed_one_stays_away() 
         .expect("the card is dismissed");
     }
     let day = |day| Datetime::new(2026, 9, day, 12, 0, 0, 0).expect("a real instant");
+    repriced(&store(&root), "boilercheck", day(3));
     caps.clock.set(day(3));
     let (cards, refusals) = cards_and_refusals(&run());
     assert!(cards.is_empty(), "a dismissed card came back: {cards:?}");

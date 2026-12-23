@@ -2,7 +2,7 @@
 
 use std::collections::BTreeSet;
 
-use super::candidates::Subject;
+use super::candidates::{Shown, Subject};
 use super::prior::Prior;
 use super::{Bounded, Listed};
 use prodrome_data::event::TodoId;
@@ -98,7 +98,7 @@ impl Claim {
         };
         let reprices = matches!(settling, Act::Reprice { .. });
         let fits = match &listed.todo.subject {
-            Subject::Todo => !reprices,
+            Subject::Todo(_) => !reprices,
             Subject::Situation { .. } => reprices,
         };
         if !fits {
@@ -172,21 +172,26 @@ impl Listed {
         let todo = quoted(self.todo.id.as_str());
         match evidence {
             Evidence::Mail(_) => Ok(()),
-            Evidence::Over if self.over.is_some() => Ok(()),
-            Evidence::Over => refuse(format!(
-                "the round did not say that the day {todo} names is over, so the todo is no \
-                 evidence for itself"
-            )),
+            Evidence::Over => match &self.todo.subject {
+                Subject::Todo(Shown { over: Some(_), .. }) => Ok(()),
+                Subject::Todo(Shown { over: None, .. }) | Subject::Situation { .. } => {
+                    refuse(format!(
+                        "the round did not say that the day {todo} names is over, so {todo} is no \
+                         evidence for itself"
+                    ))
+                }
+            },
             Evidence::Twin(twin) => {
                 let shown = quoted(twin.as_str());
-                let open = round
-                    .listed(twin.as_str())
-                    .is_some_and(|other| other.todo.subject == Subject::Todo);
-                if self.todo.subject != Subject::Todo || !open {
-                    refuse(format!(
+                let other = round.listed(twin.as_str()).map(|other| &other.todo.subject);
+                let (Subject::Todo(Shown { apart, .. }), Some(Subject::Todo(_))) =
+                    (&self.todo.subject, other)
+                else {
+                    return refuse(format!(
                         "{shown} is not an open todo this round showed beside {todo}"
-                    ))
-                } else if self.apart.contains(twin) {
+                    ));
+                };
+                if apart.contains(twin) {
                     refuse(format!(
                         "the owner was asked whether {todo} and {shown} are the same, and answered"
                     ))

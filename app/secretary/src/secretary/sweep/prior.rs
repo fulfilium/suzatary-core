@@ -3,6 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::evidence::{Claim, Evidence, settles};
+use super::wording::Worded;
 use prodrome_data::event::TodoId;
 use suzatary_base::capability::Datetime;
 use suzatary_inbox::secretary::inbox::Object;
@@ -55,11 +56,11 @@ pub(crate) struct Prior {
 
 impl Prior {
     /// The cards about `chain`, whoever asked. An answer holds until its todo, or either todo of
-    /// its pair, says something else: `said` is when each last did.
+    /// its pair, says something else in its words.
     pub fn of<'a>(
         chain: &str,
         cards: impl Iterator<Item = &'a Object>,
-        said: &BTreeMap<TodoId, Datetime>,
+        worded: &BTreeMap<TodoId, Worded>,
     ) -> Self {
         let mut prior = Prior::default();
         for card in cards {
@@ -82,7 +83,7 @@ impl Prior {
                 match &card.reading {
                     Reading::One(answer) if !card.reading.open() => {
                         for evidence in rests {
-                            prior.answered(Question::of(&todo, &evidence), answer.at, said);
+                            prior.answered(Question::of(&todo, &evidence), answer.at, worded);
                         }
                     }
                     Reading::Standing | Reading::One(_) | Reading::Conflict(_) => {
@@ -109,11 +110,12 @@ impl Prior {
             }));
     }
 
-    fn answered(&mut self, question: Question, at: Datetime, said: &BTreeMap<TodoId, Datetime>) {
+    fn answered(&mut self, question: Question, at: Datetime, worded: &BTreeMap<TodoId, Worded>) {
         let holds = question
             .todos()
             .into_iter()
-            .all(|todo| said.get(todo).is_none_or(|said| *said <= at));
+            .filter_map(|todo| worded.get(todo)?.said)
+            .all(|said| said <= at);
         if holds {
             let latest = self.answers.entry(question).or_insert(at);
             *latest = at.max(*latest);
