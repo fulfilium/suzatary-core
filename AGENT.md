@@ -423,9 +423,22 @@ $ nix run git+<upstream>#box -- install /home/ada/secretary
 ```
 
 It writes `~/.config/suzatary/box.nix`, which takes the options above without the
-`services.suzatary.` prefix, and prints the `sudo` lines the person has to run. After an
-edit of that file, or for a newer app, run `install` with no argument. `rollback` returns
-the units to the generation before, and `uninstall` removes them and keeps `box.nix`.
+`services.suzatary.` prefix, and prints the one `sudo` line for lingering, which the person
+runs. After an edit of that file, or for a newer app, run `install` with no argument.
+`rollback` returns the units to the generation before, and `uninstall` removes them and keeps
+`box.nix`.
+
+What only root may set is a second command, which asks for the `sudo` password, so the person
+runs it, with Tailscale installed and up:
+
+```console
+$ nix run git+<upstream>#box -- install --system
+```
+
+It puts the certificate's service and weekly timer, port 443's sysctl and the units'
+resource settings under `/etc`, and mints the certificate. Run it again after a change to
+`web.tlsDomain` or for a newer app; `rollback --system` and `uninstall --system` undo it.
+It needs a Nix installed for all users.
 
 ### 4.9 The box's own pushes
 
@@ -647,7 +660,8 @@ The usual failures:
   tailscale serve reset`.
 - **The browser warns about the certificate, or the page serves plain http.** HTTPS
   Certificates are off in the tailnet's admin console, or `web.tlsDomain` does not match
-  `Self.DNSName`. Fix the setting, then `sudo systemctl start suzatary-tls`.
+  `Self.DNSName`. Fix the setting, then `sudo systemctl start suzatary-tls` (on a Linux that is not NixOS,
+  `box -- install --system` again).
 - **The app opens but nothing can be written.** The device's key is not trusted yet. For
   the first device, run `./suzatary device pair` and type its code in Settings, This device
   (§4.10). For later ones, do the same or tap the card in the Inbox on a trusted device. A
