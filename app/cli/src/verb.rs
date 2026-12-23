@@ -272,6 +272,7 @@ mod tests {
             &["plugin", "migrate"],
             &["sources", "migrate-health"],
             &["todos", "migrate-work"],
+            &["prodrome", "readings"],
         ] {
             let refused =
                 Tree::try_parse_from(std::iter::once("suzatary").chain(argv.iter().copied()))
