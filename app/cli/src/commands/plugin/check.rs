@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context, bail};
 use suzatary_plugin::{Budget, Host, Law, Opened, Tape, hold};
-use suzatary_services::plugin::{Pin, Reaches, Shape, Whence};
+use suzatary_services::plugin::{Pin, Reaches, Whence};
 
 use super::bundled::Files;
 
@@ -35,28 +35,9 @@ pub fn check(dir: &Path) -> anyhow::Result<()> {
         "plugin {name}: admitted at {at}, contract {}",
         admitted.contract
     );
-    match (files.bundle.shape(), &admitted.files) {
-        (
-            Shape::Table { component, schema },
-            Pin::Table {
-                component: held,
-                schema: kept,
-                ..
-            },
-        ) => {
-            println!("  component {component} {held}");
-            println!("  schema {schema} {kept}");
-        }
-        (
-            Shape::Lookup { component },
-            Pin::Lookup {
-                component: held, ..
-            },
-        ) => {
-            println!("  component {component} {held}");
-        }
-        (Shape::Table { .. }, Pin::Lookup { .. }) | (Shape::Lookup { .. }, Pin::Table { .. }) => {}
-    }
+    let (bundle, pin) = (&files.bundle, &admitted.files);
+    println!("  component {} {}", bundle.component(), pin.component);
+    println!("  schema {} {}", bundle.schema(), pin.schema);
     for line in admitted.tapes {
         println!("{line}");
     }
@@ -98,7 +79,7 @@ fn trial(host: &Host, dir: &Path, files: &Files, path: &Path) -> anyhow::Result<
     let tape = Tape::parse(name, &text)
         .map_err(|refused| anyhow::anyhow!("plugin {name}: {shown}: {refused}"))?;
     let hosted = host
-        .load_hosted(tape.allowed().clone(), files.loadable())
+        .load_hosted(tape.allowed().clone(), &files.component, &files.schema)
         .map_err(|refused| anyhow::anyhow!("plugin {name}: not loaded: {refused}"))?;
     let held = hold(&hosted, &tape)
         .map_err(|refused| anyhow::anyhow!("plugin {name}: {shown}: {refused}"))?;

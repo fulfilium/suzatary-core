@@ -9,7 +9,7 @@
     #
     # PINNED TO THE COMMIT `app/Cargo.toml` names, as two shas would be two readings of one spec:
     # `scripts/pin.sh` moves them together.
-    prodrome.url = "github:fulfilium/prodrome/3ee59da1c0afe10c834d5ea48c7cf52d027b6ed8";
+    prodrome.url = "github:fulfilium/prodrome/a569addb155c5a1067640d2ef2e9fcbcc6ba0ea2";
     # One nixpkgs in the closure: this pin carries what the Prodrome's build needs, `cargo`/`rustc`
     # and `wasm-bindgen-cli_0_2_127` (in lockstep with the `=0.2.127` crate).
     prodrome.inputs.nixpkgs.follows = "nixpkgs";
@@ -201,13 +201,17 @@
           sourceRoot = "source/app";
           CARGO_TARGET_DIR = "target";
           strictDeps = true;
+          cargoVendorDir = dependencies.vendor;
         };
         # THE DEPENDENCY BUILDS DO NOT READ THE RELEASE: the workspace's version is fixed
         # (`app/Cargo.toml`), and the release is a stamp on the binary alone.
-        depsOf = craneLib.buildDepsOnly;
+        dependencies = import ./nix/deps.nix {
+          inherit lib pkgs craneLib;
+          lock = ./app/Cargo.lock;
+          manifest = ./app/Cargo.toml;
+        };
+        inherit (dependencies) depsOf;
         cargoArtifacts = depsOf commonArgs;
-        # The vendored lock, for the wasm builds that start from no dependency build.
-        cargoVendorDir = craneLib.vendorCargoDeps { cargoLock = ./app/Cargo.lock; };
         appCrate = args: craneLib.buildPackage (commonArgs // { inherit cargoArtifacts; } // args);
 
         # THE MODEL CRATES ALONE: what the wire's generator and the conformance vectors compile, so
@@ -337,12 +341,8 @@
           '';
           args = commonArgs // {
             src = wasmSrc [ ];
-            inherit cargoVendorDir;
-            preBuild = ''
-              for registry in "$cargoVendorDir"/*/; do
-                export CARGO_BUILD_RUSTFLAGS="--remap-path-prefix=''${registry%/}=/build/cargo-vendor-dir"
-              done
-            '';
+            CARGO_BUILD_RUSTFLAGS = lib.concatMapStringsSep " "
+              (dir: "--remap-path-prefix=${dir}=/build/cargo-vendor-dir") dependencies.registryDirs;
             nativeBuildInputs = [ pkgs.lld ];
             doCheck = false;
           };
@@ -431,7 +431,7 @@
 
         # THE PLUGIN HOST'S ADVERSARY: `app/plugin-fence`, each mode trying one of the host's
         # fences (`app/plugin/tests/fence.rs`); `escapee.wasm` also imports a filesystem and a
-        # network, which the host must refuse, `mailbox.wasm` a mailbox, `sink.wasm` a sink and `lookup.wasm` a lookup. Built for
+        # network, which the host must refuse, `mailbox.wasm` a mailbox and `sink.wasm` a sink. Built for
         # wasm32-unknown-unknown and wrapped by `wasm-tools component new`, so no WASI is linked. A test fixture, never loaded.
         suzatary-plugin-fence = craneLib.mkCargoDerivation (commonArgs // {
           pname = "suzatary-plugin-fence";
@@ -445,7 +445,6 @@
             ] ++ members "/Cargo.toml" [ "plugin-fence" ] ++ library "/Cargo.toml");
           };
           cargoArtifacts = null;
-          inherit cargoVendorDir;
           nativeBuildInputs = [ pkgs.lld pkgs.wasm-tools ];
           doCheck = false;
           doInstallCargoArtifacts = false;
@@ -458,8 +457,6 @@
               -p suzatary-plugin-fence --crate-type cdylib --features mailbox --target-dir target/mailbox
             cargo rustc --offline --frozen --release --target wasm32-unknown-unknown \
               -p suzatary-plugin-fence --crate-type cdylib --features sink --target-dir target/sink
-            cargo rustc --offline --frozen --release --target wasm32-unknown-unknown \
-              -p suzatary-plugin-fence --crate-type cdylib --features lookup --target-dir target/lookup
           '';
           installPhaseCommand = ''
             mkdir -p "$out"
@@ -467,7 +464,6 @@
             wasm-tools component new target/escapee/wasm32-unknown-unknown/release/suzatary_plugin_fence.wasm -o "$out/escapee.wasm"
             wasm-tools component new target/mailbox/wasm32-unknown-unknown/release/suzatary_plugin_fence.wasm -o "$out/mailbox.wasm"
             wasm-tools component new target/sink/wasm32-unknown-unknown/release/suzatary_plugin_fence.wasm -o "$out/sink.wasm"
-            wasm-tools component new target/lookup/wasm32-unknown-unknown/release/suzatary_plugin_fence.wasm -o "$out/lookup.wasm"
             # Its `emit` mode stands in for a calendar: `calendar/` is that bundle, with no tape,
             # which an instance's table pins by digest.
             cp "$src/app/wit/schemas/calendar.schema" "$out/calendar.schema"
@@ -476,7 +472,7 @@
             cp "$out/calendar.schema" "$out/calendar/calendar.schema"
             printf 'name = "calendar"\ncomponent = "fence.wasm"\nschema = "calendar.schema"\n' >"$out/calendar/plugin.toml"
           '';
-          meta.description = "The plugin host's fence tests' adversary: five components, never loaded by the app";
+          meta.description = "The plugin host's fence tests' adversary: four components, never loaded by the app";
         });
 
         # THE APP'S REFERENCE PLUGINS: `ics.wasm`, the calendar's source, built for wasm32-wasip2;
@@ -496,7 +492,6 @@
             ] ++ members "/Cargo.toml" [ "plugin-ics" ] ++ library "/Cargo.toml");
           };
           cargoArtifacts = null;
-          inherit cargoVendorDir;
           doCheck = false;
           doInstallCargoArtifacts = false;
           buildPhaseCargoCommand = ''
@@ -806,7 +801,7 @@
             module = self.nixosModules.default;
             # Every cargo build of the workspace reads the vendored lock, so a closure that holds a
             # build of the app holds this.
-            workspace = cargoVendorDir;
+            workspace = dependencies.vendor;
             anAppBuild = suzatary-junk-seed;
           };
           # systemd reads every unit, all the optional ones included. It only warns of a key or a

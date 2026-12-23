@@ -446,7 +446,7 @@ export namespace questions {
           return chain(q.chain).then(c => {
             setNow()
             const untrusted = heldUnder(c)
-            return untrusted === null ? text.printed<Thirty>({ type: "Unheld" }) : thirtyOf(todosOf(c), set, untrusted, q.id, time.moment(q.ms))
+            return untrusted === null ? text.printed<Thirty>({ type: "Unheld" }) : thirtyOf(todosOf(c), set, untrusted, c.name, q.id, time.moment(q.ms))
           })
         case "Standing":
           return chains.standing(q.chain, q.actor, q.key)

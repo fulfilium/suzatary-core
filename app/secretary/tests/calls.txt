@@ -996,36 +996,36 @@ secretary decisions [id mistyped] refused 400: id must be a string or null
 secretary decisions [id garbled] refused 400: a decision id is 3-64 lowercase letters and digits starting with a letter, got "?"
 secretary decisions [chain unknown] refused 404: no chain named 'nowhere' — this deployment serves life
 secretary decisions [chain mistyped] refused 400: chain must be a string or null
-secretary web [valid] answered {"asked":0,"next":"no rule allows this host, so the owner was asked; the page arrives here as a turn if they tap it","request":"search html.duckduckgo.com for “weather”"}
-secretary web [always given] answered {"asked":0,"next":"no rule allows this host, so the owner was asked; the page arrives here as a turn if they tap it","request":"search html.duckduckgo.com for “weather”"}
-secretary web [always null] answered {"asked":0,"next":"no rule allows this host, so the owner was asked; the page arrives here as a turn if they tap it","request":"search html.duckduckgo.com for “weather”"}
+secretary web [valid] answered {"failed":"the site did not answer (search the web for “weather”)"}
+secretary web [always given] refused 400: always names a site, and a search is on none: give it with url
+secretary web [always null] answered {"failed":"the site did not answer (search the web for “weather”)"}
 secretary web [always mistyped] refused 400: always must be a string or null
 secretary web [always garbled] refused 400: always: not an allow rule: ?
-secretary web [revises given] refused 404: conversation default has no proposal 3 (it has 0)
-secretary web [revises null] answered {"asked":0,"next":"no rule allows this host, so the owner was asked; the page arrives here as a turn if they tap it","request":"search html.duckduckgo.com for “weather”"}
+secretary web [revises given] answered {"failed":"the site did not answer (search the web for “weather”)"}
+secretary web [revises null] answered {"failed":"the site did not answer (search the web for “weather”)"}
 secretary web [revises mistyped] refused 400: invalid type: string "7", expected usize
 secretary web [revises negative] refused 400: invalid value: integer `-1`, expected usize
 secretary web [revises fractional] refused 400: invalid type: floating point `1.5`, expected usize
-secretary web [search given] answered {"asked":0,"next":"no rule allows this host, so the owner was asked; the page arrives here as a turn if they tap it","request":"search html.duckduckgo.com for “weather”"}
+secretary web [search given] answered {"failed":"the site did not answer (search the web for “weather”)"}
 secretary web [search null] refused 400: give exactly one of search or url
 secretary web [search mistyped] refused 400: search must be a string or null
-secretary web [search garbled] answered {"asked":0,"next":"no rule allows this host, so the owner was asked; the page arrives here as a turn if they tap it","request":"search html.duckduckgo.com for “?”"}
-secretary web [serves given] answered {"asked":0,"next":"no rule allows this host, so the owner was asked; the page arrives here as a turn if they tap it","request":"search html.duckduckgo.com for “weather”"}
-secretary web [serves null] answered {"asked":0,"next":"no rule allows this host, so the owner was asked; the page arrives here as a turn if they tap it","request":"search html.duckduckgo.com for “weather”"}
+secretary web [search garbled] answered {"failed":"the site did not answer (search the web for “?”)"}
+secretary web [serves given] answered {"failed":"the site did not answer (search the web for “weather”)"}
+secretary web [serves null] answered {"failed":"the site did not answer (search the web for “weather”)"}
 secretary web [serves mistyped] refused 400: invalid type: integer `7`, expected a string
-secretary web [serves garbled] refused 400: serves: a reference is todo:<chain>/<id>, todo:+<genesis>/<id>, mail:<hash>, thread:<id>, briefing:<YYYY-MM-DD>, proposal:<conversation>/<n>, batch:<chain>/<head>, round:<conversation>/<turn> or note:<conversation>/<turn>, got "?"
+secretary web [serves garbled] answered {"failed":"the site did not answer (search the web for “weather”)"}
 secretary web [sources missing] refused 400: sources is required
 secretary web [sources null] refused 400: invalid type: unit value, expected a string
 secretary web [sources mistyped] refused 400: invalid type: integer `7`, expected a string
 secretary web [sources garbled] refused 400: sources: a reference is todo:<chain>/<id>, todo:+<genesis>/<id>, mail:<hash>, thread:<id>, briefing:<YYYY-MM-DD>, proposal:<conversation>/<n>, batch:<chain>/<head>, round:<conversation>/<turn> or note:<conversation>/<turn>, got "?"
 secretary web [url given] refused 400: give exactly one of search or url
-secretary web [url null] answered {"asked":0,"next":"no rule allows this host, so the owner was asked; the page arrives here as a turn if they tap it","request":"search html.duckduckgo.com for “weather”"}
+secretary web [url null] answered {"failed":"the site did not answer (search the web for “weather”)"}
 secretary web [url mistyped] refused 400: url must be a string or null
 secretary web [url garbled] refused 400: give exactly one of search or url
 secretary web [why missing] refused 400: why is required
 secretary web [why null] refused 400: invalid type: unit value, expected a string
 secretary web [why mistyped] refused 400: invalid type: integer `7`, expected a string
-secretary web [why garbled] answered {"asked":0,"next":"no rule allows this host, so the owner was asked; the page arrives here as a turn if they tap it","request":"search html.duckduckgo.com for “weather”"}
+secretary web [why garbled] answered {"failed":"the site did not answer (search the web for “weather”)"}
 secretary web [chain unknown] refused 404: no chain named 'nowhere' — this deployment serves life
 secretary web [chain mistyped] refused 400: chain must be a string or null
 secretary drive_list [valid] refused 404: not found in Drive: /my-files

@@ -19,7 +19,7 @@ use crate::instance::Instance;
 pub fn fetches(path: &Path) -> anyhow::Result<()> {
     let instance = Instance::open(path)?;
     for manifest in &instance.plugins.manifests {
-        if let Some(output) = manifest.pin().from().fetched() {
+        if let Some(output) = manifest.pin().from.fetched() {
             println!("plugin-{} {output}", manifest.name());
         }
     }
@@ -60,14 +60,14 @@ pub fn admit(path: &Path, args: &AdmitArgs) -> anyhow::Result<()> {
                 });
                 println!(
                     "plugin {name}: {} admitted, contract {}, {} tape(s){}",
-                    manifest.pin().from(),
+                    manifest.pin().from,
                     admission.contract,
                     admission.tapes,
                     moved.unwrap_or_default()
                 );
             }
             Err(why) => {
-                println!("plugin {name}: {} REFUSED: {why}", manifest.pin().from());
+                println!("plugin {name}: {} REFUSED: {why}", manifest.pin().from);
                 refused.push(name.to_string());
             }
         }
@@ -93,7 +93,7 @@ fn admission(
     live: Option<&Roots>,
 ) -> Result<Admission, String> {
     let pinned = manifest.pin();
-    let dir = pinned.from().dir(roots, manifest.name());
+    let dir = pinned.from.dir(roots, manifest.name());
     let files = Files::read(&dir)?;
     let admitted = super::check::admitted(&dir, &files).map_err(|why| format!("{why:#}"))?;
     let found = Found {
@@ -102,7 +102,7 @@ fn admission(
     };
     let live_contract = || {
         let roots = live?;
-        let dir = pinned.from().dir(roots, manifest.name());
+        let dir = pinned.from.dir(roots, manifest.name());
         let files = Files::pinned(manifest, roots).ok()?;
         super::check::admitted(&dir, &files)
             .ok()

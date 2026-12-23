@@ -95,7 +95,7 @@ fn a_round_that_read_mail_asks_even_for_an_allowed_host() {
     assert_eq!(proposals.len(), 1, "{payload:?}");
     assert_eq!(proposals[0]["act"]["kind"], "web");
     assert_eq!(
-        proposals[0]["act"]["target"],
+        proposals[0]["act"]["look"]["url"],
         "https://docs.example.com/permit"
     );
     assert!(
@@ -130,13 +130,14 @@ fn any_other_host_is_a_request_on_a_card_with_the_exact_url_and_the_rule() {
     assert_eq!(proposals.len(), 1, "{payload:?}");
     let act = &proposals[0]["act"];
     assert_eq!(act["kind"], "web");
-    assert_eq!(act["request"], "fetch");
+    let look = &act["look"];
+    assert_eq!(look["look"], "page");
     assert_eq!(
-        act["target"], "https://forms.example.com/a?id=7",
+        look["url"], "https://forms.example.com/a?id=7",
         "the URL whole"
     );
-    assert_eq!(act["host"], "forms.example.com");
-    assert_eq!(act["always"], "any page on example.com or its subdomains");
+    assert_eq!(look["host"], "forms.example.com");
+    assert_eq!(look["always"], "any page on example.com or its subdomains");
 }
 
 #[test]
@@ -261,6 +262,63 @@ fn a_look_that_failed_is_settled_and_says_why() {
     assert_eq!(
         card["outcome"],
         "This site moved to https://new.example.net/"
+    );
+}
+
+/// A search runs at once until something from outside is in the round, and is a card after that.
+/// One tap ends the card, whether the search ran or not, and the conversation holds the reason.
+#[cfg(feature = "fixture")]
+#[test]
+fn a_search_runs_at_once_until_the_round_read_the_web_and_its_failure_is_settled() {
+    fn searching(query: &str) -> &'static str {
+        format!(
+            r#"{{"say": "Let me search.", "calls": [{{"verb": "web", "args": {{
+                "search": "{query}", "why": "Ada asked.", "sources": "todo:life/permitfiling"
+            }}}}]}}"#
+        )
+        .leak()
+    }
+    let fakes = Arc::new(
+        Fakes::new("web-search")
+            .whois(common::FakeWhois::new().naming(common::v4(), ada()))
+            .model(FakeModel::saying([
+                searching("deposit rules"),
+                searching("an outage"),
+                r#"{"say": "Asked."}"#,
+                r#"{"say": "The search is down."}"#,
+            ])),
+    );
+    let conversations = common::again(&fakes.conversations);
+    let base = common::Server::new(Arc::clone(&fakes), common::ada_deployment(), Vec::new())
+        .recording_acts(conversations)
+        .start()
+        .base;
+    let (id, asked) = exchange(&base, "what do the deposit rules say");
+    assert_eq!(fakes.web.done.lock().expect("the log").len(), 1);
+    assert_eq!(
+        asked["proposals"].as_array().map(Vec::len),
+        Some(1),
+        "{asked}"
+    );
+
+    let tapped = common::act_card(
+        &format!("{base}/api/secretary/conversations/{id}/proposals/0/tap"),
+        &serde_json::json!({}),
+    );
+    assert_eq!(common::status(&tapped), 200);
+    let failed = common::settled(&base, &id);
+    let card = &failed["proposals"][0];
+    let reason = "the search did not run (Web search error: unavailable)";
+    assert_eq!(card["state"], "looked", "{card}");
+    assert_eq!(
+        card["outcome"],
+        format!("Could not search the web for “an outage”: {reason}")
+    );
+    assert!(
+        web_answers(&failed)
+            .iter()
+            .any(|text| text.starts_with(reason)),
+        "the conversation holds the reason: {failed}"
     );
 }
 

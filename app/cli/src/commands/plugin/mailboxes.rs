@@ -13,8 +13,8 @@ use suzatary_io_local::clock::SystemClock;
 use suzatary_io_local::source_health::Health;
 use suzatary_io_mail::plugged::Mailboxes;
 use suzatary_io_sources::notify::Sinks;
-use suzatary_plugin::{Budget, Effects, Host, Hosted, LoadError, Lookup, MailSource, Sink};
-use suzatary_services::plugin::{Allowed, Manifest, NTFY, NTFY_TOPIC, Pin, Roots, delivered};
+use suzatary_plugin::{Budget, Effects, Host, Hosted, LoadError, MailSource, Sink};
+use suzatary_services::plugin::{Allowed, Manifest, NTFY, NTFY_TOPIC, Roots, delivered};
 
 use super::bundled;
 use crate::instance::Instance;
@@ -70,31 +70,10 @@ impl Deployed {
     }
 }
 
-impl Deployed {
-    /// The first declared lookup, loaded; `None` when no table pins one.
-    pub fn lookup(&self) -> Option<Result<(Lookup, Effects), String>> {
-        let declared = (self.manifests.iter())
-            .find(|manifest| matches!(manifest.pin(), Pin::Lookup { .. }))?;
-        let table = declared.name().as_str();
-        let (hosted, effects) = match self.hosted(table, |host, allowed, files| {
-            host.load_hosted(allowed, files.loadable())
-        }) {
-            Ok(loaded) => loaded,
-            Err(refused) => return Some(Err(refused)),
-        };
-        Some(match hosted {
-            Hosted::Lookup(lookup) => Ok((lookup, effects)),
-            Hosted::Source(_) | Hosted::Mailbox(_) | Hosted::Sink(_) => {
-                Err(format!("plugin {table} is not a lookup"))
-            }
-        })
-    }
-}
-
 impl Mailboxes for Deployed {
     fn load(&self, table: &str) -> Result<(MailSource, Effects), String> {
         self.hosted(table, |host, allowed, files| {
-            host.load_mailbox(allowed, files.component())
+            host.load_mailbox(allowed, &files.component)
         })
     }
 }
@@ -128,13 +107,11 @@ impl Sinks for Deployed {
 
     fn load(&self, plugin: &str) -> Result<(Sink, Effects), String> {
         let (hosted, effects) = self.hosted(plugin, |host, allowed, files| {
-            host.load_hosted(allowed, files.loadable())
+            host.load_hosted(allowed, &files.component, &files.schema)
         })?;
         match hosted {
             Hosted::Sink(sink) => Ok((sink, effects)),
-            Hosted::Source(_) | Hosted::Mailbox(_) | Hosted::Lookup(_) => {
-                Err(format!("plugin {plugin} is not a sink"))
-            }
+            Hosted::Source(_) | Hosted::Mailbox(_) => Err(format!("plugin {plugin} is not a sink")),
         }
     }
 }

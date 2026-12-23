@@ -9,9 +9,9 @@ use suzatary_base::refusal::Refusal;
 use suzatary_conversations::secretary::taint;
 use suzatary_inbox::secretary::acts::Act;
 use suzatary_inbox::secretary::proposal::Proposal;
-use suzatary_services::web::{self, AllowRule, SearchQuery, WebError, WebRequest};
+use suzatary_services::web::{AllowRule, SearchQuery, WebError, WebRequest};
 
-/// Read the web: an allowed host at once, any other on a tap.
+/// Read the web: a search or an allowed host at once, any other page on a tap.
 pub struct Web;
 
 #[derive(Deserialize, JsonSchema)]
@@ -29,19 +29,20 @@ impl Verb for Web {
     type Answer = Value;
     const NAME: &'static str = "web";
     const DESCRIPTION: &'static str = "READ THE WEB: `search` for words, or `url` to read one page (give \
-        exactly one). A request on a host the owner has allowed runs at once and \
-        answers the page as text. Anything else is ASKED: it is stored as a \
+        exactly one). A search, and a page on a host the owner has allowed, runs at \
+        once and answers as text. Any other page is ASKED: it is stored as a \
         request they see whole on a card and tap or dismiss, and the page \
         arrives in this conversation if they tap. So never put anything private \
-        in a URL or a query, since the URL is what leaves the box; search for \
+        in a URL or a query, since that is what leaves the box; search for \
         the public question, not their case.\n\n\
         In a round that has already read mail, a todo, an attachment, a \
-        document, a repository or an old answer, every request is ASKED, an \
-        allowed host's too.\n\n\
+        document, a repository, a page or an old answer, every request is ASKED, a \
+        search and an allowed host's too.\n\n\
         `always` is an optional rule to offer as \"Always allow\" on that card: \
         `host.example`, `*.example.org` for a domain and its subdomains, either \
         followed by `/path` to narrow it. Offer one only for a site they will \
-        plainly want read again (official docs, a government site); they decide. \
+        plainly want read again (official docs, a government site); they decide. It \
+        names a site, so it goes with `url` alone. \
         A redirect within one site is followed; one to another site answers the \
         new address, which is a new request. One tap ends a request, with the \
         page or with why none came; to try again, ask again, with `revises` \
@@ -69,10 +70,15 @@ impl Verb for Web {
                     .map_err(|failed| Refusal::bad_request(format!("always: {failed}")))
             })
             .transpose()?;
+        if rule.is_some() && matches!(request, WebRequest::Search { .. }) {
+            return Err(Refusal::bad_request(
+                "always names a site, and a search is on none: give it with url",
+            ));
+        }
         // A round that has read mail may be asking on that mail's behalf, and a fetch carries its
-        // URL off the box, so there an allowed host is asked too, as `remember` asks.
+        // URL off the box, so there every request is asked, as `remember` asks.
         let read_outside = call.sent == taint::Taint::Tainted;
-        if !read_outside && web::allowed(&call.caps.web.allow_rules(), &request) {
+        if !read_outside && request.untapped(&call.caps.web.allow_rules()) {
             return Ok(match call.caps.web.perform(&request) {
                 Ok(answer) => json!({
                     "url": answer.url,
@@ -90,8 +96,8 @@ impl Verb for Web {
             "asked": index,
             "request": sentence,
             "next": if read_outside {
-                "this round has read something that is not the owner's own words, so even an \
-                 allowed host is asked; the page arrives here as a turn if they tap it"
+                "this round has read something that is not the owner's own words, so \
+                 every request is asked; the page arrives here as a turn if they tap it"
             } else {
                 "no rule allows this host, so the owner was asked; the page arrives here as a turn if they tap it"
             },

@@ -31,8 +31,8 @@ use suzatary_plugin::imap::scripted::{Log, Mailbox as Held, Scripted};
 use suzatary_plugin::imap::{Endpoint, Opens, Reach, Reading, Session, SessionError, Trust};
 use suzatary_plugin::land::{Index, Mailbox, Refused, Role, land};
 use suzatary_plugin::{
-    Ask, Budget, Credential, Effects, Files, Host, Hosted, Keeps, Law, LoadError, MailSource,
-    Object, Pulled, Rotated, Run, RunError, Source, Tape, Unheld, Unperformed, Wall, hold,
+    Ask, Budget, Credential, Effects, Host, Hosted, Keeps, Law, LoadError, MailSource, Object,
+    Pulled, Rotated, Run, RunError, Source, Tape, Unheld, Unperformed, Wall, hold,
 };
 use suzatary_services::plugin::{Admitted, Allowed, Grant, Places, Reaches, Reads, admit};
 
@@ -1079,10 +1079,8 @@ fn a_sink_renders_requests_that_the_manifest_then_admits_or_refuses() {
     let hosted = host()
         .load_hosted(
             allowed.clone(),
-            Files::Table {
-                component: &read("SUZATARY_FENCE_PLUGINS", "sink.wasm"),
-                schema: "",
-            },
+            &read("SUZATARY_FENCE_PLUGINS", "sink.wasm"),
+            "",
         )
         .expect("a sink loads");
     let Hosted::Sink(sink) = hosted else {
@@ -1127,10 +1125,8 @@ fn a_sink_renders_requests_that_the_manifest_then_admits_or_refuses() {
     let others = allowed.reaching(Reaches::Others);
     let sink_of_others = host().load_hosted(
         others.clone(),
-        Files::Table {
-            component: &read("SUZATARY_FENCE_PLUGINS", "sink.wasm"),
-            schema: "",
-        },
+        &read("SUZATARY_FENCE_PLUGINS", "sink.wasm"),
+        "",
     );
     assert!(sink_of_others.is_ok(), "a sink may reach others");
     let source = host().load(
@@ -1147,55 +1143,6 @@ fn a_sink_renders_requests_that_the_manifest_then_admits_or_refuses() {
         mailbox,
         Err(LoadError::Reaches { world: "mailbox" })
     ));
-}
-
-/// What the laws make of the fence's lookup over `tape`.
-fn looked_over(tape: &Tape) -> Result<suzatary_plugin::Held, Unheld> {
-    let manifest = manifest("lookup", "https://search.example.test", &[]);
-    let hosted = host()
-        .load_hosted(
-            manifest,
-            Files::Lookup {
-                component: &read("SUZATARY_FENCE_PLUGINS", "lookup.wasm"),
-            },
-        )
-        .expect("the fence is a lookup");
-    assert!(matches!(hosted, Hosted::Lookup(_)), "it exports ask");
-    hold(&hosted, tape)
-}
-
-/// A tape for the fence's lookup: one fetch answers two hit lines, and the tape expects them.
-fn lookup_tape(expected: &str) -> Tape {
-    Tape::parse(
-        &PluginName::parse("lookup").expect("a plugin name"),
-        &format!(
-            "at = \"2026-10-05T10:00:00Z\"\norigins = [\"https://search.example.test\"]\n\
-             [lookup]\nquery = \"https://search.example.test/find?q=ada\"\nfetches = 1\n\
-             {expected}\n\
-             [[answers]]\nurl = \"https://search.example.test/find?q=ada\"\nstatus = 200\n\
-             body = '''\nAda\thttps://example.test/ada\tA first note\n\
-             Babbage\thttps://example.test/babbage\tA second note\n'''\n"
-        ),
-    )
-    .expect("a tape")
-}
-
-/// A lookup is held to its tape: the tape's answer replays and its hits are the guest's, and a tape
-/// that expects other hits breaks the `items` law.
-#[test]
-fn a_lookup_is_held_to_the_hits_its_tape_expects() {
-    let hits = "[[lookup.items]]\ntitle = \"Ada\"\nurl = \"https://example.test/ada\"\n\
-                snippet = \"A first note\"\n\
-                [[lookup.items]]\ntitle = \"Babbage\"\nurl = \"https://example.test/babbage\"\n\
-                snippet = \"A second note\"\n";
-    let held = looked_over(&lookup_tape(hits)).expect("the tape holds");
-    assert_eq!(held.items(), 2);
-    let wrong = hits.replace("A second note", "Another note");
-    let law = match looked_over(&lookup_tape(&wrong)) {
-        Err(Unheld::Broken(broken)) => broken.law,
-        other => panic!("{other:?}"),
-    };
-    assert_eq!(law, Law::Items);
 }
 
 /// A patch only adds, so a component built at 0.8.0 loads on the 0.8.1 host. The fixture's names

@@ -63,7 +63,7 @@ jobs:
         uses: nix-community/cache-nix-action/restore@7df957e333c1e5da7721f60227dbba6d06080569 # v7.0.2
         continue-on-error: true
         with:
-          primary-key: gate-store-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('flake.nix', 'flake.lock', 'app/Cargo.lock', 'app/**/Cargo.toml', '.github/workflows/gate-store.yml') }}
+          primary-key: gate-store-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('flake.nix', 'flake.lock', 'nix/deps.nix', 'app/Cargo.lock', 'app/**/Cargo.toml', '.github/workflows/gate-store.yml') }}
           restore-prefixes-first-match: gate-store-${{ runner.os }}-${{ runner.arch }}-
 
       # Each rooted, so the collection below keeps them and nothing else.
@@ -89,7 +89,7 @@ jobs:
       - name: Save the store, and purge the older ones
         uses: nix-community/cache-nix-action/save@7df957e333c1e5da7721f60227dbba6d06080569 # v7.0.2
         with:
-          primary-key: gate-store-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('flake.nix', 'flake.lock', 'app/Cargo.lock', 'app/**/Cargo.toml', '.github/workflows/gate-store.yml') }}
+          primary-key: gate-store-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('flake.nix', 'flake.lock', 'nix/deps.nix', 'app/Cargo.lock', 'app/**/Cargo.toml', '.github/workflows/gate-store.yml') }}
           purge: true
           purge-prefixes: gate-store-${{ runner.os }}-${{ runner.arch }}-
           purge-created: 0
@@ -99,7 +99,7 @@ jobs:
       - name: The entry's size
         env:
           GH_TOKEN: ${{ github.token }}
-          KEY: gate-store-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('flake.nix', 'flake.lock', 'app/Cargo.lock', 'app/**/Cargo.toml', '.github/workflows/gate-store.yml') }}
+          KEY: gate-store-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('flake.nix', 'flake.lock', 'nix/deps.nix', 'app/Cargo.lock', 'app/**/Cargo.toml', '.github/workflows/gate-store.yml') }}
           LIMIT: 5000000000
         run: |
           set -euo pipefail
