@@ -41,7 +41,7 @@ const sample = (links: readonly { hash: string; literal: string }[], untrusted: 
 const SECOND = Date.parse("2026-09-02T12:00:00Z")
 
 const nowOf = (t: Thirty): { readonly t: number; readonly v: number } | null =>
-  t.type === "Drawn" && t.span.type === "Sampled" ? t.span.drawn.now : null
+  t.type === "Drawn" ? t.drawn.now : null
 const nowValue = (t: Thirty): number | null => nowOf(t)?.v ?? null
 
 // The box authors with microseconds and the page samples a moment later in the same second: what it wrote is believed.
@@ -65,12 +65,12 @@ test("a todo no held object names is unheld, not an error", () => {
   assert.equal(sample([], chain.untrusted, urgent, SECOND).type, "Unheld")
 })
 
-test("a todo held with no spec and no checklist has no function, and says so", () => {
+test("a todo held with no spec and no checklist has nothing to draw", () => {
   const created = chain.links.filter(l => l.literal.includes(`event=Created(todo='${urgent}'`))
   assert.equal(created.length, 1)
   // A replica is a down-set: the change, and the genesis it rests on.
   const genesis = chain.links.filter(l => l.literal.startsWith("Genesis("))
-  assert.equal(sample([...genesis, ...created], chain.untrusted, urgent, SECOND).type, "Unpriced")
+  assert.equal(sample([...genesis, ...created], chain.untrusted, urgent, SECOND).type, "Nothing")
 })
 
 // A reference into a chain the set holds reads that chain's row; one into a chain it does not hold reads ∅.

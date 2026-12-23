@@ -2,7 +2,7 @@
 // mints, posted in pieces the box takes whole, each answer kept, and each refusal for good said once in the box's words.
 
 import type { Core, Written } from "./core"
-import type { Stepped } from "../prodrome/replicasync"
+import replicasync, { type Stepped } from "../prodrome/replicasync"
 import { CoreError, signedObject } from "./core"
 import signer from "./signer"
 import type uploads from "./uploads"
@@ -81,7 +81,9 @@ export namespace written {
   // The worker has no window: its own timers.
   const TIMERS: clock.Timers = { now: () => Date.now(), set: (k, ms) => Number(setTimeout(k, ms)), clear: h => clearTimeout(h) }
 
-  export const of = <N extends string>(core: Core, entry: (name: N) => Entry, say: (why: string) => void, timers: clock.Timers = TIMERS): T<N> => {
+  // `sending` hears what a store is about to hand over, before the box can hold any of it: a reading that names one is the
+  // person's own.
+  export const of = <N extends string>(core: Core, entry: (name: N) => Entry, say: (why: string) => void, sending: (names: readonly string[]) => void, timers: clock.Timers = TIMERS): T<N> => {
     const wakes = new Map<N, (n: clock.Next, k: () => void) => void>()
     const ends = new Map<N, Ended>()
     const retried = (name: N, ended: Ended = ends.get(name) ?? "Whole"): void => {
@@ -167,6 +169,7 @@ export namespace written {
     }
     const posted = async (name: N): Promise<Ended> => {
       const e = entry(name)
+      sending(replicasync.held(e.store).flatMap(h => h.standing.type === "Refused" ? [] : [h.name]))
       if (e.signs() === "Unknown") return "Whole"
       const postings = await e.exclusive(async () => {
         await signIn(name)
