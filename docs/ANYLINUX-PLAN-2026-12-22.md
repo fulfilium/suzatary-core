@@ -196,6 +196,9 @@ Done. [`nix/units.nix`](../nix/units.nix) holds the units and
 
 ### Stage 2: one install command (level 0.55)
 
+Done. [`scripts/box.sh`](../scripts/box.sh) is the flake app `box`, and
+`.github/workflows/anylinux.yml` runs it on Ubuntu.
+
 - **Changes:** `nix run <app>#box -- install`, `rollback` and `uninstall`. It
   writes `box.nix`, sets the Nix profile, links the units, enables the timers
   and prints the `sudo` lines.
@@ -208,7 +211,9 @@ Done. [`nix/units.nix`](../nix/units.nix) holds the units and
 ### Stage 3: the root parts (level 0.65)
 
 - **Changes:** `suzatary-tls` and its timer and the drop-ins come from
-  `units.nix`. `install --system` puts them in `/etc` under `sudo`.
+  `units.nix`. `install --system` puts them in `/etc` under `sudo`. The sysctl
+  and certificate commands, which `nix/root-lines.nix` and
+  `nix/nixos-module.nix` now both state, come from `nix/units.nix` too.
 - **Files:** `nix/units.nix`, `nix/nixos-module.nix`, `scripts/box.sh`.
 - **Proof:** `systemd-analyze verify` on the system units. A runner with a stub
   `tailscale` runs the certificate unit and reads the files and their modes.
