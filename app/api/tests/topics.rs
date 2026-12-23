@@ -362,6 +362,16 @@ proptest! {
         }
     }
 
+    /// The owner's add stays the owner's where the secretary suggested the same topic apart.
+    #[test]
+    fn an_add_beside_a_suggestion_is_kept(n in 0usize..4, name in 0usize..4) {
+        let mut all = devices(2);
+        all[0].apply(&Op::Add(n, name));
+        all[1].apply(&Op::Suggest(n, name));
+        let reading = union(&[&all[0], &all[1]]).read();
+        prop_assert!(matches!(reading.standing(&target(n), &topic(NAMES[name])), Standing::Kept));
+    }
+
     /// A write made offline is not lost when the box's stores start a new epoch. The objects the
     /// tab wrote rest on a genesis the new epoch lacks, and the new epoch cannot take them; the
     /// tab keeps each write and plans it again over the new epoch's reading, in the order it was
