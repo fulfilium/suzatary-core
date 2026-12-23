@@ -20,6 +20,8 @@ if [ "$2" = draw ]; then
   } >"$store/roadmap.svg"
   cp "$store/roadmap.svg" "$store/roadmap-dark.svg"
 fi
+# A test stops a pass at its record with the file `unrecorded` beside the clone.
+if [ "$2" = record ] && [ -e "$4/../unrecorded" ]; then exit 1; fi
 # Unread, `todo keep`'s input can break the writer's pipe.
 if [ "$2" = keep ]; then cat >/dev/null; fi
 "#;
@@ -81,13 +83,17 @@ impl Published {
         git(clone, &["push", "-q", "../origin.git", "HEAD:master"]);
     }
 
-    fn push(&self, clone: &Path) -> Output {
-        let out = isolated(Command::new(self.scratch.join("scripts/roadmap-push.sh")))
+    fn pass(&self, clone: &Path) -> Output {
+        isolated(Command::new(self.scratch.join("scripts/roadmap-push.sh")))
             .arg(clone)
             .args(["master", "."])
             .env("SUZATARY_BIN", &self.bin)
             .output()
-            .expect("roadmap-push.sh runs");
+            .expect("roadmap-push.sh runs")
+    }
+
+    fn push(&self, clone: &Path) -> Output {
+        let out = self.pass(clone);
         assert!(out.status.success(), "{}", text(&out.stderr));
         out
     }
@@ -115,6 +121,34 @@ fn every_commit_of_a_join_holds_the_pictures_its_objects_draw() {
             "{commit} holds {objects}"
         );
     }
+}
+
+/// A pass stopped between the merge and its record leaves the record owed, and the next pass ends
+/// that same join in one commit. Origin moved with objects alone, so the merge has no conflict.
+#[test]
+fn a_join_stopped_at_its_record_is_ended_by_the_next_pass() {
+    let published = Published::begin("roadmap-push-stopped");
+    let clone = published.scratch.join("clone");
+    let elsewhere = published.clone_named("elsewhere");
+    write(&elsewhere, "objects/aa/store", "aa");
+    git(&elsewhere, &["add", "-A"]);
+    git(&elsewhere, &["commit", "-q", "-m", "objects alone"]);
+    git(&elsewhere, &["push", "-q", "../origin.git", "HEAD:master"]);
+    write(&clone, "objects/zz/store", "zz");
+
+    let owed = clone.join(".git/suzatary-record-owed");
+    write(&published.scratch, "unrecorded", "");
+    assert!(!published.pass(&clone).status.success());
+    assert!(owed.exists());
+
+    std::fs::remove_file(published.scratch.join("unrecorded")).expect("the record works again");
+    published.push(&clone);
+    assert!(!owed.exists());
+    let origin = published.origin();
+    let count = git(&origin, &["rev-list", "--count", "master"]);
+    assert_eq!(count.trim(), "4", "begin, one each, and the join");
+    let picture = git(&origin, &["show", "master:roadmap.svg"]);
+    assert_eq!(picture.lines().next().map(str::trim), Some("3"));
 }
 
 /// A clone whose commits reached origin already, under a later one, follows origin with no commit
