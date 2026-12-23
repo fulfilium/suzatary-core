@@ -16,9 +16,6 @@ use suzatary_mail::mail::imap::{Criteria, Key, Quoted};
 /// Per account; the rest are counted, not fetched.
 pub const MAX_MATCHES: usize = 25;
 
-/// A larger message is counted as too large and not kept.
-pub const MAX_MESSAGE_BYTES: usize = 5 * 1024 * 1024;
-
 /// In characters.
 pub(crate) const MAX_TERM_CHARS: usize = 100;
 
@@ -312,25 +309,6 @@ pub fn imap_criteria(query: &OlderQuery, range: Range) -> Result<Criteria, Untra
     Ok(Criteria::of(keys))
 }
 
-/// The Gmail API's `q`: each term a quoted phrase under its operator, a body term a bare phrase.
-#[must_use]
-pub fn gmail_q(query: &OlderQuery, range: Range) -> String {
-    let mut parts: Vec<String> = Vec::new();
-    for (operator, terms) in [
-        ("from:", &query.from),
-        ("to:", &query.to),
-        ("subject:", &query.subject),
-        ("", &query.body),
-    ] {
-        for term in terms {
-            parts.push(format!("{operator}\"{}\"", term.as_str()));
-        }
-    }
-    parts.push(format!("after:{}", range.since.format("%Y/%m/%d")));
-    parts.push(format!("before:{}", range.before.format("%Y/%m/%d")));
-    parts.join(" ")
-}
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Plan<Id> {
     /// Newest first.
@@ -388,7 +366,6 @@ pub struct Found {
     pub pulled: Vec<Summary>,
     /// Messages pulled that the index names by no `id` this answer could ask for.
     pub unnamed: usize,
-    pub too_large: usize,
     /// A narrower query reaches them.
     pub beyond_cap: usize,
     /// The `search` query that reads everything older searches have pulled for this account.
@@ -404,9 +381,6 @@ pub enum Unsearched {
     NoServerSearch(String),
     #[error(transparent)]
     Untranslatable(#[from] Untranslatable),
-    /// Only a person gives a sign-in.
-    #[error("{0}")]
-    NeedsLogin(String),
     /// In the failing side's own words.
     #[error("{0}")]
     Failed(String),
@@ -480,16 +454,12 @@ pub fn coverage(range: Range, accounts: &[AccountOlder]) -> String {
     for one in accounts {
         said.push(match &one.outcome {
             Outcome::Searched(found) => format!(
-                "{}: {} searched; {} matched, {} already on the box, {} pulled now{}{}.",
+                "{}: {} searched; {} matched, {} already on the box, {} pulled now{}.",
                 one.account,
                 found.folders.join(", "),
                 found.matched,
                 found.already_here,
                 found.pulled.len() + found.unnamed,
-                match found.too_large {
-                    0 => String::new(),
-                    n => format!(", {n} too large to keep"),
-                },
                 match found.beyond_cap {
                     0 => String::new(),
                     n => format!(", {n} more left on the server past the cap of {MAX_MATCHES}"),
@@ -568,44 +538,6 @@ mod tests {
         Some(tokens)
     }
 
-    #[derive(Debug, PartialEq, Eq)]
-    enum GmailPiece {
-        Phrase(String, String),
-        Date(String, String),
-    }
-
-    fn gmail_pieces(q: &str) -> Option<Vec<GmailPiece>> {
-        let mut pieces = Vec::new();
-        let mut rest = q;
-        while !rest.is_empty() {
-            rest = rest.strip_prefix(' ').unwrap_or(rest);
-            let operator_end = rest.find(['"', ' ']).unwrap_or(rest.len());
-            let operator = &rest[..operator_end];
-            if let Some(open) = rest[operator_end..].strip_prefix('"') {
-                let close = open.find('"')?;
-                if !matches!(operator, "" | "from:" | "to:" | "subject:") {
-                    return None;
-                }
-                pieces.push(GmailPiece::Phrase(
-                    operator.to_owned(),
-                    open[..close].to_owned(),
-                ));
-                rest = &open[close + 1..];
-                if !(rest.is_empty() || rest.starts_with(' ')) {
-                    return None;
-                }
-            } else {
-                let (name, value) = operator.split_once(':')?;
-                if !matches!(name, "after" | "before") {
-                    return None;
-                }
-                pieces.push(GmailPiece::Date(name.to_owned(), value.to_owned()));
-                rest = &rest[operator_end..];
-            }
-        }
-        Some(pieces)
-    }
-
     /// The hostile kind included: operators, parentheses, IMAP keywords and Gmail's own syntax.
     fn hostile() -> impl Strategy<Value = String> {
         prop_oneof![
@@ -673,26 +605,6 @@ mod tests {
             }
         }
 
-        /// Each term reads back as one quoted phrase under its own operator: nothing injected.
-        #[test]
-        fn gmail_q_carries_each_term_as_one_quoted_phrase(query in queries()) {
-            let pieces = gmail_pieces(&gmail_q(&query, range())).expect("a q of phrases and dates");
-            let mut expected = Vec::new();
-            for (operator, list) in [
-                ("from:", &query.from),
-                ("to:", &query.to),
-                ("subject:", &query.subject),
-                ("", &query.body),
-            ] {
-                for term in list {
-                    expected.push(GmailPiece::Phrase(operator.to_owned(), term.as_str().to_owned()));
-                }
-            }
-            expected.push(GmailPiece::Date("after".to_owned(), "2023/01/01".to_owned()));
-            expected.push(GmailPiece::Date("before".to_owned(), "2026/10/10".to_owned()));
-            prop_assert_eq!(pieces, expected);
-        }
-
         /// No term holds what a server could read as syntax.
         #[test]
         fn a_parsed_term_never_holds_a_quote_or_a_line_end(text in "\\PC{0,60}") {
@@ -718,7 +630,6 @@ mod tests {
                         already_here: 2,
                         pulled: Vec::new(),
                         unnamed: 25,
-                        too_large: 0,
                         beyond_cap: 3,
                         local: "path:ada/older-inbox/**".to_owned(),
                     }),
