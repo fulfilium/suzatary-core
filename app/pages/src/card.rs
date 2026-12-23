@@ -30,7 +30,7 @@ use crate::named::Names;
 use crate::pending::Pending;
 use crate::places::Place;
 use crate::runtime::{
-    Act, Answering, AppEffect, Asked, Kept, Local, Reach, Register, Secret, Untrusted,
+    Act, Answering, AppEffect, Asked, Kept, Local, Reach, Register, Secret, Untrusted, pressed,
 };
 use crate::settings::Section;
 use crate::zone::{Offset, when};
@@ -1532,13 +1532,14 @@ impl Cards {
                 note,
                 at,
             } => self.endorsed(&key, (at, note, then), a),
-            Asking::LetGo { key } => row(&key)
+            Asking::LetGo { key } => pressed(&a)
+                .then(|| row(&key))
+                .flatten()
                 .map(|row| {
+                    let at = asked(&key, row);
                     vec![Out::Act(
                         key.clone(),
-                        Act::LetGo {
-                            at: asked(&key, row),
-                        },
+                        Act::LetGo { at },
                         Secret::None,
                         Then { yes: false },
                     )]

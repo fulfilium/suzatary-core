@@ -11,7 +11,7 @@ use viewtree::{Node, view};
 use crate::chrome::{chip, pct};
 use crate::needs::Listed;
 use crate::places::Place;
-use crate::runtime::{AppEffect, Effect, Gate, Kept, Lifecycle};
+use crate::runtime::{AppEffect, Effect, Gate, Kept, Lifecycle, pressed};
 use prosopon::answered;
 use suzatary_todo::shown::gain;
 
@@ -508,9 +508,10 @@ impl Asked {
         wrap: impl Fn(Asked) -> A,
     ) -> Vec<Effect<A>> {
         match self {
-            Asked::Undo { todo, of, title } => {
+            Asked::Undo { todo, of, title } if pressed(&answer) => {
                 vec![Asked::begin(chain, &todo, Acting::Undo(of), title, wrap)]
             }
+            Asked::Undo { .. } => Vec::new(),
             Asked::Act {
                 todo,
                 acting,
@@ -532,15 +533,18 @@ impl Asked {
     }
 }
 
+/// How long an act that can be undone offers its Undo.
+const UNDO_WINDOW_MS: u64 = 8000;
+
 /// The notice of an act: what was done to which todo, with an Undo where one works.
 pub(crate) fn said<A>(acting: Acting, title: &str, undo: impl FnOnce(Verb) -> A) -> Vec<Effect<A>> {
     let words = |said: &str| format!("{said}: {title}");
     match acting {
-        Acting::Verb(v) if v.undoable() => vec![Effect::Offer {
+        Acting::Verb(v) if v.undoable() => vec![Effect::Other(AppEffect::Undoable {
             words: words(v.past()),
-            label: "Undo".to_owned(),
+            lasts_ms: UNDO_WINDOW_MS,
             ask: undo(v),
-        }],
+        })],
         Acting::Verb(v) => vec![Effect::Toast {
             words: words(v.past()),
             kind: ToastKind::Info,

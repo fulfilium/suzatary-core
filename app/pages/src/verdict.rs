@@ -78,8 +78,10 @@ impl Kind {
     pub const fn verdicts(self) -> Verdicts {
         match self {
             Kind::Framework(k) => k.verdicts(),
-            Kind::NewKey | Kind::Act | Kind::Endorse | Kind::Put => kept(Performs, Owing::Answer),
-            Kind::Hold | Kind::LetGo | Kind::Undoable => kept(Performs, Owing::Nothing),
+            Kind::NewKey | Kind::Act | Kind::Endorse | Kind::Put | Kind::Undoable => {
+                kept(Performs, Owing::Answer)
+            }
+            Kind::Hold | Kind::LetGo => kept(Performs, Owing::Nothing),
             Kind::AgainWindow | Kind::Keep | Kind::Sync | Kind::Core | Kind::Reset => {
                 gone(Performs)
             }
@@ -182,13 +184,13 @@ mod tests {
         assert_eq!(
             named(|x| x.leaving == Verdict::Performs),
             [
-                "Act", "Announce", "Endorse", "Hold", "LetGo", "NewKey", "Offer", "Post", "Put",
-                "Toast", "Undoable"
+                "Act", "Announce", "Endorse", "Hold", "LetGo", "NewKey", "Post", "Put", "Toast",
+                "Undoable"
             ]
         );
         assert_eq!(
             named(|x| x.owing == Owing::Answer),
-            ["Act", "Endorse", "NewKey", "Post", "Put"]
+            ["Act", "Endorse", "NewKey", "Post", "Put", "Undoable"]
         );
         assert_eq!(named(|x| x.leaving == Verdict::Waits), Vec::<String>::new());
     }
