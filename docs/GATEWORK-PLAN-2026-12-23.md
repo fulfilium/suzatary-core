@@ -416,3 +416,29 @@ The crates that the served program and the wasm module are built from:
 cargo tree --manifest-path app/Cargo.toml -p suzatary -e normal --prefix none | sort -u
 cargo tree --manifest-path app/Cargo.toml -p suzatary-wasm -e normal --prefix none | sort -u
 ```
+
+## 12. Done: the two lane splits and the `e2e` read (PR #555)
+
+The timed scenes run in `e2e-timed-1` and `e2e-timed-2`, each gallery lane's shards share the
+gallery scene by scene, and `e2e` reads the server its scenes drive.
+
+Work of each lane in run 51308327204, one gate, beside the medians of section 3, in minutes:
+
+| lane | before | run 51308327204 |
+|---|---|---|
+| `middle-wide` | 17.2 | 11.0 |
+| `phone-light` | 13.1 | 12.0 |
+| `phone-dark` | 12.6 | 12.1 |
+| `e2e-timed-1` | 18.4 (as `e2e-timed`) | 17.1 |
+| `e2e-timed-2` | | 11.2 (one scene failed) |
+
+`middle-wide` is within the 12 minutes of section 8. `e2e-timed-1` is over its 13 minutes:
+
+- about 4 minutes pass before the `e2e` step starts, and about 4.5 minutes of the step are outside
+  the scenes (in both timed lanes);
+- the scenes are divided by position, not by length: 584 seconds of them fell to the first lane and
+  274 to the second. `tiles` took 377 seconds in the first, 178 of them in one scene, and `bigstore`
+  ran alone after the shards for 89.
+
+Even halves would put a timed lane near 15 minutes, so dividing the scenes does not reach 13 by
+itself. No timeout or bound was raised.
