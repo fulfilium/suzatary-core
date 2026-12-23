@@ -2,6 +2,7 @@ use super::host::{git, systemctl};
 use super::{Asked, Beside, Deploy, io, refused};
 use crate::Error;
 use crate::oid::Oid;
+use crate::system::System;
 use std::fs::{File, TryLockError};
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
@@ -132,10 +133,11 @@ impl Deploy {
         };
         let (Some(user), Some(roots)) = (value("SUZATARY_USER_REPO"), value("SUZATARY_ROOTS"))
         else {
-            return refused(
-                "suzatary-web carries no SUZATARY_USER_REPO or SUZATARY_ROOTS: the box runs a \
-                 module from before the lock deploys; rebuild it first. Nothing moved.",
-            );
+            return refused(format!(
+                "suzatary-web carries no SUZATARY_USER_REPO or SUZATARY_ROOTS: the box runs \
+                 units from before the lock deploys, or none; {} first. Nothing moved.",
+                update_units(self.environment.system)
+            ));
         };
         let instance = value("SUZATARY_INSTANCE").unwrap_or_default();
         if !user.join(".git").is_dir() {
@@ -175,12 +177,11 @@ impl Deploy {
             .map(str::to_owned)
             .collect();
         if units.is_empty() {
-            return refused(
-                "no unit is part of suzatary-app.target: the box runs a NixOS module from before \
-                 a deploy restarted every unit that runs the app. The NixOS configuration pins the \
-                 module by its own suzatary input, apart from the user repository's lock: update \
-                 that input to this rev or later, then run nixos-rebuild switch. Nothing moved.",
-            );
+            return refused(format!(
+                "no unit is part of suzatary-app.target: the box runs units from before a deploy \
+                 restarted every unit that runs the app. To fix it, {}. Nothing moved.",
+                update_units(self.environment.system)
+            ));
         }
         Ok(units)
     }
@@ -288,4 +289,15 @@ fn carry(file: &Path, copy: &Path, what: &str) -> Result<PathBuf, Error> {
     })?;
     std::fs::write(copy, bytes).map_err(io(copy))?;
     Ok(copy.to_owned())
+}
+
+/// How the units of this system move to the current app.
+fn update_units(system: System) -> &'static str {
+    match system {
+        System::NixOs => {
+            "update the suzatary input of the NixOS configuration, which pins the module apart \
+             from the user repository's lock, to this rev or later, then run nixos-rebuild switch"
+        }
+        System::Other => "run `nix run --refresh git+<app>#box -- install`",
+    }
 }

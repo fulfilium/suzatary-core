@@ -227,6 +227,11 @@ certificate unit on Ubuntu with a stub `tailscale`.
 
 ### Stage 4: the words and the messages (level 0.70)
 
+Done. `AGENT.md` sections 1 and 4.8 give both forms, and the other setup texts point to
+them. The deploy's refusal and `doctor` name the command for the system they run on.
+`doctor` reads lingering, the first port a unit may bind and Tailscale. The text's steps
+for a bare server were run only as far as a container without systemd allows.
+
 - **Changes:** setup text names both forms. The deploy message that asks for
   `nixos-rebuild switch` names the install command on another Linux. `doctor`
   names missing linger, sysctl and Tailscale.
