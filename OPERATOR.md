@@ -186,7 +186,7 @@ refused with its line and column if it fails, so backslash a literal `\$ \@ \#
   others. It is the `why` of the todo's moves, so a later run can read it back.
 - `parent` — the group the todo belongs to: `context` lists the groups (id and title, the
   root first), and the owner's list draws one section for each. A todo with no `parent` is in
-  no group, and the owner sees it under "Moves no situation".
+  no group.
 - `moves`, `due` — the situations the todo moves once done, and their deadline (below). The
   situations a todo moves are its price: a todo has no number of its own, and one with no `moves`
   moves no situation and sorts last.
@@ -196,9 +196,9 @@ refused with its line and column if it fails, so backslash a literal `\$ \@ \#
   (full or any unique prefix), so the source message can be pulled back up
   months later: every hash a `new` or `search` row prints is one `show` finds.
 
-**THE SCALE HAS ANCHORS** (the owner, 2026-09-09). Price against this table, never
-by feel; a number outside the row its consequence belongs to is wrong even if
-it feels about right:
+**THE SCALE HAS ANCHORS.** Price against this table, never by feel; a number
+outside the row its consequence belongs to is wrong even if it feels about
+right:
 
 {{persona.anchors_table}}
 
