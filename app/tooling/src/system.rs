@@ -14,6 +14,7 @@ pub enum System {
 }
 
 impl System {
+    #[must_use]
     pub fn read(marker: &Path) -> System {
         if marker.exists() {
             System::NixOs
