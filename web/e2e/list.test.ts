@@ -38,14 +38,16 @@ app.scene("on a phone the first action starts in the top third, and the search f
 
 app.scene("a list left open stays open on this device", async () => {
   await app.open(BASE);
-  const more = `document.querySelector("button[data-field=more]")`;
+  const more = `document.querySelector("button[data-field=moreactions]")`;
   await app.page.waitFor(`${more} !== null`);
-  assert.equal(await app.page.evaluate<string>(`${more}.getAttribute("aria-expanded")`), "false");
-  await app.page.click("button[data-field=more]");
+  // A scene before this one can have left it open, which is the same register.
+  if (await app.page.evaluate<boolean>(`${more}.getAttribute("aria-expanded") === "true"`)) await app.page.click("button[data-field=moreactions]");
+  await app.page.waitFor(`${more}.getAttribute("aria-expanded") === "false"`);
+  await app.page.click("button[data-field=moreactions]");
   await app.page.waitFor(`${more}.getAttribute("aria-expanded") === "true"`);
   await app.page.reload();
   await app.page.waitFor(`${more}?.getAttribute("aria-expanded") === "true"`);
-  await app.page.click("button[data-field=more]");
+  await app.page.click("button[data-field=moreactions]");
   await app.page.waitFor(`${more}.getAttribute("aria-expanded") === "false"`);
 });
 

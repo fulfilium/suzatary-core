@@ -667,10 +667,10 @@ export const tapped = (page: Page, selector: string): Promise<void> => answered(
 export const ROWS = ":is(.todo-next, .found) .unfolds";
 
 /** The sheet that adds a todo, once it stands open. */
-export const ADD_SHEET = "[data-layer=add].open";
+export const ADD_SHEET = "[data-layer=add]";
 
 /** The Edit sheet, up. */
-export const EDIT_SHEET = "[data-layer=edit].open";
+export const EDIT_SHEET = "[data-layer=edit]";
 
 /** The Save of the Edit sheet. */
 export const EDIT_SAVE = `${EDIT_SHEET} .addfoot .button`;

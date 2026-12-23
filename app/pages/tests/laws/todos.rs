@@ -74,7 +74,7 @@ fn list_host() -> impl Strategy<Value = todos::Msg> {
     let route = (prop::sample::select(vec!["", "a", "b"]), prop::sample::select(vec!["", "Shared words"]))
         .prop_map(|(selected, shared)| json!({"page": "todos", "conversation": null, "selected": selected, "shared": shared}));
     let kept = prop_oneof![
-        Just((Kept::Folds, json!({"more": true, "t:b": true}))),
+        Just((Kept::Folds, json!({"moreactions": true, "t:b": true}))),
         Just((Kept::Folds, json!("{not json"))),
         Just((Kept::Opened, json!("a"))),
         Just((
@@ -121,7 +121,7 @@ fn list_person() -> impl Strategy<Value = todos::Msg> {
     use todos::{Closing, LateMsg, Msg, SheetMsg, Spot};
     prop_oneof![
         (
-            prop::sample::select(vec!["past", "more", "waiting", "pile", "t:/b"]),
+            prop::sample::select(vec!["past", "moreactions", "waiting", "pile", "t:/b"]),
             prop::sample::select(vec![components::Fold::Shut, components::Fold::Open])
         )
             .prop_map(|(k, o)| Msg::Fold(k.to_owned(), o)),
@@ -263,7 +263,7 @@ fn listing(made: &[Made]) -> Runtime<todos::Todos> {
         todos::Hold::Fold,
         &json!({"entries": entries, "at": "2026-08-29T10:00:00"}),
     ));
-    for line in ["past", "more", "waiting", "pile"] {
+    for line in ["past", "moreactions", "waiting", "pile"] {
         page.step(todos::Msg::Fold(line.to_owned(), components::Fold::Open));
     }
     page

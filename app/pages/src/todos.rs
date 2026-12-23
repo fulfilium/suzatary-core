@@ -132,7 +132,7 @@ const FOUND_SHOWN: usize = 50;
 
 const PAST: &str = "past";
 const NEXT: &str = "next";
-const MORE: &str = "more";
+const MORE: &str = "moreactions";
 const WAITING: &str = "waiting";
 const FOUND: &str = "search";
 const PILE: &str = "pile";
