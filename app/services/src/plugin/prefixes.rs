@@ -59,26 +59,24 @@ impl Prefixes {
         }
     }
 
-    /// Whether `url`'s path starts with a prefix.
-    ///
-    /// A path with a segment that decodes to `.`, `..` or a slash is never admitted, since a
-    /// server may resolve it out of the prefix.
+    /// Whether `url`'s path starts with a prefix and stays under it.
     #[must_use]
     pub fn admits(&self, url: &PluginUrl) -> bool {
         let path = url.rest().split('?').next().unwrap_or_default();
-        path.split('/').all(stays) && self.0.iter().any(|prefix| path.starts_with(&prefix.0))
+        stays(path) && self.0.iter().any(|prefix| path.starts_with(&prefix.0))
     }
 }
 
-/// A segment that names one place under its parent once a server decodes its escapes.
-fn stays(segment: &str) -> bool {
-    let lowered = segment.to_ascii_lowercase();
-    let decoded = lowered.replace("%2e", ".");
-    decoded != "."
-        && decoded != ".."
-        && !lowered.contains("%2f")
-        && !lowered.contains("%5c")
-        && !lowered.contains('\\')
+/// Whether a server that decodes and resolves `path` stays under every prefix of it: no segment
+/// decodes to `.`, `..` or one that holds a slash.
+pub(crate) fn stays(path: &str) -> bool {
+    let lowered = path.to_ascii_lowercase().replace("%2e", ".");
+    !["%2f", "%5c", "\\"]
+        .iter()
+        .any(|slash| lowered.contains(slash))
+        && lowered
+            .split('/')
+            .all(|segment| segment != "." && segment != "..")
 }
 
 #[cfg(test)]
