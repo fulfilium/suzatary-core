@@ -142,7 +142,7 @@ impl Deploy {
                      build of {} after {bound}s of fetching every {retry}s. The host's \
                      narinfo-cache-negative-ttl is {ttl} seconds: a miss stays remembered that \
                      long (docs/OPERATOR.md). Nothing moved.",
-                    revision.core.short(),
+                    self.short(),
                     self.short()
                 ))
             }
@@ -154,7 +154,7 @@ impl Deploy {
     /// a dispatched one.
     fn published(&self, revision: &Revision) -> Result<(), Error> {
         let e = &self.environment;
-        let (remote, core) = (&revision.remote, &revision.core);
+        let (remote, rev) = (&revision.remote, &self.rev);
         let Some(publications) = e.publications.clone().or_else(|| git::github_repo(remote)) else {
             return refused(format!(
                 "no binary cache holds the builds of {}, and no publication run fills it: {remote} \
@@ -162,7 +162,7 @@ impl Deploy {
                 self.short()
             ));
         };
-        let at = core.short();
+        let at = rev.short();
         say(format!(
             "no binary cache holds every build of {} yet: waiting for the publication run of {at} \
              in {publications} (at most {}s)",
@@ -173,7 +173,7 @@ impl Deploy {
             "gh",
             &publications,
             "any",
-            &core.to_string(),
+            &rev.to_string(),
             &e.cache_appear.to_string(),
             &e.cache_timeout.to_string(),
             &e.cache_poll.to_string(),
@@ -196,7 +196,7 @@ impl Deploy {
             )),
             Publication::None => refused(format!(
                 "no publication run of {at} appeared within {}s. Start one (gh workflow run \
-                 publication.yml --repo {publications} --ref master -f commit={core}), then \
+                 publication.yml --repo {publications} --ref master -f commit={rev}), then \
                  deploy again. Nothing moved.",
                 e.cache_appear
             )),

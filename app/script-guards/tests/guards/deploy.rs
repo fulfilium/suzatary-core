@@ -370,12 +370,10 @@ fi
 echo "chain OK"
 "#;
 
-/// A user repository whose flake declares the publication `core.git`, locked at the
-/// publication of the app's `old` revision and pushed to its origin, whose roots and web run
-/// that app. The app's origin's master is `pre` (before the lock interface), `old`, `new`, then
-/// the merge of a pull request whose series holds `side`, an ancestor of master that no gate
-/// ran; `core.git`'s master publishes each commit of master's first-parent chain, one commit
-/// each naming its source in a `Source:` trailer, so `side` is never published.
+/// A user repository whose flake declares the app's origin, locked at the app's `old` revision
+/// and pushed to its own origin, whose roots and web run that app. The app's master is `pre`
+/// (before the lock interface), `old`, `new`, then the merge of a pull request whose series holds
+/// `side`, an ancestor of master that no gate ran.
 struct Box_ {
     scratch: Scratch,
     pre: String,
@@ -394,16 +392,15 @@ fn declaring(origin: &Path) -> String {
 
 impl Box_ {
     fn new(name: &str) -> Self {
-        Self::declaring(name, true)
+        Self::declaring(name, "app.git")
     }
 
-    /// The box before its input moved to the publication: its flake declares the app's own
-    /// origin and its lock names `old` itself.
-    fn before_the_move(name: &str) -> Self {
-        Self::declaring(name, false)
+    /// The box whose flake still declares another repository than the app's origin.
+    fn declaring_another(name: &str) -> Self {
+        Self::declaring(name, "another.git")
     }
 
-    fn declaring(name: &str, published: bool) -> Self {
+    fn declaring(name: &str, input: &str) -> Self {
         let scratch = Scratch::new(&format!("deploy-{name}"));
         let s: &Path = &scratch;
 
@@ -445,19 +442,12 @@ impl Box_ {
                 &format!("{merged}:refs/heads/master"),
             ],
         );
-        publish(&app, &s.join("core.git"), &[&pre, &old, &new, &merged]);
-        let running = if published {
-            publication_of(&s.join("core.git"), &old)
-        } else {
-            old.clone()
-        };
 
         run_git(s, &["init", "-q", "--bare", "-b", "master", "origin.git"]);
         run_git(s, &["init", "-q", "-b", "master", "user"]);
         let user = s.join("user");
-        write(&user, "flake.lock", &format!("{running}\n"));
-        let origin = s.join(if published { "core.git" } else { "app.git" });
-        write(&user, "flake.nix", &declaring(&origin));
+        write(&user, "flake.lock", &format!("{old}\n"));
+        write(&user, "flake.nix", &declaring(&s.join(input)));
         write(&user, "state.json", "{}\n");
         write(
             &user,
@@ -469,19 +459,13 @@ impl Box_ {
         run_git(&user, &["remote", "add", "origin", "../origin.git"]);
         run_git(&user, &["push", "-q", "-u", "origin", "master"]);
 
-        let core = s.join("core.git");
-        let publication = |source: &String| publication_of(&core, source);
         fill_store(
             &s.join("store"),
-            &[pre.clone(), publication(&pre)],
-            &[&old, &new, &merged]
-                .map(publication)
-                .into_iter()
-                .chain([&old, &new, &side, &merged].map(String::clone))
-                .collect::<Vec<_>>(),
+            std::slice::from_ref(&pre),
+            &[&old, &new, &side, &merged].map(String::clone),
         );
         std::fs::create_dir_all(s.join("roots")).expect("the roots");
-        let running = s.join("store").join(format!("app-{running}"));
+        let running = s.join("store").join(format!("app-{old}"));
         let suffixed = |suffix: &str| PathBuf::from(format!("{}{suffix}", running.display()));
         for (link, target) in [
             ("app", running.clone()),
@@ -510,11 +494,6 @@ impl Box_ {
         deployed.set("seen", &lock);
         deployed.set("git-seen", &lock);
         deployed
-    }
-
-    /// The publication of the source `rev`: what a lock holds once `rev` is deployed.
-    fn core(&self, rev: &str) -> String {
-        publication_of(&self.scratch.join("core.git"), rev)
     }
 
     /// What the lock holds, as written.
@@ -570,34 +549,6 @@ impl Box_ {
 
     fn restarted(&self) -> bool {
         self.log().contains("restart suzatary-web")
-    }
-
-    /// The source the lock runs: the source its publication names, or, for a lock from before
-    /// the move to the publication, the commit it holds.
-    fn lock(&self) -> String {
-        let held = self.lock_holds();
-        let mut cmd = isolated(Command::new("git"));
-        let out = cmd
-            .args([
-                "log",
-                "-1",
-                "--format=%(trailers:key=Source,valueonly,separator=%x2C)",
-                &held,
-            ])
-            .current_dir(self.scratch.join("core.git"))
-            .output()
-            .expect("git runs");
-        let source = text(&out.stdout).trim().to_owned();
-        if out.status.success() && !source.is_empty() {
-            source
-        } else {
-            held
-        }
-    }
-
-    /// The tree the source `rev`'s publication is in the store.
-    fn store(&self, rev: &str) -> PathBuf {
-        self.store_of(&self.core(rev))
     }
 
     /// The tree `held` is in the store, as a lock holds it.
@@ -700,7 +651,7 @@ fn refused(name: &str, deployed: &Box_, out: &Output, says: &[&str]) {
     }
     assert_eq!(subject(&deployed.user()), "seed", "{name}");
     assert_eq!(deployed.origin_subject(), "seed", "{name}");
-    assert_eq!(deployed.lock(), deployed.old, "{name}");
+    assert_eq!(deployed.lock_holds(), deployed.old, "{name}");
     let log = deployed.log();
     for acted in ["start --no-block", "compiled "] {
         assert!(!log.contains(acted), "{name}: {acted:?} in\n{log}");
@@ -827,10 +778,10 @@ fn deploy_whose_checks_fail_moves_nothing() {
     }
 }
 
-/// A commit of the publication on a branch `fix/a` that master does not hold, its builds in the
+/// A commit of the app on a branch `fix/a` that master does not hold, its builds in the
 /// store.
 fn unlanded_fix(d: &Box_) -> String {
-    let core = d.scratch.join("core.git");
+    let core = d.scratch.join("app.git");
     let tip = run_git(&core, &["rev-parse", "master"]);
     let tree = format!("{tip}^{{tree}}");
     let fix = run_git(&core, &["commit-tree", &tree, "-p", &tip, "-m", "a fix"]);
@@ -839,37 +790,14 @@ fn unlanded_fix(d: &Box_) -> String {
     fix
 }
 
-/// The source `side`, passed over by publish: a `Skipped:` trailer names it.
-fn skipped_side(d: &Box_) -> String {
-    let core = d.scratch.join("core.git");
-    let tip = run_git(&core, &["rev-parse", "master"]);
-    let tree = format!("{tip}^{{tree}}");
-    let trailers = format!("Source: {}\nSkipped: {}", d.new, d.side);
-    let row = run_git(
-        &core,
-        &[
-            "commit-tree",
-            &tree,
-            "-p",
-            &tip,
-            "-m",
-            "Publish",
-            "-m",
-            &trailers,
-        ],
-    );
-    run_git(&core, &["update-ref", "refs/heads/master", &row]);
-    d.side.clone()
-}
-
 /// A rev the deploy cannot pin: how to make it, and what is said.
 struct Unpinnable(&'static str, fn(&Box_) -> String, &'static [&'static str]);
 
-const UNPINNABLE: [Unpinnable; 4] = [
+const UNPINNABLE: [Unpinnable; 3] = [
     Unpinnable(
         "a pull request's middle commit",
         |d| d.side.clone(),
-        &["is neither a commit of the first-parent chain"],
+        &["is not a commit of the first-parent chain"],
     ),
     Unpinnable(
         "a rev before the lock interface",
@@ -877,18 +805,9 @@ const UNPINNABLE: [Unpinnable; 4] = [
         &["predates deploys by lock"],
     ),
     Unpinnable(
-        "a rev publish passed over",
-        skipped_side,
-        &["was skipped by publish"],
-    ),
-    Unpinnable(
         "a fix not yet landed, without --ref",
         unlanded_fix,
-        &[
-            "is neither a commit of the first-parent chain",
-            "Source: trailer",
-            "--ref",
-        ],
+        &["is not a commit of the first-parent chain", "--ref"],
     ),
 ];
 
@@ -928,20 +847,6 @@ fn deploy_pins_a_fix_branch_with_ref() {
         "{}",
         deployed.log()
     );
-}
-
-/// A rev that is a commit of the declared branch's first-parent chain is pinned as it is, the
-/// commit a user of the published repository sees, with no trailer read.
-#[test]
-fn deploy_pins_a_commit_of_the_branch_as_it_is() {
-    let deployed = Box_::new("as-is");
-    deployed.set("next-result", "success");
-    let core = deployed.core(&deployed.new);
-    let out = deployed.deploy(&[&core], &[]);
-    assert!(out.status.success(), "{}", text(&out.stderr));
-    assert_eq!(deployed.lock_holds(), core);
-    assert_eq!(subject(&deployed.user()), format!("Deploy {core}"));
-    assert!(!text(&out.stderr).contains("is published as"));
 }
 
 /// One deploy of a new rev, the path unit firing on the write and the cache holding every build,
@@ -1007,19 +912,19 @@ fn assert_the_builds_precede_the_move(deployed: &Box_) {
         .find("/roots/deploy-shell")
         .expect("the deploy builds the shell");
     let moved = log
-        .find(&format!("show lock={}", deployed.core(&deployed.new)))
+        .find(&format!("show lock={}", deployed.new))
         .expect("the lock moves");
     assert!(built < moved && shell < moved, "{log}");
     let checked = log
         .find(&format!(
             "suzatary --instance {} verify from {}",
             deployed.user().join("instance.toml").display(),
-            deployed.store(&deployed.new).display()
+            deployed.store_of(&deployed.new).display()
         ))
         .expect("the new binary reads the live instance");
     assert!(shell < checked && checked < moved, "{log}");
     let roots = deployed.scratch.join("roots");
-    let store = deployed.store(&deployed.new);
+    let store = deployed.store_of(&deployed.new);
     for output in ["bin", "plugins", "shell"] {
         assert_eq!(
             std::fs::canonicalize(roots.join(format!("lock-{output}"))).expect("a link"),
@@ -1048,7 +953,7 @@ fn assert_the_live_half_runs_between_the_fetch_and_the_shell(deployed: &Box_) {
         .find(&format!(
             "live half at {} in {tree} reading {}, builds cache, inherited nothing: --command \
              scripts/merge-gate.sh --only-live --full",
-            deployed.core(&deployed.new),
+            deployed.new,
             deployed.user().join("instance.toml").display()
         ))
         .unwrap_or_else(|| panic!("the live half runs at the rev:\n{log}"));
@@ -1074,9 +979,9 @@ fn assert_the_roots_run_admits_only_the_pin(deployed: &Box_) {
             .status
             .success()
     };
-    assert!(admits(&deployed.core(&deployed.new)), "what it pinned");
-    assert!(!admits(&deployed.core(&deployed.old)), "a lock replaced");
-    assert!(!admits(&deployed.core(&deployed.pre)), "no deploy chose it");
+    assert!(admits(&deployed.new), "what it pinned");
+    assert!(!admits(&deployed.old), "a lock replaced");
+    assert!(!admits(&deployed.pre), "no deploy chose it");
 }
 
 /// A run under way ends before the lock moves, and a deploy of the locked rev commits nothing
@@ -1091,7 +996,7 @@ fn deploy_lets_a_run_under_way_finish_and_redeploys_the_locked_rev() {
     let log = busy.log();
     let first_end = log.find("roots run ends").expect("the earlier run ends");
     let moved = log
-        .find(&format!("show lock={}", busy.core(&busy.new)))
+        .find(&format!("show lock={}", busy.new))
         .expect("the lock moves");
     assert!(first_end < moved, "{log}");
 
@@ -1162,7 +1067,7 @@ const REVERTED: [Reverted; 7] = [
         setup: |d| {
             d.set("next-result", "success");
             d.set("path-unit", "");
-            d.set("long-run", &d.core(&d.new));
+            d.set("long-run", &d.new);
         },
         env: &[(ROOTS, "1")],
         says: &["roots/app is the previous app again"],
@@ -1173,7 +1078,7 @@ const REVERTED: [Reverted; 7] = [
         setup: |d| {
             d.set("next-result", "success");
             d.set("path-unit", "");
-            d.set("long-run", &d.core(&d.new));
+            d.set("long-run", &d.new);
             d.set("stop-fails", "");
         },
         env: &[(ROOTS, "1"), (REVERT, "1")],
@@ -1202,17 +1107,20 @@ fn deploy_reverts_and_pushes_when_the_run_does_not_deliver_its_builds() {
             deployed.deploy_subject(),
             "{name}: history only grows"
         );
-        assert_eq!(deployed.lock(), deployed.old, "{name}");
+        assert_eq!(deployed.lock_holds(), deployed.old, "{name}");
         assert_eq!(
             deployed.origin_subject(),
             deployed.revert_subject(),
             "{name}"
         );
-        assert_eq!(deployed.app(), deployed.store(&deployed.old), "{name}");
+        assert_eq!(deployed.app(), deployed.store_of(&deployed.old), "{name}");
         assert_eq!(
             std::fs::canonicalize(deployed.scratch.join("roots/previous-bin"))
                 .expect("the previous binary stays rooted"),
-            PathBuf::from(format!("{}-bin", deployed.store(&deployed.old).display())),
+            PathBuf::from(format!(
+                "{}-bin",
+                deployed.store_of(&deployed.old).display()
+            )),
             "{name}"
         );
         deployed.assert_timers_back(name);
@@ -1225,8 +1133,8 @@ fn deploy_reverts_and_pushes_when_the_run_does_not_deliver_its_builds() {
 fn deploy_terminated_mid_wait_reverts_and_pushes() {
     let deployed = Box_::new("term-wait");
     deployed.set("next-result", "success");
-    deployed.set("long-run", &deployed.core(&deployed.new));
-    deployed.set("term-at-move", &deployed.core(&deployed.old));
+    deployed.set("long-run", &deployed.new);
+    deployed.set("term-at-move", &deployed.old);
     // Long enough that the signal, not the wait, ends the deploy.
     let out = deployed.deploy(&[&deployed.new], &[(ROOTS, "60"), (REVERT, "1")]);
     assert_eq!(out.status.code(), Some(143), "{}", text(&out.stderr));
@@ -1237,8 +1145,8 @@ fn deploy_terminated_mid_wait_reverts_and_pushes() {
     );
     assert!(!deployed.restarted(), "{}", deployed.log());
     assert_eq!(deployed.origin_subject(), deployed.revert_subject());
-    assert_eq!(deployed.lock(), deployed.old);
-    assert_eq!(deployed.app(), deployed.store(&deployed.old));
+    assert_eq!(deployed.lock_holds(), deployed.old);
+    assert_eq!(deployed.app(), deployed.store_of(&deployed.old));
     deployed.assert_timers_back("terminated");
 }
 
@@ -1281,7 +1189,7 @@ fn deploy_moves_nothing_while_a_run_of_another_app_runs() {
         if let Some(new) = root {
             deployed.root_of_run(
                 run,
-                deployed.store(if new { &deployed.new } else { &deployed.old }),
+                deployed.store_of(if new { &deployed.new } else { &deployed.old }),
             );
         }
         // A run listed twice ends at the third look, the last the bound allows.
@@ -1299,7 +1207,7 @@ fn deploy_moves_nothing_while_a_run_of_another_app_runs() {
                     "{case}: {stderr}"
                 );
             }
-            assert_eq!(deployed.lock(), deployed.old, "{case}");
+            assert_eq!(deployed.lock_holds(), deployed.old, "{case}");
             assert!(!deployed.restarted(), "{case}: {log}");
             assert!(
                 !log.contains(&format!("--user stop {timer}")),
@@ -1349,7 +1257,7 @@ fn deploy_looks_again_after_the_stop_and_after_the_link() {
         let deployed = Box_::new(&format!("looks-{case}"));
         deployed.set("next-result", "success");
         deployed.set("appear-suzatary-triage.service", &format!("{at} {left}"));
-        deployed.root_of_run("suzatary-triage.service", deployed.store(&deployed.old));
+        deployed.root_of_run("suzatary-triage.service", deployed.store_of(&deployed.old));
         let out = deployed.deploy(
             &[&deployed.new],
             &[("SUZATARY_DEPLOY_RUNS_TIMEOUT", "1"), (REVERT, "1")],
@@ -1382,7 +1290,7 @@ fn deploy_looks_again_after_the_stop_and_after_the_link() {
                     "{case}: {stderr}"
                 );
                 assert!(!deployed.restarted(), "{case}: {log}");
-                assert_eq!(deployed.lock(), deployed.old, "{case}");
+                assert_eq!(deployed.lock_holds(), deployed.old, "{case}");
             }
         }
     }
@@ -1448,7 +1356,7 @@ fn deploy_restarts_every_running_unit_that_runs_the_app() {
                 !log.contains(&format!("try-restart {watcher}")),
                 "{case}: {log}"
             );
-            assert_eq!(rooted, Some(deployed.store(&deployed.new)), "{case}");
+            assert_eq!(rooted, Some(deployed.store_of(&deployed.new)), "{case}");
         } else {
             assert!(out.status.success(), "{case}: {stderr}");
             assert!(started.is_none(), "{case}: {log}");
@@ -1562,8 +1470,9 @@ fn deploy_carries_the_instance_the_binary_repinned() {
 }
 
 /// A box and the file `flag` carries: for `--instance`, the instance the old app reads, committed,
-/// and one the old app would refuse; for `--flake`, a box still on the app's own origin and the
-/// flake that declares the publication. Answers the box, the file's name in the repository and
+/// and one the old app would refuse; for `--flake`, a box whose flake declares
+/// another repository and the flake that declares the app's origin. Answers the box, the file's
+/// name in the repository and
 /// the carried file.
 fn carrying(flag: &str) -> (Box_, &'static str, PathBuf) {
     if flag == "--instance" {
@@ -1576,8 +1485,8 @@ fn carrying(flag: &str) -> (Box_, &'static str, PathBuf) {
         let carried = deployed.carry("next-instance.toml", WORLD_CURRENT);
         (deployed, "instance.toml", carried)
     } else {
-        let deployed = Box_::before_the_move("carried-flake");
-        let declared = declaring(&deployed.scratch.join("core.git"));
+        let deployed = Box_::declaring_another("carried-flake");
+        let declared = declaring(&deployed.scratch.join("app.git"));
         let carried = deployed.carry("next-flake.nix", &declared);
         (deployed, "flake.nix", carried)
     }
@@ -1609,11 +1518,7 @@ fn deploy_commits_what_it_carries_in_one_commit_with_the_lock() {
         );
         assert_ne!(before, content, "{flag}");
         assert_eq!(deployed.read(file), content, "{flag}");
-        assert_eq!(
-            deployed.lock_holds(),
-            deployed.core(&deployed.new),
-            "{flag}"
-        );
+        assert_eq!(deployed.lock_holds(), deployed.new, "{flag}");
         assert!(deployed.restarted(), "{flag}");
         deployed.no_copy_of_the_carried_file_is_left();
         assert_eq!(
@@ -1664,7 +1569,7 @@ fn deploy_refuses_a_carried_instance_when_the_live_one_moved_during_the_build() 
         stderr.contains("saved while it built"),
         "the change is named: {stderr}"
     );
-    assert_eq!(deployed.lock(), deployed.old, "the lock did not move");
+    assert_eq!(deployed.lock_holds(), deployed.old, "the lock did not move");
     assert_eq!(subject(&deployed.user()), "a settings save");
     assert!(
         deployed
@@ -1697,7 +1602,7 @@ fn deploy_reads_its_carried_file_once_and_leaves_no_copy_on_a_signal() {
     let out = stopped.deploy_carrying("--instance", &carried, &[]);
     assert_eq!(out.status.code(), Some(143), "{}", text(&out.stderr));
     stopped.no_copy_of_the_carried_file_is_left();
-    assert_eq!(stopped.lock(), stopped.old);
+    assert_eq!(stopped.lock_holds(), stopped.old);
 }
 
 /// The beside copy is gone once the lock moves: the journeys read the served instance, which
@@ -1751,7 +1656,7 @@ fn deploy_names_a_journeys_run_cut_by_its_bound_as_out_of_time_and_reverts() {
         "{stderr}"
     );
     assert!(!stderr.contains("journeys-live: red"), "{stderr}");
-    assert_eq!(deployed.lock(), deployed.old, "the deploy went back");
+    assert_eq!(deployed.lock_holds(), deployed.old, "the deploy went back");
 }
 
 /// Once the web restarts the units run the new app, so a failure or a stop after it is said, not
@@ -1808,7 +1713,7 @@ fn deploy_failing_after_the_restart_keeps_and_pushes_the_deploy_and_says_how_to_
             deployed.deploy_subject(),
             "{case}"
         );
-        assert_eq!(deployed.lock(), deployed.new, "{case}");
+        assert_eq!(deployed.lock_holds(), deployed.new, "{case}");
         if carrying {
             let head = run_git(&deployed.user(), &["rev-parse", "HEAD"]);
             assert!(
@@ -1816,7 +1721,7 @@ fn deploy_failing_after_the_restart_keeps_and_pushes_the_deploy_and_says_how_to_
                     "git -C {} show {}^:instance.toml >/tmp/instance-before.toml && scripts/deploy.sh {} --instance /tmp/instance-before.toml",
                     deployed.user().display(),
                     &head[..12],
-                    deployed.core(&deployed.old)
+                    deployed.old
                 )),
                 "{case}: {stderr}"
             );
@@ -1855,8 +1760,8 @@ fn deploy_fetches_its_builds_and_waits_for_the_publication_run_to_fill_the_cache
     let (deployed, out) = awaiting("cache-filled", &[("runs", runs)], &poll);
     let stderr = text(&out.stderr);
     assert!(out.status.success(), "{stderr}");
-    let core = deployed.core(&deployed.new);
-    assert_eq!(deployed.lock_holds(), core);
+    let core = &deployed.new;
+    assert_eq!(&deployed.lock_holds(), core);
     let short = &core[..12];
     for said in [
         format!("after 0s, the publication run of {short} is queued"),
@@ -1895,7 +1800,7 @@ fn deploy_fetches_again_while_the_daemon_remembers_a_miss() {
     let (deployed, out) = awaiting("memory-fits", &state, &env);
     let stderr = text(&out.stderr);
     assert!(out.status.success(), "{stderr}");
-    assert_eq!(deployed.lock_holds(), deployed.core(&deployed.new));
+    assert_eq!(deployed.lock_holds(), deployed.new);
     assert_eq!(
         stderr.matches("fetching again after").count(),
         3,
@@ -2218,42 +2123,6 @@ fn stubs(bin: &Path) {
     }
 }
 
-/// A bare `core` whose master publishes `sources`, in order, each commit of it the source's
-/// tree on the one before and naming the source in a `Source:` trailer, as
-/// core's commits before it became the source do; the objects are made in `app`, the sources' repository.
-fn publish(app: &Path, core: &Path, sources: &[&String]) {
-    let at = core.display().to_string();
-    run_git(app, &["init", "-q", "--bare", "-b", "master", &at]);
-    let mut tip = String::new();
-    for source in sources {
-        let tree = format!("{source}^{{tree}}");
-        let trailer = format!("Source: {source}");
-        let mut args = vec!["commit-tree", tree.as_str()];
-        if !tip.is_empty() {
-            args.extend(["-p", tip.as_str()]);
-        }
-        args.extend(["-m", "Publish", "-m", trailer.as_str()]);
-        tip = run_git(app, &args);
-    }
-    let pushed = format!("{tip}:refs/heads/master");
-    run_git(app, &["push", "-q", &at, &pushed]);
-}
-
-/// The commit of `core`'s master that publishes the source `rev`.
-fn publication_of(core: &Path, rev: &str) -> String {
-    run_git(
-        core,
-        &[
-            "log",
-            "--format=%H %(trailers:key=Source,valueonly,separator=%x2C)",
-            "master",
-        ],
-    )
-    .lines()
-    .find_map(|line| line.strip_suffix(&format!(" {rev}")).map(str::to_owned))
-    .unwrap_or_else(|| panic!("{rev} is published"))
-}
-
 /// The store's trees and their outputs: the `pre` ones before the lock interface, the rest
 /// after it, each binary the stub [`SUZATARY`].
 fn fill_store(store: &Path, pre: &[String], revs: &[String]) {
@@ -2311,8 +2180,11 @@ fn deploy_after_a_failed_one_ignores_its_links() {
     let deployed = Box_::new("stale-links");
     deployed.set("next-result", "success");
     let roots = deployed.scratch.join("roots");
-    std::os::unix::fs::symlink(deployed.store(&deployed.old), roots.join("deploy-plugin-x"))
-        .expect("a stale link");
+    std::os::unix::fs::symlink(
+        deployed.store_of(&deployed.old),
+        roots.join("deploy-plugin-x"),
+    )
+    .expect("a stale link");
     let out = deployed.deploy(&[&deployed.new], &[]);
     let stderr = text(&out.stderr);
     assert!(out.status.success(), "{stderr}");

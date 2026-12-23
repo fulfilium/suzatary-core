@@ -198,7 +198,7 @@ impl Deploy {
         let revision = self.revision(asked.branch.as_deref(), &found.site.git_dir)?;
         let (checked, about) = self.check(&mut found, &revision)?;
         let moved = self.move_lock(&found, &revision, &checked)?;
-        self.go_live(&found, &checked, &about, &moved, &revision.core)
+        self.go_live(&found, &checked, &about, &moved)
     }
 
     fn script(&self, name: &str) -> Command {
