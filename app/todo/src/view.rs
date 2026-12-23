@@ -894,16 +894,14 @@ pub fn members(entries: &[Entry], by_hash: &BTreeMap<Hash, &Envelope>) -> Member
         .collect()
 }
 
-/// The title of each todo the list shows, as a group's notes name a member; an id the list does
-/// not show names itself.
+/// The title of each row that has words, closed or not; any other id names itself.
 pub fn titled(entries: &[Entry], by_hash: &BTreeMap<Hash, &Envelope>) -> impl Fn(&str) -> String {
-    let titles: BTreeMap<String, String> = listed(entries, by_hash)
-        .into_iter()
-        .map(|(entry, record)| {
-            (
-                entry.key.as_str().to_owned(),
-                suzatary_base::escape::markup_text(record.payload.body.as_str()),
-            )
+    let titles: BTreeMap<String, String> = entries
+        .iter()
+        .filter_map(|entry| {
+            let body = &content_of(entry, by_hash)?.payload.body;
+            let title = suzatary_base::escape::markup_text(body.as_str());
+            Some((entry.key.as_str().to_owned(), title))
         })
         .collect();
     move |id| titles.get(id).cloned().unwrap_or_else(|| id.to_owned())
