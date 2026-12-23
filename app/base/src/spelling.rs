@@ -59,6 +59,13 @@ pub fn clip(text: &str, cap: usize) -> (String, bool) {
     (short.to_owned(), truncated)
 }
 
+/// Whether a character of `text` ends the line or is a control character.
+#[must_use]
+pub fn breaks_line(text: &str) -> bool {
+    text.chars()
+        .any(|c| c.is_control() || matches!(c, '\u{2028}' | '\u{2029}'))
+}
+
 /// A rule's why as one sentence, capitalised and ended with one full stop.
 #[must_use]
 pub fn said(why: &str) -> String {

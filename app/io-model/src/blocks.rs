@@ -9,12 +9,12 @@ use suzatary_held::for_model::ForModel;
 use suzatary_io_local::attachments::AttachmentStore;
 use suzatary_io_local::blobs::Blobs;
 
-pub const PHOTOS_PER_EXCHANGE: usize = 8;
+pub(crate) const PHOTOS_PER_EXCHANGE: usize = 8;
 
-pub const FILES_PER_EXCHANGE: usize = 4;
+pub(crate) const FILES_PER_EXCHANGE: usize = 4;
 
 /// Bytes before base64: the API takes 32 MB a request, and base64 grows the bytes by a third.
-pub const BYTES_PER_EXCHANGE: u64 = 20 * 1024 * 1024;
+pub(crate) const BYTES_PER_EXCHANGE: u64 = 20 * 1024 * 1024;
 
 /// Where an interpreter reads the bytes a turn names.
 #[derive(Debug, Clone, Default)]
@@ -97,7 +97,7 @@ impl Blocks {
 
     /// The blocks of turn `at` and every later one, oldest first.
     #[must_use]
-    pub fn from_turn(&self, at: usize) -> Vec<Value> {
+    pub(crate) fn from_turn(&self, at: usize) -> Vec<Value> {
         self.0
             .iter()
             .filter(|(turn, _)| *turn >= at)
@@ -114,25 +114,6 @@ impl Blocks {
             .filter(|(turn, _)| *turn == at)
             .map(|(_, block)| block.clone())
             .collect()
-    }
-
-    #[must_use]
-    pub fn is_empty(&self) -> bool {
-        self.0.is_empty()
-    }
-
-    /// The content array: every block, then the text.
-    #[must_use]
-    pub fn content(self, text: &str) -> Vec<Value> {
-        let mut content = self.into_values();
-        content.push(json!({ "type": "text", "text": text }));
-        content
-    }
-
-    /// Every block, oldest first.
-    #[must_use]
-    pub fn into_values(self) -> Vec<Value> {
-        self.0.into_iter().map(|(_, block)| block).collect()
     }
 }
 
@@ -232,10 +213,8 @@ mod tests {
             handed(&stores, "notice.pdf", PDF),
             handed(&stores, "scan.png", PNG),
         ];
-        let content = Blocks::of(&stores, &turns)
-            .expect("both read")
-            .content("what do these say");
-        assert_eq!(content.len(), 3);
+        let content = Blocks::of(&stores, &turns).expect("both read").from_turn(0);
+        assert_eq!(content.len(), 2);
         assert_eq!(content[0]["type"], "document");
         assert_eq!(content[0]["source"]["type"], "base64");
         assert_eq!(content[0]["source"]["media_type"], "application/pdf");
@@ -246,10 +225,6 @@ mod tests {
         );
         assert_eq!(content[1]["type"], "image");
         assert_eq!(content[1]["source"]["media_type"], MediaType::Png.as_str());
-        assert_eq!(
-            content[2],
-            json!({"type": "text", "text": "what do these say"})
-        );
     }
 
     #[test]
@@ -270,7 +245,7 @@ mod tests {
             },
             handed(&stores, "notice.pdf", PDF),
         ];
-        let content = Blocks::of(&stores, &turns).expect("read").content("x");
+        let content = Blocks::of(&stores, &turns).expect("read").from_turn(0);
         assert_eq!(content[0]["type"], "image");
         assert_eq!(content[1]["type"], "document");
     }
@@ -292,7 +267,7 @@ mod tests {
             }
         };
         let turns: Vec<Turn> = (0..6u8).map(upload).collect();
-        let content = Blocks::of(&stores, &turns).expect("read").content("x");
+        let content = Blocks::of(&stores, &turns).expect("read").from_turn(0);
         assert!(
             content[..FILES_PER_EXCHANGE]
                 .iter()
@@ -314,7 +289,7 @@ mod tests {
         let dir = suzatary_testkit::scratch("blocks");
         let stores = stores(dir.path());
         let turns = [handed(&stores, "W-2 SSN 000-12-3456.pdf", PDF)];
-        let content = Blocks::of(&stores, &turns).expect("read").content("x");
+        let content = Blocks::of(&stores, &turns).expect("read").from_turn(0);
         assert_eq!(content[0]["title"], "W-2 SSN ….pdf");
     }
 
@@ -325,7 +300,7 @@ mod tests {
         let turns: Vec<Turn> = (0..6u8)
             .map(|n| handed(&stores, &format!("{n}.pdf"), &[PDF, &[n]].concat()))
             .collect();
-        let content = Blocks::of(&stores, &turns).expect("read").content("x");
+        let content = Blocks::of(&stores, &turns).expect("read").from_turn(0);
         let titles: Vec<&str> = content
             .iter()
             .filter_map(|block| block["title"].as_str())
@@ -353,8 +328,8 @@ mod tests {
                 }
             })
             .collect();
-        let content = Blocks::of(&stores, &turns).expect("read").content("x");
-        assert_eq!(content.len(), PHOTOS_PER_EXCHANGE + 1);
+        let content = Blocks::of(&stores, &turns).expect("read").from_turn(0);
+        assert_eq!(content.len(), PHOTOS_PER_EXCHANGE);
         let last = base64::engine::general_purpose::STANDARD.encode([PNG, &[9]].concat());
         assert_eq!(content[PHOTOS_PER_EXCHANGE - 1]["source"]["data"], last);
     }

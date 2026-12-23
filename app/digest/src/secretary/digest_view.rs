@@ -181,7 +181,7 @@ fn said<G: Log>(log: &G, node: &Node<G::Label>) -> Option<Body<G::Label>> {
 /// many were left out. The compactor's view; a reader's is `told`'s, which names what it cuts by a
 /// handle.
 #[must_use]
-pub fn fit_earliest(shown: Vec<String>, budget: usize) -> Vec<String> {
+pub(crate) fn fit_earliest(shown: Vec<String>, budget: usize) -> Vec<String> {
     let mut bytes = 0;
     let kept = shown
         .iter()

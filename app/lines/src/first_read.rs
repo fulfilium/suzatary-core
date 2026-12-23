@@ -2,7 +2,8 @@
 
 /// The target a process's first read is logged at, once, part by part; it names no store's
 /// content, only parts and milliseconds.
-pub const FIRST_READ: &str = "suzatary::first_read";
+#[cfg(not(target_arch = "wasm32"))]
+const FIRST_READ: &str = "suzatary::first_read";
 
 /// Told what a process's first read was and how long it took; unset, nobody is.
 #[cfg(not(target_arch = "wasm32"))]
@@ -23,10 +24,10 @@ pub fn first<T>(what: &'static str, run: impl FnOnce() -> T) -> T {
         return run();
     }
     let started = std::time::Instant::now();
-    let answer = if tracing::enabled!(target: "suzatary::first_read", tracing::Level::INFO) {
+    let answer = if tracing::enabled!(target: FIRST_READ, tracing::Level::INFO) {
         let (answer, parts) = crate::parts::scoped(run);
         tracing::info!(
-            target: "suzatary::first_read",
+            target: FIRST_READ,
             what,
             ms = parts.sum().as_millis(),
             whole = started.elapsed().as_millis(),

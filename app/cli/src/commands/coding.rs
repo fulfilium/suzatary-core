@@ -283,12 +283,12 @@ pub async fn poll_once(
         Ok(Ok(moved)) => {
             for advanced in &moved {
                 tracing::info!(
-                    conversation = %advanced.conversation,
-                    proposal = advanced.index,
+                    conversation = %advanced.proposal.conversation,
+                    proposal = advanced.proposal.index,
                     state = advanced.session.word(),
                     "coding session moved"
                 );
-                workers.announce(&advanced.conversation);
+                workers.announce(&advanced.proposal.conversation);
             }
             moved.len()
         }
@@ -348,8 +348,8 @@ pub fn run(path: &Path, args: &Args) -> anyhow::Result<()> {
     for advanced in moved {
         println!(
             "{} proposal {}: {}",
-            advanced.conversation,
-            advanced.index,
+            advanced.proposal.conversation,
+            advanced.proposal.index,
             advanced.session.word()
         );
     }

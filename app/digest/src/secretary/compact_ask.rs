@@ -26,7 +26,7 @@ use suzatary_conversations::secretary::taint::Taint;
 pub const PROMPT: &str = include_str!("compact.md");
 
 /// What the compactor is told when the log is the project's decisions in force.
-pub const DECISIONS_PROMPT: &str = include_str!("decisions_compact.md");
+pub(crate) const DECISIONS_PROMPT: &str = include_str!("decisions_compact.md");
 
 /// How a node is asked for its summary, as a rule whose version each summary records.
 #[derive(Debug)]

@@ -95,7 +95,7 @@ impl From<Vec<String>> for Fitted {
 }
 
 /// How many of the record's lines one block of a call's context holds.
-pub const BLOCK_LINES: usize = 4;
+pub(crate) const BLOCK_LINES: usize = 4;
 
 /// The line that leads the record's newest parts where they stand after the call's mark.
 const TAIL_HEAD: &str =

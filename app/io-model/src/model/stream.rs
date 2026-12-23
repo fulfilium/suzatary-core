@@ -166,7 +166,7 @@ pub fn delta_of(line: &str) -> Option<String> {
     }
 }
 
-pub fn result_of(line: &str) -> Result<Option<Ended>, Unreadable> {
+pub(crate) fn result_of(line: &str) -> Result<Option<Ended>, Unreadable> {
     match Event::read(line).transpose()? {
         Some(Event::Result(ended)) => Ok(Some(ended)),
         Some(
