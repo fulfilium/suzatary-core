@@ -12,7 +12,7 @@ use prodrome_data::event::Hash;
 use crate::secretary::readings::{Dress, Place, turn};
 use crate::secretary::topics::reading::Reading;
 use crate::secretary::topics::topic::Topic;
-use crate::wire::topics as wire;
+use crate::wire::topics::{self as wire, Counted};
 use suzatary_base::conversation_id::ConversationId;
 use suzatary_base::topic_target::Target;
 use suzatary_conversations::secretary::model::Turn;
@@ -75,8 +75,15 @@ pub enum Unread {
 /// The newest `pages` pages of the rounds of `outlines` that carry every topic of `chosen`. A
 /// round of nothing but the box's own notes ([`Voices::BoxAlone`]) is the line above a card the
 /// Inbox draws, so it is not drawn.
+///
+/// `held` says what `outlines` are of all the store's conversations. [`Counted::SoFar`] requires
+/// each to be whole and every one not among them to come before them all in (latest line, id),
+/// descending, the order the box sends them in. Only rounds no missing one could stand above are
+/// then chosen or counted, so what is drawn is the newest of the whole; [`stream`] says nothing
+/// where that leaves none.
 pub fn choose<'o>(
     outlines: impl IntoIterator<Item = (&'o ConversationId, &'o Outline)>,
+    held: Counted,
     topics: &Reading,
     chosen: &BTreeSet<Topic>,
     pages: usize,
@@ -84,8 +91,11 @@ pub fn choose<'o>(
     let mut by: BTreeMap<&ConversationId, &Outline> = BTreeMap::new();
     by.extend(outlines);
     let mut shown = Vec::new();
+    let mut oldest_held = None;
     for (id, outline) in by {
         let rounds = outline.as_ref()?;
+        let last = (rounds.latest(), id);
+        oldest_held = Some(oldest_held.map_or(last, |was: (_, _)| was.min(last)));
         for (at, round) in rounds.rounds().iter().enumerate() {
             let target = Target::Round {
                 conversation: id.clone(),
@@ -94,6 +104,12 @@ pub fn choose<'o>(
             if round.voices == Voices::Others && topics.shows(chosen, &target) {
                 shown.push((round.opening.at, id, round.opening.turn, rounds, at));
             }
+        }
+    }
+    match held {
+        Counted::Every => {}
+        Counted::SoFar => {
+            shown.retain(|one| oldest_held.is_some_and(|held| (one.0, one.1) >= held));
         }
     }
     shown.sort_by(|a, b| (a.0, a.1, a.2).cmp(&(b.0, b.1, b.2)));
@@ -121,13 +137,14 @@ pub fn choose<'o>(
 pub fn stream<'o, L: std::borrow::Borrow<BTreeMap<Hash, Entry>>>(
     outlines: impl IntoIterator<Item = (&'o ConversationId, &'o Outline)>,
     mut read: impl FnMut(&ConversationId, usize, &BTreeSet<Hash>) -> Held<L>,
+    held: Counted,
     topics: &Reading,
     chosen: &BTreeSet<Topic>,
     pages: usize,
     dress: &Dress<'_>,
-) -> Result<wire::StreamPayload, Unread> {
+) -> Result<Option<wire::StreamPayload>, Unread> {
     let choice =
-        choose(outlines, topics, chosen, pages).map_err(|e| Unread::Unfolded(e.clone()))?;
+        choose(outlines, held, topics, chosen, pages).map_err(|e| Unread::Unfolded(e.clone()))?;
     let mut drawn = Vec::new();
     for round in &choice.drawn {
         let lines = match read(
@@ -148,12 +165,17 @@ pub fn stream<'o, L: std::borrow::Borrow<BTreeMap<Hash, Entry>>>(
             drawn.push(row);
         }
     }
-    Ok(wire::StreamPayload {
+    // No round yet of a part is not "no round": the rest may hold one.
+    let said = match held {
+        Counted::Every => true,
+        Counted::SoFar => choice.total > 0,
+    };
+    Ok(said.then(|| wire::StreamPayload {
         rounds: drawn,
         total: choice.total,
         waiting: Vec::new(),
         refused: Vec::new(),
-    })
+    }))
 }
 
 /// The reader that holds every line of a store, each opened as its conversation opens it

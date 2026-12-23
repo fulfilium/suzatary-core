@@ -285,7 +285,7 @@ export namespace local {
     Decisions: l => reading.againOn(decisions(l.chain), watchOthers),
     Conversations: () => printed(listed),
     Search: l => printed(searches(l)),
-    Stream: l => reading.againOn(streams(l), storesync.watch),
+    Stream: l => reading.againOn(reading.arrived(streams(l)), storesync.watch),
     // A window's receipts read the box's memory, which the box's move drops (dressed.ts) after the turn's lines have landed.
     Window: l =>
       reading.againOn(fromFirst(l), heard => {

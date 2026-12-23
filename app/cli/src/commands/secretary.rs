@@ -509,20 +509,18 @@ impl suzatary_server::secretary::routes::Perform for Acting {
                         conversations,
                         id,
                         request,
-                        crate::interpreters::web_performed(&fetcher, sinks, request),
+                        crate::interpreters::web_performed(
+                            &fetcher,
+                            sinks,
+                            request,
+                            suzatary_io_sources::web::Pass::Tapped,
+                        ),
                     )
                 }
                 #[cfg(feature = "fixture")]
-                Acting::Recording { conversations, .. } => web_turn(
-                    conversations,
-                    id,
-                    request,
-                    Ok(WebAnswer {
-                        url: request.sentence(),
-                        status: 200,
-                        text: format!("the fixture's page for: {}", request.sentence()),
-                    }),
-                ),
+                Acting::Recording { conversations, .. } => {
+                    web_turn(conversations, id, request, fixture_web(request))
+                }
             };
         }
         match self {
@@ -761,7 +759,42 @@ fn finish_act(
     workers.announce(id);
 }
 
-fn web_turn(
+/// The fixture's web: `down.example.org` answers nothing, `moved.example.org` sends to another
+/// site, and every other address has a page.
+#[cfg(feature = "fixture")]
+pub(crate) fn fixture_web(request: &web::WebRequest) -> Result<WebAnswer, web::WebFailure> {
+    use suzatary_io_access::http::{HttpError, Resp, Scripted};
+    use suzatary_io_sources::web::{Fetcher, Pass};
+
+    let page = format!("the fixture's page for: {}", request.sentence());
+    let url = match request {
+        web::WebRequest::Fetch { url } => url,
+        web::WebRequest::Search { .. } => {
+            return Ok(WebAnswer {
+                url: request.sentence(),
+                status: 200,
+                text: page,
+            });
+        }
+    };
+    let site = Scripted::new(move |req| {
+        let (status, header) = if req.url.starts_with("https://down.example.org/") {
+            return Err(HttpError::TimedOut("no answer in 10 s".to_owned()));
+        } else if req.url.starts_with("https://moved.example.org/") {
+            (302, ("location", "https://new.example.net/"))
+        } else {
+            (200, ("content-type", "text/plain"))
+        };
+        Ok(Resp {
+            status,
+            headers: vec![(header.0.to_owned(), header.1.to_owned())],
+            body: page.clone().into_bytes(),
+        })
+    });
+    Fetcher::over(Arc::new(site), std::time::Duration::from_secs(10)).page(url, Pass::Tapped)
+}
+
+pub(crate) fn web_turn(
     conversations: &ConversationStores,
     id: &ConversationId,
     request: &web::WebRequest,
@@ -777,16 +810,25 @@ fn web_turn(
                 .to_string(),
             Outcome::Answered,
             Performed::Done(Done::Acted {
-                what: request.sentence(),
+                what: request.performed(&page),
             }),
         ),
-        // A read: retrying is harmless.
         Err(failed) => (
             failed.to_string(),
             Outcome::Refused,
-            Performed::Tried(Tried::NotSent {
-                reason: format!("{}: {failed}", request.sentence()),
-            }),
+            match failed {
+                web::WebFailure::Moved { to } => Performed::Done(Done::Acted {
+                    what: format!("This site moved to {to}"),
+                }),
+                web::WebFailure::Unreachable(_)
+                | web::WebFailure::Refused(_)
+                | web::WebFailure::Status(_)
+                | web::WebFailure::Redirects(_)
+                | web::WebFailure::NotText(_)
+                | web::WebFailure::NotSetUp => Performed::Tried(Tried::NotSent {
+                    reason: failed.to_string(),
+                }),
+            },
         ),
     };
     let at = SystemClock.now();
@@ -850,7 +892,7 @@ fn drive_turn(
     }
     let (answer, outcome) = match read {
         Ok(FileRead::Unsupported { what }) => {
-            let reason = format!("{path}: {what} is nothing a model reads");
+            let reason = format!("{what} is nothing a model reads");
             (
                 Err(Refusal::bad_request(reason.clone())),
                 Performed::Tried(Tried::NotSent { reason }),
@@ -868,10 +910,10 @@ fn drive_turn(
             );
             let outcome = match &answered {
                 Ok(_) => Performed::Done(Done::Acted {
-                    what: format!("read {path}"),
+                    what: format!("Read {path}"),
                 }),
                 Err(refused) => Performed::Tried(Tried::NotSent {
-                    reason: format!("{path}: {}", refused.message()),
+                    reason: refused.message().to_owned(),
                 }),
             };
             (answered, outcome)
@@ -879,7 +921,7 @@ fn drive_turn(
         Err(failed) => (
             Err(Refusal::internal(failed.to_string())),
             Performed::Tried(Tried::NotSent {
-                reason: format!("{path}: {failed}"),
+                reason: failed.to_string(),
             }),
         ),
     };

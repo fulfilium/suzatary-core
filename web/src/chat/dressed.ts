@@ -104,12 +104,12 @@ export namespace dressed {
   export const inbox = (at: string, memory: MemoryPayload | null, lane: lanes.Lane): Promise<text.Text<storesync.Proposals>> => storesync.proposals(at, memory, lane)
 
   // The worker's text as it printed it, read again while it lacks a block the box was not yet asked for.
-  export const stream = async (chosen: readonly string[], pages: number, lane: lanes.Lane): Promise<text.Text<Dressed<Streamed>>> => {
+  export const stream = async (chosen: readonly string[], pages: number, lane: lanes.Lane): Promise<text.Text<Dressed<Streamed>> | null> => {
     const start = performance.now()
-    const ask = (): Promise<questions.Worded<Dressed<Streamed>>> => storesync.streamed(chosen, pages, lane)
-    const read = await dressedBy(await ask(), ask, w => ({ missing: w.missing, drawing: [] }), () => Promise.resolve([]))
+    const ask = (): Promise<questions.Worded<Dressed<Streamed>> | null> => storesync.streamed(chosen, pages, lane)
+    const read = await dressedBy(await ask(), ask, w => ({ missing: w?.missing ?? [], drawing: [] }), () => Promise.resolve([]))
     measure("read:Stream", start)
-    return read.text
+    return read === null ? null : read.text
   }
 
   export const window = async (id: string, w: AskedWindow, offsets: readonly Offset[], lane: lanes.Lane): Promise<text.Text<Windowed>> => {

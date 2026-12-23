@@ -401,8 +401,8 @@ const AT = "2026-11-03T09:00:00"
 const storesRead = async (t: Tab): Promise<string> => {
   const rows = await t.ask({ type: "Proposals", at: AT, memory: null })
   const stream = await t.ask({ type: "Stream", chosen: [], pages: 1 })
-  assert.equal(stream.type, "Held", JSON.stringify(stream))
-  const bar: unknown = stream.type === "Held" ? JSON.parse(utf8.decode(stream.v.text.bytes)).read.bar : null
+  assert.ok(stream.type === "Held" && stream.v !== null, JSON.stringify(stream))
+  const bar: unknown = JSON.parse(utf8.decode(stream.v.text.bytes)).read.bar
   return JSON.stringify({ rows: (JSON.parse(utf8.decode(rows.bytes)) as { payload: unknown }).payload, bar })
 }
 // The same, as cores handed the box's whole stores, cold, read them.

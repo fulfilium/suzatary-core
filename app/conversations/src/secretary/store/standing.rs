@@ -78,7 +78,7 @@ pub fn refused(
             "proposal {index} was already applied: {} object(s) are on {chain}",
             objects.len()
         )),
-        Some(Responded::Done(Done::Acted { .. })) => {
+        Some(Responded::Done(Done::Acted { .. }) | Responded::Looked(_)) => {
             conflict(format!("proposal {index} was already performed"))
         }
         Some(Responded::Dismissed { .. }) => conflict(format!("proposal {index} was dismissed")),

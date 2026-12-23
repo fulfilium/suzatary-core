@@ -1579,6 +1579,67 @@ dl.facts dd {
   font-weight: 600;
 }
 
+/* The goals of the form are chosen and let go with quiet buttons, so Save is the one filled button of the box. */
+.movesbox .servespicks .button,
+.movesbox .serveshead .button {
+  border-color: var(--line);
+  background: none;
+  color: var(--ink);
+  font-weight: 500;
+}
+
+.movesbox .servespicks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+}
+
+.movesbox .servespicks .button {
+  flex: 0 1 auto;
+  padding-block: var(--s-2);
+  line-height: 1.3;
+  text-align: left;
+  white-space: normal;
+}
+
+.movesbox .servesgoal {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  padding-block: var(--s-3);
+  border-top: 2px solid var(--line);
+}
+
+/* The two levels of a goal share a line on a phone. */
+.movesbox .draftrow {
+  align-items: flex-start;
+}
+
+.movesbox .draftrow > .field {
+  flex-basis: 7rem;
+}
+
+.movesbox .serveshead {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--s-3);
+}
+
+.movesbox .servestitle {
+  min-width: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.movesbox .servesadd {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  padding-block: var(--s-3);
+  border-top: 2px solid var(--line);
+}
+
 .addbtn svg {
   width: 1.15rem;
   height: 1.15rem;
