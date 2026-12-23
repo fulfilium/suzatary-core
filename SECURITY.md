@@ -153,8 +153,7 @@ fixture of encoded text); they do not stand in for that review.
 
 ## If something private was published
 
-The published repository's `master` only climbs: every commit on it is the
-public tree of one landed commit, and `scripts/train.sh` never rewrites it.
+The published repository's `master` only climbs: a ruleset refuses a rewrite.
 A leak that reached it is the **one stated exception**, and the owner decides
 at the time whether to take it: rewriting the published history cannot recall
 a clone, a fork or a cache, so for a key the remedy is always to revoke it,

@@ -131,7 +131,7 @@ impl Supervisor {
             return (Status::Unread, None);
         };
         started(&child);
-        self.end(&child, bound)
+        self.end(child, bound)
     }
 
     /// When the leader ends, the rest of its group is stopped (TERM, then KILL
@@ -174,7 +174,7 @@ impl Supervisor {
         Some(Child(pid))
     }
 
-    fn end(&mut self, child: &Child, bound: Option<Duration>) -> (Status, Option<Cut>) {
+    fn end(&mut self, child: Child, bound: Option<Duration>) -> (Status, Option<Cut>) {
         let mut cut = None;
         let mut alarm = bound.map(|bound| Instant::now() + bound);
         loop {
