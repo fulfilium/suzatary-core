@@ -12,7 +12,6 @@ use prodrome_data::literal::ProdromeError;
 use prodrome_data::policy::Untrusted;
 use suzatary_api::authored::{self, Levelling};
 use suzatary_base::capability::Clock as _;
-use suzatary_inbox::situations::Situation;
 use suzatary_io_local::clock::SystemClock;
 use suzatary_plan::came_true::{CameTrue, DEFAULT_AFTER, Window as Moves};
 use suzatary_plan::ledger::Ledger;
@@ -22,6 +21,7 @@ use suzatary_record::record::Sides;
 use suzatary_secretary::secretary::conditions::{self, Verdict};
 use suzatary_secretary::secretary::keep::{Evidence, OnClosed};
 use suzatary_signatures::believed::ChainSides as _;
+use suzatary_todo::held::Held;
 
 use super::todo::{named, written_by};
 use crate::instance::{Instance, Measure};
@@ -106,14 +106,12 @@ fn set(
         };
     let level =
         Level::new(wrote.level).map_err(|refusal| anyhow::anyhow!("{}", refusal.message()))?;
-    let held = Situation::read(
-        &sides,
-        &before.todo,
-        SystemClock.now(),
-        &chain.policy.untrusted,
-    )
-    .map_err(|refusal| anyhow::anyhow!("{}", refusal.message()))?;
-    if let Some(Err(refusal)) = held.map(|held| held.at_level(&level)) {
+    let now = SystemClock.now();
+    let todo = before.todo.as_str();
+    let held = Held::read(&sides, todo, now, &chain.policy.untrusted)
+        .map_err(|refusal| anyhow::anyhow!("{}", refusal.message()))?
+        .stretch(now);
+    if let Err(refusal) = level.over(todo, held.specs()) {
         return Ok(Err(Unset::NoLevel(refusal.message().to_owned())));
     }
     written_by(chain, keys, &actor, |sides, now| {
@@ -127,7 +125,6 @@ fn set(
             now,
             &actor,
             super::todo::writing(instance, chain),
-            &suzatary_io_typeset::typeset::Closed::this_binary(),
         )
     })?;
     Ok(Ok(wrote.reason))

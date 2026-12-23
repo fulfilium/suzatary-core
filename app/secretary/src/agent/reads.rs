@@ -4,7 +4,6 @@ use prodrome_data::event::TodoId;
 use prodrome_fpl::fpl;
 use prodrome_reading::groups::Groups;
 use prodrome_todo::group::Referent;
-use prodrome_todo::payload::Payload as _;
 use serde_json::{Value, json};
 use suzatary_record::record::{ChainEvent, TodoEvent};
 use suzatary_record::role::SITUATION;
@@ -23,6 +22,7 @@ use suzatary_digest::secretary::shown_record::OwnersRecord;
 use suzatary_lines::timings;
 use suzatary_memory::secretary::memory::Memory;
 use suzatary_store::store::Reads;
+use suzatary_todo::held::Held;
 use suzatary_todo::one_store;
 use suzatary_todo::todos::{self, OpenTodo};
 use suzatary_todo::wire::todo::Fulfillment;
@@ -273,6 +273,7 @@ pub(crate) fn todo_show(
         }));
     };
     let block = todos::render_current(&sides, now, &chain.untrusted, &found)?;
+    let held = Held::read(&sides, todo_id, now, &chain.untrusted)?;
     Ok(json!({
         "ok": true,
         "todo_id": todo_id,
@@ -288,7 +289,7 @@ pub(crate) fn todo_show(
             "body": found.payload.body.as_str(),
             "detail": Some(found.payload.detail.as_str()).filter(|d| !d.is_empty()),
             "waiting_on": Some(found.payload.waiting_on.as_str()).filter(|w| !w.is_empty()),
-            "spec": found.payload.spec().map_or(Value::Null, to_json),
+            "spec": held.specs().first().map_or(Value::Null, to_json),
             "rationale": found.payload.rationale,
             "source": found.payload.source.as_ref().map_or(Value::Null, |s| json!({
                 "sender": s.sender.as_str(),

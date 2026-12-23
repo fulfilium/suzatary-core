@@ -135,7 +135,8 @@ there is no login page and no public endpoint, by design.
 - **The deployment needs systemd user units.** On NixOS the module declares
   them. On another Linux with Nix, `nix run git+<app>#box -- install` installs
   them, and `install --system` the root parts, the certificate's renewal among
-  them ([`AGENT.md`](AGENT.md) section 4.8); this is tested on Ubuntu only.
+  them ([`AGENT.md`](AGENT.md) section 4.8); this is tested on Ubuntu,
+  Debian 13 and Fedora 45.
 - **One person per deployment**, reached only over a tailnet. There is no
   login page by design, and no public endpoint.
 - **Most of `docs/` is design plans, dated and written to the project's

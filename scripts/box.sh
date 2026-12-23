@@ -34,19 +34,25 @@ if [ "${1:-}" = --system ]; then
   [ "$(stat -c %u /nix/store)" = 0 ] ||
     die "/nix/store is not root's (a single-user Nix), so your account could change what root runs; install Nix for all users."
   output=etc dir=/etc unitdir=systemd/system/ subdirs=(systemd/system sysctl.d)
-  state=$root_state as=(sudo) ctl=(sudo systemctl) nix_env=/nix/var/nix/profiles/default/bin/nix-env
+  state=$root_state as=(sudo) ctl=(sudo systemctl)
+  # Root runs root's own Nix: the installer's profile, or the distribution's package.
+  root_nix=/nix/var/nix/profiles/default/bin/nix
+  [ -x "$root_nix" ] || root_nix=/usr/bin/nix
   now=suzatary-tls.service
 else
   output=units dir=${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user unitdir='' subdirs=('')
   state=${XDG_STATE_HOME:-$HOME/.local/state}/suzatary/box as=() ctl=(systemctl --user)
-  nix_env=nix-env now=''
+  root_nix=nix now=''
   [ -n "${XDG_RUNTIME_DIR:-}" ] ||
     die "XDG_RUNTIME_DIR is unset, so systemctl cannot reach your user manager; log in as this user, or export XDG_RUNTIME_DIR=/run/user/$(id -u)."
 fi
 profile=$state/profile
 
-nix() { command nix --extra-experimental-features 'nix-command flakes' "$@"; }
-generations() { "${as[@]}" "$nix_env" --profile "$profile" "$@"; }
+# `nix` alone: some distributions package `nix-env` and `nix-instantiate` apart from it.
+features=(--extra-experimental-features 'nix-command flakes')
+nix() { command nix "${features[@]}" "$@"; }
+# `nix` on the destination's profile, run by who may write there.
+on_profile() { "${as[@]}" "$root_nix" "${features[@]}" "$@" --profile "$profile"; }
 
 # The files of a generation, as paths inside it.
 files() { find "$1/" -type f -printf '%P\n'; }
@@ -68,6 +74,17 @@ free() {
 unit_of() {
   local name=${1#"$unitdir"}
   [[ $1 == "$unitdir"* && $name != */* ]] && echo "$name"
+}
+
+# SELinux gives the store no type of its own. systemd may not read a unit there, nor run a program
+# there until it, its interpreter and its loader carry a type that programs have.
+label() {
+  [ "$output" = etc ] && [ -e /sys/fs/selinux/enforce ] || return 0
+  local closure paths
+  closure=$(nix path-info --recursive "$1")
+  mapfile -t paths <<<"$closure"
+  "${as[@]}" chcon -R -t bin_t "${paths[@]}"
+  "${as[@]}" chcon -R -t etc_t "$1"
 }
 
 apply() {
@@ -145,7 +162,7 @@ apply() {
 # so neither they nor the user repository they name is copied into the store.
 of() { echo "(builtins.getFlake \"path:$app\").lib.$system.$1 (import (builtins.getEnv \"BOX_SETTINGS\"))"; }
 
-nix_string() { nix-instantiate --eval --argstr s "$1" -E '{ s }: s'; }
+nix_string() { BOX_VALUE=$1 nix eval --impure --expr 'builtins.getEnv "BOX_VALUE"'; }
 
 case "$verb $#" in
   "install 0" | "install 1")
@@ -159,15 +176,19 @@ case "$verb $#" in
       mkdir -p "${conf%/*}"
       export BOX_SETTINGS=$conf.new
       trap 'rm -f "$conf.new"' EXIT
+      # Assigned one by one: a failure inside an argument of `printf` would not stop the script.
+      user_repo=$(nix_string "$1")
+      user=$(nix_string "$(id -un)")
+      roots_dir=$(nix_string "$HOME/.local/state/suzatary/roots")
       printf '{\n  userRepo = %s;\n  user = %s;\n  rootsDir = %s;\n}\n' \
-        "$(nix_string "$1")" "$(nix_string "$(id -un)")" \
-        "$(nix_string "$HOME/.local/state/suzatary/roots")" >"$BOX_SETTINGS"
+        "$user_repo" "$user" "$roots_dir" >"$BOX_SETTINGS"
     fi
     new=$(nix build --impure --no-link --print-out-paths --expr "$(of "$output")")
     free "$new"
     [ "$BOX_SETTINGS" = "$conf" ] || mv "$BOX_SETTINGS" "$conf"
     "${as[@]}" mkdir -p "$state"
-    generations --set "$new"
+    on_profile build --no-link "$new"
+    label "$new"
     apply "$new"
     if [ "$output" = etc ]; then
       echo "box: installed. The root parts are in /etc."
@@ -178,18 +199,30 @@ case "$verb $#" in
     fi
     ;;
   "rollback 0")
-    previous=$(generations --list-generations |
-      awk '/\(current\)/ { print before; exit } { before = $1 }')
+    current=$(readlink "$profile") || die "nothing is installed."
+    current=${current##*profile-} current=${current%-link} previous=''
+    for link in "$profile"-*-link; do
+      n=${link##*profile-} n=${n%-link}
+      if ((n < current && n > ${previous:-0})); then previous=$n; fi
+    done
     [ -n "$previous" ] || die "there is no generation before this one."
     free "$profile-$previous-link"
-    generations --switch-generation "$previous"
+    on_profile profile rollback --to "$previous"
     apply "$(readlink -f "$profile")"
     echo "box: rolled back. $conf is unchanged, so the next install returns to it."
     ;;
   "uninstall 0")
     "${as[@]}" mkdir -p "$state"
     empty=$(mktemp -d)
+    # Where the installed units link their garbage collection roots; `--system` installs none.
+    roots=''
+    [ ! -e "$profile/suzatary-web.service" ] ||
+      roots=$(sed -n 's/^Environment="SUZATARY_ROOTS=\(.*\)"$/\1/p' "$profile/suzatary-web.service")
     apply "$empty"
+    if [ -d "$roots" ]; then
+      find "$roots" -maxdepth 1 -type l -lname '/nix/store/*' -delete
+      rmdir --ignore-fail-on-non-empty "$roots"
+    fi
     "${as[@]}" rm -f "$profile" "$profile"-*-link "$state/applied"
     "${as[@]}" rmdir "$state"
     rmdir "$empty"
