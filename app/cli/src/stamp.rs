@@ -21,7 +21,7 @@ pub const SECRET_RULES: &str = "share/suzatary/secret-rules.toml";
 /// Where the package links the Typst package path a drawing imports the design system from,
 /// relative to its `<out>`; a cargo build reads `TYPST_PACKAGE_PATH`, which the flake's shells
 /// set to the same path.
-pub const TYPST_PACKAGES: &str = "share/suzatary/typst-packages";
+pub(crate) const TYPST_PACKAGES: &str = "share/suzatary/typst-packages";
 
 /// The package an executable was installed from.
 #[derive(Debug, Clone, PartialEq, Eq)]

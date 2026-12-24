@@ -286,17 +286,11 @@ pub fn todo(
             view::explain(row, at, &env).map(reading::Explained::of)
         },
     );
-    let world = prodrome_reading::view::read_with(
-        &sides.0,
-        &sides.1,
-        at,
-        untrusted,
-        &prodrome_fpl::fpl::Stores::new(),
-    )
-    .map_err(|e| Refusal::internal(e.to_string()))?;
-    let moves =
-        suzatary_record::moves::shown(&world.entries, &row.key, Moment { at, zone }, &world.set)
-            .map_err(|e| Refusal::internal(e.to_string()))?;
+    let stores = set
+        .stores_of_rows(&chain.name, &rows)
+        .map_err(not_a_member)?;
+    let moves = suzatary_record::moves::shown(&rows, &row.key, Moment { at, zone }, &stores)
+        .map_err(|e| Refusal::internal(e.to_string()))?;
     Ok(wire::TodoPayload {
         todo: id.to_owned(),
         at: fpl::iso(fpl::instant_of(at)),

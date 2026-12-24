@@ -53,6 +53,7 @@ pub use item::admit;
 pub use manifest::{Manifest, Pin, manifests};
 pub use places::{Place, Places};
 pub use plugins::Plugins;
+pub(crate) use prefixes::stays;
 pub use prefixes::{PathPrefix, Prefixes};
 pub use purpose::{Purpose, Reads, Sends, Use};
 use reach::Reach;

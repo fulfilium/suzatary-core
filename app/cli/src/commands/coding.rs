@@ -307,7 +307,7 @@ pub async fn poll_once(
 }
 
 /// Spawn the server's poll when `[coding]` names a routine, reading the server's own `conversations`.
-pub fn spawn_polling(
+pub(crate) fn spawn_polling(
     instance: &Instance,
     conversations: ActingConversations,
     workers: &Arc<Workers>,
