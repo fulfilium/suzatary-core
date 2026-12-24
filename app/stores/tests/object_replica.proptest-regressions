@@ -1,0 +1,8 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 18be85e0f40cefa19d5b2a653cf21ca0567f5f169c3ded164182b57ea0243176 # shrinks to start = [], a = [], b = [Piece { held: 4, epoch: 1, digest: 0, untrusted: false, root: 0 }, Piece { held: 1, epoch: 1, digest: 0, untrusted: false, root: 1 }], next = Piece { held: 1, epoch: 1, digest: 0, untrusted: false, root: 0 }
+cc bd8eaa43b340bd3148f083704900a70d8cf03a107bf4c48c86e913a1b4e619cc # shrinks to ops = [Piece { held: 5, epoch: 1, digest: 5, untrusted: false, root: 2 }, Piece { held: 1, epoch: 1, digest: 0, untrusted: false, root: 0 }], order = 0

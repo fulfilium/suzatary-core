@@ -18,6 +18,7 @@ use crate::replica::pulling::{Delta, Lands, Pulling};
 use crate::replica::row::{Keys, Row};
 use crate::replica::writes::{Answer, Own, Role, Standing, Writes};
 use crate::snapshot::{self, NotASnapshot, Unprinted};
+use crate::wire::store::SinceRead;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Object {
@@ -120,7 +121,7 @@ pub struct Policy {
 
 /// The policy the box read a piece under, at the frontier it named, in the generation of the rows
 /// asked. Joined by the later generation, then the later frontier, never by a device's clock; two
-/// answers at one frontier hold the union of who is not believed.
+/// tabs' answers at one frontier hold the union of who is not believed.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Heard {
     pub generation: u64,
@@ -147,6 +148,33 @@ impl Heard {
                 ..self
             },
         }
+    }
+
+    /// The answer to a pull of `asked`, heard after `held`: an era later where `held` joined in
+    /// would change what the box just said.
+    fn next<N: Node>(
+        held: Option<&Heard>,
+        asked: &Row<N, NoKeys>,
+        said: &Said<N>,
+        policy: Policy,
+    ) -> Heard {
+        let generation = asked.generation();
+        let held = held.filter(|h| h.generation == generation);
+        let stood = held
+            .into_iter()
+            .fold(asked.replica().frontier().clone(), |rows, h| {
+                rows.later(h.frontier.clone())
+            });
+        let heard = Heard {
+            generation,
+            frontier: stood.answered(said.since, said.digest, said.count),
+            policy,
+        };
+        if held.is_some_and(|h| heard.clone().join(h) != heard) {
+            let frontier = stood.answered(SinceRead::Unknown, said.digest, said.count);
+            return Heard { frontier, ..heard };
+        }
+        heard
     }
 }
 
@@ -186,21 +214,13 @@ impl<N: Node> Objects<N> {
     }
 
     pub fn piece(&mut self, said: Said<N>, policy: Policy, fetched_at: u64) -> Move<N> {
-        let asked = self.rows.holding();
-        let heard = Heard {
-            generation: asked.generation(),
-            frontier: asked
-                .replica()
-                .frontier()
-                .answered(said.since, said.digest, said.count),
-            policy,
-        };
+        let heard = Heard::next(self.heard.as_ref(), &self.rows.holding(), &said, policy);
         let delta = self.rows.piece(said, NoKeys, fetched_at);
         self.hear(&heard);
         Move::Piece { delta, heard }
     }
 
-    /// The policy the box served the landed rows' generation under; none before it spoke in it.
+    /// The policy the box last served the landed rows' generation under; none before it spoke in it.
     #[must_use]
     pub fn policy(&self) -> Option<&Policy> {
         self.heard
