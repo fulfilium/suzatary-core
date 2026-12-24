@@ -15,6 +15,7 @@ mod revision;
 mod roots;
 mod served_copy;
 
+use crate::lock::Lock;
 use crate::oid::Oid;
 use crate::scratch::Scratch;
 use crate::system::{NIXOS_MARKER, System};
@@ -23,7 +24,6 @@ use clap::{Parser, builder::NonEmptyStringValueParser};
 use ending::{Paused, Reached};
 use host::{Host, Signals};
 use std::fmt::Display;
-use std::fs::File;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
@@ -142,7 +142,7 @@ struct Deploy {
     /// non-zero whatever else it did.
     late: bool,
     /// The deploy's lock, held until it ends.
-    held: Option<File>,
+    held: Option<Lock>,
 }
 
 /// Runs the deploy; the status to exit with: 0 live, 1 refused, 128 plus a signal that stopped it.
