@@ -4,6 +4,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 
+use prodrome_data::topo::reach;
 use serde::{Deserialize, Serialize};
 use suzatary_base::repo_ids::RepoName;
 
@@ -301,18 +302,15 @@ pub enum Outcome {
 }
 
 /// The listed commits that `from` reaches and `without` does not hold.
-fn reach<'a>(commits: &'a Commits, from: &'a str, without: &BTreeSet<&str>) -> BTreeSet<&'a str> {
-    let mut seen = BTreeSet::new();
-    let mut next = vec![from];
-    while let Some(sha) = next.pop() {
-        if let Some(commit) = commits.get(sha)
-            && !without.contains(sha)
-            && seen.insert(sha)
-        {
-            next.extend(commit.parents.iter().map(String::as_str));
-        }
-    }
-    seen
+fn reached<'a>(commits: &'a Commits, from: &'a str, without: &BTreeSet<&str>) -> BTreeSet<&'a str> {
+    let listed = |sha: &&str| commits.contains_key(*sha) && !without.contains(sha);
+    reach(Some(from).filter(listed), |sha| {
+        let parents = commits
+            .get(*sha)
+            .into_iter()
+            .flat_map(|commit| &commit.parents);
+        parents.map(String::as_str).filter(listed)
+    })
 }
 
 /// The commits a pull request brought: those that its merge's second parent reaches and the first
@@ -325,8 +323,8 @@ pub fn own_commits<'a>(commits: &'a Commits, merge: &str) -> Option<Vec<&'a Comm
     let [first, second] = commits.get(merge)?.parents.as_slice() else {
         return None;
     };
-    let master = reach(commits, first, &BTreeSet::new());
-    let own: Vec<&Commit> = reach(commits, second, &master)
+    let master = reached(commits, first, &BTreeSet::new());
+    let own: Vec<&Commit> = reached(commits, second, &master)
         .into_iter()
         .filter_map(|sha| commits.get(sha))
         .collect();
