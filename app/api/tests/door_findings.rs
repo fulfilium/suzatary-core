@@ -17,7 +17,7 @@ use prodrome_data::sign::KeyAdded;
 use prodrome_store::store::{MemoryStore, Replica as _};
 use prodrome_todo::event::{mk_completed, mk_created};
 use proptest::prelude::*;
-use suzatary_api::sync::{Objects, Reason, receive};
+use suzatary_api::sync::{Reason, receive};
 use suzatary_base::capability::Parses;
 use suzatary_record::record::{ChainEvent, Envelope, chain_vocabulary, stored};
 
@@ -30,7 +30,7 @@ fn policy() -> Untrusted {
 
 /// An adopted chain, its device and the device's replica of it.
 struct Chain {
-    held: Objects,
+    held: Dag<ChainEvent>,
     root: Secret,
     phone: Secret,
     tab: MemoryStore<ChainEvent>,
@@ -80,21 +80,17 @@ fn adopted() -> Chain {
         alpha_after,
         beta_after,
     ];
-    let mut held = Objects::default();
-    for object in &all {
-        held.insert(seal_hash(object), object.clone());
-    }
+    let held: Dag<ChainEvent> = all
+        .iter()
+        .map(|object| (seal_hash(object), object.clone()))
+        .collect();
     let tab = MemoryStore::at(chain_vocabulary());
     let prints: std::collections::BTreeMap<Hash, String> = all
         .iter()
         .map(|object| (seal_hash(object), canonical_envelope(object)))
         .collect();
-    let dag: Dag<ChainEvent> = all
-        .iter()
-        .map(|object| (seal_hash(object), object.clone()))
-        .collect();
     tab.receive(
-        dag.tips(),
+        held.tips(),
         &|name| prints.get(name).map(|print| print.clone().into_bytes()),
         prodrome_data::husk::Sender::Stranger,
     )
@@ -173,16 +169,9 @@ impl Chain {
 }
 
 /// What the store's check reports of `held` beside `more`, under the chain's policy.
-fn findings(held: &Objects, more: &[(Hash, Envelope)]) -> BTreeSet<String> {
-    let dag: Dag<ChainEvent> = held
-        .names()
-        .into_iter()
-        .map(|name| {
-            let object = held.get(&name).expect("held").clone();
-            (name, object)
-        })
-        .chain(more.iter().cloned())
-        .collect();
+fn findings(held: &Dag<ChainEvent>, more: &[(Hash, Envelope)]) -> BTreeSet<String> {
+    let mut dag = held.clone();
+    dag.extend(more.iter().cloned());
     suzatary_signatures::signatures::findings_of(&dag, &policy())
         .iter()
         .map(ToString::to_string)
@@ -214,7 +203,8 @@ fn a_signed_change_over_an_adopted_chain_is_taken() {
         &chain.root.public(),
         &policy(),
         &Parses,
-    );
+    )
+    .expect("a whole history");
     assert!(outcome.refused.is_empty(), "{outcome:?}");
     assert!(outcome.taken.iter().any(|(taken, _)| *taken == name));
     assert_eq!(outcome.taken.len(), 2, "the change and its signature");
@@ -243,11 +233,11 @@ proptest! {
                 prints.extend(posted);
             }
             let before = findings(&chain.held, &[]);
-            let outcome = receive(&chain.held, &prints, &ada(), &chain.root.public(), &policy(), &Parses);
+            let outcome = receive(&chain.held, &prints, &ada(), &chain.root.public(), &policy(), &Parses).expect("a whole history");
             for (name, print) in &outcome.taken {
                 let (parsed_name, object) = parsed(print);
                 prop_assert_eq!(&parsed_name, name);
-                chain.held.insert(parsed_name, object);
+                chain.held.extend([(parsed_name, object)]);
             }
             let after = findings(&chain.held, &[]);
             let new: Vec<&String> = after.difference(&before).collect();

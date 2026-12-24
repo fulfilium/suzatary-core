@@ -346,7 +346,8 @@ fn a_review_round_holds_no_write_verb() {
 /// no model, so only the day's sweep names an unreadable conversation, and pages for it once.
 #[test]
 fn with_no_card_standing_the_review_reads_no_line_and_the_sweep_names_the_unreadable() {
-    let caps = Fakes::new("review-quiet");
+    let caps =
+        Fakes::new("review-quiet").model(FakeModel::saying([r#"{"say": "Nothing to close."}"#]));
     let bad = unreadable(&caps);
     let policy = common::chain();
     let (deployment, settables) = (

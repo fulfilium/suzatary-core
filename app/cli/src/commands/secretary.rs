@@ -1323,8 +1323,8 @@ enum Action {
         /// `{"proposed", "failed", "reason"}` instead of a transcript.
         #[arg(long)]
         json: bool,
-        /// Gather and bound, but open no conversation and call no model: print each todo's
-        /// candidate count and the round's totals.
+        /// Ask the model as the sweep does and file no card: print how many cards it would file,
+        /// by the evidence they rest on, and no todo's words.
         #[arg(long)]
         dry_run: bool,
     },
@@ -2283,34 +2283,62 @@ fn paused(what: &str, limited: &Limited, json: bool, mut counts: serde_json::Val
 fn sweep_dry_run(instance: &Instance, first: Option<&str>, json: bool) -> anyhow::Result<()> {
     let wired = wired(instance, first)?;
     let chains = wired.bound();
-    let caps = &wired.secretary();
-    let report =
-        secretary::sweep::dry_run(caps, &instance.deployment, &instance.settables, &chains)
-            .context("gathering the open list for a dry run")?;
+    let thrown_away = tempfile::tempdir().context("making a place for the rehearsal's round")?;
+    let scratch = suzatary_io_chains::conversations::ConversationStores::open(
+        thrown_away.path().join("lines"),
+        thrown_away.path().join("keys"),
+        thrown_away.path().join("runs"),
+        std::sync::Arc::new(suzatary_io_typeset::unrendered::Unrendered),
+    );
+    let caps = &secretary::Secretary {
+        conversations: scratch.conversations(),
+        ..wired.secretary()
+    };
+    let run = secretary::sweep::dry_run(
+        caps,
+        &instance.deployment,
+        &instance.settables,
+        &chains,
+        &system_prompt(caps.manuals),
+    )
+    .context("rehearsing the sweep")?;
+    // `paused` ends the process, which would leave the directory behind.
+    drop(thrown_away);
+    let report = match run {
+        Run::Done(report) => report,
+        Run::Paused(limited) => paused("rehearsal", &limited, json, serde_json::json!({})),
+    };
 
     if json {
         println!(
             "{}",
             serde_json::json!({
-                "todos": report.todos.iter().map(|(id, count)| serde_json::json!({
-                    "id": id.as_str(),
-                    "candidates": count,
-                })).collect::<Vec<_>>(),
+                "open": report.open,
                 "considered": report.considered,
                 "in_round": report.in_round,
                 "candidates": report.candidates,
                 "turn_chars": report.turn_chars,
+                "cards": report.cards,
+                "on_mail": report.on_mail,
+                "on_twin": report.on_twin,
+                "on_over": report.on_over,
             })
         );
         return Ok(());
     }
-    for (id, count) in &report.todos {
-        println!("  todo:{}  {count} candidate(s)", id.as_str());
-    }
     println!(
-        "secretary: sweep --dry-run — {} todo(s) considered, {} in this round, {} \
-         candidate(s), a {}-character user turn",
-        report.considered, report.in_round, report.candidates, report.turn_chars
+        "secretary: sweep --dry-run: {} open todo(s), {} todo(s) or situation(s) with later mail, \
+         {} of them in this round with {} candidate(s), a {}-character user turn. It would file \
+         {} card(s): {} on mail, {} on another todo, {} on a day that is past",
+        report.open,
+        report.considered,
+        report.in_round,
+        report.candidates,
+        report.turn_chars,
+        report.cards,
+        report.on_mail,
+        report.on_twin,
+        report.on_over
     );
     Ok(())
 }
@@ -2364,7 +2392,7 @@ fn sweep(instance: &Instance, first: Option<&str>, json: bool) -> anyhow::Result
         return Ok(());
     }
     if swept.rounds == 0 {
-        println!("secretary: nothing open has later mail, nothing to sweep");
+        println!("secretary: the open list holds nothing to ask about, nothing to sweep");
         return Ok(());
     }
     if swept.proposed.is_empty() {

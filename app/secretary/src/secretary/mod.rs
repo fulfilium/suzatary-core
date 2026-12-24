@@ -586,24 +586,44 @@ pub fn run(
     request: Request<SecretaryCall>,
     sent: suzatary_conversations::secretary::taint::Taint,
 ) -> Result<VerbAnswer, Refusal> {
-    let bound = bound_of(chains, request.chain.as_deref())?;
+    let Request { chain, call } = request;
     // Whatever a verb read, no identity number reaches the model: mail's are placeholders the
     // owner can reveal already, and anything else (Junk, a page, a calendar) is withheld here.
-    request
-        .call
-        .run(&Call {
-            caps: &bound.caps,
-            deployment,
-            settables,
-            chain: bound.policy,
-            chains,
-            conversation: id,
-            sent,
-        })
-        .map(|answer| VerbAnswer {
-            value: suzatary_held::held_value::withheld_value(answer.value),
-            ..answer
-        })
+    calling(
+        deployment,
+        settables,
+        chains,
+        id,
+        chain.as_deref(),
+        sent,
+        |on| call.run(on),
+    )
+    .map(|answer| VerbAnswer {
+        value: suzatary_held::held_value::withheld_value(answer.value),
+        ..answer
+    })
+}
+
+/// `act` over what a verb called on the chain `named` reads and writes.
+pub(crate) fn calling<T>(
+    deployment: &Deployment,
+    settables: &Settables,
+    chains: &[Bound<'_>],
+    id: &ConversationId,
+    named: Option<&str>,
+    sent: suzatary_conversations::secretary::taint::Taint,
+    act: impl FnOnce(&Call<'_>) -> Result<T, Refusal>,
+) -> Result<T, Refusal> {
+    let bound = bound_of(chains, named)?;
+    act(&Call {
+        caps: &bound.caps,
+        deployment,
+        settables,
+        chain: bound.policy,
+        chains,
+        conversation: id,
+        sent,
+    })
 }
 
 /// Which chain a call is about: absent means the first, an unknown name is refused.
