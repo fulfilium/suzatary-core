@@ -57,9 +57,9 @@ const STATES: readonly State[] = LIVE
     ? [{ name: "the large store", base: required("E2E_BASE_LINES"), claim: null, log: TRACED ? required("E2E_LINES_LOG") : undefined }]
     : [
         { name: "the cast", base: BASE, claim: null, log: undefined },
-        { name: "nothing needing attention", base: required("E2E_BASE_CALM"), claim: `document.querySelector("#view .needs").textContent.startsWith("Nothing needs attention")`, log: undefined },
-        { name: "one group", base: required("E2E_BASE_LONE"), claim: `document.querySelectorAll(".stand .goal").length === 1`, log: undefined },
-        { name: "no open todo", base: required("E2E_BASE_SETTLED"), claim: `document.querySelector("#view .empty").textContent.startsWith("Nothing is open")`, log: undefined },
+        { name: "nothing needing attention", base: required("E2E_BASE_CALM"), claim: `document.querySelector(".pastline, .todo-next .rowdue") === null`, log: undefined },
+        { name: "one todo", base: required("E2E_BASE_LONE"), claim: `document.querySelectorAll(".todo-next .unfolds").length === 1`, log: undefined },
+        { name: "no open todo", base: required("E2E_BASE_SETTLED"), claim: `document.querySelector(".nothingnow") !== null`, log: undefined },
       ];
 
 /** The Todos page has read once it shows a todo or says it holds none. */
@@ -297,6 +297,6 @@ app.scene("a priced row's title wraps uncut at phone width, and each goal it ser
   assert.equal(drawn.lines, 2, "the title wraps to two lines");
   assert.equal(drawn.cut, false, "the title is not cut");
   assert.equal(drawn.under, true, "what it does stands under the title");
-  assert.deepEqual(drawn.moves, ["The garden is ready for spring", "The house keeps out the weather"]);
+  assert.deepEqual(drawn.moves, ["The house keeps out the weather", "The garden is ready for spring"]);
   assert.equal(drawn.apart, true, "each goal stands on a line of its own");
 });

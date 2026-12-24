@@ -12,7 +12,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { linesHeld } from "./heldlines";
-import { BASE, chainKept, chainLanded, converse, fold, freshConversation, rerunTriage, shownTodos, suite, tapped, WRITE_BASE, ROWS } from "./harness";
+import { BASE, chainKept, chainLanded, converse, everyTodo, fold, freshConversation, rerunTriage, shownTodos, suite, tapped, WRITE_BASE, ROWS } from "./harness";
 
 const app = await suite("offline");
 
@@ -57,7 +57,7 @@ app.scene("a warm tab whose own fold is fresh before the list mounts still keeps
 
 app.scene("a reload with no backend draws the cached fold under a dated banner", async () => {
   await app.open(BASE);
-  const before = await shownTodos(app.page);
+  const before = await everyTodo(app.page);
   await app.page.waitFor(`window.localStorage.getItem("suzatary.fold.life") !== null`);
   // Emptied after the caching has finished, for a browser with the fold and not the objects; the worker's core lets the
   // database go when it is deleted.
@@ -78,7 +78,7 @@ app.scene("a reload with no backend draws the cached fold under a dated banner",
   await app.page.waitFor(`document.querySelector("${ROWS}") !== null`, { timeout: 15000 });
   // With no objects each todo is its row's value, and a group is the core's conjunction of them, never an average.
   assert.deepEqual(
-    [...(await shownTodos(app.page))].sort(),
+    [...(await everyTodo(app.page))].sort(),
     [...before].sort(),
     "the cached fold should draw exactly the todos last seen",
   );
@@ -99,6 +99,9 @@ app.scene("a reload with no backend draws the cached fold under a dated banner",
   });
 });
 
+/** How many goals say their level: a goal over a todo with no fulfillment has none to say. */
+const levels = `[...document.querySelectorAll(".stand .goallevels")].filter((level) => /\\d%/.test(level.textContent)).length`;
+
 app.scene("holding the objects, the same reload folds them here instead", async () => {
   await app.open(BASE);
   await app.page.evaluate(
@@ -113,6 +116,8 @@ app.scene("holding the objects, the same reload folds them here instead", async 
   // the core needs to fold with no box.
   await app.page.waitFor(chainLanded("life"), { timeout: 20000 });
 
+  const online = await app.page.evaluate<number>(levels);
+  assert.ok(online > 0, "the box's prices drew no level");
   await app.page.failRequests(["/api/", "/events"]);
   await app.page.reload();
   await app.page.waitFor(`document.querySelector("${ROWS}") !== null`, { timeout: 20000 });
@@ -127,8 +132,8 @@ app.scene("holding the objects, the same reload folds them here instead", async 
 
   const lines = await shownTodos(app.page);
   assert.ok(lines.length > 0, "the local fold drew no lines");
-  // And holding the functions, the tab prices every goal: each says its level.
-  await app.page.waitFor(`document.querySelector(".stand .goal") !== null && [...document.querySelectorAll(".stand .goal")].every((g) => /\\d+%/.test(g.textContent))`, { timeout: 15000 });
+  // And holding the functions, the tab prices every goal the box priced.
+  await app.page.waitFor(`${levels} === ${online}`, { timeout: 15000 });
 });
 
 app.scene("a todo page this tab fetched keeps its page; one it never fetched is plain text", async () => {

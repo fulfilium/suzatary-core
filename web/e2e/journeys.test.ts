@@ -399,7 +399,7 @@ app.scene("journey 5: a situation's level is set from its page, and the list dra
   await page.waitFor(`document.getElementById("level-percent")?.value === "60"`);
   await fill("#level-percent", "30");
   await fill("#level-why", "The journey found it worse.");
-  await answered(page, "Set level", () => page.click(".levelbox .addbtn"));
+  await answered(page, "Set level", () => page.click(".levelbox .button"));
   await page.waitFor(`fetch("/api/fold").then((r) => r.json()).then((b) => b.entries.find((e) => e.todo === "${situation}")?.value === 0.3)`);
 
   done("the level is set");
@@ -408,6 +408,8 @@ app.scene("journey 5: a situation's level is set from its page, and the list dra
 
   done("the todo is linked and done");
   await page.navigate(`${WRITE_BASE}/#/`);
+  // The list held the writes back behind its updates line; a load holds nothing.
+  await page.reload();
   await page.waitFor(`document.querySelectorAll("${ROWS}").length > 0`);
   await everyTodo(page);
   // Finishing the todo writes nothing on the situation: the plan reads the completion.

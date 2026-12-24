@@ -164,7 +164,7 @@ app.scene("with classic scrollbars, the tiles a window draws do not depend on wh
   try {
     const page = browser.page;
     for (const w of [866, 880, 1000]) {
-      await page.viewport(w, 700);
+      await page.viewport(w, 420);
       await page.navigate(`${BASE}/#/`);
       await page.waitFor(listed, { timeout: 20000 });
       const bar = await page.evaluate<number>(`innerWidth - document.documentElement.clientWidth`);
@@ -273,19 +273,21 @@ app.scene("at 1440 px the row stays under the pointer when its todo opens beside
   await app.page.waitFor(listed);
   await reveal(app.page, todos.urgent.id);
   const rows = await app.page.evaluate<number>(`document.querySelectorAll("${ROWS}").length`);
-  const pick = await app.page.evaluate<string>(`[...document.querySelectorAll("${ROWS} .unfolds-title")].at(-2).dataset.todo`);
+  const pick = await app.page.evaluate<string>(`[...document.querySelectorAll("${ROWS} .unfolds-title")].at(-4).dataset.todo`);
   assert.ok(rows > 4, "the list is longer than the window");
+  // The row opens in place first; its own link is what opens the page beside it.
+  await openInPlace(app.page, pick);
   await app.page.evaluate(`document.querySelector('${row(pick)}').scrollIntoView({ block: "center" })`);
   await app.page.evaluate(SETTLED);
-  const at = `document.querySelector('${row(pick)}').getBoundingClientRect().top`;
+  const at = `document.querySelector('${rowActs(pick)} a[href="#/todo/${pick}"]').getBoundingClientRect().top`;
   const before = await app.page.evaluate<number>(at);
   const scrolled = await app.page.evaluate<number>(`Math.round(window.scrollY)`);
   assert.ok(scrolled > 0, "the document scrolled to the row");
   await openTodo(app.page, pick);
   await app.page.waitFor(`location.hash === "#/todo/${pick}" && ${beside}`, { timeout: 20000 });
   const opened = await app.page.evaluate<number>(at);
-  console.log(`row top ${before} -> ${opened}`);
-  assert.ok(Math.abs(opened - before) < 1, `the clicked row moved when its todo opened beside it: ${before} to ${opened}`);
+  console.log(`link top ${before} -> ${opened}`);
+  assert.ok(Math.abs(opened - before) < 1, `the clicked link moved when its todo opened beside it: ${before} to ${opened}`);
   // A click that focuses nothing (a button in Safari, a tap): what anchors the list is what the person sees, not the keyboard.
   await app.page.evaluate(`document.activeElement?.blur()`);
   await app.page.click(".tile .todoview .todobody");
@@ -294,7 +296,7 @@ app.scene("at 1440 px the row stays under the pointer when its todo opens beside
   await app.page.waitFor(`location.hash === "#/" && !document.querySelector("#view").classList.contains("tiled") && document.querySelector(".todoview") === null`);
   await app.page.evaluate(SETTLED);
   const back = await app.page.evaluate<number>(at);
-  console.log(`row top after Back ${back}`);
+  console.log(`link top after Back ${back}`);
   assert.ok(Math.abs(back - before) < 1, `Back did not put the list where it was: ${before} to ${back}`);
   assert.equal(await app.page.evaluate<number>(`Math.round(window.scrollY)`), scrolled);
   await app.resize(PHONE);
@@ -302,8 +304,8 @@ app.scene("at 1440 px the row stays under the pointer when its todo opens beside
 
 app.scene("on a phone the add sheet's scrim covers the window", async () => {
   await app.resize(PHONE);
-  await app.page.navigate(`${BASE}/#/`);
-  await app.page.waitFor(listed);
+  await app.page.navigate(`${WRITE_BASE}/#/`);
+  await app.page.waitFor(`${listed} && document.querySelector("${ADD_HANDLE}") !== null`);
   await app.page.click(ADD_HANDLE);
   await app.page.waitFor(`document.querySelector("${ADD_SHEET}") !== null`);
   const scrim = await app.page.evaluate<{ x: number; y: number; w: number; h: number }>(`(() => { const r = document.querySelector(".scrim").getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; })()`);
@@ -314,8 +316,8 @@ app.scene("on a phone the add sheet's scrim covers the window", async () => {
 
 app.scene("at 390 x 470 px the add sheet's button is above the tab bar, and with the keyboard up the sheet ends where the keyboard begins and the bar is hidden", async () => {
   await app.resize([390, 470]);
-  await app.page.navigate(`${BASE}/#/`);
-  await app.page.waitFor(listed);
+  await app.page.navigate(`${WRITE_BASE}/#/`);
+  await app.page.waitFor(`${listed} && document.querySelector("${ADD_HANDLE}") !== null`);
   await app.page.click(ADD_HANDLE);
   await app.page.waitFor(`document.querySelector("${ADD_SHEET}") !== null && document.getAnimations().length === 0`);
   const covered = `(() => { const b = document.querySelector(".addbtn"); const r = b.getBoundingClientRect(); return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) !== b && !b.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); })()`;
@@ -895,8 +897,7 @@ app.scene("the secretary beside a todo talks about that todo, and after an open,
   const header = `(document.querySelector("#view > .tile .panelbody .frameheader")?.textContent ?? "")`;
   await app.page.waitFor(`${header}.includes("${todos.flat.id}")`, { timeout: 20000 });
   const was = await app.page.evaluate<string>(`location.hash`);
-  await reveal(app.page, todos.agents.id);
-  await app.page.click(`.tile ${row(todos.agents.id)}`);
+  await openTodo(app.page, todos.agents.id);
   await app.page.waitFor(`location.hash !== ${JSON.stringify(was)} && document.querySelector(".tile .todoview")?.textContent.includes("${todos.agents.id}") === true`, { timeout: 20000 });
   // Another page: its own press, none, and no talk about it, so the secretary is not drawn until it is shown there.
   await app.page.waitFor(`${offered} && !(${drawnAside})`, { timeout: 20000 });
@@ -1119,12 +1120,11 @@ app.scene("from 900 to 991 px the secretary drawn beside a todo has its own Hide
 app.scene("a show pressed during a move is the page's the move draws", async () => {
   await fresh(`#/todo/${todos.urgent.id}`, [1440, 900]);
   await app.page.waitFor(`${todoDrawn} && ${offered}`, { timeout: 20000 });
-  await reveal(app.page, todos.high.id);
+  await openInPlace(app.page, todos.high.id);
   // The door is pressed once the move has begun (its address written) and before it can end.
   await app.page.evaluate(`(() => {
     const door = document.querySelector("#beside");
-    const r = document.querySelector('.tile ${row(todos.high.id)}').getBoundingClientRect();
-    document.elementFromPoint(r.left + 24, r.top + r.height / 2).dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, clientX: r.left + 24, clientY: r.top + r.height / 2 }));
+    document.querySelector('.tile ${rowActs(todos.high.id)} a[href="#/todo/${todos.high.id}"]').click();
     let tries = 0;
     window.__late = false;
     const pressed = () => (location.hash === "#/todo/${todos.high.id}" ? door.click() : ++tries > 10000 ? (window.__late = true) : queueMicrotask(pressed));

@@ -12,6 +12,7 @@ use components::layers::Opener;
 use components::{Count, Disclosure, Fold, Folds, Go, Header, Inset, Label, button};
 use prodrome_json::FromJson;
 use prosopon::{Slot, ToastKind, answered, hold, keys, read, watch};
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use suzatary_api::wire::{NewTodo, PricesPayload};
 use suzatary_base::opaque::{self, Opaque};
@@ -93,14 +94,17 @@ pub enum Kept {
     Group,
     /// What is typed in the add sheet and not added, in this tab, per chain.
     Draft,
+    /// What the setup line last said, on this device: it stands where it stood while the box answers.
+    Setup,
 }
 
-const KEPT: [Kept; 5] = [
+const KEPT: [Kept; 6] = [
     Kept::Folds,
     Kept::Opened,
     Kept::Sheet,
     Kept::Group,
     Kept::Draft,
+    Kept::Setup,
 ];
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
@@ -148,7 +152,7 @@ fn measured_chip<M>(e: &Entry) -> Option<Node<M>> {
     Some(view! { Span "chip" {Title => title} ["measured"] })
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 enum Setup {
     Unknown,
     Finished,
@@ -363,6 +367,7 @@ impl Model {
             Kept::Sheet => (format!("todos.sheet/{}", self.chain), false),
             Kept::Group => ("todos.group".to_owned(), true),
             Kept::Draft => (format!("todos.draft/{}", self.chain), false),
+            Kept::Setup => ("todos.setup".to_owned(), true),
         }
     }
 
@@ -901,6 +906,11 @@ impl Model {
                     .map(|(place, todo)| Spot::new(place, todo));
             }
             Kept::Sheet => self.lift = Fold::of_open(v.as_bool().unwrap_or_default()),
+            Kept::Setup => {
+                if let (Setup::Unknown, Ok(said)) = (&self.setup, Setup::deserialize(v)) {
+                    self.setup = said;
+                }
+            }
             Kept::Group => v.as_str().unwrap_or_default().clone_into(&mut self.last),
             // A sheet drawn again opens on what was typed into it before, once.
             Kept::Draft => {
@@ -987,6 +997,7 @@ impl Model {
                             of: lines.len(),
                         }
                     };
+                    return vec![self.keep(Kept::Setup, json!(self.setup))];
                 }
                 Vec::new()
             }

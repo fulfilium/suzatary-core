@@ -4693,6 +4693,14 @@ h1[tabindex="-1"]:focus {
   flex-direction: column;
   align-items: flex-start;
   gap: var(--s-3);
+  padding: var(--s-4) var(--s-3);
+}
+
+.nothingnow .empty {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  text-align: start;
 }
 
 .standhead {
@@ -4731,7 +4739,7 @@ h1[tabindex="-1"]:focus {
   padding-inline-start: var(--s-4);
 }
 
-@media (min-width: 62rem) {
+@container tile (min-width: 62rem) {
   .todosparts {
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
