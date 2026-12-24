@@ -10,8 +10,8 @@ import { mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { OPEN_PILE, BASE, atTheTerminal, longDigestCard, doneFromList, MIDDLE, ON_ITS_WAY, openFinder, openInbox, openInPlace, PHONE, piledSays, PROPOSED_BASE, releaseModel, required, row, SIGNED_POST, suite, switchChain, topicRounds, TYPST_MODULE, WIDE, WRITE_BASE, converse, freshConversation, opened, rerunTriage, tapAtTheFoot, tapped } from "./harness";
-import type { Press } from "./harness";
+import { OPEN_PILE, BASE, atTheTerminal, longDigestCard, doneFromList, MIDDLE, ON_ITS_WAY, openFinder, openInbox, openInPlace, PHONE, piledSays, PROPOSED_BASE, releaseModel, required, row, SIGNED_POST, suite, switchChain, topicRounds, TYPST_MODULE, WIDE, WORKER_QUESTIONS, WRITE_BASE, converse, freshConversation, opened, rerunTriage, tapAtTheFoot, tapped } from "./harness";
+import type { Press, Recorded } from "./harness";
 import type { Page } from "./cdp";
 import cast from "../test/cast";
 import { GALLERY, type GalleryScene } from "./shots.scenes";
@@ -25,6 +25,16 @@ const ONLY = process.env["SUZATARY_SHOTS_ONLY"]?.split(",");
 
 /** The gallery sets a scene up with bare clicks: it shows pages and asserts none of their taps, which `tapped` holds for a second each. */
 const click: Press = (page, selector) => page.click(selector);
+
+/** Waits until the core's worker, under `WORKER_QUESTIONS`, has answered every ask for the thirty days, and one at least. */
+const thirtyAnswered = async (page: Page): Promise<void> => {
+  for (const until = Date.now() + 30000; ; await new Promise((done) => setTimeout(done, 50))) {
+    const seen = await page.inWorker<Recorded[]>("prodromework", "self.__questions");
+    const asked = seen.filter((s) => s[0] === "asked" && s[4] === "Thirty");
+    if (asked.length > 0 && asked.every(([, id]) => seen.some((s) => s[0] === "answered" && s[1] === id))) return;
+    assert.ok(Date.now() < until, `the thirty days were not answered: ${JSON.stringify(seen)}`);
+  }
+};
 
 /** A round that holds an answer or the box's closing line, with nothing still running. */
 const ROUND_ENDED = `document.querySelector("#view .round .turn-model, #view .round .turn-box") !== null && document.querySelector(".answerplace .answerstate") === null`;
@@ -554,22 +564,46 @@ const SHOTS: readonly Shot[] = [
     base: WRITE_BASE,
     phoneOnly: true,
     act: async (page: Page, snap: (name: string) => Promise<void>): Promise<void> => {
-      const [situation, todo] = ["tidiness", "sweepyard"];
+      const [situation, todo, long, calm, three] = ["tidiness", "sweepyard", "gardenready", "quietweek", "clearshed"];
       atTheTerminal(["situation", "add", situation, "--body", "Tidiness", "--level", "0.6", "--why", "Declared by the gallery."]);
       atTheTerminal(["todo", "add", todo, "--body", "Sweep the yard"]);
       atTheTerminal(["todo", "update", todo, "--moves", `+${situation}=0.7`]);
-      const shown = async (words: string): Promise<void> => {
+      // The lines are counted once the device holds what the terminal wrote and every ask for the thirty days is answered.
+      const shown = async (id: string, curves: number, ...words: readonly string[]): Promise<void> => {
         await page.navigate(`${WRITE_BASE}/api/about`);
-        await page.navigate(`${WRITE_BASE}/#/todo/${todo}`);
-        await page.waitFor(`document.querySelector(".todomoves")?.textContent.includes("${words}") === true`, { timeout: 15000 });
+        const unrecord = await page.beforeEveryWorker(WORKER_QUESTIONS);
+        try {
+          await page.navigate(`${WRITE_BASE}/#/todo/${id}`);
+          for (const said of ["Tidiness", ...words]) await page.waitFor(`document.querySelector(".todomoves")?.textContent.includes("${said}") === true`, { timeout: 15000 });
+          await page.waitFor(`document.querySelector(".todomoves .stale") === null`, { timeout: 30000 });
+          await thirtyAnswered(page);
+          // The page draws an answer after the worker sends it.
+          await page.evaluate(`new Promise((drawn) => requestAnimationFrame(() => requestAnimationFrame(() => drawn(null))))`);
+          await page.waitFor(`document.querySelectorAll(".todomoves .curve").length === ${curves}`, { timeout: 30000 });
+        } finally {
+          await unrecord();
+        }
         await page.evaluate(`document.querySelector(".todomoves").scrollIntoView({ block: "center" })`);
       };
-      await shown("60 → 70%");
+      await shown(todo, 0, "Now60%", "If you do it70%");
       await snap("moves-linked-goal");
       const due = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
       atTheTerminal(["todo", "update", todo, "--moves", `+${situation}=0.7/0.4`, "--due", due]);
-      await shown("40% if missed");
+      await shown(todo, 1, "If you do it70%", "40%");
       await snap("moves-linked-due");
+      const far = new Date(Date.now() + 40 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+      atTheTerminal(["todo", "update", todo, "--due", far]);
+      await shown(todo, 0, "If you do it70%", "If you don't, by ", "40%");
+      await snap("moves-linked-far");
+      atTheTerminal(["todo", "update", todo, "--due", due]);
+      // Three goals: two that the missed day lowers, and one that it leaves where it is.
+      atTheTerminal(["situation", "add", long, "--body", "The garden is ready before the first warm week of the spring", "--level", "0.45", "--why", "Declared by the gallery."]);
+      atTheTerminal(["situation", "add", calm, "--body", "A quiet week", "--level", "0.5", "--why", "Declared by the gallery."]);
+      atTheTerminal(["todo", "add", three, "--body", "Clear the shed"]);
+      atTheTerminal(["todo", "update", three, "--moves", `+${situation}=0.8/0.3,+${long}=0.9/0.2,+${calm}=0.6/0.5`, "--due", due]);
+      await shown(three, 2, "A quiet week", "20%");
+      await page.evaluate(`{ const goals = document.querySelector(".todomoves"); goals.style.scrollMarginTop = "160px"; goals.scrollIntoView({ block: "start" }) }`);
+      await snap("moves-linked-three");
     },
   },
   // The thirty days of a goal whose finished linked work moved its level, and of one that nothing moves; one with only effects has none.
@@ -591,10 +625,16 @@ const SHOTS: readonly Shot[] = [
       atTheTerminal(["todo", "update", open, "--moves", `+${goal}=0.9`]);
       await page.navigate(`${WRITE_BASE}/api/about`);
       await page.navigate(`${WRITE_BASE}/#/todo/${open}`);
-      await page.waitFor(`document.querySelector(".todomoves") !== null && (document.querySelector(".todohead")?.textContent ?? "").includes("moves Tidy rooms")`, { timeout: 30000 });
-      await snap("thirty-effects-top");
+      const ranked = `document.querySelector(".todomoves") !== null && (document.querySelector(".todohead")?.textContent ?? "").includes("moves Tidy rooms")`;
+      await page.waitFor(ranked, { timeout: 30000 });
+      // The words stand once shown: the device's older copy of the store must not take them off the page.
+      const stands = async (name: string): Promise<void> => {
+        await snap(name);
+        assert.ok(await page.evaluate<boolean>(ranked), `${name}: the page no longer says what the todo moves`);
+      };
+      await stands("thirty-effects-top");
       await page.evaluate(`document.querySelector(".todomoves").scrollIntoView({ block: "start" })`);
-      await snap("thirty-effects");
+      await stands("thirty-effects");
       // A group that holds the goal, and a goal that falls toward its date and the same work moved.
       const [group, other, falls] = ["keephouse", "mendshelf", "plantbeds"];
       atTheTerminal(["situation", "add", other, "--body", "Mend the shelf", "--level", "0.9", "--why", "Declared by the gallery."]);
@@ -678,8 +718,8 @@ const SHOTS: readonly Shot[] = [
       await centre(".movesbox");
       await snap("moves-form-sent");
       await release();
-      await page.waitFor(`document.querySelector(".todomoves")?.textContent.includes("45 → 65%, 30% if missed") === true`, { timeout: 15000 });
-      await page.waitFor(`document.querySelector(".todomoves").textContent.includes("${due}")`);
+      await page.waitFor(`document.querySelector(".todomoves")?.textContent.includes("If you do it65%") === true`, { timeout: 15000 });
+      await page.waitFor(`document.querySelector(".todomoves").textContent.includes("If you don\'t, by ")`);
       await centre(".todomoves");
       await snap("moves-form-saved");
       await page.click(".movesbox .fold");
@@ -695,7 +735,7 @@ const SHOTS: readonly Shot[] = [
       await centre("#outbox");
       await snap("moves-form-kept");
       await page.block([]);
-      await page.waitFor(`document.querySelector(".todomoves")?.textContent.includes("evenings") === false`, { timeout: 30000 });
+      await page.waitFor(`document.querySelector(".todomoves")?.textContent.includes("Free evenings") === false`, { timeout: 30000 });
       await centre(".todomoves");
       await snap("moves-form-undone");
     },

@@ -137,7 +137,7 @@ app.scene("a changeset card shows the diff, and Confirm applies it", async () =>
   );
 });
 
-/** `Acting::Recording` performs the act within the tap; the sign-in URL is a link because the box wrote it. */
+/** `Outside::Recorded` performs the act within the tap; the sign-in URL is a link because the box wrote it. */
 app.scene("a proposed act shows the account, and Run performs it in one round trip", async () => {
   await converse(app.page, WRITE_BASE, "propose an act");
   await app.page.waitFor(`document.querySelector(".proposal") !== null`, { timeout: 20000 });

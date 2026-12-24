@@ -42,7 +42,6 @@ suzatary-memory.workspace = true
 suzatary-mail.workspace = true
 suzatary-health.workspace = true
 suzatary-triage.workspace = true
-suzatary-grant.workspace = true
 suzatary-services.workspace = true
 suzatary-google.workspace = true
 suzatary-connect.workspace = true
@@ -85,6 +84,8 @@ suzatary-testkit = { path = "../testkit", optional = true }
 clap = { version = "4", features = ["derive"] }
 # THE AGENT'S TOOLS, over stdio (§8.4).
 rmcp.workspace = true
+# The rehearsal of a sweep keeps its round here and throws it away.
+tempfile = "3"
 # THE RUNTIME IS BUILT HERE AND NOWHERE ELSE (§2); the routes are `suzatary-server`'s.
 tokio.workspace = true
 tracing.workspace = true

@@ -30,7 +30,7 @@ The first public release. What exists:
   owner's Inbox.
 - **The secretary.** A conversation in the app, with a memory whose words
   can be forgotten while its history stays verifiable. It reviews the
-  agent's cards, sweeps the open list for evidence that a todo is done,
+  agent's cards, sweeps the open list for a todo that is done, over or there twice,
   and proposes emails, sign-ins, secrets and coding sessions, each performed
   only by the owner's tap.
 - **The app.** A TypeScript web app with no framework, served over a

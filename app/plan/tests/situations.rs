@@ -2,7 +2,7 @@
 //! effects in a store, the fold, and the Prodrome's plan. The prices are the plan's, to the fifth
 //! digit, and the one list orders by them.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use prodrome_data::change::mk_change;
 use prodrome_data::event::{Hash, TodoId, seal_hash};
@@ -11,15 +11,19 @@ use prodrome_data::level::{Level, Likelihood, Share};
 use prodrome_data::literal::Datetime;
 use prodrome_data::moves::{Bound, Move, mk_outcome};
 use prodrome_data::policy::Untrusted;
-use prodrome_fpl::fpl::Prodrome;
+use prodrome_fpl::fpl::{Prodrome, weighted_power_mean};
+use prodrome_fpl::plan::{HORIZON, PLAN_EXPONENT};
+use prodrome_reading::groups::{Located, located};
 use prodrome_term::fpl;
 use prodrome_term::term::Term;
 use prodrome_todo::event::{Effects, mk_completed, mk_effects_revised};
 use prodrome_todo::group::{Edge, Group};
 use suzatary_base::chains::ChainName;
+use suzatary_base::zone::{Moment, Zone};
 use suzatary_plan::listed::{Composition, Listed, Root, Store, Urgency, listed};
 use suzatary_plan::priced::{self, Objective, Price};
 use suzatary_plan::wait::Kept;
+use suzatary_record::moves;
 use suzatary_record::record::{Envelope, MarkupSource, Record, TodoEvent, mk_authored, stored};
 use suzatary_signatures::believed::Preview;
 use suzatary_signatures::chain_set::Read;
@@ -175,6 +179,53 @@ fn open(price: &Price) -> f64 {
     match price {
         Price::Open(value) => *value,
         Price::Missed => panic!("a missed price"),
+    }
+}
+
+/// The lines that the todo page draws of a goal are the plan's: at now they give the levels beside
+/// them, and over the plan's days the mean of the root's line with nothing done, divided by the mean
+/// of its line with the todo done, is the price that the list prints as the gain, for a todo whose
+/// moves are certain and in no conflict, as all are here (the Prodrome's law 262).
+#[test]
+fn the_lines_of_the_goals_give_the_printed_gain() {
+    let chain = chain();
+    let read = Read::of_objects([(chain.clone(), Untrusted::none(), example())]);
+    let set = read.set(at(2));
+    let rows = set.entries(&chain).expect("it reads");
+    let env = set.env(&chain).expect("it reads").expect("an env");
+    let now = set.instant();
+    let row = |name: &str| rows.iter().find(|row| row.key == id(name)).expect("a row");
+    let line = |goal: &str, done: &BTreeSet<Located>, day: u32| {
+        let to = now + chrono::Duration::days(i64::from(day));
+        let past = |_| env.clone();
+        let knots = set.level_series(&chain, &rows, (row(goal), done), (now, to), past);
+        knots.expect("reads").last().and_then(|knot| knot.value)
+    };
+    let mean = |done: &BTreeSet<Located>| {
+        let days = HORIZON.iter().filter_map(|&day| {
+            Some((0.1f64.powf(f64::from(day) / 32.0), line("root", done, day)?))
+        });
+        weighted_power_mean(days, PLAN_EXPONENT).expect("the root counts")
+    };
+    let stores = set.stores_of_rows(&chain, &rows).expect("it reads");
+    let moment = Moment {
+        at: at(2),
+        zone: Zone::UTC,
+    };
+    let left = BTreeSet::new();
+    for (todo, price) in prices(example(), 2) {
+        let done = BTreeSet::from([located(row(&todo))]);
+        assert!((open(&price) - mean(&left) / mean(&done)).abs() < 1e-9);
+        let works = moves::shown(&rows, &id(&todo), moment, &stores).expect("reads");
+        for does in works.iter().flat_map(|work| &work.goals) {
+            let at_now = |done| line(&does.goal, done, 0);
+            assert_eq!((does.now, does.done), (at_now(&left), at_now(&done)));
+            // The deadline is five days on, and nothing else changes a level after it.
+            assert_eq!(
+                does.left,
+                does.missed.and_then(|_| line(&does.goal, &left, 6))
+            );
+        }
     }
 }
 

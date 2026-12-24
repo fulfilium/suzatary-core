@@ -291,9 +291,9 @@ another card.
 4. Decide each: author todos for actionable items; `mark` everything so it never
    resurfaces; `noise_add` a recurring junk sender's message too.
 5. `list_open_todos` before you author, so you `todo_update` an existing todo
-   (e.g. a reply that resolves a `waiting_on`) instead of duplicating it. It is
-   the chain's own fold — not a scan of the typst — so it is complete by
-   construction and its priorities are evaluated as you read them.
+   (e.g. a reply that resolves a `waiting_on`) instead of duplicating it. It
+   holds every open todo of the chain, priced as you read it, and no todo that
+   still waits as a card.
 
 Note: `list_open_todos` never shows resolved todos at all, and every todo ever
 authored stays on the chain.

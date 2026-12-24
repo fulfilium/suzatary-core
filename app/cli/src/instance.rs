@@ -54,7 +54,7 @@ use suzatary_stores::stores::Kind;
 pub const ENV: &str = "SUZATARY_INSTANCE";
 
 /// The app's store path a deployment's wrapper sets, over the file's `repo`.
-pub const CODE_ENV: &str = "SUZATARY_REPO";
+pub(crate) const CODE_ENV: &str = "SUZATARY_REPO";
 
 /// Each actor a chain registered on adopting, with the key that signs its writes.
 pub type Registered = Vec<(Actor, PublicKey)>;

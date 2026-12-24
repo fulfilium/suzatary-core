@@ -11,6 +11,8 @@ use std::str::FromStr;
 
 use serde::{Deserialize, Serialize};
 
+use crate::plugin::stays;
+
 pub(crate) const MAX_URL: usize = 2048;
 
 pub(crate) const MAX_QUERY: usize = 300;
@@ -382,10 +384,10 @@ impl AllowRule {
         host_ok
             && self.path.as_deref().is_none_or(|prefix| {
                 let path = url.path();
-                path == prefix
-                    || path
-                        .strip_prefix(prefix)
-                        .is_some_and(|rest| prefix.ends_with('/') || rest.starts_with('/'))
+                let under = path.strip_prefix(prefix).is_some_and(|rest| {
+                    rest.is_empty() || prefix.ends_with('/') || rest.starts_with('/')
+                });
+                under && stays(path)
             })
     }
 
@@ -592,6 +594,10 @@ mod tests {
         assert!(mine.allows(&page("https://github.com/bmabsout/prodrome")));
         assert!(!mine.allows(&page("https://github.com/bmabsoutevil/x")));
         assert!(!mine.allows(&page("https://github.com/")));
+        for out in ["../other", "%2E%2e/other", "..%2Fother", "..\\other"] {
+            let url = format!("https://github.com/bmabsout/{out}");
+            assert!(!mine.allows(&page(&url)), "{url}");
+        }
     }
 
     #[test]

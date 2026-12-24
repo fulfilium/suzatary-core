@@ -286,17 +286,11 @@ pub fn todo(
             view::explain(row, at, &env).map(reading::Explained::of)
         },
     );
-    let world = prodrome_reading::view::read_with(
-        &sides.0,
-        &sides.1,
-        at,
-        untrusted,
-        &prodrome_fpl::fpl::Stores::new(),
-    )
-    .map_err(|e| Refusal::internal(e.to_string()))?;
-    let moves =
-        suzatary_record::moves::shown(&world.entries, &row.key, Moment { at, zone }, &world.set)
-            .map_err(|e| Refusal::internal(e.to_string()))?;
+    let stores = set
+        .stores_of_rows(&chain.name, &rows)
+        .map_err(not_a_member)?;
+    let moves = suzatary_record::moves::shown(&rows, &row.key, Moment { at, zone }, &stores)
+        .map_err(|e| Refusal::internal(e.to_string()))?;
     Ok(wire::TodoPayload {
         todo: id.to_owned(),
         at: fpl::iso(fpl::instant_of(at)),
@@ -1603,15 +1597,16 @@ pub fn receive_objects(
     } = *posted;
     counted(posted)?;
     let _held = store.locked()?;
-    let objects = part("read", || store.objects())?;
+    let graph = part("read", || store.graph())?;
     let outcome = crate::sync::receive(
-        &part("objects", || crate::sync::Objects::of(&objects)),
+        graph.dag(),
         posted,
         actor,
         &chain.root,
         &chain.untrusted,
         render,
-    );
+    )
+    .map_err(|why| StoreError::unreadable("chain", why))?;
     let taken: Vec<TodoEvent> = outcome
         .taken
         .iter()
@@ -1655,7 +1650,7 @@ pub fn receive_objects(
     Ok((
         receipt(
             &left(
-                objects.into_iter().collect(),
+                graph.dag().clone(),
                 &outcome.taken,
                 &suzatary_record::record::chain_vocabulary(),
             ),
@@ -1740,7 +1735,8 @@ where
             beside.posted,
             writer.actor,
             &trusting,
-        );
+        )
+        .map_err(|why| StoreError::unreadable(E::KIND.name(), why))?;
         let taken: Vec<_> = received
             .outcome
             .taken

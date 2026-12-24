@@ -41,9 +41,8 @@ impl Holds for TriageSurface {
         and the level each is held at (`[]` for none). Use this to avoid creating a duplicate — if a \
         message belongs to a topic already tracked here, link it to that todo's \
         id via `mark ... --todo-id <id>` instead of authoring a new one. \
-        Complete view: it is the chain's own fold, not a scan of recent files, \
-        and the priority is evaluated as of right now rather than whenever a \
-        document was last compiled.\n\n\
+        Every todo on the chain is here, priced as of right now. A todo that \
+        waits as a card the owner has not tapped is NOT on the chain, so it is not here.\n\n\
         ⚠️ IT IS ONE CHAIN'S LIST. Dedup against the chain you are about to \
         write to: leaving `chain` out reads the owner's own todos, and the \
         `upkeep_chain` `context` names reads this system's own work. Checking one and \

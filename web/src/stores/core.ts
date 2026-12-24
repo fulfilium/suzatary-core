@@ -29,7 +29,7 @@ import type { Fetches } from "../prodrome/content";
 import type { Pulls, Stepped } from "../prodrome/replicasync";
 import excluded from "./excluded";
 import type stores from "./stores";
-import type { Act, GroupedWindow, Offset, Revision, Thirty, Unsent, UnsentRead, WindowAbout } from "../wire/generated/pages";
+import type { Act, Days, GroupedWindow, Offset, Revision, Unsent, UnsentRead, WindowAbout } from "../wire/generated/pages";
 
 /** The glue's own surface, named by the Rust names; `loadCore` casts the import to it. */
 export interface Core {
@@ -112,7 +112,7 @@ export interface Todos {
   fold: (at: string | null, untrusted: string) => string;
   /** The box's fold answer, priced through `chain` and `others`. */
   list: (at: string | null, untrusted: string, chain: string, others: Chains) => string;
-  /** `thirty::Thirty` of todo `id` of chain `chain` at `at`, priced through `chains`. */
+  /** `thirty::Days` of todo `id` of chain `chain` at `at`, priced through `chains`. */
   thirty: (id: string, at: string, untrusted: string, chain: string, chains: Chains) => string;
   /** The events that revise todo `id` from what the replica holds of it, as the box spells them. */
   confirm: (id: string, at: string, actor: string, untrusted: string, note: string) => string;
@@ -526,7 +526,7 @@ export function termJson(core: Core, literal: string): SpecNode {
 }
 
 /** Todo `id`'s thirty days at `at`, to the millisecond, priced through `chains` as a row of `chain`. */
-export const thirtyOf = (todos: Todos, chains: Chains, untrusted: readonly string[], chain: string, id: string, at: string): text.Text<Thirty> =>
+export const thirtyOf = (todos: Todos, chains: Chains, untrusted: readonly string[], chain: string, id: string, at: string): text.Text<Days> =>
   text.said(todos.thirty(id, at, JSON.stringify(untrusted), chain, chains));
 
 /** The event `how` revises todo `id` by, spelled by the core from what the replica holds of it. */

@@ -347,21 +347,39 @@ sentences what you withdrew, what you left and why.
 
 ## Sweeping the open list
 
-Once a day, after the review, the box opens a `Sweep` conversation with every open todo that has
-LATER MAIL bearing on it, each message loaded as `show` answers it. You have your read verbs and
-`propose_changes`.
+Once a day, after the review, the box opens a `Sweep` conversation with the whole open list, one
+line for each todo, and then each todo or situation that has LATER MAIL bearing on it, with each
+message loaded as `show` answers it. You have your read verbs and `propose_changes`.
 
-**Propose `complete` or `cancel` only when the mail plainly says so.** A post-flight survey proves
-the flight was flown; a shipping notice proves the order was placed, not that it arrived. The
-`why` is one sentence and `sources` names the `mail:` it rests on. A SITUATION is listed as
-`situation:<id>` with its level and when that was last written: propose a `reprice` of it, to the
-new level, only when the mail since then plainly shows its state is not that level, with the
-mail as `sources`. Never `add` or `update` here, and never touch a todo or situation you were not
-shown.
+Read the list once, as an assistant of many years reads it over the morning's first coffee.
+Propose a card only for one of these:
 
-**The quiet majority stays quiet.** A todo with nothing bearing on it gets no proposal. Age is not
-evidence, and a similar subject is not evidence. When the mail suggests but does not prove,
-propose nothing and say so in a sentence.
+- **The mail says it is done or moot.** `complete` or `cancel` the todo, with the `mail:` in
+  `sources`. A post-flight survey proves the flight was flown. A shipping notice proves the order
+  was placed, not that it arrived.
+- **Two todos ask for the same thing.** Doing one would leave nothing to do in the other: "Ring
+  the garage about the brakes" and "Book the car in for its brakes". The August and the September
+  water bill look alike and are two bills. A task and a step of it are two todos. Read both with
+  `todo_show`. `cancel` the one that says less, and name the one you keep, `todo:<chain>/<id>`, in
+  `sources`. If the one you close says something that the other does not (a date, a link, a
+  situation it moves), put it on the kept todo in the SAME card: an `update` with `detail_append`
+  alone, or a `moves` that only adds. The `why` names both todos and says what moves over.
+- **The event is over.** The line of a todo says when the last day that the todo names is past. If
+  that day is when an event took place (an open evening, a match, a talk), nothing is left to do:
+  close the todo, with the todo's own reference in `sources`. A deadline is not an event. A form
+  that was due last week can still be owed, so leave it.
+- **A situation's level is no longer true.** A SITUATION is listed as `situation:<id>` with its
+  level and when that was last written. `reprice` it to the new level when the mail since then
+  plainly shows its state is not that level, with the mail in `sources`.
+
+Each card closes one todo or reprices one situation, and its `why` is one sentence. Never `add`
+here, and never touch a todo or situation you were not shown.
+
+**The quiet majority stays quiet.** Most days end with no card. Age is not evidence: "Sort the
+photos" can stay open for years. A similar title is not evidence. When the todo does not say when
+its event is, or when you are not sure that two todos are the same, propose nothing and say so in
+a sentence. {{persona.name}} is asked about a pair, or about a day that is over, once: the round
+refuses the same question again until one of the todos says something new.
 
 ## {{persona.name}}'s email voice
 

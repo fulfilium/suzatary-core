@@ -1,8 +1,18 @@
-//! The open list, swept: one secretary round whose only write is `propose_changes`, over the
-//! [`candidates`] the mail offers: `complete` or `cancel` on a todo that round showed, `reprice`
-//! on a situation it showed.
+//! The open list, swept: one secretary round over every open todo, whose only write is a
+//! `propose_changes` that a `evidence::Claim` admits: one todo closed, or one situation
+//! repriced, on evidence that round showed.
 
 pub mod candidates;
+mod day;
+mod evidence;
+mod prior;
+mod rehearsal;
+mod wording;
+
+pub use rehearsal::{DryRun, dry_run};
+
+use std::cell::RefCell;
+use std::collections::BTreeMap;
 
 use serde_json::{Map, Value};
 use suzatary_lines::secretary::conversations;
@@ -12,13 +22,16 @@ use suzatary_signatures::believed::ChainSides as _;
 use super::daily::{Run, begin};
 use super::review::{Noticed, noticed};
 use super::surface::{SecretaryCall, SecretaryVerb, Subset};
+use super::verb_answer::VerbAnswer;
 use super::verbs::Show;
 use super::{Bound, MAX_ROUNDS};
 use crate::conversation::ask::Ask;
 use crate::conversation::round::{Rules, Sink};
 use crate::secretary::Secretary;
 use crate::verb::{Chained, Request, Verb};
-use candidates::{Candidate, Match, OpenTodo, Subject};
+use candidates::{Candidate, Match, OpenTodo, Shown, Subject};
+use evidence::Claim;
+use prior::Prior;
 use prodrome_data::event::TodoId;
 use prodrome_data::instant::instant_of;
 use prodrome_data::instant::iso;
@@ -29,8 +42,9 @@ use suzatary_connect::deployment::Deployment;
 use suzatary_connect::settings::Settables;
 use suzatary_conversations::secretary::model::Halt;
 use suzatary_conversations::secretary::store::Stored;
+use suzatary_conversations::secretary::taint::Taint;
 use suzatary_conversations::secretary::verb_name::Effect;
-use suzatary_inbox::secretary::changes::Act;
+use suzatary_held::held_value::withheld;
 use suzatary_inbox::secretary::proposal::Proposal;
 use suzatary_record::level::Level;
 use suzatary_record::record::TodoEvent;
@@ -39,11 +53,14 @@ use suzatary_signatures::believed::one_outcome;
 /// At most this many candidates per todo, in [`Match`] rank order then newest first.
 pub(crate) const PER_TODO: usize = 6;
 
-/// At most this many todos per round, freshest evidence first; the rest wait a day.
+/// At most this many todos' mail per round, freshest first; the rest wait a day.
 pub(crate) const PER_ROUND: usize = 15;
 
 /// The most characters of one message the round pre-loads; the model can still call `show`.
 pub(crate) const CLIP_CHARS: usize = 4000;
+
+/// The most characters of a todo's body on its line of the list; the model can still read it whole.
+const LINE_CHARS: usize = 300;
 
 /// The verbs this round may call: every `Reads` verb plus `propose_changes`, derived from
 /// each verb's declared [`Effect`] so a new write cannot join.
@@ -59,57 +76,92 @@ pub(crate) const SURFACE: Subset = Subset {
     },
 };
 
-const ASK_HEADER: &str = "Below is every open todo with later mail that might bear on it, and \
-                          that mail's own content as `show` would answer it, written out as text. \
-                          For each todo: if the mail plainly says it is done or moot, call \
-                          `propose_changes` with ONE act — `complete` or `cancel` — naming that \
-                          todo, a `why` in a sentence, and `sources` naming at least the \
-                          `mail:<hash>` you rested it on. A SITUATION (`situation:<id>`, listed \
-                          with its level and when that was last written) is not done or moot: it \
-                          holds a level. If the mail since then plainly shows its state is not \
-                          that level, call `propose_changes` with ONE `reprice` act naming it, \
-                          `level` the new level as a whole percentage, `rationale` the reason, \
-                          and a `why` and `sources` as above; price it against the anchors in \
-                          SECRETARY.md. If the mail does not plainly say so, or there is nothing \
-                          here that bears on it, propose nothing for that todo or situation — the \
-                          quiet majority stays quiet (CLAUDE.md, \"do not match on age\"). You \
-                          may only propose `complete` or `cancel` for a todo and `reprice` for a \
-                          situation, never `add`, `update` or anything else, and only for what is \
-                          listed below.";
+const ASK_HEADER: &str = "Below is the whole open list, one line for each todo, and then each \
+                          todo or situation with later mail that might bear on it, with that \
+                          mail's own content as `show` would answer it. Read the list once, as \
+                          SECRETARY.md's \"Sweeping the open list\" says, and look for three \
+                          things. (1) MAIL: the mail plainly says a todo is done or moot. \
+                          `complete` or `cancel` it, with the `mail:<hash>` in `sources`. (2) THE \
+                          SAME REQUEST TWICE: two todos ask for the same act about the same \
+                          matter, so that doing one leaves nothing to do in the other. A similar \
+                          title is not that. Read both whole before you decide. `cancel` the one \
+                          that says less, with the todo you keep in `sources`; if the one you \
+                          close says something the other does not (a date, a link, a goal it \
+                          helps), move it over in the same card with an `update` that has \
+                          `detail_append` alone, or a `moves`, and say in `why` what moves. (3) \
+                          AN EVENT THAT IS OVER: a line says that the last day its todo names is \
+                          past, and that day is when an event took place, so nothing is left to \
+                          do. Close it, with the todo itself in `sources`. A deadline that passed \
+                          is not that: its work can still be owed. A SITUATION \
+                          (`situation:<id>`) is not done or moot: it holds a level. If its mail \
+                          plainly shows that its state is not that level, `reprice` it: `level` \
+                          the new level as a whole percentage against the anchors in \
+                          SECRETARY.md, `rationale` the reason, and the mail in `sources`. Each \
+                          card is one `propose_changes` that closes ONE todo or reprices ONE \
+                          situation, with a `why` in a sentence. Age is no evidence. When you are \
+                          not sure, propose nothing: most days end with no card.";
 
-/// The gathered open list after the bounds, so an unbounded turn cannot be built.
+/// One open todo or situation, with what the round shows that may settle it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Listed {
+    pub todo: OpenTodo,
+    pub mail: Vec<Candidate>,
+}
+
+/// The open list after the bounds, so an unbounded turn cannot be built.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Bounded {
-    /// The todos laid before the model, freshest evidence first.
-    pub todos: Vec<(OpenTodo, Vec<Candidate>)>,
-    /// How many open todos had any candidate before [`PER_ROUND`] applied.
+    /// Every open todo, and each situation with mail: the freshest mail first.
+    pub listed: Vec<Listed>,
+    /// How many had any candidate before [`PER_ROUND`] applied.
     pub considered: usize,
 }
 
 impl Bounded {
-    #[must_use]
-    pub fn candidate_count(&self) -> usize {
-        self.todos.iter().map(|(_, found)| found.len()).sum()
+    fn listed(&self, id: &str) -> Option<&Listed> {
+        self.listed
+            .iter()
+            .find(|listed| listed.todo.id.as_str() == id)
+    }
+
+    fn todos(&self) -> impl Iterator<Item = (&OpenTodo, &Shown)> {
+        self.listed
+            .iter()
+            .filter_map(|listed| match &listed.todo.subject {
+                Subject::Todo(shown) => Some((&listed.todo, shown)),
+                Subject::Situation { .. } => None,
+            })
+    }
+
+    fn with_mail(&self) -> impl Iterator<Item = &Listed> {
+        self.listed.iter().filter(|listed| !listed.mail.is_empty())
+    }
+
+    /// Whether any card could be admitted at all.
+    fn holds_a_question(&self) -> bool {
+        self.with_mail().next().is_some()
+            || self.todos().any(|(_, shown)| shown.over.is_some())
+            || self.todos().nth(1).is_some()
     }
 }
 
-fn bound(mut gathered: Vec<(OpenTodo, Vec<Candidate>)>) -> Bounded {
-    let considered = gathered.len();
-    for (_, candidates) in &mut gathered {
-        candidates.sort_by(|a, b| a.matched.cmp(&b.matched).then(b.at.cmp(&a.at)));
-        candidates.truncate(PER_TODO);
+fn bound(mut listed: Vec<Listed>) -> Bounded {
+    for one in &mut listed {
+        one.mail
+            .sort_by(|a, b| a.matched.cmp(&b.matched).then(b.at.cmp(&a.at)));
+        one.mail.truncate(PER_TODO);
     }
-    // After the sort each todo's first candidate is its best; `gather` drops todos with none.
-    gathered.sort_by(|(_, a), (_, b)| {
-        let newest_a = a.first().map(|candidate| candidate.at);
-        let newest_b = b.first().map(|candidate| candidate.at);
-        newest_b.cmp(&newest_a)
+    let considered = listed.iter().filter(|one| !one.mail.is_empty()).count();
+    // After the sort each todo's first candidate is its best, and a todo with none sorts last.
+    listed.sort_by_key(|one| std::cmp::Reverse(one.mail.first().map(|candidate| candidate.at)));
+    for late in listed.iter_mut().skip(PER_ROUND) {
+        late.mail.clear();
+    }
+    listed.retain(|one| match &one.todo.subject {
+        Subject::Todo(_) => true,
+        Subject::Situation { .. } => !one.mail.is_empty(),
     });
-    gathered.truncate(PER_ROUND);
-    Bounded {
-        todos: gathered,
-        considered,
-    }
+    Bounded { listed, considered }
 }
 
 fn clip(text: &str) -> String {
@@ -124,7 +176,7 @@ fn clip(text: &str) -> String {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Swept {
     pub stored: Stored,
-    /// How many times the model was asked; zero when nothing open had later mail.
+    /// How many times the model was asked; zero when the list held no question.
     pub rounds: usize,
     pub proposed: Vec<(usize, suzatary_conversations::secretary::store::Standing)>,
 }
@@ -144,7 +196,6 @@ pub fn pass(
     })
 }
 
-/// A todo with no later mail proposes nothing, and nothing runs while the model is under a limit.
 fn sweep(
     caps: &Secretary<'_>,
     deployment: &Deployment,
@@ -152,6 +203,57 @@ fn sweep(
     chains: &[Bound<'_>],
     system: &str,
 ) -> Result<Run<Swept>, Refusal> {
+    let step = |id: &ConversationId, request, sent| {
+        super::run(deployment, settables, chains, id, request, sent)
+    };
+    let heard = match hear(caps, deployment, settables, chains, system, &step)? {
+        Run::Done(heard) => heard,
+        Run::Paused(limited) => return Ok(Run::Paused(limited)),
+    };
+    let proposed = heard
+        .stored
+        .lines(&suzatary_inbox::secretary::inbox::fold(caps.inbox)?)
+        // The sweep files into this inbox before it reads, so every line it just filed is placed.
+        .into_standings()
+        .into_iter()
+        .filter(|standing| {
+            standing.asking.index >= heard.already
+                && matches!(standing.object.asked.proposal, Proposal::Changes(_))
+        })
+        .map(|standing| (standing.asking.index, standing))
+        .collect();
+    Ok(Run::Done(Swept {
+        stored: heard.stored,
+        rounds: heard.rounds,
+        proposed,
+    }))
+}
+
+/// Runs a request the round admitted.
+type Step<'a> =
+    dyn Fn(&ConversationId, Request<SecretaryCall>, Taint) -> Result<VerbAnswer, Refusal> + 'a;
+
+/// What one round came to.
+struct Heard {
+    stored: Stored,
+    /// How many proposals the day's conversation held before this round.
+    already: usize,
+    rounds: usize,
+    list: Bounded,
+    turn_chars: usize,
+    claims: Vec<Claim>,
+}
+
+/// One round over the open list of the first chain, each admitted request run by `step`. A list
+/// that holds no question opens no conversation and asks no model.
+fn hear(
+    caps: &Secretary<'_>,
+    deployment: &Deployment,
+    settables: &Settables,
+    chains: &[Bound<'_>],
+    system: &str,
+    step: &Step<'_>,
+) -> Result<Run<Heard>, Refusal> {
     let bound = chains
         .first()
         .ok_or_else(|| Refusal::internal("a deployment names at least one chain"))?;
@@ -160,36 +262,50 @@ fn sweep(
         Run::Paused(limited) => return Ok(Run::Paused(limited)),
     };
     let id = round.id.clone();
-    let gathered = gather(bound, deployment.zone)?;
-    if gathered.todos.is_empty() {
-        // A day with nothing to sweep opens no conversation and runs no model.
-        return Ok(Run::Done(Swept {
-            stored: round.idle(caps),
+    let (list, prior) = gather(bound, deployment.zone)?;
+    if !list.holds_a_question() {
+        let stored = round.idle(caps);
+        return Ok(Run::Done(Heard {
+            already: stored.proposals.len(),
+            stored,
             rounds: 0,
-            proposed: Vec::new(),
+            list,
+            turn_chars: 0,
+            claims: Vec::new(),
         }));
     }
     let already = round.open(caps)?.proposals.len();
 
-    let text = user_turn(deployment, settables, chains, &id, &gathered);
+    let text = user_turn(deployment, settables, chains, bound.name, &id, &list);
+    let turn_chars = text.chars().count();
     conversations::append(
         caps.conversations,
         &id,
         &asked_by_the_box(caps.clock.now(), Daily::Sweep.into(), text, Vec::new()),
     )?;
 
-    // An act may name only what this round showed, not any open todo.
-    let swept: std::collections::BTreeMap<String, &Subject> = gathered
-        .todos
-        .iter()
-        .map(|(todo, _)| (todo.id.as_str().to_owned(), &todo.subject))
-        .collect();
-
+    let asked = RefCell::new((prior, Vec::new()));
     let run = |request: Request<SecretaryCall>, sent| {
-        if let SecretaryCall::ProposeChanges(Chained(args)) = &request.call {
-            refuse_bad_act(&swept, args.acts())?;
+        let SecretaryCall::ProposeChanges(Chained(args)) = &request.call else {
+            return step(&id, request, sent);
+        };
+        if request
+            .chain
+            .as_deref()
+            .is_some_and(|named| named != bound.name)
+        {
+            return Err(Refusal::bad_request(format!(
+                "the sweep read the chain {} and proposes on no other",
+                quoted(bound.name)
+            )));
         }
-        super::run(deployment, settables, chains, &id, request, sent)
+        let (acts, reasons) = args.asked()?;
+        let claim = Claim::admitted(bound.name, &list, &asked.borrow().0, &acts, &reasons)?;
+        let answer = step(&id, request, sent)?;
+        let (prior, claims) = &mut *asked.borrow_mut();
+        prior.filed(&claim);
+        claims.push(claim);
+        Ok(answer)
     };
     let halt = Halt::new();
     let answered = super::held(
@@ -211,84 +327,46 @@ fn sweep(
     if let Some(answered) = &answered {
         answered.ending.ran()?;
     }
-
-    let stored = conversations::read(caps.conversations, &id)?;
-    let proposed = stored
-        .lines(&suzatary_inbox::secretary::inbox::fold(caps.inbox)?)
-        // The sweep files into this inbox before it reads, so every line it just filed is placed.
-        .into_standings()
-        .into_iter()
-        .filter(|standing| {
-            standing.asking.index >= already
-                && matches!(standing.object.asked.proposal, Proposal::Changes(_))
-        })
-        .map(|standing| (standing.asking.index, standing))
-        .collect();
-    Ok(Run::Done(Swept {
-        stored,
+    let (_, claims) = asked.into_inner();
+    Ok(Run::Done(Heard {
+        stored: conversations::read(caps.conversations, &id)?,
+        already,
         rounds: answered.map_or(0, |answered| answered.rounds),
-        proposed,
+        list,
+        turn_chars,
+        claims,
     }))
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct DryRun {
-    pub todos: Vec<(TodoId, usize)>,
-    pub considered: usize,
-    pub in_round: usize,
-    pub candidates: usize,
-    /// The length in characters of the user turn a real sweep would send.
-    pub turn_chars: usize,
-}
-
-/// Gathers and bounds exactly as [`pass`] does, opening no conversation and calling no model.
-pub fn dry_run(
-    caps: &Secretary<'_>,
-    deployment: &Deployment,
-    settables: &Settables,
-    chains: &[Bound<'_>],
-) -> Result<DryRun, Refusal> {
-    let bound_chain = chains
-        .first()
-        .ok_or_else(|| Refusal::internal("a deployment names at least one chain"))?;
-    let gathered = gather(bound_chain, deployment.zone)?;
-    let today = deployment.zone.day(instant_of(caps.clock.now()));
-    let id = ConversationId::daily(Daily::Sweep, today);
-    let turn = user_turn(deployment, settables, chains, &id, &gathered);
-    Ok(DryRun {
-        todos: gathered
-            .todos
-            .iter()
-            .map(|(todo, found)| (todo.id.clone(), found.len()))
-            .collect(),
-        considered: gathered.considered,
-        in_round: gathered.todos.len(),
-        candidates: gathered.candidate_count(),
-        turn_chars: turn.chars().count(),
-    })
-}
-
-fn gather(chain: &Bound<'_>, zone: suzatary_base::zone::Zone) -> Result<Bounded, Refusal> {
+/// The open list of `chain` without what a waiting card would settle, and what the owner was
+/// asked about it.
+fn gather(chain: &Bound<'_>, zone: suzatary_base::zone::Zone) -> Result<(Bounded, Prior), Refusal> {
     let now = chain.caps.clock.now();
+    let today = zone.day(instant_of(now));
     let sides = chain.caps.chain.sides()?;
     let nodes = &sides.0;
     let records = suzatary_record::decoration::records_of(nodes);
     let events = suzatary_todo::view::events_of(nodes);
+    let worded = wording::worded(&events, &chain.policy.untrusted, zone);
+    let prior = Prior::of(
+        chain.name,
+        suzatary_inbox::secretary::inbox::fold(chain.caps.inbox)?.objects(),
+        &worded,
+    );
     let mut open = Vec::new();
     for entry in prodrome_reading::view::entries(nodes, &sides.1, now, &chain.policy.untrusted)
         .map_err(|failed| Refusal::internal(failed.to_string()))?
     {
-        if one_outcome(entry.outcome()).is_some() {
+        if one_outcome(entry.outcome()).is_some() || prior.settling.contains(&entry.key) {
             continue;
         }
         let Some(record) = entry.content().first().and_then(|name| records.get(name)) else {
             continue;
         };
         // `created` is a day; a message counts from when that day began where the owner is.
-        let created = prodrome_data::instant::datetime_of(
-            zone.start(instant_of(record.payload.created).date()),
-        )
-        .map_err(|failed| Refusal::internal(failed.to_string()))?;
+        let made = instant_of(record.payload.created).date();
+        let created = prodrome_data::instant::datetime_of(zone.start(made))
+            .map_err(|failed| Refusal::internal(failed.to_string()))?;
         let (subject, since) = if record.payload.is_situation() {
             match Level::words(suzatary_todo::one_store::in_force(&entry)) {
                 Some(level) => (
@@ -306,8 +384,16 @@ fn gather(chain: &Bound<'_>, zone: suzatary_base::zone::Zone) -> Result<Bounded,
                 None => continue,
             }
         } else {
+            let over = worded
+                .get(&entry.key)
+                .and_then(|worded| day::last_named(&worded.wordings))
+                .filter(|day| made <= *day && *day < today && !prior.over_answered(&entry.key));
             (
-                Subject::Todo,
+                Subject::Todo(Shown {
+                    made,
+                    over,
+                    apart: prior.apart(&entry.key),
+                }),
                 since(&events, &entry.key, created, &chain.policy.untrusted),
             )
         };
@@ -322,22 +408,26 @@ fn gather(chain: &Bound<'_>, zone: suzatary_base::zone::Zone) -> Result<Bounded,
 
     let found = candidates::candidates(&open, chain.caps.corpus, now)
         .map_err(|failed| Refusal::internal(failed.to_string()))?;
-    let mut grouped: std::collections::BTreeMap<String, Vec<Candidate>> =
-        std::collections::BTreeMap::new();
+    let mut grouped: BTreeMap<TodoId, Vec<Candidate>> = BTreeMap::new();
     for candidate in found {
-        grouped
-            .entry(candidate.todo.as_str().to_owned())
-            .or_default()
-            .push(candidate);
+        if prior
+            .mail_answered(&candidate.todo)
+            .is_none_or(|answered| candidate.at > answered)
+        {
+            grouped
+                .entry(candidate.todo.clone())
+                .or_default()
+                .push(candidate);
+        }
     }
-    let found: Vec<(OpenTodo, Vec<Candidate>)> = open
+    let listed = open
         .into_iter()
-        .filter_map(|todo| {
-            let found = grouped.remove(todo.id.as_str())?;
-            (!found.is_empty()).then_some((todo, found))
+        .map(|todo| Listed {
+            mail: grouped.remove(&todo.id).unwrap_or_default(),
+            todo,
         })
         .collect();
-    Ok(bound(found))
+    Ok((bound(listed), prior))
 }
 
 /// The floor a todo's evidence must be after: the start of its `created` day, or its latest
@@ -365,31 +455,35 @@ fn user_turn(
     deployment: &Deployment,
     settables: &Settables,
     chains: &[Bound<'_>],
+    chain: &str,
     id: &ConversationId,
     gathered: &Bounded,
 ) -> String {
     use std::fmt::Write as _;
 
     let mut out = String::from(ASK_HEADER);
-    out.push_str("\n\n");
-    for (todo, candidates) in &gathered.todos {
+    out.push_str("\n\n## Every open todo\n\n");
+    for (todo, shown) in gathered.todos() {
+        out.push_str(&line(chain, todo, shown));
+    }
+    out.push_str("\n## With later mail\n\n");
+    for Listed { todo, mail } in gathered.with_mail() {
+        let body = withheld(todo.body.as_str());
         let _ = match &todo.subject {
-            Subject::Todo => write!(
+            Subject::Todo(_) => write!(
                 out,
-                "### todo:{}\nopen since: {}\n\n{}\n\n",
+                "### todo:{chain}/{}\nopen since: {}\n\n{body}\n\n",
                 todo.id.as_str(),
                 iso(instant_of(todo.since)),
-                todo.body.as_str(),
             ),
             Subject::Situation { level } => write!(
                 out,
-                "### situation:{}\nlevel {level}, last written {}\n\n{}\n\n",
+                "### situation:{}\nlevel {level}, last written {}\n\n{body}\n\n",
                 todo.id.as_str(),
                 iso(instant_of(todo.since)),
-                todo.body.as_str(),
             ),
         };
-        for candidate in candidates {
+        for candidate in mail {
             let mut args = Map::new();
             args.insert("id".to_owned(), Value::from(candidate.message.as_str()));
             let (loaded, refused) =
@@ -410,6 +504,43 @@ fn user_turn(
             );
         }
     }
+    out
+}
+
+/// One todo as a line of the list, named as `sources` would name it.
+fn line(chain: &str, todo: &OpenTodo, shown: &Shown) -> String {
+    use std::fmt::Write as _;
+
+    let Shown { made, over, apart } = shown;
+    let mut out = format!("- todo:{chain}/{} (made {made}", todo.id.as_str());
+    if let Some(source) = &todo.source {
+        let _ = write!(
+            out,
+            "; from {}, \"{}\"",
+            withheld(source.sender.as_str()),
+            withheld(source.subject.as_str())
+        );
+    }
+    if let Some(day) = over {
+        let _ = write!(out, "; the last day it names, {day}, is past");
+    }
+    for other in apart {
+        let _ = write!(
+            out,
+            "; the owner was asked already whether it is the same as todo:{chain}/{}",
+            other.as_str()
+        );
+    }
+    let words = todo
+        .body
+        .as_str()
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ");
+    // Before the cut, so that a number across it is found whole.
+    let words = withheld(&words);
+    let (words, cut) = suzatary_base::spelling::clip(&words, LINE_CHARS);
+    let _ = writeln!(out, "): {words}{}", if cut { " …" } else { "" });
     out
 }
 
@@ -479,37 +610,6 @@ fn match_word(matched: &Match) -> String {
         Match::SameSender => "the same sender".to_owned(),
         Match::NamesReferent(referent) => format!("names {referent:?}"),
     }
-}
-
-/// The sweep's extra rule: every act is `complete` or `cancel` on a todo in `swept`, or `reprice`
-/// on a situation in it.
-fn refuse_bad_act(
-    swept: &std::collections::BTreeMap<String, &Subject>,
-    acts: Option<&Value>,
-) -> Result<(), Refusal> {
-    let acts = suzatary_inbox::secretary::changes::acts_of(acts)?;
-    for act in &acts {
-        match (act, swept.get(act.todo())) {
-            (Act::Complete { .. } | Act::Cancel { .. }, Some(Subject::Todo))
-            | (Act::Reprice { .. }, Some(Subject::Situation { .. })) => {}
-            (_, None) => {
-                return Err(Refusal::bad_request(format!(
-                    "the sweep may only act on a todo or a situation it swept, and {} was not \
-                     among those shown this round",
-                    quoted(act.todo())
-                )));
-            }
-            (other, Some(_)) => {
-                return Err(Refusal::bad_request(format!(
-                    "the sweep may only propose `complete` or `cancel` for a todo and `reprice` \
-                     for a situation, never `{}` (act on {})",
-                    other.word(),
-                    quoted(other.todo())
-                )));
-            }
-        }
-    }
-    Ok(())
 }
 
 #[cfg(test)]
