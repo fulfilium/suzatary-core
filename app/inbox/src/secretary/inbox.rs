@@ -24,7 +24,7 @@ use crate::secretary::inbox_reading::{Answer, Conflict, Reading};
 use crate::secretary::inbox_registers::{
     ContentRegister, InboxRegisters, StateRegister, TapRegister,
 };
-use crate::secretary::proposal::{Proposal, Reasons};
+use crate::secretary::proposal::{Proposal, Reasons, Remembering};
 use crate::secretary::proposer::Proposer;
 use crate::secretary::responded::{Done, Performed, ReadFields, Responded, Tried, Withdrawal};
 use crate::secretary::tap_held::TapHeld;
@@ -672,7 +672,7 @@ impl Fold {
         use suzatary_memory::secretary::texts::Liveness;
         self.objects()
             .filter_map(|object| match &object.asked.proposal {
-                Proposal::Remember { text, .. } => {
+                Proposal::Remember(Remembering { text, .. }) => {
                     let liveness = if object.reading.open() {
                         Liveness::Live
                     } else {

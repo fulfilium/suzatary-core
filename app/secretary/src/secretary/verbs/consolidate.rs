@@ -70,7 +70,7 @@ impl Verb for Consolidate {
                     call.caps,
                     call.conversation,
                     &args.carded,
-                    (&fact, kind, Replaces::Facts(from)),
+                    (&fact, kind, Replaces::Facts { from }),
                 )?;
                 return Ok(VerbAnswer::from(json!({
                     "proposed": index,
@@ -85,7 +85,7 @@ impl Verb for Consolidate {
         let merged = call.caps.memories.hold()?.write(
             &fact,
             kind,
-            &Replaces::Facts(from),
+            &Replaces::Facts { from },
             &round,
             call.caps.clock.now(),
         )?;

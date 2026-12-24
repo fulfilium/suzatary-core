@@ -14,7 +14,7 @@ use suzatary_base::capability::Entropy;
 use suzatary_base::refusal::Refusal;
 use suzatary_inbox::secretary::inbox;
 use suzatary_inbox::secretary::inbox_event::InboxEvent;
-use suzatary_inbox::secretary::proposal::Proposal;
+use suzatary_inbox::secretary::proposal::{Proposal, Remembering};
 use suzatary_memory::secretary::memory::{
     Fact, FactId, Forgotten, Kind, MAX_LIVE, Memory, Origin, Remembered, Replaces, Sources,
 };
@@ -192,7 +192,7 @@ impl Held<'_> {
     ) -> Result<Remembered, Refusal> {
         let from = Sources::new(from.clone())
             .ok_or_else(|| Refusal::bad_request("a consolidation replaces at least one fact"))?;
-        self.write(fact, kind, &Replaces::Facts(from), round, at)
+        self.write(fact, kind, &Replaces::Facts { from }, round, at)
     }
 
     /// Write `fact` from `origin` in place of `replaces`: its words first, then the event, and
@@ -267,7 +267,7 @@ impl Held<'_> {
                 kind,
                 origin,
             ),
-            Replaces::Facts(from) => memory_event::consolidated(
+            Replaces::Facts { from } => memory_event::consolidated(
                 consolidating(&history, &standing, from.ids(), fact)?,
                 at,
                 transcript::writer(),
@@ -291,7 +291,7 @@ impl Held<'_> {
     ) -> Result<Remembered, Refusal> {
         match replaces {
             Replaces::Nothing => {}
-            Replaces::Facts(_) => self.sweep_after_write(),
+            Replaces::Facts { .. } => self.sweep_after_write(),
         }
         let said = self
             .memories
@@ -317,7 +317,7 @@ impl Held<'_> {
         let memories = &self.memories;
         let fold = inbox::fold(memories.cards)?;
         for object in fold.objects() {
-            if let Proposal::Remember { text, .. } = &object.asked.proposal
+            if let Proposal::Remember(Remembering { text, .. }) = &object.asked.proposal
                 && memories.reads().words(text)?.as_ref() == Some(fact)
             {
                 return Ok(Kept::Found(text.clone()));

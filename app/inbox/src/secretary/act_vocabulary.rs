@@ -3,8 +3,8 @@
 
 use std::sync::LazyLock;
 
-use crate::secretary::proposal::{Draft, Forward, Forwarded};
-use crate::secretary::{acts, changes, proposal};
+use crate::secretary::proposal::{Draft, Forward, Forwarded, Remembering};
+use crate::secretary::{acts, changes};
 use changes::Changeset;
 use prodrome_data::literal::codec::{Constructor, Literal as _};
 use suzatary_connect::connect::Connection;
@@ -22,7 +22,7 @@ pub static SIGNATURES: LazyLock<Vec<Constructor>> = LazyLock::new(|| {
         Draft::CONSTRUCTORS,
         Forward::CONSTRUCTORS,
         Forwarded::CONSTRUCTORS,
-        &[proposal::REMEMBER, proposal::CONSOLIDATE],
+        Remembering::CONSTRUCTORS,
         suzatary_todo::decisions::Draft::CONSTRUCTORS,
         Changeset::CONSTRUCTORS,
         changes::Act::CONSTRUCTORS,

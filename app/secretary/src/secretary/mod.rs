@@ -436,11 +436,11 @@ fn load(
                     "sentence": act.sentence(&caps.configuration.release()),
                 }),
                 // The words while the memory's text store keeps them, and never once deleted.
-                proposal::Proposal::Remember {
+                proposal::Proposal::Remember(proposal::Remembering {
                     text,
                     kind,
                     replaces,
-                } => {
+                }) => {
                     let mut card = match caps.memories.reads().words(text)? {
                         Some(fact) => serde_json::json!({
                             "act": "remember",
@@ -453,7 +453,7 @@ fn load(
                             "kind": kind.as_str(),
                         }),
                     };
-                    if let suzatary_memory::secretary::memory::Replaces::Facts(from) = replaces {
+                    if let suzatary_memory::secretary::memory::Replaces::Facts { from } = replaces {
                         card["act"] = "consolidate".into();
                         card["replaces"] = from.ids().iter().map(|id| id.0).collect();
                     }

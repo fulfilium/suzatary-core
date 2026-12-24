@@ -31,7 +31,7 @@ use suzatary_inbox::secretary::card;
 use suzatary_inbox::secretary::changes::{Changeset, Shown};
 use suzatary_inbox::secretary::inbox;
 use suzatary_inbox::secretary::inbox_reading::{Reading, Words};
-use suzatary_inbox::secretary::proposal::{Forward, Proposal, Style};
+use suzatary_inbox::secretary::proposal::{Forward, Proposal, Remembering, Style};
 use suzatary_inbox::secretary::responded::{Done, Responded, Tried, Withdrawal};
 use suzatary_inbox::secretary::stamp::stamp;
 use suzatary_inbox::wire::inbox::{
@@ -918,7 +918,7 @@ fn remember_on_wire(
     use suzatary_memory::secretary::memory::Replaces;
     let into = match replaces {
         Replaces::Nothing => String::new(),
-        Replaces::Facts(sources) => format!(" in place of {sources}"),
+        Replaces::Facts { from: sources } => format!(" in place of {sources}"),
     };
     let (words, sentence) = match words {
         Words::Kept(fact) => (
@@ -943,7 +943,7 @@ fn remember_on_wire(
             about,
             sentence,
         },
-        Replaces::Facts(sources) => ProposedAct::Consolidate {
+        Replaces::Facts { from: sources } => ProposedAct::Consolidate {
             words,
             about,
             replaces: sources
@@ -1303,11 +1303,11 @@ fn proposed(
             })
         }
         Proposal::Act(act) => act_on_wire(act, running, draws),
-        Proposal::Remember {
+        Proposal::Remember(Remembering {
             text,
             kind,
             replaces,
-        } => remember_on_wire(&words(text, memory), *kind, replaces, memory),
+        }) => remember_on_wire(&words(text, memory), *kind, replaces, memory),
         Proposal::Decide(draft) => suzatary_inbox::secretary::decide::on_wire(draft),
     }
 }
