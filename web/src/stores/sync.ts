@@ -273,7 +273,7 @@ export function foldWhere(where: () => lanes.Lane): void {
 
 /**
  * The open chain's fold as the worker reads what stands of it, under the policy the box last said; false where it holds
- * nothing a pull landed, or the worker could not read it.
+ * nothing a pull landed, the worker could not read it, or the box's newer fold stays on screen.
  */
 export async function foldHeld(): Promise<boolean> {
   const chain = app.now().chain
@@ -318,7 +318,8 @@ async function showFold(listed: Extract<questions.Listed, { type: "Read" }>, cha
   // Fresh only with everything taken, the box's heads ours, and the live stream up: only the stream says the last contact is now.
   const fresh = listed.settled && app.live(app.now()) === "on"
   await ordered(chain, mine, order => ({ type: "Local", entries, at: listed.fold.at, next: listed.fold.next, heads: [...mine], fresh: fresh ? "Fresh" : "Stale", order, writes: state }))
-  return true
+  const on = store.state()
+  return on.type === "Shown" && on.by.type === "Now" && on.by.reader.type === "Local"
 }
 
 /** The fold on screen follows the chain: every move of it is folded again, one fold at a time and one queued. */

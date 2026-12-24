@@ -30,7 +30,6 @@ use suzatary_mail::mail::oauth::Consent;
 use suzatary_mail::mail::send::{Composed, Outgoing, SendError, build_mime, guess_mime_type};
 use suzatary_mail::mail::transport::Transport as _;
 use suzatary_plugin::Credential;
-use suzatary_plugin::imap::Reading;
 use suzatary_triage::mail::corpus::Corpus as _;
 use suzatary_triage::mail::state::Decision;
 
@@ -520,20 +519,6 @@ pub fn mail_command(path: &Path, args: &MailArgs) -> anyhow::Result<()> {
     }
 }
 
-/// The accounts `suzatary mail idle` would watch: those a plugin reads, since Gmail and Proton do
-/// not speak IMAP here.
-#[must_use]
-pub fn idle_watches(instance: &Instance) -> Vec<&str> {
-    instance
-        .mail
-        .accounts
-        .accounts()
-        .iter()
-        .filter(|account| account.plugin().is_some())
-        .map(|account| account.email.as_str())
-        .collect()
-}
-
 fn log(scope: &str, message: &str) {
     eprintln!("mail idle: {scope}: {message}");
 }
@@ -541,10 +526,10 @@ fn log(scope: &str, message: &str) {
 /// `suzatary mail idle`: one read-only IMAP session per account it watches; the first thread to
 /// end ends the process, and systemd restarts the whole watch.
 fn idle_run(instance: &Instance) -> anyhow::Result<()> {
-    let roster = &instance.mail.accounts;
-    let accounts: Vec<(AccountName, MailAccount, ByPlugin)> = roster
-        .names()
-        .filter_map(|(name, account)| Some((name, account.clone(), account.plugin()?.clone())))
+    let tables = crate::commands::plugin::tables(instance);
+    let accounts: Vec<(AccountName, MailAccount, ByPlugin)> = tables
+        .watched(&instance.mail.accounts)
+        .map(|(name, account, plugged)| (name, account.clone(), plugged.clone()))
         .collect();
 
     if accounts.is_empty() {
@@ -567,16 +552,13 @@ fn idle_run(instance: &Instance) -> anyhow::Result<()> {
     // One shared debounce, so accounts waking together collapse into one trigger.
     let (wakes, incoming) = mpsc::channel::<()>();
     let unit = Timer::new(instance.paths.last_sync.clone());
-    let sign_ins = SignIns {
-        tables: crate::commands::plugin::tables(instance),
-    };
     let mut jobs: Vec<(String, Job)> = accounts
         .into_iter()
         .map(|(name, account, plugged)| {
             let wakes = wakes.clone();
-            let sign_ins = sign_ins.clone();
+            let tables = tables.clone();
             let job: Job =
-                Box::new(move || account_loop(name, (&account, &plugged), &sign_ins, &wakes));
+                Box::new(move || account_loop(name, (&account, &plugged), &tables, &wakes));
             (name.to_string(), job)
         })
         .collect();
@@ -619,14 +601,14 @@ fn first_to_end(jobs: Vec<(String, Job)>) -> Option<String> {
 fn account_loop(
     name: AccountName,
     (account, plugged): (&MailAccount, &ByPlugin),
-    sign_ins: &SignIns,
+    tables: &Tables,
     wakes: &mpsc::Sender<()>,
 ) {
     let name = name.to_string();
     let mut attempt: u32 = 0;
     'reconnect: loop {
         log(&name, "connecting");
-        let mut session = match sign_ins.connect(account, plugged) {
+        let mut session = match suzatary_io_mail::plugged::watch(tables, account, plugged) {
             Ok(session) => session,
             Err(error) => {
                 let (delay, next_attempt) = idle::after_failure(attempt);
@@ -635,7 +617,7 @@ fn account_loop(
                     &name,
                     &format!(
                         "could not connect: {} — retrying in {delay:?}",
-                        Excerpt::of(&format!("{error:#}"))
+                        Excerpt::of(&error)
                     ),
                 );
                 thread::sleep(delay);
@@ -668,24 +650,6 @@ fn account_loop(
                 }
             }
         }
-    }
-}
-
-/// What `mail idle` signs in with: the plugin tables' grants.
-#[derive(Clone)]
-struct SignIns {
-    tables: Tables,
-}
-
-impl SignIns {
-    /// One fresh session for one account, its INBOX examined: this verb triggers the sync and
-    /// never changes a mailbox itself.
-    fn connect(
-        &self,
-        account: &MailAccount,
-        plugged: &ByPlugin,
-    ) -> anyhow::Result<Box<dyn Reading>> {
-        suzatary_io_mail::plugged::watch(&self.tables, account, plugged).map_err(anyhow::Error::msg)
     }
 }
 

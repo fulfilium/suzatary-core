@@ -345,7 +345,8 @@ fn a_review_round_holds_no_write_verb() {
 /// no model, so only the day's sweep names an unreadable conversation, and pages for it once.
 #[test]
 fn with_no_card_standing_the_review_reads_no_line_and_the_sweep_names_the_unreadable() {
-    let caps = Fakes::new("review-quiet");
+    let caps =
+        Fakes::new("review-quiet").model(FakeModel::saying([r#"{"say": "Nothing to close."}"#]));
     let bad = unreadable(&caps);
     let policy = common::chain();
     let (deployment, settables) = (
@@ -467,6 +468,10 @@ fn holding_the_same_card_again_is_not_a_second_line() {
     let again = reviewed();
     assert_eq!(again.rounds, 0, "nothing new was standing");
     assert_eq!(again.standing, 3);
+    assert_eq!(
+        suzatary_cli::commands::secretary::reviewed_text(&again),
+        "secretary: nothing new to review, 3 held card(s) stay open"
+    );
     assert!(
         again.decided.is_empty(),
         "a card already held today is already recorded: {:?}",

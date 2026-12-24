@@ -28,7 +28,7 @@ const urgent = cast.world.todos.urgent.id
 const none = new wasm.Chains()
 // A sample of `links`, read once by the core and freed after it.
 const sample = (links: readonly { hash: string; literal: string }[], untrusted: readonly string[], id: string, ms: number): Thirty => {
-  const t = new wasm.Todos(objectsOf(links))
+  const t = wasm.Todos.fromKeeper(objectsOf(links))
   // The set holds the todo's own chain alone, so only what it says draws.
   const alone = holdAll(new wasm.Chains(), [heldChain(wasm, "life", links, untrusted)])
   try {
@@ -46,7 +46,7 @@ const nowValue = (t: Thirty): number | null => nowOf(t)?.v ?? null
 
 // The box authors with microseconds and the page samples a moment later in the same second: what it wrote is believed.
 test("an event dated earlier in the sampling second is part of the thirty days", () => {
-  const replica = new wasm.Todos(objectsOf(chain.links))
+  const replica = wasm.Todos.fromKeeper(objectsOf(chain.links))
   const done = appendTo(replica, lifecycleEvent(wasm, "Completed", urgent, "2026-09-02T12:00:00.300", cast.world.owner.actor))
   replica.free()
   const objects = [...chain.links, ...done.objects]

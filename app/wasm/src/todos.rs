@@ -293,7 +293,7 @@ mod tests {
     use prodrome_data::event::canonical_envelope;
     use prodrome_data::instant::datetime_of;
     use prodrome_wasm_exports::wire::parse_instant;
-    use prodrome_wasm_exports::{Replica, Sender};
+    use prodrome_wasm_exports::{Opening, Replica};
     use suzatary_base::chains::ChainName;
     use suzatary_record::record::{
         ChainEvent, MarkupSource, Record, chain_vocabulary, mk_authored, stored,
@@ -333,11 +333,12 @@ mod tests {
         let held = || {
             let mut chains = Chains::new();
             let name = ChainName::new("life").expect("a name");
-            let replica = Replica::composed(&objects, Sender::Stranger).expect("reads");
+            let replica =
+                Replica::composed(Opening::keeper(&objects).expect("rows")).expect("reads");
             let actor = prodrome_data::event::Actor::new("triage").expect("an actor");
             let policy = prodrome_data::policy::Untrusted::of([actor]);
             chains.hold(name, Ok((&replica, Marks::default(), policy)));
-            (Todos::new(&objects).expect("reads"), chains)
+            (Todos::from_keeper(&objects).expect("reads"), chains)
         };
         let pinned = std::fs::read_to_string(written.join("readings.txt")).expect("the pin");
         let instants: Vec<&str> = pinned
@@ -379,7 +380,7 @@ mod tests {
             .join("../io-chains/tests/fixtures/written-0.11");
         let pinned = std::fs::read_to_string(written.join("readings.txt")).expect("the pin");
         let objects = written_objects(&written);
-        let todos = Todos::new(&objects).expect("reads");
+        let todos = Todos::from_keeper(&objects).expect("reads");
         let instants: std::collections::BTreeSet<&str> = pinned
             .lines()
             .filter_map(|line| line.split('\t').next())
@@ -473,12 +474,12 @@ mod tests {
             })
             .collect();
         let objects = serde_json::Value::Array(objects).to_string();
-        let replica = Replica::composed(&objects, Sender::Stranger).expect("reads");
+        let replica = Replica::composed(Opening::keeper(&objects).expect("rows")).expect("reads");
         let mut chains = Chains::new();
         let name = ChainName::new("life").expect("a name");
         let policy = prodrome_data::policy::Untrusted::of([]);
         chains.hold(name, Ok((&replica, Marks::default(), policy)));
-        let todos = Todos::new(&objects).expect("reads");
+        let todos = Todos::from_keeper(&objects).expect("reads");
         let now = "2026-12-01T12:00:00";
 
         let list = todos

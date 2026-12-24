@@ -1,28 +1,23 @@
-//! The conversation about a thing: a query over the one transcript, not a second chat; a
-//! person's turn or an act opens a round, the partition `suzatary_topics::secretary::rounds` draws.
+//! The conversation about a thing: a query over the one transcript, not a second chat.
 
 use crate::secretary::model::Turn;
 use crate::secretary::store::Said;
+use crate::secretary::turn_shape::TurnShape;
 use suzatary_base::reference::{self, Reference};
 
-/// Inclusive `[start, end]` turn-index spans partitioning the whole transcript with no gaps.
-///
-/// An empty transcript has no spans; the last span may be unfinished (no answer yet).
+/// The rounds of `turns`, each the inclusive `[start, end]` of its turns' indices: a round is the
+/// longest run in which no turn but the first [opens](Turn::opens_round) one.
 #[must_use]
 pub fn round_spans(turns: &[Said]) -> Vec<(usize, usize)> {
-    if turns.is_empty() {
-        return Vec::new();
-    }
-    let mut spans = Vec::new();
-    let mut start = 0usize;
-    for (index, said) in turns.iter().enumerate().skip(1) {
-        if matches!(&said.turn, Turn::Person { .. } | Turn::Act { .. }) {
-            spans.push((start, index - 1));
-            start = index;
-        }
-    }
-    spans.push((start, turns.len() - 1));
-    spans
+    let mut next = 0;
+    turns
+        .chunk_by(|_, said| !said.turn.opens_round())
+        .map(|round| {
+            let start = next;
+            next += round.len();
+            (start, next - 1)
+        })
+        .collect()
 }
 
 /// Whether the round at `span` touches `reference`: its opening turn carries it, or a model
@@ -30,11 +25,20 @@ pub fn round_spans(turns: &[Said]) -> Vec<(usize, usize)> {
 #[must_use]
 pub fn round_touches(turns: &[Said], span: (usize, usize), reference: &Reference) -> bool {
     let (start, end) = span;
-    let opens_on_it = matches!(
-        &turns[start].turn,
-        Turn::Person { references, .. } | Turn::Act { references, .. }
-            if references.contains(reference)
-    );
+    let opens_on_it = match &turns[start].turn {
+        Turn::Person { references, .. }
+        | Turn::Act { references, .. }
+        | Turn::Erased {
+            shape: TurnShape::Person { references, .. } | TurnShape::Act { references },
+            ..
+        } => references.contains(reference),
+        Turn::Model { .. }
+        | Turn::Tool { .. }
+        | Turn::Erased {
+            shape: TurnShape::Model { .. } | TurnShape::Tool { .. },
+            ..
+        } => false,
+    };
     opens_on_it
         || turns[start..=end].iter().any(|said| match &said.turn {
             Turn::Model { text, .. } => reference::mentions(text).contains(reference),
@@ -42,28 +46,24 @@ pub fn round_touches(turns: &[Said], span: (usize, usize), reference: &Reference
         })
 }
 
-/// The span owning turn index `target`, clamped to the nearest end; mirrors the page's proposal
-/// placement.
+/// Which of the rounds that start at `starts` a card said after `after_turn` turns stands in: the
+/// last begun by then, else the first.
 #[must_use]
-pub fn owning_span(spans: &[(usize, usize)], target: usize) -> usize {
-    match spans
-        .iter()
-        .position(|&(start, end)| target >= start && target <= end)
-    {
-        Some(index) => index,
-        None if spans.is_empty() => 0,
-        None => usize::from(target >= spans[0].0) * (spans.len() - 1),
-    }
+pub fn owner(
+    mut starts: impl DoubleEndedIterator<Item = usize> + ExactSizeIterator,
+    after_turn: usize,
+) -> usize {
+    starts.rposition(|start| start < after_turn).unwrap_or(0)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::secretary::turn_shape::shape;
     use serde::Deserialize;
     use suzatary_base::reference::Reference;
 
-    /// One row of `app/conversations/tests/about-fixture.json`, which `suzatary_topics`'s rounds
-    /// also read.
+    /// One row of `app/conversations/tests/about-fixture.json`.
     #[derive(Deserialize)]
     struct FixtureTurn {
         who: String,
@@ -144,5 +144,25 @@ mod tests {
                 );
             }
         }
+    }
+
+    /// Erasing every turn's words moves no round, and a question still touches what it named.
+    #[test]
+    fn an_erasure_moves_no_round() {
+        let whole = fixture();
+        let erased: Vec<Said> = whole
+            .iter()
+            .map(|said| Said {
+                turn: Turn::Erased {
+                    shape: shape(&said.turn),
+                    words: Vec::new(),
+                },
+                ..said.clone()
+            })
+            .collect();
+        let spans = round_spans(&erased);
+        assert_eq!(spans, round_spans(&whole));
+        let named: Reference = "todo:life/x".parse().expect("a reference");
+        assert!(round_touches(&erased, spans[0], &named));
     }
 }

@@ -17,12 +17,9 @@ fn replica<E: crate::object_rows::Opened>(objects: impl Iterator<Item = Object>)
     let objects: Vec<_> = objects
         .map(|o| serde_json::json!({ "hash": o.name().to_hex(), "text": o.literal() }))
         .collect();
-    Replica::at(
-        E::vocabulary(),
-        &serde_json::Value::Array(objects).to_string(),
-        prodrome_wasm_exports::Sender::Stranger,
-    )
-    .expect("a reading")
+    let rows = serde_json::Value::Array(objects).to_string();
+    let rows = prodrome_wasm_exports::Opening::keeper(&rows).expect("rows");
+    Replica::at(E::vocabulary(), rows)
 }
 
 fn tips<E: Schema>(r: &Replica<E>) -> serde_json::Value {

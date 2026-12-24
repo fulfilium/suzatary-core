@@ -85,7 +85,7 @@ use std::time::{Duration, Instant};
 use suzatary_base::refusal::{Refusal, shown};
 use suzatary_connect::connect::Reach;
 use suzatary_connect::deployment::Deployment;
-use suzatary_connect::secrets::Remembering;
+use suzatary_connect::secrets::{Forgetting, Remembering, SecretAnswers};
 use suzatary_connect::settings::{Declares, Edits, Settables, Verify, Writes};
 use suzatary_conversations::secretary::model;
 use suzatary_digest::secretary::memories::Texts;
@@ -220,8 +220,7 @@ pub struct Inner {
     pub tapping: Arc<std::sync::atomic::AtomicUsize>,
     /// The executor's run, begun by the first read of the inbox, whoever makes it.
     pub(crate) run: Arc<std::sync::OnceLock<executor::Run>>,
-    /// Secret store answers since the last filing.
-    pub secrets_answered: Arc<Mutex<suzatary_connect::secrets::SecretAnswers>>,
+    pub secrets_answered: Arc<SecretAnswers>,
     pub epochs: Arc<Epochs>,
     pub frontiers: Arc<Frontiers>,
     pub projects: Projects,
@@ -704,6 +703,14 @@ impl State {
         }
     }
 
+    /// The secret store's writer, whose writes [`State::secrets`] sees.
+    pub(crate) fn secret_writer(&self) -> Forgetting<'_> {
+        Forgetting {
+            store: self.secrets.as_ref(),
+            answers: &self.secrets_answered,
+        }
+    }
+
     #[must_use]
     pub fn with_titler(mut self, model: Arc<dyn model::Picker + Send + Sync>) -> Self {
         self.building().titler = Some(model);
@@ -811,7 +818,11 @@ impl State {
     }
 
     /// File owed cards, withdraw the rest, and keep the stalled sources' rows; failures are logged.
+    ///
+    /// The secret answers are forgotten first, whether or not anything is filed: a caller reports
+    /// a change, and a sign-in or a terminal does not write through the taps' writer.
     pub fn notice(&self) {
+        self.secrets_answered.forget();
         match self.filing {
             noticing::Noticing::Files => {}
             noticing::Noticing::Silent => return,
@@ -844,7 +855,6 @@ impl State {
         let now = instant_of(caps.secretary.clock.now());
         self.keep_health(health.as_ref(), now);
         let model = part("model", || self.models.recorded());
-        locks::held(&self.secrets_answered).forget();
         let secrets = self.secrets(caps);
         let seen = noticed::Seen {
             settables: &settables,

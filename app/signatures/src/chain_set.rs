@@ -523,7 +523,7 @@ impl<'a> ChainSet<'a> {
             // alone.
             Plan::level_series_with(
                 rows,
-                &at,
+                (&at, &BTreeSet::new()),
                 (from, to),
                 now,
                 &Moves::of(rows),

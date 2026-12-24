@@ -515,11 +515,11 @@ the push. B is dominated. A is an interim stage only if C's cut-over must wait.
 |---|---|---|
 | 1. The experiment | yes | section 10 |
 | 2. `verify --pins` | yes | `suzatary verify --pins`, `app/cli/src/commands/verify.rs` |
-| 3. The live half calls the verb | yes | `merge-gate.sh` step `live` runs `verify --pins`; `app/tooling/src/live.rs` is now the poller |
+| 3. The live half calls the verb | yes | `merge-gate.sh` step `live` runs `verify --pins` |
 | 4. One tree in the gate | no | the `public-tree` step and `public-tree.sh`'s projection still stand |
-| 5. `Outbound` | yes | `app/tooling/src/outbound.rs`; every box post passes `publishable` |
-| 6. `train live`, in shadow | code yes, settings not on | `poll.rs`, `queue.rs`, `scripts/core-settings.sh --queue shadow`; core has no queue ruleset |
-| 7. The cut-over | no | `live` is not required, the bypass list is not empty, there is no CODEOWNERS |
+| 5. `Outbound` | withdrawn with stage 6 | the box posts no status |
+| 6. `train live`, in shadow | withdrawn | the poller is deleted; core has no queue ruleset |
+| 7. The cut-over | withdrawn | see below |
 | 8. The deletion | the train's half | `train build`, `land`, `record`, `publish`, `check`, `gate`, `bisect`, `set-aside`, the gate branches and the publication modules are gone; see below for what stays |
 | 9. Archive | no | |
 
@@ -527,8 +527,15 @@ Stage 8 is split in two. Its first half deleted the train's code and its guards.
 because the settings of stage 7 are not changed yet: `scripts/public-source.sh` and its tripwire
 step in `publication.yml`, the projection (`public-tree.sh`, `public-changelog.md`), the
 `gate/**` trigger, the `gate/nightly-*` case of `gate.yml` and `gate-passes.yml`, the
-`Source:` and `Skipped:` lookup of `deploy.sh`, the set-aside rows of the verdict table, and
-`report_nightly` in `train.sh`. The second half deletes them with the cut-over.
+`Source:` and `Skipped:` lookup of `deploy.sh`. The set-aside rows of the verdict table went with
+the poller.
+
+**Stages 6 and 7 are withdrawn** (2026-12-23). Pull requests have landed in core since the
+beginning of December without a queue: GitHub's checks run the tree half, the maintainer runs
+`scripts/pr-scan.sh` and merges, and the live half runs before a deploy and every night. No
+ruleset of core has a merge queue, no unit runs `train live`, and `gate.yml` has no `merge_group`
+trigger, so a queue turned on today would get no check of the tree half. The poller, the held
+admissions and the queue's settings are deleted. Core at `e2cb5ac` holds them if a queue is wanted again.
 
 **The one experiment.** On a scratch public repository in the same organisation, the owner turns
 on a merge queue (concurrency 5, group size 1, "Only merge non-failing pull requests" = No) with a

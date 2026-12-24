@@ -1559,15 +1559,16 @@ pub fn receive_objects(
     } = *posted;
     counted(posted)?;
     let _held = store.locked()?;
-    let objects = part("read", || store.objects())?;
+    let graph = part("read", || store.graph())?;
     let outcome = crate::sync::receive(
-        &part("objects", || crate::sync::Objects::of(&objects)),
+        graph.dag(),
         posted,
         actor,
         &chain.root,
         &chain.untrusted,
         render,
-    );
+    )
+    .map_err(|why| StoreError::unreadable("chain", why))?;
     let taken: Vec<TodoEvent> = outcome
         .taken
         .iter()
@@ -1611,7 +1612,7 @@ pub fn receive_objects(
     Ok((
         receipt(
             &left(
-                objects.into_iter().collect(),
+                graph.dag().clone(),
                 &outcome.taken,
                 &suzatary_record::record::chain_vocabulary(),
             ),
@@ -1696,7 +1697,8 @@ where
             beside.posted,
             writer.actor,
             &trusting,
-        );
+        )
+        .map_err(|why| StoreError::unreadable(E::KIND.name(), why))?;
         let taken: Vec<_> = received
             .outcome
             .taken

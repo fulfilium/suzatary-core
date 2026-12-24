@@ -256,10 +256,10 @@ impl Fold {
         }
     }
 
-    /// The tab's own reading is the truth while it holds objects, so the box's only boots a tab
-    /// that has none; of one reader's two, the causally later stays, of concurrent ones the one
-    /// shown, and with the order unknown the later answer is taken (one reader's are asked one at
-    /// a time). A cache gives way to any reading about now.
+    /// Between the box's reading and the tab's own, `own_stays` decides, whichever is shown; of one
+    /// reader's two, the causally later stays, of concurrent ones the one shown, and with the order
+    /// unknown the later answer is taken (one reader's are asked one at a time). A cache gives way
+    /// to any reading about now.
     fn replaced_by(&self, reader: &Reader, order: Order) -> bool {
         match self {
             Fold::Unloaded
@@ -270,8 +270,8 @@ impl Fold {
             Fold::Shown {
                 by: By::Now(was), ..
             } => match (&was.reader, reader) {
-                (Reader::Box { .. }, Reader::Local { .. }) => true,
-                (Reader::Local { .. }, Reader::Box { .. }) => false,
+                (Reader::Box { .. }, Reader::Local { writes }) => own_stays(writes, order),
+                (Reader::Local { writes }, Reader::Box { .. }) => !own_stays(writes, turned(order)),
                 (Reader::Box { .. }, Reader::Box { .. })
                 | (Reader::Local { .. }, Reader::Local { .. }) => match order {
                     Order::Same | Order::Above | Order::Unknown => true,
@@ -304,6 +304,32 @@ impl Fold {
                 core.meet(midnight)
             }
         }
+    }
+}
+
+/// Whether the tab's own reading is shown over the box's, `order` being how its heads stand to the
+/// box's. One that holds a write of this tab is, so no answer hides an act; any other only if it
+/// is not behind: a replica that does not hold what the box read (`Unknown`) has yet to pull it.
+fn own_stays(writes: &viewtree::At, order: Order) -> bool {
+    let viewtree::At {
+        read,
+        waiting,
+        refused,
+    } = writes;
+    let wrote = !(read.values().all(Vec::is_empty) && waiting.is_empty() && refused.is_empty());
+    wrote
+        || match order {
+            Order::Same | Order::Above | Order::Apart => true,
+            Order::Below | Order::Unknown => false,
+        }
+}
+
+/// How `b` stands to `a`, from how `a` stands to `b`.
+fn turned(order: Order) -> Order {
+    match order {
+        Order::Above => Order::Below,
+        Order::Below => Order::Above,
+        Order::Same | Order::Apart | Order::Unknown => order,
     }
 }
 
@@ -351,7 +377,8 @@ mod tests {
     // The fold on screen over runs of the five events the host hands in, each reading about now
     // ordered against the fold shown as the host orders it (the core's order over a small history):
     // which fold is shown is decided by who read it and what it read, never by which answered last.
-    // A wrong rule shows the box's fold over an act the tab just made, or an old fold over a newer.
+    // A wrong rule shows the box's fold over an act the tab just made, or an old fold over a newer:
+    // a replica that had not pulled yet took a todo the box had just shown off the page.
 
     use proptest::prelude::*;
     use serde_json::json;
@@ -427,10 +454,37 @@ mod tests {
     #[derive(Debug, Clone)]
     enum Act {
         Box(&'static str, Vec<Entry>, i64),
-        Local(&'static str, Vec<Entry>, Freshness),
+        Local(&'static str, Vec<Entry>, Freshness, Wrote),
         Cached(Vec<Entry>, i64),
         Stale,
         Reset,
+    }
+
+    /// What the tab's own reading holds of this tab's writes.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    enum Wrote {
+        Nothing,
+        Taken,
+        Waiting,
+        Refused,
+    }
+
+    const WROTE: [Wrote; 4] = [Wrote::Nothing, Wrote::Taken, Wrote::Waiting, Wrote::Refused];
+
+    /// As the host prints it (`web/src/stores/remote.ts`'s `writesAt`).
+    fn writes(wrote: Wrote) -> viewtree::At {
+        let act = vec![name('a')];
+        let (tab, waiting, refused) = match wrote {
+            Wrote::Nothing => (vec![], vec![], vec![]),
+            Wrote::Taken => (act, vec![], vec![]),
+            Wrote::Waiting => (act.clone(), act, vec![]),
+            Wrote::Refused => (vec![], vec![], act),
+        };
+        viewtree::At {
+            read: [("tab".to_owned(), tab)].into(),
+            waiting,
+            refused,
+        }
     }
 
     fn act() -> impl Strategy<Value = Act> {
@@ -438,7 +492,13 @@ mod tests {
         let fresh = prop::sample::select(vec![Freshness::Fresh, Freshness::Stale]);
         prop_oneof![
             (frontier.clone(), entries(), 1i64..1000).prop_map(|(h, e, t)| Act::Box(h, e, t)),
-            (frontier, entries(), fresh).prop_map(|(h, e, f)| Act::Local(h, e, f)),
+            (
+                frontier,
+                entries(),
+                fresh,
+                prop::sample::select(WROTE.to_vec())
+            )
+                .prop_map(|(h, e, f, w)| Act::Local(h, e, f, w)),
             (entries(), 1i64..1000).prop_map(|(e, t)| Act::Cached(e, t)),
             Just(Act::Stale),
             Just(Act::Reset),
@@ -462,14 +522,14 @@ mod tests {
                 fetched_at,
                 order: ordered(h),
             },
-            Act::Local(h, entries, fresh) => Event::Local {
+            Act::Local(h, entries, fresh, wrote) => Event::Local {
                 entries,
                 at: "2026-09-16T09:00:00".to_owned(),
                 next: None,
                 heads: heads(h),
                 fresh,
                 order: ordered(h),
-                writes: viewtree::At::default(),
+                writes: writes(wrote),
             },
             Act::Cached(entries, fetched_at) => Event::Cached {
                 fold: CachedFold {
@@ -527,6 +587,11 @@ mod tests {
         }
     }
 
+    /// Whether a replica at `own` lacks something the box read at `boxed`.
+    fn behind(own: &BTreeSet<String>, boxed: &BTreeSet<String>) -> bool {
+        matches!(order(own, boxed), Order::Below | Order::Unknown)
+    }
+
     /// One step of a run as the rules say it: what each event may replace, and that a stale or a
     /// reset fold is not moved again by the same event.
     fn one_step(f: &Fold, a: &Act) -> Result<(), TestCaseError> {
@@ -556,18 +621,27 @@ mod tests {
                 prop_assert_eq!(fresh(&after), fresh(f), "a cache is never about now");
             }
             Act::Box(h, ..) | Act::Local(h, ..) => {
-                let next_local = matches!(a, Act::Local(..));
-                let kept = match about_now(f) {
-                    None => false,
-                    Some(Now {
-                        reader: Reader::Box { .. },
-                        ..
-                    }) if next_local => false,
-                    Some(Now {
-                        reader: Reader::Local { .. },
-                        ..
-                    }) if !next_local => true,
-                    Some(was) => {
+                let kept = match (about_now(f), a) {
+                    (None, _) => false,
+                    (
+                        Some(
+                            was @ Now {
+                                reader: Reader::Box { .. },
+                                ..
+                            },
+                        ),
+                        Act::Local(_, _, _, wrote),
+                    ) => *wrote == Wrote::Nothing && behind(&heads(h), &was.heads),
+                    (
+                        Some(
+                            was @ Now {
+                                reader: Reader::Local { writes: held },
+                                ..
+                            },
+                        ),
+                        Act::Box(..),
+                    ) => *held != writes(Wrote::Nothing) || !behind(&was.heads, &heads(h)),
+                    (Some(was), _) => {
                         matches!(order(&heads(h), &was.heads), Order::Below | Order::Apart)
                     }
                 };
@@ -584,9 +658,9 @@ mod tests {
     proptest! {
         #![proptest_config(ProptestConfig::with_cases(256))]
 
-        /// Every step of a run keeps the rules: the tab's own reading beats the box's, a cache
-        /// never replaces a shown fold, stale and reset are idempotent, and of one reader's two the
-        /// causally later stays.
+        /// Every step of a run keeps the rules: the tab's own reading beats the box's unless it is
+        /// behind and holds no write of the tab, a cache never replaces a shown fold, stale and
+        /// reset are idempotent, and of one reader's two the causally later stays.
         #[test]
         fn every_step_of_a_run_keeps_the_rules(acts in prop::collection::vec(act(), 0..24)) {
             let mut f = Fold::Unloaded;
@@ -596,19 +670,20 @@ mod tests {
             }
         }
 
-        /// The box's fold never replaces the tab's own, so a box answer landing after a local act
-        /// cannot hide it.
+        /// Which of the box's fold and the tab's own is shown does not hang on which landed first:
+        /// one that holds a write of the tab always is, so no box answer hides an act, and one
+        /// without is shown unless the box read something the replica does not hold.
         #[test]
-        fn local_beats_box_in_either_order(
-            acts in prop::collection::vec(act(), 0..12),
+        fn the_box_and_the_tab_agree_in_either_order(
             (hb, eb, t) in (prop::sample::select(FRONTIERS.to_vec()), entries(), 1i64..1000),
-            (hl, el) in (prop::sample::select(FRONTIERS.to_vec()), entries()),
+            (hl, el, wrote) in (prop::sample::select(FRONTIERS.to_vec()), entries(), prop::sample::select(WROTE.to_vec())),
         ) {
-            let f = run(&acts);
-            let (b, l) = (Act::Box(hb, eb, t), Act::Local(hl, el, Freshness::Fresh));
-            prop_assert_eq!(two(&f, &b, &l), two(&f, &l, &b));
-            let local = apply(f, &l);
-            prop_assert_eq!(local.step(hand(&local, &b)), None);
+            let (b, l) = (Act::Box(hb, eb, t), Act::Local(hl, el, Freshness::Fresh, wrote));
+            let f = Fold::Unloaded;
+            let boxed = wrote == Wrote::Nothing && behind(&heads(hl), &heads(hb));
+            let stays = apply(f.clone(), if boxed { &b } else { &l });
+            prop_assert_eq!(&two(&f, &b, &l), &stays);
+            prop_assert_eq!(&two(&f, &l, &b), &stays);
         }
 
         /// Of two folds by one reader, the causally later stays whichever came last; of two
@@ -620,7 +695,7 @@ mod tests {
         ) {
             let f = run(&acts);
             let make = |h: &'static str, e: &Vec<Entry>| if local {
-                Act::Local(h, e.clone(), Freshness::Fresh)
+                Act::Local(h, e.clone(), Freshness::Fresh, Wrote::Nothing)
             } else {
                 Act::Box(h, e.clone(), 1)
             };
@@ -647,6 +722,29 @@ mod tests {
             }).collect();
             prop_assert_eq!(run(&[Act::Box("1", raw, 1)]), run(&[Act::Box("1", whole, 1)]));
         }
+    }
+
+    /// A tab opens on a replica from an earlier visit: the box's rows stay on screen until the pull
+    /// lands, and the tab's own reading is shown from then on.
+    #[test]
+    fn a_replica_that_has_not_pulled_yet_takes_no_row_off_the_page() {
+        let own = |h, rows| Act::Local(h, rows, Freshness::Stale, Wrote::Nothing);
+        let (old, new) = (
+            vec![entry("a", 0.5)],
+            vec![entry("a", 0.5), entry("b", 0.5)],
+        );
+        // `9` is what the box holds and the replica does not yet.
+        let boxed = run(&[Act::Box("9", new.clone(), 1)]);
+        assert_eq!(rows(&apply(boxed.clone(), &own("1", old))), new);
+        let pulled = apply(boxed, &own("9", new.clone()));
+        assert_eq!(rows(&pulled), new);
+        assert!(matches!(
+            about_now(&pulled),
+            Some(Now {
+                reader: Reader::Local { .. },
+                ..
+            })
+        ));
     }
 
     /// An instant two hours on is armed two hours on: the core's next change is a UTC point in

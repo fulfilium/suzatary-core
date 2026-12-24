@@ -60,7 +60,7 @@ impl InstanceEdits {
         let text = self.read_text()?;
         let edited = edit(&self.path, &text)?;
         if edited != text {
-            durable::replace(&self.path, edited.as_bytes(), durable::Mode::Readable)
+            durable::replace(&self.path, edited.as_bytes(), durable::Mode::Kept)
                 .map_err(|failed| EditError::Io(failed.to_string()))?;
         }
         Ok(())

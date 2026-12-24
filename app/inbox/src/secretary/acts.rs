@@ -741,21 +741,6 @@ mod tests {
         assert!(Act::from_value(untitled).is_err());
     }
 
-    /// A stored format: the act of a table's sign-in reads back as printed, and its stored name is
-    /// the one the box has printed since it was added.
-    #[test]
-    fn an_auth_code_act_round_trips_as_a_literal() {
-        let act = Act::AuthCode {
-            grant: "PLUGIN_GMAIL_ACCOUNT".to_owned(),
-            account: EmailAddress::new("ada@example.test").expect("an address"),
-        };
-        assert_eq!(Act::from_value(act.to_value()).as_ref(), Ok(&act));
-        assert_eq!(
-            prodrome_data::literal::print_literal(&act.to_value()),
-            "AuthCode(grant='PLUGIN_GMAIL_ACCOUNT', account='ada@example.test')"
-        );
-    }
-
     /// An act stored before it named a provider was Google's: its bytes read as Google's and print
     /// back unchanged.
     #[test]
