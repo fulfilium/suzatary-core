@@ -7,7 +7,7 @@
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 
-import { atTheTerminal, fold, INBOX_HELD, openInbox, PHONE, PROPOSED_BASE, rerunTriage, SIGNED_POST, suite, tapAtTheFoot, tapped, WRITE_BASE, converse } from "./harness";
+import { atTheTerminal, fold, INBOX_HELD, openInbox, PHONE, PROPOSED_BASE, rerunTriage, SIGNED_POST, suite, tapAtTheFoot, tapped, updatesPicture, WRITE_BASE, converse } from "./harness";
 import cast from "../test/cast";
 
 const { proposed } = cast.world;
@@ -208,8 +208,10 @@ app.scene("a reason being typed stays in its own card while the card above it go
     ["not yet, the deadline"],
     "and in no other",
   );
+  await updatesPicture(app.page, "the Inbox", "2-held");
   await app.page.click("#toast .toastact");
   await app.page.waitFor(`document.querySelector('${card(above)}') === null`, { timeout: 15000 });
+  await updatesPicture(app.page, "the Inbox", "3-shown");
   await tapped(app.page, `${card(below)} .act-dismiss.confirming`);
   await app.page.waitFor(`document.querySelector('${card(below)}') === null`, { timeout: 15000 });
 });

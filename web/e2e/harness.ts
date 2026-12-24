@@ -430,6 +430,18 @@ export function pairAtTheBox(): string {
 export type Reach = "Reads" | "Writes"
 
 /** Two frames and a task: the tiles' host arranges a resized room in the frame after it hears it (`prosopon/tiles.ts`). */
+/** One state of the updates line's scenes, light and dark, into the gallery the gate uploads. */
+export async function updatesPicture(page: Page, what: string, state: string): Promise<void> {
+  const out = process.env["SUZATARY_SHOTS"] ?? join(tmpdir(), "suzatary-shots");
+  mkdirSync(out, { recursive: true });
+  await new Promise((later) => setTimeout(later, 300));
+  for (const theme of ["light", "dark"] as const) {
+    await page.colorScheme(theme);
+    await page.screenshot(join(out, `phone-${theme}-updates-${what.replace(/[^a-z]+/gi, "-")}-${state}.png`));
+  }
+  await page.colorScheme(null);
+}
+
 export const SETTLED = `new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(done, 0))))`;
 
 /**

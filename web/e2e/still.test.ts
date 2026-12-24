@@ -5,28 +5,12 @@
  */
 
 import assert from "node:assert/strict";
-import { mkdirSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-
-import { OPEN_PILE, ON_ITS_WAY, PHONE, SETTLED, WRITE_BASE, askAtTheTerminal, atTheTerminal, converse, freshConversation, doneFromList, fold, openInPlace, openInbox, piledSays, row, stillAround, suite, tapped, untilReplica } from "./harness";
+import { OPEN_PILE, ON_ITS_WAY, PHONE, SETTLED, WRITE_BASE, askAtTheTerminal, atTheTerminal, converse, freshConversation, doneFromList, fold, openInPlace, openInbox, piledSays, row, stillAround, suite, tapped, untilReplica, updatesPicture } from "./harness";
 import cast from "../test/cast";
 
 const { todos } = cast.world;
 
 const app = await suite("still");
-
-const OUT = process.env["SUZATARY_SHOTS"] ?? join(tmpdir(), "suzatary-shots");
-mkdirSync(OUT, { recursive: true });
-
-const picture = async (page: string, state: string): Promise<void> => {
-  await new Promise((later) => setTimeout(later, 300));
-  for (const theme of ["light", "dark"] as const) {
-    await app.page.colorScheme(theme);
-    await app.page.screenshot(join(OUT, `phone-${theme}-updates-${page.replace(/[^a-z]+/gi, "-")}-${state}.png`));
-  }
-  await app.page.colorScheme(null);
-};
 
 // A page is told what is in view when that changes, so a touch is a real scroll there and back.
 const touched = async (): Promise<void> => {
@@ -335,7 +319,7 @@ for (const page of READINGS) {
     await untilReplica(app.page);
     const at = await page.open();
     if (at === null) return;
-    await picture(page.name, "1-at-rest");
+    await updatesPicture(app.page, page.name, "1-at-rest");
     // A reader has touched the page: until then a page reports an empty window and holds nothing back.
     await touched();
     const before = await app.page.evaluate<string>(`document.querySelector('${at.words}')?.textContent ?? ""`);
@@ -353,17 +337,17 @@ for (const page of READINGS) {
       assert.equal(await app.page.evaluate<boolean>(`/^\\d+ updates?/.test(${WORDS})`), false, "nothing in the window changed, so no line stands");
       await app.page.scrollSettled();
       if (page.anchored) assert.ok(Math.abs((await app.page.evaluate<number>(`Math.round(document.querySelector('${at.row}').getBoundingClientRect().top)`)) - top) <= 1, "the row in the window kept its top");
-      await picture(page.name, "2-arrived");
+      await updatesPicture(app.page, page.name, "2-arrived");
       return;
     }
     await app.page.waitFor(`/^\\d+ updates?/.test(${WORDS})`, { timeout: 20000 });
     assert.equal(await app.page.evaluate<boolean>(`document.querySelector('${at.words}').textContent.includes(${JSON.stringify(page.arrives)})`), false, "nothing was put into the window");
     assert.equal(await app.page.evaluate<number>(`Math.round(document.querySelector('${at.row}').getBoundingClientRect().top)`), top, "the row in the window kept its top while the line stood");
-    await picture(page.name, "2-held");
+    await updatesPicture(app.page, page.name, "2-held");
     await app.page.click("#toast .toastact");
     assert.equal(await app.page.evaluate<string>(WORDS), "", "the line is gone once Show is pressed");
     await app.page.waitFor(`document.querySelector('${at.words}').textContent.includes(${JSON.stringify(page.arrives)})`, { timeout: 8000 });
-    await picture(page.name, "3-shown");
+    await updatesPicture(app.page, page.name, "3-shown");
     // Chromium's anchoring keeps a row within a pixel of where it stood (docs/design/stillpage.md measures it): the cards above
     // it grew by a fraction, and the page rounds each edge.
     await app.page.scrollSettled();
@@ -385,7 +369,7 @@ app.scene("the updates control: a reload with a leftover refusal", async () => {
   await untilReplica(app.page);
   await new Promise((later) => setTimeout(later, 2500));
   const said = await app.page.evaluate<string>(WORDS);
-  await picture("reload", "1-reloaded");
+  await updatesPicture(app.page, "reload", "1-reloaded");
   await letGoOfRefusals();
   assert.equal(/^\d+ updates?/.test(said), false, "a page's load is never held, so a reload opens with no updates line");
 });
@@ -410,10 +394,10 @@ app.scene("the updates control: two outside writes count as two updates", async 
   assert.ok(one !== undefined && two !== undefined, "the window holds rows of two groups");
   atTheTerminal(["todo", "update", one, "--body", "Changed once elsewhere"]);
   await app.page.waitFor(`/^1 update(?!s)/.test(${WORDS})`, { timeout: 20000 });
-  await picture("two writes", "1-one");
+  await updatesPicture(app.page, "two writes", "1-one");
   atTheTerminal(["todo", "update", two, "--body", "Changed twice elsewhere"]);
   await app.page.waitFor(`/^2 updates/.test(${WORDS})`, { timeout: 20000 });
-  await picture("two writes", "2-two");
+  await updatesPicture(app.page, "two writes", "2-two");
   // A key is the person's own act: it is not queued behind what waits.
   await app.page.press("j");
   await app.page.waitFor(`document.activeElement?.dataset.key !== undefined && !(${WORDS}).includes("update")`, { timeout: 4000 });
@@ -433,7 +417,7 @@ app.scene("the updates control: after an act of this device, an outside write is
   await doneFromList(app.page, todos.flat.id);
   await app.page.waitFor(`document.querySelector('${row(todos.flat.id)}') === null`, { timeout: 8000 });
   await app.page.scrollSettled();
-  await picture("own done", "4-own-act");
+  await updatesPicture(app.page, "own done", "4-own-act");
   // The end of the Undo window is the answer to the person's own ask, which draws what waits with it. Until the box
   // takes the act, a reading that holds it is the person's too, whatever else it holds.
   await app.page.waitFor(`!document.getElementById("toast").textContent.includes("Undo")`, { timeout: HOLD_MS + 8000 });
@@ -474,7 +458,7 @@ app.scene("the updates control: the person's own Inbox answer is drawn at once, 
   await app.page.waitFor(`fetch("/api/fold").then((r) => r.json()).then((b) => b.entries.some((e) => e.todo === "e2eholdown"))`, { timeout: HOLD_MS + 15000 });
   await app.page.waitFor(`${pileWhen(HELD)} + ${pileWhen("on its way")} === 0`, { timeout: 15000 });
   await new Promise((later) => setTimeout(later, AFTER_MS));
-  await picture("own answer", "4-own-act");
+  await updatesPicture(app.page, "own answer", "4-own-act");
   assert.deepEqual(await app.page.evaluate<string[]>(LINE_STOOD), [], "no updates line stood");
 });
 
@@ -490,7 +474,7 @@ app.scene("the updates control: the person's own line to the Secretary is drawn 
   await tapped(app.page, ".composesend");
   await app.page.waitFor(`document.querySelector(".turns").textContent.includes("remember the side door")`, { timeout: 4000 });
   await app.page.waitFor(`document.querySelectorAll(".turns .turn-model").length > ${answers}`, { timeout: 20000 });
-  await picture("own line", "4-own-act");
+  await updatesPicture(app.page, "own line", "4-own-act");
   await new Promise((later) => setTimeout(later, AFTER_MS));
   assert.ok((await app.page.evaluate<string>("location.hash")).includes(id), "the reader is on the conversation");
   assert.deepEqual(await app.page.evaluate<string[]>(LINE_STOOD), [], "no updates line stood");
