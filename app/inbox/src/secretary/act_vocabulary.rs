@@ -16,8 +16,7 @@ use suzatary_record::record::{Source, SubTodo};
 use suzatary_record::todo::price;
 use suzatary_services::web::WebRequest;
 
-/// Every constructor of a stored act, with its fields in printed order. None is a term's or an
-/// inbox event's, so one walker reads an `Asked` whole.
+/// No constructor here is a term's or an inbox event's, so one walker reads an `Asked` whole.
 pub static SIGNATURES: LazyLock<Vec<Constructor>> = LazyLock::new(|| {
     [
         Draft::CONSTRUCTORS,
@@ -60,6 +59,7 @@ pub static SIGNATURES: LazyLock<Vec<Constructor>> = LazyLock::new(|| {
             acts::DEVICE,
             acts::SIGN_IN,
             acts::SIGN_IN_CODE,
+            acts::AUTH_CODE,
             acts::UNLOCK_STORE,
             acts::CONNECT,
             acts::DISCONNECT,
@@ -138,6 +138,7 @@ mod tests {
             Device(actor, key)
             SignIn(since)
             SignInCode(url)
+            AuthCode(grant, account)
             UnlockStore(after)
             Connect(connection)
             Disconnect(connection)
