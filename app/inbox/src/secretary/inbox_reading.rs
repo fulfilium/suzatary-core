@@ -95,10 +95,7 @@ impl Reading {
     /// Whether it waits on the owner or its own flow, as it is shown.
     #[must_use]
     pub fn open(&self) -> bool {
-        !matches!(self, Reading::Unreadable(_))
-            && self
-                .phase()
-                .is_none_or(|phase| matches!(phase, Phase::Trying { .. } | Phase::MayHaveGone))
+        !matches!(self, Reading::Unreadable(_)) && self.phase().is_none_or(Phase::open)
     }
 
     /// The try its next tap would be: one more than the try it shows, the first while none.

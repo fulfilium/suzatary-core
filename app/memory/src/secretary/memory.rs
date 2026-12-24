@@ -215,11 +215,14 @@ impl std::fmt::Display for Sources {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
+/// The facts that a new fact stands in place of; its literal names a remember card's kind.
+#[derive(Debug, Clone, PartialEq, Eq, Literal)]
+#[literal(crate = prodrome_data)]
 pub enum Replaces {
+    #[literal(rename = "Remember")]
     Nothing,
-    Facts(Sources),
+    #[literal(rename = "Consolidate")]
+    Facts { from: Sources },
 }
 
 impl std::str::FromStr for FactId {

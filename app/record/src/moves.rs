@@ -1,14 +1,13 @@
 //! What a todo does for its goals: the edits a person asks for, and the levels a person reads.
 
-use std::borrow::Cow;
 use std::collections::BTreeSet;
 
-use chrono::{Duration, NaiveDate};
+use chrono::NaiveDate;
 use prodrome_data::event::TodoId;
 use prodrome_data::instant::{FplError, instant_of};
 use prodrome_data::level::Level;
 use prodrome_fpl::fpl::Stores;
-use prodrome_reading::groups::{Moves, Plan, located};
+use prodrome_reading::groups::{Moves, Plan};
 use prodrome_reading::work::{Function, Link};
 use prodrome_todo::event::Effects;
 use suzatary_base::day::day_text;
@@ -62,66 +61,35 @@ pub fn shown(
     let Some(place) = rows.iter().position(|row| row.key == *todo) else {
         return Ok(Vec::new());
     };
-    let candidates = &rows[place].reading.effects;
-    let mut works = Vec::with_capacity(candidates.len());
-    for effects in candidates {
-        let deadline = match (effects, Function::of(rows[place].spec(), at)) {
-            (Effects::Due { deadline, .. }, _) => Some(instant_of(*deadline)),
-            (Effects::Open { .. }, Function::Due(end)) => Some(end),
-            (Effects::Open { .. }, Function::Open | Function::Parts | Function::More) => None,
-        };
-        let goals = if effects.situations().is_empty() {
-            Vec::new()
-        } else {
-            let world = if candidates.len() == 1 {
-                Cow::Borrowed(rows)
-            } else {
-                let mut world = rows.to_vec();
-                world[place].reading.effects = vec![effects.clone()];
-                Cow::Owned(world)
+    let row = &rows[place];
+    let moved = Plan::moved_with(rows, [row], at, &Moves::of(rows), stores)?;
+    let works = row
+        .reading
+        .effects
+        .iter()
+        .zip(moved.into_values().flatten())
+        .map(|(effects, goals)| {
+            let deadline = match (effects, Function::of(row.spec(), at)) {
+                (Effects::Due { deadline, .. }, _) => Some(instant_of(*deadline)),
+                (Effects::Open { .. }, Function::Due(end)) => Some(end),
+                (Effects::Open { .. }, Function::Open | Function::Parts | Function::More) => None,
             };
-            let moves = Moves::of(&world);
-            let (prodrome, _) = located(&world[place]);
-            let after = deadline.map(|end| end + Duration::microseconds(1));
-            let left = |goal: &TodoId| match after.filter(|after| *after > at) {
-                None => Ok(None),
-                Some(after) => Plan::level_series_with(
-                    &world,
-                    (&(prodrome.clone(), goal.clone()), &BTreeSet::new()),
-                    (after, after),
-                    at,
-                    &moves,
-                    stores,
-                    |prodrome, _| {
-                        stores
-                            .member(prodrome)
-                            .map(|member| member.env.clone())
-                            .unwrap_or_default()
-                    },
-                )
-                .map(|series| series.knots.last().and_then(|knot| knot.value)),
-            };
-            Plan::moved_with(&world, &world[place], at, &moves, stores)?
-                .into_iter()
-                .map(|(goal, moved)| {
-                    Ok(Does {
+            Work {
+                due: deadline.map(|end| day_text(now.zone.last_day(end))),
+                goals: goals
+                    .into_iter()
+                    .map(|(goal, moved)| Does {
                         now: moved.now,
                         done: moved.done,
                         missed: moved.missed.map(Level::get),
-                        left: left(&goal)?,
+                        left: moved.left,
                         goal: goal.to_string(),
                     })
-                })
-                .collect::<Result<_, FplError>>()?
-        };
-        let work = Work {
-            due: deadline.map(|end| day_text(now.zone.last_day(end))),
-            goals,
-        };
-        if work != Work::default() {
-            works.push(work);
-        }
-    }
+                    .collect(),
+            }
+        })
+        .filter(|work| *work != Work::default())
+        .collect();
     Ok(works)
 }
 

@@ -3,6 +3,7 @@
 //! earlier todo.
 
 use prodrome_data::event::Hash;
+use suzatary_inbox::secretary::addition::{Addition, Provenance};
 use suzatary_signatures::believed::ChainSides as _;
 
 use suzatary_base::capability::Datetime;
@@ -11,7 +12,7 @@ use suzatary_connect::deployment::Deployment;
 use suzatary_connect::settings::{Help, Settable};
 use suzatary_health::health::Instant;
 use suzatary_inbox::secretary::changes;
-use suzatary_inbox::secretary::changes::{Act, Changeset, Provenance};
+use suzatary_inbox::secretary::changes::{Act, Changeset};
 use suzatary_record::todo::Patch;
 use suzatary_record::todo::TodoFields;
 
@@ -51,7 +52,7 @@ pub fn acts(
         if suzatary_todo::todos::current(&sides.0, at, &id).is_some() {
             continue;
         }
-        acts.push(Act::Add {
+        acts.push(Act::Add(Addition {
             todo: id.clone(),
             fields: TodoFields {
                 body: format!("Replace {label} before it expires on {day}"),
@@ -68,7 +69,7 @@ pub fn acts(
                 waiting_on: String::new(),
             },
             from: Provenance::default(),
-        });
+        }));
         acts.push(Act::Moves {
             todo: id,
             moves: String::new(),
@@ -159,7 +160,7 @@ mod tests {
         };
         let first = read(&mut chain, day(1));
         assert!(
-            matches!(first.as_slice(), [Act::Add { todo: id, .. }, Act::Moves { todo: dated, .. }]
+            matches!(first.as_slice(), [Act::Add(Addition { todo: id, .. }), Act::Moves { todo: dated, .. }]
                 if *id == todo(&name, day(1)) && dated == id),
             "{first:?}"
         );
@@ -169,7 +170,7 @@ mod tests {
         );
         let later = read(&mut chain, day(20));
         assert!(
-            matches!(later.as_slice(), [Act::Complete { todo: old, .. }, Act::Add { todo: new, .. }, Act::Moves { .. }]
+            matches!(later.as_slice(), [Act::Complete { todo: old, .. }, Act::Add(Addition { todo: new, .. }), Act::Moves { .. }]
                 if *old == todo(&name, day(1)) && *new == todo(&name, day(20))),
             "{later:?}"
         );

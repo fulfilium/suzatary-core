@@ -2,8 +2,7 @@
 //! retirement.
 
 use prodrome_data::event::Hash;
-use prodrome_data::literal::codec::{Constructor, Fields, Literal as _, arm, no_arm, record};
-use prodrome_data::literal::{ProdromeError, Value};
+use prodrome_data::literal::codec::Literal;
 use prodrome_todo::event::{EntryKind, Word as _};
 use serde::{Deserialize, Serialize};
 use suzatary_base::capability::Typeset;
@@ -12,27 +11,33 @@ use suzatary_record::entries::{self, Noting};
 use suzatary_todo::authoring::admitted;
 
 /// The three things a card does to the entries of a todo, as the card stores them.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Literal)]
 #[serde(tag = "how", rename_all = "snake_case")]
+#[literal(crate = prodrome_data)]
 pub enum Saying {
     /// A new entry of this kind, named by its todo, kind and words.
+    #[literal(rename = "Note")]
     New { kind: String, words: String },
     /// New words, and a kind, for the entry in force that `entry` names.
+    #[literal(rename = "ReviseNote")]
     Revise {
         entry: String,
         kind: String,
         words: String,
     },
     /// The entry in force that `entry` names no longer reaches the todos below.
+    #[literal(rename = "RetireNote")]
     Retire { entry: String },
 }
 
-/// `Note(todo, kind, words)`: a new entry on a todo, named by its todo, kind and words.
-pub const NOTE: Constructor = ("Note", &["todo", "kind", "words"]);
-/// `ReviseNote(todo, entry, kind, words)`: new words for an entry in force.
-pub const REVISE_NOTE: Constructor = ("ReviseNote", &["todo", "entry", "kind", "words"]);
-/// `RetireNote(todo, entry)`: an entry in force stops reaching the todos below.
-pub const RETIRE_NOTE: Constructor = ("RetireNote", &["todo", "entry"]);
+/// What a note act says on one todo, which reaches the todos below it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Literal)]
+#[literal(crate = prodrome_data)]
+pub struct Remark {
+    pub todo: String,
+    #[literal(sum)]
+    pub saying: Saying,
+}
 
 /// What a model writes: a retirement names its entry and nothing else, a revision names its entry
 /// beside kind and words, and a new entry names kind and words.
@@ -98,60 +103,6 @@ impl Saying {
                 words: admitted("words", words, typeset)?,
             },
             Saying::Retire { entry: named } => Noting::Retire { id: entry(named)? },
-        })
-    }
-}
-
-impl Saying {
-    /// The literal of the act on `todo`: one constructor for each thing said.
-    pub(crate) fn stored(&self, todo: &str) -> Value {
-        let todo = todo.to_owned().to_value();
-        match self {
-            Saying::New { kind, words } => {
-                record(NOTE, vec![todo, kind.to_value(), words.to_value()])
-            }
-            Saying::Revise { entry, kind, words } => record(
-                REVISE_NOTE,
-                vec![todo, entry.to_value(), kind.to_value(), words.to_value()],
-            ),
-            Saying::Retire { entry } => record(RETIRE_NOTE, vec![todo, entry.to_value()]),
-        }
-    }
-
-    /// The todo and the saying that a stored literal holds.
-    pub(crate) fn of_stored(value: Value) -> Result<(String, Saying), ProdromeError> {
-        Ok(match arm(&value)?.to_owned().as_str() {
-            "Note" => {
-                let mut fields = Fields::of(value, NOTE)?;
-                (
-                    fields.get("todo")?,
-                    Saying::New {
-                        kind: fields.get("kind")?,
-                        words: fields.get("words")?,
-                    },
-                )
-            }
-            "ReviseNote" => {
-                let mut fields = Fields::of(value, REVISE_NOTE)?;
-                (
-                    fields.get("todo")?,
-                    Saying::Revise {
-                        entry: fields.get("entry")?,
-                        kind: fields.get("kind")?,
-                        words: fields.get("words")?,
-                    },
-                )
-            }
-            "RetireNote" => {
-                let mut fields = Fields::of(value, RETIRE_NOTE)?;
-                (
-                    fields.get("todo")?,
-                    Saying::Retire {
-                        entry: fields.get("entry")?,
-                    },
-                )
-            }
-            other => return Err(no_arm("Act", other)),
         })
     }
 }

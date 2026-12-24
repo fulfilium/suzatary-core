@@ -1,6 +1,7 @@
 //! A change to a todo that exists.
 
 use chrono::NaiveDate;
+use prodrome_data::literal::codec::Literal;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
@@ -10,8 +11,9 @@ use crate::todo::{Patch, Price};
 /// The fields a change names, each kept unless set, so a writer that forgot a field cannot blank
 /// it. The serde form is an `update` act's as stored before acts were literals: its seven fields
 /// print even when kept, and the three only the app and the CLI set are omitted when kept.
-#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, TS, Literal)]
 #[serde(default)]
+#[literal(crate = prodrome_data, rename = "Update")]
 pub struct TodoPatch {
     /// A new action line, never blank.
     #[ts(as = "Option<String>", optional)]
@@ -27,6 +29,7 @@ pub struct TodoPatch {
     pub rationale: Patch<String>,
     /// A new price.
     #[serde(rename = "priority")]
+    #[literal(rename = "priority")]
     #[ts(as = "Option<Price>", optional)]
     pub price: Patch<Price>,
     /// A new blocker.
