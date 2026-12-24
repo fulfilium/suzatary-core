@@ -30,3 +30,4 @@ Remember(text='a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90'
 Consolidate(text='a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90', kind='standing', from=(3, 7))
 Changes(chain='life', acts=(Situation(situation='keepfit', title='Keep *fit*', component='health', level=70, why='Two sessions a week.'), Moves(todo='gym', moves='+keepfit=0.9@0.8/0.4,-sleep', due='2026-12-20', why='The pass ends then.'), Moves(todo='gym', moves='', due=None, why='Nothing to change.')))
 Restore(card='proposal:triage/3')
+AuthCode(grant='PLUGIN_GMAIL_ACCOUNT', account='ada@example.test')
