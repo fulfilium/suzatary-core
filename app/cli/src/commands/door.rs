@@ -20,7 +20,7 @@ use suzatary_base::capability::{RenderError, Typeset};
 use suzatary_base::chains::ChainName;
 use suzatary_base::chains::ChainPolicy;
 use suzatary_base::reference::{Found, GenesisPrefix, Reference, mentioned, mentions};
-use suzatary_held::leak::{Matcher, Opaque, Scope};
+use suzatary_held::leak::{Matcher, Opaque, Place, Scope};
 use suzatary_plan::wait::{Audience, Kept};
 use suzatary_record::record::{ChainEvent, TodoEvent};
 use suzatary_signatures::chain_set::NotAMember;
@@ -720,7 +720,7 @@ fn matched(matcher: &Matcher, reading: &Reading, begun: &[Hash]) -> Result<(), S
         if let Some(layer) = matcher.hits(&unnamed(text, begun)).into_values().min() {
             return Err(refused(site, layer));
         }
-        if let Some(opaque) = Opaque::of(text.as_bytes()) {
+        if let Some(opaque) = Opaque::of(text.as_bytes(), Place::Open) {
             return Err(refused(site, opaque));
         }
     }
