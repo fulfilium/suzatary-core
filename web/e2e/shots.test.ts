@@ -1044,6 +1044,8 @@ const SHOTS: readonly Shot[] = [
     act: async (page: Page, snap: (name: string) => Promise<void>): Promise<void> => {
       await page.evaluate(`location.hash = "#/todo/${todos.high.id}"`);
       await page.waitFor(`document.querySelector(".tile .todoview .act-done") !== null`);
+      // The header shows its door only once the page has settled where the secretary stands.
+      await page.waitFor(`document.querySelector("#view > .tile .panelbody") !== null || document.querySelector("#beside:not([hidden])") !== null`);
       if (!(await page.evaluate<boolean>(`document.querySelector("#view > .tile .panelbody") !== null`))) await page.click("#beside");
       await page.waitFor(`document.querySelector("#view > .tile .panelbody #compose") !== null`);
       await page.click(".tile .todoview .act-done");
