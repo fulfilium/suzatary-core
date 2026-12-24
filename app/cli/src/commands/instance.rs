@@ -4,6 +4,7 @@
 use std::path::Path;
 
 use anyhow::{Context, bail};
+use suzatary_os::present::Present as _;
 
 use crate::instance::{File, Instance};
 use crate::paths::Env;
@@ -118,11 +119,10 @@ pub fn words(path: &Path) -> anyhow::Result<std::collections::BTreeSet<String>> 
     let real = std::fs::canonicalize(path)
         .with_context(|| format!("reading the instance file {}", path.display()))?;
     let raw = |key: &str| get(path, &Key(vec![key.to_owned()]));
-    let fetcher = match std::fs::read_to_string(real.with_file_name("FETCHER")) {
-        Ok(text) => vec![text.split_whitespace().collect::<String>()],
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Vec::new(),
-        Err(e) => return Err(e).context("reading FETCHER beside the instance file"),
-    };
+    let fetcher = std::fs::read_to_string(real.with_file_name("FETCHER"))
+        .present()
+        .context("reading FETCHER beside the instance file")?
+        .map(|text| text.split_whitespace().collect::<String>());
     let url = get(path, &"web.app_url".parse().map_err(anyhow::Error::msg)?)?;
     let labels = url
         .as_deref()

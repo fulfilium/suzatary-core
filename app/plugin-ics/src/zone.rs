@@ -24,7 +24,7 @@ pub enum Zone<'a> {
 /// One `STANDARD` or `DAYLIGHT`: from `start` and each onset its rule makes, read in the offset
 /// `from` it replaces, the offset is `to`.
 #[derive(Debug, Clone)]
-pub struct Observance {
+pub(crate) struct Observance {
     start: NaiveDateTime,
     from: i32,
     to: i32,
@@ -33,7 +33,7 @@ pub struct Observance {
 
 /// The feed's `VTIMEZONE`s by `TZID`, and the `X-WR-TIMEZONE` a floating time is read in.
 #[derive(Debug, Clone, Default)]
-pub struct Zones(BTreeMap<String, Vec<Observance>>, pub Option<String>);
+pub(crate) struct Zones(BTreeMap<String, Vec<Observance>>, pub Option<String>);
 
 impl Zones {
     /// Every `VTIMEZONE` in `calendar`; an observance missing a start or an offset is left out.
@@ -120,7 +120,7 @@ impl Zone<'_> {
 
     /// `local`, a reading of this zone's clock, in UTC: a reading the clock shows twice is the
     /// first, and one it skips is read with the offset before the jump (RFC 5545 §3.3.5).
-    pub fn to_utc(self, local: NaiveDateTime) -> NaiveDateTime {
+    pub(crate) fn to_utc(self, local: NaiveDateTime) -> NaiveDateTime {
         let utc = |offset: i32| local - Duration::seconds(i64::from(offset));
         let before = utc(self.offset_at(local - Duration::hours(36)));
         let after = utc(self.offset_at(local + Duration::hours(36)));

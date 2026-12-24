@@ -20,7 +20,7 @@ impl wit::Host for Call {
             .grants()
             .find(|declared| declared.name().as_str() == grant)
             .ok_or_else(|| format!("no grant {grant} is declared"))?;
-        let left = self.left().map_err(|refused| refused.to_string())?;
+        let left = self.signing.left().map_err(|refused| refused.to_string())?;
         let effects = &self.effects;
         let session = landing
             .opens
@@ -117,7 +117,10 @@ impl wit::HostSession for Call {
         session: Resource<wit::Session>,
         renew_after: u32,
     ) -> Result<wit::Wake, String> {
-        let left = self.deadline.saturating_duration_since(Instant::now());
+        let left = self
+            .signing
+            .deadline()
+            .saturating_duration_since(Instant::now());
         let renew = Duration::from_secs(u64::from(renew_after)).min(left);
         let woke = self
             .reader(session.rep())?

@@ -34,7 +34,7 @@ impl Deployed {
             instance.plugins.manifests.clone(),
             super::roots(instance, &super::Bundles::default()),
             super::effects(instance),
-            suzatary_io_local::source_health::beside(&instance.mail.heartbeat),
+            instance.source_health(),
         )
     }
 

@@ -5,6 +5,7 @@
 
 use std::path::{Path, PathBuf};
 
+use suzatary_os::present::Present as _;
 use suzatary_release::release::{Released, ReleasedError};
 
 use suzatary_server::serve::{Build, Stamp};
@@ -107,11 +108,11 @@ impl Release {
             return Ok(Release::Dev);
         };
         let path = out.join(BESIDE);
-        match std::fs::read_to_string(&path) {
-            Ok(text) => Released::parse(&text)
+        match std::fs::read_to_string(&path).present() {
+            Ok(Some(text)) => Released::parse(&text)
                 .map(Release::Released)
                 .map_err(Unread::Released),
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Release::Dev),
+            Ok(None) => Ok(Release::Dev),
             Err(e) => Err(Unread::File(path, e)),
         }
     }

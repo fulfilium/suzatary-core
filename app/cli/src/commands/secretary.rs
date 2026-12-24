@@ -1087,26 +1087,7 @@ fn record(
 pub struct Args {
     /// What to do.
     #[command(subcommand)]
-    command: Command,
-}
-
-/// A verb over a store named on the command line, or one over the instance's stores.
-#[derive(Debug, clap::Subcommand)]
-enum Command {
-    /// Print, per conversation of a copy of the lines, the turns owed by the reading before the
-    /// claim and by the claim's, the turns a start before the claim sent beside those the first
-    /// start under it claims, and whether the turns' order moves; then the counts, and both
-    /// differences. Writes nothing; needs no server and no key.
-    Owed {
-        /// Compare today's readings with the next deploy's.
-        #[arg(long, required = true)]
-        compare: bool,
-        /// The lines' directory, a scratch copy of the box's.
-        #[arg(long)]
-        store: std::path::PathBuf,
-    },
-    #[command(flatten)]
-    Instance(Action),
+    command: Action,
 }
 
 #[derive(Debug, clap::Subcommand)]
@@ -1246,76 +1227,7 @@ use suzatary_services::web::WebAnswer;
 const STALE_HOURS: f64 = 1.0;
 
 pub fn run(path: &Path, args: &Args) -> anyhow::Result<()> {
-    match &args.command {
-        Command::Owed { compare: _, store } => {
-            use Clock as _;
-            owed_compare(store, SystemClock.now(), &mut std::io::stdout())
-        }
-        Command::Instance(action) => act(&Instance::open(path)?, action),
-    }
-}
-
-/// `suzatary secretary owed --compare --store <lines>`: the lines at `store`, read and never
-/// written, compared at `now` ([`suzatary_lines::secretary::compare`]).
-pub fn owed_compare(
-    store: &Path,
-    now: capability::Datetime,
-    out: &mut dyn std::io::Write,
-) -> anyhow::Result<()> {
-    use suzatary_lines::secretary::compare::{Order, compare};
-    anyhow::ensure!(store.is_dir(), "no lines at {}", store.display());
-    let lines: Objects<_> = Objects::open(store);
-    let compared = compare(&lines, now)?;
-    let (mut owed, mut resumed, mut reordered, mut unread) = (0, 0, 0, 0);
-    let (mut owed_apart, mut claimed_beyond, mut past) = (0, 0, 0);
-    for (id, read) in &compared {
-        match read {
-            Ok(read) => {
-                owed += read.owed.len();
-                resumed += read.resumed.len();
-                let apart = read
-                    .owed
-                    .iter()
-                    .filter(|turn| !read.owed_by_claims.contains(turn))
-                    .chain(
-                        read.owed_by_claims
-                            .iter()
-                            .filter(|turn| !read.owed.contains(turn)),
-                    )
-                    .count();
-                let beyond = read
-                    .claimed
-                    .iter()
-                    .filter(|turn| !read.resumed.contains(turn))
-                    .count();
-                owed_apart += apart;
-                past += usize::from(!read.past.is_empty());
-                claimed_beyond += beyond;
-                let order = match read.order {
-                    Order::Kept => "the turns keep their order".to_owned(),
-                    Order::Moves { from } => {
-                        reordered += 1;
-                        format!("the turns' order moves from turn {from}")
-                    }
-                };
-                writeln!(
-                    out,
-                    "{id}: owed {:?}, by the claim {:?}; a start sent {:?}, the first start claims {:?}; past the bound alone {:?}; {order}",
-                    read.owed, read.owed_by_claims, read.resumed, read.claimed, read.past,
-                )?;
-            }
-            Err(refused) => {
-                unread += 1;
-                writeln!(out, "{id}: does not fold: {refused}")?;
-            }
-        }
-    }
-    let all = compared.len();
-    writeln!(
-        out,
-        "{all} conversations: {owed} turns owed, {resumed} a start sent, {reordered} reordered, {unread} that do not fold; {owed_apart} turns owed by one reading alone, {claimed_beyond} the first start claims that no start sent; {past} conversations whose next write that asks nothing writes the box's sentence"
-    )?;
-    Ok(())
+    act(&Instance::open(path)?, &args.command)
 }
 
 fn act(instance: &Instance, action: &Action) -> anyhow::Result<()> {
@@ -1572,7 +1484,7 @@ pub fn dismiss(
         },
         reason,
     )
-    .map_err(|refusal| anyhow::anyhow!("{}", refusal.message()))?;
+    .map_err(crate::commands::sentence)?;
     println!("secretary: dismissed proposal {index} of {id} — {reason}");
     transcript(
         &stored,
@@ -1629,10 +1541,7 @@ fn wired(instance: &Instance, first: Option<&str>) -> anyhow::Result<Wired> {
         opened: Opened::of(instance, DECLARED),
         first: Stores::of(named, &signers),
         rest,
-        brain: crate::interpreters::brain(
-            instance,
-            suzatary_io_local::model_health::beside(&instance.mail.heartbeat),
-        ),
+        brain: crate::interpreters::brain(instance, instance.model_health()),
     })
 }
 
@@ -1671,7 +1580,7 @@ pub(crate) fn keep(
     };
     let wired = wired(instance, None)?;
     let written = secretary::keep::keep(&wired.bound(), &instance.deployment, reading, on_closed)
-        .map_err(|refused| anyhow::anyhow!("{}", refused.message()))?;
+        .map_err(crate::commands::sentence)?;
     for (id, write) in written {
         let did = match write {
             Write::Add(_) => "filed",
@@ -1706,7 +1615,7 @@ pub fn scripted_round(
             Kind::Topic,
             caps.clock.now(),
         )
-        .map_err(|refusal| anyhow::anyhow!("{}", refusal.message()))?;
+        .map_err(crate::commands::sentence)?;
     }
     let owner = Actor::new(suzatary_connect::cast::CAST.owner.actor)?;
     secretary::converse(
@@ -1722,7 +1631,7 @@ pub fn scripted_round(
         },
         "the fixture's scripted round",
     )
-    .map_err(|refusal| anyhow::anyhow!("{}", refusal.message()))?;
+    .map_err(crate::commands::sentence)?;
     Ok(())
 }
 
@@ -1743,12 +1652,12 @@ pub fn scripted_review(
         &chains,
         &system_prompt(caps.manuals),
     )
-    .map_err(|refusal| anyhow::anyhow!("{}", refusal.message()))?
+    .map_err(crate::commands::sentence)?
     {
         Pass::Nothing => return Ok(()),
         Pass::Cards(noticed) => noticed.run,
     };
-    match run.map_err(|refusal| anyhow::anyhow!("{}", refusal.message()))? {
+    match run.map_err(crate::commands::sentence)? {
         Run::Done(_) => Ok(()),
         Run::Paused(limited) => {
             anyhow::bail!("the fixture's review did not start: {limited}")
@@ -1837,7 +1746,7 @@ fn begun_topic(instance: &Instance) -> anyhow::Result<ConversationId> {
         Kind::Topic,
         caps.clock.now(),
     )
-    .map_err(|refusal| anyhow::anyhow!("{}", refusal.message()))?;
+    .map_err(crate::commands::sentence)?;
     Ok(id)
 }
 
@@ -1857,12 +1766,12 @@ fn run_brief(
             Kind::Topic,
             caps.clock.now(),
         )
-        .map_err(|refusal| anyhow::anyhow!("{}", refusal.message()))?;
+        .map_err(crate::commands::sentence)?;
         id
     } else {
         let id = DEFAULT.clone();
         conversations::read_or_open_default(caps.conversations, caps.model, &id, caps.clock.now())
-            .map_err(|refusal| anyhow::anyhow!("{}", refusal.message()))?;
+            .map_err(crate::commands::sentence)?;
         id
     };
 
@@ -1932,7 +1841,7 @@ fn ask_brief(
             },
             &system_prompt(caps.manuals),
         )
-        .map_err(|refusal| anyhow::anyhow!("{}", refusal.message()));
+        .map_err(crate::commands::sentence);
     };
     append_note(
         &wired.opened.remembering.conversations,
@@ -2265,14 +2174,14 @@ fn reviews(instance: &Instance, since: Option<&str>) -> anyhow::Result<()> {
     };
     let store = conversations(instance);
     let found = secretary::review::reviews(store.conversations(), day)
-        .map_err(|refusal| anyhow::anyhow!("{}", refusal.message()))?;
+        .map_err(crate::commands::sentence)?;
     for unreadable in &found.unreadable {
         eprintln!("secretary: {unreadable}");
     }
     let found = found.items;
     // Outages interleave, so a gap cannot look complete.
     let failed = secretary::review::failures(store.conversations(), day)
-        .map_err(|refusal| anyhow::anyhow!("{}", refusal.message()))?
+        .map_err(crate::commands::sentence)?
         .items;
     if found.is_empty() && failed.is_empty() {
         println!("secretary: no batches were reviewed on or after {day}");
@@ -2311,13 +2220,12 @@ fn reviews(instance: &Instance, since: Option<&str>) -> anyhow::Result<()> {
 
 fn list(instance: &Instance) -> anyhow::Result<()> {
     let store = conversations(instance);
-    let conversations = conversations::list(store.conversations())
-        .map_err(|refusal| anyhow::anyhow!("{}", refusal.message()))?;
+    let conversations =
+        conversations::list(store.conversations()).map_err(crate::commands::sentence)?;
     if conversations.is_empty() {
         println!("secretary: no conversations yet");
     }
-    let fold = inbox::fold(&inbox(instance))
-        .map_err(|refusal| anyhow::anyhow!("{}", refusal.message()))?;
+    let fold = inbox::fold(&inbox(instance)).map_err(crate::commands::sentence)?;
     for stored in conversations {
         let standing = stored
             .proposals
@@ -2340,9 +2248,8 @@ fn list(instance: &Instance) -> anyhow::Result<()> {
 
 /// One line per open card: `setup` or `card`, its address, its title.
 fn waiting(instance: &Instance, out: &mut impl std::io::Write) -> anyhow::Result<()> {
-    let refused = |refusal: Refusal| anyhow::anyhow!("{}", refusal.message());
     let read = super::chains_read(instance);
-    let fold = inbox::fold(&inbox(instance)).map_err(refused)?;
+    let fold = inbox::fold(&inbox(instance)).map_err(crate::commands::sentence)?;
     for card in suzatary_topics::secretary::readings::waiting(&fold, &read.set(SystemClock.now())) {
         let kind = if suzatary_pages::card::is_setup(&card.by) {
             "setup"
@@ -2363,8 +2270,8 @@ fn show(instance: &Instance, id: &str) -> anyhow::Result<()> {
     let store = conversations(instance);
     let held = suzatary_lines::secretary::transcript::keys(store.conversations())?;
     let id = ConversationId::among(id, &held)?;
-    let stored = conversations::read(store.conversations(), &id)
-        .map_err(|refusal| anyhow::anyhow!("{}", refusal.message()))?;
+    let stored =
+        conversations::read(store.conversations(), &id).map_err(crate::commands::sentence)?;
     match &stored.model {
         Some(model) => println!("{}  {}  ({model})", stored.id, stored.title),
         None => println!("{}  {}", stored.id, stored.title),
@@ -2381,7 +2288,7 @@ fn show(instance: &Instance, id: &str) -> anyhow::Result<()> {
 fn lines_of(instance: &Instance, stored: &store::Stored) -> anyhow::Result<Lines> {
     inbox::fold(&inbox(instance))
         .map(|fold| stored.lines(&fold))
-        .map_err(|refusal| anyhow::anyhow!("{}", refusal.message()))
+        .map_err(crate::commands::sentence)
 }
 
 /// Print a conversation as plain text; the model's prose is the least trusted string here.

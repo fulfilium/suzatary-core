@@ -11,7 +11,7 @@ use suzatary_conversations::secretary::queue;
 use suzatary_conversations::secretary::store::Entry;
 use suzatary_digest::secretary::compaction::Reading;
 use suzatary_digest::secretary::memories::Memories;
-use suzatary_io_model::prompt::{Reads, prompt_of};
+use suzatary_io_model::prompt::prompt_of;
 use suzatary_lines::nothing::Counting;
 use suzatary_lines::secretary::run::Runs as _;
 use suzatary_lines::secretary::transcript::{self, Retry};
@@ -323,7 +323,7 @@ proptest! {
         prop_assert!(call.turns.ends_with(&waiting), "the batch waiting is sent as itself");
 
         // A photo of an earlier round is its marker; one of the round is sent beside it.
-        let printed = prompt_of(&call, &serde_json::json!([]), Reads::Files).transcript();
+        let printed = prompt_of(&call, &serde_json::json!([])).transcript();
         for turn in call.earlier.iter().filter_map(Earlier::turn) {
             if let Turn::Person { attachments, .. } = turn {
                 for photo in attachments {

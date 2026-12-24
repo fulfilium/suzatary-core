@@ -537,7 +537,7 @@ fn answers(read: &crate::instance::Instance, no_model: bool) -> anyhow::Result<(
     } else {
         (suzatary_health::health::Outcome::Succeeded, "")
     };
-    suzatary_io_local::model_health::beside(&read.mail.heartbeat)
+    read.model_health()
         .record(
             &suzatary_io_model::model::name_of(read.secretary.model.as_str()),
             at,
@@ -959,7 +959,7 @@ fn a_calendar(read: &crate::instance::Instance) -> anyhow::Result<()> {
     let manifest = (read.plugins.named(name.as_str()))
         .context("the fixture declares the calendar's plugin")?;
     let link = CredentialName::parse(&name, SETTINGS_CALENDAR_LINK)?;
-    suzatary_io_local::source_health::beside(&read.mail.heartbeat)
+    read.source_health()
         .join(&run(9)?.health(manifest.allowed(), &[(link, Answer::Status(200))]))?;
     Ok(())
 }
@@ -1203,10 +1203,12 @@ fn filed(
     calls: impl IntoIterator<Item = (&'static str, serde_json::Value)>,
 ) -> anyhow::Result<()> {
     let read = crate::instance::Instance::open(instance)?;
-    let caps = crate::commands::mcp::Interpreters::assemble(&read, read.first());
+    let reading = crate::commands::reading_of(read.first());
+    let grounds = crate::wiring::Grounds::of(&read);
+    let remembering = crate::wiring::Recalling::of(&read);
     let chains = std::collections::BTreeMap::from([(
         read.first().policy.name.as_str().to_owned(),
-        caps.agent(),
+        grounds.agent(&reading, remembering.memory(read.agent.memory_bytes)),
     )]);
     let conversations = read.conversation_stores();
     let inbox = read.inbox_store();

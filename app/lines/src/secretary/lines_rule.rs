@@ -704,12 +704,10 @@ fn again(change: &Change<LineEvent>, post: &Post<'_, '_, LinesRule>) -> Result<(
         };
     };
     let lines = read.lines();
-    let (question, how, deps): (
-        &prodrome_data::event::Hash,
-        Rewind,
-        Vec<prodrome_data::event::Hash>,
-    ) = if let LineShape::Again { question, how, .. } = change.event.shape() {
-        (question, *how, change.deps.clone())
+    let (question, how, beneath) = if let LineShape::Again { question, how, .. } =
+        change.event.shape()
+    {
+        (question, *how, read.beneath_names(&change.deps))
     } else {
         let edits = matches!(
             change.event.shape(),
@@ -734,12 +732,7 @@ fn again(change: &Change<LineEvent>, post: &Post<'_, '_, LinesRule>) -> Result<(
                 "an edit's question is its edit's writer's, and this edit is someone else's",
             );
         }
-        let deps = lines[edit]
-            .rests_on
-            .iter()
-            .map(|&at| lines[at].name)
-            .collect();
-        (question, Rewind::Edit, deps)
+        (question, Rewind::Edit, read.beneath(edit))
     };
     let Some(asked) = lines.iter().position(|written| written.name == *question) else {
         return refused("its question is no line of this conversation");
@@ -764,7 +757,6 @@ fn again(change: &Change<LineEvent>, post: &Post<'_, '_, LinesRule>) -> Result<(
     if how == Rewind::Regenerate && read.claims().standing(asked) != Standing::Settled {
         return refused("this question has no answer yet to ask again");
     }
-    let beneath = read.beneath_names(&deps);
     let descends = read.descending(asked);
     let moved_on = descends
         .iter()

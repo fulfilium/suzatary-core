@@ -264,7 +264,13 @@ impl Draw for Drawn<'_> {
         self.plugins
             .iter()
             .find(|manifest| manifest.name().as_str() == plugin)
-            .map(|manifest| manifest.origins().map(ToString::to_string).collect())
+            .map(|manifest| {
+                manifest
+                    .allowed()
+                    .origins()
+                    .map(ToString::to_string)
+                    .collect()
+            })
     }
 
     fn shown(&self, changeset: &Changeset) -> changes::Shown {
@@ -1093,7 +1099,7 @@ fn linked((edits, settables): (&dyn Edits, &Settables), name: &Settable, value: 
     let Some(manifest) = declared
         .plugins
         .iter()
-        .find(|manifest| manifest.declared(name.name()).is_some())
+        .find(|manifest| manifest.allowed().declared(name.name()).is_some())
     else {
         return Link::Stored;
     };
@@ -1111,7 +1117,9 @@ fn linked((edits, settables): (&dyn Edits, &Settables), name: &Settable, value: 
             "nothing was stored: the {} plugin fetches a secret link only over https",
             manifest.name()
         )),
-        Some(url) if manifest.allows(url.origin()) => Link::Fetched(manifest.name().clone()),
+        Some(url) if manifest.allowed().allows(url.origin()) => {
+            Link::Fetched(manifest.name().clone())
+        }
         Some(url) => Link::Outside {
             plugin: manifest.name().clone(),
             origin: url.origin().clone(),
@@ -1241,7 +1249,7 @@ fn disconnected(
         })
         .unwrap_or_default();
     let owned: Vec<Settable> = connection
-        .kept()
+        .secrets()
         .iter()
         .filter_map(|name| Settable::mint(&declared, name).ok())
         .collect();
@@ -1255,7 +1263,7 @@ fn disconnected(
             let read: Vec<String> = after
                 .connections()
                 .values()
-                .flat_map(Connection::kept)
+                .flat_map(Connection::secrets)
                 .collect();
             owned
                 .iter()

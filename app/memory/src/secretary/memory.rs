@@ -52,10 +52,7 @@ impl Fact {
         if text.is_empty() {
             return Err(NotAFact::Empty);
         }
-        if text
-            .chars()
-            .any(|c| c.is_control() || matches!(c, '\u{2028}' | '\u{2029}'))
-        {
+        if suzatary_base::spelling::breaks_line(&text) {
             return Err(NotAFact::LineBreak);
         }
         let lower = text.to_lowercase();

@@ -1,15 +1,15 @@
 //! The requests of one object, every one admitted, and their performance at most once.
 
-use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
 
 use suzatary_base::capability::Secret;
-use suzatary_health::health::plugin::{CredentialName, MAX_REQUESTS, PluginName, Refusal};
+use suzatary_health::health::plugin::{MAX_REQUESTS, PluginName, Refusal};
 use suzatary_io_access::http::Req;
-use suzatary_services::plugin::{Admitted, Allowed, Digest, Rendered, Sendable, Sends, Verb};
+use suzatary_services::plugin::{Allowed, Digest, Rendered, Sendable, Verb};
 
 use crate::ledger::{Claim, Ledger, LedgerError};
 use crate::run::unanswered;
+use crate::signing::Signing;
 use crate::{Effects, Object, RunError};
 
 /// The bytes of an answer that a performance reads; only its status is kept.
@@ -98,33 +98,40 @@ impl Prepared {
     /// # Errors
     /// [`LedgerError`] when the claim cannot be recorded; nothing is sent then.
     pub fn perform(self, effects: &Effects, ledger: &dyn Ledger) -> Result<Performed, LedgerError> {
-        let deadline = Instant::now() + self.time;
-        let tokens = match self.sign(effects, deadline) {
+        let mut signing = self.signing();
+        let tokens = match self.sign(effects, &mut signing) {
             Ok(tokens) => tokens,
             Err(refused) => return Ok(Performed::Unsigned(refused)),
         };
         match ledger.claim(&self.plugin, self.object)? {
             Claim::Already => Ok(Performed::Already),
-            Claim::First => Ok(Performed::Sent(self.deliver(effects, deadline, &tokens))),
+            Claim::First => Ok(Performed::Sent(self.deliver(effects, &signing, &tokens))),
         }
     }
 
     /// Sign in and send each request with no claim: a replay over a tape's answers has nothing to
     /// claim.
     pub(crate) fn send(&self, effects: &Effects) -> Result<Vec<Result<u16, Refusal>>, Refusal> {
-        let deadline = Instant::now() + self.time;
-        let tokens = self.sign(effects, deadline)?;
-        Ok(self.deliver(effects, deadline, &tokens))
+        let mut signing = self.signing();
+        let tokens = self.sign(effects, &mut signing)?;
+        Ok(self.deliver(effects, &signing, &tokens))
     }
 
-    /// The token of each request's grant, in the order of the requests; one sign-in for each grant.
-    fn sign(&self, effects: &Effects, deadline: Instant) -> Result<Vec<Option<Secret>>, Refusal> {
-        let mut minted = BTreeMap::new();
+    fn signing(&self) -> Signing {
+        Signing::until(Instant::now() + self.time)
+    }
+
+    /// The token of each request's grant, in the order of the requests.
+    fn sign(
+        &self,
+        effects: &Effects,
+        signing: &mut Signing,
+    ) -> Result<Vec<Option<Secret>>, Refusal> {
         self.requests
             .iter()
             .map(|request| {
                 (request.grant())
-                    .map(|grant| signed(grant, effects, deadline, &mut minted))
+                    .map(|grant| signing.token(grant, effects))
                     .transpose()
             })
             .collect()
@@ -133,11 +140,11 @@ impl Prepared {
     fn deliver(
         &self,
         effects: &Effects,
-        deadline: Instant,
+        signing: &Signing,
         tokens: &[Option<Secret>],
     ) -> Vec<Result<u16, Refusal>> {
         (self.requests.iter().zip(tokens))
-            .map(|(request, token)| deliver(request, token.as_ref(), effects, deadline))
+            .map(|(request, token)| deliver(request, token.as_ref(), effects, signing))
             .collect()
     }
 }
@@ -147,7 +154,7 @@ fn deliver(
     request: &Sendable,
     token: Option<&Secret>,
     effects: &Effects,
-    deadline: Instant,
+    signing: &Signing,
 ) -> Result<u16, Refusal> {
     let url = request.url().to_string();
     let body = request.body().to_vec();
@@ -155,7 +162,7 @@ fn deliver(
         Verb::Post => Req::post(url, body),
         Verb::Put => Req::put(url, body),
     }
-    .timeout(left(deadline)?)
+    .timeout(signing.left()?)
     .limit(MAX_ANSWER);
     for (name, value) in request.headers().iter() {
         req = req.header(name, value);
@@ -168,28 +175,6 @@ fn deliver(
         .send(req)
         .map(|answered| answered.status)
         .map_err(|failed| unanswered(&failed))
-}
-
-/// The token `grant` signs in for, minted once for all the requests of an object.
-fn signed(
-    grant: &Admitted<Sends>,
-    effects: &Effects,
-    deadline: Instant,
-    tokens: &mut BTreeMap<CredentialName, Secret>,
-) -> Result<Secret, Refusal> {
-    if let Some(token) = tokens.get(grant.name()) {
-        return Ok(token.clone());
-    }
-    let token = crate::bearer::mint(grant, effects, left(deadline)?)?;
-    tokens.insert(grant.name().clone(), token.clone());
-    Ok(token)
-}
-
-/// The time until `deadline`, refused once it has passed.
-fn left(deadline: Instant) -> Result<Duration, Refusal> {
-    deadline
-        .checked_duration_since(Instant::now())
-        .ok_or(Refusal::TimedOut)
 }
 
 #[cfg(test)]

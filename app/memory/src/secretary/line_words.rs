@@ -67,10 +67,7 @@ impl From<String> for StoredAnswer {
         if answer.len() <= STORED_ANSWER_BYTES {
             return Self(answer);
         }
-        let mut cut = STORED_ANSWER_BYTES - NOTE_BYTES;
-        while !answer.is_char_boundary(cut) {
-            cut -= 1;
-        }
+        let cut = answer.floor_char_boundary(STORED_ANSWER_BYTES - NOTE_BYTES);
         let left_out = answer.len() - cut;
         Self(format!(
             "{}\n[{left_out} more bytes of this answer were not stored]",

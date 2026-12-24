@@ -1,14 +1,12 @@
 //! One call's store: what the plugin is allowed, the effects lent to it, WASI with nothing in
 //! it, and the fetches the host records.
 
-use std::collections::BTreeMap;
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
-use suzatary_base::capability::Secret;
-use suzatary_health::health::plugin::{CredentialName, MAX_FETCHES, Refusal};
+use suzatary_health::health::plugin::{MAX_FETCHES, Refusal};
 use suzatary_io_access::http::Req;
-use suzatary_services::plugin::{Admitted, Allowed, MAX_RESPONSE, Reads, Request, Target};
+use suzatary_services::plugin::{Allowed, MAX_RESPONSE, Request, Target};
 use wasmtime::component::{HasData, HasSelf, Linker, Resource, ResourceTable};
 use wasmtime_wasi::p2::bindings::{cli, clocks, random, sync::io};
 use wasmtime_wasi::{WasiCtx, WasiCtxView, WasiView};
@@ -16,6 +14,7 @@ use wasmtime_wasi::{WasiCtx, WasiCtxView, WasiView};
 use crate::budget::Limits;
 use crate::imap::{Opens, Reading};
 use crate::run::unanswered;
+use crate::signing::Signing;
 use crate::{Effects, Fetch, Received};
 
 /// The `source` world of the contract.
@@ -90,12 +89,11 @@ pub(crate) struct Call {
     pub(crate) table: ResourceTable,
     /// When the call began, which its monotonic clock counts from.
     pub(crate) started: Instant,
-    /// When the call's time is up, for a fetch's own timeout and every clock subscription.
-    pub(crate) deadline: Instant,
+    /// When the call's time is up, for a fetch's own timeout and every clock subscription, and
+    /// the tokens it signed in for.
+    pub(crate) signing: Signing,
     pub(crate) limits: Limits,
     pub(crate) fetches: Vec<Fetch>,
-    /// The tokens this call has signed in for, by grant.
-    pub(crate) bearers: BTreeMap<CredentialName, Secret>,
     pub(crate) mail: Mail,
 }
 
@@ -156,9 +154,9 @@ impl Call {
         let outgoing = request.admit(&self.allowed, |name| secrets.get(name.as_str(), &reason))?;
         let bearer = outgoing
             .grant()
-            .map(|grant| self.bearer(grant))
+            .map(|grant| self.signing.token(grant, &self.effects))
             .transpose()?;
-        let left = self.left()?;
+        let left = self.signing.left()?;
         let mut req = Req::get(outgoing.url().to_string())
             .timeout(left)
             .limit(MAX_RESPONSE);
@@ -179,26 +177,6 @@ impl Call {
         ))
     }
 
-    /// The time the call has left, refused once it has none.
-    pub(crate) fn left(&self) -> Result<Duration, Refusal> {
-        self.deadline
-            .checked_duration_since(Instant::now())
-            .ok_or(Refusal::TimedOut)
-    }
-
-    /// The token `grant` signs in for, minted once in a call.
-    fn bearer(&mut self, grant: &Admitted<Reads>) -> Result<Secret, Refusal> {
-        if let Some(token) = self.bearers.get(grant.name()) {
-            return Ok(token.clone());
-        }
-        let left = self.left()?;
-        let token = crate::bearer::mint(grant, &self.effects, left)?;
-        self.bearers.insert(grant.name().clone(), token.clone());
-        Ok(token)
-    }
-}
-
-impl Call {
     /// One fetch as the host saw it, recorded whatever its outcome. A mailbox's call keeps what
     /// an answer carried for the provenance law.
     fn fetched(&mut self, request: Request) -> Result<(u16, Vec<u8>), String> {
