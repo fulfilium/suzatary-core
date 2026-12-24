@@ -14,7 +14,7 @@ import type {
   SpecNode,
 } from "../wire/generated/wire"
 import type { BlockDrawing } from "../wire/generated/wire"
-import type { Basis, Dressed, Held, Offset, Placed, Revision, Streamed, Days, UnsentRead, Windowed as PageWindow } from "../wire/generated/pages"
+import type { Basis, Dressed, Held, Offset, Placed, Revision, Streamed, Days, Talk, UnsentRead, Windowed as PageWindow } from "../wire/generated/pages"
 import type { AnsweredBlock, AskedWindow, ChainStore, Chains, Core, Drawing, Beside, Setting, Standing, Window, Withheld, Spellable } from "./core"
 import { TITLES_SCOPE, WHOLE_SCOPE, conversationScope } from "./core"
 import replicasync from "../prodrome/replicasync"
@@ -93,6 +93,9 @@ export namespace questions {
     | { readonly type: "Read"; readonly reading: Name; readonly at: string; readonly specs: Readonly<Record<string, readonly SpecNode[]>>; readonly functions: Readonly<Record<string, SpecNode>> }
     | { readonly type: "Unheld" }
 
+  // The talk about one thing, or that a line of the conversation is here without its words, so the talk cannot be read.
+  export type Talked = Talk | "Unread"
+
   export type NotHere = { readonly type: "NotHere"; readonly lines: number; readonly why: string }
 
   export type Whole<A> = { readonly type: "Held"; readonly v: A } | NotHere
@@ -167,10 +170,9 @@ export namespace questions {
     // Every conversation the skeleton holds, each row as far as the device holds its words, asked for behind it.
     Conversations: { q: Record<never, never>; a: ConversationsPayload }
     Conversation: { q: { readonly id: string; readonly window: Window; readonly memory: MemoryPayload | null }; a: One }
-    // Whether the conversation, as this device holds it whole, has a turn about `about`; nothing is fetched or pulled for
-    // it, so a conversation the device holds no whole copy of has said nothing yet. The read is the conversation's
+    // What the conversation's lines say of `about`; nothing is fetched or pulled for it. The read is the conversation's
     // memoized transcript and one pass over its turns.
-    Talk: { q: { readonly id: string; readonly about: string }; a: "Quiet" | "Talking" }
+    Talk: { q: { readonly id: string; readonly about: string }; a: Talked }
     // Read back to the turn it must reach, grouped into rounds on the owner's days `offsets` read.
     Window: {
       q: { readonly id: string; readonly window: AskedWindow; readonly memory: MemoryPayload | null; readonly drawn: readonly Drawn[]; readonly offsets: readonly Offset[] }
@@ -501,9 +503,7 @@ export namespace questions {
           return sync.engine.sync.restored
             .get()
             .then(turn)
-            .then((): "Quiet" | "Talking" =>
-              sync.holds(id) && sync.lacking(conversationScope(id)) === 0 && talksOf(held, id, about) ? "Talking" : "Quiet",
-            )
+            .then((): Talked => (sync.lacking(conversationScope(id)) > 0 ? "Unread" : talksOf(held, id, about) ? "Talking" : "Quiet"))
         }
         case "Window": {
           const { id, window, memory, drawn, offsets } = q
