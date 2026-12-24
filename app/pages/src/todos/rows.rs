@@ -235,14 +235,7 @@ impl Model {
         };
         let goals: Vec<&Does> = shown.works().iter().flat_map(|work| &work.goals).collect();
         if goals.is_empty() {
-            let priced = self
-                .fold
-                .as_ref()
-                .is_some_and(|f| f.needs(&self.chain).prices());
-            return priced
-                .then(|| line("goals", "", "Serves no goal yet"))
-                .into_iter()
-                .collect();
+            return self.counted_by(shown.entry(), within);
         }
         let few = match fold {
             Fold::Open => goals.len(),
@@ -270,6 +263,32 @@ impl Model {
             lines.push(line("more", "", &format!("and {more} more")));
         }
         lines
+    }
+
+    /// The groups that count a todo which moves no goal of its own. They have no level "once done" to give, so none is
+    /// printed.
+    fn counted_by(&self, e: &Entry, within: Within<'_>) -> Vec<(String, Node<Never>)> {
+        let Some(fold) = &self.fold else {
+            return Vec::new();
+        };
+        let mut groups = fold.groups().holding(&e.todo).peekable();
+        if groups.peek().is_none() {
+            let priced = fold.needs(&self.chain).prices();
+            return priced
+                .then(|| line("goals", "", "Serves no goal yet"))
+                .into_iter()
+                .collect();
+        }
+        groups
+            .filter(|group| !matches!(within, Within::Goal(goal) if goal == *group))
+            .map(|group| {
+                let name = view! { Span "goalname" [self.name_of(group)] };
+                (
+                    format!("group:{group}"),
+                    view! { P "unfolds-fact goalline" [name] },
+                )
+            })
+            .collect()
     }
 
     fn opened_row(&self, e: &Entry) -> Vec<Node<Msg>> {

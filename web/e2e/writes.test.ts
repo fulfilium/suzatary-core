@@ -6,7 +6,7 @@
 
 import assert from "node:assert/strict";
 
-import { ADD_HANDLE, ADD_SHEET, CHAIN_LITERALS, EDIT_SAVE, EDIT_SHEET, INBOX_HELD, ON_ITS_WAY, ROWS, WRITE_BASE, addTodo, answered, atTheTerminal, doneFromList, everyTodo, fold, letIn, openEditSheet, openInPlace, openTodo, piledSays, reveal, row, rowDone, rowTitle, suite, tapped, untilReplica } from "./harness";
+import { ADD_HANDLE, ADD_SHEET, CHAIN_LITERALS, EDIT_SAVE, EDIT_SHEET, INBOX_HELD, ON_ITS_WAY, ROWS, WRITE_BASE, addTodo, answered, atTheTerminal, doneFromList, everyTodo, fold, letIn, openEditSheet, openInPlace, openTodo, piledSays, reveal, row, rowDone, suite, tapped, untilReplica } from "./harness";
 import cast from "../test/cast";
 
 const { todos, owner } = cast.world;
@@ -190,7 +190,7 @@ app.scene("the editor highlights markup, previews it live, refuses what does not
     "the last page that compiled stays, marked stale, so nothing jumps under the cursor",
   );
   await tapped(app.page, EDIT_SAVE);
-  await app.page.waitFor(`document.querySelector("${EDIT_SHEET} .formrefusal")?.textContent?.includes("1:22: unexpected closing bracket") === true`, {
+  await app.page.waitFor(`[...document.querySelectorAll("${EDIT_SHEET} .formrefusal")].some((said) => said.textContent.includes("1:22: unexpected closing bracket"))`, {
     timeout: 8000,
   });
 
@@ -248,7 +248,7 @@ app.scene("deferring a todo takes it to the bottom of the list, fully fulfilled 
   const id = await addTodo(app.page, "Defer me until later", 7);
   // In a ranked store a todo in no group has no price, so the terminal puts it under one before the order is read.
   atTheTerminal(["todo", "update", "home", "--members", `+${id}`]);
-  await app.page.waitFor(letIn(`document.querySelector('.stand [data-key="t:/home"]') !== null`), { timeout: 15000 });
+  await app.page.waitFor(letIn(`document.querySelector('${row(id)} .goalname')?.textContent === "Home"`), { timeout: 15000 });
   const before = await everyTodo(app.page);
   const indexBefore = before.indexOf(id);
   assert.ok(indexBefore >= 0);
@@ -356,9 +356,7 @@ app.scene("the toast's Undo button reopens what was just completed, and U redoes
     assert.ok(back !== -1, "the line came back");
     assert.ok(!seen.slice(back).includes(null), `once back, the line never left the list before the reading that holds the undo: ${JSON.stringify(seen)}`);
 
-    await app.page.waitFor(
-      `(() => { const m = document.querySelector('${rowTitle(id)}'); m?.focus(); return m !== null && document.activeElement === m; })()`,
-    );
+    await openInPlace(app.page, id);
     await app.page.press("U");
     await app.page.waitFor(
       `fetch("/api/fold").then((r) => r.json()).then((b) => b.entries.some((e) => e.todo === "${id}" && e.state === "completed"))`,
@@ -424,11 +422,13 @@ app.scene("A group's chip on the edit sheet attaches the todo to it, and the tod
   await app.page.navigate(`${WRITE_BASE}/#/todo/${todos.high.id}`);
   await app.page.reload();
   await untilReplica(app.page);
-  await tapped(app.page, `${EDIT_SHEET} .fold`);
+  await openEditSheet(app.page);
+  await tapped(app.page, `${EDIT_SHEET} .editmore button`);
   const chip = `[...document.querySelectorAll("${EDIT_SHEET} [role=switch]")].find((b) => b.textContent.trim() === ${JSON.stringify(group)})`;
   await app.page.waitFor(`${chip}?.getAttribute("aria-checked") === "false"`, { timeout: 15000 });
   assert.equal(await app.page.evaluate<boolean>(holds), false);
-  await answered(app.page, `the chip ${group}`, () => app.page.clickText("${EDIT_SHEET} [role=switch]", group));
+  await answered(app.page, `the chip ${group}`, () => app.page.clickText(`${EDIT_SHEET} [role=switch]`, group));
+  await answered(app.page, "Save", () => app.page.click(EDIT_SAVE));
   await app.page.waitFor(holds, { timeout: 15000 });
 
   await app.page.reload();
