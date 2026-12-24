@@ -1,7 +1,7 @@
 # A page moves only when its reader acts
 
-Task `stillpage`. This design guides the work that is still open: the box's changes wait while a
-person reads. A tap already moves its item once, at the tap.
+Task `stillpage`. The box's changes wait while a person reads, behind the updates line, and a tap
+moves its item once, at the tap.
 
 ## The rule
 
@@ -22,6 +22,7 @@ answer changes only the item's line in the pile, at a fixed height.
 | At the tap, a todo goes to the pile "Settled today", and a refused act brings it back with its reason. | `app/pages/src/pile.rs` (`Way`, `Why`, `Placed`) |
 | The device holds an Inbox answer for 5 s, and a mail to someone for longer, before it leaves. Undo drops it. | `hold` in `app/pages/src/card.rs`, `Hold` in `web/src/prodrome/journal.ts` |
 | A press on a control that moved in the last 500 ms does nothing. A double tap falls inside that time, and a deliberate next tap does not. | Prosopon's `web/src/prosopon/stay.ts` |
+| The updates line stands: a reading that would move what is on the screen waits behind "N updates" with Show. | The gate and its laws in Prosopon (`still` in `viewtree`, held by the runtime), `holds_input!` in `app/pages/src/runtime.rs`, the line in `web/src/view/toast.ts` |
 
 ## The updates line
 
@@ -31,6 +32,9 @@ answer changes only the item's line in the pile, at a fixed height.
 | A reading would change what is on the screen. | Nothing moves. The foot notice reads "2 updates" with "Show", and stays while the change waits. An act's notice takes its place while that notice lasts. |
 | The person presses Show. | The page takes the newest reading. The first row in the window that still exists keeps its place. |
 | The person leaves the page and opens it again. | The page opens on the newest reading, with no line. |
+| The person acts (a tap, a send). | The answer to the act is drawn at once. Every other reading waits. |
+| The person answers a card in the Inbox. | The card leaves at the tap, and what comes back is drawn at once. No update line follows, also not when the record of the tap retires. |
+| The person sends their own line to the Secretary. | The line and what comes back for it are drawn at once. No update line follows. |
 
 | Waiting | Applied |
 |---|---|
@@ -40,28 +44,16 @@ The line counts the rows that differ between the shown view and the newest one, 
 readings: ten readings that change one row are "1 update". It stands in the foot notice because that
 box is fixed over the window, so it moves nothing, and it is near the thumb.
 
-## The gate
+Whose a reading is follows from the writes its state holds, and not from when it arrives. Each
+reading's `At` names the writes of this tab that its state holds: the box says so for every GET, and
+the tab's own stores say theirs. A reading that takes in or refuses a write the page still waits on
+is drawn at once, and any other reading is news, so an outside write that lands after an act is
+held. So that retiring the record of a tap is not news, a card that no longer asks reads the same
+with that record and without it (`secretary::decided::join`).
 
-```rust
-/// What the runtime does with a page's newest reading.
-pub enum Still {
-    Taken,
-    /// The reading changes `rows` keyed nodes of the window; it waits.
-    Waiting { rows: u32 },
-}
-
-fn still(shown: &View, newest: &View, window: &[Key]) -> Still
-```
-
-The window is the keys of the visible nodes, in order. The host reports it on each scroll. `still`
-compares two view trees over those keys, so Rust tests it without a browser.
-
-Its laws, over sequences of readings, presses and scrolls:
-
-1. **Stillness.** A reading that is `Taken` leaves every node of the window as it was.
-2. **Idempotence.** The same reading twice gives what it gives once.
-3. **Catch-up.** After Show, or a fresh open, the page is the view of the newest reading.
-4. **Order.** Readings that wait and are then shown give the view that the last of them gives alone.
+A page without keyed rows (a todo's page, a conversation) has no window to keep. It takes a reading
+at once and shows no line. The Inbox is held where a row stands in the window. A new card above the
+window is taken at once, and the browser's scroll anchoring keeps the rows where they were.
 
 ## Keeping the place for changes off the screen
 
@@ -71,20 +63,10 @@ scroll anchoring. If a Safari client matters, `scroll.ts` needs an explicit anch
 of a reading: note the first window node's top, patch, scroll by the difference, and set
 `overflow-anchor: none` on the page's boxes.
 
-## Where each piece belongs
-
-The gate, the window report and the anchor name no Suzatary type. They belong in Prosopon: the
-comparison in `viewtree`, the gate in the runtime crate `prosopon`, the window report in `scroll.ts`
-and `host.ts`. The words of the line are this repository's, in `web/src/view/toast.ts`.
-
 ## What is open
 
-1. The gate and the updates line on every page. Each page's own wait goes with it, such as the old
-   tree that `todos.rs` keeps drawn until the worker answers.
-2. The check `stillAround(page, act)` in `web/e2e/harness.ts`. It notes the top of every visible
-   element that holds text, runs `act`, waits two frames, and requires the same tops, except for what
-   the scene's own tap removed. Each scene starts with a screen of content below the window, so that
-   a scroll clamped at the end of the page is not read as a move. It runs on the Todos page, the
-   Inbox and a conversation.
+1. The Todos list still keeps its old tree drawn until the worker answers (`Todos::regrow` in
+   `app/pages/src/todos.rs`), a wait of its own beside the line.
+2. A conversation has no `stillAround` scene (`web/e2e/harness.ts`); Todos and the Inbox have one.
 3. The hold for "Did it", which has no Undo. It needs the chains' acts in the journal
    ([`writepath.md`](writepath.md)).

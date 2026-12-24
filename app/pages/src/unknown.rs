@@ -38,6 +38,11 @@ impl Program for Unknown {
         (o.at.hash, Vec::new())
     }
 
+    fn holds(msg: &Msg) -> Option<viewtree::Source<Self::Slot>> {
+        let Msg::Host(input) = msg;
+        input.reading_of()
+    }
+
     fn subscriptions(_: &String) -> Listening<Never, Never> {
         Listening::default()
     }

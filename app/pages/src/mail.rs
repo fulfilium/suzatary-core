@@ -169,6 +169,8 @@ impl Program for Mail {
         (model, Vec::new())
     }
 
+    crate::runtime::holds_input!();
+
     fn subscriptions(m: &Model) -> Listening<Hold, Ask> {
         [
             hold(Hold::First, first(&m.flags)),

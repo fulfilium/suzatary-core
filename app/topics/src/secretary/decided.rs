@@ -21,9 +21,10 @@ pub fn drawn(object: &Object) -> Decided {
 }
 
 /// `row` as this device's journal decides it (`own`, by proposal), and where the journal holds
-/// nothing of the card, as the replica's inbox does, when this device can read it.
+/// nothing of the card, as the replica's inbox does, when this device can read it. A card that no
+/// longer asks takes nothing of the journal, so it reads the same once its tap's record retires.
 pub fn join(row: &mut ProposalRow, fold: Option<&Fold>, own: &BTreeMap<String, CardStanding>) {
-    if let Some(standing) = own.get(&row.proposal) {
+    if let Some(standing) = own.get(&row.proposal).filter(|_| row.state.asks()) {
         row.decided = Decided::Decided {
             standing: standing.clone(),
         };
@@ -32,5 +33,52 @@ pub fn join(row: &mut ProposalRow, fold: Option<&Fold>, own: &BTreeMap<String, C
         .and_then(|(fold, id)| fold.get(&id))
     {
         row.decided = drawn(object);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::secretary::rounds::tests::card;
+    use crate::wire::topics::ProposalState;
+
+    #[test]
+    fn a_card_that_no_longer_asks_reads_the_same_with_and_without_its_tap() {
+        use ProposalState as S;
+        let states = [
+            S::Sent,
+            S::Applied,
+            S::Started,
+            S::Acted,
+            S::Looked,
+            S::Unknown,
+            S::Checked,
+            S::Dismissed,
+            S::Superseded,
+            S::Withdrawn,
+            S::DoneElsewhere,
+            S::Unreadable,
+        ];
+        let standings = [
+            CardStanding::Held { until: 1 },
+            CardStanding::Kept {},
+            CardStanding::Unmade {},
+            CardStanding::Sending {},
+            CardStanding::AwaitingTrust {},
+            CardStanding::Refused {
+                why: "no".to_owned(),
+            },
+            CardStanding::Taken {},
+        ];
+        for state in states {
+            assert!(!state.asks());
+            for standing in &standings {
+                let mut row = card(0, 0);
+                row.state = state;
+                let own = BTreeMap::from([(row.proposal.clone(), standing.clone())]);
+                join(&mut row, None, &own);
+                assert_eq!(row.decided, Decided::Undecided {}, "{state:?} {standing:?}");
+            }
+        }
     }
 }

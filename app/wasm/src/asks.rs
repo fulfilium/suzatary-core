@@ -1,6 +1,7 @@
 //! The asks store as a tab holds it: what the tab asks of the box, and how the box answered.
 
 use prodrome_data::event::Hash;
+use prodrome_data::schema::Schema as _;
 use suzatary_memory::secretary::memory::FactId;
 use suzatary_signatures::devices::PushToken;
 use suzatary_stores::asks::{Answer, Ask, AskEvent, SecretHandle, Standing, latest, read};
@@ -139,5 +140,20 @@ impl Asks {
             })
             .collect();
         json(&Asked { asked: drawn })
+    }
+
+    /// Each change of this device that asked what the box has not answered. Until then the box has
+    /// not had its last word on it, so no reading ends it.
+    pub(crate) fn open_asks(&self) -> Result<Vec<String>, JsError> {
+        if self.0.own_names().next().is_none() {
+            return Ok(Vec::new());
+        }
+        let reading = self.0.reading()?.read().map_err(refused)?;
+        let waiting: Vec<Hash> = read(reading.nodes)
+            .into_iter()
+            .filter(|held| held.standing == Standing::Waiting)
+            .map(|held| held.name)
+            .collect();
+        Ok(self.0.own_changes(|event| waiting.contains(event.key())))
     }
 }

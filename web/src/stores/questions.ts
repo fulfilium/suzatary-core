@@ -394,7 +394,13 @@ export namespace questions {
     const outstanding = (): Outstanding => {
       const held = [...chains.held().flatMap(c => replicasync.held(c.store)), ...stores.held()]
       const over = (h: (typeof held)[number]): boolean => h.standing.type === "Refused" || h.standing.type === "Unmade"
-      return { waiting: held.filter(h => !over(h)).map(h => h.name), refused: held.filter(over).map(h => h.name) }
+      const refused = new Set(held.filter(over).map(h => h.name))
+      // The box holds a tap before it performs it, and performs it before it answers it; an ask or a question stays open
+      // until its answer.
+      const open = stores.unanswered(time.moment())
+      // A held tap has no object to let go of or to hand over, so its row in the journal is its name.
+      const waiting = [...held.filter(h => !over(h)).map(h => h.name), ...stores.decisions.unspelled(), ...open.filter(n => !refused.has(n))]
+      return { waiting, refused: [...refused] }
     }
 
     const answer = (q: Question, turn: Turn): Answer<Kind> | Promise<Answer<Kind>> => {

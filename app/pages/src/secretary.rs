@@ -337,6 +337,8 @@ impl Program for Secretary {
         (m, Vec::new())
     }
 
+    crate::runtime::holds_input!();
+
     fn subscriptions(m: &Model) -> Listening<Hold, Ask> {
         // The question just sent is found in the newest page, whatever the filter.
         let placed = (!m.tagging.is_empty()).then(|| {
