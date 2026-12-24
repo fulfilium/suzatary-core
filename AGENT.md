@@ -408,8 +408,7 @@ options:
 
 With no other option, the box runs the core units and nothing else: the roots refresh, the
 triage timer, the plugin sync, the IMAP watcher and the web. The watcher and the sync read
-the instance at start, so a box with no Microsoft account and no `[[plugins]]` costs
-nothing.
+the instance at start, so a box with no `[[plugins]]` costs nothing.
 
 `systemctl --user` answers with nothing unless `XDG_RUNTIME_DIR` is set, and `deploy.sh`
 refuses to run without it. Export it in every shell you run these commands from:
@@ -738,9 +737,11 @@ The usual failures:
   date chosen when it was minted, and then every push fails. `journalctl --user -u
   suzatary-triage` shows git refusing the credential. The person mints a new token and
   sets it again with `./suzatary secret SUZATARY_DATA_PUSH_TOKEN`. Nothing is lost meanwhile: the commits wait on the box.
-- **Mail stops syncing.** Run `journalctl --user -u suzatary-triage`. `NeedsLogin`
-  means the account's sign-in lapsed: the person runs `./suzatary auth <address>` again,
-  or taps the Inbox card the box files for it.
+- **Mail stops syncing.** Read the account's line in the app's Settings: `Failing since`,
+  then the last line of what the sync answered. The journal of `suzatary-triage` does not hold
+  it. When a sign-in lapsed, the box's own words are `could not sign in:` and the
+  provider's code, such as `invalid_grant`. For a Microsoft account the person then runs
+  `./suzatary auth <address>` again.
 - **`deploy.sh` refuses.** Each refusal is one sentence ending in `Nothing moved.` Do
   what it says. A rev that is not on the followed branch's first-parent chain is refused
   by design, because only gated commits go live.
