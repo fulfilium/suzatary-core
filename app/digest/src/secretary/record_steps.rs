@@ -135,7 +135,7 @@ pub(crate) fn split(
         return Split::default();
     };
     let log = Conversations::new(digest, entries);
-    let lines = leaves(tree.root());
+    let lines: Vec<&Node<Label>> = tree.root().nodes().filter(|node| node.is_leaf()).collect();
     let at = frozen_point(&lines, steps.step, |line| {
         if told::line_in_words(&digest.label(line), shows) {
             line.bytes() + HANDLE_BYTES
@@ -158,13 +158,7 @@ pub(crate) fn split(
         .unwrap_or_default();
     let tail = lines[at..]
         .iter()
-        .filter_map(|&node| {
-            let part = Part {
-                node: *node.name(),
-                span: node.span(),
-            };
-            digest_view::shown_node(&log, part, node, shows)
-        })
+        .filter_map(|&node| digest_view::shown_node(&log, node.part(), node, shows))
         .collect();
     Split { frozen, tail }
 }
@@ -184,55 +178,21 @@ fn frozen_point<M>(lines: &[&Node<M>], step: u64, cost: impl Fn(&Node<M>) -> u64
         .count()
 }
 
-/// The lines of the tree under `root`, in the log's order.
-fn leaves<M>(root: &Node<M>) -> Vec<&Node<M>> {
-    let mut found = Vec::new();
-    let mut stack = vec![root];
-    while let Some(node) = stack.pop() {
-        if node.is_leaf() {
-            found.push(node);
-        } else {
-            stack.extend(node.children().iter().rev());
-        }
-    }
-    found
-}
-
-/// The tree over `lines` alone, each resting on the one before, so the order is theirs: the
-/// tree the log would have if it ended there. A node it closes by a line's name holds as in the
-/// whole log's tree; the nodes at its right edge are its own.
+/// The tree over `lines` alone, the tree the log would have if it ended there. A node it closes by
+/// a line's name holds as in the whole log's tree; the nodes at its right edge are its own.
 fn prefix<M: Measure>(lines: &[&Node<M>]) -> Option<Tree<M>> {
-    let chain = lines
-        .iter()
-        .enumerate()
-        .map(|(at, node)| Leaf {
-            name: *node.name(),
-            parents: at
-                .checked_sub(1)
-                .map(|before| *lines[before].name())
-                .into_iter()
-                .collect(),
-            bytes: u32::try_from(node.bytes()).unwrap_or(u32::MAX),
-            measure: node.measure().clone(),
-        })
-        .collect();
-    // Lines resting each on the one before have no cycle, and none at all have no tree.
-    prodrome_digest::tree(chain).ok().flatten()
+    prodrome_digest::tree_in_order(lines.iter().map(|node| Leaf {
+        name: *node.name(),
+        parents: (),
+        bytes: u32::try_from(node.bytes()).unwrap_or(u32::MAX),
+        measure: node.measure().clone(),
+    }))
 }
 
 /// The node of `tree` that `part` stands for: of the nodes spanning its lines, the one it names.
 fn named<'t, M>(tree: &'t Tree<M>, part: &Part) -> Option<&'t Node<M>> {
-    let covering = tree.cover(part.span.clone())?;
-    let &[mut node] = covering.as_slice() else {
+    let &[node] = tree.cover(part.span.clone())?.as_slice() else {
         return None;
     };
-    loop {
-        if node.name() == &part.node {
-            return Some(node);
-        }
-        let [only] = node.children() else {
-            return None;
-        };
-        node = only;
-    }
+    node.same_lines().find(|node| node.name() == &part.node)
 }

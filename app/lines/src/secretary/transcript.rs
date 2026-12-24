@@ -10,6 +10,7 @@ use prodrome_data::event::{Actor, Envelope, Hash};
 use prodrome_data::literal::Datetime;
 use prodrome_data::schema::Schema as _;
 
+use crate::secretary::again::resting;
 use crate::secretary::answer::{Answer, BoxLine};
 pub use crate::secretary::claim::Retry;
 use crate::secretary::claim::{Asked, Bound, Claims, Due, Line, Mark, Standing, Wakes};
@@ -20,6 +21,7 @@ use crate::secretary::line_shape::LineShape;
 use crate::secretary::sequence;
 use crate::secretary::spoken::Plain;
 use crate::wire::lines::LineWriter;
+use prodrome_data::topo::reach;
 use suzatary_base::conversation_id::ConversationId;
 use suzatary_conversations::secretary::model::Turn;
 use suzatary_conversations::secretary::store::{
@@ -126,51 +128,26 @@ impl Transcript {
 
     /// Every line `line` rests on, directly or not, by its position in [`Transcript::lines`].
     #[must_use]
-    pub fn beneath(&self, line: usize) -> std::collections::BTreeSet<usize> {
-        let mut found = std::collections::BTreeSet::new();
-        let mut pending = self.lines[line].rests_on.clone();
-        while let Some(earlier) = pending.pop() {
-            if found.insert(earlier) {
-                pending.extend(&self.lines[earlier].rests_on);
-            }
-        }
-        found
+    pub fn beneath(&self, line: usize) -> BTreeSet<usize> {
+        self.beneath_all(self.lines[line].rests_on.iter().copied())
     }
 
-    /// The positions of the lines named `names` and of every line they rest on, directly or not.
+    /// The lines named `names` and every line they rest on, directly or not, by position.
     #[must_use]
     pub(crate) fn beneath_names(&self, names: &[Hash]) -> BTreeSet<usize> {
-        let mut found = BTreeSet::new();
-        let mut pending: Vec<usize> = self
-            .lines
-            .iter()
-            .enumerate()
-            .filter(|(_, written)| names.contains(&written.name))
-            .map(|(at, _)| at)
-            .collect();
-        while let Some(at) = pending.pop() {
-            if found.insert(at) {
-                pending.extend(&self.lines[at].rests_on);
-            }
-        }
-        found
+        let lines = self.lines.iter().enumerate();
+        self.beneath_all(lines.filter_map(|(at, line)| names.contains(&line.name).then_some(at)))
     }
 
-    /// The positions of every line that descends from the line at `from`, that line left out.
+    /// The lines at `from` and every line they rest on, directly or not, by position.
+    pub(crate) fn beneath_all(&self, from: impl IntoIterator<Item = usize>) -> BTreeSet<usize> {
+        reach(from, |&at| self.lines[at].rests_on.iter().copied())
+    }
+
+    /// Every line that rests on the line at `line`, directly or not, by position.
     #[must_use]
-    pub(crate) fn descending(&self, from: usize) -> BTreeSet<usize> {
-        let mut found = BTreeSet::from([from]);
-        for at in from + 1..self.lines.len() {
-            if self.lines[at]
-                .rests_on
-                .iter()
-                .any(|parent| found.contains(parent))
-            {
-                found.insert(at);
-            }
-        }
-        found.remove(&from);
-        found
+    pub(crate) fn above(&self, line: usize) -> BTreeSet<usize> {
+        resting(|at| &self.lines[at].rests_on, line, self.lines.len())
     }
 
     /// The turn the line at `line` says, by its index; none for a line that says no turn.

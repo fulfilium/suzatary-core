@@ -12,7 +12,7 @@ use std::fmt::Write as _;
 use std::ops::Range;
 
 use prodrome_data::event::Hash;
-use prodrome_digest::{Measure, Tree};
+use prodrome_digest::Measure;
 
 use serde_json::{Value, json};
 
@@ -302,23 +302,14 @@ pub fn of(
 
 /// The positions in the tree of the lines `asking` leaves out.
 fn sent(reading: &Reading, asking: Asking<'_>) -> BTreeSet<usize> {
-    let mut at = BTreeSet::new();
-    let mut stack: Vec<_> = reading
+    reading
         .digest()
         .tree()
-        .map(Tree::root)
         .into_iter()
-        .collect();
-    while let Some(node) = stack.pop() {
-        if node.is_leaf() {
-            if asking.sent.contains(reading.digest().line(node.name())) {
-                at.insert(node.span().start);
-            }
-        } else {
-            stack.extend(node.children());
-        }
-    }
-    at
+        .flat_map(|tree| tree.root().nodes())
+        .filter(|node| node.is_leaf() && asking.sent.contains(reading.digest().line(node.name())))
+        .map(|line| line.span().start)
+        .collect()
 }
 
 /// The newest of `lines` within `budget` bytes, oldest first; when the oldest do not fit, a first

@@ -757,7 +757,7 @@ fn again(change: &Change<LineEvent>, post: &Post<'_, '_, LinesRule>) -> Result<(
     if how == Rewind::Regenerate && read.claims().standing(asked) != Standing::Settled {
         return refused("this question has no answer yet to ask again");
     }
-    let descends = read.descending(asked);
+    let descends = read.above(asked);
     let moved_on = descends
         .iter()
         .any(|&at| live_turn(at).is_some() && !beneath.contains(&at));
