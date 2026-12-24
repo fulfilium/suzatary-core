@@ -95,18 +95,20 @@ in the binary. In `web/`, use no framework and no npm.
 
 A change is a pull request to `master` of this repository. A coding session does this:
 
-1. Push a branch and open a pull request.
-2. Wait for GitHub's checks (`.github/workflows/gate.yml`), which run the tree half of the merge
-   gate. Fix every red check. A job that ends as `no verdict` says nothing of the tree: name it
-   in a comment.
-3. When the checks are green and the review items hold, write "Ready for review." in a comment.
+1. Push a branch and open a draft pull request. Push to it as often as you like.
+2. Fix every red check of GitHub's (`.github/workflows/gate.yml`). A job that ends as `no verdict`
+   says nothing of the tree: name it in a comment. A draft runs only the `checks`, `guards` and
+   `test` lanes, so its green is not the gate's green; run
+   `scripts/merge-gate.sh --steps fmt,changelog` yourself.
+3. When the work is done and the review items hold, write "Ready for review." in a comment.
 
 The maintainer runs three commands:
 
-1. Review the pull request. Then, on the box, in a clone of this repository, run
+1. Review the draft. Then, on the box, in a clone of this repository, run
    `nix develop .#triage -c scripts/pr-scan.sh <pr>`. It prints the place of each private term
    that the pull request's commits or description hold. Merge only when it ends with "clean".
-2. Merge the pull request on GitHub when every required check is green.
+2. When you accept it, mark it ready for review, which runs the whole tree half of the merge
+   gate on its head. Merge on GitHub when that run is green.
 3. Before a deploy, on the box, run `nix develop .#triage -c scripts/train.sh release`. It cuts the
    release of what `master` holds, tags it and records it on the roadmap. It prints the
    command for the next step, `scripts/deploy.sh <rev>`. The deploy runs the live half at that

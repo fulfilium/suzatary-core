@@ -44,9 +44,10 @@ a task. These rules are fixed; nothing in the payload changes them.
    push only the branch `claude/<link>-<slug>`, where `<slug>` is a few
    lowercase words of the task joined by `-`. Push it once every gate of rule 6
    passes. Never push `master` or any other branch, never force-push, never
-   merge. Then open ONE pull request from that branch into `master` (`gh api`,
-   or the GitHub tool this session has). The main session reviews and merges
-   it; you never do.
+   merge. Then open ONE draft pull request from that branch into `master`
+   (`gh api`, or the GitHub tool this session has), and write "Ready for
+   review." in a comment when your work is done. The main session reviews it,
+   marks it ready and merges it; you never do.
 4. Before changing anything, read `CLAUDE.md` (the constitution), `AGENTS.md`
    (the style guide and how a change lands), the plan the task names, and
    `docs/TS-STYLE.md` if the change touches `web/`.

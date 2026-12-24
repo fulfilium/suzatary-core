@@ -179,12 +179,14 @@ fn gallery_parts_hold_every_scene_once() {
     }
 }
 
-/// gate.yml's `on:`: a train's gate branch, a pull request to master, and the nightly on master.
-const GATE_ON: [&str; 8] = [
+/// gate.yml's `on:`: a train's gate branch, a pull request to master, also as it is marked ready,
+/// and the nightly on master.
+const GATE_ON: [&str; 9] = [
     "push:",
     "branches: [ 'gate/**' ]",
     "pull_request:",
     "branches: [ master ]",
+    "types: [ opened, synchronize, reopened, ready_for_review ]",
     "schedule:",
     "- cron: '27 3 * * *'",
     "workflow_dispatch:",
@@ -321,8 +323,10 @@ fn gate_store_yml_saves_the_one_store_on_master() {
 fn conjuncts(body: &str, job: &str) -> Option<BTreeSet<String>> {
     let mut lines = body
         .lines()
+        .skip_while(|l| l.trim_end() != "jobs:")
         .skip_while(|l| l.trim_end() != format!("  {job}:"))
-        .skip(1);
+        .skip(1)
+        .take_while(|l| job_name(l).is_none());
     let first = lines.find_map(|l| l.strip_prefix("    if: "))?;
     let text = if first == ">-" {
         let folded: Vec<&str> = lines
@@ -338,6 +342,35 @@ fn conjuncts(body: &str, job: &str) -> Option<BTreeSet<String>> {
         .split("&&")
         .map(|c| (!c.contains("||")).then(|| c.trim().to_owned()))
         .collect()
+}
+
+/// The name a line of `jobs:` gives a job, where it starts one.
+fn job_name(line: &str) -> Option<&str> {
+    let name = line.strip_prefix("  ")?.strip_suffix(':')?;
+    (!name.starts_with(' ')).then_some(name)
+}
+
+/// On a draft `gate-quick` runs, with `checks`, `test` and `guards`, and no other job takes a
+/// runner; a ready pull request runs them all.
+#[test]
+fn gate_yml_runs_the_quick_lanes_alone_on_a_draft() {
+    let body = code(".github/workflows/gate.yml");
+    let jobs = body.split_once("\njobs:\n").expect("jobs").1;
+    let on_a_draft: Vec<&str> = (jobs.lines())
+        .filter_map(job_name)
+        .filter(|job| {
+            !conjuncts(&body, job)
+                .is_some_and(|all| all.contains("!github.event.pull_request.draft"))
+        })
+        .collect();
+    assert_eq!(on_a_draft, ["gate-quick"]);
+    let lanes: Vec<&str> = (jobs.lines())
+        .skip_while(|line| job_name(line) != Some("gate-quick"))
+        .skip(1)
+        .take_while(|line| job_name(line).is_none())
+        .filter_map(|line| field(line, "lane"))
+        .collect();
+    assert_eq!(lanes, ["checks", "test", "guards"]);
 }
 
 /// A `workflow_run` job holds the repository's token whatever started the run it follows, a
@@ -465,8 +498,7 @@ fn core_settings_turns_on_exactly_the_workflows_that_run_in_core() {
         let jobs: Vec<&str> = body
             .lines()
             .skip_while(|line| *line != "jobs:")
-            .filter_map(|line| line.strip_prefix("  ")?.strip_suffix(':'))
-            .filter(|name| !name.starts_with(' '))
+            .filter_map(job_name)
             .collect();
         trigger(body) == GATE_ON
             || jobs.iter().all(|job| {

@@ -4,17 +4,19 @@
 //! Acts are stored and events are not, because an `Authored` built at proposal time would undo
 //! whatever moved on the chain since; a direct write and a tap build each act the same way.
 
+use crate::secretary::addition::{Addition, Provenance};
+use crate::secretary::revision::Revision;
 use prodrome_data::event::TodoId;
-use prodrome_data::literal::{ProdromeError, Value as LiteralValue};
+use prodrome_data::literal::ProdromeError;
 use prodrome_todo::group::{Edge, Referent};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use crate::priced::Priced;
-use crate::secretary::saying::{Said, Saying};
+use crate::secretary::saying::{Remark, Said};
 use crate::situations;
-use prodrome_data::literal::codec::{Constructor, Fields, Literal, arm, no_arm, record};
+use prodrome_data::literal::codec::Literal;
 use suzatary_base::capability::{Datetime, Typeset};
 use suzatary_base::refusal::{Refusal, shown as quoted};
 use suzatary_base::writer::Writer;
@@ -22,8 +24,7 @@ use suzatary_base::zone::Moment;
 use suzatary_record::entries;
 use suzatary_record::level::Level;
 use suzatary_record::moves::{Moving, text};
-use suzatary_record::record::{ChainEvent, Node, Sides, Source, TodoEvent};
-use suzatary_record::todo::price::FLAT_PRICE;
+use suzatary_record::record::{ChainEvent, Node, Sides, TodoEvent};
 use suzatary_record::todo::{Patch, Price, TodoFields, TodoPatch};
 use suzatary_signatures::believed::{Believed, Preview};
 use suzatary_todo::authoring::{self, NewTodo};
@@ -33,23 +34,12 @@ use suzatary_todo::waits::Waits;
 
 /// One chain act; no `Undo`, since the last event may be the owner's. It serialises as the JSON a
 /// model is shown, and never reads from it.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Literal)]
 #[serde(tag = "act", rename_all = "lowercase")]
+#[literal(crate = prodrome_data)]
 pub enum Act {
-    Add {
-        todo: String,
-        #[serde(flatten)]
-        fields: TodoFields,
-        /// Left out of the JSON form, which only a model reads; the stored literal carries it.
-        #[serde(skip)]
-        from: Provenance,
-    },
-    Update {
-        todo: String,
-        /// Only what is named changes.
-        #[serde(flatten)]
-        fields: TodoPatch,
-    },
+    Add(Addition),
+    Update(Revision),
     Complete {
         todo: String,
         /// What happened, in a sentence. "" for none.
@@ -74,7 +64,8 @@ pub enum Act {
     /// Set a situation's level, with a fresh reason for it.
     Reprice {
         todo: String,
-        /// A whole percentage, stored as the `FlatPrice` it always was.
+        /// A whole percentage.
+        #[literal(rename = "priority", with = flat_price)]
         level: u32,
         rationale: String,
     },
@@ -108,18 +99,7 @@ pub enum Act {
     },
     /// Record a note, a decision or a rule on a todo, which reaches the todos below it, or revise
     /// or retire one of its entries.
-    Note { todo: String, saying: Saying },
-}
-
-/// What an added todo carries beyond its fields; every part is optional data, and the default
-/// is a todo created today from no message, under no parent.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
-pub struct Provenance {
-    pub source: Option<Source>,
-    /// The day it is created on, at midnight; `None` is the day it is built.
-    pub created: Option<Datetime>,
-    /// The todo it is a subtodo of: the parent's price gains a reference to it in the same act.
-    pub parent: Option<String>,
+    Note(Remark),
 }
 
 #[derive(Deserialize, JsonSchema)]
@@ -202,7 +182,7 @@ fn added_of(
         waiting_on,
         parent,
     } = crate::verb::parse(fields)?;
-    Ok(Act::Add {
+    Ok(Act::Add(Addition {
         todo,
         fields: TodoFields {
             body,
@@ -217,7 +197,7 @@ fn added_of(
             parent,
             ..Provenance::default()
         },
-    })
+    }))
 }
 
 /// An `update` as a model spelled it, its price already read.
@@ -234,7 +214,7 @@ fn updated_of(
         waiting_on,
         clear_waiting_on,
     } = crate::verb::parse(fields)?;
-    Ok(Act::Update {
+    Ok(Act::Update(Revision {
         todo,
         fields: TodoPatch {
             body: body.into(),
@@ -246,15 +226,15 @@ fn updated_of(
             clear_waiting_on,
             ..TodoPatch::default()
         },
-    })
+    }))
 }
 
 impl Act {
     #[must_use]
     pub fn todo(&self) -> &str {
         match self {
-            Act::Add { todo, .. }
-            | Act::Update { todo, .. }
+            Act::Add(Addition { todo, .. })
+            | Act::Update(Revision { todo, .. })
             | Act::Complete { todo, .. }
             | Act::Cancel { todo, .. }
             | Act::Reopen { todo, .. }
@@ -265,7 +245,7 @@ impl Act {
             }
             | Act::Moves { todo, .. }
             | Act::Members { group: todo, .. }
-            | Act::Note { todo, .. } => todo,
+            | Act::Note(Remark { todo, .. }) => todo,
         }
     }
 
@@ -273,8 +253,8 @@ impl Act {
     #[must_use]
     pub fn word(&self) -> &'static str {
         match self {
-            Act::Add { .. } => "add",
-            Act::Update { .. } => "update",
+            Act::Add(_) => "add",
+            Act::Update(_) => "update",
             Act::Complete { .. } => "complete",
             Act::Cancel { .. } => "cancel",
             Act::Reopen { .. } => "reopen",
@@ -283,7 +263,7 @@ impl Act {
             Act::Situation { .. } => "situation",
             Act::Moves { .. } => "moves",
             Act::Members { .. } => "members",
-            Act::Note { .. } => "note",
+            Act::Note(_) => "note",
         }
     }
 
@@ -351,10 +331,10 @@ impl Act {
                     remove,
                 })
             }
-            "note" => Ok(Act::Note {
+            "note" => Ok(Act::Note(Remark {
                 todo,
                 saying: crate::verb::parse::<Said>(fields)?.saying()?,
-            }),
+            })),
             other => Err(Refusal::bad_request(format!(
                 "no act named {} — an act is one of add, update, complete, cancel, reopen, tend, \
                  reprice, situation, moves, members, note",
@@ -380,8 +360,10 @@ impl Act {
         let nodes = &sides.0[..];
         let at = now.at;
         match self {
-            Act::Add { todo, fields, from } => added(todo, fields, from, chain, sides, building),
-            Act::Update { todo, fields } => revised(todo, fields, chain, sides, building),
+            Act::Add(Addition { todo, fields, from }) => {
+                added(todo, fields, from, chain, sides, building)
+            }
+            Act::Update(Revision { todo, fields }) => revised(todo, fields, chain, sides, building),
             Act::Reprice {
                 todo,
                 level,
@@ -436,7 +418,7 @@ impl Act {
             Act::Members { group, add, remove } => {
                 regrouped(group, add, remove, sides, building).map(|event| vec![event])
             }
-            Act::Note { todo, saying } => entries::revision(
+            Act::Note(Remark { todo, saying }) => entries::revision(
                 sides,
                 untrusted,
                 todo,
@@ -880,288 +862,20 @@ pub fn acts_of(acts: Option<&Value>) -> Result<Vec<Act>, Refusal> {
         .collect()
 }
 
-/// `Add(todo, ...)`: a new todo's fields, its price under `priority`.
-pub const ADD: Constructor = (
-    "Add",
-    &[
-        "todo",
-        "body",
-        "rationale",
-        "kind",
-        "category",
-        "priority",
-        "detail",
-        "waiting_on",
-    ],
-);
-/// An add with a [`Provenance`]: a shipped kind's fields are frozen, so it prints as a kind of
-/// its own and every `Add` already stored reads as it did.
-pub const ADD_FROM: Constructor = (
-    "AddFrom",
-    &[
-        "todo",
-        "body",
-        "rationale",
-        "kind",
-        "category",
-        "priority",
-        "detail",
-        "waiting_on",
-        "source",
-        "created",
-        "parent",
-    ],
-);
-/// `Update(todo, ...)`: each field `None` where it is kept.
-pub const UPDATE: Constructor = (
-    "Update",
-    &[
-        "todo",
-        "body",
-        "detail",
-        "detail_append",
-        "rationale",
-        "priority",
-        "waiting_on",
-        "clear_waiting_on",
-        "category",
-        "subtodos",
-        "defer_to",
-    ],
-);
-pub const COMPLETE: Constructor = ("Complete", &["todo", "note"]);
-pub const CANCEL: Constructor = ("Cancel", &["todo", "note"]);
-pub const REOPEN: Constructor = ("Reopen", &["todo", "note"]);
-pub const TEND: Constructor = ("Tend", &["todo", "note"]);
-pub const REPRICE: Constructor = ("Reprice", &["todo", "priority", "rationale"]);
-/// `Situation(situation, title, component, level, why)`: a situation declared at a percentage level.
-pub const SITUATION: Constructor = (
-    "Situation",
-    &["situation", "title", "component", "level", "why"],
-);
-/// `Moves(todo, moves, due, why)`: edits to a todo's moves, and its deadline where one is named.
-pub const MOVES: Constructor = ("Moves", &["todo", "moves", "due", "why"]);
-/// `Members(group, add, remove)`: the todos to attach to a group and to detach from it.
-pub const MEMBERS: Constructor = ("Members", &["group", "add", "remove"]);
+/// A reprice's level, stored as the price it was before a situation held a level.
+mod flat_price {
+    use std::fmt::Display;
 
-/// A stored `Update`.
-fn updated(mut fields: Fields) -> Result<Act, ProdromeError> {
-    Ok(Act::Update {
-        todo: fields.get("todo")?,
-        fields: TodoPatch {
-            body: fields.get("body")?,
-            detail: fields.get("detail")?,
-            detail_append: fields.get("detail_append")?,
-            rationale: fields.get("rationale")?,
-            price: fields.get("priority")?,
-            waiting_on: fields.get("waiting_on")?,
-            clear_waiting_on: fields.get("clear_waiting_on")?,
-            category: fields.get("category")?,
-            subtodos: fields.get("subtodos")?,
-            defer_to: fields.get("defer_to")?,
-        },
-    })
-}
+    use prodrome_data::literal::codec::{Fields, Literal, record};
+    use prodrome_data::literal::{ProdromeError, Value};
+    use suzatary_record::todo::price::FLAT_PRICE;
 
-// By hand: its reads refuse as `Fields` does.
-impl Literal for Act {
-    fn to_value(&self) -> LiteralValue {
-        let noted = |signature, todo: &String, note: &String| {
-            record(signature, vec![todo.to_value(), note.to_value()])
-        };
-        match self {
-            Act::Add { todo, fields, from } => {
-                let mut values = vec![
-                    todo.to_value(),
-                    fields.body.to_value(),
-                    fields.rationale.to_value(),
-                    fields.kind.to_value(),
-                    fields.category.to_value(),
-                    fields.price.to_value(),
-                    fields.detail.to_value(),
-                    fields.waiting_on.to_value(),
-                ];
-                if *from == Provenance::default() {
-                    record(ADD, values)
-                } else {
-                    values.extend([
-                        from.source.to_value(),
-                        from.created.to_value(),
-                        from.parent.to_value(),
-                    ]);
-                    record(ADD_FROM, values)
-                }
-            }
-            Act::Update { todo, fields } => record(
-                UPDATE,
-                vec![
-                    todo.to_value(),
-                    fields.body.to_value(),
-                    fields.detail.to_value(),
-                    fields.detail_append.to_value(),
-                    fields.rationale.to_value(),
-                    fields.price.to_value(),
-                    fields.waiting_on.to_value(),
-                    fields.clear_waiting_on.to_value(),
-                    fields.category.to_value(),
-                    fields.subtodos.to_value(),
-                    fields.defer_to.to_value(),
-                ],
-            ),
-            Act::Complete { todo, note } => noted(COMPLETE, todo, note),
-            Act::Cancel { todo, note } => noted(CANCEL, todo, note),
-            Act::Reopen { todo, note } => noted(REOPEN, todo, note),
-            Act::Tend { todo, note } => noted(TEND, todo, note),
-            Act::Reprice {
-                todo,
-                level,
-                rationale,
-            } => record(
-                REPRICE,
-                vec![
-                    todo.to_value(),
-                    record(FLAT_PRICE, vec![level.to_value()]),
-                    rationale.to_value(),
-                ],
-            ),
-            Act::Situation {
-                situation,
-                title,
-                component,
-                level,
-                why,
-            } => record(
-                SITUATION,
-                vec![
-                    situation.to_value(),
-                    title.to_value(),
-                    component.to_value(),
-                    level.to_value(),
-                    why.to_value(),
-                ],
-            ),
-            Act::Moves {
-                todo,
-                moves,
-                due,
-                why,
-            } => record(
-                MOVES,
-                vec![
-                    todo.to_value(),
-                    moves.to_value(),
-                    due.to_value(),
-                    why.to_value(),
-                ],
-            ),
-            Act::Members { group, add, remove } => record(
-                MEMBERS,
-                vec![group.to_value(), add.to_value(), remove.to_value()],
-            ),
-            Act::Note { todo, saying } => saying.stored(todo),
-        }
+    pub(super) fn to_value(level: &impl Literal) -> Value {
+        record(FLAT_PRICE, vec![level.to_value()])
     }
 
-    fn from_value(value: LiteralValue) -> Result<Self, ProdromeError> {
-        fn noted(
-            value: LiteralValue,
-            signature: Constructor,
-        ) -> Result<(String, String), ProdromeError> {
-            let mut fields = Fields::of(value, signature)?;
-            Ok((fields.get("todo")?, fields.get("note")?))
-        }
-        let added = |fields: &mut Fields, from| -> Result<Act, ProdromeError> {
-            Ok(Act::Add {
-                todo: fields.get("todo")?,
-                fields: TodoFields {
-                    body: fields.get("body")?,
-                    rationale: fields.get("rationale")?,
-                    kind: fields.get("kind")?,
-                    category: fields.get("category")?,
-                    price: fields.get("priority")?,
-                    detail: fields.get("detail")?,
-                    waiting_on: fields.get("waiting_on")?,
-                },
-                from,
-            })
-        };
-        Ok(match arm(&value)?.to_owned().as_str() {
-            "Add" => added(&mut Fields::of(value, ADD)?, Provenance::default())?,
-            "AddFrom" => {
-                let mut fields = Fields::of(value, ADD_FROM)?;
-                let from = Provenance {
-                    source: fields.get("source")?,
-                    created: fields.get("created")?,
-                    parent: fields.get("parent")?,
-                };
-                added(&mut fields, from)?
-            }
-            "Update" => updated(Fields::of(value, UPDATE)?)?,
-            "Complete" => {
-                let (todo, note) = noted(value, COMPLETE)?;
-                Act::Complete { todo, note }
-            }
-            "Cancel" => {
-                let (todo, note) = noted(value, CANCEL)?;
-                Act::Cancel { todo, note }
-            }
-            "Reopen" => {
-                let (todo, note) = noted(value, REOPEN)?;
-                Act::Reopen { todo, note }
-            }
-            "Tend" => {
-                let (todo, note) = noted(value, TEND)?;
-                Act::Tend { todo, note }
-            }
-            // A reprice stores a situation's level as the `FlatPrice` it always was.
-            "Reprice" => {
-                let mut fields = Fields::of(value, REPRICE)?;
-                let price = fields
-                    .call()
-                    .fields
-                    .iter()
-                    .position(|(name, _)| name == "priority")
-                    .map(|at| fields.call().fields.remove(at).1)
-                    .ok_or_else(|| ProdromeError::invalid("priority: absent"))?;
-                Act::Reprice {
-                    todo: fields.get("todo")?,
-                    level: Fields::of(price, FLAT_PRICE)?.get("percent")?,
-                    rationale: fields.get("rationale")?,
-                }
-            }
-            "Situation" => {
-                let mut fields = Fields::of(value, SITUATION)?;
-                Act::Situation {
-                    situation: fields.get("situation")?,
-                    title: fields.get("title")?,
-                    component: fields.get("component")?,
-                    level: fields.get("level")?,
-                    why: fields.get("why")?,
-                }
-            }
-            "Moves" => {
-                let mut fields = Fields::of(value, MOVES)?;
-                Act::Moves {
-                    todo: fields.get("todo")?,
-                    moves: fields.get("moves")?,
-                    due: fields.get("due")?,
-                    why: fields.get("why")?,
-                }
-            }
-            "Members" => {
-                let mut fields = Fields::of(value, MEMBERS)?;
-                Act::Members {
-                    group: fields.get("group")?,
-                    add: fields.get("add")?,
-                    remove: fields.get("remove")?,
-                }
-            }
-            "Note" | "ReviseNote" | "RetireNote" => {
-                let (todo, saying) = Saying::of_stored(value)?;
-                Act::Note { todo, saying }
-            }
-            other => return Err(no_arm("Act", other)),
-        })
+    pub(super) fn from_field(value: Value, _: &dyn Display) -> Result<u32, ProdromeError> {
+        Fields::of(value, FLAT_PRICE)?.get("percent")
     }
 }
 
@@ -1201,7 +915,7 @@ mod tests {
         )
         .expect("one act");
         assert!(
-            matches!(&listed[0], Act::Add { from, .. } if from.parent.as_deref() == Some("audit")),
+            matches!(&listed[0], Act::Add(Addition { from, .. }) if from.parent.as_deref() == Some("audit")),
             "{listed:?}"
         );
     }
@@ -1210,18 +924,20 @@ mod tests {
     /// deployment names one now, and the todo it makes is the todo a card with none makes.
     #[test]
     fn a_stored_add_with_a_category_performs_as_one_with_none() {
-        let add = |category: &str| Act::Add {
-            todo: "permitfiling".to_owned(),
-            fields: TodoFields {
-                body: "File the permit renewal".to_owned(),
-                rationale: "A real consequence within weeks.".to_owned(),
-                kind: "todo".to_owned(),
-                category: category.to_owned(),
-                price: None,
-                detail: String::new(),
-                waiting_on: String::new(),
-            },
-            from: Provenance::default(),
+        let add = |category: &str| {
+            Act::Add(Addition {
+                todo: "permitfiling".to_owned(),
+                fields: TodoFields {
+                    body: "File the permit renewal".to_owned(),
+                    rationale: "A real consequence within weeks.".to_owned(),
+                    kind: "todo".to_owned(),
+                    category: category.to_owned(),
+                    price: None,
+                    detail: String::new(),
+                    waiting_on: String::new(),
+                },
+                from: Provenance::default(),
+            })
         };
         let now = suzatary_base::zone::Moment {
             at: Datetime::new(2026, 9, 26, 12, 0, 0, 0).expect("an instant"),

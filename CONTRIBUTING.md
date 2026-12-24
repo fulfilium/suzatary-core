@@ -36,6 +36,11 @@ A change reaches `master` only after the merge gate passes on it:
 $ nix develop .#triage -c scripts/merge-gate.sh --no-live
 ```
 
+Open your pull request as a draft, and push to it as often as you like. A draft runs only the
+`checks`, `guards` and `test` lanes on GitHub, so its green is not the gate's green. When the
+work is done, write "Ready for review." in a comment. A maintainer reads the draft and, once
+they accept it, marks it ready for review, which runs the whole gate.
+
 The gate runs every step, even after a step fails. It prints the result and the time of each
 step. The steps are:
 
