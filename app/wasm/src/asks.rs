@@ -142,15 +142,15 @@ impl Asks {
         json(&Asked { asked: drawn })
     }
 
-    /// `[<name>]`: each change of this device that asked what the box has not answered. Until then the box has not
-    /// had its last word on it, so no reading ends it.
-    pub fn unanswered(&self) -> Result<String, JsError> {
+    /// Each change of this device that asked what the box has not answered. Until then the box has
+    /// not had its last word on it, so no reading ends it.
+    pub(crate) fn open_asks(&self) -> Result<Vec<String>, JsError> {
         let reading = self.0.reading()?.read().map_err(refused)?;
         let waiting: Vec<Hash> = read(reading.nodes)
             .into_iter()
             .filter(|held| held.standing == Standing::Waiting)
             .map(|held| held.name)
             .collect();
-        json(&self.0.own_changes(|event| waiting.contains(event.key())))
+        Ok(self.0.own_changes(|event| waiting.contains(event.key())))
     }
 }

@@ -59,6 +59,8 @@ export interface Core {
   chain_form: (bytes: Uint8Array) => string;
   lines_form: (bytes: Uint8Array) => string;
   inbox_form: (bytes: Uint8Array) => string;
+  /** `[<name>]`: each write of this device the box has still to answer at `at`: an ask, a tap, a question. */
+  unanswered: (asks: AskStore, proposals: Proposals, lines: Lines, at: string) => string;
   /** The device's two rows of own lines, `{records: [{literal, keys, answer}]}`, joined: per print, the furthest answer. */
   own_lines_join: (a: string, b: string) => string;
   /** The own lines' row with the records of the prints `free` (`[<print>]`) let go. */
@@ -257,8 +259,6 @@ export interface Proposals extends Replicated, Written, Literals {
   taps: (rows: string, decisions: string) => string;
   /** Whether the card `decision` answers no longer asks for an answer, or is gone; throws where the inbox does not read. */
   card_ended: (decision: string) => boolean;
-  /** The taps the box has still to perform at `at`; none where the inbox does not read. */
-  unperformed: (at: string) => string[];
 }
 
 export interface Chains {
@@ -430,8 +430,6 @@ export type AskStore = ObjectStore & Written & Refusable & {
   waits_for: (decision: string) => boolean;
   /** Each ask a page draws, as JSON `{asked: [{act, asking, standing}]}`: the latest asking of each, and where it stands. */
   asked: () => string;
-  /** `[<name>]`: each asking the box has not answered. */
-  unanswered: () => string;
 };
 
 /** A reading printed whole for a page, and beside it the little the worker reads of it (`said`, JSON). */
@@ -472,7 +470,8 @@ export const instantiate = async (module: Promise<WebAssembly.Module>): Promise<
   }
 };
 
-export const unansweredIn = (asks: AskStore): readonly string[] => checked("unanswered asks", asks.unanswered(), d.arr(d.str));
+export const unansweredOf = (core: Core, asks: AskStore, proposals: Proposals, lines: Lines, at: string): readonly string[] =>
+  checked("unanswered", core.unanswered(asks, proposals, lines, at), d.arr(d.str));
 
 function checked<T>(what: string, text: string, decoder: d.Decoder<T>): T {
   const r = d.json(decoder)(text);

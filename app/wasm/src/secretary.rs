@@ -2,6 +2,7 @@
 //! answer for the same objects. A conversation's reading takes the inbox's class by reference:
 //! its objects are already in the module, and nothing crosses again.
 
+use crate::asks::Asks;
 use crate::topics::TopicReading;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use suzatary_base::conversation_id::DEFAULT;
@@ -113,10 +114,9 @@ fn answered_blocks<'a>(
 
 #[wasm_bindgen]
 impl Proposals {
-    /// Every proposal, oldest first, with its state and its value at `at` (ISO), each priced
-    /// through `chains` by the todo it serves. A remember card's words are found in the memory as
-    /// its route answers it, or read as unread for `undefined`. Said beside it: the chains it was
-    /// priced without (`failed`).
+    /// Every proposal, oldest first, with its state and value at `at` (ISO), priced through
+    /// `chains`; a remember card's words come from the memory, unread for `undefined`. `failed`:
+    /// the chains priced without.
     pub fn inbox(
         &self,
         at: &str,
@@ -130,9 +130,23 @@ impl Proposals {
         read(&inbox, &inbox.failed)
     }
 
-    /// The taps the box has still to perform at `at` (ISO): the writes that are not
-    /// over until it answers them, though it holds them. None where the inbox does not read.
-    pub fn unperformed(&self, at: &str) -> Result<Vec<String>, JsError> {
+    /// `rows` (`[ProposalRow]`, as the box drew them) decided as `decisions` (`{proposal: Standing}`)
+    /// says: a decision stands over an inbox that does not read.
+    pub fn taps(&self, rows: &str, decisions: &str) -> Result<String, JsError> {
+        let mut rows: Vec<ProposalRow> = parsed("rows", rows)?;
+        let own = card_standings(parsed("decisions", decisions)?);
+        let fold = self.fold().ok();
+        for row in &mut rows {
+            decided::join(row, fold.as_ref(), &own);
+        }
+        json(&rows)
+    }
+}
+
+impl Proposals {
+    /// The taps the box has still to perform at `at` (ISO): the writes that are not over until it
+    /// answers them, though it holds them. None where the inbox does not read.
+    fn unperformed(&self, at: &str) -> Result<Vec<String>, JsError> {
         let at = parse_instant("at", at).map_err(refused)?;
         let now = datetime_of(at).map_err(|e| refused(format!("at: {e}")))?;
         let fold = self.fold().ok();
@@ -148,18 +162,20 @@ impl Proposals {
             })
             .collect())
     }
+}
 
-    /// `rows` (`[ProposalRow]`, as the box drew them) decided as `decisions` (`{proposal: Standing}`)
-    /// says: a decision stands over an inbox that does not read.
-    pub fn taps(&self, rows: &str, decisions: &str) -> Result<String, JsError> {
-        let mut rows: Vec<ProposalRow> = parsed("rows", rows)?;
-        let own = card_standings(parsed("decisions", decisions)?);
-        let fold = self.fold().ok();
-        for row in &mut rows {
-            decided::join(row, fold.as_ref(), &own);
-        }
-        json(&rows)
-    }
+/// `[<name>]`: the writes of this device the box has still to answer at `at` (ISO).
+#[wasm_bindgen]
+pub fn unanswered(
+    asks: &Asks,
+    proposals: &Proposals,
+    lines: &Lines,
+    at: &str,
+) -> Result<String, JsError> {
+    let mut names = asks.open_asks()?;
+    names.extend(proposals.unperformed(at)?);
+    names.extend(lines.0.unanswered().iter().map(|name| name.to_hex()));
+    json(&names)
 }
 
 /// The lines this replica holds, each print decoded once as it is held. A slot whose key is not
@@ -206,9 +222,8 @@ impl Lines {
         json(&moved)
     }
 
-    /// Of the conversations `ids` (`[<id>, …]`), those whose every line, and every node they rest
-    /// on, is held: what a search over the words held reads, asked of the conversations a
-    /// landing touched.
+    /// Of the conversations `ids` (`[<id>, …]`), those held whole, lines and nodes rested on: what
+    /// a search over the words held reads.
     pub fn whole_of(&mut self, ids: &str) -> Result<String, JsError> {
         let ids: Vec<String> = parsed("ids", ids)?;
         let mut whole = Vec::new();
@@ -268,8 +283,7 @@ impl Lines {
         Ok(self.0.outlines().frontier(&id).is_some())
     }
 
-    /// `[<name>, …]`: every key held that is dead (the prints name it erased, the box's rule
-    /// retires it, or `told` names it): what a purge forgets.
+    /// `[<name>, …]`: every dead key held (erased, retired or `told`): what a purge forgets.
     pub fn owed(&mut self, told: &str) -> Result<String, JsError> {
         let told: BTreeSet<KeyName> = parsed("told", told)?;
         json(&self.0.owed(&told))
