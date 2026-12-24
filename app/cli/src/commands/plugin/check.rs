@@ -4,6 +4,7 @@
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, bail};
+use suzatary_os::present::Present as _;
 use suzatary_plugin::{Budget, Host, Law, Opened, Tape, hold};
 use suzatary_services::plugin::{Pin, Reaches, Whence};
 
@@ -97,10 +98,11 @@ fn trial(host: &Host, dir: &Path, files: &Files, path: &Path) -> anyhow::Result<
 
 /// Every `.tape` file directly in `dir`, by name; none when there is no such directory.
 fn tapes(dir: &Path) -> anyhow::Result<Vec<PathBuf>> {
-    let entries = match std::fs::read_dir(dir) {
-        Ok(entries) => entries,
-        Err(missing) if missing.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
-        Err(failed) => return Err(failed).with_context(|| format!("reading {}", dir.display())),
+    let Some(entries) = std::fs::read_dir(dir)
+        .present()
+        .with_context(|| format!("reading {}", dir.display()))?
+    else {
+        return Ok(Vec::new());
     };
     let mut tapes = Vec::new();
     for entry in entries {

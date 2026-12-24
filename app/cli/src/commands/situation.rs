@@ -58,7 +58,7 @@ enum Action {
 
 fn level(text: &str) -> Result<Level, String> {
     let number: f64 = text.parse().map_err(|e| format!("{text:?}: {e}"))?;
-    Level::new(number).map_err(|refusal| refusal.message().to_owned())
+    Level::new(number).map_err(suzatary_base::refusal::Refusal::into_message)
 }
 
 pub fn run(path: &Path, args: Args) -> anyhow::Result<()> {

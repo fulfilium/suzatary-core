@@ -15,7 +15,7 @@ use prodrome_todo::event::{mk_cancelled, mk_completed, mk_reopened, mk_tended};
 use prodrome_todo::group::{Edge, Referent};
 use suzatary_api::authored::{self, Writing};
 use suzatary_api::wire::{NewTodo, UpdateTodo};
-use suzatary_base::capability::{Clock, Entropy, Typeset};
+use suzatary_base::capability::{Clock, Datetime, Entropy, Typeset};
 use suzatary_io_local::clock::SystemClock;
 use suzatary_record::entries;
 use suzatary_record::moves::{Due, MoveEdit};
@@ -473,8 +473,7 @@ impl Noting {
         .into_iter()
         .find_map(|(kind, words)| Some((kind, words.clone()?)));
         let admitted = |words: String| {
-            authoring::admitted("words", &words, typeset)
-                .map_err(|refusal| anyhow::anyhow!("{}", refusal.message()))
+            authoring::admitted("words", &words, typeset).map_err(crate::commands::sentence)
         };
         match (spoken, self.entry, self.retire) {
             (Some((kind, words)), None, false) => Ok(entries::Noting::Record {
@@ -625,40 +624,28 @@ fn confirm(
     actor: &str,
     note: &str,
 ) -> anyhow::Result<()> {
-    if !chain
-        .policy
-        .roster
-        .iter()
-        .any(|known| known.as_str() == actor)
-    {
-        let roster: Vec<&str> = chain.policy.roster.iter().map(Actor::as_str).collect();
-        bail!("actor must be one of {roster:?}, got {actor:?}");
-    }
-    let store = writer(chain, keys, actor)?;
-    let clock = SystemClock;
-    let now = clock.now();
-
-    // Under the write lock from read to append, so the record is not re-authored between.
-    let _held = store.locked().context("taking the chain's write lock")?;
-    let sides = store.sides().context("reading the chain")?;
-    TodoId::new(id).map_err(|e| anyhow::anyhow!("{id:?} is not a todo id: {e}"))?;
-    let Some(before) = suzatary_todo::todos::current(&sides.0, now, id) else {
-        bail!("unknown todo id {id:?} — the chain holds no content for it");
-    };
-    let from = before.actor.as_str().to_owned();
-    let confirmed = authoring::confirm_todo(&sides, id, now, actor, &chain.policy.untrusted, note)
-        .map_err(|refusal| anyhow::anyhow!("{}", refusal.message()))?;
-    let digest = store.append(stored(confirmed)).context("appending")?;
-    println!(
-        "{}",
-        serde_json::json!({
-            "tip": digest.to_hex(),
-            "todo": id,
-            "confirmed_from": from,
-            "actor": actor,
-        })
-    );
-    Ok(())
+    under_lock(chain, keys, actor, |store, now| {
+        let sides = store.sides().context("reading the chain")?;
+        TodoId::new(id).map_err(|e| anyhow::anyhow!("{id:?} is not a todo id: {e}"))?;
+        let Some(before) = suzatary_todo::todos::current(&sides.0, now, id) else {
+            bail!("unknown todo id {id:?} — the chain holds no content for it");
+        };
+        let from = before.actor.as_str().to_owned();
+        let confirmed =
+            authoring::confirm_todo(&sides, id, now, actor, &chain.policy.untrusted, note)
+                .map_err(crate::commands::sentence)?;
+        let digest = store.append(stored(confirmed)).context("appending")?;
+        println!(
+            "{}",
+            serde_json::json!({
+                "tip": digest.to_hex(),
+                "todo": id,
+                "confirmed_from": from,
+                "actor": actor,
+            })
+        );
+        Ok(())
+    })
 }
 
 /// The name `actor` (the chain's owner when absent) writes under on `chain`: on a public store its
@@ -714,13 +701,6 @@ pub(crate) fn writing<'a>(instance: &Instance, chain: &'a ChainDir) -> Writing<'
 /// Add the todo `new` names, with what it does for its goals, under the chain's write lock.
 fn add(instance: &Instance, chain: &ChainDir, keys: &Signers, new: Adding) -> anyhow::Result<()> {
     let actor = named(chain, new.actor.as_deref())?;
-    let store = writer(chain, keys, &actor)?;
-    let now = SystemClock.now();
-
-    // Under the write lock from check to append, so the id is not taken between.
-    let _held = store.locked().context("taking the chain's write lock")?;
-    let mut preview =
-        Preview::of(store.objects().context("reading the chain")?).context("reading the chain")?;
     let request = NewTodo {
         fields: todo::TodoFields {
             body: new.body,
@@ -734,39 +714,36 @@ fn add(instance: &Instance, chain: &ChainDir, keys: &Signers, new: Adding) -> an
         id: Some(new.id.clone()),
         parent: None,
     };
-    let written = authored::add(
-        preview.sides(),
-        &request,
-        now,
-        &actor,
-        writing(instance, chain),
-        &suzatary_io_typeset::typeset::Closed::this_binary(),
-    )
-    .map_err(|refusal| anyhow::anyhow!("{}", refusal.message()))?;
-    let mut events = written.into_events();
-    if !new.moves.is_empty() || new.due.is_some() {
-        let mut with_it = preview.clone();
-        for event in &events {
-            with_it.ahead(event.clone())?;
-        }
-        let moving = moves::moving(new.id, new.moves, new.due);
-        let moved = authored::revise_moves(
-            with_it.sides(),
-            &moving,
+    let lines = rendered(chain, keys, &actor, |preview, now| {
+        let written = authored::add(
+            preview.sides(),
+            &request,
             now,
             &actor,
             writing(instance, chain),
+            &suzatary_io_typeset::typeset::Closed::this_binary(),
         )
-        .map_err(|refusal| anyhow::anyhow!("{}", refusal.message()))?;
-        events.extend(moved.into_events());
-    }
-    printed(appended(
-        &store,
-        &chain.policy.untrusted,
-        &mut preview,
-        events,
-        now,
-    )?);
+        .map_err(crate::commands::sentence)?;
+        let mut events = written.into_events();
+        if !new.moves.is_empty() || new.due.is_some() {
+            let mut with_it = preview.clone();
+            for event in &events {
+                with_it.ahead(event.clone())?;
+            }
+            let moving = moves::moving(new.id, new.moves, new.due);
+            let moved = authored::revise_moves(
+                with_it.sides(),
+                &moving,
+                now,
+                &actor,
+                writing(instance, chain),
+            )
+            .map_err(crate::commands::sentence)?;
+            events.extend(moved.into_events());
+        }
+        Ok(events)
+    })?;
+    printed(lines);
     Ok(())
 }
 
@@ -803,7 +780,7 @@ pub(crate) fn written_by(
     actor: &str,
     spell: impl FnOnce(
         &suzatary_record::record::Sides,
-        suzatary_base::capability::Datetime,
+        Datetime,
     ) -> Result<authored::Written, suzatary_base::refusal::Refusal>,
 ) -> anyhow::Result<()> {
     printed(written_silently(chain, keys, actor, spell)?);
@@ -817,23 +794,46 @@ pub(crate) fn written_silently(
     actor: &str,
     spell: impl FnOnce(
         &suzatary_record::record::Sides,
-        suzatary_base::capability::Datetime,
+        Datetime,
     ) -> Result<authored::Written, suzatary_base::refusal::Refusal>,
 ) -> anyhow::Result<Vec<serde_json::Value>> {
+    rendered(chain, keys, actor, |preview, now| {
+        let written = spell(preview.sides(), now).map_err(crate::commands::sentence)?;
+        Ok(written.into_events())
+    })
+}
+
+/// The events `spell` makes of the chain as it stands, rendered against it and then appended, all
+/// under the chain's write lock.
+fn rendered(
+    chain: &ChainDir,
+    keys: &Signers,
+    actor: &str,
+    spell: impl FnOnce(&Preview, Datetime) -> anyhow::Result<Vec<suzatary_record::record::TodoEvent>>,
+) -> anyhow::Result<Vec<serde_json::Value>> {
+    under_lock(chain, keys, actor, |store, now| {
+        let mut preview = Preview::of(store.objects().context("reading the chain")?)
+            .context("reading the chain")?;
+        let events = spell(&preview, now)?;
+        appended(store, &chain.policy.untrusted, &mut preview, events, now)
+    })
+}
+
+/// `write` over the store `actor` writes through, at one instant and under the chain's write lock,
+/// so nothing it reads there changes before it appends.
+fn under_lock<T>(
+    chain: &ChainDir,
+    keys: &Signers,
+    actor: &str,
+    write: impl FnOnce(
+        &Signing<suzatary_io_chains::objects::Objects<suzatary_record::record::ChainEvent>>,
+        Datetime,
+    ) -> anyhow::Result<T>,
+) -> anyhow::Result<T> {
     let store = writer(chain, keys, actor)?;
     let now = SystemClock.now();
     let _held = store.locked().context("taking the chain's write lock")?;
-    let mut preview =
-        Preview::of(store.objects().context("reading the chain")?).context("reading the chain")?;
-    let written =
-        spell(preview.sides(), now).map_err(|refusal| anyhow::anyhow!("{}", refusal.message()))?;
-    appended(
-        &store,
-        &chain.policy.untrusted,
-        &mut preview,
-        written.into_events(),
-        now,
-    )
+    write(&store, now)
 }
 
 /// What `--members` attach and detach, named against the stores this deployment holds.
@@ -873,25 +873,21 @@ fn recomposed(
     (add, remove): &(Vec<Edge>, Vec<Referent>),
     mean: &todo::Patch<f64>,
 ) -> anyhow::Result<()> {
-    let store = writer(chain, keys, actor)?;
-    let now = SystemClock.now();
-    let _held = store.locked()?;
-    let mut preview = Preview::of(store.objects()?)?;
-    let believed =
-        suzatary_signatures::believed::Believed::of(preview.sides(), now, &chain.policy.untrusted)?;
-    let event = suzatary_todo::held::Held::of(&believed, id)
-        .and_then(|parent| {
-            let stores = believed.stores();
-            suzatary_todo::members::recompose(&parent, add, remove, mean, &stores, now, actor)
-        })
-        .map_err(|refusal| anyhow::anyhow!("{}", refusal.message()))?;
-    printed(appended(
-        &store,
-        &chain.policy.untrusted,
-        &mut preview,
-        vec![event],
-        now,
-    )?);
+    let lines = rendered(chain, keys, actor, |preview, now| {
+        let believed = suzatary_signatures::believed::Believed::of(
+            preview.sides(),
+            now,
+            &chain.policy.untrusted,
+        )?;
+        let event = suzatary_todo::held::Held::of(&believed, id)
+            .and_then(|parent| {
+                let stores = believed.stores();
+                suzatary_todo::members::recompose(&parent, add, remove, mean, &stores, now, actor)
+            })
+            .map_err(crate::commands::sentence)?;
+        Ok(vec![event])
+    })?;
+    printed(lines);
     Ok(())
 }
 
@@ -902,7 +898,7 @@ pub(crate) fn appended(
     untrusted: &Untrusted,
     preview: &mut Preview,
     written: Vec<suzatary_record::record::TodoEvent>,
-    now: suzatary_base::capability::Datetime,
+    now: Datetime,
 ) -> anyhow::Result<Vec<serde_json::Value>> {
     for event in &written {
         preview.ahead(event.clone())?;
@@ -913,7 +909,7 @@ pub(crate) fn appended(
             TodoEvent::Authored(record) => {
                 let block =
                     suzatary_todo::todos::render_current(preview.sides(), now, untrusted, record)
-                        .map_err(|refusal| anyhow::anyhow!("{}", refusal.message()))?;
+                        .map_err(crate::commands::sentence)?;
                 (
                     record.todo.as_str().to_owned(),
                     record.actor.as_str().to_owned(),
@@ -981,7 +977,7 @@ fn show(
     let titled = suzatary_todo::view::titled(&entries, &by_hash);
     let Some(shown) =
         suzatary_todo::shown::shown(entry, &levels, &by_hash, held.untrusted, &titled)
-            .map_err(|refusal| anyhow::anyhow!("{}", refusal.message()))?
+            .map_err(crate::commands::sentence)?
     else {
         bail!("no todo with id {id:?} on the chain");
     };
@@ -1139,72 +1135,70 @@ fn single(
 ) -> anyhow::Result<()> {
     let Lifecycle { id, actor, note } = event;
     let actor = &named(chain, actor.as_deref())?;
-    let store = writer(chain, keys, actor)?;
-    let now = SystemClock.now();
-    let _held = store.locked().context("taking the chain's write lock")?;
-    let sides = store.sides().context("reading the chain")?;
-    let nodes = &sides.0;
-    if !view::events_of(nodes)
-        .iter()
-        .any(|e| e.todo().as_str() == id)
-    {
-        bail!("unknown todo id {id:?} — no event in the chain mentions it");
-    }
-    let event = build(id, now, actor, note).map_err(|e| anyhow::anyhow!("{e}"))?;
-    let digest = store.append(stored(event)).context("appending")?;
-    let after = store.sides().context("re-reading the chain")?;
-    let todo = TodoId::new(id).map_err(|e| anyhow::anyhow!("{e}"))?;
-    let state = suzatary_signatures::believed::spelled(
-        &suzatary_signatures::believed::Believed::of(&after, now, &chain.policy.untrusted)
-            .context("folding the chain")?
-            .outcome(&todo),
-    );
-    println!(
-        "{}",
-        serde_json::json!({
-            "tip": digest.to_hex(),
-            "todo": id,
-            "action": kind,
-            "actor": actor,
-            "state": state,
-        })
-    );
-    Ok(())
+    under_lock(chain, keys, actor, |store, now| {
+        let sides = store.sides().context("reading the chain")?;
+        let nodes = &sides.0;
+        if !view::events_of(nodes)
+            .iter()
+            .any(|e| e.todo().as_str() == id)
+        {
+            bail!("unknown todo id {id:?} — no event in the chain mentions it");
+        }
+        let event = build(id, now, actor, note).map_err(|e| anyhow::anyhow!("{e}"))?;
+        let digest = store.append(stored(event)).context("appending")?;
+        let after = store.sides().context("re-reading the chain")?;
+        let todo = TodoId::new(id).map_err(|e| anyhow::anyhow!("{e}"))?;
+        let state = suzatary_signatures::believed::spelled(
+            &suzatary_signatures::believed::Believed::of(&after, now, &chain.policy.untrusted)
+                .context("folding the chain")?
+                .outcome(&todo),
+        );
+        println!(
+            "{}",
+            serde_json::json!({
+                "tip": digest.to_hex(),
+                "todo": id,
+                "action": kind,
+                "actor": actor,
+                "state": state,
+            })
+        );
+        Ok(())
+    })
 }
 
 /// One revision of an entry of `noting.id`, under the write lock.
 fn noted(chain: &ChainDir, keys: &Signers, noting: &Noting) -> anyhow::Result<()> {
     let actor = &named(chain, noting.actor.as_deref())?;
-    let store = writer(chain, keys, actor)?;
-    let now = SystemClock.now();
-    let _held = store.locked().context("taking the chain's write lock")?;
-    let sides = store.sides().context("reading the chain")?;
-    let revised = entries::revision(
-        &sides,
-        &chain.policy.untrusted,
-        &noting.id,
-        &noting.asked(
-            &suzatary_io_local::texts::SystemEntropy,
-            &suzatary_io_typeset::typeset::Closed::this_binary(),
-        )?,
-        now,
-        actor,
-    )
-    .map_err(|refusal| anyhow::anyhow!("{}", refusal.message()))?;
-    let entry = revised.entry.id.to_hex();
-    let digest = store
-        .append(stored(TodoEvent::EntryRevised(revised)))
-        .context("appending")?;
-    println!(
-        "{}",
-        serde_json::json!({
-            "tip": digest.to_hex(),
-            "todo": noting.id,
-            "entry": entry,
-            "actor": actor,
-        })
-    );
-    Ok(())
+    under_lock(chain, keys, actor, |store, now| {
+        let sides = store.sides().context("reading the chain")?;
+        let revised = entries::revision(
+            &sides,
+            &chain.policy.untrusted,
+            &noting.id,
+            &noting.asked(
+                &suzatary_io_local::texts::SystemEntropy,
+                &suzatary_io_typeset::typeset::Closed::this_binary(),
+            )?,
+            now,
+            actor,
+        )
+        .map_err(crate::commands::sentence)?;
+        let entry = revised.entry.id.to_hex();
+        let digest = store
+            .append(stored(TodoEvent::EntryRevised(revised)))
+            .context("appending")?;
+        println!(
+            "{}",
+            serde_json::json!({
+                "tip": digest.to_hex(),
+                "todo": noting.id,
+                "entry": entry,
+                "actor": actor,
+            })
+        );
+        Ok(())
+    })
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -1229,35 +1223,34 @@ fn undo_redo(
     id: &str,
     actor: &str,
 ) -> anyhow::Result<()> {
-    let store = writer(chain, keys, actor)?;
-    let now = SystemClock.now();
-    let _held = store.locked().context("taking the chain's write lock")?;
-    let sides = store.sides().context("reading the chain")?;
-    let nodes = &sides.0;
-    let stream = view::stream_of(nodes, id);
-    if stream.is_empty() {
-        bail!("unknown todo id {id:?} — no event in the chain mentions it");
-    }
-    let reversed = stream.last().map(|(hash, _)| hash.to_hex());
-    let event = match turn {
-        Turn::Undo => authoring::undo(&stream, id, now, actor, &chain.policy.untrusted),
-        Turn::Redo => authoring::redo(&stream, id, now, actor, &chain.policy.untrusted),
-    }
-    .map_err(|refusal| anyhow::anyhow!("{}", refusal.message()))?;
-    let appended = event.kind_name().to_owned();
-    let digest = store.append(stored(event)).context("appending")?;
-    println!(
-        "{}",
-        serde_json::json!({
-            "tip": digest.to_hex(),
-            "todo": id,
-            "action": turn.as_str(),
-            "actor": actor,
-            "appended": appended,
-            "reversed": reversed,
-        })
-    );
-    Ok(())
+    under_lock(chain, keys, actor, |store, now| {
+        let sides = store.sides().context("reading the chain")?;
+        let nodes = &sides.0;
+        let stream = view::stream_of(nodes, id);
+        if stream.is_empty() {
+            bail!("unknown todo id {id:?} — no event in the chain mentions it");
+        }
+        let reversed = stream.last().map(|(hash, _)| hash.to_hex());
+        let event = match turn {
+            Turn::Undo => authoring::undo(&stream, id, now, actor, &chain.policy.untrusted),
+            Turn::Redo => authoring::redo(&stream, id, now, actor, &chain.policy.untrusted),
+        }
+        .map_err(crate::commands::sentence)?;
+        let appended = event.kind_name().to_owned();
+        let digest = store.append(stored(event)).context("appending")?;
+        println!(
+            "{}",
+            serde_json::json!({
+                "tip": digest.to_hex(),
+                "todo": id,
+                "action": turn.as_str(),
+                "actor": actor,
+                "appended": appended,
+                "reversed": reversed,
+            })
+        );
+        Ok(())
+    })
 }
 
 /// The chain and the id of the todo that `global` names, in whichever store held here begins with

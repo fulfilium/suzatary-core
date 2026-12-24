@@ -135,9 +135,7 @@ pub(crate) async fn listen(
             forget: Arc::new(MailCache::of(instance)),
             stamp: serving.stamp,
             data: Arc::new(instance.data().to_path_buf()),
-            sources: Arc::new(suzatary_io_local::source_health::beside(
-                &instance.mail.heartbeat,
-            )),
+            sources: Arc::new(instance.source_health()),
         },
     )
     .with_uploads(
@@ -292,7 +290,7 @@ fn serving(instance: &Instance, args: Args, bound: listening::Bound) -> anyhow::
     let stamp = crate::stamp::stamped(Build::Compiled(crate::stamp::build()));
     let live = live_of(instance).shared();
     let moved = Arc::new(tokio::sync::Notify::new());
-    let answered = suzatary_io_local::model_health::beside(&instance.mail.heartbeat).ringing({
+    let answered = instance.model_health().ringing({
         let moved = Arc::clone(&moved);
         move || moved.notify_one()
     });

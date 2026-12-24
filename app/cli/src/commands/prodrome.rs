@@ -122,9 +122,7 @@ fn texts(objects: &[std::path::PathBuf]) -> anyhow::Result<()> {
 /// names the store's derived files exactly: `flake.lock` beside them is committed, and a public
 /// store's `_site`, where its Pages workflow draws it.
 fn init(dir: &Path, charter: Charter) -> anyhow::Result<()> {
-    let begun = !super::chain_at(dir.to_owned(), prodrome_data::policy::Untrusted::none())
-        .tips()?
-        .is_empty();
+    let begun = !super::unlisted(dir).tips()?.is_empty();
     if (begun || dir.join(charter::FILE).exists()) && Charter::read(dir)? != charter {
         bail!(
             "{} is begun under another charter, which init does not rewrite",
