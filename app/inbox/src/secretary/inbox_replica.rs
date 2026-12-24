@@ -90,8 +90,7 @@ pub fn open(landed: &[&Node]) -> BTreeSet<String> {
             let shown = frontier(&nodes, answers)
                 .into_iter()
                 .min_by_key(|(name, _)| *name);
-            shown
-                .is_none_or(|(_, phase)| matches!(phase, Phase::Trying { .. } | Phase::MayHaveGone))
+            shown.is_none_or(|(_, phase)| phase.open())
         })
         .map(str::to_owned)
         .collect()

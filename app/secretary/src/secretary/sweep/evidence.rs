@@ -12,6 +12,7 @@ use suzatary_base::refusal::{Refusal, shown as quoted};
 use suzatary_conversations::nonempty::NonEmpty;
 use suzatary_inbox::secretary::changes::Act;
 use suzatary_inbox::secretary::proposal::Reasons;
+use suzatary_inbox::secretary::revision::Revision;
 use suzatary_record::moves::MoveEdit;
 use suzatary_record::moves::text::edits;
 use suzatary_record::todo::TodoPatch;
@@ -219,7 +220,7 @@ fn moves_over(act: &Act) -> bool {
                     })
                 })
         }
-        Act::Update { fields, .. } => {
+        Act::Update(Revision { fields, .. }) => {
             !fields.detail_append.is_keep()
                 && *fields
                     == TodoPatch {

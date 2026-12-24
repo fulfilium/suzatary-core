@@ -21,11 +21,12 @@ impl Json for InboxEvent {
     }
 
     fn register(_: &InboxVocabulary, register: InboxRegister) -> Cow<'_, str> {
-        Cow::Borrowed(match register {
+        match register {
             InboxRegister::Content => "content",
             InboxRegister::State => "state",
             InboxRegister::Tap => "tap",
-        })
+        }
+        .into()
     }
 
     /// The content register's JSON is the `Asked` or `Removed` event's literal and the state

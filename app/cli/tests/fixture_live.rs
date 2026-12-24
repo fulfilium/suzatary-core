@@ -6,6 +6,7 @@
 use std::io::BufRead as _;
 use std::path::Path;
 use std::process::{Command, Stdio};
+use suzatary_inbox::secretary::calendar_insert::CalendarInsert;
 
 fn fixture(root: &Path) -> Command {
     use suzatary_cli::commands::fixture::{AGENT_SEED, BOX_SEED};
@@ -151,12 +152,12 @@ fn lapsed_calendar_card(instance: &Path) {
         &read.inbox_store(),
         Asked {
             proposer: Proposer::Secretary,
-            proposal: Proposal::Act(Act::CalendarEvent {
+            proposal: Proposal::Act(Act::CalendarEvent(CalendarInsert {
                 account: suzatary_mail::mail::address::EmailAddress::new("ada@example.test")
                     .expect("an address"),
                 provider: Provider::Google,
                 event,
-            }),
+            })),
             reasons: Reasons::new(
                 "the owner asked",
                 vec!["briefing:2026-01-04".parse().expect("a reference")],

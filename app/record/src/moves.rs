@@ -7,7 +7,7 @@ use prodrome_data::event::TodoId;
 use prodrome_data::instant::{FplError, instant_of};
 use prodrome_data::level::Level;
 use prodrome_fpl::fpl::Stores;
-use prodrome_reading::groups::{Moves, Plan, located};
+use prodrome_reading::groups::{Moves, Plan};
 use prodrome_reading::work::{Function, Link};
 use prodrome_todo::event::Effects;
 use suzatary_base::day::day_text;
@@ -58,17 +58,16 @@ pub fn shown(
     stores: &Stores,
 ) -> Result<Vec<Work>, FplError> {
     let at = instant_of(now.at);
-    let Some(row) = rows.iter().find(|row| row.key == *todo) else {
+    let Some(place) = rows.iter().position(|row| row.key == *todo) else {
         return Ok(Vec::new());
     };
-    let moved = Plan::moved_with(rows, [row], at, &Moves::of(rows), stores)?
-        .remove(&located(row))
-        .unwrap_or_default();
-    Ok(row
+    let row = &rows[place];
+    let moved = Plan::moved_with(rows, [row], at, &Moves::of(rows), stores)?;
+    let works = row
         .reading
         .effects
         .iter()
-        .zip(moved)
+        .zip(moved.into_values().flatten())
         .map(|(effects, goals)| {
             let deadline = match (effects, Function::of(row.spec(), at)) {
                 (Effects::Due { deadline, .. }, _) => Some(instant_of(*deadline)),
@@ -80,17 +79,18 @@ pub fn shown(
                 goals: goals
                     .into_iter()
                     .map(|(goal, moved)| Does {
-                        goal: goal.to_string(),
                         now: moved.now,
                         done: moved.done,
                         missed: moved.missed.map(Level::get),
                         left: moved.left,
+                        goal: goal.to_string(),
                     })
                     .collect(),
             }
         })
         .filter(|work| *work != Work::default())
-        .collect())
+        .collect();
+    Ok(works)
 }
 
 /// The goals that a todo's effects name, in every candidate.

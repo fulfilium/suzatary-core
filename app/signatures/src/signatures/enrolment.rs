@@ -1,45 +1,22 @@
 use prodrome_dag::dag::Dag;
 use prodrome_dag::sign::{Registrar, Secret};
 use prodrome_data::event::{Actor, Envelope, Hash, canonical_envelope, seal_hash};
+use prodrome_data::literal::codec::Literal;
 use prodrome_data::sign::{KeyAdded, PublicKey, Signature, Signed};
-use serde::{Deserialize, Serialize};
 
-use super::{KeyStanding, Keyed, Trust, Unproven};
+use super::{KeyStanding, Keyed, Trust, Unproven, as_text};
 use suzatary_record::record::ChainEvent;
 use suzatary_store::store::{Prodrome, StoreError};
 
 /// A device asking to be trusted, as its Inbox card holds it.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(try_from = "Spelled", into = "Spelled")]
+#[derive(Debug, Clone, PartialEq, Eq, Literal)]
+#[literal(crate = prodrome_data, rename = "Device")]
 pub struct Enrolment {
     /// The actor of the login that asked, never a request field.
+    #[literal(with = as_text)]
     pub actor: Actor,
+    #[literal(with = as_text)]
     pub key: PublicKey,
-}
-
-#[derive(Serialize, Deserialize)]
-struct Spelled {
-    actor: String,
-    key: String,
-}
-
-impl TryFrom<Spelled> for Enrolment {
-    type Error = String;
-    fn try_from(spelled: Spelled) -> Result<Self, String> {
-        Ok(Enrolment {
-            actor: Actor::new(spelled.actor).map_err(|e| e.to_string())?,
-            key: PublicKey::new(spelled.key).map_err(|e| e.to_string())?,
-        })
-    }
-}
-
-impl From<Enrolment> for Spelled {
-    fn from(enrolment: Enrolment) -> Self {
-        Spelled {
-            actor: enrolment.actor.as_str().to_owned(),
-            key: enrolment.key.as_str().to_owned(),
-        }
-    }
 }
 
 impl Enrolment {

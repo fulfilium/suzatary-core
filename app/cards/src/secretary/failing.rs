@@ -5,6 +5,7 @@
 //! asks for the same card and a failure after a success is a new card.
 
 use std::collections::BTreeSet;
+use suzatary_inbox::secretary::slot_consent::SlotConsent;
 
 use chrono::Duration;
 
@@ -107,7 +108,7 @@ impl Failing {
     fn signs_in(step: Step, declared: &Declared) -> Option<Act> {
         match step {
             Step::Consent { slot, account } if slot == Slot::Imap => {
-                Some(Act::Consent { slot, account })
+                Some(Act::Consent(SlotConsent { slot, account }))
             }
             Step::Grant { account } => {
                 let (grant, _) = super::connections::code_grant(declared, &account)?;

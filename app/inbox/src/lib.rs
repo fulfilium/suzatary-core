@@ -9,7 +9,9 @@ pub mod situations;
 pub mod secretary {
     pub mod act_vocabulary;
     pub mod acts;
+    pub mod addition;
     pub mod against;
+    pub mod calendar_insert;
     pub mod card;
     pub mod card_key;
     pub mod changes;
@@ -32,10 +34,12 @@ pub mod secretary {
     pub mod proposer;
     pub mod request;
     pub mod responded;
+    pub mod revision;
     pub mod saying;
     pub mod sealed_value;
     pub mod sending;
     pub mod sign_in;
+    pub mod slot_consent;
     pub mod stamp;
     pub mod tap_answer;
     pub mod tap_held;

@@ -13,7 +13,7 @@ use prodrome_reading::context::{context, cut};
 use prodrome_reading::fold::{read, specs};
 use prodrome_reading::groups::Groups;
 use prodrome_todo::event::{Entry, EntryKind};
-use prodrome_todo::todo::Kind as Written;
+use prodrome_todo::todo::Kind as Register;
 use serde::{Deserialize, Serialize};
 use suzatary_base::capability::Datetime;
 use ts_rs::TS;
@@ -105,9 +105,11 @@ pub fn of(sides: &Sides, untrusted: &Untrusted, todo: &TodoId, at: Datetime) -> 
             read(stream, Some(now), untrusted)
                 .conflicts()
                 .into_keys()
-                .filter_map(|kind| match kind {
-                    Written::Entry(entry) => Some((ancestor.clone(), entry)),
-                    Written::State | Written::Spec | Written::Content | Written::Effects => None,
+                .filter_map(|register| match register {
+                    Register::Entry(entry) => Some((ancestor.clone(), entry)),
+                    Register::State | Register::Spec | Register::Content | Register::Effects => {
+                        None
+                    }
                 })
                 .collect::<Vec<_>>()
         })
@@ -138,8 +140,12 @@ pub fn own(sides: &Sides, untrusted: &Untrusted, at: Datetime) -> BTreeMap<Strin
                 .entries_in_force()
                 .iter()
                 .map(|entry| {
-                    let conflicted = conflicts.contains_key(&Written::Entry(entry.id));
-                    reaching(0, todo, entry, standing(conflicted))
+                    reaching(
+                        0,
+                        todo,
+                        entry,
+                        standing(conflicts.contains_key(&Register::Entry(entry.id))),
+                    )
                 })
                 .collect();
             (!held.is_empty()).then(|| (todo.as_str().to_owned(), held))

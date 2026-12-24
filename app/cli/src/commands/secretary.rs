@@ -21,6 +21,8 @@ use suzatary_google::calendar::{NewEvent, Provider};
 use suzatary_health::health::Limited;
 use suzatary_held::for_model::ForModel;
 use suzatary_held::held_value::{Filled, HeldFile};
+use suzatary_inbox::secretary::calendar_insert::CalendarInsert;
+use suzatary_inbox::secretary::slot_consent::SlotConsent;
 use suzatary_io_chains::conversations::ConversationStores;
 use suzatary_io_chains::objects::Objects;
 use suzatary_io_local::blobs::Blobs;
@@ -430,11 +432,11 @@ impl suzatary_server::secretary::routes::Perform for Acting {
                     .publish((id, index, object), proposer, (repo, base, patch, message))
             }
             Act::Noise { sender, .. } => self.silenced(sender),
-            Act::CalendarEvent {
+            Act::CalendarEvent(CalendarInsert {
                 account,
                 provider,
                 event,
-            } => self.calendar_event(account, *provider, (event, &object.effect())),
+            }) => self.calendar_event(account, *provider, (event, &object.effect())),
             // The allowed read's interpreter, so the document arrives redacted.
             Act::DriveRead { path, .. } => drive_turn(
                 self.conversations,
@@ -444,7 +446,7 @@ impl suzatary_server::secretary::routes::Perform for Acting {
                 self.drive.read(path),
             ),
             Act::Web { request, .. } => self.read_web(id, request),
-            Act::Consent { slot, account } => {
+            Act::Consent(SlotConsent { slot, account }) => {
                 self.authorise((id, index), object, (account, *slot), consent)
             }
             Act::Secret { .. }

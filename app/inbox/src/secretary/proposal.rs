@@ -1,23 +1,24 @@
 //! One act the secretary wants performed and will not perform itself, with its reasons.
 
 use crate::secretary::changes::Changeset;
-use prodrome_data::literal::Value;
-use prodrome_data::literal::codec::Constructor;
+use prodrome_data::literal::codec::Literal;
 mod draft;
 mod forward;
 mod reasons;
+mod remembering;
 
 pub use draft::Draft;
 pub use forward::{EML, Forward, Forwarded, Style};
 pub use reasons::{NoReasons, Reasons};
+pub use remembering::Remembering;
 
-use suzatary_memory::secretary::memory;
 use suzatary_memory::secretary::memory::Replaces;
 use suzatary_memory::secretary::salted_text;
 
 /// One tap answers an email, a changeset and a credential-shaped
 /// [`Act`](crate::secretary::acts::Act) alike, because a `Tap` witnesses only that the owner asked.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Literal)]
+#[literal(crate = prodrome_data)]
 pub enum Proposal {
     /// Mail to send — the whole message, so the text shown is the text sent.
     Email(Draft),
@@ -30,15 +31,8 @@ pub enum Proposal {
     Changes(Changeset),
     /// An act for the box to perform, on the same tap.
     Act(crate::secretary::acts::Act),
-    /// A fact to remember from a round that had read something not the owner's own, since a
-    /// memory written because an email said so is the attack; it names the words and never holds
-    /// them, so dismissing the card or forgetting the fact deletes them while this record stays.
-    Remember {
-        /// The words, by the name the memory's text store keeps them under.
-        text: salted_text::TextName,
-        kind: memory::Kind,
-        replaces: memory::Replaces,
-    },
+    /// A fact to remember.
+    Remember(Remembering),
     /// A decision to record, whole, as the owner's own once the owner taps it.
     Decide(suzatary_todo::decisions::Draft),
 }
@@ -80,7 +74,7 @@ impl Proposal {
         matches!(
             self,
             Proposal::Act(
-                crate::secretary::acts::Act::Consent { .. }
+                crate::secretary::acts::Act::Consent(_)
                     | crate::secretary::acts::Act::AuthCode { .. }
                     | crate::secretary::acts::Act::Grant { .. }
                     | crate::secretary::acts::Act::Secret { .. }
@@ -102,7 +96,7 @@ impl Proposal {
             | Proposal::Remember { .. }
             | Proposal::Decide(_) => false,
             Proposal::Act(act) => match act {
-                Act::Consent { .. }
+                Act::Consent(_)
                 | Act::Secret { .. }
                 | Act::Web { .. }
                 | Act::DriveRead { .. }
@@ -118,7 +112,7 @@ impl Proposal {
                 | Act::Noise { .. }
                 | Act::Restore { .. }
                 | Act::SignInCode { .. }
-                | Act::CalendarEvent { .. }
+                | Act::CalendarEvent(_)
                 | Act::Erase { .. }
                 | Act::Retract { .. }
                 | Act::Afresh { .. } => false,
@@ -157,14 +151,14 @@ impl Proposal {
                     .join(", ")
             ),
             Proposal::Act(act) => act.sentence(release),
-            Proposal::Remember {
+            Proposal::Remember(Remembering {
                 text,
                 kind,
                 replaces,
-            } => {
+            }) => {
                 let verb = match replaces {
                     Replaces::Nothing => "remember".to_owned(),
-                    Replaces::Facts(sources) => format!("merge {sources} into one"),
+                    Replaces::Facts { from: sources } => format!("merge {sources} into one"),
                 };
                 match words(text) {
                     Words::Kept(fact) => format!("{verb} ({}): {fact}", kind.as_str()),
@@ -174,63 +168,5 @@ impl Proposal {
             }
             Proposal::Decide(draft) => crate::secretary::decide::sentence(draft),
         }
-    }
-}
-
-pub const REMEMBER: Constructor = ("Remember", &["text", "kind"]);
-/// `Consolidate(text, kind, from)`: a remember card that replaces the facts `from`.
-pub const CONSOLIDATE: Constructor = ("Consolidate", &["text", "kind", "from"]);
-
-// By hand: most variants print as the record they hold, and one prints two constructors.
-impl prodrome_data::literal::codec::Literal for Proposal {
-    fn to_value(&self) -> Value {
-        use prodrome_data::literal::codec::record;
-        match self {
-            Proposal::Email(draft) => draft.to_value(),
-            Proposal::Forward(forward) => forward.to_value(),
-            Proposal::Changes(changeset) => changeset.to_value(),
-            Proposal::Act(act) => act.to_value(),
-            Proposal::Remember {
-                text,
-                kind,
-                replaces: Replaces::Nothing,
-            } => record(REMEMBER, vec![text.to_value(), kind.to_value()]),
-            Proposal::Remember {
-                text,
-                kind,
-                replaces: Replaces::Facts(from),
-            } => record(
-                CONSOLIDATE,
-                vec![text.to_value(), kind.to_value(), from.to_value()],
-            ),
-            Proposal::Decide(draft) => draft.to_value(),
-        }
-    }
-
-    fn from_value(value: Value) -> Result<Self, prodrome_data::literal::ProdromeError> {
-        use prodrome_data::literal::codec::{Fields, arm};
-        Ok(match arm(&value)?.to_owned().as_str() {
-            "Email" => Proposal::Email(Draft::from_value(value)?),
-            "Forward" => Proposal::Forward(Forward::from_value(value)?),
-            "Changes" => Proposal::Changes(Changeset::from_value(value)?),
-            "Remember" => {
-                let mut fields = Fields::of(value, REMEMBER)?;
-                Proposal::Remember {
-                    text: fields.get("text")?,
-                    kind: fields.get("kind")?,
-                    replaces: Replaces::Nothing,
-                }
-            }
-            "Consolidate" => {
-                let mut fields = Fields::of(value, CONSOLIDATE)?;
-                Proposal::Remember {
-                    text: fields.get("text")?,
-                    kind: fields.get("kind")?,
-                    replaces: Replaces::Facts(fields.get("from")?),
-                }
-            }
-            "Decide" => Proposal::Decide(suzatary_todo::decisions::Draft::from_value(value)?),
-            _ => Proposal::Act(crate::secretary::acts::Act::from_value(value)?),
-        })
     }
 }

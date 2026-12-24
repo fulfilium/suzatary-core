@@ -15,6 +15,10 @@ the jobs and the lanes do not hold every step of the tree half between them.
 Every job runs on `ubuntu-24.04-arm`: the box is aarch64, and no step needs
 x86_64.
 
+A draft runs only the lanes `checks`, `guards` and `test`, and no build; marking it ready starts
+the whole gate on the same head. No check is required on master: GitHub refuses to merge a draft,
+and the maintainer merges a ready pull request only when the whole gate is green.
+
 The box runs what only it can: the live half, which reads the owner's stores.
 `scripts/train.sh nightly` runs the live half on origin's master every night, in the background
 class, and a red one files a todo on the upkeep chain. The tree half runs full on master every night
