@@ -90,3 +90,13 @@ pub struct Run<T = Synced> {
     /// The lines the plugin wrote to its standard error, each bounded, at most a hundred.
     pub said: Vec<Said>,
 }
+
+impl<T> Run<T> {
+    pub(crate) fn map<U>(self, answer: impl FnOnce(T) -> U) -> Run<U> {
+        Run {
+            result: self.result.map(answer),
+            fetches: self.fetches,
+            said: self.said,
+        }
+    }
+}

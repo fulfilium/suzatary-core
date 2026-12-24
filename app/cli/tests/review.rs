@@ -1,6 +1,7 @@
 //! The secretary reviewing the triage agent's cards end to end, with only the model scripted.
 
 use crate::common;
+use suzatary_inbox::secretary::addition::{Addition, Provenance};
 
 use common::{FakeModel, Fakes};
 use suzatary_base::capability::Clock as _;
@@ -8,7 +9,7 @@ use suzatary_base::reference::ProposalRef;
 use suzatary_cards::notify::Push;
 use suzatary_conversations::secretary::model;
 use suzatary_conversations::secretary::store::{Outcome, Settle};
-use suzatary_inbox::secretary::changes::{Act, Changeset, Provenance};
+use suzatary_inbox::secretary::changes::{Act, Changeset};
 use suzatary_inbox::secretary::inbox;
 use suzatary_inbox::secretary::proposal::Reasons;
 use suzatary_lines::secretary::conversations;
@@ -65,7 +66,7 @@ fn three_cards(caps: &Fakes) -> [ProposalRef; 3] {
 }
 
 fn an_add(id: &str) -> Act {
-    Act::Add {
+    Act::Add(Addition {
         todo: id.to_owned(),
         fields: suzatary_record::todo::TodoFields {
             body: "Renew the parking permit".to_owned(),
@@ -77,7 +78,7 @@ fn an_add(id: &str) -> Act {
             waiting_on: String::new(),
         },
         from: Provenance::default(),
-    }
+    })
 }
 
 /// What the secretary said it was doing, quoted back by the held line.
@@ -345,7 +346,8 @@ fn a_review_round_holds_no_write_verb() {
 /// no model, so only the day's sweep names an unreadable conversation, and pages for it once.
 #[test]
 fn with_no_card_standing_the_review_reads_no_line_and_the_sweep_names_the_unreadable() {
-    let caps = Fakes::new("review-quiet");
+    let caps =
+        Fakes::new("review-quiet").model(FakeModel::saying([r#"{"say": "Nothing to close."}"#]));
     let bad = unreadable(&caps);
     let policy = common::chain();
     let (deployment, settables) = (
@@ -467,6 +469,10 @@ fn holding_the_same_card_again_is_not_a_second_line() {
     let again = reviewed();
     assert_eq!(again.rounds, 0, "nothing new was standing");
     assert_eq!(again.standing, 3);
+    assert_eq!(
+        suzatary_cli::commands::secretary::reviewed_text(&again),
+        "secretary: nothing new to review, 3 held card(s) stay open"
+    );
     assert!(
         again.decided.is_empty(),
         "a card already held today is already recorded: {:?}",

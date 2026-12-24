@@ -1,155 +1,15 @@
-//! The order every reading of a conversation takes ([`sequence::sequenced`]), on a store the size
-//! of the box's own (`known_pull::store`), with a tab's renames among the box's lines: every
-//! conversation reads its turns in the order it read them before the box's lines were the spine,
-//! since the box wrote every turn. A rename concurrent with the box's lines is placed after the
-//! box's last line, wherever its clock puts it.
-
-use std::collections::BTreeMap;
+//! A tab orders a conversation's lines as the box does ([`suzatary_lines::secretary::sequence`]).
 
 use prodrome_data::change::mk_change;
 use prodrome_data::event::{Actor, Envelope, Hash, canonical_envelope, seal_hash};
 use prodrome_data::literal::Datetime;
-use prodrome_data::schema::Schema as _;
-use suzatary_conversations::secretary::store::{Entry, Namer, Title};
+use suzatary_conversations::secretary::store::Entry;
 use suzatary_lines::secretary::line_event::LineEvent;
-use suzatary_lines::secretary::line_shape::LineShape;
-use suzatary_lines::secretary::sequence::{self, Node, Order};
 use suzatary_lines::secretary::spoken::Spoken;
 use suzatary_lines::secretary::transcript;
-use suzatary_lines::wire::lines::LineWriter;
 use suzatary_memory::secretary::words::Words;
 use suzatary_store::store::{Doc as _, Prodrome as _, Reads as _};
 use suzatary_stores::stores::conversations::InMemory;
-
-/// How many conversations get a tab's rename.
-const RENAMED: usize = 10;
-
-/// `lines` with a rename by a tab of each of the first `RENAMED` conversations, resting on its
-/// opening alone and dated before every box line: concurrent with all of them.
-fn renamed(lines: &InMemory) {
-    let objects = lines.lines.objects().expect("reads");
-    let genesis = objects
-        .iter()
-        .find(|(_, object)| matches!(object, Envelope::Genesis(_)))
-        .map(|(name, _)| *name)
-        .expect("a genesis");
-    let mut posted = Vec::new();
-    for n in 0..RENAMED {
-        let id = crate::known_pull::id(n);
-        let opening = objects
-            .iter()
-            .find(|(_, object)| {
-                object.event().is_some_and(|line| {
-                    *line.conversation() == id && matches!(line.shape(), LineShape::Opened { .. })
-                })
-            })
-            .map(|(name, _)| *name)
-            .expect("an opening");
-        let (line, keys) = LineEvent::write(
-            id,
-            Actor::new("ada").expect("an actor"),
-            1,
-            &Entry::Titled {
-                at: Datetime::new(2026, 9, 29, 0, 0, 0, 0).expect("an instant"),
-                title: Words::kept(Title::new("Renamed by a tab").expect("a title")),
-                by: Namer::Person {
-                    actor: "ada".to_owned(),
-                },
-            },
-            &lines.entropy,
-        )
-        .expect("a line");
-        for key in &keys {
-            lines.keys.set(&key.name(), key).expect("kept");
-        }
-        let change = Envelope::Change(mk_change(genesis, vec![opening], line).expect("a change"));
-        posted.push((seal_hash(&change), canonical_envelope(&change)));
-    }
-    lines.lines.accept(&posted).expect("taken");
-}
-
-/// A line held: its name, the line and what it rests on.
-type Held<'a> = (&'a Hash, &'a LineEvent, &'a [Hash]);
-
-/// Each conversation's lines as the order reads them.
-fn by_conversation(
-    nodes: &[prodrome_dag::registers::Node<LineEvent>],
-) -> BTreeMap<String, Vec<Held<'_>>> {
-    let mut by: BTreeMap<String, Vec<_>> = BTreeMap::new();
-    for node in nodes {
-        if let Some(line) = node.event() {
-            by.entry(line.conversation().to_string())
-                .or_default()
-                .push((node.name(), line, node.parents()));
-        }
-    }
-    by
-}
-
-fn view<'a>(
-    lines: &[(&'a Hash, &'a LineEvent, &'a [Hash])],
-) -> Vec<Node<'a, Hash, Datetime, LineWriter>> {
-    lines
-        .iter()
-        .map(|&(name, line, parents)| Node {
-            name,
-            at: line.at(),
-            parents,
-            writer: LineWriter::of(line.actor()),
-        })
-        .collect()
-}
-
-/// The names of the turns, in `order`: the lines the fold makes a turn of.
-fn turns<'a>(lines: &[(&'a Hash, &'a LineEvent, &[Hash])], order: &Order) -> Vec<&'a Hash> {
-    order
-        .iter()
-        .map(|(at, _)| lines[*at])
-        .filter(|(_, line, _)| {
-            matches!(
-                line.shape(),
-                LineShape::Said { .. } | LineShape::Stopped { .. }
-            )
-        })
-        .map(|(name, _, _)| name)
-        .collect()
-}
-
-#[test]
-fn every_conversation_reads_its_turns_in_the_order_it_read_them_before() {
-    let lines = crate::known_pull::store();
-    renamed(&lines);
-    let nodes = lines.lines.nodes().expect("reads");
-    let conversations = by_conversation(&nodes);
-    assert_eq!(conversations.len(), 100);
-    for (id, said) in &conversations {
-        let before = sequence::causal(&view(said));
-        let read = transcript::read(
-            lines.conversations(),
-            &suzatary_base::conversation_id::ConversationId::new(id.clone()).expect("an id"),
-        )
-        .expect("reads");
-        let now: Vec<&Hash> = read
-            .lines()
-            .iter()
-            .filter(|written| matches!(written.entry, Entry::Said { .. } | Entry::Stopped { .. }))
-            .map(|written| &written.name)
-            .collect();
-        assert_eq!(now, turns(said, &before), "{id}");
-        let last = read.lines().last().expect("a line");
-        if read
-            .lines()
-            .iter()
-            .any(|written| written.line.actor().as_str() == "ada")
-        {
-            assert_eq!(
-                last.line.actor().as_str(),
-                "ada",
-                "{id}: the rename comes last"
-            );
-        }
-    }
-}
 
 /// One step of a generated conversation: the box appends a person's turn over every line it
 /// holds, or a tab posts one resting on some earlier lines, at its own clock.
@@ -300,57 +160,5 @@ proptest::proptest! {
                 .collect()
         };
         proptest::prop_assert_eq!(window(&the_tab), window(&the_box));
-    }
-}
-
-/// THE COMPARE LAW, on the big-store fixture: `secretary owed --compare`'s reading finds no
-/// conversation whose turns' order moves; the claims' reading owes exactly what the reading before
-/// it owed, on a store no claim was written to; and THE LAW OF THE FIRST START: the first claim
-/// step claims no turn a start before the claim would not have sent, and reading no key, it
-/// resumes exactly the conversations the box's own reading with its keys resumes.
-#[test]
-fn the_compare_finds_no_reorder_and_no_new_claim_on_the_big_store() {
-    use suzatary_lines::secretary::compare::{self, Order};
-    let lines = crate::known_pull::store();
-    renamed(&lines);
-    let now = Datetime::new(2026, 9, 30, 4, 0, 0, 0).expect("an instant");
-    let compared = compare::compare(&lines.lines, now).expect("reads");
-    assert_eq!(compared.len(), 100);
-    let claiming = compared
-        .iter()
-        .filter(|(_, read)| !read.as_ref().expect("folds").claimed.is_empty())
-        .count();
-    assert!(claiming > 0, "the last hour's questions are claimed");
-    let resumed = transcript::resumed(
-        lines.conversations(),
-        now,
-        suzatary_lines::secretary::transcript::Retry::Allowed,
-    )
-    .expect("reads");
-    for (id, read) in compared {
-        let read = read.expect("folds");
-        assert_eq!(read.order, Order::Kept, "{id}");
-        assert_eq!(read.owed_by_claims, read.owed, "{id}");
-        assert!(
-            read.claimed.iter().all(|turn| read.resumed.contains(turn)),
-            "{id}: {:?} claimed, {:?} resumed",
-            read.claimed,
-            read.resumed
-        );
-        assert_eq!(
-            !read.claimed.is_empty(),
-            resumed.contains(&id),
-            "{id}: the keyless reading resumes what the box's own does"
-        );
-        let with_keys = transcript::read(lines.conversations(), &id).expect("reads");
-        assert_eq!(
-            read.owed,
-            with_keys
-                .owed()
-                .into_iter()
-                .map(|(turn, _)| turn)
-                .collect::<Vec<_>>(),
-            "{id}"
-        );
     }
 }

@@ -138,6 +138,11 @@ impl Refusal {
     }
 
     #[must_use]
+    pub fn into_message(self) -> String {
+        self.message
+    }
+
+    #[must_use]
     pub fn payload(&self) -> ErrorPayload {
         ErrorPayload {
             error: self.message.clone(),

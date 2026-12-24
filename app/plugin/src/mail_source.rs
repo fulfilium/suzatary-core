@@ -4,16 +4,14 @@
 use std::sync::Arc;
 
 use chrono::{Datelike as _, NaiveDate};
-use suzatary_health::health::plugin::Said;
 use suzatary_mail::mail::imap::Key;
 use suzatary_services::plugin::Allowed;
-use wasmtime::Store;
 
 use crate::call::{Call, Landing, Mail, mailbox};
-use crate::host::{Fresh, in_time, lent, stopped};
 use crate::imap::Opens;
 use crate::land::{Message, Seen};
-use crate::{Budget, Effects, Pulled, Run, RunError};
+use crate::loaded::{Loaded, lent};
+use crate::{Effects, Pulled, Run};
 use mailbox::exports::suzatary::plugin::pull as wit;
 use mailbox::suzatary::plugin::imap as imap_wit;
 
@@ -28,34 +26,23 @@ pub enum Ask {
     Junk,
 }
 
-pub struct MailSource {
-    allowed: Arc<Allowed>,
-    pre: mailbox::MailboxPre<Call>,
-    budget: Budget,
-}
+pub struct MailSource(Loaded<mailbox::MailboxPre<Call>>);
 
 impl MailSource {
-    pub(crate) fn new(
-        allowed: Arc<Allowed>,
-        pre: mailbox::MailboxPre<Call>,
-        budget: Budget,
-    ) -> Self {
-        Self {
-            allowed,
-            pre,
-            budget,
-        }
+    pub(crate) fn new(loaded: Loaded<mailbox::MailboxPre<Call>>) -> Self {
+        Self(loaded)
     }
 
     /// What the plugin is allowed.
     #[must_use]
     pub fn allowed(&self) -> &Allowed {
-        &self.allowed
+        self.0.allowed()
     }
 
     /// Pull from `cursor`, with `opens` the one way a session is made. Each call is a fresh store
-    /// under the host's [`Budget`]; the messages it answers are held to the provenance law when
-    /// they are landed ([`Pulled::admit`]), never before, so nothing here writes a file.
+    /// under the host's [`Budget`](crate::Budget); the messages it answers are held to the
+    /// provenance law when they are landed ([`Pulled::admit`]), never before, so nothing here
+    /// writes a file.
     #[must_use]
     pub fn pull(
         &self,
@@ -64,64 +51,35 @@ impl MailSource {
         ask: &Ask,
         cursor: Option<&[u8]>,
     ) -> Run<Pulled> {
-        let mail = Mail::Open(Landing::new(opens));
-        let mut call = Fresh::new(self.pre.engine(), &self.allowed, effects, self.budget, mail);
-        let answered = self.call(&mut call.store, ask, cursor);
-        let (run, mail) = call.end(answered);
-        Run {
-            result: run.result.map(|answer| answer.heard(mail.into_received())),
-            fetches: run.fetches,
-            said: run.said,
-        }
-    }
-
-    fn call(
-        &self,
-        store: &mut Store<Call>,
-        ask: &Ask,
-        cursor: Option<&[u8]>,
-    ) -> Result<Answer, RunError> {
-        let lent = lent(&self.allowed);
-        let instance = self
-            .pre
-            .instantiate(&mut *store)
-            .map_err(|e| stopped(store, &e, RunError::Instantiate))?;
-        let answer = instance
-            .suzatary_plugin_pull()
-            .call_pull(&mut *store, &asked(ask), cursor, &lent)
-            .map_err(|e| stopped(store, &e, RunError::Trapped))?;
-        in_time(store)?;
-        answer
-            .map(|pulled| Answer {
-                messages: pulled
-                    .messages
-                    .into_iter()
-                    .map(|message| Message {
-                        leaf: message.leaf,
-                        seen: match message.seen {
-                            wit::Seen::Unseen => Seen::Unseen,
-                            wit::Seen::Seen => Seen::Seen,
-                        },
-                        raw: message.raw,
-                    })
-                    .collect(),
-                cursor: pulled.cursor,
-                searched: pulled.searched,
-            })
-            .map_err(|said| RunError::Plugin(Said::clip(said)))
+        let (run, mail) = self.0.call(
+            effects,
+            Mail::Open(Landing::new(opens)),
+            |pre, store| pre.instantiate(store),
+            |instance, store| {
+                instance.suzatary_plugin_pull().call_pull(
+                    store,
+                    &asked(ask),
+                    cursor,
+                    &lent(self.allowed()),
+                )
+            },
+        );
+        run.map(|pulled| {
+            let messages = pulled.messages.into_iter().map(message).collect();
+            let received = mail.into_received();
+            Pulled::new(messages, pulled.cursor, pulled.searched, received)
+        })
     }
 }
 
-/// What the plugin returned, before the call's received set is attached.
-pub(crate) struct Answer {
-    messages: Vec<Message>,
-    cursor: Vec<u8>,
-    searched: Vec<String>,
-}
-
-impl Answer {
-    fn heard(self, received: crate::Received) -> Pulled {
-        Pulled::new(self.messages, self.cursor, self.searched, received)
+fn message(message: wit::Message) -> Message {
+    Message {
+        leaf: message.leaf,
+        seen: match message.seen {
+            wit::Seen::Unseen => Seen::Unseen,
+            wit::Seen::Seen => Seen::Seen,
+        },
+        raw: message.raw,
     }
 }
 

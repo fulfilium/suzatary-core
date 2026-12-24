@@ -11,10 +11,11 @@
 use prodrome_json::FromJson;
 use serde::Serialize;
 use suzatary_base::offsets::{self, Offset};
+use suzatary_conversations::secretary::about;
 use ts_rs::TS;
 
 use crate::secretary::readings::Window;
-use crate::wire::topics::{Attempt, ConversationPayload, ProposalRow, Speaker, TurnRow};
+use crate::wire::topics::{Attempt, ConversationPayload, Speaker, TurnRow};
 
 /// A round by its turns' and cards' own indices, never positions: `?about=` leaves gaps.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, FromJson, TS)]
@@ -73,14 +74,10 @@ fn opens(turn: &TurnRow) -> bool {
 
 /// The runs of `turns`, each its first turn and the rest.
 pub(crate) fn runs(turns: &[TurnRow]) -> Vec<(&TurnRow, &[TurnRow])> {
-    let mut out = Vec::new();
-    let mut rest = turns;
-    while let Some((head, after)) = rest.split_first() {
-        let len = after.iter().position(opens).unwrap_or(after.len());
-        out.push((head, &after[..len]));
-        rest = &after[len..];
-    }
-    out
+    turns
+        .chunk_by(|_, next| !opens(next))
+        .filter_map(<[TurnRow]>::split_first)
+        .collect()
 }
 
 /// A round of one run, with no cards yet, and the turn that dates it.
@@ -119,12 +116,6 @@ fn round<'t>(head: &'t TurnRow, rest: &'t [TurnRow]) -> (Round, Option<&'t TurnR
         },
         dated,
     )
-}
-
-/// The round a card is drawn in: the last begun by turn `turn - 1`, else the first.
-fn owner(starts: &[usize], card: &ProposalRow) -> Option<usize> {
-    let begun = starts.iter().rposition(|&start| start < card.turn);
-    begun.or((!starts.is_empty()).then_some(0))
 }
 
 /// `window` as `read` reads it, read again further back where it starts after turn `from`: a page
@@ -167,7 +158,7 @@ pub fn grouped(payload: ConversationPayload, offsets: &[Offset]) -> Grouped {
         })
         .collect();
     for card in &payload.proposals {
-        if let Some(r) = owner(&starts, card).and_then(|k| rounds.get_mut(k)) {
+        if let Some(r) = rounds.get_mut(about::owner(starts.iter().copied(), card.turn)) {
             r.proposals.push(card.index);
         }
     }
@@ -181,7 +172,7 @@ pub(crate) mod tests {
     use proptest::prelude::*;
     use serde_json::json;
 
-    use crate::wire::topics::VerbOutcome;
+    use crate::wire::topics::{ProposalRow, VerbOutcome};
 
     #[derive(Debug, Clone, Copy)]
     enum Who {

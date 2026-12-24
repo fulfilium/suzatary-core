@@ -199,10 +199,22 @@ pub struct Allowance {
 #[derive(Debug, Default)]
 struct Cached {
     last_reported: HashMap<Window, Reported>,
-    throttled_since: Option<DateTime<Utc>>,
-    retry_after_seconds: u64,
+    standing: Standing,
     next_allowed: Option<DateTime<Utc>>,
-    refused: Option<AllowanceSum>,
+}
+
+/// What the endpoint has said since it last reported.
+#[derive(Debug, Default)]
+enum Standing {
+    #[default]
+    Reporting,
+    /// 429 since then, the last with this `retry-after`.
+    Throttled {
+        since: DateTime<Utc>,
+        retry_after_seconds: u64,
+    },
+    /// Refused for good, whatever it answers next, until it reports again.
+    Refused(AllowanceSum),
 }
 
 impl Allowance {
@@ -239,83 +251,61 @@ impl Allowance {
     }
 }
 
-/// Handed back for the binary to log once per change, because this crate does not log.
-#[derive(Debug, Clone, PartialEq)]
-pub enum Transition {
-    /// The first 429 after a success, or the first read ever.
-    StartedThrottling {
-        /// The endpoint's own `retry-after`, in seconds.
-        retry_after_seconds: u64,
-    },
-    StoppedThrottling,
-}
-
 impl Allowance {
     /// What the allowance stands at per window; a window it never read is unknown.
     #[must_use]
     pub fn allowance(&self) -> Vec<(Window, AllowanceSum)> {
-        self.read_allowance().0
-    }
-
-    #[must_use]
-    pub fn read_allowance(&self) -> (Vec<(Window, AllowanceSum)>, Option<Transition>) {
         let now = Utc::now();
         let Ok(mut cache) = self.cache.lock() else {
-            return (Vec::new(), None);
+            return Vec::new();
         };
-        let transition = if cache.next_allowed.is_some_and(|next| now < next) {
-            None
-        } else {
-            self.read(&mut cache, now)
-        };
-        (summarise(&cache), transition)
+        if cache.next_allowed.is_none_or(|next| next <= now) {
+            self.read(&mut cache, now);
+        }
+        summarise(&cache)
     }
 
-    fn read(&self, cache: &mut Cached, now: DateTime<Utc>) -> Option<Transition> {
+    fn read(&self, cache: &mut Cached, now: DateTime<Utc>) {
         // Set first, so a page polled every second never becomes a socket per second.
         cache.next_allowed = Some(now + chrono::Duration::hours(1));
         // Unset and locked both leave the allowance unknown, which is what it then is; neither
         // reads as an allowance of nothing.
         let Ok(Some(token)) = self.secrets.get(crate::model::TOKEN, self.reason) else {
-            return None;
+            return;
         };
-        let was_throttled = cache.throttled_since.is_some();
         match fetch_allowance(self.http.as_ref(), &token) {
             Ok(Answered::Body(answer)) => {
                 let read = reported_of(&answer, now);
                 if read.is_empty() {
-                    return None;
+                    return;
                 }
-                cache.throttled_since = None;
-                cache.retry_after_seconds = 0;
-                cache.refused = None;
+                cache.standing = Standing::Reporting;
                 cache.last_reported.extend(read);
                 write_remembered(&self.remembered_path, &cache.last_reported);
-                was_throttled.then_some(Transition::StoppedThrottling)
             }
             Ok(Answered::Refused { status, words }) => {
-                cache.refused = Some(AllowanceSum::Refused {
+                cache.standing = Standing::Refused(AllowanceSum::Refused {
                     at: now,
                     status,
                     words,
                 });
-                None
             }
             Ok(Answered::Throttled(wait)) => {
                 cache.next_allowed = chrono::Duration::from_std(wait)
                     .ok()
                     .map(|wait| now + wait)
                     .or(cache.next_allowed);
-                cache.retry_after_seconds = wait.as_secs();
-                if was_throttled {
-                    return None;
-                }
-                cache.throttled_since = Some(now);
-                Some(Transition::StartedThrottling {
+                let since = match cache.standing {
+                    Standing::Reporting => now,
+                    Standing::Throttled { since, .. } => since,
+                    Standing::Refused(_) => return,
+                };
+                cache.standing = Standing::Throttled {
+                    since,
                     retry_after_seconds: wait.as_secs(),
-                })
+                };
             }
-            Err(_) => None,
+            Err(_) => {}
         }
     }
 }
@@ -327,18 +317,18 @@ fn summarise(cache: &Cached) -> Vec<(Window, AllowanceSum)> {
     [Window::FiveHour, Window::SevenDay]
         .into_iter()
         .map(|window| {
-            let sum = if let Some(refused) = &cache.refused {
-                refused.clone()
-            } else if let Some(since) = cache.throttled_since {
-                AllowanceSum::RateLimited {
+            let last = cache.last_reported.get(&window).cloned();
+            let sum = match &cache.standing {
+                Standing::Refused(refused) => refused.clone(),
+                Standing::Throttled {
                     since,
-                    retry_after_seconds: cache.retry_after_seconds,
-                    last_reported: cache.last_reported.get(&window).cloned(),
-                }
-            } else if let Some(reported) = cache.last_reported.get(&window) {
-                AllowanceSum::Reported(reported.clone())
-            } else {
-                AllowanceSum::Unknown
+                    retry_after_seconds,
+                } => AllowanceSum::RateLimited {
+                    since: *since,
+                    retry_after_seconds: *retry_after_seconds,
+                    last_reported: last,
+                },
+                Standing::Reporting => last.map_or(AllowanceSum::Unknown, AllowanceSum::Reported),
             };
             (window, sum)
         })
@@ -490,46 +480,5 @@ mod tests {
             found[&Window::FiveHour],
             AllowanceSum::Reported(_)
         ));
-    }
-
-    #[test]
-    fn the_first_throttle_is_a_transition_and_a_cached_read_is_not() {
-        let dir = suzatary_testkit::scratch("usage");
-        let path = dir.path().join("last-reported.json");
-        let reader = allowance_over(throttled_429("120"), &path);
-        let (_, first) = reader.read_allowance();
-        assert_eq!(
-            first,
-            Some(Transition::StartedThrottling {
-                retry_after_seconds: 120
-            })
-        );
-        let (_, second) = reader.read_allowance();
-        assert_eq!(
-            second, None,
-            "still inside the schedule: no second call, no transition"
-        );
-    }
-
-    /// Calls `read` directly on a throttled `Cached`, so no clock has to elapse.
-    #[test]
-    fn the_first_success_after_a_throttle_is_a_transition() {
-        let dir = suzatary_testkit::scratch("usage");
-        let path = dir.path().join("last-reported.json");
-        let reader = allowance_over(
-            body_200(&serde_json::json!({"five_hour": {"utilization": 0.2, "resets_at": null}})),
-            &path,
-        );
-        let mut cache = Cached {
-            throttled_since: Some(Utc::now()),
-            retry_after_seconds: 5,
-            ..Cached::default()
-        };
-        let transition = reader.read(&mut cache, Utc::now());
-        assert_eq!(transition, Some(Transition::StoppedThrottling));
-        assert_eq!(
-            cache.throttled_since, None,
-            "the throttle itself clears too"
-        );
     }
 }

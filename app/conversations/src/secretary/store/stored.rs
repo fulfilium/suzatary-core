@@ -132,7 +132,7 @@ impl Stored {
         Self::of_lines(id, entries)
     }
 
-    pub fn of_lines<'e>(
+    pub(crate) fn of_lines<'e>(
         id: &ConversationId,
         entries: impl IntoIterator<Item = &'e Entry>,
     ) -> Result<Self, NotAConversation> {
@@ -338,7 +338,7 @@ impl Stored {
     /// the turn after one that [closes](Stored::closes), unless it is the empty answer a round
     /// wrote after its stop, which belongs to its stop.
     #[must_use]
-    pub fn opens_after(&self, before: Option<usize>, said: &Said) -> bool {
+    pub(crate) fn opens_after(&self, before: Option<usize>, said: &Said) -> bool {
         before.is_none_or(|before| {
             self.closes(before)
                 && !(self.stops.contains(&before)

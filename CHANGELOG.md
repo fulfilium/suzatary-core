@@ -8,6 +8,74 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.2.27] - 2026-12-24
+
+### Changed
+- A lock on a file is taken and let go by one piece of code, and so is a store's hold between
+  the threads of one process. Nothing you see or keep changes.
+- The page of a todo names each goal that the todo serves by its title, with a link. It says where the goal is now, where it goes if you do the todo, and where it goes if you don't, with the day. When the last day is less than fifteen days ahead, a small curve shows both.
+
+### Removed
+- `suzatary todos migrate-work`. It ran once for each store in the release before.
+- `suzatary prodrome readings`. It compared the readings of two versions of the Prodrome for
+  one change of the pin, which has landed.
+- The table of capabilities in `suzatary doctor`. It said that the binary has no `Whois`,
+  `Notify` or `Render`, which it has.
+
+### Fixed
+- A deploy no longer stops at the leak check when the deployed program is older than a name that the check script passes to it.
+- An "Always allow" rule for one part of a site no longer lets through an address that climbs out
+  of that part, such as `site/path/../other`. The secretary asks you for such a page instead.
+- A device now reads a chain under the policy of the last answer it heard. When the
+  box believed an actor again, or named another root key, and nothing else in
+  the chain had changed, the device kept the earlier policy until the chain's
+  next object.
+
+## [2.2.26] - 2026-12-24
+
+- Completes `foldstays`: A todo's page keeps showing what doing it gains
+
+### Changed
+- A refused encoded file is told how it is admitted today: a line of
+  `scripts/public-admitted.sha256`, committed, which the maintainer reads in the pull request.
+  The words named a verb that no longer exists.
+- A post to a chain and a post to a store are read, ordered and checked by the
+  same code. The check that looks for faults in a post now reads the history
+  that the box already holds, and no longer builds a second copy of it.
+- The secretary's daily look at the open list now reads the whole list.
+  When two todos ask for the same thing, one card closes one of them, names the other and moves
+  over what only the closed one said.
+  When the event a todo names is over, one card closes that todo.
+  A card you say no to does not come back until one of its todos says something new.
+
+### Removed
+- `scripts/train.sh live` and `admit`, and `core-settings --queue`: the poller of a merge queue that
+  core never turned on. The live half runs before a deploy and every night, as before.
+
+### Fixed
+- A night whose live half gives no verdict says so. It used to report the verdict of an earlier
+  night on the same commit, even one judged when the owner's stores held other data.
+- A question whose words are erased still opens its own round.
+  The conversation about a thing keeps the round of an erased question that named it, and no longer
+  joins that round to the one before.
+  A brief ends where the next question begins, also when that question's words are erased.
+- A topic the owner adds stays the owner's when the secretary suggested the same one at the same time
+  on another device. It could show as only a suggestion.
+- A card that asks for a plugin's sign-in reads back from the inbox.
+  Its act was left out of the list of acts the inbox reads, so after a restart the card was gone
+  and the inbox took no new card or answer.
+- `suzatary mail idle` watches only the accounts whose plugin table has a grant for IMAP.
+  A Gmail account was watched too: its session failed and was tried again for ever, and
+  `suzatary doctor` listed it as watched.
+- `suzatary secretary review` says how many cards stay open when an earlier review of the day
+  held them all. It said that no card was open.
+- A tap that changes `instance.toml` keeps the file's mode. It made a private file readable to
+  every user of the box.
+- A deleted secret is shown as missing at once. A page that asked for the secret just before the
+  delete could keep the old answer, and the settings page then said that the secret was still set.
+- A todo page keeps the box's newer rows while this device's older copy of the store catches up. The older copy used to replace them for a moment, so a todo the device had not heard of yet said "unpriced" until the copy arrived.
+- The gallery draws the page of a todo that has only effects before its test store has a second goal at the top. With two such goals nothing is ranked, so the picture never came and every gate was red.
+
 ## [2.2.25] - 2026-12-23
 
 - Completes `readingallstores`: The Inbox and your conversations know which of your changes they already have

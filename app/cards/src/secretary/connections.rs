@@ -15,6 +15,7 @@ use suzatary_inbox::secretary::inbox_event::InboxEvent;
 use suzatary_inbox::secretary::proposal::{Proposal, Reasons};
 use suzatary_inbox::secretary::proposer::Proposer;
 use suzatary_inbox::secretary::responded::{Done, Responded};
+use suzatary_inbox::secretary::slot_consent::SlotConsent;
 use suzatary_lines::secretary::conversations::Conversations;
 use suzatary_mail::mail::account::Sync;
 use suzatary_mail::mail::address::EmailAddress;
@@ -104,7 +105,7 @@ fn unmet(
             .find(|held| held.email.as_str() == account.as_str())
             .is_some_and(|held| !secrets.mail_grants(held).account.held)
             .then(asked),
-        Proposal::Act(Act::Consent { slot, account }) => declared
+        Proposal::Act(Act::Consent(SlotConsent { slot, account })) => declared
             .accounts
             .iter()
             .find(|held| held.email.as_str() == account.as_str())
@@ -133,7 +134,7 @@ fn unmet(
             | Act::Erase { .. }
             | Act::Retract { .. }
             | Act::Afresh { .. }
-            | Act::CalendarEvent { .. }
+            | Act::CalendarEvent(_)
             | Act::Noise { .. }
             | Act::Restore { .. },
         )
@@ -184,10 +185,10 @@ fn card(step: Step, declared: &Declared, inbox: &inbox::Fold) -> Option<Owed> {
     match step {
         Step::Consent { slot, account } => Some(signing_in(
             inbox,
-            Act::Consent {
+            Act::Consent(SlotConsent {
                 slot,
                 account: account.clone(),
-            },
+            }),
             &account,
             slot.why_asked(&account),
         )),
@@ -261,7 +262,7 @@ fn outside(declared: &Declared, plugin: &PluginName, origin: &Origin) -> bool {
     declared
         .plugins
         .iter()
-        .any(|manifest| manifest.name() == plugin && !manifest.allows(origin))
+        .any(|manifest| manifest.name() == plugin && !manifest.allowed().allows(origin))
 }
 
 fn asking(plugin: &PluginName, origin: &Origin, release: &Release) -> String {

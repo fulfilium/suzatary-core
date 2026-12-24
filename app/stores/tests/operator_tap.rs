@@ -7,9 +7,11 @@ use prodrome_data::literal::parse_literal;
 use suzatary_google::calendar::NewEvent;
 use suzatary_google::calendar::When;
 use suzatary_inbox::secretary::acts::Act;
+use suzatary_inbox::secretary::calendar_insert::CalendarInsert;
 use suzatary_inbox::secretary::inbox_event::{InboxEvent, InboxVocabulary};
 use suzatary_inbox::secretary::proposal::Proposal;
 use suzatary_inbox::secretary::sending::Sending;
+use suzatary_inbox::secretary::slot_consent::SlotConsent;
 use suzatary_mail::mail::address::EmailAddress;
 use suzatary_mail::mail::slot::Slot;
 use suzatary_signatures::signatures::Seat;
@@ -48,6 +50,7 @@ fn every_kind() -> Vec<Proposal> {
         format!("Device(actor='ada', key='{}')", "1".repeat(64)),
         "SignIn(since=None)".to_owned(),
         "SignInCode(url='https://claude.ai/oauth/authorize')".to_owned(),
+        "AuthCode(grant='PLUGIN_GMAIL_ACCOUNT', account='her@example.test')".to_owned(),
         "UnlockStore(after=None)".to_owned(),
         "Connect(connection=Connection(template='ics', params=('WORK',)))".to_owned(),
         "Disconnect(connection=Connection(template='bridge', params=('ada@example.test',)))".to_owned(),
@@ -60,16 +63,12 @@ fn every_kind() -> Vec<Proposal> {
     .iter()
     .map(|stored| read(stored))
     .collect();
-    every.push(Proposal::Act(Act::AuthCode {
-        grant: "PLUGIN_GMAIL_ACCOUNT".to_owned(),
-        account: EmailAddress::new("her@example.test").expect("an address"),
-    }));
-    every.push(Proposal::Act(Act::CalendarEvent {
+    every.push(Proposal::Act(Act::CalendarEvent(CalendarInsert {
         account: EmailAddress::new("her@example.test").expect("an address"),
         provider: suzatary_google::calendar::Provider::Google,
         event: NewEvent::new("Dentist", When::all_day(day(3), day(4)).expect("a day"), "")
             .expect("an event"),
-    }));
+    })));
     every
 }
 
@@ -81,19 +80,19 @@ fn sends(proposal: &Proposal) -> bool {
         Proposal::Email(_)
         | Proposal::Forward(_)
         | Proposal::Act(
-            Act::Consent {
+            Act::Consent(SlotConsent {
                 slot: Slot::Smtp, ..
-            }
+            })
             | Act::AuthCode { .. },
         ) => true,
         Proposal::Changes(_)
         | Proposal::Remember { .. }
         | Proposal::Decide(_)
         | Proposal::Act(
-            Act::Consent {
+            Act::Consent(SlotConsent {
                 slot: Slot::Imap | Slot::Calendar,
                 ..
-            }
+            })
             | Act::Secret { .. }
             | Act::Web { .. }
             | Act::Patch { .. }
@@ -107,7 +106,7 @@ fn sends(proposal: &Proposal) -> bool {
             | Act::Disconnect { .. }
             | Act::Grant { .. }
             | Act::Retract { .. }
-            | Act::CalendarEvent { .. }
+            | Act::CalendarEvent(_)
             | Act::Erase { .. }
             | Act::Afresh { .. }
             | Act::Noise { .. }

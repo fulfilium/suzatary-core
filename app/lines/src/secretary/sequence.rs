@@ -18,19 +18,11 @@ pub struct Node<'a, N, T, W> {
 /// nodes it rests on, ascending.
 pub type Order = Vec<(usize, Vec<usize>)>;
 
-/// The nodes in causal order, ties among the nodes ready broken by their [`Stamp`].
-/// A function of the set, whatever order it is given in.
-#[must_use]
-pub fn causal<N: Ord, T: Ord + Copy, W>(nodes: &[Node<'_, N, T, W>]) -> Order {
-    let parents = parents(nodes);
-    let order = kahn(nodes, &parents);
-    placed(order, &parents)
-}
-
-/// [`causal`]'s order with the nodes whose writer `on_spine` names as its spine: every other node
-/// placed just before the first spine node at or above it, else after the last. Total over any
-/// set, concurrent spine nodes included. A later node no spine node rests on moves none at or
-/// before the spine's last.
+/// The nodes in causal order, ties among the nodes ready broken by their [`Stamp`], with those whose
+/// writer `on_spine` names as the spine: every other node stands just before the first spine node at
+/// or above it, else after the last. A function of the set, whatever order it is given in, and total
+/// over any set, concurrent spine nodes included. A later node no spine node rests on moves none at
+/// or before the spine's last.
 #[must_use]
 pub fn sequenced<N: Ord, T: Ord + Copy, W>(
     nodes: &[Node<'_, N, T, W>],

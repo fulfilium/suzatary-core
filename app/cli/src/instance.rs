@@ -22,6 +22,7 @@ pub(crate) mod project;
 mod pushed;
 pub(crate) mod repin;
 mod roots;
+mod text;
 
 pub use chain_dir::{ChainDir, ChainDirs, Charted};
 pub use edits::{InstanceEdits, editing};
@@ -54,7 +55,7 @@ use suzatary_stores::stores::Kind;
 pub const ENV: &str = "SUZATARY_INSTANCE";
 
 /// The app's store path a deployment's wrapper sets, over the file's `repo`.
-pub const CODE_ENV: &str = "SUZATARY_REPO";
+pub(crate) const CODE_ENV: &str = "SUZATARY_REPO";
 
 /// Each actor a chain registered on adopting, with the key that signs its writes.
 pub type Registered = Vec<(Actor, PublicKey)>;
@@ -435,6 +436,18 @@ impl Instance {
     #[must_use]
     pub fn inbox_store(&self) -> Objects<suzatary_inbox::secretary::inbox_event::InboxEvent> {
         Objects::open(self.secretary.inbox.clone())
+    }
+
+    /// How each model last answered this box.
+    #[must_use]
+    pub fn model_health(&self) -> suzatary_io_local::model_health::Answered {
+        suzatary_io_local::model_health::beside(&self.mail.heartbeat)
+    }
+
+    /// How each outside source last answered this box.
+    #[must_use]
+    pub fn source_health(&self) -> suzatary_io_local::source_health::Health {
+        suzatary_io_local::source_health::beside(&self.mail.heartbeat)
     }
 
     /// The memory's one opener.
@@ -975,6 +988,25 @@ inbox_folders = ["Inbox"]
         assert_eq!(after.matches("*.gov.uk").count(), 1, "{after}");
         assert_eq!(instance.secretary.web_allow, vec![rule]);
         let _ = std::fs::remove_file(&path);
+    }
+
+    /// The operator chooses who may read the file, and a tap leaves that choice alone.
+    #[test]
+    fn an_edit_keeps_the_mode_of_the_file() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let path = write(GOOD, "edits-keep-mode");
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600)).expect("a mode");
+        let edits = InstanceEdits::new(path.clone(), suzatary_services::plugin::Release::default());
+        edits
+            .allow_web(&"*.gov.uk".parse().expect("a rule"))
+            .expect("allowed");
+        let mode = std::fs::metadata(&path).expect("the file").permissions();
+        assert_eq!(mode.mode() & 0o777, 0o600);
+        assert!(
+            std::fs::read_to_string(&path)
+                .expect("reads")
+                .contains("*.gov.uk")
+        );
     }
 
     #[test]

@@ -1,33 +1,14 @@
 //! A lack's fix: the box's card that gives what a tapped card lacked, performed by its tap.
 
-use crate::secretary::acts::Act;
-use suzatary_mail::mail::address::EmailAddress;
+use crate::secretary::slot_consent::SlotConsent;
 use suzatary_mail::mail::lacking::Lacking;
-use suzatary_mail::mail::slot::Slot;
-
-/// The device-code consent of one slot, whose card shows a code.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Fix {
-    pub slot: Slot,
-    pub account: EmailAddress,
-}
-
-impl Fix {
-    #[must_use]
-    pub fn act(&self) -> Act {
-        Act::Consent {
-            slot: self.slot,
-            account: self.account.clone(),
-        }
-    }
-}
 
 /// The step that gives what `lacking` names; a lack of a sign-in with Google, which an earlier box
 /// stored, has none.
 #[must_use]
-pub fn of(lacking: &Lacking) -> Option<Fix> {
+pub fn of(lacking: &Lacking) -> Option<SlotConsent> {
     match lacking {
-        Lacking::Consent { account, slot } => Some(Fix {
+        Lacking::Consent { account, slot } => Some(SlotConsent {
             slot: *slot,
             account: account.clone(),
         }),
@@ -46,6 +27,8 @@ pub fn then() -> crate::wire::inbox::FixThen {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use suzatary_mail::mail::address::EmailAddress;
+    use suzatary_mail::mail::slot::Slot;
 
     fn ada() -> EmailAddress {
         EmailAddress::new("ada@example.test").expect("an address")
@@ -60,7 +43,7 @@ mod tests {
                 account: ada(),
                 slot: Slot::Smtp
             }),
-            Some(Fix {
+            Some(SlotConsent {
                 slot: Slot::Smtp,
                 account: ada()
             })

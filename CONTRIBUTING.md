@@ -36,6 +36,11 @@ A change reaches `master` only after the merge gate passes on it:
 $ nix develop .#triage -c scripts/merge-gate.sh --no-live
 ```
 
+Open your pull request as a draft, and push to it as often as you like. A draft runs only the
+`checks`, `guards` and `test` lanes on GitHub, so its green is not the gate's green. When the
+work is done, write "Ready for review." in a comment. A maintainer reads the draft and, once
+they accept it, marks it ready for review, which runs the whole gate.
+
 The gate runs every step, even after a step fails. It prints the result and the time of each
 step. The steps are:
 
@@ -100,7 +105,8 @@ refuses each of these:
 
 The check also refuses a file that it cannot read as words, such as a binary file or a long
 run of base64 or hex. To admit such a file, add the line that `sha256sum <path>` prints to
-`scripts/public-admitted.sha256`. The maintainer admits the file when it is published.
+`scripts/public-admitted.sha256`. The maintainer reads that line in your
+pull request.
 
 ## Licence
 

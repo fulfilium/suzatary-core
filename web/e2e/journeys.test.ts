@@ -436,7 +436,7 @@ app.scene("journey 9: a goal is picked on a todo's page, its level typed and sav
   await page.click(".servespicks .button");
   await fill(`#serves-done-${goal}`, "70");
   await answered(page, "Save", () => page.click(".servessave .button"));
-  await page.waitFor(`document.querySelector(".todomoves")?.textContent.includes("60 → 70%") === true`);
+  await page.waitFor(`document.querySelector(".todomoves")?.textContent.includes("If you do it70%") === true`);
   done("the level is saved and the pair drawn");
 });
 

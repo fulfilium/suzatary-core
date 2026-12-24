@@ -5,8 +5,7 @@ use super::{Deploy, io, say};
 use crate::Error;
 use crate::data_tree::DataTree;
 use crate::steps::table::WEB_OUTPUTS;
-use crate::supervisor::{Event, GRACE, Status, Supervisor};
-use rustix::process::Signal;
+use crate::supervisor::{Cut, Status, Supervisor};
 use std::ffi::OsString;
 use std::path::Path;
 use std::process::Command;
@@ -48,17 +47,6 @@ enum Verdict {
     OutOfTime {
         journeys: usize,
     },
-}
-
-enum Alarm {
-    Bound,
-    Grace,
-}
-
-/// What ended the run before `web-e2e.sh` did.
-enum Cut {
-    Bound,
-    Signal(Signal),
 }
 
 impl Deploy {
@@ -147,7 +135,9 @@ impl Deploy {
             }
         }
         let log = dir.join("journeys.log");
-        let (status, cut) = bounded(run, &log, bound)?;
+        let mut runner =
+            Supervisor::new().map_err(|e| Error::Unrun(format!("the journeys' runner: {e}")))?;
+        let (status, cut) = runner.run(run, &log, Some(Duration::from_secs(bound)), |_| {});
         let said = std::fs::read_to_string(&log).map_err(io(&log))?;
         let verdict = match cut {
             Some(Cut::Signal(signal)) => return Err(Error::Stopped(signal.as_raw())),
@@ -218,36 +208,6 @@ fn pair(name: &str, path: &Path) -> OsString {
     pair.push("=");
     pair.push(path);
     pair
-}
-
-/// Runs `cmd` as a group of its own, its words in `log` and on stderr, TERM sent to the group past
-/// `bound` seconds or at a signal, and KILL `GRACE` after that; its status and what cut it.
-fn bounded(cmd: Command, log: &Path, bound: u64) -> Result<(Status, Option<Cut>), Error> {
-    let mut runner: Supervisor<(), Alarm> =
-        Supervisor::new().map_err(|e| Error::Unrun(format!("the journeys' runner: {e}")))?;
-    let child = runner.start((), cmd, log.to_owned());
-    runner.wake(Duration::from_secs(bound), Alarm::Bound);
-    let mut cut = None;
-    loop {
-        let signal = match runner.recv() {
-            Event::Exited { status, .. } => return Ok((status, cut)),
-            Event::Woke(Alarm::Grace) => Signal::KILL,
-            Event::Woke(Alarm::Bound) => {
-                cut = Some(Cut::Bound);
-                Signal::TERM
-            }
-            Event::Signal(signal) => {
-                cut = Some(Cut::Signal(signal));
-                Signal::TERM
-            }
-        };
-        if signal == Signal::TERM {
-            runner.wake(GRACE, Alarm::Grace);
-        }
-        if let Some(child) = child {
-            child.signal(signal);
-        }
-    }
 }
 
 /// The verdict `web-e2e.sh` gave, from its status and the lines of node's spec reporter that its

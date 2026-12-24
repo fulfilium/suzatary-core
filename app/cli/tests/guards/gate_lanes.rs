@@ -1,5 +1,5 @@
 //! The tree half on GitHub's runners, for a pull request: `.github/workflows/gate.yml`'s jobs and
-//! its `pr-` lanes hold every tree step once, and the live half is one set of steps the box runs.
+//! its `pr-` lanes hold every tree step once.
 
 use super::merge_gate::MADE_AND_READ;
 use super::workflows::code;
@@ -9,11 +9,10 @@ use std::process::Command;
 use suzatary_tooling::Half;
 use suzatary_tooling::steps::table::STEPS;
 
-/// The names of the half's steps.
-fn half(half: Half) -> BTreeSet<String> {
+fn tree_steps() -> BTreeSet<String> {
     STEPS
         .iter()
-        .filter(|s| s.half == half)
+        .filter(|s| s.half == Half::Tree)
         .map(|s| s.name.to_owned())
         .collect()
 }
@@ -49,33 +48,13 @@ fn jobs() -> BTreeMap<String, (Vec<String>, String)> {
         .collect()
 }
 
-/// The step lists the train's tool names, each `pub const <NAME>: &str = "<step>,<step>...";`.
-fn train_lists(names: &[&'static str]) -> Vec<(&'static str, Vec<String>)> {
-    let train = read("app/tooling/src/gating.rs");
-    names
-        .iter()
-        .copied()
-        .map(|name| {
-            let steps = train
-                .lines()
-                .find_map(|line| line.strip_prefix(&format!("pub const {name}: &str = \"")))
-                .and_then(|list| list.strip_suffix("\";"))
-                .unwrap_or_else(|| panic!("the tool names the box's steps, {name}"))
-                .split(',')
-                .map(str::to_owned)
-                .collect();
-            (name, steps)
-        })
-        .collect()
-}
-
 const PR: &str = "pr-";
 
 /// Each step runs in a `pr-` lane or in a job, never both, beside what it reads from another; a step in
 /// more than one job is a job's own reader's read or an e2e part.
 #[test]
 fn gate_yml_and_the_box_run_every_tree_step() {
-    let tree = half(Half::Tree);
+    let tree = tree_steps();
     let (pr, jobs): (BTreeMap<_, _>, BTreeMap<_, _>) = jobs()
         .into_iter()
         .partition(|(lane, _)| lane.starts_with(PR));
@@ -130,17 +109,6 @@ fn gate_yml_and_the_box_run_every_tree_step() {
             "{name} runs in {holding:?}, more than once for itself and not in parts"
         );
     }
-}
-
-/// `LIVE_EARLY` and `LIVE_AFTER` hold each live step once and nothing else.
-#[test]
-fn train_runs_every_live_step_once_in_two_runs() {
-    let live = half(Half::Live);
-    let runs = train_lists(&["LIVE_EARLY", "LIVE_AFTER"]);
-    let named: Vec<String> = runs.iter().flat_map(|(_, s)| s.clone()).collect();
-    let held: BTreeSet<String> = named.iter().cloned().collect();
-    assert_eq!(held, live, "the two runs hold the live steps");
-    assert_eq!(named.len(), held.len(), "each once: {named:?}");
 }
 
 /// The journeys' part, the gallery's parts, the parts 1/n to n/n of one n and `timed:1/m` to `timed:m/m`
@@ -211,12 +179,14 @@ fn gallery_parts_hold_every_scene_once() {
     }
 }
 
-/// gate.yml's `on:`: a train's gate branch, a pull request to master, and the nightly on master.
-const GATE_ON: [&str; 8] = [
+/// gate.yml's `on:`: a train's gate branch, a pull request to master, also as it is marked ready,
+/// and the nightly on master.
+const GATE_ON: [&str; 9] = [
     "push:",
     "branches: [ 'gate/**' ]",
     "pull_request:",
     "branches: [ master ]",
+    "types: [ opened, synchronize, reopened, ready_for_review ]",
     "schedule:",
     "- cron: '27 3 * * *'",
     "workflow_dispatch:",
@@ -353,8 +323,10 @@ fn gate_store_yml_saves_the_one_store_on_master() {
 fn conjuncts(body: &str, job: &str) -> Option<BTreeSet<String>> {
     let mut lines = body
         .lines()
+        .skip_while(|l| l.trim_end() != "jobs:")
         .skip_while(|l| l.trim_end() != format!("  {job}:"))
-        .skip(1);
+        .skip(1)
+        .take_while(|l| job_name(l).is_none());
     let first = lines.find_map(|l| l.strip_prefix("    if: "))?;
     let text = if first == ">-" {
         let folded: Vec<&str> = lines
@@ -370,6 +342,35 @@ fn conjuncts(body: &str, job: &str) -> Option<BTreeSet<String>> {
         .split("&&")
         .map(|c| (!c.contains("||")).then(|| c.trim().to_owned()))
         .collect()
+}
+
+/// The name a line of `jobs:` gives a job, where it starts one.
+fn job_name(line: &str) -> Option<&str> {
+    let name = line.strip_prefix("  ")?.strip_suffix(':')?;
+    (!name.starts_with(' ')).then_some(name)
+}
+
+/// On a draft `gate-quick` runs, with `checks`, `test` and `guards`, and no other job takes a
+/// runner; a ready pull request runs them all.
+#[test]
+fn gate_yml_runs_the_quick_lanes_alone_on_a_draft() {
+    let body = code(".github/workflows/gate.yml");
+    let jobs = body.split_once("\njobs:\n").expect("jobs").1;
+    let on_a_draft: Vec<&str> = (jobs.lines())
+        .filter_map(job_name)
+        .filter(|job| {
+            !conjuncts(&body, job)
+                .is_some_and(|all| all.contains("!github.event.pull_request.draft"))
+        })
+        .collect();
+    assert_eq!(on_a_draft, ["gate-quick"]);
+    let lanes: Vec<&str> = (jobs.lines())
+        .skip_while(|line| job_name(line) != Some("gate-quick"))
+        .skip(1)
+        .take_while(|line| job_name(line).is_none())
+        .filter_map(|line| field(line, "lane"))
+        .collect();
+    assert_eq!(lanes, ["checks", "test", "guards"]);
 }
 
 /// A `workflow_run` job holds the repository's token whatever started the run it follows, a
@@ -497,8 +498,7 @@ fn core_settings_turns_on_exactly_the_workflows_that_run_in_core() {
         let jobs: Vec<&str> = body
             .lines()
             .skip_while(|line| *line != "jobs:")
-            .filter_map(|line| line.strip_prefix("  ")?.strip_suffix(':'))
-            .filter(|name| !name.starts_with(' '))
+            .filter_map(job_name)
             .collect();
         trigger(body) == GATE_ON
             || jobs.iter().all(|job| {

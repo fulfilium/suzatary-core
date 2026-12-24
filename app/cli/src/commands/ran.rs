@@ -93,7 +93,7 @@ fn limit_of(
     };
     let instance = crate::instance::Instance::open(path)?;
     crate::interpreters::answered_by(
-        &suzatary_io_local::model_health::beside(&instance.mail.heartbeat),
+        &instance.model_health(),
         &suzatary_io_model::model::name_of(model),
         Some(&failed),
     );

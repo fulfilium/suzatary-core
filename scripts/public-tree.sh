@@ -13,6 +13,8 @@
 # The tree is <rev>'s `git archive` (never an uncommitted edit) minus `export-ignore` paths, with
 # scripts/public-changelog.md as its changelog, dated from the real changelog or `unreleased`,
 # never the clock. Nothing else is removed: whatever else would leak is the guard's to find.
+# A deploy checks its tree with the deployed binary, so what this script asks of the matcher must be
+# known to that binary, not only to the one of its own tree.
 #
 # Invariant: every byte of <dir> is either plain text read by both gitleaks and `suzatary leaks`,
 # or in a file scripts/public-admitted.sha256 lists by path and SHA-256, admitted at a terminal.
@@ -226,7 +228,7 @@ check() {
     [ -f "$manifest" ] || manifest=/dev/null
     ignore="$(cd "$dir" && pwd -P)/.gitleaksignore"
     [ -f "$ignore" ] || ignore=/dev/null
-    admitted=(--admitted "$manifest" --findings "$ignore" --admit-by "$admit_by")
+    admitted=(--admitted "$manifest" --findings "$ignore" ${admit_by:+--admit-by "$admit_by"})
   fi
   # A file that passed under the same rules is not read again. The key hashes everything that
   # judges a file. The table holds `<sha256>  <path>` lines of clean files only. Paths, links and
@@ -292,7 +294,7 @@ check() {
 case "${1:-}" in
   --check)
     shift
-    rules=whole strict="" admitted="" admit_by=train full="${SUZATARY_GUARD_FULL:+1}"
+    rules=whole strict="" admitted="" admit_by="" full="${SUZATARY_GUARD_FULL:+1}"
     if [ "${1:-}" = --full ]; then full=1 && shift; fi
     case "${1:-}" in
       --lists) rules=lists && shift ;;

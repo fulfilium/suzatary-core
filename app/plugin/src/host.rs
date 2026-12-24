@@ -1,29 +1,17 @@
 //! The host: one engine and one linker, and the check a component passes to be loaded.
 
-use std::collections::BTreeMap;
-use std::sync::Arc;
 use std::thread;
-use std::time::{Duration, Instant};
 
 use prodrome_declared::{Declaration, Refusal};
-use suzatary_health::health::plugin::Said;
-use suzatary_services::plugin::{Allowed, Reaches, Reads};
-use wasmtime::component::{Component, Linker, ResourceTable};
-use wasmtime::{Config, Engine, Store, Trap};
-use wasmtime_wasi::p2::pipe::MemoryOutputPipe;
-use wasmtime_wasi::{HostWallClock, WasiCtxBuilder};
+use suzatary_services::plugin::{Allowed, Reaches, World};
+use wasmtime::component::{Component, InstancePre, Linker};
+use wasmtime::{Config, Engine};
 
-use crate::budget::{Limits, TICK};
+use crate::budget::TICK;
 use crate::call::{Call, Mail, mailbox, sink, source};
 use crate::contract::{self, Built};
-use crate::{Budget, Effects, Hosted, MailSource, Run, RunError, Sink, Synced, Wall};
-use suzatary_services::plugin::World;
-
-/// The most bytes of standard error a call may write; past it the write traps the plugin.
-const MAX_STDERR: usize = 64 * 1024;
-
-/// The most standard-error lines kept per call.
-const MAX_LINES: usize = 100;
+use crate::loaded::{Loaded, lent};
+use crate::{Budget, Effects, Hosted, MailSource, Run, Sink, Synced};
 
 /// One wasmtime engine, shared by every plugin, and the linker that holds its imports.
 ///
@@ -80,10 +68,8 @@ pub enum LoadError {
 
 /// A `source` component that passed [`Host::load`], ready to instantiate.
 pub struct Source {
-    allowed: Arc<Allowed>,
+    loaded: Loaded<source::SourcePre<Call>>,
     schema: Declaration,
-    pre: source::SourcePre<Call>,
-    budget: Budget,
 }
 
 impl Host {
@@ -145,19 +131,9 @@ impl Host {
         schema: &str,
     ) -> Result<Source, LoadError> {
         reaches_only_its_owner(&allowed, "source")?;
-        let prepared = self
-            .sources
-            .instantiate_pre(compiled)
-            .map_err(|e| LoadError::NotASource(format!("{e:#}")))?;
-        let pre = source::SourcePre::new(prepared)
-            .map_err(|e| LoadError::NotASource(format!("{e:#}")))?;
+        let loaded = self.prepared(&self.sources, compiled, allowed, source::SourcePre::new)?;
         let schema = Declaration::admit(schema)?;
-        Ok(Source {
-            allowed: Arc::new(allowed),
-            schema,
-            pre,
-            budget: self.budget,
-        })
+        Ok(Source { loaded, schema })
     }
 
     /// Compile `component`, prepare it as a `mailbox`.
@@ -201,20 +177,28 @@ impl Host {
         allowed: Allowed,
     ) -> Result<MailSource, LoadError> {
         reaches_only_its_owner(&allowed, "mailbox")?;
-        let unprepared = |e: wasmtime::Error| LoadError::NotASource(format!("{e:#}"));
-        let prepared = self
-            .mailboxes
-            .instantiate_pre(compiled)
-            .map_err(unprepared)?;
-        let pre = mailbox::MailboxPre::new(prepared).map_err(unprepared)?;
-        Ok(MailSource::new(Arc::new(allowed), pre, self.budget))
+        self.prepared(&self.mailboxes, compiled, allowed, mailbox::MailboxPre::new)
+            .map(MailSource::new)
     }
 
     fn prepare_sink(&self, compiled: &Component, allowed: Allowed) -> Result<Sink, LoadError> {
-        let unprepared = |e: wasmtime::Error| LoadError::NotASource(format!("{e:#}"));
-        let prepared = self.sinks.instantiate_pre(compiled).map_err(unprepared)?;
-        let pre = sink::SinkPre::new(prepared).map_err(unprepared)?;
-        Ok(Sink::new(allowed, pre, self.budget))
+        self.prepared(&self.sinks, compiled, allowed, sink::SinkPre::new)
+            .map(Sink::new)
+    }
+
+    /// Link `compiled` to the imports of its world, and find there the function it exports.
+    fn prepared<P>(
+        &self,
+        imports: &Linker<Call>,
+        compiled: &Component,
+        allowed: Allowed,
+        exports: fn(InstancePre<Call>) -> wasmtime::Result<P>,
+    ) -> Result<Loaded<P>, LoadError> {
+        let pre = imports
+            .instantiate_pre(compiled)
+            .and_then(exports)
+            .map_err(|e| LoadError::NotASource(format!("{e:#}")))?;
+        Ok(Loaded::new(allowed, self.engine.clone(), pre, self.budget))
     }
 
     fn compile(&self, component: &[u8]) -> Result<Component, LoadError> {
@@ -240,24 +224,11 @@ fn reaches_only_its_owner(allowed: &Allowed, world: &'static str) -> Result<(), 
     }
 }
 
-/// A fixed wall clock, for a run replayed at one instant.
-struct Stopped(Duration);
-
-impl HostWallClock for Stopped {
-    fn resolution(&self) -> Duration {
-        Duration::from_nanos(1)
-    }
-
-    fn now(&self) -> Duration {
-        self.0
-    }
-}
-
 impl Source {
     /// What the plugin is allowed.
     #[must_use]
     pub fn allowed(&self) -> &Allowed {
-        &self.allowed
+        self.loaded.allowed()
     }
 
     /// Its declared schema, admitted: what every item it emits must parse into.
@@ -270,155 +241,23 @@ impl Source {
     /// plugin declares, in a fresh store under the host's [`Budget`].
     #[must_use]
     pub fn sync(&self, effects: &Effects, cursor: Option<&[u8]>) -> Run {
-        let mut call = Fresh::new(
-            self.pre.engine(),
-            &self.allowed,
+        let allowed = self.allowed();
+        let (run, _) = self.loaded.call(
             effects,
-            self.budget,
             Mail::Closed,
-        );
-        let result = self.call(&mut call.store, cursor);
-        call.end(result).0
-    }
-
-    fn call(&self, store: &mut Store<Call>, cursor: Option<&[u8]>) -> Result<Synced, RunError> {
-        let lent = lent(&self.allowed);
-        let table = self.allowed.name().as_str();
-        let instance = self
-            .pre
-            .instantiate(&mut *store)
-            .map_err(|e| stopped(store, &e, RunError::Instantiate))?;
-        let answer = instance
-            .suzatary_plugin_sync()
-            .call_sync(&mut *store, cursor, &lent, table)
-            .map_err(|e| stopped(store, &e, RunError::Trapped))?
-            .map(|synced| Synced {
-                items: synced.items,
-                cursor: synced.cursor,
-            });
-        in_time(store)?;
-        answer.map_err(|said| RunError::Plugin(Said::clip(said)))
-    }
-}
-
-/// The names a call lends a plugin: its links, then the grants that read. A grant that only sends
-/// is the host's, for a submission.
-pub(crate) fn lent(allowed: &Allowed) -> Vec<String> {
-    let links = allowed.credentials().map(ToString::to_string);
-    let grants = allowed
-        .grants()
-        .filter(|grant| grant.purpose().admits::<Reads>())
-        .map(|grant| grant.name().to_string());
-    links.chain(grants).collect()
-}
-
-/// An answer after the deadline came from time past the budget, as a clock wait can end there and
-/// return before the epoch next stops the plugin.
-pub(crate) fn in_time(store: &Store<Call>) -> Result<(), RunError> {
-    if Instant::now() >= store.data().deadline {
-        return Err(RunError::Deadline);
-    }
-    Ok(())
-}
-
-/// Why a call into a component ended without an answer.
-pub(crate) fn stopped(
-    store: &Store<Call>,
-    e: &wasmtime::Error,
-    or: fn(Said) -> RunError,
-) -> RunError {
-    if store.data().limits.exceeded {
-        RunError::Memory
-    } else if e.downcast_ref::<Trap>() == Some(&Trap::Interrupt) {
-        RunError::Deadline
-    } else {
-        or(Said::clip(format!("{e:#}")))
-    }
-}
-
-/// One call's store, with its standard error held for the record.
-pub(crate) struct Fresh {
-    pub(crate) store: Store<Call>,
-    stderr: MemoryOutputPipe,
-}
-
-impl Fresh {
-    pub(crate) fn new(
-        engine: &Engine,
-        allowed: &Arc<Allowed>,
-        effects: &Effects,
-        budget: Budget,
-        mail: Mail,
-    ) -> Self {
-        let stderr = MemoryOutputPipe::new(MAX_STDERR);
-        let mut wasi = WasiCtxBuilder::new();
-        wasi.stderr(stderr.clone());
-        match effects.wall {
-            Wall::System => &mut wasi,
-            Wall::At(since_epoch) => wasi.wall_clock(Stopped(since_epoch)),
-        };
-        let wasi = wasi.build();
-        let call = Call {
-            allowed: Arc::clone(allowed),
-            effects: effects.clone(),
-            wasi,
-            table: ResourceTable::new(),
-            started: Instant::now(),
-            deadline: Instant::now() + budget.time,
-            limits: Limits::new(budget),
-            fetches: Vec::new(),
-            bearers: BTreeMap::new(),
-            mail,
-        };
-        let mut store = Store::new(engine, call);
-        store.limiter(|call| &mut call.limits);
-        store.set_epoch_deadline(budget.ticks());
-        store.epoch_deadline_trap();
-        Self { store, stderr }
-    }
-
-    /// The call as the host saw it, and the mail it held.
-    pub(crate) fn end<T>(self, result: Result<T, RunError>) -> (Run<T>, Mail) {
-        let said = String::from_utf8_lossy(&self.stderr.contents())
-            .lines()
-            .take(MAX_LINES)
-            .map(Said::clip)
-            .collect();
-        let call = self.store.into_data();
-        (
-            Run {
-                result,
-                fetches: call.fetches,
-                said,
+            |pre, store| pre.instantiate(store),
+            |instance, store| {
+                instance.suzatary_plugin_sync().call_sync(
+                    store,
+                    cursor,
+                    &lent(allowed),
+                    allowed.name().as_str(),
+                )
             },
-            call.mail,
-        )
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use suzatary_grant::Flow;
-    use suzatary_health::health::plugin::Server;
-    use suzatary_services::plugin::Places;
-
-    use super::*;
-
-    /// A table with a read grant and a send-only grant lends a pull the read grant alone.
-    #[test]
-    fn a_pull_is_lent_the_grants_that_read_and_not_the_one_that_sends() {
-        let server = "imap.example.test:993";
-        let grant = |allowed: Allowed, name: &str, purpose: &str| {
-            let places = Places::Server(Server::parse(server).expect("a server"));
-            allowed
-                .with_grant(name, Flow::Password, &[purpose.to_owned()], &[], places)
-                .expect("a grant")
-        };
-        let allowed = Allowed::new("mailbox", &[])
-            .and_then(|allowed| allowed.with_server(server))
-            .expect("a manifest");
-        let allowed = grant(allowed, "PLUGIN_MAILBOX_IMAP", "read");
-        let allowed = grant(allowed, "PLUGIN_MAILBOX_SMTP", "send");
-        assert_eq!(lent(&allowed), ["PLUGIN_MAILBOX_IMAP"]);
+        );
+        run.map(|synced| Synced {
+            items: synced.items,
+            cursor: synced.cursor,
+        })
     }
 }

@@ -1,4 +1,5 @@
-//! `suzatary doctor`: what this binary can do, and what it reads this deployment to be.
+//! `suzatary doctor`: the version and the verbs of this binary, and what it reads this
+//! deployment to be.
 //!
 //! It prints what it read, grants and sync strategies included: a declaration is not what is
 //! deployed.
@@ -27,69 +28,13 @@ pub struct Args {
     outbound: bool,
 }
 
-struct Capability {
-    name: &'static str,
-    stage: &'static str,
-    interpreter: Option<&'static str>,
-}
-
-const CAPABILITIES: &[Capability] = &[
-    Capability {
-        name: "Clock",
-        stage: "0 — the skeleton",
-        interpreter: Some("suzatary_io_local::clock::SystemClock"),
-    },
-    Capability {
-        name: "Whois",
-        stage: "2 — the server",
-        interpreter: None,
-    },
-    Capability {
-        name: "Notify",
-        stage: "2 — the server",
-        interpreter: None,
-    },
-    Capability {
-        name: "Render",
-        stage: "2 — the server",
-        interpreter: None,
-    },
-    Capability {
-        name: "Mailbox",
-        stage: "6 — mail",
-        interpreter: Some("suzatary_io_mail::mailbox::Notmuch"),
-    },
-    Capability {
-        name: "Corpus",
-        stage: "6 — mail",
-        interpreter: Some("suzatary_io_mail::corpus::Operator"),
-    },
-    Capability {
-        name: "Repository",
-        stage: "6 — mail",
-        interpreter: Some("suzatary_io_access::repository::Checkout"),
-    },
-    Capability {
-        name: "Manuals",
-        stage: "6 — mail",
-        interpreter: Some("suzatary_io_local::manuals::Handbook"),
-    },
-];
-
-fn capabilities() {
+fn program() {
     let clock = SystemClock;
     println!(
         "suzatary {} — {}",
         crate::stamp::version(),
         clock.now().isoformat()
     );
-    println!("\ncapabilities");
-    for capability in CAPABILITIES {
-        match capability.interpreter {
-            Some(interpreter) => println!("  {:<8} yes  {interpreter}", capability.name),
-            None => println!("  {:<8} no   stage {}", capability.name, capability.stage),
-        }
-    }
     println!("\nverbs — all of them, in this binary");
     let tree = <crate::verb::Verb as clap::Subcommand>::augment_subcommands(clap::Command::new(
         "suzatary",
@@ -219,7 +164,11 @@ fn deployment(path: &Path) {
                 };
                 println!("    {email:<28} {says}");
             }
-            let watched = super::mail::idle_watches(&read);
+            let tables = super::plugin::tables(&read);
+            let watched: Vec<&str> = tables
+                .watched(&read.mail.accounts)
+                .map(|(_, account, _)| account.email.as_str())
+                .collect();
             if watched.is_empty() {
                 println!("  idle      no IMAP accounts — nothing to watch");
             } else {
@@ -290,7 +239,7 @@ pub fn run(path: &Path, args: &Args) -> anyhow::Result<()> {
         print!("{}", super::outbound::markdown());
         return Ok(());
     }
-    capabilities();
+    program();
     deployment(path);
     Ok(())
 }

@@ -65,7 +65,7 @@ fn priced(
     });
     let rationale = format!("read on pass {pass}");
     match shape {
-        0 => ChainAct::Add {
+        0 => ChainAct::Add(suzatary_inbox::secretary::addition::Addition {
             todo: todo.to_owned(),
             fields: TodoFields {
                 body: "Answer the chat request".to_owned(),
@@ -76,9 +76,9 @@ fn priced(
                 detail: String::new(),
                 waiting_on: String::new(),
             },
-            from: suzatary_inbox::secretary::changes::Provenance::default(),
-        },
-        1 => ChainAct::Update {
+            from: suzatary_inbox::secretary::addition::Provenance::default(),
+        }),
+        1 => ChainAct::Update(suzatary_inbox::secretary::revision::Revision {
             todo: todo.to_owned(),
             fields: TodoPatch {
                 detail_append: Patch::Set("The sender asked again.".to_owned()),
@@ -86,7 +86,7 @@ fn priced(
                 price: Patch::Set(price),
                 ..TodoPatch::default()
             },
-        },
+        }),
         _ => ChainAct::Reprice {
             todo: todo.to_owned(),
             level: percent,

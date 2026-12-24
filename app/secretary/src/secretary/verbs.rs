@@ -14,7 +14,7 @@ use suzatary_conversations::secretary::verb_name::Binding;
 use suzatary_held::attachment::AttachmentId;
 use suzatary_held::mail_error::MailError;
 use suzatary_inbox::secretary::inbox;
-use suzatary_inbox::secretary::proposal::{Proposal, Reasons};
+use suzatary_inbox::secretary::proposal::{Proposal, Reasons, Remembering};
 use suzatary_inbox::secretary::proposer::Proposer;
 use suzatary_inbox::secretary::responded::{Responded, Withdrawal};
 use suzatary_lines::secretary::{conversations, transcript};
@@ -284,11 +284,11 @@ fn memory_card(
     // the card that names them being filed.
     let held = caps.memories.hold()?;
     let kept = held.keep_card(fact)?;
-    let proposal = Proposal::Remember {
+    let proposal = Proposal::Remember(Remembering {
         text: kept.name().clone(),
         kind,
         replaces,
-    };
+    });
     propose(caps, &[], id, proposal, &reasons, None, None).or_else(|refused| {
         held.unkeep(&kept)?;
         Err(refused)

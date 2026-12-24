@@ -35,7 +35,7 @@ use suzatary_inbox::secretary::acts::Act;
 use suzatary_inbox::secretary::against::Against;
 use suzatary_inbox::secretary::changes::Changeset;
 use suzatary_inbox::secretary::inbox::{ProposalId, Response};
-use suzatary_inbox::secretary::proposal::{Draft, Proposal};
+use suzatary_inbox::secretary::proposal::{Draft, Proposal, Remembering};
 use suzatary_inbox::secretary::proposal::{Reasons, Style};
 use suzatary_inbox::secretary::proposer::Proposer;
 use suzatary_inbox::secretary::responded::{Done, Performed, Tried};
@@ -50,7 +50,7 @@ use suzatary_lines::secretary::{conversations, transcript};
 use suzatary_mail::mail::address::EmailAddress;
 use suzatary_mail::mail::oauth::Consent;
 use suzatary_memory::secretary::provenance::Wrote;
-use suzatary_memory::secretary::{erasure, locked_text, memory, salted_text};
+use suzatary_memory::secretary::{erasure, locked_text, memory};
 use suzatary_secretary::secretary;
 use suzatary_secretary::secretary::Bound;
 use suzatary_secretary::secretary::opening::Opening;
@@ -264,7 +264,13 @@ impl Draw for Drawn<'_> {
         self.plugins
             .iter()
             .find(|manifest| manifest.name().as_str() == plugin)
-            .map(|manifest| manifest.origins().map(ToString::to_string).collect())
+            .map(|manifest| {
+                manifest
+                    .allowed()
+                    .origins()
+                    .map(ToString::to_string)
+                    .collect()
+            })
     }
 
     fn shown(&self, changeset: &Changeset) -> changes::Shown {
@@ -506,9 +512,7 @@ enum Prepared<'p, 'c> {
     /// Remember a card's words under the memory's hold, taken before the inbox's.
     Remember {
         held: Held<'c>,
-        text: &'p salted_text::TextName,
-        kind: memory::Kind,
-        replaces: &'p memory::Replaces,
+        remembering: &'p Remembering,
     },
     /// Retract a summary under the memory's hold, whose sweep deletes its words.
     Retract {
@@ -552,17 +556,11 @@ impl<'p, 'c> Prepared<'p, 'c> {
             }
             Proposal::Act(act) => Self::of_act(act, answer, reach)?,
             // The owner's tap is who said it, since the round that asked had read something the owner did not write.
-            Proposal::Remember {
-                text,
-                kind,
-                replaces,
-            } => {
+            Proposal::Remember(remembering) => {
                 answer.plain()?;
                 Prepared::Remember {
                     held: (reach.hold)()?,
-                    text,
-                    kind: *kind,
-                    replaces,
+                    remembering,
                 }
             }
             Proposal::Decide(draft) => {
@@ -673,8 +671,8 @@ impl<'p, 'c> Prepared<'p, 'c> {
                 answer.plain()?;
                 Prepared::AuthCode { grant, account }
             }
-            Act::Consent { .. }
-            | Act::CalendarEvent { .. }
+            Act::Consent(_)
+            | Act::CalendarEvent(_)
             | Act::Patch { .. }
             | Act::CodingSession { .. }
             | Act::SignIn { .. }
@@ -866,18 +864,9 @@ fn performed(
                 Consent::given_by_tap(tap),
             )
         }
-        Prepared::Remember {
-            held,
-            text,
-            kind,
-            replaces,
-        } => remembered(
-            &held,
-            caps.secretary.clock,
-            id,
-            index,
-            (text, kind, replaces),
-        ),
+        Prepared::Remember { held, remembering } => {
+            remembered(&held, caps.secretary.clock, id, index, remembering)
+        }
         Prepared::Retract { held, node } => {
             match held.retract(node, caps.secretary.clock.now(), tap) {
                 Ok(_) => Performed::Done(Done::Acted {
@@ -926,8 +915,9 @@ pub fn fix(
              plugin table holds its sign-in",
         )
     })?;
+    let act = Act::Consent(fix);
     let now = caps.secretary.clock.now();
-    let filed = suzatary_cards::secretary::noticed::Owed::one(Proposal::Act(fix.act()), FIXING)
+    let filed = suzatary_cards::secretary::noticed::Owed::one(Proposal::Act(act.clone()), FIXING)
         .about(&[card.clone().into()])
         .since(now)
         .holding()
@@ -943,7 +933,7 @@ pub fn fix(
         at.asked.asked.index,
         fixing,
         &at.asked.proposer,
-        &fix.act(),
+        &act,
         Consent::given_by_tap(tap),
     );
     let refused = match inbox::submit(caps.secretary.inbox, fixing, tap.who(), now, performed)? {
@@ -979,7 +969,7 @@ pub fn retry(
         Performed::Unknown { .. } => {}
         Performed::Done(_) if !(Tapped { now }).holds(object) => {}
         Performed::Done(_) => {
-            let Proposal::Act(act @ Act::CalendarEvent { .. }) = &asked.proposal else {
+            let Proposal::Act(act @ Act::CalendarEvent(_)) = &asked.proposal else {
                 return Err(Refusal::conflict(
                     "only a calendar event is performed again",
                 ));
@@ -1109,7 +1099,7 @@ fn linked((edits, settables): (&dyn Edits, &Settables), name: &Settable, value: 
     let Some(manifest) = declared
         .plugins
         .iter()
-        .find(|manifest| manifest.declared(name.name()).is_some())
+        .find(|manifest| manifest.allowed().declared(name.name()).is_some())
     else {
         return Link::Stored;
     };
@@ -1127,7 +1117,9 @@ fn linked((edits, settables): (&dyn Edits, &Settables), name: &Settable, value: 
             "nothing was stored: the {} plugin fetches a secret link only over https",
             manifest.name()
         )),
-        Some(url) if manifest.allows(url.origin()) => Link::Fetched(manifest.name().clone()),
+        Some(url) if manifest.allowed().allows(url.origin()) => {
+            Link::Fetched(manifest.name().clone())
+        }
         Some(url) => Link::Outside {
             plugin: manifest.name().clone(),
             origin: url.origin().clone(),
@@ -1257,7 +1249,7 @@ fn disconnected(
         })
         .unwrap_or_default();
     let owned: Vec<Settable> = connection
-        .kept()
+        .secrets()
         .iter()
         .filter_map(|name| Settable::mint(&declared, name).ok())
         .collect();
@@ -1271,7 +1263,7 @@ fn disconnected(
             let read: Vec<String> = after
                 .connections()
                 .values()
-                .flat_map(Connection::kept)
+                .flat_map(Connection::secrets)
                 .collect();
             owned
                 .iter()
@@ -1351,7 +1343,7 @@ pub fn ask_trust(caps: &Server<'_>, actor: &Actor, key: &PublicKey) -> Answered<
         .filter_map(|standing| match &standing.object.asked.proposal {
             Proposal::Act(Act::Device(enrolment)) => Some(enrolment),
             Proposal::Act(
-                Act::Consent { .. }
+                Act::Consent(_)
                 | Act::Secret { .. }
                 | Act::Web { .. }
                 | Act::Patch { .. }
@@ -1367,7 +1359,7 @@ pub fn ask_trust(caps: &Server<'_>, actor: &Actor, key: &PublicKey) -> Answered<
                 | Act::Retract { .. }
                 | Act::Afresh { .. }
                 | Act::AuthCode { .. }
-                | Act::CalendarEvent { .. }
+                | Act::CalendarEvent(_)
                 | Act::Noise { .. }
                 | Act::Restore { .. },
             )
@@ -1748,19 +1740,23 @@ fn remembered(
     clock: &dyn Clock,
     id: &ConversationId,
     index: usize,
-    (text, kind, replaces): (&salted_text::TextName, memory::Kind, &memory::Replaces),
+    Remembering {
+        text,
+        kind,
+        replaces,
+    }: &Remembering,
 ) -> Performed {
     let origin = memory::Origin::Tapped {
         conversation: id.clone(),
         proposal: index,
     };
-    match held.write_kept(text, kind, replaces, &origin, clock.now()) {
+    match held.write_kept(text, *kind, replaces, &origin, clock.now()) {
         Ok(remembered) => Performed::Done(Done::Acted {
             what: match replaces {
                 memory::Replaces::Nothing => {
                     format!("remembered as fact {}", remembered.id)
                 }
-                memory::Replaces::Facts(sources) => {
+                memory::Replaces::Facts { from: sources } => {
                     format!("merged {sources} into fact {}", remembered.id)
                 }
             },
@@ -1930,7 +1926,7 @@ fn card_words(memories: Memories<'_>) -> Result<Vec<wire::CardWords>, Refusal> {
     let mut named = std::collections::BTreeSet::new();
     let mut words = Vec::new();
     for object in inbox::fold(memories.cards)?.objects() {
-        if let Proposal::Remember { text, .. } = &object.asked.proposal
+        if let Proposal::Remember(Remembering { text, .. }) = &object.asked.proposal
             && named.insert(text.clone())
             && let Some(fact) = memories.reads().words(text)?
         {

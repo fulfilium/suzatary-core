@@ -22,7 +22,8 @@ pub fn writers<S: Tagging>(
         .filter_map(|(pair, stream)| {
             let registers: One<'_, Bodies<Membership<S>>> =
                 prodrome_dag::fold::read(stream, None, &Everything);
-            let stamps = registers.reading(Only);
+            // `reading` names equal values by one write, which would lose the other writers of a presence.
+            let stamps = registers.frontier(Only).candidates();
             let presence = stamps
                 .iter()
                 .map(|stamp| stamp.event.body().presence())

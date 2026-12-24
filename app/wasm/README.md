@@ -1,12 +1,12 @@
 # suzatary-wasm
 
-The browser's module: the Prodrome's exports at this application's schemas, with the
-evaluator, so the tab and the box give the same answers for the same objects.
+The browser's module: the Prodrome's exports, instantiated at this application's schemas, with
+the evaluator. The tab and the box therefore give the same answers for the same objects.
 
 ## Use
 
-- One class per schema (`new Todos(objects)`) reads the objects once; each method answers one
-  question, and `append` writes the Prodrome's `Change`.
+- One class per schema (for example `Todos.fromKeeper(rows)`) reads the objects once; each method
+  answers one question about them, and `append` writes the Prodrome's own `Change` into them.
 - A refusal is a JavaScript exception, never a panic. There is no clock: every instant is an
   argument.
 - `web/src/stores/core.ts` loads it lazily; `scripts/web-inputs.sh` builds it.

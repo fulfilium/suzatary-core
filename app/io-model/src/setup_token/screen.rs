@@ -19,7 +19,7 @@ const HOSTS: [&str; 4] = [
 const REFUSED: [&str; 5] = ["error", "invalid", "expired", "try again", "not accepted"];
 
 #[derive(Debug, Clone, Default)]
-pub struct Screen {
+pub(crate) struct Screen {
     text: String,
     pending: Vec<u8>,
 }
@@ -64,7 +64,7 @@ impl Screen {
     /// Whether what was drawn after `mark` says the typed `code` was refused; the code's own
     /// echo is not read.
     #[must_use]
-    pub fn refused_after(&self, mark: usize, code: &str) -> bool {
+    pub(crate) fn refused_after(&self, mark: usize, code: &str) -> bool {
         let drawn = self.text.get(mark..).unwrap_or_default();
         let drawn = if code.is_empty() {
             drawn.to_ascii_lowercase()

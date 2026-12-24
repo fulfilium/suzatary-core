@@ -1,9 +1,11 @@
 //! Where a secret stands, never what it is: the only answer this crate can see is a
 //! [`SecretState`].
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use crate::settings::Settable;
+use crate::settings::{Settable, Writes};
+use suzatary_base::capability::Secret;
 use suzatary_mail::mail::account::{MailAccount, Sync};
 use suzatary_mail::mail::slot::Slot;
 
@@ -128,7 +130,7 @@ impl From<Answer> for SecretState {
 /// Every declared name's answer at one reading, or [`Locked`]; read once per request, so a locked
 /// store costs one timeout.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Snapshot(Result<std::collections::BTreeMap<Settable, Answer>, Locked>);
+pub struct Snapshot(Result<BTreeMap<Settable, Answer>, Locked>);
 
 impl Snapshot {
     #[must_use]
@@ -153,11 +155,11 @@ impl Snapshot {
     }
 
     #[must_use]
-    pub fn of(answers: Result<std::collections::BTreeMap<Settable, Answer>, Locked>) -> Self {
+    pub fn of(answers: Result<BTreeMap<Settable, Answer>, Locked>) -> Self {
         Self(answers)
     }
 
-    pub fn answers(&self) -> Result<&std::collections::BTreeMap<Settable, Answer>, Locked> {
+    pub fn answers(&self) -> Result<&BTreeMap<Settable, Answer>, Locked> {
         self.0.as_ref().map_err(|locked| *locked)
     }
 
@@ -186,76 +188,78 @@ pub trait Secrets: std::marker::Sync {
     fn mail_grants(&self, account: &MailAccount) -> MailGrants;
 }
 
-/// Each answer a secret store gave, by its question, as it stood when last asked.
-#[derive(Debug, Clone, Default)]
-pub struct SecretAnswers {
-    states: std::collections::BTreeMap<String, SecretState>,
-    grants: std::collections::BTreeMap<String, MailGrants>,
+/// The answers a secret store gave since it last changed, each by its question. A question saves
+/// into the table it began with and [`SecretAnswers::forget`] puts a new one in its place, so an
+/// answer asked for before a change and saved after it lands where no later question reads.
+#[derive(Debug, Default)]
+pub struct SecretAnswers(Mutex<Arc<Mutex<Given>>>);
+
+#[derive(Debug, Default)]
+struct Given {
+    states: BTreeMap<String, SecretState>,
+    grants: BTreeMap<String, MailGrants>,
+}
+
+fn held<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 impl SecretAnswers {
-    pub fn forget(&mut self) {
-        *self = Self::default();
+    pub fn forget(&self) {
+        *held(&self.0) = Arc::default();
     }
-}
 
-/// `store` cached through `answers`; the store is asked with the lock released, so a slow question
-/// blocks no other reader.
-pub struct Remembering<'a> {
-    pub store: &'a dyn Secrets,
-    pub answers: &'a std::sync::Mutex<SecretAnswers>,
-}
+    fn given(&self) -> Arc<Mutex<Given>> {
+        Arc::clone(&held(&self.0))
+    }
 
-impl Remembering<'_> {
-    fn answer<K: Ord + Clone, V: Clone>(
+    /// The store is asked with no lock held, so a slow question blocks no other reader.
+    fn answer<V: Clone>(
         &self,
-        table: impl Fn(&mut SecretAnswers) -> &mut std::collections::BTreeMap<K, V>,
-        key: &K,
+        table: impl Fn(&mut Given) -> &mut BTreeMap<String, V>,
+        key: &str,
         ask: impl FnOnce() -> V,
     ) -> V {
-        let held = || {
-            self.answers
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner)
-        };
-        if let Some(answer) = table(&mut held()).get(key) {
+        let given = self.given();
+        if let Some(answer) = table(&mut held(&given)).get(key) {
             return answer.clone();
         }
         let answer = ask();
-        table(&mut held()).insert(key.clone(), answer.clone());
+        table(&mut held(&given)).insert(key.to_owned(), answer.clone());
         answer
     }
 }
 
+/// `store` read through `answers`.
+pub struct Remembering<'a> {
+    pub store: &'a dyn Secrets,
+    pub answers: &'a SecretAnswers,
+}
+
 impl Secrets for Remembering<'_> {
     fn secret_state(&self, settable: &Settable) -> SecretState {
-        self.answer(
-            |answers| &mut answers.states,
-            &settable.name().to_owned(),
+        self.answers.answer(
+            |given| &mut given.states,
+            settable.name(),
             || self.store.secret_state(settable),
         )
     }
 
     /// A locked store is kept as locked for each name it was asked.
     fn snapshot(&self, names: &[Settable]) -> Snapshot {
-        let held = || {
-            self.answers
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner)
-        };
-        let before = held().states.clone();
+        let given = self.answers.given();
+        let before = held(&given).states.clone();
         let asking: Vec<Settable> = names
             .iter()
             .filter(|name| !before.contains_key(name.name()))
             .cloned()
             .collect();
         let read = self.store.snapshot(&asking);
-        let mut answers = held();
-        for name in &asking {
-            answers
-                .states
-                .insert(name.name().to_owned(), read.state(name));
-        }
+        held(&given).states.extend(
+            asking
+                .iter()
+                .map(|name| (name.name().to_owned(), read.state(name))),
+        );
         Snapshot::stood(names, |name| {
             before
                 .get(name.name())
@@ -265,17 +269,42 @@ impl Secrets for Remembering<'_> {
     }
 
     fn mail_grants(&self, account: &MailAccount) -> MailGrants {
-        self.answer(
-            |answers| &mut answers.grants,
+        self.answers.answer(
+            |given| &mut given.grants,
             &account.email.to_string(),
             || self.store.mail_grants(account),
         )
     }
 }
 
+/// `store` written so that `answers` forgets after every write, a refused one too: a store that
+/// did not answer in time may still have changed.
+pub struct Forgetting<'a> {
+    pub store: &'a dyn Writes,
+    pub answers: &'a SecretAnswers,
+}
+
+impl Writes for Forgetting<'_> {
+    fn write_secret(&self, name: &Settable, value: &Secret) -> Result<(), String> {
+        let written = self.store.write_secret(name, value);
+        self.answers.forget();
+        written
+    }
+
+    fn clear_secret(&self, name: &Settable) -> Result<(), String> {
+        let cleared = self.store.clear_secret(name);
+        self.answers.forget();
+        cleared
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use crate::secrets::SecretState::{self, Failed, Locked, Missing, Set};
+    use super::*;
+    use crate::secrets::SecretState::{Failed, Locked, Missing, Set};
+    use crate::settings::{MODEL_TOKEN, Settables};
+    use proptest::prelude::*;
+    use std::sync::mpsc::{Receiver, Sender, channel};
 
     const ALL: [SecretState; 4] = [Missing, Failed, Locked, Set];
 
@@ -295,5 +324,249 @@ mod tests {
         assert_eq!(SecretState::all([Set, Locked, Missing]), Missing);
         assert_eq!(SecretState::all([Set, Locked]), Locked);
         assert!(!Locked.is_set());
+    }
+
+    #[derive(Debug, Clone, Copy)]
+    enum Question {
+        State,
+        Snapshot,
+        Grants,
+    }
+
+    #[derive(Debug, Clone, Copy)]
+    enum Write {
+        Set,
+        Clear,
+    }
+
+    #[derive(Debug, Clone, Copy)]
+    enum Does {
+        Ask(Question),
+        Write(Write),
+    }
+
+    /// One step of a script: a call begins and runs until it reaches the store, or a call that
+    /// waits there goes on, to act or to return.
+    #[derive(Debug, Clone)]
+    enum Step {
+        Begin(Does),
+        GoOn(prop::sample::Index),
+    }
+
+    fn script() -> impl Strategy<Value = Vec<Step>> {
+        let does = prop_oneof![
+            3 => prop_oneof![
+                Just(Question::State),
+                Just(Question::Snapshot),
+                Just(Question::Grants),
+            ]
+            .prop_map(Does::Ask),
+            2 => prop_oneof![Just(Write::Set), Just(Write::Clear)].prop_map(Does::Write),
+        ];
+        let step = prop_oneof![
+            2 => does.prop_map(Step::Begin),
+            3 => any::<prop::sample::Index>().prop_map(Step::GoOn),
+        ];
+        prop::collection::vec(step, 1..24)
+    }
+
+    /// The store and what was written to it: a write is counted when it begins and when it ends.
+    #[derive(Default)]
+    struct World {
+        set: Mutex<bool>,
+        begun: Mutex<usize>,
+        ended: Mutex<usize>,
+        answers: SecretAnswers,
+    }
+
+    /// The store as one call reaches it: the call waits for the script before and after it acts.
+    struct Reached<'a> {
+        world: &'a World,
+        waits: Sender<()>,
+        told: Mutex<Receiver<()>>,
+    }
+
+    impl Reached<'_> {
+        fn wait(&self) {
+            self.waits.send(()).expect("the script listens");
+            held(&self.told).recv().expect("the script ends each call");
+        }
+
+        fn around<T>(&self, act: impl FnOnce() -> T) -> T {
+            self.wait();
+            let done = act();
+            self.wait();
+            done
+        }
+
+        fn state(&self) -> SecretState {
+            self.around(|| self.world.stands())
+        }
+
+        fn puts(&self, set: bool) {
+            self.around(|| *held(&self.world.set) = set);
+        }
+    }
+
+    /// A call on its own thread, which runs only between two of its waits.
+    struct Running {
+        tell: Sender<()>,
+        waits: Receiver<()>,
+    }
+
+    impl Running {
+        /// The call, unless it returned.
+        fn until_it_waits(self) -> Option<Self> {
+            self.waits.recv().is_ok().then_some(self)
+        }
+
+        fn goes_on(self) -> Option<Self> {
+            self.tell.send(()).expect("the call waits");
+            self.until_it_waits()
+        }
+    }
+
+    impl Secrets for Reached<'_> {
+        fn secret_state(&self, _: &Settable) -> SecretState {
+            self.state()
+        }
+
+        fn mail_grants(&self, _: &MailAccount) -> MailGrants {
+            granted(self.state())
+        }
+    }
+
+    impl Writes for Reached<'_> {
+        fn write_secret(&self, _: &Settable, _: &Secret) -> Result<(), String> {
+            self.puts(true);
+            Ok(())
+        }
+
+        fn clear_secret(&self, _: &Settable) -> Result<(), String> {
+            self.puts(false);
+            Ok(())
+        }
+    }
+
+    fn granted(client: SecretState) -> MailGrants {
+        MailGrants {
+            slots: BTreeSet::new(),
+            account: CodeGrant {
+                held: client.is_set(),
+                client,
+            },
+        }
+    }
+
+    fn name() -> Settable {
+        Settables::derive(MODEL_TOKEN, None, &[])
+            .model()
+            .expect("the model's token is declared")
+    }
+
+    fn account() -> MailAccount {
+        toml::from_str(
+            "email = \"ada@example.test\"\nsubdir = \"ada\"\nsync = \"plugin\"\n\
+             plugin = \"table\"\ninbox_folders = [\"INBOX\"]",
+        )
+        .expect("an account")
+    }
+
+    impl World {
+        fn stands(&self) -> SecretState {
+            if *held(&self.set) { Set } else { Missing }
+        }
+
+        fn writes(&self) -> (usize, usize) {
+            (*held(&self.begun), *held(&self.ended))
+        }
+
+        /// Plays the script, then lets each call that still waits return.
+        fn play(&self, script: &[Step]) {
+            std::thread::scope(|scope| {
+                let mut waiting: Vec<Running> = Vec::new();
+                for step in script {
+                    let went = match step {
+                        Step::Begin(does) => {
+                            let (waits, seen) = channel();
+                            let (tell, told) = channel();
+                            scope.spawn(move || {
+                                self.call(
+                                    *does,
+                                    &Reached {
+                                        world: self,
+                                        waits,
+                                        told: Mutex::new(told),
+                                    },
+                                );
+                            });
+                            Running { tell, waits: seen }.until_it_waits()
+                        }
+                        Step::GoOn(_) if waiting.is_empty() => None,
+                        Step::GoOn(which) => {
+                            let which = which.index(waiting.len());
+                            waiting.swap_remove(which).goes_on()
+                        }
+                    };
+                    waiting.extend(went);
+                }
+                for running in waiting {
+                    let mut running = Some(running);
+                    while let Some(waits) = running {
+                        running = waits.goes_on();
+                    }
+                }
+            });
+        }
+
+        fn call(&self, does: Does, store: &Reached<'_>) {
+            match does {
+                Does::Ask(question) => self.ask(store, question),
+                Does::Write(write) => {
+                    *held(&self.begun) += 1;
+                    let writer = Forgetting {
+                        store,
+                        answers: &self.answers,
+                    };
+                    match write {
+                        Write::Set => writer.write_secret(&name(), &Secret::new("v")),
+                        Write::Clear => writer.clear_secret(&name()),
+                    }
+                    .expect("this store refuses nothing");
+                    *held(&self.ended) += 1;
+                }
+            }
+        }
+
+        fn ask(&self, store: &Reached<'_>, question: Question) {
+            let (begun, ended) = self.writes();
+            let secrets = Remembering {
+                store,
+                answers: &self.answers,
+            };
+            let read = match question {
+                Question::State => secrets.secret_state(&name()),
+                Question::Snapshot => secrets.snapshot(&[name()]).state(&name()),
+                Question::Grants => secrets.mail_grants(&account()).account.client,
+            };
+            if begun == ended && self.writes() == (begun, ended) {
+                assert_eq!(read, self.stands(), "{question:?}");
+            }
+        }
+    }
+
+    proptest! {
+        /// Law (what a page says of a secret, and which cards are filed, rest on it): a question
+        /// that no write overlaps answers what the store holds, in whatever order the calls
+        /// around it begin, act and return.
+        #[test]
+        fn a_question_no_write_overlaps_answers_what_the_store_holds(script in script()) {
+            let world = World::default();
+            world.play(&script);
+            world.play(
+                &[Question::State, Question::Snapshot, Question::Grants]
+                    .map(|question| Step::Begin(Does::Ask(question))),
+            );
+        }
     }
 }

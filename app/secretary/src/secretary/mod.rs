@@ -436,11 +436,11 @@ fn load(
                     "sentence": act.sentence(&caps.configuration.release()),
                 }),
                 // The words while the memory's text store keeps them, and never once deleted.
-                proposal::Proposal::Remember {
+                proposal::Proposal::Remember(proposal::Remembering {
                     text,
                     kind,
                     replaces,
-                } => {
+                }) => {
                     let mut card = match caps.memories.reads().words(text)? {
                         Some(fact) => serde_json::json!({
                             "act": "remember",
@@ -453,7 +453,7 @@ fn load(
                             "kind": kind.as_str(),
                         }),
                     };
-                    if let suzatary_memory::secretary::memory::Replaces::Facts(from) = replaces {
+                    if let suzatary_memory::secretary::memory::Replaces::Facts { from } = replaces {
                         card["act"] = "consolidate".into();
                         card["replaces"] = from.ids().iter().map(|id| id.0).collect();
                     }
@@ -586,24 +586,44 @@ pub fn run(
     request: Request<SecretaryCall>,
     sent: suzatary_conversations::secretary::taint::Taint,
 ) -> Result<VerbAnswer, Refusal> {
-    let bound = bound_of(chains, request.chain.as_deref())?;
+    let Request { chain, call } = request;
     // Whatever a verb read, no identity number reaches the model: mail's are placeholders the
     // owner can reveal already, and anything else (Junk, a page, a calendar) is withheld here.
-    request
-        .call
-        .run(&Call {
-            caps: &bound.caps,
-            deployment,
-            settables,
-            chain: bound.policy,
-            chains,
-            conversation: id,
-            sent,
-        })
-        .map(|answer| VerbAnswer {
-            value: suzatary_held::held_value::withheld_value(answer.value),
-            ..answer
-        })
+    calling(
+        deployment,
+        settables,
+        chains,
+        id,
+        chain.as_deref(),
+        sent,
+        |on| call.run(on),
+    )
+    .map(|answer| VerbAnswer {
+        value: suzatary_held::held_value::withheld_value(answer.value),
+        ..answer
+    })
+}
+
+/// `act` over what a verb called on the chain `named` reads and writes.
+pub(crate) fn calling<T>(
+    deployment: &Deployment,
+    settables: &Settables,
+    chains: &[Bound<'_>],
+    id: &ConversationId,
+    named: Option<&str>,
+    sent: suzatary_conversations::secretary::taint::Taint,
+    act: impl FnOnce(&Call<'_>) -> Result<T, Refusal>,
+) -> Result<T, Refusal> {
+    let bound = bound_of(chains, named)?;
+    act(&Call {
+        caps: &bound.caps,
+        deployment,
+        settables,
+        chain: bound.policy,
+        chains,
+        conversation: id,
+        sent,
+    })
 }
 
 /// Which chain a call is about: absent means the first, an unknown name is refused.

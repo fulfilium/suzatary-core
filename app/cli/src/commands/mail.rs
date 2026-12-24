@@ -1,12 +1,12 @@
 //! The mail verbs; `send` alone bypasses the corpus operator, which holds no send path, so
 //! sending stays human-only on both sides of the seam.
 
-use crate::wiring::Ground;
 use std::io::IsTerminal as _;
 use std::path::{Path, PathBuf};
-use std::sync::mpsc;
+use std::sync::{Arc, mpsc};
 use std::thread;
 use std::time::{Duration, Instant};
+use suzatary_io_chains::watches::Watches;
 use suzatary_io_local::state::Ledger;
 use suzatary_mail::mail::slot::Slot;
 use suzatary_triage::mail::verbs::NoiseAdded;
@@ -18,6 +18,7 @@ use suzatary_held::message_part::Attachment;
 use suzatary_io_mail::corpus::Operator;
 use suzatary_io_mail::mail_sync::{TRIAGE_UNIT, Timer};
 use suzatary_io_mail::mailbox::Notmuch;
+use suzatary_io_mail::mailbox::located::Located;
 use suzatary_io_mail::signing::{Signing, microsoft_table};
 use suzatary_io_mail::smtp::{self, Identity, Submit};
 use suzatary_io_mail::sync::Syncer;
@@ -30,7 +31,6 @@ use suzatary_mail::mail::oauth::Consent;
 use suzatary_mail::mail::send::{Composed, Outgoing, SendError, build_mime, guess_mime_type};
 use suzatary_mail::mail::transport::Transport as _;
 use suzatary_plugin::Credential;
-use suzatary_plugin::imap::Reading;
 use suzatary_triage::mail::corpus::Corpus as _;
 use suzatary_triage::mail::state::Decision;
 
@@ -52,21 +52,60 @@ pub fn ledger(instance: &Instance) -> Ledger {
     )
 }
 
+/// The corpus, read-only.
 #[must_use]
 pub fn notmuch(instance: &Instance) -> Notmuch {
-    Ground::of(instance).notmuch(instance.code())
+    notmuch_by(instance, ledger(instance))
+}
+
+pub(crate) fn notmuch_by(instance: &Instance, ledger: Ledger) -> Notmuch {
+    let notmuch = Notmuch::new(
+        instance.mail.root.clone(),
+        ledger,
+        Located::open(instance.paths.mail_hashes.clone()),
+        instance.mail.accounts.clone(),
+    )
+    .with_binary(instance.mail.notmuch.clone())
+    .with_pdftotext_repo(instance.code().to_path_buf());
+    match &instance.mail.notmuch_config {
+        Some(config) => notmuch.with_config(config.clone()),
+        None => notmuch,
+    }
 }
 
 #[must_use]
 pub fn syncer(instance: &Instance) -> Syncer {
-    Ground::of(instance).syncer()
+    let syncer = Syncer::new(
+        instance.mail.accounts.clone(),
+        instance.mail.root.clone(),
+        instance.mail.notmuch.clone(),
+        instance.mail.mbsyncrc.clone(),
+        instance.paths.imap_state.clone(),
+        Arc::new(super::plugin::mailboxes::Deployed::of(instance)),
+    );
+    match &instance.mail.notmuch_config {
+        Some(config) => syncer.with_config(config.clone()),
+        None => syncer,
+    }
 }
 
 /// The mechanical operations, shared with `suzatary mcp` so the agent and the operator run against
 /// one corpus, dedup authority and syncer.
 #[must_use]
 pub fn operator(instance: &Instance) -> Operator {
-    Ground::of(instance).operator(instance.code(), instance.persona.zone)
+    operator_by(instance, ledger(instance))
+}
+
+pub(crate) fn operator_by(instance: &Instance, ledger: Ledger) -> Operator {
+    Operator::new(
+        notmuch_by(instance, ledger.clone()),
+        ledger,
+        syncer(instance),
+        instance.mail.heartbeat.clone(),
+        instance.paths.last_sync.clone(),
+        instance.persona.zone,
+        Watches::open(instance.local.watches()),
+    )
 }
 
 /// `suzatary sync`: pull, reindex, re-tag (ringing each matched watch), then push each ring
@@ -165,7 +204,7 @@ pub fn show(path: &Path, args: &ShowArgs) -> anyhow::Result<()> {
     emit(&operator(&Instance::open(path)?).show(&args.id)?)
 }
 
-pub fn locate_mail(path: &Path) -> anyhow::Result<()> {
+pub(crate) fn locate_mail(path: &Path) -> anyhow::Result<()> {
     let located = notmuch(&Instance::open(path)?).locate_all()?;
     emit(&serde_json::json!({ "located": located }))
 }
@@ -514,24 +553,10 @@ pub enum MailAction {
     Idle,
 }
 
-pub fn mail_command(path: &Path, args: &MailArgs) -> anyhow::Result<()> {
+pub(crate) fn mail_command(path: &Path, args: &MailArgs) -> anyhow::Result<()> {
     match args.action {
         MailAction::Idle => idle_run(&Instance::open(path)?),
     }
-}
-
-/// The accounts `suzatary mail idle` would watch: those a plugin reads, since Gmail and Proton do
-/// not speak IMAP here.
-#[must_use]
-pub fn idle_watches(instance: &Instance) -> Vec<&str> {
-    instance
-        .mail
-        .accounts
-        .accounts()
-        .iter()
-        .filter(|account| account.plugin().is_some())
-        .map(|account| account.email.as_str())
-        .collect()
 }
 
 fn log(scope: &str, message: &str) {
@@ -541,10 +566,10 @@ fn log(scope: &str, message: &str) {
 /// `suzatary mail idle`: one read-only IMAP session per account it watches; the first thread to
 /// end ends the process, and systemd restarts the whole watch.
 fn idle_run(instance: &Instance) -> anyhow::Result<()> {
-    let roster = &instance.mail.accounts;
-    let accounts: Vec<(AccountName, MailAccount, ByPlugin)> = roster
-        .names()
-        .filter_map(|(name, account)| Some((name, account.clone(), account.plugin()?.clone())))
+    let tables = crate::commands::plugin::tables(instance);
+    let accounts: Vec<(AccountName, MailAccount, ByPlugin)> = tables
+        .watched(&instance.mail.accounts)
+        .map(|(name, account, plugged)| (name, account.clone(), plugged.clone()))
         .collect();
 
     if accounts.is_empty() {
@@ -567,16 +592,13 @@ fn idle_run(instance: &Instance) -> anyhow::Result<()> {
     // One shared debounce, so accounts waking together collapse into one trigger.
     let (wakes, incoming) = mpsc::channel::<()>();
     let unit = Timer::new(instance.paths.last_sync.clone());
-    let sign_ins = SignIns {
-        tables: crate::commands::plugin::tables(instance),
-    };
     let mut jobs: Vec<(String, Job)> = accounts
         .into_iter()
         .map(|(name, account, plugged)| {
             let wakes = wakes.clone();
-            let sign_ins = sign_ins.clone();
+            let tables = tables.clone();
             let job: Job =
-                Box::new(move || account_loop(name, (&account, &plugged), &sign_ins, &wakes));
+                Box::new(move || account_loop(name, (&account, &plugged), &tables, &wakes));
             (name.to_string(), job)
         })
         .collect();
@@ -619,14 +641,14 @@ fn first_to_end(jobs: Vec<(String, Job)>) -> Option<String> {
 fn account_loop(
     name: AccountName,
     (account, plugged): (&MailAccount, &ByPlugin),
-    sign_ins: &SignIns,
+    tables: &Tables,
     wakes: &mpsc::Sender<()>,
 ) {
     let name = name.to_string();
     let mut attempt: u32 = 0;
     'reconnect: loop {
         log(&name, "connecting");
-        let mut session = match sign_ins.connect(account, plugged) {
+        let mut session = match suzatary_io_mail::plugged::watch(tables, account, plugged) {
             Ok(session) => session,
             Err(error) => {
                 let (delay, next_attempt) = idle::after_failure(attempt);
@@ -635,7 +657,7 @@ fn account_loop(
                     &name,
                     &format!(
                         "could not connect: {} — retrying in {delay:?}",
-                        Excerpt::of(&format!("{error:#}"))
+                        Excerpt::of(&error)
                     ),
                 );
                 thread::sleep(delay);
@@ -668,24 +690,6 @@ fn account_loop(
                 }
             }
         }
-    }
-}
-
-/// What `mail idle` signs in with: the plugin tables' grants.
-#[derive(Clone)]
-struct SignIns {
-    tables: Tables,
-}
-
-impl SignIns {
-    /// One fresh session for one account, its INBOX examined: this verb triggers the sync and
-    /// never changes a mailbox itself.
-    fn connect(
-        &self,
-        account: &MailAccount,
-        plugged: &ByPlugin,
-    ) -> anyhow::Result<Box<dyn Reading>> {
-        suzatary_io_mail::plugged::watch(&self.tables, account, plugged).map_err(anyhow::Error::msg)
     }
 }
 

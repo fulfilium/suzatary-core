@@ -2,6 +2,8 @@
 //! module; anything beyond the two stores comes in as a [`Dress`].
 
 use suzatary_held::held_value::Handle;
+use suzatary_inbox::secretary::calendar_insert::CalendarInsert;
+use suzatary_inbox::secretary::slot_consent::SlotConsent;
 use suzatary_inbox::secretary::stamp::Stamp;
 use suzatary_signatures::chain_set::ChainSet;
 
@@ -29,7 +31,7 @@ use suzatary_inbox::secretary::card;
 use suzatary_inbox::secretary::changes::{Changeset, Shown};
 use suzatary_inbox::secretary::inbox;
 use suzatary_inbox::secretary::inbox_reading::{Reading, Words};
-use suzatary_inbox::secretary::proposal::{Forward, Proposal, Style};
+use suzatary_inbox::secretary::proposal::{Forward, Proposal, Remembering, Style};
 use suzatary_inbox::secretary::responded::{Done, Responded, Tried, Withdrawal};
 use suzatary_inbox::secretary::stamp::stamp;
 use suzatary_inbox::wire::inbox::{
@@ -490,8 +492,10 @@ pub fn conversation(
             .standings()
             .filter(|standing| {
                 spans.is_empty()
-                    || touched
-                        [about::owning_span(&spans, standing.asking.after_turn.saturating_sub(1))]
+                    || touched[about::owner(
+                        spans.iter().map(|&(start, _)| start),
+                        standing.asking.after_turn,
+                    )]
             })
             .map(|standing| {
                 drawn(
@@ -914,7 +918,7 @@ fn remember_on_wire(
     use suzatary_memory::secretary::memory::Replaces;
     let into = match replaces {
         Replaces::Nothing => String::new(),
-        Replaces::Facts(sources) => format!(" in place of {sources}"),
+        Replaces::Facts { from: sources } => format!(" in place of {sources}"),
     };
     let (words, sentence) = match words {
         Words::Kept(fact) => (
@@ -939,7 +943,7 @@ fn remember_on_wire(
             about,
             sentence,
         },
-        Replaces::Facts(sources) => ProposedAct::Consolidate {
+        Replaces::Facts { from: sources } => ProposedAct::Consolidate {
             words,
             about,
             replaces: sources
@@ -968,7 +972,7 @@ fn remember_on_wire(
 fn act_on_wire(act: &Act, running: Option<&str>, draws: &dyn Draw) -> ProposedAct {
     let routine = draws.routine();
     match act {
-        Act::Consent { slot, account } => ProposedAct::consent(
+        Act::Consent(SlotConsent { slot, account }) => ProposedAct::consent(
             *slot,
             account.as_str().to_owned(),
             act.sentence(draws.release()),
@@ -1053,7 +1057,7 @@ fn act_on_wire(act: &Act, running: Option<&str>, draws: &dyn Draw) -> ProposedAc
             consent: running.map(|card| format!("{}{card}", suzatary_grant::CONSENT)),
             sentence: act.sentence(draws.release()),
         },
-        Act::CalendarEvent { account, event, .. } => ProposedAct::CalendarEvent {
+        Act::CalendarEvent(CalendarInsert { account, event, .. }) => ProposedAct::CalendarEvent {
             account: account.to_string(),
             event: event.sentence(),
             sentence: act.sentence(draws.release()),
@@ -1299,11 +1303,11 @@ fn proposed(
             })
         }
         Proposal::Act(act) => act_on_wire(act, running, draws),
-        Proposal::Remember {
+        Proposal::Remember(Remembering {
             text,
             kind,
             replaces,
-        } => remember_on_wire(&words(text, memory), *kind, replaces, memory),
+        }) => remember_on_wire(&words(text, memory), *kind, replaces, memory),
         Proposal::Decide(draft) => suzatary_inbox::secretary::decide::on_wire(draft),
     }
 }
@@ -1364,10 +1368,10 @@ mod tests {
     fn the_card_of_each_consent_asks_for_its_own_slot() {
         let account = EmailAddress::new("ada@example.test").expect("an address");
         for slot in Slot::ALL {
-            let act = Act::Consent {
+            let act = Act::Consent(SlotConsent {
                 slot,
                 account: account.clone(),
-            };
+            });
             let shown = act_on_wire(&act, None, &Undrawn);
             assert_eq!(
                 shown,

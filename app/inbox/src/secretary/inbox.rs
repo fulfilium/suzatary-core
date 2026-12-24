@@ -24,7 +24,7 @@ use crate::secretary::inbox_reading::{Answer, Conflict, Reading};
 use crate::secretary::inbox_registers::{
     ContentRegister, InboxRegisters, StateRegister, TapRegister,
 };
-use crate::secretary::proposal::{Proposal, Reasons};
+use crate::secretary::proposal::{Proposal, Reasons, Remembering};
 use crate::secretary::proposer::Proposer;
 use crate::secretary::responded::{Done, Performed, ReadFields, Responded, Tried, Withdrawal};
 use crate::secretary::tap_held::TapHeld;
@@ -672,7 +672,7 @@ impl Fold {
         use suzatary_memory::secretary::texts::Liveness;
         self.objects()
             .filter_map(|object| match &object.asked.proposal {
-                Proposal::Remember { text, .. } => {
+                Proposal::Remember(Remembering { text, .. }) => {
                     let liveness = if object.reading.open() {
                         Liveness::Live
                     } else {
@@ -982,6 +982,7 @@ mod tests {
 
     use super::*;
     use crate::secretary::proposal::Draft;
+    use crate::secretary::slot_consent::SlotConsent;
 
     fn draft(subject: &str) -> Proposal {
         Proposal::Email(Draft {
@@ -1015,11 +1016,11 @@ mod tests {
     fn signing_in(asking: &str) -> Asked {
         Asked {
             proposer: Proposer::Secretary,
-            proposal: Proposal::Act(crate::secretary::acts::Act::Consent {
+            proposal: Proposal::Act(crate::secretary::acts::Act::Consent(SlotConsent {
                 slot: suzatary_mail::mail::slot::Slot::Imap,
                 account: suzatary_mail::mail::address::EmailAddress::new("ada@example.com")
                     .expect("a shaped address"),
-            }),
+            })),
             reasons: Reasons::new(asking, vec!["mail:abcdef012345".parse().expect("a ref")])
                 .expect("reasons"),
             asked: "proposal:default/1".parse().expect("a ref"),

@@ -7,6 +7,7 @@ use suzatary_base::zone::Zone;
 use suzatary_cards::secretary::lapsed::sweep;
 use suzatary_google::calendar::When;
 use suzatary_inbox::secretary::acts::Act;
+use suzatary_inbox::secretary::calendar_insert::CalendarInsert;
 use suzatary_inbox::secretary::inbox;
 use suzatary_inbox::secretary::inbox::{Asked, Price};
 use suzatary_inbox::secretary::inbox_event::InboxEvent;
@@ -28,12 +29,12 @@ fn card(inbox: &InMemory<InboxEvent>, index: usize, when: When) -> inbox::Propos
         inbox,
         Asked {
             proposer: Proposer::Secretary,
-            proposal: Proposal::Act(Act::CalendarEvent {
+            proposal: Proposal::Act(Act::CalendarEvent(CalendarInsert {
                 account: suzatary_mail::mail::address::EmailAddress::new("ada@example.test")
                     .expect("an address"),
                 provider: suzatary_google::calendar::Provider::Google,
                 event,
-            }),
+            })),
             reasons: Reasons::new(
                 "the owner asked",
                 vec!["briefing:2026-11-12".parse().expect("a reference")],

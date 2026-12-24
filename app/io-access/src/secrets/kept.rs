@@ -1,17 +1,17 @@
 //! What `secretspec check` answered for a `pass` store, kept while the store's files stay as they
 //! were. `check` decrypts every name that is present, and a name's answer (set or missing) is a
-//! function of those files alone, so the answer holds until one of them changes.
+//! function of those files alone, so the files as they stand name it.
 
-use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
-use std::time::SystemTime;
+use std::path::Path;
+use std::time::UNIX_EPOCH;
 
-use suzatary_connect::secrets::Answer;
+use prodrome_data::event::Hash;
+use prodrome_memo::{Key, name};
 
 /// Where the files that decide the answers stood: the spec file, and each `.gpg` file of the
 /// store with its length and change time.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(super) struct Fingerprint(Vec<(PathBuf, u64, Option<SystemTime>)>);
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) struct Fingerprint(Hash);
 
 impl Fingerprint {
     /// `None` when the store's directory cannot be read through, so nothing is kept for it.
@@ -31,99 +31,59 @@ impl Fingerprint {
             }
         }
         files.sort();
-        Some(Self(files))
+        Some(Self(name(b"where the store's files stood", &files)))
+    }
+
+    /// The key of the answer `secretspec check` gives for `secret` over these files.
+    pub(super) fn answer(self, secret: &str) -> Key {
+        Key {
+            function: name(b"secretspec check", []),
+            argument: name(secret.as_bytes(), [&self.0]),
+        }
     }
 }
 
-fn stood(file: &Path) -> std::io::Result<(PathBuf, u64, Option<SystemTime>)> {
+fn stood(file: &Path) -> std::io::Result<Hash> {
     let meta = std::fs::metadata(file)?;
-    Ok((file.to_owned(), meta.len(), meta.modified().ok()))
-}
-
-/// Each name's answer at the files' last reading.
-#[derive(Debug, Default)]
-pub(super) struct Kept {
-    at: Option<Fingerprint>,
-    answers: BTreeMap<String, Answer>,
-}
-
-impl Kept {
-    /// The answers held at `now`. Nothing is held across a change of the files, nor when they
-    /// cannot be read.
-    pub(super) fn recall(&mut self, now: Option<&Fingerprint>) -> &BTreeMap<String, Answer> {
-        if self.at.as_ref() != now {
-            *self = Self {
-                at: now.cloned(),
-                answers: BTreeMap::new(),
-            };
-        }
-        &self.answers
-    }
-
-    /// Keeps what the store said at `at`, unless the files have moved on since, and never a
-    /// failure, which a later call may not repeat.
-    pub(super) fn keep(
-        &mut self,
-        at: &Fingerprint,
-        said: impl IntoIterator<Item = (String, Answer)>,
-    ) {
-        if self.at.as_ref() == Some(at) {
-            self.answers.extend(
-                said.into_iter()
-                    .filter(|(_, answer)| *answer != Answer::Failed),
-            );
-        }
-    }
+    let changed = meta
+        .modified()?
+        .duration_since(UNIX_EPOCH)
+        .map_err(std::io::Error::other)?;
+    Ok(name(
+        format!("{} {}", meta.len(), changed.as_nanos()).as_bytes(),
+        [&name(file.as_os_str().as_encoded_bytes(), [])],
+    ))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    fn store(files: &[(&str, &str)]) -> (tempfile::TempDir, PathBuf) {
+    /// Law (a kept answer would hide a secret set or deleted at a terminal): any write to the
+    /// store or its spec file moves every name's key, and a store that does not read has none.
+    #[test]
+    fn a_write_to_the_store_moves_every_key() {
         let dir = suzatary_testkit::scratch("kept");
         let spec = dir.path().join("secretspec.toml");
-        std::fs::write(&spec, "").expect("a spec file");
-        for (name, text) in files {
-            let file = dir.path().join("store").join(name);
-            std::fs::create_dir_all(file.parent().expect("a directory")).expect("a directory");
-            std::fs::write(file, text).expect("a file");
-        }
-        (dir, spec)
-    }
-
-    /// Law (a kept answer would hide a secret set or deleted at a terminal): after any write to
-    /// the store or its spec file, `recall` holds nothing, and a name kept before it is asked
-    /// again; a failure is never kept.
-    #[test]
-    fn a_kept_answer_is_forgotten_by_a_write_to_the_store() {
-        let (dir, spec) = store(&[("x/A.gpg", "one")]);
         let files = dir.path().join("store");
-        let fingerprint = || Fingerprint::of(&files, &spec).expect("a store");
-        let mut kept = Kept::default();
-        assert!(kept.recall(Some(&fingerprint())).is_empty());
-        kept.keep(
-            &fingerprint(),
-            [
-                ("A".to_owned(), Answer::Set),
-                ("B".to_owned(), Answer::Failed),
-            ],
+        std::fs::create_dir_all(files.join("x")).expect("a directory");
+        std::fs::write(&spec, "").expect("a spec file");
+        std::fs::write(files.join("x/A.gpg"), "one").expect("a file");
+        let key = || Fingerprint::of(&files, &spec).expect("a store").answer("A");
+        assert_ne!(
+            key(),
+            Fingerprint::of(&files, &spec).expect("a store").answer("B")
         );
-        let held = kept.recall(Some(&fingerprint())).clone();
-        assert_eq!(held, BTreeMap::from([("A".to_owned(), Answer::Set)]));
         for (file, text) in [
             (files.join("x/A.gpg"), "changed length"),
             (files.join("x/B.gpg"), "new"),
             (spec.clone(), "[project]"),
         ] {
+            let before = key();
+            assert_eq!(before, key(), "the files stood");
             std::fs::write(&file, text).expect("a write");
-            assert!(kept.recall(Some(&fingerprint())).is_empty(), "{file:?}");
-            kept.keep(&fingerprint(), [("A".to_owned(), Answer::Set)]);
-            assert_eq!(kept.recall(Some(&fingerprint())).len(), 1);
+            assert_ne!(before, key(), "{file:?}");
         }
-        assert!(
-            kept.recall(None).is_empty(),
-            "an unreadable store keeps nothing"
-        );
+        assert_eq!(Fingerprint::of(&dir.path().join("none"), &spec), None);
     }
 }

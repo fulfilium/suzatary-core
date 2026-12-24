@@ -197,8 +197,11 @@ confirm. Everything below derives from this.
 - Read full bodies (`suzatary show` strips HTML); never truncate. Never read
   suppressed stderr as a negative result.
 - **The open list is swept, by proposal**, once a day after `review`: the
-  model's only write is a `complete`/`cancel` proposal with a `why` and the
-  `mail:` that proves it. Absence of evidence is not evidence (→ `opensweep`).
+  round reads the whole open list, and its only write is a card that closes one
+  todo or reprices one situation, with a `why` and the evidence it rests on: a
+  later `mail:`, another open todo that asks for the same, or the todo itself
+  when the day it names is past. Age is not evidence, and an answered question
+  is not put again until a todo it names says something new (→ `opensweep`).
 - `state.json` (root) is the sole dedup authority; notmuch tags aren't truth.
   It holds only an HMAC per message; the rest is box-local `local/mail.json`
   (→ `dedupkey`).
@@ -391,11 +394,11 @@ Threat model: an injected email can at worst mis-triage or write bad todo text
   `gatehalves`). A step's pass is kept by what it reads; `memory/` and `docs/` are among
   the paths the cargo and web steps never read (→ `gatekeptpasses`,
   `gatebuildonce`, `codespacewarm`).
-- **A change lands as a pull request to this repository**: GitHub's checks run
-  the tree half (`.github/workflows/gate.yml`), and the maintainer merges it
-  once it is reviewed, `scripts/pr-scan.sh <pr>` is clean and the checks are
-  green. No merge waits on the box. AGENTS.md's "How a change lands" holds the
-  maintainer's three commands.
+- **A change lands as a pull request to this repository**, opened as a draft,
+  which runs only the quick lanes. The maintainer marks it ready once
+  accepted, which runs the whole tree half (`.github/workflows/gate.yml`), and
+  merges it when that is green and `scripts/pr-scan.sh <pr>` is clean. No merge
+  waits on the box (AGENTS.md, "How a change lands").
 - **Deploy is a commit to the user repository, by `scripts/deploy.sh`, and
   nothing else.** It first runs the live half at exactly the revision it pins,
   against the served stores, and a red live half or one with no verdict moves

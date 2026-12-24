@@ -36,10 +36,7 @@ impl Line {
         if scrubbed.is_empty() {
             return Err(NotALine::Empty);
         }
-        if scrubbed
-            .chars()
-            .any(|c| c.is_control() || matches!(c, '\u{2028}' | '\u{2029}'))
-        {
+        if suzatary_base::spelling::breaks_line(&scrubbed) {
             return Err(NotALine::LineBreak);
         }
         if scrubbed.len() > NODE_BYTES {

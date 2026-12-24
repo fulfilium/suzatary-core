@@ -209,11 +209,7 @@ pub fn held(stored: &Stored) -> Taint {
 }
 
 fn opens(entry: &Entry) -> bool {
-    matches!(
-        entry,
-        Entry::Said { turn, .. }
-            if matches!(shape(turn), TurnShape::Person { .. } | TurnShape::Act { .. })
-    )
+    matches!(entry, Entry::Said { turn, .. } if turn.opens_round())
 }
 
 /// Who opened this round, if the owner did: the person or act turns before the model first spoke,
@@ -223,12 +219,7 @@ pub fn opener(stored: &Stored) -> Option<Origin> {
     let opening: Vec<(usize, &Said)> = queue::delta(stored)
         .into_iter()
         .take_while(|(_, said)| !matches!(shape(&said.turn), TurnShape::Model { .. }))
-        .filter(|(_, said)| {
-            matches!(
-                shape(&said.turn),
-                TurnShape::Person { .. } | TurnShape::Act { .. }
-            )
-        })
+        .filter(|(_, said)| said.turn.opens_round())
         // The box's own notes are nobody's words, so they neither open the owner's round nor spoil it.
         .filter(|(_, said)| said.by != Some(Stamp::Box))
         .collect();

@@ -42,7 +42,7 @@ fn generates_the_pages_boundary_types() {
     d.visit::<suzatary_pages::needsyou::Route>();
     d.visit::<runtime::Scrolled>();
     d.visit::<suzatary_pages::part::Part>();
-    d.visit::<suzatary_base::thirty::Thirty>();
+    d.visit::<suzatary_base::thirty::Days>();
     d.visit::<runtime::LocalAnswers>();
     d.visit::<message::At>();
     d.visit::<thread::At>();

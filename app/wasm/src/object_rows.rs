@@ -5,7 +5,7 @@ use std::cell::OnceCell;
 
 use prodrome_data::event::{Envelope, Hash, event_id, parse_envelope};
 use prodrome_data::schema::Schema;
-use prodrome_wasm_exports::Replica;
+use prodrome_wasm_exports::{Opening, Replica};
 use suzatary_lines::secretary::object_stores;
 use suzatary_lines::wire::lines::ReceiptPayload;
 use suzatary_signatures::chain_skeleton::ChainHeader;
@@ -412,8 +412,8 @@ impl<E: Opened, N: Rows<E>, const SIGNATURES: bool> Store<E, N, SIGNATURES> {
     }
 
     fn fresh(&self) -> Result<Replica<E>, String> {
-        self.standing()
-            .and_then(|o| Replica::at(E::vocabulary(), &o, prodrome_wasm_exports::Sender::Stranger))
+        let rows = self.standing()?;
+        Ok(Replica::at(E::vocabulary(), Opening::keeper(&rows)?))
     }
 
     /// `{excluded}`: what the reading leaves out.

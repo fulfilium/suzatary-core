@@ -23,8 +23,8 @@ pub enum Rules {
 /// Where a person admits a file the guard asks about, so a refusal ends with the command.
 #[derive(Debug, Clone, Copy, clap::ValueEnum)]
 pub enum AdmitBy {
-    /// A line of the tree's manifest, published by `scripts/train.sh publish --admit`.
-    Train,
+    /// A line of the tree's manifest, which the maintainer reads in the pull request.
+    Manifest,
     /// `scripts/public-scan.sh --admit`, for that scan.
     Scan,
     /// Never: words a person wrote (a commit message, a pull request's text) are read as words.
@@ -86,7 +86,7 @@ struct Scan {
     #[arg(long, requires = "admitted")]
     findings: Option<PathBuf>,
     /// How a refused file is admitted.
-    #[arg(long, value_enum, default_value_t = AdmitBy::Train)]
+    #[arg(long, value_enum, default_value_t = AdmitBy::Manifest)]
     admit_by: AdmitBy,
     /// Stdin is one path per line, each hit printed `path:0`.
     #[arg(long, conflicts_with = "files")]
@@ -170,10 +170,10 @@ fn matched(args: &Scan) -> anyhow::Result<()> {
             && !admitted.holds(&path, &bytes)
         {
             let said = match args.admit_by {
-                AdmitBy::Train => format!(
+                AdmitBy::Manifest => format!(
                     "{path} {why}; once you have looked at these bytes: sha256sum {path} >> \
-                     scripts/public-admitted.sha256, commit it, then at a terminal: \
-                     scripts/train.sh publish --admit {path}"
+                     scripts/public-admitted.sha256, and commit it: the maintainer reads the \
+                     line in the pull request"
                 ),
                 AdmitBy::Scan => format!(
                     "{path} {why}; once you have looked at these bytes, at a terminal: \

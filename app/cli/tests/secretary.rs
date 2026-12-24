@@ -4,6 +4,7 @@
 
 use crate::common;
 use common::scene::{Live, Reply, Want, World, check, has, is, lacks};
+use suzatary_inbox::secretary::slot_consent::SlotConsent;
 
 use std::sync::Arc;
 
@@ -976,10 +977,10 @@ fn a_tap_on_an_act_begins_it_once_and_records_what_the_performer_said() {
     tap(&live, &id).expect(200, &[("/proposals/0/state", is("started"))]);
     let account =
         suzatary_mail::mail::address::EmailAddress::new("ada@example.com").expect("an address");
-    let consent = Act::Consent {
+    let consent = Act::Consent(SlotConsent {
         slot: suzatary_mail::mail::slot::Slot::Imap,
         account,
-    };
+    });
     assert_eq!(
         live.acts.begun(),
         [(id, 0, consent)],

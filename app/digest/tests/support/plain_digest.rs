@@ -41,5 +41,5 @@ pub fn under(
     owners: &BTreeSet<Actor>,
     words: impl Fn(&TextName) -> Option<Line>,
 ) -> Digest {
-    under_kept(shape, history, owners, words, &mut Kept::default())
+    under_kept(shape, history, owners, words, &Kept::default())
 }

@@ -43,6 +43,13 @@ impl Phase {
         !matches!(self, Phase::Trying { .. })
     }
 
+    /// Whether the proposal still waits, on the owner or on its own flow: a try, or a send that may
+    /// have gone.
+    #[must_use]
+    pub fn open(self) -> bool {
+        matches!(self, Phase::Trying { .. } | Phase::MayHaveGone)
+    }
+
     /// What every response it supersedes must stand at or above, and some response must: a check
     /// stands on the send that may have gone it checks. `None` for a phase any reading admits.
     #[must_use]

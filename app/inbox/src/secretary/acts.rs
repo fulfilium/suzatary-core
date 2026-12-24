@@ -3,23 +3,23 @@
 //! A consent names its slot and has no `scope` field on purpose: each slot is a grant of its own in
 //! its plugin's table, so a leaked read token still cannot send.
 
-use prodrome_data::literal::{ProdromeError, Value};
 use suzatary_base::drive_path::DrivePath;
 use suzatary_signatures::signatures::Enrolment;
 
-use prodrome_data::literal::codec::{Constructor, Fields, Literal, arm, no_arm, record};
+use crate::secretary::calendar_insert::CalendarInsert;
+use crate::secretary::slot_consent::SlotConsent;
+use prodrome_data::literal::codec::Literal;
 use suzatary_base::conversation_id::ConversationId;
 use suzatary_base::reference::ProposalRef;
 use suzatary_connect::connect::Connection;
 use suzatary_connect::settings::Help;
-use suzatary_google::calendar::{NewEvent, Provider};
 use suzatary_mail::mail::address::EmailAddress;
-use suzatary_mail::mail::slot::Slot;
 use suzatary_memory::secretary::locked_text;
 use suzatary_memory::secretary::memory;
 use suzatary_services::plugin::Release;
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Literal)]
+#[literal(crate = prodrome_data)]
 pub enum Act {
     /// No `value` field on purpose: the value travels only in the tap's body, never stored.
     Secret {
@@ -89,14 +89,8 @@ pub enum Act {
         grant: String,
         account: EmailAddress,
     },
-    /// Write one event into the account's own calendar at `provider`, as the card shows it.
-    CalendarEvent {
-        account: EmailAddress,
-        /// Whose calendar of the account: an address may keep calendars at both. An act stored
-        /// before the field existed is a Google one, and prints back as it was.
-        provider: Provider,
-        event: NewEvent,
-    },
+    /// Write one event into the account's own calendar.
+    CalendarEvent(CalendarInsert),
     /// Erase these words, which may restate a forgotten fact its erasure left in other words.
     Erase {
         fact: memory::FactId,
@@ -125,11 +119,7 @@ pub enum Act {
     /// Authorise a Microsoft account for one slot's grant of its plugin table, by the device-code
     /// flow.
     /// A slot is a grant of its own: reading, sending and calendars never share a token.
-    Consent {
-        slot: Slot,
-        /// The account to authorise.
-        account: EmailAddress,
-    },
+    Consent(SlotConsent),
 }
 
 /// What performing an act does outside this box. A look changes nothing there, so its failure is
@@ -145,7 +135,7 @@ impl Act {
     pub const fn does(&self) -> Does {
         match self {
             Act::Web { .. } | Act::DriveRead { .. } => Does::Looks,
-            Act::Consent { .. }
+            Act::Consent(_)
             | Act::Secret { .. }
             | Act::Patch { .. }
             | Act::CodingSession { .. }
@@ -157,7 +147,7 @@ impl Act {
             | Act::Disconnect { .. }
             | Act::Grant { .. }
             | Act::AuthCode { .. }
-            | Act::CalendarEvent { .. }
+            | Act::CalendarEvent(_)
             | Act::Erase { .. }
             | Act::Afresh { .. }
             | Act::Retract { .. }
@@ -170,7 +160,7 @@ impl Act {
     #[must_use]
     pub const fn kind(&self) -> &'static str {
         match self {
-            Act::Consent { slot, .. } => slot.kind(),
+            Act::Consent(consent) => consent.slot.kind(),
             Act::Secret { .. } => "secret",
             Act::Web { .. } => "web",
             Act::Patch { .. } => "patch",
@@ -184,7 +174,7 @@ impl Act {
             Act::Disconnect { .. } => "disconnect",
             Act::Grant { .. } => "grant",
             Act::AuthCode { .. } => "auth_code",
-            Act::CalendarEvent { .. } => "calendar_event",
+            Act::CalendarEvent(_) => "calendar_event",
             Act::Erase { .. } => "erase",
             Act::Afresh { .. } => "afresh",
             Act::Retract { .. } => "retract",
@@ -198,7 +188,7 @@ impl Act {
     #[must_use]
     pub fn sentence(&self, release: &Release) -> String {
         match self {
-            Act::Consent { slot, account } => slot.sentence(account),
+            Act::Consent(consent) => consent.slot.sentence(&consent.account),
             Act::Secret { name, why } => {
                 format!("store {} ({why})", Help::label(name, release))
             }
@@ -265,11 +255,7 @@ impl Act {
                 "sign {account} in to its provider: the box opens the provider's consent page, \
                  and the provider sends you back here"
             ),
-            Act::CalendarEvent {
-                account,
-                provider,
-                event,
-            } => event_in(account, *provider, event),
+            Act::CalendarEvent(insert) => insert.sentence(),
             Act::Erase { fact, keys } => format!(
                 "erase {} more passage{} of this conversation around fact {fact}, now forgotten: \
                  the turn that said it and the answers of its round, which may say it in other \
@@ -322,484 +308,57 @@ pub fn folder_of(path: &DrivePath) -> DrivePath {
     path.parent().unwrap_or_else(DrivePath::root)
 }
 
-pub const SECRET: Constructor = ("Secret", &["name", "why"]);
-pub const WEB: Constructor = ("Web", &["request", "rule"]);
-pub const PATCH: Constructor = ("Patch", &["repo", "visibility", "base", "patch", "message"]);
-pub const DRIVE_READ: Constructor = ("DriveRead", &["path", "size"]);
-pub const CODING_SESSION: Constructor = ("CodingSession", &["task"]);
-pub const DEVICE: Constructor = ("Device", &["actor", "key"]);
-pub const SIGN_IN: Constructor = ("SignIn", &["since"]);
-pub const SIGN_IN_CODE: Constructor = ("SignInCode", &["url"]);
-pub const UNLOCK_STORE: Constructor = ("UnlockStore", &["after"]);
-pub const CONNECT: Constructor = ("Connect", &["connection"]);
-pub const DISCONNECT: Constructor = ("Disconnect", &["connection"]);
-pub const GRANT: Constructor = ("Grant", &["plugin", "origin"]);
-pub const ERASE: Constructor = ("Erase", &["fact", "keys"]);
-pub const AFRESH: Constructor = ("Afresh", &["conversation", "turn"]);
-pub const RETRACT: Constructor = ("Retract", &["node"]);
-pub const NOISE: Constructor = ("Noise", &["sender", "message"]);
-pub const RESTORE: Constructor = ("Restore", &["card"]);
-pub const AUTH_CODE: Constructor = ("AuthCode", &["grant", "account"]);
-pub const CALENDAR_EVENT: Constructor = ("CalendarEvent", &["account", "title", "when", "place"]);
-/// A Google event that invites people. A shipped kind's fields are frozen, so an event with
-/// attendees is a kind of its own, and an event without keeps printing as `CalendarEvent`.
-pub const CALENDAR_INVITE: Constructor = (
-    "CalendarInvite",
-    &["account", "title", "when", "place", "attendees"],
-);
-pub const MICROSOFT_CALENDAR_EVENT: Constructor = (
-    "MicrosoftCalendarEvent",
-    &["account", "title", "when", "place"],
-);
-
-fn event_in(account: &EmailAddress, provider: Provider, event: &NewEvent) -> String {
-    format!(
-        "add {} to {account}'s {} calendar",
-        event.sentence(),
-        provider.label()
-    )
-}
-
-/// A consent act, which has one field, the account it signs in.
-fn consent_of(value: Value, slot: Slot) -> Result<Act, ProdromeError> {
-    Ok(Act::Consent {
-        slot,
-        account: Fields::of(value, slot.constructor())?.get("account")?,
-    })
-}
-
-// By hand: its reads refuse as `Fields` does.
-impl Literal for Act {
-    fn to_value(&self) -> Value {
-        match self {
-            Act::Consent { slot, account } => record(slot.constructor(), vec![account.to_value()]),
-            Act::Secret { name, why } => record(SECRET, vec![name.to_value(), why.to_value()]),
-            Act::Web { request, rule } => record(WEB, vec![request.to_value(), rule.to_value()]),
-            Act::Patch {
-                repo,
-                visibility,
-                base,
-                patch,
-                message,
-            } => record(
-                PATCH,
-                vec![
-                    repo.to_value(),
-                    visibility.to_value(),
-                    base.to_value(),
-                    patch.to_value(),
-                    message.to_value(),
-                ],
-            ),
-            Act::DriveRead { path, size } => {
-                record(DRIVE_READ, vec![path.to_value(), size.to_value()])
-            }
-            Act::CodingSession { task } => record(CODING_SESSION, vec![task.to_value()]),
-            Act::Device(enrolment) => record(
-                DEVICE,
-                vec![
-                    Value::str(enrolment.actor.as_str()),
-                    Value::str(enrolment.key.as_str()),
-                ],
-            ),
-            Act::SignIn { since } => record(SIGN_IN, vec![since.to_value()]),
-            Act::SignInCode { url } => record(SIGN_IN_CODE, vec![url.to_value()]),
-            Act::UnlockStore { after } => record(UNLOCK_STORE, vec![after.to_value()]),
-            Act::Connect { connection } => record(CONNECT, vec![connection.to_value()]),
-            Act::Disconnect { connection } => record(DISCONNECT, vec![connection.to_value()]),
-            Act::Grant { plugin, origin } => {
-                record(GRANT, vec![plugin.to_value(), origin.to_value()])
-            }
-            Act::AuthCode { grant, account } => {
-                record(AUTH_CODE, vec![Value::str(grant), account.to_value()])
-            }
-            Act::CalendarEvent {
-                account,
-                provider,
-                event,
-            } => {
-                let mut fields = vec![
-                    account.to_value(),
-                    Value::str(event.title.as_str()),
-                    Value::str(event.when.print()),
-                    Value::str(&event.place),
-                ];
-                let constructor = match (provider, event.attendees.is_empty()) {
-                    (Provider::Microsoft, _) => MICROSOFT_CALENDAR_EVENT,
-                    (Provider::Google, true) => CALENDAR_EVENT,
-                    (Provider::Google, false) => {
-                        fields.push(
-                            event
-                                .attendees
-                                .iter()
-                                .map(|attendee| attendee.as_str().to_owned())
-                                .collect::<Vec<_>>()
-                                .to_value(),
-                        );
-                        CALENDAR_INVITE
-                    }
-                };
-                record(constructor, fields)
-            }
-            Act::Erase { fact, keys } => record(
-                ERASE,
-                vec![
-                    fact.0.to_value(),
-                    keys.iter()
-                        .map(|key| key.as_str().to_owned())
-                        .collect::<Vec<_>>()
-                        .to_value(),
-                ],
-            ),
-            Act::Afresh { conversation, turn } => {
-                record(AFRESH, vec![conversation.to_value(), turn.to_value()])
-            }
-            Act::Retract { node } => record(RETRACT, vec![node.to_value()]),
-            Act::Noise { sender, message } => {
-                record(NOISE, vec![sender.to_value(), message.to_value()])
-            }
-            Act::Restore { card } => record(RESTORE, vec![card.to_string().to_value()]),
-        }
-    }
-
-    fn from_value(value: Value) -> Result<Self, ProdromeError> {
-        let name = arm(&value)?.to_owned();
-        if let Some(slot) = Slot::of_constructor(&name) {
-            return consent_of(value, slot);
-        }
-        Ok(match name.as_str() {
-            "Secret" => {
-                let mut fields = Fields::of(value, SECRET)?;
-                Act::Secret {
-                    name: fields.get("name")?,
-                    why: fields.get("why")?,
-                }
-            }
-            "Web" => {
-                let mut fields = Fields::of(value, WEB)?;
-                Act::Web {
-                    request: fields.get("request")?,
-                    rule: fields.get("rule")?,
-                }
-            }
-            "Patch" => {
-                let mut fields = Fields::of(value, PATCH)?;
-                Act::Patch {
-                    repo: fields.get("repo")?,
-                    visibility: fields.get("visibility")?,
-                    base: fields.get("base")?,
-                    patch: fields.get("patch")?,
-                    message: fields.get("message")?,
-                }
-            }
-            "DriveRead" => {
-                let mut fields = Fields::of(value, DRIVE_READ)?;
-                Act::DriveRead {
-                    path: fields.get("path")?,
-                    size: fields.get("size")?,
-                }
-            }
-            "CodingSession" => Act::CodingSession {
-                task: Fields::of(value, CODING_SESSION)?.get("task")?,
-            },
-            "Device" => {
-                let mut fields = Fields::of(value, DEVICE)?;
-                Act::Device(Enrolment {
-                    actor: prodrome_data::event::Actor::new(fields.get::<String>("actor")?)?,
-                    key: prodrome_data::sign::PublicKey::new(fields.get::<String>("key")?)?,
-                })
-            }
-            "SignIn" => Act::SignIn {
-                since: Fields::of(value, SIGN_IN)?.get("since")?,
-            },
-            "SignInCode" => Act::SignInCode {
-                url: Fields::of(value, SIGN_IN_CODE)?.get("url")?,
-            },
-            "UnlockStore" => Act::UnlockStore {
-                after: Fields::of(value, UNLOCK_STORE)?.get("after")?,
-            },
-            "Connect" => Act::Connect {
-                connection: Fields::of(value, CONNECT)?.get("connection")?,
-            },
-            "Disconnect" => Act::Disconnect {
-                connection: Fields::of(value, DISCONNECT)?.get("connection")?,
-            },
-            "Grant" => {
-                let mut fields = Fields::of(value, GRANT)?;
-                Act::Grant {
-                    plugin: fields.get("plugin")?,
-                    origin: fields.get("origin")?,
-                }
-            }
-            arm @ ("AuthCode" | "CalendarEvent" | "CalendarInvite" | "MicrosoftCalendarEvent") => {
-                google(value, arm)?
-            }
-            "Erase" => {
-                let mut fields = Fields::of(value, ERASE)?;
-                Act::Erase {
-                    fact: memory::FactId(fields.get("fact")?),
-                    keys: fields
-                        .get::<Vec<String>>("keys")?
-                        .into_iter()
-                        .map(|key| {
-                            locked_text::KeyName::new(key)
-                                .map_err(|failed| ProdromeError::invalid(failed.to_string()))
-                        })
-                        .collect::<Result<_, _>>()?,
-                }
-            }
-            "Afresh" => afresh(value)?,
-            "Noise" => noise(value)?,
-            "Restore" => restore(value)?,
-            "Retract" => Act::Retract {
-                node: Fields::of(value, RETRACT)?.get("node")?,
-            },
-            other => return Err(no_arm("Act", other)),
-        })
-    }
-}
-
-fn afresh(value: Value) -> Result<Act, ProdromeError> {
-    let mut fields = Fields::of(value, AFRESH)?;
-    Ok(Act::Afresh {
-        conversation: fields.get("conversation")?,
-        turn: fields.get("turn")?,
-    })
-}
-
-fn restore(value: Value) -> Result<Act, ProdromeError> {
-    Ok(Act::Restore {
-        card: Fields::of(value, RESTORE)?
-            .get::<String>("card")?
-            .parse()
-            .map_err(|failed| ProdromeError::invalid(format!("card: {failed}")))?,
-    })
-}
-
-fn noise(value: Value) -> Result<Act, ProdromeError> {
-    let mut fields = Fields::of(value, NOISE)?;
-    Ok(Act::Noise {
-        sender: fields.get("sender")?,
-        message: fields.get("message")?,
-    })
-}
-
-fn google(value: Value, arm: &str) -> Result<Act, ProdromeError> {
-    Ok(match arm {
-        "AuthCode" => {
-            let mut fields = Fields::of(value, AUTH_CODE)?;
-            Act::AuthCode {
-                grant: fields.get("grant")?,
-                account: fields.get("account")?,
-            }
-        }
-        "CalendarEvent" | "CalendarInvite" | "MicrosoftCalendarEvent" => {
-            let (provider, constructor) = match arm {
-                "CalendarEvent" => (Provider::Google, CALENDAR_EVENT),
-                "CalendarInvite" => (Provider::Google, CALENDAR_INVITE),
-                _ => (Provider::Microsoft, MICROSOFT_CALENDAR_EVENT),
-            };
-            let mut fields = Fields::of(value, constructor)?;
-            let when = suzatary_google::calendar::When::parse(&fields.get::<String>("when")?)
-                .map_err(|refused| ProdromeError::invalid(refused.to_string()))?;
-            let attendees = if constructor == CALENDAR_INVITE {
-                fields.get::<Vec<EmailAddress>>("attendees")?
-            } else {
-                Vec::new()
-            };
-            Act::CalendarEvent {
-                account: fields.get("account")?,
-                provider,
-                event: NewEvent::new(
-                    &fields.get::<String>("title")?,
-                    when,
-                    &fields.get::<String>("place")?,
-                )
-                .map_err(ProdromeError::invalid)?
-                .inviting(attendees),
-            }
-        }
-        other => return Err(no_arm("Act", other)),
-    })
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use suzatary_mail::mail::address::EmailAddress;
+    use crate::secretary::inbox_event::{InboxEvent, InboxVocabulary};
+    use prodrome_data::event::EventVocabulary;
+    use prodrome_data::literal::{ProdromeError, parse_literal};
 
-    /// Each slot's consent prints as the constructor a shipped store holds, and reads back.
+    fn read(stored: &str) -> Result<Act, ProdromeError> {
+        parse_literal(
+            stored,
+            &EventVocabulary::<InboxEvent>::new(&InboxVocabulary),
+        )
+        .and_then(Act::from_value)
+    }
+
     #[test]
-    fn each_consent_prints_under_its_shipped_constructor() {
-        let account = EmailAddress::new("ada@example.com").expect("a shaped address");
-        for (slot, printed, sentence) in [
+    fn a_consent_and_a_calendar_event_say_what_the_owner_allows() {
+        for (stored, sentence) in [
             (
-                Slot::Imap,
                 "Auth(account='ada@example.com')",
                 "authorise ada@example.com to sync mail (IMAP)",
             ),
             (
-                Slot::Smtp,
                 "AuthSend(account='ada@example.com')",
                 "authorise ada@example.com to send mail (SMTP)",
             ),
             (
-                Slot::Calendar,
                 "AuthCalendar(account='ada@example.com')",
                 "authorise ada@example.com for calendars (Graph)",
             ),
+            (
+                "CalendarEvent(account='ada@example.com', title='Dentist', \
+                 when='2026-10-20T14:00:00Z/2026-10-20T14:45:00Z', place='Main St 4')",
+                "add “Dentist”, 2026-10-20 14:00 to 14:45 UTC, at Main St 4 to \
+                 ada@example.com's Google calendar",
+            ),
         ] {
-            let act = Act::Consent {
-                slot,
-                account: account.clone(),
-            };
+            let act = read(stored).expect("a stored act");
             assert_eq!(act.sentence(Release::none()), sentence);
-            assert_eq!(act.kind(), slot.kind());
-            assert_eq!(
-                prodrome_data::literal::print_literal(&act.to_value()),
-                printed
-            );
-            assert_eq!(Act::from_value(act.to_value()).as_ref(), Ok(&act));
         }
     }
 
-    #[test]
-    fn the_sign_in_acts_round_trip_as_literals() {
-        for act in [
-            Act::UnlockStore { after: None },
-            Act::UnlockStore {
-                after: Some("proposal:setup/3".parse().expect("a reference")),
-            },
-            Act::SignIn { since: None },
-            Act::SignIn {
-                since: Some("no model has answered since 2026-10-07 09:00 UTC".to_owned()),
-            },
-            Act::SignInCode {
-                url: crate::secretary::sign_in::SignInUrl::parse(
-                    "https://sign-in.example.test/oauth/authorize?code=true&state=s",
-                )
-                .expect("a link"),
-            },
-        ] {
-            assert_eq!(Act::from_value(act.to_value()).as_ref(), Ok(&act));
-        }
-    }
-
-    /// An unlock card names the card it follows by its reference, and an `after` that is no
-    /// proposal's reference is refused on reading.
+    /// An `after` that is no proposal's reference is refused on reading.
     #[test]
     fn an_unlock_card_names_the_card_it_follows_by_reference() {
-        let act = Act::UnlockStore {
-            after: Some(ProposalRef {
-                conversation: suzatary_base::conversation_id::ConversationId::new("setup")
-                    .expect("a slug"),
-                index: 3,
-            }),
-        };
-        assert_eq!(
-            prodrome_data::literal::print_literal(&act.to_value()),
-            "UnlockStore(after='proposal:setup/3')"
-        );
-        let unparsed = record(
-            UNLOCK_STORE,
-            vec![prodrome_data::literal::Value::str("the third card")],
-        );
-        assert!(Act::from_value(unparsed).is_err());
-        let a_todo = record(
-            UNLOCK_STORE,
-            vec![prodrome_data::literal::Value::str("todo:life/reply")],
-        );
-        assert!(Act::from_value(a_todo).is_err(), "a todo is no card");
-    }
-
-    /// A stored Microsoft event reads back as stored, and a stored event no constructor admits is
-    /// refused.
-    #[test]
-    fn a_stored_event_reads_back_and_an_untitled_one_is_refused() {
-        let account = EmailAddress::new("ada@example.test").expect("an address");
-        let act = Act::CalendarEvent {
-            account: account.clone(),
-            provider: Provider::Microsoft,
-            event: suzatary_google::calendar::NewEvent::new(
-                "Dentist",
-                suzatary_google::calendar::When::parse("2026-10-20T14:00:00Z/2026-10-20T14:45:00Z")
-                    .expect("a span"),
-                "Main St 4",
-            )
-            .expect("an event"),
-        };
-        assert_eq!(Act::from_value(act.to_value()).as_ref(), Ok(&act));
-        let untitled = record(
-            CALENDAR_EVENT,
-            vec![
-                account.to_value(),
-                Value::str(""),
-                Value::str("2026-10-20/2026-10-21"),
-                Value::str(""),
-            ],
-        );
-        assert!(Act::from_value(untitled).is_err());
-    }
-
-    /// A stored format: the act of a table's sign-in reads back as printed, and its stored name is
-    /// the one the box has printed since it was added.
-    #[test]
-    fn an_auth_code_act_round_trips_as_a_literal() {
-        let act = Act::AuthCode {
-            grant: "PLUGIN_GMAIL_ACCOUNT".to_owned(),
-            account: EmailAddress::new("ada@example.test").expect("an address"),
-        };
-        assert_eq!(Act::from_value(act.to_value()).as_ref(), Ok(&act));
-        assert_eq!(
-            prodrome_data::literal::print_literal(&act.to_value()),
-            "AuthCode(grant='PLUGIN_GMAIL_ACCOUNT', account='ada@example.test')"
-        );
-    }
-
-    /// An act stored before it named a provider was Google's: its bytes read as Google's and print
-    /// back unchanged.
-    #[test]
-    fn a_calendar_event_stored_before_the_provider_reads_as_google_and_prints_back() {
-        let old = "CalendarEvent(account='ada@example.com', title='Dentist', \
-                   when='2026-10-20T14:00:00Z/2026-10-20T14:45:00Z', place='Main St 4')";
-        let value = record(
-            CALENDAR_EVENT,
-            vec![
-                Value::str("ada@example.com"),
-                Value::str("Dentist"),
-                Value::str("2026-10-20T14:00:00Z/2026-10-20T14:45:00Z"),
-                Value::str("Main St 4"),
-            ],
-        );
-        assert_eq!(prodrome_data::literal::print_literal(&value), old);
-        let act = Act::from_value(value).expect("reads");
-        let Act::CalendarEvent { provider, .. } = &act else {
-            panic!("{act:?}");
-        };
-        assert_eq!(*provider, Provider::Google);
-        assert_eq!(prodrome_data::literal::print_literal(&act.to_value()), old);
-        assert_eq!(
-            act.sentence(Release::none()),
-            "add “Dentist”, 2026-10-20 14:00 to 14:45 UTC, at Main St 4 to ada@example.com's \
-             Google calendar"
-        );
-    }
-
-    /// An event with attendees is stored as `CalendarInvite`; one without keeps its old
-    /// bytes (the test above).
-    #[test]
-    fn a_calendar_event_with_attendees_is_stored_as_an_invite_and_reads_back() {
-        let stored = "CalendarInvite(account='ada@example.com', title='Dentist', \
-                      when='2026-10-20T14:00:00Z/2026-10-20T14:45:00Z', place='', \
-                      attendees=('bea@example.test', 'cy@example.test'))";
-        let words = prodrome_data::event::EventVocabulary::<
-            crate::secretary::inbox_event::InboxEvent,
-        >::new(&crate::secretary::inbox_event::InboxVocabulary);
-        let value = prodrome_data::literal::parse_literal(stored, &words).expect("parses");
-        let act = Act::from_value(value).expect("reads");
-        assert_eq!(
-            prodrome_data::literal::print_literal(&act.to_value()),
-            stored
-        );
+        assert!(read("UnlockStore(after='proposal:setup/3')").is_ok());
+        for no_card in ["the third card", "todo:life/reply"] {
+            assert!(
+                read(&format!("UnlockStore(after='{no_card}')")).is_err(),
+                "{no_card}"
+            );
+        }
     }
 }

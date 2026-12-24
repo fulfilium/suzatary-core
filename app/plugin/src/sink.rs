@@ -1,65 +1,36 @@
 //! A `sink`: `render` of one object in a fresh instance.
 
-use std::sync::Arc;
-
-use suzatary_health::health::plugin::Said;
-use suzatary_services::plugin::{Allowed, Rendered, Verb};
+use suzatary_services::plugin::{Rendered, Verb};
 
 use crate::call::{Call, Mail, sink};
 use sink::exports::suzatary::plugin::render::{Method, Request};
 
-use crate::host::{Fresh, in_time, stopped};
+use crate::loaded::Loaded;
 use crate::prepared::Unperformed;
-use crate::{Budget, Effects, Object, Prepared, Run, RunError};
+use crate::{Effects, Object, Prepared, Run, RunError};
 
 /// A `sink` component, loaded.
-pub struct Sink {
-    allowed: Arc<Allowed>,
-    pre: sink::SinkPre<Call>,
-    budget: Budget,
-}
+pub struct Sink(Loaded<sink::SinkPre<Call>>);
 
 impl Sink {
-    pub(crate) fn new(allowed: Allowed, pre: sink::SinkPre<Call>, budget: Budget) -> Self {
-        Self {
-            allowed: Arc::new(allowed),
-            pre,
-            budget,
-        }
+    pub(crate) fn new(loaded: Loaded<sink::SinkPre<Call>>) -> Self {
+        Self(loaded)
     }
 
     /// The requests the plugin renders for `object`, unchecked, in a fresh store under the host's
-    /// [`Budget`]. The plugin has no import, so `effects` is read only for the wall clock.
+    /// [`Budget`](crate::Budget). The plugin has no import, so `effects` is read only for the wall
+    /// clock.
     #[must_use]
     pub(crate) fn render(&self, effects: &Effects, object: &Object) -> Run<Vec<Rendered>> {
-        let mut call = Fresh::new(
-            self.pre.engine(),
-            &self.allowed,
+        let (run, _) = self.0.call(
             effects,
-            self.budget,
             Mail::Closed,
+            |pre, store| pre.instantiate(store),
+            |instance, store| {
+                (instance.suzatary_plugin_render()).call_render(store, object.bytes())
+            },
         );
-        let result = self.call(&mut call.store, object);
-        call.end(result).0
-    }
-
-    fn call(
-        &self,
-        store: &mut wasmtime::Store<Call>,
-        object: &Object,
-    ) -> Result<Vec<Rendered>, RunError> {
-        let instance = self
-            .pre
-            .instantiate(&mut *store)
-            .map_err(|e| stopped(store, &e, RunError::Instantiate))?;
-        let answer = instance
-            .suzatary_plugin_render()
-            .call_render(&mut *store, object.bytes())
-            .map_err(|e| stopped(store, &e, RunError::Trapped))?;
-        in_time(store)?;
-        answer
-            .map(|requests| requests.into_iter().map(rendered).collect())
-            .map_err(|said| RunError::Plugin(Said::clip(said)))
+        run.map(|requests| requests.into_iter().map(rendered).collect())
     }
 
     /// Render `object` and admit every request.
@@ -81,7 +52,7 @@ impl Sink {
         rendered: Result<Vec<Rendered>, RunError>,
     ) -> Result<Prepared, Unperformed> {
         let rendered = rendered.map_err(Unperformed::Render)?;
-        Prepared::of(&self.allowed, object, rendered, self.budget.time)
+        Prepared::of(self.0.allowed(), object, rendered, self.0.budget().time)
     }
 }
 

@@ -10,14 +10,17 @@ pub struct Work {
     pub goals: Vec<Does>,
 }
 
-/// The levels of one goal: now, with the todo done, and if the todo misses its deadline. A level
-/// is absent where the goal does not count.
+/// The levels of one goal. A level is absent where the goal does not count.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, FromJson, TS)]
 pub struct Does {
     pub goal: String,
     pub now: Option<f64>,
     pub done: Option<f64>,
+    /// The level that the todo sets for the goal if it misses its deadline.
     pub missed: Option<f64>,
+    /// The level that the goal reaches just after the deadline if nothing is done. Absent where no
+    /// deadline is ahead.
+    pub left: Option<f64>,
 }
 
 impl Does {
