@@ -8,6 +8,7 @@ use prodrome_data::event::Hash;
 use crate::replica::frontier::Frontier;
 use crate::replica::word::Word;
 use crate::wire::store::SinceRead;
+use prodrome_data::topo::reach;
 
 /// A node of a store, as a replica holds it: by its name, beside what it rests on.
 pub trait Node: Clone {
@@ -271,33 +272,22 @@ impl<'h, N: Node> Reading<'h, N> {
 
 /// Every node `names` rest on, themselves included, or none when one of them is not held.
 fn under<'n, N: Node>(nodes: &'n [N], names: &'n BTreeSet<Hash>) -> Option<BTreeSet<&'n Hash>> {
-    let mut seen = BTreeSet::new();
-    let mut left: Vec<&Hash> = names.iter().collect();
-    while let Some(name) = left.pop() {
-        if seen.contains(name) {
-            continue;
-        }
-        let node = find(nodes, name)?;
-        seen.insert(node.name());
-        left.extend(node.rests_on());
-    }
-    Some(seen)
+    let all = reach(names, |&name| {
+        find(nodes, name).into_iter().flat_map(N::rests_on)
+    });
+    all.iter()
+        .all(|name| find(nodes, name).is_some())
+        .then_some(all)
 }
 
 /// How many held nodes `names` rest on, themselves included, passing over what is not held.
 fn reached<N: Node>(nodes: &[N], names: &BTreeSet<Hash>) -> usize {
-    let mut seen = BTreeSet::new();
-    let mut left: Vec<&Hash> = names.iter().collect();
-    while let Some(name) = left.pop() {
-        if seen.contains(name) {
-            continue;
-        }
-        if let Some(node) = find(nodes, name) {
-            seen.insert(node.name());
-            left.extend(node.rests_on());
-        }
-    }
-    seen.len()
+    let all = reach(names, |&name| {
+        find(nodes, name).into_iter().flat_map(N::rests_on)
+    });
+    all.into_iter()
+        .filter(|name| find(nodes, name).is_some())
+        .count()
 }
 
 /// Whether `a` differs from `b` and `b` rests on every name of `a`, read off nodes held.
@@ -332,9 +322,8 @@ fn spoken_both<N: Node>(nodes: &[N], words: impl IntoIterator<Item = Word>) -> V
 }
 
 fn forgotten<N: Node>(nodes: &[N], gone: &BTreeSet<Hash>) -> BTreeSet<Hash> {
-    let mut lost = BTreeSet::new();
     if gone.is_empty() {
-        return lost;
+        return BTreeSet::new();
     }
     let mut children: BTreeMap<&Hash, Vec<&Hash>> = BTreeMap::new();
     for node in nodes {
@@ -342,17 +331,14 @@ fn forgotten<N: Node>(nodes: &[N], gone: &BTreeSet<Hash>) -> BTreeSet<Hash> {
             children.entry(parent).or_default().push(node.name());
         }
     }
-    let mut left: Vec<&Hash> = nodes
+    let of_the_gone = nodes
         .iter()
         .filter(|node| node.prodrome().is_some_and(|p| gone.contains(p)))
-        .map(Node::name)
-        .collect();
-    while let Some(name) = left.pop() {
-        if lost.insert(*name) {
-            left.extend(children.get(name).into_iter().flatten());
-        }
-    }
-    lost
+        .map(Node::name);
+    let lost = reach(of_the_gone, |&name| {
+        children.get(name).into_iter().flatten().copied()
+    });
+    lost.into_iter().copied().collect()
 }
 
 /// The node named `name`, in nodes sorted by name.

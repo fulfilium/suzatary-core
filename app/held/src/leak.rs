@@ -27,8 +27,6 @@ pub enum Layer {
     Term,
     /// A name of this deployment: its box, tailnet or user.
     Name,
-    /// A path of the private history, beside a docs reference.
-    Link,
     /// A home path other than the cast's.
     Home,
     /// A `.ts.net` name that is no placeholder.
@@ -46,7 +44,6 @@ impl std::fmt::Display for Layer {
         f.write_str(match self {
             Layer::Term => "names a term of the lists",
             Layer::Name => "names a name of this deployment",
-            Layer::Link => "links to the private history",
             Layer::Home => "names a home path",
             Layer::Tailnet => "names a tailnet",
             Layer::Address => "names an email address",
@@ -56,20 +53,18 @@ impl std::fmt::Display for Layer {
     }
 }
 
-/// What a scan matches against, read once: the private lists, this deployment's names and the
-/// private history's paths.
+/// What a scan matches against, read once: the private lists and this deployment's names.
 #[derive(Debug, Clone)]
 pub struct Matcher {
     terms: Vec<(String, Layer)>,
-    links: Vec<String>,
     scope: Scope,
 }
 
 impl Matcher {
     /// A matcher over `terms` and this deployment's `words` (one per entry, blank ones dropped;
-    /// the words are read only under [`Scope::Whole`]) and the private history's `links`.
+    /// the words are read only under [`Scope::Whole`]).
     #[must_use]
-    pub fn new(terms: &[String], words: &[String], links: &[String], scope: Scope) -> Self {
+    pub fn new(terms: &[String], words: &[String], scope: Scope) -> Self {
         let named = match scope {
             Scope::Whole => words,
             Scope::Lists => &[],
@@ -82,7 +77,6 @@ impl Matcher {
                 .map(|(one, layer)| (Words::of(one).text, layer))
                 .filter(|(one, _)| !one.is_empty())
                 .collect(),
-            links: links.iter().filter(|l| !l.is_empty()).cloned().collect(),
             scope,
         }
     }
@@ -104,7 +98,7 @@ impl Matcher {
         }
         if self.scope == Scope::Whole {
             for (at, line) in text.lines().enumerate() {
-                if let Some(layer) = [self.says(line), self.says(&spelled(line))]
+                if let Some(layer) = [Self::says(line), Self::says(&spelled(line))]
                     .into_iter()
                     .flatten()
                     .min()
@@ -117,12 +111,9 @@ impl Matcher {
     }
 
     /// The first rule that is not the lists' this one line breaks.
-    fn says(&self, raw: &str) -> Option<Layer> {
+    fn says(raw: &str) -> Option<Layer> {
         let line = raw.to_lowercase();
         [
-            ((line.contains("docs/") || line.contains("claude-history"))
-                && self.links.iter().any(|link| raw.contains(link.as_str())))
-            .then_some(Layer::Link),
             homed(raw).then_some(Layer::Home),
             tailnet(&line).then_some(Layer::Tailnet),
             addressed(&line).then_some(Layer::Address),
@@ -223,8 +214,8 @@ pub enum Opaque {
     /// Text holding base64 or hex: tokens of [`TOKEN`] or more characters whose case and digits
     /// alternate as base64's do, [`ENCODED`] characters of them in all (a token that is exactly
     /// an integrity hash, `sha256-…` or Go's `h1:…`, not counted while its bytes are no text, nor
-    /// a sealed slot's box of ciphertext, though a box of another length, a textual one, one
-    /// outside a call or a payload glued after the call is counted); a hex
+    /// a sealed slot's box of ciphertext in a [`Place::Sealed`], though a box of another length, a
+    /// textual one, one outside a call or a payload glued after the call is counted); a hex
     /// token of [`HEX`] or more digits whose bytes, read from either digit, are `textual`; or
     /// [`PAIRS`] hex pairs in a row, separated by `:`, `-` or a space.
     Encoded,
@@ -323,23 +314,56 @@ static LOCKED: LazyLock<Regex> = LazyLock::new(|| {
     .expect("a valid pattern")
 });
 
+/// The directories of the published tree that hold sealed text: the web's vectors, a device an
+/// older bundle left, and lines as a box wrote them.
+const SEALED: [&str; 4] = [
+    "app/api/tests/web/",
+    "app/io-chains/tests/stores-changes/secretary-lines/objects/",
+    "app/lines/tests/objects/",
+    "web/test/v14/",
+];
+
+/// Whether a sealed slot is expected where a text stands. Nothing tells a box of ciphertext from
+/// any other bytes of its length, so elsewhere a slot is read as the encoding it is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Place {
+    /// A directory of sealed text.
+    Sealed,
+    /// Any other file, and every text that is no file.
+    Open,
+}
+
+impl Place {
+    /// The place of the file at `path`, relative to the tree's root as git lists it.
+    #[must_use]
+    pub fn of(path: &str) -> Self {
+        if SEALED.iter().any(|directory| path.starts_with(directory)) {
+            Place::Sealed
+        } else {
+            Place::Open
+        }
+    }
+}
+
 /// A sealed slot of a text the guard recognises as ciphertext: where its whole call stands, and
 /// where its box does. One recognition, read by the matcher (the box is not counted) and by the
 /// secret scanner's copy (the call is a placeholder), so the two cannot disagree.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Slot {
+struct Slot {
     /// The whole `Locked(key='…', box='…')` or `Scrubbed(key='…', box='…', rules='…')` call.
-    pub call: std::ops::Range<usize>,
+    call: std::ops::Range<usize>,
     /// Its box, the sealed words in base64.
-    pub sealed: std::ops::Range<usize>,
+    sealed: std::ops::Range<usize>,
 }
 
-/// The sealed slots of `text` that are ciphertext: words padded to whole 256-byte buckets and
-/// sealed, so a box of 256·k + 16 bytes (the Poly1305 tag), k ≥ 1, that are no text. Random
-/// bytes under a key that is destroyed or never leaves the box hide no word.
-#[must_use]
-pub fn slots(text: &str) -> Vec<Slot> {
+/// The sealed slots of `text` that are ciphertext, none in an open place: words padded to whole
+/// 256-byte buckets and sealed, so a box of 256·k + 16 bytes (the Poly1305 tag), k ≥ 1, that are
+/// no text. Random bytes under a key that is destroyed or never leaves the box hide no word.
+fn slots(text: &str, place: Place) -> Vec<Slot> {
     use base64::Engine as _;
+    match place {
+        Place::Open => return Vec::new(),
+        Place::Sealed => {}
+    }
     LOCKED
         .captures_iter(text)
         .filter_map(|found| {
@@ -357,16 +381,16 @@ pub fn slots(text: &str) -> Vec<Slot> {
 }
 
 /// What the secret scanner reads of a sealed slot: the call, its key's name and its box gone.
-pub const PLACEHOLDER: &str = "Locked(<sealed>)";
+const PLACEHOLDER: &str = "Locked(<sealed>)";
 
-/// `text` with every sealed slot [`slots`] recognises replaced by [`PLACEHOLDER`], and nothing
+/// `text` with every sealed slot recognised at `place` replaced by a placeholder, and nothing
 /// else touched: a key before or after a call on its line, or a slot of any other shape, is
 /// still there to be found. No slot spans a line, so every line keeps its number.
 #[must_use]
-pub fn placeheld(text: &str) -> String {
+pub fn placeheld(text: &str, place: Place) -> String {
     let mut out = String::with_capacity(text.len());
     let mut from = 0;
-    for slot in slots(text) {
+    for slot in slots(text, place) {
         out.push_str(&text[from..slot.call.start]);
         out.push_str(PLACEHOLDER);
         from = slot.call.end;
@@ -470,9 +494,10 @@ fn named(found: &regex::Captures<'_>) -> Option<(char, bool)> {
 }
 
 impl Opaque {
-    /// Why `bytes` are opaque to the matcher, or `None` when they are text it reads whole.
+    /// Why `bytes`, which stand at `place`, are opaque to the matcher, or `None` when they are
+    /// text it reads whole.
     #[must_use]
-    pub fn of(bytes: &[u8]) -> Option<Self> {
+    pub fn of(bytes: &[u8], place: Place) -> Option<Self> {
         let Ok(text) = std::str::from_utf8(bytes) else {
             return Some(Opaque::Binary);
         };
@@ -482,7 +507,10 @@ impl Opaque {
         if drawn(text) {
             return Some(Opaque::Drawn);
         }
-        let boxes: Vec<_> = slots(text).into_iter().map(|slot| slot.sealed).collect();
+        let boxes: Vec<_> = slots(text, place)
+            .into_iter()
+            .map(|slot| slot.sealed)
+            .collect();
         let encoded: usize = ALPHABET
             .find_iter(text)
             .filter(|token| !hash(text, token.start(), token.as_str()))
@@ -822,7 +850,6 @@ mod tests {
         Matcher::new(
             &owned(&["ZzPerson", "zz  two words"]),
             &owned(&["zzbox"]),
-            &owned(&["docs/private.md"]),
             scope,
         )
     }
@@ -838,7 +865,6 @@ mod tests {
         for leak in [
             "a zzperson mention".to_owned(),
             "the zzbox box".to_owned(),
-            "see docs/private.md".to_owned(),
             concat!("/ho", "me/zzother/x").to_owned(),
             concat!("peer.zznet", ".ts.net").to_owned(),
             concat!("mail zz@realm", ".example-mail.com").to_owned(),
@@ -858,7 +884,6 @@ mod tests {
             "Co-Authored-By: Claude <noreply@anthropic.com>",
             "serde@1.0.1 and a decorator @ foo.bar and zz @ realm.example-mail",
             "ада@пример.test, \"a b\"@example.test",
-            "private.md without the docs",
         ] {
             assert!(!leaks(&all, clean), "{clean}");
         }
@@ -895,7 +920,7 @@ mod tests {
         for clean in ["zz\u{200B}persona", "zz two\nwordsmith"] {
             assert!(!leaks(&lists, clean), "{clean:?}: still a whole word");
         }
-        let accented = Matcher::new(&["Zzçàse".to_owned()], &[], &[], Scope::Lists);
+        let accented = Matcher::new(&["Zzçàse".to_owned()], &[], Scope::Lists);
         assert!(leaks(&accented, "the zzcase file"));
         assert!(!leaks(&accented, "the zzcases file"));
     }
@@ -908,7 +933,6 @@ mod tests {
         for (text, layer) in [
             ("a zzperson", Layer::Term),
             ("the zzbox box", Layer::Name),
-            ("see docs/private.md", Layer::Link),
             (concat!("/ho", "me/zzother/x"), Layer::Home),
             (concat!("peer.zznet", ".ts.net"), Layer::Tailnet),
             (concat!("zz@realm", ".example-mail.com"), Layer::Address),
@@ -936,10 +960,10 @@ mod tests {
     /// more than an accent does.
     #[test]
     fn a_word_is_whole_in_any_script() {
-        let greek = Matcher::new(&["ζζλ".to_owned()], &[], &[], Scope::Lists);
+        let greek = Matcher::new(&["ζζλ".to_owned()], &[], Scope::Lists);
         assert!(leaks(&greek, "a note on ζζλ, here"));
         assert!(!leaks(&greek, "ζζλα is another word"));
-        let arabic = Matcher::new(&["زز".to_owned()], &[], &[], Scope::Lists);
+        let arabic = Matcher::new(&["زز".to_owned()], &[], Scope::Lists);
         assert!(leaks(&arabic, "a note on ز\u{0640}ز here"));
     }
 
@@ -977,7 +1001,7 @@ mod tests {
     /// underscore included; glued to letters (`JonasADA`) it is not a whole word, and is no hit.
     #[test]
     fn a_term_between_underscores_is_a_hit() {
-        let terms = Matcher::new(&["zzcorp".to_owned()], &[], &[], Scope::Lists);
+        let terms = Matcher::new(&["zzcorp".to_owned()], &[], Scope::Lists);
         for (line, hit) in [
             ("plain zzcorp here", true),
             ("the ZzCorp team", true),
@@ -1080,10 +1104,17 @@ mod tests {
             (format!("a note about {quoted}\n"), Opaque::Escaped),
             (["caf=C3", "=A9 au lait\n"].concat(), Opaque::Escaped),
         ] {
-            assert_eq!(Opaque::of(text.as_bytes()), Some(opaque), "{text}");
+            assert_eq!(
+                Opaque::of(text.as_bytes(), Place::Open),
+                Some(opaque),
+                "{text}"
+            );
         }
-        assert_eq!(Opaque::of(b"a\0b"), Some(Opaque::Binary));
-        assert_eq!(Opaque::of(&[0x66, 0x6f, 0xff]), Some(Opaque::Binary));
+        assert_eq!(Opaque::of(b"a\0b", Place::Open), Some(Opaque::Binary));
+        assert_eq!(
+            Opaque::of(&[0x66, 0x6f, 0xff], Place::Open),
+            Some(Opaque::Binary)
+        );
     }
 
     /// A run of [`VALUE`] or more hex digits after `=` is a value, such as the commit id of a lock's
@@ -1105,7 +1136,7 @@ mod tests {
             (["pa", "=73", "sword\n"].concat(), Some(Opaque::Escaped)),
             (format!("name={spelled}\n"), Some(Opaque::Encoded)),
         ] {
-            assert_eq!(Opaque::of(text.as_bytes()), opaque, "{text}");
+            assert_eq!(Opaque::of(text.as_bytes(), Place::Open), opaque, "{text}");
         }
     }
 
@@ -1130,13 +1161,18 @@ mod tests {
             format!("integrity: sha512-{}{}", b64(&random(2)), b64(&random(12))),
             format!("integrity: sha256-{}", b64(&utf16)),
         ] {
-            assert_eq!(Opaque::of(line.as_bytes()), Some(Opaque::Encoded), "{line}");
+            assert_eq!(
+                Opaque::of(line.as_bytes(), Place::Open),
+                Some(Opaque::Encoded),
+                "{line}"
+            );
         }
         assert_eq!(
             Opaque::of(
                 format!("integrity: sha256-{digest}\n")
                     .repeat(40)
-                    .as_bytes()
+                    .as_bytes(),
+                Place::Open
             ),
             None,
             "an exact hash of random bytes is no encoding"
@@ -1144,7 +1180,7 @@ mod tests {
     }
 
     /// A sealed slot's box is ciphertext, recognised only in its exact shape: the box of a whole
-    /// `Locked(key='…', box='…')` call, 256·k + 16 bytes that are no text.
+    /// `Locked(key='…', box='…')` call, 256·k + 16 bytes that are no text, in a sealed place.
     #[test]
     fn a_sealed_box_is_ciphertext_in_its_shape_alone() {
         use base64::Engine as _;
@@ -1174,7 +1210,12 @@ mod tests {
             rescrubbed.clone(),
             format!("      \"text\": \"{object}\",\n").repeat(4),
         ] {
-            assert_eq!(Opaque::of(clean.as_bytes()), None, "{clean}");
+            assert_eq!(Opaque::of(clean.as_bytes(), Place::Sealed), None, "{clean}");
+            assert_eq!(
+                Opaque::of(clean.as_bytes(), Place::Open),
+                Some(Opaque::Encoded),
+                "{clean}"
+            );
         }
         let words = "a note about nobody in particular. ".repeat(16);
         for hit in [
@@ -1185,7 +1226,11 @@ mod tests {
             scrubbed(&b64(&words.as_bytes()[..256 + 16])),
             format!("Scrubbed(key='{key}', box='{ciphertext}')"),
         ] {
-            assert_eq!(Opaque::of(hit.as_bytes()), Some(Opaque::Encoded), "{hit}");
+            assert_eq!(
+                Opaque::of(hit.as_bytes(), Place::Sealed),
+                Some(Opaque::Encoded),
+                "{hit}"
+            );
         }
     }
 
@@ -1207,9 +1252,10 @@ mod tests {
         let good = slot(&key, &b64(&random(256 + 16)));
         let line = format!("before='x', words=({good},), after='y'\nnext\n");
         assert_eq!(
-            placeheld(&line),
+            placeheld(&line, Place::Sealed),
             format!("before='x', words=({PLACEHOLDER},), after='y'\nnext\n")
         );
+        assert_eq!(placeheld(&line, Place::Open), line);
         let words = "a note about nobody in particular. ".repeat(16);
         for near in [
             slot(&key, &b64(&random(256 + 17))),
@@ -1217,7 +1263,7 @@ mod tests {
             slot(&key, &b64(&words.as_bytes()[..256 + 16])),
             format!("Not{}", slot(&key, &b64(&random(256 + 16)))),
         ] {
-            assert_eq!(placeheld(&near), near, "{near}");
+            assert_eq!(placeheld(&near, Place::Sealed), near, "{near}");
         }
     }
 
@@ -1270,7 +1316,7 @@ mod tests {
             escapes(&["\\", "x1b[0m"].concat()),
             escapes(&["%", "20"].concat()),
         ] {
-            assert_eq!(Opaque::of(text.as_bytes()), None, "{text}");
+            assert_eq!(Opaque::of(text.as_bytes(), Place::Open), None, "{text}");
         }
     }
 
@@ -1288,7 +1334,7 @@ mod tests {
             "<!DOCTYPE svg [<!ENTITY a \"b>c]d\">]>\n<svg></svg>",
         ] {
             assert_eq!(
-                Opaque::of(drawing.as_bytes()),
+                Opaque::of(drawing.as_bytes(), Place::Open),
                 Some(Opaque::Drawn),
                 "{drawing}"
             );
@@ -1298,7 +1344,7 @@ mod tests {
             "<p>an icon: <svg viewBox=\"0 0 1 1\"></svg></p>\n",
             "<svgish>\n",
         ] {
-            assert_eq!(Opaque::of(named.as_bytes()), None, "{named}");
+            assert_eq!(Opaque::of(named.as_bytes(), Place::Open), None, "{named}");
         }
     }
 
@@ -1337,15 +1383,19 @@ mod tests {
         let findings =
             Findings::parse("# vouched\n\nfixtures/a:b.pem:private-key:1\n").expect("parses");
         assert_eq!(
-            Vouch::of("fixtures/a:b.pem", Opaque::of(b"text"), &findings),
+            Vouch::of(
+                "fixtures/a:b.pem",
+                Opaque::of(b"text", Place::Open),
+                &findings
+            ),
             Some(Vouch::Finding)
         );
         assert_eq!(
-            Vouch::of("elsewhere.pem", Opaque::of(b"text"), &findings),
+            Vouch::of("elsewhere.pem", Opaque::of(b"text", Place::Open), &findings),
             None
         );
         assert_eq!(
-            Vouch::of("elsewhere.pem", Opaque::of(b"\0"), &findings),
+            Vouch::of("elsewhere.pem", Opaque::of(b"\0", Place::Open), &findings),
             Some(Vouch::Opaque(Opaque::Binary))
         );
         for malformed in [

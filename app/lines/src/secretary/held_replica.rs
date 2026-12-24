@@ -21,6 +21,7 @@ use crate::secretary::spoken::Spoken;
 use crate::secretary::step::Step;
 use crate::wire::lines::{Heads, NodeHeader, SkeletonNode, SkeletonPayload};
 use prodrome_data::event::{Actor, Envelope};
+use prodrome_data::topo::reach;
 use suzatary_base::capability::{Datetime, Entropy};
 use suzatary_base::conversation_id::ConversationId;
 use suzatary_connect::connect::TemplateId;
@@ -414,23 +415,22 @@ impl HeldReplica {
             .filter(|own| own.answer != Answer::Taken && !self.holds(own.node.name()))
             .map(|own| (own.node.name(), &own.node))
             .collect();
-        let mut stranded: BTreeSet<Hash> = BTreeSet::new();
-        loop {
-            let more: Vec<Hash> = mine
-                .iter()
-                .filter(|(name, _)| !stranded.contains(**name))
-                .filter(|(_, own)| {
-                    own.rests_on().iter().any(|parent| {
-                        stranded.contains(parent) || !(self.holds(parent) || known.contains(parent))
-                    })
-                })
-                .map(|(name, _)| **name)
-                .collect();
-            if more.is_empty() {
-                return stranded;
+        let mut above: BTreeMap<&Hash, Vec<&Hash>> = BTreeMap::new();
+        for (name, own) in &mine {
+            for parent in own.rests_on() {
+                above.entry(parent).or_default().push(*name);
             }
-            stranded.extend(more);
         }
+        let adrift = |parent: &Hash| !(self.holds(parent) || known.contains(parent));
+        reach(
+            mine.iter()
+                .filter(|(_, own)| own.rests_on().iter().any(adrift))
+                .map(|(name, _)| *name),
+            |&name| above.get(name).into_iter().flatten().copied(),
+        )
+        .into_iter()
+        .copied()
+        .collect()
     }
 
     /// Each own line of conversation `id` the box does not hold, with the box's last ruling on it.
@@ -810,24 +810,22 @@ impl HeldReplica {
         // Taken, by its answer or by the rows, which hold a line whose answer was lost.
         let taken =
             |own: &&Own<OwnLine>| own.answer == Answer::Taken || self.holds(own.node.name());
-        let mut seen: BTreeSet<&Hash> = BTreeSet::new();
-        let mut next: Vec<&Hash> = owned
-            .iter()
-            .flat_map(|own| own.node.rests_on().iter())
-            .collect();
-        while let Some(name) = next.pop() {
-            if written.contains(name) || !seen.insert(name) {
-                continue;
-            }
-            if let Some(own) = by.get(name).filter(|own| !taken(own)) {
-                next.extend(own.node.rests_on().iter());
-            }
-        }
-        seen.into_iter()
-            .filter_map(|name| by.get(name))
-            .filter(|own| !taken(own))
-            .map(|own| (*own).clone())
-            .collect()
+        let kept =
+            |name: &&Hash| !written.contains(name) && by.get(name).is_some_and(|own| !taken(own));
+        reach(
+            owned
+                .iter()
+                .flat_map(|own| own.node.rests_on())
+                .filter(kept),
+            |&name| {
+                let own = by.get(name).into_iter();
+                own.flat_map(|own| own.node.rests_on()).filter(kept)
+            },
+        )
+        .into_iter()
+        .filter_map(|name| by.get(name))
+        .map(|own| (*own).clone())
+        .collect()
     }
 
     /// The lines of `seen` no other line of it rests on, near or far: what a line resting on the
@@ -836,27 +834,15 @@ impl HeldReplica {
         if seen.is_empty() {
             return Err(NotSealed::Undrawn);
         }
-        let mut beneath: BTreeSet<Hash> = BTreeSet::new();
-        let mut pending: Vec<Hash> = Vec::new();
-        for name in seen {
-            let node = self.outlines.node(name).ok_or(NotSealed::Unseen(*name))?;
-            pending.extend(
-                node.parents
-                    .iter()
-                    .filter_map(|p| Hash::new(p.clone()).ok()),
-            );
+        if let Some(unseen) = seen.iter().find(|name| self.outlines.node(name).is_none()) {
+            return Err(NotSealed::Unseen(*unseen));
         }
-        while let Some(name) = pending.pop() {
-            if beneath.insert(name)
-                && let Some(node) = self.outlines.node(&name)
-            {
-                pending.extend(
-                    node.parents
-                        .iter()
-                        .filter_map(|p| Hash::new(p.clone()).ok()),
-                );
-            }
-        }
+        let parents = |name: &Hash| {
+            let node = self.outlines.node(name).into_iter();
+            node.flat_map(|node| &node.parents)
+                .filter_map(|parent| Hash::new(parent.clone()).ok())
+        };
+        let beneath = reach(seen.iter().flat_map(parents), parents);
         let heads: BTreeSet<Hash> = seen
             .iter()
             .filter(|name| !beneath.contains(*name))

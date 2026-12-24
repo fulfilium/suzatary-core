@@ -10,8 +10,7 @@ fn public_tree_script() -> PathBuf {
     repo().join("scripts/public-tree.sh")
 }
 
-/// A public tree is built from a checkout (`git archive HEAD`), and its link rule asks git which
-/// private history the checkout holds; the deployed code root is a store path with no `.git`,
+/// A public tree is built from a checkout (`git archive HEAD`); the deployed code root is a store path with no `.git`,
 /// where the triage push runs this suite, so there these guards say so and pass.
 fn a_checkout(guard: &str) -> bool {
     let checkout = repo().join(".git").exists();
@@ -33,7 +32,7 @@ fn public_tree(args: &[&Path], instance: Option<&Path>) -> Output {
     command.output().expect("public-tree.sh runs")
 }
 
-/// No tracked file, the private history included, holds a term from the data repository's lists.
+/// No tracked file holds a term from the data repository's lists.
 #[test]
 fn personal_terms_no_tracked_file_names_a_person() {
     let out = public_tree(&[Path::new("--check"), Path::new("--terms"), &repo()], None);
@@ -625,9 +624,8 @@ fn public_tree_guard_finds_each_dangling_link() {
     assert!(lists.status.success(), "--lists reads no link");
 }
 
-/// The tree of the commit named is written whatever later commits and the working tree hold, an
-/// undated changelog `unreleased` and never dated by the clock, and `--strict`, the check a
-/// publication passes, fails where a rule would skip.
+/// The tree of the commit named is written, its changelog too, whatever later commits and the
+/// working tree hold, and `--strict`, the check the gate passes, fails where a rule would skip.
 #[test]
 fn public_tree_is_a_function_of_its_commit() {
     let scratch = Scratch::new("public-tree-of");
@@ -638,27 +636,17 @@ fn public_tree_is_a_function_of_its_commit() {
         std::fs::write(path, content).expect("a file writes");
     };
     std::fs::create_dir_all(source.join("scripts")).expect("scripts");
-    for file in ["public-changelog.md", "secret-rules.toml"] {
-        std::fs::copy(
-            repo().join("scripts").join(file),
-            source.join("scripts").join(file),
-        )
-        .expect("the file copies");
-    }
+    std::fs::copy(
+        repo().join("scripts/secret-rules.toml"),
+        source.join("scripts/secret-rules.toml"),
+    )
+    .expect("the file copies");
     suzatary_testkit::copy_program(
         &public_tree_script(),
         &source.join("scripts/public-tree.sh"),
     );
-    write(
-        "app/Cargo.toml",
-        "[workspace.package]\nversion = \"9.8.7\"\n",
-    );
-    write("CHANGELOG.md", "# Changelog\n\n## [Unreleased]\n");
-    write("private/notes.md", "the private history\n");
-    write(
-        ".gitattributes",
-        "/private/** export-ignore\n/CHANGELOG.md export-ignore\n",
-    );
+    let changelog = "# Changelog\n\n## [Unreleased]\n";
+    write("CHANGELOG.md", changelog);
     write("a.txt", "the first\n");
     let git = |args: &[&str]| {
         let out = Command::new("git")
@@ -688,12 +676,7 @@ fn public_tree_is_a_function_of_its_commit() {
     assert!(made.status.success(), "{}", stderr(&made));
     let read = |rel: &str| std::fs::read_to_string(tree.join(rel)).unwrap_or_default();
     assert_eq!(read("a.txt"), "the first\n", "the commit named, not HEAD");
-    assert!(!tree.join("private").exists(), "the private history stays");
-    assert!(
-        read("CHANGELOG.md").contains("## [9.8.7] - unreleased"),
-        "dated by nothing outside the tree: {}",
-        read("CHANGELOG.md")
-    );
+    assert_eq!(read("CHANGELOG.md"), changelog, "the commit's own");
 
     let nowhere = scratch.join("no-instance.toml");
     let check = |strict: bool| {
@@ -997,8 +980,8 @@ fn public_tree_guard_admits_the_key_of_a_signed_literal_alone() {
     );
 }
 
-/// A sealed slot passes both checks only in its exact shape: a key beside it or elsewhere, and a
-/// slot of a near-miss shape, are still found.
+/// A sealed slot passes both checks only where sealed text stands and in its exact shape: a key
+/// beside it, a slot of a near-miss shape, and the same slot in any other file are still found.
 #[test]
 fn public_tree_guard_reads_a_sealed_slot_as_ciphertext() {
     use base64::Engine as _;
@@ -1006,7 +989,7 @@ fn public_tree_guard_reads_a_sealed_slot_as_ciphertext() {
     let scratch = Scratch::new("public-tree-sealed");
     let instance = throwaway_deployment(&scratch);
     let tree = scratch.join("tree");
-    std::fs::create_dir_all(&tree).expect("tree dir");
+    std::fs::create_dir_all(tree.join("app/api/tests/web")).expect("tree dir");
     let random = |n: usize| -> Vec<u8> {
         (0u32..)
             .flat_map(|i| sha2::Sha256::digest(i.to_le_bytes()).to_vec())
@@ -1028,15 +1011,19 @@ fn public_tree_guard_reads_a_sealed_slot_as_ciphertext() {
         noise(0x5EA1_ED00, 40)
     );
     let files = [
-        ("object.py", sealed.clone()),
+        ("app/api/tests/web/object.py", sealed.clone()),
         (
-            "vectors.json",
+            "app/api/tests/web/vectors.json",
             format!("{{\n  \"text\": \"{sealed}\"\n}}\n"),
         ),
+        ("elsewhere.py", sealed.clone()),
         ("config.py", format!("{key}\n")),
-        ("same-line.py", format!("{sealed}, {key}\n")),
         (
-            "near.py",
+            "app/api/tests/web/same-line.py",
+            format!("{sealed}, {key}\n"),
+        ),
+        (
+            "app/api/tests/web/near.py",
             format!(
                 "{}\n",
                 object(&slot(&name.to_uppercase(), &random(256 + 16)))
@@ -1052,12 +1039,17 @@ fn public_tree_guard_reads_a_sealed_slot_as_ciphertext() {
         .lines()
         .map(str::to_owned)
         .collect::<std::collections::BTreeSet<_>>();
-    for hit in ["config.py:1", "same-line.py:1", "near.py:1"] {
+    for hit in [
+        "config.py:1",
+        "elsewhere.py:0",
+        "app/api/tests/web/same-line.py:1",
+        "app/api/tests/web/near.py:1",
+    ] {
         assert!(hits.contains(hit), "{hit}: {hits:?}");
     }
     assert!(
         hits.iter()
-            .all(|hit| !hit.starts_with("object.py") && !hit.starts_with("vectors.json")),
+            .all(|hit| !hit.contains("object.py") && !hit.contains("vectors.json")),
         "{hits:?}"
     );
 }

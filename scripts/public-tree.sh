@@ -10,9 +10,7 @@
 #   scripts/public-tree.sh --check --lists [--admitted <manifest> | --text] <dir>   secrets, admitted files and lists; `--text` admits nothing
 #   scripts/public-tree.sh --check --terms <dir>  the data repository's lists alone
 #
-# The tree is <rev>'s `git archive` (never an uncommitted edit) minus `export-ignore` paths, with
-# scripts/public-changelog.md as its changelog, dated from the real changelog or `unreleased`,
-# never the clock. Nothing else is removed: whatever else would leak is the guard's to find.
+# The tree is <rev>'s `git archive`, never an uncommitted edit: the bytes GitHub serves at <rev>.
 # A deploy checks its tree with the deployed binary, so what this script asks of the matcher must be
 # known to that binary, not only to the one of its own tree.
 #
@@ -21,7 +19,7 @@
 #
 # It fails on: a symbolic link; an email outside the reserved example domains (a URL's userinfo
 # is not one); a `.ts.net` name with a non-placeholder tailnet; a home path other than `ada` or
-# `root`; a path to a private-history file; this deployment's box, tailnet or Unix user; a term
+# `root`; this deployment's box, tailnet or Unix user; a term
 # of `<data>/local/{personal,context}-terms.txt`; a tailnet address outside 100.64.0.0/24 or a
 # phone number outside 555; outside `--terms`, a gitleaks secret not fingerprinted in
 # `.gitleaksignore`, or an opaque file (`suzatary_held::leak::Opaque`) or one with an ignored
@@ -52,16 +50,6 @@ files_of() {
   else
     (cd "$1" && find . -type f -print0 | sed -z 's#^\./##')
   fi
-}
-
-# app/Cargo.toml for a commit older than app/release.toml.
-fresh_changelog() {
-  local rev="$1" version date
-  version="$( { git -C "$REPO" show "$rev:app/release.toml" 2>/dev/null \
-    || git -C "$REPO" show "$rev:app/Cargo.toml"; } | sed -n 's/^version = "\(.*\)"$/\1/p' | head -1)"
-  date="$(git -C "$REPO" show "$rev:CHANGELOG.md" | sed -n "s/^## \[$version\] - \(.*\)$/\1/p" | head -1)"
-  [ -n "$date" ] || date=unreleased
-  git -C "$REPO" show "$rev:scripts/public-changelog.md" | sed "s/@VERSION@/$version/; s/@DATE@/$date/"
 }
 
 # `page:line` for each relative link of a front page that names no file of <dir>.
@@ -100,7 +88,6 @@ materialise() {
   git -C "$REPO" archive --format=tar "$rev" | tar -x -C "$out"
   # git holds no empty directory.
   find "$out" -mindepth 1 -type d -empty -delete
-  fresh_changelog "$rev" >"$out/CHANGELOG.md"
   echo "public-tree: wrote $(find "$out" -type f | wc -l) files to $out" >&2
 }
 
@@ -130,8 +117,8 @@ store_path() {
 
 # gitleaks, offline, with scripts/secret-rules.toml, three decodings deep. It reads a copy with
 # every file named by a number, so gitleaks's default path allowlist (`*.svg`, lock files,
-# `node_modules/`) passes over nothing; sealed slots are placeholders (`suzatary leaks
-# scan-copy`). `.gitleaksignore` fingerprints admit; `gitleaks:allow` admits nothing. `suzatary
+# `node_modules/`) passes over nothing; where sealed text belongs a slot is a placeholder (`suzatary
+# leaks scan-copy`). `.gitleaksignore` fingerprints admit; `gitleaks:allow` admits nothing. `suzatary
 # leaks scan-report` reads the findings, and admits a `generic-api-key` one only where it is the key
 # of a whole `Signed(object, key, signature)` literal: a public key. Prints `file:line`, never the
 # secret, and how many keys it admitted. gitleaks exits 0 or 3 (found) when it ran.
@@ -172,12 +159,11 @@ skipped() {
 check() {
   local rules="$1" dir="$2" manifest="$3" instance data hits
   instance="${SUZATARY_INSTANCE-$REPO/instance.toml}"
-  terms="" words="" links="" found="" leaked="" failed=""
+  terms="" words="" found="" leaked="" failed=""
   # Any failure but a hit is a check that did not run: 2, never a hit's 1.
-  trap 'status=$?; rm -rf "$terms" "$words" "$links" "$found" "$found".*; [ "$status" -eq 0 ] || [ -n "$leaked" ] || exit 2' EXIT
+  trap 'status=$?; rm -rf "$terms" "$words" "$found" "$found".*; [ "$status" -eq 0 ] || [ -n "$leaked" ] || exit 2' EXIT
   terms="$(mktemp)"
   words="$(mktemp)"
-  links="$(mktemp)"
   found="$(mktemp)"
   local bin="${SUZATARY_BIN:-}"
   [ -n "$bin" ] || bin="$("$REPO/scripts/app-bin.sh")/bin/suzatary"
@@ -206,12 +192,6 @@ check() {
     skipped "the data repository's lists and this deployment's names: no instance file"
   fi
 
-  if [ "$rules" = whole ]; then
-    # Private-history files below the root (a root one is never linked).
-    git -C "$REPO" ls-files | git -C "$REPO" check-attr --stdin export-ignore |
-      sed -n 's/: export-ignore: set$//p' | grep / >"$links" || true
-  fi
-
   # Every reader after this one reads lines.
   local odd
   odd="$(files_of "$dir" | while IFS= read -r -d '' path; do
@@ -221,7 +201,8 @@ check() {
     printf 'public-tree: a path holds a control character, refused:\n%s\n' "$odd" >&2
     exit 2
   fi
-  local match=("$bin" leaks --terms "$terms" --words "$words" --links "$links") scope="$rules"
+  # The deployed binary still requires `--links`.
+  local match=("$bin" leaks --terms "$terms" --words "$words" --links /dev/null) scope="$rules"
   local ignore admitted=()
   if [ "$rules" != terms ]; then
     [ -n "$manifest" ] || manifest="$(cd "$dir" && pwd -P)/scripts/public-admitted.sha256"
@@ -239,7 +220,7 @@ check() {
   key="$({
     printf '%s\n' "$rules" "$strict" "${admit_by:-}"
     stat -L -c '%d %i %s %.9Y %.9Z' "$bin" "$(command -v gitleaks || echo /dev/null)"
-    sha256sum "$terms" "$words" "$links" \
+    sha256sum "$terms" "$words" \
       "$REPO/scripts/secret-rules.toml" "$REPO/scripts/public-tree.sh" "${manifest:-/dev/null}" \
       "${ignore:-/dev/null}" | cut -c1-64
   } | sha256sum | cut -c1-64)" || exit 2

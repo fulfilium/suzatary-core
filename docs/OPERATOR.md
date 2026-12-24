@@ -39,15 +39,15 @@ cache). It sets:
 - **Actions on**, allowing GitHub's own actions,
   `cachix/install-nix-action` and `nix-community/cache-nix-action`'s
   `restore` and `save` alone; every workflow pins each by its commit.
-- **The script's `core_workflows` on, every other workflow off.** The public
-  tree carries the private repository's workflows too (`quick.yml` would run
-  on every publication, `update-flake-lock.yml` on its schedule).
+- **The tool's `CORE_WORKFLOWS` on, every other workflow off.** The
+  tree carries two more: `update-flake-lock.yml`, which would run on its
+  schedule, and `release-apk.yml`.
 - **The runs' token reads only** (`default_workflow_permissions=read`) and
   cannot approve a pull request. `gate.yml` asks for `contents: read` itself,
   and its checkout keeps no credential.
 - **An outside contributor's run waits for an approval**
-  (`all_external_contributors`). `gate.yml` runs on a push to `gate/**` alone,
-  so no pull request runs it; this covers a workflow added later.
+  (`all_external_contributors`). `gate.yml` runs the pull request's own
+  code, so a maintainer reads the change before it runs.
 - **The ruleset `master-updates-admin-only`**: only a repository
   administrator may move `master` (an `update` rule whose one bypass is the
   administrator role). A run's token is never an administrator, even when its
@@ -63,16 +63,15 @@ Nothing else in the gate sets any of these. Core's other ruleset, which keeps
 `master` fast-forward only and undeletable, stays as it is.
 
 The update rule matters because `default_workflow_permissions=read` is only a
-default. A workflow file in a gate commit runs on the push to its branch, and
+default. A workflow file on a branch of core runs from that branch, and
 it may ask for `contents: write`. Without the rule, it could fast-forward
 `master` with a commit that changes only a script or `flake.lock`, and the
 next publication run would run that code. With the rule, only an
 administrator moves `master`.
 
-The credential the train pushes to core with must be allowed to push a
-change under `.github/workflows/` (a fine-grained token's Workflows
-permission, read and write), since every publication and every gate commit
-carries `gate.yml`.
+The credential that pushes to core must be allowed to push a change under
+`.github/workflows/` (a fine-grained token's Workflows permission, read and
+write).
 
 ## Who can reach the Cachix token
 
@@ -99,14 +98,10 @@ Only master's copy of the workflow runs these jobs. The environment admits
 `master` alone, and both jobs refuse any other ref and any run that the owner
 (`github.triggering_actor`, `bmabsout`) did not start. The update rule above
 keeps any workflow from moving `master`. A run starts only from a push to
-`master` (a publication) or from a dispatch on `master` (a train's gate
-commit), and the train does both with the owner's credential.
+`master` or from a dispatch on `master`, both with the owner's credential.
 
-A gate branch carries the train's own workflow files, and GitHub runs them
-on a push to that branch. The environment's policy checks only the branch,
-so no workflow on a gate branch may enter it. That is why the train
-dispatches master's workflow and does not let the gate branch run one. No
-job of `gate.yml` holds a secret. Its token reads the repository and nothing
+A pull request carries its own workflow files, and GitHub runs them from its
+branch, which the environment's policy refuses. No job of `gate.yml` holds a secret. Its token reads the repository and nothing
 else, and it reads the `bmabsout` cache as a plain substituter.
 
 The only code from the tree that runs is in the `build` job:
@@ -124,25 +119,15 @@ push to core only a public tree whose leak guard passed whole
 
 - No script or Nix file on the box pushes to the Cachix or names its token;
   `scripts/train.sh core-settings` hands the token to GitHub and pushes nothing.
-  `publication.yml` is the one writer, and it runs only in core
-  (`if: !github.event.repository.private`).
-- Master's `scripts/public-source.sh` runs over `./tree` before the builds.
-  It is a tripwire, not a boundary: it refuses a tree holding a file
-  `.gitattributes` marks `export-ignore`, as this private repository's own
-  checkout does. A public tree holds no `.gitattributes`, so it passes every
-  public tree, whatever else that tree holds.
+  `publication.yml` is the one writer.
 - Every build is pure (no `--impure`, no environment read), so no build
   reads the deployment.
 - A run on `master` reads only the Actions caches saved on `master`. So a
-  lane of `gate.yml`, which runs a train's code outside Nix's sandbox, cannot
+  lane of `gate.yml`, which runs a pull request's code outside Nix's sandbox, cannot
   plant a store entry that the `build` job restores. `gate-store.yml` writes
   those caches, and so could any job of a run on `master`. With the update
   rule and the two jobs, planting an entry there takes an escape from Nix in
   the `build` job, which holds no token. That risk is accepted.
-
-A gate tree that turns red in a `gate.yml` lane may already be in the cache,
-since the publication run ends before the lanes usually do. That tree passed
-its leak guard, and the cache evicts it in time.
 
 `app/cli/tests/guards/publication.rs` holds each of these.
 
@@ -150,12 +135,9 @@ its leak guard, and the cache evicts it in time.
 
 - **The `bmabsout` Cachix** holds 5 GB on Cachix's free plan and evicts the
   least recently used past it; the Prodrome's CI pushes to it too.
-  `publication.yml` is its one writer here: for each publication and each
-  gate commit it pushes the closures of the app, the web bundle and the
-  plugins, less what cache.nixos.org or the cache already serve. A landed
-  train's publication holds the tree its gate commit held, so its run finds
-  the builds served already and adds almost nothing; a train that never
-  lands leaves its builds for the cache to evict. Its step "Measure what the push adds" prints that
+  `publication.yml` is its one writer here: for each commit of
+  `master` it pushes the closures of the app, the web bundle and the
+  plugins, less what cache.nixos.org or the cache already serve. Its step "Measure what the push adds" prints that
   size, and fails, pushing nothing, when one publication would add more
   than 1 GB; the deploy of that commit then builds on the box.
 - **The Actions cache of core** holds 10 GB and evicts past it. The gate's
@@ -165,7 +147,7 @@ its leak guard, and the cache evicts it in time.
   store down to them and saves it under one key of `flake.nix`, `flake.lock`
   and the Cargo manifests and lock, then purges every older entry of it.
   It is saved on `master` because a run on a branch reads only the caches of
-  that branch and of `master`, and each train's gate branch is new. Each
+  that branch and of `master`, and each pull request's branch is new. Each
   gate job restores it, or the newest before it when the key moved, and
   saves nothing; a miss or a failed restore makes the job slower, never red.
   `publication.yml` restores it too, so a run on a `Cargo.lock` that did not

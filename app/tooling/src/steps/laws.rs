@@ -7,7 +7,6 @@ use super::{Checkout, Halves, Moved, Selection, affected};
 fn named(changed: &[&str]) -> Vec<&'static str> {
     let checkout = Checkout {
         other_members: Vec::new(),
-        private: Vec::new(),
     };
     let changed: Vec<String> = changed.iter().map(|p| (*p).to_owned()).collect();
     let all = Selection::of(Halves::Both, Vec::new()).expect("every step");

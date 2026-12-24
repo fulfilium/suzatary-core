@@ -7,6 +7,7 @@ use prodrome_data::literal::Datetime;
 use prodrome_data::policy::Everything;
 use prodrome_data::schema::Schema as _;
 use prodrome_data::stamp::Stamp;
+use prodrome_data::topo::{self, reach};
 
 use super::{Area, DecisionEvent, DecisionId, DecisionRegisters, Said, Statement};
 
@@ -115,15 +116,8 @@ impl Ledger {
     /// Everything strictly below `id` in the order: what it supersedes, and what those do, to
     /// the bottom, whether or not this ledger holds them.
     #[must_use]
-    pub fn beneath(&self, id: &DecisionId) -> BTreeSet<DecisionId> {
-        let mut below = BTreeSet::new();
-        let mut frontier: Vec<&DecisionId> = self.links(id).collect();
-        while let Some(next) = frontier.pop() {
-            if below.insert(next.clone()) {
-                frontier.extend(self.links(next));
-            }
-        }
-        below
+    pub fn beneath(&self, id: &DecisionId) -> BTreeSet<&DecisionId> {
+        reach(self.links(id), |&under| self.links(under))
     }
 
     /// The supersession order: `a ≤ b` when they are one decision or `b` stands above `a`.
@@ -146,7 +140,7 @@ impl Ledger {
     pub fn cycles(&self) -> BTreeSet<&DecisionId> {
         self.decisions
             .keys()
-            .filter(|id| self.beneath(id).contains(*id))
+            .filter(|id| self.beneath(id).contains(id))
             .collect()
     }
 
@@ -178,29 +172,17 @@ impl Ledger {
     }
 
     /// The decisions joined by links, a link to a decision not held joining nothing.
-    fn components(&self) -> Vec<BTreeSet<&DecisionId>> {
-        let mut seen: BTreeSet<&DecisionId> = BTreeSet::new();
-        let mut components = Vec::new();
-        for start in self.decisions.keys() {
-            if seen.contains(start) {
-                continue;
-            }
-            let mut component = BTreeSet::new();
-            let mut frontier = vec![start];
-            while let Some(id) = frontier.pop() {
-                if !component.insert(id) {
-                    continue;
-                }
-                let down = self
-                    .links(id)
-                    .filter(|link| self.decisions.contains_key(*link));
-                let up = self.superseded_by(id).into_iter();
-                frontier.extend(down.chain(up));
-            }
-            seen.extend(component.iter().copied());
-            components.push(component);
-        }
-        components
+    fn components<'s>(&'s self) -> Vec<BTreeSet<&'s DecisionId>> {
+        let joined = |id: &&'s DecisionId| {
+            let down = self
+                .links(id)
+                .filter(|link| self.decisions.contains_key(*link));
+            down.chain(self.superseded_by(id))
+        };
+        topo::components(self.decisions.keys(), joined)
+            .into_iter()
+            .map(|component| component.into_iter().collect())
+            .collect()
     }
 
     /// One component, superseding before superseded: each step takes, among the decisions
