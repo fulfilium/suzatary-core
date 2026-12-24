@@ -37,7 +37,7 @@ impl Heard {
 
     pub fn line(&mut self, line: &str) {
         match Event::of(line) {
-            Some(Event::RateLimitEvent { rate_limit_info }) => {
+            Some(Event::RateLimit { rate_limit_info }) => {
                 if rate_limit_info.status == LimitStatus::Rejected {
                     self.refused = Refused::Yes {
                         resets: rate_limit_info.resets_at,
@@ -52,10 +52,7 @@ impl Heard {
                 }
             }
             Some(
-                Event::System(_)
-                | Event::Assistant { .. }
-                | Event::StreamEvent { .. }
-                | Event::Other,
+                Event::System(_) | Event::Assistant { .. } | Event::Relayed { .. } | Event::Other,
             )
             | None => {}
         }

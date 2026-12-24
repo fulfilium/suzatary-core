@@ -17,12 +17,14 @@ pub enum Event {
         message: Message,
     },
     /// A Messages API stream event, as the CLI relays it.
-    StreamEvent {
+    #[serde(rename = "stream_event")]
+    Relayed {
         event: StreamEvent,
     },
     Result(Ended),
     /// Where the account stands against its limits, as the CLI saw it before a request.
-    RateLimitEvent {
+    #[serde(rename = "rate_limit_event")]
+    RateLimit {
         rate_limit_info: RateLimitInfo,
     },
     /// A line this box does not read (a tool's answer).
@@ -93,10 +95,14 @@ pub enum LimitStatus {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 pub struct Usage {
-    pub input_tokens: u64,
-    pub cache_creation_input_tokens: u64,
-    pub cache_read_input_tokens: u64,
-    pub output_tokens: u64,
+    #[serde(rename = "input_tokens")]
+    pub fresh: u64,
+    #[serde(rename = "cache_creation_input_tokens")]
+    pub cache_written: u64,
+    #[serde(rename = "cache_read_input_tokens")]
+    pub cache_read: u64,
+    #[serde(rename = "output_tokens")]
+    pub output: u64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
@@ -107,10 +113,10 @@ pub struct Denial {
 impl From<Usage> for TokenUsage {
     fn from(usage: Usage) -> Self {
         Self {
-            prompt_tokens: usage.input_tokens,
-            completion_tokens: usage.output_tokens,
-            cached_prompt_tokens: usage.cache_read_input_tokens,
-            cache_written_prompt_tokens: usage.cache_creation_input_tokens,
+            prompt_tokens: usage.fresh,
+            completion_tokens: usage.output,
+            cached_prompt_tokens: usage.cache_read,
+            cache_written_prompt_tokens: usage.cache_written,
         }
     }
 }
@@ -157,23 +163,23 @@ impl Event {
 #[must_use]
 pub fn delta_of(line: &str) -> Option<String> {
     match Event::of(line)? {
-        Event::StreamEvent { event } => event.text().map(str::to_owned),
+        Event::Relayed { event } => event.text().map(str::to_owned),
         Event::System(_)
         | Event::Assistant { .. }
         | Event::Result(_)
-        | Event::RateLimitEvent { .. }
+        | Event::RateLimit { .. }
         | Event::Other => None,
     }
 }
 
-pub fn result_of(line: &str) -> Result<Option<Ended>, Unreadable> {
+pub(crate) fn result_of(line: &str) -> Result<Option<Ended>, Unreadable> {
     match Event::read(line).transpose()? {
         Some(Event::Result(ended)) => Ok(Some(ended)),
         Some(
             Event::System(_)
             | Event::Assistant { .. }
-            | Event::StreamEvent { .. }
-            | Event::RateLimitEvent { .. }
+            | Event::Relayed { .. }
+            | Event::RateLimit { .. }
             | Event::Other,
         )
         | None => Ok(None),
@@ -211,7 +217,7 @@ mod tests {
             "00000000-0000-4000-8000-000000000001"
         );
         assert_eq!(ended.result.as_deref(), Some("hello there"));
-        assert!(ended.usage.as_ref().expect("usage").output_tokens > 0);
+        assert!(ended.usage.as_ref().expect("usage").output > 0);
     }
 
     /// A result missing a field is unreadable, never no result, and its error quotes none of the

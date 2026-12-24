@@ -805,7 +805,7 @@ impl Digest {
     /// digest's own or one over the first lines of it ([`crate::secretary::record_steps`]), whose
     /// nodes that the digest's tree holds too read as they do there.
     #[must_use]
-    pub fn view_over(&self, tree: &Tree<Label>, waters: Waters) -> View {
+    pub(crate) fn view_over(&self, tree: &Tree<Label>, waters: Waters) -> View {
         VIEWS.with(|count| count.set(count.get() + 1));
         digest::view(
             tree,

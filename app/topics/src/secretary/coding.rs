@@ -12,12 +12,10 @@ use suzatary_lines::secretary::conversations;
 use suzatary_lines::secretary::conversations::Conversations;
 use suzatary_lines::secretary::spoken::Spoken;
 
-/// One session a poll moved.
+/// A coding session, and the proposal that started it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Advanced {
-    pub conversation: ConversationId,
-    /// The proposal that started it.
-    pub index: usize,
+    pub proposal: ProposalRef,
     pub session: Session,
 }
 
@@ -33,8 +31,10 @@ pub fn waiting(conversations: Conversations<'_>) -> Result<Vec<Advanced>, Refusa
                     matches!(session, Session::Fired { .. } | Session::Reported { .. })
                 })
                 .map(move |(index, session)| Advanced {
-                    conversation: stored.id.clone(),
-                    index,
+                    proposal: ProposalRef {
+                        conversation: stored.id.clone(),
+                        index,
+                    },
                     session,
                 })
         })
@@ -54,8 +54,8 @@ pub fn explained(waiting: &[Advanced], seen: &[Seen]) -> Vec<String> {
         };
         format!(
             "  {} proposal {}: {} {}{link}",
-            advanced.conversation,
-            advanced.index,
+            advanced.proposal.conversation,
+            advanced.proposal.index,
             advanced.session.word(),
             advanced.session.id()
         )
@@ -73,8 +73,8 @@ pub fn explained(waiting: &[Advanced], seen: &[Seen]) -> Vec<String> {
     lines.extend(waiting.iter().map(|advanced| {
         format!(
             "  {} proposal {}: {}",
-            advanced.conversation,
-            advanced.index,
+            advanced.proposal.conversation,
+            advanced.proposal.index,
             suzatary_inbox::coding::read(&advanced.session, seen)
         )
     }));
@@ -110,34 +110,42 @@ pub fn advance(
     now: Datetime,
 ) -> Result<Vec<Advanced>, Refusal> {
     let mut moved = Vec::new();
-    for Advanced {
-        conversation,
-        index,
-        session,
-    } in waiting(conversations)?
-    {
+    for Advanced { proposal, session } in waiting(conversations)? {
         let Some(step) = suzatary_inbox::coding::next(&session, seen) else {
             continue;
         };
         let text = match &step {
             Step::Report { branch, .. } => {
-                format!("the coding session of proposal {index} reported on {branch}")
+                format!(
+                    "the coding session of proposal {} reported on {branch}",
+                    proposal.index
+                )
             }
             Step::Merge { sha } => format!(
-                "the coding session of proposal {index} is merged at {}",
+                "the coding session of proposal {} is merged at {}",
+                proposal.index,
                 sha.short()
             ),
             Step::Drop { reason } => {
-                format!("the coding session of proposal {index} was dropped: {reason}")
+                format!(
+                    "the coding session of proposal {} was dropped: {reason}",
+                    proposal.index
+                )
             }
         };
         let next = session
             .step(step)
             .map_err(|refused| Refusal::internal(refused.to_string()))?;
-        written(conversations, &conversation, index, &next, now, text)?;
+        written(
+            conversations,
+            &proposal.conversation,
+            proposal.index,
+            &next,
+            now,
+            text,
+        )?;
         moved.push(Advanced {
-            conversation,
-            index,
+            proposal,
             session: next,
         });
     }

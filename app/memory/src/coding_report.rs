@@ -43,13 +43,9 @@ impl Report {
         let text = if text.len() <= MAX_REPORT_BYTES {
             text.to_owned()
         } else {
-            let end = (0..=MAX_REPORT_BYTES)
-                .rev()
-                .find(|at| text.is_char_boundary(*at))
-                .unwrap_or_default();
             format!(
                 "{}\n\n[cut: the report is {} bytes; the rest is on the branch]",
-                &text[..end],
+                &text[..text.floor_char_boundary(MAX_REPORT_BYTES)],
                 text.len()
             )
         };

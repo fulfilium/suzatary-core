@@ -18,9 +18,9 @@ use rustix::pty::OpenptFlags;
 use suzatary_base::capability::Secret;
 use suzatary_inbox::secretary::sign_in::SignInUrl;
 
-pub use screen::Screen;
+use screen::Screen;
 
-pub const SUBCOMMAND: &str = "setup-token";
+pub(crate) const SUBCOMMAND: &str = "setup-token";
 
 /// Wide enough that the sign-in URL is drawn on one line, never wrapped.
 const COLUMNS: u16 = 1000;
@@ -100,7 +100,7 @@ impl SignIn {
                 suzatary_io_access::run::NETWORK
                     .iter()
                     .copied()
-                    .chain(["CLAUDE_CONFIG_DIR"]),
+                    .chain([crate::model::CONFIG_DIR_VAR]),
             ))
             .envs(crate::model::QUIET.iter().copied())
             .env("TERM", "xterm-256color")

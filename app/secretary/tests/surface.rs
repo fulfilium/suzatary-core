@@ -125,7 +125,6 @@ fn what_a_model_reads_names_no_session() {
     let prompt = suzatary_io_model::prompt::prompt_of(
         &call,
         &suzatary_secretary::secretary::surface::listed(),
-        suzatary_io_model::prompt::Reads::Files,
     );
     let memory = suzatary_memory::secretary::memory::Memory {
         facts: Vec::new(),
