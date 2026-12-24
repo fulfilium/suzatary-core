@@ -227,7 +227,8 @@ pub fn handed_with_keys(
         &slot_keys,
         writer,
         &TRUSTING,
-    );
+    )
+    .expect("a whole history");
     for own in posted {
         if received
             .outcome

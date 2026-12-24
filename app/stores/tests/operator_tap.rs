@@ -48,6 +48,7 @@ fn every_kind() -> Vec<Proposal> {
         format!("Device(actor='ada', key='{}')", "1".repeat(64)),
         "SignIn(since=None)".to_owned(),
         "SignInCode(url='https://claude.ai/oauth/authorize')".to_owned(),
+        "AuthCode(grant='PLUGIN_GMAIL_ACCOUNT', account='her@example.test')".to_owned(),
         "UnlockStore(after=None)".to_owned(),
         "Connect(connection=Connection(template='ics', params=('WORK',)))".to_owned(),
         "Disconnect(connection=Connection(template='bridge', params=('ada@example.test',)))".to_owned(),
@@ -60,10 +61,6 @@ fn every_kind() -> Vec<Proposal> {
     .iter()
     .map(|stored| read(stored))
     .collect();
-    every.push(Proposal::Act(Act::AuthCode {
-        grant: "PLUGIN_GMAIL_ACCOUNT".to_owned(),
-        account: EmailAddress::new("her@example.test").expect("an address"),
-    }));
     every.push(Proposal::Act(Act::CalendarEvent {
         account: EmailAddress::new("her@example.test").expect("an address"),
         provider: suzatary_google::calendar::Provider::Google,
