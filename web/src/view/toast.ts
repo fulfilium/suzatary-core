@@ -56,6 +56,9 @@ export const toast = host.act;
 /** What moved without the person. */
 export const aside = host.aside;
 
+/** Draws what a page holds back, as the line's Show does. */
+export const drawWaiting = (within: Element): void => waiting.get(within)?.show();
+
 /** The rows a page holds back, by its root: 0 takes its share of the line away. */
 export function updates(rows: number, show: () => void, within: HTMLElement): void {
   if (rows === 0) waiting.delete(within);

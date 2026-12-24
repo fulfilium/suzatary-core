@@ -16,7 +16,7 @@ import clock from "../algebra/clock"
 import lo from "../algebra/lo"
 import once from "../algebra/once"
 import tokens from "../prosopon/tokens"
-import { toast, updates } from "../view/toast"
+import { drawWaiting, toast, updates } from "../view/toast"
 import host from "../prosopon/host"
 import type run from "../prosopon/run"
 import { VERDICTS } from "../wire/generated/pages"
@@ -308,7 +308,8 @@ export namespace program {
           send({ type: "Held", ask, reading: lo.map(now, (read): Answer => ({ type: "Done", body: read.v.bytes })), behind: null, at: now.type === "Val" ? now.v.at : null })
         }
         // Where the box rested is told in the task of the pagehide that moved it: a page left at once keeps it.
-        const unhear = source.local.type === "Rested" ? r.hear(tell) : host.heard(tell, f => r.hear(f))
+        const changed = local.by[source.local.type] === "Person" ? (): void => (tell(), queueMicrotask(() => drawWaiting(at.root))) : tell
+        const unhear = source.local.type === "Rested" ? r.hear(changed) : host.heard(changed, f => r.hear(f))
         tell()
         return () => (unhear(), unwatch())
       }

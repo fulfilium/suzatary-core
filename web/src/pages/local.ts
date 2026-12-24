@@ -332,6 +332,35 @@ export namespace local {
     Kept: l => printed(onDevice(l.key)),
   }
 
+  // Whose doing a change of each reading is: `Person`, the screen and what the person does with it, is drawn at once
+  // with what waits, since the library holds it as it holds any later reading; `Records` waits its turn. A scroll is
+  // `Records`, or reading down a page would move the rows read.
+  export const by: { readonly [K in Kind]: "Person" | "Records" } = {
+    Device: "Person",
+    Inset: "Person",
+    Chrome: "Person",
+    Route: "Person",
+    Rested: "Person",
+    Ui: "Person",
+    Kept: "Person",
+    Proposals: "Records",
+    Decisions: "Records",
+    Conversations: "Records",
+    Search: "Records",
+    Stream: "Records",
+    Window: "Records",
+    Cards: "Records",
+    Asks: "Records",
+    Draft: "Records",
+    Uploads: "Records",
+    Named: "Records",
+    Scroll: "Records",
+    Fold: "Records",
+    Unsent: "Records",
+    Waiting: "Records",
+    Late: "Records",
+  }
+
   export const of = <K extends Kind>(kind: K, l: Of[K], box: Element, root: Element): reading.Reading<Read<text.Text<Answer<K>>>> => readers[kind](l, box, root)
 
   const drafted = d.obj({ type: d.oneOf({ Typed: null, Settled: null }), draft: question.decode })
