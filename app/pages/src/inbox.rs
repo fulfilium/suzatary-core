@@ -564,7 +564,7 @@ enum Spot {
     Pile(pile::Way),
 }
 
-/// Not from the rows, which arrive before or after the box's drawing of the card.
+/// Decided without the rows, which may still hold an answered card open.
 fn spot(state: ProposalState, stance: &card::Stance<'_>) -> Spot {
     use suzatary_topics::wire::topics::CardStanding as S;
     match state {
@@ -621,7 +621,7 @@ fn kept_item(w: Waiting<'_>, key: card::Key, way: pile::Way) -> Item<Msg> {
     }
 }
 
-/// Today's settled decisions, and the answers the device holds or has sent, in one pile.
+/// Today's settled decisions and the answered cards the rows still hold, in one pile.
 fn settled_section(
     m: &Model,
     kept: Vec<Item<Msg>>,
