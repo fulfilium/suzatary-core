@@ -71,8 +71,8 @@ pub fn summary_of(text: &str) -> Result<Option<Summary>, Unreadable> {
         Ok(
             Event::System(_)
             | Event::Assistant { .. }
-            | Event::StreamEvent { .. }
-            | Event::RateLimitEvent { .. }
+            | Event::Relayed { .. }
+            | Event::RateLimit { .. }
             | Event::Other,
         ) => None,
     });
@@ -86,9 +86,9 @@ pub fn summary_of(text: &str) -> Result<Option<Summary>, Unreadable> {
             Event::System(System::Init { tools }) => tools.as_slice(),
             Event::System(System::Other)
             | Event::Assistant { .. }
-            | Event::StreamEvent { .. }
+            | Event::Relayed { .. }
             | Event::Result(_)
-            | Event::RateLimitEvent { .. }
+            | Event::RateLimit { .. }
             | Event::Other => &[],
         })
         .map(String::as_str)
@@ -100,9 +100,9 @@ pub fn summary_of(text: &str) -> Result<Option<Summary>, Unreadable> {
         .flat_map(|event| match event {
             Event::Assistant { message } => message.content.as_slice(),
             Event::System(_)
-            | Event::StreamEvent { .. }
+            | Event::Relayed { .. }
             | Event::Result(_)
-            | Event::RateLimitEvent { .. }
+            | Event::RateLimit { .. }
             | Event::Other => &[],
         })
         .filter_map(|block| match block {
@@ -156,10 +156,7 @@ impl std::fmt::Display for Summary {
             Some(usage) => write!(
                 f,
                 "tokens: {} in, {} cached, {} written to cache, {} out",
-                usage.input_tokens,
-                usage.cache_read_input_tokens,
-                usage.cache_creation_input_tokens,
-                usage.output_tokens,
+                usage.fresh, usage.cache_read, usage.cache_written, usage.output,
             )?,
             None => write!(f, "tokens: not reported")?,
         }

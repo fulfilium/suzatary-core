@@ -30,10 +30,7 @@ impl DeviceCode {
         client_id: &str,
         scope: &str,
     ) -> Result<Self, ManifestError> {
-        let refused = |why: String| ManifestError::FlowData {
-            grant: grant.to_owned(),
-            why,
-        };
+        let refused = declared::refused(grant);
         Ok(Self {
             device: declared::endpoint(device).map_err(&refused)?,
             token: declared::endpoint(token).map_err(&refused)?,

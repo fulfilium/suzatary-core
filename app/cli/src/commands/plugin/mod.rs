@@ -186,7 +186,7 @@ fn sync_all(path: &Path, args: &SyncArgs) -> anyhow::Result<()> {
     if !refused.is_empty() {
         bail!("{}", refused.join("; "));
     }
-    let health = suzatary_io_local::source_health::beside(&instance.mail.heartbeat);
+    let health = instance.source_health();
     if args.names.is_empty() {
         let declared: Vec<&str> = (plugins.manifests.iter())
             .map(|manifest| manifest.name().as_str())

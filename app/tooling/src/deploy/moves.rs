@@ -1,10 +1,11 @@
 use super::checks::Checked;
-use super::ending::{Commit, Reached, locked};
+use super::ending::{Commit, Reached};
 use super::found::{Found, Site};
 use super::host::{git, resolved};
 use super::revision::Revision;
-use super::{Deploy, builds, io, refused, say};
+use super::{Deploy, builds, refused, say};
 use crate::Error;
+use crate::lock::Lock;
 use crate::oid::Oid;
 use crate::scratch::Scratch;
 use std::path::{Path, PathBuf};
@@ -162,7 +163,7 @@ impl Deploy {
     fn commit(&self, site: &Site, revision: &Revision, moves: Vec<Move>) -> Result<Commit, Error> {
         let user = &site.user;
         let push = site.git_dir.join("suzatary-push.lock");
-        let push_lock = locked(&push).map_err(io(&push))?;
+        let push_lock = Lock::wait(&push)?;
         for moved in &moves {
             let Some(before) = &moved.before else {
                 continue;

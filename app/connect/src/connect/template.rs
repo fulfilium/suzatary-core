@@ -31,7 +31,7 @@ impl Template {
     /// The template the bundle `plugin` declares by `setup`: a link per label, asked for in its
     /// card's field, or a plugin account, whose steps are the sign-in to each grant.
     #[must_use]
-    pub fn of_setup(plugin: &PluginName, setup: &Setup) -> Self {
+    pub(crate) fn of_setup(plugin: &PluginName, setup: &Setup) -> Self {
         let fragment = Fragment {
             plugin: plugin.clone(),
             origins: setup.origins().to_vec(),
@@ -88,7 +88,7 @@ impl Template {
     /// The template of the bundle `plugin` where its setup is not in hand, as in the browser:
     /// the same link, in the plugins' group and named by the plugin alone.
     #[must_use]
-    pub fn unshipped(plugin: &PluginName) -> Self {
+    pub(crate) fn unshipped(plugin: &PluginName) -> Self {
         Self {
             id: TemplateId::Bundle(plugin.clone()),
             group: Group::Plugins,
@@ -219,7 +219,7 @@ pub fn proton_account(params: &Params) -> Result<MailAccount, Refused> {
 /// The parameters of the Proton connection `account` is, or `None` for an account a plugin reads,
 /// whose connection is its plugin's table.
 #[must_use]
-pub fn proton_connection(account: &MailAccount) -> Option<Params> {
+pub(crate) fn proton_connection(account: &MailAccount) -> Option<Params> {
     match &account.sync {
         Sync::Proton(_) => Some(Params::Address(account.email.address().clone())),
         Sync::Plugin(_) => None,
@@ -271,7 +271,7 @@ impl Fragment {
     ///
     /// # Errors
     /// The refusals of the table, and of the file's reading of it.
-    pub fn account_manifest(
+    pub(crate) fn account_manifest(
         &self,
         release: &Release,
         account: &Account,
@@ -369,7 +369,7 @@ impl TemplateId {
     }
 
     /// The template where no release is in hand: the catalog's, or a bundle's
-    /// [unshipped](Template::unshipped).
+    /// unshipped.
     #[must_use]
     pub fn template(&self) -> Template {
         super::catalog::of(self)

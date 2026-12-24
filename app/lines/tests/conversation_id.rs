@@ -2,29 +2,16 @@
 //! line's clear fields alone, never of its conversation or its words, and never an id the box
 //! mints by day or by name.
 
-use std::sync::atomic::{AtomicU64, Ordering};
-
 use prodrome_data::event::Actor;
 use prodrome_data::schema::Schema as _;
 use proptest::prelude::*;
-use suzatary_base::capability::{Datetime, Entropy};
+use suzatary_base::capability::Datetime;
 use suzatary_base::conversation_id::{ConversationId, DEFAULT, Daily, SETUP};
 use suzatary_conversations::secretary::store::{Entry, Kind};
+use suzatary_lines::nothing::Counting;
 use suzatary_lines::secretary::line_event::LineEvent;
 use suzatary_lines::secretary::spoken::Plain;
 use suzatary_memory::secretary::words::Words;
-
-/// Each draw the next number, so two seals of the same words differ.
-#[derive(Default)]
-struct Counting(AtomicU64);
-
-impl Entropy for Counting {
-    fn fill(&self, bytes: &mut [u8]) -> Result<(), String> {
-        bytes.fill(0);
-        bytes[..8].copy_from_slice(&self.0.fetch_add(1, Ordering::Relaxed).to_le_bytes());
-        Ok(())
-    }
-}
 
 /// An opening line's clear fields, and its title.
 #[derive(Debug, Clone)]

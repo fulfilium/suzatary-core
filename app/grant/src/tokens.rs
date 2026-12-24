@@ -5,6 +5,7 @@ use suzatary_base::capability::Secret;
 use suzatary_mail::mail::oauth::{Answered, Lapse, OauthError};
 
 use crate::Parts;
+use crate::declared::token;
 
 /// A refresh token: what the box keeps of a grant, in the secret store alone.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -13,8 +14,7 @@ pub struct RefreshToken(Secret);
 impl RefreshToken {
     #[must_use]
     pub fn parse(text: &str) -> Option<Self> {
-        (!text.is_empty() && text.len() <= 2048 && text.bytes().all(|b| b.is_ascii_graphic()))
-            .then(|| Self(Secret::new(text)))
+        (text.len() <= 2048 && token(text)).then(|| Self(Secret::new(text)))
     }
 
     /// The token itself, for the token endpoint and the store alone.

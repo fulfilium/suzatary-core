@@ -8,8 +8,7 @@ use serde::{Deserialize, Deserializer};
 use super::RawSubmission;
 use super::declared::{Declared, RawGrant, RawReach, Shared, Unshared};
 use super::{Allowed, Digest, Reaches, Whence};
-use suzatary_health::health::SourceKey;
-use suzatary_health::health::plugin::{CredentialName, ManifestError, Origin, PluginName};
+use suzatary_health::health::plugin::{ManifestError, Origin, PluginName};
 
 /// One `[[plugins]]` table, parsed: what the plugin is allowed, and where its bundle comes from
 /// with the digest of each file the box loads of it.
@@ -221,34 +220,6 @@ impl Manifest {
     pub fn name(&self) -> &PluginName {
         self.allowed.name()
     }
-
-    #[must_use]
-    pub fn allows(&self, origin: &Origin) -> bool {
-        self.allowed.allows(origin)
-    }
-
-    pub fn origins(&self) -> impl Iterator<Item = &Origin> {
-        self.allowed.origins()
-    }
-
-    #[must_use]
-    pub fn declared(&self, name: &str) -> Option<&CredentialName> {
-        self.allowed.declared(name)
-    }
-
-    pub fn credentials(&self) -> impl Iterator<Item = &CredentialName> {
-        self.allowed.credentials()
-    }
-
-    #[must_use]
-    pub fn ran(&self) -> SourceKey {
-        self.allowed.ran()
-    }
-
-    #[must_use]
-    pub fn link(&self, credential: &CredentialName) -> SourceKey {
-        self.allowed.link(credential)
-    }
 }
 
 #[cfg(test)]
@@ -289,10 +260,23 @@ pub(super) mod tests {
     #[test]
     fn every_overreach_is_refused_when_the_file_is_read() {
         let manifest = parse(CALENDAR).expect("the calendar manifest");
-        assert!(manifest.allows(&Origin::parse("https://api.example.com").expect("an origin")));
-        assert!(!manifest.allows(&Origin::parse("https://example.com").expect("an origin")));
-        assert!(manifest.declared("PLUGIN_CALENDAR_WORK").is_some());
-        assert_eq!(manifest.declared("MODEL_TOKEN"), None);
+        assert!(
+            manifest
+                .allowed()
+                .allows(&Origin::parse("https://api.example.com").expect("an origin"))
+        );
+        assert!(
+            !manifest
+                .allowed()
+                .allows(&Origin::parse("https://example.com").expect("an origin"))
+        );
+        assert!(
+            manifest
+                .allowed()
+                .declared("PLUGIN_CALENDAR_WORK")
+                .is_some()
+        );
+        assert_eq!(manifest.allowed().declared("MODEL_TOKEN"), None);
         for (from, to, said) in [
             (
                 "PLUGIN_CALENDAR_HOME",

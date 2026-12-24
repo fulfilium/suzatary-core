@@ -17,6 +17,7 @@ use suzatary_base::capability::Clock;
 use suzatary_base::escape::markup_text;
 use suzatary_base::refusal::Refusal;
 use suzatary_io_local::clock::SystemClock;
+use suzatary_os::present::Present as _;
 use suzatary_record::record::{Node, Sides, stored};
 use suzatary_release::release::{
     Changelog, Completed, Completes, Cut, Fragment, Items, Plan, Reading, Released, Version,
@@ -473,7 +474,7 @@ fn items(
             })?;
             suzatary_todo::authoring::respecified(parent.record(), spec, now, actor, "items")
         })
-        .map_err(|refusal| anyhow::anyhow!("{}", refusal.message()))?;
+        .map_err(crate::commands::sentence)?;
     writer
         .append(stored(event))
         .context("appending the revision")?;
@@ -603,9 +604,9 @@ fn released(files: &Files) -> anyhow::Result<Released> {
 /// order of their names, with their paths.
 fn read_tree(files: &Files) -> anyhow::Result<(Changelog, Vec<PathBuf>, Fragment)> {
     let changelog = Changelog::parse(&crate::commands::read_text(&files.changelog)?)?;
-    let mut paths: Vec<PathBuf> = match std::fs::read_dir(&files.fragments) {
-        Err(absent) if absent.kind() == std::io::ErrorKind::NotFound => Vec::new(),
-        listed => listed?
+    let mut paths: Vec<PathBuf> = match std::fs::read_dir(&files.fragments).present()? {
+        None => Vec::new(),
+        Some(listed) => listed
             .map(|e| e.map(|e| e.path()))
             .collect::<Result<_, _>>()?,
     };
