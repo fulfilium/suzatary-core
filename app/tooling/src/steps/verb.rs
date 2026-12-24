@@ -13,6 +13,7 @@ use super::{
 };
 use crate::data_tree::DataTree;
 use crate::instant::Instant;
+use crate::lock::Lock;
 use crate::scratch::Scratch;
 use crate::supervisor::Status;
 use crate::{Error, Half, git, process};
@@ -20,7 +21,6 @@ use clap::{Args, Parser};
 use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsStr;
 use std::fmt::Write as _;
-use std::fs::{File, TryLockError};
 use std::io::Write as _;
 use std::os::fd::AsFd as _;
 use std::path::{Path, PathBuf};
@@ -281,7 +281,7 @@ fn settings(env: &mut Env) -> Result<Settings, Error> {
 
 /// The gate's lock, held while the run lives, or why the gate does not start: a tool the steps
 /// call is not on PATH, or another gate runs in this checkout.
-fn start(env: &Env, program: &Program) -> Result<Result<File, String>, Error> {
+fn start(env: &Env, program: &Program) -> Result<Result<Lock, String>, Error> {
     let tools: Vec<&str> = match program {
         Program::Shell => ["git", "flock"].iter().chain(TOOLS).copied().collect(),
         Program::Stub(_) => vec!["git", "flock"],
@@ -294,21 +294,13 @@ fn start(env: &Env, program: &Program) -> Result<Result<File, String>, Error> {
     // One gate per checkout: two would race on the target, web/dist, the generated wire, the roots.
     let lock =
         PathBuf::from(git::out(&["rev-parse", "--absolute-git-dir"])?).join("merge-gate.lock");
-    let held = File::options()
-        .create(true)
-        .append(true)
-        .open(&lock)
-        .map_err(|source| Error::Io {
-            path: lock.clone(),
-            source,
-        })?;
-    if let Err(TryLockError::WouldBlock) = held.try_lock() {
+    let Some(held) = Lock::attempt(&lock)? else {
         let holder = std::fs::read_to_string(&lock).unwrap_or_default();
         return Ok(Err(format!(
             "merge-gate.sh: another gate runs in this checkout: {}",
             holder.trim_end()
         )));
-    }
+    };
     let _ = std::fs::write(
         &lock,
         format!("pid {}, started {}\n", std::process::id(), Instant::now()),

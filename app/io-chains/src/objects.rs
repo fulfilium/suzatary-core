@@ -17,7 +17,7 @@ use prodrome_store::store::{EventStore, Replica};
 use suzatary_digest::secretary::digest_event::DigestEvent;
 use suzatary_record::record::ChainEvent;
 use suzatary_store::store::{
-    Hold, Prodrome, Reads, Reentrant, Rule, Shut, StoreError, WriteLock, begun,
+    Hold, Prodrome, Reads, Rule, Shut, StoreError, Threads, WriteLock, begun,
 };
 use suzatary_stores::stores::{Kind, Store};
 
@@ -30,7 +30,7 @@ use suzatary_os::durable;
 pub struct Objects<E: Schema> {
     events: EventStore<E, Untrusted>,
     remembered: Mutex<Option<Remembered<E>>>,
-    reentrant: Reentrant,
+    threads: Threads,
     /// What the store refuses to take: an appended event, or a received object.
     door: Door<E>,
     outside: Outside,
@@ -122,7 +122,7 @@ impl<E: Schema> Objects<E> {
         Self {
             events: events.with_doors(E::KIND.doors()),
             remembered: Mutex::new(None),
-            reentrant: Reentrant::default(),
+            threads: Threads::of(E::HOLD),
             door: Door::Open,
             outside: Outside::of(E::KIND.doors()),
         }
@@ -487,7 +487,7 @@ impl<E: Store> Prodrome<E> for Objects<E> {
 
     fn locked(&self) -> Result<Box<dyn WriteLock + '_>, StoreError> {
         let held: Box<dyn WriteLock + '_> = match E::HOLD {
-            Hold::Reentrant => self.reentrant.hold(),
+            Hold::Reentrant => self.threads.hold(E::KIND.name())?,
             Hold::File(name) => self.file(name)?,
         };
         // A read under the hold reads a door the watch sees.
