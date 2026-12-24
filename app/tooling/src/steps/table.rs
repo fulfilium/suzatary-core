@@ -35,8 +35,7 @@ const WEB_BUNDLE: Paths = Paths::Only(&[Part::Listed(&["web"])]);
 pub(crate) const SCRIPT_GUARDS_MEMBERS: &[&str] = &["script-guards", "testkit", "tooling"];
 #[rustfmt::skip]
 const SCRIPT_GUARDS: Paths = Paths::AllBut(&[Part::Listed(RUST_BASE), Part::Listed(CLI_ONLY), Part::OtherMembers]);
-#[rustfmt::skip]
-const PUBLIC: Paths = Paths::AllBut(&[Part::PrivateHistory, Part::Listed(&["docs", "memory", "android"])]);
+const PUBLIC: Paths = Paths::AllBut(&[Part::Listed(&["docs", "memory", "android"])]);
 const WEB_LIVE: Paths = Paths::AllBut(&[Part::Listed(UNREAD), Part::Listed(CLI_ONLY)]);
 
 /// The `all` modules that find the owner's data tree through `instance::ENV`.

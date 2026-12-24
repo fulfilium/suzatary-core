@@ -77,7 +77,7 @@ fn reading(
         let conflicts: Vec<String> = entry
             .conflicts
             .iter()
-            .map(|(kind, writes)| format!("{}:{}", kind.as_str(), names(writes)))
+            .map(|(kind, writes)| format!("{kind}:{}", names(writes)))
             .collect();
         writeln!(
             out,

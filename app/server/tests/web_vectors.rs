@@ -44,7 +44,7 @@ use suzatary_inbox::secretary::inbox;
 use suzatary_inbox::secretary::inbox::ProposalId;
 use suzatary_inbox::secretary::inbox_event::{InboxEvent, Said};
 use suzatary_inbox::secretary::phase::Phase;
-use suzatary_inbox::secretary::proposal::{Draft, Proposal, Reasons};
+use suzatary_inbox::secretary::proposal::{Draft, Proposal, Reasons, Remembering};
 use suzatary_inbox::secretary::responded::{Done, Performed, Responded, Tried};
 use suzatary_inbox::secretary::stamp::stamp;
 use suzatary_inbox::wire::inbox as inbox_wire;
@@ -446,11 +446,11 @@ impl<H: Health> Bundle<H> {
         self.file(
             id,
             index,
-            Proposal::Remember {
+            Proposal::Remember(Remembering {
                 text: kept.name().clone(),
                 kind: Kind::Person,
                 replaces: suzatary_memory::secretary::memory::Replaces::Nothing,
-            },
+            }),
             Reasons::new(
                 "her signature says so",
                 vec!["mail:a1b2c3d4e5f6".parse().expect("a reference")],
@@ -2726,10 +2726,24 @@ fn the_answers_vector_holds_every_answer() {
                     moves: vec!["filing".to_owned()],
                 },
             ],
+            works: vec![api::Works {
+                todo: "portsuites".to_owned(),
+                works: vec![suzatary_record::wire::Work {
+                    due: Some("27 Dec".to_owned()),
+                    goals: vec![suzatary_record::wire::Does {
+                        goal: "gate".to_owned(),
+                        now: Some(0.6),
+                        done: Some(0.7),
+                        missed: Some(0.4),
+                        left: Some(0.4),
+                    }],
+                }],
+            }],
         },
         api::PricesPayload {
             at: "2026-12-09T12:00:00".to_owned(),
             prices: Vec::new(),
+            works: Vec::new(),
         },
     ]);
 

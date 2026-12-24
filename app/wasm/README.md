@@ -5,7 +5,7 @@ the evaluator. The tab and the box therefore give the same answers for the same 
 
 ## Use
 
-- One class per schema (for example `new Todos(objects)`) reads the objects once; each method
+- One class per schema (for example `Todos.fromKeeper(rows)`) reads the objects once; each method
   answers one question about them, and `append` writes the Prodrome's own `Change` into them.
 - A refusal is a JavaScript exception, never a panic. There is no clock: every instant is an
   argument.

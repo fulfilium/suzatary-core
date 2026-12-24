@@ -278,7 +278,7 @@ fn the_catalog_is_one_template_per_name() {
 #[test]
 fn the_stored_names_are_pinned() {
     prodrome_data::literal::codec::assert_pinned(
-        &[suzatary_connect::connect::CONNECTION],
+        suzatary_connect::connect::Connection::CONSTRUCTORS,
         "Connection(template, params)",
     );
 }

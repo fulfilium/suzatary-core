@@ -108,7 +108,7 @@ export function foldObjects(
   at: string | null,
   untrusted: readonly string[],
 ): CoreFold {
-  return ((t: Todos) => { try { return foldOf(t, at, untrusted) } finally { t.free() } })(new core.Todos(objectsOf(links)));
+  return ((t: Todos) => { try { return foldOf(t, at, untrusted) } finally { t.free() } })(core.Todos.fromKeeper(objectsOf(links)));
 }
 
 /** A non-finite answer is the core misbehaving, and says so. */

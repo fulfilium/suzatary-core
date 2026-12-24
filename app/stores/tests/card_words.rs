@@ -14,7 +14,7 @@ use suzatary_base::conversation_id::ConversationId;
 use suzatary_digest::secretary::memories::Kept;
 use suzatary_inbox::secretary::inbox;
 use suzatary_inbox::secretary::inbox::{Fold, ProposalId};
-use suzatary_inbox::secretary::proposal::{Proposal, Reasons};
+use suzatary_inbox::secretary::proposal::{Proposal, Reasons, Remembering};
 use suzatary_inbox::secretary::responded::{Done, Performed, Responded, Tried};
 use suzatary_memory::secretary::memory::{Fact, FactId, Kind, Origin, Replaces, Sources};
 use suzatary_memory::secretary::salted_text::TextName;
@@ -68,11 +68,11 @@ fn asked(the: &Held, fact: &Fact, (kind, replaces): (Kind, Replaces), index: usi
     let kept = held.keep_card(fact).expect("kept");
     let asked = inbox::Asked {
         proposer: suzatary_inbox::secretary::proposer::Proposer::Secretary,
-        proposal: Proposal::Remember {
+        proposal: Proposal::Remember(Remembering {
             text: kept.name().clone(),
             kind,
             replaces,
-        },
+        }),
         reasons: Reasons::new(
             "a message said so",
             vec!["mail:abcdef012345".parse().expect("a ref")],
@@ -94,11 +94,11 @@ fn asked(the: &Held, fact: &Fact, (kind, replaces): (Kind, Replaces), index: usi
 fn tap(the: &Held, id: &ProposalId, index: usize) {
     let held = the.memories().hold().expect("held");
     let fold = inbox::fold(&the.cards).expect("reads");
-    let Proposal::Remember {
+    let Proposal::Remember(Remembering {
         text,
         kind,
         replaces,
-    } = &fold.one(id).expect("held").asked.proposal
+    }) = &fold.one(id).expect("held").asked.proposal
     else {
         unreachable!("only cards are asked here")
     };
@@ -131,7 +131,7 @@ fn live(the: &Held) -> BTreeSet<TextName> {
         .map(|(_, kept)| kept.text.clone())
         .chain(the.fold().objects().filter_map(|object| {
             match (&object.asked.proposal, object.reading.open()) {
-                (Proposal::Remember { text, .. }, true) => Some(text.clone()),
+                (Proposal::Remember(Remembering { text, .. }), true) => Some(text.clone()),
                 _ => None,
             }
         }))
@@ -197,7 +197,7 @@ proptest! {
                         .filter_map(|pick| standing.get(pick % standing.len().max(1)).copied())
                         .collect();
                     if let Some(from) = Sources::new(from) {
-                        asked(&the, &fact(n), (Kind::Owner, Replaces::Facts(from)), index);
+                        asked(&the, &fact(n), (Kind::Owner, Replaces::Facts { from }), index);
                     }
                 }
                 Step::Tap(pick) => {
@@ -233,7 +233,7 @@ proptest! {
             let kept: BTreeSet<TextName> = the.texts.keys().into_iter().collect();
             prop_assert_eq!(&kept, &live(&the), "the text store holds exactly what is live");
             for object in the.fold().objects() {
-                if let (Proposal::Remember { text, .. }, true) =
+                if let (Proposal::Remember(Remembering { text, .. }), true) =
                     (&object.asked.proposal, object.reading.open())
                 {
                     prop_assert!(the.memories().reads().words(text).expect("the texts read").is_some(), "a standing card reads its words");
@@ -321,10 +321,10 @@ fn a_tapped_merge_card_replaces_its_sources() {
     let card = asked(
         &the,
         &fact(2),
-        (Kind::Person, Replaces::Facts(from.clone())),
+        (Kind::Person, Replaces::Facts { from: from.clone() }),
         3,
     );
-    let again = asked(&the, &fact(3), (Kind::Person, Replaces::Facts(from)), 4);
+    let again = asked(&the, &fact(3), (Kind::Person, Replaces::Facts { from }), 4);
     tap(&the, &card, 3);
     let read = the.memories().reads().read().expect("reads");
     assert_eq!(

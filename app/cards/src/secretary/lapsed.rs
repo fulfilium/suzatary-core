@@ -6,6 +6,7 @@ use suzatary_base::refusal::Refusal;
 use suzatary_base::zone::Zone;
 use suzatary_google::calendar::When;
 use suzatary_inbox::secretary::acts::Act;
+use suzatary_inbox::secretary::calendar_insert::CalendarInsert;
 use suzatary_inbox::secretary::inbox_event::InboxEvent;
 use suzatary_inbox::secretary::proposal::Proposal;
 use suzatary_inbox::secretary::responded::Withdrawal;
@@ -16,7 +17,7 @@ use suzatary_store::store::Prodrome;
 pub fn sweep(inbox: &dyn Prodrome<InboxEvent>, zone: Zone, at: Datetime) -> Result<Swept, Refusal> {
     let now = prodrome_data::instant::instant_of(at);
     done_elsewhere::sweep(inbox, at, |proposal| {
-        let Proposal::Act(Act::CalendarEvent { event, .. }) = proposal else {
+        let Proposal::Act(Act::CalendarEvent(CalendarInsert { event, .. })) = proposal else {
             return Ok(Seen::Waits);
         };
         let ended = match event.when {

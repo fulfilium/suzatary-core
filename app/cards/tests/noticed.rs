@@ -10,6 +10,7 @@ use suzatary_inbox::secretary::inbox_event::InboxEvent;
 use suzatary_inbox::secretary::proposal::{Proposal, Reasons};
 use suzatary_inbox::secretary::proposer::Proposer;
 use suzatary_inbox::secretary::responded::Withdrawal;
+use suzatary_inbox::secretary::slot_consent::SlotConsent;
 use suzatary_lines::secretary::{conversations, transcript};
 use suzatary_store::store::Reads as _;
 use suzatary_stores::stores::InMemory;
@@ -137,11 +138,11 @@ fn the_box_s_cards_elsewhere_are_not_the_setup_set_s() {
 }
 
 fn signing_in() -> Proposal {
-    Proposal::Act(suzatary_inbox::secretary::acts::Act::Consent {
+    Proposal::Act(suzatary_inbox::secretary::acts::Act::Consent(SlotConsent {
         slot: suzatary_mail::mail::slot::Slot::Imap,
         account: suzatary_mail::mail::address::EmailAddress::new("ada@example.com")
             .expect("a shaped address"),
-    })
+    }))
 }
 
 fn secretarys(inbox_store: &InMemory<InboxEvent>, proposal: Proposal, minute: u32) -> ProposalId {

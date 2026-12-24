@@ -80,6 +80,8 @@ pub enum Then {
 
 A todo with no deadline has no `missed`, so no page can print one. The page computes none of the
 numbers. The first number of a pair is the number that stands beside the goal in "How things stand".
+For a goal with one todo, the second number is the level typed in the Edit sheet. Where another todo
+of the goal was done since this level was typed, both count, and the number can be higher.
 
 - *A deadline*: `The stall may trade 60 → 90%, 10% if missed`.
 - *A pair that rounds to one number* prints one: `The kitchen works 55%`.

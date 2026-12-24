@@ -11,8 +11,10 @@ use prodrome_data::instant::instant_of;
 use prodrome_fpl::fpl::{Env, Instant, Member, Prodrome, Stores};
 use prodrome_reading::groups::{Gap, Groups, Located, Moves, Plan, Shape, Step, located};
 use prodrome_todo::event::Effects;
-use suzatary_record::moves::moves_of;
+use suzatary_base::zone::Moment;
+use suzatary_record::moves::{moves_of, shown};
 use suzatary_record::record::Entry;
+use suzatary_record::wire::Work;
 use suzatary_todo::one_store::{self, Top};
 
 /// An open todo: what it costs, and the goals its effects name, in id order.
@@ -91,6 +93,19 @@ impl<'a> Rows<'a> {
                 Plan::read_unpriced(self.entries, now, &Moves::of(self.entries), &stores).ok()
             }
         }
+    }
+
+    /// What each open todo does for its goals, read as [`Rows::own`] reads the store. A todo with no
+    /// goal and no deadline has no entry.
+    #[must_use]
+    pub fn works(&self, now: Moment) -> BTreeMap<TodoId, Vec<Work>> {
+        let Some((stores, ..)) = self.alone(instant_of(now.at)) else {
+            return BTreeMap::new();
+        };
+        let open = self.entries.iter().filter(|entry| entry.is_open());
+        let mut works = shown(self.entries, open, now, &stores).unwrap_or_default();
+        works.retain(|_, works| !works.is_empty());
+        works
     }
 
     /// The pull and the cover, under this store's own root, of each of `situations` and of each todo

@@ -143,15 +143,15 @@ impl Deploy {
     /// The roots run builds only a recorded pin (`scripts/followed.sh`). Recorded last before the
     /// lock moves, so every refusal before it moved nothing.
     fn record_pin(&self, revision: &Revision) -> Result<(), Error> {
-        let (mirror, core) = (&revision.mirror, &revision.core);
+        let (mirror, rev) = (&revision.mirror, &self.rev);
         self.host.act(
             self.script("followed.sh")
                 .arg("pin")
                 .arg(mirror)
-                .args([&core.to_string(), &revision.branch]),
+                .args([&rev.to_string(), &revision.branch]),
             format!(
                 "could not record the pin of {} in {}. Nothing moved.",
-                core.short(),
+                rev.short(),
                 mirror.display()
             ),
         )

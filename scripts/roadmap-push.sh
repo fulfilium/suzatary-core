@@ -79,7 +79,8 @@ commit() {
 
 # A join is a door the store does not own, so its heads are recorded under the store's lock
 # after it. The record is owed from the merge until it is done: a pass whose record failed leaves
-# the merge committed, and the next pass records first, before it can find nothing to push.
+# the merge unfinished or the clone moved to origin's commit, and the next pass records first,
+# before it can find nothing to push.
 owed="$("${git[@]}" rev-parse --path-format=absolute --git-path suzatary-record-owed)"
 record() {
   "$bin" prodrome record --store "$store" >/dev/null \
@@ -88,11 +89,13 @@ record() {
 }
 
 # Origin's commits joined in: objects only ever add, so only the pictures can conflict, and the
-# draw of the joined store settles them.
+# draw of the joined store settles them. The merge stops before its commit even with no conflict,
+# since git can merge two pictures as text into one that no draw gives, and door 2 reads every
+# commit. A clone that is only behind moves to origin's commit and makes none.
 join() {
   "${git[@]}" merge-base --is-ancestor "$upstream" HEAD && return 0
   : >"$owed"
-  if ! "${git[@]}" merge --quiet --no-edit "$upstream" >/dev/null 2>&1; then
+  if ! "${git[@]}" merge --quiet --ff --no-commit "$upstream" >/dev/null 2>&1; then
     local here conflicted
     here="$("${tree[@]}" rev-parse --show-prefix)"
     conflicted="$("${git[@]}" diff --name-only --diff-filter=U | grep -vxF -e "${here}roadmap.svg" -e "${here}roadmap-dark.svg" || true)"

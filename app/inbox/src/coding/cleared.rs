@@ -103,7 +103,6 @@ mod tests {
         Matcher::new(
             &["Ada".to_owned()],
             &["example.test".to_owned()],
-            &[],
             Scope::Whole,
         )
     }

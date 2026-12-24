@@ -13,6 +13,11 @@ fails when the jobs and the lanes do not hold every step between them. Every job
 runs on `ubuntu-24.04-arm`: the box is aarch64, and no step needs x86_64. To read
 the nightly results, run `gh run list --workflow gate.yml --event schedule`.
 
+A draft runs only the lanes `checks`, `guards` and `test`, and no build. Marking it ready
+starts the whole gate on the same head. No check is required on `master`: GitHub refuses
+to merge a draft, and the maintainer merges a ready pull request only when the whole gate
+is green.
+
 The box runs the live half, which reads the owner's stores. `scripts/deploy.sh`
 runs it before it pins a revision. `scripts/train.sh nightly` runs it on `master`
 every night, in the background class, and files a todo on the upkeep chain when it
@@ -34,8 +39,8 @@ The command sets:
 - **Actions on**, allowing GitHub's own actions,
   `cachix/install-nix-action` and `nix-community/cache-nix-action`'s
   `restore` and `save` alone. Every workflow pins each by its commit.
-- **Four workflows on, every other workflow off**: `gate.yml`, `gate-passes.yml`,
-  `gate-store.yml` and `publication.yml`.
+- **Three workflows on, every other workflow off**: `gate.yml`, `gate-store.yml`
+  and `publication.yml`.
 - **A run's token reads only** (`default_workflow_permissions=read`) and
   cannot approve a pull request.
 - **An outside contributor's run waits for the maintainer's approval**
@@ -109,8 +114,6 @@ GitHub, and `scripts/pr-scan.sh` with the owner's lists on the box. Beyond that:
   those caches, and so could any job of a run on `master`. Planting an entry there
   takes an escape from Nix in the `build` job, which holds no token. That risk is
   accepted.
-- `scripts/public-source.sh` refuses a tree that marks a file `export-ignore` in
-  `.gitattributes`. No tree of this repository does, so the step passes them all.
 
 `app/cli/tests/guards/publication.rs` holds the jobs to these rules.
 
@@ -128,8 +131,8 @@ GitHub, and `scripts/pr-scan.sh` with the owner's lists on the box. Beyond that:
   and of `master`, so the entries are saved on `master`. A gate job restores the
   newest one and saves none; a miss makes the job slower, never red. The job's last
   step fails when the store's entry is over 5 GB, so that two of them fit while a
-  new one is saved. `gate-passes.yml` keeps the gate's recorded passes the same way.
-  Deleting an entry needs `actions: write`, which only these two workflows hold.
+  new one is saved. Deleting an entry needs `actions: write`, which `gate-store.yml`
+  alone holds.
 
 ## A deploy downloads its builds
 

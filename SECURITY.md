@@ -187,9 +187,8 @@ limits who finds it later.
    The gate's `public-tree` step must pass on it.
 4. **Rewrite the history, once.** In a fresh clone, remove the path or the
    text from every commit that holds it (`git filter-repo`), and push the
-   result over `master` with `--force-with-lease`. Keep each commit's
-   `Source:` and `Skipped:` trailers, because a deploy reads them on older
-   commits. Record the rewritten commits in a commit of the data repository.
+   result over `master` with `--force-with-lease`. Record the rewritten commits
+   in a commit of the data repository.
 5. **Repin every deployment.** A user repository's `flake.lock` names a
    commit that the rewrite removed. Run `scripts/deploy.sh` with the rewritten
    commit that the deployment should run.
