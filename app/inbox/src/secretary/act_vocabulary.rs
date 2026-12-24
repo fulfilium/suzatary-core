@@ -22,11 +22,8 @@ pub static SIGNATURES: LazyLock<Vec<Constructor>> = LazyLock::new(|| {
         Draft::CONSTRUCTORS,
         Forward::CONSTRUCTORS,
         Forwarded::CONSTRUCTORS,
-        &[
-            proposal::REMEMBER,
-            proposal::CONSOLIDATE,
-            suzatary_todo::decisions::DECIDE,
-        ],
+        &[proposal::REMEMBER, proposal::CONSOLIDATE],
+        suzatary_todo::decisions::Draft::CONSTRUCTORS,
         Changeset::CONSTRUCTORS,
         changes::Act::CONSTRUCTORS,
         &[price::FLAT_PRICE],
