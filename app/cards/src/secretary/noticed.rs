@@ -235,7 +235,7 @@ pub(crate) fn owns(proposal: &Proposal) -> bool {
             | Act::UnlockStore { .. }
             | Act::SignIn { .. }
             | Act::SignInCode { .. }
-            | Act::Consent { .. }
+            | Act::Consent(_)
             | Act::AuthCode { .. }
             | Act::Grant { .. }
             | Act::Connect { .. }
@@ -250,7 +250,7 @@ pub(crate) fn owns(proposal: &Proposal) -> bool {
             | Act::Erase { .. }
             | Act::Retract { .. }
             | Act::Afresh { .. }
-            | Act::CalendarEvent { .. }
+            | Act::CalendarEvent(_)
             | Act::Noise { .. }
             | Act::Restore { .. },
         )

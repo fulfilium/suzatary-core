@@ -219,7 +219,7 @@ mod tests {
             .collect();
         ids.sort();
         ids.dedup();
-        let todos = Todos::new(&Value::Array(objects).to_string())
+        let todos = Todos::from_keeper(&Value::Array(objects).to_string())
             .expect("the vector chain's objects read");
         (todos, ids, json!(chain.untrusted).to_string())
     }

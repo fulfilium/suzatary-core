@@ -1,4 +1,5 @@
 use std::marker::PhantomData;
+use suzatary_inbox::secretary::addition::{Addition, Provenance};
 
 use prodrome_fpl::fpl;
 use schemars::JsonSchema;
@@ -11,7 +12,7 @@ use crate::agent::sourced::Sourced;
 use crate::verb::{Chained, Verb};
 use suzatary_base::refusal::Refusal;
 use suzatary_inbox::priced::{Priced, day_of};
-use suzatary_inbox::secretary::changes::{Act, Provenance};
+use suzatary_inbox::secretary::changes::Act;
 use suzatary_inbox::verb::Caught;
 use suzatary_record::todo::TodoFields;
 
@@ -74,7 +75,7 @@ impl TodoAddArgs {
                 why: self.rationale.clone(),
             }),
         };
-        let add = Act::Add {
+        let add = Act::Add(Addition {
             todo: self.todo_id,
             fields: TodoFields {
                 body: self.body,
@@ -90,7 +91,7 @@ impl TodoAddArgs {
                 created,
                 parent: self.parent,
             },
-        };
+        });
         Ok(std::iter::once(add).chain(moves).collect())
     }
 }

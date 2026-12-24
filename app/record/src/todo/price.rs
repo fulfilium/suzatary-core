@@ -60,9 +60,9 @@ impl Price {
 /// `FlatPrice(percent)`: how a reprice card stores a situation's level.
 pub const FLAT_PRICE: Constructor = ("FlatPrice", &["percent"]);
 /// `RecurPrice(days, from_percent, to_percent)`.
-pub const RECUR_PRICE: Constructor = ("RecurPrice", &["days", "from_percent", "to_percent"]);
+const RECUR_PRICE: Constructor = ("RecurPrice", &["days", "from_percent", "to_percent"]);
 /// `PeriodicPrice(days, from_percent, to_percent)`.
-pub const PERIODIC_PRICE: Constructor = ("PeriodicPrice", &["days", "from_percent", "to_percent"]);
+const PERIODIC_PRICE: Constructor = ("PeriodicPrice", &["days", "from_percent", "to_percent"]);
 
 fn cycle(signature: Constructor, cycle: &Cycle) -> Value {
     record(
@@ -104,6 +104,8 @@ pub fn ratio(percent: u32, field: &str) -> Result<f64, Refusal> {
 
 // By hand: its reads refuse as `Fields` does.
 impl Literal for Price {
+    const CONSTRUCTORS: &'static [Constructor] = &[RECUR_PRICE, PERIODIC_PRICE];
+
     fn to_value(&self) -> Value {
         match self {
             Price::Recur(recur) => cycle(RECUR_PRICE, recur),
