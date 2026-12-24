@@ -4441,24 +4441,32 @@ h1[tabindex="-1"]:focus {
   border-bottom: 0;
 }
 
+/* A head line is as tall as a control whether or not it holds one, and its words stand on two lines
+   beside it in every state: the box's answer changes no item's height. */
+.settledbatch[data-pile] {
+  padding-block: var(--s-0h);
+}
+
 .settledhead {
   display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: var(--s-2);
-  margin: 0;
+  align-items: center;
+  gap: var(--s-3);
+  min-height: var(--tap);
   font-size: var(--t-small);
 }
 
-/* The ring of an item on its way is taller than the words that replace it, so the head keeps its height when the box answers. */
-.settledbatch[data-pile] .settledhead {
-  min-height: 1.65rem;
-  align-items: center;
+.settledsaid {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
 }
 
-/* "on its way" and the box's clock time share one width, so the answer moves nothing beside it. */
-.settledbatch[data-pile] .settledwhen {
-  min-width: 10ch;
+/* The line is taller than the ring of an item on its way, so the ring comes and goes inside it. */
+.settledline {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  height: 1.35rem;
 }
 
 .settledwhat {
@@ -4473,6 +4481,10 @@ h1[tabindex="-1"]:focus {
   font-size: var(--t-small);
   line-height: 1.4;
   color: var(--ink);
+}
+
+.settledbatch[data-pile] .settledwhy {
+  margin-top: 0;
 }
 
 .proposedobject {
