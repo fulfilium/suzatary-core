@@ -180,7 +180,7 @@ differs.
   Off: Declare no `[[plugins]]`.
 
 - **The vault: your Proton Drive.**
-  Receives: Weekly, an archive encrypted to a key whose private half is off the box (the pass store, the keys, the grants, the memory's words, the box-local tier); and a file you choose to keep private, at `/my-files/Suzatary/Private`.
+  Receives: Daily, an archive encrypted to a key whose private half is off the box (the pass store, the keys, the grants, the memory's words, the box-local tier); and a file you choose to keep private, at `/my-files/Suzatary/Private`.
   Off: Disable the vault timer and set no `drive_cli`; then a lost box loses what only it held.
 
 - **The coding routine: `https://api.anthropic.com`, the one Claude Code routine `[coding]` names.**
@@ -621,11 +621,12 @@ $ cd ~/src/suzatary && git fetch upstream
 $ scripts/deploy.sh "$(git rev-parse upstream/master)"
 ```
 
-`deploy.sh` fetches the app's builds from the binary cache first, runs the new binary's `verify`
-against the live instance, and admits each plugin's bundle by the digests its table pins
-(`suzatary plugin admit`), then commits, restarts and pushes. If any of that fails, it moves
-nothing. A rollback is a
-deploy of an earlier commit.
+`deploy.sh` fetches the app's builds from the binary cache first, runs the new binary's
+`verify` against the live instance, and admits each plugin's bundle by the digests its
+table pins (`suzatary plugin admit`), then commits, restarts and pushes. If the fetch,
+`verify` or a plugin's admission fails, the deploy moves nothing. If a later step fails,
+`deploy.sh` reverts the commit and moves the pin back. A rollback is a deploy of an
+earlier commit.
 
 - Check: its last line reads `deploy: <rev> is live; …/api/about answers 200 from the
   build the lock names`, and `git -C ~/secretary

@@ -1,6 +1,6 @@
 [package]
 name = "suzatary-record"
-description = "What one Suzatary todo record is (see ../../docs/CORESPLIT-PLAN-2026-11-06.md)"
+description = "What one Suzatary todo record is"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

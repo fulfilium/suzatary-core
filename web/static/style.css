@@ -1,9 +1,9 @@
-/* Suzatary, on a phone first, in the bmabsout hand (docs/DESIGN-DECISIONS-2026-09-25.md).
+/* Suzatary, on a phone first, in the bmabsout hand.
 
    A calm printed document on a screen: serif for everything read, the sans
    only for short uppercase labels, frosted sheets with no border and no
-   shadow, capsule buttons, and a fulfillment always drawn in one of three
-   states. One type scale (×1.2) and one spacing scale; a rule that wants a
+   shadow, capsule buttons, and a fulfillment always drawn as a pie in its
+   own colour. One type scale (×1.2) and one spacing scale; a rule that wants a
    size between two of them wants one of the two. A length off the scales is 0 or is
    marked where it stands (an em beside a glyph, a hairline); scripts/web-static.sh
    counts them.
@@ -38,7 +38,7 @@
   src: url(./fonts/source-sans-3-latin-wght-normal.woff2) format("woff2-variations");
 }
 
-/* The four destinations' titles, and nothing else (DESIGN-DECISIONS §C). */
+/* The four destinations' titles, and nothing else. */
 @font-face {
   font-family: "Crimson Pro";
   font-style: normal;
@@ -89,7 +89,7 @@
   --fold: 20px;
   --indent: 12px;
 
-  /* The colour roles (DESIGN-DECISIONS §E) are the ONE token source:
+  /* The colour roles are the ONE token source:
      tokens.typ, samples of the owner's design system (typst-design), printed
      into ./tokens.css by scripts/gen-tokens.mjs, loaded before this file. */
 
@@ -381,7 +381,7 @@ header::before {
   backdrop-filter: var(--blur);
 }
 
-/* The sheet material (DESIGN-DECISIONS §B): frosted, no border, no shadow. */
+/* The sheet material: frosted, no border, no shadow. */
 .pagehead,
 .group {
   background: var(--sheet);
@@ -507,7 +507,7 @@ header::before {
   font-variant-numeric: tabular-nums;
 }
 
-/* Navigation is underlined only under the pointer (DESIGN-DECISIONS §E). */
+/* Navigation is underlined only under the pointer. */
 @media (hover: hover) {
   .tab:hover,
   .morelink:hover {
@@ -736,7 +736,7 @@ a {
   stroke: var(--hair);
 }
 
-/* The CV's diamond, identical in both themes (DESIGN-DECISIONS §E). */
+/* The CV's diamond, identical in both themes. */
 .diamond,
 .cardmeta > .chip + .chip::before {
   display: inline-block;
@@ -1186,8 +1186,7 @@ button {
   margin: var(--s-1) 0 var(--s-2h);
 }
 
-/* The body leads and the slug is its subtitle (docs/AUDIT-UX-2026-09-12.md
- * finding 1): the heading size moved from the id to the text. */
+/* The body leads and the slug is its subtitle. */
 .todolead .todobody {
   font-size: var(--t-head);
   font-weight: 600;
@@ -1269,7 +1268,7 @@ button {
   text-decoration: line-through;
 }
 
-/* editandtick (docs/APP.md §4 items 2-3): the edit disclosure reuses .why's
+/* The edit disclosure reuses .why's
    border and summary chevron, and .draftform/.draftfield/.addbtn for the
    fields themselves — the same form conventions addsheet.ts uses. */
 .editprice {
@@ -3047,7 +3046,7 @@ h1[tabindex="-1"]:focus {
   line-height: 1.45;
 }
 
-/* AN ANSWER IN BLOCKS (`docs/CHAT-PLAN-2026-09-25.md` §4.5, §4.10): typst's
+/* AN ANSWER IN BLOCKS: typst's
    HTML of each, in the document's faces at 16px and 1.5 leading, never wider
    than 68ch. A block the box did not render is its source, as text. */
 .turnanswer {
@@ -3271,9 +3270,6 @@ h1[tabindex="-1"]:focus {
   cursor: pointer;
 }
 
-/* WHERE THE ANSWER LANDS (`docs/CHAT-PLAN-2026-09-25.md` §4.3, §4.4): Stop
-   while a round runs, Regenerate and Edit once the box offers them, the last
-   thing in the column. Plain capsules (the global `button`) on the sheet. */
 /* Stop while a round runs, Regenerate and Edit once the box offers them,
    in a row under the answer's state. */
 .answercontrols {
@@ -3543,8 +3539,7 @@ h1[tabindex="-1"]:focus {
   color: var(--ink-muted);
 }
 
-/* A CODING SESSION, under the proposal that started it
-   (docs/CODINGSESSION-PLAN-2026-09-27.md): its state, the branch's diff stat
+/* A CODING SESSION, under the proposal that started it: its state, the branch's diff stat
    and report as the session wrote them, and its two answers. */
 .codingsession {
   margin-top: var(--s-2h);
@@ -4592,11 +4587,11 @@ h1[tabindex="-1"]:focus {
 /* The slug in the meta row: quiet, mono, never the loudest thing on the card. */
 .cardmeta .cardid { color: var(--ink-muted); }
 
-/* --- about (docs/AUDIT-UX-2026-09-12.md findings 3 and 6) ------------------- */
+/* --- about ------------------- */
 .readspage h2 { margin: var(--s-6) 0 var(--s-1h); font-size: var(--t-body); }
 .aboutprose { font-size: var(--t-body); line-height: 1.55; margin: var(--s-1h) 0; }
 
-/* --- the Todos list: one tree of terms (docs/REDESIGN-PLAN-2026-09-25.md) --- */
+/* --- the Todos list: one tree of terms --- */
 /* A group is a glass card, a todo one line: pie and number, title, the count below a
    parent. Opening a line shows its text and the acts in place. */
 
@@ -5209,7 +5204,7 @@ h1[tabindex="-1"]:focus {
   outline-offset: 2px;
 }
 
-/* --- the secretary's memory (docs/CHAT-PLAN-2026-09-25.md §3.6) -------------
+/* --- the secretary's memory -------------
    A glass card per kind, its name a label; a fact is serif, the round that
    said it an inline link under it, Forget a secondary capsule. */
 .memorygroup,
@@ -5319,7 +5314,7 @@ h1[tabindex="-1"]:focus {
   vertical-align: middle;
 }
 
-/* --- the secretary's conversations (docs/CHAT-PLAN-2026-09-25.md §4.2) -----
+/* --- the secretary's conversations -----
    `#/secretary` is the list; at 62rem and up the same list stands as a column
    beside a conversation. Below that the column is not drawn at all: a phone
    reads one thing at a time, and Back returns to the list. */
@@ -5357,7 +5352,7 @@ h1[tabindex="-1"]:focus {
   color: var(--on-primary);
 }
 
-/* --- the topic bar and the stream (docs/TOPICS-PLAN-2026-10-21.md §6) -------
+/* --- the topic bar and the stream -------
    The bar reads at a glance: lowercase names with their round counts, the
    chosen ones filled. A round's chips stay small and muted beside its words. */
 .topicbar {

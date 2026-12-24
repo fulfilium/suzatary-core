@@ -1,5 +1,5 @@
 //! What a reading of a skeleton is made of: the literal of every node a fold reads, or the nodes
-//! whose literal is not held. A reading never reads part (LAZYSYNC §5).
+//! whose literal is not held. A reading never reads part.
 
 use std::collections::{BTreeMap, BTreeSet};
 

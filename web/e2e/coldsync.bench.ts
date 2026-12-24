@@ -6,6 +6,10 @@
  * until no read of the box's API is left open. No gate runs it: `SUZATARY_COLDSYNC=<file> scripts/web-e2e.sh coldsync`
  * does, by name, and writes each pass's record and table to `<file>`; `SUZATARY_LINES_RATE` slows the page's CPU, and
  * `SUZATARY_COLDSYNC_TABS=2` loads a second tab of the device beside the measured one, at the same instant.
+ *
+ * Size the pieces to the link, or fetch the skeleton by conversation, only when this bench shows that the first piece
+ * takes more than a tenth of the time to the first draw, or that the list is complete more than two seconds after the
+ * stream ends.
  */
 
 import assert from "node:assert/strict"

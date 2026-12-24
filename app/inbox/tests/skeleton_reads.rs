@@ -1,5 +1,5 @@
-//! LAZYSYNC §5 over the inbox: a device holding a skeleton and some of its content answers what
-//! the box's whole pull would answer at the same skeleton, or says what it waits for.
+//! The inbox's skeleton: a device holding it and some of its content answers what the box's whole
+//! pull would answer at the same skeleton, or says what it waits for.
 
 use std::collections::BTreeSet;
 
