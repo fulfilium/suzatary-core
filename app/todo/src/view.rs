@@ -387,12 +387,7 @@ pub fn entry<R: Render + ?Sized>(
         conflicts: entry
             .conflicts
             .iter()
-            .map(|(kind, names)| {
-                (
-                    kind.as_str().to_owned(),
-                    names.iter().map(|n| n.to_hex()).collect(),
-                )
-            })
+            .map(|(kind, names)| (kind.to_string(), names.iter().map(|n| n.to_hex()).collect()))
             .collect(),
         authored: content_of(entry, by_hash)
             .map(|record| authored(render, record, spec, untrusted)),

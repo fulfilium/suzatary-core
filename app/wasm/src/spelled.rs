@@ -224,7 +224,7 @@ mod tests {
                 serde_json::json!({ "hash": name.to_hex(), "text": canonical_envelope(envelope) })
             })
             .collect();
-        Todos::new(&serde_json::Value::Array(objects).to_string()).expect("reads")
+        Todos::from_keeper(&serde_json::Value::Array(objects).to_string()).expect("reads")
     }
 
     /// [`a_chain`] with two situations and three todos linked to them: one with no deadline, one with

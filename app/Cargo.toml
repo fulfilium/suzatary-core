@@ -24,24 +24,24 @@ license = "MIT OR Apache-2.0"
 # NEVER BY BRANCH: the `rev`s here, `app/Cargo.lock`, `flake.nix`'s `inputs.prodrome.url` and
 # `flake.lock` hold ONE sha, which `scripts/pin.sh` moves, so the binary and the browser's wasm
 # read SPEC.md alike. ⚠️ No default features: the reference payload is not linked; the record is ours.
-prodrome_core = { package = "prodrome-core", git = "https://github.com/fulfilium/prodrome", rev = "ba32e8ec74e778598b49f26d3ec86a0da5f355ed", default-features = false }
+prodrome_core = { package = "prodrome-core", git = "https://github.com/fulfilium/prodrome", rev = "c99d0e90aac0db3d425e9c755af9cd69c5c53606", default-features = false }
 # The data a store holds, which the core re-exports; derive with `#[literal(crate = prodrome_data)]`.
-prodrome_data = { package = "prodrome-data", git = "https://github.com/fulfilium/prodrome", rev = "ba32e8ec74e778598b49f26d3ec86a0da5f355ed" }
-prodrome_memo = { package = "prodrome-memo", git = "https://github.com/fulfilium/prodrome", rev = "ba32e8ec74e778598b49f26d3ec86a0da5f355ed" }
-prodrome_dag = { package = "prodrome-dag", git = "https://github.com/fulfilium/prodrome", rev = "ba32e8ec74e778598b49f26d3ec86a0da5f355ed" }
-prodrome_declared = { package = "prodrome-declared", git = "https://github.com/fulfilium/prodrome", rev = "ba32e8ec74e778598b49f26d3ec86a0da5f355ed" }
-prodrome_store = { package = "prodrome-store", git = "https://github.com/fulfilium/prodrome", rev = "ba32e8ec74e778598b49f26d3ec86a0da5f355ed" }
-prodrome_tags = { package = "prodrome-tags", git = "https://github.com/fulfilium/prodrome", rev = "ba32e8ec74e778598b49f26d3ec86a0da5f355ed" }
-prodrome_digest = { package = "prodrome-digest", git = "https://github.com/fulfilium/prodrome", rev = "ba32e8ec74e778598b49f26d3ec86a0da5f355ed" }
+prodrome_data = { package = "prodrome-data", git = "https://github.com/fulfilium/prodrome", rev = "c99d0e90aac0db3d425e9c755af9cd69c5c53606" }
+prodrome_memo = { package = "prodrome-memo", git = "https://github.com/fulfilium/prodrome", rev = "c99d0e90aac0db3d425e9c755af9cd69c5c53606" }
+prodrome_dag = { package = "prodrome-dag", git = "https://github.com/fulfilium/prodrome", rev = "c99d0e90aac0db3d425e9c755af9cd69c5c53606" }
+prodrome_declared = { package = "prodrome-declared", git = "https://github.com/fulfilium/prodrome", rev = "c99d0e90aac0db3d425e9c755af9cd69c5c53606" }
+prodrome_store = { package = "prodrome-store", git = "https://github.com/fulfilium/prodrome", rev = "c99d0e90aac0db3d425e9c755af9cd69c5c53606" }
+prodrome_tags = { package = "prodrome-tags", git = "https://github.com/fulfilium/prodrome", rev = "c99d0e90aac0db3d425e9c755af9cd69c5c53606" }
+prodrome_digest = { package = "prodrome-digest", git = "https://github.com/fulfilium/prodrome", rev = "c99d0e90aac0db3d425e9c755af9cd69c5c53606" }
 # The terms, the evaluator, the todo schema and the readings of a todo, which the core re-exports.
 # The todo schema is built without its reference payload, as the core is.
-prodrome_term = { package = "prodrome-term", git = "https://github.com/fulfilium/prodrome", rev = "ba32e8ec74e778598b49f26d3ec86a0da5f355ed" }
-prodrome_fpl = { package = "prodrome-fpl", git = "https://github.com/fulfilium/prodrome", rev = "ba32e8ec74e778598b49f26d3ec86a0da5f355ed" }
-prodrome_todo = { package = "prodrome-todo", git = "https://github.com/fulfilium/prodrome", rev = "ba32e8ec74e778598b49f26d3ec86a0da5f355ed", default-features = false }
-prodrome_reading = { package = "prodrome-reading", git = "https://github.com/fulfilium/prodrome", rev = "ba32e8ec74e778598b49f26d3ec86a0da5f355ed" }
+prodrome_term = { package = "prodrome-term", git = "https://github.com/fulfilium/prodrome", rev = "c99d0e90aac0db3d425e9c755af9cd69c5c53606" }
+prodrome_fpl = { package = "prodrome-fpl", git = "https://github.com/fulfilium/prodrome", rev = "c99d0e90aac0db3d425e9c755af9cd69c5c53606" }
+prodrome_todo = { package = "prodrome-todo", git = "https://github.com/fulfilium/prodrome", rev = "c99d0e90aac0db3d425e9c755af9cd69c5c53606", default-features = false }
+prodrome_reading = { package = "prodrome-reading", git = "https://github.com/fulfilium/prodrome", rev = "c99d0e90aac0db3d425e9c755af9cd69c5c53606" }
 # The Prodrome's exports generic over a schema, which `wasm` instantiates at this application's.
-prodrome_json = { package = "prodrome-json", git = "https://github.com/fulfilium/prodrome", rev = "ba32e8ec74e778598b49f26d3ec86a0da5f355ed" }
-prodrome-wasm-exports = { git = "https://github.com/fulfilium/prodrome", rev = "ba32e8ec74e778598b49f26d3ec86a0da5f355ed" }
+prodrome_json = { package = "prodrome-json", git = "https://github.com/fulfilium/prodrome", rev = "c99d0e90aac0db3d425e9c755af9cd69c5c53606" }
+prodrome-wasm-exports = { git = "https://github.com/fulfilium/prodrome", rev = "c99d0e90aac0db3d425e9c755af9cd69c5c53606" }
 # THE PAGE FRAMEWORK, Prosopon (github.com/fulfilium/prosopon), by revision like the Prodrome: the same sha as
 # `flake.nix`'s `inputs.prosopon.url` and `app/Cargo.lock`. Its `prodrome_json` is the revision above, by the patch at the end.
 viewtree = { git = "https://github.com/fulfilium/prosopon", rev = "149e2de214172424a22cb9802552e0b8cbde5a63" }
@@ -239,4 +239,4 @@ lto = false
 # refuses a patch from the URL a dependency names, so this one names the same repository through
 # `www.github.com`. Delete it when Prosopon pins the revision above.
 [patch."https://github.com/fulfilium/prodrome"]
-prodrome-json = { git = "https://www.github.com/fulfilium/prodrome", rev = "ba32e8ec74e778598b49f26d3ec86a0da5f355ed" }
+prodrome-json = { git = "https://www.github.com/fulfilium/prodrome", rev = "c99d0e90aac0db3d425e9c755af9cd69c5c53606" }

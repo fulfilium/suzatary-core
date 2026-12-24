@@ -315,7 +315,7 @@ test("a pull asked before a reset adds nothing to it: an answer that comes after
   const pulling = t.ask({ type: "Exchange", chain: "life" })
   await reached
   atGate = () => {}
-  const other = new core.Todos(objectsOf(held))
+  const other = core.Todos.fromKeeper(objectsOf(held))
   const written = JSON.parse(other.append(act(9201), null)) as { objects: { hash: string; text: string }[] }
   other.free()
   held = [...held, ...written.objects.map(o => ({ hash: o.hash, literal: o.text }))]

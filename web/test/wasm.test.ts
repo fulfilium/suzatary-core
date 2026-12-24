@@ -226,7 +226,7 @@ test("a refusal from the core arrives as a value, not as a dead module", () => {
 
 /** One question of a replica holding `held`, its memory given back however it ends. */
 const holding = <T>(held: readonly { hash: string; literal: string }[], ask: (t: Todos) => T): T => {
-  const t = new core.Todos(objectsOf(held));
+  const t = core.Todos.fromKeeper(objectsOf(held));
   try {
     return ask(t);
   } finally {

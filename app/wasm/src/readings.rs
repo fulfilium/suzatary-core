@@ -219,7 +219,7 @@ mod tests {
             .collect();
         ids.sort();
         ids.dedup();
-        let todos = Todos::new(&Value::Array(objects).to_string())
+        let todos = Todos::from_keeper(&Value::Array(objects).to_string())
             .expect("the vector chain's objects read");
         (todos, ids, json!(chain.untrusted).to_string())
     }
@@ -292,7 +292,7 @@ mod tests {
             ]
         );
         let kept = session.0.back().map(|k| k.read.clone());
-        let none = Todos::new("[]").expect("no objects read");
+        let none = Todos::from_keeper("[]").expect("no objects read");
         let again = session
             .read(
                 &none,

@@ -102,22 +102,23 @@
         "flake-utils": [
           "flake-utils"
         ],
+        "ghc-wasm-meta": [],
         "nixpkgs": [
           "nixpkgs"
         ]
       },
       "locked": {
-        "lastModified": 1798053971,
-        "narHash": "sha256-ShTgGN2RI7/75sLo9g1dkpb56/hFj789xXvS59KKH5I=",
+        "lastModified": 1798074259,
+        "narHash": "sha256-ul7oQseFRCUzyZiDAauctDM482MA8EfZvJp0jWuni90=",
         "owner": "fulfilium",
         "repo": "prodrome",
-        "rev": "ba32e8ec74e778598b49f26d3ec86a0da5f355ed",
+        "rev": "c99d0e90aac0db3d425e9c755af9cd69c5c53606",
         "type": "github"
       },
       "original": {
         "owner": "fulfilium",
         "repo": "prodrome",
-        "rev": "ba32e8ec74e778598b49f26d3ec86a0da5f355ed",
+        "rev": "c99d0e90aac0db3d425e9c755af9cd69c5c53606",
         "type": "github"
       }
     },

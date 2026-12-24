@@ -1,6 +1,8 @@
 //! How the conversations' schema crosses into the browser's module: each line under
 //! `conversation`, its one register by name, and the register's value as the line's literal.
 
+use std::borrow::Cow;
+
 use prodrome_data::schema::Schema;
 use prodrome_wasm_exports::Json;
 use prodrome_wasm_exports::wire::json_literal;
@@ -18,8 +20,8 @@ impl Json for LineEvent {
         vec![Value::from(key.as_ref())]
     }
 
-    fn register(_: &LineVocabulary, _: Only) -> &'static str {
-        "transcript"
+    fn register(_: &LineVocabulary, _: Only) -> Cow<'_, str> {
+        Cow::Borrowed("transcript")
     }
 
     /// A transcript's value is the line itself, its words locked, so its JSON is the line's
