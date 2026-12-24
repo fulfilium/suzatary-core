@@ -171,7 +171,7 @@ fn effects_of(t: usize) -> Effects {
 
 /// The price of open todo `t` by its own spec, in the four shapes the live chain holds: a decay
 /// toward a deadline (the exact fragment), a `Conj` of two, a `Recur` of its tendings and a
-/// `Within`, which the core answers conservatively.
+/// `Within`, whose next change the core searches for.
 fn priced_as(t: usize) -> Term {
     let lead = 24 + i64::try_from(t % 30).expect("small") * 12;
     let decay = |lead: i64| {
@@ -365,8 +365,8 @@ const PARENTS: usize = 20;
 const KIDS: usize = 10;
 
 /// `PARENTS` groups of `KIDS` open todos, each todo rewritten `rewrites` times, so every row's term
-/// holds that many past pieces. With `windows`, every seventh kid is a `Within`, which the core
-/// answers with a bound; the rest of the kids answer exactly.
+/// holds that many past pieces. With `windows`, every seventh kid is a `Within`, whose next change
+/// the core searches for; the rest of the kids are on the exact fragment.
 fn deep_groups(windows: bool, rewrites: u32) -> Vec<(Hash, Envelope)> {
     let (home, objects) = begun(13);
     let spec = |t: usize| {

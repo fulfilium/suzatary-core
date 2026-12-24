@@ -795,8 +795,8 @@ lines_shape=(
   # takes no write from the fixture (door 1 reads its personal terms).
   --todos "suzatary=${SUZATARY_E2E_TODOS_UPKEEP:-0}"
 )
-# A store with no groups is unranked: a ranked fold moves at once (`next` is its own instant and a microsecond), and
-# the tab's folding it again is not what web/e2e/bigstore.test.ts measures.
+# No goals: over a ranked store every run goes over the 100 ms bound of web/e2e/bigstore.test.ts at this
+# Prosopon pin, most of it in Prosopon's Still gate. The fixture gets its goals with the next pin.
 begin lines && start lines --stock lone "${lines_shape[@]}"
 begin rescrub && start rescrub --lines "${SUZATARY_E2E_RESCRUB_LINES:-500}" --conversations "${SUZATARY_E2E_RESCRUB_CONVERSATIONS:-30}" --sealed unversioned
 begin wide && start wide --wide 400
