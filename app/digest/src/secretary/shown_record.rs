@@ -14,7 +14,6 @@
 
 use std::marker::PhantomData;
 
-use prodrome_digest::{Node, Part, Tree};
 use serde_json::{Value, json};
 
 use crate::secretary::compaction::Reading;
@@ -22,6 +21,7 @@ use crate::secretary::conversations_log::Conversations;
 use crate::secretary::digest_label::Label;
 use crate::secretary::digest_view;
 use crate::secretary::told::{self, Told};
+use prodrome_digest::Part;
 use suzatary_base::refusal::Refusal;
 use suzatary_conversations::secretary::search;
 use suzatary_conversations::secretary::search::Needle;
@@ -131,9 +131,11 @@ impl<S: Shows> ShownRecord<S> {
         let digest = self.reading.digest();
         let entries = self.reading.entries();
         let mut found: Vec<(usize, Value)> = Vec::new();
-        let mut stack: Vec<&Node<Label>> = digest.tree().map(Tree::root).into_iter().collect();
-        while let Some(node) = stack.pop() {
-            stack.extend(node.children());
+        for node in digest
+            .tree()
+            .into_iter()
+            .flat_map(|tree| tree.root().nodes())
+        {
             if !S::shows(&digest.label(node)) {
                 continue;
             }
@@ -149,13 +151,9 @@ impl<S: Shows> ShownRecord<S> {
                 ("derived", summary.as_str().to_owned())
             };
             if let Some(excerpt) = needle.excerpt(&text, search::RECALL_CONTEXT) {
-                let part = Part {
-                    node: *node.name(),
-                    span: node.span(),
-                };
                 found.push((
                     node.span().start,
-                    json!({ "handle": part.handle(), kind: excerpt }),
+                    json!({ "handle": node.part().handle(), kind: excerpt }),
                 ));
             }
         }

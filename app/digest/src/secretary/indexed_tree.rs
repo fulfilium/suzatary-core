@@ -50,28 +50,15 @@ mod tests {
 
     use super::*;
 
-    /// A log of `lines` lines, each resting on the one before.
+    /// A log of `lines` lines.
     fn tree(lines: usize) -> Tree<()> {
-        let names: Vec<Hash> = (0..lines)
-            .map(|n| prodrome_memo::name(format!("line {n}").as_bytes(), []))
-            .collect();
-        let leaves = names
-            .iter()
-            .enumerate()
-            .map(|(at, name)| Leaf {
-                name: *name,
-                parents: at
-                    .checked_sub(1)
-                    .map(|before| names[before])
-                    .into_iter()
-                    .collect(),
-                bytes: 1,
-                measure: (),
-            })
-            .collect();
-        prodrome_digest::tree(leaves)
-            .expect("no cycle")
-            .expect("lines")
+        prodrome_digest::tree_in_order((0..lines).map(|n| Leaf {
+            name: prodrome_memo::name(format!("line {n}").as_bytes(), []),
+            parents: (),
+            bytes: 1,
+            measure: (),
+        }))
+        .expect("lines")
     }
 
     /// The index is a cache of [`Tree::node`]: for every name, held or not, both answer alike.
@@ -81,9 +68,7 @@ mod tests {
         for lines in [1, 2, 3, 7, 40, 333] {
             let tree = tree(lines);
             let indexed = IndexedTree::of(tree.clone());
-            let mut stack = vec![tree.root()];
-            while let Some(node) = stack.pop() {
-                stack.extend(node.children());
+            for node in tree.root().nodes() {
                 assert_eq!(
                     indexed.node(node.name()).map(std::ptr::from_ref),
                     indexed.tree().node(node.name()).map(std::ptr::from_ref),

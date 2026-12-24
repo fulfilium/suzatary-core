@@ -99,7 +99,6 @@ fn brief_of(decisions: &Decisions<'_>, about: &[About], tokens: usize) -> String
         None,
         tokens,
     )
-    .expect("a brief")
 }
 
 fn summarized(decisions: &Decisions<'_>) {
@@ -126,8 +125,7 @@ fn reached(decisions: &Decisions<'_>, brief: &str) -> BTreeSet<String> {
     let log = DecisionLog::of(
         &decisions.ledger().expect("a ledger"),
         &decisions.summaries().expect("summaries"),
-    )
-    .expect("a log");
+    );
     let record = brief
         .split("THE REST, oldest first:\n")
         .nth(1)
@@ -261,8 +259,7 @@ fn a_brief_with_a_todo_starts_with_its_context_within_the_budget() {
         &abouts(&["app/part0"]),
         Some(&context),
         tokens,
-    )
-    .expect("a brief");
+    );
     let first = printed.find("[rule] on group0").expect("the nearest entry");
     let second = printed.find("[note] on group1").expect("the next entry");
     let named = printed
