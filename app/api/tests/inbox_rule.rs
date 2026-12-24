@@ -176,6 +176,7 @@ impl Door {
             &device(),
             &TRUSTING,
         )
+        .expect("a whole history")
     }
 
     /// The change posted beside its signature by `signer`.
