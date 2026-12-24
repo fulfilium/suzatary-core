@@ -20,8 +20,8 @@ if printf '%s\n' "$body" | grep -qiE 'claude\.ai/code/session|^Claude-Session:';
   exit 1
 fi
 mentions=$(printf '%s\n' "$body" | grep -iE '^Mentions:' | sed -E 's/^[Mm]entions:[[:space:]]*//' | tr ',' ' ' || true)
-# The index, or COMMIT_MSG_COMMIT when scripts/check-commits.sh replays it (CI, so --no-verify
-# cannot bypass it). A rename's old name may be named too.
+# The index, or COMMIT_MSG_COMMIT when scripts/check-commits.sh replays it, which finds
+# a commit made with --no-verify. A rename's old name may be named too.
 if [ -n "${COMMIT_MSG_COMMIT:-}" ]; then
   staged=$(git diff-tree --no-commit-id -r --name-only -M --diff-filter=ACDMRT "$COMMIT_MSG_COMMIT")
   staged="$staged

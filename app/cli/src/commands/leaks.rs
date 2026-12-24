@@ -70,9 +70,9 @@ struct Scan {
     /// This deployment's names, one per line.
     #[arg(long)]
     words: PathBuf,
-    /// The private history's paths, one per line.
-    #[arg(long)]
-    links: PathBuf,
+    /// Nothing reads it: `scripts/public-tree.sh` passes it for a deployed binary that requires it.
+    #[arg(long, hide = true)]
+    links: Option<PathBuf>,
     /// Which rules read the input.
     #[arg(long, value_enum, default_value_t = Rules::Whole)]
     scope: Rules,
@@ -104,7 +104,7 @@ pub fn run(args: &Args) -> anyhow::Result<()> {
         (Some(Scanner::ScanCopy { dir }), _) => scan_copy(dir),
         (Some(Scanner::ScanReport { index, dir }), _) => scan_report(index, dir),
         (None, Some(scan)) => matched(scan),
-        (None, None) => anyhow::bail!("leaks reads files with --terms, --words and --links"),
+        (None, None) => anyhow::bail!("leaks reads files with --terms and --words"),
     }
 }
 
@@ -118,7 +118,6 @@ fn matched(args: &Scan) -> anyhow::Result<()> {
     let matcher = Matcher::new(
         &list(&args.terms)?,
         &list(&args.words)?,
-        &list(&args.links)?,
         match args.scope {
             Rules::Whole => Scope::Whole,
             Rules::Lists | Rules::Terms => Scope::Lists,

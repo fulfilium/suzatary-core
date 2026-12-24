@@ -216,7 +216,7 @@ fn the_lines_of_the_goals_give_the_printed_gain() {
     for (todo, price) in prices(example(), 2) {
         let done = BTreeSet::from([located(row(&todo))]);
         assert!((open(&price) - mean(&left) / mean(&done)).abs() < 1e-9);
-        let works = moves::shown(&rows, &id(&todo), moment, &stores).expect("reads");
+        let works = moves::shown_of(&rows, &id(&todo), moment, &stores).expect("reads");
         for does in works.iter().flat_map(|work| &work.goals) {
             let at_now = |done| line(&does.goal, done, 0);
             assert_eq!((does.now, does.done), (at_now(&left), at_now(&done)));
@@ -250,7 +250,7 @@ fn the_list_orders_by_price_and_a_todo_that_moves_nothing_comes_last() {
         chain: &chain,
         kept: Kept::Public,
     }];
-    let rows = listed(&read.set(at(3)), &stores, &Objective::Own).rows;
+    let rows = listed(&read.set(at(3)), &stores, &Objective::Own, Zone::UTC).rows;
     let todos: Vec<(&str, &Urgency)> = rows
         .iter()
         .filter(|row| matches!(row.composition, Composition::Leaf))
@@ -292,8 +292,8 @@ proptest::proptest! {
             .collect();
         let genesis = set.home(&names[chosen]).expect("it reads").expect("a genesis");
         let objective = Objective::Under((Prodrome::Genesis(genesis), id("root")));
-        let default = listed(&set, &stores, &Objective::Own).rows;
-        let under = listed(&set, &stores, &objective).rows;
+        let default = listed(&set, &stores, &Objective::Own, Zone::UTC).rows;
+        let under = listed(&set, &stores, &objective, Zone::UTC).rows;
         proptest::prop_assert_eq!(default.len(), under.len());
         for under in &under {
             let default = default
@@ -347,7 +347,7 @@ fn a_group_emptied_and_dropped_is_an_action_to_the_list_and_the_plan() {
         chain: &chain,
         kept: Kept::Public,
     }];
-    let after_absent = listed(&read.set(at(5)), &stores, &Objective::Own);
+    let after_absent = listed(&read.set(at(5)), &stores, &Objective::Own, Zone::UTC);
     let component = |name: &str| {
         after_absent.values[0]
             .components
@@ -384,7 +384,7 @@ fn a_group_emptied_and_dropped_is_an_action_to_the_list_and_the_plan() {
         preview.ahead(event).expect("written ahead");
     }
     let read = Read::of_objects([(chain.clone(), Untrusted::none(), preview.objects().to_vec())]);
-    let done = listed(&read.set(at(6)), &stores, &Objective::Own);
+    let done = listed(&read.set(at(6)), &stores, &Objective::Own, Zone::UTC);
     assert!(matches!(&done.values[0].root, Root::One(value) if value.id == "root"));
     assert!(done.values[0].components.is_empty());
     assert_eq!(shown(&done, "child"), Composition::Leaf);

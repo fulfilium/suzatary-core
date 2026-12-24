@@ -4,6 +4,7 @@
 use prodrome_dag::dag::Dag;
 use prodrome_data::event::{Actor, Hash, TodoId, canonical_envelope, parse_envelope};
 use prodrome_data::schema::Schema;
+use prodrome_data::topo::reach;
 use prodrome_store::store::frontier::{Frontiers, Reached, Since};
 use prodrome_store::store::pieces::{self, Schedule};
 use std::collections::BTreeMap;
@@ -38,7 +39,7 @@ use suzatary_base::capability::{Clock, Datetime, Rejected, RenderError, Typeset}
 use suzatary_base::chains::{ChainName, ChainPolicy};
 use suzatary_base::refusal::{Answered, Refusal, shown};
 use suzatary_base::tree::{By, Classifier, Monoid, without};
-use suzatary_base::zone::Moment;
+use suzatary_base::zone::{Moment, Zone};
 use suzatary_cards::settings::overview;
 use suzatary_cards::wire::cards::{AboutPayload, HeldTodo, Offer, Overview, Shipped};
 use suzatary_connect::connect;
@@ -289,7 +290,7 @@ pub fn todo(
     let stores = set
         .stores_of_rows(&chain.name, &rows)
         .map_err(not_a_member)?;
-    let moves = suzatary_record::moves::shown(&rows, &row.key, Moment { at, zone }, &stores)
+    let moves = suzatary_record::moves::shown_of(&rows, &row.key, Moment { at, zone }, &stores)
         .map_err(|e| Refusal::internal(e.to_string()))?;
     Ok(wire::TodoPayload {
         todo: id.to_owned(),
@@ -860,22 +861,16 @@ fn closed_order<E>(
         if sent[one] {
             continue;
         }
-        let mut before = Vec::new();
-        let mut pending = vec![one];
-        while let Some(next) = pending.pop() {
-            if sent[next] {
-                continue;
-            }
+        let before = reach([one], |&next| {
+            event::parents_of(lacking[next].1)
+                .iter()
+                .filter_map(|parent| at.get(parent).copied())
+                .filter(|&parent| !sent[parent])
+                .collect::<Vec<usize>>()
+        });
+        for &next in &before {
             sent[next] = true;
-            before.push(next);
-            pending.extend(
-                event::parents_of(lacking[next].1)
-                    .iter()
-                    .filter_map(|parent| at.get(parent).copied())
-                    .filter(|&parent| !sent[parent]),
-            );
         }
-        before.sort_unstable();
         order.extend(before);
     }
     order
@@ -1902,16 +1897,27 @@ fn held_todos(
 }
 
 /// `GET …/prices`: each open todo of `name` that the plan of its store prices, as the one list
-/// prices it. A missed todo is sent as missed.
-pub fn prices(name: &ChainName, set: &ChainSet<'_>) -> Answered<wire::PricesPayload> {
+/// prices it, and what each does for its goals. A missed todo is sent as missed.
+pub fn prices(name: &ChainName, zone: Zone, set: &ChainSet<'_>) -> Answered<wire::PricesPayload> {
     let entries = set.entries(name).map_err(not_a_member)?;
     let now = set.instant();
-    let priced = match set.env(name).map_err(not_a_member)? {
-        Some(env) => priced::prices(&priced::Rows::new(&entries, &env), now),
-        None => BTreeMap::new(),
+    let (priced, works) = match set.env(name).map_err(not_a_member)? {
+        Some(env) => {
+            let rows = priced::Rows::new(&entries, &env);
+            let moment = Moment { at: set.at(), zone };
+            (priced::prices(&rows, now), rows.works(moment))
+        }
+        None => (BTreeMap::new(), BTreeMap::new()),
     };
     Ok(wire::PricesPayload {
         at: fpl::iso(now),
+        works: works
+            .into_iter()
+            .map(|(todo, works)| wire::Works {
+                todo: todo.as_str().to_owned(),
+                works,
+            })
+            .collect(),
         prices: priced
             .into_iter()
             .map(|(todo, priced)| wire::Priced {

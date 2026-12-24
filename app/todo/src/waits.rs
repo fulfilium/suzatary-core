@@ -7,6 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use prodrome_data::literal::Datetime;
 use prodrome_data::policy::Untrusted;
+use prodrome_data::topo::reach;
 use suzatary_base::escape::string_text;
 use suzatary_base::reference::{Reference, mentions};
 use suzatary_base::refusal::{Refusal, shown};
@@ -98,23 +99,14 @@ impl Waits {
 
     /// Whether `from` waits on `target`, directly or through open todos.
     fn reaches(&self, from: &str, target: &str) -> bool {
-        let mut seen = BTreeSet::new();
-        let mut walking = vec![from];
-        while let Some(next) = walking.pop() {
-            if next == target {
-                return true;
-            }
-            if seen.insert(next) {
-                walking.extend(
-                    self.open
-                        .get(next)
-                        .into_iter()
-                        .flatten()
-                        .map(String::as_str),
-                );
-            }
-        }
-        false
+        let waits_on = |todo: &&str| {
+            self.open
+                .get(*todo)
+                .into_iter()
+                .flatten()
+                .map(String::as_str)
+        };
+        reach([from], waits_on).contains(target)
     }
 }
 

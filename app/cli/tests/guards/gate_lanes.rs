@@ -7,6 +7,7 @@ use super::{Scratch, repo};
 use std::collections::{BTreeMap, BTreeSet};
 use std::process::Command;
 use suzatary_tooling::Half;
+use suzatary_tooling::core_settings::CORE_WORKFLOWS;
 use suzatary_tooling::steps::table::STEPS;
 
 fn tree_steps() -> BTreeSet<String> {
@@ -179,11 +180,9 @@ fn gallery_parts_hold_every_scene_once() {
     }
 }
 
-/// gate.yml's `on:`: a train's gate branch, a pull request to master, also as it is marked ready,
-/// and the nightly on master.
-const GATE_ON: [&str; 9] = [
-    "push:",
-    "branches: [ 'gate/**' ]",
+/// gate.yml's `on:`: a pull request to master, also as it is marked ready, and the nightly on
+/// master.
+const GATE_ON: [&str; 7] = [
     "pull_request:",
     "branches: [ master ]",
     "types: [ opened, synchronize, reopened, ready_for_review ]",
@@ -209,11 +208,11 @@ fn values<'a>(body: &'a str, key: &str) -> BTreeSet<&'a str> {
         .collect()
 }
 
-/// A pull request to master and a gate branch alone, never `pull_request_target` (which runs with
+/// A pull request to master alone, never `pull_request_target` (which runs with
 /// the base's secrets), a read-only token, a checkout with no credential, no binary cache pushed
 /// and the Actions cache restored, never saved.
 #[test]
-fn gate_yml_runs_on_a_pull_request_and_a_gate_branch_holding_no_secret() {
+fn gate_yml_runs_on_a_pull_request_holding_no_secret() {
     let body = code(".github/workflows/gate.yml");
     let on = trigger(&body);
     assert_eq!(on, GATE_ON, "{on:?}");
@@ -244,7 +243,7 @@ fn gate_yml_runs_on_a_pull_request_and_a_gate_branch_holding_no_secret() {
     );
 }
 
-/// In the public repository alone, with no secret, the one token that may write (for the purge),
+/// With no secret, the one token that may write (for the purge),
 /// the key gate.yml restores, and a failure over half of the repository's 10 GB cache.
 #[test]
 fn gate_store_yml_saves_the_one_store_on_master() {
@@ -256,7 +255,6 @@ fn gate_store_yml_saves_the_one_store_on_master() {
         "a push to master and nothing else"
     );
     assert!(!store.contains("pull_request"));
-    assert!(store.contains("if: ${{ !github.event.repository.private }}"));
     assert!(!store.contains("secrets."), "no secret");
     assert!(!store.contains("cachix push") && !store.contains("cachix-action"));
     assert!(store.contains("persist-credentials: false"));
@@ -266,7 +264,7 @@ fn gate_store_yml_saves_the_one_store_on_master() {
     for entry in workflows {
         let name = entry.expect("a workflow").file_name();
         let name = name.to_string_lossy();
-        if name != "gate-store.yml" && name != "gate-passes.yml" {
+        if name != "gate-store.yml" {
             assert!(
                 !code(&format!(".github/workflows/{name}")).contains("actions: write"),
                 "{name} may not delete the Actions cache"
@@ -318,27 +316,17 @@ fn gate_store_yml_saves_the_one_store_on_master() {
     assert!(store.contains("if ((bytes > LIMIT)); then"));
 }
 
-/// The `if:` of `job` in `body`, folded or not, as the set of its conjuncts; `None` where it is
-/// not one `${{ }}` expression or a conjunct holds an `||`, so the set is the whole condition.
+/// The `if:` of `job` in `body` as the set of its conjuncts; `None` where it is not one `${{ }}`
+/// expression or a conjunct holds an `||`, so the set is the whole condition.
 fn conjuncts(body: &str, job: &str) -> Option<BTreeSet<String>> {
-    let mut lines = body
-        .lines()
+    body.lines()
         .skip_while(|l| l.trim_end() != "jobs:")
         .skip_while(|l| l.trim_end() != format!("  {job}:"))
         .skip(1)
-        .take_while(|l| job_name(l).is_none());
-    let first = lines.find_map(|l| l.strip_prefix("    if: "))?;
-    let text = if first == ">-" {
-        let folded: Vec<&str> = lines
-            .take_while(|l| l.starts_with("      "))
-            .map(str::trim)
-            .collect();
-        folded.join(" ")
-    } else {
-        first.to_owned()
-    };
-    let inner = text.strip_prefix("${{")?.strip_suffix("}}")?;
-    inner
+        .take_while(|l| job_name(l).is_none())
+        .find_map(|l| l.strip_prefix("    if: "))?
+        .strip_prefix("${{")?
+        .strip_suffix("}}")?
         .split("&&")
         .map(|c| (!c.contains("||")).then(|| c.trim().to_owned()))
         .collect()
@@ -371,38 +359,6 @@ fn gate_yml_runs_the_quick_lanes_alone_on_a_draft() {
         .filter_map(|line| field(line, "lane"))
         .collect();
     assert_eq!(lanes, ["checks", "test", "guards"]);
-}
-
-/// A `workflow_run` job holds the repository's token whatever started the run it follows, a
-/// fork's or a pull request's too.
-#[test]
-fn gate_passes_yml_takes_passes_from_this_repositorys_gate_pushes_alone() {
-    let passes = code(".github/workflows/gate-passes.yml");
-    assert_eq!(
-        conjuncts(&passes, "passes"),
-        Some(
-            [
-                "!github.event.repository.private",
-                "github.event.workflow_run.event == 'push'",
-                "github.event.workflow_run.head_repository.full_name == github.repository",
-                "startsWith(github.event.workflow_run.head_branch, 'gate/')",
-            ]
-            .map(str::to_owned)
-            .into()
-        ),
-        "public, after a push, from this repository, on a gate branch, and nothing looser"
-    );
-    assert_eq!(
-        passes.matches("    if: ").count(),
-        1,
-        "the job's one condition"
-    );
-    let loose = "jobs:\n  passes:\n    if: ${{ a && b || c }}\n";
-    assert_eq!(
-        conjuncts(loose, "passes"),
-        None,
-        "a disjunction is no set of conjuncts"
-    );
 }
 
 /// `scripts/e2e-part.sh <k>/<n>`: the same files on every run, every `timed:` part those that read the
@@ -484,47 +440,14 @@ fn e2e_parts_hold_every_file_once() {
     }
 }
 
-/// Those whose every job skips in a private repository, and gate.yml's kind, which a push to a
-/// `gate/**` branch or a pull request starts.
+/// `core-settings` turns every workflow off but the ones it lists, so a renamed file would be
+/// turned off by its own rename.
 #[test]
-fn core_settings_turns_on_exactly_the_workflows_that_run_in_core() {
-    let settings = read("app/tooling/src/core_settings.rs");
-    let list = settings
-        .split_once("CORE_WORKFLOWS: [&str; 4] = [")
-        .and_then(|(_, rest)| rest.split_once("];"))
-        .expect("the list CORE_WORKFLOWS");
-    let listed: BTreeSet<&str> = list.0.split('"').skip(1).step_by(2).collect();
-    let runs_in_core = |body: &str| {
-        let jobs: Vec<&str> = body
-            .lines()
-            .skip_while(|line| *line != "jobs:")
-            .filter_map(job_name)
-            .collect();
-        trigger(body) == GATE_ON
-            || jobs.iter().all(|job| {
-                conjuncts(body, job)
-                    .is_some_and(|all| all.contains("!github.event.repository.private"))
-            })
-    };
-    let mut in_core = BTreeSet::new();
-    for entry in std::fs::read_dir(repo().join(".github/workflows")).expect("the workflows") {
-        let name = entry.expect("a workflow").file_name();
-        let name = name.to_str().expect("a UTF-8 name").to_owned();
-        if runs_in_core(&code(&format!(".github/workflows/{name}"))) {
-            in_core.insert(name);
-        }
+fn core_settings_lists_workflows_that_exist() {
+    for name in CORE_WORKFLOWS {
+        let path = repo().join(".github/workflows").join(name);
+        assert!(path.is_file(), "{name} is no workflow of this tree");
     }
-    let in_core: BTreeSet<&str> = in_core.iter().map(String::as_str).collect();
-    assert_eq!(
-        listed, in_core,
-        "CORE_WORKFLOWS in app/tooling/src/core_settings.rs names the workflows that run in core"
-    );
-    assert!(
-        !runs_in_core(
-            "on:\n  push:\n    branches: [ master ]\njobs:\n  a:\n    if: ${{ github.event.repository.private }}\n"
-        ),
-        "a workflow that skips in the public repository is not one"
-    );
 }
 
 /// By build job: the steps it runs for, and by lane, the builds it reads (a glob).

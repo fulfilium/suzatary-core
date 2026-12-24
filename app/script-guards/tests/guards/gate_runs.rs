@@ -66,11 +66,6 @@ fi
 ! grep -qx "$1" red 2>/dev/null
 "#;
 
-/// The fixture's private history, as `.gitattributes` declares one: the public tree, which holds
-/// no attributes, has none, so the fixture does not read this repository's.
-const PRIVATE: &str =
-    "/docs/reports/** export-ignore\n/CHANGELOG.md export-ignore\n/.gitattributes export-ignore\n";
-
 /// A throwaway checkout holding this gate and a file under each path a step may skip.
 struct Gate {
     scratch: Scratch,
@@ -115,7 +110,6 @@ impl Gate {
             ".gitignore",
             "red\nprobes*\nstub*\nfetches-*\nunrecorded-*\n",
         );
-        gate.write(".gitattributes", PRIVATE);
         gate.program("stub", STUB);
         gate.git(&["init", "-q", "-b", "master"]);
         gate.git(&["add", "-A"]);
@@ -555,36 +549,11 @@ fn merge_gate_keeps_a_red_steps_evidence_for_this_user_alone() {
     );
 }
 
-/// The public-tree step leaves out of its key the private history it never reads, read off
-/// `.gitattributes`: what it declares `export-ignore`, which `git archive` leaves out, but the
-/// changelog the public one is dated from and the attributes themselves, which `git archive`
-/// reads to decide; and docs/, memory/ and android/, which none of its builds' sources holds
-/// (`merge_gate_web_and_public_builds_read_no_skipped_path`). So a report alone runs it not, and
-/// a changelog does.
+/// The public-tree step is kept over docs/, memory/ and android/, which none of its builds'
+/// sources holds (`merge_gate_web_and_public_builds_read_no_skipped_path`), and over nothing
+/// else: the leak guard reads the changelog, so a changelog runs it.
 #[test]
-fn merge_gate_public_tree_skips_only_the_private_history() {
-    // The public tree holds no attributes, so no private history: its step reads everything.
-    let attributes = std::fs::read_to_string(repo().join(".gitattributes")).unwrap_or_default();
-    let mut private: Vec<String> = attributes
-        .lines()
-        .filter_map(|line| line.strip_suffix(" export-ignore"))
-        .map(|pattern| {
-            pattern
-                .trim_start_matches('/')
-                .trim_end_matches("/**")
-                .to_owned()
-        })
-        .filter(|path| path != "CHANGELOG.md" && path != ".gitattributes")
-        .chain(["docs", "memory", "android"].map(str::to_owned))
-        .collect();
-    private.sort();
-    let step = Step::named("public-tree").expect("the gate builds the public tree");
-    assert_eq!(step.half, Half::Tree, "a function of the tree");
-    let spec = step.kept_by(&checkout()).expect("a kept step");
-    let mut skips: Vec<String> = spec.skips().to_vec();
-    skips.sort();
-    assert_eq!(skips, private);
-
+fn merge_gate_public_tree_skips_what_no_build_of_it_holds() {
     let gate = Gate::new();
     gate.run(&[]);
     gate.write("docs/reports/a-report.md", "a changed line\n");

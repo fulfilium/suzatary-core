@@ -27,8 +27,6 @@ pub enum Layer {
     Term,
     /// A name of this deployment: its box, tailnet or user.
     Name,
-    /// A path of the private history, beside a docs reference.
-    Link,
     /// A home path other than the cast's.
     Home,
     /// A `.ts.net` name that is no placeholder.
@@ -46,7 +44,6 @@ impl std::fmt::Display for Layer {
         f.write_str(match self {
             Layer::Term => "names a term of the lists",
             Layer::Name => "names a name of this deployment",
-            Layer::Link => "links to the private history",
             Layer::Home => "names a home path",
             Layer::Tailnet => "names a tailnet",
             Layer::Address => "names an email address",
@@ -56,20 +53,18 @@ impl std::fmt::Display for Layer {
     }
 }
 
-/// What a scan matches against, read once: the private lists, this deployment's names and the
-/// private history's paths.
+/// What a scan matches against, read once: the private lists and this deployment's names.
 #[derive(Debug, Clone)]
 pub struct Matcher {
     terms: Vec<(String, Layer)>,
-    links: Vec<String>,
     scope: Scope,
 }
 
 impl Matcher {
     /// A matcher over `terms` and this deployment's `words` (one per entry, blank ones dropped;
-    /// the words are read only under [`Scope::Whole`]) and the private history's `links`.
+    /// the words are read only under [`Scope::Whole`]).
     #[must_use]
-    pub fn new(terms: &[String], words: &[String], links: &[String], scope: Scope) -> Self {
+    pub fn new(terms: &[String], words: &[String], scope: Scope) -> Self {
         let named = match scope {
             Scope::Whole => words,
             Scope::Lists => &[],
@@ -82,7 +77,6 @@ impl Matcher {
                 .map(|(one, layer)| (Words::of(one).text, layer))
                 .filter(|(one, _)| !one.is_empty())
                 .collect(),
-            links: links.iter().filter(|l| !l.is_empty()).cloned().collect(),
             scope,
         }
     }
@@ -104,7 +98,7 @@ impl Matcher {
         }
         if self.scope == Scope::Whole {
             for (at, line) in text.lines().enumerate() {
-                if let Some(layer) = [self.says(line), self.says(&spelled(line))]
+                if let Some(layer) = [Self::says(line), Self::says(&spelled(line))]
                     .into_iter()
                     .flatten()
                     .min()
@@ -117,12 +111,9 @@ impl Matcher {
     }
 
     /// The first rule that is not the lists' this one line breaks.
-    fn says(&self, raw: &str) -> Option<Layer> {
+    fn says(raw: &str) -> Option<Layer> {
         let line = raw.to_lowercase();
         [
-            ((line.contains("docs/") || line.contains("claude-history"))
-                && self.links.iter().any(|link| raw.contains(link.as_str())))
-            .then_some(Layer::Link),
             homed(raw).then_some(Layer::Home),
             tailnet(&line).then_some(Layer::Tailnet),
             addressed(&line).then_some(Layer::Address),
@@ -822,7 +813,6 @@ mod tests {
         Matcher::new(
             &owned(&["ZzPerson", "zz  two words"]),
             &owned(&["zzbox"]),
-            &owned(&["docs/private.md"]),
             scope,
         )
     }
@@ -838,7 +828,6 @@ mod tests {
         for leak in [
             "a zzperson mention".to_owned(),
             "the zzbox box".to_owned(),
-            "see docs/private.md".to_owned(),
             concat!("/ho", "me/zzother/x").to_owned(),
             concat!("peer.zznet", ".ts.net").to_owned(),
             concat!("mail zz@realm", ".example-mail.com").to_owned(),
@@ -858,7 +847,6 @@ mod tests {
             "Co-Authored-By: Claude <noreply@anthropic.com>",
             "serde@1.0.1 and a decorator @ foo.bar and zz @ realm.example-mail",
             "ада@пример.test, \"a b\"@example.test",
-            "private.md without the docs",
         ] {
             assert!(!leaks(&all, clean), "{clean}");
         }
@@ -895,7 +883,7 @@ mod tests {
         for clean in ["zz\u{200B}persona", "zz two\nwordsmith"] {
             assert!(!leaks(&lists, clean), "{clean:?}: still a whole word");
         }
-        let accented = Matcher::new(&["Zzçàse".to_owned()], &[], &[], Scope::Lists);
+        let accented = Matcher::new(&["Zzçàse".to_owned()], &[], Scope::Lists);
         assert!(leaks(&accented, "the zzcase file"));
         assert!(!leaks(&accented, "the zzcases file"));
     }
@@ -908,7 +896,6 @@ mod tests {
         for (text, layer) in [
             ("a zzperson", Layer::Term),
             ("the zzbox box", Layer::Name),
-            ("see docs/private.md", Layer::Link),
             (concat!("/ho", "me/zzother/x"), Layer::Home),
             (concat!("peer.zznet", ".ts.net"), Layer::Tailnet),
             (concat!("zz@realm", ".example-mail.com"), Layer::Address),
@@ -936,10 +923,10 @@ mod tests {
     /// more than an accent does.
     #[test]
     fn a_word_is_whole_in_any_script() {
-        let greek = Matcher::new(&["ζζλ".to_owned()], &[], &[], Scope::Lists);
+        let greek = Matcher::new(&["ζζλ".to_owned()], &[], Scope::Lists);
         assert!(leaks(&greek, "a note on ζζλ, here"));
         assert!(!leaks(&greek, "ζζλα is another word"));
-        let arabic = Matcher::new(&["زز".to_owned()], &[], &[], Scope::Lists);
+        let arabic = Matcher::new(&["زز".to_owned()], &[], Scope::Lists);
         assert!(leaks(&arabic, "a note on ز\u{0640}ز here"));
     }
 
@@ -977,7 +964,7 @@ mod tests {
     /// underscore included; glued to letters (`JonasADA`) it is not a whole word, and is no hit.
     #[test]
     fn a_term_between_underscores_is_a_hit() {
-        let terms = Matcher::new(&["zzcorp".to_owned()], &[], &[], Scope::Lists);
+        let terms = Matcher::new(&["zzcorp".to_owned()], &[], Scope::Lists);
         for (line, hit) in [
             ("plain zzcorp here", true),
             ("the ZzCorp team", true),

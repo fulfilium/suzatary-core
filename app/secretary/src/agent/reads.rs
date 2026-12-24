@@ -43,19 +43,21 @@ pub(crate) fn list_open_todos(
         &fpl::Stores::new(),
     )
     .map_err(|e| Refusal::internal(e.to_string()))?;
-    let moves = |todo: &TodoId| -> Result<Vec<Vec<String>>, Refusal> {
-        let works =
-            suzatary_record::moves::shown(&read.entries, todo, Moment { at: now, zone }, &read.set)
-                .map_err(|e| Refusal::internal(e.to_string()))?;
-        Ok(works
-            .iter()
-            .map(suzatary_record::wire::Work::lines)
-            .collect())
+    let works = suzatary_record::moves::shown(
+        &read.entries,
+        &read.entries,
+        Moment { at: now, zone },
+        &read.set,
+    )
+    .map_err(|e| Refusal::internal(e.to_string()))?;
+    let moves = |todo: &TodoId| -> Vec<Vec<String>> {
+        let works = works.get(todo).into_iter().flatten();
+        works.map(suzatary_record::wire::Work::lines).collect()
     };
     Ok(Value::Array(
         open.iter()
             .map(|t| {
-                Ok(json!({
+                json!({
                     "id": t.id.as_str(),
                     "kind": t.kind,
                     "groups": groups
@@ -64,15 +66,15 @@ pub(crate) fn list_open_todos(
                         .collect::<Vec<_>>(),
                     "priority": t.priority,
                     // What the todo does for its goals: one list of lines, several in a conflict.
-                    "moves": moves(&t.id)?,
+                    "moves": moves(&t.id),
                     "body": t.body,
                     // In `evaluate`'s input grammar, so a row can be handed straight back.
                     "spec": t.spec.as_ref().map_or(Value::Null, to_json),
                     "waiting_on": t.waiting_on,
                     "authored_by": t.authored_by,
-                }))
+                })
             })
-            .collect::<Result<_, Refusal>>()?,
+            .collect(),
     ))
 }
 

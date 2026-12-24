@@ -51,13 +51,13 @@ fn lines(at: Instant, numbers: &[u64]) -> String {
 }
 
 impl Deploy {
-    /// Appends a line for each pull request merged into `core` since `previous`, the app the lock
+    /// Appends a line for each pull request merged into the rev since `previous`, the app the lock
     /// named before this deploy. Called once the journeys passed: a deploy that reverts never
     /// gets here. A pull request already in the log is not written again, so a rollback followed
     /// by a deploy forward does not repeat the ones it passed over. A previous app the followed
     /// clone never fetched has no range, so nothing is written.
-    pub(super) fn log_live(&mut self, site: &Site, previous: &Oid, core: &Oid) {
-        if let Err(why) = self.append_live(site, previous, core) {
+    pub(super) fn log_live(&mut self, site: &Site, previous: &Oid) {
+        if let Err(why) = self.append_live(site, previous) {
             say(format!(
                 "the pull requests of {} were not written to {}: {why}",
                 self.short(),
@@ -67,7 +67,7 @@ impl Deploy {
         }
     }
 
-    fn append_live(&self, site: &Site, previous: &Oid, core: &Oid) -> Result<(), Error> {
+    fn append_live(&self, site: &Site, previous: &Oid) -> Result<(), Error> {
         let mirror = site.git_dir.join("suzatary-followed.git");
         let held = self.host.run(
             git(
@@ -79,7 +79,7 @@ impl Deploy {
         if !held.success() {
             return Ok(());
         }
-        let range = format!("{previous}..{core}");
+        let range = format!("{previous}..{}", self.rev);
         let subjects = self.host.text(&mut git(
             &mirror,
             &[

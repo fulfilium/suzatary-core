@@ -3,7 +3,6 @@
 use std::collections::BTreeMap;
 
 use prodrome_data::event::Hash;
-use prodrome_digest::Node;
 
 use crate::secretary::compaction::{Compaction, InView, Reach, Rung, short};
 use crate::secretary::digest::{Digest, Standing};
@@ -64,48 +63,32 @@ pub struct Census {
 impl Census {
     #[must_use]
     pub fn of<R: Rung>(digest: &Digest, rule: &Compaction<R>) -> Self {
-        fn walk(
-            (digest, unfit, view): (&Digest, &[Hash], &InView),
-            node: &Node<Label>,
-            census: &mut Census,
-        ) -> usize {
-            if node.is_leaf() {
-                return 0;
-            }
-            let level = 1 + node
-                .children()
-                .iter()
-                .map(|child| walk((digest, unfit, view), child, census))
-                .max()
-                .unwrap_or(0);
-            let state = match digest.standing(node.name()) {
-                Some(Standing::Current) => State::Current,
-                Some(Standing::Stale | Standing::OverRetracted) => State::Stale,
-                None if unfit.contains(node.name()) => State::Unfit,
-                None => State::Unsummarized,
-            };
-            *census
-                .counts
-                .entry((Group::of(node.measure()), level, state))
-                .or_default() += 1;
-            match view.reach(&node.span()) {
-                Reach::InView => *census.in_view.entry(state).or_default() += 1,
-                Reach::Elsewhere => {}
-            }
-            level
-        }
         let mut census = Census {
             unfit: rule.unfit(digest),
             orphaned: digest.orphaned(),
             ..Census::default()
         };
-        if let Some(tree) = digest.tree() {
-            let unfit = census.unfit.clone();
-            walk(
-                (digest, &unfit, &InView::of(digest)),
-                tree.root(),
-                &mut census,
-            );
+        let view = InView::of(digest);
+        let inner = digest
+            .tree()
+            .into_iter()
+            .flat_map(|tree| tree.root().nodes())
+            .filter(|node| !node.is_leaf());
+        for node in inner {
+            let state = match digest.standing(node.name()) {
+                Some(Standing::Current) => State::Current,
+                Some(Standing::Stale | Standing::OverRetracted) => State::Stale,
+                None if census.unfit.contains(node.name()) => State::Unfit,
+                None => State::Unsummarized,
+            };
+            *census
+                .counts
+                .entry((Group::of(node.measure()), node.level(), state))
+                .or_default() += 1;
+            match view.reach(&node.span()) {
+                Reach::InView => *census.in_view.entry(state).or_default() += 1,
+                Reach::Elsewhere => {}
+            }
         }
         census
     }

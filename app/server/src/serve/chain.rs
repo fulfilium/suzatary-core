@@ -200,7 +200,8 @@ pub(crate) fn prices(
 ) -> Result<Json<wire::PricesPayload>, Refusal> {
     let name = &call.chain.policy.name;
     let read = call.state.chains_read();
-    routes::prices(name, &read.set(call.params.at)).map(Json)
+    let zone = call.state.deployment.zone;
+    routes::prices(name, zone, &read.set(call.params.at)).map(Json)
 }
 
 /// `GET …/todo/<id>`: one todo, its reading page included.

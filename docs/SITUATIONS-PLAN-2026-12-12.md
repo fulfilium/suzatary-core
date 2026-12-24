@@ -472,7 +472,7 @@ The secretary drafts and the owner corrects. Only the owner's tap performs a car
 | `todo update <id> --moves +s=0.9,+t=0.9/0.2,-u` and `--due <day>` / `--due none` | one `EffectsRevised` with the whole new map; `a/b` is done/missed and needs a deadline | S3 |
 | `todo done <id>` | also the levels of section 3, "Done" | S4 |
 | `todo add --priority`, `--deadline`, `--parent <component>` | removed: a todo has no price term, its date is `--due`, and it attaches by `--moves` | S4 |
-| `todos open` | each row: its price, or "moves no situation", and its moves (`backlog 0.5 → 0.9`) | S4 |
+| `todos open` | each row: its deadline and, for each goal it serves, the level now and with the todo done (`shop 50 → 80%`); `--json` holds the price | S4 |
 | `todos open --grouped` | components, their situations with level, actor and time, and the todos that move each | S5 |
 
 **The secretary's tools** (`app/secretary/src/secretary/surface.rs`, snapshot
