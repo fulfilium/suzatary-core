@@ -84,7 +84,8 @@ fn a_tap_lands_beside_a_card_the_box_stored() {
         &(),
         &Actor::new("device0").expect("an actor"),
         &trusting,
-    );
+    )
+    .expect("a whole history");
     assert!(
         received
             .outcome

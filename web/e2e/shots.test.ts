@@ -591,10 +591,16 @@ const SHOTS: readonly Shot[] = [
       atTheTerminal(["todo", "update", open, "--moves", `+${goal}=0.9`]);
       await page.navigate(`${WRITE_BASE}/api/about`);
       await page.navigate(`${WRITE_BASE}/#/todo/${open}`);
-      await page.waitFor(`document.querySelector(".todomoves") !== null && (document.querySelector(".todohead")?.textContent ?? "").includes("moves Tidy rooms")`, { timeout: 30000 });
-      await snap("thirty-effects-top");
+      const ranked = `document.querySelector(".todomoves") !== null && (document.querySelector(".todohead")?.textContent ?? "").includes("moves Tidy rooms")`;
+      await page.waitFor(ranked, { timeout: 30000 });
+      // The words stand once shown: the device's older copy of the store must not take them off the page.
+      const stands = async (name: string): Promise<void> => {
+        await snap(name);
+        assert.ok(await page.evaluate<boolean>(ranked), `${name}: the page no longer says what the todo moves`);
+      };
+      await stands("thirty-effects-top");
       await page.evaluate(`document.querySelector(".todomoves").scrollIntoView({ block: "start" })`);
-      await snap("thirty-effects");
+      await stands("thirty-effects");
       // A group that holds the goal, and a goal that falls toward its date and the same work moved.
       const [group, other, falls] = ["keephouse", "mendshelf", "plantbeds"];
       atTheTerminal(["situation", "add", other, "--body", "Mend the shelf", "--level", "0.9", "--why", "Declared by the gallery."]);

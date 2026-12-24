@@ -362,6 +362,16 @@ proptest! {
         }
     }
 
+    /// The owner's add stays the owner's where the secretary suggested the same topic apart.
+    #[test]
+    fn an_add_beside_a_suggestion_is_kept(n in 0usize..4, name in 0usize..4) {
+        let mut all = devices(2);
+        all[0].apply(&Op::Add(n, name));
+        all[1].apply(&Op::Suggest(n, name));
+        let reading = union(&[&all[0], &all[1]]).read();
+        prop_assert!(matches!(reading.standing(&target(n), &topic(NAMES[name])), Standing::Kept));
+    }
+
     /// A write made offline is not lost when the box's stores start a new epoch. The objects the
     /// tab wrote rest on a genesis the new epoch lacks, and the new epoch cannot take them; the
     /// tab keeps each write and plans it again over the new epoch's reading, in the order it was
@@ -614,7 +624,8 @@ fn posted<E: Schema<Vocabulary: Default>>(
         &(),
         actor,
         &TRUSTING,
-    );
+    )
+    .expect("a whole history");
     let prints: std::collections::BTreeMap<_, _> = received
         .outcome
         .taken
@@ -692,6 +703,7 @@ impl Door {
             &self.ada,
             trusting,
         )
+        .expect("a whole history")
     }
 
     /// Why a post of `prints` was refused whole.
@@ -786,7 +798,8 @@ fn the_box_door_takes_only_the_posters_changes() {
         &(),
         &door.ada,
         &TRUSTING,
-    );
+    )
+    .expect("a whole history");
     assert_eq!(again.outcome.already, vec![seal_hash(&door.theirs)]);
 }
 
@@ -842,7 +855,8 @@ fn a_stores_own_rule_refuses_what_the_shared_rule_takes() {
         &(),
         &door.ada,
         &TRUSTING,
-    );
+    )
+    .expect("a whole history");
     let taken: BTreeSet<_> = ruled.outcome.taken.iter().map(|(name, _)| *name).collect();
     assert_eq!(taken, [seal_hash(mine), seal_hash(&signature(mine))].into());
     let refused: Vec<_> = ruled
@@ -928,7 +942,8 @@ fn the_box_door_takes_a_change_only_with_its_writers_signature() {
         &(),
         &door.ada,
         &TRUSTING,
-    );
+    )
+    .expect("a whole history");
     let reasons: Vec<_> = lone.outcome.refused.into_iter().map(|r| r.reason).collect();
     assert_eq!(reasons, vec![Reason::Unaccompanied]);
 
