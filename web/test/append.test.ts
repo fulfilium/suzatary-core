@@ -30,7 +30,7 @@ const sha = (text: string): string => createHash("sha256").update(text, "utf8").
 
 /** A replica's acts, each sealed by the one core instance that read it: the objects cross once per act. */
 const writing = <T>(held: readonly Named[], write: (append: (event: string) => Named[]) => T): T => {
-  const t = new core.Todos(objectsOf(held))
+  const t = core.Todos.fromKeeper(objectsOf(held))
   try {
     return write(event => appendTo(t, event).objects)
   } finally {
@@ -70,7 +70,7 @@ test("the core spells an undo, a redo and a refused confirmation from what the r
   const todo = cast.world.todos.urgent.id
   const done = writing(base, append => append(lifecycleEvent(core, "Completed", todo, "2026-09-10T12:00:00", actor)))
   const spelled = <T>(held: readonly Named[], ask: (t: Todos) => T): T => {
-    const t = new core.Todos(objectsOf(held))
+    const t = core.Todos.fromKeeper(objectsOf(held))
     try {
       return ask(t)
     } finally {
@@ -93,7 +93,7 @@ test("the core spells a new todo, a subtodo and a change from what the replica h
   const fields = { body: "Pay the rent", category: "", rationale: "" }
   const at = "2026-09-30T12:00:00"
   const spelled = (held: readonly Named[], ask: (t: Todos) => string): { todo: string; event: string; follows: readonly string[] } => {
-    const t = new core.Todos(objectsOf(held))
+    const t = core.Todos.fromKeeper(objectsOf(held))
     try {
       return JSON.parse(ask(t)) as { todo: string; event: string; follows: readonly string[] }
     } finally {
@@ -113,7 +113,7 @@ test("the core spells a new todo, a subtodo and a change from what the replica h
   assert.equal(changed.todo, ids[0])
   assert.match(changed.event, /A new action line/)
   const refused = (more: object): void => {
-    const t = new core.Todos(objectsOf(base))
+    const t = core.Todos.fromKeeper(objectsOf(base))
     try {
       t.add(JSON.stringify({ ...fields, ...more }), setting, at, actor, "[]")
     } finally {

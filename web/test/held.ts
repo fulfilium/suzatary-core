@@ -146,7 +146,7 @@ export const entriesOf = (
   others: Chains,
 ): FoldPayload => {
   holdIn(others, chain, heldChain(core, chain, links, untrusted).store)
-  const todos = new core.Todos(objectsOf(links))
+  const todos = core.Todos.fromKeeper(objectsOf(links))
   try {
     return listOf(todos, at, untrusted, chain, others)
   } finally {

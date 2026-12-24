@@ -251,7 +251,7 @@ test("a chain whose policy alone moved is held again, and links as a fresh set u
   const served = { kind: "refIn", store: "life", entity: "email-harrow" }
   const completed = chains.map(c => {
     if (c.name !== "life") return c
-    const t = new core.Todos(objectsOf(c.objects))
+    const t = core.Todos.fromKeeper(objectsOf(c.objects))
     try {
       const written = JSON.parse(t.append(core.lifecycle("Completed", "email-harrow", "2026-09-01T12:00:00", "triage", ""), null)) as { objects: Shipped[] }
       return { ...c, objects: [...c.objects, ...named(written.objects)] }
