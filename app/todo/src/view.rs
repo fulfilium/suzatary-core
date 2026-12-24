@@ -387,11 +387,11 @@ pub fn entry<R: Render + ?Sized>(
         conflicts: entry
             .conflicts
             .iter()
-            .map(|(kind, names)| {
-                (
-                    kind.as_str().to_owned(),
-                    names.iter().map(|n| n.to_hex()).collect(),
-                )
+            .filter_map(|(kind, names)| match kind {
+                Written::State | Written::Spec | Written::Content | Written::Effects => {
+                    Some((kind.to_string(), names.iter().map(|n| n.to_hex()).collect()))
+                }
+                Written::Entry(_) => None,
             })
             .collect(),
         authored: content_of(entry, by_hash)
