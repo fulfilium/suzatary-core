@@ -692,7 +692,7 @@ the CLI's; what blocks it is below.
 - **The CLI's `serve` is not a crate yet.** A trial move into the crate leaves 42 paths into the
   CLI unresolved, and the CLI's other verbs name `serve` back:
   - `serve` names the instance (`Instance`, `Reserve`, `File`, `InstanceEdits`, `Mounts`,
-    `Plugins`, `Project`), `wiring` (`Ground`, `Opened`, `Stores`), `stamp` (`build`, `release`,
+    `Plugins`, `Project`), `wiring` (`Opened`, `Stores`), `stamp` (`build`, `release`,
     `Release`) and nine verbs' helpers: `secretary` (`Acting`, `ActingStores`, `Postman`,
     `system_prompt`, `BRIEF`), `mail` (`tokens`, `syncer`, `notmuch`, `google_grants`), `plugin`
     (`sync`, `effects`, `components`), `google::sync_calendars`, `notify::push`,

@@ -760,9 +760,10 @@ fn plugins(declared: &Declared<'_>, observed: &Observed<'_>) -> Overview {
             };
             let through = (group == Group::Plugins).then(|| format!("Through the {name} plugin."));
             let credentials: Vec<Overview> = manifest
+                .allowed()
                 .credentials()
                 .map(|credential| {
-                    let (_, read) = observed.read(&[manifest.link(credential)]);
+                    let (_, read) = observed.read(&[manifest.allowed().link(credential)]);
                     let standing = observed
                         .secret(credential.as_str(), declared.release)
                         .join(read)
@@ -800,7 +801,7 @@ fn plugins(declared: &Declared<'_>, observed: &Observed<'_>) -> Overview {
                 if Role::reading(name, declared.accounts).is_some() {
                     return Vec::new();
                 }
-                let (_, ran) = observed.read(&[manifest.ran()]);
+                let (_, ran) = observed.read(&[manifest.allowed().ran()]);
                 let standing = ran.join(store);
                 vec![Overview::line(
                     group,
@@ -1376,7 +1377,7 @@ pub(crate) mod tests {
                     .join(&failed(role.key(table.name())));
             }
             let (overview, _) = world.read();
-            for (table, role) in roles.iter().filter(|(table, _)| table.credentials().next().is_none()) {
+            for (table, role) in roles.iter().filter(|(table, _)| table.allowed().credentials().next().is_none()) {
                 let own = overview.0.iter().find(|((_, slot), _)| *slot == Slot::Plugin(table.name().clone()));
                 let unreadable = matches!(world.seen.get(table.name()), Some(Store::Unreadable(_)));
                 match (role, own) {

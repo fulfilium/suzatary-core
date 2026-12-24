@@ -8,7 +8,7 @@ use suzatary_health::health::plugin::CredentialName;
 use suzatary_mail::mail::address::EmailAddress;
 use suzatary_mail::mail::oauth::OauthError;
 
-use crate::bearer::kept_client;
+use crate::bearer::client;
 use crate::sign_in::ask;
 use crate::{Effects, Rotated};
 
@@ -50,8 +50,7 @@ impl CodeSignIn {
             code: "grant".to_owned(),
             description: why,
         };
-        let client =
-            kept_client(flow, name, effects).map_err(|unset| refused(unset.to_string()))?;
+        let client = client(flow, name, effects).map_err(|unset| refused(unset.to_string()))?;
         let link = flow
             .authorize(
                 &client.id,

@@ -815,8 +815,7 @@ reload. `web/e2e/writewait.bench.ts` loses a row each time a route goes.
    - **The bound.** One bound, an hour from the request's `at`, for the first claim and the
      retry; past it the box closes the turn with `Round::close`'s shape, said by the box, and
      Regenerate asks again. The first start claims nothing today's `waiting` would not resume,
-     except a question answered unseen. `suzatary secretary owed --compare` prints both
-     readings, and the reorders, for a store before the deploy.
+     except a question answered unseen.
    - **The shapes.** A stop is the shipped `Stopped`. A rewind is `Again { question, how }`,
      taken only when it rests on every live turn descending from its question and refused
      while a working claim covers it. Erase names lines, not turn indices.
@@ -825,7 +824,7 @@ reload. `web/e2e/writewait.bench.ts` loses a row each time a route goes.
    - **`CLIENT_MIN`** becomes 14 where the box first writes `Began`, since an older tab cannot
      decode the skeleton, and 15 where the say and stop routes go.
    - **Three pull requests:** the box's order and reads (with the shipped rule's missing
-     `carried` check and the compare command); the claim; then the tab.
+     `carried` check and the compare command, deleted once the claim was deployed); the claim; then the tab.
    *Measured at (a), the box's order and reads (2.1.162, release build, 14,111 lines, 5 posts a
    run):* the box's acceptance of one posted line, before and after the receipt answers from the
    store read under the lock: 137 and 153 ms median before, 89, 108 and 125 after; run again

@@ -32,7 +32,6 @@ prodrome_dag = { package = "prodrome-dag", git = "https://github.com/fulfilium/p
 prodrome_declared = { package = "prodrome-declared", git = "https://github.com/fulfilium/prodrome", rev = "ba32e8ec74e778598b49f26d3ec86a0da5f355ed" }
 prodrome_store = { package = "prodrome-store", git = "https://github.com/fulfilium/prodrome", rev = "ba32e8ec74e778598b49f26d3ec86a0da5f355ed" }
 prodrome_tags = { package = "prodrome-tags", git = "https://github.com/fulfilium/prodrome", rev = "ba32e8ec74e778598b49f26d3ec86a0da5f355ed" }
-prodrome_nest = { package = "prodrome-nest", git = "https://github.com/fulfilium/prodrome", rev = "ba32e8ec74e778598b49f26d3ec86a0da5f355ed" }
 prodrome_digest = { package = "prodrome-digest", git = "https://github.com/fulfilium/prodrome", rev = "ba32e8ec74e778598b49f26d3ec86a0da5f355ed" }
 # The terms, the evaluator, the todo schema and the readings of a todo, which the core re-exports.
 # The todo schema is built without its reference payload, as the core is.

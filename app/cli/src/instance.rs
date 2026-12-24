@@ -22,6 +22,7 @@ pub(crate) mod project;
 mod pushed;
 pub(crate) mod repin;
 mod roots;
+mod text;
 
 pub use chain_dir::{ChainDir, ChainDirs, Charted};
 pub use edits::{InstanceEdits, editing};
@@ -435,6 +436,18 @@ impl Instance {
     #[must_use]
     pub fn inbox_store(&self) -> Objects<suzatary_inbox::secretary::inbox_event::InboxEvent> {
         Objects::open(self.secretary.inbox.clone())
+    }
+
+    /// How each model last answered this box.
+    #[must_use]
+    pub fn model_health(&self) -> suzatary_io_local::model_health::Answered {
+        suzatary_io_local::model_health::beside(&self.mail.heartbeat)
+    }
+
+    /// How each outside source last answered this box.
+    #[must_use]
+    pub fn source_health(&self) -> suzatary_io_local::source_health::Health {
+        suzatary_io_local::source_health::beside(&self.mail.heartbeat)
     }
 
     /// The memory's one opener.

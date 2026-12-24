@@ -6,32 +6,20 @@
 
 use std::fmt::Write as _;
 use std::path::Path;
-use std::sync::atomic::{AtomicU64, Ordering};
 
 use prodrome_data::event::{Actor, canonical};
-use suzatary_base::capability::{Datetime, Entropy};
+use suzatary_base::capability::Datetime;
 use suzatary_base::conversation_id::ConversationId;
 use suzatary_conversations::secretary::outcome::Outcome;
 use suzatary_conversations::secretary::store::{
     Covered, Entry, Kind, Namer, Rewind, RunId, Scope, Title,
 };
 use suzatary_conversations::secretary::taint::Taint;
+use suzatary_lines::nothing::Counting;
 use suzatary_lines::secretary::answer::Answer;
 use suzatary_lines::secretary::line_event::LineEvent;
 use suzatary_lines::secretary::spoken::{Plain, Spoken};
 use suzatary_memory::secretary::words::Words;
-
-/// Each draw the next number, so the keys are fixed.
-#[derive(Default)]
-struct Counting(AtomicU64);
-
-impl Entropy for Counting {
-    fn fill(&self, bytes: &mut [u8]) -> Result<(), String> {
-        bytes.fill(0);
-        bytes[..8].copy_from_slice(&self.0.fetch_add(1, Ordering::Relaxed).to_le_bytes());
-        Ok(())
-    }
-}
 
 fn at() -> Datetime {
     Datetime::new(2026, 11, 3, 9, 30, 0, 0).expect("an instant")

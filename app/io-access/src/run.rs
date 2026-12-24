@@ -120,7 +120,7 @@ pub struct Ran {
 }
 
 /// The stderr bytes kept, from the end, since a check a model proposed may write without end.
-pub const STDERR_KEPT: usize = 64 << 10;
+const STDERR_KEPT: usize = 64 << 10;
 
 #[derive(Debug, thiserror::Error)]
 pub enum RunError {

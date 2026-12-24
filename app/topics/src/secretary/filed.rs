@@ -73,7 +73,7 @@ pub fn file(
 }
 
 /// [`file()`], under the inbox's hold the caller has taken.
-pub fn file_held(
+fn file_held(
     conversations: conversations::Conversations<'_>,
     inbox: &dyn Prodrome<InboxEvent>,
     chains: &[Chain<'_>],
@@ -187,13 +187,8 @@ impl<'a> TriageCards<'a> {
         }
     }
 
-    /// The same act asked again answers the card already here.
-    pub fn file_act(
-        &self,
-        at: Datetime,
-        act: suzatary_inbox::secretary::acts::Act,
-        reasons: Reasons,
-    ) -> Result<ProposalRef, Refusal> {
+    /// The agent's conversation, opened when no card of it was filed yet.
+    fn opened(&self, at: Datetime) -> Result<ConversationId, Refusal> {
         let conversation = triage_conversation();
         opened(
             self.conversations,
@@ -202,6 +197,17 @@ impl<'a> TriageCards<'a> {
             &Proposer::Triage,
             at,
         )?;
+        Ok(conversation)
+    }
+
+    /// The same act asked again answers the card already here.
+    pub fn file_act(
+        &self,
+        at: Datetime,
+        act: suzatary_inbox::secretary::acts::Act,
+        reasons: Reasons,
+    ) -> Result<ProposalRef, Refusal> {
+        let conversation = self.opened(at)?;
         let (filed, _) = file(
             self.conversations,
             self.inbox,
@@ -237,14 +243,7 @@ impl<'a> TriageCards<'a> {
         serves: Option<TodoRef>,
         check: &dyn Fn(&Changeset) -> Result<(), Refusal>,
     ) -> Result<Carded, Refusal> {
-        let conversation = triage_conversation();
-        opened(
-            self.conversations,
-            &conversation,
-            "Proposed by the triage agent",
-            &Proposer::Triage,
-            at,
-        )?;
+        let conversation = self.opened(at)?;
         let _held = self.inbox.locked()?;
         let fold = inbox::fold(self.inbox)?;
         let open = open_card(&fold, &changeset);

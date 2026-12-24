@@ -129,13 +129,9 @@ pub fn readable(path: &RepoPath, bytes: &[u8]) -> Result<String, RepoFailure> {
     if text.len() <= MAX_TEXT_BYTES {
         return Ok(text.into_owned());
     }
-    let mut cut = MAX_TEXT_BYTES;
-    while !text.is_char_boundary(cut) {
-        cut -= 1;
-    }
     Ok(format!(
         "{}\n[cut at {MAX_TEXT_BYTES} of {} bytes]",
-        &text[..cut],
+        &text[..text.floor_char_boundary(MAX_TEXT_BYTES)],
         text.len()
     ))
 }

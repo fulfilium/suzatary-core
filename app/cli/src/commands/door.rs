@@ -644,7 +644,6 @@ impl Lists {
             .collect())
     }
 
-    /// Both lists' terms, read as `scripts/public-tree.sh` reads them.
     /// Every rule of the leak guard over the term lists and the deployment's own words, read
     /// now: what a word bound for a public place must not match. `Err` says why a list could
     /// not be read.
@@ -656,6 +655,7 @@ impl Lists {
         Ok(Matcher::new(&self.terms()?, &words, Scope::Whole))
     }
 
+    /// Both lists' terms, read as `scripts/public-tree.sh` reads them.
     fn terms(&self) -> Result<Vec<String>, String> {
         let mut terms = Vec::new();
         for path in &self.terms {

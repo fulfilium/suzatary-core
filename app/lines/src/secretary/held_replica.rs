@@ -1192,8 +1192,7 @@ impl HeldReplica {
         let ring = self.kept.rows.holding().keys().clone();
         // A key still held may be dead already, retired by a line held or a reseal the rows
         // read, and waiting on its purge, which fetches the lines naming it first.
-        let mut dead = self.lines.dead(&|key| ring.holds(key));
-        dead.extend(self.outlines.retired(&pending, &|key| ring.holds(key)));
+        let dead = self.dead(&pending, &|key| ring.holds(key));
         let husked = given
             .into_iter()
             .map(|(name, text)| {
@@ -1309,14 +1308,17 @@ impl HeldReplica {
         if keys.is_empty() {
             return keys;
         }
-        // What a line held kills, and what the box's rule retires over the skeleton the tab
-        // holds, an erasure whose content it never fetched included.
-        let mut dead = self.lines.dead(&|name| keys.holds(name));
-        dead.extend(
-            self.outlines
-                .retired(&self.pending(), &|name| keys.holds(name)),
-        );
+        let dead = self.dead(&self.pending(), &|name| keys.holds(name));
         keys.without(&dead)
+    }
+
+    /// The keys `holds` admits that are dead: what a line held kills, and what the box's rule
+    /// retires over the skeleton the tab holds with `beside`, an erasure whose content it never
+    /// fetched included.
+    fn dead(&self, beside: &[Parsed], holds: &dyn Fn(&KeyName) -> bool) -> BTreeSet<KeyName> {
+        let mut dead = self.lines.dead(holds);
+        dead.extend(self.outlines.retired(beside, holds));
+        dead
     }
 
     /// `step` taken, and the readings told the landed row it leaves.
@@ -1475,8 +1477,7 @@ impl HeldReplica {
         let holding = self.kept.rows.holding().into_owned();
         let ring = holding.keys();
         let pending = self.pending();
-        let mut dead = self.lines.dead(&|key| ring.holds(key));
-        dead.extend(self.outlines.retired(&pending, &|key| ring.holds(key)));
+        let mut dead = self.dead(&pending, &|key| ring.holds(key));
         dead.extend(told.iter().cloned());
         ring.iter()
             .map(|(name, _)| name)

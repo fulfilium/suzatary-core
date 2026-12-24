@@ -54,10 +54,7 @@ impl JwtBearer {
     /// [`ManifestError::FlowData`] for a token endpoint that is not https or loopback, or a scope
     /// that is not printable text.
     pub fn declare(grant: &str, token: &str, scope: &str) -> Result<Self, ManifestError> {
-        let refused = |why: String| ManifestError::FlowData {
-            grant: grant.to_owned(),
-            why,
-        };
+        let refused = declared::refused(grant);
         Ok(Self {
             token: declared::endpoint(token).map_err(&refused)?,
             scope: declared::scope(scope).map_err(&refused)?,

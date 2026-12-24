@@ -95,7 +95,7 @@ impl Step {
     /// ([`suzatary_conversations::secretary::search::words`]), whatever its words. A turn of
     /// another step may still say none: its text may be blank.
     #[must_use]
-    pub fn says_nothing(&self) -> bool {
+    pub(crate) fn says_nothing(&self) -> bool {
         match self {
             Step::Noted | Step::Acts | Step::Works => true,
             Step::Opened { .. }
