@@ -3,14 +3,14 @@
 
 use std::sync::LazyLock;
 
-use crate::secretary::proposal::{Draft, Forward, Forwarded};
-use crate::secretary::{acts, changes, proposal, saying};
+use crate::secretary::proposal::{Draft, Forward, Forwarded, Remembering};
+use crate::secretary::{acts, changes};
 use changes::Changeset;
-use prodrome_data::literal::codec::{Constructor, Literal as _, Record};
+use prodrome_data::literal::codec::{Constructor, Literal as _};
+use suzatary_connect::connect::Connection;
 use suzatary_held::held_value::Held;
 use suzatary_held::secretary::attached::Attached;
 use suzatary_held::secretary::attachment_source::AttachmentSource;
-use suzatary_mail::mail::slot::Slot;
 use suzatary_mail::mail::{StoredMessage, StoredPart};
 use suzatary_record::record::{Source, SubTodo};
 use suzatary_record::todo::price;
@@ -22,58 +22,16 @@ pub static SIGNATURES: LazyLock<Vec<Constructor>> = LazyLock::new(|| {
         Draft::CONSTRUCTORS,
         Forward::CONSTRUCTORS,
         Forwarded::CONSTRUCTORS,
-        &[
-            proposal::REMEMBER,
-            proposal::CONSOLIDATE,
-            suzatary_todo::decisions::DECIDE,
-        ],
+        Remembering::CONSTRUCTORS,
+        suzatary_todo::decisions::Draft::CONSTRUCTORS,
         Changeset::CONSTRUCTORS,
-        &[
-            changes::ADD,
-            changes::ADD_FROM,
-            <Source as Record>::CONSTRUCTOR,
-            changes::UPDATE,
-            changes::COMPLETE,
-            changes::CANCEL,
-            changes::REOPEN,
-            changes::TEND,
-            changes::REPRICE,
-            changes::SITUATION,
-            changes::MOVES,
-            changes::MEMBERS,
-            saying::NOTE,
-            saying::REVISE_NOTE,
-            saying::RETIRE_NOTE,
-            price::FLAT_PRICE,
-            price::RECUR_PRICE,
-            price::PERIODIC_PRICE,
-        ],
+        changes::Act::CONSTRUCTORS,
+        &[price::FLAT_PRICE],
+        price::Price::CONSTRUCTORS,
+        Source::CONSTRUCTORS,
         SubTodo::CONSTRUCTORS,
-        &Slot::ALL.map(Slot::constructor),
-        &[
-            acts::SECRET,
-            acts::WEB,
-            acts::PATCH,
-            acts::DRIVE_READ,
-            acts::CODING_SESSION,
-            acts::DEVICE,
-            acts::SIGN_IN,
-            acts::SIGN_IN_CODE,
-            acts::AUTH_CODE,
-            acts::UNLOCK_STORE,
-            acts::CONNECT,
-            acts::DISCONNECT,
-            acts::GRANT,
-            suzatary_connect::connect::CONNECTION,
-            acts::ERASE,
-            acts::AFRESH,
-            acts::RETRACT,
-            acts::NOISE,
-            acts::RESTORE,
-            acts::CALENDAR_EVENT,
-            acts::CALENDAR_INVITE,
-            acts::MICROSOFT_CALENDAR_EVENT,
-        ],
+        acts::Act::CONSTRUCTORS,
+        Connection::CONSTRUCTORS,
         WebRequest::CONSTRUCTORS,
         Attached::CONSTRUCTORS,
         AttachmentSource::CONSTRUCTORS,
@@ -110,7 +68,6 @@ mod tests {
             Changes(chain, acts)
             Add(todo, body, rationale, kind, category, priority, detail, waiting_on)
             AddFrom(todo, body, rationale, kind, category, priority, detail, waiting_on, source, created, parent)
-            Source(sender, subject, date, hash, thread_id, message_id)
             Update(todo, body, detail, detail_append, rationale, priority, waiting_on, clear_waiting_on, category, subtodos, defer_to)
             Complete(todo, note)
             Cancel(todo, note)
@@ -126,10 +83,8 @@ mod tests {
             FlatPrice(percent)
             RecurPrice(days, from_percent, to_percent)
             PeriodicPrice(days, from_percent, to_percent)
+            Source(sender, subject, date, hash, thread_id, message_id)
             SubTodo(body, done)
-            Auth(account)
-            AuthSend(account)
-            AuthCalendar(account)
             Secret(name, why)
             Web(request, rule)
             Patch(repo, visibility, base, patch, message)
@@ -138,20 +93,23 @@ mod tests {
             Device(actor, key)
             SignIn(since)
             SignInCode(url)
-            AuthCode(grant, account)
             UnlockStore(after)
             Connect(connection)
             Disconnect(connection)
             Grant(plugin, origin)
-            Connection(template, params)
-            Erase(fact, keys)
-            Afresh(conversation, turn)
-            Retract(node)
-            Noise(sender, message)
-            Restore(card)
+            AuthCode(grant, account)
             CalendarEvent(account, title, when, place)
             CalendarInvite(account, title, when, place, attendees)
             MicrosoftCalendarEvent(account, title, when, place)
+            Erase(fact, keys)
+            Retract(node)
+            Afresh(conversation, turn)
+            Noise(sender, message)
+            Restore(card)
+            Auth(account)
+            AuthSend(account)
+            AuthCalendar(account)
+            Connection(template, params)
             Search(query)
             Fetch(url)
             Attached(source, name, media, size, sha256)

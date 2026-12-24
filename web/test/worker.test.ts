@@ -129,7 +129,7 @@ test("law: an answer by message is the in-thread core's answer, as the box's cha
       linkSet.free()
       const id = rg.pick(todos)
       const ms = Date.parse(`${at}Z`)
-      const t: Todos = new core.Todos(objectsOf(life))
+      const t: Todos = core.Todos.fromKeeper(objectsOf(life))
       assert.deepEqual(JSON.parse(new TextDecoder().decode((await r.ask({ type: "Thirty", chain: "life", id, ms }, "Page")).bytes)), JSON.parse(new TextDecoder().decode(thirtyOf(t, set, chain.untrusted, "life", id, time.moment(ms)).bytes)))
       t.free()
     } finally {

@@ -44,7 +44,7 @@ impl Proposer {
                 // Every other act the box asks for is its own, and each is named here, so a new
                 // act decides which it is rather than falling to one.
                 Proposal::Act(
-                    Act::Consent { .. }
+                    Act::Consent(_)
                     | Act::Web { .. }
                     | Act::Patch { .. }
                     | Act::DriveRead { .. }
@@ -60,7 +60,7 @@ impl Proposer {
                     | Act::Retract { .. }
                     | Act::Afresh { .. }
                     | Act::AuthCode { .. }
-                    | Act::CalendarEvent { .. }
+                    | Act::CalendarEvent(_)
                     | Act::Noise { .. }
                     | Act::Restore { .. },
                 )
