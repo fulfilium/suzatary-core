@@ -262,6 +262,14 @@ wrong, not the mechanism.
 - A stored format is frozen once shipped; evolution adds kinds. Held by the `.golden` files beside
   the crates that store (`app/lines/tests/stored.golden`, `app/inbox/tests/inbox_events.golden` and the
   others) and by `suzatary verify --pins`.
+- A kept reading is the reading computed again, so nothing marks one stale. It takes one of two
+  shapes. A `Table` (`app/base/src/table.rs`) keeps a pure function's answers by a name of what the
+  function read: a store's version, a text, files as they stood. What an erasure empties is not in
+  that name, so its holder drops the entry. Or the value that owns what was read computes the reading
+  when first asked, as a chain's `Readings` (`app/signatures/src/chain_set.rs`) does for each stretch
+  between two event dates; a write makes a new value. An answer kept for a length of time (a GitHub
+  token) is neither: its source cannot say whether it moved. Held by the law in `table.rs` and
+  those in `app/stores/tests/chain_set.rs`.
 
 **Authority**
 
