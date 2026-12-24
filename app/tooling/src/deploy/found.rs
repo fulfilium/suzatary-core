@@ -1,6 +1,7 @@
-use super::host::{git, systemctl};
+use super::host::systemctl;
 use super::{Asked, Beside, Deploy, io, refused};
 use crate::Error;
+use crate::git;
 use crate::lock::Lock;
 use crate::oid::Oid;
 use crate::system::System;
@@ -66,7 +67,7 @@ impl Deploy {
         let units = self.units()?;
         let user = &site.user;
         self.lock(user, &site.git_dir)?;
-        let pending = self.host.text(&mut git(
+        let pending = self.host.text(&mut git::at(
             user,
             &["status", "--porcelain", "--", "flake.lock", "flake.nix"],
         ))?;
@@ -155,7 +156,7 @@ impl Deploy {
         }
         let git_dir = PathBuf::from(
             self.host
-                .text(&mut git(&user, &["rev-parse", "--absolute-git-dir"]))?,
+                .text(&mut git::at(&user, &["rev-parse", "--absolute-git-dir"]))?,
         );
         Ok((
             Site {
@@ -203,7 +204,7 @@ impl Deploy {
     /// The blob `path` is at HEAD in `user`, or `refusal` where HEAD has none.
     fn blob(&self, user: &Path, path: &str, refusal: impl Into<String>) -> Result<Oid, Error> {
         let named = self.host.ask(
-            &mut git(user, &["rev-parse", &format!("HEAD:{path}")]),
+            &mut git::at(user, &["rev-parse", &format!("HEAD:{path}")]),
             refusal,
         )?;
         Oid::parse(&named)
@@ -235,7 +236,7 @@ impl Deploy {
             .to_string_lossy()
             .into_owned();
         let listed = self.host.run(
-            git(user, &["ls-files", "--error-unmatch", "--", &path])
+            git::at(user, &["ls-files", "--error-unmatch", "--", &path])
                 .stdout(Stdio::null())
                 .stderr(Stdio::null()),
         )?;
@@ -244,7 +245,7 @@ impl Deploy {
         }
         let pending = self
             .host
-            .text(&mut git(user, &["status", "--porcelain", "--", &path]))?;
+            .text(&mut git::at(user, &["status", "--porcelain", "--", &path]))?;
         if !pending.is_empty() {
             return refused(format!(
                 "{} has uncommitted changes to {path}, which the carried file would overwrite. \
@@ -254,7 +255,7 @@ impl Deploy {
         }
         // The old web may save settings into it during the build; the move checks this blob again.
         let head = format!("HEAD:{path}");
-        let blob = Oid::parse(&self.host.text(&mut git(user, &["rev-parse", &head]))?)?;
+        let blob = Oid::parse(&self.host.text(&mut git::at(user, &["rev-parse", &head]))?)?;
         Ok(Carried { copy, path, blob })
     }
 

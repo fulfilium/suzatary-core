@@ -43,7 +43,7 @@ root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$root"
 . "$root/scripts/nix-out.sh"
 
-# Each scene fails after $SUZATARY_E2E_SCENE_MS (default five minutes), so a wait that never ends
+# Each scene fails after $SUZATARY_E2E_SCENE_MS (default seven minutes), so a wait that never ends
 # cannot hold the gate.
 
 # Shards: default four, or one per core where fewer; a non-count is refused before any build.

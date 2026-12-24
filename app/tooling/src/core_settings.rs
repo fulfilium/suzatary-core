@@ -6,9 +6,8 @@
 //! Every call goes through `Hub`, which names a read and a write apart, so `--dry` sends the
 //! reads and prints the writes by what each call is, never by reading its arguments.
 
-use crate::Error;
+use crate::{Error, process};
 use serde_json::{Value, json};
-use std::io::Write;
 use std::process::{Command, Stdio};
 
 /// The workflows that run in core; every other one is turned off.
@@ -98,13 +97,13 @@ impl<H: Hub> Hub for Dry<H> {
 
 impl Hub for Gh {
     fn read(&mut self, args: &[&str]) -> Result<String, Error> {
-        crate::process::out(&mut gh(args))
+        process::out(&mut gh(args))
     }
 
     fn write(&mut self, args: &[&str], body: Option<&Value>) -> Result<(), Error> {
         let mut cmd = gh(args);
         match body {
-            None => crate::process::out(&mut cmd).map(|_| ()),
+            None => process::out(&mut cmd).map(|_| ()),
             Some(body) => piped(&mut cmd, &body.to_string()),
         }
     }
@@ -122,31 +121,9 @@ impl Hub for Gh {
     }
 }
 
-/// `cmd` run with `text` on its stdin.
+/// `cmd` run with `text` on its stdin, its answer dropped and its words shown.
 fn piped(cmd: &mut Command, text: &str) -> Result<(), Error> {
-    let program = cmd.get_program().to_string_lossy().into_owned();
-    let failed = |why: String| Error::Run {
-        command: program.clone(),
-        why,
-    };
-    let mut child = cmd
-        .stdin(Stdio::piped())
-        .stdout(Stdio::null())
-        .stderr(Stdio::inherit())
-        .spawn()
-        .map_err(|e| failed(e.to_string()))?;
-    child
-        .stdin
-        .take()
-        .ok_or_else(|| failed("no stdin".into()))?
-        .write_all(text.as_bytes())
-        .map_err(|e| failed(e.to_string()))?;
-    let status = child.wait().map_err(|e| failed(e.to_string()))?;
-    if status.success() {
-        Ok(())
-    } else {
-        Err(failed(format!("exited {status}")))
-    }
+    process::fed(cmd.stdout(Stdio::null()).stderr(Stdio::inherit()), text).map(|_| ())
 }
 
 fn say(text: &str) {
@@ -159,7 +136,7 @@ fn rows(text: &str) -> impl Iterator<Item = Vec<&str>> {
 }
 
 fn read_token() -> Result<Token, Error> {
-    let said = crate::process::out(Command::new("secretspec").args([
+    let said = process::out(Command::new("secretspec").args([
         "get",
         TOKEN,
         "--file",

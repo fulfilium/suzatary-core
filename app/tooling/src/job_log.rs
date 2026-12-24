@@ -41,7 +41,7 @@ pub(crate) fn plain(line: &str) -> String {
 
 /// What a red half's logs say, read once; the names are of the whole logs.
 #[derive(Clone, PartialEq, Eq, Debug, Default)]
-pub struct Red {
+pub(crate) struct Red {
     /// The steps whose summary row says `<step> FAILED`, each once.
     pub steps: Vec<String>,
     /// The red scenes (`<file>: <scene>`), each once, without their assertions.
@@ -50,7 +50,7 @@ pub struct Red {
 
 impl Red {
     #[must_use]
-    pub fn of(log: &str) -> Red {
+    pub(crate) fn of(log: &str) -> Red {
         let lines: Vec<String> = log.lines().map(plain).collect();
         Red {
             steps: once(lines.iter().filter_map(|line| failed_step(line))),

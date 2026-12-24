@@ -4,12 +4,11 @@
 
 use crate::gate_run::{Train, said};
 use crate::oid::Oid;
-use crate::{Error, Outcome};
+use crate::{Error, Outcome, process};
 use serde_json::json;
 use std::fmt::Write as _;
-use std::io::Write as _;
 use std::path::PathBuf;
-use std::process::{Command, Stdio};
+use std::process::Command;
 
 fn say(text: &str) {
     eprintln!("train: {text}");
@@ -98,22 +97,12 @@ impl Train {
 
     /// `reading` handed to the deployed app's `todo keep`.
     fn keep(&self, reading: &serde_json::Value) -> Result<(), Error> {
-        let mut child = Command::new(self.deployed_app()?)
-            .args(["todo", "keep"])
-            .stdin(Stdio::piped())
-            .stdout(Stdio::from(std::io::stderr()))
-            .spawn()
-            .map_err(|e| said(format!("the app did not start: {e}")))?;
-        let written = child
-            .stdin
-            .take()
-            .map(|mut stdin| stdin.write_all(reading.to_string().as_bytes()));
-        let status = child
-            .wait()
-            .map_err(|e| said(format!("the app did not end: {e}")))?;
-        match written {
-            Some(Ok(())) if status.success() => Ok(()),
-            _ => Err(said(format!("`todo keep` ended with {status} (above)"))),
-        }
+        process::fed(
+            Command::new(self.deployed_app()?)
+                .args(["todo", "keep"])
+                .stdout(std::io::stderr()),
+            &reading.to_string(),
+        )
+        .map(|_| ())
     }
 }

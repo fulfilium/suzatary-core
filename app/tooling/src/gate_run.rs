@@ -35,7 +35,7 @@ fn stub() -> Option<PathBuf> {
 }
 
 /// The train in this checkout: the runner and every resource a run owns.
-pub struct Train {
+pub(crate) struct Train {
     pub(crate) root: PathBuf,
     pub(crate) scripts: PathBuf,
     pub(crate) state: PathBuf,
@@ -54,7 +54,7 @@ pub(crate) fn said(text: impl Into<String>) -> Error {
 impl Train {
     /// The train whose gates judge against the data tree of the instance file `asked` names, or
     /// this checkout's; refused here if it is no data tree.
-    pub fn new(table: Table, asked: Option<&Path>) -> Result<Train, Error> {
+    pub(crate) fn new(table: Table, asked: Option<&Path>) -> Result<Train, Error> {
         let root = git::top()?;
         Ok(Train {
             scripts: std::env::var_os(SCRIPTS).map_or_else(|| root.join("scripts"), PathBuf::from),

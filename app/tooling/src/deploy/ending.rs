@@ -1,9 +1,10 @@
 use super::found::Site;
-use super::host::{Signals, git, resolved, systemctl};
+use super::host::{Signals, resolved, systemctl};
 use super::moves::{Move, commit_at};
 use super::roots::now_micros;
 use super::{Deploy, say};
 use crate::Error;
+use crate::git;
 use crate::lock::Lock;
 use crate::oid::Oid;
 use std::path::PathBuf;
@@ -119,7 +120,7 @@ impl Deploy {
             .iter()
             .map(|path| {
                 let at = format!("{}^:{path}", commit.deployed);
-                let out = git(&site.user, &["rev-parse", &at]).output().ok()?;
+                let out = git::at(&site.user, &["rev-parse", &at]).output().ok()?;
                 Oid::parse(String::from_utf8_lossy(&out.stdout).trim()).ok()
             })
             .collect();
@@ -132,7 +133,7 @@ impl Deploy {
         let message = ["-m", &subject, "-m", why];
         let reverted = blobs.is_some_and(|blobs| commit_at(&site.user, &paths, &blobs, &message));
         if reverted {
-            if !ran(&mut git(
+            if !ran(&mut git::at(
                 &site.user,
                 &[&["checkout", "HEAD", "--"][..], &paths].concat(),
             )) {
@@ -255,7 +256,7 @@ impl Deploy {
 /// Pushes the user repository under the push lock; a push that fails is said, with its command.
 pub(super) fn record(site: &Site) {
     let pushed = Lock::wait(&site.git_dir.join("suzatary-push.lock"))
-        .is_ok_and(|_held| ran(&mut git(&site.user, &["push", "--quiet"])));
+        .is_ok_and(|_held| ran(&mut git::at(&site.user, &["push", "--quiet"])));
     if !pushed {
         say(format!(
             "the user repository would not push; run: git -C {} push",

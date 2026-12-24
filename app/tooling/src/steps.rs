@@ -10,12 +10,12 @@ pub mod table;
 pub mod units;
 mod verb;
 
-use crate::{Error, Half, git};
+use crate::{Error, Half, git, process};
 use spec::{Spec, under};
 use std::collections::BTreeMap;
-use std::ffi::{OsStr, OsString};
+use std::ffi::OsString;
 use std::path::Path;
-pub use verb::{Asked, run};
+pub(crate) use verb::{Asked, run};
 
 /// The environment a step runs in.
 pub(crate) type Env = BTreeMap<OsString, OsString>;
@@ -350,13 +350,7 @@ pub struct Checkout {
 impl Checkout {
     /// The checkout at `root`.
     pub fn read(root: &Path) -> Result<Checkout, Error> {
-        let listed = git::out(&[
-            OsStr::new("-C"),
-            root.as_os_str(),
-            OsStr::new("ls-files"),
-            OsStr::new("--"),
-            OsStr::new("app"),
-        ])?;
+        let listed = process::out(&mut git::at(root, &["ls-files", "--", "app"]))?;
         let other_members: std::collections::BTreeSet<String> = listed
             .lines()
             .filter_map(|path| {

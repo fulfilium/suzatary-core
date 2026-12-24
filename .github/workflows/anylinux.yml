@@ -15,6 +15,7 @@ on:
       - scripts/box-vm.sh
       - scripts/serve-web.sh
       - scripts/root-serving.sh
+      - scripts/roots.sh
       - app/cli/src/paths.rs
       - .github/workflows/anylinux.yml
   pull_request:

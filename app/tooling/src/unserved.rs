@@ -56,7 +56,7 @@ impl StorePath {
 
 /// Which job asks.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Mode {
+pub(crate) enum Mode {
     Closure,
     List,
 }
@@ -333,7 +333,7 @@ fn write(path: PathBuf, text: String) -> Result<(), Error> {
 
 /// Measures the paths listed in `input` and writes `served.txt` and `unserved.txt` in `dir`. The
 /// environment names `UPSTREAM`, `CACHE` and `LIMIT`, the bytes one publication may add.
-pub fn run(mode: Mode, input: &Path, dir: &Path) -> Result<u8, Error> {
+pub(crate) fn run(mode: Mode, input: &Path, dir: &Path) -> Result<u8, Error> {
     let (upstream, cache) = (Narinfo(env("UPSTREAM")?), Narinfo(env("CACHE")?));
     let limit = env("LIMIT")?
         .parse()

@@ -172,7 +172,6 @@ impl Deploy {
         let (_, line) = self.host.out(self.script("publication-run.sh").args([
             "gh",
             &publications,
-            "any",
             &rev.to_string(),
             &e.cache_appear.to_string(),
             &e.cache_timeout.to_string(),

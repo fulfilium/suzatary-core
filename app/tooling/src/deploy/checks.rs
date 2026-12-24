@@ -1,8 +1,8 @@
 use super::found::{Carried, Found};
-use super::host::git;
 use super::revision::Revision;
 use super::{Deploy, Worktree, io, refused, say, unlink};
 use crate::Error;
+use crate::git;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
@@ -137,7 +137,7 @@ impl Deploy {
         let (mirror, rev) = (&revision.mirror, &self.rev);
         let tree = git_dir.join("suzatary-deploy-live");
         self.worktree = None;
-        let _ = git(mirror, &["worktree", "remove", "--force"])
+        let _ = git::at(mirror, &["worktree", "remove", "--force"])
             .arg(&tree)
             .stderr(Stdio::null())
             .status();
@@ -147,13 +147,14 @@ impl Deploy {
             }
             Err(_) | Ok(()) => {}
         }
-        self.host.run(&mut git(mirror, &["worktree", "prune"]))?;
+        self.host
+            .run(&mut git::at(mirror, &["worktree", "prune"]))?;
         self.worktree = Some(Worktree {
             mirror: mirror.clone(),
             tree: tree.clone(),
         });
         self.host.act(
-            git(mirror, &["worktree", "add", "--quiet", "--detach"])
+            git::at(mirror, &["worktree", "add", "--quiet", "--detach"])
                 .arg(&tree)
                 .arg(rev.to_string()),
             format!(

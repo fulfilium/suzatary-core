@@ -7,7 +7,7 @@
 /// The production part of a Rust file: everything before its first line `#[cfg(test)]`, the rule
 /// `scripts/size.sh` counts by.
 #[must_use]
-pub fn production(source: &str) -> &str {
+pub(super) fn production(source: &str) -> &str {
     source
         .match_indices("#[cfg(test)]")
         .find(|(at, _)| *at == 0 || source.as_bytes()[at - 1] == b'\n')
@@ -16,7 +16,7 @@ pub fn production(source: &str) -> &str {
 
 /// The tests of a Rust file: everything from its first line `#[cfg(test)]`.
 #[must_use]
-pub fn tests(source: &str) -> &str {
+pub(super) fn tests(source: &str) -> &str {
     &source[production(source).len()..]
 }
 
@@ -24,7 +24,7 @@ pub fn tests(source: &str) -> &str {
 /// attributes; a function's signature without its body, a struct's, an enum's or a trait's body
 /// without its methods' bodies.
 #[must_use]
-pub fn rust(source: &str) -> String {
+pub(super) fn rust(source: &str) -> String {
     let mut out = Vec::new();
     let mut pending = Vec::new();
     let mut lines = production(source).lines();
@@ -52,7 +52,7 @@ pub fn rust(source: &str) -> String {
 /// The exported declarations of a TypeScript module, each with the comment above it: a
 /// function's signature, a type's whole text, any other export's first line.
 #[must_use]
-pub fn typescript(source: &str) -> String {
+pub(super) fn typescript(source: &str) -> String {
     let mut out = Vec::new();
     let mut pending = Vec::new();
     let mut lines = source.lines().peekable();
@@ -80,7 +80,7 @@ pub fn typescript(source: &str) -> String {
 /// The public definitions of a Typst file: each `#let` whose name does not start with `_`, its
 /// first line and the comment above it.
 #[must_use]
-pub fn typst(source: &str) -> String {
+pub(super) fn typst(source: &str) -> String {
     let mut out = Vec::new();
     let mut pending = Vec::new();
     for line in source.lines() {

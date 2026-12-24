@@ -2,8 +2,8 @@
 // Generates web/static/tokens.css, web/src/view/tokens.ts and app/pages/src/measure.rs from
 // tokens.typ, evaluated by typst, so no colour or length has a second definition. Run inside nix develop .#triage.
 //
-//   node scripts/gen-tokens.mjs          write both files
-//   node scripts/gen-tokens.mjs --check  fail if either committed file is stale
+//   node scripts/gen-tokens.mjs          write the three files
+//   node scripts/gen-tokens.mjs --check  fail if a committed file is stale
 import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
