@@ -1038,6 +1038,42 @@ app.scene("the secretary stands beside a todo by its talk alone, and stays the s
   await app.resize(PHONE);
 });
 
+// A line reaches a device before its words do. Until they come the talk cannot be read, which is no sign that it is gone.
+app.scene("the secretary beside a todo by its talk alone stays while the words of a new line are not here yet", async () => {
+  await app.resize([1440, 900]);
+  await talkAbout(todos.checklist.id, "is the last item done");
+  const other = await app.tab();
+  const said = `performance.getEntriesByName("talk", "measure").map((m) => m.detail.said)`;
+  try {
+    await other.viewport(1440, 900);
+    await other.attachWorkers();
+    await other.navigate(`${WRITE_BASE}/#/secretary/default`);
+    await other.waitFor(`document.querySelectorAll("#view .turn-person").length > 0`, { timeout: 20000 });
+    await other.evaluate(`location.hash = "#/todo/${todos.checklist.id}"`);
+    await other.waitFor(`document.querySelector("${composer}") !== null && ${said}.at(-1) === "Talking"`, { timeout: 20000 });
+    await other.evaluate(`window.__aside = document.querySelector("${composer}").closest(".tile")`);
+    const stays = `window.__aside.isConnected && window.__aside.contains(document.querySelector("${composer}"))`;
+    // The device's tabs share the words they fetch, so the first tab goes before the line is written.
+    await app.page.navigate("about:blank");
+    await other.failRequests(["/api/stores/lines/content"]);
+    try {
+      await askAtTheTerminal("default", "a line whose words come late");
+      await other.waitFor(`${said}.at(-1) !== "Talking"`, { timeout: 20000 });
+      await other.evaluate(SETTLED);
+      assert.equal(await other.evaluate<boolean>(stays), true, "the same element while the words are not here");
+    } finally {
+      await other.resumeRequests();
+    }
+    // The page asks for the words again as the conversation moves.
+    await askAtTheTerminal("default", "a line that brings the words");
+    await other.waitFor(`${said}.at(-1) === "Talking"`, { timeout: 20000 });
+    assert.equal(await other.evaluate<boolean>(stays), true, "the same element once the words came");
+  } finally {
+    await other.close();
+  }
+  await app.resize(PHONE);
+});
+
 // A link followed in the secretary is followed from the page before it, so the todo opens between the list and the secretary.
 app.scene("a todo opened from the secretary beside the list stands between them", async () => {
   await app.resize([1440, 900]);

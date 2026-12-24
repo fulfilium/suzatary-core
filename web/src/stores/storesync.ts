@@ -148,8 +148,8 @@ export namespace storesync {
   export const conversation = (id: string, window: Window, memory: MemoryPayload | null, lane: lanes.Lane = lanes.FIRST): Promise<One> =>
     over({ type: "Conversation", id, window, memory }, false, lane).then(s => s.v)
 
-  // Whether the conversation `id`, as the device holds it whole, has a turn about `about`; nothing is fetched for it.
-  export const talk = (id: string, about: string, lane: lanes.Lane): Promise<"Quiet" | "Talking"> => over({ type: "Talk", id, about }, false, lane).then(s => s.v)
+  // What the lines of the conversation `id` on this device say of `about`; nothing is fetched for it.
+  export const talk = (id: string, about: string, lane: lanes.Lane): Promise<questions.Talked> => over({ type: "Talk", id, about }, false, lane).then(s => s.v)
 
   export const notHere = (lines: number, of: string, why: string): string => `Not on this device yet: ${lines} ${lines === 1 ? "line" : "lines"} of ${of} (${why}).`
 
@@ -279,6 +279,12 @@ export namespace storesync {
       const moved = moves.state().moved
       if (moved === "All" || moved.includes(id)) listener()
     })
+
+  // A move of the conversation `id`, or words that made it whole on this device.
+  export const watchWhole = (id: string, listener: () => void): (() => void) => {
+    const unhear = [watchConversation(id, listener), came.subscribe(() => (came.state().whole.has(id) ? listener() : undefined))]
+    return () => unhear.forEach(u => u())
+  }
 
   export const watchProgress = (listener: (lines: readonly BarLine[]) => void): (() => void) => bars.subscribe(() => listener(bars.state()))
 

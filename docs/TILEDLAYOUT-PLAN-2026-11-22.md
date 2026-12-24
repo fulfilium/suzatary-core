@@ -956,8 +956,8 @@ What this half did not do, and where it goes:
   door: held where a press opened it, or on a page about one thing that no press closed, where the talk shows it; never
   beside a page of many things under a phone's chrome, whose door is the bar's Secretary. **The talk is a reading**
   (`chat/talk.ts`): one question to the core's worker over the lines the device holds whole, asked anew at each arrival
-  and again as the conversation moves; it fetches nothing. No program runs to learn it. Its home is the workspace of the
-  page it is about.
+  and again as the conversation moves or its words come; while a line is here without its words it says nothing new, and
+  it fetches nothing. No program runs to learn it. Its home is the workspace of the page it is about.
 - **The address names it only where it has the focus.** `Desk::address` prints the tree with an unfocused pinned end
   released, so every hash prints as before whether the secretary stands or not; a crumb carries the address of the tree
   focused there (`Crumb.to`), and `Drawing.pinned` says where the pinned leaf stands, with the address without it
