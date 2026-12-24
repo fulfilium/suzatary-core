@@ -137,8 +137,8 @@ public_project() {
   unset SUZATARY_DEPLOY_BIN SUZATARY_DEPLOY_TREE
   SUZATARY_DEPLOY_TREE="$(scripts/public-tree.sh --store HEAD)" && export SUZATARY_DEPLOY_TREE
 }
-# The projected tree (the one `public_project` exported), built as the roots run builds it, so a file it needs from the private history
-# is red here. Exports SUZATARY_DEPLOY_BIN by store path, never `gate-roots/public-bin`, a link every
+# The projected tree (the one `public_project` exported), built as the roots run builds it.
+# Exports SUZATARY_DEPLOY_BIN by store path, never `gate-roots/public-bin`, a link every
 # checkout's gate moves. Unset until the build succeeds, so a reader after a failed one fails.
 # shellcheck disable=SC2329
 public_build() {
@@ -203,7 +203,7 @@ on_instance() (
   [[ -f "$instance" ]] || { echo "skipped: no instance file at $instance"; exit 0; }
   SUZATARY_INSTANCE="$instance" "$@"
 )
-# HEAD's public tree's fixture binary, which publication.yml pushes (no cache holds the private tree's).
+# HEAD's public tree's fixture binary, which publication.yml pushes.
 # shellcheck disable=SC2329
 public_fixture() {
   local tree

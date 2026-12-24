@@ -5,7 +5,6 @@ use super::host::{Wait, resolved, systemctl};
 use super::moves::Moved;
 use super::{Deploy, refused, say, unlink};
 use crate::Error;
-use crate::oid::Oid;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -38,7 +37,6 @@ impl Deploy {
         checked: &Checked,
         about: &str,
         moved: &Moved,
-        core: &Oid,
     ) -> Result<(), Error> {
         let way_back = moved.way_back.as_str();
         let (roots, app) = (&found.site.roots, &checked.app);
@@ -129,7 +127,7 @@ impl Deploy {
             self.late = true;
         }
         record(&found.site);
-        self.log_live(&found.site, &moved.previous, core);
+        self.log_live(&found.site, &moved.previous);
         unlink(roots, &["previous-"]);
         self.reached = Reached::Finished;
         say(format!(

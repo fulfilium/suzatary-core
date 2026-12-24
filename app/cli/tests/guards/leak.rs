@@ -10,8 +10,7 @@ fn public_tree_script() -> PathBuf {
     repo().join("scripts/public-tree.sh")
 }
 
-/// A public tree is built from a checkout (`git archive HEAD`), and its link rule asks git which
-/// private history the checkout holds; the deployed code root is a store path with no `.git`,
+/// A public tree is built from a checkout (`git archive HEAD`); the deployed code root is a store path with no `.git`,
 /// where the triage push runs this suite, so there these guards say so and pass.
 fn a_checkout(guard: &str) -> bool {
     let checkout = repo().join(".git").exists();
@@ -33,7 +32,7 @@ fn public_tree(args: &[&Path], instance: Option<&Path>) -> Output {
     command.output().expect("public-tree.sh runs")
 }
 
-/// No tracked file, the private history included, holds a term from the data repository's lists.
+/// No tracked file holds a term from the data repository's lists.
 #[test]
 fn personal_terms_no_tracked_file_names_a_person() {
     let out = public_tree(&[Path::new("--check"), Path::new("--terms"), &repo()], None);
@@ -625,9 +624,8 @@ fn public_tree_guard_finds_each_dangling_link() {
     assert!(lists.status.success(), "--lists reads no link");
 }
 
-/// The tree of the commit named is written whatever later commits and the working tree hold, an
-/// undated changelog `unreleased` and never dated by the clock, and `--strict`, the check a
-/// publication passes, fails where a rule would skip.
+/// The tree of the commit named is written, its changelog too, whatever later commits and the
+/// working tree hold, and `--strict`, the check the gate passes, fails where a rule would skip.
 #[test]
 fn public_tree_is_a_function_of_its_commit() {
     let scratch = Scratch::new("public-tree-of");
@@ -638,27 +636,17 @@ fn public_tree_is_a_function_of_its_commit() {
         std::fs::write(path, content).expect("a file writes");
     };
     std::fs::create_dir_all(source.join("scripts")).expect("scripts");
-    for file in ["public-changelog.md", "secret-rules.toml"] {
-        std::fs::copy(
-            repo().join("scripts").join(file),
-            source.join("scripts").join(file),
-        )
-        .expect("the file copies");
-    }
+    std::fs::copy(
+        repo().join("scripts/secret-rules.toml"),
+        source.join("scripts/secret-rules.toml"),
+    )
+    .expect("the file copies");
     suzatary_testkit::copy_program(
         &public_tree_script(),
         &source.join("scripts/public-tree.sh"),
     );
-    write(
-        "app/Cargo.toml",
-        "[workspace.package]\nversion = \"9.8.7\"\n",
-    );
-    write("CHANGELOG.md", "# Changelog\n\n## [Unreleased]\n");
-    write("private/notes.md", "the private history\n");
-    write(
-        ".gitattributes",
-        "/private/** export-ignore\n/CHANGELOG.md export-ignore\n",
-    );
+    let changelog = "# Changelog\n\n## [Unreleased]\n";
+    write("CHANGELOG.md", changelog);
     write("a.txt", "the first\n");
     let git = |args: &[&str]| {
         let out = Command::new("git")
@@ -688,12 +676,7 @@ fn public_tree_is_a_function_of_its_commit() {
     assert!(made.status.success(), "{}", stderr(&made));
     let read = |rel: &str| std::fs::read_to_string(tree.join(rel)).unwrap_or_default();
     assert_eq!(read("a.txt"), "the first\n", "the commit named, not HEAD");
-    assert!(!tree.join("private").exists(), "the private history stays");
-    assert!(
-        read("CHANGELOG.md").contains("## [9.8.7] - unreleased"),
-        "dated by nothing outside the tree: {}",
-        read("CHANGELOG.md")
-    );
+    assert_eq!(read("CHANGELOG.md"), changelog, "the commit's own");
 
     let nowhere = scratch.join("no-instance.toml");
     let check = |strict: bool| {

@@ -20,7 +20,6 @@ let
     git = git;
     gitleaks = gitleaks;
     grep = gnugrep;
-    head = coreutils;
     ls = coreutils;
     mkdir = coreutils;
     mktemp = coreutils;

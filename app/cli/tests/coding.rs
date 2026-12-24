@@ -289,7 +289,7 @@ fn audience(visibility: Result<Visibility, String>, terms: &'static [&'static st
         visibility: Arc::new(move || visibility.clone()),
         terms: Arc::new(move || {
             let terms: Vec<String> = terms.iter().map(|&term| term.to_owned()).collect();
-            Ok(Matcher::new(&terms, &[], &[], Scope::Whole))
+            Ok(Matcher::new(&terms, &[], Scope::Whole))
         }),
     }
 }
