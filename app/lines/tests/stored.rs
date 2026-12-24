@@ -8,13 +8,12 @@
 use std::collections::BTreeSet;
 use std::fmt::Write as _;
 use std::path::Path;
-use std::sync::atomic::{AtomicU64, Ordering};
 
 use prodrome_data::event::{
     Actor, Hash, canonical, canonical_envelope, parse_envelope, parse_event, seal_hash,
 };
 use prodrome_data::husk::Husking as _;
-use suzatary_base::capability::{Datetime, Entropy};
+use suzatary_base::capability::Datetime;
 use suzatary_base::conversation_id::ConversationId;
 use suzatary_connect::connect::TemplateId;
 use suzatary_conversations::secretary::store::{
@@ -23,6 +22,7 @@ use suzatary_conversations::secretary::store::{
 use suzatary_conversations::secretary::taint::Taint;
 use suzatary_conversations::secretary::turn_shape::TurnShape;
 use suzatary_inbox::secretary::inbox::ProposalId;
+use suzatary_lines::nothing::Counting;
 use suzatary_lines::secretary::line_event::{HuskVocabulary, LineEvent, LineVocabulary};
 use suzatary_lines::secretary::line_shape::{CodingShape, LineShape};
 use suzatary_lines::secretary::spoken::{Plain, Spoken};
@@ -31,18 +31,6 @@ use suzatary_memory::secretary::line_words::LineWords;
 use suzatary_memory::secretary::locked_text::KeyName;
 use suzatary_memory::secretary::scrubbed_under::ScrubbedUnder;
 use suzatary_memory::secretary::words::Words;
-
-/// Each draw the next number, so the keys are fixed.
-#[derive(Default)]
-struct Counting(AtomicU64);
-
-impl Entropy for Counting {
-    fn fill(&self, bytes: &mut [u8]) -> Result<(), String> {
-        bytes.fill(0);
-        bytes[..8].copy_from_slice(&self.0.fetch_add(1, Ordering::Relaxed).to_le_bytes());
-        Ok(())
-    }
-}
 
 fn at() -> Datetime {
     Datetime::new(2026, 11, 3, 9, 30, 0, 0).expect("an instant")

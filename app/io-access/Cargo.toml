@@ -11,6 +11,8 @@ name = "suzatary_io_access"
 path = "src/lib.rs"
 
 [dependencies]
+prodrome_data.workspace = true
+prodrome_memo.workspace = true
 suzatary-os.workspace = true
 suzatary-base.workspace = true
 suzatary-held.workspace = true

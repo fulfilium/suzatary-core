@@ -6,7 +6,7 @@ use suzatary_base::reference::Reference;
 use suzatary_conversations::secretary::model::{Conversation, Earlier, ToolCall, Turn};
 use suzatary_conversations::secretary::turn_shape;
 use suzatary_conversations::secretary::turn_shape::TurnShape;
-use suzatary_held::enclosed::{Enclosed, Enclosure};
+use suzatary_held::enclosed::Enclosed;
 use suzatary_held::for_model::ForModel;
 
 /// One call's prompt: the manual and the verb list as the system text, then the user message's
@@ -77,13 +77,13 @@ const VERBS: &str = "\n\n# The verbs you may call\n\n\
 /// and a labelled transcript, a block per turn, an earlier round's file or long answer by its
 /// marker alone.
 #[must_use]
-pub fn prompt_of(conversation: &Conversation, tools: &serde_json::Value, reads: Reads) -> Prompt {
+pub fn prompt_of(conversation: &Conversation, tools: &serde_json::Value) -> Prompt {
     let mut system = conversation.system.clone();
     system.push_str(VERBS);
     system.push_str(&serde_json::to_string_pretty(tools).unwrap_or_else(|_| "[]".to_owned()));
     let block = |turn: &Turn, sent: Sent<'_>| {
         let mut out = String::new();
-        format_turn(&mut out, turn, reads, sent);
+        format_turn(&mut out, turn, sent);
         out.push_str("\n\n");
         ForModel::of(&out)
     };
@@ -175,14 +175,13 @@ fn marker_args(call: &ToolCall) -> String {
     if args.len() <= MARKER_ARGS {
         return args;
     }
-    let cut = (0..=MARKER_ARGS)
-        .rev()
-        .find(|at| args.is_char_boundary(*at))
-        .unwrap_or(0);
-    format!("{}… (the rest cut)", &args[..cut])
+    format!(
+        "{}… (the rest cut)",
+        &args[..args.floor_char_boundary(MARKER_ARGS)]
+    )
 }
 
-fn format_turn(out: &mut String, turn: &Turn, reads: Reads, sent: Sent<'_>) {
+fn format_turn(out: &mut String, turn: &Turn, sent: Sent<'_>) {
     match turn {
         Turn::Person {
             text,
@@ -227,7 +226,7 @@ fn format_turn(out: &mut String, turn: &Turn, reads: Reads, sent: Sent<'_>) {
             out.push_str(&one_line(answer));
             for file in files {
                 match sent {
-                    Sent::Itself => enclosed(out, file, reads),
+                    Sent::Itself => enclosed(out, file),
                     Sent::Marker { call } => handed_before(out, verb, call, file),
                 }
             }
@@ -319,45 +318,16 @@ fn handed_before(
     );
 }
 
-/// How an interpreter's API takes a file a verb handed over.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Reads {
-    /// As itself, a document or an image block beside the text; the transcript marks where.
-    Files,
-    /// As text only: its text layer inline, and a sentence saying the file was not read.
-    Text,
-}
-
-fn enclosed(out: &mut String, file: &Enclosed, reads: Reads) {
+fn enclosed(out: &mut String, file: &Enclosed) {
     // The whole id: an email attaches this copy as {"kept": <id>}.
     let id = file.id.as_str();
-    let media = file.media.as_str();
-    let _ = match (reads, file.media) {
-        (Reads::Files, _) => write!(
-            out,
-            "\n[file {id} attached: {}, {media}, {} bytes; an email attaches it as {{\"kept\": \"{id}\"}}]",
-            quoted(&file.name),
-            file.size
-        ),
-        (Reads::Text, Enclosure::Pdf) if file.text.trim().is_empty() => write!(
-            out,
-            "\n[{}: a PDF with no text layer, a scan; this model cannot read the file \
-             itself, so it was not read]",
-            quoted(&file.name)
-        ),
-        (Reads::Text, Enclosure::Pdf) => write!(
-            out,
-            "\n[{}: this model cannot read a PDF itself, so its text layer follows, as \
-             pdftotext read it]\n{}",
-            quoted(&file.name),
-            framed(&file.text)
-        ),
-        (Reads::Text, Enclosure::Image(_)) => write!(
-            out,
-            "\n[{}: an image, {media}, which this model cannot see]",
-            quoted(&file.name)
-        ),
-    };
+    let _ = write!(
+        out,
+        "\n[file {id} attached: {}, {}, {} bytes; an email attaches it as {{\"kept\": \"{id}\"}}]",
+        quoted(&file.name),
+        file.media.as_str(),
+        file.size
+    );
 }
 
 /// A payload with its later lines indented: only a label starts a line.
@@ -487,7 +457,7 @@ mod tests {
                     },
                 },
             ];
-            let printed = prompt_of(&conversation, &serde_json::json!([]), Reads::Files).transcript();
+            let printed = prompt_of(&conversation, &serde_json::json!([])).transcript();
             let starting = |label: &str| {
                 printed
                     .as_str()
@@ -529,7 +499,6 @@ mod tests {
                 }],
             ),
             &serde_json::json!([]),
-            Reads::Files,
         )
         .transcript();
         assert!(
@@ -559,7 +528,6 @@ mod tests {
                 }],
             ),
             &serde_json::Value::Array(Vec::new()),
-            Reads::Files,
         );
         let transcript = prompt.transcript();
         assert!(transcript.contains("OWNER DID: Ada dismissed proposal 0: wrong person"));

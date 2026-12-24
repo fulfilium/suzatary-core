@@ -6,6 +6,7 @@ use serde::Deserialize;
 use suzatary_health::health::plugin::{ManifestError, PluginName};
 
 use crate::auth_code::RawAuthCode;
+use crate::declared::refused;
 use crate::{AuthCode, DeviceCode, JwtBearer, Parts};
 
 /// How the host signs in with a grant's value. Each variant that has a provider to talk to holds
@@ -44,10 +45,7 @@ impl Flow {
     /// refuse; text that is not TOML of that shape is [`ManifestError::FlowData`] too.
     pub fn from_toml(plugin: &PluginName, grant: &str, text: &str) -> Result<Self, ManifestError> {
         let table: RawFlowTable =
-            toml::from_str(text).map_err(|error| ManifestError::FlowData {
-                grant: grant.to_owned(),
-                why: error.message().to_owned(),
-            })?;
+            toml::from_str(text).map_err(|error| refused(grant)(error.message().to_owned()))?;
         RawFlow::Table(table).declare(plugin, grant)
     }
 }

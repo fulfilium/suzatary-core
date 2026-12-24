@@ -23,7 +23,7 @@ impl Pin {
 
     /// A client config over `ring` that trusts this certificate and nothing else. The provider is
     /// passed, so no process-wide default is installed or read.
-    pub fn client_config(&self) -> Result<rustls::ClientConfig, rustls::Error> {
+    pub(crate) fn client_config(&self) -> Result<rustls::ClientConfig, rustls::Error> {
         let provider = Arc::new(rustls::crypto::ring::default_provider());
         let verifier = Pinned {
             certificate: self.0.clone(),

@@ -376,7 +376,7 @@ fn begin_chains(data: &Path) -> anyhow::Result<()> {
 /// The todo store at `events` begun with its `Genesis`. A store found begun (`--force`, or a
 /// clone) stays the store it is.
 pub(crate) fn begin_chain(events: &Path) -> anyhow::Result<()> {
-    super::chain_at(events.to_owned(), prodrome_data::policy::Untrusted::none())
+    super::unlisted(events)
         .begin()
         .with_context(|| format!("beginning {}", events.display()))
 }

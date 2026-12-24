@@ -31,7 +31,7 @@ use suzatary_conversations::secretary::store::Entry;
 use prodrome_data::event::Hash;
 
 /// How far the log grows, in bytes of lines, between two moves of the frozen point.
-pub const STEP_BYTES: usize = 8_192;
+pub(crate) const STEP_BYTES: usize = 8_192;
 
 /// The most bytes the record prints after the mark: a step of lines and the longest line that
 /// passes it, with the heading that leads them and a handle.
@@ -45,7 +45,7 @@ const HIDDEN_BYTES: u64 = 96;
 
 /// How many bytes a merge of the frozen view closes below its high water, so a merge is rare: one
 /// for each this many bytes the log grows.
-pub const MERGE_BYTES: usize = 32_768;
+pub(crate) const MERGE_BYTES: usize = 32_768;
 
 /// How much of the record a call is told, and where it stands.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

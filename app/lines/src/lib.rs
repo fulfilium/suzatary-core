@@ -9,7 +9,6 @@ pub mod secretary {
     pub(crate) mod again;
     pub mod answer;
     pub(crate) mod claim;
-    pub mod compare;
     #[cfg(feature = "wasm")]
     mod conversation_json;
     pub mod conversations;

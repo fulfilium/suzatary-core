@@ -13,7 +13,6 @@ path = "src/lib.rs"
 
 [dependencies]
 prodrome_data.workspace = true
-prodrome_memo.workspace = true
 prodrome_store.workspace = true
 suzatary-base.workspace = true
 suzatary-record.workspace = true

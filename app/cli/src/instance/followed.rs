@@ -14,6 +14,7 @@ use serde::{Deserialize, Serialize};
 use suzatary_base::chains::ChainName;
 use suzatary_io_access::run::{Cmd, run, succeed};
 use suzatary_io_chains::reading::Reading;
+use suzatary_os::present::Present as _;
 
 /// One `[[follows]]` entry as the file spells it.
 #[derive(Debug, Deserialize, Serialize)]
@@ -317,8 +318,9 @@ impl Followed {
         match self.fetched() {
             Ok(commit) => {
                 std::fs::write(self.confirmed(), format!("{at} {commit}\n"))?;
-                gone(&self.unsettled())?;
-                gone(&self.refused())
+                std::fs::remove_file(self.unsettled()).present()?;
+                std::fs::remove_file(self.refused()).present()?;
+                Ok(())
             }
             Err(why) => {
                 std::fs::write(self.refused(), format!("{at}\n{why:#}\n"))?;
@@ -350,13 +352,10 @@ impl Followed {
             }
         }
         // From here the tree changes: the copy is unconfirmed until it is the commit's.
-        match std::fs::rename(self.confirmed(), self.unsettled()) {
-            Err(absent) if absent.kind() == std::io::ErrorKind::NotFound => {}
-            moved => moved?,
-        }
+        std::fs::rename(self.confirmed(), self.unsettled()).present()?;
         // Only a fetch writes the copy, under the lock this one holds: a lock left in it is
         // a killed fetch's.
-        gone(&self.clone.join(".git").join("index.lock"))?;
+        std::fs::remove_file(self.clone.join(".git").join("index.lock")).present()?;
         succeed(&git(&self.clone).args(["reset", "--hard", "--quiet", "FETCH_HEAD"]))?;
         let fetched = succeed(&git(&self.clone).args(["rev-parse", "--verify", "FETCH_HEAD"]))?;
         let head = succeed(&git(&self.clone).args(["rev-parse", "--verify", "HEAD"]))?;
@@ -366,13 +365,6 @@ impl Followed {
             bail!("the copy's tree is not the fetched commit's");
         }
         Ok(head.out().trim().to_owned())
-    }
-}
-
-fn gone(path: &Path) -> anyhow::Result<()> {
-    match std::fs::remove_file(path) {
-        Err(absent) if absent.kind() == std::io::ErrorKind::NotFound => Ok(()),
-        removed => removed.map_err(anyhow::Error::from),
     }
 }
 
