@@ -6,6 +6,10 @@ name: Gate
 # of the pull request into master, and the `pr-` lanes run the steps no job holds. A guard test
 # holds the lists to every step of the half.
 #
+# A DRAFT RUNS THE QUICK LANES, `gate-quick`'s; every other job is skipped and takes no runner.
+# `ready_for_review` starts the whole gate on the same head. A draft's green is not the gate's green:
+# `fmt`, `changelog` and most steps have not run. GitHub refuses to merge a draft.
+#
 # A PULL REQUEST RUNS WHAT IT CAN AFFECT: a lane none of whose steps reads a path the pull request
 # changes from master (`merge-gate.sh --affected`) ends green after its first step, "skipped: no
 # affected path", since master's verdict on what those steps read stands. A train's gate runs
@@ -30,6 +34,7 @@ on:
     branches: [ 'gate/**' ]
   pull_request:
     branches: [ master ]
+    types: [ opened, synchronize, reopened, ready_for_review ]
   # THE NIGHTLY: every lane, full, on master's head (the box's nightly gate runs the live half alone).
   # The record of red is the scheduled run itself: `gh run list --workflow gate.yml --event schedule`.
   # 03:27 UTC is neither the hour nor the box's 01:43. `workflow_dispatch` runs it by hand on a branch.
@@ -269,6 +274,7 @@ jobs:
 
   gate:
     name: gate (${{ matrix.lane }})
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 150
     strategy:
@@ -283,7 +289,7 @@ jobs:
   # The steps no job holds, which a pull request runs in its own lanes.
   gate-pr:
     name: gate (${{ matrix.lane }})
-    if: ${{ github.event_name == 'pull_request' }}
+    if: ${{ github.event_name == 'pull_request' && !github.event.pull_request.draft }}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 150
     strategy:
@@ -297,7 +303,7 @@ jobs:
   gate-pr-nix:
     name: gate (${{ matrix.lane }})
     needs: [build-web, build-app]
-    if: ${{ github.event_name == 'pull_request' && !cancelled() }}
+    if: ${{ github.event_name == 'pull_request' && !cancelled() && !github.event.pull_request.draft }}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 150
     strategy:
@@ -312,6 +318,7 @@ jobs:
   # a step of a lane that reads it is affected (`steps`, which a guard test holds to those lanes).
   build-web:
     name: build (${{ matrix.build }})
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 150
     continue-on-error: true
@@ -348,6 +355,7 @@ jobs:
 
   build-web-dev:
     name: build (${{ matrix.build }})
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 150
     continue-on-error: true
@@ -359,7 +367,7 @@ jobs:
 
   build-app:
     name: build (${{ matrix.build }})
-    if: ${{ github.event_name == 'pull_request' }}
+    if: ${{ github.event_name == 'pull_request' && !github.event.pull_request.draft }}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 150
     continue-on-error: true
@@ -375,7 +383,7 @@ jobs:
   gate-web:
     name: gate (${{ matrix.lane }})
     needs: build-web-dev
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && !github.event.pull_request.draft }}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 150
     strategy:
@@ -388,7 +396,7 @@ jobs:
   gate-e2e:
     name: gate (${{ matrix.lane }})
     needs: build-web-dev
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && !github.event.pull_request.draft }}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 150
     strategy:
@@ -411,7 +419,7 @@ jobs:
   gate-nix:
     name: gate (${{ matrix.lane }})
     needs: build-web
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && !github.event.pull_request.draft }}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 150
     strategy:
@@ -424,7 +432,7 @@ jobs:
   gate-timed:
     name: gate (${{ matrix.lane }})
     needs: build-web
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && !github.event.pull_request.draft }}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 150
     strategy:
