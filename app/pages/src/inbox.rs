@@ -149,6 +149,8 @@ impl Program for Inbox {
         (model, Vec::new())
     }
 
+    crate::runtime::holds_input!();
+
     fn subscriptions(m: &Model) -> Listening<Hold, Ask> {
         let [places, resting] = Restore::watching();
         let rows = m.readings.rows();

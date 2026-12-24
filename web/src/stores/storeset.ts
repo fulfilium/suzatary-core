@@ -1,7 +1,7 @@
 // Every store the tab holds, in the core's worker: their pulls, the hand-over of what this tab wrote, its refusals,
 // and what moved. The page holds none of it.
 
-import { barsToldIn, CoreError } from "./core"
+import { barsToldIn, CoreError, unansweredOf } from "./core"
 import type { AskStore, BarLine, Core, Lines, ObjectStore, Proposals, Sealed, TopicReading, TopicStore } from "./core"
 import type excluded from "./excluded"
 import type heads from "../prodrome/heads"
@@ -96,6 +96,9 @@ export namespace storeset {
     readonly decisions: decisions.T
     // Every ask a page draws, as JSON: each as its latest asking stands in this tab's asks store.
     readonly asked: () => Promise<string>
+    // The names of this device's writes the box has still to answer at `at`: an ask, a tap, a question. None is done with
+    // when the box takes it, so the reading that carries its answer is still the person's own.
+    readonly unanswered: (at: string) => readonly string[]
     // The person acted on the refusals of the own lines named `lines`: the device lets their words go.
     readonly acted: (lines: readonly string[]) => Promise<void>
     // How many objects the topic stores and the own lines hold that the box has not taken, each restored first.
@@ -519,7 +522,8 @@ export namespace storeset {
     // spells it over the heads of the proposal's register, signs it and hands it over, as it does every decision it holds. A
     // hand-over that fails is tried again by the pacer, and the shell's mark says so once it is late: no toast speaks for it.
     const tap = async (proposal: string, answer: Tap, at: string, actor: string, holdMs: number): Promise<void> => {
-      await decided.answer(proposal, answer, at, actor, holdMs)
+      const row = await decided.answer(proposal, answer, at, actor, holdMs)
+      if (row !== null) say({ type: "Wrote", names: [row] })
       void writes.handOver("inbox").catch(() => {})
     }
 
@@ -530,7 +534,7 @@ export namespace storeset {
     // The ask, kept the same way; the box performs it once and answers it, and the answer is read from the store.
     const ask = async (text: string, at: string, actor: string): Promise<void> => {
       hearsAsks()
-      await decided.ask(text, at, actor)
+      say({ type: "Wrote", names: [await decided.ask(text, at, actor)] })
       void writes.handOver("asks").catch(() => {})
     }
 
@@ -565,6 +569,7 @@ export namespace storeset {
       ask,
       decisions: decided,
       asked,
+      unanswered: at => unansweredOf(core, asks.store, proposals, held, at),
       acted,
       owed: async () => {
         await Promise.all([...WRITTEN.map(name => topicStores[name].sync.sync.restored.get()), asks.sync.sync.restored.get()])

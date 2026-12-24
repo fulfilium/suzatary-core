@@ -57,8 +57,8 @@ export namespace journal {
     d.sum<Seen, "type">("type", { Nowhere: {}, Unsent: { standing }, Taken: {}, Landed: {} })
 
   export type T<S extends string, W> = {
-    // The decision kept for `store`, once: answers when the device holds it, throws where it could not keep it.
-    readonly keep: (store: S, decision: string, hold: Hold) => Promise<void>
+    // The decision kept for `store`, once: answers its row's id when the device holds it, throws where it could not keep it.
+    readonly keep: (store: S, decision: string, hold: Hold) => Promise<string>
     // Every row for `store`, in the order of their keys.
     readonly rows: (store: S) => Promise<readonly Entry<S, W>[]>
     readonly all: () => Promise<readonly Entry<S, W>[]>
@@ -118,6 +118,7 @@ export namespace journal {
           if ((await idb.done(s.count(id))) === 0) await idb.done(s.put(row, id))
         })
         notify()
+        return id
       },
       rows: only => readRows(db, store, why, only),
       all: () => readRows(db, store, why, null),

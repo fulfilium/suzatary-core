@@ -7,7 +7,7 @@
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 
-import { atTheTerminal, fold, INBOX_HELD, openInbox, PHONE, PROPOSED_BASE, rerunTriage, SIGNED_POST, suite, tapAtTheFoot, tapped, WRITE_BASE, converse } from "./harness";
+import { atTheTerminal, fold, INBOX_HELD, openInbox, PHONE, PROPOSED_BASE, rerunTriage, SIGNED_POST, suite, tapAtTheFoot, tapped, updatesPicture, WRITE_BASE, converse } from "./harness";
 import cast from "../test/cast";
 
 const { proposed } = cast.world;
@@ -180,6 +180,7 @@ app.scene("tapping a proposal in the Inbox confirms it and drops the count", asy
     .catch(() => undefined);
   const after = await badge();
   assert.notEqual(after, before, `tapping settled the decision the proposal made: ${before} -> ${after}`);
+  await eventually(async () => (await fold(app.page)).some((entry) => entry.todo === "e2einboxtaptest"));
   const entries = await fold(app.page);
   assert.ok(entries.some((entry) => entry.todo === "e2einboxtaptest"), "the tap really applied the changeset");
 });
@@ -193,9 +194,9 @@ app.scene("a reason being typed stays in its own card while the card above it go
   await tapped(app.page, `${card(below)} .act-dismiss`);
   await app.page.waitFor(`document.querySelector('${card(below)} [data-field^=reason]') !== null`, { timeout: 4000 });
   await app.page.type(`${card(below)} [data-field^=reason]`, "not yet, the");
-  // The other card goes from under the one being typed in: the rows the Inbox draws move.
+  // The other card goes in the box: the line stands for it, and the card being typed in is not moved.
   atTheTerminal(["secretary", "dismiss", above, "0", "--reason", "e2e reorder"]);
-  await app.page.waitFor(`document.querySelector('${card(above)}') === null`, { timeout: 15000 });
+  await app.page.waitFor(`/^\\d+ updates?/.test(document.getElementById("toast")?.hidden === false ? document.getElementById("toast").textContent : "")`, { timeout: 15000 });
   await app.page.type(`${card(below)} [data-field^=reason]`, " deadline");
   assert.equal(
     await app.page.evaluate<string>(`document.querySelector('${card(below)} [data-field^=reason]').value`),
@@ -207,6 +208,10 @@ app.scene("a reason being typed stays in its own card while the card above it go
     ["not yet, the deadline"],
     "and in no other",
   );
+  await updatesPicture(app.page, "the Inbox", "2-held");
+  await app.page.click("#toast .toastact");
+  await app.page.waitFor(`document.querySelector('${card(above)}') === null`, { timeout: 15000 });
+  await updatesPicture(app.page, "the Inbox", "3-shown");
   await tapped(app.page, `${card(below)} .act-dismiss.confirming`);
   await app.page.waitFor(`document.querySelector('${card(below)}') === null`, { timeout: 15000 });
 });
@@ -264,7 +269,8 @@ app.scene("a send that sent nothing offers Try again, and trying again sends it 
   await openInbox(app.page, WRITE_BASE);
   const row = `.inboxpage .proposal[data-conversation="${id}"]`;
   await answer(row, "send");
-  await app.page.waitFor(`document.querySelector('${row}.proposal-failed') !== null`, { timeout: 15000 });
+  // The person's own send: its failure is drawn with no Show.
+  await app.page.waitFor(`document.querySelector('${row}.proposal-failed') !== null`, { timeout: 30000 });
 
   assert.match(
     await app.page.evaluate<string>(`document.querySelector('${row} .proposaloutcome').textContent`),

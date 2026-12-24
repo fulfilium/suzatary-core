@@ -60,6 +60,8 @@ export interface Core {
   chain_form: (bytes: Uint8Array) => string;
   lines_form: (bytes: Uint8Array) => string;
   inbox_form: (bytes: Uint8Array) => string;
+  /** `[<name>]`: each write of this device the box has still to answer at `at`: an ask, a tap, a question. */
+  unanswered: (asks: AskStore, proposals: Proposals, lines: Lines, at: string) => string;
   /** The device's two rows of own lines, `{records: [{literal, keys, answer}]}`, joined: per print, the furthest answer. */
   own_lines_join: (a: string, b: string) => string;
   /** The own lines' row with the records of the prints `free` (`[<print>]`) let go. */
@@ -469,6 +471,8 @@ export const instantiate = async (module: Promise<WebAssembly.Module>): Promise<
   }
 };
 
+export const unansweredOf = (core: Core, asks: AskStore, proposals: Proposals, lines: Lines, at: string): readonly string[] =>
+  checked("unanswered", core.unanswered(asks, proposals, lines, at), d.arr(d.str));
 
 function checked<T>(what: string, text: string, decoder: d.Decoder<T>): T {
   const r = d.json(decoder)(text);
