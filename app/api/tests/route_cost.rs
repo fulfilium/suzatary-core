@@ -347,8 +347,8 @@ const PARENTS: usize = 20;
 const KIDS: usize = 10;
 
 /// `PARENTS` groups of `KIDS` open todos, each todo rewritten `rewrites` times, so every row's term
-/// holds that many past pieces. With `windows`, every seventh kid is a `Within`, which the core
-/// answers with a bound; the rest of the kids answer exactly.
+/// holds that many past pieces. With `windows`, every seventh kid is a `Within`, whose next change
+/// the core searches for; the rest of the kids are on the exact fragment.
 fn deep_groups(windows: bool, rewrites: u32) -> Vec<(Hash, Envelope)> {
     let (home, objects) = begun(13);
     let spec = |t: usize| {
