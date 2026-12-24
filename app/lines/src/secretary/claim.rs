@@ -6,6 +6,7 @@
 //! they cover; a close with no round open, or a stop, settles everything beneath it. An answer
 //! written while no round is open is a request of its own.
 
+use prodrome_data::topo::reach;
 use std::collections::BTreeSet;
 
 /// What one line of the sequence is to the claim.
@@ -203,17 +204,8 @@ impl<R: PartialEq + Clone> Claims<R> {
 
 /// Every position beneath the lines at `from`, directly or not.
 fn beneath<R>(lines: &[Line<'_, R>], from: &[usize]) -> BTreeSet<usize> {
-    let mut found = BTreeSet::new();
-    let mut pending: Vec<usize> = from
-        .iter()
-        .flat_map(|&at| lines[at].rests_on.iter().copied())
-        .collect();
-    while let Some(at) = pending.pop() {
-        if found.insert(at) {
-            pending.extend(lines[at].rests_on);
-        }
-    }
-    found
+    let rests_on = |&at: &usize| lines[at].rests_on.iter().copied();
+    reach(from.iter().flat_map(rests_on), rests_on)
 }
 
 /// Whether a request starts a round by itself, or only rides along with one.

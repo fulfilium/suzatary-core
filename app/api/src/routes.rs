@@ -4,6 +4,7 @@
 use prodrome_dag::dag::Dag;
 use prodrome_data::event::{Actor, Hash, TodoId, canonical_envelope, parse_envelope};
 use prodrome_data::schema::Schema;
+use prodrome_data::topo::reach;
 use prodrome_store::store::frontier::{Frontiers, Reached, Since};
 use prodrome_store::store::pieces::{self, Schedule};
 use std::collections::BTreeMap;
@@ -860,22 +861,16 @@ fn closed_order<E>(
         if sent[one] {
             continue;
         }
-        let mut before = Vec::new();
-        let mut pending = vec![one];
-        while let Some(next) = pending.pop() {
-            if sent[next] {
-                continue;
-            }
+        let before = reach([one], |&next| {
+            event::parents_of(lacking[next].1)
+                .iter()
+                .filter_map(|parent| at.get(parent).copied())
+                .filter(|&parent| !sent[parent])
+                .collect::<Vec<usize>>()
+        });
+        for &next in &before {
             sent[next] = true;
-            before.push(next);
-            pending.extend(
-                event::parents_of(lacking[next].1)
-                    .iter()
-                    .filter_map(|parent| at.get(parent).copied())
-                    .filter(|&parent| !sent[parent]),
-            );
         }
-        before.sort_unstable();
         order.extend(before);
     }
     order

@@ -190,8 +190,7 @@ THEN:
      fulfillment doing this todo moves directly; a todo that records work that exists (an
      evidence file) goes to the group that needs the record. A todo that moves two groups names
      the first as `parent`; the second is for the owner or the secretary to add. A todo with no
-     `parent` is in no group: the owner sees it under "Not attached", and it ranks above every
-     todo the tree prices.
+     `parent` is in no group.
      `moves` (and `due`) name the SITUATIONS the todo moves once it is done, over situations
      `context` lists with their levels: `+filing=0.9` holds a situation at or above 0.9, `+budget<=0.4`
      at or below it, `/0.3` is its level if the deadline passes unmet, `@0.8` how likely. A level is

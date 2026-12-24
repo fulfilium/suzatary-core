@@ -94,11 +94,11 @@ asks you to.
 
 == The model
 
-Every job runs a Claude model on your Claude subscription through the
-`claude` command, with the year-long token `claude setup-token` mints. The
-instance file names the models: `[secretary] model` for the conversation,
-the reviews and the titles, and `[secretary] compactor` for the compactor.
-The Settings page shows which model each job runs.
+Every job runs a Claude model on your Claude subscription through the `claude`
+command, with the year-long token `claude setup-token` mints. The instance
+file names the models: `[secretary] model` for the conversation, the reviews
+and the titles, and `[secretary] compactors` for the compactor's models, in
+order. The Settings page shows which model each job runs.
 
 == Mail
 
@@ -108,7 +108,7 @@ can never start a sign-in. `init` prints the one your first account needs.
 #table(
   columns: 2,
   [*Provider*], [*Sign-in*],
-  [Microsoft 365 (`microsoft-work`) or Outlook.com (`microsoft-personal`)],
+  [Microsoft, as the account of a plugin table],
   [`./suzatary auth <address>` for reading, then again with `--scope smtp` for
     sending: two consents, so a leaked read token cannot send],
   [Proton (`proton`)],
@@ -178,10 +178,11 @@ checkout of the app:
 $ scripts/deploy.sh <full commit id on master>
 ```
 
-It pins the lock, commits "Deploy <rev>", waits for the units to build that
-app, restarts the web only if the build succeeded, waits for it to answer,
-and pushes. On any failure it reverts its own commit, so every unit keeps
-running what it ran. A rollback is a deploy of an earlier commit.
+It fetches that commit's builds and checks them against your data. If a check
+fails, it moves nothing. Then it pins the lock, commits "Deploy <rev>",
+restarts the units, waits for the web to answer and pushes. If one of these
+later steps fails, it reverts its own commit, so every unit keeps running what
+it ran. A rollback is a deploy of an earlier commit.
 
 == What only you can write
 
@@ -221,14 +222,12 @@ What `init` and the module do not do for you yet, said plainly:
   every search until you write one and set `notmuch_config` under `[mail]`
   in `instance.toml`. A Proton account also needs its `proton` group in
   `mbsyncrc`.
-- *The module assumes Proton.* It always runs the Proton Bridge unit and
-  the daily encrypted vault snapshot (seven kept), which uploads to Proton Drive and
-  needs the Drive CLI signed in and a vault key of your own. Without a
-  Proton account both units fail on every start and nothing else depends on
-  them; there is no option to turn them off yet.
+- *The vault uploads to Proton Drive alone.* The daily encrypted snapshot
+  (`vault.enable`, seven kept) needs the Drive CLI signed in and a vault key of
+  your own. It and the Proton Bridge unit (`protonBridge.enable`) are off until
+  you set their options.
 - *The secretary's manuals price against your anchors*, which `init` leaves
   empty: write them before you trust a number.
 - The Android portal is built by Nix and signed by you, with your own
   keystore and, for push, your own Firebase project.
 - One person per deployment, reached only over a tailnet.
-- The app's repository is private until its owner publishes it.

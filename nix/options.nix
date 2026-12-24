@@ -31,7 +31,7 @@ in
       apply = toString;
       example = "/home/ada/suzatary-data";
       description = ''
-        The checkout of the USER REPOSITORY (docs/USERREPO-PLAN-2026-10-01.md):
+        The checkout of the USER REPOSITORY:
         a mutable working tree of its own git repository holding
         `instance.toml` and everything it names (the stores, `state.json`,
         the briefings), which the jobs commit and push, its `flake.nix`,

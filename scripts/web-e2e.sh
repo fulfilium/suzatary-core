@@ -425,7 +425,7 @@ cat > "$script" <<'SCRIPT'
   },
   {
     "when": "give me a rendered answer",
-    "reply": "{\"say\": \"= A rendered answer\\n\\nThis turn is *typst*, compiled to HTML.\\n\\n#panel[docs/APP.md, typstanswers.]\"}"
+    "reply": "{\"say\": \"= A rendered answer\\n\\nThis turn is *typst*, compiled to HTML.\\n\\n#panel[A panel.]\"}"
   },
   {
     "when": "give me an undrawable answer",

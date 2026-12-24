@@ -7,12 +7,12 @@
 #
 # Left out: the operator's shell (`.#triage`), which holds an unfree package this cache must not
 # redistribute, and the Android portal, whose build bakes in the box's name and Firebase project
-# under --impure.
+# under --impure and is not built here.
 #
 # WHO REACHES THE CACHE'S TOKEN. The code that reads the tree and the token are never in one job:
 # `build` holds no environment and no secret and hands its paths on as an artifact; `push` enters
 # the environment `cachix` on a fresh runner with master's checkout alone, and builds two things from
-# master's pins, cachix and the train's tool (`.#suzatary-tooling`, which measures what is pushed),
+# master's pins, cachix and `train` (`.#suzatary-tooling`, which measures what is pushed),
 # before it reads anything the build made. The build job measures with the same tool. So a build
 # the tree compromises can choose what one push contains (at most 1 GB, in the paths the list
 # names) and never holds the token. Only master's copy of this file holds it: the environment admits master alone
@@ -20,8 +20,8 @@
 # and core's ruleset lets only an administrator move master, so no other workflow
 # can run code of its own here. A pull request never runs it.
 #
-# WHAT REACHES THE CACHE. The privacy boundary is the leak guard the box runs before pushing to
-# core (scripts/train.sh `checked`). Every build is pure, so nothing of the deployment is read.
+# WHAT REACHES THE CACHE. The privacy boundary is the leak guard the maintainer runs on the box
+# before a merge (scripts/pr-scan.sh). Every build is pure, so nothing of the deployment is read.
 #
 # THE ACTIONS CACHE. A run on master reads only the Actions caches saved on master, which
 # gate-store.yml and any other job of a run on master could write; after the two jobs and the

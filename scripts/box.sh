@@ -16,6 +16,8 @@ die() {
   exit 1
 }
 
+# The box's settings are here and not in the user repository's flake, because evaluating that flake
+# would copy the owner's data into the Nix store.
 conf=${XDG_CONFIG_HOME:-$HOME/.config}/suzatary/box.nix
 root_state=/nix/var/nix/profiles/suzatary-box
 

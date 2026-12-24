@@ -96,7 +96,7 @@ pub enum Action {
     Govern {
         /// The decision.
         id: String,
-        /// A path in the tree, such as `app/tiles`. Repeat it.
+        /// A path in the tree, such as `app/pages`. Repeat it.
         #[arg(long, value_name = "PATH", required = true)]
         area: Vec<String>,
         /// Who.
@@ -131,7 +131,7 @@ pub struct Stated {
     /// The decisions this is the newer word on, by id, comma-separated.
     #[arg(long, default_value = "")]
     supersedes: String,
-    /// A path in the tree that it governs, such as `app/tiles`. Repeat it.
+    /// A path in the tree that it governs, such as `app/pages`. Repeat it.
     #[arg(long, value_name = "PATH")]
     area: Vec<String>,
     /// Who.
@@ -329,7 +329,7 @@ fn briefed(
         &abouts,
         context.as_deref(),
         budget,
-    )?)
+    ))
 }
 
 /// What lies beneath the part of the brief that `handle` names.
@@ -389,7 +389,7 @@ fn log_of(decisions: &Decisions<'_>) -> anyhow::Result<DecisionLog> {
     Ok(DecisionLog::of(
         &decisions.ledger()?,
         &decisions.summaries()?,
-    )?)
+    ))
 }
 
 fn draft(stated: &Stated) -> anyhow::Result<Draft> {

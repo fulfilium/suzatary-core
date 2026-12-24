@@ -302,6 +302,7 @@ const NAMED_AS_DATA: &[(&str, &str)] = &[
     ("app/cli/tests/release.rs", "changelog.d"),
     ("app/inbox/src/coding.rs", "docs"),
     ("app/held/src/leak.rs", "docs"),
+    ("app/held/src/leak.rs", "web/test"),
     ("app/base/src/repo_ids.rs", "docs"),
     ("app/inbox/tests/act_literal.rs", "docs"),
     ("app/server/tests/web_vectors.rs", "docs"),

@@ -980,8 +980,8 @@ fn public_tree_guard_admits_the_key_of_a_signed_literal_alone() {
     );
 }
 
-/// A sealed slot passes both checks only in its exact shape: a key beside it or elsewhere, and a
-/// slot of a near-miss shape, are still found.
+/// A sealed slot passes both checks only where sealed text stands and in its exact shape: a key
+/// beside it, a slot of a near-miss shape, and the same slot in any other file are still found.
 #[test]
 fn public_tree_guard_reads_a_sealed_slot_as_ciphertext() {
     use base64::Engine as _;
@@ -989,7 +989,7 @@ fn public_tree_guard_reads_a_sealed_slot_as_ciphertext() {
     let scratch = Scratch::new("public-tree-sealed");
     let instance = throwaway_deployment(&scratch);
     let tree = scratch.join("tree");
-    std::fs::create_dir_all(&tree).expect("tree dir");
+    std::fs::create_dir_all(tree.join("app/api/tests/web")).expect("tree dir");
     let random = |n: usize| -> Vec<u8> {
         (0u32..)
             .flat_map(|i| sha2::Sha256::digest(i.to_le_bytes()).to_vec())
@@ -1011,15 +1011,19 @@ fn public_tree_guard_reads_a_sealed_slot_as_ciphertext() {
         noise(0x5EA1_ED00, 40)
     );
     let files = [
-        ("object.py", sealed.clone()),
+        ("app/api/tests/web/object.py", sealed.clone()),
         (
-            "vectors.json",
+            "app/api/tests/web/vectors.json",
             format!("{{\n  \"text\": \"{sealed}\"\n}}\n"),
         ),
+        ("elsewhere.py", sealed.clone()),
         ("config.py", format!("{key}\n")),
-        ("same-line.py", format!("{sealed}, {key}\n")),
         (
-            "near.py",
+            "app/api/tests/web/same-line.py",
+            format!("{sealed}, {key}\n"),
+        ),
+        (
+            "app/api/tests/web/near.py",
             format!(
                 "{}\n",
                 object(&slot(&name.to_uppercase(), &random(256 + 16)))
@@ -1035,12 +1039,17 @@ fn public_tree_guard_reads_a_sealed_slot_as_ciphertext() {
         .lines()
         .map(str::to_owned)
         .collect::<std::collections::BTreeSet<_>>();
-    for hit in ["config.py:1", "same-line.py:1", "near.py:1"] {
+    for hit in [
+        "config.py:1",
+        "elsewhere.py:0",
+        "app/api/tests/web/same-line.py:1",
+        "app/api/tests/web/near.py:1",
+    ] {
         assert!(hits.contains(hit), "{hit}: {hits:?}");
     }
     assert!(
         hits.iter()
-            .all(|hit| !hit.starts_with("object.py") && !hit.starts_with("vectors.json")),
+            .all(|hit| !hit.contains("object.py") && !hit.contains("vectors.json")),
         "{hits:?}"
     );
 }

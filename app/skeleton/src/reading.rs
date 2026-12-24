@@ -1,9 +1,10 @@
 //! What a reading of a skeleton is made of: the literal of every node a fold reads, or the nodes
-//! whose literal is not held. A reading never reads part (LAZYSYNC §5).
+//! whose literal is not held. A reading never reads part.
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use prodrome_data::event::Hash;
+use prodrome_data::topo::reach;
 use suzatary_store::replica::held::Node as _;
 
 use crate::prints::Prints;
@@ -48,30 +49,12 @@ pub fn above<'a, H: Clone>(
     nodes: &BTreeMap<&'a Hash, &'a Skeletal<H>>,
     group: &BTreeSet<&'a Hash>,
 ) -> BTreeSet<&'a Hash> {
-    let mut below: BTreeSet<&Hash> = BTreeSet::new();
-    for name in group {
-        let mut seen: BTreeSet<&Hash> = BTreeSet::new();
-        let mut left = parents(nodes, name);
-        while let Some(at) = left.pop() {
-            if !seen.insert(at) {
-                continue;
-            }
-            if group.contains(at) {
-                below.insert(at);
-            }
-            left.extend(parents(nodes, at));
-        }
-    }
+    let parents = |name: &&'a Hash| {
+        nodes
+            .get(*name)
+            .into_iter()
+            .flat_map(|node| node.rests_on())
+    };
+    let below = reach(group.iter().flat_map(parents), parents);
     group.difference(&below).copied().collect()
-}
-
-fn parents<'a, H: Clone>(
-    nodes: &BTreeMap<&'a Hash, &'a Skeletal<H>>,
-    name: &Hash,
-) -> Vec<&'a Hash> {
-    nodes
-        .get(name)
-        .into_iter()
-        .flat_map(|node| node.rests_on())
-        .collect()
 }
