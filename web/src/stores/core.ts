@@ -33,7 +33,7 @@ import type { Act, GroupedWindow, Offset, Revision, Thirty, Unsent, UnsentRead, 
 
 /** The glue's own surface, named by the Rust names; `loadCore` casts the import to it. */
 export interface Core {
-  Todos: new (objects: string) => Todos;
+  Todos: { fromKeeper: (objects: string) => Todos };
   Proposals: new () => Proposals;
   Lines: new () => Lines;
   Memberships: new () => TopicStore;
