@@ -142,7 +142,7 @@ fn destinations() -> Vec<Destination> {
         },
         Destination {
             to: "The vault: your Proton Drive.".to_owned(),
-            receives: "Weekly, an archive encrypted to a key whose private half is off the \
+            receives: "Daily, an archive encrypted to a key whose private half is off the \
                        box (the pass store, the keys, the grants, the memory's words, the \
                        box-local tier); and a file you choose to keep private, at "
                 .to_owned()

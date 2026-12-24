@@ -1,6 +1,6 @@
 [package]
 name = "suzatary-base"
-description = "The names every Suzatary crate speaks (see ../../docs/CORESPLIT-PLAN-2026-11-06.md)"
+description = "The names every Suzatary crate speaks"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
