@@ -1,5 +1,8 @@
 # Categories go: the groups are a todo's one classification
 
+**The list has no groupings since this plan** ([`design/todosfirst.md`](design/todosfirst.md)):
+`app/base/src/tree.rs`, `view::tree` and `/api/<chain>/tree`, named below, are gone.
+
 Roadmap task `categoriesgone`. Today a todo has two classifications:
 
 - its **category**: one name from the instance file's `[categories]` table, stored in the

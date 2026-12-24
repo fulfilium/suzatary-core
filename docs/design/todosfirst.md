@@ -1,6 +1,7 @@
 # The Todos page answers "what do I do next?"
 
-Task `todosfirst`. This document is a design and changes no code. The pictures are in
+Task `todosfirst`. The page and the Edit sheet are built from this design. "Where the page differs",
+at the end, names each place where the built page is not the drawing. The pictures are in
 [`todosfirst/`](todosfirst/), 390 × 844 unless the name says wide. They are drawings, not
 screenshots. They draw an invented store of 60 todos with four deadlines, two of them missed, blocked
 todos, and a todo that serves two goals. The first five actions have titles of 140, 115, 110, 170
@@ -162,9 +163,9 @@ File the annual return    due 27 Dec    The household papers are filed 45 → 10
 and so does the group's rule. It is said where a group's members are set, in words that are true:
 "However badly X stands, the group counts it as at least 30%."
 
-**The Edit sheet** is the one place where a person types what a todo does. The form of its goals and
-its deadline is on the page now, as the box "What it does for goals…" (`app/pages/src/serves.rs`).
-The rest is still a plan. The drawing says "With this done" where the page says "Once done":
+**The Edit sheet** is the one place where a person types what a todo does (`app/pages/src/editing.rs`,
+and `serves.rs` for its goals). The list and the todo's own page open the same sheet. The drawing says
+"With this done" where the sheet says "Once done":
 
 <img src="todosfirst/a-edit.svg" width="260" alt="The Edit sheet: the todo's words, its deadline, and two goals with a level done and a level if missed">
 
@@ -287,11 +288,23 @@ control and an opening title is missing, it is a gap in Prosopon and is named in
 
 ## The order of work
 
-The build is a separate task. It waits for PR 516.
-
 1. Prodrome: `Plan::moved_with` with its laws. Done in 0.14.0. Settling a todo writes no level.
-2. The wire: `Priced` carries lifts. The terminal prints them, and `gain` goes.
-3. The page and the Edit sheet, on master after PR 516, with everything they replace deleted in the
-   same change.
+2. The wire carries each todo's `Work`. The terminal prints it, and `gain` goes. Done.
+3. The page and the Edit sheet, with everything they replace deleted in the same change. Done.
 4. The shots, and the journey: open the page, the most urgent action is on the first screen,
    complete it, find it in the pile, undo.
+
+## Where the page differs
+
+- **Every goal's line opens**, also a goal with nothing planned, because "Set the level" is inside it.
+  The drawing gives such a goal no arrow.
+- **A goal that no group counts** has a line of its own under "How things stand", and the heading then
+  has no number.
+- **The Edit sheet has one header, "Edit" with a cross, and "Save" at its foot.** The drawing has Close,
+  Edit and Save in one row at the top. The foot stays above the keyboard, near the thumb.
+- **A closed line on the sheet reads "groups"** where the drawing reads "section".
+- **"Repeats every N days" is stored as the cycle that the store already has**: full at once, and empty
+  after twice the days. No stored kind changes.
+- **The notice is light**, as every notice of the app is. The drawing has a dark one.
+- **Two todos that wait on each other** both stand under "Waiting", because neither can be done next.
+- **The todo's own page stays.** The opened row links to it, for its history and its conflicts.

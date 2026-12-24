@@ -710,7 +710,8 @@ pinned price that moves, and the maintainer records them again.
 
 **The data step, second half** (after the deploy of S4).
 
-**S5: the page by situations.** `tree::Segment::Situation`, the box's `view::tree` and
+**S5: the page by situations.** Replaced by [`design/todosfirst.md`](design/todosfirst.md), which
+removed the route and the modules of the tree. `tree::Segment::Situation`, the box's `view::tree` and
 `/api/<chain>/tree`, the wire's `TreeNode::Situation`, the tab's grower, and the list page
 (section 7). Files: `app/base/src/tree.rs`, `app/todo/src/view.rs`, `app/todo/src/wire/todo.rs`,
 `app/api/src/routes.rs`, `app/wasm/src/grow.rs`, `app/pages/src/todos.rs`, `scripts/wire.sh`'s
