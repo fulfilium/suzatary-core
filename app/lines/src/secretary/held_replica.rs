@@ -52,6 +52,9 @@ pub struct HeldReplica {
     /// one it holds is read from the rows, and one it does not was rewritten away, so it is read as gone and its
     /// record may be let go, and no line sealed now rests on a name the box no longer holds.
     overtaken: BTreeSet<Hash>,
+    /// Every line written on this device that this replica took, kept past its record, which may
+    /// be let go before the box has answered it.
+    written: BTreeSet<Hash>,
 }
 
 /// The box's last ruling on a line this device wrote and the box does not hold: the line stays a
@@ -724,6 +727,7 @@ impl HeldReplica {
             ],
         };
         let name = *lines[0].name();
+        self.written.extend(lines.iter().map(|own| *own.name()));
         self.lines.hold(
             lines
                 .iter()
@@ -907,9 +911,17 @@ impl HeldReplica {
             .filter(|own| matches!(own.node, OwnLine::Line { .. }))
             .map(|own| (*own.node.name(), own.node.print().as_bytes().to_vec()))
             .collect();
+        self.written.extend(prints.iter().map(|(name, _)| *name));
         self.lines.hold(prints, &[]);
         self.own.apply(owned);
         (self.moving(|_| ()).1, fresh)
+    }
+
+    /// Each question written on this device that the box has still to answer.
+    #[must_use]
+    pub fn unanswered(&self) -> Vec<Hash> {
+        let owed = self.written.iter().filter(|name| self.outlines.owed(name));
+        owed.copied().collect()
     }
 
     /// A move of the own writes made by `step`: what it joined in, and what it moved, the

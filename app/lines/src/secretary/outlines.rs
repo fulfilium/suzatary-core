@@ -347,6 +347,32 @@ impl Touched {
 }
 
 impl Outlines {
+    /// Whether the line `name` asks the box for what no line resting on it has given.
+    pub(crate) fn owed(&self, name: &Hash) -> bool {
+        let step = |name: &Hash| {
+            self.held
+                .get(name)
+                .and_then(Parsed::line)
+                .map(|node| &node.step)
+        };
+        if !step(name).is_some_and(Step::asks) {
+            return false;
+        }
+        let mut seen = BTreeSet::new();
+        let mut next = vec![name];
+        while let Some(at) = next.pop() {
+            for child in self.children.get(at).into_iter().flatten() {
+                if seen.insert(child) {
+                    if step(child).is_some_and(Step::ends_asking) {
+                        return false;
+                    }
+                    next.push(child);
+                }
+            }
+        }
+        true
+    }
+
     /// The nodes `add` held and the names `drop` let go: each conversation a line of which came
     /// or went is folded again at its next reading, and named in the answer.
     pub fn hold(&mut self, add: Vec<Parsed>, drop: &[Hash]) -> BTreeSet<ConversationId> {
