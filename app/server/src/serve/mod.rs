@@ -3,7 +3,6 @@
 use crate::gate::{self, Door};
 use crate::secretary::routes::{Cards, Perform, Post};
 use prodrome_data::event::TodoId;
-use prodrome_memo::{Cache, Lru};
 use prodrome_store::store::frontier::Frontiers;
 use suzatary_api::clienterror::Limiter;
 use suzatary_api::routes::Books;
@@ -83,6 +82,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use suzatary_base::refusal::{Refusal, shown};
+use suzatary_base::table::Table;
 use suzatary_connect::connect::Reach;
 use suzatary_connect::deployment::Deployment;
 use suzatary_connect::secrets::{Forgetting, Remembering, SecretAnswers};
@@ -188,7 +188,7 @@ pub struct Inner {
     pub sources: Arc<suzatary_io_local::source_health::Health>,
     /// Only a chain whose heads moved is reread.
     pub read: Arc<Mutex<chain_set::Read>>,
-    pub asking: Arc<Mutex<Cache<Vec<overview::Asking>, Lru>>>,
+    pub asking: Arc<Table<Vec<overview::Asking>>>,
     /// Reached only by a tapped device card.
     pub keys: Option<Arc<BoxKeys>>,
     pub requests: Arc<Requests>,
@@ -482,7 +482,7 @@ impl State {
             data,
             sources,
             read: Arc::default(),
-            asking: Arc::new(Mutex::new(Cache::new(Lru::new(4)))),
+            asking: Arc::new(Table::new(4)),
             keys: None,
             requests,
             asks,

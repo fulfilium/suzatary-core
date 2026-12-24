@@ -2872,7 +2872,7 @@ fn kept_words_leave_with_their_node() {
     let the = Box::saying("2026-10-06-1", 40);
     let written = the.summarise_all();
     assert!(!written.is_empty(), "the lines settled a node");
-    let read = |kept: &mut Kept| {
+    let read = |kept: &Kept| {
         let gathered = the
             .lines
             .conversations()
@@ -2893,14 +2893,14 @@ fn kept_words_leave_with_their_node() {
             kept,
         )
     };
-    let mut kept = Kept::default();
-    read(&mut kept);
+    let kept = Kept::default();
+    read(&kept);
     let held = format!("{kept:?}");
     assert!(written.iter().all(|words| held.contains(words.as_str())));
 
     let first = &the.lines_of("2026-10-06-1")[0].1;
     the.line("2026-10-06-1", 40, &erased(first, 59));
-    let after = read(&mut kept);
+    let after = read(&kept);
     let held = format!("{kept:?}");
     let gone: Vec<&String> = written
         .iter()
