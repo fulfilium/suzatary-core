@@ -9,7 +9,7 @@
     #
     # PINNED TO THE COMMIT `app/Cargo.toml` names, as two shas would be two readings of one spec:
     # `scripts/pin.sh` moves them together.
-    prodrome.url = "github:fulfilium/prodrome/3e91d9f9ea5cc86780aa1917c74b43af75894177";
+    prodrome.url = "github:fulfilium/prodrome/c99d0e90aac0db3d425e9c755af9cd69c5c53606";
     # One nixpkgs in the closure: this pin carries what the Prodrome's build needs, `cargo`/`rustc`
     # and `wasm-bindgen-cli_0_2_127` (in lockstep with the `=0.2.127` crate).
     prodrome.inputs.nixpkgs.follows = "nixpkgs";
