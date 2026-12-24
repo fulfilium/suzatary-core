@@ -43,9 +43,7 @@ pub enum Hold {
     Card(card::Key),
     Titles,
     Subject(String),
-    /// The shelf of places this device keeps.
     Shelf,
-    /// Where the box last rested.
     Rested,
 }
 
@@ -278,7 +276,6 @@ impl Program for Inbox {
     }
 }
 
-/// The count of what waits, and every keyed child of the list, for rows whose cards have all arrived.
 fn answered(m: &Model, rows: &[Row<'_>], whole: bool) -> (String, Vec<(String, Node<Msg>)>) {
     let mut open = Vec::new();
     let mut kept = Vec::new();
@@ -305,8 +302,7 @@ fn answered(m: &Model, rows: &[Row<'_>], whole: bool) -> (String, Vec<(String, N
         .copied()
         .filter(|w| matches!(w.standing(), Standing::Unreadable(_)))
         .collect();
-    // Keyed by card, so a card's body arriving above another moves that card and never draws
-    // it again: a secret's field holds its words in the DOM alone.
+    // Keyed by card, never drawn again: a secret's field holds its words in the DOM alone.
     let listed: Vec<(String, Node<Msg>)> = if owed == 0 {
         whole
             .then(|| ("nothing".to_owned(), chrome::empty("Nothing is waiting on you. Changes the triage agent and the secretary propose appear here.")))
@@ -366,20 +362,17 @@ fn seen(m: &mut Model) -> Vec<Effect> {
     effects
 }
 
-/// The folds that are open, as the shelf names them.
 fn open_names(m: &Model) -> Vec<String> {
     let mut names = m.folds.open_names();
     names.extend(m.cards.open_names());
     names
 }
 
-/// The shelf follows the page's folds.
 fn folded(m: &mut Model) -> Vec<Effect> {
     let names = open_names(m);
     m.restore.opened(names)
 }
 
-/// The box goes back where it was, and the folds open that were open.
 fn restored(m: &mut Model, restoring: Option<Restoring>) -> Vec<Effect> {
     let Some(restoring) = restoring else {
         return folded(m);
@@ -391,7 +384,6 @@ fn restored(m: &mut Model, restoring: Option<Restoring>) -> Vec<Effect> {
     effects
 }
 
-/// The first draw that lists the rows is where the box goes back to, unless the page was opened to a row.
 fn placed(m: &mut Model) -> Vec<Effect> {
     match (&m.opening, m.readings.reply()) {
         (Opening::None, Reply::Answered(_)) => {
@@ -415,7 +407,6 @@ fn field(r: Row<'_>) -> String {
 
 fn out(outs: Vec<card::Out>) -> Vec<Effect> {
     let (mut effects, replies) = card::effects(outs, |a| a);
-    // This page has no composer, so Reply opens the conversation with the card attached.
     effects.extend(replies.into_iter().map(|k| {
         Effect::Go {
             href: Place::Conversation {
@@ -567,15 +558,13 @@ fn unreadable_section(ws: &[Waiting<'_>]) -> Option<Node<Msg>> {
     })
 }
 
-/// Where a card's item is drawn.
 #[derive(Debug, Clone, Copy)]
 enum Spot {
     Open,
     Pile(pile::Way),
 }
 
-/// The box's drawing of a card and the Inbox's rows arrive in either order, so where the card is
-/// comes from the drawing and this device's decision alone.
+/// Not from the rows, which arrive before or after the box's drawing of the card.
 fn spot(state: ProposalState, stance: &card::Stance<'_>) -> Spot {
     use suzatary_topics::wire::topics::CardStanding as S;
     match state {
@@ -583,11 +572,9 @@ fn spot(state: ProposalState, stance: &card::Stance<'_>) -> Spot {
         | ProposalState::Failed
         | ProposalState::Refused
         | ProposalState::Unfinished => {}
-        // Still waits on its own act, or says nothing that could be drawn as an answer.
         ProposalState::Started | ProposalState::Unknown | ProposalState::Unreadable => {
             return Spot::Open;
         }
-        // Answered: on its way until the settled list holds it.
         ProposalState::Sent
         | ProposalState::Applied
         | ProposalState::Acted
@@ -619,7 +606,6 @@ fn spot(state: ProposalState, stance: &card::Stance<'_>) -> Spot {
     }
 }
 
-/// The pile's item for a card the rows still hold.
 fn kept_item(w: Waiting<'_>, key: card::Key, way: pile::Way) -> Item<Msg> {
     let act = match way {
         pile::Way::Held { .. } => Some(("Undo", Msg::Card(key, card::Ev::LetGo))),
