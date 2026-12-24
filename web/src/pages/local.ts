@@ -332,17 +332,17 @@ export namespace local {
     Kept: l => printed(onDevice(l.key)),
   }
 
-  // Whose doing a change of each reading is: `Person`, the screen and what the person does with it, is drawn at once
-  // with what waits, since the library holds it as it holds any later reading; `Records` waits its turn. A scroll is
-  // `Records`, or reading down a page would move the rows read.
+  // Which changes are drawn at once: `Person`, this device and its window. The library has no way to draw one reading
+  // alone, so these draw what waits with them; what the person's typing or scrolling writes (`Ui`, `Kept`, `Rested`)
+  // is `Records`, or it would move the rows read.
   export const by: { readonly [K in Kind]: "Person" | "Records" } = {
     Device: "Person",
     Inset: "Person",
     Chrome: "Person",
     Route: "Person",
-    Rested: "Person",
-    Ui: "Person",
-    Kept: "Person",
+    Rested: "Records",
+    Ui: "Records",
+    Kept: "Records",
     Proposals: "Records",
     Decisions: "Records",
     Conversations: "Records",
