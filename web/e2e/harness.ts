@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { after } from "node:test";
 import { test } from "node:test";
 import type { TestContext } from "node:test";
-import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { execFile, execFileSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { basename, join, normalize } from "node:path";
@@ -371,6 +371,14 @@ export async function topicRounds(page: Page): Promise<void> {
     );
     await page.waitFor(`document.querySelector(".answerplace .answerstate") === null`, { timeout: 20000 });
   }
+}
+
+/** Hold the writer's box between taking a tapped secret and storing it; the returned function lets it go. */
+export function holdBoxSecrets(): () => void {
+  const file = process.env["E2E_WRITE_SECRETS_HELD"];
+  if (file === undefined) throw new Error("E2E_WRITE_SECRETS_HELD is unset — scripts/web-e2e.sh sets it");
+  writeFileSync(file, "");
+  return () => rmSync(file, { force: true });
 }
 
 /** How long node gives one scene (`scripts/web-e2e.sh` passes the same default to `--test-timeout`). */

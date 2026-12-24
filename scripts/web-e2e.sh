@@ -526,6 +526,7 @@ read -r code
 printf '\r\nYour OAuth token (valid for 1 year):\r\n\r\nsk-ant-oat01-E2Efake-token-never-real\r\n\r\nStore this token securely.\r\n'
 FAKECLAUDE
 chmod +x "$fake_bin/claude"
+real_secretspec="$(command -v secretspec)"
 
 start() { # name [fixture-chain flags…] [-- serve flags…]
   local name="$1"; shift
@@ -560,9 +561,15 @@ start() { # name [fixture-chain flags…] [-- serve flags…]
       "XDG_CONFIG_HOME=$home/.config"
       "SECRETSPEC_PROVIDER=dotenv://$store"
     )
+    # A scene holds the box between taking a tapped secret and storing it, by making this file.
+    mkdir -p "$work/$name/held-bin"
+    printf '#!/bin/sh\nfor arg; do [ "$arg" != set ] || while [ -e "%s" ]; do sleep 0.05; done; done\nexec "%s" "$@"\n' \
+      "$work/$name/secrets-held" "$real_secretspec" >"$work/$name/held-bin/secretspec"
+    chmod +x "$work/$name/held-bin/secretspec"
+    serve_env+=("PATH=$work/$name/held-bin:$PATH")
   fi
   if [[ " $* " == *" --model unanswered "* ]]; then
-    serve_env+=("PATH=$fake_bin:$PATH")
+    serve_env+=("PATH=$fake_bin:$work/$name/held-bin:$PATH")
   fi
   if [[ "$name" == links ]]; then
     serve_env+=("SUZATARY_PLUGINS=$SUZATARY_FENCE_PLUGINS")
@@ -642,6 +649,7 @@ own_writer() { # file stem
     "E2E_WRITE_LOG=$work/$name.log"
     "E2E_TRIAGE_INSTANCE=$work/$name/instance.toml"
     "E2E_WRITE_STATE=$work/$name/state"
+    "E2E_WRITE_SECRETS_HELD=$work/$name/secrets-held"
     "E2E_WRITE_MAIL=$work/$name/Mail/her/Inbox/cur"
     "SUZATARY_E2E_SENT=$sent"
   )
