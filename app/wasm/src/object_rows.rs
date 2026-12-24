@@ -31,6 +31,8 @@ use crate::{json, parsed, refused};
 
 /// The vocabulary a store the tab holds reads its objects at: each `objects_store!` row says it.
 pub(crate) trait Opened: Schema {
+    /// What a reading is folded into, kept until the next move; `()` where nothing folds it.
+    type Folded;
     fn vocabulary() -> Self::Vocabulary;
 }
 
@@ -41,10 +43,11 @@ pub(crate) type Standing<'s> = (&'s Hash, &'s str, Option<&'s str>);
 /// `N` is the node of the rows of its pull: a whole object, or a skeleton node whose literal is
 /// held in `prints`. `SIGNATURES`: whether a signature is read with what it signs. A todo chain's
 /// are, since who is trusted is read off them; a store's are not, so a signing keeps its reading.
-pub(crate) struct Store<E: Schema, N = Object, const SIGNATURES: bool = false> {
+pub(crate) struct Store<E: Opened, N = Object, const SIGNATURES: bool = false> {
     replica: Objects<N>,
     prints: Prints,
     read: OnceCell<Result<Replica<E>, String>>,
+    pub(crate) folded: OnceCell<E::Folded>,
     version: u32,
     /// The version a move last said moved: a piece that moves the policy alone is said by the
     /// landing after it.
@@ -67,6 +70,7 @@ impl<E: Opened, N: Rows<E>, const SIGNATURES: bool> Default for Store<E, N, SIGN
             replica: Objects::default(),
             prints: Prints::default(),
             read: OnceCell::new(),
+            folded: OnceCell::new(),
             version: 0,
             told: 0,
             pull: Puller::new(shape::<E, N>()),
@@ -301,6 +305,15 @@ impl<E: Opened, N: Rows<E>, const SIGNATURES: bool> Store<E, N, SIGNATURES> {
         self.step(|r| r.answered(object_stores::answers(&receipt)))
     }
 
+    /// The name of each write of this device that still stands, read off no object: with none, no
+    /// question about its writes has anything to read.
+    pub(crate) fn own_names(&self) -> impl Iterator<Item = String> {
+        self.replica
+            .own()
+            .filter(|o| o.answer != Answer::LetGo)
+            .map(|o| o.node.name().to_hex())
+    }
+
     /// The name of each change this device wrote and still stands whose event `keep` takes: what a page was told
     /// it wrote.
     pub fn own_changes(&self, keep: impl Fn(&E) -> bool) -> Vec<String> {
@@ -514,6 +527,7 @@ impl<E: Opened, N: Rows<E>, const SIGNATURES: bool> Store<E, N, SIGNATURES> {
 
     fn bump(&mut self) {
         self.read = OnceCell::new();
+        self.folded = OnceCell::new();
         self.version = self.version.wrapping_add(1);
     }
 
@@ -701,12 +715,12 @@ macro_rules! objects_store {
         $crate::object_rows::objects_store!(@readings $name);
     };
     ($name:ident = $schema:ty, written, unread) => {
-        $crate::object_rows::objects_store!(@base $name = $schema, suzatary_store::replica::objects::Object, false, Default::default());
+        $crate::object_rows::objects_store!(@base $name = $schema, suzatary_store::replica::objects::Object, false, Default::default(), ());
         $crate::object_rows::objects_store!(@refusable $name);
         $crate::object_rows::objects_store!(@waiting $name);
     };
     ($name:ident = $schema:ty, chain) => {
-        $crate::object_rows::objects_store!(@base $name = $schema, suzatary_skeleton::replica::Skeletal<suzatary_signatures::chain_skeleton::ChainHeader>, true, suzatary_record::record::chain_vocabulary());
+        $crate::object_rows::objects_store!(@base $name = $schema, suzatary_skeleton::replica::Skeletal<suzatary_signatures::chain_skeleton::ChainHeader>, true, suzatary_record::record::chain_vocabulary(), ());
         $crate::object_rows::objects_store!(@waiting $name);
         $crate::object_rows::objects_store!(@literals $name);
         $crate::object_rows::objects_store!(@letgo $name);
@@ -726,7 +740,7 @@ macro_rules! objects_store {
         }
     };
     ($name:ident = $schema:ty, inbox) => {
-        $crate::object_rows::objects_store!(@base $name = $schema, suzatary_skeleton::replica::Skeletal<suzatary_inbox::wire::skeleton::InboxHeader>, false, suzatary_inbox::secretary::inbox_event::InboxVocabulary);
+        $crate::object_rows::objects_store!(@base $name = $schema, suzatary_skeleton::replica::Skeletal<suzatary_inbox::wire::skeleton::InboxHeader>, false, suzatary_inbox::secretary::inbox_event::InboxVocabulary, suzatary_inbox::secretary::inbox::Fold);
         $crate::object_rows::objects_store!(@waiting $name);
         $crate::object_rows::objects_store!(@literals $name);
         $crate::object_rows::objects_store!(@letgo $name);
@@ -787,7 +801,7 @@ macro_rules! objects_store {
         $crate::object_rows::objects_store!(@readings $name);
     };
     ($name:ident = $schema:ty, unread) => {
-        $crate::object_rows::objects_store!(@base $name = $schema, suzatary_store::replica::objects::Object, false, Default::default());
+        $crate::object_rows::objects_store!(@base $name = $schema, suzatary_store::replica::objects::Object, false, Default::default(), ());
         $crate::object_rows::objects_store!(@refusable $name);
         const _: () = assert!(
             matches!(
@@ -814,8 +828,10 @@ macro_rules! objects_store {
             }
         }
     };
-    (@base $name:ident = $schema:ty, $rows:ty, $signatures:literal, $vocabulary:expr) => {
+    (@base $name:ident = $schema:ty, $rows:ty, $signatures:literal, $vocabulary:expr, $folded:ty) => {
         impl $crate::object_rows::Opened for $schema {
+            type Folded = $folded;
+
             fn vocabulary() -> Self::Vocabulary {
                 $vocabulary
             }

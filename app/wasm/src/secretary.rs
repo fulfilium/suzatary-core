@@ -126,7 +126,7 @@ impl Proposals {
         let at = parse_instant("at", at).map_err(refused)?;
         let now = datetime_of(at).map_err(|e| refused(format!("at: {e}")))?;
         let memory = memory_of(memory)?;
-        let inbox = readings::inbox(&self.fold()?, &chains.set(now), memory.as_ref());
+        let inbox = readings::inbox(self.fold()?, &chains.set(now), memory.as_ref());
         read(&inbox, &inbox.failed)
     }
 
@@ -137,21 +137,26 @@ impl Proposals {
         let own = card_standings(parsed("decisions", decisions)?);
         let fold = self.fold().ok();
         for row in &mut rows {
-            decided::join(row, fold.as_ref(), &own);
+            decided::join(row, fold, &own);
         }
         json(&rows)
     }
 }
 
 impl Proposals {
-    /// The taps the box has still to perform at `at` (ISO): the writes that are not over until it
-    /// answers them, though it holds them. None where the inbox does not read.
+    /// The taps of this device the box has still to perform at `at` (ISO): the writes that are not
+    /// over until it answers them, though it holds them. None where the inbox does not read.
     fn unperformed(&self, at: &str) -> Result<Vec<String>, JsError> {
         let at = parse_instant("at", at).map_err(refused)?;
         let now = datetime_of(at).map_err(|e| refused(format!("at: {e}")))?;
-        let fold = self.fold().ok();
-        Ok(fold
-            .iter()
+        let own: BTreeSet<String> = self.0.own_names().collect();
+        if own.is_empty() {
+            return Ok(Vec::new());
+        }
+        Ok(self
+            .fold()
+            .ok()
+            .into_iter()
             .flat_map(Fold::objects)
             .flat_map(|object| {
                 object
@@ -159,6 +164,7 @@ impl Proposals {
                     .iter()
                     .filter(move |tap| verdict(object, tap, now) == Verdict::Perform)
                     .map(|tap| tap.name.to_hex())
+                    .filter(|name| own.contains(name))
             })
             .collect())
     }
@@ -376,7 +382,7 @@ impl Lines {
             about: query::about(about.as_deref()).map_err(|r| said(&r))?,
         };
         let memory = memory_of(memory)?;
-        json(&self.payload(&id, &inbox.fold()?, &window, memory.as_ref())?)
+        json(&self.payload(&id, inbox.fold()?, &window, memory.as_ref())?)
     }
 
     /// One conversation's window as its page draws it, `asked` being `{before?, limit?, about?,
@@ -939,9 +945,10 @@ fn memory_of(memory: Option<String>) -> Result<Option<MemoryPayload>, JsError> {
 }
 
 impl Proposals {
-    pub(crate) fn fold(&self) -> Result<Fold, JsError> {
+    /// The proposals as the standing objects fold, made once per move.
+    pub(crate) fn fold(&self) -> Result<&Fold, JsError> {
         let read = self.0.reading()?.read().map_err(refused)?;
-        Ok(Fold::of(read.nodes))
+        Ok(self.0.folded.get_or_init(|| Fold::of(read.nodes)))
     }
 }
 

@@ -210,7 +210,7 @@ const WORDS = `document.getElementById("toast")?.hidden === false ? document.get
 interface Reading {
   readonly name: string;
   /** Open the page and say which keyed row stands in its window and the selector of the words that will change. */
-  readonly open: () => Promise<{ readonly row: string; readonly words: string } | null>;
+  readonly open: () => Promise<{ readonly row: string; readonly words: string }>;
   /** What a writer other than this tab does, once; the page then holds one reading. */
   readonly outside: (() => Promise<void>) | null;
   /** The words that appear in `words` once Show is pressed. */
@@ -318,7 +318,6 @@ for (const page of READINGS) {
     await app.open(WRITE_BASE);
     await untilReplica(app.page);
     const at = await page.open();
-    if (at === null) return;
     await updatesPicture(app.page, page.name, "1-at-rest");
     // A reader has touched the page: until then a page reports an empty window and holds nothing back.
     await touched();
