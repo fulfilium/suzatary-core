@@ -336,7 +336,7 @@ const SEALED: [&str; 4] = [
 /// any other bytes of its length, so elsewhere a slot is read as the encoding it is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Place {
-    /// A directory of [`SEALED`].
+    /// A directory of sealed text.
     Sealed,
     /// Any other file, and every text that is no file.
     Open,
