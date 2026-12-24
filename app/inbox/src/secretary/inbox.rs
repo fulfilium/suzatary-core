@@ -275,7 +275,7 @@ impl Literal for Identity {
     }
 }
 
-/// A proposal's name: `p` and the first 32 hex digits of its `Identity`'s [`ContentId`].
+/// A proposal's name: `p` and the first 32 hex digits of its `Identity`'s content id.
 #[derive(
     Debug,
     Clone,

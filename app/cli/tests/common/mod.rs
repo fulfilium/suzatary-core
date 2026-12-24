@@ -4093,27 +4093,17 @@ pub fn status(response: &ureq::http::Response<ureq::Body>) -> u16 {
 #[derive(Default)]
 pub struct FakeJunk {
     pub churn: junk::ChurnList,
-    pub folders: Vec<(String, JunkFolder)>,
+    pub folders: Vec<(String, Vec<(junk::JunkHeader, &'static str)>)>,
     pub asked: std::sync::Mutex<Vec<(String, chrono::NaiveDate)>>,
-}
-
-pub enum JunkFolder {
-    Holds(Vec<(junk::JunkHeader, &'static str)>),
-    NeedsLogin,
 }
 
 impl FakeJunk {
     fn folder(&self, account: &str) -> Result<&[(junk::JunkHeader, &'static str)], JunkFailure> {
-        match self.folders.iter().find(|(name, _)| name == account) {
-            Some((_, JunkFolder::Holds(held))) => Ok(held),
-            Some((_, JunkFolder::NeedsLogin)) => Err(JunkFailure::NeedsLogin(
-                suzatary_mail::mail::oauth::NeedsLogin::NeverGranted {
-                    email: account.to_owned(),
-                    slot: "imap",
-                },
-            )),
-            None => Err(JunkFailure::Unknown(account.to_owned())),
-        }
+        self.folders
+            .iter()
+            .find(|(name, _)| name == account)
+            .map(|(_, held)| held.as_slice())
+            .ok_or_else(|| JunkFailure::Unknown(account.to_owned()))
     }
 }
 

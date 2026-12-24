@@ -4647,12 +4647,9 @@ name = "suzatary-google"
 version = "0.0.0"
 dependencies = [
  "chrono",
- "hex",
  "prodrome-data",
  "prodrome-declared",
  "proptest",
- "serde",
- "sha2",
  "suzatary-address",
  "suzatary-base",
  "suzatary-google",
@@ -4905,7 +4902,6 @@ dependencies = [
  "suzatary-store",
  "suzatary-testkit",
  "suzatary-triage",
- "tempfile",
  "thiserror",
  "toml 0.9.12+spec-1.1.0",
 ]
@@ -5153,6 +5149,7 @@ version = "0.0.0"
 dependencies = [
  "base64 0.22.1",
  "chrono",
+ "hex",
  "imap",
  "jsonwebtoken",
  "prodrome-data",

@@ -90,7 +90,6 @@ struct Landed {
     already: usize,
     ids: Vec<String>,
     unnamed: usize,
-    too_large: usize,
     beyond: usize,
     /// The index query of where it landed.
     local: String,
@@ -170,7 +169,6 @@ impl<I: Index> Servers<I> {
             already: wrote.held,
             ids,
             unnamed,
-            too_large: 0,
             beyond,
             local: older.query(),
         })
@@ -193,7 +191,6 @@ impl<I: Index> Servers<I> {
                 already_here: landed.already,
                 pulled,
                 unnamed: landed.unnamed,
-                too_large: landed.too_large,
                 beyond_cap: landed.beyond,
                 local: landed.local,
             }),

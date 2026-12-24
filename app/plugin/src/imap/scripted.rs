@@ -210,14 +210,6 @@ impl Scripted {
 
     fn command(&mut self, tag: &str, command: &str) {
         let ok = format!("{tag} OK done\r\n");
-        let opening = command
-            .strip_prefix("EXAMINE ")
-            .map(|folder| (folder, "READ-ONLY"))
-            .or_else(|| {
-                command
-                    .strip_prefix("SELECT ")
-                    .map(|folder| (folder, "READ-WRITE"))
-            });
         if command == "AUTHENTICATE XOAUTH2" {
             self.waiting = Waiting::Credentials(tag.to_owned());
             self.say(b"+ \r\n");
@@ -230,12 +222,12 @@ impl Scripted {
                 self.say(line.as_bytes());
             }
             self.say(ok.as_bytes());
-        } else if let Some((folder, mode)) = opening {
+        } else if let Some(folder) = command.strip_prefix("EXAMINE ") {
             let name = folder.trim_matches('"');
             self.opened = self.folders.iter().position(|held| held.name == name);
             let answer = match self.opened.map(|at| &self.folders[at]) {
                 Some(held) => format!(
-                    "* {} EXISTS\r\n* OK [UIDVALIDITY {}] ok\r\n{tag} OK [{mode}] done\r\n",
+                    "* {} EXISTS\r\n* OK [UIDVALIDITY {}] ok\r\n{tag} OK [READ-ONLY] done\r\n",
                     held.messages.len(),
                     held.uidvalidity
                 ),
@@ -286,14 +278,10 @@ impl Scripted {
                 self.say(b")\r\n");
             }
             self.say(ok.as_bytes());
-        } else if command.starts_with("UID STORE ") && self.opened.is_some() {
-            self.say(ok.as_bytes());
         } else if let (Some(at), "IDLE") = (self.opened, command) {
             self.waiting = Waiting::Done(tag.to_owned());
             let arrived = self.folders[at].messages.len() + 1;
             self.say(format!("+ idling\r\n* {arrived} EXISTS\r\n").as_bytes());
-        } else if command == "LOGOUT" {
-            self.say(format!("* BYE\r\n{ok}").as_bytes());
         } else {
             self.say(format!("{tag} BAD not scripted\r\n").as_bytes());
         }

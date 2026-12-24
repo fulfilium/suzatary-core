@@ -1,4 +1,4 @@
-//! A mailbox plugin's answer held beside the maildir the account's puller wrote: for each
+//! A mailbox plugin's answer held beside the maildir the account's sync wrote: for each
 //! declared leaf, the messages both hold, by canonical hash, and those only one holds. It reads
 //! files and writes none, and its report holds counts and leaf names alone.
 
@@ -7,9 +7,8 @@ use std::fmt;
 use std::path::Path;
 
 use chrono::NaiveDate;
-use suzatary_mail::mail::imap::ImapError;
 use suzatary_os::present::Present as _;
-use suzatary_plugin::land::{Batch, Folder};
+use suzatary_plugin::land::{Batch, Folder, MaildirError};
 
 use crate::mailbox::dedup::canonical_hash;
 
@@ -37,7 +36,7 @@ impl Comparison {
         answers: impl IntoIterator<Item = &'a Batch<'m>>,
         (root, leaves): (&Path, &[String]),
         since: NaiveDate,
-    ) -> Result<Self, ImapError> {
+    ) -> Result<Self, MaildirError> {
         let mut answered: BTreeMap<&str, BTreeSet<String>> = BTreeMap::new();
         for (leaf, raw) in answers.into_iter().flat_map(Batch::leaves) {
             answered
@@ -52,7 +51,7 @@ impl Comparison {
                 let counts = counts(&plugin, &held(&root.join(leaf))?, since);
                 Ok((leaf.clone(), counts))
             })
-            .collect::<Result<_, ImapError>>()
+            .collect::<Result<_, MaildirError>>()
             .map(Self)
     }
 
@@ -93,25 +92,23 @@ fn counts(
 }
 
 /// Each message of the leaf at `path` by canonical hash, with the day its `Date` names.
-fn held(path: &Path) -> Result<BTreeMap<String, Option<NaiveDate>>, ImapError> {
+fn held(path: &Path) -> Result<BTreeMap<String, Option<NaiveDate>>, MaildirError> {
     Folder::new(path)
         .files()?
         .iter()
         .map(|file| {
             let raw = std::fs::read(file)
                 .present()
-                .map_err(|error| ImapError::Maildir {
+                .map_err(|error| MaildirError {
                     what: "read",
                     why: format!("reading a message under {}: {error}", path.display()),
                 })?;
-            Ok(raw.map(|raw| (canonical_hash(&raw), dated(&raw))))
+            Ok(raw.map(|raw| {
+                let parsed = mail_parser::MessageParser::default().parse(&raw);
+                let day = parsed.as_ref().and_then(crate::written::day);
+                (canonical_hash(&raw), day)
+            }))
         })
         .filter_map(Result::transpose)
         .collect()
-}
-
-fn dated(raw: &[u8]) -> Option<NaiveDate> {
-    let parsed = mail_parser::MessageParser::default().parse(raw)?;
-    let date = parsed.date()?;
-    NaiveDate::from_ymd_opt(date.year.into(), date.month.into(), date.day.into())
 }

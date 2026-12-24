@@ -613,18 +613,13 @@ mod tests {
             .accepting("EwB.minted")
             .connected(&endpoint, &grant)
             .expect("a read grant");
-        let session = Session::sign_in(connected, "ada@example.test", |admitted| {
+        Session::sign_in(connected, "ada@example.test", |admitted| {
             credential(admitted, &effects, Duration::from_secs(5))
         })
         .expect("a sign-in");
-        session.logout().expect("a logout");
         assert_eq!(
             log.lock().expect("the log").clone(),
-            [
-                "AUTHENTICATE XOAUTH2",
-                "XOAUTH2 user=ada@example.test",
-                "LOGOUT"
-            ]
+            ["AUTHENTICATE XOAUTH2", "XOAUTH2 user=ada@example.test"]
         );
         assert_eq!(field(&http.sent()[0], "refresh_token"), "0.AAA-refresh");
         assert_eq!(held(&effects), "0.AAB-rotated");
