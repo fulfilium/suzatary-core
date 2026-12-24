@@ -80,6 +80,7 @@ fn post(event: AskEvent, seed: Option<&str>) -> Received {
         &device(),
         &TRUSTING,
     )
+    .expect("a whole history")
 }
 
 fn refused_with(received: &Received, said: &str) -> bool {

@@ -3,8 +3,10 @@
 //! Searches use what mail carries, never the todo's id, and age never gates; this module reads
 //! no clock and writes nothing.
 
+use std::collections::BTreeSet;
 use std::sync::LazyLock;
 
+use chrono::NaiveDate;
 use prodrome_data::event::TodoId;
 use regex::Regex;
 
@@ -21,11 +23,21 @@ pub(crate) type MessageHash = MailHash;
 /// its level.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Subject {
-    Todo,
+    Todo(Shown),
     /// A situation at a level a person judged, as `70%`; a level a measure writes is not swept.
     Situation {
         level: String,
     },
+}
+
+/// What the list says of a todo beside its words.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Shown {
+    pub made: NaiveDate,
+    /// The last day its words name, when that day is past and the owner was not asked about it.
+    pub over: Option<NaiveDate>,
+    /// The todos the owner already answered about, when asked whether they are the same as this.
+    pub apart: BTreeSet<TodoId>,
 }
 
 /// One open todo, as [`candidates`] needs it to search; the caller looks up its content, so this
@@ -302,7 +314,11 @@ mod tests {
     fn open(id: &str, created: Datetime, src: Option<Source>, body: &str) -> OpenTodo {
         OpenTodo {
             id: TodoId::new(id).expect("a valid id"),
-            subject: Subject::Todo,
+            subject: Subject::Todo(Shown {
+                made: prodrome_data::instant::instant_of(created).date(),
+                over: None,
+                apart: BTreeSet::new(),
+            }),
             since: created,
             source: src,
             body: MarkupSource::from_chain(body),
