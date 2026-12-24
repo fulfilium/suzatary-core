@@ -19,7 +19,7 @@ pub struct Env {
 }
 
 impl Env {
-    /// Read `HOME`, the XDG variables and [`crate::instance::CODE_ENV`], an empty one unset; an
+    /// Read `HOME`, the XDG variables and `SUZATARY_REPO`, an empty one unset; an
     /// unset `HOME` or `XDG_RUNTIME_DIR` is refused, since without the one every box path is under
     /// `/`, and without the other a Drive download would land in a directory every user shares.
     pub fn read() -> anyhow::Result<Self> {

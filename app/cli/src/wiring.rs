@@ -91,11 +91,6 @@ impl Ground {
         }
     }
 
-    #[must_use]
-    pub fn mail_root(&self) -> &Path {
-        &self.mail_root
-    }
-
     /// The mail this ground keeps, held against its sync.
     #[must_use]
     pub fn mail_cache(&self) -> MailCache {
@@ -275,7 +270,7 @@ impl Remembering {
 /// The secretary's memory as the triage agent's process opens it: memory and digest inside
 /// [`Only`], so no write handle exists in the process, while the conversations and the inbox
 /// stay writable for the agent's cards.
-pub struct Recalling {
+pub(crate) struct Recalling {
     pub(crate) conversations: ConversationStores,
     memory: Only<Objects<MemoryEvent>>,
     memory_texts: Only<Texts<Fact>>,

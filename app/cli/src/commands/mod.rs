@@ -116,7 +116,7 @@ pub fn chains_read(instance: &Instance) -> suzatary_signatures::chain_set::Read 
 /// [`chains_read`] with every followed store beside the chains; a copy no fetch has confirmed is
 /// not held, so the set answers it as absent.
 #[must_use]
-pub fn plan_read(instance: &Instance) -> suzatary_signatures::chain_set::Read {
+pub(crate) fn plan_read(instance: &Instance) -> suzatary_signatures::chain_set::Read {
     use suzatary_store::store::Reads as _;
     instance
         .follows

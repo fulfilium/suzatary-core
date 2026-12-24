@@ -422,7 +422,7 @@ scripts = ["scripts/plugin-sync.sh"]
 name = "cli"
 path = "app/cli"
 shape = "crate"
-depends = ["api", "base", "cards", "connect", "conversations", "digest", "google", "grant", "health", "held", "inbox", "io-access", "io-chains", "io-local", "io-mail", "io-model", "io-sources", "io-typeset", "lines", "mail", "memory", "os", "pages", "plan", "plugin", "prodrome-dag", "prodrome-data", "prodrome-declared", "prodrome-fpl", "prodrome-reading", "prodrome-store", "prodrome-tags", "prodrome-term", "prodrome-todo", "record", "release", "secretary", "server", "services", "signatures", "store", "stores", "testkit", "todo", "tooling", "topics", "triage"]
+depends = ["api", "base", "cards", "connect", "conversations", "digest", "google", "health", "held", "inbox", "io-access", "io-chains", "io-local", "io-mail", "io-model", "io-sources", "io-typeset", "lines", "mail", "memory", "os", "pages", "plan", "plugin", "prodrome-dag", "prodrome-data", "prodrome-declared", "prodrome-fpl", "prodrome-reading", "prodrome-store", "prodrome-tags", "prodrome-term", "prodrome-todo", "record", "release", "secretary", "server", "services", "signatures", "store", "stores", "testkit", "todo", "tooling", "topics", "triage"]
 scripts = ["scripts/app-bin.sh", "scripts/app-build.sh", "scripts/merge-gate.sh"]
 
 [[unit]]
@@ -501,7 +501,7 @@ scripts = ["scripts/build-web.sh", "scripts/web-dist.sh", "scripts/web-inputs.sh
 
 [[library]]
 source = "https://github.com/fulfilium/prodrome"
-rev = "bc7aaf6c8c936d535ca708b1fcb9f6c7ecac67a4"
+rev = "ba32e8ec74e778598b49f26d3ec86a0da5f355ed"
 pinned_in = "app/Cargo.toml"
 
 [[library.external]]

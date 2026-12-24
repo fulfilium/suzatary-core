@@ -3,12 +3,12 @@
 use std::borrow::Cow;
 use std::collections::BTreeSet;
 
-use chrono::NaiveDate;
+use chrono::{Duration, NaiveDate};
 use prodrome_data::event::TodoId;
 use prodrome_data::instant::{FplError, instant_of};
 use prodrome_data::level::Level;
 use prodrome_fpl::fpl::Stores;
-use prodrome_reading::groups::{Moves, Plan};
+use prodrome_reading::groups::{Moves, Plan, located};
 use prodrome_reading::work::{Function, Link};
 use prodrome_todo::event::Effects;
 use suzatary_base::day::day_text;
@@ -80,15 +80,39 @@ pub fn shown(
                 world[place].reading.effects = vec![effects.clone()];
                 Cow::Owned(world)
             };
-            Plan::moved_with(&world, &world[place], at, &Moves::of(&world), stores)?
+            let moves = Moves::of(&world);
+            let (prodrome, _) = located(&world[place]);
+            let after = deadline.map(|end| end + Duration::microseconds(1));
+            let left = |goal: &TodoId| match after.filter(|after| *after > at) {
+                None => Ok(None),
+                Some(after) => Plan::level_series_with(
+                    &world,
+                    (&(prodrome.clone(), goal.clone()), &BTreeSet::new()),
+                    (after, after),
+                    at,
+                    &moves,
+                    stores,
+                    |prodrome, _| {
+                        stores
+                            .member(prodrome)
+                            .map(|member| member.env.clone())
+                            .unwrap_or_default()
+                    },
+                )
+                .map(|series| series.knots.last().and_then(|knot| knot.value)),
+            };
+            Plan::moved_with(&world, &world[place], at, &moves, stores)?
                 .into_iter()
-                .map(|(goal, moved)| Does {
-                    goal: goal.to_string(),
-                    now: moved.now,
-                    done: moved.done,
-                    missed: moved.missed.map(Level::get),
+                .map(|(goal, moved)| {
+                    Ok(Does {
+                        now: moved.now,
+                        done: moved.done,
+                        missed: moved.missed.map(Level::get),
+                        left: left(&goal)?,
+                        goal: goal.to_string(),
+                    })
                 })
-                .collect()
+                .collect::<Result<_, FplError>>()?
         };
         let work = Work {
             due: deadline.map(|end| day_text(now.zone.last_day(end))),

@@ -164,7 +164,7 @@ pub fn show(path: &Path, args: &ShowArgs) -> anyhow::Result<()> {
     emit(&operator(&Instance::open(path)?).show(&args.id)?)
 }
 
-pub fn locate_mail(path: &Path) -> anyhow::Result<()> {
+pub(crate) fn locate_mail(path: &Path) -> anyhow::Result<()> {
     let located = notmuch(&Instance::open(path)?).locate_all()?;
     emit(&serde_json::json!({ "located": located }))
 }
@@ -513,7 +513,7 @@ pub enum MailAction {
     Idle,
 }
 
-pub fn mail_command(path: &Path, args: &MailArgs) -> anyhow::Result<()> {
+pub(crate) fn mail_command(path: &Path, args: &MailArgs) -> anyhow::Result<()> {
     match args.action {
         MailAction::Idle => idle_run(&Instance::open(path)?),
     }
