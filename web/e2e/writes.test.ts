@@ -6,7 +6,7 @@
 
 import assert from "node:assert/strict";
 
-import { CHAIN_LITERALS, INBOX_HELD, ON_ITS_WAY, WRITE_BASE, addTodo, answered, atTheTerminal, doneFromList, everyTodo, fold, openInPlace, openTodo, piledSays, reveal, row, suite, tapped, untilReplica, ROWS, rowDone, rowTitle, ADD_HANDLE, ADD_SHEET, openEditSheet, EDIT_SAVE, EDIT_SHEET } from "./harness";
+import { ADD_HANDLE, ADD_SHEET, CHAIN_LITERALS, EDIT_SAVE, EDIT_SHEET, INBOX_HELD, ON_ITS_WAY, ROWS, WRITE_BASE, addTodo, answered, atTheTerminal, doneFromList, everyTodo, fold, letIn, openEditSheet, openInPlace, openTodo, piledSays, reveal, row, rowDone, rowTitle, suite, tapped, untilReplica } from "./harness";
 import cast from "../test/cast";
 
 const { todos, owner } = cast.world;
@@ -248,7 +248,7 @@ app.scene("deferring a todo takes it to the bottom of the list, fully fulfilled 
   const id = await addTodo(app.page, "Defer me until later", 7);
   // In a ranked store a todo in no group has no price, so the terminal puts it under one before the order is read.
   atTheTerminal(["todo", "update", "home", "--members", `+${id}`]);
-  await app.page.waitFor(`document.querySelector('.stand [data-key="t:/home"]') !== null`, { timeout: 15000 });
+  await app.page.waitFor(letIn(`document.querySelector('.stand [data-key="t:/home"]') !== null`), { timeout: 15000 });
   const before = await everyTodo(app.page);
   const indexBefore = before.indexOf(id);
   assert.ok(indexBefore >= 0);

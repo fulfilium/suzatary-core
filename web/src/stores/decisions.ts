@@ -76,9 +76,10 @@ export namespace decisions {
 
   export type T = {
     // The card `proposal` answered with `tap`, kept before any store is read; throws, nothing kept, in the card's words.
-    readonly answer: (proposal: string, tap: storeset.Tap, at: string, actor: string, holdMs: number) => Promise<void>
+    // Answers the kept row's id; null where the card already stands answered.
+    readonly answer: (proposal: string, tap: storeset.Tap, at: string, actor: string, holdMs: number) => Promise<string | null>
     // The ask `ask` (a page's act of the box, as JSON), kept the same way.
-    readonly ask: (ask: string, at: string, actor: string) => Promise<void>
+    readonly ask: (ask: string, at: string, actor: string) => Promise<string>
     // Each kept decision for `name` that no object spells, spelled; how many were, and how many could not be made. Rows whose
     // box copy landed are let go; one the box refused stays, with the box's words, until the card is answered again.
     readonly settle: (name: Name) => Promise<journal.Settled>
@@ -93,6 +94,8 @@ export namespace decisions {
     readonly letGoRow: (id: string) => Promise<void>
     // The decisions no object spells yet, for the mark: a kept one waits for the box, an unmade one says why.
     readonly held: () => Promise<readonly Held[]>
+    // The ids of the rows kept here that no object spells yet: what this tab wrote and no reading has behind it.
+    readonly unspelled: () => readonly string[]
     // Every hold ended at once, as when the page is hidden.
     readonly release: () => Promise<void>
     // `f` is called when the earliest hold ends.
@@ -110,6 +113,10 @@ export namespace decisions {
 
   export const of = (core: Core, places: { readonly [N in Name]: Place }, now: () => number): T => {
     const j = journal.of<Name, Why>(DATABASE, d.oneOf<Name>(NAMES), Why, now)
+
+    const unspelled = new Set<string>()
+    // A name leaves after its row has: a reading made between the two still waits under it.
+    const drop = (id: string): Promise<void> => j.drop(id).then(() => void unspelled.delete(id))
 
     // What the store says of the event the decision makes. A decision whose event the core cannot spell is `Spelling`, and a
     // store that cannot answer is `Unreadable`.
@@ -149,7 +156,7 @@ export namespace decisions {
 
     const settle = (name: Name): Promise<journal.Settled> => {
       const place = places[name]
-      return journal.settle(j, name, {
+      return journal.settle({ ...j, drop }, name, {
         // A store that started over is read again whole first: the objects the box holds are then seen, and no decision
         // is spelled a second time over the new heads.
         turn: async f => {
@@ -161,6 +168,7 @@ export namespace decisions {
         spell: async e => {
           try {
             await place.own([core.decision_event(e.decision)])
+            unspelled.delete(e.id)
             return { type: "Spelled" }
           } catch (x: unknown) {
             const why: Why = { type: "Unreadable", store: e.store, error: lo.reason(x) }
@@ -172,9 +180,11 @@ export namespace decisions {
     }
 
     // Kept, or the words of why not: a decision the device did not keep is one the person taps again.
-    const kept = async (store: Name, decision: string, hold: journal.Hold): Promise<void> => {
+    const kept = async (store: Name, decision: string, hold: journal.Hold): Promise<string> => {
       try {
-        await j.keep(store, decision, hold)
+        const id = await j.keep(store, decision, hold)
+        unspelled.add(id)
+        return id
       } catch (x: unknown) {
         throw new Error(`This phone did not keep your answer (${lo.reason(x)}). Tap again.`)
       }
@@ -193,9 +203,9 @@ export namespace decisions {
       answer: async (proposal, tap, at, actor, holdMs) => {
         const before = (await j.rows("inbox")).filter(e => answered(e.decision) === proposal)
         const refused = before.filter(e => standingOf(e).type === "Refused")
-        if (refused.length < before.length) return
-        for (const e of refused) await j.drop(e.id)
-        await kept("inbox", core.decide_answer(proposal, at, actor, JSON.stringify(tap), crypto.getRandomValues(new Uint8Array(ENTROPY))), holdMs === 0 ? { type: "Free" } : { type: "Until", at: now() + holdMs })
+        if (refused.length < before.length) return null
+        for (const e of refused) await drop(e.id)
+        return kept("inbox", core.decide_answer(proposal, at, actor, JSON.stringify(tap), crypto.getRandomValues(new Uint8Array(ENTROPY))), holdMs === 0 ? { type: "Free" } : { type: "Until", at: now() + holdMs })
       },
       ask: (ask, at, actor) => kept("asks", core.decide_ask(ask, at, actor), { type: "Free" }),
       settle,
@@ -208,11 +218,12 @@ export namespace decisions {
         return own
       },
       letGo: async proposal => {
-        for (const e of await j.rows("inbox")) if (answered(e.decision) === proposal && unsent(e)) await j.drop(e.id)
+        for (const e of await j.rows("inbox")) if (answered(e.decision) === proposal && unsent(e)) await drop(e.id)
       },
       letGoRow: async id => {
-        for (const e of await j.all()) if (e.id === id && unsent(e)) await j.drop(e.id)
+        for (const e of await j.all()) if (e.id === id && unsent(e)) await drop(e.id)
       },
+      unspelled: () => [...unspelled],
       held: async () =>
         (await j.all()).flatMap((e): readonly Held[] => {
           const s = standingOf(e)

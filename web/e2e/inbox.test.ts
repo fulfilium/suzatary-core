@@ -267,9 +267,7 @@ app.scene("a send that sent nothing offers Try again, and trying again sends it 
   await openInbox(app.page, WRITE_BASE);
   const row = `.inboxpage .proposal[data-conversation="${id}"]`;
   await answer(row, "send");
-  // The box's answer is a reading about a card in view, so it may stand behind the updates line until Show.
-  await app.page.waitFor(`document.querySelector('${row}.proposal-failed') !== null || /^\\d+ updates?/.test(document.getElementById("toast")?.hidden === false ? document.getElementById("toast").textContent : "")`, { timeout: 30000 });
-  if (await app.page.evaluate<boolean>(`document.querySelector('${row}.proposal-failed') === null`)) await app.page.click("#toast .toastact");
+  // The person's own send: its failure is drawn with no Show.
   await app.page.waitFor(`document.querySelector('${row}.proposal-failed') !== null`, { timeout: 30000 });
 
   assert.match(

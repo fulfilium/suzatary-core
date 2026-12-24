@@ -316,10 +316,9 @@ function heardTip(data: string): void {
   if (was.length === 0) return;
   // A decision is a todo, so a move of the chain may move the badge.
   void refreshWaiting();
-  const reread = (): void => {
-    void refetchFold().catch(() => {});
-    asked.moved();
-  };
+  // The box's answers are read of the chain that moved, whoever wrote: each is what says it holds a write of this tab.
+  asked.moved();
+  const reread = (): void => void refetchFold().catch(() => {});
   // This tab's own writes were answered in their own words; a move it cannot judge is read unsaid.
   void elsewhere(chain, was, now).then((news) => {
     if (news.length === 0) return;
