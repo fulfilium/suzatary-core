@@ -162,6 +162,76 @@ proptest! {
     }
 }
 
+/// Law: a goal's lines are drawn beside its numbers only when both were read from the same events
+/// of the todo, whichever of the two is the older.
+#[test]
+fn a_goals_lines_stand_only_beside_numbers_of_the_same_events() {
+    use proptest::strategy::ValueTree as _;
+
+    let lines = |numbers: &[&str], days: &[&str]| {
+        let (now, later) = (
+            json!({"t": 1_788_000_000.0, "v": 0.6}),
+            json!({"t": 1_789_296_000.0, "v": 0.4}),
+        );
+        let left = json!({
+            "window": {"from": 1_786_704_000.0, "now": 1_788_000_000.0, "to": 1_789_296_000.0},
+            "past": [], "now": now, "after": [later], "label": "If you do it, 60%."
+        });
+        let said = json!({"stream": days, "own": {"type": "Nothing"},
+            "goals": [{"goal": "tidiness", "fork": {"left": left, "done": [now]}}]});
+        let mut payload = todo_payload()
+            .new_tree(&mut proptest::test_runner::TestRunner::deterministic())
+            .expect("a payload")
+            .current();
+        payload["entry"]["stream"] = json!(numbers);
+        payload["entry"]["state"] = json!("open");
+        payload["entry"]["states"] = json!(["open"]);
+        payload["moves"] = json!([{"due": "2026-09-10", "goals": [
+            {"goal": "tidiness", "now": 0.6, "done": 0.7, "missed": 0.4, "left": 0.4}]}]);
+        let fold = json!({"entries": [payload["entry"]], "at": "2026-09-04T12:00:00"});
+        let held = |ask, body: &Value| {
+            todo::Msg::Host(Box::new(Input::Held {
+                at: None,
+                ask,
+                reading: Reading::Val {
+                    v: Answer::Done {
+                        body: Text::printed(body),
+                    },
+                },
+                behind: None,
+            }))
+        };
+        let (mut page, _) = Runtime::<todo::Todo>::start(todo::Flags {
+            context: context(true),
+            chain: "life".to_owned(),
+            id: "renewcard".to_owned(),
+            now: 1_788_000_000_000,
+        });
+        page.step(held(todo::Hold::Fold, &fold));
+        page.step(held(todo::Hold::Page, &payload));
+        page.step(todo::Msg::Host(Box::new(Input::Answered {
+            ask: todo::Ask::Thirty,
+            answer: Answer::Done {
+                body: Text::printed(&said),
+            },
+        })));
+        let seen = viewtree::dom::fresh(&<todo::Todo as viewtree::program::Program>::view(
+            page.model(),
+        ));
+        let goal = classed(&seen, "goalwork").expect("the goal's numbers stand");
+        classed(std::slice::from_ref(goal), "goalleft").is_some()
+    };
+    assert!(lines(&["a1", "a2"], &["a1", "a2"]));
+    assert!(
+        !lines(&["a1", "a2"], &["a1"]),
+        "lines from before the numbers"
+    );
+    assert!(
+        !lines(&["a1"], &["a1", "a2"]),
+        "numbers from before the lines"
+    );
+}
+
 /// The first element of `seen` whose class holds `class`, depth first.
 fn classed<'s>(seen: &'s [viewtree::dom::Seen], class: &str) -> Option<&'s viewtree::dom::Seen> {
     seen.iter().find_map(|node| match node {

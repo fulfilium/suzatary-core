@@ -7,7 +7,7 @@ use suzatary_health::health::plugin::PluginName;
 use suzatary_services::plugin::{Bundle, Digest, Manifest, Pin, Release, Roots, Shipped, Whence};
 
 /// The bundle's own manifest, at its directory's root.
-pub const MANIFEST: &str = "plugin.toml";
+pub(crate) const MANIFEST: &str = "plugin.toml";
 
 /// A bundle as its directory holds it: `plugin.toml` and the files it names, each read once,
 /// so the bytes the host loads are the bytes the digests are of.
