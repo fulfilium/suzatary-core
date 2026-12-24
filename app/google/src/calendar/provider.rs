@@ -5,10 +5,7 @@ use suzatary_services::plugin::Manifest;
 
 /// A service the box reads calendars from and writes events to. Each writes its occurrences into
 /// the one calendar store, as its own actor and under its own calendar names.
-#[derive(
-    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, serde::Serialize, serde::Deserialize,
-)]
-#[serde(rename_all = "lowercase")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Provider {
     Google,
     Microsoft,

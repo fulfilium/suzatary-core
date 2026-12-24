@@ -21,7 +21,6 @@ suzatary-address.workspace = true
 suzatary-services.workspace = true
 suzatary-health.workspace = true
 thiserror.workspace = true
-serde.workspace = true
 chrono.workspace = true
 
 [features]

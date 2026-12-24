@@ -4650,7 +4650,6 @@ dependencies = [
  "prodrome-data",
  "prodrome-declared",
  "proptest",
- "serde",
  "suzatary-address",
  "suzatary-base",
  "suzatary-google",
