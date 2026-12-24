@@ -3,7 +3,6 @@
 //! that does not admit a read there, an undeclared loopback endpoint or a wrong pin is refused
 //! before the greeting is read.
 
-use std::collections::BTreeSet;
 use std::io::{ErrorKind, Write as _};
 use std::net::TcpListener;
 use std::sync::Arc;
@@ -13,14 +12,13 @@ use rustls_pki_types::{CertificateDer, PrivateKeyDer};
 use suzatary_base::capability::Secret;
 use suzatary_health::health::plugin::Refusal;
 use suzatary_mail::mail::idle::Wake;
-use suzatary_mail::mail::imap::{Criteria, ImapError, Key, Owed, Quoted, SyncState, settle};
+use suzatary_mail::mail::imap::{Criteria, Key, Quoted};
 use suzatary_services::plugin::{Admitted, Grant, Manifest, Reads, Unadmitted};
 
 use super::fenced::Leaves;
 use super::scripted::{Log, Mailbox, Scripted};
 use super::{
-    Endpoint, Fence, Fenced, Field, Marking, Peek, Peeked, Reach, Reading as _, Session,
-    SessionError, Trust,
+    Endpoint, Fence, Fenced, Field, Peek, Peeked, Reach, Reading as _, Session, SessionError, Trust,
 };
 use crate::{Credential, Pin};
 
@@ -181,7 +179,6 @@ fn each_command_puts_on_the_wire_what_the_server_expects() {
             .expect("an idle"),
         Wake::Changed
     );
-    session.logout().expect("a logout");
 
     assert_eq!(
         log.lock().expect("the log").clone(),
@@ -195,7 +192,6 @@ fn each_command_puts_on_the_wire_what_the_server_expects() {
             "UID FETCH 2 (UID BODY.PEEK[HEADER.FIELDS (FROM SUBJECT DATE)])",
             "IDLE",
             "DONE",
-            "LOGOUT",
         ]
     );
 }
@@ -273,36 +269,6 @@ fn each_literal_lands_in_received_and_the_law_then_admits_it() {
         .admit(&[message("one"), message("never sent")])
         .expect_err("bytes no literal carried");
     assert_eq!(forged.at, 1);
-}
-
-/// The one write: SELECT, the generation checked, one STORE; a changed generation stores
-/// nothing.
-#[test]
-fn a_marking_stores_seen_only_in_the_generation_it_read() {
-    let log = Log::default();
-    let mail = mail();
-    let connected = scripted(&log)
-        .connected(&endpoint("imap.example.test", 993), granted(&mail, "READ"))
-        .expect("a read grant");
-    let mut marking = Marking::sign_in(connected, ADA, value()).expect("a sign-in");
-    let owed = |generation: &str| Owed {
-        folder: "INBOX".to_owned(),
-        generation: generation.to_owned(),
-        uids: BTreeSet::from([1, 2]),
-    };
-    let stale = settle(&mut marking, &owed("8"), SyncState::default());
-    assert!(matches!(stale, Err(ImapError::Generation(_))), "{stale:?}");
-    let kept = settle(&mut marking, &owed("7"), SyncState::default()).expect("a settle");
-    assert_eq!(kept.seen_pushed, BTreeSet::from([1, 2]));
-    let sent = log.lock().expect("the log").clone();
-    assert_eq!(
-        sent[2..],
-        [
-            "SELECT \"INBOX\"",
-            "SELECT \"INBOX\"",
-            "UID STORE 1,2 +FLAGS.SILENT (\\Seen)",
-        ]
-    );
 }
 
 /// A name is judged by the addresses it resolves to, and a refused one opens no connection.
@@ -466,16 +432,15 @@ fn a_session_signs_in_with_the_credential_its_grant_gives() {
         )
         .expect("a read grant");
     let mut asked = Vec::new();
-    let session = Session::sign_in(connected, ADA, |grant: &Admitted<Reads>| {
+    Session::sign_in(connected, ADA, |grant: &Admitted<Reads>| {
         asked.push(grant.name().to_string());
         Ok(Credential::Password(Secret::new("bridge-password")))
     })
     .expect("a sign-in");
-    session.logout().expect("a logout");
     assert_eq!(asked, ["PLUGIN_MAIL_BRIDGE"]);
     assert_eq!(
         log.lock().expect("the log").clone(),
-        [format!("LOGIN {ADA}"), "LOGOUT".to_owned()]
+        [format!("LOGIN {ADA}")]
     );
 
     let log = Log::default();

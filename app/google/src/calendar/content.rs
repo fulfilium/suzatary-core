@@ -131,7 +131,7 @@ impl Content {
 
     /// The name the provider gives its calendar, `""` until a sync has written it.
     #[must_use]
-    pub fn calendar_name(&self) -> &str {
+    pub(crate) fn calendar_name(&self) -> &str {
         &self.name
     }
 }

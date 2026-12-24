@@ -8,7 +8,7 @@ use sha2::{Digest, Sha256};
 use prodrome_data::literal::codec::Literal;
 
 #[derive(Debug)]
-pub struct ContentId<T> {
+pub(crate) struct ContentId<T> {
     hex: String,
     of: PhantomData<fn() -> T>,
 }

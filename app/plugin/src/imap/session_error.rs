@@ -1,5 +1,4 @@
 use suzatary_health::health::plugin::Refusal;
-use suzatary_mail::mail::imap::ImapError;
 use suzatary_services::plugin::Unadmitted;
 
 /// Why a session could not be opened, or why the server refused a command. No variant carries
@@ -35,27 +34,4 @@ pub enum SessionError {
     Refused { what: String, why: String },
     #[error("{0} reported no UIDVALIDITY")]
     NoUidValidity(String),
-    #[error("{0}'s UIDVALIDITY changed during the pull")]
-    Generation(String),
-}
-
-impl From<SessionError> for ImapError {
-    fn from(failed: SessionError) -> Self {
-        match failed {
-            SessionError::Refused { what, why } => ImapError::Server { what, why },
-            SessionError::NoUidValidity(folder) => ImapError::NoUidValidity(folder),
-            SessionError::Generation(folder) => ImapError::Generation(folder),
-            unauthorised @ (SessionError::Unauthorised { .. } | SessionError::Credential(_)) => {
-                ImapError::Unauthorised(unauthorised.to_string())
-            }
-            unopened @ (SessionError::Ungranted { .. }
-            | SessionError::Name { .. }
-            | SessionError::Unresolved { .. }
-            | SessionError::UndeclaredLoopback { .. }
-            | SessionError::NotLoopback { .. }
-            | SessionError::Connect { .. }
-            | SessionError::Tls { .. }
-            | SessionError::Greeting(_)) => ImapError::Unopened(unopened.to_string()),
-        }
-    }
 }

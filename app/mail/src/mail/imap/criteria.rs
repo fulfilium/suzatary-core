@@ -5,7 +5,17 @@ use std::fmt;
 
 use chrono::NaiveDate;
 
-use super::imap_date;
+/// Spelled out, not taken from a locale: an IMAP server parses English only.
+const MONTHS: [&str; 12] = [
+    "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+];
+
+/// `dd-Mon-yyyy`.
+fn imap_date(date: NaiveDate) -> String {
+    use chrono::Datelike as _;
+    let month = MONTHS[(date.month() as usize) - 1];
+    format!("{:02}-{month}-{}", date.day(), date.year())
+}
 
 /// Every key must match. No key at all is `ALL`.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -44,11 +54,6 @@ impl Quoted {
 }
 
 impl Criteria {
-    #[must_use]
-    pub fn all() -> Self {
-        Self(Vec::new())
-    }
-
     #[must_use]
     pub fn of(keys: Vec<Key>) -> Self {
         Self(keys)
@@ -90,7 +95,7 @@ impl Criteria {
     #[must_use]
     pub fn parse(text: &str) -> Option<Self> {
         if text == "ALL" {
-            return Some(Self::all());
+            return Some(Self::of(Vec::new()));
         }
         let mut keys = Vec::new();
         let mut rest = text;
@@ -148,7 +153,7 @@ mod tests {
     #[test]
     fn criteria_print_and_parse_to_each_other() {
         let all = [
-            Criteria::all(),
+            Criteria::of(Vec::new()),
             Criteria::of(vec![Key::Since(day(2026, 8, 28))]),
             Criteria::of(vec![
                 Key::Since(day(2023, 1, 1)),

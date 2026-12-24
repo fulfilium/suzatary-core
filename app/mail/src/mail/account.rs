@@ -152,7 +152,7 @@ const OLDER: &str = "older-";
 /// `"sent-items"`), used for maildir leaves and state files: runs of
 /// non-alphanumerics become one dash, trimmed at both ends.
 #[must_use]
-pub fn folder_slug(folder: &str) -> String {
+pub(crate) fn folder_slug(folder: &str) -> String {
     let mut out = String::with_capacity(folder.len());
     let mut pending_dash = false;
     for ch in folder.chars() {
