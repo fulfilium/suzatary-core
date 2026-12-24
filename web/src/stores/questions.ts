@@ -188,6 +188,8 @@ export namespace questions {
     Owed: { q: Record<never, never>; a: number }
     // Every write of the device the box has not taken or has refused, in every chain and store, read as they stand now.
     Held: { q: Record<never, never>; a: readonly Held[] }
+    // Asked for what comes beside every answer: which of the device's writes wait.
+    Outstanding: { q: Record<never, never>; a: null }
     // The device's rendered blocks: the worker alone reads and writes them.
     Blocks: { q: { readonly keys: readonly string[] }; a: (string | null)[] }
     KeepBlocks: { q: { readonly copies: readonly rendered.Copy[] }; a: string[] }
@@ -407,6 +409,8 @@ export namespace questions {
       switch (q.type) {
         case "Served":
           chains.serve(q.chains)
+          return null
+        case "Outstanding":
           return null
         case "List":
           return chain(q.chain).then(c => listed(c, q.at))

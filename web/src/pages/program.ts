@@ -26,6 +26,8 @@ import sources from "../prosopon/sources"
 import blocks from "../app/blocks"
 import rendered from "../app/rendered"
 import door from "./door"
+import remote from "../stores/remote"
+import writes from "../prosopon/writes"
 import signer from "../stores/signer"
 import acts from "../stores/acts"
 import uploads from "../stores/uploads"
@@ -111,16 +113,31 @@ export namespace program {
     answer(p).catch((e: unknown): Answer => ({ type: "Refused", status: e instanceof http.ApiError ? e.status : 0, words: lo.reason(e) }))
 
   // One register per path, so a page opened again draws what the tab last read.
-  // With each answer, the tab's writes its state holds: the same words at a state that holds one more are a new reading.
-  type Read = { readonly answer: Answer; readonly holds: readonly string[] }
+  // With each answer, the tab's writes its state holds, and those of them it may hold without their result: the same words
+  // at a state that holds one more, or that has one more result, are a new reading.
+  type Read = { readonly answer: Answer; readonly holds: readonly string[]; readonly waiting: readonly string[] }
+  // The tab's writes the box was done with: it performed these before it was asked anything that follows.
+  const settledNow = async (): Promise<readonly string[]> => {
+    const named = writes.recent()
+    if (named.length === 0) return named
+    // Where the worker cannot say, none is done with.
+    const waiting = await remote.stood({ type: "Outstanding" }, lanes.FIRST).then(
+      s => new Set(s.at.waiting),
+      () => new Set(named),
+    )
+    return named.filter(n => !waiting.has(n))
+  }
   const held = asked.family(
     (path: string) => path,
     async (path: string): Promise<Read> => {
+      const settled = new Set(await settledNow())
       const read = http.read(path)
       const said = await answer(read.then(r => r.text))
-      return { answer: said, holds: said.type === "Done" ? (await read).holds : [] }
+      const holds = said.type === "Done" ? (await read).holds : []
+      return { answer: said, holds, waiting: holds.filter(n => !settled.has(n)) }
     },
-    (next, was) => data.same(next.answer, was.answer) && next.holds.every(name => was.holds.includes(name)),
+    (next, was) =>
+      data.same(next.answer, was.answer) && next.holds.every(name => was.holds.includes(name)) && was.waiting.every(name => next.waiting.includes(name)),
   )
 
   // Kept in this tab's memory only (no register, replica or storage) so a later act resends it; the page never holds it.
@@ -293,7 +310,7 @@ export namespace program {
         const q = held(source.path)
         const tell = (): void => {
           const r = q.now()
-          const at: At | null = r.type === "Val" ? { read: { box: [...r.v.holds] }, waiting: [], refused: [] } : null
+          const at: At | null = r.type === "Val" ? { read: { box: [...r.v.holds] }, waiting: [...r.v.waiting], refused: [] } : null
           send({ type: "Held", ask, reading: lo.map(r, v => v.answer), behind: q.behind(), at })
         }
         const unheard = host.heard(tell, f => q.hear(f))
