@@ -284,7 +284,7 @@ fn moves_words(after: After<'_>, todo: &TodoId, at: Datetime) -> Result<String, 
         at,
         zone: after.zone,
     };
-    let works = suzatary_record::moves::shown(&read.entries, todo, now, &read.set)?;
+    let works = suzatary_record::moves::shown_of(&read.entries, todo, now, &read.set)?;
     Ok(if works.is_empty() {
         "moves no goal".to_owned()
     } else {

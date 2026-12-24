@@ -33,7 +33,7 @@ import type { Act, Days, GroupedWindow, Offset, Revision, Unsent, UnsentRead, Wi
 
 /** The glue's own surface, named by the Rust names; `loadCore` casts the import to it. */
 export interface Core {
-  Todos: new (objects: string) => Todos;
+  Todos: { fromKeeper: (objects: string) => Todos };
   Proposals: new () => Proposals;
   Lines: new () => Lines;
   Memberships: new () => TopicStore;
@@ -500,8 +500,8 @@ export function objectsOf(links: readonly Named[]): string {
 }
 
 /** The objects cross into the module once per question, and its memory is freed however the question ends. */
-function asked<S extends { free: () => void }, T>(store: new (objects: string) => S, links: readonly Named[], ask: (s: S) => T): T {
-  const read = new store(objectsOf(links));
+function asked<S extends { free: () => void }, T>(store: { fromKeeper: (objects: string) => S }, links: readonly Named[], ask: (s: S) => T): T {
+  const read = store.fromKeeper(objectsOf(links));
   try {
     return ask(read);
   } finally {

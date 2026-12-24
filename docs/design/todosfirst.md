@@ -136,7 +136,7 @@ for a todo with no deadline, and `Due { deadline, moves }` for one with a deadli
 also holds the level if missed. The plan reads the effects by SPEC 7.6's link reading. The pair on a
 row is that reading: the goal's level now, and its level with this todo done. For a goal with one
 todo, the second number is the level typed in the Edit sheet. Where another todo of the goal was
-done since the goal was last judged, both count, and the number can be higher. Finishing a todo
+done since this level was typed, both count, and the number can be higher. Finishing a todo
 writes nothing on the goal. The page computes none of the numbers. It draws three: now, then, and if
 missed.
 

@@ -36,7 +36,7 @@ use suzatary_todo::render::{Html, Render};
 use suzatary_todo::template::Called;
 
 const SITUATIONS: usize = 40;
-const OPEN: usize = 150;
+const OPEN: usize = 300;
 const DONE: usize = 600;
 const CANCELLED: usize = 200;
 const SMALL: usize = 40;
@@ -333,11 +333,29 @@ fn routes_at(depth: u32) {
             .expect("folds");
         }
         timed("prices life", || {
-            routes::prices(&chains[0], &set).map(|p| p.prices.len())
+            routes::prices(&chains[0], suzatary_base::zone::Zone::UTC, &set).map(|p| p.prices.len())
         })
         .expect("prices");
         timed("the one list", || {
-            listed(&set, &stores, &Objective::Own).rows.len()
+            listed(
+                &set,
+                &stores,
+                &Objective::Own,
+                suzatary_base::zone::Zone::UTC,
+            )
+            .rows
+            .len()
+        });
+        timed("the levels of each row", || {
+            let rows = set.entries(&chains[0]).expect("rows");
+            let now = suzatary_base::zone::Moment {
+                at: at(3),
+                zone: suzatary_base::zone::Zone::UTC,
+            };
+            let open = rows.iter().filter(|row| row.is_open());
+            suzatary_record::moves::shown(&rows, open, now, set.stores())
+                .expect("levels")
+                .len()
         });
         eprintln!("  {PROPOSALS} served proposals   {:?}", served(&set));
     }

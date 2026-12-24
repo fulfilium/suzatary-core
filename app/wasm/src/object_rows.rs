@@ -396,7 +396,8 @@ impl<E: Opened, N: Rows<E>, const SIGNATURES: bool> Store<E, N, SIGNATURES> {
 
     fn fresh(&self) -> Result<Replica<E>, String> {
         self.standing()
-            .and_then(|o| Replica::at(E::vocabulary(), &o, prodrome_wasm_exports::Sender::Stranger))
+            .and_then(|rows| prodrome_wasm_exports::Opening::keeper(&rows))
+            .map(|rows| Replica::at(E::vocabulary(), rows))
     }
 
     /// `{excluded}`: what the reading leaves out.

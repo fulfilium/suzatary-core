@@ -989,7 +989,7 @@ fn show(
         .genesis
         .or(levels.home)
         .context("a store that holds a todo holds its prodrome")?;
-    let reading = super::todos::reading_of(&set, stores, name, id);
+    let reading = super::todos::reading_of(&set, stores, name, id, now.zone);
     let world = prodrome_reading::view::read_with(
         &held.sides.0,
         &held.sides.1,
@@ -1012,7 +1012,7 @@ fn show(
             held.untrusted,
             &titled,
         ),
-        moves: suzatary_record::moves::shown(&world.entries, &entry.key, now, &world.set)?,
+        moves: suzatary_record::moves::shown_of(&world.entries, &entry.key, now, &world.set)?,
         context: suzatary_record::context::of(held.sides, held.untrusted, &entry.key, at),
         shown,
     };
@@ -1031,16 +1031,16 @@ enum Form {
 }
 
 impl Printed<suzatary_todo::shown::Shown> {
-    /// The todo as a person reads it: its name, state and price, then each candidate's body, detail,
+    /// The todo as a person reads it: its name and state, then each candidate's body, detail,
     /// what it waits on and the moves in words.
     fn text(&self) -> String {
         use std::fmt::Write as _;
         let shown = &self.shown;
         let mut out = format!(
-            "{}  {}  {}\n",
+            "{}  {}{}\n",
             self.name,
             shown.state,
-            super::todos::price_word(&self.reading)
+            super::todos::missed(&self.reading)
         );
         let conflict = shown.candidates.len() > 1;
         for candidate in &shown.candidates {

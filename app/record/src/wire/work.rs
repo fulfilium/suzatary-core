@@ -24,20 +24,29 @@ pub struct Does {
 }
 
 impl Does {
-    /// The levels as a person reads them: `60 → 70%, 40% if missed`.
+    /// The level now and with the todo done: `60 → 70%`, or one number where they round to one.
     #[must_use]
-    pub fn words(&self) -> String {
-        let whole = |level: f64| format!("{:.0}", level * 100.0);
-        let pair = match (self.now.map(whole), self.done.map(whole)) {
+    pub fn pair(&self) -> String {
+        match (self.now.map(whole), self.done.map(whole)) {
             (Some(now), Some(done)) if now != done => format!("{now} → {done}%"),
             (_, Some(level)) | (Some(level), None) => format!("{level}%"),
             (None, None) => "no level".to_owned(),
-        };
-        match self.missed {
-            Some(missed) => format!("{pair}, {}% if missed", whole(missed)),
+        }
+    }
+
+    /// The levels as a person reads them: `60 → 70%, 40% if missed`.
+    #[must_use]
+    pub fn words(&self) -> String {
+        let pair = self.pair();
+        match self.left {
+            Some(left) => format!("{pair}, {}% if missed", whole(left)),
             None => pair,
         }
     }
+}
+
+fn whole(level: f64) -> String {
+    format!("{:.0}", level * 100.0)
 }
 
 impl Work {
