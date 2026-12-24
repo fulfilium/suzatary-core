@@ -105,10 +105,9 @@ pub(crate) fn in_progress(
         .filter(|(todo, object)| {
             open(todo)
                 && (object.reading.open()
-                    || sessions.iter().any(|session| {
-                        session.conversation == object.asked.asked.conversation
-                            && session.index == object.asked.asked.index
-                    }))
+                    || sessions
+                        .iter()
+                        .any(|session| session.proposal == object.asked.asked))
         })
         .map(|(todo, object)| (todo.clone(), object.asked.asked.clone()))
         .collect()

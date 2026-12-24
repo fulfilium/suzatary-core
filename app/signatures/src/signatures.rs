@@ -9,6 +9,7 @@
 //! [`Proof`]: prodrome_dag::sign::Proof
 
 mod admitted;
+pub mod as_text;
 mod asking;
 mod csrf;
 mod custody;

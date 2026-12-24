@@ -7,9 +7,11 @@ use prodrome_data::literal::parse_literal;
 use suzatary_google::calendar::NewEvent;
 use suzatary_google::calendar::When;
 use suzatary_inbox::secretary::acts::Act;
+use suzatary_inbox::secretary::calendar_insert::CalendarInsert;
 use suzatary_inbox::secretary::inbox_event::{InboxEvent, InboxVocabulary};
 use suzatary_inbox::secretary::proposal::Proposal;
 use suzatary_inbox::secretary::sending::Sending;
+use suzatary_inbox::secretary::slot_consent::SlotConsent;
 use suzatary_mail::mail::address::EmailAddress;
 use suzatary_mail::mail::slot::Slot;
 use suzatary_signatures::signatures::Seat;
@@ -61,12 +63,12 @@ fn every_kind() -> Vec<Proposal> {
     .iter()
     .map(|stored| read(stored))
     .collect();
-    every.push(Proposal::Act(Act::CalendarEvent {
+    every.push(Proposal::Act(Act::CalendarEvent(CalendarInsert {
         account: EmailAddress::new("her@example.test").expect("an address"),
         provider: suzatary_google::calendar::Provider::Google,
         event: NewEvent::new("Dentist", When::all_day(day(3), day(4)).expect("a day"), "")
             .expect("an event"),
-    }));
+    })));
     every
 }
 
@@ -78,19 +80,19 @@ fn sends(proposal: &Proposal) -> bool {
         Proposal::Email(_)
         | Proposal::Forward(_)
         | Proposal::Act(
-            Act::Consent {
+            Act::Consent(SlotConsent {
                 slot: Slot::Smtp, ..
-            }
+            })
             | Act::AuthCode { .. },
         ) => true,
         Proposal::Changes(_)
         | Proposal::Remember { .. }
         | Proposal::Decide(_)
         | Proposal::Act(
-            Act::Consent {
+            Act::Consent(SlotConsent {
                 slot: Slot::Imap | Slot::Calendar,
                 ..
-            }
+            })
             | Act::Secret { .. }
             | Act::Web { .. }
             | Act::Patch { .. }
@@ -104,7 +106,7 @@ fn sends(proposal: &Proposal) -> bool {
             | Act::Disconnect { .. }
             | Act::Grant { .. }
             | Act::Retract { .. }
-            | Act::CalendarEvent { .. }
+            | Act::CalendarEvent(_)
             | Act::Erase { .. }
             | Act::Afresh { .. }
             | Act::Noise { .. }

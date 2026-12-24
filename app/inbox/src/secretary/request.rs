@@ -3,9 +3,11 @@
 //! deadline nearing moves 62% to 61%), so two acts that differ only in their pricing are the same
 //! request, and a triage card is known by its acts' requests (`suzatary_topics::secretary::filed`).
 
+use crate::secretary::addition::{Addition, Provenance};
+use crate::secretary::revision::Revision;
 use chrono::NaiveDate;
 
-use crate::secretary::changes::{Act, Provenance};
+use crate::secretary::changes::Act;
 use suzatary_record::record::SubTodo;
 use suzatary_record::todo::{Patch, TodoFields, TodoPatch};
 
@@ -54,7 +56,7 @@ impl Act {
     #[must_use]
     pub fn request(&self) -> Request<'_> {
         match self {
-            Act::Add { todo, fields, from } => {
+            Act::Add(Addition { todo, fields, from }) => {
                 let TodoFields {
                     body,
                     rationale: _,
@@ -74,7 +76,7 @@ impl Act {
                     from,
                 }
             }
-            Act::Update { todo, fields } => {
+            Act::Update(Revision { todo, fields }) => {
                 let TodoPatch {
                     body,
                     detail,
@@ -112,7 +114,7 @@ impl Act {
             | Act::Situation { .. }
             | Act::Moves { .. }
             | Act::Members { .. }
-            | Act::Note { .. } => Request::Unpriced(self),
+            | Act::Note(_) => Request::Unpriced(self),
         }
     }
 }

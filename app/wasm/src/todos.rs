@@ -331,7 +331,7 @@ mod tests {
     use crate::left_out::Marks;
     use crate::{Chains, Todos};
 
-    /// The objects of the chain written under `written`, as `Todos::new` takes them.
+    /// The objects of the chain written under `written`, as `Todos::from_keeper` takes them.
     fn written_objects(written: &std::path::Path) -> String {
         let objects: Vec<serde_json::Value> = std::fs::read_dir(written.join("events/objects"))
             .expect("the objects")

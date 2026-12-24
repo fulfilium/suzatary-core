@@ -52,10 +52,7 @@ impl Fact {
         if text.is_empty() {
             return Err(NotAFact::Empty);
         }
-        if text
-            .chars()
-            .any(|c| c.is_control() || matches!(c, '\u{2028}' | '\u{2029}'))
-        {
+        if suzatary_base::spelling::breaks_line(&text) {
             return Err(NotAFact::LineBreak);
         }
         let lower = text.to_lowercase();
@@ -218,11 +215,14 @@ impl std::fmt::Display for Sources {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
+/// The facts that a new fact stands in place of; its literal names a remember card's kind.
+#[derive(Debug, Clone, PartialEq, Eq, Literal)]
+#[literal(crate = prodrome_data)]
 pub enum Replaces {
+    #[literal(rename = "Remember")]
     Nothing,
-    Facts(Sources),
+    #[literal(rename = "Consolidate")]
+    Facts { from: Sources },
 }
 
 impl std::str::FromStr for FactId {

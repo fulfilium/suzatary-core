@@ -24,7 +24,7 @@ impl Proposal {
                 | Act::DriveRead { .. }
                 | Act::CodingSession { .. }
                 | Act::Device(_)
-                | Act::Consent { .. }
+                | Act::Consent(_)
                 | Act::SignIn { .. }
                 | Act::SignInCode { .. }
                 | Act::UnlockStore { .. }
@@ -35,7 +35,7 @@ impl Proposal {
                 | Act::Retract { .. }
                 | Act::Afresh { .. }
                 | Act::AuthCode { .. }
-                | Act::CalendarEvent { .. }
+                | Act::CalendarEvent(_)
                 | Act::Noise { .. }
                 | Act::Restore { .. },
             )

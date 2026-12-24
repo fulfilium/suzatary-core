@@ -135,8 +135,7 @@ fn write_repinned(from: &Path, to: &Path, repinned: &[(PluginName, Digest)]) -> 
     let text = crate::commands::read_text(from)?;
     let text = repinned.iter().try_fold(text, |text, (name, digest)| {
         crate::instance::repin::repinned(&text, name.as_str(), *digest)
-    });
-    let text = text.map_err(anyhow::Error::msg)?;
+    })?;
     std::fs::write(to, text).with_context(|| format!("writing {}", to.display()))
 }
 

@@ -8,6 +8,29 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.2.27] - 2026-12-24
+
+### Changed
+- A lock on a file is taken and let go by one piece of code, and so is a store's hold between
+  the threads of one process. Nothing you see or keep changes.
+- The page of a todo names each goal that the todo serves by its title, with a link. It says where the goal is now, where it goes if you do the todo, and where it goes if you don't, with the day. When the last day is less than fifteen days ahead, a small curve shows both.
+
+### Removed
+- `suzatary todos migrate-work`. It ran once for each store in the release before.
+- `suzatary prodrome readings`. It compared the readings of two versions of the Prodrome for
+  one change of the pin, which has landed.
+- The table of capabilities in `suzatary doctor`. It said that the binary has no `Whois`,
+  `Notify` or `Render`, which it has.
+
+### Fixed
+- A deploy no longer stops at the leak check when the deployed program is older than a name that the check script passes to it.
+- An "Always allow" rule for one part of a site no longer lets through an address that climbs out
+  of that part, such as `site/path/../other`. The secretary asks you for such a page instead.
+- A device now reads a chain under the policy of the last answer it heard. When the
+  box believed an actor again, or named another root key, and nothing else in
+  the chain had changed, the device kept the earlier policy until the chain's
+  next object.
+
 ## [2.2.26] - 2026-12-24
 
 - Completes `foldstays`: A todo's page keeps showing what doing it gains

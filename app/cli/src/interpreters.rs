@@ -224,9 +224,7 @@ pub fn answered_by(answered: &Answered, model: &str, failed: Option<&ModelError>
 /// The limit standing now in `instance`'s model health, for callers outside a [`Door`].
 #[must_use]
 pub fn limited_now(instance: &Instance) -> Option<Limited> {
-    limited_in(&suzatary_io_local::model_health::beside(
-        &instance.mail.heartbeat,
-    ))
+    limited_in(&instance.model_health())
 }
 
 /// `None` also when the register does not read.
@@ -684,10 +682,7 @@ impl CompactorModel {
     pub fn new(instance: &Instance, name: ModelName) -> Self {
         let asked = alone(instance, &name);
         Self {
-            door: Door::new(
-                suzatary_io_local::model_health::beside(&instance.mail.heartbeat),
-                asked.name(),
-            ),
+            door: Door::new(instance.model_health(), asked.name()),
             asked,
             name,
             allowance: suzatary_io_model::usage::Allowance::new(

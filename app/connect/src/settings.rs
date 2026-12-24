@@ -81,6 +81,7 @@ impl Settables {
                     [id, secret]
                 });
             manifest
+                .allowed()
                 .credentials()
                 .chain(grants)
                 .chain(clients)

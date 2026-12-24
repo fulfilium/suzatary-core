@@ -1,9 +1,8 @@
 //! The box's interpreters, opened once from the instance; each effect's is built here alone.
 
+use crate::commands::mail;
 use crate::instance::InstanceEdits;
-use crate::mail_cache::MailCache;
 use std::collections::BTreeSet;
-use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use suzatary_io_access::repository::Checkout;
 use suzatary_io_chains::calendar::Clocked;
@@ -13,16 +12,12 @@ use suzatary_io_local::manuals::Handbook;
 use suzatary_io_local::pdftotext::Pdftotext;
 use suzatary_io_mail::corpus::Operator;
 use suzatary_io_mail::mailbox::Notmuch;
-use suzatary_io_mail::mailbox::located::Located;
-use suzatary_io_mail::sync::Syncer;
 use suzatary_io_sources::briefings::BriefingFiles;
 use suzatary_io_typeset::render::Typst;
 use suzatary_io_typeset::typeset::Closed;
 
 use prodrome_data::event::Actor;
 use suzatary_base::chains::ChainPolicy;
-use suzatary_base::persona::Persona;
-use suzatary_base::zone::Zone;
 use suzatary_conversations::secretary::model::Model;
 use suzatary_digest::secretary::compacting::Compacting;
 use suzatary_digest::secretary::digest_event::DigestEvent;
@@ -35,7 +30,6 @@ use suzatary_io_chains::conversations::ConversationStores;
 use suzatary_io_chains::objects::Objects;
 use suzatary_io_local::texts::Texts;
 use suzatary_io_typeset::unrendered::Unrendered;
-use suzatary_mail::mail::account::Roster;
 use suzatary_memory::secretary::memory::Fact;
 use suzatary_memory::secretary::memory_event::MemoryEvent;
 use suzatary_memory::secretary::render_cache::RenderCache;
@@ -48,113 +42,6 @@ use suzatary_todo::decisions::{DecisionEvent, Decisions};
 
 use crate::instance::{ChainDir, Instance};
 use crate::interpreters::{Declared, DriveAccess, Junk, WebAccess};
-
-/// The files a [`Grounds`] reads and writes, and the accounts its sync pulls.
-pub struct Ground {
-    mail_root: PathBuf,
-    notmuch: PathBuf,
-    /// `None` is a box with no mail index, which every read refuses.
-    notmuch_config: Option<PathBuf>,
-    pub(crate) ledger: suzatary_io_local::state::Ledger,
-    /// Where each listed message lives, by canonical hash.
-    mail_hashes: PathBuf,
-    /// The accounts a message's folder is read as, and the accounts a sync pulls.
-    accounts: Roster,
-    mbsyncrc: PathBuf,
-    imap_state: PathBuf,
-    mailboxes: Arc<crate::commands::plugin::mailboxes::Deployed>,
-    heartbeat: PathBuf,
-    last_sync: PathBuf,
-    watches: PathBuf,
-    pub(crate) data: PathBuf,
-    markup_cache: PathBuf,
-}
-
-impl Ground {
-    #[must_use]
-    pub fn of(instance: &Instance) -> Self {
-        Self {
-            mail_root: instance.mail.root.clone(),
-            notmuch: instance.mail.notmuch.clone(),
-            notmuch_config: instance.mail.notmuch_config.clone(),
-            ledger: crate::commands::mail::ledger(instance),
-            mail_hashes: instance.paths.mail_hashes.clone(),
-            accounts: instance.mail.accounts.clone(),
-            mbsyncrc: instance.mail.mbsyncrc.clone(),
-            imap_state: instance.paths.imap_state.clone(),
-            mailboxes: Arc::new(crate::commands::plugin::mailboxes::Deployed::of(instance)),
-            heartbeat: instance.mail.heartbeat.clone(),
-            last_sync: instance.paths.last_sync.clone(),
-            watches: instance.local.watches(),
-            data: instance.data().to_path_buf(),
-            markup_cache: instance.paths.markup_cache.clone(),
-        }
-    }
-
-    /// The mail this ground keeps, held against its sync.
-    #[must_use]
-    pub fn mail_cache(&self) -> MailCache {
-        MailCache::new(
-            self.mail_root.clone(),
-            self.notmuch.clone(),
-            self.notmuch_config.clone(),
-            suzatary_io_mail::sync::lock(&self.imap_state),
-        )
-    }
-
-    /// Where each listed message lives, by canonical hash.
-    #[must_use]
-    pub fn located(&self) -> Located {
-        Located::open(self.mail_hashes.clone())
-    }
-
-    /// The corpus, read-only, `pdftotext` falling back through `code`.
-    #[must_use]
-    pub fn notmuch(&self, code: &Path) -> Notmuch {
-        let notmuch = Notmuch::new(
-            self.mail_root.clone(),
-            self.ledger.clone(),
-            self.located(),
-            self.accounts.clone(),
-        )
-        .with_binary(self.notmuch.clone())
-        .with_pdftotext_repo(code.to_path_buf());
-        match &self.notmuch_config {
-            Some(config) => notmuch.with_config(config.clone()),
-            None => notmuch,
-        }
-    }
-
-    #[must_use]
-    pub fn syncer(&self) -> Syncer {
-        let syncer = Syncer::new(
-            self.accounts.clone(),
-            self.mail_root.clone(),
-            self.notmuch.clone(),
-            self.mbsyncrc.clone(),
-            self.imap_state.clone(),
-            self.mailboxes.clone(),
-        );
-        match &self.notmuch_config {
-            Some(config) => syncer.with_config(config.clone()),
-            None => syncer,
-        }
-    }
-
-    /// The mechanical operations over this ground, the sync's window counted in `zone`.
-    #[must_use]
-    pub fn operator(&self, code: &Path, zone: Zone) -> Operator {
-        Operator::new(
-            self.notmuch(code),
-            self.ledger.clone(),
-            self.syncer(),
-            self.heartbeat.clone(),
-            self.last_sync.clone(),
-            zone,
-            Watches::open(self.watches.clone()),
-        )
-    }
-}
 
 /// What every record reads through, the triage agent's included: its six effects beside a chain.
 pub struct Grounds {
@@ -169,23 +56,14 @@ pub struct Grounds {
 impl Grounds {
     #[must_use]
     pub fn of(instance: &Instance) -> Self {
-        Self::over(
-            &Ground::of(instance),
-            instance.code(),
-            &instance.persona,
-            Closed::this_binary(),
-        )
-    }
-
-    /// The six over `ground`, reading manuals and templates from the code root `code`.
-    #[must_use]
-    pub fn over(ground: &Ground, code: &Path, persona: &Persona, typeset: Closed) -> Self {
+        let ledger = mail::ledger(instance);
+        let code = instance.code().to_path_buf();
         Self {
-            corpus: ground.operator(code, persona.zone),
-            repository: Checkout::new(ground.data.clone()),
-            manuals: Handbook::new(code.to_path_buf(), persona.clone()),
-            mail: ground.notmuch(code),
-            render: Typst::new(ground.markup_cache.clone(), typeset),
+            corpus: mail::operator_by(instance, ledger.clone()),
+            repository: Checkout::new(instance.data().to_path_buf()),
+            manuals: Handbook::new(code, instance.persona.clone()),
+            mail: mail::notmuch_by(instance, ledger),
+            render: Typst::new(instance.paths.markup_cache.clone(), Closed::this_binary()),
             clock: SystemClock,
         }
     }
@@ -380,7 +258,7 @@ impl Opened {
             drive: DriveAccess::of(instance),
             junk: chosen::junk(instance),
             sync: chosen::mail_sync(instance),
-            health: suzatary_io_local::source_health::beside(&instance.mail.heartbeat),
+            health: instance.source_health(),
             older: chosen::older(instance),
             uploads: chosen::upload_store(instance),
             upload_index: chosen::upload_index(instance),

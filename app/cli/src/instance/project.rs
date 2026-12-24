@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, bail};
 use suzatary_base::chains::ChainName;
+use suzatary_os::present::Present as _;
 use suzatary_release::release::Plan;
 
 /// The file beside a store that declares its releases.
@@ -27,9 +28,11 @@ pub struct Project {
 /// hold is refused, since a plan copied beside another store is not that store's.
 pub fn beside(store: &Path) -> anyhow::Result<Option<Plan>> {
     let path = store.join(PLAN);
-    let text = match std::fs::read_to_string(&path) {
-        Err(absent) if absent.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-        read => read.with_context(|| format!("reading {}", path.display()))?,
+    let Some(text) = std::fs::read_to_string(&path)
+        .present()
+        .with_context(|| format!("reading {}", path.display()))?
+    else {
+        return Ok(None);
     };
     let declared = Plan::parse(&text).with_context(|| path.display().to_string())?;
     let genesis = store

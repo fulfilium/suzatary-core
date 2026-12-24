@@ -33,6 +33,7 @@ import type { Act, Days, GroupedWindow, Offset, Revision, Unsent, UnsentRead, Wi
 
 /** The glue's own surface, named by the Rust names; `loadCore` casts the import to it. */
 export interface Core {
+  /** A chain's rows are its keeper's: each states its name, which its bytes must hash to. */
   Todos: { fromKeeper: (objects: string) => Todos };
   Proposals: new () => Proposals;
   Lines: new () => Lines;
@@ -500,8 +501,8 @@ export function objectsOf(links: readonly Named[]): string {
 }
 
 /** The objects cross into the module once per question, and its memory is freed however the question ends. */
-function asked<S extends { free: () => void }, T>(store: { fromKeeper: (objects: string) => S }, links: readonly Named[], ask: (s: S) => T): T {
-  const read = store.fromKeeper(objectsOf(links));
+function asked<T>(core: Core, links: readonly Named[], ask: (todos: Todos) => T): T {
+  const read = core.Todos.fromKeeper(objectsOf(links));
   try {
     return ask(read);
   } finally {
@@ -515,7 +516,7 @@ export type Read<A> = A & { readonly excluded: excluded.T };
 const Tipped = obj<{ excluded: excluded.T }>({ excluded: excluded.decoder });
 
 export function verifyObjects(core: Core, links: readonly Named[]): CoreVerdict {
-  return checked("verify", asked(core.Todos, links, (t) => t.verify_history()), payload.VerifiedPayload);
+  return checked("verify", asked(core, links, (t) => t.verify_history()), payload.VerifiedPayload);
 }
 
 // The Wasm's `registers` is not wrapped: `entries` carries each row's conflicts.
@@ -620,7 +621,7 @@ export function signedObject(core: Core, object: string, key: string, signature:
 }
 
 export function keyAdded(core: Core, links: readonly Named[], actor: string, key: string): string {
-  return asked(core.Todos, links, (t) => t.key_added(actor, key));
+  return asked(core, links, (t) => t.key_added(actor, key));
 }
 
 export function standingIn(todos: Todos, root: string | null, actor: string, key: string): Standing {
@@ -628,11 +629,11 @@ export function standingIn(todos: Todos, root: string | null, actor: string, key
 }
 
 export function standingOf(core: Core, links: readonly Named[], root: string | null, actor: string, key: string): Standing {
-  return asked(core.Todos, links, (t) => standingIn(t, root, actor, key));
+  return asked(core, links, (t) => standingIn(t, root, actor, key));
 }
 
 export function provenanceOf(core: Core, links: readonly Named[], root: string | null): Provenance[] {
-  return checked("provenance", asked(core.Todos, links, (t) => t.provenance(root)), d.arr(payload.ProvenanceRow));
+  return checked("provenance", asked(core, links, (t) => t.provenance(root)), d.arr(payload.ProvenanceRow));
 }
 
 

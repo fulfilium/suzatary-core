@@ -96,6 +96,11 @@ pub(crate) fn chain_at(
     Objects::chain(suzatary_record::record::open(events, untrusted))
 }
 
+/// The todo store at `dir`, believing every writer: a store named by its directory has no policy.
+pub(crate) fn unlisted(dir: &std::path::Path) -> Objects<suzatary_record::record::ChainEvent> {
+    chain_at(dir.to_owned(), prodrome_data::policy::Untrusted::none())
+}
+
 /// Every chain this instance serves, each store read once: the set every row and proposal is
 /// priced through.
 #[must_use]
@@ -133,6 +138,11 @@ pub(crate) fn plan_read(instance: &Instance) -> suzatary_signatures::chain_set::
 /// One chain as the triage agent reads it: under its own policy, and never written.
 pub(crate) fn reading_of(chain: &ChainDir) -> suzatary_io_chains::reading::Reading {
     suzatary_io_chains::reading::chain(chain.events.clone(), chain.policy.untrusted.clone())
+}
+
+/// A refusal as a verb fails with it: its sentence alone, without the status a route answers with.
+pub(crate) fn sentence(refusal: suzatary_base::refusal::Refusal) -> anyhow::Error {
+    anyhow::Error::msg(refusal.into_message())
 }
 
 /// Run one of the repository's operator scripts; `vault` is human-only and on no agent trait.

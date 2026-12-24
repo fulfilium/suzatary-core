@@ -4,11 +4,10 @@
 //! `--settings` [`Fence`] keep the account's own servers (a mail sender among them) and the
 //! box's files out of reach of a prompt that carries other people's mail. All three are needed.
 
-use crate::prompt::Reads;
 pub mod failure;
 pub mod search;
-pub mod stream;
-pub mod stream_event;
+pub(crate) mod stream;
+pub(crate) mod stream_event;
 pub mod summary;
 
 use std::path::{Path, PathBuf};
@@ -36,7 +35,7 @@ use suzatary_io_local::clock::SystemClock;
 pub const TOKEN: &str = "CLAUDE_CODE_OAUTH_TOKEN";
 
 /// The reason secretspec's audit log records for reading [`TOKEN`].
-pub const REASON: &str = "the secretary answers a conversation";
+pub(crate) const REASON: &str = "the secretary answers a conversation";
 
 const DEFAULT_TIMEOUT: Duration = Duration::from_mins(5);
 
@@ -167,7 +166,7 @@ impl ClaudeCli {
     }
 
     #[must_use]
-    pub fn with_timeout(mut self, timeout: Duration) -> Self {
+    pub(crate) fn with_timeout(mut self, timeout: Duration) -> Self {
         self.timeout = timeout;
         self
     }
@@ -230,7 +229,7 @@ impl ClaudeCli {
             .args(args)
             .stdin(prompt)
             // Where the CLI keeps its own login, when not under HOME; the token is set below.
-            .pass(&["CLAUDE_CONFIG_DIR"])
+            .pass(&[CONFIG_DIR_VAR])
             .pass(suzatary_io_access::run::NETWORK)
             .env(CACHE_TTL_VAR, "1h")
             .timeout(self.timeout);
@@ -299,7 +298,7 @@ impl Model for ClaudeCli {
         on_delta: &dyn Fn(&str),
         halt: &Halt,
     ) -> Result<Reply, ModelError> {
-        let prompt = prompt_of(conversation, tools, Reads::Files);
+        let prompt = prompt_of(conversation, tools);
         let (stdin, token) = self.feed(&prompt, &conversation.turns)?;
         // The manual and the verb list outgrow one argument, so they go by a file the call holds.
         let system = system_file(&prompt.system)?;
@@ -315,23 +314,11 @@ impl Model for ClaudeCli {
 }
 
 impl ClaudeCli {
-    /// `text` under `system` with no session and none of the secretary's framing, run from an
-    /// empty directory and configuration, so no `CLAUDE.md` is found.
-    pub fn plain(&self, system: &ForModel, text: ForModel) -> Result<Plain, ModelError> {
-        let token = self.ready()?;
-        let stdin = stdin_of(text, Blocks::default());
-        let mode = Mode::Plain {
-            system,
-            cache: Cache::Keep,
-        };
-        let ended = self.ended(&self.fenced(mode, stdin, token.as_ref()))?;
-        let usage = ended.usage.map(TokenUsage::from);
-        reply_of(ended).map(|text| Plain { text, usage })
-    }
-
-    /// [`ClaudeCli::plain`] for a text of two parts: what other calls send too, then what is
-    /// this call's own. With [`Cache::Keep`] the provider keeps the first part for them; with
-    /// [`Cache::Off`] nothing is kept, so the call pays plain input and no write.
+    /// The model's reply under `system` to a text of two parts: what other calls send too, then
+    /// what is this call's own. No session and none of the secretary's framing, run from an empty
+    /// directory and configuration, so no `CLAUDE.md` is found. With [`Cache::Keep`] the provider
+    /// keeps the first part for the other calls; with [`Cache::Off`] nothing is kept, so the call
+    /// pays plain input and no write.
     pub fn plain_after(
         &self,
         system: &ForModel,
@@ -339,34 +326,32 @@ impl ClaudeCli {
         own: &ForModel,
         cache: Cache,
     ) -> Result<Plain, ModelError> {
-        let token = self.ready()?;
         let stdin = match cache {
             Cache::Keep => stdin_after(shared, own),
-            Cache::Off => stdin_of(
-                ForModel::of(&format!("{}{}", shared.as_str(), own.as_str())),
-                Blocks::default(),
-            ),
+            Cache::Off => stdin_of(ForModel::of(&format!(
+                "{}{}",
+                shared.as_str(),
+                own.as_str()
+            ))),
         };
-        let mode = Mode::Plain { system, cache };
-        let ended = self.ended(&self.fenced(mode, stdin, token.as_ref()))?;
+        let ended = self.unframed(system, cache, stdin)?;
         let usage = ended.usage.map(TokenUsage::from);
         reply_of(ended).map(|text| Plain { text, usage })
     }
 
-    /// The tokens of the prompt that [`ClaudeCli::plain`] sends for `text` under `system`, as
-    /// the model's tokenizer counted them: fresh, written to the cache and read from it.
+    /// The tokens of a prompt of `text` under `system`, as the model's tokenizer counted them:
+    /// fresh, written to the cache and read from it.
     pub fn prompt_tokens(&self, system: &ForModel, text: ForModel) -> Result<u64, ModelError> {
-        let token = self.ready()?;
-        let stdin = stdin_of(text, Blocks::default());
-        let mode = Mode::Plain {
-            system,
-            cache: Cache::Keep,
-        };
-        let ended = self.ended(&self.fenced(mode, stdin, token.as_ref()))?;
+        let ended = self.unframed(system, Cache::Keep, stdin_of(text))?;
         let usage = ended
             .usage
             .ok_or_else(|| ModelError::Failed("the model's result carried no usage".to_owned()))?;
-        Ok(usage.input_tokens + usage.cache_creation_input_tokens + usage.cache_read_input_tokens)
+        Ok(usage.fresh + usage.cache_written + usage.cache_read)
+    }
+
+    fn unframed(&self, system: &ForModel, cache: Cache, stdin: Stdin) -> Result<Ended, ModelError> {
+        let token = self.ready()?;
+        self.ended(&self.fenced(Mode::Plain { system, cache }, stdin, token.as_ref()))
     }
 }
 
@@ -467,7 +452,7 @@ pub const QUIET: &[(&str, &str)] = &[
 
 /// Which invocation a call to `claude` is, each with its system text.
 #[derive(Debug, Clone, Copy)]
-pub enum Mode<'a> {
+pub(crate) enum Mode<'a> {
     /// [`Model::streamed`]: the whole conversation, no session; the manual and the verb list in
     /// the file at `system`.
     Stateless { system: &'a Path },
@@ -505,7 +490,7 @@ fn system_file(system: &ForModel) -> Result<tempfile::NamedTempFile, ModelError>
 /// Every mode carries the fence (no tools, no MCP server, the deny-all settings) and nothing
 /// that could widen it (`--allowedTools`, `--permission-mode`, `--mcp-config`).
 #[must_use]
-pub fn argv(model: &str, fence: &Fence, mode: Mode<'_>) -> Vec<String> {
+pub(crate) fn argv(model: &str, fence: &Fence, mode: Mode<'_>) -> Vec<String> {
     let mut built = vec!["-p".to_owned(), "--model".to_owned(), model.to_owned()];
     // Stream-json out in every mode: a request whose blocks go in as stream-json is taken only
     // with stream-json out.
@@ -546,24 +531,24 @@ pub fn argv(model: &str, fence: &Fence, mode: Mode<'_>) -> Vec<String> {
 /// What goes down stdin, and the flags that say how to read it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Stdin {
-    /// Appended to [`argv`]'s output: empty for plain text.
+    /// Appended to `argv`'s output: empty for plain text.
     pub args: Vec<String>,
     pub payload: String,
 }
 
-/// Plain text when there are no blocks; otherwise one stream-json user message, the blocks
-/// followed by the text. [`ClaudeCli::plain`]'s.
-#[must_use]
-pub fn stdin_of(prompt: ForModel, blocks: Blocks) -> Stdin {
-    if blocks.is_empty() {
-        return Stdin {
-            args: Vec::new(),
-            payload: prompt.into_string(),
-        };
+/// Plain text.
+fn stdin_of(prompt: ForModel) -> Stdin {
+    Stdin {
+        args: Vec::new(),
+        payload: prompt.into_string(),
     }
+}
+
+/// One stream-json user message.
+fn stdin_message(content: &[serde_json::Value]) -> Stdin {
     let message = serde_json::json!({
         "type": "user",
-        "message": { "role": "user", "content": blocks.content(prompt.as_str()) },
+        "message": { "role": "user", "content": content },
     });
     Stdin {
         args: vec!["--input-format".to_owned(), "stream-json".to_owned()],
@@ -578,14 +563,7 @@ pub fn stdin_after(shared: &ForModel, own: &ForModel) -> Stdin {
     let text = |text: &ForModel| serde_json::json!({ "type": "text", "text": text.as_str() });
     let mut marked = text(shared);
     marked["cache_control"] = serde_json::json!({ "type": "ephemeral", "ttl": "1h" });
-    let message = serde_json::json!({
-        "type": "user",
-        "message": { "role": "user", "content": [marked, text(own)] },
-    });
-    Stdin {
-        args: vec!["--input-format".to_owned(), "stream-json".to_owned()],
-        payload: format!("{message}\n"),
-    }
+    stdin_message(&[marked, text(own)])
 }
 
 /// One stream-json user message: what the context tells before the turns, the transcript's head,
@@ -605,7 +583,7 @@ pub fn stdin_for(prompt: &Prompt, files: &Blocks) -> Stdin {
         content.push(text(turn));
     }
     // The newest turn's files, and any of a turn the prompt holds no block for.
-    content.extend(files.from_turn(prompt.round.len()));
+    content.extend(files.since_turn(prompt.round.len()));
     if let Some(newest) = &prompt.newest {
         let mut marked = text(newest);
         marked["cache_control"] = serde_json::json!({ "type": "ephemeral", "ttl": "1h" });
@@ -613,14 +591,7 @@ pub fn stdin_for(prompt: &Prompt, files: &Blocks) -> Stdin {
     }
     content.extend(prompt.after.iter().map(text));
     content.push(text(&prompt.tail));
-    let message = serde_json::json!({
-        "type": "user",
-        "message": { "role": "user", "content": content },
-    });
-    Stdin {
-        args: vec!["--input-format".to_owned(), "stream-json".to_owned()],
-        payload: format!("{message}\n"),
-    }
+    stdin_message(&content)
 }
 
 #[cfg(test)]
@@ -713,8 +684,13 @@ mod tests {
             let failures = [
                 cli.turn(&conversation, &serde_json::json!([]))
                     .expect_err("exit 1"),
-                cli.plain(&ForModel::of("s"), ForModel::of("hi"))
-                    .expect_err("exit 1"),
+                cli.plain_after(
+                    &ForModel::of("s"),
+                    &ForModel::of(""),
+                    &ForModel::of("hi"),
+                    Cache::Off,
+                )
+                .expect_err("exit 1"),
             ];
             for failed in &failures {
                 let said = class(failed);
@@ -1060,8 +1036,13 @@ mod tests {
             [
                 cli.turn(&lone(), &serde_json::json!([]))
                     .expect_err("no such binary"),
-                cli.plain(&ForModel::of(""), ForModel::of("hi"))
-                    .expect_err("no such binary"),
+                cli.plain_after(
+                    &ForModel::of(""),
+                    &ForModel::of(""),
+                    &ForModel::of("hi"),
+                    Cache::Off,
+                )
+                .expect_err("no such binary"),
             ]
         };
         let is_locked = |failed: &ModelError| matches!(failed, ModelError::Unreachable(why) if why.contains("locked"));
@@ -1084,7 +1065,7 @@ mod tests {
         );
         let cmd = ClaudeCli::new("claude-haiku-4-5", shipped()).fenced(
             mode,
-            stdin_of(ForModel::of(""), Blocks::default()),
+            stdin_of(ForModel::of("")),
             None,
         );
         let ttl = cmd
@@ -1112,7 +1093,7 @@ mod tests {
                 system: &ForModel::of(PROMPT),
                 cache: Cache::Keep,
             },
-            stdin_of(ForModel::of(&text), Blocks::default()),
+            stdin_of(ForModel::of(&text)),
             None,
         );
         let argv: Vec<String> = cmd
@@ -1184,7 +1165,7 @@ mod tests {
                 system: &system,
                 cache,
             };
-            let cmd = cli.fenced(mode, stdin_of(ForModel::of("t"), Blocks::default()), None);
+            let cmd = cli.fenced(mode, stdin_of(ForModel::of("t")), None);
             cmd.env
                 .iter()
                 .find(|(name, _)| name == NO_CACHE_VAR)
@@ -1209,7 +1190,7 @@ mod tests {
             turns: vec![person_with(Vec::new()), person_with(Vec::new())],
         };
         let content = |conversation: &Conversation| {
-            let prompt = prompt_of(conversation, &serde_json::json!([]), Reads::Files);
+            let prompt = prompt_of(conversation, &serde_json::json!([]));
             assert!(prompt.system.as_str().contains("# The verbs you may call"));
             message_of(&stdin_for(&prompt, &Blocks::default()))["message"]["content"].clone()
         };

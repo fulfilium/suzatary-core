@@ -21,7 +21,7 @@ use suzatary_digest::secretary::memories::Memories;
 use suzatary_digest::secretary::record_steps::TAIL_BYTES;
 use suzatary_io_model::blocks::Blocks;
 use suzatary_io_model::model::stdin_for;
-use suzatary_io_model::prompt::{Reads, prompt_of};
+use suzatary_io_model::prompt::prompt_of;
 use suzatary_lines::nothing::Counting;
 use suzatary_lines::secretary::run::Runs as _;
 use suzatary_lines::secretary::transcript::{self, Retry};
@@ -241,11 +241,7 @@ fn asked(ask: &Ask<'_>, stores: &Stores, id: &ConversationId) -> Conversation {
 
 /// `sent` as the provider reads it through `cli`.
 fn blocks(sent: &Conversation, cli: Cli) -> Vec<Block> {
-    let prompt = prompt_of(
-        sent,
-        &suzatary_secretary::secretary::surface::listed(),
-        Reads::Files,
-    );
+    let prompt = prompt_of(sent, &suzatary_secretary::secretary::surface::listed());
     let stdin = stdin_for(&prompt, &Blocks::default());
     let message: serde_json::Value =
         serde_json::from_str(stdin.payload.trim()).expect("one JSON message");

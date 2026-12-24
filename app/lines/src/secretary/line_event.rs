@@ -281,15 +281,7 @@ impl LineEvent {
             .chain_update(CONVERSATION)
             .chain_update(print.as_bytes())
             .finalize();
-        let hex = digest
-            .iter()
-            .take(16)
-            .fold(String::with_capacity(32), |mut hex, b| {
-                use std::fmt::Write as _;
-                let _ = write!(hex, "{b:02x}");
-                hex
-            });
-        ConversationId::new(hex)
+        ConversationId::new(hex::encode(&digest[..16]))
             .unwrap_or_else(|_| unreachable!("32 lowercase hex digits are a slug"))
     }
 

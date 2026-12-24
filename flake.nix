@@ -9,14 +9,12 @@
     #
     # PINNED TO THE COMMIT `app/Cargo.toml` names, as two shas would be two readings of one spec:
     # `scripts/pin.sh` moves them together.
-    prodrome.url = "github:fulfilium/prodrome/3e91d9f9ea5cc86780aa1917c74b43af75894177";
+    prodrome.url = "github:fulfilium/prodrome/8e65eb3bca6aa1b0c8efcd09201d788f1ddc8201";
     # One nixpkgs in the closure: this pin carries what the Prodrome's build needs, `cargo`/`rustc`
     # and `wasm-bindgen-cli_0_2_127` (in lockstep with the `=0.2.127` crate).
     prodrome.inputs.nixpkgs.follows = "nixpkgs";
     prodrome.inputs.flake-utils.follows = "flake-utils";
     prodrome.inputs.crane.follows = "crane";
-    # Dropped: only the Prodrome's own measure of its Haskell evaluator uses it.
-    prodrome.inputs.ghc-wasm-meta.follows = "";
 
     # THE PAGE FRAMEWORK, public under MIT OR Apache-2.0: its crates by `app/Cargo.toml`, its web sources and its generated
     # TypeScript by the outputs below. PINNED TO THE SAME COMMIT as the `rev`s in `app/Cargo.toml` and `app/Cargo.lock`.

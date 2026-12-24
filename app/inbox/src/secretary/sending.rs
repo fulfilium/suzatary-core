@@ -2,6 +2,7 @@
 
 use crate::secretary::acts::Act;
 use crate::secretary::proposal::Proposal;
+use crate::secretary::slot_consent::SlotConsent;
 use suzatary_signatures::signatures::Seat;
 
 /// Whether a tap on a proposal puts mail on a wire, or gives the box the consent to.
@@ -23,11 +24,11 @@ impl Sending {
                 Sending::SendsNothing
             }
             Proposal::Act(act) => match act {
-                Act::Consent { slot, .. } if slot.sends() => Sending::Sends,
+                Act::Consent(SlotConsent { slot, .. }) if slot.sends() => Sending::Sends,
                 // A table's grant may reach a provider's send API, and the act does not say, so
                 // its tap is a device's alone.
                 Act::AuthCode { .. } => Sending::Sends,
-                Act::Consent { .. }
+                Act::Consent(_)
                 | Act::Secret { .. }
                 | Act::Web { .. }
                 | Act::Patch { .. }
@@ -41,7 +42,7 @@ impl Sending {
                 | Act::Disconnect { .. }
                 | Act::Grant { .. }
                 // A new event names no attendee, so the calendar invites nobody by mail.
-                | Act::CalendarEvent { .. }
+                | Act::CalendarEvent(_)
                 | Act::Erase { .. }
                 | Act::Retract { .. }
                 | Act::Afresh { .. }
