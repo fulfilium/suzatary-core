@@ -414,6 +414,9 @@ app.scene("the updates control: two outside writes count as two updates", async 
   atTheTerminal(["todo", "update", two, "--body", "Changed twice elsewhere"]);
   await app.page.waitFor(`/^2 updates/.test(${WORDS})`, { timeout: 20000 });
   await picture("two writes", "2-two");
+  // A key is the person's own act: it is not queued behind what waits.
+  await app.page.press("j");
+  await app.page.waitFor(`document.activeElement?.dataset.key !== undefined && !(${WORDS}).includes("update")`, { timeout: 4000 });
 });
 
 app.scene("the updates control: after an act of this device, an outside write is still held", async () => {

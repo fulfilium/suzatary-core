@@ -316,7 +316,8 @@ export namespace program {
       case "Stream":
         return sources.open(source.path, ask, send)
       case "Keys": {
-        const press = (key: Keyed) => (): void => send({ type: "Heard", ask, frame: JSON.stringify(key), at: null })
+        // A key is the person's own step, but the runtime hears a source's later messages as readings: what waits is drawn with it.
+        const press = (key: Keyed) => (): void => (send({ type: "Heard", ask, frame: JSON.stringify(key), at: null }), queueMicrotask(() => drawWaiting(at.root)))
         const on = new Set(source.keys)
         const target: KeyTarget = {
           ...(on.has("Move") ? { move: (by: number) => press({ type: "Move", by })() } : {}),
