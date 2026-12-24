@@ -62,9 +62,9 @@ because the Prodrome does not rewrite, so decide before you author.
 Everything else is shared. A card you file is against one chain, never both.
 
 ## Accounts
-Every account is one `[[mail.accounts]]` table in `instance.toml` (`email`,
-`subdir`, `sync = "gmail" | "google" | "proton" | "plugin"`); the queue and the syncer
-both derive from it.
+Every account is one `[[mail.accounts]]` table in `instance.toml` (`email`, `subdir`,
+`inbox_folders`, `sync = "proton" | "plugin"`, and with `"plugin"` the `plugin` that reads
+it); the queue and the syncer both derive from it.
 
 ## Commands
 - `suzatary sync` — pull every account per its strategy, reindex, re-tag inbox.
