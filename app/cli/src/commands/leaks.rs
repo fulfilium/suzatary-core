@@ -70,6 +70,9 @@ struct Scan {
     /// This deployment's names, one per line.
     #[arg(long)]
     words: PathBuf,
+    /// Nothing reads it: `scripts/public-tree.sh` passes it for a deployed binary that requires it.
+    #[arg(long, hide = true)]
+    links: Option<PathBuf>,
     /// Which rules read the input.
     #[arg(long, value_enum, default_value_t = Rules::Whole)]
     scope: Rules,

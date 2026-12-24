@@ -201,7 +201,8 @@ check() {
     printf 'public-tree: a path holds a control character, refused:\n%s\n' "$odd" >&2
     exit 2
   fi
-  local match=("$bin" leaks --terms "$terms" --words "$words") scope="$rules"
+  # The deployed binary still requires `--links`.
+  local match=("$bin" leaks --terms "$terms" --words "$words" --links /dev/null) scope="$rules"
   local ignore admitted=()
   if [ "$rules" != terms ]; then
     [ -n "$manifest" ] || manifest="$(cd "$dir" && pwd -P)/scripts/public-admitted.sha256"
