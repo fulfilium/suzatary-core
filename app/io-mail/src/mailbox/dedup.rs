@@ -312,7 +312,7 @@ pub(crate) fn canonical_form(raw: &[u8]) -> String {
         .join("\n")
 }
 
-/// The dedup identity: sha256 of [`canonical_form`], as lowercase hex.
+/// The dedup identity: sha256 of `canonical_form`, as lowercase hex.
 #[must_use]
 pub fn canonical_hash(raw: &[u8]) -> String {
     hex::encode(Sha256::digest(canonical_form(raw).as_bytes()))
