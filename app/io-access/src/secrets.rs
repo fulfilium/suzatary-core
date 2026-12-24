@@ -4,15 +4,16 @@
 
 use std::collections::BTreeSet;
 use std::env;
-use std::fs::{File, OpenOptions, TryLockError};
+use std::fs::{File, OpenOptions};
 use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError, RwLock};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use suzatary_base::capability::Secret;
 use suzatary_connect::secrets::{Answer, SecretState, Snapshot};
 use suzatary_connect::settings::{Settable, Settables};
+use suzatary_os::durable::{self, Share};
 
 use crate::run::{Cmd, Ran, RunError, run, zero};
 
@@ -322,25 +323,17 @@ impl Secretspec {
             program: program(),
             source,
         };
-        let lock = open_lock(&self.lock_path()).map_err(lost)?;
-        let give_up = Instant::now().checked_add(after);
-        loop {
-            let taken = match verb {
-                Verb::Get | Verb::Check => lock.try_lock_shared(),
-                Verb::Set(_) | Verb::Delete => lock.try_lock(),
-            };
-            match taken {
-                Ok(()) => break,
-                Err(TryLockError::Error(source)) => return Err(lost(source)),
-                Err(TryLockError::WouldBlock) if give_up.is_some_and(|at| Instant::now() >= at) => {
-                    return Err(RunError::TimedOut {
-                        program: program(),
-                        after,
-                    });
-                }
-                Err(TryLockError::WouldBlock) => std::thread::sleep(LOCK_POLL),
-            }
-        }
+        let share = match verb {
+            Verb::Get | Verb::Check => Share::Shared,
+            Verb::Set(_) | Verb::Delete => Share::Alone,
+        };
+        let _held = open_lock(&self.lock_path())
+            .and_then(|file| durable::hold_within(file, share, after))
+            .map_err(lost)?
+            .ok_or_else(|| RunError::TimedOut {
+                program: program(),
+                after,
+            })?;
         run(cmd)
     }
 
@@ -349,9 +342,6 @@ impl Secretspec {
         self.held(verb, cmd).and_then(|ran| zero(cmd, ran))
     }
 }
-
-/// How often a call that waits for its store's lock tries it again.
-const LOCK_POLL: Duration = Duration::from_millis(10);
 
 /// The lock file, created if it is missing with its directory's permissions less the execute
 /// bits, so whoever may write beside it may lock it. It holds nothing.

@@ -4,13 +4,14 @@
 use super::kept::{Planned, Planner, Scope, passed_on, with_outputs, with_suffix};
 use super::table::{HEAVY, OUTPUTS_MAKER, STEPS, STOPS};
 use super::{Env, Half, Lane, Reads, Skip, Step, TestDir, Units};
+use crate::lock::Lock;
 use crate::supervisor::{Child, Status};
 use rustix::process::Signal;
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::{OsStr, OsString};
 use std::fmt::Write as _;
-use std::fs::{File, TryLockError};
+use std::fs::File;
 use std::os::unix::ffi::OsStrExt as _;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -444,7 +445,7 @@ impl<'a> Run<'a> {
         &self,
         name: &'static str,
         after: Option<&&'static str>,
-    ) -> Result<Option<File>, By> {
+    ) -> Result<Option<Lock>, By> {
         if !HEAVY.contains(&name) {
             return Ok(None);
         }
@@ -537,21 +538,26 @@ impl<'a> Run<'a> {
         }
     }
 
-    /// The heavy lock every worktree's gate shares, once no other heavy step holds it.
-    fn heavy(&self, name: &str) -> Result<Option<File>, By> {
+    /// The heavy lock every worktree's gate shares, once no other heavy step holds it; `None`
+    /// where its file cannot be locked, and the step runs without it.
+    fn heavy(&self, name: &str) -> Result<Option<Lock>, By> {
         let path = &self.heavy_lock;
-        let Ok(file) = File::options().create(true).append(true).open(path) else {
-            return Ok(None);
-        };
-        if let Err(TryLockError::WouldBlock) = file.try_lock() {
+        let mut asked = Lock::attempt(path);
+        if let Ok(None) = asked {
             let holder = std::fs::read_to_string(path).unwrap_or_default();
             eprintln!("==> {name} waits for the heavy step {}", holder.trim_end());
-            if let Course::Stopped(by) = self.wait(|_| file.try_lock().is_ok()) {
+            if let Course::Stopped(by) = self.wait(|_| {
+                asked = Lock::attempt(path);
+                !matches!(asked, Ok(None))
+            }) {
                 return Err(by);
             }
         }
+        let Ok(held) = asked else {
+            return Ok(None);
+        };
         let _ = std::fs::write(path, format!("{name}\n"));
-        Ok(Some(file))
+        Ok(held)
     }
 
     /// The step run, its output in its log; its status, or what stopped the run first.
