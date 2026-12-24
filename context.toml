@@ -501,7 +501,7 @@ scripts = ["scripts/build-web.sh", "scripts/web-dist.sh", "scripts/web-inputs.sh
 
 [[library]]
 source = "https://github.com/fulfilium/prodrome"
-rev = "8e65eb3bca6aa1b0c8efcd09201d788f1ddc8201"
+rev = "ce1755bc7b9ec529a514a4d151c871ab52a1d13f"
 pinned_in = "app/Cargo.toml"
 
 [[library.external]]
