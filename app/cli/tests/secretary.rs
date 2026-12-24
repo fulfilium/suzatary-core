@@ -361,9 +361,8 @@ fn a_tap_with_a_value_stores_it_and_never_echoes_it() {
     a_sealed_value_dies_with_its_card_key(&live, &id, distinctive);
 }
 
-/// Law 7 of docs/LOCALTAPS-PLAN-2026-11-23.md: the tap the inbox keeps holds the value only
-/// sealed, the card's key is gone once the card settles, and a settled card gets no new key, so
-/// the value opens for no one.
+/// The tap the inbox keeps holds the value only sealed, the card's key is gone once the card
+/// settles, and a settled card gets no new key, so the value opens for no one.
 fn a_sealed_value_dies_with_its_card_key(live: &Live, id: &str, value: &str) {
     let keys = live.fakes.root.join("secretary-card-keys");
     let held = || std::fs::read_dir(&keys).map_or(0, Iterator::count);

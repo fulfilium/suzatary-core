@@ -40,6 +40,13 @@ renders for an object, once.
   `credential(grant)` is the one reading of a grant's stored value into one. The feature `scripted`
   gives `imap::scripted`, the scripted server.
 
+## Where a connector lives
+
+A connector for anyone belongs in the public repository `suzatary-plugins`, and one for a single
+deployment in that deployment's data repository, under `plugins/`. This repository holds the host,
+the worlds, the protocols the host speaks and the admission check. The calendar, `app/plugin-ics`,
+is the one connector still here; add no other.
+
 ## Depends on
 
 `suzatary-base`, `suzatary-health`, `suzatary-mail`, `suzatary-triage`, `suzatary-services`,

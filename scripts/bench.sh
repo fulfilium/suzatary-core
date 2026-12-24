@@ -4,7 +4,8 @@
 #   scripts/bench.sh [base-url] [requests-per-route] [todo-id]
 #
 # Prints p50 / p95 / max in milliseconds and the gzip wire size per route, against a running
-# `suzatary serve` (default: the instance's `web.app_url`).
+# `suzatary serve` (default: the instance's `web.app_url`). Run it on a quiet box, with no cargo or
+# nix build running: check `uptime` first.
 set -euo pipefail
 instance="${SUZATARY_INSTANCE:-$(cd "$(dirname "$0")/.." && pwd)/instance.toml}"
 url() {

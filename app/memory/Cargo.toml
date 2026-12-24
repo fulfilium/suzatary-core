@@ -1,6 +1,6 @@
 [package]
 name = "suzatary-memory"
-description = "Suzatary's memory: words the owner can erase, sealed per slot (see ../../docs/CORESPLIT-PLAN-2026-11-06.md)"
+description = "Suzatary's memory: words the owner can erase, sealed per slot"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

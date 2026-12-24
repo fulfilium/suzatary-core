@@ -1,6 +1,7 @@
-// What this tab wrote to the lines, kept by the device until the box serves it back, in a row of the rows' store that
-// every upgrade keeps (`objects`): a snapshot of another build, a reset of the lines and an upgrade drop the lines' log
-// and never an own line. Every rule of the own rows is the core's: their joins, the told set's keys and the trims.
+// What this tab wrote to the lines, kept by the device until the box serves it back, in a row of the rows' store: a
+// snapshot of another build and a reset of the lines drop the lines' log and never an own line. A database upgrade
+// (`objects`) empties this store too, so a line the box has not served back is lost with it. Every rule of the
+// own rows is the core's: their joins, the told set's keys and the trims.
 
 import type { Rows } from "./objects"
 import { alterRow, holdRow, heldRow, heldRows } from "./objects"

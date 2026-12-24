@@ -1,6 +1,6 @@
 # suzatary-tooling
 
-The merge train's typed program, the binary `train`, which `scripts/train.sh` builds from its own
+The repository's own tool, the binary `train`, which `scripts/train.sh` builds from its own
 checkout before every verb: the nightly gate and its verdict table under `.git/train/gates`,
 the release, the deploy, the merge gate's steps and the lock.
 
@@ -9,7 +9,7 @@ the release, the deploy, the merge gate's steps and the lock.
 - `train nightly` gates origin's master in the live half, full, in one worktree under `.git/train`,
   and runs every step whatever one finds. GitHub runs the tree half (`.github/workflows/gate.yml`,
   scheduled). HUP, INT or TERM stop the run before anything waits, write
-  no row and exit 128 plus the signal. It waits for a running train's lock. A red night files one
+  no row and exit 128 plus the signal. It waits for the lock of another run. A red night files one
   todo on the instance's `[upkeep]` chain, once per tree, naming the failing steps and their logs.
 - `train core-settings [--dry] [<owner>/<repo>]`, at a terminal: core's Actions, workflows, rulesets
   and cache token. `--dry` sends the reads and prints each write.
@@ -28,12 +28,12 @@ the release, the deploy, the merge gate's steps and the lock.
   is `deploy::ending::Reached`.
 - Exit 64 is a usage error, 3 a needed step that could not run. A table row that does not parse
   (`row::Row`) is an error naming its file and line.
-- The `seams` feature reads the guards' `SUZATARY_TRAIN_GATE` and `SUZATARY_TRAIN_BIN`. The train's
-  own build has no `seams`.
+- The `seams` feature reads the guards' `SUZATARY_TRAIN_GATE` and `SUZATARY_TRAIN_BIN`. The build
+  that `scripts/train.sh` makes has no `seams`.
 
 ## Depends on
 
-No member of the workspace (law 9); `thiserror`, `rustix` (a process group signalled and reaped)
+No member of the workspace; `thiserror`, `rustix` (a process group signalled and reaped)
 and `signal-hook`. It runs `git`, `gh`, `nix`, `systemctl`, `curl`, its
 scripts (the merge gate, the deploy's) and the deployed or new
 `suzatary`, as subprocesses.
@@ -42,8 +42,8 @@ scripts (the merge gate, the deploy's) and the deployed or new
 
 `verbs.rs` takes the lock, reads the data the night judges at and writes the one row;
 `gate_run.rs` opens the worktree and runs the merge gate there; `report.rs` files the todo.
-`supervisor::Supervisor` runs the child in its own process group, the train its subreaper, and
-stops the group at a signal or past a bound. The deploy's journeys run through it too.
+`supervisor::Supervisor` runs the child in its own process group, as the subreaper of all it starts,
+and stops the group at a signal or past a bound. The deploy's journeys run through it too.
 
 ## Develop
 

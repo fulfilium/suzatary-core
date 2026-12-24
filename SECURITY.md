@@ -64,11 +64,25 @@ the mechanism that holds it. *Irreversibles* covers what is human-only.
   by name and learn only whether it resolves. A value never comes back.
 - **Plugins hold only their imports.** A WebAssembly plugin reaches the world
   through the host's `fetch`, limited to the origins its manifest declares,
-  and never holds a credential.
-- **CI.** Every action runs at a commit id, its version in a comment. To update a pin, take the
-  tag's commit from `git ls-remote <repo> <tag> <tag>^{}` (the `^{}` line if any) and read the
-  diff between the two releases.
-  One job names the APK key; it holds no write token and receives only the unsigned APK.
+  and never holds a credential. A `sink` receives one object and imports
+  nothing, so the most a hostile one can do is render that object wrongly or
+  send its words to a place its manifest reaches. A `mailbox` reads one
+  account over IMAP, and the box keeps a message from it only when the
+  message's bytes are bytes the host received in the same call
+  (`app/plugin/src/provenance.rs`). No plugin sends mail: a bundle declares
+  where its account submits mail, and the host sends the message the owner
+  tapped.
+- **The box's own configuration.** The operating system's configuration stays
+  in a repository of its own. The agent's run pushes to the user repository,
+  so a file that grants sudo, network access or services must be out of its
+  reach.
+- **CI.** Every action runs at a commit id, its version in a comment. To
+  update a pin, take the tag's commit from
+  `git ls-remote <repo> <tag> <tag>^{}` (the `^{}` line if any) and read the
+  diff between the two releases. The job that builds a tree holds no secret,
+  and the job that holds the Cachix token runs only `master`'s code. One job
+  names the APK key; it holds no write token and receives only the unsigned
+  APK.
 
 ## What is in scope
 
@@ -91,10 +105,12 @@ box's user account. Those are the trusted base this design assumes.
 
 ## What publication holds
 
-The repository every deployment runs is published from a private one, and
-the Prodrome is public too. Both publication paths pass one guard
-(`scripts/public-tree.sh --check`, and `scripts/public-scan.sh` over a
-Prodrome range, authors and committers too), and it holds one invariant:
+Every deployment runs this public repository, and each pull request merges
+into its `master` on GitHub. The merge gate runs `scripts/public-tree.sh
+--check` over each pull request's tree. Before the merge, the maintainer runs
+`scripts/pr-scan.sh` over its commits, their authors and its description. The
+Prodrome is public too, and `scripts/public-scan.sh` reads each range pushed to
+it. All three hold one invariant:
 
 **Every byte that reaches a public tree is either plain text that both
 checks read, or in a file listed by its path and SHA-256 in
@@ -155,32 +171,28 @@ fixture of encoded text); they do not stand in for that review.
 
 ## If something private was published
 
-The published repository's `master` only climbs: a ruleset refuses a rewrite.
-A leak that reached it is the **one stated exception**, and the owner decides
-at the time whether to take it: rewriting the published history cannot recall
-a clone, a fork or a cache, so for a key the remedy is always to revoke it,
-and the rewrite only limits who finds it later.
+This repository's `master` only climbs: a ruleset refuses a rewrite. A leak that
+reached it is the **one stated exception**, and the owner decides at the time
+whether to take it. Rewriting the history cannot recall a clone, a fork or a
+cache. So the remedy for a key is always to revoke it, and the rewrite only
+limits who finds it later.
 
-1. **Stop publishing.** Land nothing until the leak is out of `master`'s
-   tree. A key or a password is revoked at its issuer now, before anything
+1. **Stop merging.** Merge nothing until the leak is out of `master`'s
+   tree. Revoke a key or a password at its issuer now, before anything
    else; nothing below makes a published key safe.
 2. **Teach the guard.** Add the leaked word to the data repository's lists
    (a secret's shape to `scripts/secret-rules.toml`, or a rule to
    `suzatary_held::leak`, each with its throwaway-tree test), so the next
    check fails where this one passed. Confirm that
-   `scripts/public-tree.sh --check --strict` now finds it in the published
-   tree.
-3. **Remove it at the source.** Land a commit of the private repository that
-   takes it out. Its own publication passes the guard again.
-4. **Rewrite the published history, once.** In a fresh clone of the
-   published repository, remove the path or the text from every commit that
-   holds it (`git filter-repo`), keeping each commit's `Source:`, `Skipped:`
-   and `Admitted:` trailers, and push the result over `master` with
-   `--force-with-lease`. The rewritten table no longer matches its sources
-   byte for byte at the rows it touched; say so in a commit of the private
-   repository, naming the rows, so the exception is on record.
+   `scripts/public-tree.sh --check --strict` now finds it in `master`'s tree.
+3. **Remove it from the tree.** Merge a pull request that takes the text out.
+   The gate's `public-tree` step must pass on it.
+4. **Rewrite the history, once.** In a fresh clone, remove the path or the
+   text from every commit that holds it (`git filter-repo`), and push the
+   result over `master` with `--force-with-lease`. Record the rewritten commits
+   in a commit of the data repository.
 5. **Repin every deployment.** A user repository's `flake.lock` names a
-   commit the rewrite removed: run `scripts/deploy.sh` with the landed commit
-   it should run, which pins that commit's rewritten publication.
+   commit that the rewrite removed. Run `scripts/deploy.sh` with the rewritten
+   commit that the deployment should run.
 6. **Ask the host to forget.** Ask GitHub to purge cached views of the
    removed commits, and treat what leaked as known to anyone who looked.

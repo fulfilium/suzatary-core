@@ -12,6 +12,14 @@ A caller passes the role's record of effects, and the record decides what the tu
 - Under the `nothing` feature, each record has an inert `nothing()`, and `secretary::live_shape`
   builds a memory of the live shape over `suzatary-stores`' stores held in memory, for tests.
 
+## Depends on
+
+The Prodrome's `prodrome-data`, `prodrome-fpl`, `prodrome-todo` and `prodrome-reading`, and the
+crates that hold what a verb reads or files: `suzatary-base`, `-record`, `-store`, `-signatures`,
+`-todo`, `-held`, `-memory`, `-mail`, `-health`, `-triage`, `-services`, `-google`, `-connect`,
+`-inbox`, `-conversations`, `-lines`, `-topics`, `-digest` and `-cards`. The `nothing` feature adds
+`suzatary-stores`.
+
 ## Develop
 
 `cargo test -p suzatary-secretary`. The laws are in `tests/` (proptest).

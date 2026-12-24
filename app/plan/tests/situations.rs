@@ -1,6 +1,6 @@
-//! The worked example of `docs/SITUATIONS-PLAN-2026-12-12.md`, section 4, read through the real
-//! path: records and effects in a store, the fold, and the Prodrome's plan. The prices are the
-//! plan's, to the fifth digit, and the one list orders by them.
+//! A worked example of the pricing of todos by situations, read through the real path: records and
+//! effects in a store, the fold, and the Prodrome's plan. The prices are the plan's, to the fifth
+//! digit, and the one list orders by them.
 
 use std::collections::{BTreeMap, BTreeSet};
 
