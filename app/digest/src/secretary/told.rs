@@ -425,7 +425,7 @@ impl Told {
     }
 
     /// The blocks a call is told: before its turns, the facts (moved only by a remember or a
-    /// forget) and the record's head and frozen lines, [`BLOCK_LINES`] to a block, which change
+    /// forget) and the record's head and frozen lines, `BLOCK_LINES` to a block, which change
     /// rarely and at their end; after the call's mark, the record's newest lines, which move
     /// with every arrival and are bounded by a step ([`record_steps`]), then the topics in use,
     /// whose counts move every round.

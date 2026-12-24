@@ -16,7 +16,7 @@ pub fn tell(teller: impl Fn(&'static str, std::time::Duration) + Send + Sync + '
     let _ = TOLD.set(Box::new(teller));
 }
 
-/// `run`'s answer; where it is this process's first read, told and logged at [`FIRST_READ`].
+/// `run`'s answer; where it is this process's first read, told and logged at `FIRST_READ`.
 #[cfg(not(target_arch = "wasm32"))]
 pub fn first<T>(what: &'static str, run: impl FnOnce() -> T) -> T {
     static FIRST: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);

@@ -531,7 +531,7 @@ pub(crate) fn argv(model: &str, fence: &Fence, mode: Mode<'_>) -> Vec<String> {
 /// What goes down stdin, and the flags that say how to read it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Stdin {
-    /// Appended to [`argv`]'s output: empty for plain text.
+    /// Appended to `argv`'s output: empty for plain text.
     pub args: Vec<String>,
     pub payload: String,
 }
