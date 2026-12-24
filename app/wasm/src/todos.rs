@@ -338,7 +338,7 @@ mod tests {
             let actor = prodrome_data::event::Actor::new("triage").expect("an actor");
             let policy = prodrome_data::policy::Untrusted::of([actor]);
             chains.hold(name, Ok((&replica, Marks::default(), policy)));
-            (Todos::new(&objects).expect("reads"), chains)
+            (Todos::from_keeper(&objects).expect("reads"), chains)
         };
         let pinned = std::fs::read_to_string(written.join("readings.txt")).expect("the pin");
         let instants: Vec<&str> = pinned
@@ -380,7 +380,7 @@ mod tests {
             .join("../io-chains/tests/fixtures/written-0.11");
         let pinned = std::fs::read_to_string(written.join("readings.txt")).expect("the pin");
         let objects = written_objects(&written);
-        let todos = Todos::new(&objects).expect("reads");
+        let todos = Todos::from_keeper(&objects).expect("reads");
         let instants: std::collections::BTreeSet<&str> = pinned
             .lines()
             .filter_map(|line| line.split('\t').next())
@@ -479,7 +479,7 @@ mod tests {
         let name = ChainName::new("life").expect("a name");
         let policy = prodrome_data::policy::Untrusted::of([]);
         chains.hold(name, Ok((&replica, Marks::default(), policy)));
-        let todos = Todos::new(&objects).expect("reads");
+        let todos = Todos::from_keeper(&objects).expect("reads");
         let now = "2026-12-01T12:00:00";
 
         let list = todos
