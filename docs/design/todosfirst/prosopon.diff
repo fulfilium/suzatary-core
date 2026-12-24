@@ -1,0 +1,494 @@
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index acafd82..8a7f4e1 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -1,5 +1,7 @@
+ # Changelog
+ 
++- Add `components::unfolds`, a row of a list that opens in place, with a control of its own at the leading edge and lines of facts under a title that ends after three lines while it is shut. `Item` opens somewhere else and has its press at the end, and `Disclosure` has no facts and no control, so neither drew a list of tasks.
++- Breaking, `Kind::Day` has a `max` beside its `min`: a day that has passed is asked for up to today. To upgrade, ONE way: write `max: None` where a day has no last one. There is no separate UPGRADING file, so this entry is the upgrade note.
+ - Breaking, `toast.host` has no `anchor`, and an application removes it from its spec. A notice that answers an act stands in the tile that draws what the act came from, so an application that passes `within` to `act` does nothing else; `floor.answer(thing, within)` says the same of any other thing at the foot. The window's foot counts a thing in a tile from where it stands, the tile's gap included once.
+ - Breaking, what stands at the foot of a page says its layer once, where it is drawn: `data-foot="bar|dock|line|sheet|notice"`. `web/src/prosopon/floor.ts` measures those things and publishes `--stand` on each, `--floor` and `--room`; `--pinned` is gone, and so are the `.pinned > *` and `.toast` selectors it read. A sheet covers the bar, the dock and the line, and a notice stands on the sheet, so a notice never moves a button of the sheet. To upgrade, ONE way: (1) give each thing of yours at the foot its `data-foot`, and delete the sums and fixed positions you wrote for it; (2) delete any padding you wrote for the safe area under a bar, a dock or the line, or for the end of the page: the library keeps them clear of the safe area with a transparent bottom border their background shows through, so give each a background and no bottom border; a sheet pads for itself (`.fold-body` does it for the library's `Sheet`, and a sheet you draw by hand takes `padding-bottom: env(safe-area-inset-bottom)` on its body); (3) where a sheet or a notice box is drawn by hand, give it `data-foot="sheet"` or `data-foot="notice"`; (4) read `--floor` where you read `--pinned`; (5) set `--z-foot` if your page defines its own layer tokens. A thing you want a sheet to cover takes `bar`, `dock` or `line`. There is no separate UPGRADING file, so this entry is the upgrade note.
+ - Breaking, a write of the person's is named by the object it became and by nothing else, and every open page is told of it. `Turn`, `Host::turn()`, `host.At.wrote`, the fourth argument of `run.Handler` and the `wrote` of the `post` port are gone. A state that refuses a pending write is the person's, as one that includes it is; each source ends a write for itself; a reading may arrive before its write is named; and an ask made again before its first answer stays the person's. A source that has read nothing answers `ReadAt::Unread` and has not loaded. `viewtree::At` derives `Serialize`, `Deserialize` and `Default`, and a `Reply::Held` now carries its `at` to the page. To upgrade, ONE way: (1) after sealing an object, call `writes.wrote(object)` from `web/src/prosopon/writes.ts`, in place of the handler's `wrote` callback; (2) drop the handler's fourth argument and the `wrote` of a `Ports` of your own; (3) `Host::wrote` takes the object alone; (4) `Covered`'s `includes` and `ends` are sets of `ObjectKey`, so a function given to `Host::cover_with` takes and returns keys; (5) `Frontier::at` returns a `ReadAt`: `Unread`, `Unsaid` or `State(at)`. There is no separate UPGRADING file, so this entry is the upgrade note.
+diff --git a/crates/components/README.md b/crates/components/README.md
+index 5c5aeeb..4597caa 100644
+--- a/crates/components/README.md
++++ b/crates/components/README.md
+@@ -24,7 +24,7 @@ it, and says what a tap on it means. The page keeps every state, so a part holds
+ - `Field` is words or a day typed in a control: a `Label` (required), a `Kind`, the text, an optional hint and a `Said`. `Kind` is
+   `Line { most }`, `Lines { most }` (a textarea one line high that the host grows to `most` lines and then scrolls, showing its
+   last line), `Search { most }`, `Verbatim { case, most }` (a code or a secret: the keyboard does not complete, correct or
+-  spell-check it, and `Case` says whether it is left `AsTyped` or set in `Capitals`), or `Day { min }` (the browser's date
++  spell-check it, and `Case` says whether it is left `AsTyped` or set in `Capitals`), or `Day { min, max }` (the browser's date
+   input; a `Date` is read once from `YYYY-MM-DD`). The `most` of the three one-line kinds is an optional limit in characters
+   (`maxlength`); `Lines` and `Day` take none. A `Said::Refused(words)` is drawn once, under the field, which is `aria-invalid`
+   and `aria-describedby` it. Its answer is `Heard`: `Typed(text)` from every kind, and a plain `Enter` or `Escape` from the
+@@ -52,6 +52,10 @@ it, and says what a tap on it means. The page keeps every state, so a part holds
+   `Dismiss`; less, and the page's `Settle` carries the sheet back open. `Seat` is its place in `Layers`: Escape is
+   `Dismiss`. Its answers are `Became(Fold)`, and on shutting `Focus(opener)`. The page starts the sheet's `Settle`
+   with `Sheet::motion` when its layer is first shown (`sources.painted`), not at the flip.
++- `unfolds(title, fold, body_id)` is a row of a list that opens in place. `.lead(control)` puts a control at its leading
++  edge (of a checkbox only the box is drawn, so its label names the row), `.fact(key, words)` adds a line under the
++  title, and `.draw(flip, body)` draws it. A shut title ends after three lines. The rows stand in a `Ul "unfolding"`,
++  which is one card.
+ - `action_sheet(&sheet, &actions, pick, dismiss)` is a sheet over one to five `Action`s (a label, a `Tone` and the caller's
+   value), a `menu` of `menuitem`s. A press on an action sends `pick(value)`; the header sends `dismiss`. The page shuts the
+   sheet with `Sheet::step`.
+diff --git a/crates/components/src/catalogue.rs b/crates/components/src/catalogue.rs
+index 6de7a6a..e08b036 100644
+--- a/crates/components/src/catalogue.rs
++++ b/crates/components/src/catalogue.rs
+@@ -5,7 +5,7 @@ use viewtree::Node;
+ 
+ use crate::{
+     action_sheet, button, checkbox, choice, disclosure, field, item, label, layout, lists, shell,
+-    toggle,
++    toggle, unfolds,
+ };
+ 
+ /// One piece in one state. The nodes answer nothing: the gallery draws states and takes no part in them.
+@@ -32,6 +32,7 @@ pub fn all() -> Vec<Catalogued> {
+     [
+         label::catalogue(),
+         item::catalogue(),
++        unfolds::catalogue(),
+         layout::catalogue(),
+         lists::catalogue(),
+         shell::catalogue(),
+diff --git a/crates/components/src/field.rs b/crates/components/src/field.rs
+index 4a7e9b7..a9940f4 100644
+--- a/crates/components/src/field.rs
++++ b/crates/components/src/field.rs
+@@ -4,7 +4,7 @@ use std::num::{NonZeroU8, NonZeroU16};
+ 
+ use viewtree::Attr::{
+     self, AriaDescribedby, AriaInvalid, Autocapitalize, Autocomplete, Autocorrect, Class,
+-    EnterKeyHint, For, Id, Maxlength, Min, Placeholder, Rows, Spellcheck, Type, Value,
++    EnterKeyHint, For, Id, Max, Maxlength, Min, Placeholder, Rows, Spellcheck, Type, Value,
+ };
+ use viewtree::node::{el, text};
+ use viewtree::{Key, Node, Tag};
+@@ -77,8 +77,11 @@ pub enum Kind {
+         case: Case,
+         most: Option<NonZeroU16>,
+     },
+-    /// A day, picked in the browser's own date input, not before `min`.
+-    Day { min: Option<Date> },
++    /// A day, picked in the browser's own date input, from `min` to `max`, both included.
++    Day {
++        min: Option<Date>,
++        max: Option<Date>,
++    },
+ }
+ 
+ /// Whether the page refuses what the field holds, and says why.
+@@ -257,9 +260,10 @@ pub fn field<A: 'static>(lent: &Field, act: impl Fn(Heard) -> A + 'static) -> No
+         Kind::Lines { most } => typed
+             .set(Rows, "1")
+             .set(Attr::Data("most"), most.to_string()),
+-        Kind::Day { min } => typed
++        Kind::Day { min, max } => typed
+             .set(Type, "date")
+-            .set(Min, min.map(|day| day.to_string())),
++            .set(Min, min.map(|day| day.to_string()))
++            .set(Max, max.map(|day| day.to_string())),
+     };
+     el(Tag::Div)
+         .set(Class, "field")
+@@ -349,7 +353,10 @@ pub(crate) fn catalogue() -> Vec<Catalogued> {
+                 typed(Field::new(
+                     "due",
+                     "Due",
+-                    Kind::Day { min: Some(day) },
++                    Kind::Day {
++                        min: Some(day),
++                        max: None,
++                    },
+                     "2026-03-05",
+                 )),
+             ),
+diff --git a/crates/components/src/lib.rs b/crates/components/src/lib.rs
+index 4fb6901..7882f36 100644
+--- a/crates/components/src/lib.rs
++++ b/crates/components/src/lib.rs
+@@ -25,6 +25,7 @@ pub mod sheet;
+ pub mod shell;
+ pub mod stack;
+ pub mod toggle;
++pub mod unfolds;
+ 
+ pub use action_sheet::{Action, Actions, Tone, action_sheet};
+ pub use button::{button, button_unavailable};
+@@ -47,3 +48,4 @@ pub use settle::Settle;
+ pub use sheet::{Grab, Seat, Sheet};
+ pub use shell::{Back, Body, page};
+ pub use toggle::{Role, Switch, toggle};
++pub use unfolds::{Unfolds, unfolds};
+diff --git a/crates/components/src/unfolds.rs b/crates/components/src/unfolds.rs
+new file mode 100644
+index 0000000..29bf639
+--- /dev/null
++++ b/crates/components/src/unfolds.rs
+@@ -0,0 +1,196 @@
++use viewtree::Attr::{self, AriaControls, AriaExpanded, AriaLabel, Class, Id, Type};
++use viewtree::kit::para;
++use viewtree::node::{Never, el, text};
++use viewtree::{Node, Tag};
++
++use crate::catalogue::Catalogued;
++use crate::disclosure::{Fold, Header};
++use crate::{Tick, checkbox};
++
++/// A row of a list that opens in place: a title over lines of facts, a control of its own at the leading edge, and a
++/// body under them while it is open. [`Unfolds::draw`] draws it.
++///
++/// Shut, the title ends after three lines; open, it is whole. The control and the title are two targets, and the
++/// facts are part of the title's. The page holds the [`Fold`].
++#[derive(Debug, Clone)]
++pub struct Unfolds<A> {
++    title: Header,
++    fold: Fold,
++    body_id: String,
++    button: Vec<(Attr, String)>,
++    lead: Option<Node<A>>,
++    facts: Vec<(String, Node<Never>)>,
++    foot: Vec<Node<A>>,
++}
++
++/// A row titled `title` that opens and shuts the region `body_id`.
++///
++/// ```
++/// use components::{Fold, Tick, checkbox, unfolds};
++/// let row = unfolds("Water the plants", Fold::Shut, "plants")
++///     .lead(checkbox("Done: Water the plants", Tick::Off, "done"))
++///     .fact("due", "Due Friday")
++///     .draw("flip", || vec![]);
++/// ```
++#[must_use]
++pub fn unfolds<A>(title: impl Into<Header>, fold: Fold, body_id: impl Into<String>) -> Unfolds<A> {
++    Unfolds {
++        title: title.into(),
++        fold,
++        body_id: body_id.into(),
++        button: Vec::new(),
++        lead: None,
++        facts: Vec::new(),
++        foot: Vec::new(),
++    }
++}
++
++impl<A: 'static> Unfolds<A> {
++    /// A control at the leading edge, such as a [`checkbox`]. Of a checkbox only the box is seen, so its label names the
++    /// row: "Done: Water the plants". A press on it does not open the row.
++    #[must_use]
++    pub fn lead(mut self, control: impl Into<Option<Node<A>>>) -> Self {
++        self.lead = control.into();
++        self
++    }
++
++    /// One more line of facts, under `key`.
++    #[must_use]
++    pub fn fact(self, key: impl Into<String>, words: impl AsRef<str>) -> Self {
++        self.fact_drawn(key, para("unfolds-fact", words.as_ref()))
++    }
++
++    /// One more line of facts, drawn by the caller, under `key`.
++    #[must_use]
++    pub fn fact_drawn(mut self, key: impl Into<String>, line: Node<Never>) -> Self {
++        self.facts.push((key.into(), line));
++        self
++    }
++
++    /// Controls under the facts that stand while the row is shut, for a row that cannot be answered by its lead alone.
++    #[must_use]
++    pub fn foot(mut self, controls: Vec<Node<A>>) -> Self {
++        self.foot = controls;
++        self
++    }
++
++    /// Puts `attrs` on the title's button, as [`crate::Disclosure::with_button`] does.
++    #[must_use]
++    pub fn with_button(mut self, attrs: impl IntoIterator<Item = (Attr, String)>) -> Self {
++        self.button = attrs.into_iter().collect();
++        self
++    }
++
++    /// The row as a list item. A press on the title is `flip`, and `body` is built only while the row is open.
++    #[must_use]
++    pub fn draw(self, flip: A, body: impl FnOnce() -> Vec<Node<A>>) -> Node<A> {
++        let lift = |node: Node<Never>| node.map(|never| match never {});
++        let (name, title) = match self.title {
++            Header::Words(label) => (None, label.nodes()),
++            Header::Drawn { name, nodes } => (Some(name), nodes.into_iter().map(lift).collect()),
++        };
++        let title = self
++            .button
++            .into_iter()
++            .fold(el(Tag::Button), |button, (attr, value)| {
++                button.set(attr, value)
++            })
++            .set(Class, "tap unfolds-title")
++            .set(Type, "button")
++            .set(AriaExpanded, self.fold.aria())
++            .set(AriaControls, self.body_id.as_str())
++            .set(AriaLabel, name)
++            .click(flip)
++            .child(
++                el(Tag::Span)
++                    .set(Class, "unfolds-words")
++                    .child(title)
++                    .node(),
++            )
++            .node();
++        let head = el(Tag::Div)
++            .set(Class, "unfolds-head")
++            .keyed(
++                std::iter::once(("title".to_owned(), title)).chain(
++                    self.facts
++                        .into_iter()
++                        .map(|(key, line)| (format!("fact:{key}"), lift(line))),
++                ),
++            )
++            .node();
++        let region = match self.fold {
++            Fold::Shut => None,
++            Fold::Open => Some((
++                "body".to_owned(),
++                el(Tag::Div)
++                    .set(Id, self.body_id)
++                    .set(Class, "unfolds-body")
++                    .child(body())
++                    .node(),
++            )),
++        };
++        let lead = self.lead.map(|control| {
++            let edge = el(Tag::Div).set(Class, "unfolds-lead").child(control);
++            ("lead".to_owned(), edge.node())
++        });
++        let foot = (!self.foot.is_empty()).then(|| {
++            let foot = el(Tag::Div).set(Class, "unfolds-foot").child(self.foot);
++            ("foot".to_owned(), foot.node())
++        });
++        el(Tag::Li)
++            .set(Class, "unfolds")
++            .keyed(
++                lead.into_iter()
++                    .chain([("head".to_owned(), head)])
++                    .chain(foot)
++                    .chain(region),
++            )
++            .node()
++    }
++}
++
++/// The row in each of its states.
++#[must_use]
++pub(crate) fn catalogue() -> Vec<Catalogued> {
++    let long = "Lemon and chickpea traybake with charred greens, a herb dressing and the flatbreads from \
++                the freezer, for six people, with enough left over for two lunches later in the week";
++    let row = |title: &str, fold, id| unfolds::<()>(title, fold, id);
++    let ticked = |title: &str, fold, id| {
++        row(title, fold, id).lead(checkbox(format!("Done: {title}"), Tick::Off, ()))
++    };
++    let drawn = |row: Unfolds<()>| {
++        el(Tag::Ul)
++            .set(Class, "unfolding")
++            .child(row.draw((), || vec![el(Tag::P).child(text("Six portions.")).node()]))
++            .node()
++    };
++    crate::catalogue::states(
++        "unfolds",
++        [
++            (
++                "plain",
++                drawn(row("Water the plants", Fold::Shut, "u-plain")),
++            ),
++            (
++                "with a control and facts",
++                drawn(
++                    ticked("Water the plants", Fold::Shut, "u-facts")
++                        .fact("due", "Due Friday")
++                        .fact("does", "The balcony is green"),
++                ),
++            ),
++            (
++                "open",
++                drawn(ticked("Water the plants", Fold::Open, "u-open").fact("due", "Due Friday")),
++            ),
++            (
++                "a long title, shut",
++                drawn(ticked(long, Fold::Shut, "u-long").fact("due", "Due Friday")),
++            ),
++            (
++                "a long title, open",
++                drawn(ticked(long, Fold::Open, "u-whole")),
++            ),
++        ],
++    )
++}
+diff --git a/crates/components/tests/laws.rs b/crates/components/tests/laws.rs
+index 8593a65..47d3568 100644
+--- a/crates/components/tests/laws.rs
++++ b/crates/components/tests/laws.rs
+@@ -71,7 +71,8 @@ fn kind() -> impl Strategy<Value = Kind> {
+             most()
+         )
+             .prop_map(|(case, most)| Kind::Verbatim { case, most }),
+-        proptest::option::of(day()).prop_map(|min| Kind::Day { min }),
++        (proptest::option::of(day()), proptest::option::of(day()))
++            .prop_map(|(min, max)| Kind::Day { min, max }),
+     ]
+ }
+ 
+diff --git a/web/src/prosopon/components.css b/web/src/prosopon/components.css
+index b8111e5..ddc2951 100644
+--- a/web/src/prosopon/components.css
++++ b/web/src/prosopon/components.css
+@@ -226,6 +226,7 @@
+   background: var(--primary);
+   color: var(--on-primary);
+   font: 600 var(--t-body) / 1 var(--f-sans);
++  text-decoration: none;
+   white-space: nowrap;
+   cursor: pointer;
+   touch-action: manipulation;
+@@ -583,6 +584,8 @@ textarea.field-input {
+   position: relative;
+   display: block;
+   width: 100%;
++  field-sizing: content;
++  min-height: calc(2lh + 2 * var(--s-3));
+   resize: none;
+   background: none;
+   -webkit-text-fill-color: transparent;
+@@ -664,6 +667,7 @@ textarea.field-input {
+ /* The last page that compiled. While the text does not compile it stays, dimmed, so the page the reader had is still there. */
+ .sourcefield-preview {
+   margin-top: 0.5rem;
++  padding-inline: var(--s-3);
+   border: 2px solid var(--rule);
+   border-radius: var(--r-card);
+   overflow: hidden;
+@@ -1068,6 +1072,122 @@ body:has(#view.tiled) {
+   background: var(--tint);
+ }
+ 
++/* A row that opens in place (`unfolds`): a control at the leading edge, a title over its facts, and the body under both.
++   The rows of a list are one card, parted by hairlines. The title's `::after` covers the facts, so title and facts are
++   one target, and the control keeps a column of its own. */
++.unfolding {
++  margin: 0;
++  padding: 0;
++  border-radius: var(--r-card);
++  background: var(--surface);
++  list-style: none;
++  overflow: clip;
++}
++
++.unfolds {
++  display: grid;
++  grid-template-columns: auto minmax(0, 1fr);
++  grid-template-areas: "lead head" "foot foot" "body body";
++  color: var(--ink);
++  overflow-wrap: anywhere;
++}
++
++.unfolds + .unfolds {
++  border-top: 1px solid var(--rule);
++}
++
++.unfolds-lead {
++  grid-area: lead;
++}
++
++/* Only the box is drawn; the label is the control's name. */
++.unfolds-lead > .checkbox {
++  justify-content: center;
++  width: var(--tap);
++  height: 100%;
++  min-height: var(--tap);
++  align-items: flex-start;
++  padding: var(--s-3) 0 0;
++  font-size: 0;
++}
++
++.unfolds-lead > .checkbox::before {
++  font-size: var(--t-body);
++}
++
++.unfolds-head {
++  grid-area: head;
++  position: relative;
++  box-sizing: border-box;
++  min-height: var(--tap);
++  padding: var(--s-3) var(--s-3) var(--s-3) 0;
++}
++
++.unfolds:not(:has(> .unfolds-lead)) > .unfolds-head {
++  grid-column: 1 / -1;
++  padding-inline-start: var(--s-3);
++}
++
++.unfolds-foot {
++  grid-area: foot;
++  padding: 0 var(--s-3) var(--s-3);
++}
++
++.unfolds-title {
++  display: block;
++  width: 100%;
++  min-height: 0; /* `::after` is the target */
++  padding: 0;
++  border: 0;
++  background: none;
++  color: inherit;
++  font: 600 var(--t-body) / 1.3 var(--f-sans);
++  text-align: start;
++  cursor: pointer;
++}
++
++.unfolds-title[aria-expanded="false"] > .unfolds-words {
++  display: -webkit-box;
++  -webkit-box-orient: vertical;
++  -webkit-line-clamp: 3;
++  overflow: hidden;
++}
++
++.unfolds-title::after {
++  content: "";
++  position: absolute;
++  inset: 0;
++}
++
++.unfolds-head:has(> .unfolds-title:active) {
++  background: var(--tint);
++}
++
++.unfolds-title:focus-visible {
++  outline: none;
++}
++
++.unfolds-title:focus-visible::after {
++  outline: 2px solid var(--primary);
++  outline-offset: -3px;
++}
++
++.unfolds-fact {
++  margin: var(--s-1) 0 0;
++  font: 400 var(--t-small) / 1.35 var(--f-sans);
++  color: var(--ink-muted);
++}
++
++.unfolds-body {
++  grid-area: body;
++  min-width: 0;
++  padding: 0 var(--s-3) var(--s-3);
++}
++
++.unfolds:has(> .unfolds-lead) > .unfolds-body {
++  padding-inline-start: var(--tap);
++}
++
+ /* Every list of `components::lists`: each row a block of its own, without the browser's list marks. */
+ .pile {
+   padding: 0;
