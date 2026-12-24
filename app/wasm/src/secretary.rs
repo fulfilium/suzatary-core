@@ -159,7 +159,6 @@ impl Proposals {
         };
         Ok(fold
             .objects()
-            .into_iter()
             .flat_map(|object| {
                 object
                     .taps
