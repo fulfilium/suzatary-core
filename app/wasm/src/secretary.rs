@@ -431,7 +431,7 @@ impl Lines {
         };
         let mut grouped = rounds::grouped(
             rounds::covering(&window, asked.from, |w| {
-                self.payload(&id, &fold, w, memory.as_ref())
+                self.payload(&id, fold, w, memory.as_ref())
             })?,
             &offsets,
         );
@@ -442,7 +442,7 @@ impl Lines {
             .iter_mut()
             .filter(|p| !p.drawn_by_the_box())
         {
-            decided::join(row, Some(&fold), &decisions);
+            decided::join(row, Some(fold), &decisions);
         }
         let p = &grouped.payload;
         let drawing = p
@@ -463,7 +463,7 @@ impl Lines {
             .iter()
             .filter_map(|d| given.get(&d.from).cloned())
             .map(|mut row| {
-                decided::join(&mut row, Some(&fold), &decisions);
+                decided::join(&mut row, Some(fold), &decisions);
                 row
             })
             .collect();
@@ -691,7 +691,7 @@ impl Lines {
     fn listed(&mut self, inbox: &Proposals) -> Result<ConversationsPayload, JsError> {
         let fold = inbox.fold()?;
         readings::listed(self.0.listed(|id, read| {
-            read.map(|(rounds, row)| readings::listed_row(id, rounds, row, &fold))
+            read.map(|(rounds, row)| readings::listed_row(id, rounds, row, fold))
                 .map_err(Clone::clone)
         }))
         .map_err(|e| refused(e.to_string()))
