@@ -3,6 +3,7 @@
 use suzatary_base::capability::Secret;
 
 use crate::State;
+use crate::declared::token;
 
 /// An authorization code, as a callback carries it: sent once, to the token endpoint.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -45,16 +46,10 @@ impl Callback {
                 state,
                 error: suzatary_base::spelling::shorten(error, 100).to_owned(),
             }),
-            (Some(code), None)
-                if !code.is_empty()
-                    && code.len() <= 1024
-                    && code.bytes().all(|b| b.is_ascii_graphic()) =>
-            {
-                Ok(Callback::Code {
-                    state,
-                    code: Code(Secret::new(code)),
-                })
-            }
+            (Some(code), None) if code.len() <= 1024 && token(code) => Ok(Callback::Code {
+                state,
+                code: Code(Secret::new(code)),
+            }),
             (Some(_), None) => Err("the callback's code is not one the provider issues".to_owned()),
             (None, None) => Err("the callback carries neither a code nor an error".to_owned()),
         }

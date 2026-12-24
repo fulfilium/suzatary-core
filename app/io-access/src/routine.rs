@@ -17,7 +17,7 @@ use crate::secrets::Resolves;
 pub const API: &str = "https://api.anthropic.com";
 
 /// The beta the fire endpoint is behind; a new date is a new header.
-pub const BETA: &str = "experimental-cc-routine-2026-04-01";
+const BETA: &str = "experimental-cc-routine-2026-04-01";
 
 pub const VERSION: &str = "2023-06-01";
 
