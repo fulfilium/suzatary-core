@@ -8,7 +8,7 @@
 import assert from "node:assert/strict";
 import { cpSync, rmSync, writeFileSync } from "node:fs";
 
-import { CHAIN_LITERALS, PHONE, WRITE_BASE, answered, atTheTerminal, converse, everyTodo, fold, freshConversation, openInbox, required, rerunTriage, rerunTriageAt, reveal, row, suite, trustThisDevice, untilReplica } from "./harness";
+import { CHAIN_LITERALS, PHONE, WRITE_BASE, answered, atTheTerminal, converse, everyTodo, fold, freshConversation, letIn, openInbox, required, rerunTriage, rerunTriageAt, reveal, row, suite, trustThisDevice, untilReplica } from "./harness";
 import cast from "../test/cast";
 
 const { todos, owner } = cast.world;
@@ -415,8 +415,8 @@ app.scene("journey 5: a situation's level is set from its page, and the list dra
   await page.navigate(`${WRITE_BASE}/#/`);
   await page.waitFor(`document.querySelectorAll(".tree .row").length > 0`);
   await everyTodo(page);
-  // Finishing the todo writes nothing on the situation: the plan reads the completion.
-  await page.waitFor(`Number(${level}).toFixed(2) === "0.70"`);
+  // Finishing the todo writes nothing on the situation: the plan reads the completion. The terminal wrote both.
+  await page.waitFor(letIn(`Number(${level}).toFixed(2) === "0.70"`));
   done("the list draws the level");
 });
 
