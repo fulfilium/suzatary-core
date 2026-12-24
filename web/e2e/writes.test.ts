@@ -248,7 +248,7 @@ app.scene("deferring a todo takes it to the bottom of the list, fully fulfilled 
   const id = await addTodo(app.page, "Defer me until later", 7);
   // In a ranked store a todo in no group has no price, so the terminal puts it under one before the order is read.
   atTheTerminal(["todo", "update", "home", "--members", `+${id}`]);
-  await app.page.waitFor(`document.querySelector('.stand [data-key="t:home"]') !== null`, { timeout: 15000 });
+  await app.page.waitFor(`document.querySelector('.stand [data-key="t:/home"]') !== null`, { timeout: 15000 });
   const before = await everyTodo(app.page);
   const indexBefore = before.indexOf(id);
   assert.ok(indexBefore >= 0);
@@ -424,7 +424,7 @@ app.scene("A group's chip on the edit sheet attaches the todo to it, and the tod
   await app.page.navigate(`${WRITE_BASE}/#/todo/${todos.high.id}`);
   await app.page.reload();
   await untilReplica(app.page);
-  await tapped(app.page, "${EDIT_SHEET} .fold");
+  await tapped(app.page, `${EDIT_SHEET} .fold`);
   const chip = `[...document.querySelectorAll("${EDIT_SHEET} [role=switch]")].find((b) => b.textContent.trim() === ${JSON.stringify(group)})`;
   await app.page.waitFor(`${chip}?.getAttribute("aria-checked") === "false"`, { timeout: 15000 });
   assert.equal(await app.page.evaluate<boolean>(holds), false);

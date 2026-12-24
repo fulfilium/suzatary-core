@@ -64,20 +64,24 @@ fn counted<'a>(fold: &'a Folded, group: &str, within: &str) -> Vec<Goal<'a>> {
         .collect()
 }
 
-/// The first goals of the tree: what the root counts, then every goal no group counts.
-fn first(fold: &Folded) -> Vec<Goal<'_>> {
-    let top = root(fold).map(|e| e.todo.as_str());
-    let under = top.map_or_else(Vec::new, |top| counted(fold, top, &format!("t:{top}")));
+/// The goal the heading speaks for, and the lines under it: what that goal counts, then every goal no group counts. A
+/// goal every other counts towards is the heading's only where it counts another goal; else it is a line.
+fn first(fold: &Folded) -> (Option<&Entry>, Vec<Goal<'_>>) {
+    let under = root(fold).map(|top| (top, counted(fold, &top.todo, &format!("t:{}", top.todo))));
+    let (head, under) = match under {
+        Some((top, goals)) if !goals.is_empty() => (Some(top), goals),
+        Some(_) | None => (None, Vec::new()),
+    };
     let loose = fold
         .entries
         .iter()
-        .filter(|e| is_goal(fold.groups(), e) && Some(e.todo.as_str()) != top)
+        .filter(|e| is_goal(fold.groups(), e) && head.is_none_or(|head| head.todo != e.todo))
         .filter(|e| fold.groups().holding(&e.todo).next().is_none())
         .map(|entry| Goal {
             entry,
             place: format!("t:/{}", entry.todo),
         });
-    under.into_iter().chain(loose).collect()
+    (head, under.into_iter().chain(loose).collect())
 }
 
 /// Whether finishing the todo raises `goal`, or `goal` counts it.
@@ -94,6 +98,7 @@ impl Model {
     /// The lines and rows of the tree that are drawn, as the keyboard walks them.
     pub(super) fn stand_stops(&self, fold: &Folded, planned: &[Shown<'_>]) -> Vec<(String, Stop)> {
         first(fold)
+            .1
             .iter()
             .flat_map(|goal| self.goal_stops(fold, goal, planned))
             .collect()
@@ -126,8 +131,8 @@ impl Model {
 
     /// The part, where the store has a goal. `planned` is every action still to do, in the page's order.
     pub(super) fn stand(&self, fold: &Folded, planned: &[Shown<'_>]) -> Option<Node<Msg>> {
-        let goals = first(fold);
-        let overall = root(fold).and_then(level);
+        let (head, goals) = first(fold);
+        let overall = head.and_then(level);
         if goals.is_empty() {
             return None;
         }

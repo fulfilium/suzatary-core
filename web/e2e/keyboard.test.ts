@@ -34,19 +34,23 @@ const focusReaches = async (step: string, holds: string): Promise<void> => {
 const arrives = (step: string, key: string): Promise<void> =>
   focusReaches(step, `a?.getAttribute("data-key") === ${JSON.stringify(key)}`);
 
-app.scene("j and k move the cursor down and up the list, group heads and lines alike", async () => {
+/** The keys of the first two actions of the page. */
+const actions = async (): Promise<[string, string]> =>
+  app.page.evaluate(`[...document.querySelectorAll(".todo-next .unfolds-title")].slice(0, 2).map((title) => title.dataset.key)`);
+
+app.scene("j and k move the cursor down and up the actions", async () => {
   await app.open(BASE);
+  const [first, second] = await actions();
   await app.page.press("j");
-  // From nowhere, the first group's head.
-  await arrives("j from nowhere", "t:home");
+  await arrives("j from nowhere", first);
   await app.page.press("j");
-  await arrives("j down to the first line", `t:home/t:${todos.flat.id}`);
+  await arrives("j down to the second action", second);
   await app.page.press("k");
-  await arrives("k back to the head", "t:home");
+  await arrives("k back to the first", first);
   await app.page.press("k");
   // A wrap would land a task after the press, so the page is let go still before the cursor is read.
   await app.page.evaluate(SETTLED);
-  assert.equal(await cursor(), "t:home", `k at the top stays at the top rather than wrapping; the focus stood on ${await seen()}`);
+  assert.equal(await cursor(), first, `k at the top stays at the top rather than wrapping; the focus stood on ${await seen()}`);
 });
 
 // `a` opens the secretary from Todos, and only a writer's page draws a compose box to land in, so its case is
@@ -162,7 +166,7 @@ app.scene("Escape lets the palette go and the list below holds its keys again", 
   await app.page.press("Escape");
   await app.page.waitFor(`document.querySelectorAll('[data-layer="find"]').length === 0`);
   await app.page.press("j");
-  await arrives("j after the sheet", "t:home");
+  await arrives("j after the sheet", (await actions())[0]);
 });
 
 // The fixture's own notmuch database holds two synthetic messages, the first about the same deed as the agent's todo,
