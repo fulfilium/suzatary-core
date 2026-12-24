@@ -1,9 +1,10 @@
 use super::host::{git, systemctl};
 use super::{Asked, Beside, Deploy, io, refused};
 use crate::Error;
+use crate::lock::Lock;
 use crate::oid::Oid;
 use crate::system::System;
-use std::fs::{File, TryLockError};
+use std::fs::File;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 
@@ -189,22 +190,13 @@ impl Deploy {
     /// The deploy's lock, held until the deploy ends.
     fn lock(&mut self, user: &Path, git_dir: &Path) -> Result<(), Error> {
         let path = git_dir.join("suzatary-deploy.lock");
-        let held = File::options()
-            .write(true)
-            .create(true)
-            .truncate(true)
-            .open(&path)
-            .map_err(io(&path))?;
-        match held.try_lock() {
-            Ok(()) => {
-                self.held = Some(held);
-                Ok(())
-            }
-            Err(TryLockError::WouldBlock) => refused(format!(
+        self.held = Lock::attempt(&path)?;
+        match self.held {
+            Some(_) => Ok(()),
+            None => refused(format!(
                 "another deploy is running in {}. Nothing moved.",
                 user.display()
             )),
-            Err(TryLockError::Error(source)) => Err(Error::Io { path, source }),
         }
     }
 

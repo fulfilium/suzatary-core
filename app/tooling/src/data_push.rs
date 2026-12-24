@@ -11,13 +11,13 @@ pub mod pushed;
 mod tree;
 mod verifier;
 
+use crate::lock::Lock;
 use crate::{Error, git, process};
 use clap::{Parser, Subcommand, builder::NonEmptyStringValueParser};
 use entry::Walk;
 use judged::Judged;
 use pushed::{Extras, LINES, PUSHED, is_store_ignore, own_ignore};
 use sha2::{Digest, Sha256};
-use std::fs::File;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
 use tree::{Transport, Tree};
@@ -151,12 +151,7 @@ impl<'a> Run<'a> {
             .tree
             .out(&["rev-parse", "--path-format=absolute", "--git-dir"])?;
         let lock = PathBuf::from(lock).join("suzatary-push.lock");
-        let _held = File::options()
-            .create(true)
-            .append(true)
-            .open(&lock)
-            .and_then(|file| file.lock().map(|()| file))
-            .map_err(|source| Error::Io { path: lock, source })?;
+        let _held = Lock::wait(&lock)?;
 
         let stage = self.stage()?;
         // Asked before verifying, so a quiet pass every five minutes verifies nothing.

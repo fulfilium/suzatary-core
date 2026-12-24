@@ -13,7 +13,7 @@ use crate::wire::store::SinceRead;
 pub enum Frontier {
     Nothing,
     Named {
-        /// How many answers before it said the frontier asked from was not held.
+        /// How many answers before it did not follow from the one asked from.
         era: u64,
         count: u64,
         digest: Hash,

@@ -8,7 +8,7 @@ use prodrome_data::schema::Schema;
 use prodrome_store::store::{MemoryStore, Replica};
 
 use crate::stores::Store;
-use suzatary_store::store::{InMemoryHold, Prodrome, Reads, StoreError, WriteLock};
+use suzatary_store::store::{Prodrome, Reads, StoreError, Threads, WriteLock};
 
 /// A prodrome held in memory, for tests: the Prodrome's own `MemoryStore`, so an append writes
 /// byte for byte what a store on disk holding the same objects writes, its heads are derived, and
@@ -22,7 +22,7 @@ use suzatary_store::store::{InMemoryHold, Prodrome, Reads, StoreError, WriteLock
 #[derive(Debug)]
 pub struct InMemory<E: Schema, H: Health = Healthy> {
     store: MemoryStore<E>,
-    hold: InMemoryHold,
+    hold: Threads,
     /// The graph at the heads it was read at, as a store on disk keeps it.
     graph: std::sync::Mutex<Option<std::sync::Arc<suzatary_store::store::Graph<E>>>>,
     health: PhantomData<fn() -> H>,
@@ -94,7 +94,7 @@ impl<E: Store, H: Health> InMemory<E, H> {
     fn new(schema: E::Vocabulary) -> Self {
         Self {
             store: MemoryStore::at(schema),
-            hold: InMemoryHold::of(E::HOLD),
+            hold: Threads::of(E::HOLD),
             graph: std::sync::Mutex::default(),
             health: PhantomData,
             label: "memory",
