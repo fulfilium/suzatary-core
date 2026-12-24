@@ -250,7 +250,7 @@ fn drawn(store: &Path) -> anyhow::Result<Drawn> {
 
 /// The open list of the store at `store`, priced at the instant of its latest event.
 fn listed(store: &Path, typeset: &dyn Typeset) -> anyhow::Result<Listed> {
-    let objects = crate::commands::chain_at(store.to_owned(), Untrusted::none())
+    let objects = crate::commands::unlisted(store)
         .objects()
         .context("reading the store")?;
     let Some(at) = objects
@@ -301,7 +301,8 @@ fn title(body: &str, typeset: &dyn Typeset) -> String {
     text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
-fn minute(at: Datetime) -> String {
+/// "2026-11-16 10:03".
+pub(super) fn minute(at: Datetime) -> String {
     format!(
         "{:04}-{:02}-{:02} {:02}:{:02}",
         at.year(),

@@ -1,6 +1,6 @@
 //! The application's layers above the core, driven by law 68's scripts (`script_law.rs`): three
 //! of the box's own stores on disk ([`Objects`]), each kept by the memo of its head set, read
-//! through one cache of readings shared by the three ([`memoised`]), and a device's replica of
+//! through one cache of readings shared by the three ([`Table`]), and a device's replica of
 //! each ([`Held`]).
 //!
 //! After every step each actor's store on disk RECEIVES what its replica holds, and the check is:
@@ -15,7 +15,6 @@
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
 
 use prodrome_core::laws::script::{self, Script, Who, a_script};
 use prodrome_core::laws::{Broken, Registers};
@@ -23,11 +22,11 @@ use prodrome_dag::policy::Policy;
 use prodrome_dag::registers::fold;
 use prodrome_data::event::{Hash, canonical_envelope};
 use prodrome_data::policy::Everything;
-use prodrome_memo::{Cache, Lru};
 use prodrome_store::store::Held as Replicated;
 use proptest::prelude::*;
 use proptest::test_runner::Config;
 
+use suzatary_base::table::Table;
 use suzatary_digest::secretary::digest_event::DigestEvent;
 use suzatary_digest::secretary::digest_policy::Owners;
 use suzatary_io_chains::objects::Objects;
@@ -35,7 +34,7 @@ use suzatary_store::replica::frontier::Frontier;
 use suzatary_store::replica::held::Held;
 use suzatary_store::replica::objects::Object;
 use suzatary_store::replica::word::Word;
-use suzatary_store::store::{Prodrome, Reads as _, StoreError, Version, memoised};
+use suzatary_store::store::{Prodrome, Reads as _, StoreError, Version};
 use suzatary_stores::stores::Store;
 
 use crate::script_law::{
@@ -61,7 +60,7 @@ struct Layers<E: Store> {
     roots: [PathBuf; 3],
     stores: [Objects<E>; 3],
     open: fn(PathBuf) -> Objects<E>,
-    cache: Mutex<Cache<Registers<E>, Lru>>,
+    cache: Table<Registers<E>>,
     vocabulary: E::Vocabulary,
 }
 
@@ -80,7 +79,7 @@ impl<E: Store> Layers<E> {
             roots,
             open,
             vocabulary,
-            cache: Mutex::new(Cache::new(Lru::new(KEPT))),
+            cache: Table::new(KEPT),
         }
     }
 
@@ -118,10 +117,10 @@ impl<E: Store> Layers<E> {
 
     fn cached(&self, who: Who) -> Result<Registers<E>, StoreError> {
         let store = self.store(who);
-        memoised(
-            &self.cache,
-            b"script_law_layers registers",
-            &Version::new().store("store", store)?,
+        self.cache.attempt(
+            Version::new()
+                .store("store", store)?
+                .key(b"script_law_layers registers"),
             || registers(store),
         )
     }

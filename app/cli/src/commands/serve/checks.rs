@@ -61,7 +61,7 @@ impl Synced {
         let accounts = instance.mail.accounts.accounts();
         match place(manifest, accounts, (&host, &roots)) {
             Placed::Runs(loaded) => {
-                let health = suzatary_io_local::source_health::beside(&instance.mail.heartbeat);
+                let health = instance.source_health();
                 let report = sync(
                     loaded,
                     manifest,

@@ -22,8 +22,12 @@ impl Pollable for Until {
 
 impl Call {
     fn until(&mut self, wait: Duration) -> wasmtime::Result<Resource<DynPollable>> {
-        let wanted = Instant::now().checked_add(wait).unwrap_or(self.deadline);
-        let until = Until(tokio::time::Instant::from_std(wanted.min(self.deadline)));
+        let wanted = Instant::now()
+            .checked_add(wait)
+            .unwrap_or(self.signing.deadline());
+        let until = Until(tokio::time::Instant::from_std(
+            wanted.min(self.signing.deadline()),
+        ));
         let resource = self.table.push(until)?;
         subscribe(&mut self.table, resource)
     }

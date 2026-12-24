@@ -7,6 +7,7 @@ use std::time::Duration;
 
 use chrono::NaiveDateTime;
 use suzatary_connect::settings::Settable;
+use suzatary_os::durable::{Mode, replace};
 
 use crate::http::{Http, Req, Ureq};
 use crate::secrets::Resolves;
@@ -105,9 +106,7 @@ impl GithubTokens {
         }
         match self.ask(name, now) {
             Ok(Asked::Read(read)) => {
-                let written = std::fs::create_dir_all(&self.dir)
-                    .and_then(|()| std::fs::write(path.with_extension("new"), read.print()))
-                    .and_then(|()| std::fs::rename(path.with_extension("new"), &path));
+                let written = replace(&path, read.print().as_bytes(), Mode::Readable);
                 if let Err(failed) = written {
                     eprintln!(
                         "github tokens: {}'s reading was not kept: {failed}",

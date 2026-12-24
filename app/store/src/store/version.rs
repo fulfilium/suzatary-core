@@ -38,7 +38,10 @@ impl Version {
         self
     }
 
-    pub(super) fn key(&self, function: &[u8]) -> Key {
+    /// The key of `function`'s reading at this version. Not for words kept apart from the heads:
+    /// an erased key leaves the heads where they stood.
+    #[must_use]
+    pub fn key(&self, function: &[u8]) -> Key {
         let mut argument = Namer::new(&self.argument);
         for store in &self.stores {
             argument.child(store);

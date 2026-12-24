@@ -261,7 +261,7 @@ fn outside(declared: &Declared, plugin: &PluginName, origin: &Origin) -> bool {
     declared
         .plugins
         .iter()
-        .any(|manifest| manifest.name() == plugin && !manifest.allows(origin))
+        .any(|manifest| manifest.name() == plugin && !manifest.allowed().allows(origin))
 }
 
 fn asking(plugin: &PluginName, origin: &Origin, release: &Release) -> String {

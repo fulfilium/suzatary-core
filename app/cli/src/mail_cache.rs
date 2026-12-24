@@ -35,7 +35,12 @@ impl MailCache {
 
     #[must_use]
     pub fn of(instance: &crate::instance::Instance) -> Self {
-        crate::wiring::Ground::of(instance).mail_cache()
+        Self::new(
+            instance.mail.root.clone(),
+            instance.mail.notmuch.clone(),
+            instance.mail.notmuch_config.clone(),
+            suzatary_io_mail::sync::lock(&instance.paths.imap_state),
+        )
     }
 
     /// No hook runs, since a hook may sync.

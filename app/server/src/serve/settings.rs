@@ -18,7 +18,7 @@ use suzatary_health::health::plugin::PluginName;
 use suzatary_io_access::repository::{Checkout, GitDirs};
 use suzatary_io_chains::plugin_store::PluginStore;
 use suzatary_lines::timings::{Part, Phase, timed};
-use suzatary_store::store::Version;
+use suzatary_store::store::{StoreError, Version};
 
 use super::State;
 use super::call::Call;
@@ -57,12 +57,13 @@ fn drawn(call: &Call<Reader, (), ()>) -> Result<Json<wire::Overview>, Refusal> {
         build(state, caps.secretary.clock.now())
     })?;
     let storage = timed(part(Part::Storage), || storage(state));
-    let asking = timed(part(Part::Inbox), || {
+    // The release is this process's own for as long as it runs, so the key does not name it.
+    let asking = timed(part(Part::Inbox), || -> Result<_, StoreError> {
         let inbox = caps.secretary.inbox;
-        suzatary_store::store::memoised(
-            &state.asking,
-            b"settings::overview::Asking::open of the inbox's fold",
-            &Version::new().store("inbox", inbox)?,
+        state.asking.attempt(
+            Version::new()
+                .store("inbox", inbox)?
+                .key(b"settings::overview::Asking::open of the inbox's fold"),
             || {
                 Ok(Asking::open(
                     &suzatary_inbox::secretary::inbox::Fold::of(&inbox.nodes()?),

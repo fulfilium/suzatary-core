@@ -44,8 +44,7 @@ pub(crate) fn run(path: &Path, at: &StoreAt, opened: Opened) -> anyhow::Result<(
                      records the instance's stores opened as alone"
                 );
             }
-            let store =
-                super::super::chain_at(dir.to_owned(), prodrome_data::policy::Untrusted::none());
+            let store = super::super::unlisted(dir);
             let unread = store
                 .excluded()
                 .map_err(|refused| anyhow::anyhow!("{refused}"))?;
@@ -98,10 +97,7 @@ fn recorded(kind: Kind, root: &Path) -> anyhow::Result<String> {
         ));
     }
     match kind {
-        Kind::Chain => heads(&super::super::chain_at(
-            root.to_owned(),
-            prodrome_data::policy::Untrusted::none(),
-        )),
+        Kind::Chain => heads(&super::super::unlisted(root)),
         Kind::Inbox => {
             heads(&Objects::<suzatary_inbox::secretary::inbox_event::InboxEvent>::open(root))
         }

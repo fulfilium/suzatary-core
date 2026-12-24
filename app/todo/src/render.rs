@@ -79,18 +79,15 @@ impl<T: Typeset> Typeset for Remembered<T> {
             function: *CLOSED,
             argument: named(source),
         };
-        if let Some(known) = self.answers.kept(&key) {
-            return known;
-        }
-        let answer = self.typeset.closed(source);
-        // A refusal typst located is a fact about the text; one about nothing (a timeout, a
-        // child that would not start) may be about the box, so it is asked again next time.
-        if answer
-            .as_ref()
-            .map_or_else(|r| r.diagnostics.iter().any(|d| d.span.is_some()), |_| true)
-        {
-            let _ = self.answers.keep(key, answer.clone());
-        }
+        let (Ok(answer) | Err(answer)) = self.answers.attempt(key, || {
+            let answer = self.typeset.closed(source);
+            // A refusal typst located is a fact about the text; one about nothing (a timeout, a
+            // child that would not start) may be about the box, so it is asked again next time.
+            let of_the_text = answer
+                .as_ref()
+                .map_or_else(|r| r.diagnostics.iter().any(|d| d.span.is_some()), |_| true);
+            if of_the_text { Ok(answer) } else { Err(answer) }
+        });
         answer
     }
 }

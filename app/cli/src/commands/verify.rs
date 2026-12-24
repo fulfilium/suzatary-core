@@ -41,7 +41,7 @@ pub fn run(path: &Path, args: &Args) -> anyhow::Result<()> {
     args.store.or_instance(
         path,
         |dir| {
-            let store = super::chain_at(dir.to_owned(), prodrome_data::policy::Untrusted::none());
+            let store = super::unlisted(dir);
             let what = Kind::Chain.name().to_owned();
             reported(
                 &[(what.clone(), store.verify())],
@@ -115,7 +115,7 @@ fn every_store(instance: &Instance) -> anyhow::Result<()> {
         }
         prune::stray(conversations.conversations())
     })
-    .map_err(|refusal| anyhow::anyhow!("{}", refusal.message()))?;
+    .map_err(crate::commands::sentence)?;
     if let Some((_, lines)) = findings.iter_mut().find(|(what, _)| what == "lines") {
         lines.extend(stray);
     }
@@ -175,7 +175,7 @@ fn husked(instance: &Instance, was: &Path) -> anyhow::Result<()> {
     let findings = first_read::first("husked lines", || {
         prune::admitted(stores.conversations(), &committed, now)
     })
-    .map_err(|refusal| anyhow::anyhow!("{}", refusal.message()))?;
+    .map_err(crate::commands::sentence)?;
     for finding in &findings {
         println!("husked FAIL — {finding}");
     }

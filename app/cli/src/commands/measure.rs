@@ -104,12 +104,11 @@ fn set(
             Ok(wrote) => wrote,
             Err(unanchored) => return Ok(Err(unanchored.into())),
         };
-    let level =
-        Level::new(wrote.level).map_err(|refusal| anyhow::anyhow!("{}", refusal.message()))?;
+    let level = Level::new(wrote.level).map_err(crate::commands::sentence)?;
     let now = SystemClock.now();
     let todo = before.todo.as_str();
     let held = Held::read(&sides, todo, now, &chain.policy.untrusted)
-        .map_err(|refusal| anyhow::anyhow!("{}", refusal.message()))?
+        .map_err(crate::commands::sentence)?
         .stretch(now);
     if let Err(refusal) = level.over(todo, held.specs()) {
         return Ok(Err(Unset::NoLevel(refusal.message().to_owned())));

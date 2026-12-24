@@ -20,7 +20,7 @@ type Items = BTreeMap<(String, String), Item>;
 pub type Said<'s> = &'s mut dyn FnMut(String);
 
 /// The most occurrences one calendar emits; past it the earliest are kept and the cut said.
-pub const MAX_OCCURRENCES: usize = 2000;
+const MAX_OCCURRENCES: usize = 2000;
 
 fn props<'c, 'a>(component: &'c Component<'a>, name: &str) -> Vec<&'c Property<'a>> {
     let all = component.properties.iter();
