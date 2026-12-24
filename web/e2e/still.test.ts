@@ -364,13 +364,14 @@ app.scene("the updates control: a reload with a leftover refusal", async () => {
   await doneFromList(app.page, todos.flat.id);
   await app.page.waitFor(`document.querySelector('${row(todos.flat.id)} .rowrefused') !== null`, { timeout: 15000 });
   await app.page.resumeRequests();
-  await app.open(WRITE_BASE);
+  await app.page.reload();
   await untilReplica(app.page);
+  await app.page.waitFor(`document.querySelector('${row(todos.flat.id)} .rowrefused') !== null`, { timeout: 15000 });
   await new Promise((later) => setTimeout(later, 2500));
   const said = await app.page.evaluate<string>(WORDS);
   await updatesPicture(app.page, "reload", "1-reloaded");
   await letGoOfRefusals();
-  assert.equal(/^\d+ updates?/.test(said), false, "a page's load is never held, so a reload opens with no updates line");
+  assert.equal(said, "", "a page's load is never held, so a reload opens with no notice and no updates line");
 });
 
 const visibleRows = `[...document.querySelectorAll(".tree .row[data-todo]")].filter((r) => r.getBoundingClientRect().bottom < window.innerHeight - 40 && r.getBoundingClientRect().top > 0).map((r) => r.dataset.todo)`;
