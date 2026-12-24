@@ -51,6 +51,12 @@ is drawn at once, and any other reading is news, so an outside write that lands 
 held. So that retiring the record of a tap is not news, a card that no longer asks reads the same
 with that record and without it (`secretary::decided::join`).
 
+For the box's readings, an own act's result has come with this: a write is not done with for a page
+while a reading of that page which can carry its result has not come since the box performed it. So
+a GET's `At` leaves waiting each write the box had not answered when the GET was asked
+(`web/src/pages/program.ts`). And where the inbox does not read, as while what a pull landed is
+not all here, no standing write of this device is seen to be done with (`app/wasm/src/secretary.rs`).
+
 A page without keyed rows (a todo's page, a conversation) has no window to keep. It takes a reading
 at once and shows no line. The Inbox is held where a row stands in the window. A new card above the
 window is taken at once, and the browser's scroll anchoring keeps the rows where they were.

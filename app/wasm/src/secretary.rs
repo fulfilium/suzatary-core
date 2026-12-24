@@ -145,7 +145,8 @@ impl Proposals {
 
 impl Proposals {
     /// The taps of this device the box has still to perform at `at` (ISO): the writes that are not
-    /// over until it answers them, though it holds them. None where the inbox does not read.
+    /// over until it answers them, though it holds them. Where the inbox does not read, as while what
+    /// a pull landed is not all here yet, every standing write: none of them is seen to be done with.
     fn unperformed(&self, at: &str) -> Result<Vec<String>, JsError> {
         let at = parse_instant("at", at).map_err(refused)?;
         let now = datetime_of(at).map_err(|e| refused(format!("at: {e}")))?;
@@ -153,11 +154,11 @@ impl Proposals {
         if own.is_empty() {
             return Ok(Vec::new());
         }
-        Ok(self
-            .fold()
-            .ok()
-            .into_iter()
-            .flat_map(Fold::objects)
+        let Ok(fold) = self.fold() else {
+            return Ok(own.into_iter().collect());
+        };
+        Ok(fold
+            .objects()
             .flat_map(|object| {
                 object
                     .taps

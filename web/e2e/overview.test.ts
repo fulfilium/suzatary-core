@@ -11,7 +11,7 @@ import { mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { atTheBox, atTheTerminal, BASE, PHONE, notInTheClear, suite, WRITE_BASE } from "./harness";
+import { atTheBox, atTheTerminal, BASE, holdBoxSecrets, PHONE, notInTheClear, suite, WRITE_BASE } from "./harness";
 
 const app = await suite("overview");
 
@@ -144,7 +144,23 @@ app.scene("a calendar that lost its link draws its fix card, storing it heals th
 
   const stopCapture = await app.page.captureNetwork(["/api/stores/inbox/objects", "/api/overview"]);
   await app.page.type(`${boxCard} .proposalsecretfield input`, FIXTURE_VALUE);
-  await app.page.click(`${boxCard} .act-store`);
+  // The box holds the tap before it performs it, and the page reads the overview in between: the reading that shows
+  // the write as taken comes first, and the one with its result is still the person's own.
+  const release = holdBoxSecrets();
+  try {
+    const tapped = await app.page.evaluate<number>(`performance.now()`);
+    await app.page.click(`${boxCard} .act-store`);
+    // The tap leaves after its Undo window. The box then has it, which the page's read of what waits on the person
+    // shows, and the overview read after that one holds the write and no result of it.
+    await app.page.waitFor(
+      `(() => { const all = performance.getEntriesByType("resource");
+        const taken = all.find((e) => e.startTime > ${tapped} && e.name.endsWith("/api/waiting"));
+        return taken !== undefined && all.some((e) => e.startTime > taken.startTime && e.name.endsWith("/api/overview") && e.responseEnd > 0); })()`,
+      { timeout: 15000 },
+    );
+  } finally {
+    release();
+  }
   await app.page.waitFor(`document.querySelector('${calendarLine}:not(.settingsline-failing)') !== null`, { timeout: 15000 });
   assert.match(await app.page.evaluate<string>(`document.querySelector('${calendarLine} .settingshealth').textContent`), /^Synced /);
 
