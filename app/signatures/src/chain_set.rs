@@ -499,14 +499,15 @@ impl<'a> ChainSet<'a> {
         .map_err(|failed| NotAMember::Unread(name.clone(), failed.to_string()))
     }
 
-    /// The level of `row`, one of the chain `name`'s `rows`, over `[from, to]`: the function that
-    /// [`Levels::value`] reads at the set's instant, so the knot there is that value. `past` gives
-    /// the chain's bindings as they were believed at an instant.
+    /// The level of `row`, one of the chain `name`'s `rows`, over `[from, to]`, where the todos
+    /// `done` are done at the set's instant. With none it is the function that [`Levels::value`]
+    /// reads there, so the knot there is that value. `past` gives the chain's bindings as they were
+    /// believed at an instant.
     pub fn level_series(
         &self,
         name: &ChainName,
         rows: &[Entry],
-        row: &Entry,
+        (row, done): (&Entry, &BTreeSet<Located>),
         (from, to): (Instant, Instant),
         past: impl Fn(Instant) -> fpl::Env,
     ) -> Result<Vec<Knot>, NotAMember> {
@@ -523,7 +524,7 @@ impl<'a> ChainSet<'a> {
             // alone.
             Plan::level_series_with(
                 rows,
-                &at,
+                (&at, done),
                 (from, to),
                 now,
                 &Moves::of(rows),
@@ -541,7 +542,7 @@ impl<'a> ChainSet<'a> {
 
     /// The set's stores with the member of `rows`, which are the chain `name`'s, under the key
     /// their genesis gives them.
-    fn stores_of_rows(
+    pub fn stores_of_rows(
         &self,
         name: &ChainName,
         rows: &[Entry],

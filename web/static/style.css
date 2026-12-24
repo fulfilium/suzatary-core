@@ -209,6 +209,56 @@
   opacity: 0.35;
 }
 
+.curve.fork {
+  margin: var(--s-1h) 0 0;
+}
+
+.curve.fork :is(.curveplot, .curveaxis) {
+  height: 5rem;
+}
+
+/* The todo left alone is dashed and the todo done is whole, as the keys beside their numbers are. */
+.fork .curveline.ahead {
+  stroke-dasharray: 2 7;
+}
+
+.goalwork {
+  padding: var(--s-2) 0 var(--s-3);
+  border-bottom: 1px solid var(--hair);
+}
+
+.goalwork h3 {
+  margin: 0 0 var(--s-1);
+}
+
+.goallevels {
+  margin: 0;
+}
+
+.goallevel {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--s-2);
+}
+
+.goallevel dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.goallevel :is(.goaldone, .goalleft)::before {
+  content: "";
+  display: inline-block;
+  width: 1.5rem;
+  margin-right: var(--s-1h);
+  vertical-align: middle;
+  border-top: 3px solid var(--ink-muted);
+}
+
+.goallevel .goalleft::before {
+  border-top-style: dotted;
+}
+
 .curvenow {
   position: absolute;
   top: 0;

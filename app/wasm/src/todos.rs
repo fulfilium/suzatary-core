@@ -7,6 +7,7 @@ use prodrome_dag::registers;
 use prodrome_data::event::{Hash, TodoId};
 use prodrome_data::instant::{instant_of, iso};
 use prodrome_reading::fold;
+use prodrome_reading::groups::{Located, located};
 use prodrome_term::fpl::{Candidates, Env};
 use prodrome_wasm_exports::json;
 use prodrome_wasm_exports::wire::{
@@ -14,7 +15,7 @@ use prodrome_wasm_exports::wire::{
     parse_moment, parse_untrusted,
 };
 use serde_json::{Map, Value, json};
-use suzatary_record::record::{Node, TodoEvent};
+use suzatary_record::record::{Entry, Node, TodoEvent};
 use wasm_bindgen::prelude::*;
 
 use suzatary_api::routes;
@@ -50,9 +51,10 @@ impl Todos {
         ]))
     }
 
-    /// Todo `id`'s thirty days at `at` (ISO to the millisecond, so what the box authored earlier
-    /// in that second is believed) under `untrusted`, as a row of the chain `chain` of `chains`,
-    /// the set that [`Todos::list`] prices it through: a `thirty::Thirty`.
+    /// The thirty days of todo `id` and of its goals at `at` (ISO to the millisecond, so what the
+    /// box authored earlier in that second is believed) under `untrusted`, as a row of the chain
+    /// `chain` of `chains`, the set that [`Todos::list`] prices it through: a `thirty::Days`.
+    /// Writers that disagree about the goals give no line for one, since no one line is theirs.
     pub fn thirty(
         &self,
         id: &str,
@@ -62,28 +64,53 @@ impl Todos {
         chains: &Chains,
     ) -> Result<String, JsError> {
         let f = self.folded(Some(at.to_owned()), untrusted)?;
-        if !f.flat.keys().any(|todo| todo.as_str() == id) {
-            return crate::json(&if f.stream.get(id).is_some() {
-                Thirty::Nothing
-            } else {
-                Thirty::Unheld
-            });
-        }
         let (window, from, to) = thirty::Window::around(f.now);
         let name = ChainName::new(chain).map_err(|e| refused(e.to_string()))?;
         let set = chains.set(datetime_of(f.now).map_err(|e| refused(format!("at: {e}")))?);
         let rows = set.entries(&name).map_err(|e| refused(e.to_string()))?;
         let Some(row) = rows.iter().find(|row| row.key.as_str() == id) else {
-            return crate::json(&Thirty::Unheld);
+            return crate::json(&thirty::Days {
+                stream: Vec::new(),
+                own: Thirty::Unheld,
+                goals: Vec::new(),
+            });
         };
         let past = History::parse(&f.history.to_string()).map_err(refused)?;
-        let knots = set
-            .level_series(&name, &rows, row, (from, to), |t| past.at(t))
-            .map_err(|e| refused(e.to_string()))?;
-        crate::json(&thirty::through(
-            window,
-            knots.into_iter().map(|k| (k.at, k.value)),
-        ))
+        let through = |row: &Entry, done: &BTreeSet<Located>| {
+            let knots = set
+                .level_series(&name, &rows, (row, done), (from, to), |t| past.at(t))
+                .map_err(|e| refused(e.to_string()))?;
+            Ok::<_, JsError>(thirty::through(
+                window,
+                knots.into_iter().map(|k| (k.at, k.value)),
+            ))
+        };
+        let (left, done) = (BTreeSet::new(), BTreeSet::from([located(row)]));
+        let goals = match row.reading.effects.as_slice() {
+            [effects] => effects.situations(),
+            _ => Vec::new(),
+        };
+        let goals = rows
+            .iter()
+            .filter(|goal| goals.contains(&&goal.key))
+            .map(|goal| {
+                let fork = thirty::Fork::of(through(goal, &left)?, through(goal, &done)?);
+                Ok(fork.map(|fork| thirty::Goal {
+                    goal: goal.key.to_string(),
+                    fork,
+                }))
+            })
+            .filter_map(Result::transpose)
+            .collect::<Result<_, JsError>>()?;
+        crate::json(&thirty::Days {
+            stream: row.stream.iter().map(|name| name.to_hex()).collect(),
+            own: if f.flat.keys().any(|todo| todo.as_str() == id) {
+                through(row, &left)?
+            } else {
+                Thirty::Nothing
+            },
+            goals,
+        })
     }
 }
 
@@ -496,7 +523,7 @@ mod tests {
             .thirty("calm", now, "[]", "life", &chains)
             .unwrap_or_else(|_| panic!("a curve"));
         let thirty: serde_json::Value = serde_json::from_str(&thirty).expect("JSON");
-        let knot = thirty["drawn"]["now"]["v"].as_f64().expect("a knot");
+        let knot = thirty["own"]["drawn"]["now"]["v"].as_f64().expect("a knot");
 
         assert!((number - 0.7).abs() < 1e-9, "the page says {number}");
         assert!((knot - number).abs() < 1e-9, "the curve says {knot}");
