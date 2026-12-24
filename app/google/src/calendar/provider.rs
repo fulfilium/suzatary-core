@@ -5,16 +5,15 @@ use suzatary_services::plugin::Manifest;
 
 /// A service the box reads calendars from and writes events to. Each writes its occurrences into
 /// the one calendar store, as its own actor and under its own calendar names.
-#[derive(
-    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, serde::Serialize, serde::Deserialize,
-)]
-#[serde(rename_all = "lowercase")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Provider {
     Google,
     Microsoft,
 }
 
 impl Provider {
+    pub const ALL: [Self; 2] = [Provider::Google, Provider::Microsoft];
+
     /// The actor its occurrences are written as, which names their calendars
     /// (`PLUGIN_<ACTOR>_…`).
     #[must_use]
@@ -43,14 +42,14 @@ impl Provider {
     /// The provider spelt `word`.
     #[must_use]
     pub fn of_word(word: &str) -> Option<Self> {
-        [Provider::Google, Provider::Microsoft]
+        Self::ALL
             .into_iter()
             .find(|provider| provider.word() == word)
     }
 
     /// The directory name of the bundle that reads this provider's calendars.
     #[must_use]
-    pub const fn calendar_bundle(self) -> &'static str {
+    pub(crate) const fn calendar_bundle(self) -> &'static str {
         match self {
             Provider::Google => "googlecalendar",
             Provider::Microsoft => "graphcalendar",
@@ -122,9 +121,9 @@ impl Provider {
     /// The provider whose calendars a plugin table keeps: the one whose `bundles` list the table's
     /// bundle directory name, whatever the table is named. A bundle in no list has no provider.
     #[must_use]
-    pub fn of_table(table: &Manifest) -> Option<Self> {
+    pub(crate) fn of_table(table: &Manifest) -> Option<Self> {
         let bundle = table.pin().from.bundle().as_str();
-        [Provider::Google, Provider::Microsoft]
+        Self::ALL
             .into_iter()
             .find(|provider| provider.bundles().contains(&bundle))
     }

@@ -8,7 +8,7 @@ impl HashPrefix {
     /// `id` as a hash prefix, or `None` when it is not one.
     #[must_use]
     pub fn parse(id: &str) -> Option<Self> {
-        ((6..=64).contains(&id.len())
+        ((super::MIN_SOURCE_PREFIX..=64).contains(&id.len())
             && id
                 .bytes()
                 .all(|b| b.is_ascii_digit() || matches!(b, b'a'..=b'f')))

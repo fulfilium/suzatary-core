@@ -12,7 +12,7 @@ use regex::Regex;
 use sha2::{Digest, Sha256};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum HashHeader {
+pub(crate) enum HashHeader {
     /// `Date:`, as its calendar day.
     Date,
     From,
@@ -145,7 +145,7 @@ fn hhmm_to_minutes(value: i32) -> i32 {
 /// A `Date:` header's fields as `CPython` reads them, never shifted or validated against a
 /// calendar ([`ParsedDate::to_naive_datetime`] does that).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct ParsedDate {
+pub(crate) struct ParsedDate {
     /// The four-digit year, after `CPython`'s two-digit correction.
     pub year: i32,
     pub month: u32,
@@ -161,7 +161,7 @@ impl ParsedDate {
     /// The header's numbers as a naive instant, no timezone applied; `None` when they form no
     /// real calendar instant (a day of 32).
     #[must_use]
-    pub fn to_naive_datetime(&self) -> Option<prodrome_data::literal::Datetime> {
+    pub(crate) fn to_naive_datetime(self) -> Option<prodrome_data::literal::Datetime> {
         prodrome_data::literal::Datetime::new(
             self.year,
             self.month,
@@ -177,7 +177,7 @@ impl ParsedDate {
     /// Seconds since the epoch, for newest-first ordering only, never the hash. A missing zone
     /// reads as UTC rather than the box's local zone, so the order does not depend on the box.
     #[must_use]
-    pub fn epoch_seconds(&self) -> Option<i64> {
+    pub(crate) fn epoch_seconds(self) -> Option<i64> {
         let date = chrono::NaiveDate::from_ymd_opt(self.year, self.month, self.day)?;
         let naive = date.and_hms_opt(self.hour, self.minute, self.second)?;
         let offset_seconds = i64::from(self.tz_offset_minutes.unwrap_or(0)) * 60;
@@ -189,7 +189,7 @@ impl ParsedDate {
 /// -0700"`, day name and zone space optional). Its RFC 850, transposed-year and dotted-time
 /// fallbacks are not ported: such a header is `None` and hashes as its collapsed raw text.
 #[must_use]
-pub fn parse_rfc2822_date(text: &str) -> Option<ParsedDate> {
+pub(crate) fn parse_rfc2822_date(text: &str) -> Option<ParsedDate> {
     let mut tokens: Vec<String> = text.split_whitespace().map(str::to_owned).collect();
     if tokens.is_empty() {
         return None;
@@ -287,7 +287,7 @@ pub fn parse_rfc2822_date(text: &str) -> Option<ParsedDate> {
 fn normalize_date(raw: Option<&str>) -> String {
     let parsed = raw
         .and_then(parse_rfc2822_date)
-        .and_then(|p| p.to_naive_datetime());
+        .and_then(ParsedDate::to_naive_datetime);
     match parsed {
         Some(dt) => format!("{:04}-{:02}-{:02}", dt.year(), dt.month(), dt.day()),
         None => raw.map(collapse_ws).unwrap_or_default(),
@@ -297,7 +297,7 @@ fn normalize_date(raw: Option<&str>) -> String {
 /// The `name:value` blob over [`HashHeader::ALL`], in order, that [`canonical_hash`] hashes;
 /// bytes that do not parse give five empty fields, never an error.
 #[must_use]
-pub fn canonical_form(raw: &[u8]) -> String {
+pub(crate) fn canonical_form(raw: &[u8]) -> String {
     let message = MessageParser::default().parse(raw);
     HashHeader::ALL
         .iter()
@@ -312,7 +312,7 @@ pub fn canonical_form(raw: &[u8]) -> String {
         .join("\n")
 }
 
-/// The dedup identity: sha256 of [`canonical_form`], as lowercase hex.
+/// The dedup identity: sha256 of `canonical_form`, as lowercase hex.
 #[must_use]
 pub fn canonical_hash(raw: &[u8]) -> String {
     hex::encode(Sha256::digest(canonical_form(raw).as_bytes()))

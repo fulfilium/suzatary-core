@@ -107,7 +107,7 @@ impl Slot {
 
     /// The word a lack of this consent is stored under.
     #[must_use]
-    pub const fn lack_word(self) -> &'static str {
+    pub(crate) const fn lack_word(self) -> &'static str {
         match self {
             Slot::Imap => "microsoft-read",
             Slot::Smtp => "microsoft-send",

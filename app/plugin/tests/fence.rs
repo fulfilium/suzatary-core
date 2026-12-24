@@ -797,7 +797,7 @@ fn a_mailbox_pull_lands_what_the_server_sent() {
         Some(2)
     );
     let files = suzatary_plugin::land::Folder::new(scratch.path().join("ada/INBOX"))
-        .file_names()
+        .files()
         .expect("listed");
     assert_eq!(files.len(), 2);
 }

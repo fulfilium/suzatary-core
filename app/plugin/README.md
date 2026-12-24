@@ -8,7 +8,8 @@ renders for an object, once.
 
 - `Host::new` holds one wasmtime engine and a linker for each world; `Host::load` loads a `source`
   and `Host::load_mailbox` a `mailbox`. Both refuse a component built against a contract version
-  outside the 0.x line the host links (`LoadError::Contract`; `CONTRACT`, 0.8.1, any 0.8.x loads) or one that imports a
+  outside the 0.x line the host links (`LoadError::Contract`; `CONTRACT`, 0.8.1, any 0.8.x loads)
+  or one that imports a
   WASI filesystem or sockets.
 - `MailSource::pull(effects, opens, ask, cursor)` runs a mailbox. `opens` (`imap::Opens`) is the
   one way `imap.open(grant)` makes a session. The answer is a `Pulled`, and `Pulled::admit(account)`
@@ -35,9 +36,9 @@ renders for an object, once.
   order; `suzatary plugin check` is its user. The grammar is in the module doc of `tape.rs`.
 - `imap::Session` is the read-only IMAP session: `list`, `examine`, `search`, `fetch_peek`, `idle`.
   `imap::Endpoint::connect` refuses an address outside the declared `Reach` and a certificate
-  that is not the declared `Pin` before the greeting. `imap::Marking` adds the routine pull's
-  one write, `\Seen`. Both sign in with a `Credential`, a password or a bearer, and
-  `credential(grant)` is the one reading of a grant's stored value into one. The feature `scripted`
+  that is not the declared `Pin` before the greeting. It signs in with a `Credential`, a
+  password or a bearer, and `credential(grant)` is the one reading of a grant's stored value into
+  one. The feature `scripted`
   gives `imap::scripted`, the scripted server.
 
 ## Where a connector lives

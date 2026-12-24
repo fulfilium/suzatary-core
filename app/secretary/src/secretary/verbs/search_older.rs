@@ -132,7 +132,6 @@ mod tests {
                         already_here: 0,
                         pulled: Vec::new(),
                         unnamed: 1,
-                        too_large: 0,
                         beyond_cap: 0,
                         local: "path:a/older-inbox/**".to_owned(),
                     }),

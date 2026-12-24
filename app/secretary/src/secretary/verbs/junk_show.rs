@@ -39,9 +39,6 @@ impl Verb for JunkShow {
             (args.id.parse::<JunkId>()).map_err(|bad| Refusal::bad_request(bad.to_string()))?;
         match call.caps.junk.junk_message(account, id) {
             Ok(message) => Ok(json!(message)),
-            Err(JunkFailure::NeedsLogin(needs)) => {
-                Ok(json!({"account": account, "needs_login": needs.to_string()}))
-            }
             Err(missing @ JunkFailure::Missing { .. }) => {
                 Err(Refusal::not_found(missing.to_string()))
             }

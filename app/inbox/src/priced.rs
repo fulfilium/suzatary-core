@@ -19,7 +19,7 @@ pub struct Priced {
 }
 
 /// What a call that spells two cycles is told.
-pub const PRICE_SPELLINGS: &str = "a cycle is ONE of `recur_every_days` or \
+pub(crate) const PRICE_SPELLINGS: &str = "a cycle is ONE of `recur_every_days` or \
      `periodic_every_days`: they are different cycles and a todo holds one";
 
 impl Priced {

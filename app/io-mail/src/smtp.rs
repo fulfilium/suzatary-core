@@ -114,21 +114,25 @@ fn same_sender(out: &Outgoing, email: &str) -> Result<(), SendError> {
     }
 }
 
+/// Why `plugin` has no submission to sign in to.
+fn undeclared(plugin: &str, why: &dyn std::fmt::Display) -> SendError {
+    SendError::Transport {
+        step: Step::Credentials,
+        why: format!("the {plugin} submission: {why}"),
+    }
+}
+
 /// The submission the plugin table `plugin` declares.
 ///
 /// # Errors
 /// `Transport` at `Credentials` when no table has the name, or it declares no submission.
 pub fn plugged(tables: &Tables, plugin: &str) -> Result<Submission, SendError> {
-    let failed = |why: &dyn std::fmt::Display| SendError::Transport {
-        step: Step::Credentials,
-        why: format!("the {plugin} submission: {why}"),
-    };
     let table = tables
         .of(plugin)
-        .ok_or_else(|| failed(&"no [[plugins]] table has this name"))?;
+        .ok_or_else(|| undeclared(plugin, &"no [[plugins]] table has this name"))?;
     Submission::declared(table)
-        .map_err(|error| failed(&error))?
-        .ok_or_else(|| failed(&"it declares no [submission]"))
+        .map_err(|error| undeclared(plugin, &error))?
+        .ok_or_else(|| undeclared(plugin, &"it declares no [submission]"))
 }
 
 /// What the grant of a declared `submission` signs in with.
@@ -173,17 +177,15 @@ fn declared(
     reach: Reach,
     trust: Trust,
 ) -> Result<Submission, SendError> {
-    let failed = |why: &dyn std::fmt::Display| SendError::Transport {
-        step: Step::Credentials,
-        why: format!("the {plugin} submission: {why}"),
-    };
     let places = Places::parse(grant, Some(&format!("{host}:{port}")), None, &[])
-        .map_err(|error| failed(&error))?;
+        .map_err(|error| undeclared(plugin, &error))?;
     let send = ["send".to_owned()];
     let grant = Grant::declare(&PluginName::known(plugin), grant, flow, &send, &[], places)
-        .map_err(|error| failed(&error))?;
-    let endpoint = Endpoint::new(host, port, reach, trust).map_err(|error| failed(&error))?;
-    Submission::smtp(endpoint, Security::Starttls, &grant).map_err(|error| failed(&error))
+        .map_err(|error| undeclared(plugin, &error))?;
+    let endpoint =
+        Endpoint::new(host, port, reach, trust).map_err(|error| undeclared(plugin, &error))?;
+    Submission::smtp(endpoint, Security::Starttls, &grant)
+        .map_err(|error| undeclared(plugin, &error))
 }
 
 /// The Bridge's password.
