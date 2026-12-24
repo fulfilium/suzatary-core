@@ -292,7 +292,7 @@ mod tests {
             ]
         );
         let kept = session.0.back().map(|k| k.read.clone());
-        let none = Todos::new("[]").expect("no objects read");
+        let none = Todos::from_keeper("[]").expect("no objects read");
         let again = session
             .read(
                 &none,

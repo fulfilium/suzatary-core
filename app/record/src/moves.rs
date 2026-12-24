@@ -1,13 +1,13 @@
 //! What a todo does for its goals: the edits a person asks for, and the levels a person reads.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use chrono::NaiveDate;
 use prodrome_data::event::TodoId;
 use prodrome_data::instant::{FplError, instant_of};
 use prodrome_data::level::Level;
-use prodrome_fpl::fpl::Stores;
-use prodrome_reading::groups::{Moves, Plan};
+use prodrome_fpl::fpl::{Instant, Stores};
+use prodrome_reading::groups::{Moves, Plan, located};
 use prodrome_reading::work::{Function, Link};
 use prodrome_todo::event::Effects;
 use suzatary_base::day::day_text;
@@ -46,51 +46,72 @@ pub enum Due {
     Never,
 }
 
-/// What `todo` does for its goals at `now`, one reading for each candidate of its effects: two
-/// writers that disagree are both shown. Empty for a todo with no goal and no deadline.
+/// What each of `todos`, which are rows of `rows`, does for its goals at `now`, by its id: one
+/// reading for each candidate of its effects, so two writers that disagree are both shown, and none
+/// for a todo with no goal and no deadline. The goal that rises most stands first.
 ///
 /// # Errors
 /// What the plan refuses.
-pub fn shown(
+pub fn shown<'a>(
     rows: &[Entry],
-    todo: &TodoId,
+    todos: impl IntoIterator<Item = &'a Entry>,
+    now: Moment,
+    stores: &Stores,
+) -> Result<BTreeMap<TodoId, Vec<Work>>, FplError> {
+    let at = instant_of(now.at);
+    let todos: Vec<&Entry> = todos.into_iter().collect();
+    let mut moved = Plan::moved_with(rows, todos.iter().copied(), at, &Moves::of(rows), stores)?;
+    Ok(todos
+        .into_iter()
+        .map(|todo| {
+            let goals = moved.remove(&located(todo)).unwrap_or_default();
+            let candidates = todo.reading.effects.iter().zip(goals);
+            let works = candidates.map(|(effects, goals)| Work {
+                due: deadline(todo, effects, at).map(|end| day_text(now.zone.last_day(end))),
+                goals: by_rise(goals.into_iter().map(|(goal, moved)| Does {
+                    goal: goal.to_string(),
+                    now: moved.now,
+                    done: moved.done,
+                    missed: moved.missed.map(Level::get),
+                    left: moved.left,
+                })),
+            });
+            let works = works.filter(|work| *work != Work::default()).collect();
+            (todo.key.clone(), works)
+        })
+        .collect())
+}
+
+/// What the one todo `id` of `rows` does for its goals at `now`, as [`shown`] says it.
+///
+/// # Errors
+/// What the plan refuses.
+pub fn shown_of(
+    rows: &[Entry],
+    id: &TodoId,
     now: Moment,
     stores: &Stores,
 ) -> Result<Vec<Work>, FplError> {
-    let at = instant_of(now.at);
-    let Some(place) = rows.iter().position(|row| row.key == *todo) else {
-        return Ok(Vec::new());
-    };
-    let row = &rows[place];
-    let moved = Plan::moved_with(rows, [row], at, &Moves::of(rows), stores)?;
-    let works = row
-        .reading
-        .effects
-        .iter()
-        .zip(moved.into_values().flatten())
-        .map(|(effects, goals)| {
-            let deadline = match (effects, Function::of(row.spec(), at)) {
-                (Effects::Due { deadline, .. }, _) => Some(instant_of(*deadline)),
-                (Effects::Open { .. }, Function::Due(end)) => Some(end),
-                (Effects::Open { .. }, Function::Open | Function::Parts | Function::More) => None,
-            };
-            Work {
-                due: deadline.map(|end| day_text(now.zone.last_day(end))),
-                goals: goals
-                    .into_iter()
-                    .map(|(goal, moved)| Does {
-                        now: moved.now,
-                        done: moved.done,
-                        missed: moved.missed.map(Level::get),
-                        left: moved.left,
-                        goal: goal.to_string(),
-                    })
-                    .collect(),
-            }
-        })
-        .filter(|work| *work != Work::default())
-        .collect();
-    Ok(works)
+    let todo = rows.iter().filter(|row| row.key == *id);
+    Ok(shown(rows, todo, now, stores)?
+        .into_values()
+        .flatten()
+        .collect())
+}
+
+fn deadline(todo: &Entry, effects: &Effects, at: Instant) -> Option<Instant> {
+    match (effects, Function::of(todo.spec(), at)) {
+        (Effects::Due { deadline, .. }, _) => Some(instant_of(*deadline)),
+        (Effects::Open { .. }, Function::Due(end)) => Some(end),
+        (Effects::Open { .. }, Function::Open | Function::Parts | Function::More) => None,
+    }
+}
+
+fn by_rise(goals: impl Iterator<Item = Does>) -> Vec<Does> {
+    let mut goals: Vec<Does> = goals.collect();
+    let rise = |does: &Does| does.done.unwrap_or(0.0) - does.now.unwrap_or(0.0);
+    goals.sort_by(|left, right| rise(right).total_cmp(&rise(left)));
+    goals
 }
 
 /// The goals that a todo's effects name, in every candidate.

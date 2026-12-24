@@ -23,6 +23,7 @@ use prodrome_todo::group::{Edge, Group};
 use proptest::prelude::*;
 use suzatary_base::chains::ChainName;
 use suzatary_base::reference::{Reference, TodoRef};
+use suzatary_base::zone::Zone;
 use suzatary_plan::listed::{ListRow, Store, Unresolved, Urgency, listed};
 use suzatary_plan::priced::Objective;
 use suzatary_plan::wait::{Audience, Kept, Missing};
@@ -414,7 +415,7 @@ fn the_named_list(
         .zip(audiences)
         .map(|(chain, kept)| Store { chain, kept })
         .collect();
-    listed(&read.set(at(3)), &stores, &Objective::Own)
+    listed(&read.set(at(3)), &stores, &Objective::Own, Zone::UTC)
 }
 
 fn all() -> BTreeSet<usize> {

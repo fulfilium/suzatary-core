@@ -10,6 +10,7 @@ use prodrome_dag::dag::Dag;
 use prodrome_dag::policy::Policy;
 use prodrome_dag::{fold, registers};
 use prodrome_data::event::{Hash, TodoId};
+use prodrome_data::instant::instant_of;
 use prodrome_data::policy::Standing;
 use prodrome_data::schema::Schema;
 use prodrome_fpl::fpl::{self, Instant, Stores};
@@ -20,9 +21,11 @@ use serde::Serialize;
 use suzatary_base::chains::ChainName;
 use suzatary_base::escape::string_text;
 use suzatary_base::reference::{GenesisPrefix, GlobalTodo, Reference, TodoRef, mentions};
+use suzatary_base::zone::{Moment, Zone};
 use suzatary_record::decoration::records_of;
 use suzatary_record::moves::moves_of;
 use suzatary_record::record::{Authored, ChainEvent, Entry, Envelope};
+use suzatary_record::wire::Work;
 use suzatary_signatures::chain_set::{ChainSet, NotAMember, home};
 
 use crate::priced::{self, Objective, Price, Priced, Rows};
@@ -49,6 +52,8 @@ pub struct ListRow {
     pub own_root: Urgency,
     /// The situations of its store that it moves, in id order; none for a situation or a group.
     pub moves: Vec<String>,
+    /// What it does for its goals: several in a conflict.
+    pub works: Vec<Work>,
     pub composition: Composition,
     pub calibration: Calibration,
 }
@@ -191,9 +196,14 @@ impl Values {
 
 /// The one list of `stores`, in their order, read through `set` and priced under `objective`. A
 /// store absent from the set reads as no rows, and a wait into it moves nothing and is said in
-/// `unresolved`.
+/// `unresolved`. A deadline is a day in `zone`.
 #[must_use]
-pub fn listed(set: &ChainSet<'_>, stores: &[Store<'_>], objective: &Objective) -> Listed {
+pub fn listed(
+    set: &ChainSet<'_>,
+    stores: &[Store<'_>],
+    objective: &Objective,
+    zone: Zone,
+) -> Listed {
     let now = set.instant();
     let mut failed = Vec::new();
     let mut read_stores = Vec::new();
@@ -277,7 +287,7 @@ pub fn listed(set: &ChainSet<'_>, stores: &[Store<'_>], objective: &Objective) -
             Some((*place, Rows::new(entries, env)))
         })
         .collect();
-    let own = owned(&held, stores, now);
+    let own = owned(&held, stores, Moment { at: set.at(), zone });
     let own_bases = bases(&open_tasks, &own.levels, &own.prices);
     let bases = match objective {
         Objective::Own => own_bases.clone(),
@@ -290,7 +300,7 @@ pub fn listed(set: &ChainSet<'_>, stores: &[Store<'_>], objective: &Objective) -
     let (edges, unresolved) = followed(&open_tasks, &refs, &holding);
     let readings = waits::readings(&values, &edges);
     Listed {
-        rows: ordered(open_tasks, &bases, &own_bases, readings, &refs, &own.prices),
+        rows: ordered(open_tasks, &bases, &own_bases, readings, &refs, &own),
         values: own.values,
         failed,
         unresolved,
@@ -303,12 +313,16 @@ struct Owned {
     prices: BTreeMap<usize, Under>,
     /// The level of each todo that counts, which no objective changes.
     levels: BTreeMap<usize, BTreeMap<TodoId, f64>>,
+    /// What each todo does for its goals.
+    works: BTreeMap<usize, BTreeMap<TodoId, Vec<Work>>>,
     values: Vec<Values>,
 }
 
-fn owned(held: &[(usize, Rows<'_>)], stores: &[Store<'_>], now: Instant) -> Owned {
+fn owned(held: &[(usize, Rows<'_>)], stores: &[Store<'_>], moment: Moment) -> Owned {
+    let now = instant_of(moment.at);
     let mut own = Owned::default();
     for (place, rows) in held {
+        own.works.insert(*place, rows.works(moment));
         if let Some(plan) = rows.own(now) {
             let level = |entry: &Entry| Some((entry.key.clone(), plan.level(&located(entry))?));
             own.levels
@@ -402,7 +416,7 @@ fn ordered(
     own_bases: &[Basis],
     readings: Vec<Reading>,
     refs: &[TodoRef],
-    own: &BTreeMap<usize, Under>,
+    own: &Owned,
 ) -> Vec<ListRow> {
     let groups = groups_by_store(&open_tasks);
     let mut rows: Vec<(Option<f64>, usize, &Entry, ListRow)> = open_tasks
@@ -434,7 +448,13 @@ fn ordered(
                     row,
                     reading: urgency(reading, *basis, refs),
                     own_root: urgency(Reading::Own, *own_basis, refs),
-                    moves: moved(own.get(&place), entry),
+                    moves: moved(own.prices.get(&place), entry),
+                    works: own
+                        .works
+                        .get(&place)
+                        .and_then(|works| works.get(&entry.key))
+                        .cloned()
+                        .unwrap_or_default(),
                     composition: composition(role, one_store::in_force(entry)),
                     calibration,
                 },
