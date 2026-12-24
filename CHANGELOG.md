@@ -8,6 +8,79 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.2.28] - 2026-12-24
+
+- Completes `joindraws`: Joining two copies of a store never stops its push
+- Completes `stillpage`: The page never moves while you're reading it
+- Completes `besidebuttonwait`: The picture check presses the Secretary button only once it is there
+
+### Changed
+- `scripts/train.sh` refuses a verb it does not have with its usage and status 64, before it builds
+  the tool.
+- `scripts/deploy.sh <rev>` takes a commit of this repository alone. It no longer looks for a
+  commit that names the rev in a `Source:` trailer, so a rollback to a commit from before core was
+  its own source names core's commit id.
+- What a write descends from, the order of a log's records and the parts of its summaries are read
+  with the Prodrome's own walks. The walks written here by hand are gone, and no page, command or
+  stored byte changes.
+- The documents say what is true today. The finished plans and audits are gone from `docs/`; what
+  they decided and is still in force stands in the document that owns the subject.
+- A draft pull request runs only the gate's `checks`, `guards` and `test` lanes. The whole gate
+  runs when the pull request is marked ready for review.
+- An answer that is kept in memory is kept by one piece of code, named by what it was computed
+  from, so an old answer is never given for something new. Nothing you see or keep changes.
+- A search of older mail no longer answers `too_large`.
+  The number was always 0, so the secretary reads one field fewer.
+- An act that a card holds is stored through one derived form, in place of four hand-written copies.
+  Every stored line is the same as before, and a new act can no longer be written that does not read
+  back.
+- "If you do it" on a todo past its deadline is now the level that the goal would have if the todo
+  was done at its deadline. "If you don't, by" a day shows only where a link states the level of a
+  missed deadline; a todo whose deadline is in its function alone shows "Due" and the day.
+- The price of a todo that goes on a loop of references later in the plan now reads that loop, and a
+  todo whose checklist was taken away reads no value in place of the value of its first items.
+- An error while a verb writes a chain says whether it was reading the chain or taking the
+  chain's write lock.
+- The code that runs a plugin, signs in for it and reads what it may reach is written once for the
+  three kinds of plugin. Nothing that you see changes.
+- A reading that would move what is on the screen waits behind one standing "N updates" line with Show, and the page stays still until it is pressed; a person's own steps are never held.
+- `suzatary todos open` says what each todo does for the goals it serves, as `todo show` does:
+  `The household papers are filed 45 → 90%`, with the todo's deadline and, where one is ahead,
+  the level the goal reaches if it passes (`45 → 90%, 10% if missed`). It printed the gain as a
+  number per thousand, which read `+0‰` for most rows. The order of the rows is the same, and
+  `--json` still holds the price that a program sorts by.
+- `GET …/prices` carries the same levels for each open todo.
+
+### Removed
+- `scripts/bench.sh`, a timing loop that nothing called.
+- The workflows `quick.yml` and `gate-passes.yml`, and the gate's start on a push to a `gate/`
+  branch. Nothing makes such a branch now: `gate-passes.yml` last kept a pass on 1 December, and
+  `quick.yml` never ran here.
+- `scripts/public-source.sh` and `scripts/public-changelog.md`, from the time when core was made
+  from a private repository.
+- `suzatary secretary owed --compare`. It compared two readings of the conversations before one
+  deploy, and that deploy is done.
+- The box's own IMAP pull, which no command ran.
+  `mbsync` and the mail plugins bring the mail, as before.
+- The box's own Google calendar listing and naming, which the calendar plugin replaced.
+
+### Fixed
+- `scripts/roadmap-push.sh` makes one commit when it joins origin's commits, with the pictures
+  drawn from the joined store. Git could merge the two pictures as text and commit them, and the
+  public scan then refused the push.
+- The gate's leak check reads the changelog that core publishes. It read a template in its place.
+- The gallery's scene of a notice beside the secretary waits for the header's Secretary button
+  before it presses it, so a slow page no longer fails the browser tests.
+- The secretary beside a todo no longer closes when a new line of the conversation reaches the device before its
+  words do, as after a lost connection.
+- The browser scene for a reload with a leftover refusal now reloads the page, and fails if a notice
+  stands after it.
+- What the box does with your own tap is drawn at once: a calendar link you store no longer leaves its line waiting behind "1 update".
+- Inbox cards of equal price stand in the order they were asked, so a newer card never comes in above an older one.
+- The leak guard takes a sealed slot as ciphertext only in the four fixture directories that hold
+  sealed text. It used to take one in any file, so any bytes padded to the right length passed both
+  checks wherever they stood. A public todo that quotes a slot is refused too.
+
 ## [2.2.27] - 2026-12-24
 
 ### Changed
