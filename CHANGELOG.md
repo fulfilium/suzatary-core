@@ -8,6 +8,11 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.2.30] - 2026-12-24
+
+### Fixed
+- An answered card in the Inbox no longer drops out of "Settled today" for a moment, or jumps back into the list, while the box's answer is still arriving.
+
 ## [2.2.29] - 2026-12-24
 
 - Completes `foldonce`: The list is only worked out again when something in it changed
