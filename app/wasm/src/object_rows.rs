@@ -396,9 +396,7 @@ impl<E: Opened, N: Rows<E>, const SIGNATURES: bool> Store<E, N, SIGNATURES> {
 
     fn fresh(&self) -> Result<Replica<E>, String> {
         self.standing()
-            .and_then(|rows| {
-                prodrome_wasm_exports::Opening::keeper(&rows).map_err(|e| e.to_string())
-            })
+            .and_then(|rows| prodrome_wasm_exports::Opening::keeper(&rows))
             .map(|rows| Replica::at(E::vocabulary(), rows))
     }
 
