@@ -376,6 +376,10 @@ cat > "$script" <<'SCRIPT'
     "reply": "{\"say\": \"Proposed.\", \"calls\": [{\"verb\": \"propose_changes\", \"args\": {\"chain\": \"life\", \"acts\": [{\"act\": \"add\", \"todo\": \"e2eholdown\", \"body\": \"A held own answer todo\", \"rationale\": \"an answer drawn at once\"}], \"why\": \"An answer drawn at once.\", \"sources\": \"todo:life/file-permit\"}}]}"
   },
   {
+    "when": "propose a held first answer",
+    "reply": "{\"say\": \"Proposed.\", \"calls\": [{\"verb\": \"propose_changes\", \"args\": {\"chain\": \"life\", \"acts\": [{\"act\": \"add\", \"todo\": \"e2eholdfirst\", \"body\": \"A held first answer todo\", \"rationale\": \"an item under a held one\"}], \"why\": \"An item under a held one.\", \"sources\": \"todo:life/file-permit\"}}]}"
+  },
+  {
     "when": "propose a held late answer",
     "reply": "{\"say\": \"Proposed.\", \"calls\": [{\"verb\": \"propose_changes\", \"args\": {\"chain\": \"life\", \"acts\": [{\"act\": \"add\", \"todo\": \"e2eholdlate\", \"body\": \"A held late answer todo\", \"rationale\": \"an answer the box takes late\"}], \"why\": \"An answer the box takes late.\", \"sources\": \"todo:life/file-permit\"}}]}"
   },

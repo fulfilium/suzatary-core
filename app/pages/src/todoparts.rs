@@ -368,7 +368,10 @@ pub(crate) fn moving<M>(listed: &Listed, titled: &dyn Fn(&str) -> String) -> Nod
         ] }
     };
     match listed {
-        Listed::Priced { moves, .. } | Listed::Missed { moves } => named("moves ", moves),
+        Listed::Priced { moves, .. } | Listed::Missed { moves } => match moves.as_slice() {
+            [] => moving(&Listed::Unpriced, titled),
+            moved => named("moves ", moved),
+        },
         Listed::Raised { by, .. } => named("raised by ", std::slice::from_ref(by)),
         Listed::Unpriced => named("moves no situation", &[]),
     }

@@ -138,7 +138,14 @@ async function confirmed(id: string): Promise<void> {
 
 const todoIn = async (todo: string): Promise<boolean> => (await fold(app.page)).some((e) => e.todo === todo);
 
+/** Where each item of the open pile stands and how tall it is. */
+const PILE_PLACES = `(${OPEN_PILE}, [...document.querySelectorAll(".settledtoday .settledbatch[data-pile]")].map((b) => { const r = b.getBoundingClientRect(); return [b.dataset.pile, Math.round(r.top), Math.round(r.height)]; }))`;
+
 app.scene("an Inbox answer leaves the list at the tap, is held, and a late answer moves nothing the reader can see", async () => {
+  // An item the box has taken, to stand under the held one.
+  await confirmed(await cardProposed("propose a held first answer"));
+  await app.page.waitFor(`fetch("/api/fold").then((r) => r.json()).then((b) => b.entries.some((e) => e.todo === "e2eholdfirst"))`, { timeout: HOLD_MS + 15000 });
+  await app.page.waitFor(`${pileWhen(HELD)} + ${pileWhen("on its way")} === 0`, { timeout: 15000 });
   const id = await cardProposed("propose a held late answer");
   await confirmed(id);
   await app.page.evaluate(SETTLED);
@@ -146,9 +153,14 @@ app.scene("an Inbox answer leaves the list at the tap, is held, and a late answe
   await app.page.waitFor(`${pileWhen(HELD)} === 1`, { timeout: 4000 });
   assert.equal(await todoIn("e2eholdlate"), false, "nothing reached the box during the hold");
   const release = await app.page.holdRequests(["/objects"]);
+  const held = await app.page.evaluate<[string, number, number][]>(PILE_PLACES);
+  assert.ok(held.length > 1, "a settled item stands under the held one");
   await app.page.waitFor(`${pileWhen("on its way")} === 1`, { timeout: HOLD_MS + 8000 });
+  assert.deepEqual(await app.page.evaluate(PILE_PLACES), held, "the end of the hold moves no item of the pile");
   await stillAround(app.page, release);
   await app.page.waitFor(`${pileWhen("on its way")} === 0`, { timeout: 15000 });
+  await app.page.evaluate(SETTLED);
+  assert.deepEqual(await app.page.evaluate(PILE_PLACES), held, "the box's time moves no item of the pile");
   assert.equal(await todoIn("e2eholdlate"), true, "the box took it");
 });
 

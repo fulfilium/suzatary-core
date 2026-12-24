@@ -109,14 +109,20 @@ impl<M> Item<M> {
             Way::Done { at } => (zone::clock_ms(offsets, at), None),
         };
         view! { Div {Class => "settledbatch".to_owned(), Data("pile") => self.key.clone()} [
-            view! { P "settledhead" [
-                view! { Span "settledwhat" [self.said] },
-                self.source.as_ref().map(|s| view! { Span "settledchain" [s.as_str()] }),
-                view! { Span "settledwhen" [way] },
-                wait,
+            view! { Div "settledhead" [
+                view! { P "settledsaid" [
+                    view! { Span "settledline" [
+                        view! { Span "settledwhat" [self.said] },
+                        self.source.as_ref().map(|s| view! { Span "settledchain" [s.as_str()] }),
+                    ] },
+                    view! { Span "settledline" [
+                        view! { Span "settledwhen" [way] },
+                        wait,
+                    ] },
+                ] },
+                self.act.as_ref().map(|(label, m)| button("capsule tap", label, m.clone())),
             ] },
             view! { P "settledwhy" [self.title.clone()] },
-            self.act.as_ref().map(|(label, m)| button("capsule tap", label, m.clone())),
         ] }
     }
 }
