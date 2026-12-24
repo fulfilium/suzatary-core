@@ -59,31 +59,30 @@ impl Prefixes {
         }
     }
 
-    /// Whether `url`'s path starts with a prefix.
-    ///
-    /// A path with a segment that decodes to `.`, `..` or a slash is never admitted, since a
-    /// server may resolve it out of the prefix.
+    /// Whether `url`'s path starts with a prefix and stays under it.
     #[must_use]
     pub fn admits(&self, url: &PluginUrl) -> bool {
         let path = url.rest().split('?').next().unwrap_or_default();
-        path.split('/').all(stays) && self.0.iter().any(|prefix| path.starts_with(&prefix.0))
+        stays(path) && self.0.iter().any(|prefix| path.starts_with(&prefix.0))
     }
 }
 
-/// A segment that names one place under its parent once a server decodes its escapes.
-fn stays(segment: &str) -> bool {
-    let lowered = segment.to_ascii_lowercase();
-    let decoded = lowered.replace("%2e", ".");
-    decoded != "."
-        && decoded != ".."
-        && !lowered.contains("%2f")
-        && !lowered.contains("%5c")
-        && !lowered.contains('\\')
+/// Whether a server that decodes and resolves `path` stays under every prefix of it: no segment
+/// decodes to `.`, `..` or one that holds a slash.
+pub(crate) fn stays(path: &str) -> bool {
+    let lowered = path.to_ascii_lowercase().replace("%2e", ".");
+    !["%2f", "%5c", "\\"]
+        .iter()
+        .any(|slash| lowered.contains(slash))
+        && lowered
+            .split('/')
+            .all(|segment| segment != "." && segment != "..")
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use proptest::prelude::*;
 
     fn paths(prefixes: &[&str]) -> Prefixes {
         let prefixes: Vec<String> = prefixes.iter().map(|p| (*p).to_owned()).collect();
@@ -142,6 +141,52 @@ mod tests {
                 PathPrefix::parse(bad),
                 Err(ManifestError::BadPath(bad.to_owned())),
                 "{bad}"
+            );
+        }
+    }
+
+    /// A segment, as it is written and as a server reads it.
+    fn segment() -> impl Strategy<Value = (String, String)> {
+        let piece = prop::sample::select(vec![
+            ("a", "a"),
+            ("%61", "a"),
+            ("%25", "%"),
+            (".", "."),
+            ("%2e", "."),
+            ("%2E", "."),
+            ("%2f", "/"),
+            ("%5C", "/"),
+            ("\\", "/"),
+        ]);
+        prop::collection::vec(piece, 0..4).prop_map(|pieces| pieces.into_iter().unzip())
+    }
+
+    /// The segments that a server which resolves `.` and `..` arrives at.
+    fn resolved(path: &str) -> Vec<&str> {
+        path.split('/').fold(Vec::new(), |mut at, segment| {
+            match segment {
+                "." => {}
+                ".." => {
+                    at.pop();
+                }
+                name => at.push(name),
+            }
+            at
+        })
+    }
+
+    proptest! {
+        /// A path stays exactly when each of its segments, read by a server, is still in its
+        /// place. So a path that stays is under every prefix it is written under.
+        #[test]
+        fn a_path_stays_when_a_server_finds_each_segment_in_its_place(
+            segments in prop::collection::vec(segment(), 1..6),
+        ) {
+            let (written, read): (Vec<String>, Vec<String>) = segments.into_iter().unzip();
+            prop_assert_eq!(
+                stays(&written.join("/")),
+                resolved(&read.join("/")) == read,
+                "{}", written.join("/")
             );
         }
     }
