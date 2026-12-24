@@ -92,7 +92,7 @@ impl ReadDigests<'_> {
         let history = timed(Phase::History, || self.history.nodes())?;
         let unread = std::cell::RefCell::new(None);
         let read = timed(Phase::Fold, || {
-            self.lines.opened.said(|kept| {
+            self.lines.opened.said(|kept: &mut digest::Kept| {
                 let read = digest::under_kept(
                     std::sync::Arc::clone(&shape),
                     &history,
@@ -107,7 +107,7 @@ impl ReadDigests<'_> {
                 );
                 // Words that did not read are kept by no entry.
                 if unread.borrow().is_some() {
-                    kept.clear();
+                    *kept = digest::Kept::default();
                 }
                 read
             })
