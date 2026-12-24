@@ -6,7 +6,7 @@ use crate::pile::{self, Item, Stands};
 use crate::waiting::Standing;
 use prodrome_json::FromJson;
 use suzatary_base::opaque::Opaque;
-use suzatary_topics::wire::topics::UnplacedProposal;
+use suzatary_topics::wire::topics::{ProposalState, UnplacedProposal};
 use ts_rs::TS;
 use viewtree::Attr::{Class, Data};
 use viewtree::kit::{Reading, para};
@@ -43,9 +43,7 @@ pub enum Hold {
     Card(card::Key),
     Titles,
     Subject(String),
-    /// The shelf of places this device keeps.
     Shelf,
-    /// Where the box last rested.
     Rested,
 }
 
@@ -278,10 +276,22 @@ impl Program for Inbox {
     }
 }
 
-/// The count of what waits, and every keyed child of the list, for rows whose cards have all arrived.
 fn answered(m: &Model, rows: &[Row<'_>], whole: bool) -> (String, Vec<(String, Node<Msg>)>) {
-    let (answered_rows, rows): (Vec<Row<'_>>, Vec<Row<'_>>) =
-        rows.iter().copied().partition(|r| took(m, *r));
+    let mut open = Vec::new();
+    let mut kept = Vec::new();
+    for &row in rows {
+        match row {
+            Row::Card(w, conversation, card) => {
+                let key = card::Key::of(conversation.id, card);
+                match spot(card.state, &m.cards.stance(&key, card)) {
+                    Spot::Open => open.push(row),
+                    Spot::Pile(way) => kept.push(kept_item(w, key, way)),
+                }
+            }
+            Row::Unresolved(_) => open.push(row),
+        }
+    }
+    let rows = open;
     let (work, setup): (Vec<Row<'_>>, Vec<Row<'_>>) = rows.iter().partition(|r| !r.setup());
     let unplaced = m.readings.unplaced();
     let owed = rows.len() + unplaced.len();
@@ -292,8 +302,7 @@ fn answered(m: &Model, rows: &[Row<'_>], whole: bool) -> (String, Vec<(String, N
         .copied()
         .filter(|w| matches!(w.standing(), Standing::Unreadable(_)))
         .collect();
-    // Keyed by card, so a card's body arriving above another moves that card and never draws
-    // it again: a secret's field holds its words in the DOM alone.
+    // Keyed by card, never drawn again: a secret's field holds its words in the DOM alone.
     let listed: Vec<(String, Node<Msg>)> = if owed == 0 {
         whole
             .then(|| ("nothing".to_owned(), chrome::empty("Nothing is waiting on you. Changes the triage agent and the secretary propose appear here.")))
@@ -308,7 +317,7 @@ fn answered(m: &Model, rows: &[Row<'_>], whole: bool) -> (String, Vec<(String, N
     let sections = [
         ("unplaced", unplaced_section(&unplaced)),
         ("unreadable", unreadable_section(&unreadable)),
-        ("settled", settled_section(m, &answered_rows, &settled)),
+        ("settled", settled_section(m, kept, &settled)),
     ]
     .into_iter()
     .filter_map(|(k, n)| n.map(|n| (k.to_owned(), n)));
@@ -316,16 +325,6 @@ fn answered(m: &Model, rows: &[Row<'_>], whole: bool) -> (String, Vec<(String, N
         waiting_sentence(owed - setup.len(), setup.len()),
         listed.into_iter().chain(sections).collect(),
     )
-}
-
-fn took(m: &Model, row: Row<'_>) -> bool {
-    match row {
-        Row::Card(_, conversation, card) => m
-            .cards
-            .stance(&card::Key::of(conversation.id, card), card)
-            .took(),
-        Row::Unresolved(_) => false,
-    }
 }
 
 fn row_of<'a>(
@@ -363,20 +362,17 @@ fn seen(m: &mut Model) -> Vec<Effect> {
     effects
 }
 
-/// The folds that are open, as the shelf names them.
 fn open_names(m: &Model) -> Vec<String> {
     let mut names = m.folds.open_names();
     names.extend(m.cards.open_names());
     names
 }
 
-/// The shelf follows the page's folds.
 fn folded(m: &mut Model) -> Vec<Effect> {
     let names = open_names(m);
     m.restore.opened(names)
 }
 
-/// The box goes back where it was, and the folds open that were open.
 fn restored(m: &mut Model, restoring: Option<Restoring>) -> Vec<Effect> {
     let Some(restoring) = restoring else {
         return folded(m);
@@ -388,7 +384,6 @@ fn restored(m: &mut Model, restoring: Option<Restoring>) -> Vec<Effect> {
     effects
 }
 
-/// The first draw that lists the rows is where the box goes back to, unless the page was opened to a row.
 fn placed(m: &mut Model) -> Vec<Effect> {
     match (&m.opening, m.readings.reply()) {
         (Opening::None, Reply::Answered(_)) => {
@@ -412,7 +407,6 @@ fn field(r: Row<'_>) -> String {
 
 fn out(outs: Vec<card::Out>) -> Vec<Effect> {
     let (mut effects, replies) = card::effects(outs, |a| a);
-    // This page has no composer, so Reply opens the conversation with the card attached.
     effects.extend(replies.into_iter().map(|k| {
         Effect::Go {
             href: Place::Conversation {
@@ -564,57 +558,75 @@ fn unreadable_section(ws: &[Waiting<'_>]) -> Option<Node<Msg>> {
     })
 }
 
-/// What the page knows of an answered card: held on the device, or on its way to the box. A card
-/// the box has taken is in the settled list by its own state.
-fn kept_stands(stance: &card::Stance<'_>, asks: bool) -> Option<Stands> {
+#[derive(Debug, Clone, Copy)]
+enum Spot {
+    Open,
+    Pile(pile::Way),
+}
+
+/// Decided without the rows, which may still hold an answered card open.
+fn spot(state: ProposalState, stance: &card::Stance<'_>) -> Spot {
     use suzatary_topics::wire::topics::CardStanding as S;
-    match stance {
-        card::Stance::Journal(S::Held { until }) => Some(Stands::Held { until: *until }),
+    match state {
+        ProposalState::Standing
+        | ProposalState::Failed
+        | ProposalState::Refused
+        | ProposalState::Unfinished => {}
+        ProposalState::Started | ProposalState::Unknown | ProposalState::Unreadable => {
+            return Spot::Open;
+        }
+        ProposalState::Sent
+        | ProposalState::Applied
+        | ProposalState::Acted
+        | ProposalState::Looked
+        | ProposalState::Checked
+        | ProposalState::Dismissed
+        | ProposalState::Superseded
+        | ProposalState::Withdrawn
+        | ProposalState::DoneElsewhere => return Spot::Pile(pile::Way::Going),
+    }
+    let stands = match stance {
+        card::Stance::Journal(S::Held { until }) => Stands::Held { until: *until },
         card::Stance::Made | card::Stance::Journal(S::Kept {}) => {
-            Some(Stands::Unsettled(held::Standing::Kept {}))
+            Stands::Unsettled(held::Standing::Kept {})
         }
-        card::Stance::Journal(S::Sending {}) => Some(Stands::Unsettled(held::Standing::Sending)),
+        card::Stance::Journal(S::Sending {} | S::Taken {}) => {
+            Stands::Unsettled(held::Standing::Sending)
+        }
         card::Stance::Journal(S::AwaitingTrust {}) => {
-            Some(Stands::Unsettled(held::Standing::AwaitingTrust))
-        }
-        card::Stance::Journal(S::Taken {}) => {
-            asks.then_some(Stands::Unsettled(held::Standing::Sending))
+            Stands::Unsettled(held::Standing::AwaitingTrust)
         }
         card::Stance::Undecided
         | card::Stance::Unkept(_)
-        | card::Stance::Journal(S::Unmade {} | S::Refused { .. }) => None,
+        | card::Stance::Journal(S::Unmade {} | S::Refused { .. }) => return Spot::Open,
+    };
+    match pile::Placed::of(stands) {
+        pile::Placed::Pile(way) => Spot::Pile(way),
+        pile::Placed::Back(_) => Spot::Open,
     }
 }
 
-/// Today's settled decisions, and the answers the device holds or has sent, in one pile.
+fn kept_item(w: Waiting<'_>, key: card::Key, way: pile::Way) -> Item<Msg> {
+    let act = match way {
+        pile::Way::Held { .. } => Some(("Undo", Msg::Card(key, card::Ev::LetGo))),
+        pile::Way::Going | pile::Way::Done { .. } => None,
+    };
+    Item {
+        key: w.key().to_owned(),
+        title: w.asked(),
+        said: "answered",
+        source: Some(w.source()),
+        way,
+        act,
+    }
+}
+
+/// Today's settled decisions and the answered cards the rows still hold, in one pile.
 fn settled_section(
     m: &Model,
-    answered: &[Row<'_>],
+    kept: Vec<Item<Msg>>,
     settled: &[(Waiting<'_>, &'static str, &str)],
 ) -> Option<Node<Msg>> {
-    let kept = answered.iter().filter_map(|r| {
-        let Row::Card(w, conversation, card) = *r else {
-            return None;
-        };
-        let key = card::Key::of(conversation.id, card);
-        let stands = kept_stands(&m.cards.stance(&key, card), card.state.asks())?;
-        let way = match pile::Placed::of(stands) {
-            pile::Placed::Pile(way) => way,
-            pile::Placed::Back(_) => return None,
-        };
-        let act = match way {
-            pile::Way::Held { .. } => Some(("Undo", Msg::Card(key, card::Ev::LetGo))),
-            pile::Way::Going | pile::Way::Done { .. } => None,
-        };
-        Some(Item {
-            key: w.key().to_owned(),
-            title: w.asked(),
-            said: "answered",
-            source: Some(w.source()),
-            way,
-            act,
-        })
-    });
     let taken = settled.iter().filter_map(|(w, how, at)| {
         Some(Item {
             key: w.key().to_owned(),
@@ -625,7 +637,7 @@ fn settled_section(
             act: None,
         })
     });
-    let mut items: Vec<Item<Msg>> = kept.chain(taken).collect();
+    let mut items: Vec<Item<Msg>> = kept.into_iter().chain(taken).collect();
     items.sort_by_key(|i| i.way.rank());
     let open = m.folds.of(&Group::Settled, Fold::Shut);
     pile::drawn(
