@@ -16,8 +16,8 @@ on a rule, cite the rule by its number or its id.
 - [docs/WEB-SPEC.md](../docs/WEB-SPEC.md) and
   [docs/TS-STYLE.md](../docs/TS-STYLE.md): the web application.
 
-A pull request's description begins with a design note. Review the code
-against that note first.
+A pull request's description begins with two or three sentences that say what
+changed and why. Review the code against them first.
 
 ## Review as a panel
 

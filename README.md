@@ -49,7 +49,7 @@ flowchart LR
   app -->|"your tap, and only your tap"| out["Mail sent · a sign-in started"]
 ```
 
-1. **Mail is synced** every five minutes, plus a push wake for Microsoft accounts (IMAP IDLE).
+1. **Mail is synced** every five minutes, and sooner for an account whose plugin signs in to IMAP (IDLE).
 2. **The triage agent** reads each new message and writes what it implies —
    a new todo, a change of deadline, a completion — as a *card in your Inbox*.
    Nothing reaches your todos until you tap the card. It runs behind a fence
@@ -139,11 +139,6 @@ there is no login page and no public endpoint, by design.
   Debian 13 and Fedora 45.
 - **One person per deployment**, reached only over a tailnet. There is no
   login page by design, and no public endpoint.
-- **Most of `docs/` is design plans, dated and written to the project's
-  owner.** We wrote each one to record why a part is the way it is, in the
-  words we used when we decided it. [The guide](docs/guide/guide.typ) and
-  this page are the parts we wrote for you; [`docs/README.md`](docs/README.md)
-  lists which is which.
 - **The Android portal** is built by Nix but signed by you, with your own
   keystore and, for push, your own Firebase project.
 
@@ -157,14 +152,14 @@ there is no login page and no public endpoint, by design.
 | `nix/` | The units as data, which the NixOS module and the `box` command both print, and the service derivations |
 | `scripts/` | The operator's shell, the merge gate, the tests' drivers |
 | `templates/user/` | The template of your user repository: your data, and a flake whose lock pins the app you run |
-| `docs/`, `memory/` | The guide and design notes; the project's recorded decisions |
+| `docs/`, `memory/` | The architecture, the guide and the designs being built; the project's recorded decisions |
 | `tokens.typ`, `web/typst/` | The Typst tokens and the app's Typst kit |
 | `OPERATOR.md`, `SECRETARY.md` | The triage agent's and the secretary's manuals |
 | `CLAUDE.md`, `AGENTS.md` | The rules every session obeys; the style guide |
 
-[`docs/README.md`](docs/README.md) is the map of the documentation:
-[`CLAUDE.md`](CLAUDE.md), the project's constitution, and
-[`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) first.
+[`docs/README.md`](docs/README.md) lists every document and says what it is
+for. Read [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) and
+[`CLAUDE.md`](CLAUDE.md), the project's constitution, first.
 
 ## Built on
 

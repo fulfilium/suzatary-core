@@ -6,6 +6,11 @@
 //! answers it, every tap of that proposal waits for a read of the sink's input for the effect,
 //! and the effect is performed only if the read does not find it. A tap of any other proposal
 //! cannot have been performed by an earlier run, so it is performed at once.
+//!
+//! Two effects can still happen twice. A message that the server files in Sent later than
+//! `MAIL_FILING` after the executor starts is not found by the look, so it is sent again. A coding
+//! session that a run started before it died, without writing the response, is started again,
+//! because nothing looks for it.
 
 use std::collections::BTreeMap;
 use std::time::Duration;

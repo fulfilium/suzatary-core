@@ -1,6 +1,6 @@
 [package]
 name = "suzatary-held"
-description = "Suzatary's held values: what a model sees only by placeholder (see ../../docs/CORESPLIT-PLAN-2026-11-06.md)"
+description = "Suzatary's held values: what a model sees only by placeholder"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

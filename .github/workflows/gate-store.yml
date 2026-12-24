@@ -2,7 +2,7 @@ name: Gate store
 
 # THE STORE THE GATE'S JOBS START FROM (.github/workflows/gate.yml). A run on a branch reads only
 # the Actions caches saved on that branch or on master, and every pull request is a new branch, so
-# this job saves one on master on each publication: the builds no binary cache serves (the crane
+# this job saves one on master on each push: the builds no binary cache serves (the crane
 # dependency builds and Prosopon's typeset module) and the flake's inputs, keyed by what they
 # are built from and by this file, which names them. The operator's shell is left out:
 # cache.nixos.org serves all of it but three small paths.

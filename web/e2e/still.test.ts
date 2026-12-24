@@ -347,7 +347,7 @@ for (const page of READINGS) {
     assert.equal(await app.page.evaluate<string>(WORDS), "", "the line is gone once Show is pressed");
     await app.page.waitFor(`document.querySelector('${at.words}').textContent.includes(${JSON.stringify(page.arrives)})`, { timeout: 8000 });
     await updatesPicture(app.page, page.name, "3-shown");
-    // Chromium's anchoring keeps a row within a pixel of where it stood (docs/design/stillpage.md measures it): the cards above
+    // Chromium's anchoring keeps a row within a pixel of where it stood: the cards above
     // it grew by a fraction, and the page rounds each edge.
     await app.page.scrollSettled();
     const kept = await app.page.evaluate<number>(`Math.round(document.querySelector('${at.row}').getBoundingClientRect().top)`);

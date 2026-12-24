@@ -1,15 +1,15 @@
 # The coding routine's saved brief
 
-`docs/CODINGSESSION-PLAN-2026-09-27.md` §3. The text between the two rules
-below is the saved prompt of the ONE routine, the instance file's `[coding]
-routine`, whose sessions work in `[coding] repo`. Nobody pastes it: at install,
-the installer's own Claude Code creates the routine through the routines API
-(`POST /v1/code/triggers`, beta `ccr-triggers-2026-01-30`) with this text as
-its first event, and a change is a commit here, then an update of that routine
-through the same API, its `events` built from this file by `jq --rawfile`. It
-is the containment: a fire carries only the task and its link, so nothing a tap
-sends can widen what a session may do. The one thing the web UI alone can do is
-mint the routine's fire token, which the owner sets in Settings.
+The text between the two rules below is the saved prompt of the ONE routine,
+the instance file's `[coding] routine`, whose sessions work in
+`[coding] repo`. Nobody pastes it: at install, the installer's own Claude Code
+creates the routine through the routines API (`POST /v1/code/triggers`, beta
+`ccr-triggers-2026-01-30`) with this text as its first event, and a change is
+a commit here, then an update of that routine through the same API, its
+`events` built from this file by `jq --rawfile`. It is the containment: a fire
+carries only the task and its link, so nothing a tap sends can widen what a
+session may do. The one thing the web UI alone can do is mint the routine's
+fire token, which the owner sets in Settings.
 
 The routine holds NO connectors. A routine created through the API comes with
 the account's connectors attached, and a task the secretary wrote must never

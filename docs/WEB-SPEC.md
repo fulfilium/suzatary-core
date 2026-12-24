@@ -4,25 +4,25 @@ The laws of `web/` are its tests, and a test's name states its law:
 `web/test/*.test.ts` (node, over the seeded generator `web/test/gen.ts`, which
 prints the failing seed; `scripts/web-test.sh`), `web/e2e/` (a real browser,
 `scripts/web-e2e.sh`), and the Rust tests of what the tab draws and reads
-(`app/viewtree/tests`, `app/tiles/tests`, `app/pages/tests`, `app/api/tests`, `app/cli/tests`).
-This document holds what no test holds: where to start reading, the three
-doors, the laws no test checks, and the vectors. A new law is a new test, not
-a sentence here.
+(`app/pages/tests`, `app/api/tests`, `app/cli/tests`). This document holds
+what no test holds: where to start reading, the three doors, the laws no test
+checks, and the vectors. A new law is a new test, not a sentence here.
 
 ## 1. Where to start
 
 - **The shell**: `app.App` (`web/src/app/app.ts`), one pure `app.step` over
-  the closed `app.Event`; `chrome.of` (`web/src/shell/chrome.ts`) is what the
-  shell draws around the page.
+  the closed `app.Event`; `chrome.painter` (`web/src/shell/chrome.ts`)
+  paints what stands around the page.
 - **The address**: the desk (`app/pages/src/desk.rs`) reads the hash's text
   into its tiles and each tile's `Route` (`app/pages/src/route.rs`, the one
   grammar); `pages.table` (`web/src/pages/table.ts`) mounts each tile's page.
 - **A page**: a `viewtree::Program` (`app/pages/`), painted by
-  `web/src/prosopon/painter.ts` and run by `web/src/pages/program.ts`. No page
-  is drawn in TypeScript.
+  `web/src/prosopon/painter.ts` (which `scripts/web-inputs.sh` writes from the
+  pinned Prosopon) and run by `web/src/pages/program.ts`. No page is drawn in
+  TypeScript.
 - **What the tab holds**: replicas of the box's objects, the chains' and the
   stores' (`app/store/src/replica/`), read and moved by the core in its worker
-  (`web/src/prodrome/questions.ts`); the page asks and holds none.
+  (`web/src/stores/`, `web/src/prodrome/`); the page asks and holds none.
 - **The tab's own state**: registers, each declared once with its tier in
   `web/src/app/registers.ts`.
 - **The wire**: types and decoders generated into `web/src/wire/generated/`
