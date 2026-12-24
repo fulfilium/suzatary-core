@@ -4,10 +4,11 @@
 //! directory): a reader or a rebooted box sees the old bytes or the new, never a partial file.
 
 use crate::present::Present as _;
-use std::fs::{File, OpenOptions, Permissions};
+use std::fs::{File, OpenOptions, Permissions, TryLockError};
 use std::io::{self, Write as _};
 use std::os::unix::fs::{MetadataExt as _, PermissionsExt as _};
 use std::path::Path;
+use std::time::{Duration, Instant};
 
 /// Who may read a replaced file.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -201,7 +202,7 @@ pub fn remove_all(paths: &[&Path]) -> io::Result<usize> {
     Ok(removed)
 }
 
-/// An exclusive `flock` on a file, released when dropped.
+/// An `flock` on a file, released when dropped.
 #[derive(Debug)]
 pub struct Held {
     _file: File,
@@ -220,6 +221,38 @@ pub fn hold(path: &Path) -> io::Result<Held> {
         .open(path)?;
     file.lock()?;
     Ok(Held { _file: file })
+}
+
+/// Who else may hold a file's lock beside a [`Held`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Share {
+    Alone,
+    /// Every other holder that shares it.
+    Shared,
+}
+
+/// How often [`hold_within`] tries again.
+const POLL: Duration = Duration::from_millis(10);
+
+/// The lock on `file`, waited for at most `within` (zero tries once); `None` when others held it
+/// throughout.
+pub fn hold_within(file: File, share: Share, within: Duration) -> io::Result<Option<Held>> {
+    // No instant is that far away: waited for with no end.
+    let give_up = Instant::now().checked_add(within);
+    loop {
+        let taken = match share {
+            Share::Alone => file.try_lock(),
+            Share::Shared => file.try_lock_shared(),
+        };
+        match taken {
+            Ok(()) => return Ok(Some(Held { _file: file })),
+            Err(TryLockError::Error(failed)) => return Err(failed),
+            Err(TryLockError::WouldBlock) if give_up.is_some_and(|at| Instant::now() >= at) => {
+                return Ok(None);
+            }
+            Err(TryLockError::WouldBlock) => std::thread::sleep(POLL),
+        }
+    }
 }
 
 /// `dir` and any missing ancestor, each synced into its parent; answers the directories made.
@@ -434,12 +467,19 @@ mod tests {
         let path = dir.path().join("sub/.lock");
         let first = hold(&path).expect("held");
         std::fs::write(&path, b"note").expect("written");
-        let probe = File::open(&path).expect("opened");
-        assert!(probe.try_lock().is_err(), "the lock is held");
+        let within = |share| {
+            let file = File::open(&path).expect("opened");
+            hold_within(file, share, Duration::ZERO).expect("asked")
+        };
+        assert!(within(Share::Shared).is_none(), "the lock is held");
         drop(first);
+        let reader = within(Share::Shared).expect("free");
+        assert!(within(Share::Shared).is_some(), "readers share it");
+        assert!(within(Share::Alone).is_none(), "a writer does not");
+        drop(reader);
         let second = hold(&path).expect("held again");
         assert_eq!(std::fs::read(&path).expect("read"), b"note");
         drop(second);
-        assert!(probe.try_lock().is_ok(), "released on drop");
+        assert!(within(Share::Alone).is_some(), "released on drop");
     }
 }
