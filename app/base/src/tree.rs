@@ -53,11 +53,14 @@ impl<A> Tree<A> {
 
     /// Every node, parents before children.
     pub fn nodes(&self) -> Vec<&A> {
-        let mut out = vec![&self.node];
-        for child in &self.children {
-            out.extend(child.nodes());
-        }
+        let mut out = Vec::new();
+        self.gather(&mut out);
         out
+    }
+
+    fn gather<'a>(&'a self, out: &mut Vec<&'a A>) {
+        out.push(&self.node);
+        self.children.iter().for_each(|child| child.gather(out));
     }
 }
 
