@@ -735,7 +735,7 @@ const SHOTS: readonly Shot[] = [
       await centre("#outbox");
       await snap("moves-form-kept");
       await page.block([]);
-      await page.waitFor(`document.querySelector(".todomoves")?.textContent.includes("Free evenings") === false`, { timeout: 30000 });
+      await page.waitFor(`document.querySelector(".todomoves")?.textContent.includes("Every paper") === false`, { timeout: 30000 });
       await centre(".todomoves");
       await snap("moves-form-undone");
     },

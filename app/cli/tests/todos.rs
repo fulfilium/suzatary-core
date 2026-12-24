@@ -577,7 +577,7 @@ proptest::proptest! {
         .map(|(ok, out)| {
             let named = String::from_utf8_lossy(&out)
                 .replace(r#""chain":"store""#, r#""chain":"life""#)
-                .replace("  store      ", "  life       ");
+                .replace("store      ", "life       ");
             (ok, named.into_bytes())
         })
         .collect();
@@ -855,6 +855,21 @@ fn a_finished_todo_raises_its_goal_with_no_event_of_the_goal() {
     let goal: serde_json::Value =
         serde_json::from_str(&run(&["todo", "show", "--json", "calmhome"])).expect("JSON");
     assert_eq!(goal["reading"]["level"], "70.00%", "{goal}");
+    // A row of the list with a deadline ahead also says what the goal reads if it is missed.
+    run(&[
+        "todo",
+        "add",
+        "oilhinges",
+        "--body",
+        "Oil the hinges",
+        "--due",
+        "2099-12-27",
+        "--moves",
+        "+calmhome=0.8/0.4",
+    ]);
+    let list = run(&["todos", "open"]);
+    let said = "The home is calm 70 → 80%, 40% if missed";
+    assert!(list.contains(said), "{list}");
 }
 
 /// A link that replaced a todo's own price left the sentence that explained the price in its

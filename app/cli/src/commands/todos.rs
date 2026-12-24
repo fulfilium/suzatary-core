@@ -13,6 +13,7 @@ use prodrome_data::literal::Datetime;
 use prodrome_fpl::fpl::{self, Prodrome};
 use suzatary_base::chains::ChainName;
 use suzatary_base::reference::{GlobalTodo, Reference, TodoRef};
+use suzatary_base::zone::Zone;
 use suzatary_plan::came_true::DEFAULT_AFTER;
 use suzatary_plan::gapped::gapped;
 use suzatary_plan::grouped::{Placed, grouped};
@@ -23,9 +24,10 @@ use suzatary_plan::listed::{
 use suzatary_plan::priced::Objective;
 use suzatary_plan::replay::{Frame, frame};
 use suzatary_plan::wait::{Audience, Held, Kept, Missing, Wait, blocker};
+use suzatary_record::wire::Work;
 use suzatary_signatures::chain_set::{ChainSet, home};
 use suzatary_signatures::chain_set::{NotAMember, Read};
-use suzatary_todo::shown::{Priority, gain, percent};
+use suzatary_todo::shown::{Priority, percent};
 
 mod moves;
 
@@ -50,10 +52,12 @@ pub struct Args {
 pub enum Action {
     /// The open todos by what they move: each group with the situations it names, each situation
     /// with the todos that move it, a todo that moves two under both, and last the todos that move
-    /// no situation. A todo prints the gain of doing it; under a situation the highest gain stands first.
+    /// no situation. A todo prints its deadline and, for each goal it serves, the goal's level now
+    /// and with the todo done; under a situation the most urgent todo stands first. `--json` holds
+    /// the price that orders the rows.
     ///
-    /// With `--objective`, every store's actions are priced under that todo, and each row also
-    /// shows its price under the root of its own store.
+    /// With `--objective`, every store's actions are priced under that todo, and `--json` also holds
+    /// each row's price under the root of its own store.
     Open {
         /// Print the rows as JSON instead of as a list.
         #[arg(long)]
@@ -102,6 +106,8 @@ struct Listing {
     read: Read,
     stores: Vec<(ChainName, Kept)>,
     follows: Vec<(ChainName, Copied)>,
+    /// Whose days a deadline prints in: the owner's, or UTC for a store read by its path.
+    zone: Zone,
 }
 
 /// A declared store that is absent is reported and the list succeeds; one that is there and does
@@ -118,6 +124,7 @@ pub fn run(path: &Path, args: &Args) -> anyhow::Result<()> {
                 read,
                 stores: vec![(name, Kept::Followed)],
                 follows: Vec::new(),
+                zone: Zone::UTC,
             })
         },
         |instance| Ok(of_instance(&instance)),
@@ -187,7 +194,7 @@ fn listed_under(set: &ChainSet<'_>, read: &Listing, objective: &Objective) -> Li
         .iter()
         .map(|(chain, kept)| Store { chain, kept: *kept })
         .collect();
-    listed(set, &stores, objective)
+    listed(set, &stores, objective, read.zone)
 }
 
 /// The node `--objective` names, by the rule that resolves a reference written in this deployment.
@@ -251,7 +258,7 @@ fn replay(
     Ok(())
 }
 
-/// One instant as text: the groups' values, then each open row by its price.
+/// One instant as text: the groups' values, then each open row, most urgent first.
 fn print_frame(frame: &Frame) {
     println!("{}", frame.at);
     for values in &frame.stores {
@@ -278,10 +285,10 @@ fn print_frame(frame: &Frame) {
     }
     for row in &frame.open {
         println!(
-            "{:>7}  {} {}",
-            price_word(&row.reading),
+            "  {} {}{}",
             row.chain.as_str(),
-            row.id
+            row.id,
+            missed(&row.reading)
         );
     }
 }
@@ -318,6 +325,7 @@ fn of_instance(instance: &Instance) -> Listing {
             .iter()
             .map(|followed| (followed.name.clone(), followed.copy()))
             .collect(),
+        zone: instance.persona.zone,
     }
 }
 
@@ -376,10 +384,10 @@ fn open_todos(
                     Objective::Under(_) => {}
                 }
                 let list = grouped(&rows);
-                print_placed(&list.sections, &objective);
+                print_placed(&list.sections, &rows);
                 if !list.moves_no_situation.is_empty() {
                     println!("Moves no situation");
-                    print_placed(&list.moves_no_situation, &objective);
+                    print_placed(&list.moves_no_situation, &rows);
                 }
             }
             Shape::Json => {}
@@ -463,10 +471,10 @@ fn gaps(read: &Listing, only: Option<&str>, at: Datetime) -> anyhow::Result<()> 
 }
 
 /// The rows of one part of the list, each indented by how far down it stands.
-fn print_placed(placed: &[Placed<'_>], objective: &Objective) {
+fn print_placed(placed: &[Placed<'_>], rows: &[ListRow]) {
     for placed in placed {
         let indent = "  ".repeat(placed.depth);
-        println!("{indent}{}", line(placed.row, objective));
+        println!("{indent}{}", line(placed.row, rows));
         if let Composition::Group { rule, .. } = &placed.row.composition {
             println!("{indent}        rule: {rule}");
         }
@@ -541,20 +549,44 @@ pub(crate) fn held(set: &ChainSet<'_>, stores: &[(ChainName, Kept)]) -> Held {
     })
 }
 
-/// What a reading shows in the price column.
-pub(crate) fn price_word(reading: &Urgency) -> String {
+/// The mark of a todo whose deadline has passed.
+pub(crate) fn missed(reading: &Urgency) -> &'static str {
     match reading {
-        Urgency::Priced { price } | Urgency::Raised { price, .. } => gain(*price),
-        Urgency::Missed => "missed".to_owned(),
-        Urgency::Unpriced | Urgency::Unranked | Urgency::Outside | Urgency::Level { .. } => {
-            "—".to_owned()
-        }
+        Urgency::Missed => "  (missed)",
+        Urgency::Priced { .. }
+        | Urgency::Raised { .. }
+        | Urgency::Unpriced
+        | Urgency::Unranked
+        | Urgency::Outside
+        | Urgency::Level { .. } => "",
     }
 }
 
-/// One row as plain text, which the briefing and the agent's dedup read. Under an objective, the
-/// row also says what its own store's root makes of it.
-fn line(row: &ListRow, objective: &Objective) -> String {
+/// What a todo does, after its words: its deadline, and each goal of `rows` by its title with its
+/// levels.
+fn does(row: &ListRow, rows: &[ListRow]) -> String {
+    let title = |goal: &str| {
+        rows.iter()
+            .find(|held| held.chain == row.chain && held.row.id == goal)
+            .map_or_else(|| goal.to_owned(), |held| held.row.body.clone())
+    };
+    let one = |work: &Work| {
+        let due = work.due.iter().map(|due| format!("due {due}"));
+        let goals = work.goals.iter();
+        let goals = goals.map(|does| format!("{} {}", title(&does.goal), does.words()));
+        due.chain(goals).collect::<Vec<_>>().join("    ")
+    };
+    match row.works.as_slice() {
+        [] => String::new(),
+        works => format!(
+            "    {}",
+            works.iter().map(one).collect::<Vec<_>>().join("    or    ")
+        ),
+    }
+}
+
+/// One row of `rows` as plain text, which the briefing and the agent's dedup read.
+fn line(row: &ListRow, rows: &[ListRow]) -> String {
     let own = match &row.row.priority {
         Priority::Percent { percent } => percent.clone(),
         Priority::Absent => "∅".to_owned(),
@@ -562,9 +594,8 @@ fn line(row: &ListRow, objective: &Objective) -> String {
         Priority::Unlinked => "—".to_owned(),
         Priority::TooDeep => "— nests too deep".to_owned(),
     };
-    let price = price_word(&row.reading);
     let raised = match &row.reading {
-        Urgency::Priced { .. } | Urgency::Missed => String::new(),
+        Urgency::Priced { .. } | Urgency::Missed => missed(&row.reading).to_owned(),
         Urgency::Unpriced => match row.composition {
             Composition::Leaf => "  (moves no situation)".to_owned(),
             Composition::Situation | Composition::Group { .. } => String::new(),
@@ -575,10 +606,6 @@ fn line(row: &ListRow, objective: &Objective) -> String {
             format!("  (situation; level {})", level.as_deref().unwrap_or("∅"))
         }
         Urgency::Outside => "  (outside this objective)".to_owned(),
-    };
-    let own_root = match objective {
-        Objective::Own => String::new(),
-        Objective::Under(_) => format!("  (own root {})", price_word(&row.own_root)),
     };
     let recalibrated = match &row.calibration {
         Calibration::Steady => String::new(),
@@ -595,10 +622,11 @@ fn line(row: &ListRow, objective: &Objective) -> String {
         id: row.name.id.clone(),
     };
     format!(
-        "{price:>7}  {:<10} {groups:<10} {:<40}{mark} {}{raised}{own_root}{recalibrated}",
+        "{:<10} {groups:<10} {:<40}{mark} {}{}{raised}{recalibrated}",
         row.chain.as_str(),
         name.to_string(),
-        row.row.body
+        row.row.body,
+        does(row, rows)
     )
 }
 
@@ -609,6 +637,7 @@ pub(crate) fn reading_of(
     stores: &[(ChainName, Kept)],
     chain: &ChainName,
     id: &str,
+    zone: Zone,
 ) -> Urgency {
     let stores: Vec<Store<'_>> = stores
         .iter()
@@ -617,7 +646,7 @@ pub(crate) fn reading_of(
             kept: *kept,
         })
         .collect();
-    listed(set, &stores, &Objective::Own)
+    listed(set, &stores, &Objective::Own, zone)
         .rows
         .into_iter()
         .find(|row| row.chain == *chain && row.row.id == id)
