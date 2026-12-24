@@ -28,7 +28,7 @@ use std::process::{Command, Stdio};
 
 #[derive(Parser, Clone, PartialEq, Eq, Debug)]
 #[command(name = "merge-gate")]
-pub struct Asked {
+pub(crate) struct Asked {
     #[command(flatten)]
     depth: Deep,
     #[command(flatten)]
@@ -82,7 +82,7 @@ enum Act {
 }
 
 impl Asked {
-    pub fn parse(words: &[&str]) -> Result<Asked, Error> {
+    pub(crate) fn parse(words: &[&str]) -> Result<Asked, Error> {
         Asked::try_parse_from(std::iter::once("merge-gate").chain(words.iter().copied()))
             .map_err(|e| Error::Usage(e.to_string()))
     }
@@ -112,7 +112,7 @@ impl Asked {
     }
 }
 
-pub fn run(asked: &Asked) -> Result<u8, Error> {
+pub(crate) fn run(asked: &Asked) -> Result<u8, Error> {
     let selection = asked.selection()?;
     let text = match asked.act() {
         Act::List => list(&Checkout::read(Path::new("."))?),

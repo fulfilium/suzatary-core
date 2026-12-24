@@ -114,6 +114,50 @@ impl Step {
         }
     }
 
+    /// Whether a line of this step asks the box for an answer.
+    #[must_use]
+    pub(crate) fn asks(&self) -> bool {
+        match self {
+            Step::Asks | Step::Edits => true,
+            Step::Opened { .. }
+            | Step::Noted
+            | Step::Acts
+            | Step::Answers
+            | Step::Works
+            | Step::Rewound { .. }
+            | Step::Proposed
+            | Step::Coding { .. }
+            | Step::Titled
+            | Step::Resealed { .. }
+            | Step::Erased { .. }
+            | Step::Still
+            | Step::Again { .. }
+            | Step::Began { .. } => false,
+        }
+    }
+
+    /// Whether a line of this step ends the wait of every question it rests on: the box's answer
+    /// or its note, or a stop.
+    #[must_use]
+    pub(crate) fn ends_asking(&self) -> bool {
+        match self {
+            Step::Answers | Step::Noted | Step::Acts => true,
+            Step::Opened { .. }
+            | Step::Asks
+            | Step::Edits
+            | Step::Works
+            | Step::Rewound { .. }
+            | Step::Proposed
+            | Step::Coding { .. }
+            | Step::Titled
+            | Step::Resealed { .. }
+            | Step::Erased { .. }
+            | Step::Still
+            | Step::Again { .. }
+            | Step::Began { .. } => false,
+        }
+    }
+
     /// The step of a line shaped `shape`, as `Stored::fold` folds the line.
     #[must_use]
     pub fn of(shape: &LineShape) -> Self {

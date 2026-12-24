@@ -1,9 +1,9 @@
 //! The deploy log: one `<time> live <number>` line for each pull request a deploy made live.
 
 use super::found::Site;
-use super::host::git;
 use super::{Deploy, say};
 use crate::Error;
+use crate::git;
 use crate::instant::Instant;
 use crate::oid::Oid;
 use std::collections::HashSet;
@@ -70,7 +70,7 @@ impl Deploy {
     fn append_live(&self, site: &Site, previous: &Oid) -> Result<(), Error> {
         let mirror = site.git_dir.join("suzatary-followed.git");
         let held = self.host.run(
-            git(
+            git::at(
                 &mirror,
                 &["cat-file", "-e", &format!("{previous}^{{commit}}")],
             )
@@ -80,7 +80,7 @@ impl Deploy {
             return Ok(());
         }
         let range = format!("{previous}..{}", self.rev);
-        let subjects = self.host.text(&mut git(
+        let subjects = self.host.text(&mut git::at(
             &mirror,
             &[
                 "log",

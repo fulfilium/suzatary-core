@@ -138,6 +138,8 @@ impl Program for Message {
         (m, Vec::new())
     }
 
+    crate::runtime::holds_input!();
+
     fn subscriptions(m: &Model) -> Listening<Hold, Ask> {
         [
             hold(Hold::Page, Question::Message(&m.at.id).path()),

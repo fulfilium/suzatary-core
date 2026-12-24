@@ -283,6 +283,8 @@ impl Program for Typst {
         (m, Vec::new())
     }
 
+    crate::runtime::holds_input!();
+
     fn subscriptions(_: &Model) -> Listening<Hold, Ask> {
         [
             watch(Hold::Fold, Local::Fold),

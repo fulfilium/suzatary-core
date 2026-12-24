@@ -6,7 +6,7 @@
 
 import assert from "node:assert/strict";
 
-import { CHAIN_LITERALS, INBOX_HELD, ON_ITS_WAY, WRITE_BASE, addTodo, answered, atTheTerminal, doneFromList, everyTodo, fold, openInPlace, openTodo, piledSays, reveal, row, suite, tapped, untilReplica } from "./harness";
+import { CHAIN_LITERALS, INBOX_HELD, ON_ITS_WAY, WRITE_BASE, addTodo, answered, atTheTerminal, doneFromList, everyTodo, fold, letIn, openInPlace, openTodo, piledSays, reveal, row, suite, tapped, untilReplica } from "./harness";
 import cast from "../test/cast";
 
 const { todos, owner } = cast.world;
@@ -271,7 +271,7 @@ app.scene("deferring a todo takes it to the bottom of the list, fully fulfilled 
   // In a ranked store a todo in no group has no price, so the terminal puts it under one before the order is read.
   atTheTerminal(["todo", "update", "home", "--members", `+${id}`]);
   // The group's reading lands after the row's price does, so the order is read once the row stands under the group.
-  await app.page.waitFor(`document.querySelector('.tree .group[data-group="t:home"] ${row(id).replace(".tree ", "")}') !== null`, { timeout: 15000 });
+  await app.page.waitFor(letIn(`document.querySelector('.tree .group[data-group="t:home"] ${row(id).replace(".tree ", "")}') !== null`), { timeout: 15000 });
   const before = await everyTodo(app.page);
   const indexBefore = before.indexOf(id);
   assert.ok(indexBefore >= 0);

@@ -560,6 +560,8 @@ impl Program for Conversation {
         (m, effects)
     }
 
+    crate::runtime::holds_input!();
+
     fn subscriptions(m: &Model) -> Listening<Hold, Ask, Stream> {
         let [places, resting] = Restore::watching();
         // Each block of the answer streaming in is rendered by the box, and only while it streams.

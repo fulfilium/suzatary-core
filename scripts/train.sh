@@ -33,10 +33,15 @@ die() {
   exit 1
 }
 say() { printf 'train: %s\n' "$*" >&2; }
-usage() {
-  echo "usage: scripts/train.sh nightly [--instance <file>] | release | core-settings [--dry] [<owner>/<repo>] | adopt-signatures" >&2
-  exit 64
-}
+# The verbs this script prepares the tool for. The tool's others have their own scripts
+# (scripts/deploy.sh, scripts/merge-gate.sh), which prepare what those need.
+case "${1:-}" in
+  nightly | release | core-settings | adopt-signatures) ;;
+  *)
+    echo "usage: scripts/train.sh nightly [--instance <file>] | release | core-settings [--dry] [<owner>/<repo>] | adopt-signatures" >&2
+    exit 64
+    ;;
+esac
 
 # Before anything: a missing git or flock would read as no checkout or another train.
 needs() {
@@ -56,40 +61,32 @@ mkdir -p "$state"
 
 # The train's tool, built from this checkout before anything else into its own target under .git,
 # so a change to the tool is gated by it; under a test seam, apart, with seams.
-case "${1:-}" in
-  nightly | release | core-settings | adopt-signatures)
-    tool="$(git rev-parse --path-format=absolute --git-common-dir)/train/tool" features=()
-    if [[ -n "${!SUZATARY_TRAIN_*}" ]]; then tool+=-seams && features=(--features seams); fi
-    # Every verb but `nightly` takes no lock, so none builds into the target whose binary a locked
-    # train execs.
-    [[ "$1" == nightly ]] || tool+=-unlocked
-    # The account's cargo home, whatever HOME the train was handed: another registry path makes every
-    # dependency dirty, and the next build compiles them all again.
-    account="$(getent passwd "$(id -u)" | cut -d: -f6)" || account="$HOME"
-    build=(env CARGO_HOME="${CARGO_HOME:-$account/.cargo}" cargo build --quiet --locked -p suzatary-tooling
-      --manifest-path "$scripts/../app/Cargo.toml" --target-dir "$tool" "${features[@]}")
-    # The nightly builds under the train's lock, so no build reads a checkout a running train is
-    # gating; it waits.
-    # `-o`: the build is not handed the lock's descriptor, so nothing it leaves behind holds it.
-    built=0
-    if [[ "$1" == nightly ]]; then
-      flock -o -n -E 75 "$state/lock" "${build[@]}" || built=$?
-      if ((built == 75)); then
-        say "a train is running here: the nightly gate waits for it"
-        built=0 && flock -o "$state/lock" "${build[@]}" || built=$?
-      fi
-      ((built != 75)) \
-        || die "another scripts/train.sh is running in this checkout ($(cat "$state/lock.holder" 2>/dev/null)); wait for it to finish."
-    else
-      "${build[@]}" || built=$?
-    fi
-    ((built == 0)) || die "the train's tool (app/tooling) did not build (above). Nothing ran."
-    tool+=/debug/train
-    ;;
-esac
+tool="$(git rev-parse --path-format=absolute --git-common-dir)/train/tool" features=()
+if [[ -n "${!SUZATARY_TRAIN_*}" ]]; then tool+=-seams && features=(--features seams); fi
+# Every verb but `nightly` takes no lock, so none builds into the target whose binary a locked
+# train execs.
+[[ "$1" == nightly ]] || tool+=-unlocked
+# The account's cargo home, whatever HOME the train was handed: another registry path makes every
+# dependency dirty, and the next build compiles them all again.
+account="$(getent passwd "$(id -u)" | cut -d: -f6)" || account="$HOME"
+build=(env CARGO_HOME="${CARGO_HOME:-$account/.cargo}" cargo build --quiet --locked -p suzatary-tooling
+  --manifest-path "$scripts/../app/Cargo.toml" --target-dir "$tool" "${features[@]}")
+# The nightly builds under the train's lock, so no build reads a checkout a running train is
+# gating; it waits.
+# `-o`: the build is not handed the lock's descriptor, so nothing it leaves behind holds it.
+built=0
+if [[ "$1" == nightly ]]; then
+  flock -o -n -E 75 "$state/lock" "${build[@]}" || built=$?
+  if ((built == 75)); then
+    say "a train is running here: the nightly gate waits for it"
+    built=0 && flock -o "$state/lock" "${build[@]}" || built=$?
+  fi
+  ((built != 75)) \
+    || die "another scripts/train.sh is running in this checkout ($(cat "$state/lock.holder" 2>/dev/null)); wait for it to finish."
+else
+  "${build[@]}" || built=$?
+fi
+((built == 0)) || die "the train's tool (app/tooling) did not build (above). Nothing ran."
+tool+=/debug/train
 
-case "${1:-}" in
-  nightly | release | core-settings | adopt-signatures)
-    SUZATARY_SCRIPTS="$scripts" exec "$tool" "$@" ;;
-  *) usage ;;
-esac
+SUZATARY_SCRIPTS="$scripts" exec "$tool" "$@"

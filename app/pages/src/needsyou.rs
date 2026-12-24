@@ -139,6 +139,8 @@ impl Program for NeedsYou {
         (m, Vec::new())
     }
 
+    crate::runtime::holds_input!();
+
     fn subscriptions(m: &Model) -> Listening<Hold, Never> {
         m.readings
             .listening(Hold::Rows)

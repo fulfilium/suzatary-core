@@ -1,7 +1,7 @@
 //! The data repository, asked through git as a subprocess.
 
 use super::entry::Entry;
-use crate::{Error, process};
+use crate::{Error, git, process};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -50,8 +50,7 @@ impl Tree {
     }
 
     pub(super) fn git(&self, args: &[&str]) -> Command {
-        let mut cmd = Command::new("git");
-        cmd.arg("-C").arg(&self.dir).args(args);
+        let mut cmd = git::at(&self.dir, args);
         self.transport.apply(&mut cmd);
         if let Some(index) = &self.index {
             cmd.env("GIT_INDEX_FILE", index);

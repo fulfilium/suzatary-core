@@ -8,14 +8,14 @@ use super::tokens::Kind;
 use super::tree::Tree;
 
 /// The documents every agent reads, whichever unit it works on.
-pub const MANUALS: [&str; 2] = ["CLAUDE.md", "AGENTS.md"];
+pub(super) const MANUALS: [&str; 2] = ["CLAUDE.md", "AGENTS.md"];
 
 /// The directories of a unit whose code is tests, and whose other files are fixtures.
 const TEST_DIRECTORIES: [&str; 5] = ["tests", "test", "e2e", "benches", "examples"];
 
 /// One unit's measures, in tokens.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Figures {
+pub(crate) struct Figures {
     /// What a dependent reads: the README and the public interface.
     pub use_: u64,
     /// What an agent reads to change it: its production source, README, scripts, the documents
@@ -29,7 +29,7 @@ pub struct Figures {
 
 /// One unit as measured.
 #[derive(Debug, Clone)]
-pub struct Measured {
+pub(crate) struct Measured {
     pub name: String,
     pub figures: Figures,
     /// The files of its USE, and the part of each read.
@@ -42,7 +42,7 @@ pub struct Measured {
 
 /// Every unit and the repository, measured over one tree.
 #[derive(Debug, Clone)]
-pub struct Report {
+pub(crate) struct Report {
     /// The units, in the plan's order.
     pub units: Vec<Measured>,
     /// The repository's reading set: every unit's production source, README and scripts, the
@@ -58,14 +58,14 @@ pub struct Report {
 impl Report {
     /// The unit named `name`.
     #[must_use]
-    pub fn unit(&self, name: &str) -> Option<&Measured> {
+    pub(crate) fn unit(&self, name: &str) -> Option<&Measured> {
         self.units.iter().find(|unit| unit.name == name)
     }
 }
 
 /// What a set of files costs: each file once, by path, with the tokens of the part read.
 #[derive(Debug, Clone, Default)]
-pub struct Reading(pub BTreeMap<String, u64>);
+pub(crate) struct Reading(pub BTreeMap<String, u64>);
 
 impl Reading {
     fn add(&mut self, key: &str, tokens: u64) {
@@ -74,7 +74,7 @@ impl Reading {
 
     /// Its tokens.
     #[must_use]
-    pub fn total(&self) -> u64 {
+    pub(crate) fn total(&self) -> u64 {
         self.0.values().sum()
     }
 }
@@ -92,7 +92,7 @@ struct Parts<'a> {
 
 /// Measure every unit of `plan` and the repository over `tree`.
 #[must_use]
-pub fn measure(plan: &Plan, tree: &Tree) -> Report {
+pub(super) fn measure(plan: &Plan, tree: &Tree) -> Report {
     let tokens = |path: &str, text: &str| plan.tokens.ratio.tokens(Kind::of(path), text);
     let parts: Vec<Parts<'_>> = plan.units.iter().map(|unit| parts(unit, tree)).collect();
     let use_files: Vec<Reading> = plan

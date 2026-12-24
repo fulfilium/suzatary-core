@@ -429,6 +429,18 @@ export function pairAtTheBox(): string {
  * skips for a file against a server whose writer is nobody (the live smoke), where trusting would fail. */
 export type Reach = "Reads" | "Writes"
 
+/** One state of the updates line's scenes, light and dark, into the gallery the gate uploads. */
+export async function updatesPicture(page: Page, what: string, state: string): Promise<void> {
+  const out = process.env["SUZATARY_SHOTS"] ?? join(tmpdir(), "suzatary-shots");
+  mkdirSync(out, { recursive: true });
+  await new Promise((later) => setTimeout(later, 300));
+  for (const theme of ["light", "dark"] as const) {
+    await page.colorScheme(theme);
+    await page.screenshot(join(out, `phone-${theme}-updates-${what.replace(/[^a-z]+/gi, "-")}-${state}.png`));
+  }
+  await page.colorScheme(null);
+}
+
 /** Two frames and a task: the tiles' host arranges a resized room in the frame after it hears it (`prosopon/tiles.ts`). */
 export const SETTLED = `new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(done, 0))))`;
 
@@ -1046,3 +1058,8 @@ export async function stillAround(page: Page, act: () => Promise<void>, gone: re
   for (const [name, top] of Object.entries(before)) if (!gone.includes(name)) assert.equal(later[name], top, `${name} was at ${top} and is now at ${later[name]}`);
   assert.deepEqual(await page.evaluate<string[]>(`window.__shifts`), [], "a layout shift with no input of the reader's");
 }
+
+// Presses Show while the condition is not yet true. For a wait on another writer's reading alone: the person's own act is
+// drawn at once, so a plain wait is what finds it held.
+export const letIn = (condition: string): string =>
+  `(() => { const ok = (${condition}); if (!ok) { const show = document.querySelector("#toast .toastact"); if (show?.textContent === "Show") show.click() } return ok })()`

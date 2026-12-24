@@ -43,7 +43,7 @@ root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$root"
 . "$root/scripts/nix-out.sh"
 
-# Each scene fails after $SUZATARY_E2E_SCENE_MS (default five minutes), so a wait that never ends
+# Each scene fails after $SUZATARY_E2E_SCENE_MS (default seven minutes), so a wait that never ends
 # cannot hold the gate.
 
 # Shards: default four, or one per core where fewer; a non-count is refused before any build.
@@ -370,6 +370,10 @@ cat > "$script" <<'SCRIPT'
   {
     "when": "propose an inbox tap test changeset",
     "reply": "{\"say\": \"I will propose adding a test todo.\", \"calls\": [{\"verb\": \"propose_changes\", \"args\": {\"chain\": \"life\", \"acts\": [{\"act\": \"add\", \"todo\": \"e2einboxtaptest\", \"body\": \"An inbox tap test todo\", \"rationale\": \"testing that a tap in the Inbox settles its decision\"}], \"why\": \"Testing that tapping a proposal in the Inbox drops the count.\", \"sources\": \"todo:life/file-permit\"}}]}"
+  },
+  {
+    "when": "propose a held own answer",
+    "reply": "{\"say\": \"Proposed.\", \"calls\": [{\"verb\": \"propose_changes\", \"args\": {\"chain\": \"life\", \"acts\": [{\"act\": \"add\", \"todo\": \"e2eholdown\", \"body\": \"A held own answer todo\", \"rationale\": \"an answer drawn at once\"}], \"why\": \"An answer drawn at once.\", \"sources\": \"todo:life/file-permit\"}}]}"
   },
   {
     "when": "propose a held late answer",

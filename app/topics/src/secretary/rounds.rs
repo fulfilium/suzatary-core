@@ -166,7 +166,7 @@ pub fn grouped(payload: ConversationPayload, offsets: &[Offset]) -> Grouped {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     use proptest::prelude::*;
@@ -212,7 +212,7 @@ mod tests {
         }
     }
 
-    fn card(index: usize, turn: usize) -> ProposalRow {
+    pub(crate) fn card(index: usize, turn: usize) -> ProposalRow {
         serde_json::from_value(json!({
             "index": index, "proposal": "p0", "decided": {"kind": "undecided"}, "turn": turn,
             "why": "because", "sources": ["briefing:2026-09-02"],

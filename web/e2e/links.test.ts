@@ -8,7 +8,7 @@
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 
-import { notInTheClear, suite, trustThisDevice } from "./harness";
+import { letIn, notInTheClear, suite, trustThisDevice } from "./harness";
 
 const app = await suite("links");
 
@@ -72,6 +72,6 @@ app.scene("a link from a new origin is allowed on its own card, sent once, and c
   const one = `credentials = ["PLUGIN_ICS_WORK"]`;
   assert.ok(declared.includes(one), "the fixture declares its calendar inline");
   writeFileSync(INSTANCE, declared.replace(one, `credentials = ["PLUGIN_ICS_WORK", "PLUGIN_ICS_HOME"]`));
-  await app.page.waitFor(`document.querySelector('${home} .proposal.proposal-act-secret') !== null`, { timeout: 30000 });
+  await app.page.waitFor(letIn(`document.querySelector('${home} .proposal.proposal-act-secret') !== null`), { timeout: 30000 });
   assert.equal(await text(`${home} h3`), "Home");
 });

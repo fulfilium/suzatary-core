@@ -25,7 +25,6 @@ VAULT="$BOX-vault"
 DRIVE="${PROTON_DRIVE_BIN:-$HOME/bin/proton-drive}"
 OUT="$WORK/$VAULT-$STAMP.tar.gz.gpg"
 REMOTE_DIR="/my-files/Backups/$VAULT"
-DRIVE="${PROTON_DRIVE_BIN:-$HOME/bin/proton-drive}"
 VAULT_KEEP=7
 
 # Oldest first, by digits alone, as bootstrap-box.sh picks the newest.

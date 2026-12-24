@@ -1,10 +1,11 @@
 use super::checks::Checked;
 use super::ending::{Commit, Reached};
 use super::found::{Found, Site};
-use super::host::{git, resolved};
+use super::host::resolved;
 use super::revision::Revision;
 use super::{Deploy, builds, refused, say};
 use crate::Error;
+use crate::git;
 use crate::lock::Lock;
 use crate::oid::Oid;
 use crate::scratch::Scratch;
@@ -169,8 +170,8 @@ impl Deploy {
                 continue;
             };
             let head = format!("HEAD:{}", moved.path);
-            let now = self.host.text(&mut git(user, &["rev-parse", &head]))?;
-            let pending = self.host.text(&mut git(
+            let now = self.host.text(&mut git::at(user, &["rev-parse", &head]))?;
+            let pending = self.host.text(&mut git::at(
                 user,
                 &["status", "--porcelain", "--", &moved.path],
             ))?;
@@ -178,7 +179,7 @@ impl Deploy {
                 let since = before.to_string();
                 let (_, diff) = self
                     .host
-                    .out(&mut git(user, &["diff", &since, "--", &moved.path]))?;
+                    .out(&mut git::at(user, &["diff", &since, "--", &moved.path]))?;
                 return refused(format!(
                     "{} moved while {} built, and the carried file was made from the one before \
                      it; carrying it would lose this change:\n{diff}\nNothing moved. Make the \
@@ -190,7 +191,7 @@ impl Deploy {
         }
         let mut blobs = Vec::new();
         for moved in &moves {
-            let mut store = git(user, &["hash-object", "-w", "--"]);
+            let mut store = git::at(user, &["hash-object", "-w", "--"]);
             let stored = self.host.ask(
                 store.arg(&moved.from),
                 format!(
@@ -211,9 +212,9 @@ impl Deploy {
                 short = self.short()
             ));
         }
-        let deployed = Oid::parse(&self.host.text(&mut git(user, &["rev-parse", "HEAD"]))?)?;
+        let deployed = Oid::parse(&self.host.text(&mut git::at(user, &["rev-parse", "HEAD"]))?)?;
         self.host.act(
-            &mut git(user, &[&["checkout", "HEAD", "--"][..], &paths].concat()),
+            &mut git::at(user, &[&["checkout", "HEAD", "--"][..], &paths].concat()),
             format!(
                 "committed Deploy {} but could not check {} out into {}.",
                 self.short(),
@@ -240,7 +241,7 @@ pub(super) fn commit_at(user: &Path, paths: &[&str], blobs: &[Oid], message: &[&
     };
     let index = dir.path().join("index");
     let indexed = |args: &[&str]| {
-        git(user, args)
+        git::at(user, args)
             .env("GIT_INDEX_FILE", &index)
             .status()
             .is_ok_and(|status| status.success())
