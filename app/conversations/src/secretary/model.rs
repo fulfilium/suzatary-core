@@ -11,6 +11,7 @@ use serde::{Deserialize, Serialize};
 pub use said::Said;
 
 use crate::secretary::tool_name::ToolName;
+use crate::secretary::turn_shape::TurnShape;
 use suzatary_base::call_log::TokenUsage;
 use suzatary_base::reference::Reference;
 
@@ -48,13 +49,34 @@ pub enum Turn {
     /// A stored turn some of whose words are gone.
     Erased {
         /// Who said it and what it named.
-        shape: crate::secretary::turn_shape::TurnShape,
+        shape: TurnShape,
         words: Vec<
             suzatary_memory::secretary::words::Words<
                 suzatary_memory::secretary::line_words::LineWords,
             >,
         >,
     },
+}
+
+impl Turn {
+    /// Whether this turn begins a round: a person's or an act's does, its words here or erased.
+    #[must_use]
+    pub fn opens_round(&self) -> bool {
+        match self {
+            Turn::Person { .. }
+            | Turn::Act { .. }
+            | Turn::Erased {
+                shape: TurnShape::Person { .. } | TurnShape::Act { .. },
+                ..
+            } => true,
+            Turn::Model { .. }
+            | Turn::Tool { .. }
+            | Turn::Erased {
+                shape: TurnShape::Model { .. } | TurnShape::Tool { .. },
+                ..
+            } => false,
+        }
+    }
 }
 
 /// One tool call the model wants made.

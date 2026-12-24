@@ -48,7 +48,7 @@ pub fn briefs(stored: &Stored) -> Vec<Brief> {
         let date = prodrome_data::instant::instant_of(said.at).date();
         let round: Vec<&(usize, &Said)> = live[at + 1..]
             .iter()
-            .take_while(|(_, later)| !matches!(later.turn, Turn::Person { .. } | Turn::Act { .. }))
+            .take_while(|(_, later)| !later.turn.opens_round())
             .collect();
         let after_reads = round
             .iter()

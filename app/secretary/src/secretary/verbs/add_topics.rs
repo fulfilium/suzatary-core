@@ -9,8 +9,7 @@ use crate::verb::Verb;
 use suzatary_base::refusal::Refusal;
 use suzatary_base::topic_target::Target;
 use suzatary_conversations::secretary::queue;
-use suzatary_conversations::secretary::store::{Said, Stored};
-use suzatary_conversations::secretary::turn_shape::{TurnShape, shape};
+use suzatary_conversations::secretary::store::Stored;
 use suzatary_inbox::secretary::stamp::Stamp;
 use suzatary_lines::secretary::targets::{MAX_TOPICS, notes_in};
 use suzatary_topics::secretary::topics::revision::{Revision, held, listing, plan};
@@ -125,16 +124,10 @@ fn answering(stored: &Stored, on: On) -> Result<Target, Refusal> {
 /// when no question is being answered.
 pub(super) fn round_answered(stored: &Stored) -> Option<Target> {
     let delta = queue::delta(stored);
-    let opens = |said: &Said| {
-        matches!(
-            shape(&said.turn),
-            TurnShape::Person { .. } | TurnShape::Act { .. }
-        )
-    };
     delta
         .iter()
-        .find(|(_, said)| opens(said) && Stamp::owners(said.by.as_ref()))
-        .or_else(|| delta.iter().find(|(_, said)| opens(said)))
+        .find(|(_, said)| said.turn.opens_round() && Stamp::owners(said.by.as_ref()))
+        .or_else(|| delta.iter().find(|(_, said)| said.turn.opens_round()))
         .map(|(turn, _)| Target::Round {
             conversation: stored.id.clone(),
             turn: *turn,
