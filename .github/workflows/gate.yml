@@ -46,8 +46,9 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  # The lanes that read no build of the `builds` jobs, so they start at once.
-  gate:
+  # The lanes that read no build of the `builds` jobs, so they start at once: the quick ones here,
+  # the rest in `gate`.
+  gate-quick:
     name: gate (${{ matrix.lane }})
     # The box is aarch64, and no step of the half needs x86_64.
     runs-on: ubuntu-24.04-arm
@@ -58,11 +59,8 @@ jobs:
       matrix:
         include:
           - { lane: checks, steps: 'clippy,clippy-fixture,doc', part: '', builds: '', deps: true, wasm: optimised }
-          - { lane: plugins, steps: 'build,fence-plugin,plugin-fence,plugin-sync,plugin-check', part: '', builds: '', deps: true, wasm: optimised }
           - { lane: test, steps: 'test', part: '', builds: '', deps: true, wasm: optimised }
-          - { lane: test-fixture, steps: 'test-fixture', part: '', builds: '', deps: true, wasm: optimised }
           - { lane: guards, steps: 'guards', part: '', builds: '', deps: true, wasm: optimised }
-          - { lane: script-guards, steps: 'script-guards', part: '', builds: '', deps: false, wasm: optimised }
     steps: &lane
       - &checkout
         uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
@@ -268,6 +266,19 @@ jobs:
         run: |
           echo "::error::the gate did not reach a verdict (exit ${CODE:-none}), which says nothing of the tree"
           exit 1
+
+  gate:
+    name: gate (${{ matrix.lane }})
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { lane: plugins, steps: 'build,fence-plugin,plugin-fence,plugin-sync,plugin-check', part: '', builds: '', deps: true, wasm: optimised }
+          - { lane: test-fixture, steps: 'test-fixture', part: '', builds: '', deps: true, wasm: optimised }
+          - { lane: script-guards, steps: 'script-guards', part: '', builds: '', deps: false, wasm: optimised }
+    steps: *lane
 
   # The steps no job holds, which a pull request runs in its own lanes.
   gate-pr:
