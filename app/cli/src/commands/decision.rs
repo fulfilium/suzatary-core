@@ -334,7 +334,7 @@ fn briefed(
         &abouts,
         context.as_deref(),
         budget,
-    )?)
+    ))
 }
 
 /// What lies beneath the part of the brief that `handle` names.
@@ -398,7 +398,7 @@ fn log_of(decisions: &Decisions<'_>) -> anyhow::Result<DecisionLog> {
     Ok(DecisionLog::of(
         &decisions.ledger()?,
         &decisions.summaries()?,
-    )?)
+    ))
 }
 
 fn draft(stated: &Stated) -> anyhow::Result<Draft> {

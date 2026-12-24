@@ -7,7 +7,7 @@ use suzatary_todo::decisions::{Ledger, Summaries};
 use std::fmt::Write as _;
 
 use super::about::{About, reach};
-use super::decision_log::{Cyclic, DecisionLog, full};
+use super::decision_log::{DecisionLog, full};
 use crate::secretary::digest_view;
 use crate::secretary::told;
 
@@ -38,17 +38,15 @@ const HEAD: &str = "THE PROJECT'S MEMORY, read before you plan: the decisions in
 /// The brief of `ledger` under `summaries` for a task that names `abouts`, within `tokens`.
 ///
 /// `context`, the entries of the task's todo, prints first and comes out of `tokens`.
-///
-/// # Errors
-/// [`Cyclic`] as [`DecisionLog::of`].
+#[must_use]
 pub fn brief(
     ledger: &Ledger,
     summaries: &Summaries,
     abouts: &[About],
     context: Option<&[Reaching]>,
     tokens: usize,
-) -> Result<String, Cyclic> {
-    let log = DecisionLog::of(ledger, summaries)?;
+) -> String {
+    let log = DecisionLog::of(ledger, summaries);
     let total = tokens.saturating_mul(BYTES_PER_TOKEN);
     let context = context.map(told_context).unwrap_or_default();
     let room = total.saturating_sub(HEAD.len() + context.len());
@@ -100,7 +98,7 @@ pub fn brief(
     }
     let size = out.len().div_ceil(BYTES_PER_TOKEN);
     let _ = writeln!(out, "(This brief is about {size} tokens of {tokens}.)");
-    Ok(out)
+    out
 }
 
 /// The section for the entries that reach a task's todo, nearest first as the reader gives them.

@@ -16,7 +16,7 @@ use prodrome_data::fold::sole::{One, Only, Whole};
 use prodrome_data::literal::Datetime;
 use prodrome_data::schema::Schema as _;
 use prodrome_data::topo;
-use prodrome_digest::{self as digest, Cycle, Leaf, Measure as _, Tree, View, Waters};
+use prodrome_digest::{self as digest, Cycle, Measure as _, Tree, View, Waters};
 
 use crate::model_name::ModelName;
 use crate::secretary::compact_ask::{Asking, Beside};
@@ -26,6 +26,7 @@ use crate::secretary::digest_line::{Line, NODE_BYTES};
 use crate::secretary::digest_policy::Owners;
 use crate::secretary::digest_spent::Spent;
 use crate::secretary::indexed_tree::IndexedTree;
+use prodrome_data::topo::reach;
 use suzatary_base::rule_version::Under;
 use suzatary_conversations::secretary::store::Entry;
 use suzatary_conversations::secretary::taint::Taint;
@@ -159,34 +160,26 @@ impl Shape {
             .into_iter()
             .filter(|name| !inert.contains(name))
             .collect();
-        let leaves = order
-            .iter()
-            .enumerate()
-            .filter_map(|(at, name)| {
-                let line = opened.get(*name)?;
-                let (leaf, erased) = &leaf_of[name];
-                let measure = Label::of(line, taints[name]);
-                Some(Leaf {
-                    name: *leaf,
-                    parents: at
-                        .checked_sub(1)
-                        .map(|before| leaf_of[&order[before]].0)
-                        .into_iter()
-                        .collect(),
-                    // The words as the view prints them, never the sealed print, so a locked
-                    // store costs the same.
-                    bytes: u32::try_from(crate::secretary::digest_view::rendered(line).len())
-                        .unwrap_or(u32::MAX),
-                    measure: if *erased {
-                        measure.join(&Label::erased())
-                    } else {
-                        measure
-                    },
-                })
+        let leaves = order.iter().filter_map(|name| {
+            let line = opened.get(*name)?;
+            let (leaf, erased) = &leaf_of[name];
+            let measure = Label::of(line, taints[name]);
+            Some(digest::Leaf {
+                name: *leaf,
+                parents: (),
+                // The words as the view prints them, never the sealed print, so a locked
+                // store costs the same.
+                bytes: u32::try_from(crate::secretary::digest_view::rendered(line).len())
+                    .unwrap_or(u32::MAX),
+                measure: if *erased {
+                    measure.join(&Label::erased())
+                } else {
+                    measure
+                },
             })
-            .collect();
+        });
         Ok(Self {
-            tree: digest::tree(leaves)?.map(IndexedTree::of),
+            tree: digest::tree_in_order(leaves).map(IndexedTree::of),
             renamed: leaf_of
                 .into_iter()
                 .filter(|(line, (leaf, _))| leaf != *line)
@@ -227,11 +220,7 @@ pub fn under_kept(
     let mut retracted = BTreeSet::new();
     let mut seen = BTreeSet::new();
     for (node, stream) in fold(history).entities() {
-        let held = shape
-            .tree
-            .as_ref()
-            .and_then(|tree| tree.node(node))
-            .is_some();
+        let held = shape.node(node).is_some();
         let name = prodrome_memo::name(
             if held {
                 b"in the tree"
@@ -553,22 +542,14 @@ fn line_order<'l>(
         .iter()
         .filter_map(|&(name, _, parents)| Some((stamps.get(name)?, parents)))
         .map(|(stamp, parents)| {
-            let mut pending = parents.to_vec();
-            let mut seen = BTreeSet::new();
-            let mut found = Vec::new();
-            while let Some(parent) = pending.pop() {
-                if !seen.insert(parent) {
-                    continue;
-                }
-                match (stamps.get(&parent), reseals.get(&parent)) {
-                    (Some(line), _) => found.push(line),
-                    (None, Some(beneath)) => pending.extend(beneath.iter().copied()),
-                    (None, None) => {}
-                }
-            }
-            found.sort();
-            found.dedup();
-            (stamp, found)
+            let beneath = reach(parents, |&parent| {
+                reseals.get(parent).copied().unwrap_or_default()
+            });
+            let on: BTreeSet<_> = beneath
+                .into_iter()
+                .filter_map(|line| stamps.get(line))
+                .collect();
+            (stamp, on.into_iter().collect())
         })
         .collect();
     let line: BTreeMap<&Stamp<Datetime, &Hash>, &Hash> =
@@ -819,16 +800,10 @@ impl Digest {
     /// summary is a candidate of the node's reading.
     #[must_use]
     pub fn naming(&self) -> Naming<Line> {
-        let mut in_tree = BTreeSet::new();
-        let mut stack: Vec<_> = self.tree().map(Tree::root).into_iter().collect();
-        while let Some(node) = stack.pop() {
-            in_tree.insert(node.name());
-            stack.extend(node.children());
-        }
         self.named
             .iter()
             .map(|(object, node, text)| {
-                let live = in_tree.contains(node)
+                let live = self.node(node).is_some()
                     && self
                         .candidates(node)
                         .iter()
