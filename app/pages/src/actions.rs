@@ -95,10 +95,7 @@ pub(crate) fn ordered<'a>(fold: &'a Folded, chain: &str) -> Vec<&'a Entry> {
         if needs.prices() {
             needs.listed(&e.todo).and_then(Listed::price)
         } else {
-            match e.value {
-                Some(Fulfillment::Number(value)) => Some(value),
-                Some(Fulfillment::Absent(_)) | None => None,
-            }
+            e.value.and_then(Fulfillment::number)
         }
     };
     open.sort_by(|a, b| by_number(number(a), number(b)).then_with(|| a.todo.cmp(&b.todo)));

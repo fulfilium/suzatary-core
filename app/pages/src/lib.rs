@@ -23,6 +23,7 @@ pub mod digest;
 mod dock;
 mod editing;
 pub mod form;
+mod forms;
 pub mod frame;
 mod groups;
 mod header;

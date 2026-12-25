@@ -13,7 +13,6 @@ const KNOWN: &[(&str, &str, usize)] = &[
     ("chrome", "Button", 2),
     ("composer", "Button", 8),
     ("conversation", "Button", 14),
-    ("form", "Button", 1),
     ("mail", "Button", 2),
     ("memory", "Button", 1),
     ("needsyou", "Button", 1),

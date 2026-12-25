@@ -32,8 +32,8 @@ use crate::chrome::{
     placeholder, value,
 };
 
+use crate::editing::{self, Editable, Editing, Stored};
 pub use crate::editing::{EditMsg, WhenKind};
-use crate::editing::{Editable, Editing};
 use crate::form::{self, Refusal};
 use crate::held::{Folded, Prices, Unsents};
 use crate::layers::{Sheeted, raised};
@@ -43,8 +43,8 @@ use crate::pending::{Asks, Heard, Pending};
 use crate::places::{Place, Question};
 use crate::restore::{self, Ends, Restore, Restoring};
 use crate::runtime::{
-    self, Act, AppEffect, Context, Core, Effect, Gate, Input, Kept, Listening, Local, Secret, When,
-    alert, pressed,
+    self, Act, AppEffect, Context, Core, Effect, Gate, Input, Kept, Listening, Local, When, alert,
+    pressed,
 };
 use crate::todoparts::{
     Acting, Standing, Verb, acts, begin, chips, conflicts, headline, is_open, kind, markup, said,
@@ -249,7 +249,7 @@ impl Model {
             editing: Editing::default(),
             inset: Inset::NONE,
             defer: Deferring::Shut,
-            level: Levelling::Shut,
+            level: Levelling::default(),
             folds: Folds::new(),
             owed: Owed::Nothing,
             ticking: BTreeMap::new(),
@@ -456,42 +456,32 @@ impl Model {
                     return Vec::new();
                 }
                 self.filing = true;
-                vec![Effect::Other(AppEffect::Act {
-                    act: self.build(),
-                    ask: Ask::Built,
-                    secret: Secret::None,
-                })]
+                vec![runtime::act(Ask::Built, self.build())]
             }
             Msg::OpenEdit => {
-                let now = utc_ms(self.page_now());
-                if let (Some(e), Reading::Val { v: page }) =
-                    (self.entry().cloned(), &self.page.reading)
-                {
-                    // A todo whose fulfillment its members make has no goals of its own.
-                    let does = if page.rule.is_empty() {
-                        Editable::of(&e, &page.moves)
-                    } else {
-                        Editable::Holds
-                    };
-                    self.editing.open(&e, &does, now);
-                }
-                Vec::new()
+                let mut editing = std::mem::take(&mut self.editing);
+                let out = self
+                    .stored()
+                    .map_or_else(Vec::new, |stored| editing.open_sheet(&stored));
+                self.editing = editing;
+                out
             }
             Msg::Edit(m) => {
-                let rows = match &self.fold {
-                    Reading::Val { v } => v.as_ref(),
-                    Reading::Loading | Reading::Error { .. } => None,
-                };
-                self.editing
-                    .update(&self.chain, rows, m)
-                    .effects(Ask::Written { write: Write::Save })
+                let mut editing = std::mem::take(&mut self.editing);
+                let out = editing.update(
+                    &self.chain,
+                    self.rows(),
+                    m,
+                    |_| self.stored(),
+                    |_| Ask::Written { write: Write::Save },
+                );
+                self.editing = editing;
+                out
             }
             Msg::Defer(m) => self.deferred(m),
-            Msg::Level(m) => match self.level.update(&self.chain, m) {
-                level::Asks::Nothing => Vec::new(),
-                level::Asks::Say(words) => vec![alert(words.to_owned())],
-                level::Asks::Act(act) => self.keep(Write::Level, act),
-            },
+            Msg::Level(m) => self.level.update(&self.chain, m, |_| Ask::Written {
+                write: Write::Level,
+            }),
             Msg::Tick(line) => self.tick(line),
             Msg::Flip(part) => {
                 self.folds.set(part, self.fold(part).flip()).ok();
@@ -515,23 +505,34 @@ impl Model {
         }
     }
 
+    fn stored(&self) -> Option<Stored<'_>> {
+        let entry = self.entry()?;
+        let page = match &self.page.reading {
+            Reading::Val { v } => v,
+            Reading::Loading | Reading::Error { .. } => return None,
+        };
+        Some(Stored {
+            entry,
+            of: entry.authored.as_ref()?,
+            // A todo whose fulfillment its members make has no goals of its own.
+            does: if page.rule.is_empty() {
+                Editable::of(entry, &page.moves)
+            } else {
+                Editable::Holds
+            },
+            now: utc_ms(self.page_now()),
+        })
+    }
+
     fn write(&mut self, w: Write, update: UpdateTodo) -> Vec<Fx> {
+        if !self.writes() {
+            return Vec::new();
+        }
         let act = Act::Update {
             chain: self.chain.clone(),
             update: Box::new(update),
         };
-        self.keep(w, act)
-    }
-
-    fn keep(&mut self, w: Write, act: Act) -> Vec<Fx> {
-        if !self.writes() {
-            return Vec::new();
-        }
-        vec![Effect::Other(AppEffect::Act {
-            ask: Ask::Written { write: w },
-            act,
-            secret: Secret::None,
-        })]
+        vec![runtime::act(Ask::Written { write: w }, act)]
     }
 
     fn run(&mut self, acting: Acting) -> Vec<Fx> {
@@ -846,14 +847,14 @@ impl Model {
         if let Write::Tick { line } = write {
             self.ticking.remove(&line);
         }
-        let form = match (write, &mut self.level) {
-            (Write::Save, _) => return self.editing.refused(words),
-            (Write::Defer, _) => match &mut self.defer {
+        let form = match write {
+            Write::Save => return self.editing.refused(&self.id, words),
+            Write::Level => return self.level.refused(&self.id, words),
+            Write::Defer => match &mut self.defer {
                 Deferring::Open { said, .. } => Some(said),
                 Deferring::Shut => None,
             },
-            (Write::Level, Levelling::Open { said, .. }) => Some(said),
-            (Write::Act { .. } | Write::Tick { .. } | Write::Level, _) => None,
+            Write::Act { .. } | Write::Tick { .. } => None,
         };
         match form {
             Some(said) => {
@@ -933,7 +934,10 @@ impl Model {
                 let title = self.entry().map_or_else(|| self.id.clone(), headline);
                 said(acting, &title, |of| Ask::Undo { of })
             }
-            Write::Save => self.editing.saved(),
+            Write::Save => {
+                self.editing.saved(&self.id);
+                vec![editing::saved()]
+            }
             Write::Defer => {
                 let day = match &self.defer {
                     Deferring::Open { day, .. } => day.clone(),
@@ -947,7 +951,7 @@ impl Model {
             }
             Write::Tick { .. } => Vec::new(),
             Write::Level => {
-                self.level = Levelling::Shut;
+                self.level.saved(&self.id);
                 vec![Effect::Toast {
                     words: format!("set the level of {}", self.id),
                     kind: ToastKind::Info,

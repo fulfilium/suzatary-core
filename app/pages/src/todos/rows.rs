@@ -313,7 +313,8 @@ impl Model {
             )),
             (self.writes() && is_open(e))
                 .then(|| button("Add a step", Go::Act(Msg::Under(id.clone())))),
-            offers(Verb::Cancel).then(|| verb(Verb::Cancel)),
+            // A past row asks what happened, and its "Not done" is this act.
+            (offers(Verb::Cancel) && self.missed_on(id).is_none()).then(|| verb(Verb::Cancel)),
         ]
         .into_iter()
         .flatten()

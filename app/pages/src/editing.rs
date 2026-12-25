@@ -19,9 +19,10 @@ use viewtree::node::slot;
 use viewtree::{Node, view};
 
 use crate::form::{self, LINE, Markup, Refusal};
+use crate::forms::{Draft, Forms};
 use crate::groups::Chip;
 use crate::held::Folded;
-use crate::runtime::{Act, AppEffect, Effect, Secret, alert};
+use crate::runtime::{Act, Effect, act, alert};
 use crate::serves::{Asked, ServesMsg, Serving};
 use crate::todoparts::{is_open, kind};
 
@@ -30,6 +31,8 @@ const DUE: &str = "edit-due";
 const DAYS: &str = "edit-days";
 /// Where a refusal of the whole edit stands.
 const WHOLE: &str = "edit";
+const CHANGED: &str =
+    "This todo changed after you opened this form. Save again to put your words over that change.";
 
 /// When the todo is to be done, as typed.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -104,17 +107,9 @@ pub(crate) struct Form {
     said: Option<(&'static str, Refusal)>,
 }
 
-/// The sheet and the form it holds. A sheet shut without a Save keeps its form, so a tap beside it loses no words; the
-/// form goes when another todo is opened, when the todo has changed, and when it is saved. Save shuts the sheet at once,
-/// and a refusal opens it again.
-#[derive(Debug, Clone, Default)]
-pub(crate) enum Editing {
-    #[default]
-    Empty,
-    Shut(Box<Form>),
-    Open(Box<Form>),
-    Sent(Box<Form>),
-}
+/// The sheet holds the open form. A sheet shut without a Save keeps its form, so a tap beside it loses no words. Save
+/// shuts the sheet at once.
+pub(crate) type Editing = Forms<Form>;
 
 #[derive(Debug, Clone)]
 pub enum EditMsg {
@@ -130,38 +125,25 @@ pub enum EditMsg {
     Save,
 }
 
-/// What the page does after a message.
-pub(crate) enum Asks {
-    Nothing,
-    Focus(String),
-    Say {
-        words: String,
-        field: Option<String>,
-    },
-    Act(Act),
-}
-
 /// What the store lets the sheet edit of a todo.
 pub(crate) enum Editable<'a> {
     Acts(Option<&'a Work>),
     Holds,
 }
 
-impl Asks {
-    pub(crate) fn effects<A>(self, ask: A) -> Vec<Effect<A>> {
-        match self {
-            Asks::Nothing => Vec::new(),
-            Asks::Focus(field) => vec![Effect::Focus { field }],
-            Asks::Say { words, field } => std::iter::once(alert(words))
-                .chain(field.map(|field| Effect::Focus { field }))
-                .collect(),
-            Asks::Act(act) => vec![Effect::Other(AppEffect::Act {
-                ask,
-                act,
-                secret: Secret::None,
-            })],
-        }
-    }
+/// A todo as the store holds it now.
+pub(crate) struct Stored<'a> {
+    pub(crate) entry: &'a Entry,
+    pub(crate) of: &'a Authored,
+    pub(crate) does: Editable<'a>,
+    pub(crate) now: NaiveDateTime,
+}
+
+/// Whether the store changed a part of the todo that was also typed in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Meets {
+    Apart,
+    Clash,
 }
 
 impl<'a> Editable<'a> {
@@ -183,7 +165,13 @@ fn typed_form(stored: &str) -> String {
 }
 
 impl Form {
-    fn of(e: &Entry, of: Authored, does: &Editable, now: NaiveDateTime) -> Form {
+    fn of(stored: &Stored) -> Form {
+        let Stored {
+            entry,
+            of,
+            does,
+            now,
+        } = stored;
         let plan = match does {
             Editable::Holds => None,
             Editable::Acts(work) => {
@@ -193,7 +181,7 @@ impl Form {
                         of.spec
                             .as_deref()
                             .and_then(|spec| term_json::from_json(spec).ok())
-                            .and_then(|term| Recurrence::in_force(&term, now))
+                            .and_then(|term| Recurrence::in_force(&term, *now))
                             .map_or(When::Neither, |round| {
                                 When::Repeats(round.days().to_string())
                             })
@@ -208,8 +196,8 @@ impl Form {
             }
         };
         Form {
-            todo: e.todo.clone(),
-            unconfirmed: e.unconfirmed,
+            todo: entry.todo.clone(),
+            unconfirmed: entry.unconfirmed,
             body: Markup::of(typed_form(&of.body)),
             detail: Markup::of(typed_form(&of.detail)),
             waiting: of.waiting_on.clone(),
@@ -217,21 +205,48 @@ impl Form {
             switched: BTreeSet::new(),
             more: Fold::Shut,
             said: None,
-            of,
+            of: (*of).clone(),
         }
     }
 
-    /// Whether the form still edits what `now` holds.
-    fn edits(&self, now: &Authored) -> bool {
-        let read = |a: &Authored| {
-            (
-                a.body.clone(),
-                a.detail.clone(),
-                a.waiting_on.clone(),
-                a.spec.clone(),
-            )
+    /// Puts what is typed over what the store holds now. A part that nobody typed in takes the store's words.
+    fn rebase(&mut self, stored: &Stored) -> Meets {
+        let fresh = Form::of(stored);
+        let mut meets = Meets::Apart;
+        let mut takes = |typed: &str, was: &str, now: &str| {
+            let (typed, was, now) = (typed.trim(), was.trim(), now.trim());
+            if typed != was && was != now && typed != now {
+                meets = Meets::Clash;
+            }
+            typed == was && was != now
         };
-        read(&self.of) == read(now)
+        for (mine, was, theirs) in [
+            (&mut self.body, &self.of.body, fresh.body),
+            (&mut self.detail, &self.of.detail, fresh.detail),
+        ] {
+            if takes(&mine.text, &typed_form(was), &theirs.text) {
+                mine.reset(theirs.text);
+            }
+        }
+        if takes(&self.waiting, &self.of.waiting_on, &fresh.waiting) {
+            self.waiting = fresh.waiting;
+        }
+        match (&mut self.plan, fresh.plan) {
+            (Some(plan), Some(now)) => {
+                if plan.when == plan.was {
+                    plan.when = now.was.clone();
+                } else if plan.was != now.was && plan.when != now.was {
+                    meets = Meets::Clash;
+                }
+                plan.was = now.was;
+                plan.serving.rebase(now.serving);
+            }
+            (none @ None, now) => *none = now,
+            (Some(_), None) => {}
+        }
+        self.unconfirmed = fresh.unconfirmed;
+        self.of = fresh.of;
+        meets
     }
 
     fn edited(&mut self) {
@@ -241,7 +256,8 @@ impl Form {
         }
     }
 
-    fn typed(&mut self, m: EditMsg) -> Asks {
+    /// The field that takes the focus.
+    fn typed(&mut self, m: EditMsg) -> Option<String> {
         self.edited();
         match (m, &mut self.plan) {
             (EditMsg::Body(words), _) => self.body.text = words,
@@ -267,7 +283,7 @@ impl Form {
                 ServesMsg::Typed { goal, level, words } => plan.serving.typed(goal, level, words),
                 ServesMsg::Find(words) => plan.serving.find(words),
                 ServesMsg::Add(goal) => {
-                    return plan.serving.add(goal).map_or(Asks::Nothing, Asks::Focus);
+                    return plan.serving.add(goal);
                 }
                 ServesMsg::TakeOff(goal) => plan.serving.take_off(goal),
                 ServesMsg::Send => {}
@@ -284,12 +300,18 @@ impl Form {
             (EditMsg::Kind(_) | EditMsg::When(_) | EditMsg::Serves(_), None)
             | (EditMsg::Shut | EditMsg::Save, _) => {}
         }
-        Asks::Nothing
+        None
     }
 
     fn chips(&self, rows: Option<&Folded>) -> Vec<Chip> {
         rows.map(|rows| rows.groups().chips(&self.todo))
             .unwrap_or_default()
+    }
+
+    /// New editors for the two texts, for a form that comes back to the page.
+    fn reopen(&mut self) {
+        self.body.reopen();
+        self.detail.reopen();
     }
 
     /// The groups the edit leaves the todo in.
@@ -309,7 +331,7 @@ impl Form {
         };
         let body = changed(&self.body, &self.of.body);
         if body.as_ref().is_some_and(String::is_empty) {
-            return Err(self.refuse(BODY, "Say what is to be done."));
+            return Err(self.say(BODY, "Say what is to be done."));
         }
         let detail = changed(&self.detail, &self.of.detail);
         let waiting = self.waiting.trim();
@@ -320,7 +342,7 @@ impl Form {
             .filter(|plan| plan.when != plan.was)
             .map(|plan| plan.when.read())
             .transpose()
-            .map_err(|(field, words)| self.refuse(field, words))?;
+            .map_err(|(field, words)| self.say(field, words))?;
         let goals = self
             .plan
             .as_mut()
@@ -354,7 +376,7 @@ impl Form {
         }))
     }
 
-    fn refuse(&mut self, field: &'static str, words: &str) -> (Option<String>, String) {
+    fn say(&mut self, field: &'static str, words: &str) -> (Option<String>, String) {
         let mut said = Refusal::default();
         said.say(words);
         self.said = Some((field, said));
@@ -461,86 +483,101 @@ impl Form {
     }
 }
 
-impl Editing {
-    pub(crate) fn open(&mut self, e: &Entry, does: &Editable, now: NaiveDateTime) {
-        let Some(of) = e.authored.clone() else {
-            return;
-        };
-        *self = match std::mem::take(self) {
-            Editing::Shut(mut form) | Editing::Open(mut form) | Editing::Sent(mut form)
-                if form.todo == e.todo && form.edits(&of) =>
-            {
-                form.body.reopen();
-                form.detail.reopen();
-                Editing::Open(form)
+impl Draft for Form {
+    fn todo(&self) -> &str {
+        &self.todo
+    }
+
+    fn refuse(&mut self, words: &str) {
+        self.reopen();
+        self.say(WHOLE, words);
+    }
+}
+
+impl Forms<Form> {
+    pub(crate) fn open_sheet<A>(&mut self, stored: &Stored) -> Vec<Effect<A>> {
+        let todo = &stored.entry.todo;
+        if self.is_sent(todo) {
+            return vec![Effect::Toast {
+                words: "The last change to this todo is still being saved.".to_owned(),
+                kind: ToastKind::Info,
+            }];
+        }
+        self.open(todo, |typed| match typed {
+            None => Form::of(stored),
+            Some(mut form) => {
+                form.reopen();
+                if form.rebase(stored) == Meets::Clash {
+                    form.say(WHOLE, CHANGED);
+                }
+                form
             }
-            Editing::Empty | Editing::Shut(_) | Editing::Open(_) | Editing::Sent(_) => {
-                Editing::Open(Box::new(Form::of(e, of, does, now)))
-            }
-        };
+        });
+        Vec::new()
     }
 
     pub(crate) fn fold(&self) -> Fold {
-        match self {
-            Editing::Open(_) => Fold::Open,
-            Editing::Empty | Editing::Shut(_) | Editing::Sent(_) => Fold::Shut,
-        }
+        Fold::of_open(self.opened().is_some())
     }
 
-    pub(crate) fn update(&mut self, chain: &str, rows: Option<&Folded>, m: EditMsg) -> Asks {
-        let Editing::Open(form) = self else {
-            return Asks::Nothing;
+    /// `stored` gives the todo as the store holds it, and `ask` names the todo that the act is about.
+    pub(crate) fn update<'a, A>(
+        &mut self,
+        chain: &str,
+        rows: Option<&Folded>,
+        m: EditMsg,
+        stored: impl FnOnce(&str) -> Option<Stored<'a>>,
+        ask: impl FnOnce(String) -> A,
+    ) -> Vec<Effect<A>> {
+        let Some(form) = self.opened_mut() else {
+            return Vec::new();
         };
-        let (next, asks) = match m {
-            EditMsg::Shut => (Editing::Shut as fn(_) -> _, Asks::Nothing),
-            EditMsg::Save => match form.read(rows) {
-                Err((field, words)) => return Asks::Say { words, field },
-                Ok(None) => {
-                    *self = Editing::Empty;
-                    return Asks::Nothing;
-                }
-                Ok(Some(edited)) => (
-                    Editing::Sent as fn(_) -> _,
-                    Asks::Act(Act::Edit {
-                        chain: chain.to_owned(),
-                        edited: Box::new(edited),
-                    }),
-                ),
-            },
-            m => return form.typed(m),
-        };
-        if let Editing::Open(form) = std::mem::take(self) {
-            *self = next(form);
-        }
-        asks
-    }
-
-    pub(crate) fn saved<A>(&mut self) -> Vec<Effect<A>> {
-        if let Editing::Sent(_) = self {
-            *self = Editing::Empty;
-        }
-        vec![Effect::Toast {
-            words: "Saved".to_owned(),
-            kind: ToastKind::Info,
-        }]
-    }
-
-    /// The box took nothing: the form that was sent stands again as it was typed, with the reason above Save.
-    pub(crate) fn refused<A>(&mut self, words: String) -> Vec<Effect<A>> {
-        *self = match std::mem::take(self) {
-            Editing::Sent(mut form) => {
-                form.refuse(WHOLE, &words);
-                Editing::Open(form)
+        match m {
+            EditMsg::Shut => {
+                self.shut();
+                Vec::new()
             }
-            editing @ (Editing::Empty | Editing::Shut(_) | Editing::Open(_)) => editing,
-        };
-        vec![alert(words)]
+            EditMsg::Save => {
+                let meets = stored(&form.todo).map_or(Meets::Apart, |now| form.rebase(&now));
+                if meets == Meets::Clash {
+                    form.say(WHOLE, CHANGED);
+                    return vec![alert(CHANGED.to_owned())];
+                }
+                match form.read(rows) {
+                    Err((field, words)) => std::iter::once(alert(words))
+                        .chain(field.map(|field| Effect::Focus { field }))
+                        .collect(),
+                    Ok(None) => {
+                        self.forget();
+                        Vec::new()
+                    }
+                    Ok(Some(edited)) => {
+                        self.send();
+                        let ask = ask(edited.todo.clone());
+                        let edit = Act::Edit {
+                            chain: chain.to_owned(),
+                            edited: Box::new(edited),
+                        };
+                        vec![act(ask, edit)]
+                    }
+                }
+            }
+            m => form
+                .typed(m)
+                .map(|field| Effect::Focus { field })
+                .into_iter()
+                .collect(),
+        }
     }
 
     pub(crate) fn view(&self, rows: Option<&Folded>, today: NaiveDate) -> Node<EditMsg> {
-        match self {
-            Editing::Open(form) => form.view(rows, today),
-            Editing::Empty | Editing::Shut(_) | Editing::Sent(_) => slot(None),
-        }
+        slot(self.opened().map(|form| form.view(rows, today)))
+    }
+}
+
+pub(crate) fn saved<A>() -> Effect<A> {
+    Effect::Toast {
+        words: "Saved".to_owned(),
+        kind: ToastKind::Info,
     }
 }

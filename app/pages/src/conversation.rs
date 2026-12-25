@@ -35,9 +35,7 @@ use crate::pending::{Asks, Heard};
 use crate::places::Place;
 use crate::refused;
 use crate::restore::{self, Ends, Restore, Restoring};
-use crate::runtime::{
-    self, Act, AppEffect, Context, Kept, Listening, Local, Reach, Secret, Window,
-};
+use crate::runtime::{self, Act, AppEffect, Context, Kept, Listening, Local, Reach, Window};
 use crate::slices::Slices;
 use crate::zone;
 use components::{Count, Disclosure, Fold, Folds, Label};
@@ -683,13 +681,12 @@ impl Program for Conversation {
                 }));
                 effects
             }
-            Msg::Forget(fact) => vec![Effect::Other(AppEffect::Act {
-                ask: Ask::Forget(fact),
-                act: Act::Forget {
+            Msg::Forget(fact) => vec![runtime::act(
+                Ask::Forget(fact),
+                Act::Forget {
                     fact: suzatary_memory::secretary::memory::FactId(fact),
                 },
-                secret: Secret::None,
-            })],
+            )],
             Msg::Rename => {
                 let stored = payload(m).map(|p| p.title.clone()).unwrap_or_default();
                 m.renaming = Some(stored);

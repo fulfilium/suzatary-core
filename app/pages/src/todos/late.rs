@@ -5,27 +5,35 @@ use chrono::NaiveDate;
 use components::{Go, button};
 use suzatary_api::wire::{Edited, Timing};
 use viewtree::Attr::{AriaLabel, Data, Role};
+use viewtree::kit::para;
 use viewtree::{Node, view};
 
 use super::{Fx, Model, Msg};
 use crate::actions::Past;
 use crate::chrome::percent;
 use crate::form::{self, Refusal};
-use crate::runtime::{self, Act, AppEffect, Effect, When, alert};
+use crate::forms::{Draft, SAVING};
+use crate::runtime::{Act, When, act, alert};
 use crate::todoparts::{Acting, Verb};
 use crate::zone::noon;
 
-/// The question that is open under a past row, of at most one row at a time.
-#[derive(Debug, Clone, Default)]
-pub(crate) enum Late {
-    #[default]
-    Shut,
-    Asks {
-        todo: String,
-        what: Closing,
-        day: String,
-        said: Refusal,
-    },
+/// The question under a past row.
+#[derive(Debug, Clone)]
+pub(crate) struct Late {
+    todo: String,
+    what: Closing,
+    day: String,
+    said: Refusal,
+}
+
+impl Draft for Late {
+    fn todo(&self) -> &str {
+        &self.todo
+    }
+
+    fn refuse(&mut self, words: &str) {
+        self.said.say(words);
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -63,59 +71,47 @@ fn read(what: Closing, day: &str, today: NaiveDate) -> Result<NaiveDate, &'stati
 
 impl Model {
     pub(super) fn late(&mut self, msg: LateMsg) -> Vec<Fx> {
-        match (msg, &mut self.late) {
-            (
-                LateMsg::Ask { todo, what, .. },
-                Late::Asks {
-                    todo: open,
-                    what: asked,
-                    ..
-                },
-            ) if *open == todo && *asked == what => {
-                self.late = Late::Shut;
-                Vec::new()
+        match (msg, self.late.opened_mut()) {
+            (LateMsg::Ask { todo, what, .. }, Some(open))
+                if open.todo == todo && open.what == what =>
+            {
+                self.late.forget();
             }
-            (LateMsg::Ask { todo, what, day }, _) => {
-                self.late = Late::Asks {
-                    todo,
-                    what,
-                    day,
-                    said: Refusal::default(),
-                };
-                Vec::new()
+            (LateMsg::Ask { todo, what, day }, _) => self.late.open(&todo, |typed| {
+                typed
+                    .filter(|late| late.what == what)
+                    .unwrap_or_else(|| Late {
+                        todo: todo.clone(),
+                        what,
+                        day,
+                        said: Refusal::default(),
+                    })
+            }),
+            (LateMsg::Day(words), Some(late)) => {
+                late.said.edited();
+                late.day = words;
             }
-            (LateMsg::Day(words), Late::Asks { day, said, .. }) => {
-                said.edited();
-                *day = words;
-                Vec::new()
-            }
-            (LateMsg::Save, Late::Asks { .. }) => self.late_saved(),
-            (LateMsg::Day(_) | LateMsg::Save, Late::Shut) => Vec::new(),
+            (LateMsg::Save, Some(_)) => return self.late_saved(),
+            (LateMsg::Day(_) | LateMsg::Save, None) => {}
         }
+        Vec::new()
     }
 
     fn late_saved(&mut self) -> Vec<Fx> {
         let today = self.today();
-        let Late::Asks {
-            todo,
-            what,
-            day,
-            said,
-        } = &mut self.late
-        else {
+        let Some(late) = self.late.opened_mut() else {
             return Vec::new();
         };
-        let day = match read(*what, day, today) {
+        let day = match read(late.what, &late.day, today) {
             Ok(day) => day,
             Err(why) => {
-                said.say(why);
+                late.said.say(why);
                 return vec![alert(why.to_owned())];
             }
         };
-        let (todo, what) = (todo.clone(), *what);
+        let (todo, what) = (late.todo.clone(), late.what);
         match what {
             Closing::Done => {
-                self.late = Late::Shut;
                 let when = if day == today {
                     When::Now
                 } else {
@@ -125,37 +121,23 @@ impl Model {
                 };
                 self.act_at(&todo, Acting::Verb(Verb::Done), when)
             }
-            Closing::NewDate => vec![Effect::Other(AppEffect::Act {
-                ask: super::Ask::NewDate,
-                act: Act::Edit {
-                    chain: self.chain.clone(),
-                    edited: Box::new(Edited {
-                        todo,
-                        body: None,
-                        detail: None,
-                        waiting_on: None,
-                        timing: Some(Timing::Due { day }),
-                        goals: Vec::new(),
-                        groups: Vec::new(),
-                    }),
-                },
-                secret: runtime::Secret::None,
-            })],
-        }
-    }
-
-    /// The box's answer to a new date.
-    pub(super) fn redated(&mut self, answer: Result<(), String>) -> Vec<Fx> {
-        match answer {
-            Ok(()) => {
-                self.late = Late::Shut;
-                Vec::new()
-            }
-            Err(words) => {
-                if let Late::Asks { said, .. } = &mut self.late {
-                    said.say(&words);
-                }
-                vec![alert(words)]
+            Closing::NewDate => {
+                self.late.send();
+                vec![act(
+                    super::Ask::NewDate(todo.clone()),
+                    Act::Edit {
+                        chain: self.chain.clone(),
+                        edited: Box::new(Edited {
+                            todo,
+                            body: None,
+                            detail: None,
+                            waiting_on: None,
+                            timing: Some(Timing::Due { day }),
+                            goals: Vec::new(),
+                            groups: Vec::new(),
+                        }),
+                    },
+                )]
             }
         }
     }
@@ -163,6 +145,9 @@ impl Model {
     /// The three answers under a past row, and the question of the one that is open.
     pub(super) fn late_view(&self, past: &Past<'_>) -> Vec<Node<Msg>> {
         let id = &past.entry.todo;
+        if self.late.is_sent(id) {
+            return vec![para("meta", SAVING)];
+        }
         let asks = |what: Closing, day: String| {
             Msg::Late(LateMsg::Ask {
                 todo: id.clone(),
@@ -171,18 +156,10 @@ impl Model {
             })
         };
         let today = self.today();
-        let open = match &self.late {
-            Late::Asks {
-                todo,
-                what,
-                day,
-                said,
-            } if todo == id => Some((*what, day, said)),
-            Late::Asks { .. } | Late::Shut => None,
-        };
-        let pressed = match open {
-            Some((Closing::Done, ..)) => "done",
-            Some((Closing::NewDate, ..)) => "date",
+        let open = self.late.open_on(id);
+        let pressed = match open.map(|late| late.what) {
+            Some(Closing::Done) => "done",
+            Some(Closing::NewDate) => "date",
             None => "",
         };
         let answers = view! { Div "lateanswers" {Role => "group", AriaLabel => "What happened", Data("asked") => pressed} [
@@ -190,17 +167,17 @@ impl Model {
             button("Not done", Go::Act(Msg::Act(id.clone(), Verb::Cancel))),
             button("New date", Go::Act(asks(Closing::NewDate, String::new()))),
         ] };
-        let question = open.map(|(what, day, said)| {
-            let (label, days) = match what {
+        let question = open.map(|late| {
+            let (label, days) = match late.what {
                 Closing::Done => ("Done on", form::until(today)),
                 Closing::NewDate => ("New date", form::since(today)),
             };
             view! { Div "latequestion" [
                 view! { Div "lateday" [
-                    form::day(&format!("late-{id}"), label, days, day, said, |t| Msg::Late(LateMsg::Day(t))),
+                    form::day(&format!("late-{id}"), label, days, &late.day, &late.said, |t| Msg::Late(LateMsg::Day(t))),
                     button("Save", Go::Act(Msg::Late(LateMsg::Save))),
                 ] },
-                self.levels_on(what, day, past),
+                self.levels_on(late.what, &late.day, past),
             ] }
         });
         std::iter::once(answers).chain(question).collect()

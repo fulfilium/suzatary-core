@@ -406,11 +406,7 @@ pub(crate) fn begin<A>(
             how: Revision::Redo,
         },
     };
-    Effect::Other(AppEffect::Act {
-        ask,
-        act,
-        secret: crate::runtime::Secret::None,
-    })
+    crate::runtime::act(ask, act)
 }
 
 /// Where an act puts its todo at the tap, before the box answers.

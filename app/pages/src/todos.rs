@@ -1,5 +1,5 @@
 //! Home: what to do next, what waits, and how things stand. The rows are the open chain's todos in
-//! the order of `suzatary todos open`; the page filters that order and never sorts.
+//! the order of `suzatary todos open`, which `actions::ordered` states; the page filters it.
 
 mod late;
 mod rows;
@@ -35,11 +35,12 @@ pub use self::rows::Spot;
 use self::rows::{Shown, Within};
 use crate::actions::Actions;
 use crate::chrome::{self, Chrome, Masthead, Shape, Width, empty, mark};
-use crate::editing::{EditMsg, Editable, Editing};
+use crate::editing::{self, EditMsg, Editable, Editing, Stored};
 use crate::form::{self, Markup, Refusal};
+use crate::forms::Forms;
 use crate::held::{Folded, Prices, Unsents};
 use crate::layers::{Sheeted, raised};
-use crate::level::{Asks, LevelMsg, Levelling};
+use crate::level::{LevelMsg, Levelling};
 use crate::needsyou::Route;
 use crate::part::Mark;
 use crate::pile::{self, Item, Taps};
@@ -115,10 +116,12 @@ pub enum Ask {
     Added,
     Act(parts::Asked),
     Reread,
-    Level,
-    /// The new date of a todo past its deadline.
-    NewDate,
-    Edited,
+    /// The level of this goal.
+    Level(String),
+    /// The new date of this todo, past its deadline.
+    NewDate(String),
+    /// The edit of this todo.
+    Edited(String),
 }
 
 viewtree::kinded!(Ask: Fold, Added, Act, Reread, Level, NewDate, Edited);
@@ -247,6 +250,17 @@ struct Lists<'a> {
     waiting: Vec<Shown<'a>>,
 }
 
+impl<'a> Lists<'a> {
+    fn all(self) -> Vec<Shown<'a>> {
+        let Self {
+            past,
+            next,
+            waiting,
+        } = self;
+        past.into_iter().chain(next).chain(waiting).collect()
+    }
+}
+
 #[derive(Clone)]
 pub struct Model {
     context: Context,
@@ -271,7 +285,7 @@ pub struct Model {
     problem: Option<String>,
     cursor: String,
     sheet: Sheet,
-    late: Late,
+    late: Forms<Late>,
     level: Levelling,
     editing: Editing,
 }
@@ -341,9 +355,9 @@ impl Model {
             problem: None,
             cursor: String::new(),
             sheet: Sheet::blank(),
-            late: Late::default(),
-            level: Levelling::default(),
-            editing: Editing::default(),
+            late: Forms::default(),
+            level: Forms::default(),
+            editing: Forms::default(),
         }
     }
 
@@ -443,12 +457,7 @@ impl Model {
     /// then the settled ones.
     fn found<'a>(&self, fold: &'a Folded, words: &str) -> Vec<Shown<'a>> {
         let words: Vec<String> = words.split_whitespace().map(str::to_lowercase).collect();
-        let Lists {
-            past,
-            next,
-            waiting,
-        } = self.lists(fold);
-        let mut found: Vec<Shown<'a>> = past.into_iter().chain(next).chain(waiting).collect();
+        let mut found = self.lists(fold).all();
         let listed: BTreeSet<&str> = found
             .iter()
             .map(|shown| shown.entry().todo.as_str())
@@ -513,8 +522,7 @@ impl Model {
         stops.extend(first.iter().map(|shown| row(NEXT, shown)));
         stops.extend(line(MORE, NEXT, more));
         stops.extend(line(WAITING, WAITING, &waiting));
-        let planned: Vec<Shown<'_>> = next.into_iter().chain(waiting).collect();
-        stops.extend(self.stand_stops(fold, &planned));
+        stops.extend(self.stand_stops(fold, &self.lists(fold).all()));
         stops
     }
 
@@ -648,36 +656,40 @@ impl Model {
             }
             Msg::Sheet(m) => self.sheeted(m),
             Msg::Late(m) => self.late(m),
-            Msg::Level(m) => match self.level.update(&self.chain, m) {
-                Asks::Nothing => Vec::new(),
-                Asks::Say(words) => vec![alert(words.to_owned())],
-                Asks::Act(act) => vec![Effect::Other(AppEffect::Act {
-                    ask: Ask::Level,
-                    act,
-                    secret: runtime::Secret::None,
-                })],
-            },
+            Msg::Level(m) => self.level.update(&self.chain, m, Ask::Level),
             Msg::OpenEdit(todo) => {
-                if let Some((fold, e)) = self
-                    .fold
-                    .as_ref()
-                    .and_then(|fold| Some((fold, fold.entry(&todo)?)))
-                {
-                    let does = if fold.needs(&self.chain).prices() {
-                        Editable::of(e, fold.works(&todo))
-                    } else {
-                        Editable::Holds
-                    };
-                    self.editing.open(e, &does, utc_ms(self.at_ms()));
-                }
-                Vec::new()
+                let mut editing = std::mem::take(&mut self.editing);
+                let out = self
+                    .stored(&todo)
+                    .map_or_else(Vec::new, |stored| editing.open_sheet(&stored));
+                self.editing = editing;
+                out
             }
-            Msg::Edit(m) => self
-                .editing
-                .update(&self.chain, self.fold.as_ref(), m)
-                .effects(Ask::Edited),
+            Msg::Edit(m) => {
+                let mut editing = std::mem::take(&mut self.editing);
+                let rows = self.fold.as_ref();
+                let out =
+                    editing.update(&self.chain, rows, m, |todo| self.stored(todo), Ask::Edited);
+                self.editing = editing;
+                out
+            }
             Msg::Retry => self.retry(),
         }
+    }
+
+    fn stored(&self, todo: &str) -> Option<Stored<'_>> {
+        let fold = self.fold.as_ref()?;
+        let entry = fold.entry(todo)?;
+        Some(Stored {
+            entry,
+            of: entry.authored.as_ref()?,
+            does: if fold.needs(&self.chain).prices() {
+                Editable::of(entry, fold.works(todo))
+            } else {
+                Editable::Holds
+            },
+            now: utc_ms(self.at_ms()),
+        })
     }
 
     fn look(&mut self) -> Vec<Fx> {
@@ -817,14 +829,13 @@ impl Model {
                 };
                 self.sheet.said.1.edited();
                 self.adding = Adding::Writing;
-                vec![Effect::Other(AppEffect::Act {
-                    ask: Ask::Added,
-                    act: Act::Add {
+                vec![runtime::act(
+                    Ask::Added,
+                    Act::Add {
                         chain: self.chain.clone(),
                         todo: Box::new(todo),
                     },
-                    secret: runtime::Secret::None,
-                })]
+                )]
             }
         }
     }
@@ -836,6 +847,9 @@ impl Model {
     fn act_at(&mut self, todo: &str, acting: Acting, when: When) -> Vec<Fx> {
         if !self.writes() {
             return Vec::new();
+        }
+        if self.late.open_on(todo).is_some() {
+            self.late.forget();
         }
         let title = self.entry(todo).map_or_else(|| todo.to_owned(), headline);
         self.taps
@@ -1055,23 +1069,27 @@ impl Model {
         match ask {
             // The fold, or its refusal, arrives through the fold's own watch; the answer only ends the wait.
             Ask::Fold | Ask::Reread => Vec::new(),
-            Ask::Level => match answered::<runtime::Kept>(answer) {
+            Ask::Level(goal) => match answered::<runtime::Kept>(answer) {
                 Ok(runtime::Kept {}) => {
-                    self.level = Levelling::Shut;
+                    self.level.saved(&goal);
                     Vec::new()
                 }
-                Err(words) => {
-                    self.level.refused(&words);
-                    vec![alert(words)]
+                Err(words) => self.level.refused(&goal, words),
+            },
+            Ask::Edited(todo) => match answered::<runtime::Kept>(answer) {
+                Ok(runtime::Kept {}) => {
+                    self.editing.saved(&todo);
+                    vec![editing::saved()]
                 }
+                Err(words) => self.editing.refused(&todo, words),
             },
-            Ask::Edited => match answered::<runtime::Kept>(answer) {
-                Ok(runtime::Kept {}) => self.editing.saved(),
-                Err(words) => self.editing.refused(words),
+            Ask::NewDate(todo) => match answered::<runtime::Kept>(answer) {
+                Ok(runtime::Kept {}) => {
+                    self.late.saved(&todo);
+                    Vec::new()
+                }
+                Err(words) => self.late.refused(&todo, words),
             },
-            Ask::NewDate => {
-                self.redated(answered::<runtime::Kept>(answer).map(|runtime::Kept {}| ()))
-            }
             Ask::Added => match answered::<Added>(answer) {
                 Ok(Added { todo }) => self.added(&todo),
                 Err(words) => {
@@ -1377,10 +1395,9 @@ impl Model {
             self.line(WAITING, "Waiting", "listline", WAITING, &waiting),
             self.pile_view(),
         ];
-        let planned: Vec<Shown<'_>> = next.into_iter().chain(waiting).collect();
         view! { Div "todosparts" [
             view! { Section "todo-next" {AriaLabel => "What to do next"} [actions.into_iter().flatten().collect::<Vec<_>>()] },
-            self.stand(fold, &planned),
+            self.stand(fold, &self.lists(fold).all()),
         ] }
     }
 

@@ -27,10 +27,7 @@ struct Goal<'a> {
 }
 
 fn level(e: &Entry) -> Option<f64> {
-    match e.value {
-        Some(Fulfillment::Number(level)) => Some(level),
-        Some(Fulfillment::Absent(_)) | None => None,
-    }
+    e.value.and_then(Fulfillment::number)
 }
 
 fn is_situation(e: &Entry) -> bool {

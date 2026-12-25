@@ -75,6 +75,15 @@ pub enum Untrusted {
 
 pub type Effect<A> = prosopon::Effect<A, Body, AppEffect<A>>;
 
+/// An act that carries no secret.
+pub(crate) fn act<A>(ask: A, act: Act) -> Effect<A> {
+    Effect::Other(AppEffect::Act {
+        ask,
+        act,
+        secret: Secret::None,
+    })
+}
+
 /// A refusal drawn under its field, said to a screen reader at once: the field's own words are not a live region.
 pub(crate) fn alert<A>(words: String) -> Effect<A> {
     Effect::Announce {

@@ -1,27 +1,35 @@
 //! The form that sets the level of a goal: a percent and the reason for it.
 
 use components::{Disclosure, Fold, Go, button};
-use viewtree::Node;
-use viewtree::view;
+use viewtree::kit::para;
+use viewtree::{Node, view};
 
 use crate::form::{self, Refusal};
-use crate::runtime::Act;
+use crate::forms::{Draft, Forms, SAVING};
+use crate::runtime::{Act, Effect, act, alert};
 use suzatary_api::wire::Levelled;
 use suzatary_todo::wire::todo::{Entry, Fulfillment};
 
 const WHY: &str = "Say why the level is that.";
 
-/// The form of at most one goal at a time.
-#[derive(Debug, Clone, Default)]
-pub(crate) enum Levelling {
-    #[default]
-    Shut,
-    Open {
-        goal: String,
-        percent: String,
-        why: String,
-        said: Refusal,
-    },
+#[derive(Debug, Clone)]
+pub(crate) struct Level {
+    goal: String,
+    percent: String,
+    why: String,
+    said: Refusal,
+}
+
+pub(crate) type Levelling = Forms<Level>;
+
+impl Draft for Level {
+    fn todo(&self) -> &str {
+        &self.goal
+    }
+
+    fn refuse(&mut self, words: &str) {
+        self.said.say(words);
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -33,14 +41,6 @@ pub enum LevelMsg {
     Send,
 }
 
-/// What an edit of the form asks of its page.
-pub(crate) enum Asks {
-    Nothing,
-    /// Say these words to a screen reader; the form shows them.
-    Say(&'static str),
-    Act(Act),
-}
-
 /// The level of a goal as the form starts from it.
 pub(crate) fn now_of(goal: &Entry) -> String {
     goal.value
@@ -48,91 +48,87 @@ pub(crate) fn now_of(goal: &Entry) -> String {
         .map_or_else(String::new, form::as_percent)
 }
 
-impl Levelling {
-    pub(crate) fn update(&mut self, chain: &str, msg: LevelMsg) -> Asks {
-        match (msg, &mut *self) {
-            (LevelMsg::Open { goal, now }, _) => {
-                *self = Levelling::Open {
-                    goal,
+impl Level {
+    fn read(&self) -> Result<Levelled, &'static str> {
+        let percent = form::percent(&self.percent)?;
+        let why = self.why.trim();
+        if why.is_empty() {
+            return Err(WHY);
+        }
+        Ok(Levelled {
+            situation: self.goal.clone(),
+            percent,
+            why: why.to_owned(),
+        })
+    }
+
+    fn view(&self) -> Node<LevelMsg> {
+        view! { Div "draftform" [
+            view! { Div "draftrow" [
+                form::compact("level-percent", "Level, a whole percent", "level, 0 to 100", &self.percent, LevelMsg::Percent, Some(LevelMsg::Send)),
+                form::compact("level-why", "Why this level", "why this level", &self.why, LevelMsg::Why, Some(LevelMsg::Send)),
+                button("Set level", Go::Act(LevelMsg::Send)),
+            ] },
+            self.said.view(),
+        ] }
+    }
+}
+
+impl Forms<Level> {
+    /// `ask` names the goal that the act is about.
+    pub(crate) fn update<A>(
+        &mut self,
+        chain: &str,
+        msg: LevelMsg,
+        ask: impl FnOnce(String) -> A,
+    ) -> Vec<Effect<A>> {
+        match (msg, self.opened_mut()) {
+            (LevelMsg::Open { goal, now }, _) => self.open(&goal, |typed| {
+                typed.unwrap_or_else(|| Level {
+                    goal: goal.clone(),
                     percent: now,
                     why: String::new(),
                     said: Refusal::default(),
-                };
-                Asks::Nothing
+                })
+            }),
+            (LevelMsg::Shut, _) => self.forget(),
+            (LevelMsg::Percent(words), Some(level)) => {
+                level.said.edited();
+                level.percent = words;
             }
-            (LevelMsg::Shut, _) => {
-                *self = Levelling::Shut;
-                Asks::Nothing
+            (LevelMsg::Why(words), Some(level)) => {
+                level.said.edited();
+                level.why = words;
             }
-            (LevelMsg::Percent(words), Levelling::Open { percent, said, .. }) => {
-                said.edited();
-                *percent = words;
-                Asks::Nothing
-            }
-            (LevelMsg::Why(words), Levelling::Open { why, said, .. }) => {
-                said.edited();
-                *why = words;
-                Asks::Nothing
-            }
-            (
-                LevelMsg::Send,
-                Levelling::Open {
-                    goal,
-                    percent,
-                    why,
-                    said,
-                },
-            ) => {
-                let why = why.trim();
-                let read = form::percent(percent);
-                match read.and_then(|percent| {
-                    if why.is_empty() {
-                        Err(WHY)
-                    } else {
-                        Ok(percent)
-                    }
-                }) {
-                    Err(words) => {
-                        said.say(words);
-                        Asks::Say(words)
-                    }
-                    Ok(percent) => {
-                        said.edited();
-                        Asks::Act(Act::Level {
-                            chain: chain.to_owned(),
-                            level: Box::new(Levelled {
-                                situation: goal.clone(),
-                                percent,
-                                why: why.to_owned(),
-                            }),
-                        })
-                    }
+            (LevelMsg::Send, Some(level)) => match level.read() {
+                Err(words) => {
+                    level.said.say(words);
+                    return vec![alert(words.to_owned())];
                 }
-            }
-            (LevelMsg::Percent(_) | LevelMsg::Why(_) | LevelMsg::Send, Levelling::Shut) => {
-                Asks::Nothing
-            }
+                Ok(levelled) => {
+                    level.said.edited();
+                    self.send();
+                    let goal = levelled.situation.clone();
+                    return vec![act(
+                        ask(goal),
+                        Act::Level {
+                            chain: chain.to_owned(),
+                            level: Box::new(levelled),
+                        },
+                    )];
+                }
+            },
+            (LevelMsg::Percent(_) | LevelMsg::Why(_) | LevelMsg::Send, None) => {}
         }
-    }
-
-    /// The box refused the level.
-    pub(crate) fn refused(&mut self, words: &str) {
-        if let Levelling::Open { said, .. } = self {
-            said.say(words);
-        }
+        Vec::new()
     }
 
     /// The line of `goal`, and the form below it where it is open.
     pub(crate) fn view(&self, goal: &str, now: String) -> Node<LevelMsg> {
-        let open = match self {
-            Levelling::Open {
-                goal: open,
-                percent,
-                why,
-                said,
-            } if open == goal => Some((percent, why, said)),
-            Levelling::Open { .. } | Levelling::Shut => None,
-        };
+        if self.is_sent(goal) {
+            return para("meta", SAVING);
+        }
+        let open = self.open_on(goal);
         let flip = match open {
             Some(_) => LevelMsg::Shut,
             None => LevelMsg::Open {
@@ -140,19 +136,13 @@ impl Levelling {
                 now,
             },
         };
-        Disclosure::new("Set the level", Fold::of_open(open.is_some()), format!("levelbody-{goal}")).drawn("setlevel", flip, || {
-            open.into_iter()
-                .map(|(percent, why, said)| {
-                    view! { Div "draftform" [
-                        view! { Div "draftrow" [
-                            form::compact("level-percent", "Level, a whole percent", "level, 0 to 100", percent, LevelMsg::Percent, Some(LevelMsg::Send)),
-                            form::compact("level-why", "Why this level", "why this level", why, LevelMsg::Why, Some(LevelMsg::Send)),
-                            button("Set level", Go::Act(LevelMsg::Send)),
-                        ] },
-                        said.view(),
-                    ] }
-                })
-                .collect()
+        Disclosure::new(
+            "Set the level",
+            Fold::of_open(open.is_some()),
+            format!("levelbody-{goal}"),
+        )
+        .drawn("setlevel", flip, || {
+            open.map(Level::view).into_iter().collect()
         })
     }
 }

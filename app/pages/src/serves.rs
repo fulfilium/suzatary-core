@@ -87,6 +87,11 @@ impl Serving {
         }
     }
 
+    /// The same changes over the links that stand in `now`.
+    pub(crate) fn rebase(&mut self, now: Serving) {
+        self.served = now.served;
+    }
+
     pub(crate) fn edited(&mut self) {
         self.said = None;
     }

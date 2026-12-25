@@ -1,4 +1,5 @@
 use crate::common::*;
+use suzatary_pages::todo::EditMsg;
 use suzatary_pages::todoparts::Acting;
 
 type In = Input<todos::Hold, todos::Ask, todos::Listen>;
@@ -63,14 +64,21 @@ fn list_prices() -> impl Strategy<Value = Value> {
     })
 }
 
+/// The answer to an act that the device kept.
+fn taken() -> Answer {
+    done(&json!({}))
+}
+
+fn refused() -> Answer {
+    Answer::Refused {
+        status: 400,
+        words: "the box says no".to_owned(),
+    }
+}
+
 fn list_host() -> impl Strategy<Value = todos::Msg> {
     use todos::{Ask, Hold, Kept, Listen};
-    let answered = |ask: Ask, body: Value| {
-        host(Input::Answered {
-            ask,
-            answer: done(&body),
-        })
-    };
+    let answered = |ask: Ask, answer: Answer| host(Input::Answered { ask, answer });
     let route = (prop::sample::select(vec!["", "a", "b"]), prop::sample::select(vec!["", "Shared words"]))
         .prop_map(|(selected, shared)| json!({"page": "todos", "conversation": null, "selected": selected, "shared": shared}));
     let kept = prop_oneof![
@@ -98,16 +106,25 @@ fn list_host() -> impl Strategy<Value = todos::Msg> {
         acting: Acting::Verb(Verb::Done),
         title: String::new(),
     });
-    let taken = json!({"type": "Answered", "answer": {"type": "Taken"}, "held": false});
+    let about = |of: fn(String) -> Ask| of("a".to_owned());
+    let asks = vec![
+        act,
+        about(Ask::Level),
+        about(Ask::NewDate),
+        about(Ask::Edited),
+    ];
     prop_oneof![
         held::<Hold, Ask, Listen>(Hold::Fold, list_fold()).prop_map(host),
         held::<Hold, Ask, Listen>(Hold::Prices, list_prices()).prop_map(host),
         held::<Hold, Ask, Listen>(Hold::Unsent, list_unsent()).prop_map(host),
         held::<Hold, Ask, Listen>(Hold::Route, route).prop_map(host),
         kept.prop_map(|(k, v)| heard(Hold::Kept(k), &v)),
-        Just(answered(Ask::Added, json!({"todo": "x"}))),
-        prop::sample::select(vec![act, Ask::Level, Ask::NewDate])
-            .prop_map(move |ask| answered(ask, taken.clone())),
+        Just(answered(Ask::Added, done(&json!({"todo": "x"})))),
+        (
+            prop::sample::select(asks),
+            prop::sample::select(vec![taken(), refused()])
+        )
+            .prop_map(move |(ask, answer)| answered(ask, answer)),
         keys.prop_map(|k| host(Input::Heard {
             at: None,
             id: String::new(),
@@ -154,8 +171,30 @@ fn list_person() -> impl Strategy<Value = todos::Msg> {
     ]
 }
 
+/// What a person does in the Edit sheet and in the form of a goal's level.
+fn list_forms() -> impl Strategy<Value = todos::Msg> {
+    use suzatary_pages::todo::LevelMsg;
+    use todos::Msg;
+    prop_oneof![
+        prop::sample::select(vec!["a", "b"]).prop_map(|todo| Msg::OpenEdit(todo.to_owned())),
+        words().prop_map(|w| Msg::Edit(EditMsg::Body(w))),
+        words().prop_map(|w| Msg::Edit(EditMsg::When(w))),
+        Just(Msg::Edit(EditMsg::Save)),
+        Just(Msg::Edit(EditMsg::Shut)),
+        prop::sample::select(vec!["a", "b"]).prop_map(|goal| {
+            Msg::Level(LevelMsg::Open {
+                goal: goal.to_owned(),
+                now: "40".to_owned(),
+            })
+        }),
+        words().prop_map(|w| Msg::Level(LevelMsg::Why(w))),
+        Just(Msg::Level(LevelMsg::Send)),
+        Just(Msg::Level(LevelMsg::Shut)),
+    ]
+}
+
 fn list_msg() -> impl Strategy<Value = todos::Msg> {
-    prop_oneof![list_host(), list_person()]
+    prop_oneof![list_host(), list_person(), list_forms()]
 }
 
 proptest! {
@@ -476,4 +515,89 @@ fn another_devices_prices_are_not_the_answer_to_an_act() {
         page.pending(prices_source.as_ref()).next().is_none(),
         "the state that holds my write ends it"
     );
+}
+
+/// The page with a sheet for `todo` that holds `words`, after a press on Save, and how many acts that press sent.
+fn save(page: &mut Runtime<todos::Todos>, todo: &str, words: &str) -> usize {
+    page.step(todos::Msg::OpenEdit(todo.to_owned()));
+    page.step(todos::Msg::Edit(EditMsg::Body(words.to_owned())));
+    press_save(page)
+}
+
+fn press_save(page: &mut Runtime<todos::Todos>) -> usize {
+    let out = page.step(todos::Msg::Edit(EditMsg::Save));
+    out.1
+        .iter()
+        .filter(|effect| {
+            matches!(
+                effect,
+                Effect::Other(suzatary_pages::runtime::AppEffect::Act { .. })
+            )
+        })
+        .count()
+}
+
+/// Everything the page draws, with the words that a Typst editor opens on.
+fn drawn(page: &Runtime<todos::Todos>) -> String {
+    format!("{:?}", seen(page))
+}
+
+const TWO: [Made; 2] = [
+    Made {
+        price: Some(9600),
+        due: None,
+        waits: false,
+    },
+    Made {
+        price: Some(9700),
+        due: None,
+        waits: false,
+    },
+];
+
+/// The answer to an edit reaches the todo that the edit was about. The sheet of another todo that the person opened
+/// meanwhile stays, and the refused words stand in the refused todo's sheet when it opens again.
+#[test]
+fn a_refused_edit_keeps_its_words_and_leaves_the_open_sheet() {
+    let mut page = listing(&TWO);
+    assert_eq!(save(&mut page, "t00", "first words"), 1);
+    page.step(todos::Msg::OpenEdit("t01".to_owned()));
+    page.step(todos::Msg::Edit(EditMsg::Body("second words".to_owned())));
+    page.step(host(Input::Answered {
+        ask: todos::Ask::Edited("t00".to_owned()),
+        answer: refused(),
+    }));
+    assert!(!drawn(&page).contains("the box says no"));
+    page.step(todos::Msg::OpenEdit("t00".to_owned()));
+    let first = drawn(&page);
+    assert!(first.contains("first words") && first.contains("the box says no"));
+    page.step(todos::Msg::OpenEdit("t01".to_owned()));
+    assert!(drawn(&page).contains("second words"));
+}
+
+/// A change that is on its way to the box is sent once: the sheet does not open again before the answer.
+#[test]
+fn an_edit_on_its_way_is_not_sent_again() {
+    let mut page = listing(&TWO);
+    assert_eq!(save(&mut page, "t00", "first words"), 1);
+    assert_eq!(press_save(&mut page), 0);
+    assert_eq!(save(&mut page, "t00", "first words"), 0);
+}
+
+/// Another device changed the words that the person is typing over: the first Save says so and sends nothing, and the
+/// second one puts the typed words over that change.
+#[test]
+fn an_edit_over_another_devices_change_is_sent_at_the_second_save() {
+    let mut page = listing(&TWO);
+    page.step(todos::Msg::OpenEdit("t00".to_owned()));
+    page.step(todos::Msg::Edit(EditMsg::Body("my words".to_owned())));
+    let mut theirs = action("t00");
+    theirs["authored"]["body"] = json!("their words");
+    page.step(heard(
+        todos::Hold::Fold,
+        &json!({"entries": [theirs, action("t01")], "at": "2026-08-29T10:01:00"}),
+    ));
+    assert_eq!(press_save(&mut page), 0);
+    assert!(drawn(&page).contains("Save again to put your words over that change."));
+    assert_eq!(press_save(&mut page), 1);
 }
