@@ -66,29 +66,40 @@ impl Folded {
     }
 }
 
-/// The prices the box last sent for a chain's open todos. A page applies them to each fold that
-/// arrives, and asks again when its fold moves, once the box has sent any: a chain that declares no
-/// objectives sends none, and is never asked again.
+/// The prices of a chain's open todos. A page applies them to each fold that arrives, and asks
+/// again when its fold moves, once the box has sent any: a chain that declares no objectives sends
+/// an empty list, and is never asked again.
 #[derive(Debug, Clone, Default)]
-pub(crate) struct Prices(Vec<Priced>);
+pub(crate) enum Prices {
+    /// The box has not answered yet, so nobody can say that a todo has no price.
+    #[default]
+    Awaited,
+    Sent(Vec<Priced>),
+}
 
 impl Prices {
     pub(crate) fn heard(&mut self, sent: PricesPayload) {
-        self.0 = sent.prices;
+        *self = Prices::Sent(sent.prices);
     }
 
     /// `fold` with its todos priced at these prices.
     #[must_use]
     pub(crate) fn on(&self, fold: Folded) -> Folded {
-        fold.priced(self.0.clone())
+        match self {
+            Prices::Awaited => fold,
+            Prices::Sent(prices) => fold.priced(prices.clone()),
+        }
     }
 
     /// The effect that asks the box for the prices of `chain` again, where it has sent any.
     pub(crate) fn again<A>(&self, ask: A, chain: &str) -> Option<Effect<A>> {
-        (!self.0.is_empty()).then(|| Effect::Again {
-            ask,
-            path: Question::Prices { chain }.path(),
-        })
+        match self {
+            Prices::Sent(prices) if !prices.is_empty() => Some(Effect::Again {
+                ask,
+                path: Question::Prices { chain }.path(),
+            }),
+            Prices::Sent(_) | Prices::Awaited => None,
+        }
     }
 }
 
