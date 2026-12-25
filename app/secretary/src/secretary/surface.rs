@@ -6,12 +6,13 @@ use serde_json::Value;
 use super::Call;
 use super::verb_answer::VerbAnswer;
 use super::verbs::{
-    AddTopics, Attachments, Briefing, BriefingDelta, Calendar, Consolidate, Context, Decisions,
-    DraftNote, DriveList, DriveRead, Forget, GitDiffSummary, History, JunkDigest, JunkShow,
-    ListOpenTodos, ProposeAct, ProposeChanges, ProposeCodingSession, ProposeDecision, ProposeEmail,
-    ProposeForward, ProposePatch, Recall, Record, Remember, RepoGrep, RepoRead, RepoTree,
-    ReposList, ReviseTopics, Search, SearchOlder, Show, SyncMail, TodoAdd, TodoShow, TodoUpdate,
-    TriageCards, TriageWithdraw, UploadRead, WatchMail, Weather, Web, WithdrawProposal, Zoom,
+    AddTopics, Attachments, Briefing, BriefingDelta, Calendar, CardSettled, Consolidate, Context,
+    Decisions, DraftNote, DriveList, DriveRead, Forget, GitDiffSummary, History, JunkDigest,
+    JunkShow, ListOpenTodos, ProposeAct, ProposeChanges, ProposeCodingSession, ProposeDecision,
+    ProposeEmail, ProposeForward, ProposePatch, Recall, Record, Remember, RepoGrep, RepoRead,
+    RepoTree, ReposList, ReviseTopics, Search, SearchOlder, Show, SyncMail, TodoAdd, TodoShow,
+    TodoUpdate, TriageCards, TriageWithdraw, UploadRead, WatchMail, Weather, Web, WithdrawProposal,
+    Zoom,
 };
 use super::verbs::{IfCarded, check, propose};
 use crate::agent::Agent;
@@ -236,6 +237,7 @@ verbs! {
     DraftNote,
     TriageCards,
     TriageWithdraw,
+    CardSettled,
     AddTopics,
     ReviseTopics,
 }
@@ -255,7 +257,7 @@ pub struct Subset {
 
 impl Subset {
     pub const ALL: Self = Self {
-        allows: |_| true,
+        allows: |verb| verb != SecretaryVerb::CardSettled,
         refuses: |called, listed| {
             Refusal::not_found(format!(
                 "no verb named {} — the secretary's verbs are {listed}",

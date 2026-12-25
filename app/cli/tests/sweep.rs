@@ -1,27 +1,32 @@
 //! The open-list sweep end to end over `secretary::sweep::pass`: a real chain, handler,
 //! conversation file and candidate search, with only the model scripted.
 //!
-//! A sweep is started by the box, so no server or gate is involved, except in the last test,
+//! A sweep is started by the box, so no server or gate is involved, except in the tests
 //! where performing its proposal must cross a real `Tap`.
 
 use crate::common;
 
 use std::sync::Arc;
 
-use common::{FakeCorpus, FakeMessage, FakeModel, Fakes};
+use common::{FakeCorpus, FakeMailbox, FakeMessage, FakeModel, Fakes};
 use prodrome_data::policy::Untrusted;
 use prodrome_todo::event::mk_completed;
 use suzatary_base::capability::Datetime;
+use suzatary_base::reference::ProposalRef;
 use suzatary_conversations::secretary::model;
-use suzatary_inbox::secretary::changes::Act;
-use suzatary_inbox::secretary::proposal::Proposal;
+use suzatary_held::message_part::MailHeader;
+use suzatary_inbox::secretary::addition::{Addition, Provenance};
+use suzatary_inbox::secretary::changes::{Act, Changeset};
+use suzatary_inbox::secretary::proposal::{Proposal, Reasons};
 use suzatary_lines::secretary::transcript;
+use suzatary_mail::mail::{Disposed, MailMessage, MailRow};
 use suzatary_record::record::{EventStore, TodoEvent, mk_source, stored, todo_event};
 use suzatary_secretary::secretary::Bound;
 use suzatary_secretary::secretary::daily::Run;
 use suzatary_secretary::secretary::sweep::{DryRun, Swept, dry_run};
 use suzatary_store::store::Reads as _;
 use suzatary_todo::authoring::{NewTodo, build_todo};
+use suzatary_topics::secretary::filed::TriageCards;
 
 /// The sweep run to its end; a scripted model is under no limit, so it always starts.
 fn sweep(
@@ -31,7 +36,7 @@ fn sweep(
     chains: &[Bound<'_>],
     system: &str,
 ) -> Result<Swept, suzatary_base::refusal::Refusal> {
-    suzatary_secretary::secretary::sweep::pass(caps, deployment, settables, chains, system)
+    suzatary_secretary::secretary::sweep::pass(caps, deployment, settables, chains, system, &[])
         .run
         .map(|run| match run {
             Run::Done(swept) => swept,
@@ -512,6 +517,7 @@ fn a_dry_run_counts_the_cards_and_files_none() {
         &suzatary_connect::settings::Settables::default(),
         &chains,
         "a brief",
+        &[],
     )
     .expect("the dry run runs");
     let Run::Done(report) = run else {
@@ -532,6 +538,8 @@ fn a_dry_run_counts_the_cards_and_files_none() {
             on_mail: 1,
             on_twin: 0,
             on_over: 0,
+            standing: 0,
+            ended: 0,
         }
     );
     let filed =
@@ -750,4 +758,222 @@ fn today_of(day: chrono::NaiveDate) -> suzatary_base::conversation_id::Conversat
         suzatary_base::conversation_id::Daily::Sweep,
         day,
     )
+}
+
+/// When the standing cards below were filed, after their mail and before the later one.
+const FILED: (u32, &str) = (20, "Thu, 20 Aug 2026 12:00:00 +0000");
+
+/// A thread of one person, the card filed from it, and the later mail its person sent in it.
+struct Stood {
+    thread: &'static str,
+    person: &'static str,
+    later: &'static str,
+}
+
+const STOOD: [Stood; 3] = [
+    Stood {
+        thread: "000000000000000a",
+        person: "desk@airline.example",
+        later: "aaaaaaaaaaaa",
+    },
+    Stood {
+        thread: "000000000000000b",
+        person: "tickets@rail.example",
+        later: "bbbbbbbbbbbb",
+    },
+    Stood {
+        thread: "000000000000000c",
+        person: "clerk@library.example",
+        later: "cccccccccccc",
+    },
+];
+
+/// A mail of `stood`'s thread before the filing, which the round is not shown as later.
+const EARLIER: &str = "dddddddddddd";
+
+fn sent_message(hash: &str, stood: &Stood, date: &str) -> MailMessage {
+    let header = |name: &str, value: &str| MailHeader {
+        name: name.to_owned(),
+        value: value.to_owned(),
+    };
+    MailMessage {
+        row: MailRow {
+            hash: hash.to_owned(),
+            id: format!("{hash}@example.test"),
+            sender: stood.person.to_owned(),
+            subject: "It is cancelled".to_owned(),
+            date: None,
+            container: "inbox".to_owned(),
+            account: "ada@example.com".to_owned(),
+            disposition: Disposed::Undecided,
+            held: suzatary_held::held_value::Kinds::empty(),
+        },
+        thread: stood.thread.to_owned(),
+        headers: vec![header("From", stood.person), header("Date", date)],
+        body: "It is cancelled.".to_owned(),
+        truncated: false,
+        links: Vec::new(),
+    }
+}
+
+/// The mail of [`STOOD`], as the mailbox reads it and as the search finds it.
+fn stood_mail() -> (FakeMailbox, FakeCorpus) {
+    let mut mailbox = FakeMailbox::new().with_accounts(vec!["ada@example.com".to_owned()]);
+    let mut corpus = FakeCorpus::new();
+    let found = |hash: &str, stood: &Stood, day: &str| FakeMessage {
+        hash: hash.to_owned(),
+        thread: stood.thread.to_owned(),
+        sender: stood.person.to_owned(),
+        subject: "It is cancelled".to_owned(),
+        body: "It is cancelled.".to_owned(),
+        timestamp: format!("2026-08-{day} 09:00:00"),
+    };
+    for stood in &STOOD {
+        let first = sent_message("eeeeeeeeeeee", stood, "Wed, 19 Aug 2026 09:00:00 +0000");
+        mailbox.threads.insert(stood.thread.to_owned(), vec![first]);
+        let later = sent_message(stood.later, stood, "Tue, 25 Aug 2026 09:00:00 +0000");
+        mailbox = mailbox.with_message(stood.later, later);
+        corpus = corpus.with(found(stood.later, stood, "25"));
+    }
+    (mailbox, corpus.with(found(EARLIER, &STOOD[0], "10")))
+}
+
+/// One card filed from each of [`STOOD`]'s threads, each asking to add a todo.
+fn stand_cards(caps: &Fakes) -> [ProposalRef; 3] {
+    let cards = TriageCards::new(caps.conversations.conversations(), &caps.inbox);
+    let filed = Datetime::new(2026, 8, FILED.0, 12, 0, 0, 0).expect("a real instant");
+    ["a", "b", "c"].map(|letter| {
+        let stood = &STOOD[usize::from(letter.as_bytes()[0] - b'a')];
+        let add = Act::Add(Addition {
+            todo: format!("collect{letter}"),
+            fields: suzatary_record::todo::TodoFields {
+                body: format!("Collect parcel {letter}"),
+                rationale: "An errand with a recoverable cost.".to_owned(),
+                kind: "todo".to_owned(),
+                category: "home".to_owned(),
+                price: None,
+                detail: String::new(),
+                waiting_on: String::new(),
+            },
+            from: Provenance::default(),
+        });
+        let source = format!("thread:{}", stood.thread)
+            .parse()
+            .expect("a reference");
+        cards
+            .file(
+                filed,
+                Changeset::new("life", vec![add]).expect("one act"),
+                Reasons::new("a mail asks for it", vec![source]).expect("reasons"),
+                None,
+                &|_| Ok(()),
+            )
+            .expect("filed")
+            .card
+    })
+}
+
+/// A round that tries each pair of `calls` in turn.
+fn settles(calls: &[(&ProposalRef, &str)]) -> FakeModel {
+    let calls = calls
+        .iter()
+        .map(|(card, hash)| {
+            format!(
+                r#"{{"verb": "card_settled", "args": {{"card": "{card}", "mail": "mail:{hash}"}}}}"#
+            )
+        })
+        .collect::<Vec<_>>()
+        .join(", ");
+    FakeModel::saying_owned([
+        format!(r#"{{"say": "Ending.", "calls": [{calls}]}}"#),
+        r#"{"say": "Done."}"#.to_owned(),
+    ])
+}
+
+fn waits(caps: &Fakes, card: &ProposalRef) -> bool {
+    suzatary_inbox::secretary::inbox::fold(&caps.inbox)
+        .expect("the inbox reads")
+        .objects()
+        .find(|object| object.asked.asked == *card)
+        .is_some_and(suzatary_inbox::secretary::inbox::Object::untapped)
+}
+
+/// The owner's tap on `card`, through the server.
+fn tap_card(caps: &Arc<Fakes>, card: &ProposalRef) {
+    let base = common::start(Arc::clone(caps), common::ada_deployment(), Vec::new());
+    let card = card.to_string();
+    let (id, index) = card
+        .strip_prefix("proposal:")
+        .and_then(|card| card.split_once('/'))
+        .expect("a card names its conversation and index");
+    let mut tapped = common::act_card(
+        &format!("{base}/api/secretary/conversations/{id}/proposals/{index}/tap"),
+        &serde_json::json!({}),
+    );
+    assert_eq!(
+        common::status(&tapped),
+        200,
+        "{:?}",
+        common::body_json(&mut tapped)
+    );
+}
+
+/// Law: the round ends a card only on a later mail it was shown for that card, and only while the
+/// card stands untapped.
+#[test]
+fn a_card_ends_only_on_the_later_mail_shown_for_it_while_it_stands() {
+    let (mailbox, corpus) = stood_mail();
+    let events = store(&common::scratch("sweep-cards-events"));
+    a_plain_todo(&events, "waterplants", "Water the plants");
+    let caps = Fakes::with_store("sweep-cards", events)
+        .whois(common::FakeWhois::new().naming(common::v4(), common::login("ada@example.com")))
+        .mailbox(mailbox)
+        .corpus(corpus);
+    let [first, second, tapped] = stand_cards(&caps);
+    let caps = Arc::new(caps.model(settles(&[
+        (&first, EARLIER),
+        (&first, STOOD[1].later),
+        (&tapped, STOOD[2].later),
+        (&first, STOOD[0].later),
+    ])));
+    tap_card(&caps, &tapped);
+    let policy = common::chain();
+    let chains = [Bound {
+        name: "life",
+        caps: caps.secretary(),
+        policy: &policy,
+    }];
+
+    let swept = sweep(
+        &caps.secretary(),
+        &common::ada_deployment(),
+        &suzatary_connect::settings::Settables::default(),
+        &chains,
+        "a brief",
+    )
+    .expect("the sweep runs");
+
+    let answers: Vec<(bool, String)> = swept
+        .stored
+        .turns
+        .iter()
+        .filter_map(|said| match &said.turn {
+            model::Turn::Tool {
+                verb,
+                answer,
+                outcome,
+                files: _,
+            } if verb.as_str() == "card_settled" => Some((outcome.refused(), answer.clone())),
+            _ => None,
+        })
+        .collect();
+    let refused: Vec<bool> = answers.iter().map(|(refused, _)| *refused).collect();
+    assert_eq!(refused, [true, true, true, false], "{answers:?}");
+    assert!(
+        answers[3].1.contains("It is cancelled") && answers[3].1.contains("2026-08-25"),
+        "{answers:?}"
+    );
+    assert_eq!(swept.ended, std::slice::from_ref(&first));
+    assert!(!waits(&caps, &first));
+    assert!(waits(&caps, &second), "the other card is left");
 }

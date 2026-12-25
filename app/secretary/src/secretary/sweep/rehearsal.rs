@@ -1,4 +1,4 @@
-//! A sweep that files nothing: the same round over the same list, counting the cards.
+//! A sweep that writes no card: the same round over the same list, counting what it would.
 
 use super::evidence::Evidence;
 use super::{Bound, Heard, Run, hear};
@@ -27,9 +27,12 @@ pub struct DryRun {
     pub on_mail: usize,
     pub on_twin: usize,
     pub on_over: usize,
+    /// The standing cards shown with later mail, and how many of them the round would end.
+    pub standing: usize,
+    pub ended: usize,
 }
 
-/// Runs the round [`super::pass`] runs and files no card. `caps.conversations` takes the
+/// Runs the round [`super::pass`] runs, filing and ending no card. `caps.conversations` takes the
 /// round's transcript, so the caller hands it stores of its own to throw away.
 pub fn dry_run(
     caps: &Secretary<'_>,
@@ -37,8 +40,12 @@ pub fn dry_run(
     settables: &Settables,
     chains: &[Bound<'_>],
     system: &str,
+    sends_as: &[String],
 ) -> Result<Run<DryRun>, Refusal> {
     let step = |id: &ConversationId, request: Request<SecretaryCall>, sent| {
+        if let SecretaryCall::CardSettled(_) = &request.call {
+            return Ok(VerbAnswer::from(serde_json::json!({ "ended": true })));
+        }
         let SecretaryCall::ProposeChanges(Chained(args)) = &request.call else {
             return crate::secretary::run(deployment, settables, chains, id, request, sent);
         };
@@ -54,7 +61,7 @@ pub fn dry_run(
         .map(|_| VerbAnswer::from(serde_json::json!({ "proposed": true })))
     };
     Ok(
-        match hear(caps, deployment, settables, chains, system, &step)? {
+        match hear(caps, deployment, settables, chains, system, sends_as, &step)? {
             Run::Done(heard) => Run::Done(counted(&heard)),
             Run::Paused(limited) => Run::Paused(limited),
         },
@@ -79,5 +86,7 @@ fn counted(heard: &Heard) -> DryRun {
         on_mail: resting(|evidence| matches!(evidence, Evidence::Mail(_))),
         on_twin: resting(|evidence| matches!(evidence, Evidence::Twin(_))),
         on_over: resting(|evidence| matches!(evidence, Evidence::Over)),
+        standing: heard.list.cards.len(),
+        ended: heard.ended.len(),
     }
 }

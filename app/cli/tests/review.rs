@@ -376,6 +376,7 @@ fn with_no_card_standing_the_review_reads_no_line_and_the_sweep_names_the_unread
             &settables,
             &chains,
             "a",
+            &[],
         )
     };
     let swept = sweep();
@@ -528,6 +529,7 @@ fn a_limited_model_starts_no_box_round_and_writes_nothing() {
         &suzatary_connect::settings::Settables::default(),
         &chains,
         "a brief",
+        &[],
     );
     assert!(matches!(swept.run, Ok(Run::Paused(paused)) if paused == limited));
     assert_eq!(lines(), before, "no line was written");
