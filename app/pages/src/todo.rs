@@ -463,15 +463,17 @@ impl Model {
                 })]
             }
             Msg::OpenEdit => {
-                let entry = self.entry().cloned().zip(self.instant());
-                if let (Some((e, now)), Reading::Val { v: page }) = (entry, &self.page.reading) {
+                let now = utc_ms(self.page_now());
+                if let (Some(e), Reading::Val { v: page }) =
+                    (self.entry().cloned(), &self.page.reading)
+                {
                     // A todo whose fulfillment its members make has no goals of its own.
                     let does = if page.rule.is_empty() {
                         Editable::of(&e, &page.moves)
                     } else {
                         Editable::Holds
                     };
-                    self.editing.open(&e, &does, utc_ms(now));
+                    self.editing.open(&e, &does, now);
                 }
                 Vec::new()
             }
