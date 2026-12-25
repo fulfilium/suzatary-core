@@ -336,6 +336,116 @@ fn the_mail_rule() {
     );
 }
 
+/// A calendar card closes once the calendar holds its start and title, standing, not made by it.
+#[test]
+fn the_meeting_rule() {
+    let asked = timed(12, 9);
+    let all_day = When::all_day(day(12), day(13)).expect("a day");
+    let rows = [
+        (
+            "the same start and title",
+            None,
+            "Dentist",
+            asked,
+            Status::Confirmed,
+            true,
+        ),
+        ("tentative", None, "Dentist", asked, Status::Tentative, true),
+        (
+            "another start",
+            None,
+            "Dentist",
+            timed(12, 10),
+            Status::Confirmed,
+            false,
+        ),
+        (
+            "all day",
+            None,
+            "Dentist",
+            all_day,
+            Status::Confirmed,
+            false,
+        ),
+        (
+            "another title",
+            None,
+            "Optician",
+            asked,
+            Status::Confirmed,
+            false,
+        ),
+        (
+            "cancelled",
+            None,
+            "Dentist",
+            asked,
+            Status::Cancelled,
+            false,
+        ),
+        (
+            "the card's own",
+            Some("@google.com"),
+            "Dentist",
+            asked,
+            Status::Confirmed,
+            false,
+        ),
+    ];
+    for (row, own, title, when, status, closes) in rows {
+        let inbox = InMemory::<InboxEvent>::default();
+        let id = filed(&inbox, 0, meeting(asked), "briefing:2026-11-12");
+        let uid = match own {
+            Some(domain) => format!("{}{domain}", id.effect().as_str()),
+            None => "elsewhere@example.test".to_owned(),
+        };
+        let calendar = Held(Some(vec![(uid, title, when, status)]));
+        let (closed, unread) = walk(&inbox, &RULES, &Mail::default(), &calendar, at(2, 0));
+        assert_eq!(closed, if closes { vec![id] } else { Vec::new() }, "{row}");
+        assert_eq!(unread, 0, "{row}");
+    }
+    let inbox = InMemory::<InboxEvent>::default();
+    filed(&inbox, 0, meeting(asked), "briefing:2026-11-12");
+    let walked = walk(&inbox, &RULES, &Mail::default(), &Held(None), at(2, 0));
+    assert_eq!(walked, (Vec::new(), 1));
+}
+
+/// The same cards close whatever order the rules stand in, and a second walk closes nothing.
+#[test]
+fn a_walk_is_idempotent_and_the_order_of_the_rules_does_not_matter() {
+    let mut reversed = RULES;
+    reversed.reverse();
+    let closed = [RULES, reversed].map(|rules| {
+        let inbox = InMemory::<InboxEvent>::default();
+        filed(&inbox, 0, reply(), "thread:minutes");
+        filed(&inbox, 1, meeting(timed(12, 9)), "briefing:2026-11-12");
+        filed(&inbox, 2, meeting(timed(20, 9)), "briefing:2026-11-12");
+        let mail = Mail {
+            threads: vec![(
+                "minutes",
+                vec![("ada@example.test", "To", "bo@example.test", 2)],
+            )],
+            down: false,
+        };
+        let calendar = Held(Some(vec![(
+            "x@example.test".to_owned(),
+            "Dentist",
+            timed(12, 9),
+            Status::Confirmed,
+        )]));
+        // By the 13th the first meeting has also ended, so two rules hold of it.
+        let (mut closed, _) = walk(&inbox, &rules, &mail, &calendar, at(13, 0));
+        assert_eq!(
+            walk(&inbox, &rules, &mail, &calendar, at(13, 0)).0,
+            Vec::new()
+        );
+        closed.sort();
+        closed
+    });
+    assert_eq!(closed[0].len(), 2);
+    assert_eq!(closed[0], closed[1]);
+}
+
 /// A timed event's card closes at its end, an all-day one's when the owner's day after its last
 /// begins, and not before.
 #[test]

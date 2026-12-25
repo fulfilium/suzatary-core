@@ -17,7 +17,7 @@ use suzatary_mail::mail::mailbox::Mailbox;
 use suzatary_services::repositories::Repositories;
 use suzatary_store::store::Prodrome;
 
-use crate::secretary::{answered, lapsed, merged_patches};
+use crate::secretary::{answered, booked, lapsed, merged_patches};
 
 /// What a rule sees of one waiting card.
 pub enum Seen {
@@ -42,7 +42,12 @@ pub struct Records<'a> {
 pub type Rule = fn(&Object, &Records<'_>, Instant) -> Seen;
 
 /// Every rule the box asks of a standing card by itself.
-pub const RULES: [Rule; 3] = [merged_patches::seen, lapsed::seen, answered::seen];
+pub const RULES: [Rule; 4] = [
+    merged_patches::seen,
+    lapsed::seen,
+    answered::seen,
+    booked::seen,
+];
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Swept {
