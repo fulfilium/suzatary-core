@@ -163,16 +163,12 @@ jobs:
         if: ${{ !cancelled() && steps.target.outputs.hit != 'true' && steps.target.outputs.same-flags != 'true' }}
         run: rm -rf app/target
 
-      # A red step still leaves the rest built, but a gate that did not start (75) built nothing,
-      # so nothing is saved.
+      # Only a green build is saved: a red one stops short, and a unit it did not reach is still as
+      # an older tree built it, which `built-from` would not say. A red master keeps the last entry.
       - id: built
         name: Build what the cargo lanes compile
         if: ${{ !cancelled() && steps.target.outputs.hit != 'true' }}
-        run: |
-          set -uo pipefail
-          code=0
-          nix develop .#triage -c scripts/merge-gate.sh --no-live --steps clippy,clippy-fixture,doc,build || code=$?
-          ((code != 75)) || { echo "::error::the gate did not start, so no build is saved"; exit 1; }
+        run: nix develop .#triage -c scripts/merge-gate.sh --no-live --steps clippy,clippy-fixture,doc,build
 
       - name: Save the cargo lanes' build
         if: ${{ !cancelled() && steps.built.outcome == 'success' }}
