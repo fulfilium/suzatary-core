@@ -68,7 +68,7 @@ fn keyless(memory: &Memory) -> Transcript {
     let locked = |_: &KeyName| -> Words<suzatary_memory::secretary::locked_text::TextKey> {
         suzatary_memory::secretary::words::Gone::Missing.into()
     };
-    let nodes = memory.conversations().nodes().expect("the lines");
+    let nodes = memory.conversations().lines.nodes().expect("the lines");
     transcript::transcripts(&nodes, &locked)
         .expect("folds")
         .remove(&id())
