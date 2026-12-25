@@ -27,6 +27,8 @@ async fn once(state: &State) {
     let (caps, zone) = (state.first.caps, state.deployment.zone);
     let swept = tokio::task::spawn_blocking(move || {
         let records = Records {
+            mail: caps.secretary.mail,
+            calendar: caps.secretary.calendar,
             repositories: caps.secretary.repositories,
             zone,
         };

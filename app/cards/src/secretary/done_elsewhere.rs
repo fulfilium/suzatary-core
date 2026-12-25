@@ -8,14 +8,16 @@ use prodrome_data::instant::{Instant, instant_of};
 use suzatary_base::capability::Datetime;
 use suzatary_base::refusal::Refusal;
 use suzatary_base::zone::Zone;
+use suzatary_google::calendar::effect::Calendar;
 use suzatary_inbox::secretary::inbox;
 use suzatary_inbox::secretary::inbox::{Object, ProposalId};
 use suzatary_inbox::secretary::inbox_event::InboxEvent;
 use suzatary_inbox::secretary::responded::Withdrawal;
+use suzatary_mail::mail::mailbox::Mailbox;
 use suzatary_services::repositories::Repositories;
 use suzatary_store::store::Prodrome;
 
-use crate::secretary::{lapsed, merged_patches};
+use crate::secretary::{answered, lapsed, merged_patches};
 
 /// What a rule sees of one waiting card.
 pub enum Seen {
@@ -29,6 +31,8 @@ pub enum Seen {
 
 /// The records the rules read.
 pub struct Records<'a> {
+    pub mail: &'a dyn Mailbox,
+    pub calendar: &'a dyn Calendar,
     pub repositories: &'a dyn Repositories,
     /// The owner's zone.
     pub zone: Zone,
@@ -38,7 +42,7 @@ pub struct Records<'a> {
 pub type Rule = fn(&Object, &Records<'_>, Instant) -> Seen;
 
 /// Every rule the box asks of a standing card by itself.
-pub const RULES: [Rule; 2] = [merged_patches::seen, lapsed::seen];
+pub const RULES: [Rule; 3] = [merged_patches::seen, lapsed::seen, answered::seen];
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Swept {

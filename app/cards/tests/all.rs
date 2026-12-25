@@ -6,13 +6,13 @@
 mod failing;
 #[path = "fixes.rs"]
 mod fixes;
-#[path = "lapsed.rs"]
-mod lapsed;
 #[path = "noticed.rs"]
 mod noticed;
 #[path = "push_object.rs"]
 mod push_object;
 #[path = "settings_overview.rs"]
 mod settings_overview;
+#[path = "settled.rs"]
+mod settled;
 #[path = "undo.rs"]
 mod undo;

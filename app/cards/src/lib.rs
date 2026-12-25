@@ -6,6 +6,7 @@
 pub mod notify;
 pub mod secretary {
     pub mod afresh;
+    mod answered;
     pub mod bootstrap;
     pub mod connections;
     pub mod consent;
