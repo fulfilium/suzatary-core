@@ -36,6 +36,8 @@ app.scene("back after going to a todo is the list as it was left, and forward is
   await openInPlace(app.page, todos.urgent.id);
   await reveal(app.page, todos.agents.id);
   await app.page.evaluate(`document.querySelector('${rowTitle(todos.agents.id)}').focus({ preventScroll: true })`);
+  // The painter marks a row that opens with `data-came` until its animation is over.
+  await app.page.waitFor(`document.querySelector("[data-came]") === null`);
   await app.page.evaluate(`window.scrollTo(0, 120)`);
   await app.page.waitFor(`Math.round(window.scrollY) === 120`);
   const before = await app.page.evaluate<View>(VIEW);
