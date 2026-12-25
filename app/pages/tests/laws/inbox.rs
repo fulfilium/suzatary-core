@@ -324,7 +324,7 @@ proptest! {
                     answer: match answer {
                         Some(true) => Answer::Done { body: Text::printed(&json!({})) },
                         Some(false) => Answer::Refused { status: 409, words: "refused".to_owned() },
-                        None => Answer::Refused { status: 0, words: "no answer".to_owned() },
+                        None => Answer::Unreached,
                     },
                 })),
                 Standing::Reach(writes) => inbox::Msg::Host(Box::new(Input::Context(context(writes)))),

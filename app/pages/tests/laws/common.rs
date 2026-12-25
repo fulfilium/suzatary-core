@@ -439,10 +439,7 @@ pub(crate) fn outcome() -> impl Strategy<Value = Answer> {
         Answer::Done {
             body: Text::printed(&json!({"type": "Already"})),
         },
-        Answer::Refused {
-            status: 0,
-            words: "no answer".to_owned(),
-        },
+        Answer::Unreached,
     ])
 }
 

@@ -118,9 +118,11 @@ impl Program for Conversations {
                     ask: chats::Asking::Rested(n),
                     ..
                 } => m.search.rested(n),
-                Input::Heard { ask, .. } | Input::Opened { ask } | Input::Lost { ask } => {
-                    match ask {}
-                }
+                Input::Moved { .. } | Input::Kept { .. } => {}
+                Input::Added { ask, .. }
+                | Input::Heard { ask, .. }
+                | Input::Opened { ask }
+                | Input::Lost { ask } => match ask {},
             },
             Msg::Chats(ev) => m.chats.update(ev),
             Msg::Searched(words) => return m.search.typed(words, |a| a),

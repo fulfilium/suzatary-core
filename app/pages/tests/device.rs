@@ -148,10 +148,7 @@ fn an_ask_to_trust_is_drawn_from_the_act_and_ends_on_the_chain() {
             answer,
         }))
     };
-    let lost = || Answer::Refused {
-        status: 0,
-        words: "no answer".to_owned(),
-    };
+    let lost = || Answer::Unreached;
     let pair = Act::Pair {
         code: "BCDF-GHJK".to_owned(),
     };

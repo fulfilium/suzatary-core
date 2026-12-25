@@ -170,7 +170,7 @@ impl Model {
                 [
                     (below.is_empty() && rows.is_empty()).then(|| para("nothingplanned", "Nothing planned")),
                     (!below.is_empty()).then(|| view! { Div "standlines" => below.iter().map(|goal| (goal.place.clone(), self.goal(fold, goal, planned))) }),
-                    (!rows.is_empty()).then(|| view! { Ul "unfolding" => rows }),
+                    (!rows.is_empty()).then(|| components::rows(rows)),
                     (self.writes() && is_situation(e)).then(|| self.level.view(&e.todo, now_of(e)).map(Msg::Level)),
                 ]
                 .into_iter()

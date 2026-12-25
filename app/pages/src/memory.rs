@@ -168,9 +168,11 @@ impl Program for Memory {
                             .collect();
                     }
                 }
-                Input::Heard { ask, .. } | Input::Opened { ask } | Input::Lost { ask } => {
-                    match ask {}
-                }
+                Input::Moved { .. } | Input::Kept { .. } => {}
+                Input::Added { ask, .. }
+                | Input::Heard { ask, .. }
+                | Input::Opened { ask }
+                | Input::Lost { ask } => match ask {},
                 // What it read arrives through the watch; the answer only ends the wait.
                 Input::Answered {
                     ask: Ask::Reread, ..

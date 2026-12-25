@@ -1,11 +1,12 @@
 //! One todo as a row: what it asks, what it does for its goals, and what can be done with it.
 
 use chrono::NaiveDate;
-use components::{Fold, Go, Header, Tick, button, checkbox, unfolds};
+use components::{Disclosure, Fold, Go, Header, Tick, button, checkbox, unfolds};
 use suzatary_base::reference::Reference;
 use suzatary_record::wire::{Does, Work};
 use suzatary_todo::wire::todo::{Entry, EntryState};
 use viewtree::Attr::{AriaLabel, Data, Title};
+use viewtree::kit::para;
 use viewtree::node::Never;
 use viewtree::{Node, view};
 
@@ -123,22 +124,25 @@ impl Model {
             Shown::Past(past) if self.writes() => self.late_view(past),
             Shown::Past(_) | Shown::Next(_) | Shown::Waiting(_) | Shown::Other(_) => Vec::new(),
         };
-        let row = unfolds(
+        let opening = Disclosure::new(
             Header::drawn(headline(e), vec![parts::title(Some(e), &e.todo)]),
             fold,
             format!("row-{key}"),
         )
-        .lead(lead)
-        .foot(foot)
         .with_button([
             (Data("field"), key.clone()),
             (Data("key"), key.clone()),
             (Data("todo"), e.todo.clone()),
         ]);
+        let row = unfolds(opening).foot(foot);
+        let row = match lead {
+            Some(control) => row.lead(control),
+            None => row,
+        };
         let row = self
             .facts(shown, within, fold)
             .into_iter()
-            .fold(row, |row, (key, line)| row.fact_drawn(key, line));
+            .fold(row, |row, (key, line)| row.fact(&key, line));
         (key, row.draw(Msg::Tap(spot), || self.opened_row(e)))
     }
 
@@ -187,7 +191,7 @@ impl Model {
         .flatten()
         .collect();
         if !chips.is_empty() {
-            lines.push(("chips".to_owned(), view! { P "unfolds-fact" [chips] }));
+            lines.push(("chips".to_owned(), view! { P [chips] }));
         }
         let waiting_on = e.authored.as_ref().map_or("", |a| a.waiting_on.as_str());
         // A lone reference is a todo, which the line below names by its title while it is open.
@@ -255,7 +259,7 @@ impl Model {
                 };
                 (
                     format!("goal{i}"),
-                    view! { P "unfolds-fact goalline" [name, view! { Span "rowlevels" [words(does)] }] },
+                    view! { P "goalline" [name, view! { Span "rowlevels" [words(does)] }] },
                 )
             })
             .collect();
@@ -283,10 +287,7 @@ impl Model {
             .filter(|group| !matches!(within, Within::Goal(goal) if goal == *group))
             .map(|group| {
                 let name = view! { Span "goalname" [self.name_of(group)] };
-                (
-                    format!("group:{group}"),
-                    view! { P "unfolds-fact goalline" [name] },
-                )
+                (format!("group:{group}"), view! { P "goalline" [name] })
             })
             .collect()
     }
@@ -329,9 +330,5 @@ impl Model {
 }
 
 fn line(key: &str, class: &str, words: &str) -> (String, Node<Never>) {
-    let class = format!("unfolds-fact {class}");
-    (
-        key.to_owned(),
-        view! { P {viewtree::Attr::Class => class.trim_end()} [words] },
-    )
+    (key.to_owned(), para(class, words))
 }

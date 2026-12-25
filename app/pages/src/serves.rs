@@ -337,7 +337,7 @@ fn field_id(level: Level, goal: &str) -> String {
 fn level(label: &str, level: Level, goal: &str, v: &str, said: &Refusal) -> Node<ServesMsg> {
     let (goal, stands) = (goal.to_owned(), v.to_owned());
     let field = Field::new(field_id(level, &goal), label, LINE, v).said(said.said());
-    form::heard(&field, move |heard| match heard {
+    components::field(&field, move |heard| match heard {
         Heard::Typed(Typed(words)) => ServesMsg::Typed {
             goal: goal.clone(),
             level,

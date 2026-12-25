@@ -125,7 +125,8 @@ pub(super) fn hash() -> impl Strategy<Value = String> {
     ]
 }
 
-/// Any room, down to nothing tall: height takes no tile away.
+/// Any room, down to nothing tall. Height never takes away a tile drawn beside another; a stack
+/// needs `Measures::tall` for each of its pages.
 pub(super) fn viewport() -> impl Strategy<Value = Viewport> {
     (200u32..2400, 0u32..1600).prop_map(|(w, h)| Viewport { w: Px(w), h: Px(h) })
 }

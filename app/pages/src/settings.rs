@@ -27,6 +27,7 @@ use crate::waiting::{Readings, Row, Watched};
 use crate::zone::when;
 use prosopon::{Held, Slot, hold, read, stream, watch};
 use viewtree::Answer;
+use viewtree::answer::NO_ANSWER;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize, FromJson, TS)]
 #[serde(tag = "type")]
@@ -386,7 +387,10 @@ impl Program for Settings {
                     }
                 }
                 Input::Heard { frame, .. } => moved(m, &frame),
-                Input::Opened { .. }
+                Input::Moved { .. }
+                | Input::Kept { .. }
+                | Input::Added { .. }
+                | Input::Opened { .. }
                 | Input::Lost { .. }
                 | Input::Answered {
                     ask: Ask::Reread, ..
@@ -563,21 +567,32 @@ fn card_answered(m: &mut Model, asking: card::Asking, answer: Answer) -> Vec<Eff
     effects
 }
 
+fn refused(words: String) -> Effect {
+    Effect::Toast {
+        words,
+        kind: ToastKind::Error,
+    }
+}
+
 fn answered(m: &mut Model, act: &Act, answer: Answer) -> Vec<Effect> {
     if *act == Act::Renew {
         m.renewal = Pressing::Idle;
     }
     match answer {
-        Answer::Refused { status: 0, .. } if matches!(act, Act::Pair { .. } | Act::AskTrust { .. }) => {
-            m.pairing.lost();
-            Vec::new()
-        }
+        Answer::Unreached => match act {
+            Act::Pair { .. } | Act::AskTrust { .. } => {
+                m.pairing.lost();
+                Vec::new()
+            }
+            Act::Renew | Act::Replace { .. } => vec![refused(NO_ANSWER.to_owned()), again()],
+            Act::Begin { .. } => vec![refused(NO_ANSWER.to_owned())],
+        },
         Answer::Refused { words, .. } if matches!(act, Act::Pair { .. }) => {
             m.pairing.refused(&words);
             Vec::new()
         }
         Answer::Refused { words, .. } => {
-            let said = Effect::Toast { words, kind: ToastKind::Error };
+            let said = refused(words);
             match act {
                 Act::AskTrust { .. } => {
                     m.pairing.dropped();
@@ -592,7 +607,7 @@ fn answered(m: &mut Model, act: &Act, answer: Answer) -> Vec<Effect> {
                 Ok(runtime::Sealed { conversation }) => Effect::Go {
                     href: focused(&conversation),
                 },
-                Err(words) => Effect::Toast { words, kind: ToastKind::Error },
+                Err(words) => refused(words),
             }],
             Act::Pair { .. } => vec![Effect::Other(AppEffect::Sync)],
             Act::AskTrust { .. } => vec![again()],

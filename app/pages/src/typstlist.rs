@@ -321,9 +321,11 @@ impl Program for Typst {
                     m.taps.heard(&ask, &answer, at, &m.unsent);
                     return ask.answered(&m.chain, answer, |asked| asked);
                 }
-                Input::Heard { ask, .. } | Input::Opened { ask } | Input::Lost { ask } => {
-                    match ask {}
-                }
+                Input::Moved { .. } | Input::Kept { .. } => {}
+                Input::Added { ask, .. }
+                | Input::Heard { ask, .. }
+                | Input::Opened { ask }
+                | Input::Lost { ask } => match ask {},
             },
             Msg::Intent(words) => match Intent::of(&words, &m.chain) {
                 // Where a page opened from the list stands beside it, the todo opens as its own

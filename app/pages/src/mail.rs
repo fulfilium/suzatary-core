@@ -236,7 +236,7 @@ impl Program for Mail {
             "The inbox by date, across every account — whatever triage made of it.".to_owned()
         };
         let current = m.typed.clone();
-        let search = view! { Div "searchbox" [form::heard(
+        let search = view! { Div "searchbox" [components::field(
             &components::Field::new("mailsearch", "Search the mail with a notmuch query", form::SEARCH, &m.typed).prompt("notmuch query — from:, subject:, date:"),
             move |heard| match heard {
                 components::Heard::Typed(components::Typed(words)) => Msg::Typed(words),
@@ -306,7 +306,7 @@ fn answer(m: &mut Model, input: Input<Hold, Ask>) -> Vec<Effect<Ask>> {
                 behind,
             };
         }
-        Input::Heard { ask, .. } | Input::Opened { ask } | Input::Lost { ask } => match ask {},
+        Input::Moved { .. } | Input::Kept { .. } => {}
         Input::Answered {
             ask: Ask::Reread, ..
         } => {}

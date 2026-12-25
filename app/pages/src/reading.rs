@@ -194,9 +194,11 @@ impl<V: View> Program for One<V> {
                 Input::Answered {
                     ask: Ask::Reread, ..
                 } => {}
-                Input::Heard { ask, .. } | Input::Opened { ask } | Input::Lost { ask } => {
-                    match ask {}
-                }
+                Input::Moved { .. } | Input::Kept { .. } => {}
+                Input::Added { ask, .. }
+                | Input::Heard { ask, .. }
+                | Input::Opened { ask }
+                | Input::Lost { ask } => match ask {},
             },
             Msg::Back => {
                 return V::back(&m.at)

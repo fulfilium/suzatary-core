@@ -879,7 +879,13 @@ impl Model {
                 Ok(k) => self.key(k),
                 Err(_) => Vec::new(),
             },
-            Input::Opened { ask: Listen::Keys } | Input::Lost { ask: Listen::Keys } => Vec::new(),
+            Input::Moved { .. }
+            | Input::Kept { .. }
+            | Input::Added {
+                ask: Listen::Keys, ..
+            }
+            | Input::Opened { ask: Listen::Keys }
+            | Input::Lost { ask: Listen::Keys } => Vec::new(),
         }
     }
 
@@ -1238,9 +1244,7 @@ impl Model {
         let edits = self
             .editing
             .view(self.fold.as_ref(), self.today())
-            .into_iter()
-            .map(|form| form.map(Msg::Edit))
-            .collect();
+            .map(Msg::Edit);
         vec![
             raised(
                 Sheeted::Add,
@@ -1249,7 +1253,7 @@ impl Model {
                 self.inset,
                 Opener::Field(ADD_HANDLE.to_owned()),
                 Msg::Sheet(SheetMsg::Handle),
-                || vec![head],
+                || head,
             ),
             raised(
                 Sheeted::Edit,
@@ -1326,9 +1330,8 @@ impl Model {
     }
 
     fn rows(&self, at: &str, rows: &[Shown<'_>]) -> Option<Node<Msg>> {
-        (!rows.is_empty()).then(|| {
-            view! { Ul "unfolding" => rows.iter().map(|shown| self.row(at, shown, Within::List)) }
-        })
+        (!rows.is_empty())
+            .then(|| components::rows(rows.iter().map(|shown| self.row(at, shown, Within::List))))
     }
 
     fn to_do(&self, fold: &Folded) -> Node<Msg> {

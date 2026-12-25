@@ -71,7 +71,7 @@ fn conversation_msg() -> impl Strategy<Value = conversation::Msg> {
             reading,
             behind
         })),
-        frame().prop_map(move |frame| host(Input::Heard { at: None,
+        frame().prop_map(move |frame| host(Input::Heard { at: None, id: String::new(),
             ask: conversation::Stream::Conversation,
             frame
         })),

@@ -804,7 +804,7 @@ impl Model {
                 Vec::new()
             }
             Input::Answered { ask, answer } => self.answered(ask, answer),
-            Input::Heard { ask, .. } | Input::Opened { ask } => match ask {},
+            Input::Moved { .. } | Input::Kept { .. } => Vec::new(),
         }
     }
 
@@ -1107,12 +1107,7 @@ impl Model {
 
     fn edit_panel(&self, e: &Entry) -> Option<Node<Msg>> {
         e.authored.as_ref().filter(|_| self.writes())?;
-        let form = self
-            .editing
-            .view(self.rows(), self.today)
-            .into_iter()
-            .map(|form| form.map(Msg::Edit))
-            .collect();
+        let form = self.editing.view(self.rows(), self.today).map(Msg::Edit);
         let sheet = raised(
             Sheeted::Edit,
             "Edit",
@@ -1131,7 +1126,7 @@ impl Model {
             };
             let inner = vec![
                 view! { Div "draftrow" [
-                    form::day("defer-day", "Defer to this date", (Some(self.today), None), day, said, |d| Msg::Defer(DeferMsg::Day(d)), Msg::Defer(DeferMsg::Send)),
+                    form::day("defer-day", "Defer to this date", form::since(self.today), day, said, |d| Msg::Defer(DeferMsg::Day(d))),
                     view! { Button "addbtn" {Type => "button"} @click(Msg::Defer(DeferMsg::Send)) ["Defer"] },
                 ] },
             ];

@@ -3,7 +3,7 @@
 use components::layers::{LayerId, Opener};
 use components::sheet::Sheet as Panel;
 use components::stack::{Named, Stack};
-use components::{Fold, Inset, Share};
+use components::{Fold, Inset};
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 use viewtree::Attr::{Class, Id};
@@ -56,17 +56,15 @@ pub(crate) fn raised<M: Clone + 'static>(
     inset: Inset,
     opener: Opener,
     flip: M,
-    body: impl FnOnce() -> Vec<Node<M>>,
+    body: impl FnOnce() -> Node<M>,
 ) -> Node<M> {
     let open = fold == Fold::Open;
     let name = format!("{}sheet", sheet.id().0);
-    let shown = if open { Share::FULL } else { Share::EMPTY };
     let panel = Panel::new(
         sheet.id(),
         title,
         fold,
         format!("{name}body"),
-        shown,
         inset,
         opener,
     );

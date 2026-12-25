@@ -151,7 +151,7 @@ impl Program for NeedsYou {
     fn update(m: &mut Model, msg: Msg) -> Vec<Effect> {
         match msg {
             Msg::Host(input) => match *input {
-                Input::Context(_) => {}
+                Input::Context(_) | Input::Moved { .. } => {}
                 Input::Held {
                     ask: Hold::Rows(w),
                     reading,
@@ -171,6 +171,8 @@ impl Program for NeedsYou {
                     }
                 }
                 Input::Answered { ask, .. }
+                | Input::Kept { ask, .. }
+                | Input::Added { ask, .. }
                 | Input::Heard { ask, .. }
                 | Input::Opened { ask }
                 | Input::Lost { ask } => match ask {},

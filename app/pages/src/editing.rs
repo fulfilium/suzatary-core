@@ -429,11 +429,10 @@ impl Form {
             When::Deadline(day) => Some(form::day(
                 DUE,
                 "Do it by",
-                (Some(today), None),
+                form::since(today),
                 day,
                 &self.said_at(DUE),
                 EditMsg::When,
-                EditMsg::Save,
             )),
             When::Repeats(days) => {
                 let field = Field::new(DAYS, "Repeats every … days", LINE, days.as_str())
@@ -568,10 +567,10 @@ impl Editing {
         vec![alert(words)]
     }
 
-    pub(crate) fn view(&self, rows: Option<&Folded>, today: NaiveDate) -> Vec<Node<EditMsg>> {
+    pub(crate) fn view(&self, rows: Option<&Folded>, today: NaiveDate) -> Node<EditMsg> {
         match self {
-            Editing::Open(form) => vec![form.view(rows, today)],
-            Editing::Empty | Editing::Shut(_) | Editing::Sent(_) => Vec::new(),
+            Editing::Open(form) => form.view(rows, today),
+            Editing::Empty | Editing::Shut(_) | Editing::Sent(_) => slot(None),
         }
     }
 }

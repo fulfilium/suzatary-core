@@ -85,8 +85,9 @@ type Fx = Effect<Ask>;
 fn read_page(a: Answer) -> Result<Read, String> {
     match a {
         Answer::Refused { status: 404, words } => Ok(Read::Gone(words)),
-        Answer::Refused { words, .. } => Err(words),
-        Answer::Done { body } => answered(Answer::Done { body }).map(|p| Read::Found(Box::new(p))),
+        read @ (Answer::Done { .. } | Answer::Refused { .. } | Answer::Unreached) => {
+            answered(read).map(|p| Read::Found(Box::new(p)))
+        }
     }
 }
 
@@ -193,9 +194,11 @@ impl Program for Message {
                         Ask::Reread => Vec::new(),
                     };
                 }
-                Input::Heard { ask, .. } | Input::Opened { ask } | Input::Lost { ask } => {
-                    match ask {}
-                }
+                Input::Moved { .. } | Input::Kept { .. } => {}
+                Input::Added { ask, .. }
+                | Input::Heard { ask, .. }
+                | Input::Opened { ask }
+                | Input::Lost { ask } => match ask {},
             },
             Msg::Back => {
                 return vec![Effect::Back {

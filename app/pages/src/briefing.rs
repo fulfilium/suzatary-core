@@ -54,8 +54,9 @@ impl View for Briefing {
     fn read(a: Answer) -> Result<Day, String> {
         match a {
             Answer::Refused { status: 404, .. } => Ok(Day::None),
-            Answer::Refused { words, .. } => Err(words),
-            Answer::Done { body } => answered(Answer::Done { body }).map(Day::Written),
+            read @ (Answer::Done { .. } | Answer::Refused { .. } | Answer::Unreached) => {
+                answered(read).map(Day::Written)
+            }
         }
     }
 

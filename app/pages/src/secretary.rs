@@ -8,8 +8,8 @@ use components::layers::Opener;
 use components::sheet::Sheet as Panel;
 use components::stack::Named as _;
 use components::{
-    Count, Disclosure, Field, Fold, Folds, Go, Heard, Inset, Label, Role as ToggleRole, Share,
-    Switch, Typed, toggle,
+    Count, Disclosure, Field, Fold, Folds, Go, Heard, Inset, Label, Role as ToggleRole, Switch,
+    Typed, toggle,
 };
 use prodrome_json::FromJson;
 use prosopon::ToastKind;
@@ -673,7 +673,7 @@ fn host(m: &mut Model, input: Input) -> Vec<Effect> {
             ..
         } => scrolled(m, reading),
         Input::Answered { ask, answer } => answered_ask(m, ask, answer),
-        Input::Heard { ask, .. } | Input::Opened { ask } | Input::Lost { ask } => match ask {},
+        Input::Moved { .. } | Input::Kept { .. } => Vec::new(),
     }
 }
 
@@ -1115,7 +1115,7 @@ fn sheet(m: &Model, bar: &[TopicInUse]) -> Option<Node<Msg>> {
         typed,
     );
     let form = view! { Div "topicform" [
-        crate::form::heard(&name, |heard| match heard {
+        components::field(&name, |heard| match heard {
             Heard::Typed(Typed(words)) => Msg::Typed(words),
             Heard::Enter => Msg::Submit,
             Heard::Escape => Msg::Close,
@@ -1129,12 +1129,11 @@ fn sheet(m: &Model, bar: &[TopicInUse]) -> Option<Node<Msg>> {
         heading,
         Fold::Open,
         "topicsheetbody",
-        Share::FULL,
         m.inset,
         opener,
     );
     Some(view! { Div "topicsheet" [
-        slot(panel.drawn(Msg::Close, || [offers, Some(form), Some(said)].into_iter().flatten().collect())),
+        slot(panel.drawn(Msg::Close, || view! { Div [offers, form, said] })),
     ] })
 }
 

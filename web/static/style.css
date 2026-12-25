@@ -1706,22 +1706,6 @@ dl.facts dd {
   }
 }
 
-.controls {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--s-2);
-  margin: var(--s-2h) 0;
-}
-
-.controls label {
-  display: flex;
-  align-items: center;
-  gap: var(--s-1);
-  font-size: var(--t-small);
-  color: var(--ink-muted);
-}
-
 table {
   border-collapse: collapse;
   width: 100%;
@@ -4528,13 +4512,13 @@ h1[tabindex="-1"]:focus {
 
 .todo-next > * + *,
 .todo-next .fold-body,
-.standlines > * + *,
-.todospane .unfolds + .unfolds {
+.standlines > * + * {
   border-top: 1px solid var(--hair);
 }
 
-.todospane .unfolding {
+.todospane .pile {
   border-radius: 0;
+  background: none;
 }
 
 /* The page's own heading stands on the ground: the first action comes that much sooner. */
@@ -4559,7 +4543,7 @@ h1[tabindex="-1"]:focus {
 }
 
 /* What it lets happen or waits on is one line until the row is open. */
-.unfolds-title[aria-expanded="false"] ~ .rownamed {
+.unfolds-title[aria-expanded="false"] ~ .unfolds-fact > .rownamed {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

@@ -18,7 +18,7 @@ use viewtree::Attr::{
 };
 use viewtree::{Key, Node, Picked, view};
 
-use components::{Field, Kind};
+use components::{Field, Typed, Unkeyed};
 use std::num::NonZeroU8;
 
 use crate::chats::readonly;
@@ -32,7 +32,7 @@ use viewtree::Answer;
 pub(crate) const FIELD: &str = "compose";
 
 /// The box grows with its words to this many lines and then scrolls.
-const LINES: Kind = Kind::Lines {
+const LINES: Unkeyed = Unkeyed::Lines {
     most: NonZeroU8::new(6).unwrap(),
 };
 
@@ -767,11 +767,10 @@ pub(crate) fn view(c: &Composer, reach: &Reach, keys: Keys, affords: Affords) ->
         sendable: c.sendable(),
         affords,
     };
-    let textbox = crate::form::field(
+    let textbox = components::field(
         &Field::new(FIELD, "Ask, or say what to do", LINES, &c.text)
             .prompt("Ask, or say what to do"),
-        &c.text,
-        Ev::Typed,
+        |Typed(words)| Ev::Typed(words),
     );
     let capsule = viewtree::node::el(viewtree::Tag::Div)
         .set(Class, "composefield")

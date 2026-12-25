@@ -110,6 +110,7 @@ fn list_host() -> impl Strategy<Value = todos::Msg> {
             .prop_map(move |ask| answered(ask, taken.clone())),
         keys.prop_map(|k| host(Input::Heard {
             at: None,
+            id: String::new(),
             ask: Listen::Keys,
             frame: k.to_string()
         })),
@@ -198,6 +199,7 @@ fn the_keys_are_a_source_that_moves_with_the_cursor() {
         assert!(has_escape(&page), "{left}");
         page.send(host(Input::Heard {
             at: None,
+            id: String::new(),
             ask: todos::Listen::Keys,
             frame: json!({"type": "Escape"}).to_string(),
         }));

@@ -1,32 +1,29 @@
 //! The fields a todo's forms are made of; what is typed is read at the form's edge, once.
 
 use chrono::NaiveDate;
-use components::{Case, Date, Field, Heard, Kind as Takes, Said, Typed, field as field_node};
+use components::{
+    Case, Date, Days, Field, Heard, Keyed, Said, Typed, Unkeyed, field as field_node,
+};
 use viewtree::Attr::{AriaLabel, AriaPressed, Class, Hidden, Role, Type};
 use viewtree::{Node, view};
 
-pub(crate) const LINE: Takes = Takes::Line { most: None };
+pub(crate) const LINE: Keyed = Keyed::Line { most: None };
 
-pub(crate) const SEARCH: Takes = Takes::Search { most: None };
+pub(crate) const SEARCH: Keyed = Keyed::Search { most: None };
 
-pub(crate) const SECRET: Takes = Takes::Verbatim {
+pub(crate) const SECRET: Keyed = Keyed::Verbatim {
     case: Case::AsTyped,
     most: None,
 };
 
-pub(crate) const CODE: Takes = Takes::Verbatim {
+pub(crate) const CODE: Keyed = Keyed::Verbatim {
     case: Case::Capitals,
     most: None,
 };
 
-/// A field, with all that a person does in it given to `heard`.
-pub(crate) fn heard<M: 'static>(field: &Field, heard: impl Fn(Heard) -> M + 'static) -> Node<M> {
-    field_node(field, heard)
-}
-
 /// A field for a page that cares only for the words: Enter and Escape say `words` again.
 pub(crate) fn field<M: Clone + 'static>(
-    field: &Field,
+    field: &Field<Keyed>,
     words: &str,
     typed: fn(String) -> M,
 ) -> Node<M> {
@@ -35,7 +32,7 @@ pub(crate) fn field<M: Clone + 'static>(
 
 /// A line that has one action does it on Enter; with none, Enter says the words again, as Escape does.
 pub(crate) fn submits<M: Clone + 'static>(
-    field: &Field,
+    field: &Field<Keyed>,
     words: &str,
     typed: fn(String) -> M,
     enter: Option<M>,
@@ -76,23 +73,33 @@ pub(crate) fn search<M: Clone + 'static>(
     )
 }
 
-/// A day's field, named `id`, from the first day to the last where they are given.
+/// `day` as the library's fields name it. Every day of ours is one of theirs, so the bound is never lost.
+fn bound(day: NaiveDate, days: fn(Date) -> Days) -> Days {
+    Date::parse(&day.to_string()).map_or(Days::ANY, days)
+}
+
+/// `first` and every day after it.
+pub(crate) fn since(first: NaiveDate) -> Days {
+    bound(first, Days::since)
+}
+
+/// `last` and every day before it.
+pub(crate) fn until(last: NaiveDate) -> Days {
+    bound(last, Days::until)
+}
+
+/// A field for one of `days`, named `id`.
 pub(crate) fn day<M: Clone + 'static>(
     id: &str,
     label: &str,
-    (first, last): (Option<NaiveDate>, Option<NaiveDate>),
+    days: Days,
     v: &str,
     said: &Refusal,
     typed: fn(String) -> M,
-    enter: M,
 ) -> Node<M> {
-    let date = |day: Option<NaiveDate>| day.and_then(|d| Date::parse(&d.to_string()));
-    let (min, max) = (date(first), date(last));
-    submits(
-        &Field::new(id, label, Takes::Day { min, max }, v).said(said.said()),
-        v,
-        typed,
-        Some(enter),
+    field_node(
+        &Field::new(id, label, Unkeyed::Day(days), v).said(said.said()),
+        move |Typed(words)| typed(words),
     )
 }
 

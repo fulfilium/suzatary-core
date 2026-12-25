@@ -1010,7 +1010,7 @@ fn control(n: usize, a: &CardAnswer, key: &Key, entry: Entry) -> Node<Ev> {
         // them from the field. A text field masked by the stylesheet, so no password manager takes it
         // for a sign-in and offers to keep the value.
         Asks::Value { input } => view! { Div "proposalsecretfield" [
-            form::heard(
+            components::field(
                 &Field::new(key.field("secret"), input.as_str(), SECRET, "")
                     .prompt("Paste it here")
                     .said(match entry {
@@ -1649,7 +1649,7 @@ mod tests {
 
         let mut refused = tapped();
         let words = Answer::Refused {
-            status: 0,
+            status: 403,
             words: "this device only reads".to_owned(),
         };
         assert!(

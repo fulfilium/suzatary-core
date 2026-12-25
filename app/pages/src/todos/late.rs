@@ -191,13 +191,13 @@ impl Model {
             button("New date", Go::Act(asks(Closing::NewDate, String::new()))),
         ] };
         let question = open.map(|(what, day, said)| {
-            let (label, least, most) = match what {
-                Closing::Done => ("Done on", None, Some(today)),
-                Closing::NewDate => ("New date", Some(today), None),
+            let (label, days) = match what {
+                Closing::Done => ("Done on", form::until(today)),
+                Closing::NewDate => ("New date", form::since(today)),
             };
             view! { Div "latequestion" [
                 view! { Div "lateday" [
-                    form::day(&format!("late-{id}"), label, (least, most), day, said, |t| Msg::Late(LateMsg::Day(t)), Msg::Late(LateMsg::Save)),
+                    form::day(&format!("late-{id}"), label, days, day, said, |t| Msg::Late(LateMsg::Day(t))),
                     button("Save", Go::Act(Msg::Late(LateMsg::Save))),
                 ] },
                 self.levels_on(what, day, past),
