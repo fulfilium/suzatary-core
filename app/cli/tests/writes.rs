@@ -399,6 +399,7 @@ fn stored_markup_is_minted_only_where_it_is_read() {
         production_callers(&needle),
         vec![
             "cli/tests/support/fixture.rs",
+            "cli/tests/support/fixture_plan.rs",
             "record/src/record.rs",
             "todo/src/decisions/event.rs",
         ]
