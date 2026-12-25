@@ -6,8 +6,7 @@
   always was before AGP started synthesising one.
 
   versionCode and versionName are deliberately ABSENT. They are derived from
-  the repository — the commit count and suzatary.__version__ plus the short sha
-  — and injected by aapt2 link's version-code / version-name flags, so a released
+  the tree — the release number and the short sha (flake.nix) — and injected by aapt2 link's version-code / version-name flags, so a released
   APK's version is a fact about the tree it was built from and cannot drift
   from it by someone forgetting to bump a literal.
 -->
@@ -29,8 +28,8 @@
     <uses-permission android:name="com.google.android.c2dm.permission.RECEIVE" />
 
     <!-- Since API 33 a notification is a runtime permission like the camera.
-         Declared here and ASKED FOR by MainActivity the first time the app
-         opens; refused, the app works exactly as it did before push existed,
+         Declared here and ASKED FOR by MainActivity once the app has a
+         box; refused, the app works exactly as it did before push existed,
          and nothing in it treats that as an error. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
@@ -157,7 +156,8 @@
              delivery to the app it is addressed to by matching the category
              against the receiving package, which is how one broadcast action
              serves every app on the phone. It is not a category in the usual
-             intent-filter sense and it must equal the manifest's package. -->
+             intent-filter sense and it must equal the package the APK installs
+             as, which nix/apk.nix writes here. -->
         <receiver
             android:name=".PushReceiver"
             android:exported="true"
@@ -165,7 +165,7 @@
             <intent-filter>
                 <action android:name="com.google.android.c2dm.intent.REGISTRATION" />
                 <action android:name="com.google.android.c2dm.intent.RECEIVE" />
-                <category android:name="com.bmabsout.suzatary" />
+                <category android:name="@PROFILE_PACKAGE@" />
             </intent-filter>
         </receiver>
 
