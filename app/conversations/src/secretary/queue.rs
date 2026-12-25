@@ -203,7 +203,8 @@ pub fn long_answer(stored: &Stored, index: usize) -> bool {
 }
 
 /// Every turn a model asked as `stored` records holds now: every stored turn, or the window with
-/// nothing left out, which holds what any ask of the round being answered was sent.
+/// nothing left out, which holds what any ask of the round being answered was sent. An ask also
+/// says the words [`crate::secretary::asked`] selects from older turns.
 #[must_use]
 pub fn held(stored: &Stored) -> Vec<(usize, &Said)> {
     match stored.scope {

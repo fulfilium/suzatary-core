@@ -8,14 +8,17 @@ use proptest::prelude::*;
 use suzatary_base::conversation_id::ConversationId;
 use suzatary_base::reference::{ProposalRef, Reference, TodoRef};
 use suzatary_base::topic_target::Target;
+use suzatary_conversations::secretary::asked;
 use suzatary_conversations::secretary::model::{Earlier, ToolCall, Turn};
 use suzatary_conversations::secretary::outcome::Outcome;
 use suzatary_conversations::secretary::queue;
 use suzatary_conversations::secretary::store::Entry;
+use suzatary_conversations::secretary::taint::{self, Taint};
 use suzatary_digest::secretary::compaction::Reading;
 use suzatary_digest::secretary::memories::Memories;
 use suzatary_inbox::coding::Task;
 use suzatary_inbox::secretary::acts::Act;
+use suzatary_inbox::secretary::inbox;
 use suzatary_inbox::secretary::inbox_event::InboxEvent;
 use suzatary_inbox::secretary::proposal::{Proposal, Reasons};
 use suzatary_inbox::secretary::proposer::Proposer;
@@ -27,6 +30,7 @@ use suzatary_memory::secretary::erasure::Erasure;
 use suzatary_secretary::conversation::ask::Ask;
 use suzatary_secretary::secretary::live_shape::{self, Shape, Stores, Summaries};
 use suzatary_stores::stores::InMemory;
+use suzatary_testkit::world::At;
 use suzatary_topics::secretary::build;
 use suzatary_topics::secretary::filed::{self, Filing};
 use suzatary_topics::secretary::topics::stores::TopicStores;
@@ -604,14 +608,6 @@ fn a_turn_landing_after_the_claim_is_not_sent() {
 /// The part of a call that says the owner's words behind each open draft.
 const BEHIND: &str = "THE OWNER'S OWN WORDS behind each draft still open";
 
-struct At(usize);
-
-impl suzatary_base::capability::Clock for At {
-    fn now(&self) -> suzatary_base::capability::Datetime {
-        live_shape::at(self.0)
-    }
-}
-
 fn person(text: &str) -> Turn {
     Turn::Person {
         text: text.to_owned(),
@@ -730,7 +726,7 @@ fn the_words_behind_an_open_draft_are_in_the_call_until_it_is_answered() {
     suzatary_secretary::secretary::dismiss(
         scene.stores.lines.conversations(),
         memories,
-        &At(scene.second.get() + 1),
+        &At(live_shape::at(scene.second.get() + 1)),
         &Actor::new("ada").expect("a name"),
         &ProposalRef {
             conversation: scene.a.clone(),
@@ -745,4 +741,33 @@ fn the_words_behind_an_open_draft_are_in_the_call_until_it_is_answered() {
     scene.say(&scene.a, model("Understood.", None));
     scene.say(&scene.a, person("Thanks."));
     assert_eq!(behind(), None, "no later draft, so the reading is gone");
+}
+
+/// A request that came with a photo, a draft, then 200 rounds: an ask says the request beside a
+/// window that no longer holds it, so a verb called outside a round must read what it carried.
+#[test]
+fn a_verb_outside_a_round_carries_what_the_words_behind_a_draft_carry() {
+    let scene = Scene::new();
+    let cards = InMemory::<InboxEvent>::default();
+    let photo =
+        suzatary_held::attachment::Attachment::accept(b"\x89PNG\r\n\x1a\n").expect("a photo");
+    scene.say(
+        &scene.a,
+        Turn::Person {
+            text: "Write to Bea, as in this photo.".to_owned(),
+            references: Vec::new(),
+            attachments: vec![photo],
+        },
+    );
+    draft(&scene, &cards, "first", None);
+    scene.step(0, &Step::Answer);
+    for n in 1..201 {
+        scene.step(n, &Step::Owner { photo: false });
+        scene.step(n, &Step::Stop);
+    }
+
+    let stored = scene.read(&scene.a).stored().clone();
+    let cards = inbox::fold(&cards).expect("the inbox reads");
+    assert_eq!(taint::held(&stored), Taint::Clean);
+    assert_eq!(asked::carried(&stored, &cards), Taint::Tainted);
 }

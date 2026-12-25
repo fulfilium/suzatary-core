@@ -569,11 +569,13 @@ pub fn call(
 ) -> Result<VerbAnswer, Refusal> {
     let request = Subset::ALL.find(&verb.into())?.request(args)?;
     // Outside a round nothing was sent: the gate reads what an ask of the conversation now
-    // would carry, and the worst where there is no conversation to read.
+    // would carry, and the worst where the conversation or the inbox will not read.
     let bound = bound_of(chains, request.chain.as_deref())?;
     let sent = suzatary_lines::secretary::conversations::read(bound.caps.conversations, id)
-        .map_or(Taint::Tainted, |stored| {
-            suzatary_conversations::secretary::taint::held(&stored)
+        .ok()
+        .zip(suzatary_inbox::secretary::inbox::fold(bound.caps.memories.cards).ok())
+        .map_or(Taint::Tainted, |(stored, cards)| {
+            suzatary_conversations::secretary::asked::carried(&stored, &cards)
         });
     run(deployment, settables, chains, id, request, sent)
 }

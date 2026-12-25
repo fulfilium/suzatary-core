@@ -132,8 +132,9 @@ pub(crate) fn mail_refusal(failed: &MailError) -> Refusal {
     }
 }
 
-/// File `proposal` in the inbox, name it in the conversation, and supersede what it revises; an
-/// unsupersedable `revises` is refused first, and the object is filed before the line names it.
+/// File `proposal` in the inbox, name it in the conversation, and supersede what it revises
+/// if that still stands; an unsupersedable `revises` is refused first, and the object is filed
+/// before the line names it.
 /// A coding session serving a todo is counted with each todo read open in `chains`.
 pub fn propose(
     caps: &Secretary<'_>,

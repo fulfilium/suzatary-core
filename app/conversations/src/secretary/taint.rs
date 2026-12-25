@@ -198,7 +198,8 @@ pub fn sent(stored: &Stored, turns: impl IntoIterator<Item = usize>) -> Taint {
     })
 }
 
-/// What an ask now would carry: [`sent`] over what it would send ([`queue::held`]). The gate
+/// [`sent`] over the turns an ask now would send ([`queue::held`]);
+/// [`crate::secretary::asked::carried`] adds what it says beside them. The gate
 /// does not read it: it reads what the round's asks WERE sent, which the round hands its verbs.
 #[must_use]
 pub fn held(stored: &Stored) -> Taint {
