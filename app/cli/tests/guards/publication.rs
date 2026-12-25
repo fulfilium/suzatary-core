@@ -71,7 +71,7 @@ fn publication_cache_holds_its_token_on_master_alone() {
         push[last..].contains("CACHIX_AUTH_TOKEN: ${{ secrets.CACHIX_AUTH_TOKEN }}"),
         "the token is the last step's alone"
     );
-    // The APK bakes in the deployment's box name and Firebase project, read from the
+    // A person's own APK bakes in the deployment's box name and Firebase project, read from the
     // environment under --impure alone: a public cache holds nothing built that way.
     let code: String = text
         .lines()

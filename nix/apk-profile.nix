@@ -1,6 +1,6 @@
 # An APK PROFILE: what one person's Android portal is built with, read from a
 # TOML file and refused at evaluation when it is not one. The generic profile
-# (android/profile/generic.toml) is empty.
+# (android/profile/generic.toml) names the public app's package and nothing else.
 #
 #   box     = "<name>.<tailnet>.ts.net"  the box the portal opens, asked at
 #                                        first launch when absent

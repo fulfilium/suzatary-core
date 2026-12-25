@@ -41,11 +41,16 @@ impl Default for Persona {
     }
 }
 
+/// How a new todo or goal is worded: `{{plainrows}}` in each manual, and a file that `AGENTS.md`
+/// sends a session to.
+const PLAINROWS: &str = include_str!("plainrows.md");
+
 impl Persona {
     /// Fill in the placeholders; a template need not mention every one.
     #[must_use]
     pub fn render(&self, template: &str) -> String {
         template
+            .replace("{{plainrows}}", PLAINROWS.trim_end())
             .replace("{{persona.name}}", &self.name)
             .replace(
                 "{{persona.news_filter}}",

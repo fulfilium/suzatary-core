@@ -6,8 +6,7 @@
 # refuses: a deploy compiles none of the app.
 #
 # Left out: the operator's shell (`.#triage`), which holds an unfree package this cache must not
-# redistribute, and the Android portal, whose build bakes in the box's name and Firebase project
-# under --impure and is not built here.
+# redistribute, and the Android app, which android.yml builds.
 #
 # WHO REACHES THE CACHE'S TOKEN. The code that reads the tree and the token are never in one job:
 # `build` holds no environment and no secret and hands its paths on as an artifact; `push` enters

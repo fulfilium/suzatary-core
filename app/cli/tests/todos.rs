@@ -436,7 +436,7 @@ fn the_situation_verbs_declare_and_set_a_level() {
     ]));
     let refused = run(&["situation", "set", "parkingpermit", "0.4", "--why", "No."]);
     assert!(!refused.status.success());
-    assert!(String::from_utf8_lossy(&refused.stderr).contains("is not a situation"));
+    assert!(String::from_utf8_lossy(&refused.stderr).contains("and not a goal"));
     assert!(
         !run(&["situation", "set", "calmhome", "1.5", "--why", "No."])
             .status

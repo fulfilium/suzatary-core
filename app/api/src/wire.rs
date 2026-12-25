@@ -132,8 +132,9 @@ pub struct TodoPayload {
     /// By that event's hash.
     #[ts(type = "Record<string, FieldChange[]>")]
     pub diffs: BTreeMap<String, Vec<FieldChange>>,
-    /// The group's rule in words, one line each; empty where the todo is no group.
-    pub rule: Vec<String>,
+    /// What the group is made of, the part that counts most first; empty where the todo is no
+    /// group.
+    pub parts: Vec<suzatary_todo::rule::GroupPart>,
     /// What the groups that hold it changed in calibration, oldest first.
     pub calibrated: Vec<Calibrated>,
     /// What it does for its goals: one reading for the effects in force, several for a conflict;

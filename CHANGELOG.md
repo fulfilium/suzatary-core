@@ -8,6 +8,51 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.2.33] - 2026-12-25
+
+- Completes `refusalgrowsold`: A refused card doesn't tell you trying again will fail when it won't
+- Completes `draftsnotcounted`: The gate's numbers count only whole gates
+
+### Added
+- There is a public Android app, the same for everybody. It asks for your box when you first open
+  it. The README's "On your phone" says how to get it and keep it new.
+
+### Changed
+- When the app cannot open your box for the first time, it says what to do next. It asks about
+  notifications only after it has a box.
+- A goal's page names its parts by their titles, each a link, in the order of how much they count. It says "counts less than" in words, and shows no weight, no strictness and no id.
+- "Why this number" says that the lowest part pulls the hardest. It no longer names the revision of the spec, which History holds.
+- The page of a todo says which goals it helps in plain words, and draws no "situation" or "todo" chip, because the look already says it.
+- The cards that propose a change, the forms and the digests use the same plain words.
+- The secretary, the triage agent and the coding sessions read one rule on how to write a new todo or goal.
+
+### Fixed
+- The measuring job counts whole gates alone. The short run of a draft pull request no longer counts as a fast green gate, and no longer turns a later red into one that no change made. Runs that started before the gate marked them are still counted, until they leave the measured window.
+- An Android app with a package name of its own now names that package to receive push.
+- A todo whose words are still being compiled shows them as they were written and says nothing about it. The sentence that they could not be drawn now stands for a real failure only.
+- A refused card gives its reason and makes no forecast about another try, because a later version may have removed the cause.
+
+## [2.2.32] - 2026-12-25
+
+- Completes `decisionstrue`: The recorded decisions say what's true today
+- Completes `erasedfilegone`: When you erase a message, the file you sent with it is gone too
+
+### Added
+- `suzatary secretary migrate-files` names the files whose every message was erased before this release, and deletes them with `--apply`. Run it once, right after the deploy: until then, erasing a message sent before this release keeps its file. It also names the erased files it keeps, because nothing shows that they were sent since they were last picked.
+- When only a page behind your sign-in has the answer, the secretary looks in your mail, files and calendar first, and then asks once for a screenshot or a PDF of that page. It never asks for a password or a code, and it never gives a link to the page.
+
+### Removed
+- This repository no longer has a workflow that builds and signs an Android app. Your user
+  repository does that, with your own key.
+
+### Fixed
+- `scripts/train.sh core-settings` leaves the check on Debian and Fedora on; it turned it off.
+- Erasing a message now also deletes the file that was sent with it, and the copy that the secretary read, unless the secretary also read the same file from Drive. A file that another message or an earlier attempt still holds stays until that is erased too, and a file picked again after it was sent stays until it is sent and that message is erased. If two pages picked the same file, and one of them sent and erased it, the other asks for the file again. The question before an erasure now also names these files, a file kept private in Drive, and the answers and remembered facts that repeat the words.
+- An email card whose attached file was erased sends nothing and says why.
+- When the sign-in that reads a mail account ends, the Inbox now has a card to sign in again at the next
+  sync, and Settings says that the sign-in ended. Before, the account failed with the provider's
+  answer and, a week later, the only card offered to disconnect it.
+
 ## [2.2.31] - 2026-12-25
 
 - Completes `newbuildlands`: Reload always brings you the new version

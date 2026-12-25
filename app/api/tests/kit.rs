@@ -18,7 +18,7 @@ use suzatary_memory::secretary::erasure::Erasure;
 use suzatary_memory::secretary::locked_text::KeyName;
 use suzatary_memory::secretary::words::Words;
 use suzatary_signatures::chain_set::Read;
-use suzatary_todo::render::{Html, Render};
+use suzatary_todo::render::{Cached, Html, Render};
 use suzatary_todo::template::Called;
 
 /// Second `second` of 09:00 on the day of the laws.
@@ -275,11 +275,11 @@ impl Typeset for Unrendered {
 
 impl Render for Unrendered {
     fn html(&self, _markup: &Escaped) -> Result<Html, RenderError> {
-        Err(RenderError::Refused("a law renders nothing".into()))
+        Err(RenderError::Unavailable("a law renders nothing".into()))
     }
 
-    fn cached(&self, _markup: &Escaped) -> Option<Html> {
-        None
+    fn cached(&self, _markup: &Escaped) -> Cached {
+        Cached::Awaited
     }
 
     fn warm(&self, _markup: &[Escaped]) -> usize {
@@ -287,7 +287,7 @@ impl Render for Unrendered {
     }
 
     fn page(&self, _page: &Called) -> Result<Html, RenderError> {
-        Err(RenderError::Refused("a law renders nothing".into()))
+        Err(RenderError::Unavailable("a law renders nothing".into()))
     }
 }
 

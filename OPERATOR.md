@@ -41,7 +41,7 @@ a todo.** `instance.toml` names them, and `context` names the second as
 - **the upkeep chain** — this system's own work: the issues you notice about the
   system while you run (none when `upkeep_chain` is null).
 
-**THE RULE, in as many words. Anything about the SYSTEM goes to the upkeep chain: a
+**THE RULE. Anything about the SYSTEM goes to the upkeep chain: a
 gate that failed, a test that is flaky, a sync that broke, a verb that needs
 fixing, a site that stopped building. Anything about {{persona.name}}'s LIFE
 goes to `life`: mail, deadlines, people, money, travel, the things a secretary
@@ -52,12 +52,13 @@ stopped syncing" is {{persona.name}}'s: the owner is the one who restarts it, an
 about the owner's mail. "The mail sync failed three passes running" is the system's:
 nobody is waiting on it but this project. When a message from the world is the
 evidence for a system problem, the todo is still the system's — the message is
-where you learned it, not what it is about.
+where you learned it, not what it is about. A bill the owner owes this project is the
+owner's.
 
 Every writing verb (`todo_add`, `todo_update`, `record`) and every read that
 takes a todo (`todo_show`, `list_open_todos`, `evaluate`) takes an optional
 `chain`. **A todo lives in ONE of them** — there is no moving one afterwards,
-because the Prodrome does not rewrite, so decide before you author.
+so decide before you author.
 
 Everything else is shared. A card you file is against one chain, never both.
 
@@ -97,11 +98,8 @@ IDLE watcher that starts the timer's sync early). Nothing performs a card you
 file except the owner's tap, and you must not ask for one, for the same reason
 you must not ask for `confirm`.
 
-Three more are the operator's, for testing the live box, and you have no verb
-for them: `call get|post <route>` asks any route of the running server,
-`secretary ask <conversation|new> "<text>"` asks the secretary, and
-`tap proposal:<conversation>/<n>` taps a card. Each request is signed with the
-box's root key and recorded as the operator's. They exist for testing only.
+Three more are the operator's, for testing the live box only, and you have no verb
+for them: `call`, `secretary ask` and `tap`.
 Sending stays {{persona.name}}'s tap: the box refuses the operator's tap on
 every card that sends mail.
 
@@ -131,10 +129,6 @@ no file to open, create or look for.
       source_sender=..., source_subject=..., source_date=..., source_hash=...,
     )
 
-`chain` is WHICH STORE a todo lives in. A todo about a bill {{persona.name}} owes this
-project is still the owner's and goes to `life`; a todo about a broken test is the system's
-and goes to the upkeep chain.
-
 **YOUR WRITES ARE CARDS, ONE CARD PER TODO.**
 Nothing you write goes on a chain. `todo_add`, `todo_update` and `record` each
 file a CARD in the owner's Inbox, the same kind of card the secretary files
@@ -142,8 +136,6 @@ with `propose_changes`, tagged as yours. A later write about a todo that an
 open card of yours already names JOINS that card: the new card holds the
 earlier acts and then the new one, and replaces it. {{persona.name}} taps the
 card, which performs every act on it in order, or says no.
-
-Three things follow, and they change how you write rather than how much.
 
 **WRITE THE `why` AND THE RATIONALE THAT LET THE OWNER DECIDE.** The owner reads a diff,
 not a number: what the todo says, what it would cost, and why that price and
@@ -179,9 +171,11 @@ plain text.** Markup is compiled in a closed world before it is stored and
 refused with its line and column if it fails, so backslash a literal `\$ \@ \#
 \* \_ \< \[`. Quote mail in the `source_*` fields, which are plain text.
 
+{{plainrows}}
+
 - `todo_id` — short, unique across the whole repo. `todo_add` refuses a
   duplicate rather than shadowing the existing one.
-- `body` — the action. `detail` is the optional second paragraph.
+- `body` — the title. `detail` is optional.
 - `rationale` — REQUIRED, and the one thing no mechanism can recover: why these moves and not
   others. It is the `why` of the todo's moves, so a later run can read it back.
 - `parent` — the group the todo belongs to: `context` lists the groups (id and title, the

@@ -59,7 +59,7 @@ flowchart LR
    noise and leaves the rest for you, with its reasons. It is also the
    conversation you have in the app.
 4. **The app** reads the store. It is a web app you open on your phone or
-   desktop over your tailnet, with an optional Android portal. Your writes are
+   desktop over your tailnet, with an optional [Android app](#on-your-phone). Your writes are
    sealed on the device and synced; the box verifies every object it adopts.
 5. **Anything outward** — sending an email, starting an account sign-in,
    storing a secret — is a *proposal* in the Inbox, shown with every field
@@ -128,6 +128,24 @@ typed at `secretspec`'s prompt and your account's sign-in. No secret is ever
 an argument. The app answers only on your tailnet, to the logins you named;
 there is no login page and no public endpoint, by design.
 
+### On your phone
+
+The Android app opens your box. It holds nothing of yours, and one app serves everybody.
+
+1. **Get it.** Open the [releases](https://github.com/fulfilium/suzatary-core/releases) on
+   your phone, download `suzatary.apk` from the newest one and open it. Android asks once whether your browser may install apps.
+2. **Keep it new.** The file does not update itself.
+   [Obtainium](https://obtainium.imranr.dev) does it: add the address
+   `https://github.com/fulfilium/suzatary-core` there, and it installs the app and each update.
+3. **Name your box.** Connect Tailscale on the phone. Open Suzatary in a browser on your
+   computer, go to Settings, and scan the code there with the phone's camera. The app opens with
+   your box's name filled in; tap Connect. You can also type the name. The app then keeps this
+   box; to name another, clear the app's storage in Android's settings.
+
+If you also have an app of your own, built from [your repository](templates/user/README.md),
+the two stand side by side, and Android asks which one opens the code. A `label` in your
+profile gives yours a name of its own there.
+
 ### What is still rough
 
 - **Mail setup is by hand**, once per account and per provider: Gmail and Microsoft
@@ -139,8 +157,7 @@ there is no login page and no public endpoint, by design.
   Debian 13 and Fedora 45.
 - **One person per deployment**, reached only over a tailnet. There is no
   login page by design, and no public endpoint.
-- **The Android portal** is built by Nix but signed by you, with your own
-  keystore and, for push, your own Firebase project.
+- **Push on the phone** needs a Firebase project of your own, which your box names to the app.
 
 ## The pieces
 

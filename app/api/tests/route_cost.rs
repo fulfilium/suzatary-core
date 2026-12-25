@@ -32,7 +32,7 @@ use suzatary_plan::wait::Kept;
 use suzatary_record::record::{Envelope, MarkupSource, Record, TodoEvent, mk_authored, stored};
 use suzatary_signatures::believed::Preview;
 use suzatary_signatures::chain_set::{ChainSet, Read};
-use suzatary_todo::render::{Html, Render};
+use suzatary_todo::render::{Cached, Html, Render};
 use suzatary_todo::template::Called;
 
 const SITUATIONS: usize = 40;
@@ -61,13 +61,13 @@ impl Typeset for Unrendered {
 
 impl Render for Unrendered {
     fn html(&self, _markup: &Escaped) -> Result<Html, RenderError> {
-        Err(RenderError::Refused(
+        Err(RenderError::Unavailable(
             "the measurement renders nothing".into(),
         ))
     }
 
-    fn cached(&self, _markup: &Escaped) -> Option<Html> {
-        None
+    fn cached(&self, _markup: &Escaped) -> Cached {
+        Cached::Awaited
     }
 
     fn warm(&self, _markup: &[Escaped]) -> usize {
@@ -75,7 +75,7 @@ impl Render for Unrendered {
     }
 
     fn page(&self, _page: &Called) -> Result<Html, RenderError> {
-        Err(RenderError::Refused(
+        Err(RenderError::Unavailable(
             "the measurement renders nothing".into(),
         ))
     }

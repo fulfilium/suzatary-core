@@ -719,8 +719,8 @@ fn undo_cards(root: &Path) -> anyhow::Result<()> {
         &prodrome_data::event::Actor::new(CAST.owner.actor)?,
         now,
         Performed::Tried(Tried::Refused {
-            reason: "act 1 (complete oldboiler) was refused, so nothing was appended: unknown \
-                     todo id 'oldboiler' — no event on the chain mentions it"
+            reason: "Nothing changed. Step 1, complete oldboiler, could not be done: there is no \
+                     todo 'oldboiler'"
                 .to_owned(),
         }),
     )

@@ -81,8 +81,8 @@ the mechanism that holds it. *Irreversibles* covers what is human-only.
   `git ls-remote <repo> <tag> <tag>^{}` (the `^{}` line if any) and read the
   diff between the two releases. The job that builds a tree holds no secret,
   and the job that holds the Cachix token runs only `master`'s code. One job
-  names the APK key; it holds no write token and receives only the unsigned
-  APK.
+  names the public Android app's key, in an environment that admits `master`
+  alone; it holds no write token and receives only the unsigned APK.
 
 ## What is in scope
 
