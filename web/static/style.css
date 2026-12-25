@@ -496,9 +496,9 @@ header::before {
   display: none !important;
 }
 
-/* The one focus ring, which is also the keyboard's cursor (web/src/shell/keys.ts). */
+/* The library draws the one focus ring, which is also the keyboard's cursor (web/src/shell/keys.ts); here it stands off
+   what it rings. */
 :focus-visible {
-  outline: 2px solid var(--act);
   outline-offset: 2px;
   border-radius: var(--r-control);
 }
@@ -3758,12 +3758,6 @@ h1[tabindex="-1"]:focus {
 
 .composeattach:hover {
   background: var(--chosen);
-}
-
-.composesend:focus-visible,
-.composeattach:focus-visible {
-  outline: 2px solid var(--act);
-  outline-offset: 2px;
 }
 
 /* Photos: attached photos show as thumbnails
