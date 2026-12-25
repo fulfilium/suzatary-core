@@ -1779,6 +1779,7 @@ const SHOTS: readonly Shot[] = [
       await page.navigate(`${WRITE_BASE}/.well-known/assetlinks.json`);
       await page.navigate(`${WRITE_BASE}/#/todo/${id}`);
       await page.waitFor(`(document.querySelector(".todohead")?.textContent ?? "").includes("could not be drawn")`, { timeout: 8000 });
+      await page.evaluate(`window.scrollTo(0, 0)`);
     },
     undo: async (page: Page): Promise<void> => {
       if (forget !== null) await forget();
