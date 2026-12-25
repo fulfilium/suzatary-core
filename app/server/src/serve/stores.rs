@@ -217,50 +217,7 @@ pub(crate) fn take(
             call.state.tapped();
             Ok(receipt)
         }
-        WrittenName::Lines => {
-            let conversations = caps.secretary.conversations;
-            let keys = beside::<SlotKeys>(&call.body)?;
-            // Keys travel beside the post's lines and nothing else: the rule opens a line's slots
-            // with them, and only a taken line's are kept.
-            let lines = posted_lines(&call.body.objects);
-            if let Some(stray) = keys.names().find(|name| !lines.contains(*name)) {
-                return Err(Refusal::unprocessable(format!(
-                    "keys are posted beside {stray}, which is no line of this post"
-                )));
-            }
-            let keep = |taken: &[Hash]| -> Result<(), Refusal> {
-                for name in taken.iter().filter(|name| lines.contains(*name)) {
-                    for key in keys.of(name) {
-                        conversations.keys.set(&key.name(), key)?;
-                    }
-                }
-                for (_, line) in
-                    lines_of(&call.body.objects).filter(|(name, _)| taken.contains(name))
-                {
-                    for file in sent_by(&line) {
-                        conversations.uploads.sent(file)?;
-                    }
-                }
-                Ok(())
-            };
-            let world: &dyn suzatary_lines::secretary::lines_rule::World = &Beyond {
-                root: call.chain.policy.root.clone(),
-                uploads: call.state.uploads.clone(),
-                now: caps.secretary.clock.now(),
-                release: caps.secretary.configuration.release(),
-            };
-            let beside = routes::Beside {
-                posted: &keys,
-                keep: &keep,
-                world,
-            };
-            let lines = conversations.lines;
-            let receipt =
-                routes::receive_changes(lines, posted, &beside, frontiers, writer, recording)?;
-            erased(&call.state, &call.body.objects, &receipt);
-            woken(&call.state, &call.body.objects, &receipt);
-            Ok(receipt)
-        }
+        WrittenName::Lines => take_lines(call, frontiers, writer, recording),
         WrittenName::Topics => {
             let shared = routes::Beside {
                 posted: &keyless()?,
@@ -298,6 +255,63 @@ pub(crate) fn take(
         }
     }
     .map(Json)
+}
+
+/// A post to the lines: the keys beside it and the marks of the files it sends are kept for the
+/// lines taken alone, and what a taken erasure or question starts is started.
+fn take_lines(
+    call: &Call<Poster, Written, Literals>,
+    frontiers: &prodrome_store::store::frontier::Frontiers,
+    writer: routes::Writer<'_>,
+    recording: routes::Recording<'_>,
+) -> Result<ReceiptPayload, Refusal> {
+    let caps = call.state.first.caps;
+    let conversations = caps.secretary.conversations;
+    let keys = beside::<SlotKeys>(&call.body)?;
+    // Keys travel beside the post's lines and nothing else: the rule opens a line's slots
+    // with them, and only a taken line's are kept.
+    let lines = posted_lines(&call.body.objects);
+    if let Some(stray) = keys.names().find(|name| !lines.contains(*name)) {
+        return Err(Refusal::unprocessable(format!(
+            "keys are posted beside {stray}, which is no line of this post"
+        )));
+    }
+    let keep = |taken: &[Hash]| -> Result<(), Refusal> {
+        for name in taken.iter().filter(|name| lines.contains(*name)) {
+            for key in keys.of(name) {
+                conversations.keys.set(&key.name(), key)?;
+            }
+        }
+        for (_, line) in lines_of(&call.body.objects).filter(|(name, _)| taken.contains(name)) {
+            for file in sent_by(&line) {
+                conversations.uploads.sent(file)?;
+            }
+        }
+        Ok(())
+    };
+    let world: &dyn suzatary_lines::secretary::lines_rule::World = &Beyond {
+        root: call.chain.policy.root.clone(),
+        uploads: call.state.uploads.clone(),
+        now: caps.secretary.clock.now(),
+        release: caps.secretary.configuration.release(),
+    };
+    let beside = routes::Beside {
+        posted: &keys,
+        keep: &keep,
+        world,
+    };
+    let lines = conversations.lines;
+    let receipt = routes::receive_changes(
+        lines,
+        &call.body.posted(),
+        &beside,
+        frontiers,
+        writer,
+        recording,
+    )?;
+    erased(&call.state, &call.body.objects, &receipt);
+    woken(&call.state, &call.body.objects, &receipt);
+    Ok(receipt)
 }
 
 /// What the lines' rule reads beyond the lines: the deployment's root key, whose lines are the
@@ -423,7 +437,7 @@ fn erased(state: &super::State, posted: &[String], receipt: &ReceiptPayload) {
     }
     if let Err(failed) = suzatary_lines::secretary::transcript::sweep(caps.secretary.conversations)
     {
-        tracing::warn!("secretary: the sweep after an erasure kept keys: {failed}");
+        tracing::warn!("secretary: the sweep after an erasure left something: {failed}");
     }
     caps.secretary.memories.sweep_after_write();
     if let Err(failed) = suzatary_secretary::secretary::file_search::reindex(
