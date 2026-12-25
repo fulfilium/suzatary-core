@@ -1949,6 +1949,33 @@ const SHOTS: readonly Shot[] = [
       await page.waitFor(ROUND_ENDED, { timeout: 15000 });
     },
   },
+  // A held file after its Open: the button that saves it to the device, pressed once, and the line under it.
+  {
+    name: "held-file-open",
+    hash: "#/secretary/default",
+    ready: `document.querySelector("#view .pagetitle") !== null`,
+    base: WRITE_BASE,
+    phoneOnly: true,
+    act: async (page: Page): Promise<void> => {
+      // The fixture's conversation read no file, so the box would refuse the handle: the page is given the answer.
+      const file = { type: "File", name: "approval-notice.pdf", media: "application/pdf", bytes: btoa("%PDF-1.4") };
+      await page.evaluate(`(() => {
+        const asked = window.fetch.bind(window);
+        window.fetch = (at, init) => String(at?.url ?? at).includes("/api/held/reveal")
+          ? Promise.resolve(new Response(${JSON.stringify(JSON.stringify(file))}, { headers: { "Content-Type": "application/json" } }))
+          : asked(at, init);
+      })()`);
+      const source = btoa("FromMail(message='fixture-approval-notice@example.test', name='approval-notice.pdf')").replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
+      await ask(page, `The notice is here: [file approval-notice.pdf, 48.2 KB · tap to show · held:file:${source}.file]`);
+      await page.waitFor(`document.querySelector(".heldvalue .heldshow") !== null`, { timeout: 15000 });
+      await page.waitFor(ROUND_ENDED, { timeout: 15000 });
+      await page.clickText(".heldvalue .heldshow", "Open");
+      await page.waitFor(`document.querySelector(".heldvalue.filed .heldsave .heldshow") !== null`, { timeout: 8000 });
+      await page.click(".heldvalue.filed .heldsave .heldshow");
+      await page.waitFor(`document.querySelector(".heldvalue.filed .heldstatus")?.textContent !== ""`, { timeout: 8000 });
+      await page.evaluate(`document.querySelector(".heldvalue.filed").scrollIntoView({ block: "center" })`);
+    },
+  },
   // What a page shows while it waits: a page and a conversation, each held at the box until the placeholder is on screen.
   {
     name: "page-waiting",
