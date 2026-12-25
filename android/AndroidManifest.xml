@@ -5,10 +5,8 @@
   Gradle in this build (nix/apk.nix), so the manifest is the source of truth it
   always was before AGP started synthesising one.
 
-  versionCode and versionName are deliberately ABSENT. They are derived from
-  the tree — the release number and the short sha (flake.nix) — and injected by aapt2 link's version-code / version-name flags, so a released
-  APK's version is a fact about the tree it was built from and cannot drift
-  from it by someone forgetting to bump a literal.
+  versionCode and versionName are ABSENT: aapt2 link writes them from the
+  tree, as the release number and the short sha (flake.nix).
 -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.bmabsout.suzatary">

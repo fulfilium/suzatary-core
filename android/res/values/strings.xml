@@ -8,7 +8,7 @@
 <resources>
     <string name="app_name">Suzatary</string>
     <string name="offline_title">Suzatary is not reachable</string>
-    <string name="offline_body">This app is a window onto the box over the tailnet. Check that Tailscale is connected on this phone and that suzatary-web.service is running on the box.</string>
+    <string name="offline_body">Your box does not answer. Check that Tailscale is connected on this phone, that your box is on, and that Suzatary runs on it.</string>
     <string name="offline_retry">Try again</string>
 
     <!--

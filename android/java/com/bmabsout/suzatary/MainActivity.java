@@ -50,7 +50,6 @@ import android.widget.Toast;
 import org.json.JSONException;
 import org.json.JSONObject;
 
-
 public final class MainActivity extends Activity {
 
     /** `suzatary://todo/<id>` is the home page plus "#/todo/<id>"; mapped here alone. */
