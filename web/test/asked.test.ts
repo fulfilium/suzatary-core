@@ -202,3 +202,18 @@ test("law: whatever asks failed and whenever the box was reached, a last reach a
     assert.equal(q.behind(), null)
     off()
   }))
+
+test("the asks of one turn are one question, answered in the order made, and one that fails fails them all", async () => {
+  const questions: (readonly number[])[] = []
+  const ask = asked.together(async (keys: readonly number[]) => {
+    questions.push(keys)
+    if (keys.includes(0)) throw new Error("no answer")
+    return keys.map(k => k * 10)
+  })
+  const keys = Array.from({ length: 107 }, (_, i) => i + 1)
+  assert.deepEqual(await Promise.all(keys.map(ask)), keys.map(k => k * 10))
+  assert.deepEqual(questions, [keys])
+  const failed = await Promise.allSettled([1, 0, 2].map(ask))
+  assert.deepEqual(failed.map(f => f.status), ["rejected", "rejected", "rejected"])
+  assert.equal(questions.length, 2)
+})
