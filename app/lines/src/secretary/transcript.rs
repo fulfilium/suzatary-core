@@ -214,11 +214,12 @@ impl Transcript {
         &self.stored
     }
 
-    /// The requests that wait: every live turn of a person, and every act of the owner's, that the
-    /// claims do not read as settled, with its index. A closed round that covered it settles it,
-    /// and so does a stop or a close with no round open that rests on it. The box's own notes and
-    /// a round's answers ask for nothing, so they never wait. It reads descent and claims, not
-    /// position, so it is the same for every arrival order.
+    /// The requests that wait: every live turn of a person, every act of the owner's and every
+    /// answer no round wrote (what a tapped read brought back), that the claims do not read as
+    /// settled, with its index. A closed round that covered it settles it, and so does a stop or a
+    /// close with no round open that rests on it. The box's own notes wait for nobody, and an
+    /// answer written inside a round is that round's own, so neither is here. It reads descent
+    /// and claims, not position, so it is the same for every arrival order.
     #[must_use]
     pub fn owed(&self) -> Vec<(usize, &Said)> {
         self.unsettled()
@@ -233,9 +234,20 @@ impl Transcript {
         self.stored
             .live()
             .into_iter()
-            .filter(|(turn, _)| matches!(self.marks[self.turns[*turn]], Mark::Request))
             .map(|(turn, said)| (turn, said, self.claims.standing(self.turns[turn])))
             .filter(|(_, _, standing)| *standing != Standing::Settled)
+            .filter(|(turn, _, _)| {
+                let line = self.turns[*turn];
+                match self.marks[line] {
+                    Mark::Request => true,
+                    Mark::Answer => !self.claims.wrote(line),
+                    Mark::Claim { .. }
+                    | Mark::Close
+                    | Mark::Stop
+                    | Mark::Withdrawn
+                    | Mark::Other => false,
+                }
+            })
     }
 
     #[must_use]
@@ -243,12 +255,15 @@ impl Transcript {
         !self.owed().is_empty()
     }
 
-    /// Each live turn the next round will claim, by index: the requests no round covers yet, and
-    /// the box's notes beside them.
+    /// Each live turn of a person and each act the next round will claim, by index: the requests
+    /// no round covers yet, and the box's notes beside them.
     #[must_use]
     pub fn queued(&self) -> BTreeSet<usize> {
         self.unsettled()
-            .filter(|(_, _, standing)| *standing == Standing::Queued)
+            .filter(|(turn, _, standing)| {
+                *standing == Standing::Queued
+                    && matches!(self.marks[self.turns[*turn]], Mark::Request)
+            })
             .map(|(turn, _, _)| turn)
             .collect()
     }

@@ -25,7 +25,6 @@ use suzatary_conversations::secretary::store::{
     Decision, Entry, Line, Namer, Rewind, Said, Stored, Title, Unheld,
 };
 use suzatary_conversations::secretary::taint::Taint;
-use suzatary_conversations::secretary::turn_shape::{TurnShape, shape};
 use suzatary_inbox::coding;
 use suzatary_inbox::secretary::inbox;
 use suzatary_inbox::secretary::inbox::ProposalId;
@@ -206,14 +205,6 @@ fn steps() -> impl Strategy<Value = Vec<(Step, u32)>> {
 
 fn object(n: usize) -> ProposalId {
     ProposalId::new(format!("p{n:032x}")).expect("an id")
-}
-
-/// Whether `said` is a request: a person's turn or an act, and one that wakes a model.
-fn requests(said: &Said) -> bool {
-    matches!(
-        shape(&said.turn),
-        TurnShape::Person { .. } | TurnShape::Act { .. }
-    ) && queue::wakes(said)
 }
 
 fn person(n: u8) -> Turn {
@@ -537,6 +528,8 @@ enum RoundStep {
     Answer,
     /// The owner's stop.
     Stop,
+    /// The answer a tapped read brings back: a request of its own, or the open round's.
+    Look,
 }
 
 fn rounds() -> impl Strategy<Value = Vec<RoundStep>> {
@@ -549,6 +542,7 @@ fn rounds() -> impl Strategy<Value = Vec<RoundStep>> {
             2 => Just(RoundStep::Call),
             3 => Just(RoundStep::Answer),
             1 => Just(RoundStep::Stop),
+            2 => Just(RoundStep::Look),
         ],
         0..40,
     )
@@ -562,6 +556,8 @@ struct Rounds {
     queued: Vec<(usize, bool)>,
     /// The requests the open round covers, and whether each wakes a model, if one is open.
     open: Option<Vec<(usize, bool)>>,
+    /// The answers of tapped reads: owed like a request, and never shown as queued words.
+    looks: std::collections::BTreeSet<usize>,
 }
 
 impl Rounds {
@@ -592,6 +588,15 @@ fn act(second: u32, owners: bool) -> Entry {
                 suzatary_signatures::signatures::Seat::Operator,
             ))
         }),
+    }
+}
+
+fn looked() -> Turn {
+    Turn::Tool {
+        verb: "drive_read".into(),
+        answer: "the page".to_owned(),
+        outcome: outcome::Outcome::Answered,
+        files: Vec::new(),
     }
 }
 
@@ -701,9 +706,37 @@ fn answered_by_rounds(script: &[RoundStep]) -> (Memory, Rounds) {
                 run = None;
                 turns += 1;
             }
+            RoundStep::Look => {
+                transcript::push_older(store, &id(), &said(second, looked())).expect("pushed");
+                if model.open.is_none() {
+                    model.queued.push((turns, true));
+                    model.looks.insert(turns);
+                }
+                turns += 1;
+            }
         }
     }
     (memory, model)
+}
+
+/// What a tapped read brings back is owed until a round answers it: no question waits beside it,
+/// so nothing else would wake the secretary. A call's answer inside a round is that round's.
+#[test]
+fn a_tapped_read_s_answer_begins_a_round() {
+    use RoundStep::{Answer, Ask, Claim, Look};
+    let owed = |script: &[RoundStep]| {
+        let (memory, _) = answered_by_rounds(script);
+        transcript::read(memory.conversations(), &id())
+            .expect("read")
+            .owed()
+            .into_iter()
+            .map(|(turn, _)| turn)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(owed(&[Ask, Claim, Answer, Look]), [2]);
+    assert_eq!(owed(&[Ask, Claim, Answer, Look, Claim]), [2]);
+    assert!(owed(&[Ask, Claim, Answer, Look, Claim, Answer]).is_empty());
+    assert_eq!(owed(&[Ask, Claim, Look]), [0]);
 }
 
 proptest! {
@@ -892,7 +925,7 @@ proptest! {
         let locked: Vec<usize> = keyless(&memory).owed().into_iter().map(|(turn, _)| turn).collect();
         prop_assert_eq!(locked, expected, "without the words: {:?}", script);
         let queued: Vec<usize> = read.queued().into_iter().collect();
-        prop_assert_eq!(queued, model.queued.iter().map(|(turn, _)| *turn).collect::<Vec<_>>());
+        prop_assert_eq!(queued, model.queued.iter().map(|(turn, _)| *turn).filter(|turn| !model.looks.contains(turn)).collect::<Vec<_>>());
         prop_assert_eq!(read.state(), model.state());
     }
 
@@ -904,7 +937,7 @@ proptest! {
         let (_, read) = written(&lines);
         let file = Stored::of(&id(), &through_the_door(&lines)).expect("folds");
         let owed: Vec<_> = read.owed().into_iter().map(|(turn, said)| (turn, said.clone())).collect();
-        let queued: Vec<_> = queue::delta(&file).into_iter().filter(|(_, said)| requests(said)).map(|(turn, said)| (turn, said.clone())).collect();
+        let queued: Vec<_> = queue::delta(&file).into_iter().filter(|(_, said)| queue::wakes(said)).map(|(turn, said)| (turn, said.clone())).collect();
         prop_assert_eq!(owed, queued);
     }
 
@@ -939,7 +972,7 @@ proptest! {
         let expected: Vec<usize> = stored
             .live()
             .into_iter()
-            .filter(|(_, said)| requests(said))
+            .filter(|(_, said)| queue::wakes(said))
             .map(|(turn, _)| turn)
             .filter(|&turn| !(0..stored.turns.len()).any(|c| closing(c) && rests_on(c, turn)))
             .collect();
