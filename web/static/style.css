@@ -271,7 +271,7 @@ html {
 }
 
 body {
-  padding: 0 var(--s-apart) var(--s-apart);
+  padding: 0 var(--gutter) var(--s-apart);
   font-optical-sizing: auto;
   overscroll-behavior-y: contain;
   overflow-x: clip;
@@ -3488,7 +3488,7 @@ h1[tabindex="-1"]:focus {
   max-width: var(--m-reading);
   margin: 0 auto;
   /* The box lines up with the cards: the page's gutter and the content's own step. */
-  padding: var(--s-with) calc(var(--s-apart) + var(--s-near));
+  padding: var(--s-with) calc(var(--gutter) + var(--s-near));
   background: var(--ground);
 }
 

@@ -15,7 +15,7 @@ export namespace tokens {
   export const measure = {
     "tap": 44,
     "divider": 24,
-    "gutter": 20,
+    "gutter": 16,
     "wide": 992,
     "list": 320,
     "column": 480,
