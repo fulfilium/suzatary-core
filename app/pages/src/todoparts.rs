@@ -334,6 +334,33 @@ impl<'a> Standing<'a> {
     pub(crate) fn of_neighbour(n: &'a Neighbour) -> Standing<'a> {
         Standing::of(n.value, n.on_loop.as_ref(), &n.unlinked)
     }
+
+    /// What a page says of it. None where there is nothing to say: a closed todo has no price, and
+    /// no todo is called unpriced before the prices are read. A loop, or a function that does not
+    /// link, is said of a closed todo too.
+    #[must_use]
+    pub(crate) fn said(self, state: EntryState, prices: Read) -> Option<Standing<'a>> {
+        match (self, state, prices) {
+            (
+                Standing::Value(_) | Standing::Absent,
+                EntryState::Completed | EntryState::Cancelled,
+                _,
+            )
+            | (Standing::Absent, EntryState::Open, Read::NotYet) => None,
+            (Standing::Value(_), EntryState::Open, _)
+            | (Standing::Absent, EntryState::Open, Read::Done)
+            | (Standing::NotYet(_) | Standing::OnLoop(_) | Standing::Unlinked(_), _, _) => {
+                Some(self)
+            }
+        }
+    }
+}
+
+/// Whether the prices of a todo's chain are read, which says what an absent number means.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Read {
+    NotYet,
+    Done,
 }
 
 /// A standing in words: its percentage, `unpriced` for `∅`, or the Prodrome's sentence for a loop

@@ -45,7 +45,7 @@ use crate::runtime::{
 };
 use crate::serves::{ServesMsg, Serving};
 use crate::todoparts::{
-    Acting, HELPS, NEEDED_FIRST, Standing, Verb, acts, begin, chips, conflicts, event_word,
+    Acting, HELPS, NEEDED_FIRST, Read, Standing, Verb, acts, begin, chips, conflicts, event_word,
     field_word, gained, headline, is_open, kind, markup, moving, naming, said, worded,
 };
 use crate::waiting::InboxRead;
@@ -395,20 +395,12 @@ impl Model {
     }
 
     /// How the page says `e` stands: at the number the box explains, where it explains the one now.
-    /// None where there is nothing to say: a closed todo has no price, and no todo is called
-    /// unpriced before the fold and the prices of its chain are read. A loop, or a function that
-    /// does not link, is said of a closed todo too.
     fn standing<'a>(&'a self, e: &'a Entry) -> Option<Standing<'a>> {
-        let read = self.rows().is_some() && matches!(self.prices, Prices::Sent(_));
-        match Standing::of_entry(self.explained().unwrap_or(e)) {
-            Standing::Value(_) if !is_open(e) => None,
-            Standing::Absent if !is_open(e) || !read => None,
-            said @ (Standing::Value(_)
-            | Standing::Absent
-            | Standing::NotYet(_)
-            | Standing::OnLoop(_)
-            | Standing::Unlinked(_)) => Some(said),
-        }
+        let prices = match (self.rows(), &self.prices) {
+            (Some(_), Prices::Sent(_)) => Read::Done,
+            (None, Prices::Sent(_)) | (Some(_) | None, Prices::Awaited) => Read::NotYet,
+        };
+        Standing::of_entry(self.explained().unwrap_or(e)).said(e.state, prices)
     }
 
     fn dated(&self) -> Option<Node<Msg>> {
@@ -1795,7 +1787,10 @@ impl Model {
 
     fn neighbour(&self, n: &Neighbour) -> Node<Msg> {
         view! { A "linkrow" {Data("todo") => n.todo.clone(), Href => Place::Todo(&n.todo).href()} [
-            value(Standing::of_neighbour(n), PieKind::Judgement),
+            // The prices this page reads do not fill a link's number, so an absent one is one not read.
+            Standing::of_neighbour(n)
+                .said(n.state, Read::NotYet)
+                .map_or_else(|| view! { Span "mark" }, |s| value(s, PieKind::Judgement)),
             view! { Span "linktitle" [self.titled(&n.todo)] },
             chip(&serde_json::to_value(n.state).ok().and_then(|v| v.as_str().map(str::to_owned)).unwrap_or_default(), if n.state == suzatary_todo::wire::todo::EntryState::Open { "" } else { "done" }),
             n.unconfirmed.then(|| chip("unconfirmed", "prov")),

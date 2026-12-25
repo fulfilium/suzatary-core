@@ -486,19 +486,24 @@ proptest! {
     }
 
     /// Law: a page says "unpriced" only of an open todo, and only once the box has sent the prices
-    /// of its chain; a closed todo shows no number and no explanation of one.
+    /// of its chain; a closed todo shows no number and no explanation of one. A link shows a number
+    /// where it is open and has one, and else the empty gutter.
     #[test]
     fn unpriced_is_said_only_of_an_open_todo_whose_prices_are_read(
         payload in todo_payload(),
         open: bool,
         number: bool,
         sent: bool,
+        link_open: bool,
+        link_number: bool,
     ) {
+        let state = |open| json!(if open { "open" } else { "completed" });
+        let value = |number| if number { json!(0.3) } else { json!("absent") };
         let mut payload = payload;
-        payload["entry"]["state"] = json!(if open { "open" } else { "completed" });
+        payload["entry"]["state"] = state(open);
         payload["entry"]["loop"] = Value::Null;
-        payload["entry"]["value"] = if number { json!(0.3) } else { json!("absent") };
-        payload["links"] = json!({"out": [], "in": []});
+        payload["entry"]["value"] = value(number);
+        payload["links"] = json!({"out": [{"todo": "other", "state": state(link_open), "value": value(link_number), "loop": Value::Null, "unlinked": "", "unconfirmed": false}], "in": []});
         let entry = payload["entry"].clone();
         let prices = json!([]);
         let (seen, _) = seen_with_fold(&payload, &entry, "2026-09-04T13:00:00", sent.then_some(&prices));
@@ -510,6 +515,14 @@ proptest! {
         };
         prop_assert_eq!(top.as_deref(), said);
         prop_assert_eq!(classed(&seen, "whytree").is_some(), open && number);
+        let gutter = classed(&seen, "linkrow")
+            .and_then(|row| classed(std::slice::from_ref(row), "mark"))
+            .map(|n| text_of(std::slice::from_ref(n)));
+        let priced = link_open && link_number;
+        prop_assert!(
+            gutter.as_deref().is_some_and(|said| if priced { said.ends_with("30%") } else { said.is_empty() }),
+            "gutter: {:?}", gutter
+        );
     }
 }
 
