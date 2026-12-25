@@ -3,21 +3,32 @@
 
 use std::collections::BTreeSet;
 
+use prodrome_data::event::Actor;
 use proptest::prelude::*;
 use suzatary_base::conversation_id::ConversationId;
+use suzatary_base::reference::{ProposalRef, Reference, TodoRef};
+use suzatary_base::topic_target::Target;
 use suzatary_conversations::secretary::model::{Earlier, ToolCall, Turn};
 use suzatary_conversations::secretary::outcome::Outcome;
 use suzatary_conversations::secretary::queue;
 use suzatary_conversations::secretary::store::Entry;
 use suzatary_digest::secretary::compaction::Reading;
 use suzatary_digest::secretary::memories::Memories;
+use suzatary_inbox::coding::Task;
+use suzatary_inbox::secretary::acts::Act;
+use suzatary_inbox::secretary::inbox_event::InboxEvent;
+use suzatary_inbox::secretary::proposal::{Proposal, Reasons};
+use suzatary_inbox::secretary::proposer::Proposer;
 use suzatary_io_model::prompt::prompt_of;
 use suzatary_lines::nothing::Counting;
 use suzatary_lines::secretary::run::Runs as _;
 use suzatary_lines::secretary::transcript::{self, Retry};
+use suzatary_memory::secretary::erasure::Erasure;
 use suzatary_secretary::conversation::ask::Ask;
 use suzatary_secretary::secretary::live_shape::{self, Shape, Stores, Summaries};
 use suzatary_stores::stores::InMemory;
+use suzatary_topics::secretary::build;
+use suzatary_topics::secretary::filed::{self, Filing};
 use suzatary_topics::secretary::topics::stores::TopicStores;
 
 #[derive(Debug, Clone)]
@@ -588,4 +599,150 @@ fn a_turn_landing_after_the_claim_is_not_sent() {
         "{:?}",
         call.turns
     );
+}
+
+/// The part of a call that says the owner's words behind each open draft.
+const BEHIND: &str = "THE OWNER'S OWN WORDS behind each draft still open";
+
+struct At(usize);
+
+impl suzatary_base::capability::Clock for At {
+    fn now(&self) -> suzatary_base::capability::Datetime {
+        live_shape::at(self.0)
+    }
+}
+
+fn person(text: &str) -> Turn {
+    Turn::Person {
+        text: text.to_owned(),
+        references: Vec::new(),
+        attachments: Vec::new(),
+    }
+}
+
+/// File a draft the secretary wrote for the request in turn 0, as `propose` cites it.
+fn draft(scene: &Scene, cards: &InMemory<InboxEvent>, body: &str, revises: Option<usize>) -> usize {
+    let todo: TodoRef = "todo:life/letter".parse().expect("a todo");
+    let framed = format!(
+        "{} {body}",
+        build::frame(
+            &todo,
+            &prodrome_data::event::Hash::new("a".repeat(64)).expect("a name")
+        )
+    );
+    let (filed, _) = filed::file(
+        scene.stores.lines.conversations(),
+        cards,
+        &[],
+        live_shape::at(scene.second.get() + 1),
+        Filing {
+            conversation: &scene.a,
+            proposer: Proposer::Secretary,
+            proposal: Proposal::Act(Act::CodingSession {
+                task: Task::try_from(framed).expect("a task"),
+            }),
+            reasons: Reasons::new(
+                "asked",
+                vec![Reference::Target(Target::Round {
+                    conversation: scene.a.clone(),
+                    turn: 0,
+                })],
+            )
+            .expect("reasons"),
+            serves: None,
+            revises,
+        },
+    )
+    .expect("filed");
+    scene.second.set(scene.second.get() + 1);
+    filed.index()
+}
+
+/// A request that gives a letter its form, a draft, a second wish that is erased, the draft that
+/// replaces the first, and then 200 turns: the call still says the request word for word and not
+/// the erased wish. After the owner's no it says both in the round that writes the next draft, and
+/// in no later round.
+#[test]
+fn the_words_behind_an_open_draft_are_in_the_call_until_it_is_answered() {
+    let scene = Scene::new();
+    let (cards, memberships, aliases) = (
+        InMemory::<InboxEvent>::default(),
+        InMemory::default(),
+        InMemory::default(),
+    );
+    let entropy = Counting::default();
+    let memories = Memories {
+        history: &scene.stores.facts,
+        texts: &scene.stores.words,
+        cards: &cards,
+        entropy: &entropy,
+        digests: scene.stores.digests(),
+    };
+    let topics = TopicStores {
+        memberships: &memberships,
+        aliases: &aliases,
+    };
+    let ask = Ask::Digest {
+        model: &suzatary_base::capability::Nothing,
+        memories: &memories,
+        topics: &topics,
+    };
+    let behind = || {
+        let context = ask.call("s", &scene.read(&scene.a)).context;
+        context
+            .rest
+            .into_iter()
+            .find(|part| part.starts_with(BEHIND))
+    };
+
+    scene.say(&scene.a, person("Write to Bea.\nNo greeting, please."));
+    let first = draft(&scene, &cards, "first", None);
+    scene.say(&scene.a, model("Drafted.", None));
+    scene.say(&scene.a, person("Mention the ERASEDWISH."));
+    let second = draft(&scene, &cards, "second", Some(first));
+    scene.say(&scene.a, model("Drafted again.", None));
+    let read = scene.read(&scene.a);
+    let line = &read.lines()[read.line_of(2).expect("the wish's line")].line;
+    let keys = line.keys().cloned().collect();
+    let by = Erasure::Asked {
+        by: Actor::new("ada").expect("a name"),
+    };
+    transcript::erase(
+        scene.stores.lines.conversations(),
+        &scene.a,
+        keys,
+        by,
+        live_shape::at(99),
+    )
+    .expect("erased");
+    for n in 0..100 {
+        scene.step(n, &Step::Owner { photo: false });
+        scene.step(n, &Step::Answer);
+    }
+
+    let held = behind().expect("the words behind the open draft");
+    assert!(
+        held.contains("- Write to Bea.\n  No greeting, please."),
+        "{held}"
+    );
+    assert!(!held.contains("ERASEDWISH"), "{held}");
+
+    suzatary_secretary::secretary::dismiss(
+        scene.stores.lines.conversations(),
+        memories,
+        &At(scene.second.get() + 1),
+        &Actor::new("ada").expect("a name"),
+        &ProposalRef {
+            conversation: scene.a.clone(),
+            index: second,
+        },
+        "too long",
+    )
+    .expect("dismissed");
+    scene.second.set(scene.second.get() + 1);
+    let held = behind().expect("held in the round the no opens");
+    assert!(held.contains("No greeting"), "{held}");
+    scene.say(&scene.a, model("Understood.", None));
+    scene.say(&scene.a, person("Thanks."));
+    assert_eq!(behind(), None, "no later draft, so the reading is gone");
 }
