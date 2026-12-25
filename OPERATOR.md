@@ -97,7 +97,8 @@ IDLE watcher that starts the timer's sync early). Nothing performs a card you
 file except the owner's tap, and you must not ask for one, for the same reason
 you must not ask for `confirm`.
 
-Three more are the operator's, for testing the live box: `call`, `secretary ask` and `tap`.
+Three more are the operator's, for testing the live box only, and you have no verb
+for them: `call`, `secretary ask` and `tap`.
 Sending stays {{persona.name}}'s tap: the box refuses the operator's tap on
 every card that sends mail.
 
@@ -168,6 +169,10 @@ before proposals existed; nothing you write now can carry it.
 plain text.** Markup is compiled in a closed world before it is stored and
 refused with its line and column if it fails, so backslash a literal `\$ \@ \#
 \* \_ \< \[`. Quote mail in the `source_*` fields, which are plain text.
+
+`chain` is WHICH STORE a todo lives in. A todo about a bill {{persona.name}} owes this
+project is still the owner's and goes to `life`; a todo about a broken test is the system's
+and goes to the upkeep chain.
 
 {{plainrows}}
 
