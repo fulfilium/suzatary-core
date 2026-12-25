@@ -1255,17 +1255,29 @@ export class Page {
     return found;
   }
 
-  /** The next request the service worker whose script's URL holds `part` sends for `fragment`, held: `arrived` once it
-   * came, let through by `release`. `holdRequests` pauses the page's own, and a worker's are another target's. */
-  async holdWorkerRequest(part: string, fragment: string): Promise<{ readonly arrived: Promise<void>; readonly release: () => Promise<void> }> {
+  private async workerSession(part: string): Promise<{ readonly session: string; readonly detach: () => Promise<void> }> {
     const { targetInfos } = await this.connection.send("Target.getTargets");
     const target = (targetInfos as { targetId: string; type: string; url: string }[]).find((t) => t.type === "service_worker" && t.url.includes(part));
     if (target === undefined) throw new Error(`no service worker whose URL holds ${part} runs`);
     const { sessionId } = await this.connection.send("Target.attachToTarget", { targetId: target.targetId, flatten: true });
-    const child = String(sessionId);
-    const arrived = new Promise<void>((done) => this.connection.on("Fetch.requestPaused", (_, session) => session === child && done()));
-    await this.connection.send("Fetch.enable", { patterns: [{ urlPattern: `*${fragment}*` }] }, child);
-    return { arrived, release: async () => void (await this.connection.send("Target.detachFromTarget", { sessionId: child }).catch(() => {})) };
+    const session = String(sessionId);
+    return { session, detach: async () => void (await this.connection.send("Target.detachFromTarget", { sessionId: session }).catch(() => {})) };
+  }
+
+  /** The next request the service worker whose script's URL holds `part` sends for `fragment`, held: `arrived` once it
+   * came, let through by `release`. `holdRequests` pauses the page's own, and a worker's are another target's. */
+  async holdWorkerRequest(part: string, fragment: string): Promise<{ readonly arrived: Promise<void>; readonly release: () => Promise<void> }> {
+    const { session, detach } = await this.workerSession(part);
+    const arrived = new Promise<void>((done) => this.connection.on("Fetch.requestPaused", (_, from) => from === session && done()));
+    await this.connection.send("Fetch.enable", { patterns: [{ urlPattern: `*${fragment}*` }] }, session);
+    return { arrived, release: detach };
+  }
+
+  /** `expression` run in the service worker whose script's URL holds `part`; its value is not waited for. */
+  async runInWorker(part: string, expression: string): Promise<void> {
+    const { session, detach } = await this.workerSession(part);
+    await this.connection.send("Runtime.evaluate", { expression }, session);
+    await detach();
   }
 
   /** One service worker stopped, and `during` evaluated in the page while it stops. */

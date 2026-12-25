@@ -435,8 +435,9 @@ scene("a tab whose build's worker a newer tab's worker took over still draws a p
   }
 })
 
-// The order that left a page on the old build's worker: the old one still answers a request when the new one waits, and
-// more requests start it again as the browser stops it, which drops the new one's takeover.
+// The order that left a page on the old build's worker. The new one asks to take over while the old one still answers a
+// request; requests start the old one again as the browser stops it, which drops the order. Chromium acts on the first
+// ask of a waiting worker alone, so no later `skipWaiting` gives the order again.
 scene("a new build's worker takes over though requests start the old one again as the browser stops it", async () => {
   await startOn("e2e-6")
   const old = await app.page.workerVersion("build=e2e-6", "activated")
@@ -449,6 +450,7 @@ scene("a new build's worker takes over though requests start the old one again a
   try {
     await app.page.evaluate(`(void navigator.serviceWorker.register(${JSON.stringify(shell.script("e2e-8"))}), true)`)
     await app.page.workerVersion("build=e2e-8", "installed")
+    await app.page.runInWorker("build=e2e-8", "void self.skipWaiting()")
     await app.page.stopWorker(old, `Promise.all([...Array(20).keys()].map((ms) => new Promise((ok) => setTimeout(ok, ms)).then(() => fetch("/b/current")))).then(() => true)`)
     await held.release()
     await app.page.waitFor(controlledBy("e2e-8"), { timeout: 10000 })

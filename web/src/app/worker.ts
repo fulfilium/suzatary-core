@@ -198,9 +198,9 @@ export namespace worker {
       }
     }
 
-    // Chromium stops this worker for a newer one that waits, and drops that order when a request starts this worker again
-    // as it stops. Asked again while this worker still serves a request, `skipWaiting` does nothing; a navigation in scope
-    // gives an order that waits for the request. So where a newer worker waits as this one starts, the pages navigate.
+    // Chromium stops this worker for a newer one that waits, and loses that order when a request starts this worker again
+    // as it stops. It acts on the first `skipWaiting` of a waiting worker alone; a navigation in scope gives the order
+    // again. So where a newer worker waits as this one starts, the pages navigate.
     const giveWay = async (): Promise<void> => {
       if (self.registration.waiting === null) return
       const open = await self.clients.matchAll({ type: "window" })
