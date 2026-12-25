@@ -31,18 +31,21 @@ export namespace newbuild {
     | { readonly type: "Updated"; readonly version: string; readonly revision: string }
     | { readonly type: "Offered"; readonly to: string; readonly version: string }
     | { readonly type: "Dismissed"; readonly to: string }
+    | { readonly type: "Leaving"; readonly version: string }
   // The box named the build it serves; this page started on a build this device has not announced; the reader
-  // dismissed the line.
+  // dismissed the line, or pressed Reload.
   export type Event =
     | { readonly type: "Served"; readonly about: About }
     | { readonly type: "Started"; readonly version: string; readonly revision: string }
     | { readonly type: "Dismiss" }
+    | { readonly type: "Reload" }
 
   export const NONE: State = { type: "None" }
 
   // `own` is this page's build. No build named is no answer; a build taken back is no longer offered; a dismissed one
-  // stays dismissed until a newer one.
+  // stays dismissed until a newer one; nothing calls a pressed Reload back.
   export const step = (own: string, s: State, e: Event): State => {
+    if (s.type === "Leaving") return s
     switch (e.type) {
       case "Served": {
         const b = e.about.build
@@ -55,8 +58,13 @@ export namespace newbuild {
         return s.type === "None" ? { type: "Updated", version: e.version, revision: e.revision } : s
       case "Dismiss":
         return s.type === "Offered" ? { type: "Dismissed", to: s.to } : s.type === "Updated" ? NONE : s
+      case "Reload":
+        return s.type === "Offered" ? { type: "Leaving", version: s.version } : s
     }
   }
+
+  // How long Reload waits for the box to name its build, before it reloads to the one last heard.
+  const ASK_MS = 2000
 
   // A page whose build's code would not load moves to the box's build, at its address, when the box serves another;
   // otherwise it stays, so it never reloads in a loop.
@@ -66,19 +74,25 @@ export namespace newbuild {
   export const line = (s: State): shell.Line =>
     s.type === "Updated" ? { type: "Updated", version: s.version, revision: s.revision }
     : s.type === "Offered" ? { type: "Ready", version: s.version }
+    : s.type === "Leaving" ? { type: "Leaving", version: s.version }
     : { type: "None" }
 
   export type Acts = { readonly reload: () => void; readonly dismiss: () => void }
 
   export const view = (l: shell.Line, acts: Acts): Node[] => {
     const button = (label: string, cls: string, run: () => void) => el("button", { type: "button", class: cls, onclick: run }, label)
+    // Both buttons stay when Reload is pressed, so the line keeps its height and the page below stays still.
+    const spent = (label: string, cls: string) => el("button", { type: "button", class: cls, disabled: true }, label)
+    const ready = (version: string) => el("span", { class: "updatedwhat" }, `Suzatary ${version} is ready`)
     switch (l.type) {
       case "None":
         return []
       case "Updated":
         return [el("span", { class: "updatedwhat" }, `Updated to Suzatary ${l.version} (${l.revision})`), button("Dismiss", "updateddismiss", acts.dismiss)]
       case "Ready":
-        return [el("span", { class: "updatedwhat" }, `Suzatary ${l.version} is ready`), button("Reload", "updatedreload", acts.reload), button("Dismiss", "updateddismiss", acts.dismiss)]
+        return [ready(l.version), button("Reload", "updatedreload", acts.reload), button("Dismiss", "updateddismiss", acts.dismiss)]
+      case "Leaving":
+        return [ready(l.version), spent("Opening…", "updatedreload"), spent("Dismiss", "updateddismiss")]
     }
   }
 
@@ -118,7 +132,14 @@ export namespace newbuild {
         go({ type: "Served", about: a })
       }),
     )
-    const reload = (): void => void inflight.settled().then(fx.reload)
+    const move = (): void => void inflight.settled().then(fx.reload)
+    // The loader starts the build last heard, so the box is asked at the press: it may have moved past the one offered.
+    const reload = (): void => {
+      go({ type: "Reload" })
+      const named = check().catch(() => {})
+      const waited = new Promise<void>(ok => setTimeout(ok, ASK_MS))
+      void Promise.race([named, waited]).then(move)
+    }
     return {
       check,
       lost: () =>
@@ -126,13 +147,12 @@ export namespace newbuild {
           a => {
             go({ type: "Served", about: a })
             const l = lost(name, a.build)
-            if (l.type === "Moved") reload()
+            if (l.type === "Moved") move()
             return l
           },
           (): Lost => ({ type: "Unloaded" }),
         ),
       acts: {
-        // Writes on their way are kept or refused first; the loader then starts the build the box serves.
         reload,
         dismiss: () => go({ type: "Dismiss" }),
       },
@@ -181,12 +201,18 @@ export namespace newbuild {
       void builds.check().catch(() => {})
       return builds
     }
-    // The worker asks each open page which build it runs before it lets a build's cache go.
+    // The worker asks each open page which build it runs before it lets a build's cache go, and to navigate where a newer
+    // worker waits (`worker.giveWay`). Put in the page again, the frame navigates again.
+    const frame = el("iframe", { hidden: true, src: shell.TAKEOVER })
     sw.addEventListener("message", e => {
-      if (typeof e.data === "object" && e.data !== null && "type" in e.data && e.data.type === "which") e.ports[0]?.postMessage(shell.named(own))
+      if (typeof e.data !== "object" || e.data === null || !("type" in e.data)) return
+      if (e.data.type === "which") e.ports[0]?.postMessage(shell.named(own))
+      if (e.data.type === "takeover") document.body.append(frame)
     })
+    sw.addEventListener("controllerchange", () => frame.remove())
     // A page on the box's build that no worker serves registers that build's, so a cold start offline runs it; an
-    // install that failed is tried again at the next check. The first asks the worker to sweep the caches no page runs.
+    // install that failed is tried again at the next check. The first tells the worker, which sweeps the caches no page
+    // runs and gives way to a newer worker that waits.
     let swept = false
     const keep = (): Promise<void> => {
       const serving = sw.controller === null ? null : shell.named(shell.buildOf(sw.controller.scriptURL))
@@ -196,7 +222,7 @@ export namespace newbuild {
         .then(() => {
           if (swept) return
           swept = true
-          sw.controller?.postMessage({ type: "sweep" })
+          sw.controller?.postMessage({ type: "started" })
         })
         .catch(() => {})
     }
