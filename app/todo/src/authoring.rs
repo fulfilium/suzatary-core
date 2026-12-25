@@ -92,6 +92,9 @@ pub fn fresh_id(base: &str, known: &std::collections::BTreeSet<String>) -> Resul
 
 use suzatary_record::decoration::KINDS;
 
+/// What an edit that changes nothing is told.
+const UNCHANGED: &str = "nothing to save, this is what the todo already says";
+
 /// The recurrence in force in `term` at `now`, in words ("every 60 days after a pass, from
 /// 100% to 30%"); `None` where nothing recurs or the body is not a ramp `Cycle::ramp` wrote.
 #[must_use]
@@ -447,9 +450,7 @@ pub fn update_todo(
     typeset: &dyn Typeset,
 ) -> Result<TodoEvent, Refusal> {
     if edit.is_empty() {
-        return Err(Refusal::bad_request(
-            "an edit must change something — nothing here differs from what is on the chain",
-        ));
+        return Err(Refusal::bad_request(UNCHANGED));
     }
     if !edit.detail.is_keep() && !edit.detail_append.is_keep() {
         return Err(Refusal::bad_request(
@@ -472,9 +473,7 @@ pub fn update_todo(
         (Patch::Set(text), _) if text.trim().is_empty() => MarkupSource::empty(),
         (Patch::Set(text), _) => admitted("detail", text, typeset)?,
         (Patch::Keep, Patch::Set(text)) if text.trim().is_empty() => {
-            return Err(Refusal::bad_request(
-                "an edit must change something — nothing here differs from what is on the chain",
-            ));
+            return Err(Refusal::bad_request(UNCHANGED));
         }
         (Patch::Keep, Patch::Set(text)) => {
             let existing = before.payload.detail.as_str();
@@ -737,7 +736,7 @@ pub fn revise_effects(
         .find(|goal| !held.situations().contains(goal))
     {
         return Err(Refusal::bad_request(format!(
-            "the todo moves no {}, so there is no move to drop",
+            "the todo does not help {}, so there is nothing to take off",
             shown(goal.as_str())
         )));
     }
@@ -773,9 +772,7 @@ pub fn revise_effects(
         .and_then(|links| linked(&todo, kept, deadline, links))
         .map_err(link_refusal)?;
     if after == *held {
-        return Err(Refusal::bad_request(
-            "these moves change nothing in this store",
-        ));
+        return Err(Refusal::bad_request(UNCHANGED));
     }
     match &after {
         Effects::Due { deadline, .. } if *deadline < now.at => {

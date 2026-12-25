@@ -15,7 +15,7 @@ use serde_json::{Map, Value};
 
 use crate::priced::Priced;
 use crate::secretary::saying::{Remark, Said};
-use crate::situations;
+use crate::situations::{self, no_level};
 use prodrome_data::literal::codec::Literal;
 use suzatary_base::capability::{Datetime, Typeset};
 use suzatary_base::refusal::{Refusal, shown as quoted};
@@ -370,10 +370,7 @@ impl Act {
                 rationale,
             } => {
                 if !existing(nodes, at, todo)?.payload.is_situation() {
-                    return Err(Refusal::bad_request(format!(
-                        "{} is not a situation, and only a situation has a level to reprice",
-                        quoted(todo)
-                    )));
+                    return Err(no_level(todo));
                 }
                 levelled(todo, *level, rationale, sides, building)
             }

@@ -60,6 +60,15 @@ pub fn build(
     levelled(&record, level, now.at, actor)
 }
 
+/// Why a todo that is not a goal takes no level.
+#[must_use]
+pub fn no_level(todo: &str) -> Refusal {
+    Refusal::bad_request(format!(
+        "{} is a todo and not a goal, and only a goal has a level to set",
+        shown(todo)
+    ))
+}
+
 /// `before`, a situation, at a new `level` for the reason `why`.
 ///
 /// # Errors
@@ -74,10 +83,7 @@ pub fn set_level(
     let mut record = before.record().clone();
     let todo = record.todo.as_str();
     if !record.payload.is_situation() {
-        return Err(Refusal::bad_request(format!(
-            "{} is not a situation, so it has no level to set",
-            shown(todo)
-        )));
+        return Err(no_level(todo));
     }
     let spec = level.over(todo, before.specs())?;
     record.payload.rationale = authoring::wrap(why)?;
