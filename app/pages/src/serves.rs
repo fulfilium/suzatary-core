@@ -7,9 +7,9 @@ use suzatary_api::wire::Gives;
 use suzatary_record::role::SITUATION;
 use suzatary_record::wire::Does;
 use suzatary_todo::wire::todo::{Entry, Fulfillment};
-use viewtree::kit::para;
 use viewtree::{Node, view};
 
+use crate::chrome::para;
 use crate::form::{self, LINE, Refusal, SEARCH};
 use crate::held::Folded;
 use crate::todoparts::{headline, is_open, kind};

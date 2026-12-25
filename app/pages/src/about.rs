@@ -2,11 +2,12 @@
 
 use suzatary_api::wire::ReleasesPayload;
 use suzatary_cards::wire::cards::AboutPayload;
-use viewtree::kit::{Reading, para};
+use viewtree::kit::Reading;
 use viewtree::node::{Never, text};
 use viewtree::reads::{Defines, Head, Page, head, page, read};
 use viewtree::{Node, question, view};
 
+use crate::chrome::para;
 use crate::{chrome::link, places::Place, releases};
 
 question!(Running, "/api/about", AboutPayload);

@@ -322,7 +322,7 @@ impl Program for Typst {
                     return ask.answered(&m.chain, answer, |asked| asked);
                 }
                 Input::Moved { .. } | Input::Kept { .. } => {}
-                Input::Added { ask, .. }
+                Input::Changed { ask, .. }
                 | Input::Heard { ask, .. }
                 | Input::Opened { ask }
                 | Input::Lost { ask } => match ask {},
@@ -380,7 +380,7 @@ impl Program for Typst {
             state: state(f, &m.chain, &m.open, m.context.gate, &m.taps),
         });
         let body = state
-            .map(|s| view! { Div "typstview" @intent(Msg::Intent) [crate::part::part(&m.chain, &s)] })
+            .map(|s| view! { Div "typstview" @intent((), |(), words| Msg::Intent(words)) [crate::part::part(&m.chain, &s)] })
             .into_iter()
             .collect();
         chrome::page(c, status, body)

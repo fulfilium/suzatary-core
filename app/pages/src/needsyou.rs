@@ -171,7 +171,7 @@ impl Program for NeedsYou {
                 }
                 Input::Answered { ask, .. }
                 | Input::Kept { ask, .. }
-                | Input::Added { ask, .. }
+                | Input::Changed { ask, .. }
                 | Input::Heard { ask, .. }
                 | Input::Opened { ask }
                 | Input::Lost { ask } => match ask {},

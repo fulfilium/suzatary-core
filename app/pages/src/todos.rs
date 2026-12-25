@@ -26,7 +26,7 @@ use ts_rs::TS;
 use viewtree::Attr::{
     AriaControls, AriaExpanded, AriaLabel, Data, Disabled, Hidden, Href, Title, Type,
 };
-use viewtree::kit::{Reading, para};
+use viewtree::kit::Reading;
 use viewtree::{Answer, Node, Program, view};
 
 use self::late::Late;
@@ -34,7 +34,7 @@ pub use self::late::{Closing, LateMsg};
 pub use self::rows::Spot;
 use self::rows::{Shown, Within};
 use crate::actions::Actions;
-use crate::chrome::{self, Chrome, Masthead, Shape, Width, empty, mark};
+use crate::chrome::{self, Chrome, Masthead, Shape, Width, empty, mark, para};
 use crate::editing::{self, EditMsg, Editable, Editing, Stored};
 use crate::form::{self, Markup, Refusal};
 use crate::forms::Forms;
@@ -897,7 +897,7 @@ impl Model {
             },
             Input::Moved { .. }
             | Input::Kept { .. }
-            | Input::Added {
+            | Input::Changed {
                 ask: Listen::Keys, ..
             }
             | Input::Opened { ask: Listen::Keys }
@@ -1370,8 +1370,9 @@ impl Model {
     }
 
     fn rows(&self, at: &str, rows: &[Shown<'_>]) -> Option<Node<Msg>> {
-        (!rows.is_empty())
-            .then(|| components::rows(rows.iter().map(|shown| self.row(at, shown, Within::List))))
+        (!rows.is_empty()).then(|| {
+            components::rows(rows.iter().map(|shown| self.row(at, shown, Within::List))).into()
+        })
     }
 
     fn to_do(&self, fold: &Folded) -> Node<Msg> {

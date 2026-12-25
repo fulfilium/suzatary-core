@@ -82,9 +82,9 @@ app.scene("a changeset card shows the diff, and Confirm applies it", async () =>
     await app.page.evaluate<string>(`document.querySelector(".proposal .diffline").textContent`),
     "add e2echangesettest · complete e2echangesettest",
   );
-  assert.equal(await app.page.evaluate<boolean>(`document.querySelector(".proposal .proposaldetails .fold").getAttribute("aria-expanded") === "true"`), false);
-  await app.page.click(".proposal .proposaldetails .fold");
-  await app.page.waitFor(`document.querySelector(".proposal .proposaldetails .fold").getAttribute("aria-expanded") === "true"`, { timeout: 4000 });
+  assert.equal(await app.page.evaluate<boolean>(`document.querySelector(".proposal .proposaldetails .prosopon-fold").getAttribute("aria-expanded") === "true"`), false);
+  await app.page.click(".proposal .proposaldetails .prosopon-fold");
+  await app.page.waitFor(`document.querySelector(".proposal .proposaldetails .prosopon-fold").getAttribute("aria-expanded") === "true"`, { timeout: 4000 });
 
   const rows = await app.page.evaluate<string>(
     `JSON.stringify([...document.querySelectorAll(".proposal .proposedobject")].map((row) => row.className))`,
@@ -141,7 +141,7 @@ app.scene("a changeset card shows the diff, and Confirm applies it", async () =>
 app.scene("a proposed act shows the account, and Run performs it in one round trip", async () => {
   await converse(app.page, WRITE_BASE, "propose an act");
   await app.page.waitFor(`document.querySelector(".proposal") !== null`, { timeout: 20000 });
-  await unfolded(app.page, ".proposal .proposaldetails .fold");
+  await unfolded(app.page, ".proposal .proposaldetails .prosopon-fold");
 
   assert.equal(
     await app.page.evaluate<string>(`document.querySelector(".proposalact").textContent`),
@@ -205,8 +205,8 @@ app.scene("a proposed act shows the account, and Run performs it in one round tr
 app.scene("a model turn's URL stays plain text, never a link", async () => {
   await converse(app.page, WRITE_BASE, "give me a link");
   // The URL is in the source, which stands behind the answer's "…" menu.
-  await unfolded(app.page, ".turn-model .turnmore > .fold");
-  await unfolded(app.page, ".turnsource .fold");
+  await unfolded(app.page, ".turn-model .turnmore > .prosopon-fold");
+  await unfolded(app.page, ".turnsource .prosopon-fold");
   await app.page.waitFor(
     `[...document.querySelectorAll(".turn-model")].some((t) => t.textContent.includes("https://"))`,
     { timeout: 15000 },
@@ -225,7 +225,7 @@ app.scene("a model turn's URL stays plain text, never a link", async () => {
 app.scene("a proposal card shows the exact text that would be sent, and the tap is accepted for the writing login and records what would go", async () => {
   await converse(app.page, WRITE_BASE, "propose the harrow reply");
   await app.page.waitFor(`document.querySelector(".proposal") !== null`, { timeout: 20000 });
-  await unfolded(app.page, ".proposal .proposaldetails .fold");
+  await unfolded(app.page, ".proposal .proposaldetails .prosopon-fold");
 
   // Read by label: a positional selector would go wrong the day a proposal carried a `Cc`.
   const card = await app.page.evaluate<string>(
@@ -335,11 +335,11 @@ app.scene("the brand, a history's hash links and an answer's Copy, Reply and its
   };
   await converse(app.page, WRITE_BASE, "give me a rendered answer");
   // Copy is behind the answer's "…", so the menu is opened and its items measured with it.
-  await tall(".turn-model .turnmore > .fold");
+  await tall(".turn-model .turnmore > .prosopon-fold");
   await tall(".turnreply");
-  await wide(".turn-model .turnmore > .fold");
+  await wide(".turn-model .turnmore > .prosopon-fold");
   await wide(".turnreply");
-  await app.page.click(".turn-model .turnmore > .fold");
+  await app.page.click(".turn-model .turnmore > .prosopon-fold");
   await app.page.waitFor(`document.querySelector(".turn-model .turnmore .copyanswer") !== null`, { timeout: 15000 });
   await tall(".turn-model .turnmore .copyanswer");
   await tall("header .brand");
@@ -602,11 +602,11 @@ app.scene("a heading, a paragraph and a panel render as three blocks, with the s
     "*typst* is typst's <strong>, not asterisks",
   );
 
-  await unfolded(app.page, ".turn-model .turnmore > .fold");
-  const fold = `document.querySelector(".turnsource .fold")`;
+  await unfolded(app.page, ".turn-model .turnmore > .prosopon-fold");
+  const fold = `document.querySelector(".turnsource .prosopon-fold")`;
   assert.equal(await app.page.evaluate<string>(`${fold}.getAttribute("aria-expanded")`), "false", "closed by default — the blocks are the reading, the text is for copy");
   assert.equal(await app.page.evaluate<boolean>(`document.querySelector(".turnsource .turntext") === null`), true, "a shut fold draws no body");
-  await app.page.click(".turnsource .fold");
+  await app.page.click(".turnsource .prosopon-fold");
   await app.page.waitFor(`document.querySelector(".turnsource .turntext") !== null`, { timeout: 4000 });
   assert.match(await app.page.evaluate<string>(`document.querySelector(".turnsource .turntext").textContent ?? ""`), /#panel/);
 });
@@ -669,7 +669,7 @@ app.scene("the secretary opens beside the todo list at a laptop's width and show
   await app.page.navigate(`${WRITE_BASE}/#/`);
   await app.page.waitFor(`document.querySelector("#beside:not([hidden])") !== null`, { timeout: 15000 });
   await app.page.click("#beside");
-  const at = "#view > .tile .panelbody";
+  const at = "#view > .prosopon-tile .panelbody";
   // The header is drawn from the source's first window, so this waits for text.
   await app.page.waitFor(`(document.querySelector("${at} .frameheader")?.textContent ?? "") !== ""`, { timeout: 15000 });
   const header = await app.page.evaluate<string>(`document.querySelector("${at} .frameheader").textContent`);
@@ -689,12 +689,12 @@ app.scene("the secretary opens beside the todo list at a laptop's width and show
 
   // Under a phone's chrome the bar's Secretary is the door, so a page of many things has no secretary beside it.
   await app.resize(PHONE);
-  await app.page.waitFor(`document.querySelector("#view .panelbody") === null && document.querySelector("#beside").hidden && ![...document.querySelectorAll(".tilelines .crumbafter")].some((c) => c.textContent.includes("Secretary"))`, { timeout: 8000 });
+  await app.page.waitFor(`document.querySelector("#view .panelbody") === null && document.querySelector("#beside").hidden && ![...document.querySelectorAll(".prosopon-tilelines .crumbafter")].some((c) => c.textContent.includes("Secretary"))`, { timeout: 8000 });
   await app.resize(DESKTOP);
-  await app.page.waitFor(`document.querySelector("#view > .tile .panelbody #compose") !== null`, { timeout: 8000 });
+  await app.page.waitFor(`document.querySelector("#view > .prosopon-tile .panelbody #compose") !== null`, { timeout: 8000 });
   // Hidden again by its own control, for the scenes after this one.
-  await app.page.waitFor(`document.querySelector("#view > .tile .hidesecretary") !== null`);
-  await app.page.click("#view > .tile .hidesecretary");
+  await app.page.waitFor(`document.querySelector("#view > .prosopon-tile .hidesecretary") !== null`);
+  await app.page.click("#view > .prosopon-tile .hidesecretary");
   await app.page.waitFor(`document.querySelector("#beside:not([hidden])") !== null && document.querySelector("#view .panelbody") === null`);
 });
 
@@ -750,7 +750,7 @@ async function pictured(selector: string, name: string): Promise<void> {
  * buttons, the page as the second press leaves it, and the empty turn.
  */
 async function erased(turn: string, name: string): Promise<void> {
-  await unfolded(app.page, `${turn} .turnmore > .fold`);
+  await unfolded(app.page, `${turn} .turnmore > .prosopon-fold`);
   await app.page.click(`${turn} .turnerase .act-erase`);
   await app.page.waitFor(`document.querySelector("${turn} .turnerase .act-erase.confirming") !== null`, { timeout: 5000 });
   await photographed(`${name}-asked`);
@@ -814,7 +814,7 @@ app.scene("a photo sent in the chat stays through an edit of its question, and g
   await photographed("chat-photo-sent");
   await erased(CURRENT_QUESTION, "chat-photo-current");
   assert.equal(await app.page.evaluate<number>(answered), 200, "the earlier attempt still holds the photo");
-  await unfolded(app.page, ".earlierattempt .fold");
+  await unfolded(app.page, ".earlierattempt .prosopon-fold");
   await erased(".earlierattempt .turn-person", "chat-photo-earlier");
   await app.page.waitFor(`${answered}.then((status) => status === 404)`, { timeout: 20000 });
 });
@@ -938,7 +938,7 @@ app.scene("two topics chosen show the rounds holding both, and a topic added by 
   await topicRounds(app.page);
   const gardens = await app.page.evaluate<number>(tagged("garden"));
   await app.page.navigate(`${WRITE_BASE}/#/secretary`);
-  const chip = (topic: string): string => `.topicbar .topicchip[data-topic="${topic}"] .toggle`;
+  const chip = (topic: string): string => `.topicbar .topicchip[data-topic="${topic}"] .prosopon-toggle`;
   const shown = `[...document.querySelectorAll(".streamrounds .streamround")].map((r) => [...r.querySelectorAll(".roundtopic")].map((c) => c.textContent).join(" "))`;
   await app.page.waitFor(`document.querySelector('${chip("invoices")}') !== null`, { timeout: 15000 });
 
@@ -957,13 +957,13 @@ app.scene("two topics chosen show the rounds holding both, and a topic added by 
   await app.page.waitFor(`${shown}.length === 1`, { timeout: 8000 });
 
   await app.page.click(".streamround .roundtopicadd");
-  await app.page.waitFor(`document.activeElement?.matches("[data-layer=topic] .field-input") === true`, { timeout: 8000 });
-  await app.page.type("[data-layer=topic] .field-input", "Trip");
-  await app.page.waitFor(`document.querySelector("[data-layer=topic] .button.main .why")?.textContent.includes("lowercase") === true`, { timeout: 8000 });
-  assert.equal(await app.page.evaluate<string | null>(`document.querySelector("[data-layer=topic] .button.main").getAttribute("aria-disabled")`), "true", "nothing the type refuses is written");
-  await app.page.evaluate(`(() => { const f = document.querySelector("[data-layer=topic] .field-input"); f.value = "trip"; f.dispatchEvent(new Event("input", { bubbles: true })); })()`);
-  await app.page.waitFor(`document.querySelector("[data-layer=topic] .button.main:not([aria-disabled])") !== null`, { timeout: 8000 });
-  await app.page.click("[data-layer=topic] .button.main");
+  await app.page.waitFor(`document.activeElement?.matches("[data-layer=topic] .prosopon-field-input") === true`, { timeout: 8000 });
+  await app.page.type("[data-layer=topic] .prosopon-field-input", "Trip");
+  await app.page.waitFor(`document.querySelector("[data-layer=topic] .prosopon-button.prosopon-main .prosopon-why")?.textContent.includes("lowercase") === true`, { timeout: 8000 });
+  assert.equal(await app.page.evaluate<string | null>(`document.querySelector("[data-layer=topic] .prosopon-button.prosopon-main").getAttribute("aria-disabled")`), "true", "nothing the type refuses is written");
+  await app.page.evaluate(`(() => { const f = document.querySelector("[data-layer=topic] .prosopon-field-input"); f.value = "trip"; f.dispatchEvent(new Event("input", { bubbles: true })); })()`);
+  await app.page.waitFor(`document.querySelector("[data-layer=topic] .prosopon-button.prosopon-main:not([aria-disabled])") !== null`, { timeout: 8000 });
+  await app.page.click("[data-layer=topic] .prosopon-button.prosopon-main");
   await app.page.waitFor(`document.querySelector("[data-layer=topic]") === null && ${shown}.join("|") === "garden invoices trip"`, { timeout: 15000 });
   await app.page.waitFor(
     `fetch("/api/stores/topics/objects").then((r) => r.json()).then((b) => b.objects.filter((o) => o.literal.includes("'trip'")).length === 2)`,
@@ -1045,7 +1045,7 @@ app.scene("a question typed at the stream's foot is answered in the stream, unde
 app.scene("at a desk the conversations stand beside the conversation, and on a phone the crumb above it is the list", async () => {
   await app.resize(DESKTOP);
   await app.page.navigate(`${WRITE_BASE}/#/secretary/default`);
-  await app.page.waitFor(`document.querySelector("#view.tiled > .tile .conversations .chatrow.current") !== null`, { timeout: 15000 });
+  await app.page.waitFor(`document.querySelector("#view.prosopon-tiled > .prosopon-tile .conversations .chatrow.current") !== null`, { timeout: 15000 });
   assert.equal(
     await app.page.evaluate<string>(`document.querySelector(".conversations .chatrow.current .chattitle").textContent`),
     "Secretary",
@@ -1053,10 +1053,10 @@ app.scene("at a desk the conversations stand beside the conversation, and on a p
   assert.equal(await app.page.evaluate<string>(`location.hash`), "#/secretary/default", "the address is the hash a person has");
   await photographed("conversations-desk-beside");
   await app.resize(PHONE);
-  await app.page.waitFor(`document.querySelector(".pagetitle")?.textContent === "Secretary" && document.querySelector(".crumbs a, .crumbs button")?.textContent.includes("Conversations") === true`, { timeout: 15000 });
-  assert.equal(await app.page.evaluate<boolean>(`document.getElementById("view").classList.contains("tiled")`), false, "one page on a phone");
+  await app.page.waitFor(`document.querySelector(".pagetitle")?.textContent === "Secretary" && document.querySelector(".prosopon-crumbs a, .prosopon-crumbs button")?.textContent.includes("Conversations") === true`, { timeout: 15000 });
+  assert.equal(await app.page.evaluate<boolean>(`document.getElementById("view").classList.contains("prosopon-tiled")`), false, "one page on a phone");
   await photographed("conversations-phone-over");
-  await app.page.click(".crumbs .back");
+  await app.page.click(".prosopon-crumbs .back");
   await app.page.waitFor(`document.querySelector(".pagetitle")?.textContent === "Conversations" && document.querySelector(".conversations .chatrow") !== null`, { timeout: 15000 });
   await photographed("conversations-phone-list");
 });
@@ -1158,7 +1158,7 @@ app.scene("Regenerate answers again beside an earlier attempt, and ↑ edits the
   await app.page.waitFor(shown(".againbutton"), { timeout: 20000 });
   await app.page.clickText(".againbutton", "Regenerate");
   await app.page.waitFor(`document.querySelector(".earlierattempt") !== null`, { timeout: 20000 });
-  await unfolded(app.page, ".earlierattempt .fold");
+  await unfolded(app.page, ".earlierattempt .prosopon-fold");
   await app.page.waitFor(shown(".againbutton"), { timeout: 20000 });
   assert.match(
     await app.page.evaluate<string>(said("model", ".earlierattempt")),
@@ -1222,8 +1222,8 @@ app.scene("a round the box asked reads as its title and answer, its prompt a tap
 
   const sweep = `${boxRounds}.find((r) => r.querySelector(".streamtitle a").textContent === "Sweep of later mail")`;
   await app.page.evaluate(`${sweep}.scrollIntoView()`);
-  await app.page.click(`.streamround:has(.streamtitle a[href*="-sweep"]) .streamprompt .fold`);
-  await app.page.waitFor(`${sweep}.querySelector(".streamprompt .fold").getAttribute("aria-expanded") === "true" && ${shown}(${sweep}).includes("candidate mail:3f2a")`, { timeout: 8000 });
+  await app.page.click(`.streamround:has(.streamtitle a[href*="-sweep"]) .streamprompt .prosopon-fold`);
+  await app.page.waitFor(`${sweep}.querySelector(".streamprompt .prosopon-fold").getAttribute("aria-expanded") === "true" && ${shown}(${sweep}).includes("candidate mail:3f2a")`, { timeout: 8000 });
 });
 
 const bubbles = (said: string): string =>

@@ -354,7 +354,7 @@ for (const page of READINGS) {
     assert.equal(await app.page.evaluate<boolean>(`document.querySelector('${at.words}').textContent.includes(${JSON.stringify(page.arrives)})`), false, "nothing was put into the window");
     assert.equal(await app.page.evaluate<number>(`Math.round(document.querySelector('${at.row}').getBoundingClientRect().top)`), top, "the row in the window kept its top while the line stood");
     await updatesPicture(app.page, page.name, "2-held");
-    await app.page.click("#toast .toastact");
+    await app.page.click("#toast .prosopon-toastact");
     // The library counts what is out of view in the next frame.
     await app.page.waitFor(`${WORDS} === ""`, { timeout: 2000 });
     await app.page.waitFor(`document.querySelector('${at.words}').textContent.includes(${JSON.stringify(page.arrives)})`, { timeout: 8000 });
@@ -406,9 +406,10 @@ app.scene("the updates control: two outside writes count as two updates", async 
   atTheTerminal(["todo", "update", two, "--body", "Changed twice elsewhere"]);
   await app.page.waitFor(`/^2 updates/.test(${WORDS})`, { timeout: 20000 });
   await updatesPicture(app.page, "two writes", "2-two");
-  // A key is the person's own act: it is not queued behind what waits.
+  // A key is the person's own act: it is not queued behind what waits, and it lets none of that in.
   await app.page.press("j");
-  await app.page.waitFor(`document.activeElement?.dataset.key !== undefined && !(${WORDS}).includes("update")`, { timeout: 4000 });
+  await app.page.waitFor(`document.activeElement?.dataset.key !== undefined`, { timeout: 4000 });
+  assert.match(await app.page.evaluate<string>(WORDS), /^2 updates/, "what waits still waits");
 });
 
 app.scene("the updates control: after an act of this device, an outside write is still held", async () => {

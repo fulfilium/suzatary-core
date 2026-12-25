@@ -17,7 +17,7 @@ import clock from "../algebra/clock"
 import lo from "../algebra/lo"
 import once from "../algebra/once"
 import tokens from "../prosopon/tokens"
-import { drawWaiting, news, toast } from "../view/toast"
+import { news, toast } from "../view/toast"
 import host from "../prosopon/host"
 import type run from "../prosopon/run"
 import { VERDICTS } from "../wire/generated/pages"
@@ -317,7 +317,7 @@ export namespace program {
         const tell = (): void => {
           const r = q.now()
           const at: At | null = r.type === "Val" ? { read: { box: [...r.v.holds] }, waiting: [...r.v.waiting], refused: [] } : null
-          send({ type: "Held", ask, reading: lo.map(r, v => v.answer), behind: q.behind(), at })
+          send({ type: "Held", ask, reading: lo.map(r, v => v.answer), behind: q.behind(), at, whose: "Outside" })
         }
         const unheard = host.heard(tell, f => q.hear(f))
         tell()
@@ -326,21 +326,20 @@ export namespace program {
       case "Watch": {
         const unwatch = local.watching(source.local, lane)
         const r = local.of(source.local.type, source.local, box(), at.root)
+        const whose = local.whose(source.local.type)
         const tell = (): void => {
           const now = r.now()
-          send({ type: "Held", ask, reading: lo.map(now, (read): Answer => ({ type: "Done", body: read.v.bytes })), behind: null, at: now.type === "Val" ? now.v.at : null })
+          send({ type: "Held", ask, reading: lo.map(now, (read): Answer => ({ type: "Done", body: read.v.bytes })), behind: null, at: now.type === "Val" ? now.v.at : null, whose: whose() })
         }
         // Where the box rested is told in the task of the pagehide that moved it: a page left at once keeps it.
-        const changed = local.by[source.local.type] === "Person" ? (): void => (tell(), queueMicrotask(() => drawWaiting(at.root))) : tell
-        const unhear = source.local.type === "Rested" ? r.hear(changed) : host.heard(changed, f => r.hear(f))
+        const unhear = source.local.type === "Rested" ? r.hear(tell) : host.heard(tell, f => r.hear(f))
         tell()
         return () => (unhear(), unwatch())
       }
       case "Stream":
         return sources.open(source.from, ask, send)
       case "Keys": {
-        // A key is the person's own step, but the runtime hears a source's later messages as readings: what waits is drawn with it.
-        const press = (key: Keyed) => (): void => (send({ type: "Heard", ask, frame: JSON.stringify(key), id: "", at: null }), queueMicrotask(() => drawWaiting(at.root)))
+        const press = (key: Keyed) => (): void => send({ type: "Heard", ask, frame: JSON.stringify(key), id: "", at: null, whose: "Person" })
         const on = new Set(source.keys)
         const target: KeyTarget = {
           ...(on.has("Move") ? { move: (by: number) => press({ type: "Move", by })() } : {}),

@@ -16,6 +16,7 @@ fn done(body: &Value) -> Answer {
 
 fn heard(ask: todos::Hold, body: &Value) -> todos::Msg {
     host(Input::Held {
+        whose: viewtree::Whose::Outside,
         at: None,
         ask,
         reading: Reading::Val { v: done(body) },
@@ -126,6 +127,7 @@ fn list_host() -> impl Strategy<Value = todos::Msg> {
         )
             .prop_map(move |(ask, answer)| answered(ask, answer)),
         keys.prop_map(|k| host(Input::Heard {
+            whose: viewtree::Whose::Person,
             at: None,
             id: String::new(),
             ask: Listen::Keys,
@@ -237,6 +239,7 @@ fn the_keys_are_a_source_that_moves_with_the_cursor() {
     for left in ["the row closes", "the cursor leaves"] {
         assert!(has_escape(&page), "{left}");
         page.send(host(Input::Heard {
+            whose: viewtree::Whose::Person,
             at: None,
             id: String::new(),
             ask: todos::Listen::Keys,
@@ -475,6 +478,7 @@ fn another_devices_prices_are_not_the_answer_to_an_act() {
     });
     let prices = || {
         todos::Msg::Host(Box::new(Input::Held {
+            whose: viewtree::Whose::Outside,
             at: None,
             ask: todos::Hold::Prices,
             reading: Reading::Val {

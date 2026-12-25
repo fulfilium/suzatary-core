@@ -4,10 +4,9 @@ use prodrome_json::FromJson;
 use suzatary_api::wire::{BriefingDay, BriefingPayload};
 use suzatary_base::reference::{Reference, mentions};
 use ts_rs::TS;
-use viewtree::kit::para;
 use viewtree::{Node, view};
 
-use crate::chrome::{link, rich};
+use crate::chrome::{link, para, rich};
 use crate::named::Names;
 use crate::places::{Place, Question};
 use crate::reading::{FOLDS, Folded, Msg, View};

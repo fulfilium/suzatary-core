@@ -9,10 +9,10 @@ use suzatary_mail::mail::MailRow;
 use suzatary_triage::wire::triage::{MailWatch, WatchOn, WatchesPayload};
 use ts_rs::TS;
 use viewtree::Attr::{AriaLabel, Data, Disabled, Href, Title, Type};
-use viewtree::kit::{Reading, para};
+use viewtree::kit::Reading;
 use viewtree::{Node, Program, view};
 
-use crate::chrome::{self, Chrome, Masthead, Shape, mark};
+use crate::chrome::{self, Chrome, Masthead, Shape, mark, para};
 use crate::form;
 use crate::mailrow::{account, arrived, decided, folder, held, remembered, sender, subject, todo};
 use crate::pending::{Asks, Heard};

@@ -701,7 +701,7 @@ export const ADD_SHEET = "[data-layer=add]";
 export const EDIT_SHEET = "[data-layer=edit]";
 
 /** The Save of the Edit sheet. */
-export const EDIT_SAVE = `${EDIT_SHEET} .addfoot .button`;
+export const EDIT_SAVE = `${EDIT_SHEET} .addfoot .prosopon-button`;
 
 /** The plus beside the magnifier, which opens that sheet. */
 export const ADD_HANDLE = "[data-field=addhandle]";
@@ -716,7 +716,7 @@ export async function openAddSheet(page: Page): Promise<void> {
 /** Adds a todo through the sheet. A todo has no term of its own unless it repeats, and only a term can be deferred, so a todo to defer is added with a number of days. */
 export async function addTodo(page: Page, body: string, days?: number): Promise<string> {
   await openAddSheet(page);
-  await page.type(".sourcefield-text", body);
+  await page.type(".prosopon-sourcefield-text", body);
   if (days !== undefined) await page.type("#sheet-days", String(days));
   await tapped(page, ".addbtn");
   const id = body.toLowerCase().replace(/[^a-z0-9]+/g, "");
@@ -741,13 +741,13 @@ export const row = (todo: string): string => `${ROWS}:has(> .unfolds-head > [dat
 export const rowTitle = (todo: string): string => `${row(todo)} .unfolds-title`;
 
 /** The checkbox before a todo's line, which completes it. */
-export const rowDone = (todo: string): string => `${row(todo)} .checkbox`;
+export const rowDone = (todo: string): string => `${row(todo)} .prosopon-checkbox`;
 
 /** The controls of a todo's line that stands open. */
 export const rowActs = (todo: string): string => `${row(todo)} .rowacts`;
 
 /** The lines that hold more actions and stand shut: what is past its deadline, the actions after the first five, and what waits. */
-const SHUT_LISTS = `[...document.querySelectorAll('.todo-next > .listline > .fold[aria-expanded="false"]')]`;
+const SHUT_LISTS = `[...document.querySelectorAll('.todo-next > .listline > .prosopon-fold[aria-expanded="false"]')]`;
 
 /** Every todo the page holds, in its order, with every list opened. */
 export async function everyTodo(page: Page): Promise<string[]> {
@@ -779,9 +779,9 @@ export async function openSearch(page: Page): Promise<void> {
 
 /** Raise the Edit sheet from a todo's own page. */
 export async function openEditSheet(page: Page): Promise<void> {
-  await page.waitFor(`document.querySelector(".editpanels > .button") !== null`);
-  await page.clickText(".editpanels > .button", "Edit");
-  await page.waitFor(`document.querySelector("${EDIT_SHEET} .sourcefield-text") !== null && document.getAnimations().length === 0`);
+  await page.waitFor(`document.querySelector(".editpanels > .prosopon-button") !== null`);
+  await page.clickText(".editpanels > .prosopon-button", "Edit");
+  await page.waitFor(`document.querySelector("${EDIT_SHEET} .prosopon-sourcefield-text") !== null && document.getAnimations().length === 0`);
 }
 
 /** Tap a todo's line and wait for it to open in place, its controls below it. */
@@ -872,7 +872,7 @@ export async function switchChain(page: Page, name: string): Promise<void> {
   await page.waitFor(`document.querySelector("#moresheet") !== null`);
   await page.clickText("#moresheet .chainrow [role=radio]", said);
   await page.waitFor(`document.querySelector(".chainrow [aria-checked=true]")?.textContent === ${JSON.stringify(said)}`);
-  await page.evaluate(`document.querySelector("#moresheet > .scrim").click()`);
+  await page.evaluate(`document.querySelector("#moresheet > .prosopon-scrim").click()`);
   await page.waitFor(`document.querySelector("#moresheet") === null`);
 }
 
@@ -1065,7 +1065,7 @@ export const INBOX_HELD = `
       }`
 
 /** Opens the pile of what was settled, if it is shut. */
-export const OPEN_PILE = `(() => { const f = document.querySelector(".settledtoday .fold"); if (f !== null && f.getAttribute("aria-expanded") !== "true") f.click(); })()`;
+export const OPEN_PILE = `(() => { const f = document.querySelector(".settledtoday .prosopon-fold"); if (f !== null && f.getAttribute("aria-expanded") !== "true") f.click(); })()`;
 
 /** What the pile says of a todo this tab settled: "on its way", or the minute the box took it; "" where it holds none. */
 export const piledSays = (todo: string): string =>
@@ -1108,4 +1108,4 @@ export async function stillAround(page: Page, act: () => Promise<void>, gone: re
 // Presses Show while the condition is not yet true. For a wait on another writer's reading alone: the person's own act is
 // drawn at once, so a plain wait is what finds it held.
 export const letIn = (condition: string): string =>
-  `(() => { const ok = (${condition}); if (!ok) { const show = document.querySelector("#toast .toastact"); if (show?.textContent === "Show") show.click() } return ok })()`
+  `(() => { const ok = (${condition}); if (!ok) { const show = document.querySelector("#toast .prosopon-toastact"); if (show?.textContent === "Show") show.click() } return ok })()`

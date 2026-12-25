@@ -74,7 +74,7 @@ proptest! {
         use viewtree::Program;
         let named: Vec<(&str, Value)> = order.iter().take(n).map(|id| (*id, json!(0.11))).collect();
         let (mut m, _) = message::Message::init(opened(true, message::At { id: "i1@example.test".to_owned(), chain: "life".to_owned() }));
-        let held = |ask, v: &Value| message::Msg::Host(Box::new(Input::Held {
+        let held = |ask, v: &Value| message::Msg::Host(Box::new(Input::Held { whose: viewtree::Whose::Outside,
             at: None,
             ask,
             reading: Reading::Val { v: Answer::Done { body: Text::printed(v) } },

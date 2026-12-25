@@ -1,7 +1,7 @@
 //! The form that sets the level of a goal: a percent and the reason for it.
 
+use crate::chrome::para;
 use components::{Disclosure, Fold, Go, button};
-use viewtree::kit::para;
 use viewtree::{Node, view};
 
 use crate::form::{self, Refusal};

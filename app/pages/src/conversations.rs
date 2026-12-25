@@ -119,7 +119,7 @@ impl Program for Conversations {
                     ..
                 } => m.search.rested(n),
                 Input::Moved { .. } | Input::Kept { .. } => {}
-                Input::Added { ask, .. }
+                Input::Changed { ask, .. }
                 | Input::Heard { ask, .. }
                 | Input::Opened { ask }
                 | Input::Lost { ask } => match ask {},

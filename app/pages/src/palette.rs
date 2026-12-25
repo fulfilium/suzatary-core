@@ -439,8 +439,8 @@ impl Find {
             .set(Spellcheck, "false")
             .set(Data("field"), FIELD)
             .set(Value, &self.typed)
-            .input(Ev::Typed)
-            .keydown_of((), pressed)
+            .input((), |(), words| Ev::Typed(words))
+            .keydown((), pressed)
             .node();
         view! { Div "palette" [
             field,

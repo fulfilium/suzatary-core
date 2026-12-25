@@ -53,7 +53,7 @@ app.scene("the Inbox asks for a declared secret, and Store performs the same tap
     ["text", "off", "false", "disc"],
   );
   assert.equal(
-    await app.page.evaluate<string>(`document.querySelector('${CARD} .proposalsecretfield .field-label').textContent`),
+    await app.page.evaluate<string>(`document.querySelector('${CARD} .proposalsecretfield .prosopon-field-label').textContent`),
     "The coding routine's token",
     "the field is labelled on screen by what it is, never a bare placeholder",
   );
@@ -69,7 +69,7 @@ app.scene("the Inbox asks for a declared secret, and Store performs the same tap
   // the page refuses it under the field.
   const stopCapture = await app.page.captureNetwork(["/api/stores/inbox/objects", "/key"]);
   await app.page.click(`${CARD} .act-store`);
-  await app.page.waitFor(`document.querySelector('${CARD} .proposalsecretfield .field-said') !== null`, { timeout: 4000 });
+  await app.page.waitFor(`document.querySelector('${CARD} .proposalsecretfield .prosopon-field-said') !== null`, { timeout: 4000 });
   await app.page.type(field, "   ");
   await app.page.click(`${CARD} .act-store`);
   await app.page.evaluate(`document.querySelector('${field}').value = ""`);

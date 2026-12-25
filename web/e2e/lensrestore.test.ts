@@ -11,7 +11,7 @@ import { PHONE, PROPOSED_BASE, suite, unfolded } from "./harness";
 const app = await suite("lensrestore", PHONE, "Reads");
 
 const CARD = `.inboxpage .proposal[data-conversation="triage"] .proposaldetails`;
-const FOLD = `${CARD} .fold`;
+const FOLD = `${CARD} .prosopon-fold`;
 
 /** The offset the document stands at, and whether the card's details are open. */
 const STANDING = `({ y: Math.round(window.scrollY), open: document.querySelector(${JSON.stringify(FOLD)})?.getAttribute("aria-expanded") === "true" })`;
@@ -75,7 +75,7 @@ app.scene("a fold that appears above the opened one does not change which fold i
   await app.page.waitFor(DRAWN, { timeout: 20000 });
   await app.page.waitFor(`document.querySelector(${JSON.stringify(FOLD)}).getAttribute("aria-expanded") === "true"`, { timeout: 8000 });
   const open = await app.page.evaluate<string[]>(
-    `[...document.querySelectorAll(".inboxpage .proposaldetails .fold")].filter((f) => f.getAttribute("aria-expanded") === "true").map((f) => f.closest(".proposal")?.getAttribute("data-conversation") ?? "")`,
+    `[...document.querySelectorAll(".inboxpage .proposaldetails .prosopon-fold")].filter((f) => f.getAttribute("aria-expanded") === "true").map((f) => f.closest(".proposal")?.getAttribute("data-conversation") ?? "")`,
   );
   assert.deepEqual(open, ["triage"], "the card the shelf names is open, and no other card is");
 });

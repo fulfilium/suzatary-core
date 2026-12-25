@@ -151,7 +151,7 @@ impl Markup {
         } else {
             "markupfield changed"
         };
-        view! { Div {Class => wears, Role => "group", AriaLabel => label.to_owned()} @input(typed) [field] }
+        view! { Div {Class => wears, Role => "group", AriaLabel => label.to_owned()} @input(typed, |typed, words| typed(words)) [field] }
     }
 }
 

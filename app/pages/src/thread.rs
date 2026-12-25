@@ -5,9 +5,9 @@ use suzatary_api::wire::{MailPage, ThreadPayload};
 use suzatary_base::reference::{Reference, ThreadId};
 use ts_rs::TS;
 use viewtree::Attr::Href;
-use viewtree::kit::para;
 use viewtree::{Node, view};
 
+use crate::chrome::para;
 use crate::mailrow::{account, arrived, body, decided, remembered, sender, subject, todo};
 use crate::named::Names;
 use crate::places::{Place, Question};

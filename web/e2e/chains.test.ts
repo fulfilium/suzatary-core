@@ -42,7 +42,7 @@ app.scene("a cold link to a todo on the second chain, at a desk, titles the list
   // Cold: a new document, so the chains the box serves land after the list is first drawn.
   await app.page.navigate("about:blank");
   await app.page.navigate(`${WRITE_BASE}/#/todo/ada`);
-  await app.page.waitFor(`document.querySelector("#view.tiled .todospane .pagetitle")?.textContent.trim() === "suzatary"`, { timeout: 15000 });
+  await app.page.waitFor(`document.querySelector("#view.prosopon-tiled .todospane .pagetitle")?.textContent.trim() === "suzatary"`, { timeout: 15000 });
   await app.resize(PHONE);
   await app.page.navigate(`${WRITE_BASE}/#/`);
   await switchChain(app.page, "life");
@@ -60,7 +60,7 @@ app.scene("a todo added on suzatary lands there and not in life", async () => {
   await untilReplica(app.page, "suzatary");
   await app.page.click(ADD_HANDLE);
   await app.page.waitFor(`document.querySelector("${ADD_SHEET}") !== null`);
-  await app.page.type(".sourcefield-text", "Fix the flaky guards test");
+  await app.page.type(".prosopon-sourcefield-text", "Fix the flaky guards test");
   await app.page.click(".addbtn");
 
   const id = "fixtheflakyguardstest";

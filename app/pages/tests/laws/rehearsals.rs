@@ -93,11 +93,11 @@ fn every_arm_of_an_input_and_a_reply_is_read() {
         "offsets": [], "keys": "Physical", "opens": "Beside", "clock": -3, "actor": null});
     let inputs = [
         context,
-        json!({"type": "Held", "ask": 1, "behind": {"why": null, "since": 5}, "at": null, "reading": {"type": "Loading"}}),
-        json!({"type": "Held", "ask": 1, "behind": null, "at": null, "reading": {"type": "Error", "e": "no"}}),
-        json!({"type": "Held", "ask": 1, "behind": null, "at": null, "reading": {"type": "Val", "v": refused}}),
+        json!({"type": "Held", "ask": 1, "whose": "Outside", "behind": {"why": null, "since": 5}, "at": null, "reading": {"type": "Loading"}}),
+        json!({"type": "Held", "ask": 1, "whose": "Outside", "behind": null, "at": null, "reading": {"type": "Error", "e": "no"}}),
+        json!({"type": "Held", "ask": 1, "whose": "Outside", "behind": null, "at": null, "reading": {"type": "Val", "v": refused}}),
         json!({"type": "Answered", "ask": 2, "answer": refused}),
-        json!({"type": "Heard", "ask": 3, "id": "", "frame": "{}", "at": null}),
+        json!({"type": "Heard", "ask": 3, "whose": "Outside", "id": "", "frame": "{}", "at": null}),
         json!({"type": "Opened", "ask": 3}),
         json!({"type": "Lost", "ask": 3}),
     ];
@@ -109,6 +109,7 @@ fn every_arm_of_an_input_and_a_reply_is_read() {
     assert!(matches!(
         &read[3],
         Input::Held {
+            whose: viewtree::Whose::Outside,
             at: None,
             ask: Handle(1),
             reading: Reading::Val {
@@ -121,7 +122,7 @@ fn every_arm_of_an_input_and_a_reply_is_read() {
 
     for (reply, held) in [
         (
-            json!({"type": "Held", "ask": 1, "behind": null, "at": null}),
+            json!({"type": "Held", "ask": 1, "whose": "Outside", "behind": null, "at": null}),
             true,
         ),
         (json!({"type": "Answered", "ask": 2}), false),
