@@ -21,6 +21,7 @@ use crate::oid::Oid;
 use crate::scratch::Scratch;
 use crate::system::{NIXOS_MARKER, System};
 use crate::{Error, gate_run::SCRIPTS};
+pub(crate) use cache::Fetched;
 use clap::{Parser, builder::NonEmptyStringValueParser};
 use ending::{Paused, Reached};
 use host::{Host, Signals};
