@@ -85,7 +85,7 @@ it); the queue and the syncer both derive from it.
   so; pass `part` (`show(id, part=2)`, ...) for the rest. Never mark a
   message from a part-1 note alone — ask for every part before you decide.
 - `suzatary mark <hash> todo|noise|skip [--note ..] [--todo-id ..]` — record a decision.
-- `noise_add <hash> --why ..` — propose leaving the sender of the message `<hash>` out of triage; the owner's tap decides. `<hash>` is a message `new` lists or one you have marked.
+- `noise_add <hash> --why ..` — propose leaving the sender of the message `<hash>` out of triage; the owner's tap decides. `<hash>` is a message `new` lists or one you have marked. It files no card for an address the owner has written to, or for a sender that was already answered no; do not propose that sender again.
 
 `new`/`search` items are `{hash, id, sender, title, timestamp, container, sources}`.
 Use `hash` for `mark`; use `id` for `show`. `sources` is HOW MANY PLACES that
@@ -162,6 +162,15 @@ new: a different change, or a message the card did not rest on.
 `list_open_todos` does not show it. The verb that filed a card answers its
 reference (`filed`). A second `todo_add` of that id is refused, because the
 card already adds it; change it with `todo_update`, which joins the card.
+
+**A NOTE ABOUT A FAILURE IS ASKED ONCE FOR EACH RUN OF FAILING.** When mail says
+that something fails (a sync, a build, a payment run), give `todo_add` `failing`,
+a short name of the thing that stays the same across messages, and
+`failing_since`, the day this run of failing began as the messages say it, in
+place of `todo_id`. The verb makes the todo's id and answers it as `todo`. While
+a card about that thing waits, a second call files nothing. After a no, a call
+for the same run is refused. If the thing was mended and fails again, give the
+day the new run began: that is a new card.
 
 The `(unconfirmed)` marker in the app belongs to todos written onto the chain
 before proposals existed; nothing you write now can carry it.
@@ -283,7 +292,7 @@ another card.
 2. `suzatary new` → the queue.
 3. Skim by sender/title; `show <id>` only the ones whose body you need.
 4. Decide each: author todos for actionable items; `mark` everything so it never
-   resurfaces; `noise_add` a recurring junk sender's message too.
+   resurfaces; `noise_add` a recurring junk sender's message too (not one the owner writes to).
 5. `list_open_todos` before you author, so you `todo_update` an existing todo
    (e.g. a reply that resolves a `waiting_on`) instead of duplicating it. It
    holds every open todo of the chain, priced as you read it, and no todo that
