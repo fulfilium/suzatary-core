@@ -801,6 +801,9 @@ impl FakeMailbox {
 }
 
 impl Mailbox for FakeMailbox {
+    fn addresses(&self) -> Vec<String> {
+        self.accounts()
+    }
     fn accounts(&self) -> Vec<String> {
         self.accounts.clone()
     }

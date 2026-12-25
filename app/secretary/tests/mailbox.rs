@@ -17,6 +17,9 @@ pub enum Sent {
 }
 
 impl Mailbox for Sent {
+    fn addresses(&self) -> Vec<String> {
+        self.accounts()
+    }
     fn accounts(&self) -> Vec<String> {
         vec![ACCOUNT.to_owned()]
     }

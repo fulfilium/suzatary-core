@@ -87,13 +87,13 @@ impl Holds for TriageSurface {
         `mail:<hash>` of the message.\n\
         `todo_id`: 3-64 lowercase letters/digits, starting with a letter. It is \
         the handle `mark --todo-id` and `record` use, so choose something you can \
-        reproduce (e.g. `permitfiling`). The answer's `todo` is the id of the card.\n\
+        reproduce (e.g. `permitfiling`). The answer's `todo` is the todo's id.\n\
         `failing`, `failing_since`: for a note that something FAILS (a job, a sync, a \
         payment tried again and again), give these two and NO `todo_id`. `failing` is \
         the thing that fails, as its messages name it, the same words every time. \
         `failing_since` is the day, YYYY-MM-DD, of the first failure since it last \
         worked: search the mail for it. One card is filed for one such run of failures, \
-        and after the owner's no, only for a run that began later.\n\
+        and another only for a run that began after that card was filed.\n\
         `body`: the action line, one sentence, as Typst MARKUP: `*bold*` is bold, and \
         a `$`, `@`, `#`, `*`, `_`, `<` or `[` you mean literally takes a backslash \
         (`Pay \\$40`). It is compiled before it is stored, without `html` or any \
@@ -219,7 +219,7 @@ impl Holds for TriageSurface {
                      in order. Nothing is on the chain until he taps it."
                 }
                 Carding::Already => {
-                    "The open card about this already asks for it: nothing new was filed."
+                    "A card about this already waits: nothing new was filed."
                 }
             },
         }))

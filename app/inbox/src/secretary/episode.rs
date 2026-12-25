@@ -5,6 +5,8 @@ use chrono::NaiveDate;
 
 const PREFIX: &str = "failing";
 const DAY: &str = "%Y%m%d";
+/// What a todo id's 64 characters leave beside the prefix and the day.
+const NAME_CHARS: usize = 48;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Episode {
@@ -22,7 +24,7 @@ impl Episode {
             .chars()
             .filter(char::is_ascii_alphanumeric)
             .map(|c| c.to_ascii_lowercase())
-            .take(24)
+            .take(NAME_CHARS)
             .collect();
         (!thing.is_empty()).then_some(Self { thing, since })
     }
@@ -45,16 +47,11 @@ impl Episode {
         self.since
     }
 
-    /// Whether a no to `asked`, a card filed on the day `on`, answers this failure too: the same
-    /// thing, and no run that began after the person was asked. A thing mended and failing again
-    /// begins a later run, so a no never silences it for good.
+    /// Whether `asked`, a card filed on the day `on`, asks about this failure: the same thing,
+    /// and no run that began after that day. A thing mended and failing again begins a later run,
+    /// so neither a waiting card nor a no holds it.
     #[must_use]
-    pub fn answered_by(&self, asked: &Episode, on: NaiveDate) -> bool {
-        self.same_thing(asked) && (self.since == asked.since || self.since <= on)
-    }
-
-    #[must_use]
-    pub fn same_thing(&self, other: &Episode) -> bool {
-        self.thing == other.thing
+    pub fn same_run(&self, asked: &Episode, on: NaiveDate) -> bool {
+        self.thing == asked.thing && (self.since == asked.since || self.since <= on)
     }
 }

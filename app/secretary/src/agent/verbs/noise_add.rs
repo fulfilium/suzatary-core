@@ -74,13 +74,13 @@ impl Verb for NoiseAdd {
 /// Whether any of the owner's accounts has sent mail to `address`, by To, Cc or Bcc.
 ///
 /// # Errors
-/// [`Refusal::unavailable`] where the sent mail cannot be searched: unread is not unwritten.
+/// [`Refusal::internal`] where the sent mail cannot be searched: unread is not unwritten.
 fn wrote_to(mail: &dyn Mailbox, address: &str) -> Result<bool, Refusal> {
     let quoted = |text: &str| format!("\"{}\"", text.replace('"', "\"\""));
     let own: Vec<String> = mail
-        .accounts()
+        .addresses()
         .iter()
-        .map(|account| format!("from:{}", quoted(account)))
+        .map(|own| format!("from:{}", quoted(own)))
         .collect();
     let unread = |why: &str| {
         Refusal::internal(format!(
@@ -89,7 +89,7 @@ fn wrote_to(mail: &dyn Mailbox, address: &str) -> Result<bool, Refusal> {
         ))
     };
     if address.is_empty() || own.is_empty() {
-        return Err(unread("there is no address or no account"));
+        return Err(unread("there is no address of the sender or of the owner"));
     }
     let query = Query::new(format!("to:{} and ({})", quoted(address), own.join(" or ")))
         .map_err(|failed| unread(&failed.to_string()))?;

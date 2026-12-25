@@ -85,12 +85,12 @@ it); the queue and the syncer both derive from it.
   so; pass `part` (`show(id, part=2)`, ...) for the rest. Never mark a
   message from a part-1 note alone — ask for every part before you decide.
 - `suzatary mark <hash> todo|noise|skip [--note ..] [--todo-id ..]` — record a decision.
-- `noise_add <hash> --why ..` — propose leaving the sender of the message `<hash>` out of triage; the owner's tap decides. `<hash>` is a message `new` lists or one you have marked. It files no card for an address the owner has written to, or for a sender that was already answered no; do not propose that sender again.
+- `noise_add <hash> --why ..` — propose leaving the sender of the message `<hash>` out of triage; the owner's tap decides. `<hash>` is a message `new` lists or one you have marked. No card for an address the owner has written to, or one answered no.
 
 `new`/`search` items are `{hash, id, sender, title, timestamp, container, sources}`.
 Use `hash` for `mark`; use `id` for `show`. `sources` is HOW MANY PLACES that
 content hash was seen: the same human message on three accounts is one row with
-`sources: 3`, which is why identity is a content hash and not a `Message-ID`.
+`sources: 3`.
 
 Others are the OPERATOR's, and you have no verb for them: `send` (the human-only outbound path),
 `auth` (the Microsoft device-code flow, at a terminal), `mail idle` (the IMAP
@@ -117,7 +117,7 @@ the tap would refuse is refused now. Nothing is written to a file, and there is
 no file to open, create or look for.
 
     todo_add(
-      todo_id="<short-unique-id>",   # you choose; pass it to `mark --todo-id`
+      todo_id="<short-unique-id>",   # you choose; a failure has none, below
       body="The action, written plainly.",
       rationale="why these moves",
       moves="+<situation>=0.7",      # its level once the todo is done; see below
@@ -148,29 +148,23 @@ shows up as a row saying "complete <id>" with your note under it. A note that
 says where you learned it — which message, what it said — is the difference
 between a card the owner can tap at once and one the owner has to go and check.
 
-**DO NOT ASK TO PERFORM YOUR OWN WORK.** There is no verb that performs a card,
-there will not be one, and nothing you hold reaches the tap. The secretary
+**DO NOT ASK TO PERFORM YOUR OWN WORK.** There is no verb that performs a card. The secretary
 reviews your cards and may withdraw a duplicate or noise; it cannot perform one
 either. Only {{persona.name}}'s tap, from a device of the owner's, does. A card is known
 by what it asks, its price and rationale aside: a write that only moves the
 price of something an open card already asks for files nothing, and a write
 that a withdrawn, dismissed or answered card already asked for, on the same
 sources, is refused and says which card it was. File again only with something
-new: a different change, or a message the card did not rest on.
+new: a different change, or a message the card did not rest on. Failures and senders have their own rules.
 
 **A todo you proposed and the owner has not tapped is NOT on the chain**, so
 `list_open_todos` does not show it. The verb that filed a card answers its
 reference (`filed`). A second `todo_add` of that id is refused, because the
 card already adds it; change it with `todo_update`, which joins the card.
 
-**A NOTE ABOUT A FAILURE IS ASKED ONCE FOR EACH RUN OF FAILING.** When mail says
-that something fails (a sync, a build, a payment run), give `todo_add` `failing`,
-a short name of the thing that stays the same across messages, and
-`failing_since`, the day this run of failing began as the messages say it, in
-place of `todo_id`. The verb makes the todo's id and answers it as `todo`. While
-a card about that thing waits, a second call files nothing. After a no, a call
-for the same run is refused. If the thing was mended and fails again, give the
-day the new run began: that is a new card.
+**A FAILURE IS ASKED ONCE.** For mail that says something fails, give `todo_add`
+`failing` (its short name, the same across messages) and `failing_since` (the day
+this run began) in place of `todo_id`.
 
 The `(unconfirmed)` marker in the app belongs to todos written onto the chain
 before proposals existed; nothing you write now can carry it.
@@ -255,11 +249,10 @@ secretary's answers or a verb's. A fact is their word on how they want things,
 never a task to start.
 
 The answer is one budget, 24 KB and `[agent] memory_bytes` (16 KB by default):
-the manual and the vocabularies first, capped at 24 KB and built to leave a
-fifth of that free, then the facts, then the record. Anything
+the manual and the vocabularies first, capped at 24 KB, then the facts, then the record. Anything
 that does not fit is CUT with a line saying so — if you see one, say so in your
-run summary. `app/cli/tests/` weighs the real answer, so a manual that outgrows
-its share fails a test, not a triage run.
+run summary. A test weighs the
+real answer.
 
 Every SSN, ITIN, TIN and EIN, verification code, card, bank account,
 routing and IBAN number, passport number and A-number in mail reaches you as a
@@ -279,10 +272,9 @@ nothing until {{persona.name}} taps the card. A `record` on a todo you added in 
 open card joins that card, after the add, so one tap adds it and closes it.
 
 `record` is a lifecycle event, `todo_update` is the todo's text and cycle. To
-close something, `record`; to reword it, `todo_update`. Neither one
-is spelled by editing a file.
+close something, `record`; to reword it, `todo_update`.
 
-**You have no `undo` or `redo` verb, and there is no MCP twin to ask for.**
+**You have no `undo` or `redo` verb.**
 Undo is an append of the inverse, human-only like `send`: your writes are a
 card {{persona.name}} taps or answers no, and reversing a tapped act is simply
 another card.
@@ -292,7 +284,7 @@ another card.
 2. `suzatary new` → the queue.
 3. Skim by sender/title; `show <id>` only the ones whose body you need.
 4. Decide each: author todos for actionable items; `mark` everything so it never
-   resurfaces; `noise_add` a recurring junk sender's message too (not one the owner writes to).
+   resurfaces; `noise_add` a recurring junk sender's message too.
 5. `list_open_todos` before you author, so you `todo_update` an existing todo
    (e.g. a reply that resolves a `waiting_on`) instead of duplicating it. It
    holds every open todo of the chain, priced as you read it, and no todo that

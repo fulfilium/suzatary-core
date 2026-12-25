@@ -454,7 +454,11 @@ fn said<'f>(fold: &'f inbox::Fold, subject: &Subject<'_>) -> Said<'f> {
         let Some(last) = standing_for(fold, object) else {
             continue;
         };
-        let open = matches!(last.reading, Reading::Standing);
+        // A card whose tap failed still waits to be tapped, but takes no new act: it is the owner's.
+        let open = match subject {
+            Subject::Sender(_) | Subject::Failure { .. } => last.reading.open(),
+            Subject::Todo { .. } => matches!(last.reading, Reading::Standing),
+        };
         let asks = match subject {
             Subject::Sender(sender) => matches!(
                 &object.asked.proposal,
@@ -469,11 +473,7 @@ fn said<'f>(fold: &'f inbox::Fold, subject: &Subject<'_>) -> Said<'f> {
                 .and_then(noted)
                 .is_some_and(|asked| {
                     let on = zone.day(prodrome_data::instant::instant_of(object.at));
-                    if open {
-                        episode.same_thing(&asked)
-                    } else {
-                        episode.answered_by(&asked, on)
-                    }
+                    episode.same_run(&asked, on)
                 }),
             Subject::Todo { changeset, reasons } => triage_card(object).is_some_and(|card| {
                 if open {

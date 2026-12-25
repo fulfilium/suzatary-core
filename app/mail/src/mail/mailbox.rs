@@ -49,6 +49,9 @@ pub trait Mailbox: Sync {
     /// inbox.
     fn accounts(&self) -> Vec<String>;
 
+    /// Every address the owner writes from: each account's, and the ones it may send as.
+    fn addresses(&self) -> Vec<String>;
+
     /// The most recent INBOX mail by date, whatever triage made of it.
     fn inbox(
         &self,

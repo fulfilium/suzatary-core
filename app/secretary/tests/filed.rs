@@ -271,7 +271,9 @@ fn a_subject_is_asked_about_once() {
         (sender, true, sender, Then::Refused),
         (sender, true, ("shop@example.test", None), Then::Files),
         (since(20), false, since(20), Then::Joins),
-        (since(20), false, since(28), Then::Joins),
+        (since(20), false, since(27), Then::Joins),
+        // Mended, and failing again while the first card waits.
+        (since(20), false, since(28), Then::Files),
         (since(20), true, since(20), Then::Refused),
         // The same run, dated from a later message.
         (since(20), true, since(25), Then::Refused),
