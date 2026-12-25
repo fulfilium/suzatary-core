@@ -695,3 +695,247 @@ fn a_sink_tape_holds_a_flowless_grant_to_its_paths() {
         "{refused:#}"
     );
 }
+
+/// A mail account of a plugin whose one grant is `flow`'s.
+fn signed_in_bundle(name: &str, flow: &str) -> String {
+    let upper = name.to_uppercase();
+    // A device-code grant is named by its slot.
+    let slot = if flow.contains("auth-code") {
+        "LOGIN"
+    } else {
+        "IMAP"
+    };
+    let (parts, client) = if flow.contains("auth-code") {
+        (
+            "parts = [\"mail\"], ",
+            format!(
+                r#"  {{ oauth-client = "PLUGIN_{upper}_{slot}", label = "client", text = "Make one." }},"#
+            ),
+        )
+    } else {
+        ("", String::new())
+    };
+    format!(
+        r#"
+name = "{name}"
+component = "{name}.wasm"
+schema = "{name}.schema"
+
+[setup]
+group = "mail"
+title = "a mail account"
+origins = ["https://login.example.test"]
+servers = ["imap.example.test:993"]
+params = [{{ name = "address", kind = "address" }}]
+steps = [
+  {{ consent = "PLUGIN_{upper}_{slot}", label = "read", text = "Sign in.", purpose = ["read"], {parts}server = "imap.example.test:993", flow = {flow} }},
+{client}
+]
+"#
+    )
+}
+
+const CODE_FLOW: &str = r#"{ kind = "auth-code", authorize = "https://login.example.test/authorize", token = "https://login.example.test/token", client-id = "PLUGIN_CODE_CLIENT_ID", client-secret = "PLUGIN_CODE_CLIENT_SECRET", parts = [{ name = "mail", sentence = "its mail", scopes = ["imap"] }] }"#;
+
+const DEVICE_FLOW: &str = r#"{ kind = "device-code", client-id = "client", scope = "imap", token = "https://login.example.test/token", device = "https://login.example.test/devicecode" }"#;
+
+/// The secret store behind one grant: its kept sign-in, and the same word for any client it names.
+struct Signed {
+    grant: String,
+    kept: &'static str,
+}
+
+impl Resolves for Signed {
+    fn get(
+        &self,
+        name: &str,
+        _reason: &str,
+    ) -> Result<Option<Secret>, suzatary_io_access::secrets::SecretError> {
+        Ok(Some(Secret::new(if name == self.grant {
+            self.kept
+        } else {
+            "client"
+        })))
+    }
+}
+
+impl Keeps for Signed {
+    fn keep(&self, _: Rotated) -> Result<(), suzatary_io_access::secrets::SecretError> {
+        panic!("this provider rotates nothing")
+    }
+}
+
+/// The fence's mailbox behind every table, over one scripted server.
+struct Fenced {
+    allowed: suzatary_services::plugin::Allowed,
+    effects: Effects,
+}
+
+impl suzatary_io_mail::plugged::Mailboxes for Fenced {
+    fn load(&self, _: &str) -> Result<(suzatary_plugin::MailSource, Effects), String> {
+        let component = plugin::bundled::Files::read(&fence_mailbox())?.component;
+        let source = Host::new(Budget::default())
+            .map_err(|refused| refused.to_string())?
+            .load_mailbox(self.allowed.clone(), &component)
+            .map_err(|refused| refused.to_string())?;
+        Ok((source, self.effects.clone()))
+    }
+
+    fn servers(&self, _: String) -> Box<dyn suzatary_plugin::imap::Opens> {
+        Box::new(OneServer)
+    }
+}
+
+struct OneServer;
+
+impl suzatary_plugin::imap::Opens for OneServer {
+    fn open(
+        &self,
+        grant: &suzatary_services::plugin::Grant,
+        credential: &dyn Fn(
+            &suzatary_services::plugin::Admitted<suzatary_services::plugin::Reads>,
+        ) -> Result<
+            suzatary_plugin::Credential,
+            suzatary_health::health::plugin::Refusal,
+        >,
+    ) -> Result<Box<dyn suzatary_plugin::imap::Reading>, suzatary_plugin::imap::SessionError> {
+        use suzatary_plugin::imap::scripted::{Log, Mailbox, Scripted};
+        use suzatary_plugin::imap::{Endpoint, Reach, Session, Trust};
+        let endpoint = Endpoint::new("imap.example.test", 993, Reach::Public, Trust::Roots)?;
+        let inbox = Mailbox::numbered("INBOX", Vec::<Vec<u8>>::new());
+        let connected = Scripted::new(Log::default(), vec![inbox]).connected(&endpoint, grant)?;
+        let session = Session::sign_in(connected, "ada@example.test", |admitted| {
+            credential(admitted)
+        })?;
+        Ok(Box::new(session))
+    }
+}
+
+fn fence_mailbox() -> PathBuf {
+    let scratch = suzatary_testkit::this_test().join("fence-mailbox");
+    if scratch.join("mailbox/plugin.toml").exists() {
+        scratch.join("mailbox")
+    } else {
+        bundle("mailbox", &scratch, "mailbox", "")
+    }
+}
+
+/// The box's open cards, after it noticed `health` at `now`.
+fn noticed_cards(
+    declared: &suzatary_connect::connect::Declared,
+    health: &suzatary_health::health::Healths<suzatary_health::health::SourceKey>,
+    now: suzatary_health::health::Instant,
+    inbox: &suzatary_stores::stores::InMemory<suzatary_inbox::secretary::inbox_event::InboxEvent>,
+    conversations: &suzatary_stores::stores::conversations::InMemory,
+) -> Vec<suzatary_inbox::secretary::proposal::Proposal> {
+    use suzatary_connect::settings::{MODEL_TOKEN, Settable, Settables};
+    let settables = Settables::derive(MODEL_TOKEN, None, &declared.plugins);
+    let answered = suzatary_health::health::Healths::<String>::default();
+    let resolves = |_: &Settable| true;
+    let heard = std::collections::BTreeSet::new();
+    suzatary_cards::secretary::failing::owed(&suzatary_cards::secretary::failing::Observed {
+        declared,
+        answering: &suzatary_cards::secretary::bootstrap::Answering {
+            model: "a-cli/a-model",
+            health: &answered,
+            settables: &settables,
+            resolves: &resolves,
+        },
+        health,
+        heard: Some(&heard),
+        now,
+    })
+    .file(
+        conversations.conversations(),
+        inbox,
+        prodrome_data::instant::datetime_of(now).expect("in range"),
+    )
+    .expect("filed");
+    suzatary_inbox::secretary::inbox::fold(inbox)
+        .expect("a fold")
+        .objects()
+        .filter(|object| {
+            object.asked.proposer == suzatary_inbox::secretary::proposer::Proposer::Box
+                && object.reading.open()
+        })
+        .map(|object| object.asked.proposal.clone())
+        .collect()
+}
+
+/// A grant that lapses during a mail sync is one card to sign in again, still the one card a month
+/// later, and no card once a sync signs in: for a code grant and for a device-code grant.
+#[test]
+fn a_grant_that_lapses_during_a_mail_sync_is_one_card_to_sign_in() {
+    use suzatary_connect::connect::{Connection, Declared};
+    use suzatary_inbox::secretary::acts::Act;
+    use suzatary_inbox::secretary::proposal::Proposal;
+    for (name, flow, kept) in [
+        ("code", CODE_FLOW, "mail 1//refresh"),
+        ("device", DEVICE_FLOW, "1//refresh"),
+    ] {
+        let release =
+            suzatary_services::plugin::Release::default().shipping(&signed_in_bundle(name, flow));
+        let mut declared = Declared {
+            release,
+            ..Declared::default()
+        }
+        .with(&Connection::parse(name, &["ada@example.test".to_owned()]).expect("an account"))
+        .expect("added");
+        match &mut declared.accounts[0].sync {
+            suzatary_mail::mail::account::Sync::Plugin(plugged) => {
+                plugged.inbox_folders =
+                    suzatary_mail::mail::folders::Folders::new(vec!["INBOX".to_owned()])
+                        .expect("a folder");
+            }
+            other @ suzatary_mail::mail::account::Sync::Proton(_) => panic!("{other:?}"),
+        }
+        let allowed = declared.plugins[0].allowed().clone();
+        let grant = allowed.grants().next().expect("a grant").name().to_string();
+        let answer = |status, body: &str| Ok(suzatary_io_access::http::Resp::new(status, body));
+        let fenced = Arc::new(Fenced {
+            allowed,
+            effects: Effects {
+                http: Arc::new(suzatary_io_access::http::Scripted::answering(vec![
+                    answer(400, r#"{"error":"invalid_grant"}"#),
+                    answer(200, r#"{"access_token":"bearer"}"#),
+                ])),
+                secrets: Arc::new(Signed { grant, kept }),
+                wall: Wall::System,
+            },
+        });
+        let scratch = suzatary_testkit::this_test().join(name);
+        std::fs::create_dir_all(scratch.join("imap")).expect("a state directory");
+        let syncer = suzatary_io_mail::sync::Syncer::new(
+            suzatary_mail::mail::account::Roster::new(declared.accounts.clone()).expect("a roster"),
+            scratch.join("Mail"),
+            "true",
+            scratch.join("mbsyncrc"),
+            scratch.join("imap"),
+            fenced,
+        );
+        let inbox = suzatary_stores::stores::InMemory::default();
+        let conversations = suzatary_stores::stores::conversations::InMemory::default();
+        let start = chrono::Utc::now().naive_utc();
+        let mut health = suzatary_health::health::Healths::default();
+        let mut sync = |at| {
+            health = health.join(&suzatary_health::health::Healths::of_sync(
+                &syncer.sync(chrono::Utc::now().date_naive()),
+                at,
+            ));
+            health.clone()
+        };
+        let lapsed = sync(start);
+        for later in [chrono::Duration::zero(), chrono::Duration::days(30)] {
+            let cards = noticed_cards(&declared, &lapsed, start + later, &inbox, &conversations);
+            match (name, cards.as_slice()) {
+                ("code", [Proposal::Act(Act::AuthCode { .. })])
+                | ("device", [Proposal::Act(Act::Consent(_))]) => {}
+                other => panic!("{other:?} with {lapsed:?}"),
+            }
+        }
+        let back = start + chrono::Duration::days(31);
+        let signed_in = sync(back);
+        let cards = noticed_cards(&declared, &signed_in, back, &inbox, &conversations);
+        assert!(cards.is_empty(), "{cards:?} with {signed_in:?}");
+    }
+}
