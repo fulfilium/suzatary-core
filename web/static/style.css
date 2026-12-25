@@ -3598,6 +3598,28 @@ h1[tabindex="-1"]:focus {
   cursor: pointer;
 }
 
+.heldshow:disabled {
+  color: var(--ink-muted);
+}
+
+/* A revealed file: the button, and under it one line for what became of the save. */
+.heldvalue.filed {
+  border-radius: var(--r-card);
+}
+
+.heldsave {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  overflow-wrap: anywhere;
+}
+
+.heldstatus {
+  min-height: 1.5em; /* em: one line of its own text */
+  line-height: 1.5;
+  color: var(--ink-muted);
+}
+
 .reflink {
   font-family: var(--f-mono);
   font-size: var(--t-small);
