@@ -12,7 +12,6 @@ mod wording;
 pub use rehearsal::{DryRun, dry_run};
 
 use std::cell::RefCell;
-use std::collections::BTreeMap;
 
 use serde_json::{Map, Value};
 use suzatary_lines::secretary::conversations;
@@ -406,27 +405,14 @@ fn gather(chain: &Bound<'_>, zone: suzatary_base::zone::Zone) -> Result<(Bounded
         });
     }
 
-    let found = candidates::candidates(&open, chain.caps.corpus, now)
-        .map_err(|failed| Refusal::internal(failed.to_string()))?;
-    let mut grouped: BTreeMap<TodoId, Vec<Candidate>> = BTreeMap::new();
-    for candidate in found {
-        if prior
-            .mail_answered(&candidate.todo)
-            .is_none_or(|answered| candidate.at > answered)
-        {
-            grouped
-                .entry(candidate.todo.clone())
-                .or_default()
-                .push(candidate);
-        }
+    let mut listed = Vec::with_capacity(open.len());
+    for todo in open {
+        let mut mail = candidates::candidates(&todo, chain.caps.corpus, now)
+            .map_err(|failed| Refusal::internal(failed.to_string()))?;
+        let answered = prior.mail_answered(&todo.id);
+        mail.retain(|found| answered.is_none_or(|answered| found.at > answered));
+        listed.push(Listed { todo, mail });
     }
-    let listed = open
-        .into_iter()
-        .map(|todo| Listed {
-            mail: grouped.remove(&todo.id).unwrap_or_default(),
-            todo,
-        })
-        .collect();
     Ok((bound(listed), prior))
 }
 
