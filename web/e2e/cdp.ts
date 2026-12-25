@@ -1241,6 +1241,25 @@ export class Page {
     await this.command("ServiceWorker.stopAllWorkers", {});
   }
 
+  /** The version of the service worker whose script's URL holds `part`, once the browser says it is `status`. */
+  async workerVersion(part: string, status: "installed" | "activated"): Promise<string> {
+    const found = new Promise<string>((done) =>
+      this.connection.on("ServiceWorker.workerVersionUpdated", (p) => {
+        const all = (p["versions"] as { versionId: string; scriptURL: string; status: string }[] | undefined) ?? [];
+        for (const v of all) if (v.scriptURL.includes(part) && v.status === status) done(v.versionId);
+      }),
+    );
+    // Enabled anew, the domain tells every version there is.
+    await this.command("ServiceWorker.disable", {});
+    await this.command("ServiceWorker.enable", {});
+    return found;
+  }
+
+  /** One service worker stopped, and `during` evaluated in the page while it stops. */
+  async stopWorker(version: string, during: string): Promise<void> {
+    await Promise.all([this.command("ServiceWorker.stopWorker", { versionId: version }), this.evaluate(during)]);
+  }
+
   /** A cold profile for `origin`: everything the origin stores and the HTTP cache cleared, as on a device that never
    * opened it. */
   async forget(origin: string): Promise<void> {

@@ -181,10 +181,15 @@ export namespace newbuild {
       void builds.check().catch(() => {})
       return builds
     }
-    // The worker asks each open page which build it runs before it lets a build's cache go.
+    // The worker asks each open page which build it runs before it lets a build's cache go, and to navigate where a newer
+    // worker waits (`worker.giveWay`). Put in the page again, the frame navigates again.
+    const frame = el("iframe", { hidden: true, src: shell.TAKEOVER })
     sw.addEventListener("message", e => {
-      if (typeof e.data === "object" && e.data !== null && "type" in e.data && e.data.type === "which") e.ports[0]?.postMessage(shell.named(own))
+      if (typeof e.data !== "object" || e.data === null || !("type" in e.data)) return
+      if (e.data.type === "which") e.ports[0]?.postMessage(shell.named(own))
+      if (e.data.type === "takeover") document.body.append(frame)
     })
+    sw.addEventListener("controllerchange", () => frame.remove())
     // A page on the box's build that no worker serves registers that build's, so a cold start offline runs it; an
     // install that failed is tried again at the next check. The first asks the worker to sweep the caches no page runs.
     let swept = false
@@ -196,7 +201,7 @@ export namespace newbuild {
         .then(() => {
           if (swept) return
           swept = true
-          sw.controller?.postMessage({ type: "sweep" })
+          sw.controller?.postMessage({ type: "started" })
         })
         .catch(() => {})
     }

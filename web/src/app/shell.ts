@@ -9,11 +9,12 @@ export namespace shell {
   // A file the worker keeps: one build's, in that build's cache and swept with it (`unused`), or named by its bytes, in
   // the one content cache that no build's sweep takes (`stale`).
   export type Kept = { type: "Built"; build: string; file: string } | { type: "Content"; named: ContentNamed }
-  // A request to the worker: the page and its loader, from its own cache; the box's build, as last heard; a file it
-  // keeps; or nothing of the shell's, the API least of all.
+  // A request to the worker: the page and its loader, from its own cache; the box's build, as last heard; the
+  // address a page navigates to for a takeover; a file it keeps; or nothing of the shell's, the API least of all.
   export type Route =
     | { type: "Root"; file: string }
     | { type: "Current" }
+    | { type: "Takeover" }
     | { type: "Kept"; kept: Kept }
     | { type: "Pass" }
   export type Cache = { type: "Build"; id: string } | { type: "Content" } | { type: "Heard" } | { type: "Foreign" }
@@ -51,6 +52,9 @@ export namespace shell {
   export const BUILT = "b/"
   // Where the box names the build it serves, beside the files (`serve::versioned`).
   export const CURRENT = "b/current"
+  // Where a hidden frame navigates so that the browser tries a waiting worker's takeover again; the worker answers it with
+  // no document, so the frame never becomes a page the sweep would ask.
+  export const TAKEOVER = "b/takeover"
   export const under = (b: string, file: string): string => `${BUILT}${b}/${file}`
   // The build a page's or a worker's own file was loaded under; a file named by none is a dev build's.
   export const ownBuild = (fileUrl: string): Build => {
@@ -135,6 +139,7 @@ export namespace shell {
         const root = rel === "" ? "index.html" : rel
         if (m.pages.includes(root)) return { type: "Root", file: root }
         if (rel === CURRENT) return { type: "Current" }
+        if (rel === TAKEOVER) return { type: "Takeover" }
         const built = /^b\/([^/]+)\/(.+)$/.exec(rel)
         if (built === null) return { type: "Pass" }
         const [, b = "", file = ""] = built

@@ -433,6 +433,28 @@ scene("a tab whose build's worker a newer tab's worker took over still draws a p
   }
 })
 
+// The order that left a page on the old build's worker: the old one still answers a request when the new one waits, and
+// more requests start it again as the browser stops it, which drops the new one's takeover.
+scene("a new build's worker takes over though requests start the old one again as the browser stops it", async () => {
+  await startOn("e2e-6")
+  const old = await app.page.workerVersion("build=e2e-6", "activated")
+  // Kept on first use, so the old build's worker asks the box for it and the new one's install does not.
+  const release = await app.page.holdRequests(["/b/e2e-6/typst/kit.typ"])
+  await app.page.evaluate(`(void fetch("/b/e2e-6/typst/kit.typ").catch(() => {}), true)`)
+  await app.page.untilHeld(1)
+  deploy("e2e-8")
+  try {
+    await app.page.evaluate(`(void navigator.serviceWorker.register(${JSON.stringify(shell.script("e2e-8"))}), true)`)
+    await app.page.workerVersion("build=e2e-8", "installed")
+    await app.page.stopWorker(old, `Promise.all([...Array(20).keys()].map((ms) => new Promise((ok) => setTimeout(ok, ms)).then(() => fetch("/b/current")))).then(() => true)`)
+    await release()
+    await app.page.waitFor(controlledBy("e2e-8"), { timeout: 10000 })
+  } finally {
+    await release()
+    deploy("e2e-6")
+  }
+})
+
 // A build whose files differ from the one the worker kept: its page marks itself, and its app draws a host the old
 // build's page never had. Undone after, so the scenes that follow serve the build they were built from.
 const differing = (): (() => void) => {
