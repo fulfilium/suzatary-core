@@ -355,9 +355,12 @@ fn gate_yml_runs_the_quick_lanes_alone_on_a_draft() {
         .collect();
     assert_eq!(on_a_draft, ["gate-quick"]);
     let mark = format!("github.event.pull_request.draft && format('{DRAFT_RUN}{{0}}',");
+    // The other pull requests have a prefix too, so no title of theirs starts with the draft's.
+    let other = "|| github.event.pull_request && format('whole gate: {0}',";
+    let name = body.lines().find(|line| line.starts_with("run-name: "));
     assert!(
-        body.contains(&format!("\nrun-name: \"${{{{ {mark}")),
-        "{mark}"
+        name.is_some_and(|name| name.contains(&mark) && name.contains(other)),
+        "{name:?}"
     );
     let lanes: Vec<&str> = (jobs.lines())
         .skip_while(|line| job_name(line) != Some("gate-quick"))
