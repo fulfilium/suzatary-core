@@ -732,7 +732,25 @@ async function sendsFrom(scope: string, said: string, by: "button" | "Enter" | "
   assert.deepEqual(send, { inside: true, hit: true }, `${said}: Send is on screen and nothing covers it`);
 }
 
-app.scene("a photo sent in the chat is drawn on its turn, and an edit of its question keeps it", async () => {
+/** Pictures for the eye, where the gallery files its own. */
+const SHOTS = process.env["SUZATARY_SHOTS"] ?? join(tmpdir(), "suzatary-shots");
+mkdirSync(SHOTS, { recursive: true });
+const photographed = (name: string): Promise<void> => app.page.screenshot(join(SHOTS, `${name}.png`));
+
+const CURRENT_QUESTION = ".turns .turn-person:not(.earlierattempt *)";
+
+/** Erases the turn at `turn` by its two presses, with a picture of the question as `asked`, and waits until the box has said so. */
+async function erased(turn: string, asked: string): Promise<void> {
+  await unfolded(app.page, `${turn} .turnmore > .fold`);
+  await app.page.click(`${turn} .turnerase .act-erase`);
+  await app.page.waitFor(`document.querySelector("${turn} .turnerase .act-erase.confirming") !== null`, { timeout: 5000 });
+  await photographed(asked);
+  await app.page.click(`${turn} .turnerase .act-erase.confirming`);
+  await app.page.waitFor(`document.querySelector("${turn}.gone .turngone") !== null`, { timeout: 20000 });
+}
+
+app.scene("a photo sent in the chat stays through an edit of its question, and goes with the last turn erased", async () => {
+  await app.resize(PHONE);
   await app.page.navigate(`${WRITE_BASE}/#/`);
   const conversation = await app.page.evaluate<string>(opened("A photo"));
   await app.page.evaluate(`location.hash = "#/secretary/${conversation}"`);
@@ -775,6 +793,20 @@ app.scene("a photo sent in the chat is drawn on its turn, and an edit of its que
     `[...document.querySelectorAll(".turns .turn-person")].some((t) => t.closest(".earlierattempt") === null && t.textContent.includes("what colour is this photo") && t.querySelector(".turnphoto") !== null)`,
     { timeout: 20000 },
   );
+
+  // The box's address, once the turn is drawn from what the box holds.
+  await app.page.waitFor(`document.querySelector("${CURRENT_QUESTION} .turnphoto").src.includes("/api/secretary/attachments/")`, { timeout: 20000 });
+  const photo = await app.page.evaluate<string>(`document.querySelector("${CURRENT_QUESTION} .turnphoto").src`);
+  const answered = `fetch(${JSON.stringify(photo)}).then((r) => r.status)`;
+  await app.page.waitFor(shown(".againbutton"), { timeout: 20000 });
+  await photographed("chat-photo-sent");
+  await erased(CURRENT_QUESTION, "chat-photo-erase-current");
+  assert.equal(await app.page.evaluate<number>(answered), 200, "the earlier attempt still holds the photo");
+  await unfolded(app.page, ".earlierattempt .fold");
+  await photographed("chat-photo-earlier");
+  await erased(".earlierattempt .turn-person", "chat-photo-erase-earlier");
+  await app.page.waitFor(`${answered}.then((status) => status === 404)`, { timeout: 20000 });
+  await photographed("chat-photo-erased");
 });
 
 /** Page script that hands the composer's input a one-page PDF saying `text`, as a picker would. */
@@ -803,11 +835,6 @@ const picking = (name: string, text: string): string => `(() => {
   input.files = picked.files;
   input.dispatchEvent(new Event("change"));
 })()`;
-
-/** Pictures for the eye, where the gallery files its own. */
-const SHOTS = process.env["SUZATARY_SHOTS"] ?? join(tmpdir(), "suzatary-shots");
-mkdirSync(SHOTS, { recursive: true });
-const photographed = (name: string): Promise<void> => app.page.screenshot(join(SHOTS, `${name}.png`));
 
 app.scene("a PDF picked in the composer is sent and named on its turn", async () => {
   await app.page.navigate(`${WRITE_BASE}/#/`);
