@@ -8,6 +8,25 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.2.34] - 2026-12-25
+
+- Completes `wantedorder`: The order in which a page asks for missing objects is written once
+- Completes `admitbeforecut`: A release is not cut when one of your plugins will not load with it
+- Completes `notyetpriced`: A todo never says unpriced while its price is still being read
+- Completes `onelevelshown`: A goal shows the same number at the top and in its explanation
+
+### Changed
+- A release is not cut when a plugin that your instance pins will not load with it. The release asks
+  the new app before it gives a version number, and it asks you to wait when the binary cache does not
+  have that app yet.
+- A deploy asks its quick questions first, so a refused store or plugin stops it as soon as the
+  builds are fetched.
+- The server orders a pull with the Prodrome's own `wanted_first`; the order of the pieces is unchanged.
+
+### Fixed
+- A todo you open no longer says "unpriced" for the second or two before its price is read. It says nothing until then, and a done todo shows no price at all. The links at the foot of the page follow the same rule.
+- The number at the top of a goal is now the number that "Why this number" explains. If the number has changed since, the page shows the explanation's date and asks for a new one.
+
 ## [2.2.33] - 2026-12-25
 
 - Completes `refusalgrowsold`: A refused card doesn't tell you trying again will fail when it won't
