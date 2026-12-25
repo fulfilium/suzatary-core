@@ -8,6 +8,13 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.2.35] - 2026-12-25
+
+### Fixed
+- The Inbox opens sooner on a device that holds nothing, where the todos are many. The Todos page,
+  which stays open behind it, walked its whole list once for each of its rows, on each reading.
+  A page asks for all the rendered text it places in one question, and no longer in one for each todo.
+
 ## [2.2.34] - 2026-12-25
 
 - Completes `wantedorder`: The order in which a page asks for missing objects is written once
