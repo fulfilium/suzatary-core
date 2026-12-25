@@ -14,7 +14,7 @@ pub const PULLS: &str = "The lowest part pulls the hardest.";
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, FromJson, JsonSchema, ts_rs::TS)]
 #[serde(tag = "type")]
 pub enum Counts {
-    /// No other part counts more.
+    /// No other part is sure to count more.
     Most,
     /// Each other part counts more.
     LessThanRest,
@@ -24,7 +24,7 @@ pub enum Counts {
 }
 
 impl Counts {
-    /// What a page says of the part; a part that counts the most needs no words.
+    /// What a page says of the part; one that no other outcounts needs no words.
     #[must_use]
     pub fn words(&self) -> Option<String> {
         match self {
@@ -49,31 +49,38 @@ fn by_count(a: &Edge, b: &Edge) -> Ordering {
         .then(b.weight.total_cmp(&a.weight))
 }
 
+/// `a` counts more than `b` whatever the parts' own numbers are: a part that leads by its offset
+/// and trails by its weight can count more or less, by those numbers.
+fn outcounts(a: &Edge, b: &Edge) -> bool {
+    by_count(a, b).is_lt() && a.weight >= b.weight
+}
+
 /// The parts of `group`, the one that counts most first and equal ones in the group's own order.
 #[must_use]
 pub fn parts(group: &Group, titled: &dyn Fn(&str) -> String) -> Vec<GroupPart> {
     let mut edges: Vec<&Edge> = group.edges().iter().collect();
     edges.sort_by(|a, b| by_count(a, b));
-    let [top, ..] = edges.as_slice() else {
-        return Vec::new();
-    };
     let title = |edge: &Edge| titled(&edge.member.to_string());
-    let least = match edges.as_slice() {
-        [_, .., before, last] if by_count(before, last).is_lt() => Some(*last),
-        _ => None,
+    let counts = |edge: &Edge| {
+        let more: Vec<&Edge> = edges
+            .iter()
+            .copied()
+            .filter(|other| outcounts(other, edge))
+            .collect();
+        match more.as_slice() {
+            [] => Counts::Most,
+            [_, _, ..] if more.len() + 1 == edges.len() => Counts::LessThanRest,
+            [first, ..] => Counts::LessThan {
+                title: title(first),
+            },
+        }
     };
     edges
         .iter()
         .map(|edge| GroupPart {
             todo: edge.member.to_string(),
             title: title(edge),
-            counts: if by_count(top, edge).is_eq() {
-                Counts::Most
-            } else if least.is_some_and(|last| by_count(last, edge).is_eq()) {
-                Counts::LessThanRest
-            } else {
-                Counts::LessThan { title: title(top) }
-            },
+            counts: counts(edge),
         })
         .collect()
 }
