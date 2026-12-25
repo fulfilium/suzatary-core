@@ -6,6 +6,7 @@ use super::workflows::code;
 use super::{Scratch, repo};
 use std::collections::{BTreeMap, BTreeSet};
 use std::process::Command;
+use suzatary_plan::measured::DRAFT_RUN;
 use suzatary_tooling::Half;
 use suzatary_tooling::core_settings::CORE_WORKFLOWS;
 use suzatary_tooling::steps::table::STEPS;
@@ -339,7 +340,8 @@ fn job_name(line: &str) -> Option<&str> {
 }
 
 /// On a draft `gate-quick` runs, with `checks`, `test` and `guards`, and no other job takes a
-/// runner; a ready pull request runs them all.
+/// runner; a ready pull request runs them all. The draft's run is marked as the measuring job
+/// reads it.
 #[test]
 fn gate_yml_runs_the_quick_lanes_alone_on_a_draft() {
     let body = code(".github/workflows/gate.yml");
@@ -352,6 +354,14 @@ fn gate_yml_runs_the_quick_lanes_alone_on_a_draft() {
         })
         .collect();
     assert_eq!(on_a_draft, ["gate-quick"]);
+    let mark = format!("github.event.pull_request.draft && format('{DRAFT_RUN}{{0}}',");
+    // The other pull requests have a prefix too, so no title of theirs starts with the draft's.
+    let other = "|| github.event.pull_request && format('whole gate: {0}',";
+    let name = body.lines().find(|line| line.starts_with("run-name: "));
+    assert!(
+        name.is_some_and(|name| name.contains(&mark) && name.contains(other)),
+        "{name:?}"
+    );
     let lanes: Vec<&str> = (jobs.lines())
         .skip_while(|line| job_name(line) != Some("gate-quick"))
         .skip(1)

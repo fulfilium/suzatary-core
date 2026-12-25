@@ -11,7 +11,7 @@ use serde_json::Value;
 use suzatary_base::repo_ids::RepoName;
 use suzatary_io_access::http::{Http, Req, Ureq};
 use suzatary_plan::measured::{
-    Comment, Commit, Commits, Event, Logged, Merge, Outcome, Run, Window,
+    Comment, Commit, Commits, DRAFT_RUN, Event, Logged, Merge, Outcome, Run, Window,
 };
 
 /// Pages of one hundred a listing is read for before the reading is refused as cut short.
@@ -94,6 +94,7 @@ struct Said {
 #[derive(Deserialize)]
 struct Workflow {
     id: u64,
+    display_title: String,
     head_sha: String,
     event: String,
     conclusion: Option<String>,
@@ -294,8 +295,8 @@ impl Github {
             .collect()
     }
 
-    /// The runs of the workflow in the file `workflow`, newest first, read until a page holds
-    /// none created in `window`. A `created` filter would stop at 1000 runs without saying so.
+    /// The whole runs of the workflow in the file `workflow`, newest first, read until a page
+    /// holds none created in `window`. A `created` filter would stop at 1000 runs without saying so.
     pub(super) fn runs(
         &mut self,
         repo: &RepoName,
@@ -314,6 +315,7 @@ impl Github {
         )?;
         // By id: a run that starts between two pages shifts one onto the next.
         let runs: BTreeMap<u64, Run> = (listed.into_iter())
+            .filter(|run| !run.display_title.starts_with(DRAFT_RUN))
             .map(|run| {
                 let outcome = match run.conclusion.as_deref() {
                     Some("success") => Outcome::Green {
