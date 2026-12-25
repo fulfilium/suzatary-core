@@ -1000,7 +1000,7 @@ fn show(
         }
         .to_string(),
         reading,
-        rule: suzatary_todo::view::rule(entry, &by_hash, held.untrusted, instant_of(at), &titled),
+        parts: suzatary_todo::view::parts(entry, &by_hash, held.untrusted, instant_of(at), &titled),
         calibrated: suzatary_todo::view::calibrated(
             id,
             &entries,
@@ -1075,8 +1075,9 @@ struct Printed<T> {
     name: String,
     /// The price the list orders it by, or the raised one and the todo that raised it.
     reading: Urgency,
-    /// The group's rule in words, one line each; empty where the todo is no group.
-    rule: Vec<String>,
+    /// What the group is made of, the part that counts most first; empty where the todo is no
+    /// group.
+    parts: Vec<suzatary_todo::rule::Part>,
     /// What the groups that hold it changed in calibration, oldest first.
     calibrated: Vec<suzatary_todo::wire::todo::Calibrated>,
     /// What it does for its goals: one reading for the effects in force, several for a conflict;

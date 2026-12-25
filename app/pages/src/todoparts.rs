@@ -239,6 +239,33 @@ pub(crate) fn kind(a: &Authored) -> &str {
     }
 }
 
+/// A field of a record as a person calls it, from the name a change prints; a line of calibration
+/// already names its part in words.
+#[must_use]
+pub(crate) fn field_word(field: &str) -> &str {
+    match field {
+        "body" => "title",
+        "spec" | "priority" => "price",
+        "rationale" => "why this price",
+        "waiting_on" => "waiting on",
+        "moves" => "what it does for goals",
+        "subtodos" => "checklist",
+        said => said,
+    }
+}
+
+/// What an event did to a todo, in words, from the kind the event prints.
+#[must_use]
+pub(crate) fn event_word(kind: &str) -> &str {
+    match kind {
+        "Authored" => "Words written",
+        "SpecRevised" => "Price changed",
+        "EffectsRevised" => "Goals it helps changed",
+        "EntryRevised" => "A note changed",
+        said => said,
+    }
+}
+
 /// `2 of 5 done`, or nothing without a checklist.
 #[must_use]
 pub(crate) fn subtodos(e: &Entry) -> Option<String> {
@@ -328,13 +355,17 @@ pub(crate) fn state_chip<M>(e: &Entry) -> Node<M> {
     }
 }
 
-/// The chips under a todo's title: its state, kind, provenance, conflicts and checklist.
+/// The chips under a todo's title: its state, that it is a decision, provenance, conflicts and
+/// checklist.
 #[must_use]
 pub(crate) fn chips<M>(e: &Entry) -> Node<M> {
-    let a = e.authored.as_ref();
+    let decided = |a: &Authored| match &a.block {
+        Block::Decision => Some(chip("decision", "kind")),
+        Block::Todo { .. } => None,
+    };
     view! { Div "cardmeta" [
         state_chip(e),
-        a.map(|a| chip(kind(a), "kind")),
+        e.authored.as_ref().and_then(decided),
         e.unconfirmed.then(|| chip("unconfirmed", "prov")),
         (!conflicts(e).is_empty()).then(|| chip("conflict", "prov")),
         subtodos(e).map(|s| chip(&s, "")),
@@ -352,8 +383,11 @@ pub(crate) fn gained(listed: &Listed) -> (String, &'static str) {
     }
 }
 
-/// What doing a listed action moves, said by the titles `titled` gives the todos it names: the
-/// situations it moves, the todo whose price it takes, or that it moves none. Each title stands
+/// What stands before the todo that waits on this one and gives it its place in the list.
+pub(crate) const NEEDED_FIRST: &str = "needed first for: ";
+
+/// What doing a listed action helps, said by the titles `titled` gives the todos it names: the
+/// goals it helps, the todo whose price it takes, or that it helps none. Each title stands
 /// on a line of its own, so two titles that begin alike are told apart, and the layout shortens
 /// each one on its line.
 pub(crate) fn moving<M>(listed: &Listed, titled: &dyn Fn(&str) -> String) -> Node<M> {
@@ -370,10 +404,10 @@ pub(crate) fn moving<M>(listed: &Listed, titled: &dyn Fn(&str) -> String) -> Nod
     match listed {
         Listed::Priced { moves, .. } | Listed::Missed { moves } => match moves.as_slice() {
             [] => moving(&Listed::Unpriced, titled),
-            moved => named("moves ", moved),
+            moved => named("helps: ", moved),
         },
-        Listed::Raised { by, .. } => named("raised by ", std::slice::from_ref(by)),
-        Listed::Unpriced => named("moves no situation", &[]),
+        Listed::Raised { by, .. } => named(NEEDED_FIRST, std::slice::from_ref(by)),
+        Listed::Unpriced => named("helps no goal yet", &[]),
     }
 }
 

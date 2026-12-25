@@ -1496,9 +1496,7 @@ dl.facts dd {
   }
 }
 
-.linkid {
-  font-size: var(--t-small);
-  color: var(--ink-muted);
+.linktitle {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

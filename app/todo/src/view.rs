@@ -1078,18 +1078,18 @@ pub fn by_hash(objects: &[(Hash, Envelope)]) -> BTreeMap<Hash, &Envelope> {
         .collect()
 }
 
-/// The rule of `entry`'s group in words, one line each; empty where the todo is no group.
+/// The parts of `entry`'s group, the one that counts most first; empty where the todo is no group.
 #[must_use]
-pub fn rule(
+pub fn parts(
     entry: &Entry,
     by_hash: &BTreeMap<Hash, &Envelope>,
     untrusted: &Untrusted,
     now: fpl::Instant,
     titled: &dyn Fn(&str) -> String,
-) -> Vec<String> {
+) -> Vec<crate::rule::Part> {
     spec_of(entry, by_hash, untrusted, now)
         .and_then(Group::of_term)
-        .map(|group| crate::rule::lines(&group, titled))
+        .map(|group| crate::rule::parts(&group, titled))
         .unwrap_or_default()
 }
 
