@@ -193,8 +193,17 @@ pub(super) fn stall() -> Plan {
             members: &["stall", "house", "self"],
         },
     ];
-    let mut actions =
-        vec![
+    let actions = urgent().into_iter().chain(small(&situations)).collect();
+    Plan {
+        situations,
+        components,
+        actions,
+    }
+}
+
+/// The stall's actions with a date, a wait or two situations, and the ones beside them.
+fn urgent() -> Vec<Action> {
+    vec![
         Action::new(
             "licence",
             "Send the stall licence renewal to the council, with the new insurance certificate and \
@@ -225,17 +234,29 @@ pub(super) fn stall() -> Plan {
              the old one, because the first one did not fit",
             &[("kitchen", 0.8)],
         ),
-        Action::new("collect", "Collect the oven hinge from the depot", &[("kitchen", 0.85)])
-            .waits("todo:life/hinge"),
-        Action::new("match", "Match receipts to the accounts", &[("books", 0.83)]),
+        Action::new(
+            "collect",
+            "Collect the oven hinge from the depot",
+            &[("kitchen", 0.85)],
+        )
+        .waits("todo:life/hinge"),
+        Action::new(
+            "match",
+            "Match receipts to the accounts",
+            &[("books", 0.83)],
+        ),
         Action::new(
             "jars",
             "Order the jars for the winter market before the maker closes for the holidays",
             &[("shelves", 0.78)],
         )
         .due(-3, 0.6),
-        Action::new("labels", "Print the new labels for the jam", &[("shelves", 0.75)])
-            .due(-6, 0.65),
+        Action::new(
+            "labels",
+            "Print the new labels for the jam",
+            &[("shelves", 0.75)],
+        )
+        .due(-6, 0.65),
         Action::new(
             "supplier",
             "Agree the spring prices with the fruit supplier",
@@ -244,15 +265,19 @@ pub(super) fn stall() -> Plan {
         .due(25, 0.55)
         .waits("their price list"),
         Action::new("reading", "Read the novel for the book club", &[]),
-    ];
+    ]
+}
+
+/// The stall's small actions: each task over each thing, for a gain of a few points.
+fn small(situations: &[Situation]) -> Vec<Action> {
     let tasks = [
-        "Write down what is left of",
-        "Ask for a second price for",
-        "Put away and label",
-        "Check with a neighbour about",
-        "Set a day in January for",
-        "Take a photograph of",
-        "Throw away what is broken of",
+        ("Write down what is left of", 0.01),
+        ("Ask for a second price for", 0.02),
+        ("Put away and label", 0.03),
+        ("Check with a neighbour about", 0.01),
+        ("Set a day in January for", 0.02),
+        ("Take a photograph of", 0.03),
+        ("Throw away what is broken of", 0.01),
     ];
     let things = [
         ("shelves", "the paper bags and the string"),
@@ -263,34 +288,19 @@ pub(super) fn stall() -> Plan {
         ("spanish", "the evening class at the library"),
         ("insured", "the cover for the new trailer"),
     ];
-    let small = tasks.iter().enumerate().flat_map(|(row, task)| {
-        things
-            .iter()
-            .enumerate()
-            .map(move |(column, (goal, thing))| (row, column, goal, format!("{task} {thing}")))
-    });
-    let level = |goal: &str| {
-        situations
-            .iter()
-            .find(|s| s.id == goal)
-            .map_or(0.5, |s| s.level)
-    };
-    let small: Vec<Action> = small
-        .map(|(row, column, goal, title)| {
-            let gain = 0.01 * f64::from(u8::try_from(row % 3 + 1).unwrap_or(1));
-            Action::new(
-                &format!("small-{row}-{column}"),
-                &title,
-                &[(goal, level(goal) + gain)],
-            )
-        })
-        .collect();
-    actions.extend(small);
-    Plan {
-        situations,
-        components,
-        actions,
+    let mut actions = Vec::new();
+    for (row, (task, gain)) in tasks.iter().enumerate() {
+        for (column, (goal, thing)) in things.iter().enumerate() {
+            actions.extend(situations.iter().filter(|s| s.id == *goal).map(|s| {
+                Action::new(
+                    &format!("small-{row}-{column}"),
+                    &format!("{task} {thing}"),
+                    &[(s.id, s.level + gain)],
+                )
+            }));
+        }
     }
+    actions
 }
 
 impl Plan {
