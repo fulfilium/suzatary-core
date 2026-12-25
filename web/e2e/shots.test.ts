@@ -2291,7 +2291,7 @@ const SHOTS: readonly Shot[] = [
       await page.waitFor(`document.querySelector("[data-layer=topic] .topicsaid")?.textContent.includes("one topic") === true`, { timeout: 8000 });
     },
     undo: async (page: Page): Promise<void> => {
-      await page.click("[data-layer=topic] .act:not(.act-topicwrite)");
+      await page.evaluate(`document.querySelector("[data-layer=topic] .scrim").click()`);
       await page.waitFor(`document.querySelector("[data-layer=topic]") === null`, { timeout: 8000 });
     },
   },
@@ -2303,11 +2303,11 @@ const SHOTS: readonly Shot[] = [
       await page.evaluate(
         `[...document.querySelectorAll(".tabbar .tab")].find((tab) => tab.textContent?.includes("More"))?.click()`,
       );
-      await page.waitFor(`document.querySelector(".moresheet")?.hidden === false`);
+      await page.waitFor(`document.querySelector("#moresheet") !== null`);
     },
     undo: async (page: Page): Promise<void> => {
       await page.evaluate(`document.querySelector("#moresheet > .scrim").click()`);
-      await page.waitFor(`document.querySelector(".moresheet")?.hidden === true`);
+      await page.waitFor(`document.querySelector("#moresheet") === null`);
     },
   },
   // A tap on the row of More that opens the palette, for a device with no key for it, and then the palette's own shortcuts row.
@@ -2317,9 +2317,9 @@ const SHOTS: readonly Shot[] = [
     ready: `document.querySelector("${ROWS}") !== null`,
     act: async (page: Page): Promise<void> => {
       await page.evaluate(`[...document.querySelectorAll(".tabbar .tab")].find((tab) => tab.textContent?.includes("More"))?.click()`);
-      await page.waitFor(`document.querySelector(".moresheet")?.hidden === false`);
-      await page.evaluate(`document.querySelector(".moresheet .moreopen")?.click()`);
-      await page.waitFor(`document.querySelector(".moresheet")?.hidden === true && document.activeElement?.matches('#sheet input[placeholder^="Go to a page"]') === true`, { timeout: 8000 });
+      await page.waitFor(`document.querySelector("#moresheet") !== null`);
+      await page.evaluate(`document.querySelector("#moresheet .moreopen")?.click()`);
+      await page.waitFor(`document.querySelector("#moresheet") === null && document.activeElement?.matches('#sheet input[placeholder^="Go to a page"]') === true`, { timeout: 8000 });
       if (name === "palette-shortcuts") {
         await page.evaluate(`[...document.querySelectorAll("#sheet .palette *")].find((n) => n.children.length === 0 && n.textContent?.trim() === "Keyboard shortcuts")?.click()`);
         await page.waitFor(`document.querySelector("#sheet .shortcutlist") !== null`, { timeout: 8000 });

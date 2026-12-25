@@ -98,7 +98,7 @@ const openMore = async (): Promise<void> => {
   await app.page.evaluate(
     `[...document.querySelectorAll(".tabbar .tab")].find((tab) => tab.textContent?.includes("More"))?.click()`,
   );
-  await app.page.waitFor(`document.querySelector(".moresheet")?.hidden === false`);
+  await app.page.waitFor(`document.querySelector("#moresheet") !== null`);
 };
 
 const places = ["Todos", "Inbox", "Secretary", "Briefing", "Mail", "Calendar", "Settings", "About"];
@@ -114,18 +114,18 @@ app.scene("at 62rem all eight words sit across the top, and on a phone More hold
   assert.ok(bar.top < 80, `the bar is at the top of a wide screen, not its foot (top ${bar.top})`);
   assert.notEqual(bar.position, "fixed");
   await openMore();
-  assert.equal(await app.page.evaluate<number>(`document.querySelectorAll(".moresheet .morelink").length`), 0, "nothing is left for the sheet's places");
+  assert.equal(await app.page.evaluate<number>(`document.querySelectorAll("#moresheet .morelink").length`), 0, "nothing is left for the sheet's places");
   await app.page.evaluate(`document.querySelector("#moresheet > .scrim").click()`);
-  await app.page.waitFor(`document.querySelector(".moresheet")?.hidden === true`);
+  await app.page.waitFor(`document.querySelector("#moresheet") === null`);
   await app.resize(PHONE);
   assert.deepEqual(await barLabels(), [...places.slice(0, 4), "More"]);
   await openMore();
   const rest = await app.page.evaluate<string[]>(
-    `[...document.querySelectorAll(".moresheet .morelink .tablabel")].map((n) => n.textContent)`,
+    `[...document.querySelectorAll("#moresheet .morelink .tablabel")].map((n) => n.textContent)`,
   );
   assert.deepEqual(rest, places.slice(4));
   await app.page.evaluate(`document.querySelector("#moresheet > .scrim").click()`);
-  await app.page.waitFor(`document.querySelector(".moresheet")?.hidden === true`);
+  await app.page.waitFor(`document.querySelector("#moresheet") === null`);
 });
 
 // The URL `MainActivity.targetOf` hands the WebView for a share. Its hash goes back to the list's, so sharing the same
@@ -177,10 +177,10 @@ app.scene("a shared link opens the list with the sheet prefilled, once", async (
 
 const pickTheme = async (label: string): Promise<void> => {
   await openMore();
-  await app.page.clickText(".moresheet .themerow [role=radio]", label);
-  await app.page.waitFor(`document.querySelector(".moresheet .themerow [aria-checked=true]")?.textContent === ${JSON.stringify(label)}`);
+  await app.page.clickText("#moresheet .themerow [role=radio]", label);
+  await app.page.waitFor(`document.querySelector("#moresheet .themerow [aria-checked=true]")?.textContent === ${JSON.stringify(label)}`);
   await app.page.evaluate(`document.querySelector("#moresheet > .scrim").click()`);
-  await app.page.waitFor(`document.querySelector(".moresheet")?.hidden === true`);
+  await app.page.waitFor(`document.querySelector("#moresheet") === null`);
 };
 
 app.scene("the theme override wins over the machine, in both directions", async () => {
@@ -222,7 +222,7 @@ app.scene("on a 360 px phone at 200 percent text the bar words do not overlap, M
   }, null);
   await openMore();
   const held = await app.page.evaluate<string[]>(
-    `[...document.querySelectorAll(".moresheet .morelink .tablabel")].map((n) => n.textContent)`,
+    `[...document.querySelectorAll("#moresheet .morelink .tablabel")].map((n) => n.textContent)`,
   );
   assert.deepEqual([...words.slice(0, -1), ...held].sort(), [...places].sort(), "the bar and the sheet together name every place");
   await app.page.textSize(16);

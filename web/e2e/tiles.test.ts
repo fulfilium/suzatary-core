@@ -695,7 +695,7 @@ app.scene("on a tile narrower than the window, the topic sheet stands above the 
   await app.page.evaluate(SETTLED);
   assert.ok(Math.abs(await app.page.evaluate<number>(`(() => { const r = document.querySelector("[data-layer=topic]").getBoundingClientRect(); return r.x + r.width / 2 - innerWidth / 2; })()`)) <= 1, "at 1,920 px too");
   await app.page.screenshot(join(OUT, "layers-1920-topicsheet.png"));
-  await app.page.click("[data-layer=topic] .act:not(.act-topicwrite)");
+  await app.page.evaluate(`document.querySelector("[data-layer=topic] .scrim").click()`);
   await app.page.waitFor(`document.querySelector("[data-layer=topic]") === null`, { timeout: 8000 });
   await app.resize(PHONE);
 });
