@@ -789,6 +789,7 @@ const STOOD: [Stood; 3] = [
 
 /// A mail of `stood`'s thread before the filing, which the round is not shown as later.
 const EARLIER: &str = "dddddddddddd";
+const STRANGERS: &str = "ffffffffffff";
 
 fn sent_message(hash: &str, stood: &Stood, date: &str) -> MailMessage {
     let header = |name: &str, value: &str| MailHeader {
@@ -834,7 +835,17 @@ fn stood_mail() -> (FakeMailbox, FakeCorpus) {
         mailbox = mailbox.with_message(stood.later, later);
         corpus = corpus.with(found(stood.later, stood, "25"));
     }
-    (mailbox, corpus.with(found(EARLIER, &STOOD[0], "10")))
+    // A stranger's mail about the same thing, in a thread of its own.
+    let stranger = Stood {
+        thread: "000000000000000f",
+        person: "mallory@example.test",
+        later: STRANGERS,
+    };
+    let strangers = sent_message(STRANGERS, &stranger, "Tue, 25 Aug 2026 09:00:00 +0000");
+    let corpus = corpus
+        .with(found(STRANGERS, &stranger, "25"))
+        .with(found(EARLIER, &STOOD[0], "10"));
+    (mailbox.with_message(STRANGERS, strangers), corpus)
 }
 
 /// One card filed from each of [`STOOD`]'s threads, each asking to add a todo.
@@ -932,6 +943,7 @@ fn a_card_ends_only_on_the_later_mail_shown_for_it_while_it_stands() {
     let [first, second, tapped] = stand_cards(&caps);
     let caps = Arc::new(caps.model(settles(&[
         (&first, EARLIER),
+        (&first, STRANGERS),
         (&first, STOOD[1].later),
         (&tapped, STOOD[2].later),
         (&first, STOOD[0].later),
@@ -968,9 +980,9 @@ fn a_card_ends_only_on_the_later_mail_shown_for_it_while_it_stands() {
         })
         .collect();
     let refused: Vec<bool> = answers.iter().map(|(refused, _)| *refused).collect();
-    assert_eq!(refused, [true, true, true, false], "{answers:?}");
+    assert_eq!(refused, [true, true, true, true, false], "{answers:?}");
     assert!(
-        answers[3].1.contains("It is cancelled") && answers[3].1.contains("2026-08-25"),
+        answers[4].1.contains("It is cancelled") && answers[4].1.contains("2026-08-25"),
         "{answers:?}"
     );
     assert_eq!(swept.ended, std::slice::from_ref(&first));

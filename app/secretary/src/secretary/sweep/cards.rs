@@ -8,6 +8,8 @@ use suzatary_base::reference::{ProposalRef, Reference};
 use suzatary_base::refusal::Refusal;
 use suzatary_cards::secretary::named_thread;
 use suzatary_held::mail_error::MailError;
+use suzatary_inbox::secretary::acts::Act as BoxAct;
+use suzatary_inbox::secretary::calendar_insert::CalendarInsert;
 use suzatary_inbox::secretary::changes::Act;
 use suzatary_inbox::secretary::inbox::Object;
 use suzatary_inbox::secretary::inbox_reading::Words;
@@ -83,9 +85,9 @@ pub(crate) fn standing<'o>(
     Ok(cards)
 }
 
-/// The addresses a card writes to, where a mail can settle what it proposes. A card that only
-/// closes todos still has to close them, and a memory, a decision or an act of the box is
-/// settled by no mail.
+/// The addresses a card writes to or invites, where a mail can settle what it proposes. A card
+/// that only closes todos still has to close them, and a memory, a decision or an act on the box
+/// itself is settled by no mail.
 fn settled_by_mail(proposal: &Proposal) -> Option<BTreeSet<String>> {
     let written = |to: &[String], cc: &[String]| mailed(to.iter().chain(cc).map(String::as_str));
     match proposal {
@@ -96,7 +98,37 @@ fn settled_by_mail(proposal: &Proposal) -> Option<BTreeSet<String>> {
             .iter()
             .any(|act| !closes(act))
             .then(BTreeSet::new),
-        Proposal::Act(_) | Proposal::Remember { .. } | Proposal::Decide(_) => None,
+        Proposal::Act(act) => booked(act),
+        Proposal::Remember { .. } | Proposal::Decide(_) => None,
+    }
+}
+
+/// Whom a calendar event invites: the one act whose event a mail can call off or report over.
+fn booked(act: &BoxAct) -> Option<BTreeSet<String>> {
+    match act {
+        BoxAct::CalendarEvent(CalendarInsert { event, .. }) => {
+            let invited: Vec<String> = event.attendees.iter().map(ToString::to_string).collect();
+            Some(mailed(invited.iter().map(String::as_str)))
+        }
+        BoxAct::Secret { .. }
+        | BoxAct::Web { .. }
+        | BoxAct::Patch { .. }
+        | BoxAct::DriveRead { .. }
+        | BoxAct::CodingSession { .. }
+        | BoxAct::Device(_)
+        | BoxAct::SignIn { .. }
+        | BoxAct::SignInCode { .. }
+        | BoxAct::UnlockStore { .. }
+        | BoxAct::Connect { .. }
+        | BoxAct::Disconnect { .. }
+        | BoxAct::Grant { .. }
+        | BoxAct::AuthCode { .. }
+        | BoxAct::Erase { .. }
+        | BoxAct::Retract { .. }
+        | BoxAct::Afresh { .. }
+        | BoxAct::Noise { .. }
+        | BoxAct::Restore { .. }
+        | BoxAct::Consent(_) => None,
     }
 }
 

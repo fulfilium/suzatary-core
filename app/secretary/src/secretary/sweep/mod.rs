@@ -111,7 +111,7 @@ const ASK_HEADER: &str = "Below is the whole open list, one line for each todo, 
                           plainly shows that its state is not that level, `reprice` it: `level` \
                           the new level as a whole percentage against the anchors in \
                           SECRETARY.md, `rationale` the reason, and the mail in `sources`. Each \
-                          card is one `propose_changes` that closes ONE todo or reprices ONE \
+                          card you propose is one `propose_changes` that closes ONE todo or reprices ONE \
                           situation, with a `why` in a sentence. Age is no evidence. When you are \
                           not sure, propose nothing: most days end with no card.";
 

@@ -258,6 +258,7 @@ pub struct Subset {
 }
 
 impl Subset {
+    /// A conversation's verbs: every one but `card_settled`, which needs a sweep's list.
     pub const ALL: Self = Self {
         allows: |verb| verb != SecretaryVerb::CardSettled,
         refuses: |called, listed| {
@@ -301,7 +302,7 @@ impl Subset {
     }
 }
 
-/// The whole surface as the secretary's system text lists it.
+/// A conversation's verbs as the secretary's system text lists them.
 #[must_use]
 pub fn listed() -> Value {
     Subset::ALL.listed()
