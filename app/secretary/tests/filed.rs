@@ -5,6 +5,7 @@ use suzatary_base::conversation_id::ConversationId;
 use suzatary_base::refusal::Refusal;
 use suzatary_inbox::secretary::acts::Act;
 use suzatary_inbox::secretary::changes::Changeset;
+use suzatary_inbox::secretary::episode::Episode;
 use suzatary_inbox::secretary::inbox;
 use suzatary_inbox::secretary::inbox::ProposalId;
 use suzatary_inbox::secretary::inbox_event::InboxEvent;
@@ -209,6 +210,134 @@ fn an_answered_request_comes_back_only_on_a_new_source() {
     .expect("a new source is a new request");
     assert_eq!(again.how, Carding::New);
     assert_ne!(again.card, first.card);
+}
+
+/// What one filing on a subject did: the card it answers with, or `None` for a refusal.
+fn filed_on(
+    cards: &TriageCards<'_>,
+    at: Datetime,
+    subject: (&str, Option<u32>),
+    pass: usize,
+) -> Option<suzatary_base::reference::ProposalRef> {
+    let day = format!("2026-11-{:02}", pass % 28 + 1);
+    let (name, since) = subject;
+    let filed = match since {
+        None => cards.file_noise(at, name, "0".repeat(64), resting_on(&[&day])),
+        Some(since) => {
+            let since = chrono::NaiveDate::from_ymd_opt(2026, 10, since).expect("a day");
+            let id = Episode::new(name, since).expect("a name").todo_id();
+            filed_triage(cards, at, priced(0, &id, 50, pass), resting_on(&[&day]))
+                .map(|carded| carded.card)
+        }
+    };
+    filed.ok()
+}
+
+/// The owner's no, or the secretary's, to `card`.
+fn answered(inbox: &InMemory<InboxEvent>, card: &suzatary_base::reference::ProposalRef) {
+    let id = inbox::fold(inbox)
+        .expect("reads")
+        .objects()
+        .find(|object| object.asked.asked == *card)
+        .expect("the card")
+        .id
+        .clone();
+    inbox::withdraw(
+        inbox,
+        &id,
+        &transcript::writer(),
+        at(1),
+        responded::Withdrawal::NoLongerNeeded {
+            why: "not wanted".to_owned(),
+        },
+    )
+    .expect("withdrawn");
+}
+
+/// Each row: a first card about a subject, whether it was answered, and what a second filing
+/// does. A subject is a sender, or a failing thing and the day in October its failure began.
+/// The first card is asked on 27 October, the second filing comes on 29 October.
+#[test]
+fn a_subject_is_asked_about_once() {
+    enum Then {
+        Joins,
+        Refused,
+        Files,
+    }
+    let sender = ("news@example.test", None);
+    let since = |day| ("nightly sync", Some(day));
+    let rows = [
+        (sender, false, sender, Then::Joins),
+        (sender, true, sender, Then::Refused),
+        (sender, true, ("shop@example.test", None), Then::Files),
+        (since(20), false, since(20), Then::Joins),
+        (since(20), false, since(28), Then::Joins),
+        (since(20), true, since(20), Then::Refused),
+        // The same run, dated from a later message.
+        (since(20), true, since(25), Then::Refused),
+        // Mended, and failing again after the owner was asked.
+        (since(20), true, since(28), Then::Files),
+        (since(20), true, ("weekly report", Some(20)), Then::Files),
+    ];
+    let later = Datetime::new(2026, 10, 29, 9, 0, 0, 0).expect("an instant");
+    for (row, (first, refused, second, then)) in rows.into_iter().enumerate() {
+        let conversations = suzatary_stores::stores::conversations::InMemory::default();
+        let inbox = InMemory::<InboxEvent>::default();
+        let cards = TriageCards::new(conversations.conversations(), &inbox);
+        let card = filed_on(&cards, at(0), first, 0).expect("the first files");
+        if refused {
+            answered(&inbox, &card);
+        }
+        let again = filed_on(&cards, later, second, 1);
+        let holds = match then {
+            Then::Joins => again.as_ref() == Some(&card),
+            Then::Refused => again.is_none(),
+            Then::Files => again.as_ref().is_some_and(|again| *again != card),
+        };
+        assert!(holds, "row {row}: {again:?}");
+    }
+}
+
+proptest::proptest! {
+    /// Filing on a subject any number of times, with answers between, never leaves two open
+    /// cards about it, files the first time, and files nothing after an answer.
+    #[test]
+    fn filing_twice_on_a_subject_leaves_one_open_card(
+        steps in proptest::collection::vec((0usize..4, proptest::bool::ANY), 1..14),
+    ) {
+        let subjects = [
+            ("news@example.test", None),
+            ("shop@example.test", None),
+            ("nightly sync", Some(20)),
+            ("weekly report", Some(20)),
+        ];
+        let conversations = suzatary_stores::stores::conversations::InMemory::default();
+        let inbox = InMemory::<InboxEvent>::default();
+        let cards = TriageCards::new(conversations.conversations(), &inbox);
+        // Per subject: its one card, and whether it was answered.
+        let mut model: [Option<(suzatary_base::reference::ProposalRef, bool)>; 4] =
+            Default::default();
+        for (pass, (subject, answer)) in steps.into_iter().enumerate() {
+            let card = filed_on(&cards, at(2), subjects[subject], pass);
+            match &model[subject] {
+                None => {
+                    let card = card.clone();
+                    proptest::prop_assert!(card.is_some());
+                    model[subject] = card.map(|card| (card, false));
+                }
+                Some((_, true)) => proptest::prop_assert_eq!(&card, &None),
+                Some((open, false)) => proptest::prop_assert_eq!(card.as_ref(), Some(open)),
+            }
+            if answer && let Some((card, done @ false)) = &mut model[subject] {
+                answered(&inbox, card);
+                *done = true;
+            }
+            let fold = inbox::fold(&inbox).expect("reads");
+            let open = fold.objects().filter(|object| object.reading.open()).count();
+            let expected = model.iter().flatten().filter(|(_, done)| !done).count();
+            proptest::prop_assert_eq!(open, expected);
+        }
+    }
 }
 
 /// The limit is the filing door's, under the inbox's hold: with one build in progress, a

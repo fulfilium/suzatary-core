@@ -17,7 +17,6 @@ use suzatary_base::refusal::Refusal;
 use suzatary_base::repo_ids::{CommitId, RepoName, RepoPath, Rev};
 use suzatary_connect::deployment::Deployment;
 use suzatary_conversations::secretary::store::Entry;
-use suzatary_held::mail_error::MailError;
 use suzatary_lines::secretary::line_event::LineEvent;
 use suzatary_lines::secretary::opened;
 use suzatary_mail::mail::mail_sync::{MailSync, SyncFailure, Synced};
