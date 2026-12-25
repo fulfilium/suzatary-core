@@ -20,11 +20,13 @@ export namespace shell {
   export type Cache = { type: "Build"; id: string } | { type: "Content" } | { type: "Heard" } | { type: "Foreign" }
   // What a page running a build says of it, by the builds this device last ran: nothing on its first, once on a new one.
   export type News = { type: "Known" } | { type: "First"; id: string } | { type: "New"; id: string }
-  // The line across the top: the build this page started on, said once per device, or a served build the reader may load.
+  // The line across the top: the build this page started on, said once per device, a served build the reader may load, or
+  // the one they pressed Reload for.
   export type Line =
     | { type: "None" }
     | { type: "Updated"; version: string; revision: string }
     | { type: "Ready"; version: string }
+    | { type: "Leaving"; version: string }
 
   // What an application names: the prefix of its caches, its pages, its files and the type of each file named by its bytes.
   export type Manifest = {
