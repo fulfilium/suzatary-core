@@ -306,8 +306,9 @@ fn answer(m: &mut Model, input: Input<Hold, Ask>) -> Vec<Effect<Ask>> {
                 behind,
             };
         }
-        Input::Moved { .. } | Input::Kept { .. } => {}
-        Input::Answered {
+        Input::Moved { .. }
+        | Input::Kept { .. }
+        | Input::Answered {
             ask: Ask::Reread, ..
         } => {}
         Input::Answered {
