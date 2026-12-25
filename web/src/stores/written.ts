@@ -53,6 +53,9 @@ export namespace written {
     readonly held: (name: N) => readonly string[]
     // What `name` holds unsent, signed and posted; an answer kept, a refusal said.
     readonly handOver: (name: N) => Promise<void>
+    // `name` may have heard the box: what it holds unsent is handed over again where the box's side moved since the
+    // last post, as a line refused until the secretary answers has to be.
+    readonly heard: (name: N) => void
     // A move of `name` the caller made, kept; each newly refused write said once, in the box's words.
     readonly settled: (name: N, step: () => Stepped | undefined) => Promise<void>
     // Each refusal of `name` the person was not told of yet, said with their words: what a load found.
@@ -162,6 +165,12 @@ export namespace written {
       lanes.set(name, next.catch(() => {}))
       return next
     }
+    const held = (name: N): readonly string[] => read("unsent", Unsent(entry(name).store.unsent())).flat().map(o => o.hash)
+    // The box's side of each store as its last hand-over posted over it: a hand-over over the same would be answered the same.
+    const over = new Map<N, string>()
+    const heard = (name: N): void => {
+      if (over.has(name) && over.get(name) !== entry(name).store.since() && held(name).length > 0) void handOver(name).catch(() => {})
+    }
     const settledThenPosted = async (name: N): Promise<Ended> => {
       const unmade = (await entry(name).settle?.()) ?? 0
       const ended = await posted(name)
@@ -175,6 +184,7 @@ export namespace written {
         await signIn(name)
         return read("unsent", Unsent(e.store.unsent()))
       })
+      over.set(name, e.store.since())
       for (const posting of postings) {
         try {
           const ready = (await e.ready?.(posting.flatMap(o => o.uploads))) ?? READY
@@ -206,7 +216,7 @@ export namespace written {
       return "Whole"
     }
 
-    return { signatures, own, held: name => read("unsent", Unsent(entry(name).store.unsent())).flat().map(o => o.hash), handOver, settled: (name, step) => entry(name).exclusive(() => settled(entry(name), step)), said }
+    return { signatures, own, held, handOver, heard, settled: (name, step) => entry(name).exclusive(() => settled(entry(name), step)), said }
   }
 }
 export default written

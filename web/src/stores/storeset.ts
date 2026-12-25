@@ -193,7 +193,7 @@ export namespace storeset {
       {
         told,
         bars,
-        moved: conversations => say({ type: "Moved", conversations }),
+        moved: conversations => (say({ type: "Moved", conversations }), writes.heard("lines")),
         came: (conversations, whole) => say({ type: "Came", conversations, whole }),
         replaced: replaced("lines"),
         firstWhole: () => void reseal(() => Promise.resolve()).catch(failed("lines")),
