@@ -60,7 +60,10 @@ impl Chain {
                         kind: Refusal::Trust,
                         ..
                     } => Some(own.node.name()),
-                    Answer::Unsent | Answer::Refused { .. } | Answer::Taken | Answer::LetGo => None,
+                    Answer::Unsent
+                    | Answer::Refused { .. }
+                    | Answer::Taken { .. }
+                    | Answer::LetGo => None,
                 }),
         );
         let schema = suzatary_record::record::chain_vocabulary();
@@ -305,33 +308,69 @@ fn resting_on<'o>(
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeSet;
+
+    use prodrome_data::event::{Envelope, Hash, parse_envelope};
+    use suzatary_signatures::chain_skeleton::chain_node;
+
     use super::Chain;
     use crate::Event;
     use crate::lifecycle::lifecycle;
     use suzatary_store::replica::held::Node as _;
     use suzatary_store::replica::objects::Object;
 
+    fn genesis() -> String {
+        format!("Genesis(label='life', nonce='{}')", "0".repeat(32))
+    }
+
     /// The chain's genesis landed, as a pull of it leaves it.
     fn begun() -> Chain {
-        let genesis = format!("Genesis(label='life', nonce='{}')", "0".repeat(32));
+        let mut chain = Chain::new();
+        lands(&mut chain, &[genesis()], 1);
+        chain
+    }
+
+    /// The box's whole store `prints`, a genesis and then what rests on it, pulled at `epoch` as
+    /// the page pulls it: a later epoch starts the device over.
+    fn lands(chain: &mut Chain, prints: &[String], epoch: u64) {
         let schema = suzatary_record::record::chain_vocabulary();
-        let hash = Object::read::<Event>(&schema, genesis.clone())
-            .name()
-            .to_hex()
-            .clone();
+        let read: Vec<(Hash, Envelope<Event>)> = prints
+            .iter()
+            .map(|print| {
+                let name = *Object::read::<Event>(&schema, print.clone()).name();
+                (name, parse_envelope(&schema, print).expect("an envelope"))
+            })
+            .collect();
+        let nodes: Vec<_> = read
+            .iter()
+            .zip(prints)
+            .map(|((name, envelope), print)| chain_node(name, envelope, print.len()))
+            .collect();
+        let rested: BTreeSet<&String> = nodes.iter().flat_map(|n| &n.parents).collect();
+        let heads: Vec<&String> = nodes
+            .iter()
+            .map(|n| &n.hash)
+            .filter(|n| !rested.contains(n))
+            .collect();
         let answer = serde_json::json!({
-            "nodes": [{ "hash": hash, "parents": [], "size": genesis.len(), "header": { "node": "structure", "kind": "Genesis" } }],
-            "heads": { "are": "these", "heads": [hash] }, "untrusted": [], "root": null,
-            "geneses": [hash], "epoch": 1, "since": "Known",
-            "frontier": { "digest": "9".repeat(64), "count": 1 },
+            "nodes": nodes, "heads": { "are": "these", "heads": heads },
+            "untrusted": [], "root": null, "geneses": [nodes[0].hash], "epoch": epoch, "since": "Known",
+            "frontier": { "digest": format!("{epoch:064x}"), "count": nodes.len() },
             "rest": 0, "size": 0, "weight": 0,
         });
-        let mut chain = Chain::new();
+        if chain.0.replica().rows().overtaken(epoch) {
+            chain.start_over().expect("started over");
+        }
         chain.piece(&answer.to_string(), 1.0).expect("a piece");
         chain.land().expect("landed");
-        let held = serde_json::json!([{ "hash": hash, "text": genesis }]);
-        chain.hold(&held.to_string(), "[]").expect("held");
+        let held: Vec<_> = nodes
+            .iter()
+            .zip(prints)
+            .map(|(n, print)| serde_json::json!({ "hash": n.hash, "text": print }))
+            .collect();
         chain
+            .hold(&serde_json::json!(held).to_string(), "[]")
+            .expect("held");
     }
 
     fn act(chain: &mut Chain, todo: &str, note: &str) {
@@ -456,6 +495,55 @@ mod tests {
             refused[0]["why"], "no",
             "the page draws the box's reason under the todo"
         );
+    }
+
+    /// The phone's red box. An act the box took is rewritten there by a migration, under a new name
+    /// and resting on a new object: the device starts over, reloads, and then leaves nothing out and
+    /// stands on what the box holds, while an act the box never took is still handed over.
+    #[test]
+    fn after_a_migration_a_device_shows_what_the_box_shows() {
+        let mut chain = begun();
+        act(&mut chain, "alpha", "a");
+        let taken = named(&chain, "alpha");
+        let receipt = serde_json::json!({
+            "heads": [], "adopted": taken, "already": [], "refused": [], "since": "Known",
+            "frontier": { "digest": "9".repeat(64), "count": 2 }, "epoch": 1,
+        });
+        chain.answered(&receipt.to_string()).expect("answered");
+
+        let mut box_after = begun();
+        act(&mut box_after, "alpha", "a, as the release writes it");
+        let mut store = vec![genesis()];
+        store.extend(prints(&box_after));
+        lands(&mut chain, &store, 2);
+
+        let mut opened = Chain::new();
+        opened
+            .load(Some(chain.snapshot().expect("printed")), &[])
+            .expect("read");
+        lands(&mut opened, &store, 2);
+        for device in [&mut chain, &mut opened] {
+            let tips: serde_json::Value =
+                serde_json::from_str(&device.0.tips().expect("tips")).expect("json");
+            assert_eq!(tips["excluded"], serde_json::json!([]));
+            let shown: BTreeSet<String> = device
+                .0
+                .standing_rows()
+                .expect("rows")
+                .iter()
+                .map(|(_, text, _)| (*text).to_owned())
+                .collect();
+            assert_eq!(shown, store.iter().cloned().collect());
+            act(device, "beta", "b");
+            lands(device, &store, 3);
+            assert_eq!(named(device, "beta").len(), 1, "never taken, never dropped");
+        }
+    }
+
+    /// The prints of this device's own writes.
+    fn prints(chain: &Chain) -> Vec<String> {
+        let own = chain.0.replica().own();
+        own.map(|o| o.node.literal().to_owned()).collect()
     }
 
     /// Under no root an act goes unsigned; a signature is this tab's when the change it signs

@@ -5,6 +5,11 @@
 //! what is believed is what would stand had the replica never written F or anything resting on F,
 //! and the refusals name F exactly; `standing` keeps F.
 //!
+//! A write is here to bridge the time until the box's rows hold it. Rows that landed at a later epoch
+//! than the box took it in are the box's word on it, whatever they hold: the write is over, it is
+//! believed no longer, and a print keeps its name and drops its words ([`Writes::kept`]). At the
+//! epoch it was taken in, or an earlier one, its row has only not landed, so it stands.
+//!
 //! A write resting on one refused for good or let go is held back by derivation, never by a stored
 //! answer: it is held back exactly while something under it is refused or let go, so the box
 //! taking what it rests on frees it.
@@ -41,9 +46,9 @@ impl Refusal {
 /// How the box answered a node this replica wrote, or that the owner let it go. The order is the
 /// join's, and an answer only climbs: a refusal stands over the post it answered, letting a write go
 /// over every refusal, and the box taking it over everything, since a write the box holds must never
-/// be hidden. The arms are declared in the order their prints were first numbered, which is not the
-/// order (`rank`), so a print of an earlier build reads the same.
+/// be hidden.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(try_from = "AnswerForm", into = "AnswerForm")]
 pub enum Answer {
     Unsent,
     Refused {
@@ -51,10 +56,62 @@ pub enum Answer {
         /// The box's sentence.
         reason: String,
     },
-    Taken,
+    /// `epoch` is the latest of the box's store in which the box is known to have held it. Within
+    /// one epoch the box holds all it held.
+    Taken {
+        epoch: u64,
+    },
     /// The owner let it go after being shown it, while the box had not taken it: it stands nowhere
     /// and is never posted, and what rests on it is held back with it, named.
     LetGo,
+}
+
+/// How a device prints an [`Answer`], and a write that is over. The arms are numbered as declared, so
+/// a new one goes last and every earlier print reads the same.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub(crate) enum AnswerForm {
+    Unsent,
+    Refused {
+        kind: Refusal,
+        reason: String,
+    },
+    /// Taken in an epoch no print named: before every epoch. Read and never written; it goes with
+    /// the next `FORM`, which no change may move while a device can hold an unsent write in this one.
+    Taken,
+    LetGo,
+    TakenAt {
+        epoch: u64,
+    },
+    /// The words are gone: only the name beside it is read.
+    Over {
+        epoch: u64,
+    },
+}
+
+impl From<Answer> for AnswerForm {
+    fn from(answer: Answer) -> Self {
+        match answer {
+            Answer::Unsent => AnswerForm::Unsent,
+            Answer::Refused { kind, reason } => AnswerForm::Refused { kind, reason },
+            Answer::Taken { epoch } => AnswerForm::TakenAt { epoch },
+            Answer::LetGo => AnswerForm::LetGo,
+        }
+    }
+}
+
+impl TryFrom<AnswerForm> for Answer {
+    type Error = &'static str;
+
+    fn try_from(form: AnswerForm) -> Result<Self, Self::Error> {
+        match form {
+            AnswerForm::Unsent => Ok(Answer::Unsent),
+            AnswerForm::Refused { kind, reason } => Ok(Answer::Refused { kind, reason }),
+            AnswerForm::Taken => Ok(Answer::Taken { epoch: 0 }),
+            AnswerForm::LetGo => Ok(Answer::LetGo),
+            AnswerForm::TakenAt { epoch } => Ok(Answer::Taken { epoch }),
+            AnswerForm::Over { .. } => Err("a write that is over holds no words to answer"),
+        }
+    }
 }
 
 impl Answer {
@@ -63,7 +120,7 @@ impl Answer {
             Answer::Unsent => 0,
             Answer::Refused { .. } => 1,
             Answer::LetGo => 2,
-            Answer::Taken => 3,
+            Answer::Taken { .. } => 3,
         }
     }
 }
@@ -74,6 +131,7 @@ impl Ord for Answer {
             (Answer::Refused { kind, reason }, Answer::Refused { kind: k, reason: r }) => {
                 (kind, reason).cmp(&(k, r))
             }
+            (Answer::Taken { epoch }, Answer::Taken { epoch: e }) => epoch.cmp(e),
             (a, b) => a.rank().cmp(&b.rank()),
         }
     }
@@ -89,7 +147,7 @@ impl Answer {
     fn is_final(&self) -> bool {
         match self {
             Answer::Refused { kind, .. } => kind.holds_back(),
-            Answer::Unsent | Answer::Taken | Answer::LetGo => false,
+            Answer::Unsent | Answer::Taken { .. } | Answer::LetGo => false,
         }
     }
 
@@ -97,7 +155,7 @@ impl Answer {
         match self {
             Answer::Unsent => true,
             Answer::Refused { kind, .. } => !kind.holds_back(),
-            Answer::Taken | Answer::LetGo => false,
+            Answer::Taken { .. } | Answer::LetGo => false,
         }
     }
 
@@ -105,7 +163,16 @@ impl Answer {
     pub fn refusal(&self) -> Option<&str> {
         match self {
             Answer::Refused { kind, reason } if kind.holds_back() => Some(reason),
-            Answer::Unsent | Answer::Refused { .. } | Answer::Taken | Answer::LetGo => None,
+            Answer::Unsent | Answer::Refused { .. } | Answer::Taken { .. } | Answer::LetGo => None,
+        }
+    }
+
+    /// Whether rows that landed at the epoch `landed` are the box's word on the write.
+    #[must_use]
+    pub fn over(&self, landed: u64) -> bool {
+        match self {
+            Answer::Taken { epoch } => *epoch < landed,
+            Answer::Unsent | Answer::Refused { .. } | Answer::LetGo => false,
         }
     }
 
@@ -143,6 +210,38 @@ pub struct Own<N> {
     pub answer: Answer,
 }
 
+/// What a replica keeps of a write: the whole of it, or the name alone of one that is over, so a tab
+/// that slept through the taking does not post it again.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Kept<N> {
+    Whole(Own<N>),
+    Over { name: Hash, epoch: u64 },
+}
+
+impl<N: Node> Kept<N> {
+    fn name(&self) -> &Hash {
+        match self {
+            Kept::Whole(own) => own.node.name(),
+            Kept::Over { name, .. } => name,
+        }
+    }
+
+    /// The join's order: by the answer, and at one epoch the write that is over stands above the
+    /// one still taken.
+    fn above(&self, held: &Self) -> bool {
+        match (self, held) {
+            (Kept::Whole(new), Kept::Whole(held)) => new.answer > held.answer,
+            (Kept::Whole(new), Kept::Over { epoch, .. }) => {
+                new.answer > Answer::Taken { epoch: *epoch }
+            }
+            (Kept::Over { epoch, .. }, Kept::Whole(held)) => {
+                Answer::Taken { epoch: *epoch } >= held.answer
+            }
+            (Kept::Over { epoch, .. }, Kept::Over { epoch: held, .. }) => epoch > held,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Role {
     Change,
@@ -158,11 +257,21 @@ pub struct Fit {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Writes<N>(BTreeMap<Hash, Own<N>>);
+pub struct Writes<N>(BTreeMap<Hash, Kept<N>>);
 
 impl<N> Default for Writes<N> {
     fn default() -> Self {
         Writes(BTreeMap::new())
+    }
+}
+
+impl<N: Node> FromIterator<Kept<N>> for Writes<N> {
+    fn from_iter<I: IntoIterator<Item = Kept<N>>>(kept: I) -> Self {
+        let mut writes = Writes::default();
+        for kept in kept {
+            writes.take(kept);
+        }
+        writes
     }
 }
 
@@ -175,7 +284,75 @@ impl<N: Node> Writes<N> {
     }
 
     pub fn iter(&self) -> impl Iterator<Item = &Own<N>> {
-        self.0.values()
+        self.0.values().filter_map(|kept| match kept {
+            Kept::Whole(own) => Some(own),
+            Kept::Over { .. } => None,
+        })
+    }
+
+    fn get(&self, name: &Hash) -> Option<&Own<N>> {
+        match self.0.get(name)? {
+            Kept::Whole(own) => Some(own),
+            Kept::Over { .. } => None,
+        }
+    }
+
+    /// What a print keeps beside rows that landed at the epoch `landed`: a write that is over by its
+    /// name alone.
+    pub fn kept(&self, landed: u64) -> impl Iterator<Item = Kept<N>> {
+        self.0.values().map(move |kept| match kept {
+            Kept::Whole(own) => match own.answer {
+                Answer::Taken { epoch } if own.answer.over(landed) => Kept::Over {
+                    name: *own.node.name(),
+                    epoch,
+                },
+                Answer::Unsent | Answer::Refused { .. } | Answer::Taken { .. } | Answer::LetGo => {
+                    kept.clone()
+                }
+            },
+            Kept::Over { .. } => kept.clone(),
+        })
+    }
+
+    /// The name of each write not let go that rows landed at the epoch `landed` hold or that still
+    /// bridges to them, its words here or gone.
+    pub fn names<'w>(
+        &'w self,
+        held: impl Fn(&Hash) -> bool + 'w,
+        landed: u64,
+    ) -> impl Iterator<Item = &'w Hash> {
+        self.0.values().filter_map(move |kept| {
+            let (name, stands) = match kept {
+                Kept::Whole(own) => (
+                    own.node.name(),
+                    own.answer != Answer::LetGo && !own.answer.over(landed),
+                ),
+                Kept::Over { name, .. } => (name, false),
+            };
+            (stands || held(name)).then_some(name)
+        })
+    }
+
+    /// Whether `name` is a write whose words are gone.
+    #[must_use]
+    pub fn forgot(&self, name: &Hash) -> bool {
+        matches!(self.0.get(name), Some(Kept::Over { .. }))
+    }
+
+    pub fn join(&mut self, other: &Self) {
+        for kept in other.0.values() {
+            self.take(kept.clone());
+        }
+    }
+
+    fn lacks(&self, kept: &Kept<N>) -> bool {
+        self.0.get(kept.name()).is_none_or(|held| kept.above(held))
+    }
+
+    fn take(&mut self, kept: Kept<N>) {
+        if self.lacks(&kept) {
+            self.0.insert(*kept.name(), kept);
+        }
     }
 
     pub fn write(&mut self, nodes: Vec<N>) -> Vec<Own<N>> {
@@ -189,7 +366,7 @@ impl<N: Node> Writes<N> {
         let owned: Vec<Own<N>> = answers
             .into_iter()
             .filter_map(|(name, answer)| {
-                self.0.get(&name).map(|own| Own {
+                self.get(&name).map(|own| Own {
                     node: own.node.clone(),
                     answer,
                 })
@@ -205,7 +382,7 @@ impl<N: Node> Writes<N> {
     ) -> Vec<Own<N>> {
         let answers: Vec<(Hash, Answer)> = refused
             .into_iter()
-            .filter(|(name, _)| self.0.get(name).is_some_and(|own| !own.answer.is_final()))
+            .filter(|(name, _)| self.get(name).is_some_and(|own| !own.answer.is_final()))
             .map(|(name, (grounds, reason))| {
                 let kind = grounds.kind();
                 (name, Answer::Refused { kind, reason })
@@ -266,8 +443,7 @@ impl<N: Node> Writes<N> {
     /// The writes the box has not taken and the owner has not let go, signatures included: what
     /// letting every write go loses.
     pub fn untaken(&self) -> impl Iterator<Item = &Own<N>> {
-        self.0
-            .values()
+        self.iter()
             .filter(|own| matches!(own.answer, Answer::Unsent | Answer::Refused { .. }))
     }
 
@@ -279,11 +455,10 @@ impl<N: Node> Writes<N> {
             .into_iter()
             .map(|(own, _, why)| (own.name(), why))
             .collect();
-        self.0
-            .values()
+        self.iter()
             .filter_map(|own| {
                 let standing = match (&own.answer, back.get(own.node.name())) {
-                    (Answer::Taken | Answer::LetGo, _) => return None,
+                    (Answer::Taken { .. } | Answer::LetGo, _) => return None,
                     (_, Some(why)) => Standing::Refused { why: why.clone() },
                     (Answer::Unsent, None) => Standing::Sending,
                     (Answer::Refused { kind, reason }, None) => match kind {
@@ -304,41 +479,39 @@ impl<N: Node> Writes<N> {
     pub fn moves(&self, owned: &[Own<N>]) -> usize {
         owned
             .iter()
-            .filter(|own| {
-                self.0
-                    .get(own.node.name())
-                    .is_none_or(|held| own.answer > held.answer)
-            })
+            .filter(|own| self.lacks(&Kept::Whole((*own).clone())))
             .count()
     }
 
     pub fn apply(&mut self, owned: &[Own<N>]) {
         for own in owned {
-            match self.0.get_mut(own.node.name()) {
-                Some(held) => {
-                    if own.answer > held.answer {
-                        held.answer = own.answer.clone();
-                    }
-                }
-                None => {
-                    self.0.insert(*own.node.name(), own.clone());
-                }
-            }
+            self.take(Kept::Whole(own.clone()));
         }
     }
 
-    /// The writes not `held`, less those of a prodrome in `gone`, let go, or resting on either.
-    pub fn standing(&self, held: impl Fn(&Hash) -> bool, gone: &BTreeSet<Hash>) -> Vec<&Own<N>> {
-        let mine = self.mine(held);
+    /// The writes not `held` by rows that landed at the epoch `landed` nor over there, less those of
+    /// a prodrome in `gone`, let go, or resting on either.
+    pub fn standing(
+        &self,
+        held: impl Fn(&Hash) -> bool,
+        landed: u64,
+        gone: &BTreeSet<Hash>,
+    ) -> Vec<&Own<N>> {
+        let mine = self.bridging(held, landed);
         let blocked = self.blocked(&mine, gone, |answer| *answer == Answer::LetGo);
         mine.into_iter()
             .filter(|n| !blocked.contains(n.name()))
-            .filter_map(|n| self.0.get(n.name()))
+            .filter_map(|n| self.get(n.name()))
             .collect()
     }
 
-    pub fn believed(&self, held: impl Fn(&Hash) -> bool, gone: &BTreeSet<Hash>) -> Vec<&N> {
-        let mine = self.mine(held);
+    pub fn believed(
+        &self,
+        held: impl Fn(&Hash) -> bool,
+        landed: u64,
+        gone: &BTreeSet<Hash>,
+    ) -> Vec<&N> {
+        let mine = self.bridging(held, landed);
         let blocked = self.blocked(&mine, gone, Answer::holds_back);
         mine.into_iter()
             .filter(|n| !blocked.contains(n.name()))
@@ -352,10 +525,7 @@ impl<N: Node> Writes<N> {
         mine.into_iter()
             .filter(|n| {
                 !blocked.contains(n.name())
-                    && self
-                        .0
-                        .get(n.name())
-                        .is_some_and(|own| own.answer.may_post())
+                    && self.get(n.name()).is_some_and(|own| own.answer.may_post())
             })
             .collect()
     }
@@ -365,19 +535,19 @@ impl<N: Node> Writes<N> {
     #[must_use]
     pub fn refusals(&self) -> Vec<(&N, Refusal, String)> {
         let let_go: BTreeSet<&Hash> = self
-            .0
-            .values()
+            .iter()
             .filter(|own| own.answer == Answer::LetGo)
             .map(|own| own.node.name())
             .collect();
         let mut back: BTreeMap<&Hash, (&N, Refusal, String)> = self
-            .0
-            .values()
+            .iter()
             .filter_map(|own| match &own.answer {
                 Answer::Refused { kind, reason } if kind.holds_back() => {
                     Some((own.node.name(), (&own.node, *kind, reason.clone())))
                 }
-                Answer::Unsent | Answer::Refused { .. } | Answer::Taken | Answer::LetGo => None,
+                Answer::Unsent | Answer::Refused { .. } | Answer::Taken { .. } | Answer::LetGo => {
+                    None
+                }
             })
             .collect();
         loop {
@@ -412,14 +582,15 @@ impl<N: Node> Writes<N> {
     /// Every write refused as [`Refusal::Later`], with its sentence.
     #[must_use]
     pub fn waiting(&self) -> Vec<(&N, String)> {
-        self.0
-            .values()
+        self.iter()
             .filter_map(|own| match &own.answer {
                 Answer::Refused {
                     kind: Refusal::Later,
                     reason,
                 } => Some((&own.node, reason.clone())),
-                Answer::Unsent | Answer::Refused { .. } | Answer::Taken | Answer::LetGo => None,
+                Answer::Unsent | Answer::Refused { .. } | Answer::Taken { .. } | Answer::LetGo => {
+                    None
+                }
             })
             .collect()
     }
@@ -428,8 +599,7 @@ impl<N: Node> Writes<N> {
     /// nothing.
     pub fn unsigned(&self, held: impl Fn(&Hash) -> bool, role: impl Fn(&N) -> Role) -> Vec<&N> {
         let signed: BTreeSet<Hash> = self
-            .0
-            .values()
+            .iter()
             .filter(|own| !own.answer.holds_back())
             .filter_map(|own| match role(&own.node) {
                 Role::Signs(node) => Some(node),
@@ -481,9 +651,13 @@ impl<N: Node> Writes<N> {
         pieces.into_iter().map(|(piece, _)| piece).collect()
     }
 
+    fn bridging(&self, held: impl Fn(&Hash) -> bool, landed: u64) -> Vec<&N> {
+        let over = |name: &Hash| self.get(name).is_some_and(|own| own.answer.over(landed));
+        self.mine(|name| held(name) || over(name))
+    }
+
     fn mine(&self, held: impl Fn(&Hash) -> bool) -> Vec<&N> {
-        self.0
-            .values()
+        self.iter()
             .map(|own| &own.node)
             .filter(|n| !held(n.name()))
             .collect()
@@ -499,15 +673,14 @@ impl<N: Node> Writes<N> {
             .iter()
             .filter(|n| {
                 n.prodrome().is_some_and(|p| gone.contains(p))
-                    || self.0.get(n.name()).is_some_and(|own| stops(&own.answer))
+                    || self.get(n.name()).is_some_and(|own| stops(&own.answer))
             })
             .map(|n| n.name())
             .collect();
         // A write the box took is never hidden, whatever it rests on.
         let taken = |n: &N| {
-            self.0
-                .get(n.name())
-                .is_some_and(|own| own.answer == Answer::Taken)
+            self.get(n.name())
+                .is_some_and(|own| matches!(own.answer, Answer::Taken { .. }))
         };
         loop {
             let more: Vec<&Hash> = mine

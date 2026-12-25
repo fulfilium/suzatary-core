@@ -154,6 +154,8 @@ impl Asks {
             .filter(|held| held.standing == Standing::Waiting)
             .map(|held| held.name)
             .collect();
-        Ok(self.0.own_changes(|event| waiting.contains(event.key())))
+        self.0
+            .own_changes(|event| waiting.contains(event.key()))
+            .map_err(refused)
     }
 }
