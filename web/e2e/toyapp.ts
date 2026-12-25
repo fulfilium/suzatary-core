@@ -41,6 +41,7 @@ class Hello implements run.Module {
   wrote = (): undefined => undefined;
   look = (): undefined => undefined;
   show = (): undefined => undefined;
+  hide = (): void => {};
   news = (): string => '{"type":"None"}';
   next_new = (): undefined => undefined;
   reply = (): Uint8Array => {

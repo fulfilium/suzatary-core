@@ -88,7 +88,7 @@ declare class Page {
   news(): string;
   /** The first row the last `show` brought that is out of view, by id. */
   next_new(): number | undefined;
-  /** The page is off the screen: it builds no view until its next `catch_up`. */
+  /** The page is off the screen: it builds no view until its next `show`. */
   hide(): void;
   free(): void;
   /** `{"flags": …, "inputs": […]}` (`Hosted::rehearsal`), or undefined for a page that has none. */
