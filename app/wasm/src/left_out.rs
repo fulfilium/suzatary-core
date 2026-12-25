@@ -397,7 +397,10 @@ impl From<Left> for Printed {
         let notices = left.notices();
         let objects = left.objects.into_iter().map(|(name, o)| Detail {
             name,
-            why: o.why,
+            why: match o.copy {
+                Some(_) => format!("the box refused it: {}", o.why),
+                None => o.why,
+            },
             resting: o.resting,
         });
         let chains = left.chains.into_iter().map(|(name, why)| Detail {

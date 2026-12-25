@@ -487,7 +487,7 @@ mod tests {
         let excluded = read(&chain)["excluded"].clone();
         assert_eq!(excluded.as_array().map(Vec::len), Some(1), "named once");
         assert_eq!(excluded[0]["name"], sent[0].as_str());
-        assert_eq!(excluded[0]["why"], "was refused by the remote: no");
+        assert_eq!(excluded[0]["why"], "no", "in the box's words");
         assert_eq!(excluded[0]["cure"], "Reset", "a reset lets go of it");
         let refused = reading(&chain)["refused"].clone();
         assert_eq!(refused[0]["todo"], "alpha");

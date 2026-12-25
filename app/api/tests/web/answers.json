@@ -5534,6 +5534,7 @@
           "eecc54d5ff769e490fc2cf92d3a91a34b8292a3a86cd3aa26e65955586674cdd"
         ],
         "already": [],
+        "epoch": 1,
         "frontier": {
           "count": 6,
           "digest": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
