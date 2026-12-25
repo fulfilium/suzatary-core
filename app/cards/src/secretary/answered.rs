@@ -27,13 +27,17 @@ pub(crate) fn seen(card: &Object, records: &Records<'_>, _: Instant) -> Seen {
             return Seen::Waits;
         }
     };
-    let recipients = mailed(to.iter().chain(cc));
     let filed = instant_of(card.at);
     let accounts = records.mail.accounts();
     let own: BTreeSet<String> = accounts
         .iter()
         .chain(records.sends_as)
         .map(|address| address.to_lowercase())
+        .collect();
+    // A reply to all keeps the person's own addresses, which nobody has to answer.
+    let recipients: BTreeSet<String> = mailed(to.iter().chain(cc))
+        .difference(&own)
+        .cloned()
         .collect();
     let mut verdict = Seen::Waits;
     for source in card.asked.reasons.sources() {

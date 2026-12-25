@@ -76,7 +76,7 @@ fn reply() -> Proposal {
     Proposal::Email(Draft {
         account: "ada@example.test".to_owned(),
         to: vec!["Bo <bo@example.test>".to_owned()],
-        cc: Vec::new(),
+        cc: vec!["ada.lovelace@example.test".to_owned()],
         subject: "Re: the minutes".to_owned(),
         body: "Attached.".to_owned(),
         attachments: Vec::new(),
@@ -260,7 +260,7 @@ fn walk(
 fn the_mail_rule() {
     let ada = "ada@example.test";
     let bo = "Bo <bo@example.test>";
-    let rows: [(&str, &str, &str, Sent, bool); 10] = [
+    let rows: [(&str, &str, &str, Sent, bool); 11] = [
         (
             "after, to the recipient",
             "thread:minutes",
@@ -280,6 +280,13 @@ fn the_mail_rule() {
             "thread:minutes",
             "minutes",
             (ada, "To", bo, "01 Nov 2026 12:00:00 +0500"),
+            false,
+        ),
+        (
+            "only an address of the person shared",
+            "thread:minutes",
+            "minutes",
+            (ada, "Cc", "ada.lovelace@example.test", NEXT_DAY),
             false,
         ),
         (
@@ -343,6 +350,10 @@ fn the_mail_rule() {
         assert_eq!(closed, if closes { vec![id] } else { Vec::new() }, "{row}");
         assert_eq!(unread, 0, "{row}");
     }
+}
+
+#[test]
+fn an_unread_mailbox_closes_nothing_and_is_said_once() {
     let inbox = InMemory::<InboxEvent>::default();
     filed(&inbox, 0, reply(), "thread:minutes");
     filed(&inbox, 1, reply(), "thread:minutes");
@@ -351,11 +362,7 @@ fn the_mail_rule() {
         down: true,
     };
     let walked = walk(&inbox, &RULES, &down, &Held(Some(Vec::new())), at(3, 0));
-    assert_eq!(
-        walked,
-        (Vec::new(), 1),
-        "an unread record closes nothing and is said once"
-    );
+    assert_eq!(walked, (Vec::new(), 1));
 }
 
 /// A tapped card is its tap's to end, whatever the records say of it.

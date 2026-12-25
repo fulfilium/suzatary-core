@@ -363,9 +363,7 @@ impl Object {
     pub fn untapped(&self) -> bool {
         self.reading.performs() && self.taps.is_empty()
     }
-}
 
-impl Object {
     /// How many times a tap performed it; a flow and the response that ended it count once.
     #[must_use]
     pub fn tries(&self) -> usize {
