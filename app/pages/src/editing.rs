@@ -32,6 +32,7 @@ const DUE: &str = "edit-due";
 const DAYS: &str = "edit-days";
 /// Where a refusal of the whole edit stands.
 const WHOLE: &str = "edit";
+
 /// When the todo is to be done, as typed.
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum When {
