@@ -300,8 +300,8 @@ Threat model: an injected email can at worst mis-triage or write bad todo text
   the poster's mapped one, so a page cannot write as `triage`) nor a name (the
   box rehashes every literal by REPRINTING it).
 - `Read(<glob>)` scoping is enforced; `Bash()` and `Edit()` argument scoping is
-  NOT. Remaining layers, each live-fire tested: the edit-guard hook, the
-  alarm-only nix-store trust gate, the data push's allowlist (→ `fencelayers`).
+  NOT. Remaining layers, each live-fire tested: the edit-guard hook and the
+  data push's allowlist (→ `fencelayers`).
 - Agent runs are STATELESS by design (→ `statelessagent`). The agent reads the
   secretary's memory in the owner's words alone and never writes it (→
   `agentreadsmemory`).
