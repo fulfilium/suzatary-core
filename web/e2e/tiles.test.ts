@@ -277,9 +277,11 @@ app.scene("at 1440 px the row stays under the pointer when its todo opens beside
   assert.ok(rows > 4, "the list is longer than the window");
   // The row opens in place first; its own link is what opens the page beside it.
   await openInPlace(app.page, pick);
-  await app.page.evaluate(`document.querySelector('${row(pick)}').scrollIntoView({ block: "center" })`);
+  const link = `document.querySelector('${rowActs(pick)} a[href="#/todo/${pick}"]')`;
+  // A click centres what it presses, so the link is centred before it is measured.
+  await app.page.evaluate(`${link}.scrollIntoView({ block: "center" })`);
   await app.page.evaluate(SETTLED);
-  const at = `document.querySelector('${rowActs(pick)} a[href="#/todo/${pick}"]').getBoundingClientRect().top`;
+  const at = `${link}.getBoundingClientRect().top`;
   const columns = `getComputedStyle(document.querySelector(".todosparts")).gridTemplateColumns.split(" ").length`;
   assert.equal(await app.page.evaluate<number>(columns), 2, "the list alone stands in two columns");
   const before = await app.page.evaluate<number>(at);
