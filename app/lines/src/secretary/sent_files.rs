@@ -166,15 +166,33 @@ pub fn sent_by(line: &LineEvent) -> impl Iterator<Item = &AttachmentId> {
 
 /// The files a verb other than `upload_read` handed the model.
 fn filed_by(line: &LineEvent) -> impl Iterator<Item = &AttachmentId> {
-    let filed = if let LineShape::Said {
-        turn: TurnShape::Tool { verb, files, .. },
-        ..
-    } = line.shape()
-        && *verb != ToolName::Verb(VerbName::UploadRead)
-    {
-        files.as_slice()
-    } else {
-        &[]
+    let filed = match line.shape() {
+        LineShape::Said {
+            turn: TurnShape::Tool { verb, files, .. },
+            ..
+        } if *verb != ToolName::Verb(VerbName::UploadRead) => files.as_slice(),
+        LineShape::Said {
+            turn:
+                TurnShape::Tool { .. }
+                | TurnShape::Person { .. }
+                | TurnShape::Model { .. }
+                | TurnShape::Act { .. },
+            ..
+        }
+        | LineShape::Opened { .. }
+        | LineShape::SetUp { .. }
+        | LineShape::Titled { .. }
+        | LineShape::Proposed { .. }
+        | LineShape::Reviewed { .. }
+        | LineShape::ReviewFailed { .. }
+        | LineShape::Stopped { .. }
+        | LineShape::Rewound { .. }
+        | LineShape::Scoped { .. }
+        | LineShape::Coding { .. }
+        | LineShape::Erased { .. }
+        | LineShape::Resealed { .. }
+        | LineShape::Began { .. }
+        | LineShape::Again { .. } => &[],
     };
     filed.iter().map(|file| &file.id)
 }

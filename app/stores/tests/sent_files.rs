@@ -151,9 +151,18 @@ impl UploadStore for Uploads {
 #[derive(Debug, Clone)]
 enum Step {
     Upload(u8),
-    Send { to: usize, files: BTreeSet<u8> },
+    /// `ahead` is how far the device's clock runs before the box's.
+    Send {
+        to: usize,
+        files: BTreeSet<u8>,
+        ahead: u32,
+        answered: bool,
+    },
     ReadByModel(u8),
-    Erase { message: usize, disk: Disk },
+    Erase {
+        message: usize,
+        disk: Disk,
+    },
     Sweep(Disk),
 }
 
@@ -171,8 +180,13 @@ fn steps() -> impl Strategy<Value = Vec<Step>> {
     proptest::collection::vec(
         prop_oneof![
             3 => (0..FILES).prop_map(Step::Upload),
-            3 => (0..2usize, proptest::collection::btree_set(0..FILES, 1..3))
-                .prop_map(|(to, files)| Step::Send { to, files }),
+            3 => (
+                0..2usize,
+                proptest::collection::btree_set(0..FILES, 1..3),
+                prop_oneof![3 => Just(0), 1 => 1..15u32],
+                proptest::bool::weighted(0.8),
+            )
+                .prop_map(|(to, files, ahead, answered)| Step::Send { to, files, ahead, answered }),
             1 => (0..FILES).prop_map(Step::ReadByModel),
             3 => (0..6usize, disk()).prop_map(|(message, disk)| Step::Erase { message, disk }),
             1 => disk().prop_map(Step::Sweep),
@@ -202,6 +216,7 @@ struct Message {
     when: u32,
     keys: BTreeSet<KeyName>,
     files: BTreeSet<AttachmentId>,
+    answered: bool,
     erased: bool,
 }
 
@@ -231,6 +246,22 @@ impl Told {
                 holding.clone().any(|message| !message.erased)
                     || holding.all(|message| message.when < **uploaded)
             })
+            .map(|(id, _)| id.clone())
+            .collect()
+    }
+
+    /// The files that nothing shows were sent since their upload: only messages sent before
+    /// `deployed` that the box never answered name them, or none does.
+    fn unproven(&self, deployed: u32) -> BTreeSet<AttachmentId> {
+        let proven = |id, uploaded| {
+            let mut holding = self.messages.iter().filter(|m| m.files.contains(id));
+            holding.any(|message| {
+                uploaded < message.when && (message.answered || deployed <= message.when)
+            })
+        };
+        self.uploaded
+            .iter()
+            .filter(|&(id, &uploaded)| !proven(id, uploaded))
             .map(|(id, _)| id.clone())
             .collect()
     }
@@ -328,8 +359,15 @@ impl World {
                 self.told.uploaded.insert(id, when);
                 false
             }
-            Step::Send { to, files } => {
-                self.send(when, to, files);
+            Step::Send {
+                to,
+                files,
+                ahead,
+                answered,
+            } => {
+                if self.send(when, to, files, ahead, answered) && answered {
+                    self.answer(when, to);
+                }
                 false
             }
             Step::ReadByModel(place) => {
@@ -372,21 +410,40 @@ impl World {
         }
     }
 
-    /// A post takes a message only while the box holds each of its files.
-    fn send(&mut self, when: u32, to: usize, places: BTreeSet<u8>) {
+    fn answer(&self, when: u32, to: usize) {
+        let answered = Entry::Said {
+            at: at(when),
+            turn: Turn::Model {
+                text: "I read it.".to_owned(),
+                calls: Vec::new(),
+            },
+            by: None,
+        };
+        push_older(self.conversations(), &conversation(to), &answered).expect("answered");
+    }
+
+    /// A post takes a message only while the box holds each of its files. True when it did.
+    fn send(
+        &mut self,
+        when: u32,
+        to: usize,
+        places: BTreeSet<u8>,
+        ahead: u32,
+        answered: bool,
+    ) -> bool {
         let files: Vec<Attachment> = places.into_iter().map(file).collect();
         if !files
             .iter()
             .all(|f| self.uploads.held().files.contains_key(&f.id))
         {
-            return;
+            return false;
         }
         for file in &files {
             self.uploads.sent(&file.id).expect("marked");
         }
         let named = files.iter().map(|file| file.id.clone()).collect();
         let said = Entry::Said {
-            at: at(when),
+            at: at(when + ahead),
             turn: Turn::Person {
                 text: "My statement.".to_owned(),
                 references: Vec::new(),
@@ -403,8 +460,10 @@ impl World {
             when,
             keys: line.keys().cloned().collect(),
             files: named,
+            answered,
             erased: false,
         });
+        true
     }
 }
 
@@ -440,9 +499,11 @@ proptest! {
     }
 
     /// Law: on a box from before the marks the migration names exactly the files whose every
-    /// message was erased and that no page may still send, removes nothing until it is told to,
-    /// then removes those alone, and finds nothing when it runs again. From then on the box holds
-    /// exactly the files it owes after each sweep that ran to its end, and no copy of another.
+    /// message was erased and that an answered message shows were sent since their upload, however
+    /// far a device's clock runs ahead. It removes nothing until it is told to, then removes those
+    /// alone, and finds nothing when it runs again. From then on the box holds exactly the files it
+    /// owes, and those that nothing shows were sent, after each sweep that ran to its end, and no
+    /// copy of another.
     #[test]
     fn after_the_migration_a_file_stays_exactly_while_a_message_or_a_page_holds_it(
         before in steps(),
@@ -450,7 +511,8 @@ proptest! {
     ) {
         let mut world = World::begun();
         let deployed = world.before_the_marks(before);
-        let (owed, held) = (world.told.owed(), world.uploads.files());
+        let stays = |told: &Told| &told.owed() | &told.unproven(deployed);
+        let (owed, held) = (stays(&world.told), world.uploads.files());
         let gone: BTreeSet<AttachmentId> = held.difference(&owed).cloned().collect();
         prop_assert_eq!(&world.migrated(Then::Keep), &gone);
         prop_assert_eq!(&world.uploads.files(), &held);
@@ -464,11 +526,11 @@ proptest! {
             prop_assert!(owed.is_subset(&files), "{owed:?} {files:?}");
             prop_assert_eq!(world.opening_what_was_erased(), Vec::new());
             if swept {
-                prop_assert_eq!(&files, &owed);
-                prop_assert!(world.uploads.held().copies.is_subset(&owed));
+                prop_assert_eq!(&files, &stays(&world.told));
+                prop_assert!(world.uploads.held().copies.is_subset(&files));
             }
         }
         world.step(59, Step::Sweep(Disk::Works));
-        prop_assert_eq!(&world.uploads.files(), &world.told.owed());
+        prop_assert_eq!(&world.uploads.files(), &stays(&world.told));
     }
 }
