@@ -5,8 +5,7 @@ use components::{Disclosure, Fold, Go, Header, Tick, button, checkbox, unfolds};
 use suzatary_base::reference::Reference;
 use suzatary_record::wire::{Does, Work};
 use suzatary_todo::wire::todo::{Entry, EntryState};
-use viewtree::Attr::{AriaLabel, Data, Title};
-use viewtree::kit::para;
+use viewtree::Attr::{AriaLabel, Class, Data, Title};
 use viewtree::node::Never;
 use viewtree::{Node, view};
 
@@ -191,7 +190,7 @@ impl Model {
         .flatten()
         .collect();
         if !chips.is_empty() {
-            lines.push(("chips".to_owned(), view! { P [chips] }));
+            lines.push(("chips".to_owned(), view! { Div [chips] }));
         }
         let waiting_on = e.authored.as_ref().map_or("", |a| a.waiting_on.as_str());
         // A lone reference is a todo, which the line below names by its title while it is open.
@@ -259,7 +258,7 @@ impl Model {
                 };
                 (
                     format!("goal{i}"),
-                    view! { P "goalline" [name, view! { Span "rowlevels" [words(does)] }] },
+                    view! { Div "goalline" [name, view! { Span "rowlevels" [words(does)] }] },
                 )
             })
             .collect();
@@ -287,7 +286,7 @@ impl Model {
             .filter(|group| !matches!(within, Within::Goal(goal) if goal == *group))
             .map(|group| {
                 let name = view! { Span "goalname" [self.name_of(group)] };
-                (format!("group:{group}"), view! { P "goalline" [name] })
+                (format!("group:{group}"), view! { Div "goalline" [name] })
             })
             .collect()
     }
@@ -330,5 +329,5 @@ impl Model {
 }
 
 fn line(key: &str, class: &str, words: &str) -> (String, Node<Never>) {
-    (key.to_owned(), para(class, words))
+    (key.to_owned(), view! { Div {Class => class} [words] })
 }

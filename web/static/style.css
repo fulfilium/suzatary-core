@@ -4361,6 +4361,11 @@ h1[tabindex="-1"]:focus {
 .todo-next,
 .standlines,
 .found {
+  --group-inset: var(--s-3); /* the app's rows stand on the ground; these stand on a card, so they need its room */
+  --rule-drawn: linear-gradient(var(--rule), var(--rule));
+  --rule-repeat: auto;
+  --rule-height: 1px;
+  --rule-past: var(--group-inset);
   border-radius: var(--r-control);
   background: var(--raised);
   overflow: clip;
@@ -4370,11 +4375,6 @@ h1[tabindex="-1"]:focus {
 .todo-next .fold-body,
 .standlines > * + * {
   border-top: 1px solid var(--rule);
-}
-
-.todospane .pile {
-  border-radius: 0;
-  background: none;
 }
 
 /* The page's own heading stands on the ground: the first action comes that much sooner. */
