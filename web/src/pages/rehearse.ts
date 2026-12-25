@@ -55,6 +55,9 @@ const rehearse = async (module: WebAssembly.Module): Promise<void> => {
       page.wrote("")
       // An ask the host will not answer, as the tab lets go of the one an `Again` names (`prosopon/run.ts`).
       page.let_go(0)
+      // The page leaves the screen and returns to it.
+      page.hide()
+      page.show()
     } catch (e) {
       console.warn("rehearsal", e)
     } finally {
