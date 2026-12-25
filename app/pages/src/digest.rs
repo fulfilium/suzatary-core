@@ -9,14 +9,13 @@ pub(crate) const HOLD: u32 = 45;
 #[must_use]
 pub(crate) fn phrase(act: &ObjectAct, what: &str) -> String {
     let verb = match act {
-        ObjectAct::Added { .. } => "add",
+        ObjectAct::Added { .. } | ObjectAct::Created { .. } => "add",
         ObjectAct::Edited { .. } => "reword",
         ObjectAct::Repriced { .. } | ObjectAct::Respecified { .. } => "reprice",
         ObjectAct::Completed { .. } => "complete",
         ObjectAct::Cancelled { .. } => "cancel",
         ObjectAct::Reopened { .. } => "reopen",
-        ObjectAct::Tended { .. } => return format!("record a pass at {what}"),
-        ObjectAct::Created { .. } => "register",
+        ObjectAct::Tended { .. } => return format!("mark {what} done once"),
     };
     format!("{verb} {what}")
 }
