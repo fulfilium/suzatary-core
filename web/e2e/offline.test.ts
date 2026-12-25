@@ -155,7 +155,7 @@ app.scene("a todo page this tab fetched keeps its page; one it never fetched is 
   await app.page.waitFor(`document.querySelector(".todoview .offlinenote") !== null`, { timeout: 15000 });
   assert.match(
     await app.page.evaluate<string>(`document.querySelector(".todoview .offlinenote").textContent`),
-    /as this tab last fetched it/,
+    /as I last read it/,
   );
   assert.equal(
     await app.page.evaluate<boolean>(`document.querySelector(".todoview .reading .whytree") !== null`),
@@ -170,7 +170,7 @@ app.scene("a todo page this tab fetched keeps its page; one it never fetched is 
   );
   assert.match(
     await app.page.evaluate<string>(`document.querySelector(".todoview .offlinenote").textContent`),
-    /never fetched this todo's page/,
+    /the way they were written/,
   );
   assert.equal(await app.page.evaluate<boolean>(`document.querySelector(".todoview .whytree") === null`), true);
   assert.equal(

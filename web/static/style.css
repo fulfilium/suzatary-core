@@ -1396,9 +1396,7 @@ dl.facts dd {
   }
 }
 
-.linkid {
-  font: var(--t-note);
-  color: var(--note);
+.linktitle {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -3963,11 +3961,6 @@ h1[tabindex="-1"]:focus {
   letter-spacing: 0;
   text-transform: none;
   color: var(--blue-35);
-}
-
-.whytree > .pass {
-  margin: 0 0 var(--s-with);
-  font: var(--t-note);
 }
 
 /* The price in one sentence, the section's lead. */

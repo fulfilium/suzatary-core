@@ -71,6 +71,12 @@ impl Refusal {
         }
     }
 
+    /// The one sentence for an id that no todo of the store has.
+    #[must_use]
+    pub fn no_todo(id: &str) -> Self {
+        Self::not_found(format!("there is no todo {}", shown(id)))
+    }
+
     #[must_use]
     pub fn bad_request(message: impl Into<String>) -> Self {
         Self::new(Status::BadRequest, message)

@@ -9,14 +9,13 @@ pub(crate) const HOLD: u32 = 45;
 #[must_use]
 pub(crate) fn phrase(act: &ObjectAct, what: &str) -> String {
     let verb = match act {
-        ObjectAct::Added { .. } => "add",
+        ObjectAct::Added { .. } | ObjectAct::Created { .. } => "add",
         ObjectAct::Edited { .. } => "reword",
         ObjectAct::Repriced { .. } | ObjectAct::Respecified { .. } => "reprice",
         ObjectAct::Completed { .. } => "complete",
         ObjectAct::Cancelled { .. } => "cancel",
         ObjectAct::Reopened { .. } => "reopen",
-        ObjectAct::Tended { .. } => return format!("record a pass at {what}"),
-        ObjectAct::Created { .. } => "register",
+        ObjectAct::Tended { .. } => return format!("mark {what} done once"),
     };
     format!("{verb} {what}")
 }
@@ -83,13 +82,13 @@ pub(crate) fn lines(rows: &[ProposedObject]) -> (String, Vec<String>) {
     if !urgent.is_empty() {
         let priced: Vec<String> = urgent.iter().map(|(t, p)| format!("{t} at {p}%")).collect();
         flags.push(format!(
-            "At or under the {HOLD}% the review holds: {}",
+            "At {HOLD}% or lower, so the secretary leaves it to you: {}",
             priced.join(", ")
         ));
     }
     if !pending.is_empty() {
         flags.push(format!(
-            "Not on the chain yet, waiting on another card: {}",
+            "Not added yet, another card adds it: {}",
             pending.join(", ")
         ));
     }

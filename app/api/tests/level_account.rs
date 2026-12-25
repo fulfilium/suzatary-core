@@ -128,10 +128,7 @@ fn the_heading_of_why_is_the_number_of_the_row() {
                     leveled.push(todo);
                     match todo {
                         "home" => assert!(!says.contains('%'), "{todo}: {says}"),
-                        "walk" => assert!(
-                            says.contains("Judged on Nov 1.") && !says.contains("as judged"),
-                            "{todo}: {says}"
-                        ),
+                        "walk" => assert!(says.contains("It was set on Nov 1."), "{todo}: {says}"),
                         _ => {}
                     }
                     heading

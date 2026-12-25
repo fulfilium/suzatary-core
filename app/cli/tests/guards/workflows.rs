@@ -13,6 +13,8 @@ const PAGES: &str = "app/cli/src/commands/prodrome/roadmap.pages.yml";
 
 /// The workflow a person's user repository starts with, which builds and signs their own APK.
 const APK: &str = "templates/user/.github/workflows/apk.yml";
+/// The workflow that builds and signs the public APK, with a key that is no person's.
+const PUBLIC_APK: &str = ".github/workflows/android.yml";
 
 fn workflows() -> Vec<String> {
     let mut found: Vec<String> = std::fs::read_dir(repo().join(".github/workflows"))
@@ -131,15 +133,16 @@ fn every_workflow_declares_its_token() {
     }
 }
 
-/// A ref name or an event field is text someone else chose, so it reaches a script through
+/// A ref name, an input or an event field is text someone else chose, so it reaches a script through
 /// `env:` and never as `${{ }}` in the script, where the runner would paste it in as code.
 #[test]
-fn no_ref_or_event_field_is_pasted_into_a_script() {
+fn no_ref_input_or_event_field_is_pasted_into_a_script() {
     let tainted = [
         "github.ref_name",
         "github.head_ref",
         "github.base_ref",
         "github.event.",
+        "inputs.",
     ];
     for rel in files() {
         for script in scripts(&code(&rel)) {
@@ -160,54 +163,81 @@ fn no_ref_or_event_field_is_pasted_into_a_script() {
     );
 }
 
-/// The APK signing key is named by one job alone, and that job's token reads only. It restores no
+/// An APK signing key is named by one job alone, and that job's token reads only. It restores no
 /// cache another job saved, and it downloads the unsigned APK alone, so no file the build job made
 /// runs beside the key. A job that writes the release checks out nothing, builds nothing and names
 /// no secret.
 #[test]
-fn the_signing_key_is_held_by_one_job_that_runs_nothing_another_job_made() {
-    let body = code(APK);
-    assert!(
-        body.contains("\npermissions:\n  contents: read\n"),
-        "the workflow's token reads only"
-    );
-    let jobs = jobs(&body);
-    let holding: Vec<&&str> = jobs
-        .iter()
-        .filter(|(_, lines)| lines.iter().any(|l| l.contains("secrets.")))
-        .map(|(name, _)| name)
-        .collect();
-    assert_eq!(holding.len(), 1, "one job names a secret: {holding:?}");
-    let signer = &jobs[holding[0]];
-    let text = signer.join("\n");
-    assert!(
-        text.contains("secrets.ANDROID_KEYSTORE_B64"),
-        "and it is the key"
-    );
-    assert!(
-        !text.contains("permissions:"),
-        "it takes the workflow's read-only token and grants itself nothing"
-    );
-    assert!(
-        !text.contains("cache-nix-action") && !text.contains("actions/cache"),
-        "it restores no cache"
-    );
-    assert_eq!(
-        text.matches("download-artifact").count(),
-        1,
-        "it downloads one artifact"
-    );
-    assert!(
-        text.contains("name: unsigned\n"),
-        "and that is the unsigned APK, which holds nothing else"
-    );
-    for (name, lines) in jobs.iter().filter(|(name, _)| *name != holding[0]) {
+fn a_signing_key_is_held_by_one_job_that_runs_nothing_another_job_made() {
+    for rel in [APK, PUBLIC_APK] {
+        let body = code(rel);
         assert!(
-            !lines.iter().any(|l| l.trim() == "contents: write")
-                || !lines
-                    .iter()
-                    .any(|l| l.contains("nix ") || l.contains("actions/checkout")),
-            "{name} writes a release, so it checks out and builds nothing"
+            body.contains("\npermissions:\n  contents: read\n"),
+            "{rel}: the workflow's token reads only"
+        );
+        let jobs = jobs(&body);
+        let holding: Vec<&&str> = jobs
+            .iter()
+            .filter(|(_, lines)| lines.iter().any(|l| l.contains("secrets.")))
+            .map(|(name, _)| name)
+            .collect();
+        assert_eq!(
+            holding.len(),
+            1,
+            "{rel}: one job names a secret: {holding:?}"
+        );
+        let text = jobs[holding[0]].join("\n");
+        assert!(
+            text.contains("secrets.ANDROID_KEYSTORE_B64"),
+            "{rel}: and it is the key"
+        );
+        assert!(
+            !text.contains("permissions:"),
+            "{rel}: it takes the workflow's read-only token and grants itself nothing"
+        );
+        assert!(
+            !text.contains("cache-nix-action") && !text.contains("actions/cache"),
+            "{rel}: it restores no cache"
+        );
+        assert_eq!(
+            text.matches("download-artifact").count(),
+            1,
+            "{rel}: it downloads one artifact"
+        );
+        assert!(
+            text.contains("name: unsigned\n"),
+            "{rel}: and that is the unsigned APK, which holds nothing else"
+        );
+        for (name, lines) in jobs.iter().filter(|(name, _)| *name != holding[0]) {
+            assert!(
+                !lines.iter().any(|l| l.trim() == "contents: write")
+                    || !lines
+                        .iter()
+                        .any(|l| l.contains("nix ") || l.contains("actions/checkout")),
+                "{rel}: {name} writes a release, so it checks out and builds nothing"
+            );
+        }
+    }
+}
+
+/// The public key is a secret of the environment `android`, and every job of its workflow refuses a
+/// run that is not the operator's on master.
+#[test]
+fn the_public_key_is_reached_from_master_alone() {
+    let body = code(PUBLIC_APK);
+    let jobs = jobs(&body);
+    for (name, lines) in &jobs {
+        let text = lines.join("\n");
+        assert!(
+            text.contains(
+                "    if: ${{ github.ref == 'refs/heads/master' && github.triggering_actor == 'bmabsout' }}\n"
+            ),
+            "{name} runs on master alone"
+        );
+        assert_eq!(
+            text.contains("secrets."),
+            text.contains("    environment: android"),
+            "{name} names the key exactly when it enters its environment"
         );
     }
 }

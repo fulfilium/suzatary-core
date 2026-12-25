@@ -121,7 +121,7 @@ impl Reading {
                         texts.push((Site::Drawn(field), drawn.html));
                         texts.push((Site::Drawn(field), drawn.text));
                     }
-                    Err(RenderError::Refused(message)) => {
+                    Err(RenderError::Refused(message) | RenderError::Unavailable(message)) => {
                         said.push((Site::Said(field), message.clone()));
                         undrawn.get_or_insert((field, message));
                     }
@@ -694,7 +694,7 @@ pub(crate) struct Drawing {
 pub(crate) fn drawing(typeset: &dyn Typeset, source: &str) -> Result<Drawing, RenderError> {
     let document = typeset
         .closed(source)
-        .map_err(|rejected| RenderError::Refused(rejected.said(source)))?;
+        .map_err(|rejected| rejected.error(source))?;
     let html = suzatary_base::narrowing::narrowed(&document)?;
     let text = suzatary_io_mail::mailbox::text::html_to_text(&html);
     Ok(Drawing { html, text })

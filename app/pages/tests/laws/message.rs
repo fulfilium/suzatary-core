@@ -19,8 +19,7 @@ fn message_msg() -> impl Strategy<Value = message::Msg> {
 
 /// A message whose todos are `named`, by the ids and the values the box read; `z` is a decision.
 fn named_page(named: &[(&str, Value)]) -> Value {
-    let decision = json!({"rich": {"body": null, "detail": null, "rationale": null, "waiting_on": null,
-            "keys": {"body": null, "detail": null, "rationale": null, "waiting_on": null}},
+    let decision = json!({"rich": {"body": {"kind": "source"}, "detail": {"kind": "source"}, "rationale": {"kind": "source"}, "waiting_on": {"kind": "source"}},
         "block": {"kind": "decision"}, "created": "", "body": "Pick one", "text": "Pick one", "detail": "",
         "waiting_on": "", "rationale": [], "spec": null, "actor": "ada", "at": "",
         "source": null, "subtodos": []});

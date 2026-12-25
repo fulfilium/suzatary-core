@@ -429,7 +429,20 @@ const workerAnswers = (mode: "hold" | "refuse", kinds: readonly string[], replay
   return true;
 })()`;
 
-/** The undo of the script a todo-page reset shot put before every document, while that shot is up. */
+/** Answers a todo's page with a title typst refused: no writer's door takes such a text, so no fixture can hold one. */
+const TITLE_REFUSED = `(() => {
+  const asked = window.fetch;
+  window.fetch = async (path, init) => {
+    const response = await asked(path, init);
+    if (!response.ok || !/^\\/api\\/[^/]+\\/todo\\/[^/]+$/.test(String(path))) return response;
+    const page = await response.json();
+    const rich = page.entry.authored.rich;
+    rich.body = { kind: "failed", name: rich.body.name };
+    return new Response(JSON.stringify(page), { status: response.status, headers: response.headers });
+  };
+})()`;
+
+/** The undo of the script a shot of the todo page put before every document, while that shot is up. */
 let forget: (() => Promise<void>) | null = null;
 
 const SHOTS: readonly Shot[] = [
@@ -440,9 +453,9 @@ const SHOTS: readonly Shot[] = [
   { name: "list-unrooted", hash: "#/", base: UNROOTED, ready: `document.querySelectorAll(".tree .row").length > 0 && !document.body.innerText.includes("could not be read")` },
   // Two goals at the top: the list says why nothing is ranked.
   { name: "list-split", hash: "#/", base: SPLIT, ready: `document.querySelectorAll(".tree .row").length > 0 && !document.body.innerText.includes("could not be read")` },
-  { name: "list-weighted", hash: "#/", base: WEIGHTED, ready: `document.body.innerText.includes("matters little")` },
-  // A weighted group's own page: how it is composed, its rule line and the note on the member with an offset.
-  { name: "todo-weighted-group", hash: "#/todo/home", base: WEIGHTED, ready: `document.querySelector(".todoview .grouprule .rationale") !== null` },
+  { name: "list-weighted", hash: "#/", base: WEIGHTED, ready: `document.body.innerText.includes("counts less than")` },
+  // A weighted group's own page: its parts by title, and how much each counts beside the others.
+  { name: "todo-weighted-group", hash: "#/todo/home", base: WEIGHTED, ready: `document.querySelector(".todoview .groupparts .rationale") !== null` },
   // Two writers changed the todo apart: both versions of its words, and the notice of what settles them.
   {
     name: "todo-changed-apart",
@@ -470,8 +483,8 @@ const SHOTS: readonly Shot[] = [
   },
   // The fixture's two calendars of one Google account, on the day it learned them.
   { name: "calendar", hash: "#/calendar/2026-10-08", ready: `document.querySelector(".calendarpage .calendarweek")?.textContent?.includes("Family") === true`, phoneOnly: true },
-  // A priced action's own page: its gain and the two situations it moves, by title.
-  { name: "todo-planned-roof", hash: "#/todo/roof", base: PLANNED, ready: `document.querySelector(".todoview .todoraised .rowmove") !== null` },
+  // A priced action's own page: its gain, and the two goals it helps by title.
+  { name: "todo-planned-roof", hash: "#/todo/roof", base: PLANNED, ready: `document.querySelector(".todoview .todomoves") !== null && document.querySelector(".todopct")?.textContent !== "unpriced"` },
   // An action that moves nothing: no gain, and it says so.
   { name: "todo-planned-novel", hash: "#/todo/novel", base: PLANNED, ready: `document.querySelector(".todoview .todoraised") !== null` },
   {
@@ -625,12 +638,12 @@ const SHOTS: readonly Shot[] = [
       atTheTerminal(["todo", "update", open, "--moves", `+${goal}=0.9`]);
       await page.navigate(`${WRITE_BASE}/api/about`);
       await page.navigate(`${WRITE_BASE}/#/todo/${open}`);
-      const ranked = `document.querySelector(".todomoves") !== null && (document.querySelector(".todohead")?.textContent ?? "").includes("moves Tidy rooms")`;
+      const ranked = `(document.querySelector(".todomoves")?.textContent ?? "").includes("Tidy rooms") && document.querySelector(".todopct")?.textContent !== "unpriced"`;
       await page.waitFor(ranked, { timeout: 30000 });
       // The words stand once shown: the device's older copy of the store must not take them off the page.
       const stands = async (name: string): Promise<void> => {
         await snap(name);
-        assert.ok(await page.evaluate<boolean>(ranked), `${name}: the page no longer says what the todo moves`);
+        assert.ok(await page.evaluate<boolean>(ranked), `${name}: the page no longer says which goal the todo helps`);
       };
       await stands("thirty-effects-top");
       await page.evaluate(`document.querySelector(".todomoves").scrollIntoView({ block: "start" })`);
@@ -1500,7 +1513,7 @@ const SHOTS: readonly Shot[] = [
         return true;
       })()`);
       await page.click(".deferbox .addbtn");
-      await page.waitFor(`document.getElementById("toast")?.textContent?.includes("deferred") === true`, {
+      await page.waitFor(`document.getElementById("toast")?.textContent?.includes("Put off to") === true`, {
         timeout: 4000,
       });
       await page.waitFor(`document.querySelector(".curvebox .curveplot") !== null`, { timeout: 8000 });
@@ -1535,7 +1548,7 @@ const SHOTS: readonly Shot[] = [
       await snap("defer-edited");
       await page.evaluate(day(new Date(Date.now() + 60 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10)));
       await page.click(".deferbox .addbtn");
-      await page.waitFor(`document.getElementById("toast")?.textContent?.includes("deferred") === true`, { timeout: 4000 });
+      await page.waitFor(`document.getElementById("toast")?.textContent?.includes("Put off to") === true`, { timeout: 4000 });
     },
   },
   // The conversation's rename open: its field, Rename and the new Cancel.
@@ -1754,6 +1767,27 @@ const SHOTS: readonly Shot[] = [
       await page.waitFor(`document.querySelector("#view") !== null`, { timeout: 8000 });
     },
   })),
+  {
+    name: "todo-undrawn",
+    hash: "#/",
+    ready: `document.querySelectorAll(".tree .row[data-todo]").length > 0`,
+    base: WRITE_BASE,
+    phoneOnly: true,
+    act: async (page: Page): Promise<void> => {
+      const id = await page.evaluate<string>(`document.querySelector(".tree .row[data-todo]").getAttribute("data-todo")`);
+      forget = await page.beforeEveryDocument(TITLE_REFUSED);
+      await page.navigate(`${WRITE_BASE}/.well-known/assetlinks.json`);
+      await page.navigate(`${WRITE_BASE}/#/todo/${id}`);
+      await page.waitFor(`(document.querySelector(".todohead")?.textContent ?? "").includes("could not be drawn")`, { timeout: 8000 });
+    },
+    undo: async (page: Page): Promise<void> => {
+      if (forget !== null) await forget();
+      forget = null;
+      await page.navigate(`${WRITE_BASE}/.well-known/assetlinks.json`);
+      await page.navigate(`${WRITE_BASE}/#/`);
+      await page.waitFor(`document.querySelector("#view") !== null`, { timeout: 8000 });
+    },
+  },
   // A press that waits on the box, in the states a person sees: just tapped, held at the box past 300 ms, and refused
   // in the box's words. The wait is the line that replaces the pressed button, not a spinner on it.
   ...(["tapped", "held", "refused"] as const).map((state): Shot => ({

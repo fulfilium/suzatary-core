@@ -328,8 +328,8 @@ pub(crate) fn list_entry(
                 "todo": id, "state": state, "states": [state], "at": "", "claimed": "", "value": value,
                 "loop": on_loop, "unlinked": unlinked, "moves": [], "recurring": false, "noted": [], "unconfirmed": unconfirmed, "conflicts": {},
                 "authored": {
-                    "rich": {"body": "<p>B</p>", "detail": Value::Null, "rationale": Value::Null, "waiting_on": Value::Null,
-                        "keys": {"body": format!("k-{id}"), "detail": Value::Null, "rationale": Value::Null, "waiting_on": Value::Null}},
+                    "rich": {"body": {"kind": "drawn", "name": format!("k-{id}"), "html": "<p>B</p>"}, "detail": {"kind": "source"},
+                        "rationale": {"kind": "source"}, "waiting_on": {"kind": "source"}},
                     "block": {"kind": "todo", "name": "todo"}, "created": "2026-08-01", "body": format!("Do {id}"), "text": format!("Do {id}"),
                     "detail": "", "waiting_on": "", "rationale": [], "spec": spec,
                     "actor": "ada", "at": "2026-08-01T09:00:00", "source": Value::Null, "subtodos": [],

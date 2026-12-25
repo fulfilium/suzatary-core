@@ -430,6 +430,8 @@ verb to fix) goes to the upkeep chain, which `context` names as `authoring.upkee
 Anything about {{persona.name}}'s LIFE goes to `life`, the default. The test is who the todo is
 FOR. A todo cannot move between chains, so decide before you author.
 
+{{plainrows}}
+
 **`rationale` is required on every todo you add**: one sentence, why THOSE moves. A later run reads
 it back.
 

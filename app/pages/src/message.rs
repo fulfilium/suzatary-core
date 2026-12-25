@@ -326,9 +326,9 @@ fn found(m: &Model, p: &MailPage) -> Vec<Node<Msg>> {
     });
     let todos = shown(&p.todos, m.fold.as_ref());
     let said = if todos.is_empty() {
-        "No todo on the chain names this message as its source."
+        "No todo came from this message."
     } else {
-        "Every todo whose latest record names this message. The numbers are today's."
+        "Every todo that came from this message. The numbers are today's."
     };
     let cut = message.truncated.then(|| {
         para(
