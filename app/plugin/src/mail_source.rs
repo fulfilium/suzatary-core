@@ -69,7 +69,7 @@ impl MailSource {
             let messages = pulled.messages.into_iter().map(message).collect();
             Pulled::new(messages, pulled.cursor, pulled.searched, received)
         });
-        // Whatever the guest answered, nothing was read for an account the host did not sign in.
+        // A run whose last sign-in was refused lands nothing, whatever the guest answered.
         if let Some(refusal) = refused {
             run.result = Err(RunError::SignIn(refusal));
         }

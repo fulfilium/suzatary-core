@@ -117,11 +117,9 @@ pub fn ask(
             | RunError::Instantiate(_)
             | RunError::Deadline
             | RunError::Memory
-            | RunError::Trapped(_) => (run.fetches.iter())
-                .filter_map(|fetch| fetch.outcome.as_ref().err())
-                .map(Fault::from)
-                .find(|fault| *fault != Fault::Unclassified)
-                .unwrap_or(Fault::Unclassified),
+            | RunError::Trapped(_) => (run.fetches.last())
+                .and_then(|fetch| fetch.outcome.as_ref().err())
+                .map_or(Fault::Unclassified, Fault::from),
         },
         why: failed.to_string(),
     })

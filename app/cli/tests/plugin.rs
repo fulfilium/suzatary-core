@@ -820,7 +820,33 @@ fn fence_mailbox() -> PathBuf {
     }
 }
 
-/// The box's open cards, after it noticed `health` at `now`.
+/// Every consent and secret held: a lapsed grant is still a stored one.
+struct Kept;
+
+impl suzatary_connect::secrets::Secrets for Kept {
+    fn secret_state(
+        &self,
+        _: &suzatary_connect::settings::Settable,
+    ) -> suzatary_connect::secrets::SecretState {
+        suzatary_connect::secrets::SecretState::Set
+    }
+
+    fn mail_grants(
+        &self,
+        _: &suzatary_mail::mail::account::MailAccount,
+    ) -> suzatary_connect::secrets::MailGrants {
+        suzatary_connect::secrets::MailGrants {
+            slots: [suzatary_mail::mail::slot::Slot::Imap].into(),
+            account: suzatary_connect::secrets::CodeGrant {
+                held: true,
+                client: suzatary_connect::secrets::SecretState::Set,
+            },
+        }
+    }
+}
+
+/// The box's open cards, after it noticed `health` at `now`: every rule's, not the failing one's
+/// alone.
 fn noticed_cards(
     declared: &suzatary_connect::connect::Declared,
     health: &suzatary_health::health::Healths<suzatary_health::health::SourceKey>,
@@ -828,31 +854,30 @@ fn noticed_cards(
     inbox: &suzatary_stores::stores::InMemory<suzatary_inbox::secretary::inbox_event::InboxEvent>,
     conversations: &suzatary_stores::stores::conversations::InMemory,
 ) -> Vec<suzatary_inbox::secretary::proposal::Proposal> {
-    use suzatary_connect::settings::{MODEL_TOKEN, Settable, Settables};
-    let settables = Settables::derive(MODEL_TOKEN, None, &declared.plugins);
-    let answered = suzatary_health::health::Healths::<String>::default();
-    let resolves = |_: &Settable| true;
-    let heard = std::collections::BTreeSet::new();
-    suzatary_cards::secretary::failing::owed(&suzatary_cards::secretary::failing::Observed {
-        declared,
-        answering: &suzatary_cards::secretary::bootstrap::Answering {
+    use suzatary_connect::settings::{MODEL_TOKEN, Settables};
+    let fold = || suzatary_inbox::secretary::inbox::fold(inbox).expect("a fold");
+    suzatary_cards::secretary::noticed::due(
+        &suzatary_cards::secretary::noticed::Seen {
+            settables: &Settables::derive(MODEL_TOKEN, None, &declared.plugins),
+            secrets: &Kept,
             model: "a-cli/a-model",
-            health: &answered,
-            settables: &settables,
-            resolves: &resolves,
+            answered: &suzatary_health::health::Healths::default(),
+            open: &[],
+            declared: Some(declared),
+            health: Some(health),
+            heard: Some(&std::collections::BTreeSet::new()),
+            pushed: &suzatary_connect::settings::remote::Pushed::Nowhere,
+            now,
         },
-        health,
-        heard: Some(&heard),
-        now,
-    })
+        &fold(),
+    )
     .file(
         conversations.conversations(),
         inbox,
         prodrome_data::instant::datetime_of(now).expect("in range"),
     )
     .expect("filed");
-    suzatary_inbox::secretary::inbox::fold(inbox)
-        .expect("a fold")
+    fold()
         .objects()
         .filter(|object| {
             object.asked.proposer == suzatary_inbox::secretary::proposer::Proposer::Box
