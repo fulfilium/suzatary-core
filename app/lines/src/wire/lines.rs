@@ -136,4 +136,8 @@ pub struct ReceiptPayload {
     pub since: SinceRead,
     /// What it held at `since` and everything adopted, with all they rest on.
     pub frontier: Frontier,
+    /// The store's epoch that `adopted` and `already` are held in: rows of a later one that lack
+    /// such a write have the box's word on it.
+    #[ts(type = "number")]
+    pub epoch: u64,
 }

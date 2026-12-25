@@ -383,6 +383,7 @@ mod tests {
             "heads": [], "adopted": [], "already": [],
             "refused": [{ "hash": beta[0], "reason": "a key", "kind": "trust" }],
             "since": "Known", "frontier": { "digest": "9".repeat(64), "count": 1 },
+            "epoch": 1,
         });
         chain.answered(&receipt.to_string()).expect("answered");
         let frame = chain

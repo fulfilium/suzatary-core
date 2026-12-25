@@ -81,6 +81,7 @@ Object.assign(globalThis, {
         refused: refused.map(l => ({ hash: hashOf(l), reason: "not this one", kind: "final" as const })),
         since: "Known",
         frontier: frontier(),
+        epoch: 1,
       } satisfies ReceiptPayload)
     }
     const since = url.searchParams.get("since")

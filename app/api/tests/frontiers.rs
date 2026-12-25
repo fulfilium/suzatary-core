@@ -254,7 +254,7 @@ impl TheBox {
                 keep: &|_| Ok(()),
                 world: &(),
             },
-            &self.frontiers,
+            self.books(),
             routes::Writer {
                 actor: &device.actor,
                 chains: &suzatary_signatures::signatures::Keeping::stores(&[&self.chain]),

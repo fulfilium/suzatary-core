@@ -216,7 +216,10 @@ fn through_the_route(
             keep: &keep,
             world: &ON_A_DEVICE as &dyn suzatary_lines::secretary::lines_rule::World,
         },
-        &Frontiers::remembered(KEPT),
+        routes::Books {
+            epochs: &suzatary_signatures::epoch::Epochs::remembered(),
+            frontiers: &Frontiers::remembered(KEPT),
+        },
         routes::Writer {
             actor: ada,
             chains: &suzatary_signatures::signatures::Keeping::stores(&[&chain]),

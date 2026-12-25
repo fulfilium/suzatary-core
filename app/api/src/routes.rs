@@ -15,7 +15,7 @@ use suzatary_plan::priced;
 use suzatary_release::release::{Plan, Reading, Released, binding};
 use suzatary_signatures::chain_set::{ChainSet, Levels, NotAMember};
 use suzatary_signatures::chain_skeleton::{ChainHeader, ChainNode, ChainSkeleton, chain_node};
-use suzatary_signatures::epoch::Epochs;
+use suzatary_signatures::epoch::{Epochs, Seen};
 use suzatary_store::admission::Admission;
 use suzatary_store::store::{Graph, Prodrome, StoreError};
 use suzatary_stores::asks::AskEvent;
@@ -849,7 +849,7 @@ where
     let (epoch, (read, frontier, piece, graph)) = books.epochs.served(key, now, || {
         parts::add_part("lock", asked.elapsed());
         let graph = parts::part("history", || store.graph())?;
-        let seen = suzatary_signatures::epoch::Seen {
+        let seen = Seen {
             geneses: names(graph.geneses()).into_iter().collect(),
             heads: names(graph.heads()).into_iter().collect(),
             held: std::sync::Arc::clone(graph.names()),
@@ -1529,7 +1529,7 @@ pub fn receive_objects(
     render: &dyn Render,
     chain: &ChainPolicy,
     posted: &Posted<'_>,
-    frontiers: &Frontiers,
+    (books, now): (Books<'_>, Datetime),
     actor: &Actor,
 ) -> Answered<(ReceiptPayload, Vec<act_lines::ActLine>)> {
     let Posted {
@@ -1590,13 +1590,15 @@ pub fn receive_objects(
     let key = format!("chain/{}", chain.name.as_str());
     Ok((
         receipt(
-            &left(
-                graph.dag().clone(),
-                &outcome.taken,
-                &suzatary_record::record::chain_vocabulary(),
-            ),
+            &graph,
+            &suzatary_record::record::chain_vocabulary(),
             &outcome,
-            (&key, since, frontiers),
+            Asked {
+                key: &key,
+                since,
+                books,
+                now,
+            },
         )?,
         heard,
     ))
@@ -1637,8 +1639,8 @@ pub struct Beside<'a, A: Admission> {
 }
 
 /// `POST /api/stores/<store>/objects`: decided under the store's lock by the shared rule and the
-/// rule the store's row names, what travels beside the objects kept, the objects taken in, then
-/// each proven refusal recorded once in the asks under its own lock.
+/// rule the store's row names, what travels beside the objects kept, the objects taken in and the
+/// receipt read, then each proven refusal recorded once in the asks under its own lock.
 ///
 /// # Errors
 /// More than `MAX_POSTED` objects (422), or a store not read or not written.
@@ -1646,7 +1648,7 @@ pub fn receive_changes<E: stores::Written>(
     store: &dyn Prodrome<E>,
     posted: &Posted<'_>,
     beside: &Beside<'_, E::Rule>,
-    frontiers: &Frontiers,
+    books: Books<'_>,
     writer: Writer<'_>,
     recording: Recording<'_>,
 ) -> Answered<ReceiptPayload>
@@ -1658,7 +1660,7 @@ where
         since,
     } = *posted;
     counted(posted)?;
-    let (received, graph) = {
+    let (recorded, receipt) = {
         let _held = store.locked()?;
         // Read under the lock, so a revocation that lands before it is seen by this post.
         let trusting = part("trust", || {
@@ -1686,16 +1688,18 @@ where
             .collect();
         part("keep", || (beside.keep)(&taken))?;
         part("take", || store.accept(&received.outcome.taken))?;
-        (received, graph)
+        let asked = Asked {
+            key: &format!("store/{}", E::KIND.name()),
+            since,
+            books,
+            now: recording.at,
+        };
+        let vocabulary = E::Vocabulary::default();
+        let receipt = receipt(&graph, &vocabulary, &received.outcome, asked)?;
+        (received.recorded, receipt)
     };
-    part("record", || record(&received.recorded, E::KIND, recording))?;
-    let key = format!("store/{}", E::KIND.name());
-    let history = part("dag", || graph.dag().clone());
-    receipt(
-        &left(history, &received.outcome.taken, &E::Vocabulary::default()),
-        &received.outcome,
-        (&key, since, frontiers),
-    )
+    part("record", || record(&recorded, E::KIND, recording))?;
+    Ok(receipt)
 }
 
 /// The store as a post left it: `dag`, read under the store's lock, and `taken`, the prints the
@@ -1741,14 +1745,43 @@ fn record(
     Ok(())
 }
 
-/// A post's receipt, from `dag`, the store as the post left it ([`left`]).
+/// What a post's receipt is read under: the store's key in the box's books, and when.
+struct Asked<'a> {
+    key: &'a str,
+    since: &'a Since,
+    books: Books<'a>,
+    now: Datetime,
+}
+
+/// A post's receipt, from `graph`, the store as the post found it, and what the post took. Read
+/// under the store's lock, so what `outcome` took is held in the epoch the receipt names.
 fn receipt<E: Schema>(
-    dag: &Dag<E>,
+    graph: &Graph<E>,
+    vocabulary: &E::Vocabulary,
     outcome: &crate::sync::Outcome,
-    (key, since, frontiers): (&str, &Since, &Frontiers),
+    Asked {
+        key,
+        since,
+        books,
+        now,
+    }: Asked<'_>,
 ) -> Answered<ReceiptPayload> {
+    let dag = &part("dag", || {
+        left(graph.dag().clone(), &outcome.taken, vocabulary)
+    });
+    let mut held = std::sync::Arc::clone(graph.names());
+    if !outcome.taken.is_empty() {
+        std::sync::Arc::make_mut(&mut held)
+            .extend(outcome.taken.iter().map(|(name, _)| name.to_hex()));
+    }
+    let seen = Seen {
+        geneses: names(&dag.geneses()).into_iter().collect(),
+        heads: names(&dag.tips()).into_iter().collect(),
+        held,
+    };
+    let (epoch, ()) = part("epoch", || books.epochs.served(key, now, || Ok((seen, ()))))?;
     let lacking =
-        part("frontier", || frontiers.answer(key, since, dag)).map_err(StoreError::from)?;
+        part("frontier", || books.frontiers.answer(key, since, dag)).map_err(StoreError::from)?;
     let read = since_read(since, lacking.reached());
     said_refusals(key, outcome);
     let posted = outcome
@@ -1762,6 +1795,7 @@ fn receipt<E: Schema>(
     Ok(ReceiptPayload {
         since: read,
         frontier,
+        epoch,
         heads: dag.tips().iter().map(|h| h.to_hex()).collect(),
         adopted: outcome
             .taken
