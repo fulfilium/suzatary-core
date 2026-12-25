@@ -66,7 +66,7 @@ export namespace rendered {
   const ASKING: http.AtOnce = { h1: 6, multiplexed: 32 }
 
   // What the box said of a block: its HTML, a final refusal (a 4xx), or nothing decided (no answer, or a 5xx).
-  export type Asked = { readonly type: "Drawn"; readonly html: string } | { readonly type: "Refused" } | { readonly type: "Unanswered" }
+  export type Asked = { readonly type: "Drawn"; readonly html: string } | { readonly type: "Refused" } | { readonly type: "Unreached" }
 
   type Answered = { readonly asked: Asked; readonly join: Copy | null }
 
@@ -85,16 +85,16 @@ export namespace rendered {
     const held = new Map(keyed.map((k, i) => [k, read[i] ?? null]))
     const answered: Answered[] = asks.map(a => {
       const was = a.k === null ? null : (held.get(a.k) ?? null)
-      return { asked: was === null ? { type: "Unanswered" } : { type: "Drawn", html: was }, join: null }
+      return { asked: was === null ? { type: "Unreached" } : { type: "Drawn", html: was }, join: null }
     })
-    const misses = asks.flatMap((_, i) => (answered[i]!.asked.type === "Unanswered" ? [i] : []))
+    const misses = asks.flatMap((_, i) => (answered[i]!.asked.type === "Unreached" ? [i] : []))
     const mine: table.Key[] = []
     const asking = (a: (typeof asks)[number]): Promise<Answered> => {
       const flown = a.k === null ? undefined : flying.get(a.k)
       if (flown !== undefined) return flown
       const made = a.ask().then(
         (r): Answered => ({ asked: { type: "Drawn", html: r.html }, join: [r.key, r.html, r.copied] }),
-        (e): Answered => ({ asked: { type: http.unanswered(e) ? "Unanswered" : "Refused" }, join: null }),
+        (e): Answered => ({ asked: { type: http.unanswered(e) ? "Unreached" : "Refused" }, join: null }),
       )
       if (a.k !== null) (flying.set(a.k, made), mine.push(a.k))
       return made

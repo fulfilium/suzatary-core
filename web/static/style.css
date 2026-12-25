@@ -501,7 +501,7 @@ header::before {
 
 /* ONE FOCUS RING, EVERYWHERE, and it is the keyboard's cursor as well as an
    accessibility control (web/src/shell/keys.ts: `j`/`k` move focus and the browser
-   draws the mark). Two pixels of accent plus two of offset reads on both
+   draws the mark). Two pixels of `--act` plus two of offset reads on both
    themes; the offset is what keeps it off the thing it is ringing. */
 :focus-visible {
   outline: 2px solid var(--act);
@@ -601,7 +601,6 @@ h1,
   color: var(--ink);
 }
 
-/* Section titles are labels: the sans, uppercase and tracked, in primary. */
 h2,
 .label {
   font: var(--t-heading);
@@ -1298,7 +1297,7 @@ dl.facts dd {
 }
 
 /* A `#link("todo:<id>")` inside rendered prose points back INTO this app, and
-   is marked as such rather than as an outbound link: the accent and a dotted
+   is marked as such rather than as an outbound link: a dotted
    underline, where an outbound one is underlined solid. Nothing about it says
    "leaves this page", because it does not. No ground and no padding: an inline
    box's padding is space in the sentence. */
@@ -2734,9 +2733,9 @@ h1[tabindex="-1"]:focus {
 }
 
 /* The one number on the list that means DO SOMETHING: a proposal nobody has
-   tapped is a thing waiting on the owner. It takes the WARNING colour and not the
-   accent, so it matches the Inbox tab's badge — the same fact in two places
-   should not be two colours, and the accent already means "you are here". */
+   tapped is a thing waiting on the owner. It takes the WARNING colour and not
+   `--act`, so it matches the Inbox tab's badge — the same fact in two places
+   should not be two colours, and `--act` already means "you are here". */
 .standing {
   display: inline-block;
   margin-top: var(--s-near);
@@ -4325,7 +4324,7 @@ h1[tabindex="-1"]:focus {
 .aboutprose { font: var(--t-read);  margin: var(--s-1h) 0; }
 
 /* --- the Todos list: one tree of terms --- */
-/* A group is a glass card, a todo one line: pie and number, title, the count below a
+/* A group is a card, a todo one line: pie and number, title, the count below a
    parent. Opening a line shows its text and the acts in place. */
 
 /* --- the Todos page --------------------------------------------------------- */
@@ -4897,7 +4896,7 @@ h1[tabindex="-1"]:focus {
 }
 
 /* --- the secretary's memory -------------
-   A glass card per kind, its name a label; a fact is serif, the round that
+   A card per kind, its name a label; a fact is serif, the round that
    said it an inline link under it, Forget a secondary capsule. */
 .memorygroup,
 .recordpending {
