@@ -109,10 +109,12 @@ The maintainer runs three commands:
    that the pull request's commits or description hold. Merge only when it ends with "clean".
 2. When you accept it, mark it ready for review, which runs the whole tree half of the merge
    gate on its head. Merge on GitHub when that run is green.
-3. Before a deploy, on the box, run `nix develop .#triage -c scripts/train.sh release`. It cuts the
-   release of what `master` holds, tags it and records it on the roadmap. It prints the
-   command for the next step, `scripts/deploy.sh <rev>`. The deploy runs the live half at that
-   revision and moves nothing unless the live half is green.
+3. Before a deploy, on the box, run `nix develop .#triage -c scripts/train.sh release`. It first
+   asks the app of what `master` holds, from the binary cache, to load every plugin the instance
+   pins, and cuts nothing when one is refused or `master`'s publication run has not filled the
+   cache. It then cuts the release, tags it and records it on the roadmap, and prints the command
+   for the next step, `scripts/deploy.sh <rev>`. The deploy asks `verify` and the plugins, then
+   runs the live half at that revision, and moves nothing unless all of them pass.
 
 ## Context budget
 
