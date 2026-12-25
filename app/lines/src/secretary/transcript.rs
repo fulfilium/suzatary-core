@@ -157,7 +157,6 @@ impl Transcript {
         self.turns.iter().position(|&at| at == line)
     }
 
-    /// Every line, in causal order.
     #[must_use]
     pub fn lines(&self) -> &[Written] {
         &self.lines
@@ -192,7 +191,6 @@ impl Transcript {
         )
     }
 
-    /// Every line's entry, in causal order.
     #[must_use]
     pub fn entries(&self) -> Vec<Entry> {
         self.lines
@@ -240,7 +238,6 @@ impl Transcript {
             .filter(|(_, _, standing)| *standing != Standing::Settled)
     }
 
-    /// Whether a request waits.
     #[must_use]
     pub fn owes_a_round(&self) -> bool {
         !self.owed().is_empty()
@@ -302,7 +299,6 @@ impl Transcript {
         }
     }
 
-    /// The name of the line of each turn, by index.
     #[must_use]
     pub fn turn_lines(&self) -> Vec<&Hash> {
         self.turns
@@ -388,7 +384,6 @@ impl Transcript {
     }
 }
 
-/// What a round's write for one question did.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Answering {
     Written,
@@ -422,7 +417,6 @@ pub type Confirms<'a> = dyn Fn(&[suzatary_base::reference::Reference]) -> bool +
 /// unanswered.
 pub const ANSWERED_WITHIN: chrono::Duration = chrono::Duration::hours(1);
 
-/// What a claim step did.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Claimed {
     /// Nothing was owed, or a round of another run is running.
@@ -652,8 +646,6 @@ fn marks(lines: &[Written], stored: &Stored, turns: &[usize]) -> Vec<Mark<RunId>
         .collect()
 }
 
-/// The turns the line at `at` sets aside, by index, where it is an `Again` whose question is a line
-/// here; none for any other line.
 /// One conversation's lines as its fold reads them: in causal order and judged, the position of
 /// each turn's line, and the order the fold takes them in, each beside the turns it sets aside.
 pub struct Folding {
@@ -1177,7 +1169,6 @@ fn by_conversation<'l>(
     by
 }
 
-/// An object of the lines beside its name.
 pub trait Named<'l> {
     fn named(self) -> (&'l Hash, &'l Envelope<LineEvent>);
 }
@@ -1253,7 +1244,6 @@ pub fn erased<'l>(objects: impl IntoIterator<Item = impl Named<'l>>) -> BTreeMap
     erased_lines(lines_of(objects))
 }
 
-/// [`erased`] of the lines themselves.
 pub fn erased_lines<'l>(
     lines: impl IntoIterator<Item = (&'l Hash, &'l LineEvent)>,
 ) -> BTreeMap<KeyName, Erasure> {
@@ -1313,7 +1303,6 @@ fn unreadable(failed: impl std::fmt::Display) -> StoreError {
     StoreError::unreadable("conversation store", failed)
 }
 
-/// One conversation's reading, or why its lines are none.
 pub type Read = Result<std::sync::Arc<Transcript>, NotAConversation>;
 
 /// Every conversation, newest id first, each read on its own, so one whose lines the fold refuses
@@ -1389,7 +1378,6 @@ pub fn read(
         .map_err(unreadable)
 }
 
-/// One conversation's lines, in causal order.
 pub fn lines(
     conversations: Conversations<'_>,
     id: &ConversationId,
@@ -1397,7 +1385,6 @@ pub fn lines(
     Ok(read(conversations, id)?.entries())
 }
 
-/// Every conversation's id, sorted.
 pub fn keys(conversations: Conversations<'_>) -> Result<Vec<ConversationId>, StoreError> {
     let nodes = conversations.lines.nodes()?;
     Ok(writes(&nodes).into_keys().cloned().collect())
@@ -1527,7 +1514,6 @@ fn waiting_reseals(
     waiting
 }
 
-/// The lines the store holds outside its history.
 pub(crate) fn left_out(lines: &dyn Prodrome<LineEvent>) -> Result<LeftOut, StoreError> {
     let vocabulary = crate::secretary::line_event::LineVocabulary;
     let mut left_out = LeftOut::default();

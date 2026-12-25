@@ -185,7 +185,6 @@ impl Held<'_> {
     }
 }
 
-/// What the lines' rule reads beyond the lines.
 pub trait World {
     fn now(&self) -> Datetime;
 
@@ -200,7 +199,6 @@ pub trait World {
     fn release(&self) -> &suzatary_services::plugin::Release;
 }
 
-/// An upload as a person's turn holds it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Upload {
     /// On the box: a turn names it under a name of the tab's.
@@ -386,7 +384,6 @@ fn begins(line: &LineEvent, held: &Held<'_>) -> Result<(), Inadmissible> {
     }
 }
 
-/// Whether a line other than an opening rests on its conversation's opening.
 fn opened(change: &Change<LineEvent>, held: &Held<'_>) -> Result<(), Inadmissible> {
     let line = &change.event;
     let conversation = line.conversation();

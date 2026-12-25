@@ -25,7 +25,6 @@ pub struct Stored {
     /// The model its opening named; none for a conversation a template set up, whose answering
     /// model is the deployment's choice at the time of each round.
     pub model: Option<String>,
-    /// Every turn, oldest first.
     pub turns: Vec<Said>,
     /// What each turn carries into a call, by the same index as `turns`.
     pub carried: Vec<Carried>,
@@ -83,7 +82,6 @@ pub struct Carried {
     /// nothing every turn before it; a verb's answer the class its line stores, and an older
     /// one its reader's class ([`taint::turn`]); a person's or an act's turn its own class.
     pub taint: Taint,
-    /// Its stored line's sealed bytes.
     pub bytes: usize,
 }
 
@@ -152,12 +150,10 @@ impl Stored {
         Ok(stored)
     }
 
-    /// Fold one more line in, as a line with no stored print.
     pub fn fold(&mut self, entry: &Entry) -> Result<(), NotAConversation> {
         self.fold_read(Folded::bare(entry))
     }
 
-    /// Fold one more line in, as [`Stored::of_read`] does.
     pub fn fold_read(&mut self, folded: Folded<'_>) -> Result<(), NotAConversation> {
         let Folded {
             entry,
@@ -258,7 +254,6 @@ impl Stored {
         self.steps.turn(index, opens, queue::weight(self, index));
     }
 
-    /// The window's fold again from the first turn, after a rewind or an edit set turns aside.
     fn restep(&mut self) {
         let mut steps = queue::Steps::default();
         let mut before = None;
@@ -293,7 +288,6 @@ impl Stored {
         }
     }
 
-    /// The conversation as its opening line alone says it is.
     fn opened(id: &ConversationId, first: Option<&Entry>) -> Result<Self, NotAConversation> {
         let Some(start) = first.and_then(Entry::start) else {
             return Err(NotAConversation::Unopened(id.clone()));
@@ -311,7 +305,6 @@ impl Stored {
         })
     }
 
-    /// Whether turn `index` is on the live path: no rewind set it aside.
     #[must_use]
     pub fn is_live(&self, index: usize) -> bool {
         !self.aside.iter().any(|aside| aside.turns.contains(&index))
@@ -563,7 +556,6 @@ fn proposed(
     });
 }
 
-/// The turns from `to` go aside.
 fn rewound(stored: &mut Stored, to: usize, at: Datetime, by: &str) -> Result<(), NotAConversation> {
     if to > stored.turns.len() {
         return Err(NotAConversation::Unsaid {
