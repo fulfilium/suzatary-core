@@ -755,7 +755,7 @@ fn named(index: usize, act: &Act, failed: &Refusal) -> Refusal {
     Refusal::new(
         failed.status(),
         format!(
-            "act {} ({} {}) was refused, so nothing was appended: {}",
+            "Nothing changed. Step {}, {} {}, could not be done: {}",
             index + 1,
             act.word(),
             act.todo(),
