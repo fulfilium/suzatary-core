@@ -14,12 +14,11 @@ use suzatary_topics::secretary::topics::topic::Topic;
 use super::*;
 
 fn replica<E: crate::object_rows::Opened>(objects: impl Iterator<Item = Object>) -> Replica<E> {
-    let objects: Vec<_> = objects
+    let rows: Vec<_> = objects
         .map(|o| serde_json::json!({ "hash": o.name().to_hex(), "text": o.literal() }))
         .collect();
-    let rows = serde_json::Value::Array(objects).to_string();
-    let rows = prodrome_wasm_exports::Opening::keeper(&rows).expect("rows");
-    Replica::at(E::vocabulary(), rows)
+    let rows = serde_json::Value::Array(rows).to_string();
+    Replica::at(E::vocabulary(), Opening::keeper(&rows).expect("rows"))
 }
 
 fn tips<E: Schema>(r: &Replica<E>) -> serde_json::Value {

@@ -77,7 +77,10 @@ a phone takes an APK as an update only after a deploy has moved the lock to a ne
 ## Updating
 
 A deploy is a commit here that moves the lock: from a checkout of the app,
-`scripts/deploy.sh <rev>` pins it, waits for the units to build and restart,
-and pushes. A rollback is a deploy of an earlier revision.
+`scripts/deploy.sh <rev>` downloads that commit's builds, checks them against your data, pins
+the commit, restarts the units and pushes. A rollback is a deploy of an earlier revision.
+
+A commit of this repository does not hold mail, which is rebuilt from the server, or secrets,
+which are in the vault. A full restore is a commit and the vault copy of its day.
 
 The full guide is the app's own `nix build .#docs`.

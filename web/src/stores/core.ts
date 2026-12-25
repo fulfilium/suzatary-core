@@ -29,10 +29,11 @@ import type { Fetches } from "../prodrome/content";
 import type { Pulls, Stepped } from "../prodrome/replicasync";
 import excluded from "./excluded";
 import type stores from "./stores";
-import type { Act, GroupedWindow, Offset, Revision, Thirty, Unsent, UnsentRead, WindowAbout } from "../wire/generated/pages";
+import type { Act, Days, GroupedWindow, Offset, Revision, Unsent, UnsentRead, WindowAbout } from "../wire/generated/pages";
 
 /** The glue's own surface, named by the Rust names; `loadCore` casts the import to it. */
 export interface Core {
+  /** A chain's rows are its keeper's: each states its name, which its bytes must hash to. */
   Todos: { fromKeeper: (objects: string) => Todos };
   Proposals: new () => Proposals;
   Lines: new () => Lines;
@@ -58,6 +59,8 @@ export interface Core {
   chain_form: (bytes: Uint8Array) => string;
   lines_form: (bytes: Uint8Array) => string;
   inbox_form: (bytes: Uint8Array) => string;
+  /** `[<name>]`: each write of this device the box has still to answer at `at`: an ask, a tap, a question. */
+  unanswered: (asks: AskStore, proposals: Proposals, lines: Lines, at: string) => string;
   /** The device's two rows of own lines, `{records: [{literal, keys, answer}]}`, joined: per print, the furthest answer. */
   own_lines_join: (a: string, b: string) => string;
   /** The own lines' row with the records of the prints `free` (`[<print>]`) let go. */
@@ -111,7 +114,7 @@ export interface Todos {
   fold: (at: string | null, untrusted: string) => string;
   /** The box's fold answer, priced through `chain` and `others`. */
   list: (at: string | null, untrusted: string, chain: string, others: Chains) => string;
-  /** `thirty::Thirty` of todo `id` of chain `chain` at `at`, priced through `chains`. */
+  /** `thirty::Days` of todo `id` of chain `chain` at `at`, priced through `chains`. */
   thirty: (id: string, at: string, untrusted: string, chain: string, chains: Chains) => string;
   /** The events that revise todo `id` from what the replica holds of it, as the box spells them. */
   confirm: (id: string, at: string, actor: string, untrusted: string, note: string) => string;
@@ -254,8 +257,6 @@ export interface Proposals extends Replicated, Written, Literals {
   taps: (rows: string, decisions: string) => string;
   /** Whether the card `decision` answers no longer asks for an answer, or is gone; throws where the inbox does not read. */
   card_ended: (decision: string) => boolean;
-  /** The taps the box has still to perform at `at`; none where the inbox does not read. */
-  unperformed: (at: string) => string[];
 }
 
 export interface Chains {
@@ -418,8 +419,6 @@ export type AskStore = ObjectStore & Written & Refusable & {
   waits_for: (decision: string) => boolean;
   /** Each ask a page draws, as JSON `{asked: [{act, asking, standing}]}`: the latest asking of each, and where it stands. */
   asked: () => string;
-  /** `[<name>]`: each asking the box has not answered. */
-  unanswered: () => string;
 };
 
 /** A reading printed whole for a page, and beside it the little the worker reads of it (`said`, JSON). */
@@ -460,7 +459,8 @@ export const instantiate = async (module: Promise<WebAssembly.Module>): Promise<
   }
 };
 
-export const unansweredIn = (asks: AskStore): readonly string[] => checked("unanswered asks", asks.unanswered(), d.arr(d.str));
+export const unansweredOf = (core: Core, asks: AskStore, proposals: Proposals, lines: Lines, at: string): readonly string[] =>
+  checked("unanswered", core.unanswered(asks, proposals, lines, at), d.arr(d.str));
 
 function checked<T>(what: string, text: string, decoder: d.Decoder<T>): T {
   const r = d.json(decoder)(text);
@@ -493,8 +493,8 @@ export function objectsOf(links: readonly Named[]): string {
 }
 
 /** The objects cross into the module once per question, and its memory is freed however the question ends. */
-function asked<S extends { free: () => void }, T>(store: { fromKeeper: (objects: string) => S }, links: readonly Named[], ask: (s: S) => T): T {
-  const read = store.fromKeeper(objectsOf(links));
+function asked<T>(core: Core, links: readonly Named[], ask: (todos: Todos) => T): T {
+  const read = core.Todos.fromKeeper(objectsOf(links));
   try {
     return ask(read);
   } finally {
@@ -508,7 +508,7 @@ export type Read<A> = A & { readonly excluded: excluded.T };
 const Tipped = obj<{ excluded: excluded.T }>({ excluded: excluded.decoder });
 
 export function verifyObjects(core: Core, links: readonly Named[]): CoreVerdict {
-  return checked("verify", asked(core.Todos, links, (t) => t.verify_history()), payload.VerifiedPayload);
+  return checked("verify", asked(core, links, (t) => t.verify_history()), payload.VerifiedPayload);
 }
 
 // The Wasm's `registers` is not wrapped: `entries` carries each row's conflicts.
@@ -519,7 +519,7 @@ export function termJson(core: Core, literal: string): SpecNode {
 }
 
 /** Todo `id`'s thirty days at `at`, to the millisecond, priced through `chains` as a row of `chain`. */
-export const thirtyOf = (todos: Todos, chains: Chains, untrusted: readonly string[], chain: string, id: string, at: string): text.Text<Thirty> =>
+export const thirtyOf = (todos: Todos, chains: Chains, untrusted: readonly string[], chain: string, id: string, at: string): text.Text<Days> =>
   text.said(todos.thirty(id, at, JSON.stringify(untrusted), chain, chains));
 
 /** The event `how` revises todo `id` by, spelled by the core from what the replica holds of it. */
@@ -611,7 +611,7 @@ export function signedObject(core: Core, object: string, key: string, signature:
 }
 
 export function keyAdded(core: Core, links: readonly Named[], actor: string, key: string): string {
-  return asked(core.Todos, links, (t) => t.key_added(actor, key));
+  return asked(core, links, (t) => t.key_added(actor, key));
 }
 
 export function standingIn(todos: Todos, root: string | null, actor: string, key: string): Standing {
@@ -619,11 +619,11 @@ export function standingIn(todos: Todos, root: string | null, actor: string, key
 }
 
 export function standingOf(core: Core, links: readonly Named[], root: string | null, actor: string, key: string): Standing {
-  return asked(core.Todos, links, (t) => standingIn(t, root, actor, key));
+  return asked(core, links, (t) => standingIn(t, root, actor, key));
 }
 
 export function provenanceOf(core: Core, links: readonly Named[], root: string | null): Provenance[] {
-  return checked("provenance", asked(core.Todos, links, (t) => t.provenance(root)), d.arr(payload.ProvenanceRow));
+  return checked("provenance", asked(core, links, (t) => t.provenance(root)), d.arr(payload.ProvenanceRow));
 }
 
 

@@ -118,51 +118,16 @@ impl NewEvent {
     }
 }
 
-/// The text of `app/wit/schemas/event.schema`: the event a calendar sink's `render` reads.
-pub const SINK_SCHEMA: &str = include_str!("../../../wit/schemas/event.schema");
-
 /// The `actor` of every insert object, which the schema requires of an event.
 const ACTOR: &str = "box";
-
-/// The text form a page and a stored act read, `{title, when, place}`, `when` as the calendar's
-/// store spells a span.
-#[derive(serde::Serialize, serde::Deserialize)]
-struct Spelled {
-    title: String,
-    when: String,
-    place: String,
-    /// An act stored before invitations has none.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    attendees: Vec<EmailAddress>,
-}
-
-impl serde::Serialize for NewEvent {
-    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        Spelled {
-            title: self.title.as_str().to_owned(),
-            when: self.when.print(),
-            place: self.place.clone(),
-            attendees: self.attendees.clone(),
-        }
-        .serialize(serializer)
-    }
-}
-
-// Read through `new`, so a stored act names only an event the constructor admits.
-impl<'de> serde::Deserialize<'de> for NewEvent {
-    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        let spelled = Spelled::deserialize(deserializer)?;
-        let when = When::parse(&spelled.when).map_err(serde::de::Error::custom)?;
-        Self::new(&spelled.title, when, &spelled.place)
-            .map(|event| event.inviting(spelled.attendees))
-            .map_err(serde::de::Error::custom)
-    }
-}
 
 #[cfg(test)]
 mod tests {
     use prodrome_data::event::{canonical, parse_event};
     use prodrome_declared::{Declaration, Declared};
+
+    /// The event a calendar sink's `render` reads.
+    const SINK_SCHEMA: &str = include_str!("../../../wit/schemas/event.schema");
 
     use super::*;
 

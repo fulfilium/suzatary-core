@@ -83,7 +83,7 @@ impl Connection {
     }
 
     /// A connection from the template's name and its parameters' texts, read where no release
-    /// is in hand: a bundle's template is [unshipped](Template::unshipped) until
+    /// is in hand: a bundle's template is unshipped until
     /// [`Connection::shipped`].
     pub fn parse(template: &str, params: &[String]) -> Result<Self, Refused> {
         let id = TemplateId::parse(template)?;
@@ -240,20 +240,9 @@ impl Connection {
             .collect()
     }
 
+    /// The secret-store names its steps ask for, which go with it when it is removed.
     #[must_use]
     pub fn secrets(&self) -> Vec<String> {
-        self.steps()
-            .into_iter()
-            .filter_map(|step| match step {
-                Step::Secret { name, .. } => Some(name),
-                _ => None,
-            })
-            .collect()
-    }
-
-    /// The secret-store names that go with it when it is removed.
-    #[must_use]
-    pub fn kept(&self) -> Vec<String> {
         self.steps()
             .into_iter()
             .filter_map(|step| match step {
@@ -286,10 +275,12 @@ impl Connection {
     }
 }
 
-pub const CONNECTION: Constructor = ("Connection", &["template", "params"]);
+const CONNECTION: Constructor = ("Connection", &["template", "params"]);
 
 // By hand: its reads refuse as `Fields` does.
 impl Literal for Connection {
+    const CONSTRUCTORS: &'static [Constructor] = &[CONNECTION];
+
     fn to_value(&self) -> Value {
         record(
             CONNECTION,

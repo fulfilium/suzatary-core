@@ -10,6 +10,7 @@ use prodrome_dag::registers::Genesis;
 use prodrome_data::event::{Hash, parents_of};
 use prodrome_data::literal::{Value, print_literal};
 use prodrome_data::policy::Untrusted;
+use prodrome_data::topo::reach;
 use prodrome_fpl::fpl;
 use prodrome_reading::view::{self as reading, Standing};
 use prodrome_term::fpl::Env;
@@ -113,20 +114,11 @@ pub fn stream_of(nodes: &[Node], todo: &str) -> Vec<(Hash, TodoEvent)> {
             (event.todo().as_str() == todo).then_some((node.name(), event))
         })
         .collect();
-    let below = |name: &Hash| -> BTreeSet<&Hash> {
-        let mut seen = BTreeSet::new();
-        let mut pending: Vec<&Hash> = parents.get(name).into_iter().copied().flatten().collect();
-        while let Some(next) = pending.pop() {
-            if seen.insert(next) {
-                pending.extend(parents.get(next).into_iter().copied().flatten());
-            }
-        }
-        seen
-    };
+    let above = |name: &&Hash| parents.get(*name).copied().into_iter().flatten();
     let mut waiting: Vec<(BTreeSet<&Hash>, &Hash, &TodoEvent)> = mine
         .iter()
         .map(|(name, event)| {
-            let before: BTreeSet<&Hash> = below(name)
+            let before: BTreeSet<&Hash> = reach(above(name), above)
                 .into_iter()
                 .filter(|earlier| mine.iter().any(|(held, _)| held == earlier))
                 .collect();
@@ -381,7 +373,12 @@ pub fn entry<R: Render + ?Sized>(
         conflicts: entry
             .conflicts
             .iter()
-            .map(|(kind, names)| (kind.to_string(), names.iter().map(|n| n.to_hex()).collect()))
+            .filter_map(|(kind, names)| match kind {
+                Written::State | Written::Spec | Written::Content | Written::Effects => {
+                    Some((kind.to_string(), names.iter().map(|n| n.to_hex()).collect()))
+                }
+                Written::Entry(_) => None,
+            })
             .collect(),
         authored: content_of(entry, by_hash)
             .map(|record| authored(render, record, spec, untrusted)),

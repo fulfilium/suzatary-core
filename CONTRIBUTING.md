@@ -12,8 +12,9 @@ each rule. Reviewers judge a contribution first by whether it keeps this princip
 - If you change `web/`, also read [`docs/TS-STYLE.md`](docs/TS-STYLE.md) and
   [`docs/WEB-SPEC.md`](docs/WEB-SPEC.md).
 - If your change is larger than a fix, open an issue first. Say what you want to change and
-  why. A design for it often exists already in a dated plan, or as a task on
-  [the roadmap](https://fulfilium.github.io/suzatary-core-roadmap/).
+  why. The work may exist already as a task on
+  [the roadmap](https://fulfilium.github.io/suzatary-core-roadmap/), or as a design in
+  [`docs/design/`](docs/README.md).
 - Do not report a security problem in an issue. Follow [`SECURITY.md`](SECURITY.md) instead.
 
 ## Setting up
@@ -36,20 +37,18 @@ A change reaches `master` only after the merge gate passes on it:
 $ nix develop .#triage -c scripts/merge-gate.sh --no-live
 ```
 
-The gate runs every step, even after a step fails. It prints the result and the time of each
-step. The steps are:
+Open your pull request as a draft, and push to it as often as you like. A draft runs only the
+`checks`, `guards` and `test` lanes on GitHub, so its green is not the gate's green. When the
+work is done, write "Ready for review." in a comment. A maintainer reads the draft and, once
+they accept it, marks it ready for review, which runs the whole gate.
 
-- `cargo fmt`;
-- Clippy at `pedantic -D warnings`, with and without the fixture feature;
-- `cargo doc`;
-- the workspace's tests and the plugin fences;
-- the web app's pure tests, its type check and its build;
-- the whole browser suite against real fixture servers;
-- the Nix build of the frontend.
+The gate runs every step, even after a step fails. It prints the result and the time of each
+step.
 
 `scripts/merge-gate.sh --list` prints every step, its lane and the files that it reads. The
-steps are a table in the train's tool, `app/tooling/src/steps/table.rs`. The gate records each passing step with a hash of the files that the step reads. If those files
-have not changed, the next run in a clean checkout skips the step. In a checkout with
+steps are a table in the repository's own tool, `app/tooling/src/steps/table.rs`. The gate
+records each passing step with a hash of the files that the step reads. If those files have not
+changed, the next run in a clean checkout skips the step. In a checkout with
 uncommitted changes, the gate runs every step and records nothing. If you delete `.git/gate/`,
 the next run takes longer, but its results do not change.
 
@@ -74,9 +73,9 @@ the wire, the page or the docs. Each commit must build and pass its tests on its
   `scripts/check-commits.sh origin/master..HEAD`.
 - If you change `app/` or `web/`, add your entry as a new file, `changelog.d/<branch>.md`: Keep a
   Changelog `### <kind>` headings over `- ` lines. Never edit `CHANGELOG.md`.
-- If your change completes a todo on the project chain, write `Completes: <todo>` on its own
-  line in the pull request. The train records the todo done and sets the version; never set
-  the version yourself.
+- If your change completes a todo of the public roadmap, write `Completes: <todo>` on its own
+  line in the pull request. The maintainer's release marks the todo done and sets the version;
+  never set the version yourself.
 - Do not keep backward compatibility. Rename and delete freely, and update every caller in the
   same series. If you change the format of stored data, write an explicit migration.
 - In the pull request, say what changed and why in two or three plain sentences. Then add one

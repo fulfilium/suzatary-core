@@ -137,33 +137,6 @@ pub async fn serve(
     Ok(())
 }
 
-/// The agent's interpreters over the chain it reads, read-only for the triage agent.
-pub struct Interpreters {
-    pub(crate) chain: suzatary_io_chains::reading::Reading,
-    pub(crate) grounds: Grounds,
-    pub(crate) remembering: crate::wiring::Recalling,
-    /// `[agent] memory_bytes`.
-    pub(crate) view: usize,
-}
-
-impl Interpreters {
-    pub fn agent(&self) -> Agent<'_> {
-        self.grounds
-            .agent(&self.chain, self.remembering.memory(self.view))
-    }
-
-    /// The triage agent's interpreters for one chain, which it reads and never writes.
-    #[must_use]
-    pub fn assemble(instance: &Instance, chain: &crate::instance::ChainDir) -> Self {
-        Self {
-            chain: crate::commands::reading_of(chain),
-            grounds: Grounds::of(instance),
-            remembering: crate::wiring::Recalling::of(instance),
-            view: instance.agent.memory_bytes,
-        }
-    }
-}
-
 /// Logs go to stderr only: one stray line on stdout desynchronises the client.
 /// `RUST_LOG=warn,suzatary::timings=info` adds the memory-reading timings.
 pub fn run(path: &std::path::Path) -> anyhow::Result<()> {

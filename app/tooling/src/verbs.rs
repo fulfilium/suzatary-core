@@ -80,14 +80,14 @@ impl Train {
     }
 
     /// What a red half's log says.
-    pub fn red(&self, commit: &Oid) -> Result<Red, Error> {
+    pub(crate) fn red(&self, commit: &Oid) -> Result<Red, Error> {
         Ok(Red::of(&read_or_empty(&self.log(commit)?)?))
     }
 
     /// `nightly`: the live half of origin/master, full, every step whatever one finds; a red half
     /// files a todo (`report`). The tree half runs on GitHub (`gate.yml`). It waits for a running
     /// train's lock.
-    pub fn nightly(&mut self) -> Result<u8, Error> {
+    pub(crate) fn nightly(&mut self) -> Result<u8, Error> {
         let data = self.begin()?;
         let commit = git::commit("origin/master")?;
         let tree = git::tree(&commit.to_string())?;

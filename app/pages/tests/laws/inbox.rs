@@ -492,3 +492,106 @@ fn a_fold_press_delivered_twice_leaves_the_fold_open() {
     assert_ne!(shut, once, "the press opens the details");
     assert_eq!(once, drawn(&m), "the same press again changes nothing");
 }
+
+/// How many elements of `seen` carry `name` as `value`.
+fn drawn_with(seen: &[viewtree::dom::Seen], name: &str, value: &str) -> usize {
+    seen.iter()
+        .map(|s| match s {
+            viewtree::dom::Seen::Element { attrs, kids, .. } => {
+                usize::from(attrs.get(name).is_some_and(|v| v == value))
+                    + drawn_with(kids, name, value)
+            }
+            viewtree::dom::Seen::Text(_)
+            | viewtree::dom::Seen::Foreign { .. }
+            | viewtree::dom::Seen::Block { .. } => 0,
+        })
+        .sum()
+}
+
+/// Law: the two readings of an answered card (the Inbox's rows and the card's body) arrive in
+/// either order, and from the tap on its item is in the pile exactly once and not in the open
+/// list. Every answered state, stance and order is tried.
+#[test]
+fn an_answered_card_stays_in_the_pile_while_its_readings_arrive() {
+    use viewtree::Program;
+    const ANSWERED: [&str; 9] = [
+        "sent",
+        "applied",
+        "acted",
+        "looked",
+        "checked",
+        "dismissed",
+        "superseded",
+        "withdrawn",
+        "doneelsewhere",
+    ];
+    let decided = |standing: Value| json!({"kind": "decided", "standing": standing});
+    // Undecided here is a card answered elsewhere, on another device or by the box itself.
+    let stances = [
+        json!({"kind": "undecided"}),
+        decided(json!({"kind": "held", "until": 1_790_000_005_000_i64})),
+        decided(json!({"kind": "sending"})),
+        decided(json!({"kind": "taken"})),
+    ];
+    let rows = |state: Value| {
+        answered(
+            inbox::Hold::Rows(Watched::Proposals),
+            &rows_of([("s", 0, state)]),
+        )
+    };
+    let card = |state: &str, stance: &Value| {
+        let mut card = secret_card(state);
+        card["decided"] = stance.clone();
+        answered(
+            inbox::Hold::Rows(Watched::Cards("s".to_owned())),
+            &json!({"title": "s", "proposals": [card]}),
+        )
+    };
+    let in_pile_only = |m: &inbox::Model, said: &str| {
+        let mut dom = viewtree::dom::Dom::default();
+        dom.apply(&viewtree::Painter::start(inbox::Inbox::view(m)).1);
+        let page = dom.page();
+        assert_eq!(
+            drawn_with(&page, "data-pile", "p0"),
+            1,
+            "in the pile: {said}"
+        );
+        assert_eq!(
+            drawn_with(&page, "data-field", "card/s/0"),
+            0,
+            "open: {said}"
+        );
+    };
+    let done = json!({"kind": "completed", "at": "2026-09-21T10:00:00"});
+    for (state, stance) in ANSWERED
+        .iter()
+        .flat_map(|s| stances.iter().map(move |d| (s, d)))
+    {
+        for body_first in [true, false] {
+            let said = format!("{state} {stance} body_first={body_first}");
+            let (mut m, _) = inbox::Inbox::init(inbox::Flags {
+                context: context(true),
+                open: String::new(),
+                now: 1_790_000_000_000,
+            });
+            read_chains(&mut m);
+            inbox::Inbox::update(&mut m, rows(json!({"kind": "open"})));
+            inbox::Inbox::update(&mut m, card("standing", stance));
+            inbox::Inbox::update(
+                &mut m,
+                inbox::Msg::Fold(inbox::Group::Settled, components::Fold::Open),
+            );
+            if stance["kind"] == "decided" {
+                in_pile_only(&m, &said);
+            }
+            let mut steps = [card(state, stance), rows(done.clone())];
+            if !body_first {
+                steps.reverse();
+            }
+            for msg in steps {
+                inbox::Inbox::update(&mut m, msg);
+                in_pile_only(&m, &said);
+            }
+        }
+    }
+}

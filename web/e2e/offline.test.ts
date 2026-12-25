@@ -100,7 +100,7 @@ app.scene("a reload with no backend draws the cached fold under a dated banner",
 });
 
 /** How many goals say their level: a goal over a todo with no fulfillment has none to say. */
-const levels = `[...document.querySelectorAll(".stand .goallevels")].filter((level) => /\\d%/.test(level.textContent)).length`;
+const levels = `[...document.querySelectorAll(".stand .rowlevels")].filter((level) => /\\d%/.test(level.textContent)).length`;
 
 app.scene("holding the objects, the same reload folds them here instead", async () => {
   await app.open(BASE);

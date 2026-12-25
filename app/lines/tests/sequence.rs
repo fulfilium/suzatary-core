@@ -2,7 +2,7 @@
 //! nodes that rest on one another, some of them the spine's (the box's lines), concurrent ones
 //! included. The laws:
 //! - it is a linear extension of the causal order, and a function of the set;
-//! - restricted to the spine, it is [`causal`]'s order;
+//! - restricted to the spine, it is the order of the same set all of whose nodes are the spine's;
 //! - a node that arrives later, that nothing rests on and that is not the spine's, moves no other
 //!   node, and lands after the spine's last; one that is the spine's, written over every node
 //!   held as the box writes under its lock, moves no node at or before the spine's last;
@@ -12,7 +12,7 @@
 //!   and only between the same two box lines.
 
 use proptest::prelude::*;
-use suzatary_lines::secretary::sequence::{Node, Order, causal, sequenced};
+use suzatary_lines::secretary::sequence::{Node, Order, sequenced};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Writer {
@@ -129,7 +129,7 @@ proptest! {
     }
 
     #[test]
-    fn the_spine_keeps_today_s_order(nodes in nodes()) {
+    fn the_spine_reads_as_if_every_node_were_the_spine_s(nodes in nodes()) {
         let spine_of = |order: Vec<u16>| -> Vec<u16> {
             order
                 .into_iter()
@@ -138,7 +138,7 @@ proptest! {
         };
         prop_assert_eq!(
             spine_of(ordered(&nodes)),
-            spine_of(names(&nodes, &causal(&view(&nodes))))
+            spine_of(names(&nodes, &sequenced(&view(&nodes), |_| true)))
         );
     }
 
@@ -289,9 +289,6 @@ fn a_tab_s_line_stands_before_the_box_line_that_rests_on_it() {
             writer: Writer::Other,
         },
     ];
-    // `causal` puts 4 (its clock 1) and then 2 ahead of 1: the clock places a tab's line
-    // among the box's.
-    assert_eq!(names(&nodes, &causal(&view(&nodes))), [0, 4, 2, 1, 3]);
     assert_eq!(ordered(&nodes), [0, 2, 1, 3, 4]);
 }
 

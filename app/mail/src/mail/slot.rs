@@ -1,11 +1,12 @@
 //! What a Microsoft account can let the box do, one grant of its plugin table each.
 
-use prodrome_data::literal::codec::Constructor;
+use prodrome_data::literal::codec::Literal;
 
 use super::address::EmailAddress;
 
 /// A device-code consent an account gives the box. Each slot is a grant of its own, so a token
 /// for one never serves another. Every other fact about a consent derives from the slot here.
+/// The constructor a slot's consent is stored under is shipped, so a new slot adds one.
 #[derive(
     Debug,
     Clone,
@@ -18,17 +19,22 @@ use super::address::EmailAddress;
     serde::Serialize,
     serde::Deserialize,
     ts_rs::TS,
+    Literal,
 )]
+#[literal(crate = prodrome_data)]
 #[ts(rename = "ConsentSlot")]
 pub enum Slot {
     /// Read the account's mail over IMAP.
     #[serde(rename = "auth")]
+    #[literal(rename = "Auth")]
     Imap,
     /// Send the account's mail over SMTP.
     #[serde(rename = "auth_send")]
+    #[literal(rename = "AuthSend")]
     Smtp,
     /// Read and edit the account's calendars through Graph.
     #[serde(rename = "auth_calendar")]
+    #[literal(rename = "AuthCalendar")]
     Calendar,
 }
 
@@ -64,27 +70,9 @@ impl Slot {
         }
     }
 
-    /// The constructor the inbox stores this consent's act under. These three are shipped, so
-    /// their fields never change; a new slot adds a constructor.
-    #[must_use]
-    pub const fn constructor(self) -> Constructor {
-        match self {
-            Slot::Imap => ("Auth", &["account"]),
-            Slot::Smtp => ("AuthSend", &["account"]),
-            Slot::Calendar => ("AuthCalendar", &["account"]),
-        }
-    }
-
     #[must_use]
     pub fn of_kind(kind: &str) -> Option<Slot> {
         Slot::ALL.into_iter().find(|slot| slot.kind() == kind)
-    }
-
-    #[must_use]
-    pub fn of_constructor(name: &str) -> Option<Slot> {
-        Slot::ALL
-            .into_iter()
-            .find(|slot| slot.constructor().0 == name)
     }
 
     /// The imperative a card and a turn both print.
@@ -119,7 +107,7 @@ impl Slot {
 
     /// The word a lack of this consent is stored under.
     #[must_use]
-    pub const fn lack_word(self) -> &'static str {
+    pub(crate) const fn lack_word(self) -> &'static str {
         match self {
             Slot::Imap => "microsoft-read",
             Slot::Smtp => "microsoft-send",
@@ -232,7 +220,6 @@ mod tests {
     fn the_slots_are_told_apart() {
         for slot in Slot::ALL {
             assert_eq!(Slot::of_kind(slot.kind()), Some(slot));
-            assert_eq!(Slot::of_constructor(slot.constructor().0), Some(slot));
             assert_eq!(
                 serde_json::to_value(slot).expect("serialises"),
                 serde_json::json!(slot.kind())
@@ -240,7 +227,6 @@ mod tests {
         }
         for (this, that) in Slot::ALL.into_iter().zip(Slot::ALL.into_iter().skip(1)) {
             assert_ne!(this.kind(), that.kind());
-            assert_ne!(this.constructor().0, that.constructor().0);
         }
     }
 }

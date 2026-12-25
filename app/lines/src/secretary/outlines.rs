@@ -13,6 +13,7 @@ use prodrome_data::literal::Datetime;
 use crate::secretary::outline::{self, Outline};
 use crate::secretary::step::Step;
 use crate::wire::lines as wire;
+use prodrome_data::topo::reach;
 use suzatary_base::conversation_id::ConversationId;
 use suzatary_memory::secretary::locked_text::KeyName;
 
@@ -347,6 +348,32 @@ impl Touched {
 }
 
 impl Outlines {
+    /// Whether the line `name` asks the box for what no line resting on it has given.
+    pub(crate) fn owed(&self, name: &Hash) -> bool {
+        let step = |name: &Hash| {
+            self.held
+                .get(name)
+                .and_then(Parsed::line)
+                .map(|node| &node.step)
+        };
+        if !step(name).is_some_and(Step::asks) {
+            return false;
+        }
+        let mut seen = BTreeSet::new();
+        let mut next = vec![name];
+        while let Some(at) = next.pop() {
+            for child in self.children.get(at).into_iter().flatten() {
+                if seen.insert(child) {
+                    if step(child).is_some_and(Step::ends_asking) {
+                        return false;
+                    }
+                    next.push(child);
+                }
+            }
+        }
+        true
+    }
+
     /// The nodes `add` held and the names `drop` let go: each conversation a line of which came
     /// or went is folded again at its next reading, and named in the answer.
     pub fn hold(&mut self, add: Vec<Parsed>, drop: &[Hash]) -> BTreeSet<ConversationId> {
@@ -523,26 +550,20 @@ impl Outlines {
             )
         };
         let closure = |ids: &BTreeSet<ConversationId>| {
-            let mut under = BTreeSet::new();
-            let mut walk: Vec<&Hash> = lines()
-                .filter(|line| ids.contains(&line.conversation))
-                .map(|line| &line.name)
-                .collect();
-            while let Some(name) = walk.pop() {
-                let parents = match self.held.get_key_value(name) {
-                    Some((name, node)) => Some((name, node.parents())),
-                    None => beside
+            // The held names among `names`, as the readings hold them.
+            let held = |name: &Hash| {
+                let node = self.held.get_key_value(name);
+                node.or_else(|| {
+                    beside
                         .get_key_value(name)
-                        .map(|(name, node)| (*name, node.parents())),
-                };
-                let Some((name, parents)) = parents else {
-                    continue;
-                };
-                if under.insert(name) {
-                    walk.extend(parents);
-                }
-            }
-            under
+                        .map(|(name, node)| (*name, *node))
+                })
+            };
+            let named = lines().filter(|line| ids.contains(&line.conversation));
+            reach(named.map(|line| &line.name), |&name| {
+                let parents = held(name).into_iter().flat_map(|(_, node)| node.parents());
+                parents.filter_map(|name| held(name).map(|(name, _)| name))
+            })
         };
         match scope {
             Nodes::Whole => self.held.keys().chain(beside.keys().copied()).collect(),
@@ -730,18 +751,13 @@ fn retired<'n>(
                 sealed_from.entry(key).or_default().push(from);
             }
         }
-        let mut walking: Vec<&KeyName> = seen
-            .reseals
-            .iter()
-            .filter(|(_, _, keys)| keys.iter().any(holds))
-            .map(|(_, from, _)| *from)
-            .collect();
-        let mut superseded = BTreeSet::new();
-        while let Some(key) = walking.pop() {
-            if superseded.insert(key) {
-                walking.extend(sealed_from.get(key).into_iter().flatten());
-            }
-        }
+        let superseded = reach(
+            seen.reseals
+                .iter()
+                .filter(|(_, _, keys)| keys.iter().any(holds))
+                .map(|(_, from, _)| *from),
+            |&key| sealed_from.get(key).into_iter().flatten().copied(),
+        );
         out.extend(
             superseded
                 .into_iter()

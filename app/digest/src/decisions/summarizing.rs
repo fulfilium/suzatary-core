@@ -46,8 +46,7 @@ pub fn summarize(
     let mut wrote = 0;
     let mut logs = Logs::<()>::default();
     loop {
-        let log = DecisionLog::of(&decisions.ledger()?, &decisions.summaries()?)
-            .map_err(|cyclic| Refusal::internal(cyclic.to_string()))?;
+        let log = DecisionLog::of(&decisions.ledger()?, &decisions.summaries()?);
         let waiting: Vec<Hash> = log
             .pending()
             .into_iter()

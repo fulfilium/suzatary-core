@@ -3,6 +3,7 @@
 //! calendar does not hold has an open todo on the upkeep chain that names the card.
 
 use std::collections::BTreeMap;
+use suzatary_inbox::secretary::calendar_insert::CalendarInsert;
 
 use chrono::NaiveDateTime;
 use prodrome_data::instant::instant_of;
@@ -39,11 +40,11 @@ fn performed(
 ) -> Vec<Card> {
     fold.objects()
         .filter_map(|object| {
-            let Proposal::Act(Act::CalendarEvent {
+            let Proposal::Act(Act::CalendarEvent(CalendarInsert {
                 account: tapped,
                 provider: at,
                 event,
-            }) = &object.asked.proposal
+            })) = &object.asked.proposal
             else {
                 return None;
             };

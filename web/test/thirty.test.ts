@@ -8,7 +8,7 @@ import { readFileSync } from "node:fs"
 import type { Core } from "../src/stores/core"
 import { appendTo, lifecycleEvent, objectsOf, thirtyOf } from "../src/stores/core"
 import { foldObjects, linked, linker, linkerOf, within } from "./evaluate"
-import type { Thirty } from "../src/wire/generated/pages"
+import type { Days, Thirty } from "../src/wire/generated/pages"
 import time from "../src/app/time"
 import cast from "./cast"
 import { heldChain, holdAll } from "./held"
@@ -32,7 +32,7 @@ const sample = (links: readonly { hash: string; literal: string }[], untrusted: 
   // The set holds the todo's own chain alone, so only what it says draws.
   const alone = holdAll(new wasm.Chains(), [heldChain(wasm, "life", links, untrusted)])
   try {
-    return JSON.parse(new TextDecoder().decode(thirtyOf(t, alone, untrusted, "life", id, time.moment(ms)).bytes)) as Thirty
+    return (JSON.parse(new TextDecoder().decode(thirtyOf(t, alone, untrusted, "life", id, time.moment(ms)).bytes)) as Days).own
   } finally {
     alone.free()
     t.free()

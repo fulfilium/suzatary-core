@@ -4,6 +4,7 @@
 use prodrome_dag::dag::Dag;
 use prodrome_data::event::{Actor, Hash, TodoId, canonical_envelope, parse_envelope};
 use prodrome_data::schema::Schema;
+use prodrome_data::topo::reach;
 use prodrome_store::store::frontier::{Frontiers, Reached, Since};
 use prodrome_store::store::pieces::{self, Schedule};
 use std::collections::BTreeMap;
@@ -285,17 +286,11 @@ pub fn todo(
             view::explain(row, at, &env).map(reading::Explained::of)
         },
     );
-    let world = prodrome_reading::view::read_with(
-        &sides.0,
-        &sides.1,
-        at,
-        untrusted,
-        &prodrome_fpl::fpl::Stores::new(),
-    )
-    .map_err(|e| Refusal::internal(e.to_string()))?;
-    let moves =
-        suzatary_record::moves::shown_of(&world.entries, &row.key, Moment { at, zone }, &world.set)
-            .map_err(|e| Refusal::internal(e.to_string()))?;
+    let stores = set
+        .stores_of_rows(&chain.name, &rows)
+        .map_err(not_a_member)?;
+    let moves = suzatary_record::moves::shown_of(&rows, &row.key, Moment { at, zone }, &stores)
+        .map_err(|e| Refusal::internal(e.to_string()))?;
     Ok(wire::TodoPayload {
         todo: id.to_owned(),
         at: fpl::iso(fpl::instant_of(at)),
@@ -822,22 +817,16 @@ fn closed_order<E>(
         if sent[one] {
             continue;
         }
-        let mut before = Vec::new();
-        let mut pending = vec![one];
-        while let Some(next) = pending.pop() {
-            if sent[next] {
-                continue;
-            }
+        let before = reach([one], |&next| {
+            event::parents_of(lacking[next].1)
+                .iter()
+                .filter_map(|parent| at.get(parent).copied())
+                .filter(|&parent| !sent[parent])
+                .collect::<Vec<usize>>()
+        });
+        for &next in &before {
             sent[next] = true;
-            before.push(next);
-            pending.extend(
-                event::parents_of(lacking[next].1)
-                    .iter()
-                    .filter_map(|parent| at.get(parent).copied())
-                    .filter(|&parent| !sent[parent]),
-            );
         }
-        before.sort_unstable();
         order.extend(before);
     }
     order

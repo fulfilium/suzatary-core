@@ -78,8 +78,8 @@ fn shown_todos<'a>(
     let titled = suzatary_todo::view::titled(entries, by_hash);
     let mut todos = Vec::new();
     for entry in entries {
-        let one = shown(entry, levels, by_hash, untrusted, &titled)
-            .map_err(|r| anyhow::anyhow!("{}", r.message()))?;
+        let one =
+            shown(entry, levels, by_hash, untrusted, &titled).map_err(crate::commands::sentence)?;
         if let Some(one) = one {
             todos.push((&entry.key, one));
         }
@@ -212,13 +212,7 @@ fn by_price(rows: Vec<OpenRow>, prices: &BTreeMap<TodoId, Priced>) -> Vec<OpenRo
         })
         .collect();
     rows.sort_by(|(x, a), (y, b)| {
-        match (x, y) {
-            (Some(x), Some(y)) => x.total_cmp(y),
-            (Some(_), None) => std::cmp::Ordering::Less,
-            (None, Some(_)) => std::cmp::Ordering::Greater,
-            (None, None) => std::cmp::Ordering::Equal,
-        }
-        .then_with(|| a.id.cmp(&b.id))
+        suzatary_plan::listed::by_number(*x, *y).then_with(|| a.id.cmp(&b.id))
     });
     rows.into_iter().map(|(_, row)| row).collect()
 }
@@ -305,14 +299,7 @@ fn page(page: &Page<'_>, body: &str) -> String {
 
 /// "2026-11-16 10:03 UTC".
 fn in_words(at: Datetime) -> String {
-    format!(
-        "{:04}-{:02}-{:02} {:02}:{:02} UTC",
-        at.year(),
-        at.month(),
-        at.day(),
-        at.hour(),
-        at.minute()
-    )
+    format!("{} UTC", super::picture::minute(at))
 }
 
 /// `dir`, made where absent, and empty, so no page of an earlier build stays beside this one's.

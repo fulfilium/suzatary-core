@@ -137,7 +137,7 @@ impl Model {
             return None;
         }
         Some(view! { Section "stand" [
-            view! { H2 "standhead" ["How things stand", overall.map(|level| view! { Span "goallevels" [percent(level)] })] },
+            view! { H2 "standhead" ["How things stand", overall.map(|level| view! { Span "rowlevels" [percent(level)] })] },
             view! { Div "standlines" => goals.iter().map(|goal| (goal.place.clone(), self.goal(fold, goal, planned))) },
         ] })
     }
@@ -151,7 +151,7 @@ impl Model {
         let title = vec![
             view! { Span "goalpie" [shares] },
             view! { Span "goalname" [headline(e)] },
-            view! { Span "goallevels" [level(e).map(percent)] },
+            view! { Span "rowlevels" [level(e).map(percent)] },
         ];
         let said = match level(e) {
             Some(share) => format!("{} {}", headline(e), percent(share)),

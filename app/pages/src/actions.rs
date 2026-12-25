@@ -2,8 +2,6 @@
 //! what waits on another todo. The three are one order, `suzatary todos open`'s, filtered; no
 //! caller sorts them again.
 
-use std::cmp::Ordering;
-
 use suzatary_plan::listed::by_number;
 use suzatary_record::role::SITUATION;
 use suzatary_record::wire::Work;
@@ -78,7 +76,8 @@ fn missed<'a>(works: &'a [Work], today: &str) -> Option<&'a str> {
         .filter(|due| *due < today)
 }
 
-/// Every open action of `fold`, in the order of `suzatary todos open`.
+/// Every open action of `fold`, in the order of `suzatary todos open`: by price, or, in a store
+/// that prices nothing, by the todo's own fulfillment.
 pub(crate) fn ordered<'a>(fold: &'a Folded, chain: &str) -> Vec<&'a Entry> {
     let needs = fold.needs(chain);
     let mut open: Vec<&Entry> = fold
@@ -91,27 +90,16 @@ pub(crate) fn ordered<'a>(fold: &'a Folded, chain: &str) -> Vec<&'a Entry> {
                 .is_some_and(|a| !matches!(kind(a), "decision" | SITUATION))
         })
         .collect();
-    open.sort_by(|a, b| {
-        let by_need = if needs.prices() {
-            let price = |e: &Entry| needs.listed(&e.todo).and_then(|listed| listed.price());
-            by_number(price(a), price(b))
+    let number = |e: &Entry| {
+        if needs.prices() {
+            needs.listed(&e.todo).and_then(|listed| listed.price())
         } else {
-            by_worth(a, b)
-        };
-        by_need.then_with(|| a.todo.cmp(&b.todo))
-    });
-    open
-}
-
-/// The order of a store that prices nothing, whose todos stand at their own fulfillment: one that
-/// cannot be read as a number, a loop or an unlinked todo, is a fault to see first.
-fn by_worth(a: &Entry, b: &Entry) -> Ordering {
-    let faulty = |e: &Entry| e.on_loop.is_some() || !e.unlinked.is_empty();
-    let value = |e: &Entry| match e.value {
-        Some(Fulfillment::Number(value)) => Some(value),
-        Some(Fulfillment::Absent(_)) | None => None,
+            match e.value {
+                Some(Fulfillment::Number(value)) => Some(value),
+                Some(Fulfillment::Absent(_)) | None => None,
+            }
+        }
     };
-    faulty(b)
-        .cmp(&faulty(a))
-        .then_with(|| by_number(value(a), value(b)))
+    open.sort_by(|a, b| by_number(number(a), number(b)).then_with(|| a.todo.cmp(&b.todo)));
+    open
 }

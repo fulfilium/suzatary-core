@@ -2,11 +2,13 @@
 
 use suzatary_base::capability::Secret;
 
+use crate::declared::token;
+
 /// The longest id or secret the box keeps.
 const LONGEST: usize = 256;
 
 fn printable(text: &str) -> bool {
-    !text.is_empty() && text.len() <= LONGEST && text.bytes().all(|byte| byte.is_ascii_graphic())
+    text.len() <= LONGEST && token(text)
 }
 
 /// A client's id.

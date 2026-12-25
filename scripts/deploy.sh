@@ -3,7 +3,7 @@
 # script is the one thing that moves it: it builds the train's tool from this checkout and runs
 # `train deploy` (app/tooling/src/deploy.rs), which holds the steps, the refusals and the waits.
 #
-#   scripts/deploy.sh <rev>                     pin the app at <rev> (full id: a first-parent commit of the input's branch, or the one whose `Source:` trailer names it)
+#   scripts/deploy.sh <rev>                     pin the app at <rev> (full id: a first-parent commit of the input's branch)
 #   scripts/deploy.sh <rev> --ref <branch>      the same on another branch of the input; the pin carries ?ref=<branch>
 #   scripts/deploy.sh <rev> --instance <file>   also commit <file> over the served instance, so config and code land and revert as one
 #   scripts/deploy.sh <rev> --flake <file>      also commit <file> as the user repository's flake.nix; <rev> resolves in its input

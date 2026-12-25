@@ -17,6 +17,7 @@ use crate::secretary::line_event::{LineEvent, LineVocabulary};
 use crate::secretary::line_shape::LineShape;
 use crate::secretary::transcript::{self, Transcript, Write};
 use prodrome_data::husk::Husk;
+use prodrome_data::topo::reach;
 use suzatary_base::conversation_id::ConversationId;
 use suzatary_conversations::secretary::store::{Entry, NotAConversation, Stored};
 use suzatary_memory::secretary::copied::Copied;
@@ -1055,14 +1056,8 @@ impl<F: Folds> HeldLines<F> {
                 Some(Print::Line { .. } | Print::Structure { .. }) | None => None,
             })
             .map(|(name, why)| {
-                let mut resting = BTreeSet::new();
-                let mut pending: Vec<&Hash> =
-                    self.children.get(name).into_iter().flatten().collect();
-                while let Some(next) = pending.pop() {
-                    if resting.insert(*next) {
-                        pending.extend(self.children.get(next).into_iter().flatten());
-                    }
-                }
+                let above = |name: &Hash| self.children.get(name).into_iter().flatten().copied();
+                let resting = reach(above(name), above);
                 Excluded {
                     name: *name,
                     why,

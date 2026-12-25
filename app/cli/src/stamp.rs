@@ -5,6 +5,7 @@
 
 use std::path::{Path, PathBuf};
 
+use suzatary_os::present::Present as _;
 use suzatary_release::release::{Released, ReleasedError};
 
 use suzatary_server::serve::{Build, Stamp};
@@ -21,7 +22,7 @@ pub const SECRET_RULES: &str = "share/suzatary/secret-rules.toml";
 /// Where the package links the Typst package path a drawing imports the design system from,
 /// relative to its `<out>`; a cargo build reads `TYPST_PACKAGE_PATH`, which the flake's shells
 /// set to the same path.
-pub const TYPST_PACKAGES: &str = "share/suzatary/typst-packages";
+pub(crate) const TYPST_PACKAGES: &str = "share/suzatary/typst-packages";
 
 /// The package an executable was installed from.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -107,11 +108,11 @@ impl Release {
             return Ok(Release::Dev);
         };
         let path = out.join(BESIDE);
-        match std::fs::read_to_string(&path) {
-            Ok(text) => Released::parse(&text)
+        match std::fs::read_to_string(&path).present() {
+            Ok(Some(text)) => Released::parse(&text)
                 .map(Release::Released)
                 .map_err(Unread::Released),
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Release::Dev),
+            Ok(None) => Ok(Release::Dev),
             Err(e) => Err(Unread::File(path, e)),
         }
     }

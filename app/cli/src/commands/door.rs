@@ -20,7 +20,7 @@ use suzatary_base::capability::{RenderError, Typeset};
 use suzatary_base::chains::ChainName;
 use suzatary_base::chains::ChainPolicy;
 use suzatary_base::reference::{Found, GenesisPrefix, Reference, mentioned, mentions};
-use suzatary_held::leak::{Matcher, Opaque, Scope};
+use suzatary_held::leak::{Matcher, Opaque, Place, Scope};
 use suzatary_plan::wait::{Audience, Kept};
 use suzatary_record::record::{ChainEvent, TodoEvent};
 use suzatary_signatures::chain_set::NotAMember;
@@ -644,7 +644,6 @@ impl Lists {
             .collect())
     }
 
-    /// Both lists' terms, read as `scripts/public-tree.sh` reads them.
     /// Every rule of the leak guard over the term lists and the deployment's own words, read
     /// now: what a word bound for a public place must not match. `Err` says why a list could
     /// not be read.
@@ -653,9 +652,10 @@ impl Lists {
             .map_err(|e| format!("the deployment's own words cannot be read ({e})"))?
             .into_iter()
             .collect();
-        Ok(Matcher::new(&self.terms()?, &words, &[], Scope::Whole))
+        Ok(Matcher::new(&self.terms()?, &words, Scope::Whole))
     }
 
+    /// Both lists' terms, read as `scripts/public-tree.sh` reads them.
     fn terms(&self) -> Result<Vec<String>, String> {
         let mut terms = Vec::new();
         for path in &self.terms {
@@ -720,7 +720,7 @@ fn matched(matcher: &Matcher, reading: &Reading, begun: &[Hash]) -> Result<(), S
         if let Some(layer) = matcher.hits(&unnamed(text, begun)).into_values().min() {
             return Err(refused(site, layer));
         }
-        if let Some(opaque) = Opaque::of(text.as_bytes()) {
+        if let Some(opaque) = Opaque::of(text.as_bytes(), Place::Open) {
             return Err(refused(site, opaque));
         }
     }
@@ -803,7 +803,7 @@ mod tests {
 
     /// The sentence of the least layer a matcher with no lists finds in `text`.
     fn phoned(text: &str) -> Option<String> {
-        let matcher = Matcher::new(&[], &[], &[], Scope::Whole);
+        let matcher = Matcher::new(&[], &[], Scope::Whole);
         matcher
             .hits(text)
             .into_values()

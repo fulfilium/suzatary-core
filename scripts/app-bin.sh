@@ -27,28 +27,19 @@ if [[ "${1:-}" == --train ]]; then
   exec "$out/bin/train" "$@"
 fi
 
-# Rooted, not --no-link: the daemon collects on its own when the disk is short, between this
-# build and the exec. Without SUZATARY_ROOTS (set for the units) this links into `roots-dev`, so
-# a dev checkout cannot repoint what the units run.
-roots="${SUZATARY_ROOTS:-${XDG_STATE_HOME:-$HOME/.local/state}/suzatary/roots-dev}"
-mkdir -p "$roots"
+# shellcheck source=scripts/roots.sh
+. "$repo/scripts/roots.sh"
 
-# stdout is exactly the store path.
-start="$(date +%s.%N)"
 # A commit's is its public tree's, which deploy-build and publication.yml build.
-flake="$repo" link="$roots/app-bin" fetched=()
+flake="$repo" name=app-bin fetched=()
 if [[ -n "${SUZATARY_APP_REV:-}" ]]; then
   flake="$("$repo/scripts/public-tree.sh" --store "$SUZATARY_APP_REV")"
-  link="$roots/app-bin-rev" fetched=(--max-jobs 0)
+  name=app-bin-rev fetched=(--max-jobs 0)
 fi
-before="$(readlink -f "$link" 2>/dev/null || true)"
-out="$(nix build "$flake#suzatary" "${fetched[@]}" -o "$link" --print-out-paths)"
+out="$(linked "$name" "$flake#suzatary" "${fetched[@]}")"
 # Its dependency build, kept: no cache serves it, and the next binary built here reuses it.
 deps="$(nix eval --raw "$flake#suzatary-deps.outPath" 2>/dev/null)" || deps=""
-[[ -z "$deps" || ! -e "$deps" ]] || nix-store --add-root "$link-deps" --indirect -r "$deps" >/dev/null
-elapsed="$(awk -v s="$start" -v e="$(date +%s.%N)" 'BEGIN { printf "%.1f", e - s }')"
-if [[ "$before" == "$out" ]]; then status="resolved"; else status="built"; fi
-printf 'app-bin: %s in %ss\n' "$status" "$elapsed" >&2
+[[ -z "$deps" || ! -e "$deps" ]] || nix-store --add-root "$roots/$name-deps" --indirect -r "$deps" >/dev/null
 
 if [[ "$#" -eq 0 ]]; then
   printf '%s\n' "$out"

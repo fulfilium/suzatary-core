@@ -2,8 +2,8 @@
 //! `context.toml`. It reads files and git alone, so the train measures a tree without building it.
 
 pub mod finding;
-pub mod interface;
-pub mod measure;
+mod interface;
+mod measure;
 mod order;
 pub mod plan;
 pub mod tokens;
@@ -22,7 +22,7 @@ use self::tree::{Tree, git};
 
 /// What to do besides printing the table.
 #[derive(Clone, PartialEq, Eq, Debug)]
-pub enum Act {
+pub(crate) enum Act {
     /// Print the table; refuse on a finding.
     Show,
     /// List the files a unit's USE and DEVELOP read (the reading set's with none), largest first.
@@ -40,7 +40,7 @@ pub enum Act {
 
 /// The tree a change started from, measured by the same plan, or why there is none.
 #[derive(Debug)]
-pub enum Base {
+enum Base {
     /// The merge base with `origin/master`.
     Measured { rev: String, report: Report },
     /// No `origin/master` to compare with.
@@ -50,7 +50,7 @@ pub enum Base {
 impl Base {
     /// Its measures, when it was measured.
     #[must_use]
-    pub const fn report(&self) -> Option<&Report> {
+    pub(crate) const fn report(&self) -> Option<&Report> {
         match self {
             Self::Measured { report, .. } => Some(report),
             Self::Absent { .. } => None,
@@ -63,7 +63,7 @@ impl Base {
 /// # Errors
 /// When the plan or the tree cannot be read, when the guard's findings are not empty, or the
 /// act's own.
-pub fn run(repo: &Path, act: &Act) -> anyhow::Result<()> {
+pub(crate) fn run(repo: &Path, act: &Act) -> anyhow::Result<()> {
     let root = &repo
         .canonicalize()
         .with_context(|| format!("finding {}", repo.display()))?;
@@ -117,15 +117,15 @@ pub fn read_plan(root: &Path) -> anyhow::Result<Plan> {
 
 /// The merge base of `HEAD` and `origin/master` at `root`, measured by `plan`.
 #[must_use]
-pub fn base(root: &Path, plan: &Plan) -> Base {
-    let measured = git(root, &["merge-base", "HEAD", "origin/master"]).and_then(|rev| {
-        let rev = rev.trim().to_owned();
+fn base(root: &Path, plan: &Plan) -> Base {
+    let measured = (|| {
+        let rev = git(root, &["merge-base", "HEAD", "origin/master"])?;
         let tree = Tree::commit(root, &rev)?;
-        Ok(Base::Measured {
+        Ok::<_, anyhow::Error>(Base::Measured {
             report: measure(plan, &tree),
             rev,
         })
-    });
+    })();
     measured.unwrap_or_else(|failed| Base::Absent {
         why: format!("{failed:#}"),
     })
@@ -134,7 +134,7 @@ pub fn base(root: &Path, plan: &Plan) -> Base {
 /// Every unit's USE, DEVELOP, tests and fixtures, and the reading set, with the change against
 /// `base`.
 #[must_use]
-pub fn table(plan: &Plan, report: &Report, base: &Base) -> String {
+fn table(plan: &Plan, report: &Report, base: &Base) -> String {
     let was = |name: &str| {
         base.report()
             .and_then(|report| report.unit(name))
@@ -373,11 +373,11 @@ fn external(root: &Path, plan: &Plan, name: &str, checkout: &Path) -> anyhow::Re
         .external(name)
         .with_context(|| format!("{FILE} names no external library {name}"))?;
     let head = git(checkout, &["rev-parse", "HEAD"])?;
-    if head.trim() != library.rev {
+    if head != library.rev {
         bail!(
             "{} is at {}, not at the pinned {}",
             checkout.display(),
-            head.trim(),
+            head,
             library.rev
         );
     }

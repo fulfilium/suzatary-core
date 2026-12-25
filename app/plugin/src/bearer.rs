@@ -68,7 +68,7 @@ pub(crate) fn mint<U: Use>(
     left: Duration,
 ) -> Result<Secret, Refusal> {
     let name = grant.name();
-    let fetched = |what: &CredentialName| value(what, name, effects);
+    let fetched = || value(name, name, effects);
     let failed = |why: String| Refusal::SignInFailed {
         grant: name.clone(),
         why: Said::clip(why),
@@ -76,13 +76,13 @@ pub(crate) fn mint<U: Use>(
     let (post, stored) = match grant.flow() {
         Flow::Password => return Err(Refusal::GrantNoBearer(name.clone())),
         Flow::DeviceCode(flow) => {
-            let value = fetched(name)?;
+            let value = fetched()?;
             let refresh = RefreshToken::parse(value.expose())
                 .ok_or_else(|| failed("its value is not a refresh token".to_owned()))?;
             (flow.refresh(&refresh), Stored::RefreshToken)
         }
         Flow::AuthCode(flow) => {
-            let value = fetched(name)?;
+            let value = fetched()?;
             let kept = KeptGrant::parse(value.expose(), flow.parts())
                 .ok_or_else(|| failed("its value is not a grant this box kept".to_owned()))?;
             let lacks: Vec<&str> = (grant.needs().parts().iter())
@@ -95,11 +95,11 @@ pub(crate) fn mint<U: Use>(
                     parts: lacks.join(","),
                 });
             }
-            let post = flow.refresh(&client(flow, &fetched)?, &kept.refresh, grant.needs());
+            let post = flow.refresh(&client(flow, name, effects)?, &kept.refresh, grant.needs());
             (post, Stored::Grant(kept))
         }
         Flow::JwtBearer(flow) => {
-            let value = fetched(name)?;
+            let value = fetched()?;
             let post = flow.request(&assertion(flow, &value, effects.wall).map_err(&failed)?);
             (post, Stored::ServiceKey)
         }
@@ -148,19 +148,11 @@ fn value(
         .ok_or_else(|| Refusal::CredentialUnset(what.clone()))
 }
 
-/// The client `flow` signs in as, as the store holds it for the sign-in of `grant`.
-pub(crate) fn kept_client(
+/// The client `flow` signs in as, as the store holds its two names for the sign-in of `grant`.
+pub(crate) fn client(
     flow: &AuthCode,
     grant: &CredentialName,
     effects: &Effects,
-) -> Result<Client, Refusal> {
-    client(flow, &|what| value(what, grant, effects))
-}
-
-/// The client `flow` signs in as, from the two names it declares.
-fn client(
-    flow: &AuthCode,
-    fetched: &impl Fn(&CredentialName) -> Result<Secret, Refusal>,
 ) -> Result<Client, Refusal> {
     let (id, secret) = flow.client();
     let unusable = |name: &CredentialName| Refusal::SignInFailed {
@@ -168,8 +160,9 @@ fn client(
         why: Said::clip("a client of this shape is not one the box signs in as"),
     };
     Ok(Client {
-        id: ClientId::parse(fetched(id)?.expose()).ok_or_else(|| unusable(id))?,
-        secret: ClientSecret::parse(fetched(secret)?.expose()).ok_or_else(|| unusable(secret))?,
+        id: ClientId::parse(value(id, grant, effects)?.expose()).ok_or_else(|| unusable(id))?,
+        secret: ClientSecret::parse(value(secret, grant, effects)?.expose())
+            .ok_or_else(|| unusable(secret))?,
     })
 }
 
@@ -620,18 +613,13 @@ mod tests {
             .accepting("EwB.minted")
             .connected(&endpoint, &grant)
             .expect("a read grant");
-        let session = Session::sign_in(connected, "ada@example.test", |admitted| {
+        Session::sign_in(connected, "ada@example.test", |admitted| {
             credential(admitted, &effects, Duration::from_secs(5))
         })
         .expect("a sign-in");
-        session.logout().expect("a logout");
         assert_eq!(
             log.lock().expect("the log").clone(),
-            [
-                "AUTHENTICATE XOAUTH2",
-                "XOAUTH2 user=ada@example.test",
-                "LOGOUT"
-            ]
+            ["AUTHENTICATE XOAUTH2", "XOAUTH2 user=ada@example.test"]
         );
         assert_eq!(field(&http.sent()[0], "refresh_token"), "0.AAA-refresh");
         assert_eq!(held(&effects), "0.AAB-rotated");

@@ -15,11 +15,14 @@ use std::sync::Arc;
 use suzatary_base::capability::Clock;
 use suzatary_base::drive_path::DrivePath;
 use suzatary_base::reference::{ProposalRef, Reference};
+use suzatary_base::repo_ids::{CommitId, RepoName};
 use suzatary_conversations::secretary::store::{Entry, Kind, Line, Lines};
 use suzatary_google::calendar::{NewEvent, Provider};
 use suzatary_health::health::Limited;
 use suzatary_held::for_model::ForModel;
 use suzatary_held::held_value::{Filled, HeldFile};
+use suzatary_inbox::secretary::calendar_insert::CalendarInsert;
+use suzatary_inbox::secretary::slot_consent::SlotConsent;
 use suzatary_io_chains::conversations::ConversationStores;
 use suzatary_io_chains::objects::Objects;
 use suzatary_io_local::blobs::Blobs;
@@ -55,6 +58,7 @@ use suzatary_inbox::secretary::proposal::Draft;
 use suzatary_inbox::secretary::responded::{Done, Performed, Tried};
 use suzatary_mail::mail::message_id::{MessageId, Named};
 use suzatary_mail::mail::send::{Composed, Outgoing};
+use suzatary_mail::mail::slot::Slot;
 use suzatary_secretary::conversation::round::Ending;
 use suzatary_secretary::secretary::system_prompt;
 use suzatary_server::secretary::routes::Post;
@@ -69,6 +73,7 @@ use suzatary_inbox::secretary::{inbox, inbox_event, inbox_reading, proposer};
 use suzatary_lines::secretary::{conversations, prune, rescrub};
 use suzatary_mail::mail::account;
 use suzatary_memory::secretary::salted_text;
+use suzatary_services::repos::Patch;
 use suzatary_services::web;
 
 pub enum Postman {
@@ -98,13 +103,24 @@ impl Post for Postman {
 }
 
 /// What performs a tapped act, held beside the record rather than in it.
-pub enum Acting {
-    /// This build performs no act; a tap records why.
-    NotYet,
+pub struct Acting {
+    pub conversations: ActingConversations,
+    /// For announcing only: the worker would claim Thinking.
+    pub workers: Arc<Workers>,
+    pub publishing: Arc<Publishing>,
+    pub drive: Arc<ReadOnly>,
+    pub kept: Blobs,
+    pub coder: Arc<Coder>,
+    pub signing: Arc<SignIns>,
+    pub ledger: Arc<Ledger>,
+    pub outside: Outside,
+}
+
+/// What a tap on the web, a calendar or a Microsoft sign-in reaches.
+pub enum Outside {
     Real {
         /// Read at the tap, so an account added since startup signs in.
         roster: Arc<dyn Edits + Send + Sync>,
-        conversations: ActingConversations,
         tables: Arc<Tables>,
         /// Loads the sink tables an insert is performed through.
         sinks: Arc<Deployed>,
@@ -112,29 +128,12 @@ pub enum Acting {
         /// Claims each performed insert, once.
         inserts: Dir,
         inbox: ActingInbox,
-        /// For announcing only: the worker would claim Thinking.
-        workers: Arc<Workers>,
-        publishing: Arc<Publishing>,
-        drive: Arc<ReadOnly>,
-        kept: Blobs,
-        coder: Arc<Coder>,
-        signing: Arc<SignIns>,
         /// Rung when a device flow ends, so the box files again.
         ended: Arc<dyn Fn() + Send + Sync>,
-        ledger: Arc<Ledger>,
     },
-    /// The fixture's performer: no network and no thread.
+    /// The fixture's: no network and no thread.
     #[cfg(feature = "fixture")]
-    Recording {
-        conversations: ActingConversations,
-        workers: Arc<Workers>,
-        publishing: Arc<Publishing>,
-        drive: Arc<ReadOnly>,
-        kept: Blobs,
-        coder: Arc<Coder>,
-        signing: Arc<SignIns>,
-        ledger: Arc<Ledger>,
-    },
+    Recorded,
 }
 
 /// The conversations store, `'static` because a flow's own thread writes its end.
@@ -152,7 +151,7 @@ pub struct ActingStores {
 /// The fixture's local repositories under `fixture-repos/`, never GitHub.
 #[cfg(feature = "fixture")]
 #[must_use]
-pub fn fixture_mirrors(instance: &Instance) -> Arc<Mirrors> {
+pub(crate) fn fixture_mirrors(instance: &Instance) -> Arc<Mirrors> {
     Arc::new(Mirrors::new(
         instance.data().join("fixture-mirrors"),
         suzatary_io_sources::repos::Source::Local {
@@ -189,23 +188,8 @@ impl Publishing {
         &self,
         (id, index, object): (&ConversationId, usize, &inbox::ProposalId),
         proposer: &proposer::Proposer,
-        act: &Act,
+        (repo, base, patch, message): (&RepoName, &CommitId, &Patch, &str),
     ) -> Performed {
-        let Act::Patch {
-            repo,
-            base,
-            patch,
-            message,
-            ..
-        } = act
-        else {
-            return Performed::Tried(Tried::NotSent {
-                reason: format!(
-                    "not a change to a repository: {}",
-                    act.sentence(suzatary_services::plugin::Release::none())
-                ),
-            });
-        };
         let Some(author) = self.author.clone() else {
             return Performed::Tried(Tried::NotSent {
                 reason: "this box has no git user.name and user.email to commit as".to_owned(),
@@ -260,14 +244,9 @@ impl Acting {
         signing: Arc<SignIns>,
         ended: Arc<dyn Fn() + Send + Sync>,
     ) -> Self {
-        Acting::Real {
-            roster: Arc::new(crate::instance::InstanceEdits::of(instance)),
+        Acting {
             conversations: stores.conversations,
-            tables: Arc::new(crate::commands::plugin::tables(instance)),
-            sinks: Arc::new(Deployed::of(instance)),
-            searching: Box::new(crate::interpreters::Searching::of(instance)),
-            inserts: Dir::new(instance.paths.sinks.clone()),
-            inbox: stores.inbox,
+            workers,
             publishing: Arc::new(Publishing {
                 mirrors: crate::interpreters::mirrors(instance),
                 author: Author::of_this_box(),
@@ -278,10 +257,17 @@ impl Acting {
                 firing: Firing::of(instance),
                 conversations: stores.conversations,
             }),
-            workers,
             signing,
-            ended,
             ledger: Arc::new(crate::commands::mail::ledger(instance)),
+            outside: Outside::Real {
+                roster: Arc::new(crate::instance::InstanceEdits::of(instance)),
+                tables: Arc::new(crate::commands::plugin::tables(instance)),
+                sinks: Arc::new(Deployed::of(instance)),
+                searching: Box::new(crate::interpreters::Searching::of(instance)),
+                inserts: Dir::new(instance.paths.sinks.clone()),
+                inbox: stores.inbox,
+                ended,
+            },
         }
     }
 
@@ -294,7 +280,7 @@ impl Acting {
         workers: Arc<Workers>,
         signing: Arc<SignIns>,
     ) -> Self {
-        Acting::Recording {
+        Acting {
             conversations: stores.conversations,
             workers,
             publishing: Arc::new(Publishing {
@@ -312,25 +298,13 @@ impl Acting {
             }),
             signing,
             ledger: Arc::new(crate::commands::mail::ledger(instance)),
+            outside: Outside::Recorded,
         }
     }
 
     /// A tapped noise card: its sender leaves the triage queue.
-    fn silenced(&self, sender: &str, act: &Act) -> Performed {
-        let ledger = match self {
-            Acting::NotYet => {
-                return Performed::Tried(Tried::NotSent {
-                    reason: format!(
-                        "senders are not silenced by this build: {}",
-                        act.sentence(suzatary_services::plugin::Release::none())
-                    ),
-                });
-            }
-            Acting::Real { ledger, .. } => ledger,
-            #[cfg(feature = "fixture")]
-            Acting::Recording { ledger, .. } => ledger,
-        };
-        match crate::commands::mail::silence(ledger, sender) {
+    fn silenced(&self, sender: &str) -> Performed {
+        match crate::commands::mail::silence(&self.ledger, sender) {
             Ok(added) => Performed::Done(Done::Acted {
                 what: format!("{} is left out of triage", added.noise_added),
             }),
@@ -340,19 +314,6 @@ impl Acting {
         }
     }
 
-    /// What a tapped calendar event comes to; `None` for any other act.
-    fn written(&self, effect: &EffectName, act: &Act) -> Option<Performed> {
-        let Act::CalendarEvent {
-            account,
-            provider,
-            event,
-        } = act
-        else {
-            return None;
-        };
-        Some(self.calendar_event(account, *provider, (event, effect)))
-    }
-
     /// The tapped event, inserted into the calendar at `provider` through the account's sink
     /// table. A Microsoft calendar is never written through a Google table, nor the reverse: with
     /// no table of that provider's insert bundle for the account, nothing is sent.
@@ -360,15 +321,11 @@ impl Acting {
         &self,
         account: &EmailAddress,
         provider: Provider,
-        named @ (event, _): (&NewEvent, &EffectName),
+        named: (&NewEvent, &EffectName),
     ) -> Performed {
         let not_sent = |reason: String| Performed::Tried(Tried::NotSent { reason });
-        match self {
-            Acting::NotYet => not_sent(format!(
-                "calendars are not written by this build: {}",
-                event.sentence()
-            )),
-            Acting::Real {
+        match &self.outside {
+            Outside::Real {
                 roster,
                 sinks,
                 inserts,
@@ -391,62 +348,62 @@ impl Acting {
                 }
             }
             #[cfg(feature = "fixture")]
-            Acting::Recording { .. } => not_sent(format!(
+            Outside::Recorded => not_sent(format!(
                 "the fixture writes no calendar: {}",
-                event.sentence()
+                named.0.sentence()
             )),
         }
     }
 
-    fn sign_in(&self, object: &inbox::ProposalId) -> Performed {
-        use Clock as _;
-        let now = SystemClock.now();
-        match self {
-            Acting::NotYet => Performed::Tried(Tried::NotSent {
-                reason: format!(
-                    "sign-ins are not driven by this build; {}",
-                    suzatary_server::serve::sign_ins::AT_A_TERMINAL
-                ),
-            }),
-            Acting::Real { signing, .. } => signing.begin(object, now),
+    /// Read the web once, as the tap allows.
+    fn read_web(&self, id: &ConversationId, request: &web::WebRequest) -> Performed {
+        let answered = match &self.outside {
+            Outside::Real { searching, .. } => crate::interpreters::web_performed(
+                &suzatary_io_sources::web::Fetcher::new(std::time::Duration::from_secs(10)),
+                searching,
+                request,
+                suzatary_io_sources::web::Pass::Tapped,
+            ),
             #[cfg(feature = "fixture")]
-            Acting::Recording { signing, .. } => signing.begin(object, now),
-        }
+            Outside::Recorded => fixture_web(request),
+        };
+        web_turn(self.conversations, id, request, answered)
     }
 
-    fn read_document(&self, id: &ConversationId, path: &DrivePath, act: &Act) -> Performed {
-        match self {
-            Acting::NotYet => Performed::Tried(Tried::NotSent {
-                reason: format!(
-                    "documents are not read by this build: {}",
-                    act.sentence(suzatary_services::plugin::Release::none())
-                ),
-            }),
-            Acting::Real {
-                conversations,
-                drive,
-                kept,
+    /// Begin the device flow that authorises `account` for `slot`.
+    fn authorise(
+        &self,
+        at: (&ConversationId, usize),
+        object: &inbox::ProposalId,
+        (account, slot): (&EmailAddress, Slot),
+        consent: Consent,
+    ) -> Performed {
+        match &self.outside {
+            Outside::Real {
+                roster,
+                tables,
+                inbox,
+                ended,
                 ..
-            } => drive_turn(conversations, kept, id, path, drive.read(path)),
+            } => begin_real(
+                Flow {
+                    conversations: self.conversations,
+                    inbox,
+                    workers: &self.workers,
+                    ended,
+                    at,
+                    object,
+                },
+                (roster.as_ref(), tables),
+                (account, slot),
+                consent,
+            ),
             #[cfg(feature = "fixture")]
-            Acting::Recording {
-                conversations,
-                drive,
-                kept,
-                ..
-            } => drive_turn(conversations, kept, id, path, drive.read(path)),
+            Outside::Recorded => {
+                begin_recording(self.conversations, &self.workers, at, (account, slot))
+            }
         }
     }
-}
-
-/// A tap this build does not perform: `what` it does not do, and the act's sentence.
-fn not_by_this_build(what: &str, act: &Act) -> Performed {
-    Performed::Tried(Tried::NotSent {
-        reason: format!(
-            "{what}: {}",
-            act.sentence(suzatary_services::plugin::Release::none())
-        ),
-    })
 }
 
 impl suzatary_server::secretary::routes::Perform for Acting {
@@ -459,149 +416,63 @@ impl suzatary_server::secretary::routes::Perform for Acting {
         act: &Act,
         consent: Consent,
     ) -> Performed {
-        if let Act::SignIn { .. } = act {
-            return self.sign_in(object);
-        }
-        // A coding session spends the account's usage, so only the tap fires it.
-        if let Act::CodingSession { task } = act {
-            return match self {
-                Acting::NotYet => {
-                    not_by_this_build("coding sessions are not started by this build", act)
-                }
-                Acting::Real { coder, .. } => coder.start((id, index), &object.effect(), task),
-                #[cfg(feature = "fixture")]
-                Acting::Recording { coder, .. } => coder.start((id, index), &object.effect(), task),
-            };
-        }
-        if let Act::Patch { .. } = act {
-            return match self {
-                Acting::NotYet => not_by_this_build("changes are not pushed by this build", act),
-                Acting::Real { publishing, .. } => {
-                    publishing.publish((id, index, object), proposer, act)
-                }
-                #[cfg(feature = "fixture")]
-                Acting::Recording { publishing, .. } => {
-                    publishing.publish((id, index, object), proposer, act)
-                }
-            };
-        }
-        if let Act::Noise { sender, .. } = act {
-            return self.silenced(sender, act);
-        }
-        if let Some(written) = self.written(&object.effect(), act) {
-            return written;
-        }
-        // The allowed read's interpreter, so the document arrives redacted.
-        if let Act::DriveRead { path, .. } = act {
-            return self.read_document(id, path, act);
-        }
-        if let Act::Web { request, .. } = act {
-            return match self {
-                Acting::NotYet => {
-                    not_by_this_build("web requests are not performed by this build", act)
-                }
-                Acting::Real {
-                    conversations,
-                    searching,
-                    ..
-                } => {
-                    let fetcher =
-                        suzatary_io_sources::web::Fetcher::new(std::time::Duration::from_secs(10));
-                    web_turn(
-                        conversations,
-                        id,
-                        request,
-                        crate::interpreters::web_performed(
-                            &fetcher,
-                            searching,
-                            request,
-                            suzatary_io_sources::web::Pass::Tapped,
-                        ),
-                    )
-                }
-                #[cfg(feature = "fixture")]
-                Acting::Recording { conversations, .. } => {
-                    web_turn(conversations, id, request, fixture_web(request))
-                }
-            };
-        }
-        match self {
-            Acting::NotYet => Performed::Tried(Tried::NotSent {
-                reason: format!(
-                    "acts are not yet performed by this build — {} was not begun",
-                    act.sentence(suzatary_services::plugin::Release::none())
-                ),
-            }),
-            Acting::Real {
-                roster,
-                conversations,
-                tables,
-                inbox,
-                workers,
-                ended,
+        use Clock as _;
+        match act {
+            Act::SignIn { .. } => self.signing.begin(object, SystemClock.now()),
+            // A coding session spends the account's usage, so only the tap fires it.
+            Act::CodingSession { task } => self.coder.start((id, index), &object.effect(), task),
+            Act::Patch {
+                repo,
+                base,
+                patch,
+                message,
                 ..
-            } => begin_real(
-                roster.as_ref(),
-                conversations,
-                tables.as_ref(),
-                inbox,
-                (workers, ended),
-                (id, index),
-                object,
-                act,
-                consent,
+            } => {
+                self.publishing
+                    .publish((id, index, object), proposer, (repo, base, patch, message))
+            }
+            Act::Noise { sender, .. } => self.silenced(sender),
+            Act::CalendarEvent(CalendarInsert {
+                account,
+                provider,
+                event,
+            }) => self.calendar_event(account, *provider, (event, &object.effect())),
+            // The allowed read's interpreter, so the document arrives redacted.
+            Act::DriveRead { path, .. } => drive_turn(
+                self.conversations,
+                &self.kept,
+                id,
+                path,
+                self.drive.read(path),
             ),
-            #[cfg(feature = "fixture")]
-            Acting::Recording {
-                conversations,
-                workers,
-                ..
-            } => begin_recording(conversations, workers, (id, index), act),
+            Act::Web { request, .. } => self.read_web(id, request),
+            Act::Consent(SlotConsent { slot, account }) => {
+                self.authorise((id, index), object, (account, *slot), consent)
+            }
+            Act::Secret { .. }
+            | Act::Device(_)
+            | Act::SignInCode { .. }
+            | Act::UnlockStore { .. }
+            | Act::Connect { .. }
+            | Act::Disconnect { .. }
+            | Act::Grant { .. }
+            | Act::Retract { .. }
+            | Act::AuthCode { .. }
+            | Act::Erase { .. }
+            | Act::Afresh { .. }
+            | Act::Restore { .. } => Performed::Tried(Tried::NotSent {
+                reason: "a secret act is not a device flow".to_owned(),
+            }),
         }
     }
 }
 
-#[expect(
-    clippy::too_many_arguments,
-    reason = "one value per thing the flow needs, none of them optional"
-)]
 fn begin_real(
-    roster: &dyn Edits,
-    conversations: ActingConversations,
-    tables: &Tables,
-    inbox: &ActingInbox,
-    (workers, ended): (&Arc<Workers>, &Arc<dyn Fn() + Send + Sync>),
-    (id, index): (&ConversationId, usize),
-    object: &inbox::ProposalId,
-    act: &Act,
+    flow: Flow<'_>,
+    (roster, tables): (&dyn Edits, &Tables),
+    (account, slot): (&EmailAddress, Slot),
     consent: Consent,
 ) -> Performed {
-    let (account, consent_for) = match act {
-        Act::Consent { slot, account } => (account, *slot),
-        Act::Secret { .. }
-        | Act::Web { .. }
-        | Act::Patch { .. }
-        | Act::DriveRead { .. }
-        | Act::CodingSession { .. }
-        | Act::Device(_)
-        | Act::SignIn { .. }
-        | Act::SignInCode { .. }
-        | Act::UnlockStore { .. }
-        | Act::Connect { .. }
-        | Act::Disconnect { .. }
-        | Act::Grant { .. }
-        | Act::Retract { .. }
-        | Act::AuthCode { .. }
-        | Act::CalendarEvent { .. }
-        | Act::Erase { .. }
-        | Act::Afresh { .. }
-        | Act::Noise { .. }
-        | Act::Restore { .. } => {
-            return Performed::Tried(Tried::NotSent {
-                reason: "a secret act is not a device flow".to_owned(),
-            });
-        }
-    };
     let accounts = match roster
         .declared()
         .map_err(|failed| failed.to_string())
@@ -629,7 +500,7 @@ fn begin_real(
     };
 
     let named = named.to_string();
-    let signing = match Signing::begin(by, consent_for, (&consent, tables)) {
+    let signing = match Signing::begin(by, slot, (&consent, tables)) {
         Ok(signing) => signing,
         Err(failed) => {
             tracing::warn!(
@@ -645,15 +516,7 @@ fn begin_real(
             });
         }
     };
-    Flow {
-        conversations,
-        inbox,
-        workers,
-        ended,
-        at: (id, index),
-        object,
-    }
-    .announce(signing, account, named)
+    flow.announce(signing, account, named)
 }
 
 struct Flow<'a> {
@@ -1083,34 +946,8 @@ fn begin_recording(
     conversations: &ConversationStores,
     workers: &Arc<Workers>,
     (id, index): (&ConversationId, usize),
-    act: &Act,
+    (account, slot): (&EmailAddress, Slot),
 ) -> Performed {
-    let (account, slot) = match act {
-        Act::Consent { slot, account } => (account, slot.name()),
-        Act::Secret { .. }
-        | Act::Web { .. }
-        | Act::Patch { .. }
-        | Act::DriveRead { .. }
-        | Act::CodingSession { .. }
-        | Act::Device(_)
-        | Act::SignIn { .. }
-        | Act::SignInCode { .. }
-        | Act::UnlockStore { .. }
-        | Act::Connect { .. }
-        | Act::Disconnect { .. }
-        | Act::Grant { .. }
-        | Act::Retract { .. }
-        | Act::AuthCode { .. }
-        | Act::CalendarEvent { .. }
-        | Act::Erase { .. }
-        | Act::Afresh { .. }
-        | Act::Noise { .. }
-        | Act::Restore { .. } => {
-            return Performed::Tried(Tried::NotSent {
-                reason: "a secret act is not a device flow".to_owned(),
-            });
-        }
-    };
     // Fixed, for byte-stable scenes.
     let now =
         prodrome_data::literal::Datetime::new(2026, 9, 14, 9, 0, 0, 0).expect("a real instant");
@@ -1121,7 +958,7 @@ fn begin_recording(
          enter the code ABCD-EFGH to authenticate for {account}; the code expires at {expires_at}"
     );
     append_act_turn(conversations, (id, index), at, announced);
-    let what = format!("{slot} grant stored for {account}");
+    let what = format!("{} grant stored for {account}", slot.name());
     append_note(conversations, id, at, what.clone());
     workers.announce(id);
     Performed::Done(Done::Acted { what })
@@ -1250,26 +1087,7 @@ fn record(
 pub struct Args {
     /// What to do.
     #[command(subcommand)]
-    command: Command,
-}
-
-/// A verb over a store named on the command line, or one over the instance's stores.
-#[derive(Debug, clap::Subcommand)]
-enum Command {
-    /// Print, per conversation of a copy of the lines, the turns owed by the reading before the
-    /// claim and by the claim's, the turns a start before the claim sent beside those the first
-    /// start under it claims, and whether the turns' order moves; then the counts, and both
-    /// differences. Writes nothing; needs no server and no key.
-    Owed {
-        /// Compare today's readings with the next deploy's.
-        #[arg(long, required = true)]
-        compare: bool,
-        /// The lines' directory, a scratch copy of the box's.
-        #[arg(long)]
-        store: std::path::PathBuf,
-    },
-    #[command(flatten)]
-    Instance(Action),
+    command: Action,
 }
 
 #[derive(Debug, clap::Subcommand)]
@@ -1409,76 +1227,7 @@ use suzatary_services::web::WebAnswer;
 const STALE_HOURS: f64 = 1.0;
 
 pub fn run(path: &Path, args: &Args) -> anyhow::Result<()> {
-    match &args.command {
-        Command::Owed { compare: _, store } => {
-            use Clock as _;
-            owed_compare(store, SystemClock.now(), &mut std::io::stdout())
-        }
-        Command::Instance(action) => act(&Instance::open(path)?, action),
-    }
-}
-
-/// `suzatary secretary owed --compare --store <lines>`: the lines at `store`, read and never
-/// written, compared at `now` ([`suzatary_lines::secretary::compare`]).
-pub fn owed_compare(
-    store: &Path,
-    now: capability::Datetime,
-    out: &mut dyn std::io::Write,
-) -> anyhow::Result<()> {
-    use suzatary_lines::secretary::compare::{Order, compare};
-    anyhow::ensure!(store.is_dir(), "no lines at {}", store.display());
-    let lines: Objects<_> = Objects::open(store);
-    let compared = compare(&lines, now)?;
-    let (mut owed, mut resumed, mut reordered, mut unread) = (0, 0, 0, 0);
-    let (mut owed_apart, mut claimed_beyond, mut past) = (0, 0, 0);
-    for (id, read) in &compared {
-        match read {
-            Ok(read) => {
-                owed += read.owed.len();
-                resumed += read.resumed.len();
-                let apart = read
-                    .owed
-                    .iter()
-                    .filter(|turn| !read.owed_by_claims.contains(turn))
-                    .chain(
-                        read.owed_by_claims
-                            .iter()
-                            .filter(|turn| !read.owed.contains(turn)),
-                    )
-                    .count();
-                let beyond = read
-                    .claimed
-                    .iter()
-                    .filter(|turn| !read.resumed.contains(turn))
-                    .count();
-                owed_apart += apart;
-                past += usize::from(!read.past.is_empty());
-                claimed_beyond += beyond;
-                let order = match read.order {
-                    Order::Kept => "the turns keep their order".to_owned(),
-                    Order::Moves { from } => {
-                        reordered += 1;
-                        format!("the turns' order moves from turn {from}")
-                    }
-                };
-                writeln!(
-                    out,
-                    "{id}: owed {:?}, by the claim {:?}; a start sent {:?}, the first start claims {:?}; past the bound alone {:?}; {order}",
-                    read.owed, read.owed_by_claims, read.resumed, read.claimed, read.past,
-                )?;
-            }
-            Err(refused) => {
-                unread += 1;
-                writeln!(out, "{id}: does not fold: {refused}")?;
-            }
-        }
-    }
-    let all = compared.len();
-    writeln!(
-        out,
-        "{all} conversations: {owed} turns owed, {resumed} a start sent, {reordered} reordered, {unread} that do not fold; {owed_apart} turns owed by one reading alone, {claimed_beyond} the first start claims that no start sent; {past} conversations whose next write that asks nothing writes the box's sentence"
-    )?;
-    Ok(())
+    act(&Instance::open(path)?, &args.command)
 }
 
 fn act(instance: &Instance, action: &Action) -> anyhow::Result<()> {
@@ -1567,7 +1316,7 @@ pub fn census(instance: &Instance, out: &mut dyn std::io::Write) -> anyhow::Resu
 }
 
 /// `prune-lines`: the census, in megabytes, then, with `apply`, each dead line husked.
-pub fn prune_lines(
+pub(crate) fn prune_lines(
     instance: &Instance,
     large: usize,
     apply: bool,
@@ -1735,7 +1484,7 @@ pub fn dismiss(
         },
         reason,
     )
-    .map_err(|refusal| anyhow::anyhow!("{}", refusal.message()))?;
+    .map_err(crate::commands::sentence)?;
     println!("secretary: dismissed proposal {index} of {id} — {reason}");
     transcript(
         &stored,
@@ -1792,10 +1541,7 @@ fn wired(instance: &Instance, first: Option<&str>) -> anyhow::Result<Wired> {
         opened: Opened::of(instance, DECLARED),
         first: Stores::of(named, &signers),
         rest,
-        brain: crate::interpreters::brain(
-            instance,
-            suzatary_io_local::model_health::beside(&instance.mail.heartbeat),
-        ),
+        brain: crate::interpreters::brain(instance, instance.model_health()),
     })
 }
 
@@ -1834,7 +1580,7 @@ pub(crate) fn keep(
     };
     let wired = wired(instance, None)?;
     let written = secretary::keep::keep(&wired.bound(), &instance.deployment, reading, on_closed)
-        .map_err(|refused| anyhow::anyhow!("{}", refused.message()))?;
+        .map_err(crate::commands::sentence)?;
     for (id, write) in written {
         let did = match write {
             Write::Add(_) => "filed",
@@ -1869,7 +1615,7 @@ pub fn scripted_round(
             Kind::Topic,
             caps.clock.now(),
         )
-        .map_err(|refusal| anyhow::anyhow!("{}", refusal.message()))?;
+        .map_err(crate::commands::sentence)?;
     }
     let owner = Actor::new(suzatary_connect::cast::CAST.owner.actor)?;
     secretary::converse(
@@ -1885,7 +1631,7 @@ pub fn scripted_round(
         },
         "the fixture's scripted round",
     )
-    .map_err(|refusal| anyhow::anyhow!("{}", refusal.message()))?;
+    .map_err(crate::commands::sentence)?;
     Ok(())
 }
 
@@ -1906,12 +1652,12 @@ pub fn scripted_review(
         &chains,
         &system_prompt(caps.manuals),
     )
-    .map_err(|refusal| anyhow::anyhow!("{}", refusal.message()))?
+    .map_err(crate::commands::sentence)?
     {
         Pass::Nothing => return Ok(()),
         Pass::Cards(noticed) => noticed.run,
     };
-    match run.map_err(|refusal| anyhow::anyhow!("{}", refusal.message()))? {
+    match run.map_err(crate::commands::sentence)? {
         Run::Done(_) => Ok(()),
         Run::Paused(limited) => {
             anyhow::bail!("the fixture's review did not start: {limited}")
@@ -2000,7 +1746,7 @@ fn begun_topic(instance: &Instance) -> anyhow::Result<ConversationId> {
         Kind::Topic,
         caps.clock.now(),
     )
-    .map_err(|refusal| anyhow::anyhow!("{}", refusal.message()))?;
+    .map_err(crate::commands::sentence)?;
     Ok(id)
 }
 
@@ -2020,12 +1766,12 @@ fn run_brief(
             Kind::Topic,
             caps.clock.now(),
         )
-        .map_err(|refusal| anyhow::anyhow!("{}", refusal.message()))?;
+        .map_err(crate::commands::sentence)?;
         id
     } else {
         let id = DEFAULT.clone();
         conversations::read_or_open_default(caps.conversations, caps.model, &id, caps.clock.now())
-            .map_err(|refusal| anyhow::anyhow!("{}", refusal.message()))?;
+            .map_err(crate::commands::sentence)?;
         id
     };
 
@@ -2095,7 +1841,7 @@ fn ask_brief(
             },
             &system_prompt(caps.manuals),
         )
-        .map_err(|refusal| anyhow::anyhow!("{}", refusal.message()));
+        .map_err(crate::commands::sentence);
     };
     append_note(
         &wired.opened.remembering.conversations,
@@ -2263,7 +2009,7 @@ fn reviewed_json(reviewed: usize, standing: usize) -> serde_json::Value {
 }
 
 /// Exit status of a round paused by a model limit: neither a stamped sweep nor a failed pass.
-pub const PAUSED: i32 = 3;
+pub(crate) const PAUSED: i32 = 3;
 
 /// Say the round did not start, and exit [`PAUSED`].
 fn paused(what: &str, limited: &Limited, json: bool, mut counts: serde_json::Value) -> ! {
@@ -2428,14 +2174,14 @@ fn reviews(instance: &Instance, since: Option<&str>) -> anyhow::Result<()> {
     };
     let store = conversations(instance);
     let found = secretary::review::reviews(store.conversations(), day)
-        .map_err(|refusal| anyhow::anyhow!("{}", refusal.message()))?;
+        .map_err(crate::commands::sentence)?;
     for unreadable in &found.unreadable {
         eprintln!("secretary: {unreadable}");
     }
     let found = found.items;
     // Outages interleave, so a gap cannot look complete.
     let failed = secretary::review::failures(store.conversations(), day)
-        .map_err(|refusal| anyhow::anyhow!("{}", refusal.message()))?
+        .map_err(crate::commands::sentence)?
         .items;
     if found.is_empty() && failed.is_empty() {
         println!("secretary: no batches were reviewed on or after {day}");
@@ -2474,13 +2220,12 @@ fn reviews(instance: &Instance, since: Option<&str>) -> anyhow::Result<()> {
 
 fn list(instance: &Instance) -> anyhow::Result<()> {
     let store = conversations(instance);
-    let conversations = conversations::list(store.conversations())
-        .map_err(|refusal| anyhow::anyhow!("{}", refusal.message()))?;
+    let conversations =
+        conversations::list(store.conversations()).map_err(crate::commands::sentence)?;
     if conversations.is_empty() {
         println!("secretary: no conversations yet");
     }
-    let fold = inbox::fold(&inbox(instance))
-        .map_err(|refusal| anyhow::anyhow!("{}", refusal.message()))?;
+    let fold = inbox::fold(&inbox(instance)).map_err(crate::commands::sentence)?;
     for stored in conversations {
         let standing = stored
             .proposals
@@ -2503,9 +2248,8 @@ fn list(instance: &Instance) -> anyhow::Result<()> {
 
 /// One line per open card: `setup` or `card`, its address, its title.
 fn waiting(instance: &Instance, out: &mut impl std::io::Write) -> anyhow::Result<()> {
-    let refused = |refusal: Refusal| anyhow::anyhow!("{}", refusal.message());
     let read = super::chains_read(instance);
-    let fold = inbox::fold(&inbox(instance)).map_err(refused)?;
+    let fold = inbox::fold(&inbox(instance)).map_err(crate::commands::sentence)?;
     for card in suzatary_topics::secretary::readings::waiting(&fold, &read.set(SystemClock.now())) {
         let kind = if suzatary_pages::card::is_setup(&card.by) {
             "setup"
@@ -2526,8 +2270,8 @@ fn show(instance: &Instance, id: &str) -> anyhow::Result<()> {
     let store = conversations(instance);
     let held = suzatary_lines::secretary::transcript::keys(store.conversations())?;
     let id = ConversationId::among(id, &held)?;
-    let stored = conversations::read(store.conversations(), &id)
-        .map_err(|refusal| anyhow::anyhow!("{}", refusal.message()))?;
+    let stored =
+        conversations::read(store.conversations(), &id).map_err(crate::commands::sentence)?;
     match &stored.model {
         Some(model) => println!("{}  {}  ({model})", stored.id, stored.title),
         None => println!("{}  {}", stored.id, stored.title),
@@ -2544,7 +2288,7 @@ fn show(instance: &Instance, id: &str) -> anyhow::Result<()> {
 fn lines_of(instance: &Instance, stored: &store::Stored) -> anyhow::Result<Lines> {
     inbox::fold(&inbox(instance))
         .map(|fold| stored.lines(&fold))
-        .map_err(|refusal| anyhow::anyhow!("{}", refusal.message()))
+        .map_err(crate::commands::sentence)
 }
 
 /// Print a conversation as plain text; the model's prose is the least trusted string here.

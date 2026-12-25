@@ -95,13 +95,57 @@ impl Step {
     /// ([`suzatary_conversations::secretary::search::words`]), whatever its words. A turn of
     /// another step may still say none: its text may be blank.
     #[must_use]
-    pub fn says_nothing(&self) -> bool {
+    pub(crate) fn says_nothing(&self) -> bool {
         match self {
             Step::Noted | Step::Acts | Step::Works => true,
             Step::Opened { .. }
             | Step::Asks
             | Step::Edits
             | Step::Answers
+            | Step::Rewound { .. }
+            | Step::Proposed
+            | Step::Coding { .. }
+            | Step::Titled
+            | Step::Resealed { .. }
+            | Step::Erased { .. }
+            | Step::Still
+            | Step::Again { .. }
+            | Step::Began { .. } => false,
+        }
+    }
+
+    /// Whether a line of this step asks the box for an answer.
+    #[must_use]
+    pub(crate) fn asks(&self) -> bool {
+        match self {
+            Step::Asks | Step::Edits => true,
+            Step::Opened { .. }
+            | Step::Noted
+            | Step::Acts
+            | Step::Answers
+            | Step::Works
+            | Step::Rewound { .. }
+            | Step::Proposed
+            | Step::Coding { .. }
+            | Step::Titled
+            | Step::Resealed { .. }
+            | Step::Erased { .. }
+            | Step::Still
+            | Step::Again { .. }
+            | Step::Began { .. } => false,
+        }
+    }
+
+    /// Whether a line of this step ends the wait of every question it rests on: the box's answer
+    /// or its note, or a stop.
+    #[must_use]
+    pub(crate) fn ends_asking(&self) -> bool {
+        match self {
+            Step::Answers | Step::Noted | Step::Acts => true,
+            Step::Opened { .. }
+            | Step::Asks
+            | Step::Edits
+            | Step::Works
             | Step::Rewound { .. }
             | Step::Proposed
             | Step::Coding { .. }

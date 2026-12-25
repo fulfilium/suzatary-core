@@ -2,6 +2,7 @@
 //! answer for the same objects. A conversation's reading takes the inbox's class by reference:
 //! its objects are already in the module, and nothing crosses again.
 
+use crate::asks::Asks;
 use crate::topics::TopicReading;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use suzatary_base::conversation_id::DEFAULT;
@@ -113,10 +114,9 @@ fn answered_blocks<'a>(
 
 #[wasm_bindgen]
 impl Proposals {
-    /// Every proposal, oldest first, with its state and its value at `at` (ISO), each priced
-    /// through `chains` by the todo it serves. A remember card's words are found in the memory as
-    /// its route answers it, or read as unread for `undefined`. Said beside it: the chains it was
-    /// priced without (`failed`).
+    /// Every proposal, oldest first, with its state and value at `at` (ISO), priced through
+    /// `chains`; a remember card's words come from the memory, unread for `undefined`. `failed`:
+    /// the chains priced without.
     pub fn inbox(
         &self,
         at: &str,
@@ -126,27 +126,8 @@ impl Proposals {
         let at = parse_instant("at", at).map_err(refused)?;
         let now = datetime_of(at).map_err(|e| refused(format!("at: {e}")))?;
         let memory = memory_of(memory)?;
-        let inbox = readings::inbox(&self.fold()?, &chains.set(now), memory.as_ref());
+        let inbox = readings::inbox(self.fold()?, &chains.set(now), memory.as_ref());
         read(&inbox, &inbox.failed)
-    }
-
-    /// The taps the box has still to perform at `at` (ISO): the writes that are not
-    /// over until it answers them, though it holds them. None where the inbox does not read.
-    pub fn unperformed(&self, at: &str) -> Result<Vec<String>, JsError> {
-        let at = parse_instant("at", at).map_err(refused)?;
-        let now = datetime_of(at).map_err(|e| refused(format!("at: {e}")))?;
-        let fold = self.fold().ok();
-        Ok(fold
-            .iter()
-            .flat_map(Fold::objects)
-            .flat_map(|object| {
-                object
-                    .taps
-                    .iter()
-                    .filter(move |tap| verdict(object, tap, now) == Verdict::Perform)
-                    .map(|tap| tap.name.to_hex())
-            })
-            .collect())
     }
 
     /// `rows` (`[ProposalRow]`, as the box drew them) decided as `decisions` (`{proposal: Standing}`)
@@ -156,10 +137,52 @@ impl Proposals {
         let own = card_standings(parsed("decisions", decisions)?);
         let fold = self.fold().ok();
         for row in &mut rows {
-            decided::join(row, fold.as_ref(), &own);
+            decided::join(row, fold, &own);
         }
         json(&rows)
     }
+}
+
+impl Proposals {
+    /// The taps of this device the box has still to perform at `at` (ISO): the writes that are not
+    /// over until it answers them, though it holds them. Where the inbox does not read, as while what
+    /// a pull landed is not all here yet, every standing write: none of them is seen to be done with.
+    fn unperformed(&self, at: &str) -> Result<Vec<String>, JsError> {
+        let at = parse_instant("at", at).map_err(refused)?;
+        let now = datetime_of(at).map_err(|e| refused(format!("at: {e}")))?;
+        let own: BTreeSet<String> = self.0.own_names().collect();
+        if own.is_empty() {
+            return Ok(Vec::new());
+        }
+        let Ok(fold) = self.fold() else {
+            return Ok(own.into_iter().collect());
+        };
+        Ok(fold
+            .objects()
+            .flat_map(|object| {
+                object
+                    .taps
+                    .iter()
+                    .filter(move |tap| verdict(object, tap, now) == Verdict::Perform)
+                    .map(|tap| tap.name.to_hex())
+                    .filter(|name| own.contains(name))
+            })
+            .collect())
+    }
+}
+
+/// `[<name>]`: the writes of this device the box has still to answer at `at` (ISO).
+#[wasm_bindgen]
+pub fn unanswered(
+    asks: &Asks,
+    proposals: &Proposals,
+    lines: &Lines,
+    at: &str,
+) -> Result<String, JsError> {
+    let mut names = asks.open_asks()?;
+    names.extend(proposals.unperformed(at)?);
+    names.extend(lines.0.unanswered().iter().map(|name| name.to_hex()));
+    json(&names)
 }
 
 /// The lines this replica holds, each print decoded once as it is held. A slot whose key is not
@@ -206,9 +229,8 @@ impl Lines {
         json(&moved)
     }
 
-    /// Of the conversations `ids` (`[<id>, …]`), those whose every line, and every node they rest
-    /// on, is held: what a search over the words held reads, asked of the conversations a
-    /// landing touched.
+    /// Of the conversations `ids` (`[<id>, …]`), those held whole, lines and nodes rested on: what
+    /// a search over the words held reads.
     pub fn whole_of(&mut self, ids: &str) -> Result<String, JsError> {
         let ids: Vec<String> = parsed("ids", ids)?;
         let mut whole = Vec::new();
@@ -268,8 +290,7 @@ impl Lines {
         Ok(self.0.outlines().frontier(&id).is_some())
     }
 
-    /// `[<name>, …]`: every key held that is dead (the prints name it erased, the box's rule
-    /// retires it, or `told` names it): what a purge forgets.
+    /// `[<name>, …]`: every dead key held (erased, retired or `told`): what a purge forgets.
     pub fn owed(&mut self, told: &str) -> Result<String, JsError> {
         let told: BTreeSet<KeyName> = parsed("told", told)?;
         json(&self.0.owed(&told))
@@ -362,7 +383,7 @@ impl Lines {
             about: query::about(about.as_deref()).map_err(|r| said(&r))?,
         };
         let memory = memory_of(memory)?;
-        json(&self.payload(&id, &inbox.fold()?, &window, memory.as_ref())?)
+        json(&self.payload(&id, inbox.fold()?, &window, memory.as_ref())?)
     }
 
     /// One conversation's window as its page draws it, `asked` being `{before?, limit?, about?,
@@ -411,7 +432,7 @@ impl Lines {
         };
         let mut grouped = rounds::grouped(
             rounds::covering(&window, asked.from, |w| {
-                self.payload(&id, &fold, w, memory.as_ref())
+                self.payload(&id, fold, w, memory.as_ref())
             })?,
             &offsets,
         );
@@ -422,7 +443,7 @@ impl Lines {
             .iter_mut()
             .filter(|p| !p.drawn_by_the_box())
         {
-            decided::join(row, Some(&fold), &decisions);
+            decided::join(row, Some(fold), &decisions);
         }
         let p = &grouped.payload;
         let drawing = p
@@ -443,7 +464,7 @@ impl Lines {
             .iter()
             .filter_map(|d| given.get(&d.from).cloned())
             .map(|mut row| {
-                decided::join(&mut row, Some(&fold), &decisions);
+                decided::join(&mut row, Some(fold), &decisions);
                 row
             })
             .collect();
@@ -671,7 +692,7 @@ impl Lines {
     fn listed(&mut self, inbox: &Proposals) -> Result<ConversationsPayload, JsError> {
         let fold = inbox.fold()?;
         readings::listed(self.0.listed(|id, read| {
-            read.map(|(rounds, row)| readings::listed_row(id, rounds, row, &fold))
+            read.map(|(rounds, row)| readings::listed_row(id, rounds, row, fold))
                 .map_err(Clone::clone)
         }))
         .map_err(|e| refused(e.to_string()))
@@ -925,9 +946,10 @@ fn memory_of(memory: Option<String>) -> Result<Option<MemoryPayload>, JsError> {
 }
 
 impl Proposals {
-    pub(crate) fn fold(&self) -> Result<Fold, JsError> {
+    /// The proposals as the standing objects fold, made once per move.
+    pub(crate) fn fold(&self) -> Result<&Fold, JsError> {
         let read = self.0.reading()?.read().map_err(refused)?;
-        Ok(Fold::of(read.nodes))
+        Ok(self.0.folded.get_or_init(|| Fold::of(read.nodes)))
     }
 }
 

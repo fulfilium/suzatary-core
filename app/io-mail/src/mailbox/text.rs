@@ -51,7 +51,7 @@ pub fn body_text(body: &Value) -> String {
 /// entity; a number that is no character becomes U+FFFD, as a browser draws it. An unknown name
 /// or a `&` that opens no reference passes through unchanged.
 #[must_use]
-pub fn unescape_entities(text: &str) -> String {
+pub(crate) fn unescape_entities(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     let mut rest = text;
     while let Some(amp) = rest.find('&') {
@@ -193,7 +193,7 @@ static TAGS: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"<[^>]+>").expect("a
 /// Every link from every part: labelled anchors from the html parts, then bare URLs from html
 /// and plain, de-duplicated by URL. Every part, because a link may be only in the html.
 #[must_use]
-pub fn extract_links(body: &Value) -> Vec<MailLink> {
+pub(crate) fn extract_links(body: &Value) -> Vec<MailLink> {
     let mut html_parts = Vec::new();
     typed_parts(body, "text/html", &mut html_parts);
     let html = html_parts.concat();

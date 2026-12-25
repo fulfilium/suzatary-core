@@ -7,6 +7,7 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use suzatary_inbox::secretary::addition::{Addition, Provenance};
 use suzatary_services::plugin::{Pin, Release, Whence};
 
 use anyhow::Context as _;
@@ -540,7 +541,7 @@ fn answers(read: &crate::instance::Instance, no_model: bool) -> anyhow::Result<(
     } else {
         (suzatary_health::health::Outcome::Succeeded, "")
     };
-    suzatary_io_local::model_health::beside(&read.mail.heartbeat)
+    read.model_health()
         .record(
             &suzatary_io_model::model::name_of(read.secretary.model.as_str()),
             at,
@@ -813,24 +814,26 @@ fn withdrawn(
     conversations: conversations::Conversations<'_>,
     now: suzatary_base::capability::Datetime,
 ) -> anyhow::Result<Vec<suzatary_base::reference::ProposalRef>> {
-    use suzatary_inbox::secretary::changes::{Act, Changeset, Provenance};
+    use suzatary_inbox::secretary::changes::{Act, Changeset};
     use suzatary_inbox::secretary::proposal::Reasons;
     use suzatary_inbox::secretary::responded::Withdrawal;
 
     let refused =
         |refusal: suzatary_base::refusal::Refusal| anyhow::anyhow!("{}", refusal.message());
-    let add = |todo: &str, body: &str| Act::Add {
-        todo: todo.to_owned(),
-        fields: suzatary_record::todo::TodoFields {
-            body: body.to_owned(),
-            rationale: "a small errand".to_owned(),
-            kind: "todo".to_owned(),
-            category: "home".to_owned(),
-            price: None,
-            detail: String::new(),
-            waiting_on: String::new(),
-        },
-        from: Provenance::default(),
+    let add = |todo: &str, body: &str| {
+        Act::Add(Addition {
+            todo: todo.to_owned(),
+            fields: suzatary_record::todo::TodoFields {
+                body: body.to_owned(),
+                rationale: "a small errand".to_owned(),
+                kind: "todo".to_owned(),
+                category: "home".to_owned(),
+                price: None,
+                detail: String::new(),
+                waiting_on: String::new(),
+            },
+            from: Provenance::default(),
+        })
     };
     let cards = suzatary_topics::secretary::filed::TriageCards::new(conversations, store);
     let filed = [
@@ -960,7 +963,7 @@ fn a_calendar(read: &crate::instance::Instance) -> anyhow::Result<()> {
     let manifest = (read.plugins.named(name.as_str()))
         .context("the fixture declares the calendar's plugin")?;
     let link = CredentialName::parse(&name, SETTINGS_CALENDAR_LINK)?;
-    suzatary_io_local::source_health::beside(&read.mail.heartbeat)
+    read.source_health()
         .join(&run(9)?.health(manifest.allowed(), &[(link, Answer::Status(200))]))?;
     Ok(())
 }
@@ -1204,10 +1207,12 @@ fn filed(
     calls: impl IntoIterator<Item = (&'static str, serde_json::Value)>,
 ) -> anyhow::Result<()> {
     let read = crate::instance::Instance::open(instance)?;
-    let caps = crate::commands::mcp::Interpreters::assemble(&read, read.first());
+    let reading = crate::commands::reading_of(read.first());
+    let grounds = crate::wiring::Grounds::of(&read);
+    let remembering = crate::wiring::Recalling::of(&read);
     let chains = std::collections::BTreeMap::from([(
         read.first().policy.name.as_str().to_owned(),
-        caps.agent(),
+        grounds.agent(&reading, remembering.memory(read.agent.memory_bytes)),
     )]);
     let conversations = read.conversation_stores();
     let inbox = read.inbox_store();

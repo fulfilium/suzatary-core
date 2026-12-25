@@ -1,9 +1,9 @@
-/* Suzatary, on a phone first, in the bmabsout hand (docs/DESIGN-DECISIONS-2026-09-25.md).
+/* Suzatary, on a phone first, in the bmabsout hand.
 
    A calm printed document on a screen: serif for everything read, the sans
    only for short uppercase labels, frosted sheets with no border and no
-   shadow, capsule buttons, and a fulfillment always drawn in one of three
-   states. One type scale (×1.2) and one spacing scale; a rule that wants a
+   shadow, capsule buttons, and a fulfillment always drawn as a pie in its
+   own colour. One type scale (×1.2) and one spacing scale; a rule that wants a
    size between two of them wants one of the two. A length off the scales is 0 or is
    marked where it stands (an em beside a glyph, a hairline); scripts/web-static.sh
    counts them.
@@ -38,7 +38,7 @@
   src: url(./fonts/source-sans-3-latin-wght-normal.woff2) format("woff2-variations");
 }
 
-/* The four destinations' titles, and nothing else (DESIGN-DECISIONS §C). */
+/* The four destinations' titles, and nothing else. */
 @font-face {
   font-family: "Crimson Pro";
   font-style: normal;
@@ -85,11 +85,8 @@
   --tabbar: max(var(--tap), 3.5rem);
   /* The secretary's toggle at the header's end, one width for both its words. */
   --secretary-door: 7rem;
-  /* A tree row's fold column, and what each level of depth adds. */
-  --fold: 20px;
-  --indent: 12px;
 
-  /* The colour roles (DESIGN-DECISIONS §E) are the ONE token source:
+  /* The colour roles are the ONE token source:
      tokens.typ, samples of the owner's design system (typst-design), printed
      into ./tokens.css by scripts/gen-tokens.mjs, loaded before this file. */
 
@@ -207,6 +204,56 @@
 
 .curveline.past {
   opacity: 0.35;
+}
+
+.curve.fork {
+  margin: var(--s-1h) 0 0;
+}
+
+.curve.fork :is(.curveplot, .curveaxis) {
+  height: 5rem;
+}
+
+/* The todo left alone is dashed and the todo done is whole, as the keys beside their numbers are. */
+.fork .curveline.ahead {
+  stroke-dasharray: 2 7;
+}
+
+.goalwork {
+  padding: var(--s-2) 0 var(--s-3);
+  border-bottom: 1px solid var(--hair);
+}
+
+.goalwork h3 {
+  margin: 0 0 var(--s-1);
+}
+
+.goallevels {
+  margin: 0;
+}
+
+.goallevel {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--s-2);
+}
+
+.goallevel dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.goallevel :is(.goaldone, .goalleft)::before {
+  content: "";
+  display: inline-block;
+  width: 1.5rem;
+  margin-right: var(--s-1h);
+  vertical-align: middle;
+  border-top: 3px solid var(--ink-muted);
+}
+
+.goallevel .goalleft::before {
+  border-top-style: dotted;
 }
 
 .curvenow {
@@ -331,9 +378,8 @@ header::before {
   backdrop-filter: var(--blur);
 }
 
-/* The sheet material (DESIGN-DECISIONS §B): frosted, no border, no shadow. */
-.pagehead,
-.group {
+/* The sheet material: frosted, no border, no shadow. */
+.pagehead {
   background: var(--sheet);
   -webkit-backdrop-filter: var(--blur);
   backdrop-filter: var(--blur);
@@ -456,7 +502,7 @@ header::before {
   font-variant-numeric: tabular-nums;
 }
 
-/* Navigation is underlined only under the pointer (DESIGN-DECISIONS §E). */
+/* Navigation is underlined only under the pointer. */
 @media (hover: hover) {
   .tab:hover,
   .morelink:hover {
@@ -684,7 +730,7 @@ a {
   stroke: var(--hair);
 }
 
-/* The CV's diamond, identical in both themes (DESIGN-DECISIONS §E). */
+/* The CV's diamond, identical in both themes. */
 .diamond,
 .cardmeta > .chip + .chip::before {
   display: inline-block;
@@ -791,12 +837,6 @@ a {
 
 .chip.prov {
   color: var(--primary);
-}
-
-/* The box refused an act on this todo: said under its title, where the person acted. */
-.rowrefused {
-  color: var(--primary);
-  font-size: var(--t-small);
 }
 
 .chip.ok {
@@ -1134,8 +1174,7 @@ button {
   margin: var(--s-1) 0 var(--s-2h);
 }
 
-/* The body leads and the slug is its subtitle (docs/AUDIT-UX-2026-09-12.md
- * finding 1): the heading size moved from the id to the text. */
+/* The body leads and the slug is its subtitle. */
 .todolead .todobody {
   font-size: var(--t-head);
   font-weight: 600;
@@ -1426,12 +1465,6 @@ dl.facts dd {
   flex: none;
 }
 
-.picker {
-  border: 2px solid var(--rule);
-  border-radius: var(--r-card);
-  background: var(--sheet);
-}
-
 .draftform {
   display: flex;
   flex-direction: column;
@@ -1655,7 +1688,7 @@ dl.facts dd {
    (`main.ts`), so the press never brings the bar back and moves the composer. */
 @media (max-width: 61.99rem) and (max-height: 36rem) {
   html:has(textarea:focus, [contenteditable="true"]:focus, input:focus:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="button"], [type="submit"]), .compose:focus-within, .raised.open) {
-    :is(.tabbar, .picker) {
+    .tabbar {
       display: none;
     }
   }
@@ -1667,24 +1700,9 @@ dl.facts dd {
     scroll-margin-bottom: calc(var(--floor, 0px) + var(--s-2));
   }
 
-  /* The add sheet's handle docks at the foot, so adding a todo never pushes the list off the screen. */
-  .picker {
-    border-radius: var(--r-card) var(--r-card) 0 0;
-    /* Docked over the list, so opaque: glass would let the rows read through it. */
-    background: var(--ground);
-  }
-
   /* Tiles reach the window's foot, where each keeps its own room for what stands over it. */
   body:has(#view.tiled) {
     padding-bottom: 0;
-  }
-}
-
-@media (min-width: 62rem) {
-  /* The handle is a bar under the list, in the same reading column the cards use. */
-  .picker {
-    max-width: 42rem;
-    margin: var(--s-4) auto var(--s-8);
   }
 }
 
@@ -2942,7 +2960,7 @@ h1[tabindex="-1"]:focus {
   line-height: 1.45;
 }
 
-/* AN ANSWER IN BLOCKS (`docs/CHAT-PLAN-2026-09-25.md` §4.5, §4.10): typst's
+/* AN ANSWER IN BLOCKS: typst's
    HTML of each, in the document's faces at 16px and 1.5 leading, never wider
    than 68ch. A block the box did not render is its source, as text. */
 .turnanswer {
@@ -3166,9 +3184,6 @@ h1[tabindex="-1"]:focus {
   cursor: pointer;
 }
 
-/* WHERE THE ANSWER LANDS (`docs/CHAT-PLAN-2026-09-25.md` §4.3, §4.4): Stop
-   while a round runs, Regenerate and Edit once the box offers them, the last
-   thing in the column. Plain capsules (the global `button`) on the sheet. */
 /* Stop while a round runs, Regenerate and Edit once the box offers them,
    in a row under the answer's state. */
 .answercontrols {
@@ -3438,8 +3453,7 @@ h1[tabindex="-1"]:focus {
   color: var(--ink-muted);
 }
 
-/* A CODING SESSION, under the proposal that started it
-   (docs/CODINGSESSION-PLAN-2026-09-27.md): its state, the branch's diff stat
+/* A CODING SESSION, under the proposal that started it: its state, the branch's diff stat
    and report as the session wrote them, and its two answers. */
 .codingsession {
   margin-top: var(--s-2h);
@@ -4305,24 +4319,32 @@ h1[tabindex="-1"]:focus {
   border-bottom: 0;
 }
 
+/* A head line is as tall as a control whether or not it holds one, and its words stand on two lines
+   beside it in every state: the box's answer changes no item's height. */
+.settledbatch[data-pile] {
+  padding-block: var(--s-0h);
+}
+
 .settledhead {
   display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: var(--s-2);
-  margin: 0;
+  align-items: center;
+  gap: var(--s-3);
+  min-height: var(--tap);
   font-size: var(--t-small);
 }
 
-/* The ring of an item on its way is taller than the words that replace it, so the head keeps its height when the box answers. */
-.settledbatch[data-pile] .settledhead {
-  min-height: 1.65rem;
-  align-items: center;
+.settledsaid {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
 }
 
-/* "on its way" and the box's clock time share one width, so the answer moves nothing beside it. */
-.settledbatch[data-pile] .settledwhen {
-  min-width: 10ch;
+/* The line is taller than the ring of an item on its way, so the ring comes and goes inside it. */
+.settledline {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  height: 1.35rem;
 }
 
 .settledwhat {
@@ -4337,6 +4359,10 @@ h1[tabindex="-1"]:focus {
   font-size: var(--t-small);
   line-height: 1.4;
   color: var(--ink);
+}
+
+.settledbatch[data-pile] .settledwhy {
+  margin-top: 0;
 }
 
 .proposedobject {
@@ -4451,11 +4477,11 @@ h1[tabindex="-1"]:focus {
 /* The slug in the meta row: quiet, mono, never the loudest thing on the card. */
 .cardmeta .cardid { color: var(--ink-muted); }
 
-/* --- about (docs/AUDIT-UX-2026-09-12.md findings 3 and 6) ------------------- */
+/* --- about ------------------- */
 .readspage h2 { margin: var(--s-6) 0 var(--s-1h); font-size: var(--t-body); }
 .aboutprose { font-size: var(--t-body); line-height: 1.55; margin: var(--s-1h) 0; }
 
-/* --- the Todos list: one tree of terms (docs/REDESIGN-PLAN-2026-09-25.md) --- */
+/* --- the Todos list: one tree of terms --- */
 /* A group is a glass card, a todo one line: pie and number, title, the count below a
    parent. Opening a line shows its text and the acts in place. */
 
@@ -4609,7 +4635,7 @@ h1[tabindex="-1"]:focus {
   white-space: nowrap;
 }
 
-.goallevels {
+.rowlevels {
   flex: none;
   max-width: 100%;
   font-variant-numeric: tabular-nums;
@@ -4764,27 +4790,10 @@ h1[tabindex="-1"]:focus {
   min-width: 0;
 }
 
-.needs {
-  margin: 0;
-  font-size: var(--t-body);
-  font-style: italic;
-  color: var(--ink-muted);
-}
-
-/* A group is a sheet (the material is above, with the page head's): its
-   header row, the capsule rule, then its rows or, folded, only the padding. */
 .tree {
   display: flex;
   flex-direction: column;
   gap: var(--s-4);
-}
-
-.group {
-  padding: 0 var(--s-3) var(--s-3);
-}
-
-.group .rule {
-  margin: 0;
 }
 
 .grouplabel {
@@ -4806,57 +4815,6 @@ h1[tabindex="-1"]:focus {
   font-variant-numeric: tabular-nums;
 }
 
-/* A folded group's one line under its rule: its most urgent todo, so nothing hides. */
-.peek {
-  display: flex;
-  align-items: center;
-  gap: var(--s-2);
-  min-width: 0;
-  padding-top: var(--s-1);
-  font-size: var(--t-small);
-  font-style: italic;
-  color: var(--ink-muted);
-}
-
-.peek .rowtitle {
-  padding: 0;
-  font-size: inherit;
-  -webkit-line-clamp: 1;
-}
-
-/* A line's depth in the tree, which the list names as data; no style is set from a page. */
-[data-depth="0"] { --depth: 0; }
-[data-depth="1"] { --depth: 1; }
-[data-depth="2"] { --depth: 2; }
-[data-depth="3"] { --depth: 3; }
-[data-depth="4"] { --depth: 4; }
-[data-depth="5"] { --depth: 5; }
-[data-depth="6"] { --depth: 6; }
-[data-depth="7"] { --depth: 7; }
-[data-depth="8"] { --depth: 8; }
-[data-depth="9"] { --depth: 9; }
-[data-depth="10"] { --depth: 10; }
-[data-depth="11"] { --depth: 11; }
-[data-depth="12"] { --depth: 12; }
-
-.row {
-  display: flex;
-  align-items: center;
-  min-height: var(--tap);
-  padding-left: calc(var(--depth) * var(--indent));
-  border-radius: var(--r-sm);
-}
-
-.row.selected,
-.rowopen {
-  background: var(--tint);
-}
-
-/* "moves" and beside it each situation's title on a line of its own, so two titles that begin
-   alike are told apart. */
-/* One line, clamped rather than cut with text-overflow: a clamp breaks the line at a word, where
-   the space before the ellipsis falls away, and a word longer than the line breaks anywhere. No
-   vertical padding: the clip is at the padding edge. */
 /* Two lines before the cut, and the whole of it on a line opened in place. */
 .rowtitle {
   display: -webkit-box;
@@ -4875,12 +4833,6 @@ h1[tabindex="-1"]:focus {
   margin: 0;
 }
 
-/* The held reason runs on from its label: typst's paragraph, held inline. */
-
-.row.parent .rowtitle {
-  font-weight: 600;
-}
-
 /* A node the tab cannot price: a group it cannot compose. A dashed circle the pie's size. */
 .mark.unlinked::before {
   content: "";
@@ -4890,29 +4842,7 @@ h1[tabindex="-1"]:focus {
   border-radius: var(--r-pill);
 }
 
-.rowopen {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-2h);
-  margin-bottom: var(--s-0h);
-  padding: var(--s-0h) var(--s-3) var(--s-3h) calc(var(--depth) * var(--indent) + var(--fold));
-  border-radius: 0 0 var(--r-sm) var(--r-sm);
-}
-
-.rowopen .waiting {
-  margin: 0;
-  font-size: var(--t-small);
-  color: var(--ink-muted);
-}
-
-.rowacts {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--s-2);
-}
-
-.capsule,
-.rowacts .act {
+.capsule {
   display: inline-flex;
   align-items: center;
   gap: var(--s-1h);
@@ -4932,11 +4862,6 @@ h1[tabindex="-1"]:focus {
   border-color: var(--primary);
   background: var(--primary);
   color: var(--on-primary);
-}
-
-.rowacts .act svg {
-  width: 0.85rem;
-  height: 0.85rem;
 }
 
 /* The add sheet, when it adds under a parent. */
@@ -5127,7 +5052,7 @@ h1[tabindex="-1"]:focus {
   outline-offset: 2px;
 }
 
-/* --- the secretary's memory (docs/CHAT-PLAN-2026-09-25.md §3.6) -------------
+/* --- the secretary's memory -------------
    A glass card per kind, its name a label; a fact is serif, the round that
    said it an inline link under it, Forget a secondary capsule. */
 .memorygroup,
@@ -5237,7 +5162,7 @@ h1[tabindex="-1"]:focus {
   vertical-align: middle;
 }
 
-/* --- the secretary's conversations (docs/CHAT-PLAN-2026-09-25.md §4.2) -----
+/* --- the secretary's conversations -----
    `#/secretary` is the list; at 62rem and up the same list stands as a column
    beside a conversation. Below that the column is not drawn at all: a phone
    reads one thing at a time, and Back returns to the list. */
@@ -5275,7 +5200,7 @@ h1[tabindex="-1"]:focus {
   color: var(--on-primary);
 }
 
-/* --- the topic bar and the stream (docs/TOPICS-PLAN-2026-10-21.md §6) -------
+/* --- the topic bar and the stream -------
    The bar reads at a glance: lowercase names with their round counts, the
    chosen ones filled. A round's chips stay small and muted beside its words. */
 .topicbar {
@@ -5918,11 +5843,6 @@ h1[tabindex="-1"]:focus {
   border-radius: var(--r-card);
   background: var(--sheet);
   padding: 0 var(--s-3);
-}
-
-.setuplabel {
-  font-weight: 600;
-  color: var(--primary);
 }
 
 .setupsettings {

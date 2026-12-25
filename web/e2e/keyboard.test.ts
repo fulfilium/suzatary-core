@@ -242,7 +242,8 @@ app.scene("a seeded mail result opens on Enter, and its page draws the message",
 });
 
 /**
- * A short window stands in for the keyboard (`docs/AUDIT-WRITES-2026-12-14.md`, findings 3 and 4); the page may be scrolled to a composer's Send, not the sheet to its button.
+ * A short window stands in for the keyboard: the button that ends a write stays in reach while a person types. The
+ * page may be scrolled to a composer's Send, not the sheet to its button.
  * The layout has fractions of a pixel, so a button that ends on the window's foot can end a fraction below it.
  */
 const reached = (selector: string, scroll: boolean): string => `(() => {

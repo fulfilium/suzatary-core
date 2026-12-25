@@ -261,7 +261,7 @@ fn next(read: &Read, chain: &str, t: Datetime) -> NextChange {
 }
 
 /// One todo's price, by shape: a decay over its own window, the exact fragment, or one the
-/// core answers conservatively, as the live chains hold them (a `Conj` of two, a `Recur`
+/// core searches, as the live chains hold them (a `Conj` of two, a `Recur`
 /// of its own tendings, a `Within` that widens the span).
 fn priced_as(todo: &str, shape: u8, lead: f64, start: f64, end: f64) -> Term {
     let decay = |lead: f64| {
@@ -314,8 +314,8 @@ proptest::proptest! {
     #![proptest_config(proptest::prelude::ProptestConfig::with_cases(64))]
 
     /// Between the instant a set is read at and its next change, every row of either chain
-    /// reads the same whole percent, whatever the clock says; at an exact change a row
-    /// reads another, and a conservative one is never later than the first that does.
+    /// reads the same whole percent, whatever the clock says, and at that change a row
+    /// reads another.
     #[test]
     fn between_two_observed_changes_every_row_reads_the_same(
         todos in proptest::collection::vec((0u8..4, 1.0f64..48.0, 0.0f64..0.98, 0.0f64..0.9), 1..5),
@@ -327,8 +327,8 @@ proptest::proptest! {
         for chain in ["life", "suzatary"] {
             let before = shown(&read, chain, t0);
             let answer = next(&read, chain, t0);
+            proptest::prop_assert!(answer.exact);
             let Some(changes) = answer.at else {
-                proptest::prop_assert!(answer.exact, "never is a proof");
                 // Never again: a thousand days on reads the same.
                 proptest::prop_assert_eq!(&shown(&read, chain, hours_after(t0, 24_000.0 * within)), &before);
                 continue;
@@ -338,10 +338,8 @@ proptest::proptest! {
             #[allow(clippy::cast_precision_loss)]
             let t = hours_after(t0, within * (span - 1) as f64 / 3_600_000_000.0);
             proptest::prop_assert_eq!(&shown(&read, chain, t), &before);
-            if answer.exact {
-                let then = fpl::datetime_of(changes).expect("an instant");
-                proptest::prop_assert_ne!(&shown(&read, chain, then), &before);
-            }
+            let then = fpl::datetime_of(changes).expect("an instant");
+            proptest::prop_assert_ne!(&shown(&read, chain, then), &before);
         }
     }
 }

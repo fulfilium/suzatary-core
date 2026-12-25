@@ -1,5 +1,10 @@
 //! The web's payloads; their TypeScript and decoders are generated ([`shape`]). A field name is
 //! the name on the wire, so renaming one is a contract change.
+//!
+//! A type that a page reads derives `prodrome_json::FromJson` beside its `Serialize`. The reader
+//! refuses an unknown arm and a missing field, a missing `Option` field included, unless the field
+//! carries `default` or `skip_serializing_if`. It passes over an unknown key, so a newer box can
+//! add a field.
 
 use prodrome_json::FromJson;
 use suzatary_base::refusal::Refusal;
@@ -1028,7 +1033,7 @@ pub const SPEC_NODE: &str = "type SpecNode = { kind: string } & Record<string, u
 
 const HEADER: &str = "\
 // GENERATED FROM app/api/src/wire.rs BY `cargo test -p suzatary-api`.
-// DO NOT EDIT: docs/ARCHITECTURE.md §2 — every wire type is declared ONCE, in
+// DO NOT EDIT: every wire type is declared ONCE, in
 // the Rust, and its decoder in payload.ts is folded from the same text.
 
 /** A `to_json` node: tagged by its Term constructor, with per-constructor

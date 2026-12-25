@@ -19,7 +19,7 @@ pub struct Env {
 }
 
 impl Env {
-    /// Read `HOME`, the XDG variables and [`crate::instance::CODE_ENV`], an empty one unset; an
+    /// Read `HOME`, the XDG variables and `SUZATARY_REPO`, an empty one unset; an
     /// unset `HOME` or `XDG_RUNTIME_DIR` is refused, since without the one every box path is under
     /// `/`, and without the other a Drive download would land in a directory every user shares.
     pub fn read() -> anyhow::Result<Self> {
@@ -155,21 +155,21 @@ impl Paths {
     pub fn of(data: &DataRoot, drive_cli: Option<&Path>, env: &Env) -> Self {
         let state = env.state.join("suzatary");
         let cache = env.cache.join("suzatary");
+        let key = instance_key(data);
+        let own = |kind: &str| state.join(kind).join(&key);
         Self {
-            secretspec: state.join("secretspec").join(instance_key(data)),
+            secretspec: own("secretspec"),
             claude_config: env.claude.clone(),
             roots_dev: state.join("roots-dev"),
             imap_state: state.join("imap"),
-            mail_hashes: state.join("mail-hashes").join(instance_key(data)),
+            mail_hashes: own("mail-hashes"),
             devices: state.join("devices"),
-            sinks: state.join("sinks").join(instance_key(data)),
+            sinks: own("sinks"),
             answers: state.join("answers"),
-            epochs: state.join("epochs").join(instance_key(data)),
-            frontiers: state.join("frontiers").join(instance_key(data)),
-            pairing: state
-                .join("pairing")
-                .join(format!("{}.json", instance_key(data))),
-            nodes: state.join("nodes").join(instance_key(data)),
+            epochs: own("epochs"),
+            frontiers: own("frontiers"),
+            pairing: own("pairing").with_added_extension("json"),
+            nodes: own("nodes"),
             markup_cache: cache.join("markup"),
             repos: cache.join("repos"),
             github_tokens: cache.join("github-tokens"),

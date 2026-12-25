@@ -21,7 +21,7 @@ impl Json for LineEvent {
     }
 
     fn register(_: &LineVocabulary, _: Only) -> Cow<'_, str> {
-        Cow::Borrowed("transcript")
+        "transcript".into()
     }
 
     /// A transcript's value is the line itself, its words locked, so its JSON is the line's

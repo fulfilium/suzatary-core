@@ -13,7 +13,7 @@ import type {
   SkeletonScope,
 } from "../wire/generated/wire"
 import type { BlockDrawing } from "../wire/generated/wire"
-import type { Dressed, Held, Offset, Revision, Streamed, Thirty, UnsentRead, Windowed as PageWindow } from "../wire/generated/pages"
+import type { Dressed, Held, Offset, Revision, Streamed, Days, Talk, UnsentRead, Windowed as PageWindow } from "../wire/generated/pages"
 import type { AnsweredBlock, AskedWindow, ChainStore, Chains, Core, Drawing, Beside, Setting, Standing, Window, Withheld, Spellable } from "./core"
 import { TITLES_SCOPE, WHOLE_SCOPE, conversationScope } from "./core"
 import replicasync from "../prodrome/replicasync"
@@ -85,6 +85,9 @@ export namespace questions {
   // all of it and nothing it holds is this tab's alone.
   export type Listed = { readonly type: "Unheld" } | { readonly type: "Read"; readonly fold: FoldPayload; readonly settled: boolean; readonly unsent: UnsentRead }
 
+  // The talk about one thing, or that a line of the conversation is here without its words, so the talk cannot be read.
+  export type Talked = Talk | "Unread"
+
   export type NotHere = { readonly type: "NotHere"; readonly lines: number; readonly why: string }
 
   export type Whole<A> = { readonly type: "Held"; readonly v: A } | NotHere
@@ -133,7 +136,7 @@ export namespace questions {
     Root: { q: { readonly chain: string }; a: string | null }
     // What a trusted device signs to vouch for `key` as `actor` (SPEC law 42).
     KeyAdded: { q: { readonly chain: string; readonly actor: string; readonly key: string }; a: string }
-    Thirty: { q: { readonly chain: string; readonly id: string; readonly ms: number }; a: text.Text<Thirty> }
+    Thirty: { q: { readonly chain: string; readonly id: string; readonly ms: number }; a: text.Text<Days> }
     // None where the box names no root.
     Standing: { q: { readonly chain: string; readonly actor: string; readonly key: string }; a: Standing | null }
     // Pulls every store now and after every word of the box's stream; true when every pull ended whole.
@@ -155,10 +158,9 @@ export namespace questions {
     // Every conversation the skeleton holds, each row as far as the device holds its words, asked for behind it.
     Conversations: { q: Record<never, never>; a: ConversationsPayload }
     Conversation: { q: { readonly id: string; readonly window: Window; readonly memory: MemoryPayload | null }; a: One }
-    // Whether the conversation, as this device holds it whole, has a turn about `about`; nothing is fetched or pulled for
-    // it, so a conversation the device holds no whole copy of has said nothing yet. The read is the conversation's
+    // What the conversation's lines say of `about`; nothing is fetched or pulled for it. The read is the conversation's
     // memoized transcript and one pass over its turns.
-    Talk: { q: { readonly id: string; readonly about: string }; a: "Quiet" | "Talking" }
+    Talk: { q: { readonly id: string; readonly about: string }; a: Talked }
     // Read back to the turn it must reach, grouped into rounds on the owner's days `offsets` read.
     Window: {
       q: { readonly id: string; readonly window: AskedWindow; readonly memory: MemoryPayload | null; readonly drawn: readonly Drawn[]; readonly offsets: readonly Offset[] }
@@ -174,6 +176,8 @@ export namespace questions {
     Owed: { q: Record<never, never>; a: number }
     // Every write of the device the box has not taken or has refused, in every chain and store, read as they stand now.
     Held: { q: Record<never, never>; a: readonly Held[] }
+    // Asked for what comes beside every answer: which of the device's writes wait.
+    Outstanding: { q: Record<never, never>; a: null }
     // The device's rendered blocks: the worker alone reads and writes them.
     Blocks: { q: { readonly keys: readonly string[] }; a: (string | null)[] }
     KeepBlocks: { q: { readonly copies: readonly rendered.Copy[] }; a: string[] }
@@ -374,10 +378,11 @@ export namespace questions {
       const held = [...chains.held().flatMap(c => replicasync.held(c.store)), ...stores.held()]
       const over = (h: (typeof held)[number]): boolean => h.standing.type === "Refused" || h.standing.type === "Unmade"
       const refused = new Set(held.filter(over).map(h => h.name))
-      // The box holds a tap before it performs it, and performs it before it answers it; an ask stays open until its answer.
-      const open = stores.proposals().unperformed(time.moment())
+      // The box holds a tap before it performs it, and performs it before it answers it; an ask or a question stays open
+      // until its answer.
+      const open = stores.unanswered(time.moment())
       // A held tap has no object to let go of or to hand over, so its row in the journal is its name.
-      const waiting = [...held.filter(h => !over(h)).map(h => h.name), ...stores.decisions.unspelled(), ...[...open, ...stores.unanswered()].filter(n => !refused.has(n))]
+      const waiting = [...held.filter(h => !over(h)).map(h => h.name), ...stores.decisions.unspelled(), ...open.filter(n => !refused.has(n))]
       return { waiting, refused: [...refused] }
     }
 
@@ -385,6 +390,8 @@ export namespace questions {
       switch (q.type) {
         case "Served":
           chains.serve(q.chains)
+          return null
+        case "Outstanding":
           return null
         case "List":
           return chain(q.chain).then(c => listed(c, q.at))
@@ -428,7 +435,7 @@ export namespace questions {
           return chain(q.chain).then(c => {
             setNow()
             const untrusted = heldUnder(c)
-            return untrusted === null ? text.printed<Thirty>({ type: "Unheld" }) : thirtyOf(todosOf(c), set, untrusted, c.name, q.id, time.moment(q.ms))
+            return untrusted === null ? text.printed<Days>({ stream: [], own: { type: "Unheld" }, goals: [] }) : thirtyOf(todosOf(c), set, untrusted, c.name, q.id, time.moment(q.ms))
           })
         case "Standing":
           return chains.standing(q.chain, q.actor, q.key)
@@ -483,9 +490,7 @@ export namespace questions {
           return sync.engine.sync.restored
             .get()
             .then(turn)
-            .then((): "Quiet" | "Talking" =>
-              sync.holds(id) && sync.lacking(conversationScope(id)) === 0 && talksOf(held, id, about) ? "Talking" : "Quiet",
-            )
+            .then((): Talked => (sync.lacking(conversationScope(id)) > 0 ? "Unread" : talksOf(held, id, about) ? "Talking" : "Quiet"))
         }
         case "Window": {
           const { id, window, memory, drawn, offsets } = q

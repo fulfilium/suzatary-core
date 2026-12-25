@@ -21,6 +21,7 @@ use crate::secretary::spoken::Spoken;
 use crate::secretary::step::Step;
 use crate::wire::lines::{Heads, NodeHeader, SkeletonNode, SkeletonPayload};
 use prodrome_data::event::{Actor, Envelope};
+use prodrome_data::topo::reach;
 use suzatary_base::capability::{Datetime, Entropy};
 use suzatary_base::conversation_id::ConversationId;
 use suzatary_connect::connect::TemplateId;
@@ -52,6 +53,9 @@ pub struct HeldReplica {
     /// one it holds is read from the rows, and one it does not was rewritten away, so it is read as gone and its
     /// record may be let go, and no line sealed now rests on a name the box no longer holds.
     overtaken: BTreeSet<Hash>,
+    /// Every line written on this device that this replica took, kept past its record, which may
+    /// be let go before the box has answered it.
+    written: BTreeSet<Hash>,
 }
 
 /// The box's last ruling on a line this device wrote and the box does not hold: the line stays a
@@ -411,23 +415,22 @@ impl HeldReplica {
             .filter(|own| own.answer != Answer::Taken && !self.holds(own.node.name()))
             .map(|own| (own.node.name(), &own.node))
             .collect();
-        let mut stranded: BTreeSet<Hash> = BTreeSet::new();
-        loop {
-            let more: Vec<Hash> = mine
-                .iter()
-                .filter(|(name, _)| !stranded.contains(**name))
-                .filter(|(_, own)| {
-                    own.rests_on().iter().any(|parent| {
-                        stranded.contains(parent) || !(self.holds(parent) || known.contains(parent))
-                    })
-                })
-                .map(|(name, _)| **name)
-                .collect();
-            if more.is_empty() {
-                return stranded;
+        let mut above: BTreeMap<&Hash, Vec<&Hash>> = BTreeMap::new();
+        for (name, own) in &mine {
+            for parent in own.rests_on() {
+                above.entry(parent).or_default().push(*name);
             }
-            stranded.extend(more);
         }
+        let adrift = |parent: &Hash| !(self.holds(parent) || known.contains(parent));
+        reach(
+            mine.iter()
+                .filter(|(_, own)| own.rests_on().iter().any(adrift))
+                .map(|(name, _)| *name),
+            |&name| above.get(name).into_iter().flatten().copied(),
+        )
+        .into_iter()
+        .copied()
+        .collect()
     }
 
     /// Each own line of conversation `id` the box does not hold, with the box's last ruling on it.
@@ -724,6 +727,7 @@ impl HeldReplica {
             ],
         };
         let name = *lines[0].name();
+        self.written.extend(lines.iter().map(|own| *own.name()));
         self.lines.hold(
             lines
                 .iter()
@@ -806,24 +810,22 @@ impl HeldReplica {
         // Taken, by its answer or by the rows, which hold a line whose answer was lost.
         let taken =
             |own: &&Own<OwnLine>| own.answer == Answer::Taken || self.holds(own.node.name());
-        let mut seen: BTreeSet<&Hash> = BTreeSet::new();
-        let mut next: Vec<&Hash> = owned
-            .iter()
-            .flat_map(|own| own.node.rests_on().iter())
-            .collect();
-        while let Some(name) = next.pop() {
-            if written.contains(name) || !seen.insert(name) {
-                continue;
-            }
-            if let Some(own) = by.get(name).filter(|own| !taken(own)) {
-                next.extend(own.node.rests_on().iter());
-            }
-        }
-        seen.into_iter()
-            .filter_map(|name| by.get(name))
-            .filter(|own| !taken(own))
-            .map(|own| (*own).clone())
-            .collect()
+        let kept =
+            |name: &&Hash| !written.contains(name) && by.get(name).is_some_and(|own| !taken(own));
+        reach(
+            owned
+                .iter()
+                .flat_map(|own| own.node.rests_on())
+                .filter(kept),
+            |&name| {
+                let own = by.get(name).into_iter();
+                own.flat_map(|own| own.node.rests_on()).filter(kept)
+            },
+        )
+        .into_iter()
+        .filter_map(|name| by.get(name))
+        .map(|own| (*own).clone())
+        .collect()
     }
 
     /// The lines of `seen` no other line of it rests on, near or far: what a line resting on the
@@ -832,27 +834,15 @@ impl HeldReplica {
         if seen.is_empty() {
             return Err(NotSealed::Undrawn);
         }
-        let mut beneath: BTreeSet<Hash> = BTreeSet::new();
-        let mut pending: Vec<Hash> = Vec::new();
-        for name in seen {
-            let node = self.outlines.node(name).ok_or(NotSealed::Unseen(*name))?;
-            pending.extend(
-                node.parents
-                    .iter()
-                    .filter_map(|p| Hash::new(p.clone()).ok()),
-            );
+        if let Some(unseen) = seen.iter().find(|name| self.outlines.node(name).is_none()) {
+            return Err(NotSealed::Unseen(*unseen));
         }
-        while let Some(name) = pending.pop() {
-            if beneath.insert(name)
-                && let Some(node) = self.outlines.node(&name)
-            {
-                pending.extend(
-                    node.parents
-                        .iter()
-                        .filter_map(|p| Hash::new(p.clone()).ok()),
-                );
-            }
-        }
+        let parents = |name: &Hash| {
+            let node = self.outlines.node(name).into_iter();
+            node.flat_map(|node| &node.parents)
+                .filter_map(|parent| Hash::new(parent.clone()).ok())
+        };
+        let beneath = reach(seen.iter().flat_map(parents), parents);
         let heads: BTreeSet<Hash> = seen
             .iter()
             .filter(|name| !beneath.contains(*name))
@@ -907,9 +897,17 @@ impl HeldReplica {
             .filter(|own| matches!(own.node, OwnLine::Line { .. }))
             .map(|own| (*own.node.name(), own.node.print().as_bytes().to_vec()))
             .collect();
+        self.written.extend(prints.iter().map(|(name, _)| *name));
         self.lines.hold(prints, &[]);
         self.own.apply(owned);
         (self.moving(|_| ()).1, fresh)
+    }
+
+    /// Each question written on this device that the box has still to answer.
+    #[must_use]
+    pub fn unanswered(&self) -> Vec<Hash> {
+        let owed = self.written.iter().filter(|name| self.outlines.owed(name));
+        owed.copied().collect()
     }
 
     /// A move of the own writes made by `step`: what it joined in, and what it moved, the
@@ -1192,8 +1190,7 @@ impl HeldReplica {
         let ring = self.kept.rows.holding().keys().clone();
         // A key still held may be dead already, retired by a line held or a reseal the rows
         // read, and waiting on its purge, which fetches the lines naming it first.
-        let mut dead = self.lines.dead(&|key| ring.holds(key));
-        dead.extend(self.outlines.retired(&pending, &|key| ring.holds(key)));
+        let dead = self.dead(&pending, &|key| ring.holds(key));
         let husked = given
             .into_iter()
             .map(|(name, text)| {
@@ -1309,14 +1306,17 @@ impl HeldReplica {
         if keys.is_empty() {
             return keys;
         }
-        // What a line held kills, and what the box's rule retires over the skeleton the tab
-        // holds, an erasure whose content it never fetched included.
-        let mut dead = self.lines.dead(&|name| keys.holds(name));
-        dead.extend(
-            self.outlines
-                .retired(&self.pending(), &|name| keys.holds(name)),
-        );
+        let dead = self.dead(&self.pending(), &|name| keys.holds(name));
         keys.without(&dead)
+    }
+
+    /// The keys `holds` admits that are dead: what a line held kills, and what the box's rule
+    /// retires over the skeleton the tab holds with `beside`, an erasure whose content it never
+    /// fetched included.
+    fn dead(&self, beside: &[Parsed], holds: &dyn Fn(&KeyName) -> bool) -> BTreeSet<KeyName> {
+        let mut dead = self.lines.dead(holds);
+        dead.extend(self.outlines.retired(beside, holds));
+        dead
     }
 
     /// `step` taken, and the readings told the landed row it leaves.
@@ -1475,8 +1475,7 @@ impl HeldReplica {
         let holding = self.kept.rows.holding().into_owned();
         let ring = holding.keys();
         let pending = self.pending();
-        let mut dead = self.lines.dead(&|key| ring.holds(key));
-        dead.extend(self.outlines.retired(&pending, &|key| ring.holds(key)));
+        let mut dead = self.dead(&pending, &|key| ring.holds(key));
         dead.extend(told.iter().cloned());
         ring.iter()
             .map(|(name, _)| name)

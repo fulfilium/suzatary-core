@@ -16,4 +16,8 @@ here names a Suzatary store: a store gives its header.
 
 ## Depends on
 
-`suzatary-store`.
+`suzatary-store` and the Prodrome's `prodrome-data`.
+
+## Develop
+
+`cargo test -p suzatary-skeleton`.

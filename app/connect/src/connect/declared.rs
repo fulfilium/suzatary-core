@@ -144,6 +144,7 @@ impl Declared {
             return Vec::new();
         };
         manifest
+            .allowed()
             .credentials()
             .filter_map(|name| Label::of_suffix(name.label()).ok())
             .collect()

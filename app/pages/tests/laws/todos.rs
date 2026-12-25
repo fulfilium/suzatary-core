@@ -56,7 +56,7 @@ fn list_prices() -> impl Strategy<Value = Value> {
     let due = prop::sample::select(vec![Value::Null, json!("2026-08-01"), json!("2026-12-01")]);
     (due, 0.0..1.0f64).prop_map(|(due, now)| {
         let goal =
-            json!({"goal": "b", "now": now, "done": 1.0, "missed": due.as_str().map(|_| 0.1)});
+            json!({"goal": "b", "now": now, "done": 1.0, "missed": due.as_str().map(|_| 0.1), "left": due.as_str().map(|_| 0.1)});
         json!({"at": "2026-09-04T12:00:00", "read": {},
             "prices": [{"todo": "a", "price": {"type": "Open", "price": now}, "moves": ["b"]}],
             "works": [{"todo": "a", "works": [{"due": due, "goals": [goal]}]}]})
@@ -384,6 +384,39 @@ proptest! {
             }
         }
     }
+}
+
+/// The setup line that this device last saw stands from the first drawing, so the box's later answer
+/// moves no row; the answer still replaces it.
+#[test]
+fn the_setup_line_stands_before_the_box_answers() {
+    let line = |page: &Runtime<todos::Todos>| {
+        crate::todo::classed(&seen(page), "setupunfinished")
+            .map(|line| text_of(std::slice::from_ref(line)))
+    };
+    let overview = |standing: Value| {
+        let line = |key: &str, standing: Value| json!({"key": key, "label": key, "detail": null, "standing": standing, "cards": [], "replaces": []});
+        heard(
+            todos::Hold::Overview,
+            &json!({"groups": [{"group": "models", "lines": [line("a", json!({"kind": "kept"})), line("b", standing)]}],
+                "ask": "setup", "offers": []}),
+        )
+    };
+    let mut first = started(true);
+    assert_eq!(line(&first), None);
+    let (_, effects) = first.step(overview(json!({"kind": "missing", "what": ["a key"]})));
+    let kept = effects
+        .iter()
+        .find_map(|e| match e {
+            Effect::Other(AppEffect::Keep { value, .. }) => Some(value),
+            _ => None,
+        })
+        .expect("the device keeps the line");
+    let mut second = started(true);
+    second.step(heard(todos::Hold::Kept(todos::Kept::Setup), kept));
+    assert_eq!(line(&second), line(&first));
+    second.step(overview(json!({"kind": "kept"})));
+    assert_eq!(line(&second), None);
 }
 
 /// Another device's reading is not the answer to this device's act. The act's change is pending; a prices

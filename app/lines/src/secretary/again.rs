@@ -5,6 +5,7 @@
 
 use std::collections::BTreeSet;
 
+use prodrome_data::topo::reach;
 use suzatary_conversations::secretary::store::Rewind;
 
 /// The positions the `Again` at `again` sets aside, `question` asked again `how`, over `len` lines
@@ -24,22 +25,30 @@ pub fn aside<'a>(
     {
         return BTreeSet::new();
     }
-    let mut beneath = BTreeSet::new();
-    let mut pending: Vec<usize> = rests_on(again).to_vec();
-    while let Some(at) = pending.pop() {
-        if beneath.insert(at) {
-            pending.extend(rests_on(at));
-        }
-    }
-    // The order places every line after what it rests on, so one pass forward finds them all.
-    let mut descends: BTreeSet<usize> = BTreeSet::from([question]);
-    for at in question + 1..again {
-        if rests_on(at).iter().any(|parent| descends.contains(parent)) {
-            descends.insert(at);
-        }
-    }
-    if how == Rewind::Regenerate {
-        descends.remove(&question);
+    let edges = |at: usize| rests_on(at).iter().copied();
+    let beneath = reach(edges(again), |&at| edges(at));
+    let mut descends = resting(&rests_on, question, again);
+    if how == Rewind::Edit {
+        descends.insert(question);
     }
     descends.intersection(&beneath).copied().collect()
+}
+
+/// The lines before `end` that rest on the line at `on`, directly or not. The order places every
+/// line after what it rests on, so one pass forward finds them all.
+pub(crate) fn resting<'a>(
+    rests_on: impl Fn(usize) -> &'a [usize],
+    on: usize,
+    end: usize,
+) -> BTreeSet<usize> {
+    let mut found = BTreeSet::new();
+    for at in on + 1..end {
+        if rests_on(at)
+            .iter()
+            .any(|parent| *parent == on || found.contains(parent))
+        {
+            found.insert(at);
+        }
+    }
+    found
 }

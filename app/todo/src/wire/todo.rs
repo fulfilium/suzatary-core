@@ -308,7 +308,8 @@ pub struct Entry {
     pub unconfirmed: bool,
     /// The situations its effects name, in id order: what doing it moves, priced or not.
     pub moves: Vec<String>,
-    /// Registers with more than one live write, by hash.
+    /// Registers with more than one live write, by hash. An entry in conflict is not here: its own
+    /// `standing` says it.
     #[ts(type = "Record<string, string[]>")]
     pub conflicts: BTreeMap<String, Vec<String>>,
     /// `null` for a todo never authored; under a conflict, the first of `candidates`.

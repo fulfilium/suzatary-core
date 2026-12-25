@@ -1,6 +1,6 @@
 [package]
 name = "suzatary-store"
-description = "Suzatary's object store and its replica, for any schema (see ../../docs/CORESPLIT-PLAN-2026-11-06.md)"
+description = "Suzatary's object store and its replica, for any schema"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

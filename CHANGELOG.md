@@ -8,6 +8,170 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.2.30] - 2026-12-24
+
+### Fixed
+- An answered card in the Inbox no longer drops out of "Settled today" for a moment, or jumps back into the list, while the box's answer is still arriving.
+
+## [2.2.29] - 2026-12-24
+
+- Completes `foldonce`: The list is only worked out again when something in it changed
+
+### Changed
+- When you move the deadline of a todo, the app now reads the new one: after it passes, the todo is
+  missed and stands at 100%, at the end of the list. Before, a todo whose deadline was moved was
+  never missed and stayed near the top. If you can still do it, give it a new deadline. Percentages
+  before the deadline can move a little too, because a plan looks at the days ahead.
+- A missed todo that has no percentage of its own no longer raises the percentage of its goal.
+
+### Fixed
+- A page at rest reads the todos again only when a percentage changes. Before, in a list with goals
+  it read all of them again and again while nothing moved.
+- An answered item at the foot of Todos and Inbox keeps one height while it waits, while it is on its
+  way and once taken, so the rows under it no longer move when Undo goes. Undo and Reopen stand on the
+  head line.
+
+## [2.2.28] - 2026-12-24
+
+- Completes `joindraws`: Joining two copies of a store never stops its push
+- Completes `stillpage`: The page never moves while you're reading it
+- Completes `besidebuttonwait`: The picture check presses the Secretary button only once it is there
+
+### Changed
+- `scripts/train.sh` refuses a verb it does not have with its usage and status 64, before it builds
+  the tool.
+- `scripts/deploy.sh <rev>` takes a commit of this repository alone. It no longer looks for a
+  commit that names the rev in a `Source:` trailer, so a rollback to a commit from before core was
+  its own source names core's commit id.
+- What a write descends from, the order of a log's records and the parts of its summaries are read
+  with the Prodrome's own walks. The walks written here by hand are gone, and no page, command or
+  stored byte changes.
+- The documents say what is true today. The finished plans and audits are gone from `docs/`; what
+  they decided and is still in force stands in the document that owns the subject.
+- A draft pull request runs only the gate's `checks`, `guards` and `test` lanes. The whole gate
+  runs when the pull request is marked ready for review.
+- An answer that is kept in memory is kept by one piece of code, named by what it was computed
+  from, so an old answer is never given for something new. Nothing you see or keep changes.
+- A search of older mail no longer answers `too_large`.
+  The number was always 0, so the secretary reads one field fewer.
+- An act that a card holds is stored through one derived form, in place of four hand-written copies.
+  Every stored line is the same as before, and a new act can no longer be written that does not read
+  back.
+- "If you do it" on a todo past its deadline is now the level that the goal would have if the todo
+  was done at its deadline. "If you don't, by" a day shows only where a link states the level of a
+  missed deadline; a todo whose deadline is in its function alone shows "Due" and the day.
+- The price of a todo that goes on a loop of references later in the plan now reads that loop, and a
+  todo whose checklist was taken away reads no value in place of the value of its first items.
+- An error while a verb writes a chain says whether it was reading the chain or taking the
+  chain's write lock.
+- The code that runs a plugin, signs in for it and reads what it may reach is written once for the
+  three kinds of plugin. Nothing that you see changes.
+- A reading that would move what is on the screen waits behind one standing "N updates" line with Show, and the page stays still until it is pressed; a person's own steps are never held.
+- `suzatary todos open` says what each todo does for the goals it serves, as `todo show` does:
+  `The household papers are filed 45 → 90%`, with the todo's deadline and, where one is ahead,
+  the level the goal reaches if it passes (`45 → 90%, 10% if missed`). It printed the gain as a
+  number per thousand, which read `+0‰` for most rows. The order of the rows is the same, and
+  `--json` still holds the price that a program sorts by.
+- `GET …/prices` carries the same levels for each open todo.
+
+### Removed
+- `scripts/bench.sh`, a timing loop that nothing called.
+- The workflows `quick.yml` and `gate-passes.yml`, and the gate's start on a push to a `gate/`
+  branch. Nothing makes such a branch now: `gate-passes.yml` last kept a pass on 1 December, and
+  `quick.yml` never ran here.
+- `scripts/public-source.sh` and `scripts/public-changelog.md`, from the time when core was made
+  from a private repository.
+- `suzatary secretary owed --compare`. It compared two readings of the conversations before one
+  deploy, and that deploy is done.
+- The box's own IMAP pull, which no command ran.
+  `mbsync` and the mail plugins bring the mail, as before.
+- The box's own Google calendar listing and naming, which the calendar plugin replaced.
+
+### Fixed
+- `scripts/roadmap-push.sh` makes one commit when it joins origin's commits, with the pictures
+  drawn from the joined store. Git could merge the two pictures as text and commit them, and the
+  public scan then refused the push.
+- The gate's leak check reads the changelog that core publishes. It read a template in its place.
+- The gallery's scene of a notice beside the secretary waits for the header's Secretary button
+  before it presses it, so a slow page no longer fails the browser tests.
+- The secretary beside a todo no longer closes when a new line of the conversation reaches the device before its
+  words do, as after a lost connection.
+- The browser scene for a reload with a leftover refusal now reloads the page, and fails if a notice
+  stands after it.
+- What the box does with your own tap is drawn at once: a calendar link you store no longer leaves its line waiting behind "1 update".
+- Inbox cards of equal price stand in the order they were asked, so a newer card never comes in above an older one.
+- The leak guard takes a sealed slot as ciphertext only in the four fixture directories that hold
+  sealed text. It used to take one in any file, so any bytes padded to the right length passed both
+  checks wherever they stood. A public todo that quotes a slot is refused too.
+
+## [2.2.27] - 2026-12-24
+
+### Changed
+- A lock on a file is taken and let go by one piece of code, and so is a store's hold between
+  the threads of one process. Nothing you see or keep changes.
+- The page of a todo names each goal that the todo serves by its title, with a link. It says where the goal is now, where it goes if you do the todo, and where it goes if you don't, with the day. When the last day is less than fifteen days ahead, a small curve shows both.
+
+### Removed
+- `suzatary todos migrate-work`. It ran once for each store in the release before.
+- `suzatary prodrome readings`. It compared the readings of two versions of the Prodrome for
+  one change of the pin, which has landed.
+- The table of capabilities in `suzatary doctor`. It said that the binary has no `Whois`,
+  `Notify` or `Render`, which it has.
+
+### Fixed
+- A deploy no longer stops at the leak check when the deployed program is older than a name that the check script passes to it.
+- An "Always allow" rule for one part of a site no longer lets through an address that climbs out
+  of that part, such as `site/path/../other`. The secretary asks you for such a page instead.
+- A device now reads a chain under the policy of the last answer it heard. When the
+  box believed an actor again, or named another root key, and nothing else in
+  the chain had changed, the device kept the earlier policy until the chain's
+  next object.
+
+## [2.2.26] - 2026-12-24
+
+- Completes `foldstays`: A todo's page keeps showing what doing it gains
+
+### Changed
+- A refused encoded file is told how it is admitted today: a line of
+  `scripts/public-admitted.sha256`, committed, which the maintainer reads in the pull request.
+  The words named a verb that no longer exists.
+- A post to a chain and a post to a store are read, ordered and checked by the
+  same code. The check that looks for faults in a post now reads the history
+  that the box already holds, and no longer builds a second copy of it.
+- The secretary's daily look at the open list now reads the whole list.
+  When two todos ask for the same thing, one card closes one of them, names the other and moves
+  over what only the closed one said.
+  When the event a todo names is over, one card closes that todo.
+  A card you say no to does not come back until one of its todos says something new.
+
+### Removed
+- `scripts/train.sh live` and `admit`, and `core-settings --queue`: the poller of a merge queue that
+  core never turned on. The live half runs before a deploy and every night, as before.
+
+### Fixed
+- A night whose live half gives no verdict says so. It used to report the verdict of an earlier
+  night on the same commit, even one judged when the owner's stores held other data.
+- A question whose words are erased still opens its own round.
+  The conversation about a thing keeps the round of an erased question that named it, and no longer
+  joins that round to the one before.
+  A brief ends where the next question begins, also when that question's words are erased.
+- A topic the owner adds stays the owner's when the secretary suggested the same one at the same time
+  on another device. It could show as only a suggestion.
+- A card that asks for a plugin's sign-in reads back from the inbox.
+  Its act was left out of the list of acts the inbox reads, so after a restart the card was gone
+  and the inbox took no new card or answer.
+- `suzatary mail idle` watches only the accounts whose plugin table has a grant for IMAP.
+  A Gmail account was watched too: its session failed and was tried again for ever, and
+  `suzatary doctor` listed it as watched.
+- `suzatary secretary review` says how many cards stay open when an earlier review of the day
+  held them all. It said that no card was open.
+- A tap that changes `instance.toml` keeps the file's mode. It made a private file readable to
+  every user of the box.
+- A deleted secret is shown as missing at once. A page that asked for the secret just before the
+  delete could keep the old answer, and the settings page then said that the secret was still set.
+- A todo page keeps the box's newer rows while this device's older copy of the store catches up. The older copy used to replace them for a moment, so a todo the device had not heard of yet said "unpriced" until the copy arrived.
+- The gallery draws the page of a todo that has only effects before its test store has a second goal at the top. With two such goals nothing is ranked, so the picture never came and every gate was red.
+
 ## [2.2.25] - 2026-12-23
 
 - Completes `readingallstores`: The Inbox and your conversations know which of your changes they already have

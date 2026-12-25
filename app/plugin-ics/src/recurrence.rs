@@ -11,7 +11,7 @@ type At = NaiveDateTime;
 
 /// The most instances one set's walk visits from `DTSTART`, since rrule walks every instance
 /// from there even when only a window is asked for; past it the walk is cut and the cut said.
-pub const MAX_STEPS: usize = 200_000;
+pub(crate) const MAX_STEPS: usize = 200_000;
 
 fn wall(at: NaiveDateTime) -> DateTime<Tz> {
     at.and_utc().with_timezone(&Tz::UTC)

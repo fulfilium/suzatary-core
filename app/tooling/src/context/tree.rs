@@ -3,8 +3,11 @@
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
 use std::path::Path;
+use std::process::Stdio;
 
-use anyhow::{Context as _, bail};
+use crate::{Error, git, process};
+
+use anyhow::Context as _;
 
 /// Every text file of a tree, by its path from the root. A file that is not UTF-8 is left out:
 /// an agent does not read an image or a font.
@@ -55,7 +58,12 @@ impl Tree {
             let _ = writeln!(asked, "{rev}:{path}");
             asked
         });
-        let out = bytes(root, &["cat-file", "--batch"], &asked)?;
+        let out = process::fed(
+            git::at(root, &["cat-file", "--batch"])
+                .stdout(Stdio::piped())
+                .stderr(Stdio::piped()),
+            &asked,
+        )?;
         let mut rest = out.as_slice();
         let mut files = BTreeMap::new();
         for path in paths {
@@ -103,36 +111,7 @@ impl Tree {
     }
 }
 
-/// What `git -C root <args>` printed.
-///
-/// # Errors
-/// When it cannot run or fails.
-pub fn git(root: &Path, args: &[&str]) -> anyhow::Result<String> {
-    Ok(String::from_utf8(bytes(root, args, "")?)?)
-}
-
-/// The bytes `git -C root <args>` printed, given `stdin`, which is written as it reads.
-fn bytes(root: &Path, args: &[&str], stdin: &str) -> anyhow::Result<Vec<u8>> {
-    let mut child = std::process::Command::new("git")
-        .arg("-C")
-        .arg(root)
-        .args(args)
-        .stdin(std::process::Stdio::piped())
-        .stdout(std::process::Stdio::piped())
-        .stderr(std::process::Stdio::piped())
-        .spawn()
-        .context("git did not start")?;
-    let mut input = child.stdin.take().context("git's stdin")?;
-    let text = stdin.to_owned();
-    let writer = std::thread::spawn(move || std::io::Write::write_all(&mut input, text.as_bytes()));
-    let out = child.wait_with_output()?;
-    let _ = writer.join();
-    if !out.status.success() {
-        bail!(
-            "git {}: {}",
-            args.join(" "),
-            String::from_utf8_lossy(&out.stderr).trim()
-        );
-    }
-    Ok(out.stdout)
+/// What `git -C root <args>` printed, without its last newline.
+pub(super) fn git(root: &Path, args: &[&str]) -> Result<String, Error> {
+    process::out(&mut git::at(root, args))
 }

@@ -47,7 +47,7 @@ pub struct Reading {
 
 impl Reading {
     fn of(memberships: &Prodrome<MembershipEvent>, aliases: &Prodrome<AliasEvent>) -> Self {
-        let sides = super::frontier::writers(memberships)
+        let sides = membership::writers(memberships)
             .into_iter()
             .filter_map(|(pair, (presence, actors))| {
                 let by = actors.iter().map(Provenance::of).max()?;

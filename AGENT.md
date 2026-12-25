@@ -180,7 +180,7 @@ differs.
   Off: Declare no `[[plugins]]`.
 
 - **The vault: your Proton Drive.**
-  Receives: Weekly, an archive encrypted to a key whose private half is off the box (the pass store, the keys, the grants, the memory's words, the box-local tier); and a file you choose to keep private, at `/my-files/Suzatary/Private`.
+  Receives: Daily, an archive encrypted to a key whose private half is off the box (the pass store, the keys, the grants, the memory's words, the box-local tier); and a file you choose to keep private, at `/my-files/Suzatary/Private`.
   Off: Disable the vault timer and set no `drive_cli`; then a lost box loses what only it held.
 
 - **The coding routine: `https://api.anthropic.com`, the one Claude Code routine `[coding]` names.**
@@ -408,8 +408,7 @@ options:
 
 With no other option, the box runs the core units and nothing else: the roots refresh, the
 triage timer, the plugin sync, the IMAP watcher and the web. The watcher and the sync read
-the instance at start, so a box with no Microsoft account and no `[[plugins]]` costs
-nothing.
+the instance at start, so a box with no `[[plugins]]` costs nothing.
 
 `systemctl --user` answers with nothing unless `XDG_RUNTIME_DIR` is set, and `deploy.sh`
 refuses to run without it. Export it in every shell you run these commands from:
@@ -621,11 +620,12 @@ $ cd ~/src/suzatary && git fetch upstream
 $ scripts/deploy.sh "$(git rev-parse upstream/master)"
 ```
 
-`deploy.sh` fetches the app's builds from the binary cache first, runs the new binary's `verify`
-against the live instance, and admits each plugin's bundle by the digests its table pins
-(`suzatary plugin admit`), then commits, restarts and pushes. If any of that fails, it moves
-nothing. A rollback is a
-deploy of an earlier commit.
+`deploy.sh` fetches the app's builds from the binary cache first, runs the new binary's
+`verify` against the live instance, and admits each plugin's bundle by the digests its
+table pins (`suzatary plugin admit`), then commits, restarts and pushes. If the fetch,
+`verify` or a plugin's admission fails, the deploy moves nothing. If a later step fails,
+`deploy.sh` reverts the commit and moves the pin back. A rollback is a deploy of an
+earlier commit.
 
 - Check: its last line reads `deploy: <rev> is live; …/api/about answers 200 from the
   build the lock names`, and `git -C ~/secretary
@@ -737,9 +737,11 @@ The usual failures:
   date chosen when it was minted, and then every push fails. `journalctl --user -u
   suzatary-triage` shows git refusing the credential. The person mints a new token and
   sets it again with `./suzatary secret SUZATARY_DATA_PUSH_TOKEN`. Nothing is lost meanwhile: the commits wait on the box.
-- **Mail stops syncing.** Run `journalctl --user -u suzatary-triage`. `NeedsLogin`
-  means the account's sign-in lapsed: the person runs `./suzatary auth <address>` again,
-  or taps the Inbox card the box files for it.
+- **Mail stops syncing.** Read the account's line in the app's Settings: `Failing since`,
+  then the last line of what the sync answered. The journal of `suzatary-triage` does not hold
+  it. When a sign-in lapsed, the box's own words are `could not sign in:` and the
+  provider's code, such as `invalid_grant`. For a Microsoft account the person then runs
+  `./suzatary auth <address>` again.
 - **`deploy.sh` refuses.** Each refusal is one sentence ending in `Nothing moved.` Do
   what it says. A rev that is not on the followed branch's first-parent chain is refused
   by design, because only gated commits go live.

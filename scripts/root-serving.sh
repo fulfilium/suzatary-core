@@ -14,6 +14,6 @@ fi
 name="$1"
 path="$2"
 
-roots="${SUZATARY_ROOTS:-${XDG_STATE_HOME:-$HOME/.local/state}/suzatary/roots-dev}"
-mkdir -p "$roots"
+# shellcheck source=scripts/roots.sh
+. "$(dirname "${BASH_SOURCE[0]}")/roots.sh"
 nix-store --add-root "$roots/$name" --indirect -r "$path" >/dev/null

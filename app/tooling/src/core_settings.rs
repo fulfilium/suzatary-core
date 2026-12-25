@@ -1,23 +1,17 @@
 //! `train core-settings`: the settings that let core (the public repository) run the gate, set once
-//! by the operator at a terminal. Idempotent. Only an administrator may move master, else a gate
-//! branch's workflow could move master and run its own code beside the cache token, and the token
-//! goes to GitHub on stdin, so it is in no argument, file or printed line.
+//! by the operator at a terminal. Idempotent. Only an administrator may move master, else any
+//! workflow could move it and run its own code beside the cache token, and the token goes to GitHub
+//! on stdin, so it is in no argument, file or printed line.
 //!
 //! Every call goes through `Hub`, which names a read and a write apart, so `--dry` sends the
 //! reads and prints the writes by what each call is, never by reading its arguments.
 
-use crate::Error;
+use crate::{Error, process};
 use serde_json::{Value, json};
-use std::io::Write;
 use std::process::{Command, Stdio};
 
-/// The workflows that run in core; the CLI's guard holds the list to their own `on:` and `if:`.
-pub const CORE_WORKFLOWS: [&str; 4] = [
-    "gate.yml",
-    "gate-passes.yml",
-    "gate-store.yml",
-    "publication.yml",
-];
+/// The workflows that run in core; every other one is turned off.
+pub const CORE_WORKFLOWS: [&str; 3] = ["gate.yml", "gate-store.yml", "publication.yml"];
 /// The ruleset under which only an administrator may move master.
 const UPDATE_RULES: &str = "master-updates-admin-only";
 /// The environment that holds the cache token, which a run on master alone enters.
@@ -103,13 +97,13 @@ impl<H: Hub> Hub for Dry<H> {
 
 impl Hub for Gh {
     fn read(&mut self, args: &[&str]) -> Result<String, Error> {
-        crate::process::out(&mut gh(args))
+        process::out(&mut gh(args))
     }
 
     fn write(&mut self, args: &[&str], body: Option<&Value>) -> Result<(), Error> {
         let mut cmd = gh(args);
         match body {
-            None => crate::process::out(&mut cmd).map(|_| ()),
+            None => process::out(&mut cmd).map(|_| ()),
             Some(body) => piped(&mut cmd, &body.to_string()),
         }
     }
@@ -127,31 +121,9 @@ impl Hub for Gh {
     }
 }
 
-/// `cmd` run with `text` on its stdin.
+/// `cmd` run with `text` on its stdin, its answer dropped and its words shown.
 fn piped(cmd: &mut Command, text: &str) -> Result<(), Error> {
-    let program = cmd.get_program().to_string_lossy().into_owned();
-    let failed = |why: String| Error::Run {
-        command: program.clone(),
-        why,
-    };
-    let mut child = cmd
-        .stdin(Stdio::piped())
-        .stdout(Stdio::null())
-        .stderr(Stdio::inherit())
-        .spawn()
-        .map_err(|e| failed(e.to_string()))?;
-    child
-        .stdin
-        .take()
-        .ok_or_else(|| failed("no stdin".into()))?
-        .write_all(text.as_bytes())
-        .map_err(|e| failed(e.to_string()))?;
-    let status = child.wait().map_err(|e| failed(e.to_string()))?;
-    if status.success() {
-        Ok(())
-    } else {
-        Err(failed(format!("exited {status}")))
-    }
+    process::fed(cmd.stdout(Stdio::null()).stderr(Stdio::inherit()), text).map(|_| ())
 }
 
 fn say(text: &str) {
@@ -164,7 +136,7 @@ fn rows(text: &str) -> impl Iterator<Item = Vec<&str>> {
 }
 
 fn read_token() -> Result<Token, Error> {
-    let said = crate::process::out(Command::new("secretspec").args([
+    let said = process::out(Command::new("secretspec").args([
         "get",
         TOKEN,
         "--file",

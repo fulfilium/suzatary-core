@@ -4,13 +4,9 @@
 use chrono::NaiveDate;
 
 use crate::mail::junk::{ChurnList, JunkHeader, JunkId, JunkMessage};
-use suzatary_mail::mail::oauth::NeedsLogin;
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum JunkFailure {
-    /// Only a person can fix it.
-    #[error("{0}")]
-    NeedsLogin(NeedsLogin),
     #[error("{0} is not an account whose Junk this box reads")]
     Unknown(String),
     #[error("{account}'s Junk holds no message {id}")]

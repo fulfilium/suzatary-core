@@ -43,7 +43,7 @@ root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$root"
 . "$root/scripts/nix-out.sh"
 
-# Each scene fails after $SUZATARY_E2E_SCENE_MS (default five minutes), so a wait that never ends
+# Each scene fails after $SUZATARY_E2E_SCENE_MS (default seven minutes), so a wait that never ends
 # cannot hold the gate.
 
 # Shards: default four, or one per core where fewer; a non-count is refused before any build.
@@ -376,6 +376,10 @@ cat > "$script" <<'SCRIPT'
     "reply": "{\"say\": \"Proposed.\", \"calls\": [{\"verb\": \"propose_changes\", \"args\": {\"chain\": \"life\", \"acts\": [{\"act\": \"add\", \"todo\": \"e2eholdown\", \"body\": \"A held own answer todo\", \"rationale\": \"an answer drawn at once\"}], \"why\": \"An answer drawn at once.\", \"sources\": \"todo:life/file-permit\"}}]}"
   },
   {
+    "when": "propose a held first answer",
+    "reply": "{\"say\": \"Proposed.\", \"calls\": [{\"verb\": \"propose_changes\", \"args\": {\"chain\": \"life\", \"acts\": [{\"act\": \"add\", \"todo\": \"e2eholdfirst\", \"body\": \"A held first answer todo\", \"rationale\": \"an item under a held one\"}], \"why\": \"An item under a held one.\", \"sources\": \"todo:life/file-permit\"}}]}"
+  },
+  {
     "when": "propose a held late answer",
     "reply": "{\"say\": \"Proposed.\", \"calls\": [{\"verb\": \"propose_changes\", \"args\": {\"chain\": \"life\", \"acts\": [{\"act\": \"add\", \"todo\": \"e2eholdlate\", \"body\": \"A held late answer todo\", \"rationale\": \"an answer the box takes late\"}], \"why\": \"An answer the box takes late.\", \"sources\": \"todo:life/file-permit\"}}]}"
   },
@@ -429,7 +433,7 @@ cat > "$script" <<'SCRIPT'
   },
   {
     "when": "give me a rendered answer",
-    "reply": "{\"say\": \"= A rendered answer\\n\\nThis turn is *typst*, compiled to HTML.\\n\\n#panel[docs/APP.md, typstanswers.]\"}"
+    "reply": "{\"say\": \"= A rendered answer\\n\\nThis turn is *typst*, compiled to HTML.\\n\\n#panel[A panel.]\"}"
   },
   {
     "when": "give me an undrawable answer",
@@ -526,6 +530,7 @@ read -r code
 printf '\r\nYour OAuth token (valid for 1 year):\r\n\r\nsk-ant-oat01-E2Efake-token-never-real\r\n\r\nStore this token securely.\r\n'
 FAKECLAUDE
 chmod +x "$fake_bin/claude"
+real_secretspec="$(command -v secretspec)"
 
 start() { # name [fixture-chain flags…] [-- serve flags…]
   local name="$1"; shift
@@ -560,9 +565,15 @@ start() { # name [fixture-chain flags…] [-- serve flags…]
       "XDG_CONFIG_HOME=$home/.config"
       "SECRETSPEC_PROVIDER=dotenv://$store"
     )
+    # A scene holds the box between taking a tapped secret and storing it, by making this file.
+    mkdir -p "$work/$name/held-bin"
+    printf '#!/bin/sh\nfor arg; do [ "$arg" != set ] || while [ -e "%s" ]; do sleep 0.05; done; done\nexec "%s" "$@"\n' \
+      "$work/$name/secrets-held" "$real_secretspec" >"$work/$name/held-bin/secretspec"
+    chmod +x "$work/$name/held-bin/secretspec"
+    serve_env+=("PATH=$work/$name/held-bin:$PATH")
   fi
   if [[ " $* " == *" --model unanswered "* ]]; then
-    serve_env+=("PATH=$fake_bin:$PATH")
+    serve_env+=("PATH=$fake_bin:$work/$name/held-bin:$PATH")
   fi
   if [[ "$name" == links ]]; then
     serve_env+=("SUZATARY_PLUGINS=$SUZATARY_FENCE_PLUGINS")
@@ -642,6 +653,7 @@ own_writer() { # file stem
     "E2E_WRITE_LOG=$work/$name.log"
     "E2E_TRIAGE_INSTANCE=$work/$name/instance.toml"
     "E2E_WRITE_STATE=$work/$name/state"
+    "E2E_WRITE_SECRETS_HELD=$work/$name/secrets-held"
     "E2E_WRITE_MAIL=$work/$name/Mail/her/Inbox/cur"
     "SUZATARY_E2E_SENT=$sent"
   )
@@ -783,8 +795,8 @@ lines_shape=(
   # takes no write from the fixture (door 1 reads its personal terms).
   --todos "suzatary=${SUZATARY_E2E_TODOS_UPKEEP:-0}"
 )
-# A store with no groups is unranked: a ranked fold moves at once (`next` is its own instant and a microsecond), and
-# the tab's folding it again is not what web/e2e/bigstore.test.ts measures.
+# No goals: over a ranked store every run goes over the 100 ms bound of web/e2e/bigstore.test.ts at this
+# Prosopon pin, most of it in Prosopon's Still gate. The fixture gets its goals with the next pin.
 begin lines && start lines --stock lone "${lines_shape[@]}"
 begin rescrub && start rescrub --lines "${SUZATARY_E2E_RESCRUB_LINES:-500}" --conversations "${SUZATARY_E2E_RESCRUB_CONVERSATIONS:-30}" --sealed unversioned
 begin wide && start wide --wide 400

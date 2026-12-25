@@ -4,17 +4,17 @@ use crate::needs::Listed;
 use crate::part::{Mark, PieKind};
 use prosopon::ToastKind;
 
-use chrono::NaiveDate;
+use chrono::{Datelike as _, NaiveDate};
 use components::layers::Opener;
 use components::{Disclosure, Fold, Folds, Go, Inset, Switch, Tick, button, checkbox};
 use prodrome_json::FromJson;
 use std::collections::BTreeMap;
 use suzatary_api::wire::{TodoPayload, UpdateTodo};
 use suzatary_base::reference::TodoRef;
-use suzatary_base::thirty::Thirty as Sampled;
+use suzatary_base::thirty::{Days, Fork, Thirty as Sampled};
 use suzatary_record::todo::{Patch, TodoPatch};
-use suzatary_record::wire::Work;
 use suzatary_record::wire::record::SubTodo;
+use suzatary_record::wire::{Does, Work};
 use suzatary_todo::wire::todo::{
     Authored, AuthoredSource, Calibrated, Entry, FieldChange, Holds, Link, Neighbour, Reverses,
 };
@@ -31,8 +31,8 @@ use crate::chrome::{
     placeholder, value,
 };
 
-use crate::editing::{Does, Editing};
 pub use crate::editing::{EditMsg, WhenKind};
+use crate::editing::{Editable, Editing};
 use crate::form::{self, Refusal};
 use crate::held::{Folded, Prices, Unsents};
 use crate::layers::{Sheeted, raised};
@@ -167,7 +167,7 @@ enum Thirty {
     /// Stays drawn while a later ask, at `at`, is on its way.
     Answered {
         at: i64,
-        said: Result<Sampled, String>,
+        said: Result<Days, String>,
     },
 }
 
@@ -466,9 +466,9 @@ impl Model {
                 if let (Some(e), Reading::Val { v: page }) = (now, &self.page.reading) {
                     // A todo whose fulfillment its members make has no goals of its own.
                     let does = if page.rule.is_empty() {
-                        Does::of(&e, &page.moves)
+                        Editable::of(&e, &page.moves)
                     } else {
-                        Does::Holds
+                        Editable::Holds
                     };
                     self.editing.open(&e, &does);
                 }
@@ -814,7 +814,7 @@ impl Model {
                 match self.thirty {
                     Thirty::Unasked => {}
                     Thirty::Asked(at) | Thirty::Answered { at, .. } => {
-                        let said = answered::<Sampled>(answer);
+                        let said = answered::<Days>(answer);
                         self.thirty = Thirty::Answered { at, said };
                     }
                 }
@@ -1043,13 +1043,7 @@ impl Model {
         let waiting = needs
             .is_some_and(|n| !n.on(&e.todo).is_empty())
             .then(|| chip("waiting", ""));
-        let titled = |todo: &str| {
-            let fold = match &self.fold {
-                Reading::Val { v: Some(f) } => f.entry(todo),
-                Reading::Val { v: None } | Reading::Loading | Reading::Error { .. } => None,
-            };
-            fold.map_or_else(|| todo.to_owned(), headline)
-        };
+        let titled = |todo: &str| self.titled(todo);
         match needs.and_then(|n| n.listed(&e.todo)) {
             None => view! { Div "todofulfil" [view! { Span "todopct" [own] }, waiting] },
             Some(listed) => view! { Div "todofulfil" [
@@ -1069,7 +1063,7 @@ impl Model {
             self.edit_panel(e),
             Some(self.reading(e)),
             Some(self.content(e)),
-            payload.and_then(|p| moves(&p.moves, self.dated())),
+            payload.and_then(|p| self.goals(e, &p.moves)),
             payload.and_then(|p| self.noted(p)),
             self.provenance(e),
             conflicts_block(e),
@@ -1311,35 +1305,116 @@ impl Model {
         })
     }
 
+    /// The title of a todo of this chain, or its id until the fold is read.
+    fn titled(&self, todo: &str) -> String {
+        let entry = match &self.fold {
+            Reading::Val { v: Some(f) } => f.entry(todo),
+            Reading::Val { v: None } | Reading::Loading | Reading::Error { .. } => None,
+        };
+        entry.map_or_else(|| todo.to_owned(), headline)
+    }
+
+    /// What happens to each goal if the person does the todo, and if they do not.
+    fn goals(&self, e: &Entry, candidates: &[Work]) -> Option<Node<Msg>> {
+        let (_, rest) = candidates.split_first()?;
+        let only_due = candidates.iter().all(|work| work.goals.is_empty());
+        let heading = if only_due {
+            "Deadline"
+        } else {
+            "What it does for goals"
+        };
+        Some(view! { Section "todomoves" [
+            view! { H2 [heading] },
+            self.dated(),
+            (!rest.is_empty()).then(|| para("legend", "Two writes disagree. Each is shown; the next write settles it.")),
+            candidates.iter().map(|work| self.work(e, work)).collect::<Vec<_>>(),
+        ] })
+    }
+
+    fn work(&self, e: &Entry, work: &Work) -> Node<Msg> {
+        let due = work.due.as_deref().map(|day| self.day(day));
+        let ahead = work.goals.iter().any(|does| does.left.is_some());
+        view! { Div "goalworks" [
+            due.as_ref().filter(|_| !ahead).map(|day| para("legend", format!("Due {day}"))),
+            work.goals.iter().map(|does| self.goal(e, does, due.as_deref())).collect::<Vec<_>>(),
+        ] }
+    }
+
+    fn goal(&self, e: &Entry, does: &Does, due: Option<&str>) -> Node<Msg> {
+        let fork = is_open(e).then(|| self.fork(&does.goal)).flatten();
+        let level = |line: &str, label: String, level: Option<f64>| {
+            let class = if fork.is_some() { line } else { "" };
+            view! { Div "goallevel" [
+                view! { Dt {Class => class} [label] },
+                view! { Dd [level.map_or_else(|| "no level".to_owned(), |level| format!("{:.0}%", level * 100.0))] },
+            ] }
+        };
+        let ways = is_open(e).then(|| {
+            let left = due.zip(does.left);
+            [
+                Some(level("goaldone", "If you do it".to_owned(), does.done)),
+                left.map(|(day, left)| {
+                    level("goalleft", format!("If you don't, by {day}"), Some(left))
+                }),
+            ]
+        });
+        view! { Div "goalwork" [
+            view! { H3 [view! { A {Href => Place::Todo(&does.goal).href()} [self.titled(&does.goal)] }] },
+            view! { Dl "goallevels" [
+                level("", "Now".to_owned(), does.now),
+                ways.into_iter().flatten().flatten().collect::<Vec<_>>(),
+            ] },
+            fork.map(|fork| crate::part::part(&does.goal, &crate::part::Part::Fork { fork: fork.clone() })),
+        ] }
+    }
+
+    /// The two lines of a goal, once they are read from the events its numbers were read from; the
+    /// numbers stand without them.
+    fn fork(&self, goal: &str) -> Option<&Fork> {
+        let numbers = &self.payload()?.entry.stream;
+        match &self.thirty {
+            Thirty::Answered { said: Ok(days), .. } if days.stream == *numbers => {
+                let of = days.goals.iter().find(|of| of.goal == goal);
+                of.map(|of| &of.fork)
+            }
+            Thirty::Unasked | Thirty::Asked(_) | Thirty::Answered { .. } => None,
+        }
+    }
+
+    /// `YYYY-MM-DD` as `31 March`, with its year where that is not this one.
+    fn day(&self, day: &str) -> String {
+        day.parse::<NaiveDate>().map_or_else(
+            |_| day.to_owned(),
+            |day| {
+                let year = day.year() == self.today.year();
+                day.format(if year { "%-d %B" } else { "%-d %B %Y" })
+                    .to_string()
+            },
+        )
+    }
+
     fn curve(&self, e: &Entry) -> Option<Node<Msg>> {
         match Standing::of_entry(e) {
             Standing::Value(_) => {}
             Standing::Absent | Standing::OnLoop(_) | Standing::Unlinked(_) => return None,
         }
         let inside = match &self.thirty {
-            Thirty::Unasked
-            | Thirty::Answered {
-                said: Ok(Sampled::Nothing),
-                ..
-            } => return None,
+            Thirty::Unasked => return None,
             Thirty::Asked(_) => placeholder(Shape::Lines),
-            Thirty::Answered {
-                said: Ok(Sampled::Unheld),
-                ..
-            } => para(
-                "legend",
-                "No curve yet: this browser does not hold this todo's events. It draws once they sync.",
-            ),
             Thirty::Answered { said: Err(e), .. } => para("problem", format!("No curve: {e}")),
-            Thirty::Answered {
-                said: Ok(Sampled::Drawn { drawn }),
-                ..
-            } => crate::part::part(
-                &self.id,
-                &crate::part::Part::Curve {
-                    drawn: drawn.clone(),
-                },
-            ),
+            Thirty::Answered { said: Ok(days), .. } => match &days.own {
+                Sampled::Nothing => return None,
+                Sampled::Unheld => para(
+                    "legend",
+                    "No curve yet: this browser does not hold this todo's events. It draws once they sync.",
+                ),
+                Sampled::Drawn { drawn } => crate::part::part(
+                    &self.id,
+                    &crate::part::Part::Curve {
+                        drawn: drawn.clone(),
+                    },
+                ),
+            },
         };
         Some(view! { Section "pricebox" [
             view! { H2 "priceheading" ["Fulfillment, 30 days"] },
@@ -1567,18 +1642,6 @@ fn rule(lines: &[String]) -> Option<Node<Msg>> {
         view! { H2 ["How this group is composed"] },
         para("says", first.as_str()),
         (!rest.is_empty()).then(|| view! { Ul "rationale" [rest.iter().map(|l| view! { Li [l.as_str()] }).collect::<Vec<_>>()] }),
-    ] })
-}
-
-fn moves(candidates: &[Work], dated: Option<Node<Msg>>) -> Option<Node<Msg>> {
-    let list = |work: &Work| view! { Ul "rationale" [work.lines().iter().map(|l| view! { Li [l.as_str()] }).collect::<Vec<_>>()] };
-    let (first, rest) = candidates.split_first()?;
-    Some(view! { Section "todomoves" [
-        view! { H2 ["What doing it moves"] },
-        dated,
-        (!rest.is_empty()).then(|| para("legend", "Two writes disagree. Each is shown; the next write settles it.")),
-        list(first),
-        rest.iter().map(list).collect::<Vec<_>>(),
     ] })
 }
 

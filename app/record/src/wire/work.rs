@@ -10,18 +10,21 @@ pub struct Work {
     pub goals: Vec<Does>,
 }
 
-/// The levels of one goal: now, with the todo done, and if the todo misses its deadline. A level
-/// is absent where the goal does not count.
+/// The levels of one goal. A level is absent where the goal does not count.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, FromJson, TS)]
 pub struct Does {
     pub goal: String,
     pub now: Option<f64>,
     pub done: Option<f64>,
+    /// The level that the todo sets for the goal if it misses its deadline.
     pub missed: Option<f64>,
+    /// The level that the goal reaches just after the deadline if nothing is done. Absent where no
+    /// deadline is ahead.
+    pub left: Option<f64>,
 }
 
 impl Does {
-    /// The level now and with the todo done: `60 → 70%`, or one number where they round to one.
+    /// The pair as a person reads it: `60 → 70%`, and one number for a pair that rounds to one.
     #[must_use]
     pub fn pair(&self) -> String {
         match (self.now.map(whole), self.done.map(whole)) {
@@ -47,8 +50,8 @@ impl Does {
     #[must_use]
     pub fn words(&self) -> String {
         let pair = self.pair();
-        match self.missed {
-            Some(missed) => format!("{pair}, {}% if missed", whole(missed)),
+        match self.left {
+            Some(left) => format!("{pair}, {}% if missed", whole(left)),
             None => pair,
         }
     }

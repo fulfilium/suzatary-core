@@ -1,22 +1,20 @@
 use std::path::{Path, PathBuf};
 
-use suzatary_mail::mail::imap::{ImapError, Maildir};
 use suzatary_os::present::Present as _;
 
-use crate::Received;
-
-/// One maildir leaf, `~/Mail/<subdir>/<leaf>`, in the layout `notmuch new` walks. It lists and
-/// creates; the one way to write a message into it is its [`Leaf`], which holds the call's
-/// [`Received`].
-pub struct Folder {
-    path: PathBuf,
+/// A maildir could not be read or written; it is a rebuildable cache.
+#[derive(Debug, thiserror::Error)]
+#[error("the maildir could not be {what}: {why}")]
+pub struct MaildirError {
+    /// "read" or "written".
+    pub what: &'static str,
+    pub why: String,
 }
 
-/// A [`Folder`] that writes only bytes its call's [`Received`] holds: the one writer of a
-/// message into a maildir, whoever pulled it.
-pub struct Leaf<'r> {
-    folder: &'r Folder,
-    received: &'r Received,
+/// One maildir leaf, `~/Mail/<subdir>/<leaf>`, in the layout `notmuch new` walks. It lists and
+/// creates; the lander alone writes a message into it.
+pub struct Folder {
+    path: PathBuf,
 }
 
 impl Folder {
@@ -27,9 +25,9 @@ impl Folder {
     }
 
     /// Create `new/`, `cur/` and `tmp/` under this leaf, idempotently.
-    pub fn ensure(&self) -> Result<(), ImapError> {
+    pub fn ensure(&self) -> Result<(), MaildirError> {
         for leaf in ["new", "cur", "tmp"] {
-            std::fs::create_dir_all(self.path.join(leaf)).map_err(|error| ImapError::Maildir {
+            std::fs::create_dir_all(self.path.join(leaf)).map_err(|error| MaildirError {
                 what: "written",
                 why: format!("creating {}/{leaf}: {error}", self.path.display()),
             })?;
@@ -43,14 +41,14 @@ impl Folder {
     }
 
     /// Every file under `new/` and `cur/`, in any order; none for a leaf not yet made.
-    pub fn files(&self) -> Result<Vec<PathBuf>, ImapError> {
+    pub fn files(&self) -> Result<Vec<PathBuf>, MaildirError> {
         let mut files = Vec::new();
         for leaf in ["new", "cur"] {
             let dir = self.path.join(leaf);
             let Some(entries) =
                 std::fs::read_dir(&dir)
                     .present()
-                    .map_err(|error| ImapError::Maildir {
+                    .map_err(|error| MaildirError {
                         what: "read",
                         why: format!("listing {}: {error}", dir.display()),
                     })?
@@ -58,7 +56,7 @@ impl Folder {
                 continue;
             };
             for entry in entries {
-                let entry = entry.map_err(|error| ImapError::Maildir {
+                let entry = entry.map_err(|error| MaildirError {
                     what: "read",
                     why: format!("reading an entry under {}: {error}", dir.display()),
                 })?;
@@ -67,62 +65,23 @@ impl Folder {
         }
         Ok(files)
     }
-}
 
-impl Folder {
-    /// This leaf as a writer of what `received` holds.
-    #[must_use]
-    pub fn leaf<'r>(&'r self, received: &'r Received) -> Leaf<'r> {
-        Leaf {
-            folder: self,
-            received,
-        }
-    }
-
-    /// Every file name under `new/` and `cur/`.
-    pub fn file_names(&self) -> Result<Vec<String>, ImapError> {
-        Ok(self
-            .files()?
-            .iter()
-            .filter_map(|path| path.file_name())
-            // Lossy rather than skipped: a non-UTF-8 name is another syncer's file, still real
-            // mail.
-            .map(|name| name.to_string_lossy().into_owned())
-            .collect())
-    }
-
-    /// Callers hold bytes the law admitted: [`Leaf`] and the lander.
-    pub(super) fn deliver(&self, name: &str, unread: bool, raw: &[u8]) -> Result<(), ImapError> {
+    /// The caller holds bytes the law admitted.
+    pub(super) fn deliver(&self, name: &str, unread: bool, raw: &[u8]) -> Result<(), MaildirError> {
         let leaf = if unread { "new" } else { "cur" };
         let landed = self.path.join(leaf).join(name);
-        // Synced before the caller records the UID as fetched: a power cut never loses a
-        // message the state says it holds.
+        // Synced before the caller keeps the plugin's cursor: a power cut never loses a message
+        // the cursor says was read.
         suzatary_os::durable::deliver(
             &landed,
             &self.path.join("tmp"),
             raw,
             suzatary_os::durable::Mode::Private,
         )
-        .map_err(|error| ImapError::Maildir {
+        .map_err(|error| MaildirError {
             what: "written",
             why: format!("delivering {}: {error}", landed.display()),
         })
-    }
-}
-
-impl Maildir for Leaf<'_> {
-    fn write(&self, name: &str, unread: bool, raw: &[u8]) -> Result<(), ImapError> {
-        self.received
-            .admit(&[raw])
-            .map_err(|forged| ImapError::Maildir {
-                what: "written",
-                why: forged.to_string(),
-            })?;
-        self.folder.deliver(name, unread, raw)
-    }
-
-    fn file_names(&self) -> Result<Vec<String>, ImapError> {
-        self.folder.file_names()
     }
 }
 
@@ -134,36 +93,29 @@ mod tests {
         suzatary_testkit::this_test().join(format!("folder-{tag}"))
     }
 
-    fn received(held: &[&[u8]]) -> Received {
-        let received = Received::default();
-        for bytes in held {
-            received.literal(bytes);
-        }
-        received
-    }
-
     /// A leaf is a maildir: `ensure` makes its three directories and is idempotent, an unread
     /// write lands in `new/` and a read one in `cur/`, a refetch of one name leaves one file with
-    /// the rewrite's bytes, `tmp/` is left empty, and `file_names` sees both directories and is
+    /// the rewrite's bytes, `tmp/` is left empty, and `files` sees both directories and is
     /// empty for a leaf not yet made.
     #[test]
     fn a_leaf_is_a_maildir_that_a_write_lands_in_once() {
         let root = scratch("maildir");
         let folder = Folder::new(&root);
         assert_eq!(
-            folder.file_names().expect("an empty list, not an error"),
-            Vec::<String>::new()
+            folder.files().expect("an empty list, not an error"),
+            Vec::<PathBuf>::new()
         );
         folder.ensure().expect("creates the three directories");
         folder.ensure().expect("ensure is idempotent");
         for leaf in ["new", "cur", "tmp"] {
             assert!(root.join(leaf).is_dir(), "{leaf}/ should exist");
         }
-        let received = received(&[b"first", b"second", b"hello unread", b"hello read"]);
-        let leaf = folder.leaf(&received);
 
-        leaf.write("same.ms", true, b"first").expect("first write");
-        leaf.write("same.ms", true, b"second")
+        folder
+            .deliver("same.ms", true, b"first")
+            .expect("first write");
+        folder
+            .deliver("same.ms", true, b"second")
             .expect("second write");
         let same: Vec<_> = std::fs::read_dir(root.join("new"))
             .expect("reads new/")
@@ -175,9 +127,11 @@ mod tests {
             "the rewrite's bytes win"
         );
 
-        leaf.write("unread.ms", true, b"hello unread")
+        folder
+            .deliver("unread.ms", true, b"hello unread")
             .expect("writes unread");
-        leaf.write("read.ms:2,S", false, b"hello read")
+        folder
+            .deliver("read.ms:2,S", false, b"hello read")
             .expect("writes read");
         assert_eq!(
             std::fs::read(root.join("new").join("unread.ms")).expect("reads new/"),
@@ -190,14 +144,14 @@ mod tests {
         assert!(!root.join("cur").join("unread.ms").exists());
         assert!(!root.join("new").join("read.ms:2,S").exists());
 
-        let mut names = folder.file_names().expect("lists both directories");
+        let mut names = folder.files().expect("lists both directories");
         names.sort();
         assert_eq!(
             names,
             vec![
-                "read.ms:2,S".to_owned(),
-                "same.ms".to_owned(),
-                "unread.ms".to_owned()
+                root.join("cur/read.ms:2,S"),
+                root.join("new/same.ms"),
+                root.join("new/unread.ms")
             ]
         );
         assert!(
@@ -207,22 +161,5 @@ mod tests {
                 .is_none(),
             "tmp/ should be empty after a write lands"
         );
-    }
-
-    /// The door is the law: bytes the call did not receive reach no file.
-    #[test]
-    fn bytes_the_call_did_not_receive_are_not_written() {
-        let root = scratch("forged");
-        let folder = Folder::new(&root);
-        folder.ensure().expect("ensure");
-        let received = received(&[b"sent by the server"]);
-
-        let refused = folder
-            .leaf(&received)
-            .write("forged.ms", true, b"a plugin's own words")
-            .expect_err("refused");
-
-        assert!(refused.to_string().contains("no bytes this call received"));
-        assert!(folder.file_names().expect("listed").is_empty());
     }
 }

@@ -73,6 +73,7 @@ pub fn shown<'a>(
                     now: moved.now,
                     done: moved.done,
                     missed: moved.missed.map(Level::get),
+                    left: moved.left,
                 })),
             });
             let works = works.filter(|work| *work != Work::default()).collect();

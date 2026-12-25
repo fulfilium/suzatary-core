@@ -7,23 +7,21 @@
 #
 # Left out: the operator's shell (`.#triage`), which holds an unfree package this cache must not
 # redistribute, and the Android portal, whose build bakes in the box's name and Firebase project
-# under --impure and is built in the private repository alone.
+# under --impure and is not built here.
 #
 # WHO REACHES THE CACHE'S TOKEN. The code that reads the tree and the token are never in one job:
 # `build` holds no environment and no secret and hands its paths on as an artifact; `push` enters
 # the environment `cachix` on a fresh runner with master's checkout alone, and builds two things from
-# master's pins, cachix and the train's tool (`.#suzatary-tooling`, which measures what is pushed),
+# master's pins, cachix and `train` (`.#suzatary-tooling`, which measures what is pushed),
 # before it reads anything the build made. The build job measures with the same tool. So a build
 # the tree compromises can choose what one push contains (at most 1 GB, in the paths the list
 # names) and never holds the token. Only master's copy of this file holds it: the environment admits master alone
 # (scripts/train.sh core-settings), the jobs refuse any other ref and any run the owner did not start,
-# and core's ruleset lets only an administrator move master, so no workflow a gate branch carries
+# and core's ruleset lets only an administrator move master, so no other workflow
 # can run code of its own here. A pull request never runs it.
 #
-# WHAT REACHES THE CACHE. The privacy boundary is the leak guard the box runs before pushing to
-# core (scripts/train.sh `checked`); scripts/public-source.sh, master's copy run on ./tree, is a
-# tripwire on top that refuses a tree holding the private history (a file `.gitattributes` marks
-# export-ignore). Every build is pure, so nothing of the deployment is read.
+# WHAT REACHES THE CACHE. The privacy boundary is the leak guard the maintainer runs on the box
+# before a merge (scripts/pr-scan.sh). Every build is pure, so nothing of the deployment is read.
 #
 # THE ACTIONS CACHE. A run on master reads only the Actions caches saved on master, which
 # gate-store.yml and any other job of a run on master could write; after the two jobs and the
@@ -46,7 +44,7 @@ permissions:
 
 jobs:
   build:
-    if: ${{ !github.event.repository.private && github.ref == 'refs/heads/master' && github.triggering_actor == 'bmabsout' }}
+    if: ${{ github.ref == 'refs/heads/master' && github.triggering_actor == 'bmabsout' }}
     # The token reads this public repository and nothing else, since
     # install-nix-action writes it where any process on the runner can read it.
     permissions:
@@ -109,9 +107,6 @@ jobs:
           primary-key: gate-store-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tree/flake.nix', 'tree/flake.lock', 'tree/app/Cargo.lock', 'tree/app/**/Cargo.toml') }}
           restore-prefixes-first-match: gate-store-${{ runner.os }}-${{ runner.arch }}-
 
-      - name: The tree holds no private history
-        run: scripts/public-source.sh tree
-
       # The box substitutes these because a checkout's store path is the path it fetches the commit
       # to, and a plugin's author substitutes `plugin-check`. In ONE `nix build`, so the outputs build side by side; `--json` lists them in the order
       # asked, which the links rely on. Evaluation and sandboxed builds only: no `nix run` or
@@ -168,7 +163,7 @@ jobs:
 
   push:
     needs: build
-    if: ${{ !github.event.repository.private && github.ref == 'refs/heads/master' && github.triggering_actor == 'bmabsout' }}
+    if: ${{ github.ref == 'refs/heads/master' && github.triggering_actor == 'bmabsout' }}
     # The token is this environment's secret, which only a run on master enters
     # (scripts/train.sh core-settings), handed over when the job starts, so nothing
     # here reads or runs the tree.

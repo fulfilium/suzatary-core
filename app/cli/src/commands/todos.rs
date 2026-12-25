@@ -3,7 +3,7 @@
 //! never moved or sunk.
 
 use std::num::NonZeroU32;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use anyhow::bail;
 use clap::Subcommand;
@@ -29,7 +29,6 @@ use suzatary_signatures::chain_set::{ChainSet, home};
 use suzatary_signatures::chain_set::{NotAMember, Read};
 use suzatary_todo::shown::{Priority, percent};
 
-mod migrate_work;
 mod moves;
 
 use super::at::At;
@@ -75,18 +74,6 @@ pub enum Action {
     /// gap is a prompt to write two or three actions that move the situation. It has no price and
     /// never stands among the actions of `todos open`.
     Gaps,
-    /// Move each link of a goal of the store `--chain` names from the function of the goal to the
-    /// effects of the todo, in one signed write under the chain's lock, and print the counts and
-    /// the links that need a person. It runs once for each store, and the next release removes it.
-    MigrateWork {
-        /// The levels of the goals with a todo done, one `GOAL<TODO LEVEL` on each line. Each link
-        /// that states no gain of its goal needs one, and the refusal names those links.
-        #[arg(long, value_name = "FILE")]
-        levels: Option<PathBuf>,
-        /// The writer; the chain's owner when absent.
-        #[arg(long)]
-        actor: Option<String>,
-    },
     /// The same readings at each instant from `--from` to `--at` (default now), `--every` apart:
     /// the value of each store's root and of each group, and the open rows by price. It only reads.
     /// With `--json`, one record per line.
@@ -166,12 +153,6 @@ pub fn run(path: &Path, args: &Args) -> anyhow::Result<()> {
                 objective.as_ref(),
             )
         }
-        Action::MigrateWork { levels, actor } => migrate_work::run(
-            path,
-            args.chain.as_deref(),
-            levels.as_deref(),
-            actor.as_deref(),
-        ),
         Action::Gaps => gaps(&read, args.chain.as_deref(), args.at.or_now()),
         Action::Replay {
             from,
@@ -582,7 +563,7 @@ pub(crate) fn missed(reading: &Urgency) -> &'static str {
 }
 
 /// What a todo does, after its words: its deadline, and each goal of `rows` by its title with its
-/// level now and with the todo done.
+/// levels.
 fn does(row: &ListRow, rows: &[ListRow]) -> String {
     let title = |goal: &str| {
         rows.iter()
@@ -592,7 +573,7 @@ fn does(row: &ListRow, rows: &[ListRow]) -> String {
     let one = |work: &Work| {
         let due = work.due.iter().map(|due| format!("due {due}"));
         let goals = work.goals.iter();
-        let goals = goals.map(|does| format!("{} {}", title(&does.goal), does.pair()));
+        let goals = goals.map(|does| format!("{} {}", title(&does.goal), does.words()));
         due.chain(goals).collect::<Vec<_>>().join("    ")
     };
     match row.works.as_slice() {

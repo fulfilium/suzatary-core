@@ -36,8 +36,8 @@ fi
 DIST="$(scripts/web-dist.sh)"
 BIN="$(scripts/app-bin.sh)"
 # A tapped link card is checked by syncing its plugin once (`suzatary serve`'s `checks.rs`).
-roots="${SUZATARY_ROOTS:-${XDG_STATE_HOME:-$HOME/.local/state}/suzatary/roots-dev}"
-mkdir -p "$roots"
+# shellcheck source=scripts/roots.sh
+. scripts/roots.sh
 SUZATARY_PLUGINS="$(nix build "$REPO#suzatary-plugins" -o "$roots/plugins" --print-out-paths)"
 export SUZATARY_PLUGINS
 # A bundle of the public plugins repository is read at `$roots/plugin-<name>/<bundle>`, the binary's default.

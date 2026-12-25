@@ -7,7 +7,6 @@ use crate::secretary::{Call, SecretarySurface};
 use crate::verb::Verb;
 use suzatary_base::refusal::Refusal;
 use suzatary_triage::mail::junk::{DEFAULT_DAYS, Window, digest};
-use suzatary_triage::mail::junk_folder::JunkFailure;
 
 /// The Junk folders, swept.
 pub struct JunkDigest;
@@ -30,8 +29,8 @@ impl Verb for JunkDigest {
         `id` `junk_show` opens; `domains_left_out` and `listed_left_out` count \
         the rest. `churn` names this deployment's own entries and the seed's size. \
         Read-only: nothing is marked read, moved or deleted, and nothing here \
-        can. An account whose sign-in lapsed answers `needs_login`, a sentence \
-        to pass on or turn into `propose_act` `auth`; never a prompt.";
+        can. An account whose Junk could not \
+        be read answers `failed`, in the server's own words.";
 
     fn run(call: &Call<'_>, args: JunkDigestArgs) -> Result<Value, Refusal> {
         let known = call.caps.junk.junk_accounts();
@@ -52,9 +51,6 @@ impl Verb for JunkDigest {
             .map(
                 |account| match call.caps.junk.junk_headers(account, window.since) {
                     Ok(headers) => json!(digest(account, headers, &churn, window)),
-                    Err(JunkFailure::NeedsLogin(needs)) => {
-                        json!({"account": account, "needs_login": needs.to_string()})
-                    }
                     Err(failed) => json!({"account": account, "failed": failed.to_string()}),
                 },
             )

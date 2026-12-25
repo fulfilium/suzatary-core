@@ -47,7 +47,6 @@ workspace = true
 
 [dev-dependencies]
 prodrome_term.workspace = true
-prodrome_memo.workspace = true
 prodrome_tags.workspace = true
 prodrome_reading.workspace = true
 suzatary-held.workspace = true

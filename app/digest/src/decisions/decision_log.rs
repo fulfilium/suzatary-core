@@ -7,24 +7,14 @@ use std::collections::BTreeMap;
 use std::fmt::Write as _;
 
 use prodrome_data::event::Hash;
-use prodrome_digest::{Cycle, Leaf, Node, Tree, View, Waters};
+use prodrome_digest::{Node, Tree, View, Waters};
 use suzatary_memory::secretary::salted_text::Words as _;
 use suzatary_todo::decisions::{Area, Decision, DecisionId, Ledger, Summaries};
 
 use crate::log::Log;
 use crate::secretary::digest_line::Line;
+use crate::secretary::digest_view;
 use crate::secretary::indexed_tree::IndexedTree;
-
-/// Two decisions in force rest on each other, which the objects that wrote them do not allow.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("the decisions in force stand in a cycle at {0}")]
-pub struct Cyclic(Hash);
-
-impl From<Cycle> for Cyclic {
-    fn from(Cycle(at): Cycle) -> Self {
-        Self(at)
-    }
-}
 
 /// One leaf as a view and a zoom show it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -45,14 +35,11 @@ pub struct DecisionLog {
 /// and why.
 #[must_use]
 pub(crate) fn full(id: &DecisionId, decision: &Decision) -> String {
-    whole(id, decision, &standing(decision))
-}
-
-fn whole(id: &DecisionId, decision: &Decision, status: &str) -> String {
     let statement = decision.statement();
     format!(
-        "{id}: {}\n{status}\n\n{}\n\nWhy: {}",
+        "{id}: {}\n{}\n\n{}\n\nWhy: {}",
         statement.title(),
+        standing(decision),
         statement.body().as_str(),
         statement.rationale()
     )
@@ -70,10 +57,8 @@ fn standing(decision: &Decision) -> String {
 
 impl DecisionLog {
     /// The log of the decisions of `ledger` in force, under the summaries written for its nodes.
-    ///
-    /// # Errors
-    /// [`Cyclic`] when the decisions rest on one another.
-    pub fn of(ledger: &Ledger, summaries: &Summaries) -> Result<Self, Cyclic> {
+    #[must_use]
+    pub fn of(ledger: &Ledger, summaries: &Summaries) -> Self {
         let mut standing_now: Vec<(&DecisionId, &Decision)> = ledger
             .iter()
             .filter(|(id, _)| ledger.in_force(id))
@@ -86,13 +71,12 @@ impl DecisionLog {
         });
         let mut leaves = Vec::new();
         let mut placed = BTreeMap::new();
-        let mut before: Option<Hash> = None;
         for (id, decision) in standing_now {
             let name = prodrome_memo::name(b"decision", decision.written());
             let line = format!("{id}: {}", decision.statement().title());
-            leaves.push(Leaf {
+            leaves.push(prodrome_digest::Leaf {
                 name,
-                parents: before.replace(name).into_iter().collect(),
+                parents: (),
                 bytes: u32::try_from(line.len()).unwrap_or(u32::MAX),
                 measure: (),
             });
@@ -100,26 +84,26 @@ impl DecisionLog {
                 name,
                 Placed {
                     line,
-                    whole: whole(id, decision, &standing(decision)),
+                    whole: full(id, decision),
                 },
             );
         }
-        let tree = prodrome_digest::tree(leaves)?.map(IndexedTree::of);
+        let tree = prodrome_digest::tree_in_order(leaves).map(IndexedTree::of);
         let said = tree
             .as_ref()
-            .map(|tree| inner_nodes(tree.tree()))
             .into_iter()
-            .flatten()
+            .flat_map(|tree| tree.tree().root().nodes())
+            .filter(|node| !node.is_leaf())
             .filter_map(|node| {
-                let line = Line::read(summaries.get(&node)?)?;
-                Some((node, line))
+                let line = Line::read(summaries.get(node.name())?)?;
+                Some((*node.name(), line))
             })
             .collect();
-        Ok(Self {
+        Self {
             tree,
             leaves: placed,
             summaries: said,
-        })
+        }
     }
 
     /// What `node`'s summary costs in a view, if it has one.
@@ -145,29 +129,9 @@ impl DecisionLog {
         self.node(node)?
             .children()
             .iter()
-            .map(|child| {
-                if child.is_leaf() {
-                    self.line(child.name())
-                } else {
-                    self.summary(child.name())
-                        .map(|line| line.as_str().to_owned())
-                }
-            })
+            .map(|child| digest_view::words(self, child))
             .collect()
     }
-}
-
-/// Every inner node of `tree`, by name.
-fn inner_nodes<M>(tree: &Tree<M>) -> Vec<Hash> {
-    let mut found = Vec::new();
-    let mut stack = vec![tree.root()];
-    while let Some(node) = stack.pop() {
-        if !node.is_leaf() {
-            found.push(*node.name());
-            stack.extend(node.children());
-        }
-    }
-    found
 }
 
 impl Log for DecisionLog {

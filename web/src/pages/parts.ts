@@ -191,6 +191,8 @@ export namespace parts {
         return typstview(p.state)
       case "Curve":
         return curve.line(p.drawn, app.now().zone)
+      case "Fork":
+        return curve.fork(p.fork, app.now().zone)
     }
   }
 

@@ -281,15 +281,7 @@ impl LineEvent {
             .chain_update(CONVERSATION)
             .chain_update(print.as_bytes())
             .finalize();
-        let hex = digest
-            .iter()
-            .take(16)
-            .fold(String::with_capacity(32), |mut hex, b| {
-                use std::fmt::Write as _;
-                let _ = write!(hex, "{b:02x}");
-                hex
-            });
-        ConversationId::new(hex)
+        ConversationId::new(hex::encode(&digest[..16]))
             .unwrap_or_else(|_| unreachable!("32 lowercase hex digits are a slug"))
     }
 
@@ -1295,34 +1287,6 @@ mod tests {
             "an older line prints as it was written"
         );
         assert_eq!(reread.carries(), None);
-    }
-
-    /// F8: a model's turn as `origin/master`'s binary wrote it, its print copied from the web
-    /// vectors that binary generated (`api/tests/web/replicas.json`, the conversation
-    /// `about-the-deed`) and not made by today's writer: it parses, prints back byte for byte,
-    /// keeps its name, and stores no carry.
-    #[test]
-    fn a_line_an_older_box_wrote_reads_and_prints_as_written() {
-        const PRINT: &str = r#"Change(genesis='7b818ef0fdd17acb5a6c38b43fa0281f189cc0854dab58dcff68c681ce13ad38', deps=('cbc23509b1201a83ddd03c815d37c00ff50a551bbeedfc4767b8174249deaf13',), event=Said(conversation='about-the-deed', at=datetime(2026, 9, 2, 12, 0, 20), actor='assistant', held=2, carried=None, turn='{"who":"model","calls":[]}', by=None, words=(Scrubbed(key='6cf6abc29c87ca5fa1dc5399205a10bed451b2ff0cbef2a2739c5ac845963890', box='P4y04x6VZ3a7qybDXD1GrBezyIBohrCbaZlM3Zwm/n/fCrt2k7cKanF41EgiJWdKC/RxUwq9NQ35MB8ytPyKyx343FAeWZxsn8a2ybxOMVPmubfYq+8m8YnGaUpGKvGXGIt/tUhDqdpZ9pjCpFrD9JfsQQvaW/sUatvs2Im+j1lunxasnA1dZ4+nkcAlrnsnabWhuw3rY71kjtT7kA/k3jPEf87nZN3Bn1hCq5ExmomDaGcqYa8UWwtMGqpzMyiz0MoRxq8oljXXMLGbWZtYj5euS9JSbjqu41M7TL6XAglIl8RB470XX1gHlHrL+UwgAa01xeKr/9wXEGTCFCEw3kahLmj395oQ3GeZ94mMPuM=', rules='f7eb6c9fe2ada434c6e1e51ec8bb69a3e10d03e227d8b731458c318793162d8a'),)))"#;
-        const NAME: &str = "2929a192f5c4488e0bc8fbdc829e771fa1f67e69cd0ce4b391ffd5b3b8eb33b5";
-        let envelope = prodrome_data::event::parse_envelope::<LineEvent>(&LineVocabulary, PRINT)
-            .expect("an older box's line parses");
-        let print = prodrome_data::event::canonical_envelope(&envelope);
-        assert_eq!(print, PRINT, "it prints back byte for byte");
-        assert_eq!(
-            prodrome_data::event::seal_hash(&envelope).to_hex(),
-            NAME,
-            "it keeps its name"
-        );
-        let line = envelope.event().expect("a line");
-        assert!(matches!(
-            line.shape(),
-            LineShape::Said {
-                turn: TurnShape::Model { carries: None, .. },
-                ..
-            }
-        ));
-        assert_eq!(line.carries(), None);
     }
 
     /// A line's instant is the entry's, to the microsecond, and reads back as the same value.

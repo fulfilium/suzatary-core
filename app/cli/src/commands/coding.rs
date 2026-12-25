@@ -227,12 +227,12 @@ pub fn poll(
         &seen,
         SystemClock.now(),
     )
-    .map_err(|refused| anyhow::anyhow!("{}", refused.message()))
+    .map_err(crate::commands::sentence)
 }
 
 fn waiting(conversations: &ConversationStores) -> anyhow::Result<Vec<Advanced>> {
     suzatary_topics::secretary::coding::waiting(conversations.conversations())
-        .map_err(|refused| anyhow::anyhow!("{}", refused.message()))
+        .map_err(crate::commands::sentence)
 }
 
 /// Every `claude/` branch of `repo`, as the mirror holds it after a fetch.
@@ -283,12 +283,12 @@ pub async fn poll_once(
         Ok(Ok(moved)) => {
             for advanced in &moved {
                 tracing::info!(
-                    conversation = %advanced.conversation,
-                    proposal = advanced.index,
+                    conversation = %advanced.proposal.conversation,
+                    proposal = advanced.proposal.index,
                     state = advanced.session.word(),
                     "coding session moved"
                 );
-                workers.announce(&advanced.conversation);
+                workers.announce(&advanced.proposal.conversation);
             }
             moved.len()
         }
@@ -307,7 +307,7 @@ pub async fn poll_once(
 }
 
 /// Spawn the server's poll when `[coding]` names a routine, reading the server's own `conversations`.
-pub fn spawn_polling(
+pub(crate) fn spawn_polling(
     instance: &Instance,
     conversations: ActingConversations,
     workers: &Arc<Workers>,
@@ -348,8 +348,8 @@ pub fn run(path: &Path, args: &Args) -> anyhow::Result<()> {
     for advanced in moved {
         println!(
             "{} proposal {}: {}",
-            advanced.conversation,
-            advanced.index,
+            advanced.proposal.conversation,
+            advanced.proposal.index,
             advanced.session.word()
         );
     }

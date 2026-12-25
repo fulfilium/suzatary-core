@@ -5416,6 +5416,7 @@
                   {
                     "done": 0.7,
                     "goal": "gate",
+                    "left": 0.4,
                     "missed": 0.4,
                     "now": 0.6
                   }

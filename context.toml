@@ -120,39 +120,24 @@ records = ["CHANGELOG.md"]
 # nothing in the reading set cites are listed.
 documents = "docs"
 
-# The dated plans in force, each with the open roadmap task it guides. The session that does the
-# task reads its plan; no other reader does, so a plan here is outside the reading set. A plan
+# The designs in force, each with the open roadmap task it guides. The session that does the task
+# reads its design; no other reader does, so a design here is outside the reading set. A design
 # leaves the tree when its task completes.
 [[in_force]]
-file = "docs/CORESPLIT-PLAN-2026-11-06.md"
-task = "coresplit"
+file = "docs/design/todosfirst.md"
+task = "todosfirst"
 [[in_force]]
-file = "docs/LOCALWRITES-PLAN-2026-11-01.md"
-task = "localwrites"
+file = "docs/design/stillpage.md"
+task = "stillpage"
 [[in_force]]
-file = "docs/EFFECTS-PLAN-2026-10-25.md"
-task = "localwrites"
+file = "docs/design/gatework.md"
+task = "gatework"
 [[in_force]]
-file = "docs/LOCALTAPS-PLAN-2026-11-23.md"
-task = "localwrites"
+file = "docs/design/writepath.md"
+task = "journalall1"
 [[in_force]]
-file = "docs/ONEOWNER-PLAN-2026-11-02.md"
-task = "coreskeleton"
-[[in_force]]
-file = "docs/LAZYSYNC-PLAN-2026-10-21.md"
-task = "lazysync"
-[[in_force]]
-file = "docs/COLDSYNC-PLAN-2026-11-24.md"
-task = "coldsyncslow"
-[[in_force]]
-file = "docs/IOSPLIT-PLAN-2026-11-22.md"
-task = "iosplit"
-[[in_force]]
-file = "docs/TILEDLAYOUT-PLAN-2026-11-22.md"
-task = "tiledlayout"
-[[in_force]]
-file = "docs/OBJECTIVES-PLAN-2026-12-09.md"
-task = "repohealth"
+file = "docs/design/accountreads.md"
+task = "accountreads"
 
 # One unit per workspace member, and the web app. `depends` names the units and the external
 # libraries this unit's code uses: for a crate, its Cargo.toml's `[dependencies]` (crates.io
@@ -352,7 +337,7 @@ scripts = ["scripts/wire.sh"]
 name = "server"
 path = "app/server"
 shape = "crate"
-depends = ["api", "base", "cards", "connect", "conversations", "digest", "google", "grant", "health", "held", "inbox", "io-access", "io-chains", "io-local", "io-mail", "io-model", "io-sources", "lines", "mail", "memory", "os", "plan", "plugin", "prodrome-data", "prodrome-memo", "prodrome-store", "record", "release", "secretary", "services", "signatures", "store", "stores", "todo", "topics", "triage"]
+depends = ["api", "base", "cards", "connect", "conversations", "digest", "google", "grant", "health", "held", "inbox", "io-access", "io-chains", "io-local", "io-mail", "io-model", "io-sources", "lines", "mail", "memory", "os", "plan", "plugin", "prodrome-data", "prodrome-store", "record", "release", "secretary", "services", "signatures", "store", "stores", "todo", "topics", "triage"]
 scripts = []
 
 [[unit]]
@@ -366,7 +351,7 @@ scripts = []
 name = "io-access"
 path = "app/io-access"
 shape = "crate"
-depends = ["base", "connect", "health", "held", "inbox", "lines", "os", "services"]
+depends = ["base", "connect", "health", "held", "inbox", "lines", "os", "prodrome-data", "prodrome-memo", "services"]
 scripts = []
 
 [[unit]]
@@ -422,8 +407,8 @@ scripts = ["scripts/plugin-sync.sh"]
 name = "cli"
 path = "app/cli"
 shape = "crate"
-depends = ["api", "base", "cards", "connect", "conversations", "digest", "google", "grant", "health", "held", "inbox", "io-access", "io-chains", "io-local", "io-mail", "io-model", "io-sources", "io-typeset", "lines", "mail", "memory", "os", "pages", "plan", "plugin", "prodrome-dag", "prodrome-data", "prodrome-declared", "prodrome-fpl", "prodrome-reading", "prodrome-store", "prodrome-tags", "prodrome-term", "prodrome-todo", "record", "release", "secretary", "server", "services", "signatures", "store", "stores", "testkit", "todo", "tooling", "topics", "triage"]
-scripts = ["scripts/app-bin.sh", "scripts/app-build.sh", "scripts/merge-gate.sh"]
+depends = ["api", "base", "cards", "connect", "conversations", "digest", "google", "health", "held", "inbox", "io-access", "io-chains", "io-local", "io-mail", "io-model", "io-sources", "io-typeset", "lines", "mail", "memory", "os", "pages", "plan", "plugin", "prodrome-dag", "prodrome-data", "prodrome-declared", "prodrome-fpl", "prodrome-reading", "prodrome-store", "prodrome-tags", "prodrome-term", "prodrome-todo", "record", "release", "secretary", "server", "services", "signatures", "store", "stores", "testkit", "todo", "tooling", "topics", "triage"]
+scripts = ["scripts/app-bin.sh", "scripts/app-build.sh", "scripts/merge-gate.sh", "scripts/roots.sh"]
 
 [[unit]]
 name = "wasm"
@@ -501,7 +486,7 @@ scripts = ["scripts/build-web.sh", "scripts/web-dist.sh", "scripts/web-inputs.sh
 
 [[library]]
 source = "https://github.com/fulfilium/prodrome"
-rev = "c99d0e90aac0db3d425e9c755af9cd69c5c53606"
+rev = "ce1755bc7b9ec529a514a4d151c871ab52a1d13f"
 pinned_in = "app/Cargo.toml"
 
 [[library.external]]

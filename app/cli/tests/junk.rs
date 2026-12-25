@@ -3,13 +3,12 @@
 
 use crate::common;
 
-use common::{FakeJunk, Fakes, JunkFolder};
+use common::{FakeJunk, Fakes};
 use serde_json::{Value, json};
 use suzatary_connect::cast::CAST;
 use suzatary_triage::mail::junk::{ChurnList, JunkHeader, JunkId, KeepList};
 
 const CHURN: &str = "offers.example.net";
-const SMALL: &str = "ada@example.org";
 
 fn header(uid: u64, name: &str, address: &str, subject: &str) -> JunkHeader {
     JunkHeader::new(
@@ -24,26 +23,23 @@ fn header(uid: u64, name: &str, address: &str, subject: &str) -> JunkHeader {
 fn fakes(tag: &str) -> Fakes {
     Fakes::new(tag).junk(FakeJunk {
         churn: ChurnList::new([CHURN], KeepList::default()).expect("a churn list"),
-        folders: vec![
-            (
-                CAST.owner.email.to_owned(),
-                JunkFolder::Holds(vec![
-                    (
-                        header(4, "Deals", "deals@offers.example.net", "70% off"),
-                        "buy",
-                    ),
-                    (
-                        header(9, CAST.friend.name, CAST.friend.email, "RSVP for Saturday"),
-                        "Will you come to the wedding?",
-                    ),
-                    (
-                        header(12, "Deals", "news@mail.offers.example.net", "80% off"),
-                        "buy",
-                    ),
-                ]),
-            ),
-            (SMALL.to_owned(), JunkFolder::NeedsLogin),
-        ],
+        folders: vec![(
+            CAST.owner.email.to_owned(),
+            vec![
+                (
+                    header(4, "Deals", "deals@offers.example.net", "70% off"),
+                    "buy",
+                ),
+                (
+                    header(9, CAST.friend.name, CAST.friend.email, "RSVP for Saturday"),
+                    "Will you come to the wedding?",
+                ),
+                (
+                    header(12, "Deals", "news@mail.offers.example.net", "80% off"),
+                    "buy",
+                ),
+            ],
+        )],
         asked: std::sync::Mutex::default(),
     })
 }

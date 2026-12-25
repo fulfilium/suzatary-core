@@ -151,13 +151,6 @@ impl Model {
     ) -> Vec<(String, Node<Never>)> {
         let e = shown.entry();
         let mut lines: Vec<(String, Node<Never>)> = Vec::new();
-        if let Some(Placed::Back(Why::Refused(why) | Why::Unmade(why))) = self.placed(e) {
-            lines.push(line(
-                "refused",
-                "rowrefused",
-                &format!("Not taken by the box: {why}"),
-            ));
-        }
         let today = self.today();
         let day = |due: &str| {
             due.parse::<NaiveDate>()
@@ -219,6 +212,13 @@ impl Model {
             Shown::Next(_) | Shown::Past(_) | Shown::Other(_) => {}
         }
         lines.extend(self.goal_lines(shown, within, fold));
+        if let Some(Placed::Back(Why::Refused(why) | Why::Unmade(why))) = self.placed(e) {
+            lines.push(line(
+                "refused",
+                "rowrefused",
+                &format!("Not taken by the box: {why}"),
+            ));
+        }
         lines
     }
 
@@ -255,7 +255,7 @@ impl Model {
                 };
                 (
                     format!("goal{i}"),
-                    view! { P "unfolds-fact goalline" [name, view! { Span "goallevels" [words(does)] }] },
+                    view! { P "unfolds-fact goalline" [name, view! { Span "rowlevels" [words(does)] }] },
                 )
             })
             .collect();

@@ -4,20 +4,22 @@
 
 use std::collections::BTreeSet;
 use std::env;
-use std::fs::{File, OpenOptions, TryLockError};
+use std::fs::{File, OpenOptions};
 use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, PoisonError, RwLock};
-use std::time::{Duration, Instant};
+use std::sync::{Arc, PoisonError, RwLock};
+use std::time::Duration;
 
 use suzatary_base::capability::Secret;
+use suzatary_base::table::Table;
 use suzatary_connect::secrets::{Answer, SecretState, Snapshot};
 use suzatary_connect::settings::{Settable, Settables};
+use suzatary_os::durable::{self, Share};
 
 use crate::run::{Cmd, Ran, RunError, run, zero};
 
 mod kept;
-use kept::{Fingerprint, Kept};
+use kept::Fingerprint;
 
 /// What the secret store's providers read of the environment beyond [`crate::run::BASE`]. Any
 /// child that reaches the store (mbsync's `PassCmd`) passes these too.
@@ -33,6 +35,9 @@ pub const STORE: &[&str] = &[
 
 /// A locked provider (a `pass` GPG agent) must not hang whatever asked.
 const DEFAULT_TIMEOUT: Duration = Duration::from_secs(15);
+
+/// How many answers a process keeps; a store of more names is asked again.
+const KEPT_ANSWERS: usize = 1024;
 
 /// How a caller resolves a secret, so a test can prove none was resolved.
 pub trait Resolves {
@@ -66,7 +71,7 @@ pub struct Secretspec {
     /// The `pass` store's directory, which decides what a `pass` provider answers.
     pass_dir: PathBuf,
     /// Shared by clones, so every reader of one store keeps one set of answers.
-    kept: Arc<Mutex<Kept>>,
+    kept: Arc<Table<Answer>>,
 }
 
 #[derive(Debug, Clone)]
@@ -95,7 +100,7 @@ impl Secretspec {
                 },
                 PathBuf::from,
             ),
-            kept: Arc::default(),
+            kept: Arc::new(Table::new(KEPT_ANSWERS)),
         }
     }
 
@@ -116,10 +121,6 @@ impl Secretspec {
         subprocess()
     }
 
-    fn remembered(&self) -> std::sync::MutexGuard<'_, Kept> {
-        self.kept.lock().unwrap_or_else(PoisonError::into_inner)
-    }
-
     /// `names` as [`Secretspec::get`] reads each, in one `secretspec check`.
     #[must_use]
     pub fn snapshot(&self, names: &[Settable], reason: &str) -> Snapshot {
@@ -137,15 +138,15 @@ impl Secretspec {
             .configured("every declared name")
             .ok()
             .and_then(|spec| Fingerprint::of(&self.pass_dir, &spec));
-        let held = self.remembered().recall(now.as_ref()).clone();
-        let (known, unknown): (Vec<&Settable>, Vec<&Settable>) = asking
-            .into_iter()
-            .partition(|name| held.contains_key(name.name()));
-        answers.extend(
-            known
-                .into_iter()
-                .map(|name| (name.clone(), held[name.name()])),
-        );
+        let mut unknown: Vec<&Settable> = Vec::new();
+        for name in asking {
+            match now.and_then(|at| self.kept.kept(&at.answer(name.name()))) {
+                Some(answer) => {
+                    answers.insert(name.clone(), answer);
+                }
+                None => unknown.push(name),
+            }
+        }
         if unknown.is_empty() {
             return Snapshot::of(Ok(answers));
         }
@@ -155,15 +156,20 @@ impl Secretspec {
                     .into_iter()
                     .map(|name| (name.clone(), report.answer(name.name())))
                     .collect();
-                if let (Provider::Pass, Some(at)) = (report.provider, &now) {
+                if let (Provider::Pass, Some(at)) = (report.provider, now) {
                     let reported = report
                         .secrets
                         .iter()
-                        .map(|one| (one.name.clone(), one.answer()));
-                    let asked = said
-                        .iter()
-                        .map(|(name, answer)| (name.name().to_owned(), *answer));
-                    self.remembered().keep(at, reported.chain(asked));
+                        .map(|one| (one.name.as_str(), one.answer()));
+                    let asked = said.iter().map(|(name, answer)| (name.name(), *answer));
+                    // A failure may not repeat, so it is asked again.
+                    for (name, answer) in reported
+                        .chain(asked)
+                        .filter(|(_, answer)| *answer != Answer::Failed)
+                    {
+                        // A name answered two ways is asked again.
+                        let _ = self.kept.keep(at.answer(name), answer);
+                    }
                 }
                 Ok(said)
             }
@@ -322,25 +328,17 @@ impl Secretspec {
             program: program(),
             source,
         };
-        let lock = open_lock(&self.lock_path()).map_err(lost)?;
-        let give_up = Instant::now().checked_add(after);
-        loop {
-            let taken = match verb {
-                Verb::Get | Verb::Check => lock.try_lock_shared(),
-                Verb::Set(_) | Verb::Delete => lock.try_lock(),
-            };
-            match taken {
-                Ok(()) => break,
-                Err(TryLockError::Error(source)) => return Err(lost(source)),
-                Err(TryLockError::WouldBlock) if give_up.is_some_and(|at| Instant::now() >= at) => {
-                    return Err(RunError::TimedOut {
-                        program: program(),
-                        after,
-                    });
-                }
-                Err(TryLockError::WouldBlock) => std::thread::sleep(LOCK_POLL),
-            }
-        }
+        let share = match verb {
+            Verb::Get | Verb::Check => Share::Shared,
+            Verb::Set(_) | Verb::Delete => Share::Alone,
+        };
+        let _held = open_lock(&self.lock_path())
+            .and_then(|file| durable::hold_within(file, share, after))
+            .map_err(lost)?
+            .ok_or_else(|| RunError::TimedOut {
+                program: program(),
+                after,
+            })?;
         run(cmd)
     }
 
@@ -349,9 +347,6 @@ impl Secretspec {
         self.held(verb, cmd).and_then(|ran| zero(cmd, ran))
     }
 }
-
-/// How often a call that waits for its store's lock tries it again.
-const LOCK_POLL: Duration = Duration::from_millis(10);
 
 /// The lock file, created if it is missing with its directory's permissions less the execute
 /// bits, so whoever may write beside it may lock it. It holds nothing.

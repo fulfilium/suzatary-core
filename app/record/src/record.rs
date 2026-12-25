@@ -740,9 +740,8 @@ mod tests {
             <Source as codec::Record>::CONSTRUCTOR,
             <SubTodo as codec::Record>::CONSTRUCTOR,
             price::FLAT_PRICE,
-            price::RECUR_PRICE,
-            price::PERIODIC_PRICE,
         ]);
+        stored.extend(<price::Price as codec::Literal>::CONSTRUCTORS);
         prodrome_data::literal::codec::assert_pinned(
             &stored,
             "

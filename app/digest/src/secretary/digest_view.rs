@@ -86,10 +86,8 @@ pub fn opened<G: Log>(
     let nodes = log.tree()?.cover(span_of(handle)?)?;
     let beneath: Vec<&Node<G::Label>> = match nodes.as_slice() {
         [node] => {
-            let mut node = *node;
-            while let [only] = node.children() {
-                node = only;
-            }
+            // The lowest of the nodes with these lines is the one a zoom opens.
+            let node = node.same_lines().last().unwrap_or(node);
             if node.is_leaf() {
                 vec![node]
             } else {
@@ -115,7 +113,7 @@ pub fn opened<G: Log>(
                 })
             })?;
             Some(Shown {
-                part: part(child),
+                part: child.part(),
                 label,
                 body,
             })
@@ -142,31 +140,19 @@ pub(crate) fn shown_as<L>(
 /// summary, so nothing a reader is not shown can be named.
 #[must_use]
 pub fn summarized<G: Log>(log: &G, handle: &str) -> Option<Hash> {
-    let &[mut node] = log.tree()?.cover(span_of(handle)?)?.as_slice() else {
+    let &[node] = log.tree()?.cover(span_of(handle)?)?.as_slice() else {
         return None;
     };
-    loop {
-        if log.summary(node.name()).is_some() {
-            return Some(*node.name());
-        }
-        let [only] = node.children() else {
-            return None;
-        };
-        node = only;
-    }
+    node.same_lines()
+        .map(Node::name)
+        .find(|name| log.summary(name).is_some())
+        .copied()
 }
 
 fn span_of(handle: &str) -> Option<std::ops::Range<usize>> {
     let (first, lines) = handle.trim().split_once('+')?;
     let first: usize = first.parse().ok()?;
     Some(first..first.checked_add(lines.parse().ok()?)?)
-}
-
-fn part<L>(node: &Node<L>) -> Part {
-    Part {
-        node: *node.name(),
-        span: node.span(),
-    }
 }
 
 fn said<G: Log>(log: &G, node: &Node<G::Label>) -> Option<Body<G::Label>> {
@@ -177,11 +163,16 @@ fn said<G: Log>(log: &G, node: &Node<G::Label>) -> Option<Body<G::Label>> {
     }
 }
 
+/// The words of `node` in a view of `log`: a leaf's line or a node's summary, if it has one.
+pub(crate) fn words<G: Log>(log: &G, node: &Node<G::Label>) -> Option<String> {
+    Some(said(log, node)?.text(node.span().len()))
+}
+
 /// The earliest of `shown` within `budget` bytes, a prefix a model's cache keeps; a line says how
 /// many were left out. The compactor's view; a reader's is `told`'s, which names what it cuts by a
 /// handle.
 #[must_use]
-pub fn fit_earliest(shown: Vec<String>, budget: usize) -> Vec<String> {
+pub(crate) fn fit_earliest(shown: Vec<String>, budget: usize) -> Vec<String> {
     let mut bytes = 0;
     let kept = shown
         .iter()

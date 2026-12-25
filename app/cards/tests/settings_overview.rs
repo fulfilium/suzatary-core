@@ -6,6 +6,7 @@ use suzatary_cards::settings::overview::*;
 use suzatary_connect::connect::Group;
 use suzatary_inbox::secretary::acts::Act;
 use suzatary_inbox::secretary::proposal::Proposal;
+use suzatary_inbox::secretary::slot_consent::SlotConsent;
 
 proptest! {
     /// A draft waiting to be sent from an account never hides its sign-in: whichever was
@@ -33,10 +34,10 @@ proptest! {
         };
         let (draft, sign_in) = if draft_first { (0, 1) } else { (1, 0) };
         ask(0, Proposal::Email(Draft { account: email.to_owned(), ..Draft::default() }), draft);
-        ask(1, Proposal::Act(Act::Consent {
+        ask(1, Proposal::Act(Act::Consent(SlotConsent {
             slot: suzatary_mail::mail::slot::Slot::Imap,
             account: suzatary_mail::mail::address::EmailAddress::new(email).expect("an address"),
-        }), sign_in);
+        })), sign_in);
         let mut world = World {
             accounts: vec![account(email, kind)],
             ..World::empty()

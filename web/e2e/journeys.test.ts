@@ -8,7 +8,7 @@
 import assert from "node:assert/strict";
 import { cpSync, rmSync, writeFileSync } from "node:fs";
 
-import { CHAIN_LITERALS, PHONE, WRITE_BASE, answered, atTheTerminal, converse, everyTodo, fold, freshConversation, openInbox, required, rerunTriage, rerunTriageAt, reveal, row, suite, trustThisDevice, untilReplica, rowDone, rowTitle, ADD_HANDLE, ROWS, rowActs, openEditSheet, EDIT_SAVE, EDIT_SHEET } from "./harness";
+import { CHAIN_LITERALS, PHONE, WRITE_BASE, answered, atTheTerminal, converse, everyTodo, fold, freshConversation, openInbox, required, rerunTriage, rerunTriageAt, reveal, row, suite, trustThisDevice, untilReplica, rowDone, rowTitle, ADD_HANDLE, ROWS, rowActs, openEditSheet, EDIT_SAVE, EDIT_SHEET, letIn } from "./harness";
 import cast from "../test/cast";
 
 const { todos, owner } = cast.world;
@@ -77,14 +77,14 @@ const unfold = async (panel: string): Promise<void> => {
   await answered(page, `the fold of ${panel}`, () => page.click(`${panel} .fold`));
 };
 
-/** A todo added from the list's sheet, listed (a line, or a peek in a folded group) and held by the box; its id answers. */
+/** A todo added from the list's sheet, listed and held by the box; its id answers. */
 const add = async (body: string): Promise<string> => {
   await answered(page, "the add handle", () => page.click(ADD_HANDLE));
   await page.waitFor(`document.activeElement?.className.includes("sourcefield-text") === true`);
   await page.type(".sourcefield-text", body);
   await answered(page, "Add", () => page.click(".addbtn"));
   const id = body.toLowerCase().replace(/[^a-z0-9]+/g, "");
-  await page.waitFor(`document.querySelector('${row(id)}, .peek[data-todo="${id}"]') !== null`);
+  await page.waitFor(`document.querySelector('${row(id)}') !== null`);
   await page.waitFor(`fetch("/api/fold").then((r) => r.json()).then((b) => b.entries.some((e) => e.todo === "${id}" && e.authored?.text === ${JSON.stringify(body)}))`);
   return id;
 };
@@ -100,7 +100,7 @@ app.scene("journey 1: a todo added from the page is listed, done from its line a
   assert.deepEqual((await everyTodo(page)).filter((todo) => !before.includes(todo)), [id], "one new line, named by its body");
   await page.waitFor(`document.querySelector('${rowDone(id)}') !== null`);
   await answered(page, "Done", () => page.click(rowDone(id)));
-  await page.waitFor(`document.querySelector('${row(id)}, .peek[data-todo="${id}"]') === null`);
+  await page.waitFor(`document.querySelector('${row(id)}') === null`);
   await page.waitFor(`fetch("/api/fold").then((r) => r.json()).then((b) => b.entries.some((e) => e.todo === "${id}" && e.state === "completed"))`);
   assert.deepEqual((await written(id)).sort(), ["Authored", "Completed"], "one add and one done");
   done("the todo is done and the chain read");
@@ -391,7 +391,7 @@ app.scene("journey 5: a situation's level is set from its page, and the list dra
   atTheTerminal(["situation", "add", situation, "--body", "Steadiness", "--level", "0.6", "--why", "Declared by the journey."]);
   const todo = await add("Give me a move");
   done("a situation and a todo are added");
-  const level = `[...document.querySelectorAll(".stand .goal")].find((g) => g.textContent.includes("Steadiness"))?.querySelector(".goallevels")?.textContent`;
+  const level = `[...document.querySelectorAll(".stand .goal")].find((g) => g.textContent.includes("Steadiness"))?.querySelector(".rowlevels")?.textContent`;
 
   await page.navigate(`${WRITE_BASE}/#/todo/${situation}`);
   await page.waitFor(`document.querySelector(".levelbox .fold") !== null`);
@@ -412,8 +412,8 @@ app.scene("journey 5: a situation's level is set from its page, and the list dra
   await page.reload();
   await page.waitFor(`document.querySelectorAll("${ROWS}").length > 0`);
   await everyTodo(page);
-  // Finishing the todo writes nothing on the situation: the plan reads the completion.
-  await page.waitFor(`${level} === "70%"`);
+  // Finishing the todo writes nothing on the situation: the plan reads the completion. The terminal wrote both.
+  await page.waitFor(letIn(`${level} === "70%"`));
   done("the list draws the level");
 });
 
@@ -432,7 +432,7 @@ app.scene("journey 9: a goal is picked on a todo's page, its level typed and sav
   await page.click(".servespicks .button");
   await fill(`#serves-done-${goal}`, "70");
   await answered(page, "Save", () => page.click(EDIT_SAVE));
-  await page.waitFor(`document.querySelector(".todomoves")?.textContent.includes("60 → 70%") === true`);
+  await page.waitFor(`document.querySelector(".todomoves")?.textContent.includes("If you do it70%") === true`);
   done("the level is saved and the pair drawn");
 });
 

@@ -15,6 +15,8 @@ mod revision;
 mod roots;
 mod served_copy;
 
+use crate::git;
+use crate::lock::Lock;
 use crate::oid::Oid;
 use crate::scratch::Scratch;
 use crate::system::{NIXOS_MARKER, System};
@@ -23,13 +25,12 @@ use clap::{Parser, builder::NonEmptyStringValueParser};
 use ending::{Paused, Reached};
 use host::{Host, Signals};
 use std::fmt::Display;
-use std::fs::File;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 #[derive(Parser, Clone, PartialEq, Eq, Debug)]
 #[command(name = "scripts/deploy.sh")]
-pub struct Asked {
+pub(crate) struct Asked {
     #[arg(value_parser = commit)]
     rev: Oid,
     #[arg(long)]
@@ -45,7 +46,7 @@ fn commit(text: &str) -> Result<Oid, String> {
 }
 
 impl Asked {
-    pub fn parse(words: &[&str]) -> Result<Asked, Error> {
+    pub(crate) fn parse(words: &[&str]) -> Result<Asked, Error> {
         Asked::try_parse_from(std::iter::once("scripts/deploy.sh").chain(words.iter().copied()))
             .map_err(|e| Error::Usage(e.to_string()))
     }
@@ -142,11 +143,11 @@ struct Deploy {
     /// non-zero whatever else it did.
     late: bool,
     /// The deploy's lock, held until it ends.
-    held: Option<File>,
+    held: Option<Lock>,
 }
 
 /// Runs the deploy; the status to exit with: 0 live, 1 refused, 128 plus a signal that stopped it.
-pub fn run(asked: &Asked) -> Result<u8, Error> {
+pub(crate) fn run(asked: &Asked) -> Result<u8, Error> {
     let environment = Environment::read()?;
     let host = Host {
         signals: Signals::heeded()?,
@@ -198,7 +199,7 @@ impl Deploy {
         let revision = self.revision(asked.branch.as_deref(), &found.site.git_dir)?;
         let (checked, about) = self.check(&mut found, &revision)?;
         let moved = self.move_lock(&found, &revision, &checked)?;
-        self.go_live(&found, &checked, &about, &moved, &revision.core)
+        self.go_live(&found, &checked, &about, &moved)
     }
 
     fn script(&self, name: &str) -> Command {
@@ -251,7 +252,7 @@ struct Worktree {
 
 impl Drop for Worktree {
     fn drop(&mut self) {
-        let _ = host::git(&self.mirror, &["worktree", "remove", "--force"])
+        let _ = git::at(&self.mirror, &["worktree", "remove", "--force"])
             .arg(&self.tree)
             .stderr(Stdio::null())
             .status();

@@ -1,10 +1,12 @@
 use super::checks::Checked;
-use super::ending::{Commit, Reached, locked};
+use super::ending::{Commit, Reached};
 use super::found::{Found, Site};
-use super::host::{git, resolved};
+use super::host::resolved;
 use super::revision::Revision;
-use super::{Deploy, builds, io, refused, say};
+use super::{Deploy, builds, refused, say};
 use crate::Error;
+use crate::git;
+use crate::lock::Lock;
 use crate::oid::Oid;
 use crate::scratch::Scratch;
 use std::path::{Path, PathBuf};
@@ -142,15 +144,15 @@ impl Deploy {
     /// The roots run builds only a recorded pin (`scripts/followed.sh`). Recorded last before the
     /// lock moves, so every refusal before it moved nothing.
     fn record_pin(&self, revision: &Revision) -> Result<(), Error> {
-        let (mirror, core) = (&revision.mirror, &revision.core);
+        let (mirror, rev) = (&revision.mirror, &self.rev);
         self.host.act(
             self.script("followed.sh")
                 .arg("pin")
                 .arg(mirror)
-                .args([&core.to_string(), &revision.branch]),
+                .args([&rev.to_string(), &revision.branch]),
             format!(
                 "could not record the pin of {} in {}. Nothing moved.",
-                core.short(),
+                rev.short(),
                 mirror.display()
             ),
         )
@@ -162,14 +164,14 @@ impl Deploy {
     fn commit(&self, site: &Site, revision: &Revision, moves: Vec<Move>) -> Result<Commit, Error> {
         let user = &site.user;
         let push = site.git_dir.join("suzatary-push.lock");
-        let push_lock = locked(&push).map_err(io(&push))?;
+        let push_lock = Lock::wait(&push)?;
         for moved in &moves {
             let Some(before) = &moved.before else {
                 continue;
             };
             let head = format!("HEAD:{}", moved.path);
-            let now = self.host.text(&mut git(user, &["rev-parse", &head]))?;
-            let pending = self.host.text(&mut git(
+            let now = self.host.text(&mut git::at(user, &["rev-parse", &head]))?;
+            let pending = self.host.text(&mut git::at(
                 user,
                 &["status", "--porcelain", "--", &moved.path],
             ))?;
@@ -177,7 +179,7 @@ impl Deploy {
                 let since = before.to_string();
                 let (_, diff) = self
                     .host
-                    .out(&mut git(user, &["diff", &since, "--", &moved.path]))?;
+                    .out(&mut git::at(user, &["diff", &since, "--", &moved.path]))?;
                 return refused(format!(
                     "{} moved while {} built, and the carried file was made from the one before \
                      it; carrying it would lose this change:\n{diff}\nNothing moved. Make the \
@@ -189,7 +191,7 @@ impl Deploy {
         }
         let mut blobs = Vec::new();
         for moved in &moves {
-            let mut store = git(user, &["hash-object", "-w", "--"]);
+            let mut store = git::at(user, &["hash-object", "-w", "--"]);
             let stored = self.host.ask(
                 store.arg(&moved.from),
                 format!(
@@ -210,9 +212,9 @@ impl Deploy {
                 short = self.short()
             ));
         }
-        let deployed = Oid::parse(&self.host.text(&mut git(user, &["rev-parse", "HEAD"]))?)?;
+        let deployed = Oid::parse(&self.host.text(&mut git::at(user, &["rev-parse", "HEAD"]))?)?;
         self.host.act(
-            &mut git(user, &[&["checkout", "HEAD", "--"][..], &paths].concat()),
+            &mut git::at(user, &[&["checkout", "HEAD", "--"][..], &paths].concat()),
             format!(
                 "committed Deploy {} but could not check {} out into {}.",
                 self.short(),
@@ -239,7 +241,7 @@ pub(super) fn commit_at(user: &Path, paths: &[&str], blobs: &[Oid], message: &[&
     };
     let index = dir.path().join("index");
     let indexed = |args: &[&str]| {
-        git(user, args)
+        git::at(user, args)
             .env("GIT_INDEX_FILE", &index)
             .status()
             .is_ok_and(|status| status.success())

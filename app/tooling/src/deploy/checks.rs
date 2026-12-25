@@ -1,9 +1,8 @@
 use super::found::{Carried, Found};
-use super::host::git;
 use super::revision::Revision;
 use super::{Deploy, Worktree, io, refused, say, unlink};
 use crate::Error;
-use crate::oid::Oid;
+use crate::git;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
@@ -135,10 +134,10 @@ impl Deploy {
         git_dir: &Path,
         instance: &Path,
     ) -> Result<PathBuf, Error> {
-        let (mirror, core) = (&revision.mirror, &revision.core);
+        let (mirror, rev) = (&revision.mirror, &self.rev);
         let tree = git_dir.join("suzatary-deploy-live");
         self.worktree = None;
-        let _ = git(mirror, &["worktree", "remove", "--force"])
+        let _ = git::at(mirror, &["worktree", "remove", "--force"])
             .arg(&tree)
             .stderr(Stdio::null())
             .status();
@@ -148,24 +147,25 @@ impl Deploy {
             }
             Err(_) | Ok(()) => {}
         }
-        self.host.run(&mut git(mirror, &["worktree", "prune"]))?;
+        self.host
+            .run(&mut git::at(mirror, &["worktree", "prune"]))?;
         self.worktree = Some(Worktree {
             mirror: mirror.clone(),
             tree: tree.clone(),
         });
         self.host.act(
-            git(mirror, &["worktree", "add", "--quiet", "--detach"])
+            git::at(mirror, &["worktree", "add", "--quiet", "--detach"])
                 .arg(&tree)
-                .arg(core.to_string()),
+                .arg(rev.to_string()),
             format!(
                 "could not write {} out to run its live half. Nothing moved.",
-                core.short()
+                rev.short()
             ),
         )?;
         say(format!(
             "running the live half of {} against the stores of {} (no verdict is kept from \
              another run)",
-            core.short(),
+            rev.short(),
             instance.display()
         ));
         let mut gate = Command::new("nix");
@@ -182,7 +182,7 @@ impl Deploy {
             .env("CARGO_TARGET_DIR", git_dir.join("suzatary-deploy-target"))
             .env("SUZATARY_GATE_BUILDS", "cache");
         let status = self.host.run(&mut gate)?;
-        verdict(status, core, self.short()).map(|()| tree)
+        verdict(status, self.short()).map(|()| tree)
     }
 
     /// Each plugin the instance declares runs the bundle its table pins: those of the public
@@ -240,20 +240,19 @@ impl Deploy {
 }
 
 /// The live half's verdict from `merge-gate.sh`'s status: 0 green, 1 red, anything else none.
-fn verdict(status: std::process::ExitStatus, core: &Oid, rev: &str) -> Result<(), Error> {
+fn verdict(status: std::process::ExitStatus, rev: &str) -> Result<(), Error> {
     use std::os::unix::process::ExitStatusExt as _;
-    let core = core.short();
     match status.code() {
         Some(0) => {
-            say(format!("the live half of {core} is green"));
+            say(format!("the live half of {rev} is green"));
             Ok(())
         }
         Some(1) => refused(format!(
-            "the live half of {core} is RED (its failing steps above), so {rev} does not go live. \
+            "the live half of {rev} is RED (its failing steps above), so it does not go live. \
              Nothing moved."
         )),
         exited => refused(format!(
-            "the live half of {core} gave NO VERDICT (merge-gate.sh exited {}, above), so {rev} \
+            "the live half of {rev} gave NO VERDICT (merge-gate.sh exited {}, above), so it \
              does not go live. Nothing moved.",
             exited.unwrap_or_else(|| 128 + status.signal().unwrap_or(0))
         )),

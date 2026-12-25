@@ -3,6 +3,7 @@
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
+use prodrome_data::literal::codec::Literal;
 use prodrome_term::term::Term;
 use suzatary_base::refusal::Refusal;
 use suzatary_base::zone::Moment;
@@ -12,7 +13,8 @@ use crate::todo::Price;
 /// Everything a writer says about a new todo: `body` and `detail` as markup `build_todo` admits
 /// through the door, the rest as plain text it escapes. The serde form, whose key for the price is
 /// `priority`, is a verb's argument, and an `add` act's as stored before acts were literals.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, Literal)]
+#[literal(crate = prodrome_data)]
 pub struct TodoFields {
     /// The action line.
     pub body: String,
@@ -26,6 +28,7 @@ pub struct TodoFields {
     pub category: String,
     /// A cycle the todo restarts on; none for a todo the app prices by the situations it moves.
     #[serde(rename = "priority", default)]
+    #[literal(rename = "priority")]
     #[ts(as = "Option<Price>", optional)]
     pub price: Option<Price>,
     /// The detail, "" for none.

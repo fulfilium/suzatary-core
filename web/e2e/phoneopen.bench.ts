@@ -2,7 +2,7 @@
  * Measures what a phone does on opening one todo from the list at 412 px: the requests the page and its workers make,
  * the stream connections open before and after, the page programs running, and each answer of the talk
  * (`chat/talk.ts`'s `talk` measure). Its first case holds the lines' skeleton and not their content, where the talk
- * fetches nothing and answers Quiet; no gate runs it: `scripts/web-e2e.sh phoneopen` does, by name.
+ * fetches nothing and answers Unread; no gate runs it: `scripts/web-e2e.sh phoneopen` does, by name.
  */
 
 import assert from "node:assert/strict"
@@ -42,7 +42,7 @@ const opening = async (holdsContent: boolean): Promise<void> => {
   if (release !== null) await release()
   assert.ok(talk.length > 0, "the talk answered the open")
   assert.deepEqual(asked, [], "the open asked for no content")
-  if (release !== null) assert.ok(talk.every((t) => t.said === "Quiet"), `the talk over a skeleton is Quiet: ${JSON.stringify(talk)}`)
+  if (release !== null) assert.ok(talk.every((t) => t.said === "Unread"), `the talk over a skeleton is Unread: ${JSON.stringify(talk)}`)
   console.log(
     `phone open of one todo, ${holdsContent ? "the device holding the lines whole" : "the device holding the skeleton, not the content"}: ${JSON.stringify({
       talk,

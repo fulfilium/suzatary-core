@@ -90,7 +90,6 @@ fn checkout(scratch: &Scratch) -> std::path::PathBuf {
     for (rel, text) in [
         ("app/Cargo.toml", "version = \"0.1.0\"\n"),
         ("CHANGELOG.md", "# Changelog\n"),
-        ("scripts/public-changelog.md", "@VERSION@ @DATE@\n"),
         ("nix/app-input.nix", "{ }\n"),
         ("flake.nix", "{ }\n"),
     ] {

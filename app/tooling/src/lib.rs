@@ -1,42 +1,42 @@
 //! The merge train's typed program, the binary `train`: the verbs README.md lists.
 #![forbid(unsafe_code)]
 
-pub mod admitted;
-pub mod adopt_signatures;
-pub mod command;
+mod admitted;
+mod adopt_signatures;
+mod command;
 pub mod context;
 pub mod core_settings;
 pub mod data;
 pub mod data_push;
 pub mod data_tree;
-pub mod deploy;
-pub(crate) mod deployed;
-pub mod error;
+mod deploy;
+mod deployed;
+mod error;
 #[cfg(test)]
 mod fixture;
 pub mod gate;
-pub mod gate_run;
-pub mod git;
-pub mod half;
+mod gate_run;
+mod git;
+mod half;
 pub mod instant;
 mod job_log;
-pub mod lock;
+mod lock;
 pub mod oid;
-pub mod outcome;
-pub mod process;
-pub mod reading;
-pub mod release;
+mod outcome;
+mod process;
+mod reading;
+mod release;
 mod report;
-pub mod row;
-pub mod scratch;
+mod row;
+mod scratch;
 pub mod steps;
 pub mod supervisor;
 pub mod system;
-pub mod table;
-pub mod unserved;
-pub mod verbs;
+mod table;
+mod unserved;
+mod verbs;
 
-pub use command::Command;
+pub use command::main;
 pub use error::Error;
 pub use half::Half;
 pub use outcome::{Ended, Outcome};

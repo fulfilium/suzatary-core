@@ -33,7 +33,7 @@ pub use self::rows::Spot;
 use self::rows::{Shown, Within};
 use crate::actions::Actions;
 use crate::chrome::{self, Chrome, Masthead, Shape, Width, empty, mark};
-use crate::editing::{Does, EditMsg, Editing};
+use crate::editing::{EditMsg, Editable, Editing};
 use crate::form::{self, Markup, Refusal};
 use crate::held::{Folded, Prices, Unsents};
 use crate::layers::{Sheeted, raised};
@@ -662,9 +662,9 @@ impl Model {
                     .and_then(|fold| Some((fold, fold.entry(&todo)?)))
                 {
                     let does = if fold.needs(&self.chain).prices() {
-                        Does::of(e, fold.works(&todo))
+                        Editable::of(e, fold.works(&todo))
                     } else {
-                        Does::Holds
+                        Editable::Holds
                     };
                     self.editing.open(e, &does);
                 }

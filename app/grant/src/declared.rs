@@ -1,7 +1,19 @@
-//! The two checks every flow makes of what a bundle declares: where a token request goes, and
-//! what scope it asks for.
+//! What every flow checks of what a bundle declares, and how it refuses it.
 
-use suzatary_health::health::plugin::PluginUrl;
+use suzatary_health::health::plugin::{ManifestError, PluginUrl};
+
+/// The refusal of what `grant`'s flow declares, for the reason it is given.
+pub(crate) fn refused(grant: &str) -> impl Fn(String) -> ManifestError {
+    move |why| ManifestError::FlowData {
+        grant: grant.to_owned(),
+        why,
+    }
+}
+
+/// Whether `text` is one token of printable ASCII.
+pub(crate) fn token(text: &str) -> bool {
+    !text.is_empty() && text.bytes().all(|byte| byte.is_ascii_graphic())
+}
 
 /// The token endpoint `text` names, which must be https or loopback.
 pub(crate) fn endpoint(text: &str) -> Result<PluginUrl, String> {

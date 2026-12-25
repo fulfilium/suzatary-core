@@ -19,11 +19,13 @@ read -r owner repo old < <(jq -r '.locked | "\(.owner) \(.repo) \(.rev)"' <<<"$n
 facts=$(scripts/fetch-input.sh "$owner" "$repo" "$new")
 read -r nar time store <<<"$facts"
 
-# The one thing here that only Nix can write: a node for an input the library did not have, or does
-# not take from ours. Refused before anything is written.
+# The one thing here that only Nix can write: a node for an input the library did not have, or whose
+# pin moved with the library's. Refused before anything is written.
 if jq -e '.flake != false' <<<"$node" >/dev/null &&
-  ! jq -e --argjson node "$node" '($node.inputs // {}) as $ours |
-      (.nodes[.root].inputs // {} | keys) == ($ours | keys) and all($ours[]; type == "array")' "$store/flake.lock" >/dev/null; then
+  ! jq -e --argjson node "$node" --slurpfile lock flake.lock '($node.inputs // {}) as $ours |
+      .nodes as $nodes | (.nodes[.root].inputs // {}) as $theirs | ($theirs | keys) == ($ours | keys) and
+      all($ours | to_entries[] | select(.value | type == "string");
+        $lock[0].nodes[.value].locked == $nodes[$theirs[.key]].locked)' "$store/flake.lock" >/dev/null; then
   echo "pin.sh: $lib's inputs changed at $new: run \`nix flake lock\` where GitHub's tarballs download" >&2
   exit 1
 fi

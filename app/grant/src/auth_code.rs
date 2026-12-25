@@ -22,7 +22,7 @@ use suzatary_mail::mail::oauth::{Answered, FormPost, OauthError};
 
 use suzatary_health::health::plugin::PluginUrl;
 
-use crate::declared::endpoint;
+use crate::declared::{endpoint, refused};
 use crate::tokens::refusal;
 use crate::{
     Challenge, Client, ClientId, Code, Flow, Needs, Parts, RefreshToken, State, UnknownPart,
@@ -87,10 +87,7 @@ impl AuthCode {
         grant: &str,
         raw: RawAuthCode<'_>,
     ) -> Result<Self, ManifestError> {
-        let refused = |why: String| ManifestError::FlowData {
-            grant: grant.to_owned(),
-            why,
-        };
+        let refused = refused(grant);
         for (name, value) in &raw.extra {
             let named = !name.is_empty()
                 && name
@@ -125,29 +122,10 @@ impl AuthCode {
     pub fn from_toml(plugin: &PluginName, grant: &str, text: &str) -> Result<Self, ManifestError> {
         match Flow::from_toml(plugin, grant, text)? {
             Flow::AuthCode(code) => Ok(*code),
-            Flow::Password | Flow::DeviceCode(_) | Flow::JwtBearer(_) => {
-                Err(ManifestError::FlowData {
-                    grant: grant.to_owned(),
-                    why: "it is not an authorization-code flow".to_owned(),
-                })
-            }
+            Flow::Password | Flow::DeviceCode(_) | Flow::JwtBearer(_) => Err(refused(grant)(
+                "it is not an authorization-code flow".to_owned(),
+            )),
         }
-    }
-
-    /// The same flow at other endpoints: a fake provider a test serves.
-    ///
-    /// # Errors
-    /// [`ManifestError::FlowData`] for an endpoint that is not https or loopback.
-    pub fn with_endpoints(&self, authorize: &str, token: &str) -> Result<Self, ManifestError> {
-        let refused = |why: String| ManifestError::FlowData {
-            grant: "an endpoint".to_owned(),
-            why,
-        };
-        Ok(Self {
-            authorize: endpoint(authorize).map_err(&refused)?,
-            token: endpoint(token).map_err(&refused)?,
-            ..self.clone()
-        })
     }
 
     #[must_use]

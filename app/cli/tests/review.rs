@@ -1,6 +1,7 @@
 //! The secretary reviewing the triage agent's cards end to end, with only the model scripted.
 
 use crate::common;
+use suzatary_inbox::secretary::addition::{Addition, Provenance};
 
 use common::{FakeModel, Fakes};
 use suzatary_base::capability::Clock as _;
@@ -8,7 +9,7 @@ use suzatary_base::reference::ProposalRef;
 use suzatary_cards::notify::Push;
 use suzatary_conversations::secretary::model;
 use suzatary_conversations::secretary::store::{Outcome, Settle};
-use suzatary_inbox::secretary::changes::{Act, Changeset, Provenance};
+use suzatary_inbox::secretary::changes::{Act, Changeset};
 use suzatary_inbox::secretary::inbox;
 use suzatary_inbox::secretary::proposal::Reasons;
 use suzatary_lines::secretary::conversations;
@@ -65,7 +66,7 @@ fn three_cards(caps: &Fakes) -> [ProposalRef; 3] {
 }
 
 fn an_add(id: &str) -> Act {
-    Act::Add {
+    Act::Add(Addition {
         todo: id.to_owned(),
         fields: suzatary_record::todo::TodoFields {
             body: "Renew the parking permit".to_owned(),
@@ -77,7 +78,7 @@ fn an_add(id: &str) -> Act {
             waiting_on: String::new(),
         },
         from: Provenance::default(),
-    }
+    })
 }
 
 /// What the secretary said it was doing, quoted back by the held line.
