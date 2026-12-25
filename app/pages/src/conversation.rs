@@ -21,6 +21,7 @@ use suzatary_topics::wire::topics::{
 use ts_rs::TS;
 use viewtree::Attr::{AriaLabel, Class, Data, Disabled, Hidden, Href, Tabindex, Title, Type};
 use viewtree::kit::{Reading, para};
+use viewtree::state::ObjectKey;
 use viewtree::{Node, Program, view};
 
 use crate::answer::{self, Dressable, Dressed, Worn};
@@ -561,6 +562,11 @@ impl Program for Conversation {
     }
 
     crate::runtime::holds_input!();
+
+    /// The reading that holds the question just sent answers the person, so their line does not wait.
+    fn unanswered(m: &Model) -> BTreeSet<ObjectKey> {
+        m.sent.iter().cloned().map(ObjectKey).collect()
+    }
 
     fn subscriptions(m: &Model) -> Listening<Hold, Ask, Stream> {
         let [places, resting] = Restore::watching();
