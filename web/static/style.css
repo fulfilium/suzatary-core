@@ -4282,10 +4282,6 @@ h1[tabindex="-1"]:focus {
 .readspage h2 { margin: var(--s-6) 0 var(--s-1h); font: var(--t-strong); }
 .aboutprose { font: var(--t-read);  margin: var(--s-1h) 0; }
 
-/* --- the Todos list: one tree of terms --- */
-/* A group is a card, a todo one line: pie and number, title, the count below a
-   parent. Opening a line shows its text and the acts in place. */
-
 /* --- the Todos page --------------------------------------------------------- */
 .headtap {
   flex: none;
@@ -4589,12 +4585,6 @@ h1[tabindex="-1"]:focus {
 .titlerow > .pagetitle {
   flex: 1 1 auto;
   min-width: 0;
-}
-
-.tree {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-apart);
 }
 
 .grouplabel {

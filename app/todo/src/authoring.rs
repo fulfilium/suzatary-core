@@ -830,8 +830,8 @@ pub fn effects_after(
         (Patch::Set(Due::Never), None) => (kept.without_deadline(), None),
         (Patch::Set(Due::Never), Some(_)) => {
             return Err(Refusal::bad_request(format!(
-                "the spec of {} holds a deadline too, and an edit of its moves writes no spec: \
-                 state the day with --due, then a percent with --percent, and then --due none",
+                "the deadline of {} is part of its spec, which this edit does not write: choose \
+                 another day, or remove it at a terminal with --due, then --percent, then --due none",
                 shown(todo.as_str())
             )));
         }
