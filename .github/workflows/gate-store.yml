@@ -14,7 +14,7 @@ name: Gate store
 #
 # THE CARGO LANES' BUILD. The same job runs the gate's cargo steps and keeps the whole of
 # `app/target` through the cargo-target action, which gate.yml's cargo and e2e
-# lanes restore; a lane then compiles only what its pull request changed and what depends on it.
+# lanes restore; a lane then compiles only what differs from that build and what depends on it.
 #
 # WHO REACHES WHAT. Only a push to master runs this; it names no
 # secret and pushes nothing to the Cachix. Its token may delete this repository's Actions caches
@@ -157,22 +157,17 @@ jobs:
         uses: ./.github/actions/cargo-target
         with: { mode: restore }
 
-      # A build made with other flags (another lock, manifest or gate script) would keep its units
-      # beside the new ones in every entry after it, so the build starts from none.
+      # A build made with other flags (lock, manifest, build commands) may hold units these steps
+      # do not rebuild, so the build starts from none.
       - name: Drop a build made with other flags
         if: ${{ !cancelled() && steps.target.outputs.hit != 'true' && steps.target.outputs.same-flags != 'true' }}
         run: rm -rf app/target
 
-      # A red step still leaves the rest built, but a gate that did not start (75) built nothing,
-      # so nothing is saved.
+      # Only a green build is saved: a red one stops short of units `built-from` would claim.
       - id: built
         name: Build what the cargo lanes compile
         if: ${{ !cancelled() && steps.target.outputs.hit != 'true' }}
-        run: |
-          set -uo pipefail
-          code=0
-          nix develop .#triage -c scripts/merge-gate.sh --no-live --steps clippy,clippy-fixture,doc,build || code=$?
-          ((code != 75)) || { echo "::error::the gate did not start, so no build is saved"; exit 1; }
+        run: nix develop .#triage -c scripts/merge-gate.sh --no-live --steps clippy,clippy-fixture,doc,build
 
       - name: Save the cargo lanes' build
         if: ${{ !cancelled() && steps.built.outcome == 'success' }}
