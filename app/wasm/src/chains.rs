@@ -1,7 +1,8 @@
 //! The todo chains a tab holds, as the set every row and proposal is priced through
 //! (`suzatary_signatures::chain_set`), each chain's reading folded once until the chain is held
 //! again. A chain whose objects or policy do not read is held as that failure, so it moves
-//! nothing that does not refer into it and never refuses an act.
+//! nothing that does not refer into it and never refuses an act. A chain still waiting for
+//! objects has not failed: it is not held.
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -21,6 +22,7 @@ use suzatary_signatures::wire::signatures::FailedChain;
 use wasm_bindgen::prelude::*;
 
 use crate::left_out::{self, Marks};
+use crate::object_rows::Unread;
 use crate::{Event, json, printed, refused};
 
 /// One chain's readings, made when it is held, or why it did not read.
@@ -42,22 +44,32 @@ impl Chains {
     /// Hold the chain `name` as `chain` holds it now: what stands, under the policy the box last
     /// named for its rows. Before the box has named one the chain is not held, as a chain this
     /// device never pulled is not, and every reference into it reads `∅`; never is it held as a
-    /// chain that believes everyone. Only a name that is no chain's is refused. Answers
-    /// `"Unheard"`, or `{excluded}`, what the chain's reading leaves out as `tips` answers it, or
-    /// `{why}`, why the chain did not read, as while a literal is lacking.
+    /// chain that believes everyone. Nor is it held while a literal is lacking. Only a name that
+    /// is no chain's is refused. Answers `"Unheld"`, or `{excluded}`, what the chain's reading
+    /// leaves out as `tips` answers it, or `{why}`, why the chain is damaged.
     pub fn hold_chain(&mut self, name: &str, chain: &crate::Chain) -> Result<String, JsError> {
         let Some(policy) = chain.0.replica().policy() else {
             self.drop(name);
-            return json(&"Unheard");
+            return json(&"Unheld");
         };
         let name = ChainName::new(name).map_err(|e| refused(e.to_string()))?;
-        let read = chain.0.kept().map_err(str::to_owned).and_then(|replica| {
-            let marks = Marks::of(chain.0.standing_rows()?);
-            let actors = policy.untrusted.iter().map(|a| Actor::new(a.clone()));
-            let actors: Result<Vec<_>, _> = actors.collect();
-            let actors = actors.map_err(|e| format!("untrusted: {e}"))?;
-            Ok((replica, marks, Untrusted::of(actors)))
-        });
+        let read = match chain.0.kept() {
+            Err(Unread::Waiting(_)) => {
+                self.drop(name.as_str());
+                return json(&"Unheld");
+            }
+            Err(damaged @ Unread::Damaged(_)) => Err(damaged.to_string()),
+            Ok(replica) => chain
+                .0
+                .standing_rows()
+                .map_err(|e| e.to_string())
+                .and_then(|rows| {
+                    let actors = policy.untrusted.iter().map(|a| Actor::new(a.clone()));
+                    let actors: Result<Vec<_>, _> = actors.collect();
+                    let actors = actors.map_err(|e| format!("untrusted: {e}"))?;
+                    Ok((replica, Marks::of(rows), Untrusted::of(actors)))
+                }),
+        };
         Ok(self.hold(name, read))
     }
 

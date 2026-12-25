@@ -285,11 +285,11 @@ export interface Readings {
   free: () => void;
 }
 
-// A chain the box has not yet said whom it believes is not held, and leaves nothing out of a reading: its own reading
-// answers that it is not held.
+// A chain the box has not yet said whom it believes, or one still waiting for objects, is not held, and leaves nothing
+// out of a reading: its own reading answers that it is not held, and the sync mark says what it waits for.
 const Held = (chain: string): d.Decoder<excluded.Told> =>
   d.alt(
-    d.map(d.lit("Unheard"), () => excluded.NOTHING),
+    d.map(d.lit("Unheld"), () => excluded.NOTHING),
     d.alt(
       d.map(obj<{ why: string }>({ why: str }), (h) => excluded.told(excluded.NONE, [{ chain, why: h.why }])),
       d.map(Tipped, (t) => excluded.told(t.excluded)),

@@ -313,6 +313,13 @@ mod tests {
 
     /// The chain's genesis landed, as a pull of it leaves it.
     fn begun() -> Chain {
+        let (mut chain, held) = skeleton(&[]);
+        chain.hold(&held, "[]").expect("held");
+        chain
+    }
+
+    /// A chain whose skeleton landed, believing all but `untrusted`, and the literals it lacks.
+    fn skeleton(untrusted: &[&str]) -> (Chain, String) {
         let genesis = format!("Genesis(label='life', nonce='{}')", "0".repeat(32));
         let schema = suzatary_record::record::chain_vocabulary();
         let hash = Object::read::<Event>(&schema, genesis.clone())
@@ -321,7 +328,7 @@ mod tests {
             .clone();
         let answer = serde_json::json!({
             "nodes": [{ "hash": hash, "parents": [], "size": genesis.len(), "header": { "node": "structure", "kind": "Genesis" } }],
-            "heads": { "are": "these", "heads": [hash] }, "untrusted": [], "root": null,
+            "heads": { "are": "these", "heads": [hash] }, "untrusted": untrusted, "root": null,
             "geneses": [hash], "epoch": 1, "since": "Known",
             "frontier": { "digest": "9".repeat(64), "count": 1 },
             "rest": 0, "size": 0, "weight": 0,
@@ -330,8 +337,23 @@ mod tests {
         chain.piece(&answer.to_string(), 1.0).expect("a piece");
         chain.land().expect("landed");
         let held = serde_json::json!([{ "hash": hash, "text": genesis }]);
-        chain.hold(&held.to_string(), "[]").expect("held");
-        chain
+        (chain, held.to_string())
+    }
+
+    /// A chain still waiting for objects gives no note; a damaged one gives it.
+    #[test]
+    fn a_waiting_chain_is_no_failure_and_a_damaged_one_is() {
+        let answered = |chain: &Chain| {
+            crate::chains::Chains::new()
+                .hold_chain("life", chain)
+                .expect("answered")
+        };
+        let (waiting, _) = skeleton(&[]);
+        assert_eq!(answered(&waiting), r#""Unheld""#);
+
+        let (mut damaged, held) = skeleton(&[""]);
+        damaged.hold(&held, "[]").expect("held");
+        assert!(answered(&damaged).starts_with(r#"{"why":"untrusted: "#));
     }
 
     fn act(chain: &mut Chain, todo: &str, note: &str) {
