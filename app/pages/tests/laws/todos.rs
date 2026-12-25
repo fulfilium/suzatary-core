@@ -121,6 +121,7 @@ fn list_host() -> impl Strategy<Value = todos::Msg> {
         ))),
         keys.prop_map(move |k| host(Input::Heard {
             at: None,
+            id: String::new(),
             ask: Listen::Keys,
             frame: k.to_string()
         })),
@@ -213,7 +214,7 @@ proptest! {
             ask: todos::Ask::Tree { n },
             answer: Answer::Done { body: Text::printed(&tree) },
         })));
-        let (_, moved) = page.step(todos::Msg::Host(Box::new(Input::Heard { at: None,
+        let (_, moved) = page.step(todos::Msg::Host(Box::new(Input::Heard { at: None, id: String::new(),
             ask: todos::Listen::Keys,
             frame: json!({"type": "Move", "by": 1}).to_string(),
         })));

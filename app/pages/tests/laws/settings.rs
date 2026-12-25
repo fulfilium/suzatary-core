@@ -94,10 +94,7 @@ fn settings_msg() -> impl Strategy<Value = settings::Msg> {
                         status,
                         words: "no".to_owned()
                     },
-                    None => Answer::Refused {
-                        status: 0,
-                        words: "no answer".to_owned()
-                    },
+                    None => Answer::Unreached,
                 }
             })),
         Just(settings::Msg::Pairing(settings::Pairing::Closed)),
@@ -412,6 +409,7 @@ fn a_moved_register_digest_asks_the_overview_again() {
     let heard = |digest: &str| {
         settings::Msg::Host(Box::new(Input::Heard {
             at: None,
+            id: String::new(),
             ask: settings::Stream::Overview,
             frame: json!({ "digest": digest }).to_string(),
         }))

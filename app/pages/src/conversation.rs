@@ -1039,6 +1039,7 @@ fn host(m: &mut Model, input: Input) -> Vec<Effect> {
             reading,
             ..
         } => m.restore.rested(reading),
+        Input::Moved { .. } | Input::Kept { .. } | Input::Added { .. } => Vec::new(),
         Input::Heard { frame, .. } => heard(m, &frame),
         Input::Opened { .. } => connected(m, Connection::Reaching),
         Input::Lost { .. } => connected(m, Connection::Lost),
@@ -1461,7 +1462,7 @@ fn title(m: &Model) -> String {
 }
 
 /// A conversation's name, of at most 80 characters.
-const NAME: components::Kind = components::Kind::Line {
+const NAME: components::Keyed = components::Keyed::Line {
     most: std::num::NonZeroU16::new(80),
 };
 
@@ -1478,7 +1479,7 @@ fn head(m: &Model) -> Node<Msg> {
     let heading = match &m.renaming {
         Some(typed) => {
             let named = typed.clone();
-            view! { Div "renameline" [crate::form::heard(
+            view! { Div "renameline" [components::field(
                 &components::Field::new("rename", "Conversation name", NAME, typed),
                 move |heard| match heard {
                     components::Heard::Typed(components::Typed(words)) => Msg::Renamed(words),
@@ -2833,6 +2834,7 @@ mod tests {
         let said = |frame: serde_json::Value| {
             Msg::Host(Box::new(Input::Heard {
                 at: None,
+                id: String::new(),
                 ask: Stream::Conversation,
                 frame: frame.to_string(),
             }))

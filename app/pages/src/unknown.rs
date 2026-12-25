@@ -50,9 +50,11 @@ impl Program for Unknown {
     fn update(_: &mut String, msg: Msg) -> Vec<Self::Effect> {
         match msg {
             Msg::Host(input) => match *input {
-                Input::Context(_) => {}
+                Input::Context(_) | Input::Moved { .. } => {}
                 Input::Held { ask, .. }
                 | Input::Answered { ask, .. }
+                | Input::Kept { ask, .. }
+                | Input::Added { ask, .. }
                 | Input::Heard { ask, .. }
                 | Input::Opened { ask }
                 | Input::Lost { ask } => match ask {},

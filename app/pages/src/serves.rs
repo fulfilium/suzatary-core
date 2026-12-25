@@ -302,7 +302,7 @@ impl Serving {
     ) -> Node<ServesMsg> {
         let goals: Vec<Node<ServesMsg>> = self.goals().map(|goal| self.goal(goal, rows)).collect();
         view! { Div "pickerhead draftform" [
-            form::day("serves-due", "Due", Some(today), &self.due, &self.said_at(&Spot::Due), ServesMsg::Due, ServesMsg::Send),
+            form::day("serves-due", "Due", Some(today), &self.due, &self.said_at(&Spot::Due), ServesMsg::Due),
             goals.is_empty().then(|| para("meta", "It serves no goal yet.")),
             goals,
             rows.map(|rows| self.adding(todo, rows)),
@@ -376,7 +376,7 @@ fn field_id(level: Level, goal: &str) -> String {
 fn level(label: &str, level: Level, goal: &str, v: &str, said: &Refusal) -> Node<ServesMsg> {
     let (goal, stands) = (goal.to_owned(), v.to_owned());
     let field = Field::new(field_id(level, &goal), label, LINE, v).said(said.said());
-    form::heard(&field, move |heard| match heard {
+    components::field(&field, move |heard| match heard {
         Heard::Typed(Typed(words)) => ServesMsg::Typed {
             goal: goal.clone(),
             level,

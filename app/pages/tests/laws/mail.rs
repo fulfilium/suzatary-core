@@ -44,10 +44,7 @@ fn mail_msg() -> impl Strategy<Value = mail::Msg> {
                 },
                 answer: match r {
                     Reading::Val { v } => v,
-                    Reading::Loading | Reading::Error { .. } => Answer::Refused {
-                        status: 0,
-                        words: "offline".to_owned()
-                    },
+                    Reading::Loading | Reading::Error { .. } => Answer::Unreached,
                 }
             })),
         // The tab's asks as the asks store holds them: each watch's latest asking, at any standing.

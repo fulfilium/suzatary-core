@@ -7,7 +7,7 @@ use components::layers::Opener;
 use components::sheet::Sheet as Panel;
 use components::stack::Named as _;
 use components::{
-    Chosen, Disclosure, Fold, Folds, Go, Header, Inset, Role, Share, Switch, choice, toggle,
+    Chosen, Disclosure, Fold, Folds, Go, Header, Inset, Role, Switch, choice, toggle,
 };
 use prodrome_json::FromJson;
 use prosopon::ToastKind;
@@ -1538,7 +1538,13 @@ impl Model {
                 Ok(k) => self.key(k),
                 Err(_) => Vec::new(),
             },
-            Input::Opened { ask: Listen::Keys } | Input::Lost { ask: Listen::Keys } => Vec::new(),
+            Input::Moved { .. }
+            | Input::Kept { .. }
+            | Input::Added {
+                ask: Listen::Keys, ..
+            }
+            | Input::Opened { ask: Listen::Keys }
+            | Input::Lost { ask: Listen::Keys } => Vec::new(),
         }
     }
 
@@ -2492,13 +2498,11 @@ impl Model {
             ] },
         ] };
         let open = self.lift == Fold::Open;
-        let shown = if open { Share::FULL } else { Share::EMPTY };
         let panel = Panel::new(
             Sheeted::Add.id(),
             "Add a todo",
             self.lift,
             "addsheetbody",
-            shown,
             self.inset,
             Opener::Field(ADD_HANDLE.to_owned()),
         );
@@ -2513,7 +2517,7 @@ impl Model {
             ] },
             // Drawn in the window's layer, which stands above the page's header and tab bar.
             view! { Div {Class => if open { "addsheet open" } else { "addsheet" }, Id => "addsheet"} [
-                slot(panel.drawn(Msg::Sheet(SheetMsg::Handle), || vec![head])),
+                slot(panel.drawn(Msg::Sheet(SheetMsg::Handle), || head)),
             ] },
         ]
     }

@@ -1003,7 +1003,7 @@ impl Model {
                 Vec::new()
             }
             Input::Answered { ask, answer } => self.answered(ask, answer),
-            Input::Heard { ask, .. } | Input::Opened { ask } => match ask {},
+            Input::Moved { .. } | Input::Kept { .. } => Vec::new(),
         }
     }
 
@@ -1356,7 +1356,7 @@ impl Model {
             };
             let inner = vec![
                 view! { Div "draftrow" [
-                    form::day("defer-day", "Defer to this date", Some(self.today), day, said, |d| Msg::Defer(DeferMsg::Day(d)), Msg::Defer(DeferMsg::Send)),
+                    form::day("defer-day", "Defer to this date", Some(self.today), day, said, |d| Msg::Defer(DeferMsg::Day(d))),
                     view! { Button "addbtn" {Type => "button"} @click(Msg::Defer(DeferMsg::Send)) ["Defer"] },
                 ] },
             ];
