@@ -12,13 +12,13 @@ use suzatary_connect::connect::{Group, Standing};
 use suzatary_health::health::Failure;
 use ts_rs::TS;
 use viewtree::Attr::{Class, Data, Disabled, Href, Type};
-use viewtree::kit::{Reading, button, disclosure, para};
+use viewtree::kit::{Reading, button, disclosure};
 use viewtree::node::slot;
 use viewtree::state::ObjectKey;
 use viewtree::{Node, Program, view};
 
 use crate::card::{self, Cards, Drawn, Placed};
-use crate::chrome::{self, Chrome, Masthead, Pressing, Shape};
+use crate::chrome::{self, Chrome, Masthead, Pressing, Shape, para};
 use crate::form::{self, Refusal};
 use crate::pairlink::PairLink;
 use crate::part::part;
@@ -400,7 +400,7 @@ impl Program for Settings {
                 Input::Heard { frame, .. } => moved(m, &frame),
                 Input::Moved { .. }
                 | Input::Kept { .. }
-                | Input::Added { .. }
+                | Input::Changed { .. }
                 | Input::Opened { .. }
                 | Input::Lost { .. }
                 | Input::Answered {

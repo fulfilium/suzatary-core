@@ -2,22 +2,23 @@ import app from "../app/app";
 import { byId, el } from "../view/dom";
 import marks from "../view/marks";
 import leaving from "../prosopon/leaving";
+import names from "../prosopon/names";
 import type { NavItem, NavPick, NavView } from "../wire/generated/pages";
 import type { Sheets } from "./keyboard";
 import { THEMES, type Theme, labelFor, setTheme } from "../app/theme";
 
 export namespace nav {
-  /** One `.choice` of buttons, the radio pattern, as the pages' `Choice` draws it. */
+  /** One `components::Choice` of buttons, the radio pattern, as the pages' `Choice` draws it. */
   function choice(said: string, options: readonly { label: string; here: boolean; pick: () => void }[]): HTMLElement {
     return el(
       "div",
-      { class: "choice", role: "radiogroup", "aria-label": said },
+      { class: names.of("choice"), role: "radiogroup", "aria-label": said },
       ...options.map((o) =>
         el(
           "button",
           {
             type: "button",
-            class: "tap",
+            class: names.of("tap"),
             role: "radio",
             "aria-checked": o.here ? "true" : "false",
             onclick: () => {
@@ -110,18 +111,18 @@ export namespace nav {
     }
     const sheet = el(
       "div",
-      { class: "sheet", "data-foot": "sheet", role: "dialog", "aria-modal": "true", "aria-label": "More" },
+      { class: names.of("sheet"), "data-foot": "sheet", role: "dialog", "aria-modal": "true", "aria-label": "More" },
       ...moreRows(now, dispatch, sheets),
     );
     if (stands === null) {
       byId("morelayer").append(
-        el("div", { class: "sheet-layer moresheet", id: "moresheet", "data-layer": "more", "data-opener": "more" }, el("div", { class: "scrim" }), sheet),
+        el("div", { class: `${names.of("sheet-layer")} moresheet`, id: "moresheet", "data-layer": "more", "data-opener": "more" }, el("div", { class: names.of("scrim") }), sheet),
       );
       return;
     }
     // A theme picked from the sheet redraws it; the keyboard stays on the pick it made.
     const picking = (document.activeElement?.closest(".themerow") ?? null) !== null;
-    stands.querySelector(".sheet")?.replaceChildren(...sheet.childNodes);
+    stands.querySelector(names.at(".sheet"))?.replaceChildren(...sheet.childNodes);
     if (picking) stands.querySelector<HTMLElement>('.themerow [aria-checked="true"]')?.focus();
   }
 

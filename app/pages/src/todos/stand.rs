@@ -1,11 +1,11 @@
 //! "How things stand": the goals as a tree, each with its level now and what is planned for it.
 
+use crate::chrome::para;
 use components::{Disclosure, Fold, Header};
 use suzatary_record::role::SITUATION;
 use suzatary_todo::one_store::Top;
 use suzatary_todo::wire::todo::{Entry, Fulfillment};
 use viewtree::Attr::Data;
-use viewtree::kit::para;
 use viewtree::node::Never;
 use viewtree::{Node, view};
 
@@ -167,7 +167,7 @@ impl Model {
                 [
                     (below.is_empty() && rows.is_empty()).then(|| para("nothingplanned", "Nothing planned")),
                     (!below.is_empty()).then(|| view! { Div "standlines" => below.iter().map(|goal| (goal.place.clone(), self.goal(fold, goal, planned))) }),
-                    (!rows.is_empty()).then(|| components::rows(rows)),
+                    (!rows.is_empty()).then(|| Node::from(components::rows(rows))),
                     (self.writes() && is_situation(e)).then(|| self.level.view(&e.todo, now_of(e)).map(Msg::Level)),
                 ]
                 .into_iter()

@@ -1,7 +1,7 @@
 // What a page watches of the tab's own (`Local` in `app/pages/src/runtime.rs`), each read again when what it reads moves.
 
 import type { Local, LocalAnswers, Nameable, Register, Route } from "../wire/generated/pages"
-import type { At } from "../wire/generated/viewtree"
+import type { At, Whose } from "../wire/generated/viewtree"
 import type { DrawnPayload } from "../wire/generated/wire"
 import device from "../app/device"
 import asked from "../app/asked"
@@ -332,34 +332,49 @@ export namespace local {
     Kept: l => printed(onDevice(l.key)),
   }
 
-  // Which changes are drawn at once: `Person`, this device and its window. The library has no way to draw one reading
-  // alone, so these draw what waits with them; what the person's typing or scrolling writes (`Ui`, `Kept`, `Rested`)
-  // is `Records`, or it would move the rows read.
-  export const by: { readonly [K in Kind]: "Person" | "Records" } = {
+  // Who makes each one's changes, as the runtime is told: `Person`, this device and its window, is drawn at once, and
+  // what waits beside it still waits. What the person's typing or scrolling writes (`Ui`, `Kept`, `Rested`) is
+  // `Outside`, or it would move the rows read.
+  const by: { readonly [K in Kind]: Whose } = {
     Device: "Person",
     Inset: "Person",
     Chrome: "Person",
     Route: "Person",
-    Rested: "Records",
-    Ui: "Records",
-    Kept: "Records",
-    Proposals: "Records",
-    Decisions: "Records",
-    Conversations: "Records",
-    Search: "Records",
-    Stream: "Records",
-    Window: "Records",
-    Cards: "Records",
-    Asks: "Records",
-    Draft: "Records",
-    Uploads: "Records",
-    Named: "Records",
-    Scroll: "Records",
-    Fold: "Records",
-    Unsent: "Records",
-    Waiting: "Records",
-    Late: "Records",
+    Rested: "Outside",
+    Ui: "Outside",
+    Kept: "Outside",
+    Proposals: "Outside",
+    Decisions: "Outside",
+    Conversations: "Outside",
+    Search: "Outside",
+    Stream: "Outside",
+    Window: "Outside",
+    Cards: "Outside",
+    Asks: "Outside",
+    Draft: "Outside",
+    Uploads: "Outside",
+    Named: "Outside",
+    Scroll: "Outside",
+    Fold: "Outside",
+    Unsent: "Outside",
+    Waiting: "Outside",
+    Late: "Outside",
   }
+
+  // A page may open on the copy this device kept, which says nothing about now: the first fold that does is still the
+  // page's load, which the person asked for, and no news. Every fold after it is news.
+  const opening = (): (() => Whose) => {
+    let open = true
+    return () => {
+      const now: Whose = open ? "Person" : by.Fold
+      const f = store.state()
+      open = open && !(f.type === "Shown" && f.by.type === "Now")
+      return now
+    }
+  }
+
+  /** Whose each message of one listening is, asked once a message. */
+  export const whose = (kind: Kind): (() => Whose) => (kind === "Fold" ? opening() : () => by[kind])
 
   export const of = <K extends Kind>(kind: K, l: Of[K], box: Element, root: Element): reading.Reading<Read<text.Text<Answer<K>>>> => readers[kind](l, box, root)
 

@@ -24,13 +24,13 @@ use suzatary_topics::wire::topics::{
 };
 use ts_rs::TS;
 use viewtree::Attr::{AriaLabel, Class, Data, Disabled, Href, Role, Title, Type};
-use viewtree::kit::{Reading, para};
+use viewtree::kit::Reading;
 use viewtree::node::{lazy, slot};
 use viewtree::{Node, Printed, Program, view};
 
 use crate::answer::{self, Dressable, Dressed};
 use crate::chats::{self, Search, Searching};
-use crate::chrome::{self, Chips, Chrome, Masthead, Shape, Status, link, mark, pie, prose};
+use crate::chrome::{self, Chips, Chrome, Masthead, Shape, Status, link, mark, para, pie, prose};
 use crate::composer::{self, Composer};
 use crate::conversation::Spoken;
 use crate::named::Known;
@@ -1229,6 +1229,7 @@ mod tests {
             "drawn": [],
         });
         rt.step(Msg::Host(Box::new(Input::Held {
+            whose: viewtree::Whose::Outside,
             at: None,
             ask: Hold::Placed,
             reading: Reading::Val {

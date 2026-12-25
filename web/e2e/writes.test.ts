@@ -109,7 +109,7 @@ app.scene("a page whose write the box refuses as older is never reloaded under t
   const journal = await app.page.journal();
   await tapped(app.page, ADD_HANDLE);
   await app.page.waitFor(`document.querySelector("${ADD_SHEET}") !== null`);
-  await app.page.type(".sourcefield-text", "Water the fern");
+  await app.page.type(".prosopon-sourcefield-text", "Water the fern");
   await tapped(app.page, ".addbtn");
 
   const refused = (): boolean => journal.lines().some((l) => /< 426 \/api\/\S*objects$/.test(l));
@@ -173,20 +173,20 @@ app.scene("the editor highlights markup, previews it live, refuses what does not
   await openTodo(app.page, id);
   await openEditSheet(app.page);
 
-  await typeInto(`${EDIT_SHEET} .sourcefield-text`, "Renew the *passport* today");
-  await app.page.waitFor(`[...document.querySelectorAll("${EDIT_SHEET} .sourcefield-shade [data-tag]")].some((n) => n.textContent.includes("passport"))`, {
+  await typeInto(`${EDIT_SHEET} .prosopon-sourcefield-text`, "Renew the *passport* today");
+  await app.page.waitFor(`[...document.querySelectorAll("${EDIT_SHEET} .prosopon-sourcefield-shade [data-tag]")].some((n) => n.textContent.includes("passport"))`, {
     timeout: 20000,
   });
-  await app.page.waitFor(`document.querySelector("${EDIT_SHEET} .sourcefield-preview strong")?.textContent === "passport"`, { timeout: 20000 });
-  assert.ok(await app.page.evaluate<boolean>(`document.querySelector("${EDIT_SHEET} .sourcefield-dropped li") === null`), "a text with nothing dropped shows no warning");
+  await app.page.waitFor(`document.querySelector("${EDIT_SHEET} .prosopon-sourcefield-preview strong")?.textContent === "passport"`, { timeout: 20000 });
+  assert.ok(await app.page.evaluate<boolean>(`document.querySelector("${EDIT_SHEET} .prosopon-sourcefield-dropped li") === null`), "a text with nothing dropped shows no warning");
 
-  await typeInto(`${EDIT_SHEET} .sourcefield-text`, "Renew the *passport* ] today");
-  await app.page.waitFor(`document.querySelector("${EDIT_SHEET} .sourcefield-problems li")?.textContent?.startsWith("1:22: unexpected closing bracket") === true`, {
+  await typeInto(`${EDIT_SHEET} .prosopon-sourcefield-text`, "Renew the *passport* ] today");
+  await app.page.waitFor(`document.querySelector("${EDIT_SHEET} .prosopon-sourcefield-problems li")?.textContent?.startsWith("1:22: unexpected closing bracket") === true`, {
     timeout: 20000,
   });
-  assert.ok(await app.page.evaluate<boolean>(`document.querySelector("${EDIT_SHEET} .sourcefield-shade .sourcefield-marked")?.textContent === "]"`), "the span is marked");
+  assert.ok(await app.page.evaluate<boolean>(`document.querySelector("${EDIT_SHEET} .prosopon-sourcefield-shade .prosopon-sourcefield-marked")?.textContent === "]"`), "the span is marked");
   assert.ok(
-    await app.page.evaluate<boolean>(`document.querySelector("${EDIT_SHEET} .sourcefield-preview[data-preview='Stale'] strong")?.textContent === "passport"`),
+    await app.page.evaluate<boolean>(`document.querySelector("${EDIT_SHEET} .prosopon-sourcefield-preview[data-preview='Stale'] strong")?.textContent === "passport"`),
     "the last page that compiled stays, marked stale, so nothing jumps under the cursor",
   );
   await tapped(app.page, EDIT_SAVE);
@@ -195,12 +195,12 @@ app.scene("the editor highlights markup, previews it live, refuses what does not
   });
 
   const dropping = "Renew the *passport* #circle(radius: 1cm) today";
-  await typeInto(`${EDIT_SHEET} .sourcefield-text`, dropping);
+  await typeInto(`${EDIT_SHEET} .prosopon-sourcefield-text`, dropping);
   await app.page.waitFor(
-    `document.querySelector("${EDIT_SHEET} .sourcefield-dropped li")?.textContent === "1:23: circle is not shown: shapes have no HTML form"`,
+    `document.querySelector("${EDIT_SHEET} .prosopon-sourcefield-dropped li")?.textContent === "1:23: circle is not shown: shapes have no HTML form"`,
     { timeout: 20000 },
   );
-  assert.ok(await app.page.evaluate<boolean>(`document.querySelector("${EDIT_SHEET} .sourcefield-problems li") === null`), "a warning is no error");
+  assert.ok(await app.page.evaluate<boolean>(`document.querySelector("${EDIT_SHEET} .prosopon-sourcefield-problems li") === null`), "a warning is no error");
   await tapped(app.page, EDIT_SAVE);
   await app.page.waitFor(`document.querySelector(".todoview .todobody strong")?.textContent === "passport"`, { timeout: 8000 });
   // The chain holds the markup as written, once the push the page drew ahead of has landed.
@@ -209,7 +209,7 @@ app.scene("the editor highlights markup, previews it live, refuses what does not
     { timeout: 15000 },
   );
   // The row's HTML is the box's, carried by its fold: rendered when the box adopted the object, read on the next fetch.
-  await tapped(app.page, ".tilelines .crumbs .back");
+  await tapped(app.page, ".prosopon-tilelines .prosopon-crumbs .back");
   await app.page.reload();
   await app.page.waitFor(`document.querySelector("${ROWS}") !== null`, { timeout: 20000 });
   await reveal(app.page, id);
@@ -254,9 +254,9 @@ app.scene("deferring a todo takes it to the bottom of the list, fully fulfilled 
   assert.ok(indexBefore >= 0);
 
   await openTodo(app.page, id);
-  await app.page.waitFor(`document.querySelector(".deferbox .fold") !== null`, { timeout: 4000 });
-  await tapped(app.page, ".deferbox .fold");
-  await app.page.waitFor(`document.querySelector(".deferbox .fold")?.getAttribute("aria-expanded") === "true"`, { timeout: 2000 });
+  await app.page.waitFor(`document.querySelector(".deferbox .prosopon-fold") !== null`, { timeout: 4000 });
+  await tapped(app.page, ".deferbox .prosopon-fold");
+  await app.page.waitFor(`document.querySelector(".deferbox .prosopon-fold")?.getAttribute("aria-expanded") === "true"`, { timeout: 2000 });
   const future = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
   await app.page.evaluate(`(() => {
     const node = document.querySelector(".deferbox input[type=date]");
@@ -274,7 +274,7 @@ app.scene("deferring a todo takes it to the bottom of the list, fully fulfilled 
     `fetch("/api/fold").then((r) => r.json()).then((b) => b.entries.find((e) => e.todo === "${id}")?.value === 1)`,
     { timeout: 8000 },
   );
-  await tapped(app.page, ".tilelines .crumbs .back");
+  await tapped(app.page, ".prosopon-tilelines .prosopon-crumbs .back");
   await app.page.waitFor(`document.querySelector("${ROWS}") !== null`, { timeout: 4000 });
   const after = await everyTodo(app.page);
   const indexAfter = after.indexOf(id);
@@ -289,9 +289,9 @@ app.scene("a deferral to a date not after today is refused in the box's own word
   await app.open(WRITE_BASE);
   const id = await addTodo(app.page, "Do not defer me into the past", 7);
   await openTodo(app.page, id);
-  await app.page.waitFor(`document.querySelector(".deferbox .fold") !== null`, { timeout: 4000 });
-  await tapped(app.page, ".deferbox .fold");
-  await app.page.waitFor(`document.querySelector(".deferbox .fold")?.getAttribute("aria-expanded") === "true"`, { timeout: 2000 });
+  await app.page.waitFor(`document.querySelector(".deferbox .prosopon-fold") !== null`, { timeout: 4000 });
+  await tapped(app.page, ".deferbox .prosopon-fold");
+  await app.page.waitFor(`document.querySelector(".deferbox .prosopon-fold")?.getAttribute("aria-expanded") === "true"`, { timeout: 2000 });
   // Set directly, past the picker's own `min`: the box is what refuses this, in its own words.
   await app.page.evaluate(`(() => {
     const node = document.querySelector(".deferbox input[type=date]");
@@ -300,7 +300,7 @@ app.scene("a deferral to a date not after today is refused in the box's own word
     return true;
   })()`);
   await tapped(app.page, ".deferbox .addbtn");
-  await app.page.waitFor(`document.querySelector(".deferbox .field-said")?.textContent?.includes("defer to a date after today") === true`, {
+  await app.page.waitFor(`document.querySelector(".deferbox .prosopon-field-said")?.textContent?.includes("defer to a date after today") === true`, {
     timeout: 4000,
   });
   assert.ok(
@@ -333,7 +333,7 @@ app.scene("the toast's Undo button reopens what was just completed, and U redoes
       { timeout: 15000 },
     );
     await app.page.waitFor(`document.querySelector('${row(id)}') === null`, { timeout: 15000 });
-    await app.page.waitFor(`document.querySelector("#toast .toastact") !== null`, { timeout: 4000 });
+    await app.page.waitFor(`document.querySelector("#toast .prosopon-toastact") !== null`, { timeout: 4000 });
 
     // The line at every frame and every change to the list from the tap on: absent, or drawn.
     await app.page.evaluate(`(() => {
@@ -344,7 +344,7 @@ app.scene("the toast's Undo button reopens what was just completed, and U redoes
       const frame = () => { look(); if (window.__lineWatch !== null) requestAnimationFrame(frame); };
       requestAnimationFrame(frame);
     })()`);
-    await tapped(app.page, "#toast .toastact");
+    await tapped(app.page, "#toast .prosopon-toastact");
     await app.page.waitFor(
       `fetch("/api/fold").then((r) => r.json()).then((b) => b.entries.some((e) => e.todo === "${id}" && e.state === "open"))`,
       { timeout: 15000 },
@@ -374,12 +374,12 @@ app.scene("the Undo of a todo finished on its page still undoes after the reader
   await openTodo(app.page, id);
   await app.page.waitFor(`document.querySelector(".actrow .act-done") !== null`);
   await tapped(app.page, ".actrow .act-done");
-  await app.page.waitFor(`document.querySelector("#toast .toastact") !== null`, { timeout: 4000 });
+  await app.page.waitFor(`document.querySelector("#toast .prosopon-toastact") !== null`, { timeout: 4000 });
   const open = `fetch("/api/fold").then((r) => r.json()).then((b) => b.entries.some((e) => e.todo === "${id}" && e.state === "open"))`;
   await app.page.waitFor(`${open}.then((is) => !is)`, { timeout: 15000 });
   await app.page.evaluate(`(location.hash = "#/inbox", true)`);
   await app.page.waitFor(`document.querySelector(".inboxpage") !== null && document.querySelector(".actrow") === null`);
-  await tapped(app.page, "#toast .toastact");
+  await tapped(app.page, "#toast .prosopon-toastact");
   await app.page.waitFor(open, { timeout: 15000 });
 });
 

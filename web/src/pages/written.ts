@@ -24,7 +24,7 @@ export const written = (i: Written): In => {
     case "Context":
     case "Moved":
     case "Kept":
-    case "Added":
+    case "Changed":
     case "Heard":
     case "Opened":
     case "Lost":

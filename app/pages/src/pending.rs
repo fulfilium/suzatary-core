@@ -6,10 +6,9 @@
 use prodrome_json::FromJson;
 use ts_rs::TS;
 use viewtree::Attr::Class;
-use viewtree::kit::para;
 use viewtree::{Node, view};
 
-use crate::chrome::inline_wait;
+use crate::chrome::{inline_wait, para};
 use crate::runtime::Act;
 
 /// The latest asking of each ask a page draws, as the tab's asks store holds them.

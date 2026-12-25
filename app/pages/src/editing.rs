@@ -3,6 +3,7 @@
 
 use std::collections::BTreeSet;
 
+use crate::chrome::para;
 use chrono::{NaiveDate, NaiveDateTime};
 use components::{Chosen, Disclosure, Field, Fold, Go, Label, button, chips, choice};
 use prosopon::ToastKind;
@@ -14,7 +15,6 @@ use suzatary_record::role::SITUATION;
 use suzatary_record::wire::Work;
 use suzatary_todo::authoring::Recurrence;
 use suzatary_todo::wire::todo::{Authored, Entry};
-use viewtree::kit::para;
 use viewtree::node::slot;
 use viewtree::{Node, view};
 

@@ -5,6 +5,7 @@ import notices from "../prosopon/toast";
 import { byId, el } from "./dom";
 import announce from "../prosopon/announce";
 import floor from "../prosopon/floor";
+import names from "../prosopon/names";
 import time from "../app/time";
 import type { News } from "../wire/generated/viewtree";
 
@@ -39,7 +40,7 @@ function line(): void {
   }
   if (words !== lineWords) {
     lineWords = words;
-    const button = el("button", { type: "button", class: "toastact" }, "Show");
+    const button = el("button", { type: "button", class: names.of("toastact") }, "Show");
     // Read at the press: the same words may stand for another page's rows.
     button.addEventListener("click", () => [...waiting.values()].forEach(h => h.show()));
     box.replaceChildren(words, button);
@@ -66,9 +67,6 @@ export const toast = host.act;
 
 /** What moved without the person. */
 export const aside = host.aside;
-
-/** Draws what a page holds back, as the line's Show does. */
-export const drawWaiting = (within: Element): void => waiting.get(within)?.show();
 
 /** What waits on the page at `within`. */
 export function news(news: News, show: () => void, within: HTMLElement): void {

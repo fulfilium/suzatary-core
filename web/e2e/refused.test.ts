@@ -26,7 +26,7 @@ app.scene("a read-only login gets no act controls at all", async () => {
 
   await openInPlace(app.page, todos.high.id);
   assert.equal(
-    await app.page.evaluate<number>(`document.querySelectorAll("${ROWS} .checkbox, [data-field=addhandle]").length`),
+    await app.page.evaluate<number>(`document.querySelectorAll("${ROWS} .prosopon-checkbox, [data-field=addhandle]").length`),
     0,
     "a login that cannot seal is not offered a button that seals",
   );

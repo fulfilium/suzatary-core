@@ -1,6 +1,7 @@
 // `index.html` is the same file for every build (the worker keeps one and serves it to whichever build boots), so it
 // holds only the loader, and the stylesheets and every host element are drawn here by the build's own code.
 
+import names from "../prosopon/names"
 import { el } from "../view/dom"
 
 export namespace page {
@@ -29,7 +30,7 @@ export namespace page {
     header(),
     bar("syncing", "syncbar"),
     // A refusal and a chain move are announced, not merely drawn: the only place the app says a write was refused.
-    bar("toast", "toast", "notice"),
+    bar("toast", names.of("toast"), "notice"),
     el("div", { id: "needsyou", class: "needsyouhost", "aria-live": "assertive" }),
     // What this device's readings left out, never silently (`shell/leftout.ts`).
     bar("excluded", "excludedbar"),

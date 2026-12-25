@@ -24,12 +24,12 @@ use suzatary_topics::secretary::build;
 use suzatary_topics::wire::topics::InboxState;
 use ts_rs::TS;
 use viewtree::Attr::{Class, Data, Disabled, Href, Role, Title, Type};
-use viewtree::kit::{Reading, para};
+use viewtree::kit::Reading;
 use viewtree::node::text;
 use viewtree::{Node, Program, view};
 
 use crate::chrome::{
-    self, Chrome, Masthead, Pressing, Shape, Status, Width, chip, inline_wait, link, mark,
+    self, Chrome, Masthead, Pressing, Shape, Status, Width, chip, inline_wait, link, mark, para,
     placeholder, value,
 };
 
@@ -1844,6 +1844,7 @@ mod tests {
         use viewtree::{Answer, Text};
         let unsent = |todos: serde_json::Value| {
             Msg::Host(Box::new(Input::Held {
+                whose: viewtree::Whose::Outside,
                 at: None,
                 ask: Hold::Unsent,
                 reading: Reading::Val {

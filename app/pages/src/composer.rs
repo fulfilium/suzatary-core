@@ -677,14 +677,14 @@ fn previewed<M>(f: &AttachmentRow, preview: Option<&str>) -> Node<M> {
 }
 
 /// The keys the page answers: Escape stops a round, ↑ in an empty box edits a question.
-#[derive(Debug, Clone, Copy, Default)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub(crate) struct Affords {
     pub stop: bool,
     pub edit: bool,
 }
 
 /// What a key press in the box needs to know.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct Pressing {
     keys: Keys,
     empty: bool,
@@ -776,11 +776,11 @@ pub(crate) fn view(c: &Composer, reach: &Reach, keys: Keys, affords: Affords) ->
         .set(Class, "composefield")
         .child(view! { Label "composeattach" {Title => "Attach a photo or PDF", AriaLabel => "Attach a photo or PDF"} [
             mark(Mark::Clip),
-            view! { Input {Type => "file", Accept => "image/*,application/pdf", Multiple => true, Hidden => true} @files(Ev::Picked) },
+            view! { Input {Type => "file", Accept => "image/*,application/pdf", Multiple => true, Hidden => true} @files((), |(), files| Ev::Picked(files)) },
         ] })
         .child(textbox)
         .child(view! { Button "composesend" {Type => "button", Title => "Send", AriaLabel => "Send", AriaDisabled => (!c.sendable()).then_some("true")} @click(Ev::Send) [mark(Mark::Send)] })
-        .keydown_of(pressing, key)
+        .keydown(pressing, key)
         .node();
     view! { Div "compose" {Data("foot") => "dock"} [
         c.editing().then(|| view! { Div "composeediting" [

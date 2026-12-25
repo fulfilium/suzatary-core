@@ -77,11 +77,11 @@ app.scene("an unconfirmed body is shown as source, not rendered", async () => {
 app.scene("Add a step puts the new todo under its parent", async () => {
   await app.open(WRITE_BASE);
   await openInPlace(app.page, todos.checklist.id);
-  await app.page.clickText(`${rowActs(todos.checklist.id)} .button`, "Add a step");
+  await app.page.clickText(`${rowActs(todos.checklist.id)} .prosopon-button`, "Add a step");
   await app.page.waitFor(`document.querySelector("[data-layer=add] .subof")?.hidden === false`);
   assert.match(await app.page.evaluate<string>(`document.querySelector(".subof").textContent`), new RegExp(`A subtodo of ${todos.checklist.body}`));
   await app.page.waitFor(`document.activeElement?.className.includes("sourcefield-text") === true`);
-  await app.page.type(".sourcefield-text", "Buy a travel adapter");
+  await app.page.type(".prosopon-sourcefield-text", "Buy a travel adapter");
   await app.page.click(".addbtn");
   const child = "buyatraveladapter";
   await everyTodo(app.page);

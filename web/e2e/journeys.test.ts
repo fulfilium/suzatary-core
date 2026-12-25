@@ -73,15 +73,15 @@ const openPage = async (todo: string): Promise<void> => {
 
 /** Unfold a panel of the todo page by its fold. */
 const unfold = async (panel: string): Promise<void> => {
-  await page.waitFor(`document.querySelector("${panel} .fold") !== null`);
-  await answered(page, `the fold of ${panel}`, () => page.click(`${panel} .fold`));
+  await page.waitFor(`document.querySelector("${panel} .prosopon-fold") !== null`);
+  await answered(page, `the fold of ${panel}`, () => page.click(`${panel} .prosopon-fold`));
 };
 
 /** A todo added from the list's sheet, listed and held by the box; its id answers. */
 const add = async (body: string): Promise<string> => {
   await answered(page, "the add handle", () => page.click(ADD_HANDLE));
   await page.waitFor(`document.activeElement?.className.includes("sourcefield-text") === true`);
-  await page.type(".sourcefield-text", body);
+  await page.type(".prosopon-sourcefield-text", body);
   await answered(page, "Add", () => page.click(".addbtn"));
   const id = body.toLowerCase().replace(/[^a-z0-9]+/g, "");
   await page.waitFor(`document.querySelector('${row(id)}') !== null`);
@@ -126,7 +126,7 @@ const standing = (): Promise<{ key: string; kind: string }[]> =>
 
 /** The setup groups folded open, so every card of them is on the screen. */
 const unfolded = (): Promise<unknown> =>
-  page.evaluate(`[...document.querySelectorAll('.inboxpage .setupgroup .fold[aria-expanded="false"]')].forEach((f) => f.click())`);
+  page.evaluate(`[...document.querySelectorAll('.inboxpage .setupgroup .prosopon-fold[aria-expanded="false"]')].forEach((f) => f.click())`);
 
 /** Every request that hands the box a tap (the Inbox store's objects). */
 const THE_TAP = ["*/api/stores/inbox/objects*"];
@@ -364,7 +364,7 @@ app.scene("journey 4: a todo's text and its date are edited on its page, and the
   const authored = (await written(id)).filter((kind) => kind === "Authored").length;
   await openPage(id);
   await openEditSheet(page);
-  await fill(`${EDIT_SHEET} .sourcefield-text`, "File the permit, edited");
+  await fill(`${EDIT_SHEET} .prosopon-sourcefield-text`, "File the permit, edited");
   await answered(page, "Save", () => page.click(EDIT_SAVE));
   await page.waitFor(`document.querySelector(".todolead")?.textContent?.includes("edited") === true`);
   await page.waitFor(`fetch("/api/todo/${id}").then((r) => r.json()).then((b) => b.entry.authored.body === "File the permit, edited")`);
@@ -377,7 +377,7 @@ app.scene("journey 4: a todo's text and its date are edited on its page, and the
   await page.waitFor(`fetch("/api/fold").then((r) => r.json()).then((b) => b.entries.find((e) => e.todo === "${id}")?.value === 1)`);
   assert.equal((await written(id)).filter((kind) => kind === "Authored").length, authored + 2, "the chain holds the edit and the date");
   assert.equal(await boxTodo<string>(id, "b.entry.authored.body"), "File the permit, edited");
-  await answered(page, "Back", () => page.click(".tilelines .crumbs .back"));
+  await answered(page, "Back", () => page.click(".prosopon-tilelines .prosopon-crumbs .back"));
   await reveal(page, id);
   await page.waitFor(`document.querySelector('${row(id)} .rowtitle')?.textContent?.includes("edited") === true`);
   done("the date is set and the list drawn");
@@ -394,12 +394,12 @@ app.scene("journey 5: a situation's level is set from its page, and the list dra
   const level = `[...document.querySelectorAll(".stand .goal")].find((g) => g.textContent.includes("Steadiness"))?.querySelector(".rowlevels")?.textContent`;
 
   await page.navigate(`${WRITE_BASE}/#/todo/${situation}`);
-  await page.waitFor(`document.querySelector(".levelbox .fold") !== null`);
+  await page.waitFor(`document.querySelector(".levelbox .prosopon-fold") !== null`);
   await unfold(".levelbox");
   await page.waitFor(`document.getElementById("level-percent")?.value === "60"`);
   await fill("#level-percent", "30");
   await fill("#level-why", "The journey found it worse.");
-  await answered(page, "Set level", () => page.click(".levelbox .button"));
+  await answered(page, "Set level", () => page.click(".levelbox .prosopon-button"));
   await page.waitFor(`fetch("/api/fold").then((r) => r.json()).then((b) => b.entries.find((e) => e.todo === "${situation}")?.value === 0.3)`);
 
   done("the level is set");
@@ -428,8 +428,8 @@ app.scene("journey 9: a goal is picked on a todo's page, its level typed and sav
   await page.navigate(`${WRITE_BASE}/#/todo/${todo}`);
   await openEditSheet(page);
   await fill("#serves-find", "calmness");
-  await page.waitFor(`document.querySelectorAll(".servespicks .button").length === 1`);
-  await page.click(".servespicks .button");
+  await page.waitFor(`document.querySelectorAll(".servespicks .prosopon-button").length === 1`);
+  await page.click(".servespicks .prosopon-button");
   await fill(`#serves-done-${goal}`, "70");
   await answered(page, "Save", () => page.click(EDIT_SAVE));
   await page.waitFor(`document.querySelector(".todomoves")?.textContent.includes("If you do it70%") === true`);
@@ -447,7 +447,7 @@ const doneBefore = async (todo: string): Promise<void> => {
   const line = `.tree .row[data-todo="${todo}"]`;
   if (await page.evaluate<boolean>(`document.querySelector('${line}') === null`)) {
     await answered(page, `the group folding ${todo}`, () =>
-      page.clickNode(`document.querySelector('.tree .peek[data-todo="${todo}"]').closest("section.group").querySelector(".groupfold > .fold")`));
+      page.clickNode(`document.querySelector('.tree .peek[data-todo="${todo}"]').closest("section.group").querySelector(".groupfold > .prosopon-fold")`));
   }
   await answered(page, `the line of ${todo}`, () => page.click(`${line} .rowmain`));
   const button = `.rowopen[data-todo="${todo}"] .act-done`;
@@ -513,7 +513,7 @@ app.scene("journey 10: the most urgent action stands on the first screen, Done p
   await page.waitFor(`document.querySelector('${row(urgent)}') === null && ${piledSays(urgent)} !== ""`);
   await page.waitFor(`${state}.then((s) => s === "completed")`);
   done("it is done, in the pile and on the chain");
-  await answered(page, "Undo", () => page.click("#toast .toastact"));
+  await answered(page, "Undo", () => page.click("#toast .prosopon-toastact"));
   await page.waitFor(`document.querySelector('${row(urgent)}') !== null`);
   await page.waitFor(`${state}.then((s) => s === "open")`);
   assert.deepEqual(await shownTodos(page), listed, "every line stands where it stood");

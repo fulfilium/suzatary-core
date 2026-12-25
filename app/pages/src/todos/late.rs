@@ -1,11 +1,11 @@
 //! The answer to a todo past its deadline: it was done on some day, it was not done, or it has a
 //! new date. One tap cannot say which, so each asks.
 
+use crate::chrome::para;
 use chrono::NaiveDate;
 use components::{Go, button};
 use suzatary_api::wire::{Edited, Timing};
 use viewtree::Attr::{AriaLabel, Data, Role};
-use viewtree::kit::para;
 use viewtree::{Node, view};
 
 use super::{Fx, Model, Msg};

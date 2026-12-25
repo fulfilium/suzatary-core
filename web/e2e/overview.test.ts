@@ -128,7 +128,7 @@ app.scene("a read-only login sees the lines and the cards, and no control", asyn
   assert.ok(await app.page.evaluate<boolean>(`document.querySelector('${boxCard} .readonly') !== null`));
   assert.equal(await app.page.evaluate<boolean>(`document.querySelector(".act-ask") === null`), true, "no Ask");
   assert.equal(await app.page.evaluate<number>(`document.querySelectorAll(".settingspage input").length`), 0, "no field");
-  assert.equal(await app.page.evaluate<number>(`document.querySelectorAll(".settingspage button:not(.fold)").length`), 0, "no button");
+  assert.equal(await app.page.evaluate<number>(`document.querySelectorAll(".settingspage button:not(.prosopon-fold)").length`), 0, "no button");
 });
 
 app.scene("a calendar that lost its link draws its fix card, storing it heals the line without returning it, and the answered card names the link, never the value", async () => {

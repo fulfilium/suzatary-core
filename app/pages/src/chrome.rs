@@ -18,6 +18,11 @@ pub(crate) fn mark<M>(mark: Mark) -> Node<M> {
     part(format!("{mark:?}"), &Part::Mark { mark })
 }
 
+/// A paragraph of the app's own, in a class of the app's.
+pub(crate) fn para<M>(class: &str, words: impl Child<M>) -> Node<M> {
+    view! { P {Class => class} [words] }
+}
+
 /// At most this many head names: every enrolment's signature is a head too, and a sentence of
 /// thirty names says nothing.
 const HEADS_SHOWN: usize = 3;

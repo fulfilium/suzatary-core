@@ -53,7 +53,7 @@ const PAGES: readonly ListPage[] = [
     world: async (page: Page): Promise<void> => {
       const id = await longDigestCard(page);
       await page.navigate(`${WRITE_BASE}/#/inbox`);
-      const fold = `.inboxpage .proposal[data-conversation="${id}"] .proposaldetails .fold`;
+      const fold = `.inboxpage .proposal[data-conversation="${id}"] .proposaldetails .prosopon-fold`;
       await page.waitFor(`document.querySelector('${fold}') !== null`, { timeout: 15000 });
       await tapped(page, fold);
       await page.waitFor(`document.querySelector('${fold}').getAttribute("aria-expanded") === "true"`, { timeout: 4000 });
