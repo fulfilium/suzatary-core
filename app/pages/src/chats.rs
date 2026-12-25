@@ -7,10 +7,10 @@ use suzatary_conversations::secretary::search::{Hit, Side};
 use suzatary_conversations::secretary::store::Kind;
 use suzatary_topics::wire::topics::{ConversationRow, Counted, RowWords, SearchPayload};
 use viewtree::Attr::{AriaCurrent, Class, Href, Role, Title, Type};
-use viewtree::kit::{Reading, para};
+use viewtree::kit::Reading;
 use viewtree::{Node, view};
 
-use crate::chrome::{self, Shape, link};
+use crate::chrome::{self, Shape, link, para};
 use crate::places::Place;
 use crate::runtime::{Effect, Listens, Local, Reach};
 use crate::settings::Section;

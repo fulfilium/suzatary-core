@@ -483,20 +483,20 @@ header::before {
 }
 
 /* The library's notice in the app's colours, ones Undo reads on, and no tap taken but its button's. */
-.toast {
+.prosopon-toast {
   pointer-events: none;
   border: 1px solid var(--act);
   background: var(--raised);
   color: inherit;
 }
 
-.toast button {
+.prosopon-toast button {
   pointer-events: auto;
   color: var(--act);
 }
 
 /* With no press to give it height, the library's notice has no padding above its words. */
-.toast:not(:has(button)) {
+.prosopon-toast:not(:has(button)) {
   padding-block: var(--s-with);
 }
 
@@ -604,8 +604,7 @@ h1,
   color: var(--ink);
 }
 
-h2,
-.label {
+h2 {
   font: var(--t-heading);
   letter-spacing: var(--t-heading-tracking);
   text-transform: var(--t-heading-case);
@@ -1003,11 +1002,11 @@ button {
   margin: var(--s-near) 0 var(--s-2h);
 }
 
-.searchbox .field-input,
-.chathead .field-input,
-.textline .field-input,
-.renameline .field-input,
-.pairing .field-input {
+.searchbox .prosopon-field-input,
+.chathead .prosopon-field-input,
+.textline .prosopon-field-input,
+.renameline .prosopon-field-input,
+.pairing .prosopon-field-input {
   width: 100%;
   min-height: var(--tap);
   box-sizing: border-box;
@@ -1216,12 +1215,12 @@ button {
   margin: var(--s-apart) 0;
 }
 
-.why .fold {
+.why .prosopon-fold {
   min-height: var(--tap);
   padding: 0 var(--s-3h);
 }
 
-.why .fold-body {
+.why .prosopon-fold-body {
   padding: 0 var(--s-3h) var(--s-3);
 }
 
@@ -1502,7 +1501,7 @@ dl.facts dd {
 
 /* A field in a row takes the width the row gives it, whatever its refusal says, so the words wrap under it and the
    button beside it stays where it is. */
-.draftrow > .field {
+.draftrow > .prosopon-field {
   flex: 1 1 9rem;
 }
 
@@ -1526,8 +1525,8 @@ dl.facts dd {
 }
 
 /* The goals of the form are chosen and let go with quiet buttons, so Save is the one filled button of the box. */
-.movesbox .servespicks .button,
-.movesbox .serveshead .button {
+.movesbox .servespicks .prosopon-button,
+.movesbox .serveshead .prosopon-button {
   border-color: var(--rule);
   background: none;
   color: var(--ink);
@@ -1540,7 +1539,7 @@ dl.facts dd {
   gap: var(--s-with);
 }
 
-.movesbox .servespicks .button {
+.movesbox .servespicks .prosopon-button {
   flex: 0 1 auto;
   padding-block: var(--s-with);
   line-height: 1.3;
@@ -1561,7 +1560,7 @@ dl.facts dd {
   align-items: flex-start;
 }
 
-.movesbox .draftrow > .field {
+.movesbox .draftrow > .prosopon-field {
   flex-basis: 7rem;
 }
 
@@ -1609,7 +1608,7 @@ dl.facts dd {
 }
 
 /* In a sheet the library pads the title; the form under it takes the same edge, so the title, the fields and the button line up. */
-.sheet .pickerhead {
+.prosopon-sheet .pickerhead {
   padding-inline: 0;
 }
 
@@ -1625,11 +1624,11 @@ dl.facts dd {
   background: var(--sheet);
 }
 
-.sheet > .disclosure > .fold-body:has(.addfoot) {
+.prosopon-sheet > .prosopon-disclosure > .prosopon-fold-body:has(.addfoot) {
   padding-bottom: 0;
 }
 
-.sheet:has(.addfoot) {
+.prosopon-sheet:has(.addfoot) {
   scroll-padding-bottom: calc(var(--tap) + var(--s-with) + var(--s-apart));
 }
 
@@ -1659,7 +1658,7 @@ dl.facts dd {
   }
 
   /* Tiles reach the window's foot, where each keeps its own room for what stands over it. */
-  body:has(#view.tiled) {
+  body:has(#view.prosopon-tiled) {
     padding-bottom: 0;
   }
 }
@@ -1767,18 +1766,18 @@ footer {
 
 /* Tiles drawn together take what the window's chrome leaves of the window:
    the body is a column one window tall, and `main` its rest. */
-body:has(#view.tiled) {
+body:has(#view.prosopon-tiled) {
   display: flex;
   flex-direction: column;
   height: 100dvh;
 }
 
 /* Its auto margins would shrink it to its words in that column. */
-body:has(#view.tiled) > header {
+body:has(#view.prosopon-tiled) > header {
   width: 100%;
 }
 
-.tiled {
+.prosopon-tiled {
   position: relative;
   flex: 1 1 0;
   min-height: 0;
@@ -1786,60 +1785,60 @@ body:has(#view.tiled) > header {
   width: 100%;
 }
 
-.tiled > .tile,
-.tiled > .tilelines > * {
+.prosopon-tiled > .prosopon-tile,
+.prosopon-tiled > .prosopon-tilelines > * {
   position: absolute;
   box-sizing: border-box;
 }
 
-.tiled > .tile {
+.prosopon-tiled > .prosopon-tile {
   overflow-y: auto;
   overscroll-behavior: contain;
 }
 
 /* With no crumb row and no divider, the layer holds no box at all. */
-.tilelines:empty {
+.prosopon-tilelines:empty {
   display: none;
 }
 
-.tiled > .tilelines {
+.prosopon-tiled > .prosopon-tilelines {
   position: absolute;
   inset: 0;
   pointer-events: none;
 }
 
-.tiled > .tilelines > * {
+.prosopon-tiled > .prosopon-tilelines > * {
   pointer-events: auto;
 }
 
 /* A divider is a hairline down the middle of the gap the desk leaves, and the
    gap is where a mouse takes it. A finger takes its handle, a tap target at its
    middle; the drag is the divider's own, never the page's scroll. */
-.tileline {
+.prosopon-tileline {
   touch-action: none;
   user-select: none;
   cursor: col-resize;
 }
 
 /* A divider with one stop has nowhere to go: a hairline, no handle. */
-.tileline[data-fixed][data-axis] {
+.prosopon-tileline[data-fixed][data-axis] {
   cursor: default;
 }
 
-.tileline[data-fixed]::after {
+.prosopon-tileline[data-fixed]::after {
   content: none;
 }
 
-.tileline[data-axis="Across"] {
+.prosopon-tileline[data-axis="Across"] {
   background: linear-gradient(var(--rule), var(--rule)) center / 1px 100% no-repeat;
 }
 
-.tileline[data-axis="Down"] {
+.prosopon-tileline[data-axis="Down"] {
   cursor: row-resize;
   background: linear-gradient(var(--rule), var(--rule)) center / 100% 1px no-repeat;
 }
 
-.tileline::after {
+.prosopon-tileline::after {
   content: "";
   position: absolute;
   left: 50%;
@@ -1850,34 +1849,34 @@ body:has(#view.tiled) > header {
   background: linear-gradient(var(--rule), var(--rule)) center / var(--s-near) var(--s-6) no-repeat;
 }
 
-.tileline[data-axis="Down"]::after {
+.prosopon-tileline[data-axis="Down"]::after {
   background-size: var(--s-6) var(--s-near);
 }
 
-.tileline:hover::after,
-.tileline.dragged::after,
-.tileline:focus-visible::after {
+.prosopon-tileline:hover::after,
+.prosopon-tileline.prosopon-dragged::after,
+.prosopon-tileline:focus-visible::after {
   background-image: linear-gradient(var(--act), var(--act));
 }
 
 /* A tile IS its column; a second max-width inside it would strand the page
    against the left edge of a wide window. */
-.tiled .column {
+.prosopon-tiled .column {
   max-width: none;
 }
 
 /* The tile scrolls itself, so what pins inside it pins to the tile. */
-.tiled .actrow {
+.prosopon-tiled .actrow {
   top: 0;
   margin-top: 0;
 }
 
-.tiled .pagetitle {
+.prosopon-tiled .pagetitle {
   margin-top: var(--s-near);
 }
 
 /* A crumb row over a tile drawn alone stands where a page's own Back stood: at the top of its column. */
-.tilelines > .crumbs {
+.prosopon-tilelines > .prosopon-crumbs {
   max-width: var(--m-reading);
   margin: 0 auto;
 }
@@ -1891,7 +1890,7 @@ body:has(#view.tiled) > header {
   color: var(--act);
 }
 
-.crumbs {
+.prosopon-crumbs {
   display: flex;
   align-items: center;
 }
@@ -2251,7 +2250,7 @@ body:has(#view.tiled) > header {
   white-space: nowrap;
 }
 
-.threadmsg .fold {
+.threadmsg .prosopon-fold {
   gap: var(--s-with);
 }
 
@@ -2259,7 +2258,7 @@ body:has(#view.tiled) > header {
 /* Six destinations, five slots: the sixth is a sheet above the bar, since a sixth tab
    would be under the 44 px target. It carries no hash. */
 
-.moresheet > .sheet {
+.moresheet > .prosopon-sheet {
   display: flex;
   flex-direction: column;
   padding-bottom: max(var(--s-apart), env(safe-area-inset-bottom));
@@ -2332,11 +2331,11 @@ body:has(#view.tiled) > header {
   background: var(--ground);
 }
 
-.themerow .choice {
+.themerow .prosopon-choice {
   flex: 1;
 }
 
-@container tile (min-width: 62rem) {
+@container prosopon-tile (min-width: 62rem) {
   .mailrow {
     padding: var(--s-2h) var(--s-3h);
   }
@@ -2344,7 +2343,7 @@ body:has(#view.tiled) > header {
   /* Seven addresses do not fit on one line at any width worth targeting, and a
      mouse has no thumb to flick a scroller with — so on a wide screen the
      account filter wraps and every account is visible at once. */
-  .mailpage .choice {
+  .mailpage .prosopon-choice {
     flex-wrap: wrap;
     overflow-x: visible;
     border-radius: var(--r-control);
@@ -3040,8 +3039,8 @@ h1[tabindex="-1"]:focus {
   margin-top: var(--s-3);
 }
 
-.turnsource .fold,
-.streamprompt .fold {
+.turnsource .prosopon-fold,
+.streamprompt .prosopon-fold {
   width: auto;
   margin-top: var(--s-with);
   padding: 0;
@@ -3074,7 +3073,7 @@ h1[tabindex="-1"]:focus {
   padding: var(--s-near) var(--s-with);
 }
 
-.roundfold .fold {
+.roundfold .prosopon-fold {
   min-height: 0;
   padding: 0;
   font: var(--t-note);
@@ -3082,7 +3081,7 @@ h1[tabindex="-1"]:focus {
 }
 
 /* A refusal shows on the closed fold too. */
-.roundfold .count {
+.roundfold .prosopon-count {
   margin-left: auto;
   font-size: inherit;
   font-weight: 600;
@@ -3301,9 +3300,9 @@ h1[tabindex="-1"]:focus {
   margin: var(--s-with) 0;
 }
 
-.proposaldetails .fold,
-.setupgroup .fold,
-.settledtoday .fold {
+.proposaldetails .prosopon-fold,
+.setupgroup .prosopon-fold,
+.settledtoday .prosopon-fold {
   min-height: var(--tap);
   padding: 0;
   font: var(--t-note);
@@ -3321,11 +3320,11 @@ h1[tabindex="-1"]:focus {
 }
 
 /* The value is masked here, not by `type=password`, which a password manager takes for a sign-in. */
-.proposalsecretfield .field-input {
+.proposalsecretfield .prosopon-field-input {
   -webkit-text-security: disc;
 }
 
-.proposalsecretfield .field {
+.proposalsecretfield .prosopon-field {
   flex: 1 1 12rem;
 }
 
@@ -3516,7 +3515,7 @@ h1[tabindex="-1"]:focus {
   flex: 1 1 auto;
 }
 
-.turnmore > .fold {
+.turnmore > .prosopon-fold {
   display: inline-flex;
   width: auto;
   align-items: center;
@@ -3534,17 +3533,17 @@ h1[tabindex="-1"]:focus {
 }
 
 /* The "…" is the whole mark; the chevron a disclosure draws would say it twice. */
-.turnmore > .fold > .chevron {
+.turnmore > .prosopon-fold > .prosopon-chevron {
   display: none;
 }
 
-.turnmore > .fold:hover,
-.turnmore > .fold[aria-expanded="true"] {
+.turnmore > .prosopon-fold:hover,
+.turnmore > .prosopon-fold[aria-expanded="true"] {
   color: var(--act);
   background: var(--chosen);
 }
 
-.turnmore > .fold-body {
+.turnmore > .prosopon-fold-body {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
@@ -3552,7 +3551,7 @@ h1[tabindex="-1"]:focus {
   margin-top: var(--s-near);
 }
 
-.turnmore > .fold-body > .roundfold {
+.turnmore > .prosopon-fold-body > .roundfold {
   max-width: 100%;
 }
 
@@ -3608,7 +3607,7 @@ h1[tabindex="-1"]:focus {
   background: var(--ground);
 }
 
-.tiled .compose[data-foot] {
+.prosopon-tiled .compose[data-foot] {
   max-width: none;
   padding-inline: var(--s-near);
 }
@@ -3675,12 +3674,12 @@ h1[tabindex="-1"]:focus {
 }
 
 /* A `Field` whose words are for a screen reader: the box says what it takes by its place. */
-.composefield .field-label,
-.searchbox .field-label,
-.textline .field-label,
-.renameline .field-label,
-.pairing .field-label,
-.chathead .field-label {
+.composefield .prosopon-field-label,
+.searchbox .prosopon-field-label,
+.textline .prosopon-field-label,
+.renameline .prosopon-field-label,
+.pairing .prosopon-field-label,
+.chathead .prosopon-field-label {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -3688,13 +3687,13 @@ h1[tabindex="-1"]:focus {
   clip-path: inset(50%);
 }
 
-.composefield > .field {
+.composefield > .prosopon-field {
   flex: 1 1 auto;
   min-width: 0;
 }
 
 /* Inside the capsule the box has the capsule's border. */
-.composefield .field-input {
+.composefield .prosopon-field-input {
   --field-edge: transparent;
   background: none;
   outline: none;
@@ -3883,13 +3882,13 @@ h1[tabindex="-1"]:focus {
   color: var(--note);
 }
 
-.provline .fold,
-.history .fold {
+.provline .prosopon-fold,
+.history .prosopon-fold {
   min-height: var(--tap);
   padding: 0;
 }
 
-.provline .fold-body > p {
+.provline .prosopon-fold-body > p {
   margin: 0 0 var(--s-with);
 }
 
@@ -3932,11 +3931,11 @@ h1[tabindex="-1"]:focus {
   background: none;
 }
 
-.pricebox .why .fold {
+.pricebox .why .prosopon-fold {
   padding: 0;
 }
 
-.pricebox .why .fold-body {
+.pricebox .why .prosopon-fold-body {
   padding: 0 0 var(--s-with);
 }
 
@@ -4025,7 +4024,7 @@ h1[tabindex="-1"]:focus {
   gap: var(--s-with);
 }
 
-.filterline .choice {
+.filterline .prosopon-choice {
   flex: 1 1 auto;
 }
 
@@ -4496,7 +4495,7 @@ h1[tabindex="-1"]:focus {
   overflow-x: visible;
 }
 
-.finder .filterline .choice {
+.finder .filterline .prosopon-choice {
   flex: 1 1 100%;
 }
 
@@ -4547,7 +4546,7 @@ h1[tabindex="-1"]:focus {
   margin: 0;
 }
 
-.groupfold > .fold {
+.groupfold > .prosopon-fold {
   display: flex;
   align-items: center;
   justify-content: flex-start;
@@ -4595,7 +4594,7 @@ h1[tabindex="-1"]:focus {
 }
 
 /* The disclosure's chevron leads the line, as the group's own did. */
-.groupfold > .fold > .chevron {
+.groupfold > .prosopon-fold > .prosopon-chevron {
   order: -1;
   color: var(--note);
 }
@@ -4888,7 +4887,7 @@ h1[tabindex="-1"]:focus {
 }
 
 /* A todo beside the list holds its prose to a measure. */
-.tiled .todoview :is(p, li) {
+.prosopon-tiled .todoview :is(p, li) {
   max-width: 70ch;
 }
 
@@ -4946,7 +4945,7 @@ h1[tabindex="-1"]:focus {
 }
 
 /* Beside other tiles it scrolls its own tile, whose top no header covers. */
-.tiled .panelheader {
+.prosopon-tiled .panelheader {
   top: 0;
 }
 
@@ -5172,7 +5171,7 @@ h1[tabindex="-1"]:focus {
   margin-bottom: var(--s-apart);
 }
 
-.chathead > .field {
+.chathead > .prosopon-field {
   flex: 1 1 10rem;
   min-width: 0;
 }
@@ -5810,7 +5809,7 @@ h1[tabindex="-1"]:focus {
   --tag-func: var(--blue-35);
 }
 
-.sourcefield-preview:empty {
+.prosopon-sourcefield-preview:empty {
   display: none;
 }
 

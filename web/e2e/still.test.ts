@@ -355,7 +355,7 @@ for (const page of READINGS) {
     assert.equal(await app.page.evaluate<boolean>(`document.querySelector('${at.words}').textContent.includes(${JSON.stringify(page.arrives)})`), false, "nothing was put into the window");
     assert.equal(await app.page.evaluate<number>(`Math.round(document.querySelector('${at.row}').getBoundingClientRect().top)`), top, "the row in the window kept its top while the line stood");
     await updatesPicture(app.page, page.name, "2-held");
-    await app.page.click("#toast .toastact");
+    await app.page.click("#toast .prosopon-toastact");
     // The library counts what is out of view in the next frame.
     await app.page.waitFor(`${WORDS} === ""`, { timeout: 2000 });
     await app.page.waitFor(`document.querySelector('${at.words}').textContent.includes(${JSON.stringify(page.arrives)})`, { timeout: 8000 });
@@ -400,7 +400,7 @@ app.scene("the updates control: two outside writes count as two updates", async 
   await touched();
   await app.page.scrollSettled();
   await app.page.evaluate(`window.scrollTo(0, 0)`);
-  await app.page.evaluate(`document.querySelector('button.fold[data-key="unattached"][aria-expanded="false"]')?.click()`);
+  await app.page.evaluate(`document.querySelector('button.prosopon-fold[data-key="unattached"][aria-expanded="false"]')?.click()`);
   await app.page.scrollSettled();
   await app.page.scrollSettled();
   const [one, two] = await app.page.evaluate<string[]>(rowsOfTwoGroups);

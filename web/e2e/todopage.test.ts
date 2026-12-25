@@ -15,12 +15,12 @@ const app = await suite("todopage");
 
 async function openPage(): Promise<void> {
   await app.page.navigate(`${BASE}/#/todo/${todos.urgent.id}`);
-  await app.page.waitFor(`document.querySelector(".todoview .whytree") !== null && document.querySelector(".todoview .history .fold") !== null`, { timeout: 20000 });
+  await app.page.waitFor(`document.querySelector(".todoview .whytree") !== null && document.querySelector(".todoview .history .prosopon-fold") !== null`, { timeout: 20000 });
 }
 
 async function openHistory(): Promise<void> {
   await openPage();
-  if ((await app.page.evaluate<string>(`document.querySelector(".todoview .history .fold").getAttribute("aria-expanded")`)) === "false") await app.page.click(".todoview .history .fold");
+  if ((await app.page.evaluate<string>(`document.querySelector(".todoview .history .prosopon-fold").getAttribute("aria-expanded")`)) === "false") await app.page.click(".todoview .history .prosopon-fold");
   await app.page.waitFor(`document.querySelector(".todoview .history .timeline .diff") !== null`, { timeout: 20000 });
 }
 

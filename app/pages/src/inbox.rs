@@ -9,12 +9,12 @@ use suzatary_base::opaque::Opaque;
 use suzatary_topics::wire::topics::{ProposalState, UnplacedProposal};
 use ts_rs::TS;
 use viewtree::Attr::{Class, Data};
-use viewtree::kit::{Reading, para};
+use viewtree::kit::Reading;
 use viewtree::node::slot;
 use viewtree::{Node, Program, view};
 
 use crate::card::{self, Cards, Drawn, Placed};
-use crate::chrome::{self, Chrome, Masthead, Shape, Status, link};
+use crate::chrome::{self, Chrome, Masthead, Shape, Status, link, para};
 
 use crate::named::Known;
 use crate::places::Place;
@@ -211,7 +211,7 @@ impl Program for Inbox {
                     out(outs)
                 }
                 Input::Moved { .. } | Input::Kept { .. } => Vec::new(),
-                Input::Added { ask, .. }
+                Input::Changed { ask, .. }
                 | Input::Heard { ask, .. }
                 | Input::Opened { ask }
                 | Input::Lost { ask } => match ask {},

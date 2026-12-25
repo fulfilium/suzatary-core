@@ -196,7 +196,7 @@ impl<V: View> Program for One<V> {
                 | Input::Answered {
                     ask: Ask::Reread, ..
                 } => {}
-                Input::Added { ask, .. }
+                Input::Changed { ask, .. }
                 | Input::Heard { ask, .. }
                 | Input::Opened { ask }
                 | Input::Lost { ask } => match ask {},
@@ -260,6 +260,7 @@ mod tests {
 
     fn held(ask: Hold, body: &serde_json::Value) -> Msg {
         Msg::Host(Box::new(Input::Held {
+            whose: viewtree::Whose::Outside,
             at: None,
             ask,
             reading: Reading::Val {

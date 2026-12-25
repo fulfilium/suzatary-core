@@ -93,7 +93,7 @@ proptest! {
     ) {
         let (mut rt, _) = Runtime::<memory::Memory>::start(opened(true, Nothing {}));
         let held = |ask, reading| {
-            memory::Msg::Host(Box::new(Input::Held { at: None, ask, reading, behind: None }))
+            memory::Msg::Host(Box::new(Input::Held { whose: viewtree::Whose::Outside, at: None, ask, reading, behind: None }))
         };
         let answered = Reading::Val { v: Answer::Done { body: Text::printed(&facts.clone()) } };
         rt.step(held(memory::Hold::Memory, answered));

@@ -94,6 +94,7 @@ fn list_host() -> impl Strategy<Value = todos::Msg> {
         held::<Hold, Ask, Listen>(Hold::Unsent, list_unsent()).prop_map(host),
         held::<Hold, Ask, Listen>(Hold::Route, route).prop_map(host),
         kept.prop_map(move |(k, v)| host(Input::Held {
+            whose: viewtree::Whose::Outside,
             at: None,
             ask: Hold::Kept(k),
             reading: Reading::Val {
@@ -120,6 +121,7 @@ fn list_host() -> impl Strategy<Value = todos::Msg> {
             json!({"type": "Answered", "answer": {"type": "Taken"}, "held": false})
         ))),
         keys.prop_map(move |k| host(Input::Heard {
+            whose: viewtree::Whose::Person,
             at: None,
             id: String::new(),
             ask: Listen::Keys,
@@ -183,7 +185,7 @@ proptest! {
     /// key has moved the cursor; the step that draws it removes nothing and makes no row anew.
     #[test]
     fn a_notice_above_the_list_never_draws_the_list_again(entry in list_entry("c", &[])) {
-        let held = |ask: todos::Hold, v: Value| todos::Msg::Host(Box::new(Input::Held {
+        let held = |ask: todos::Hold, v: Value| todos::Msg::Host(Box::new(Input::Held { whose: viewtree::Whose::Outside,
             at: None,
             ask,
             reading: Reading::Val { v: Answer::Done { body: Text::printed(&v) } },
@@ -214,7 +216,7 @@ proptest! {
             ask: todos::Ask::Tree { n },
             answer: Answer::Done { body: Text::printed(&tree) },
         })));
-        let (_, moved) = page.step(todos::Msg::Host(Box::new(Input::Heard { at: None, id: String::new(),
+        let (_, moved) = page.step(todos::Msg::Host(Box::new(Input::Heard { whose: viewtree::Whose::Person, at: None, id: String::new(),
             ask: todos::Listen::Keys,
             frame: json!({"type": "Move", "by": 1}).to_string(),
         })));
@@ -311,7 +313,7 @@ fn drawn_list(
         now: 1_788_000_000_000,
     });
     if !sent.is_empty() {
-        page.step(todos::Msg::Host(Box::new(Input::Held {
+        page.step(todos::Msg::Host(Box::new(Input::Held { whose: viewtree::Whose::Outside,
             at: None,
             ask: todos::Hold::Prices,
             reading: Reading::Val {
@@ -325,6 +327,7 @@ fn drawn_list(
         })));
     }
     let (_, asked) = page.step(todos::Msg::Host(Box::new(Input::Held {
+        whose: viewtree::Whose::Outside,
         at: None,
         ask: todos::Hold::Fold,
         reading: Reading::Val {
@@ -433,7 +436,7 @@ proptest! {
             served: Vec::new(),
             now: 1_788_000_000_000,
         });
-        let (_, asked) = page.step(todos::Msg::Host(Box::new(Input::Held {
+        let (_, asked) = page.step(todos::Msg::Host(Box::new(Input::Held { whose: viewtree::Whose::Outside,
             at: None,
             ask: todos::Hold::Fold,
             reading: Reading::Val {
@@ -589,7 +592,7 @@ proptest! {
             served: Vec::new(),
             now: 1_788_000_000_000,
         });
-        page.step(todos::Msg::Host(Box::new(Input::Held {
+        page.step(todos::Msg::Host(Box::new(Input::Held { whose: viewtree::Whose::Outside,
             at: None,
             ask: todos::Hold::Fold,
             reading: Reading::Val { v: Answer::Done { body: Text::printed(&json!({"entries": [open(a), open(c)], "at": "2026-08-29T10:00:00"})) } },
@@ -645,6 +648,7 @@ fn another_devices_prices_are_not_the_answer_to_an_act() {
     });
     let prices = || {
         todos::Msg::Host(Box::new(Input::Held {
+            whose: viewtree::Whose::Outside,
             at: None,
             ask: todos::Hold::Prices,
             reading: Reading::Val {

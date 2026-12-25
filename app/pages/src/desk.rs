@@ -182,10 +182,21 @@ impl viewtree::Frontier for Said {
     }
 }
 
+/// A move of the address, which nothing answers.
+#[derive(Serialize)]
+#[serde(transparent)]
+pub struct Told(Navigate<String>);
+
+impl viewtree::Answerable for Told {
+    fn answerer(&self) -> Option<viewtree::Answerer> {
+        None
+    }
+}
+
 impl viewtree::host::Hosted for Desk {
-    type Told = Navigate<String>;
-    fn told(effect: Navigate<String>, _: impl FnMut(Never) -> viewtree::Handle) -> Self::Told {
-        effect
+    type Told = Told;
+    fn told(effect: Navigate<String>, _: impl FnMut(Never) -> viewtree::Handle) -> Told {
+        Told(effect)
     }
     type Input = Said;
     fn input(said: Said, _: impl FnOnce(viewtree::Handle) -> Option<Never>) -> Option<Msg> {

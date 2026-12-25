@@ -691,8 +691,8 @@ export async function addTodo(page: Page, body: string, cycle = false): Promise<
   await tapped(page, ".picker .pickerhandle");
   await page.waitFor(`document.querySelector(".addsheet.open") !== null`);
   await page.waitFor(`document.activeElement?.className.includes("sourcefield-text") === true`);
-  await page.type(".sourcefield-text", body);
-  if (cycle) await page.clickText("[data-layer=add] .choice > *", "After a pass");
+  await page.type(".prosopon-sourcefield-text", body);
+  if (cycle) await page.clickText("[data-layer=add] .prosopon-choice > *", "After a pass");
   await tapped(page, ".addbtn");
   const id = body.toLowerCase().replace(/[^a-z0-9]+/g, "");
   await page.waitFor(`document.querySelector('${row(id)}') !== null`, { timeout: 8000 });
@@ -717,7 +717,7 @@ export async function reveal(page: Page, todo: string): Promise<void> {
   for (let tries = 0; tries < 6; tries += 1) {
     if (await page.evaluate<boolean>(`document.querySelector('${row(todo)}') !== null`)) return;
     await page.evaluate(
-      `document.querySelectorAll('.tree .groupfold > .fold[aria-expanded="false"], .tree .rowfold[aria-expanded="false"]').forEach((b) => b.click())`,
+      `document.querySelectorAll('.tree .groupfold > .prosopon-fold[aria-expanded="false"], .tree .rowfold[aria-expanded="false"]').forEach((b) => b.click())`,
     );
   }
   await page.waitFor(`document.querySelector('${row(todo)}') !== null`, { timeout: 4000 });
@@ -734,7 +734,7 @@ export function releaseModel(): void {
 /** Every todo the list holds, in its order, with every fold opened: which folds start open moves with the clock. */
 export async function everyTodo(page: Page): Promise<string[]> {
   await page.waitFor(
-    `(() => { const closed = [...document.querySelectorAll('.tree .groupfold > .fold[aria-expanded="false"], .tree .rowfold[aria-expanded="false"]')]; closed.forEach((b) => b.click()); return closed.length === 0 })()`,
+    `(() => { const closed = [...document.querySelectorAll('.tree .groupfold > .prosopon-fold[aria-expanded="false"], .tree .rowfold[aria-expanded="false"]')]; closed.forEach((b) => b.click()); return closed.length === 0 })()`,
   );
   return shownTodos(page);
 }
@@ -834,7 +834,7 @@ export async function switchChain(page: Page, name: string): Promise<void> {
   await page.waitFor(`document.querySelector("#moresheet") !== null`);
   await page.clickText("#moresheet .chainrow [role=radio]", said);
   await page.waitFor(`document.querySelector(".chainrow [aria-checked=true]")?.textContent === ${JSON.stringify(said)}`);
-  await page.evaluate(`document.querySelector("#moresheet > .scrim").click()`);
+  await page.evaluate(`document.querySelector("#moresheet > .prosopon-scrim").click()`);
   await page.waitFor(`document.querySelector("#moresheet") === null`);
 }
 
@@ -1027,7 +1027,7 @@ export const INBOX_HELD = `
       }`
 
 /** Opens the pile of what was settled, if it is shut. */
-export const OPEN_PILE = `(() => { const f = document.querySelector(".settledtoday .fold"); if (f !== null && f.getAttribute("aria-expanded") !== "true") f.click(); })()`;
+export const OPEN_PILE = `(() => { const f = document.querySelector(".settledtoday .prosopon-fold"); if (f !== null && f.getAttribute("aria-expanded") !== "true") f.click(); })()`;
 
 /** What the pile says of a todo this tab settled: "on its way", or the minute the box took it; "" where it holds none. */
 export const piledSays = (todo: string): string =>
@@ -1070,4 +1070,4 @@ export async function stillAround(page: Page, act: () => Promise<void>, gone: re
 // Presses Show while the condition is not yet true. For a wait on another writer's reading alone: the person's own act is
 // drawn at once, so a plain wait is what finds it held.
 export const letIn = (condition: string): string =>
-  `(() => { const ok = (${condition}); if (!ok) { const show = document.querySelector("#toast .toastact"); if (show?.textContent === "Show") show.click() } return ok })()`
+  `(() => { const ok = (${condition}); if (!ok) { const show = document.querySelector("#toast .prosopon-toastact"); if (show?.textContent === "Show") show.click() } return ok })()`

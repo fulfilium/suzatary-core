@@ -5,10 +5,10 @@ use suzatary_api::wire::MailPage;
 use suzatary_todo::wire::todo::{Block, Entry};
 use ts_rs::TS;
 use viewtree::Attr::{Class, Data, Href, Title};
-use viewtree::kit::{Reading, para};
+use viewtree::kit::Reading;
 use viewtree::{Node, Program, view};
 
-use crate::chrome::{self, Chrome, Masthead, Shape, Width};
+use crate::chrome::{self, Chrome, Masthead, Shape, Width, para};
 
 use crate::held::Folded;
 use crate::mailrow::{account, body, decided, folder, onward, remembered, subject};
@@ -195,7 +195,7 @@ impl Program for Message {
                     };
                 }
                 Input::Moved { .. } | Input::Kept { .. } => {}
-                Input::Added { ask, .. }
+                Input::Changed { ask, .. }
                 | Input::Heard { ask, .. }
                 | Input::Opened { ask }
                 | Input::Lost { ask } => match ask {},

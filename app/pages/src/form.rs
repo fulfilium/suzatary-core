@@ -147,7 +147,7 @@ impl Markup {
         } else {
             "markupfield changed"
         };
-        view! { Div {Class => wears, Role => "group", AriaLabel => label.to_owned()} @input(typed) [field] }
+        view! { Div {Class => wears, Role => "group", AriaLabel => label.to_owned()} @input(typed, |typed, words| typed(words)) [field] }
     }
 }
 
@@ -315,12 +315,12 @@ impl Pricing {
             |k| Go::Act(PriceMsg::Kind(*k)),
         );
         let range = |label: &str, v: f64, f: fn(String) -> PriceMsg| {
-            view! { Input {Type => "range", Class => "draftrange", Min => "0", Max => "100", Step => "1", AriaLabel => label.to_owned(), Value => whole(v).to_string()} @input(f) }
+            view! { Input {Type => "range", Class => "draftrange", Min => "0", Max => "100", Step => "1", AriaLabel => label.to_owned(), Value => whole(v).to_string()} @input(f, |f, words| f(words)) }
         };
         let share = |v: f64| view! { Span "draftpct" [pie(v, PieKind::Judgement, PieMotion::Follows), pct(v)] };
         let meta = |s: &str| view! { Span "meta" [s] };
         let days = |label: &str, max: &str, v: &str, f: fn(String) -> PriceMsg| {
-            view! { Input {Type => "number", Class => "draftfield draftdays", Min => "1", Max => max.to_owned(), Step => "1", AriaLabel => label.to_owned(), Value => v.to_owned()} @input(f) }
+            view! { Input {Type => "number", Class => "draftfield draftdays", Min => "1", Max => max.to_owned(), Step => "1", AriaLabel => label.to_owned(), Value => v.to_owned()} @input(f, |f, words| f(words)) }
         };
         let rows = match self {
             Pricing::Absent => None,

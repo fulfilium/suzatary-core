@@ -23,7 +23,7 @@ app.scene("Mail is a search away: the query goes to its own address, and the lis
   await app.page.waitFor(`document.querySelector(".mailpage .maillist") !== null`, { timeout: 15000 });
   assert.equal(await app.page.evaluate<string>(`document.querySelector(".mailpage h1.pagetitle").textContent`), "Mail");
   assert.equal(
-    await app.page.evaluate<string | null>(`document.querySelector(".mailpage .choice [aria-current=true]")?.textContent ?? null`),
+    await app.page.evaluate<string | null>(`document.querySelector(".mailpage .prosopon-choice [aria-current=true]")?.textContent ?? null`),
     "All",
     "every account is the one that is lit",
   );
@@ -52,7 +52,7 @@ app.scene("a row opens its message, whose body is text, and Back returns to the 
   );
   assert.equal(await app.page.evaluate<number>(`document.querySelectorAll(".mailmessage .mailbody *").length`), 0, "a body holds no element");
   assert.equal(await app.page.evaluate<number>(`document.querySelectorAll('#view a[href^="#/aside"]').length`), 0, "the page draws no door of its own");
-  assert.equal(await app.page.evaluate<string>(`document.querySelector(".mailmessage .why .fold").getAttribute("aria-expanded")`), "false", "the headers are folded");
+  assert.equal(await app.page.evaluate<string>(`document.querySelector(".mailmessage .why .prosopon-fold").getAttribute("aria-expanded")`), "false", "the headers are folded");
 
   await app.page.click(".mailmessage button.back");
   await app.page.waitFor(`location.hash === "#/mail?q=ferret"`);

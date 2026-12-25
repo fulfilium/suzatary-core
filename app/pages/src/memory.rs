@@ -6,10 +6,10 @@ use suzatary_api::wire::{RecordPayload, RecordSummary};
 use suzatary_memory::secretary::memory::{FactId, Kind};
 use suzatary_topics::wire::topics::{FactRow, FactSaid, MemoryPayload, SaidOn};
 use viewtree::Attr::{Class, Data, Type};
-use viewtree::kit::{Reading, para};
+use viewtree::kit::Reading;
 use viewtree::{Node, Program, view};
 
-use crate::chrome::{self, Chrome, Masthead, Shape, callout, counted, empty, link};
+use crate::chrome::{self, Chrome, Masthead, Shape, callout, counted, empty, link, para};
 use crate::pending::{Asks, Heard};
 use crate::places::{Place, Question};
 use crate::runtime::Opened;
@@ -169,7 +169,7 @@ impl Program for Memory {
                             .collect();
                     }
                 }
-                Input::Added { ask, .. }
+                Input::Changed { ask, .. }
                 | Input::Heard { ask, .. }
                 | Input::Opened { ask }
                 | Input::Lost { ask } => match ask {},

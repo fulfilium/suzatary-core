@@ -226,9 +226,9 @@ app.scene("a frame of the stream lays out one slice, and the rehearsal compiled 
 
 // A closed fold draws no body at all, so a conversation of dozens of folds holds none of their content in layout.
 const FOLDS = `(() => {
-  const closed = [...document.querySelectorAll('.fold[aria-expanded="false"]')]
+  const closed = [...document.querySelectorAll('.prosopon-fold[aria-expanded="false"]')]
   const boxed = closed.flatMap((f) =>
-    [...f.parentElement.querySelectorAll(":scope > .fold-body")].map((e) => e.className))
+    [...f.parentElement.querySelectorAll(":scope > .prosopon-fold-body")].map((e) => e.className))
   return { closed: closed.length, boxed }
 })()`
 

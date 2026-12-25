@@ -33,11 +33,11 @@ async function drawn(by: string): Promise<void> {
 }
 
 /** The finder's switch for the todos that need a look. */
-const attention = `[...document.querySelectorAll(".finder .toggle")].find((b) => b.textContent === "Needs a look")`;
+const attention = `[...document.querySelectorAll(".finder .prosopon-toggle")].find((b) => b.textContent === "Needs a look")`;
 
 async function groupBy(by: string): Promise<void> {
   await openFinder(app.page);
-  await app.page.clickText(".groupby .choice > *", `${by.charAt(0).toUpperCase()}${by.slice(1)}`);
+  await app.page.clickText(".groupby .prosopon-choice > *", `${by.charAt(0).toUpperCase()}${by.slice(1)}`);
   await drawn(by);
 }
 
@@ -103,16 +103,16 @@ app.scene("on a phone the first line starts in the top third, under one control 
   assert.equal(await app.page.evaluate<boolean>(`document.querySelector(".pagehead .titlerow .findbtn") !== null`), true);
   await openFinder(app.page);
   assert.equal(
-    await app.page.evaluate<boolean>(`["[data-field=search]", ".toggle", ".groupby .choice"].every((q) => document.querySelector(".finder " + q) !== null)`),
+    await app.page.evaluate<boolean>(`["[data-field=search]", ".prosopon-toggle", ".groupby .prosopon-choice"].every((q) => document.querySelector(".finder " + q) !== null)`),
     true,
   );
   // Shut over a narrowed list, it says what narrows it.
-  await app.page.clickText(".finder .choice > *", "Done");
+  await app.page.clickText(".finder .prosopon-choice > *", "Done");
   await app.page.click(".findbtn");
   await app.page.waitFor(`document.querySelector(".finder").hidden === true`);
   assert.equal(await app.page.evaluate<string>(`document.querySelector(".findsaid").textContent`), "Done");
   await openFinder(app.page);
-  await app.page.clickText(".finder .choice > *", "Open");
+  await app.page.clickText(".finder .prosopon-choice > *", "Open");
   await app.page.waitFor(`document.querySelector(".findsaid").textContent === ""`);
 });
 
@@ -120,14 +120,14 @@ app.scene("a fold is the viewer's and stays on this device", async () => {
   await app.open(BASE);
   // The grouping is kept on the device, so a scene before this one may have left another.
   await groupBy("groups");
-  await app.page.click(`.tree section.group[data-group="t:home"] .groupfold > .fold`);
+  await app.page.click(`.tree section.group[data-group="t:home"] .groupfold > .prosopon-fold`);
   await app.page.waitFor(`document.querySelector('${row(todos.flat.id)}') === null`);
   const peek = await app.page.evaluate<string>(`document.querySelector('section.group[data-group="t:home"] .peek').textContent`);
   assert.match(peek, new RegExp(todos.flat.body), "a folded group keeps its most urgent todo in sight");
   await app.page.reload();
   await app.page.waitFor(`document.querySelectorAll(".tree .row").length > 0`);
   assert.equal(await app.page.evaluate<boolean>(`document.querySelector('${row(todos.flat.id)}') === null`), true, "the fold came back");
-  await app.page.click(`.tree section.group[data-group="t:home"] .groupfold > .fold`);
+  await app.page.click(`.tree section.group[data-group="t:home"] .groupfold > .prosopon-fold`);
   await app.page.waitFor(`document.querySelector('${row(todos.flat.id)}') !== null`);
 });
 
@@ -160,7 +160,7 @@ app.scene("an unconfirmed body is shown as source, not rendered", async () => {
 app.scene("the filter is remembered, and comes back parsed rather than trusted", async () => {
   await app.open(BASE);
   await openFinder(app.page);
-  await app.page.clickText(".finder .toggle", "Needs a look");
+  await app.page.clickText(".finder .prosopon-toggle", "Needs a look");
   await app.page.waitFor(`document.querySelectorAll(".tree .row").length === 1`);
   await app.page.reload();
   await app.page.waitFor(`${attention}?.getAttribute("aria-pressed") === "true"`);
@@ -186,7 +186,7 @@ app.scene("Add a subtodo puts the new todo under its parent", async () => {
   await app.page.waitFor(`document.querySelector("[data-layer=add] .subof")?.hidden === false`);
   assert.match(await app.page.evaluate<string>(`document.querySelector(".subof").textContent`), new RegExp(`A subtodo of ${todos.checklist.body}`));
   await app.page.waitFor(`document.activeElement?.className.includes("sourcefield-text") === true`);
-  await app.page.type(".sourcefield-text", "Buy a travel adapter");
+  await app.page.type(".prosopon-sourcefield-text", "Buy a travel adapter");
   await app.page.click(".addbtn");
   const child = "buyatraveladapter";
   await app.page.waitFor(`document.querySelector('${row(todos.checklist.id)} .rowcount')?.textContent === "1"`, { timeout: 10000 });

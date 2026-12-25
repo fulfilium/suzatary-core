@@ -18,7 +18,7 @@
 
     # THE PAGE FRAMEWORK, public under MIT OR Apache-2.0: its crates by `app/Cargo.toml`, its web sources and its generated
     # TypeScript by the outputs below. PINNED TO THE SAME COMMIT as the `rev`s in `app/Cargo.toml` and `app/Cargo.lock`.
-    prosopon.url = "github:fulfilium/prosopon/54cea8397b80895e64e0df1e883e5164ee26c629";
+    prosopon.url = "github:fulfilium/prosopon/4e4db05dfb991e75acae881bb8669381e2443796";
     prosopon.inputs.nixpkgs.follows = "nixpkgs";
     prosopon.inputs.flake-utils.follows = "flake-utils";
     prosopon.inputs.crane.follows = "crane";
@@ -565,6 +565,9 @@
         suzatary-framework-web = pkgs.runCommand "suzatary-framework-web" { } ''
           mkdir -p $out
           cp -r ${prosopon}/web/src/prosopon/. $out
+          chmod -R u+w $out
+          # The components' stylesheet is built, each class under the library's prefix, so it comes from the build.
+          cp ${suzatary-framework-ts}/components.css $out/
           # The slides' door, which parses markup its own typesetter draws; no page of ours imports it, and the one door for
           # markup here is `web/src/rich.ts`.
           rm $out/typeset.ts

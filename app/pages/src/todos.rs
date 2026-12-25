@@ -28,11 +28,13 @@ use viewtree::Attr::{
     AriaControls, AriaCurrent, AriaExpanded, AriaLabel, AriaPressed, Class, Data, Disabled, Hidden,
     Href, Id, Title, Type,
 };
-use viewtree::kit::{Reading, para};
+use viewtree::kit::Reading;
 use viewtree::node::slot;
 use viewtree::{Node, Program, view};
 
-use crate::chrome::{self, Chrome, Masthead, Shape, Width, chip, empty, mark, percent, value};
+use crate::chrome::{
+    self, Chrome, Masthead, Shape, Width, chip, empty, mark, para, percent, value,
+};
 use crate::dock::Chrome as Window;
 
 use crate::form::{self, Markup, PriceMsg, Pricing, Refusal};
@@ -1540,7 +1542,7 @@ impl Model {
             },
             Input::Moved { .. }
             | Input::Kept { .. }
-            | Input::Added {
+            | Input::Changed {
                 ask: Listen::Keys, ..
             }
             | Input::Opened { ask: Listen::Keys }

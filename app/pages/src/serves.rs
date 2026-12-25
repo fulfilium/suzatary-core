@@ -8,9 +8,9 @@ use suzatary_api::wire::{Gives, Moved};
 use suzatary_base::day::parse_day;
 use suzatary_record::wire::{Does, Work};
 use suzatary_todo::wire::todo::{Entry, Fulfillment};
-use viewtree::kit::para;
 use viewtree::{Node, view};
 
+use crate::chrome::para;
 use crate::form::{self, LINE, Refusal, SEARCH};
 use crate::held::Folded;
 use crate::todoparts::{headline, is_open, kind};

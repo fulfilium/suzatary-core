@@ -346,6 +346,7 @@ mod tests {
     fn msg(act: &Do) -> Msg {
         let read = |ask, body: Value| {
             host(Input::Held {
+                whose: viewtree::Whose::Outside,
                 at: None,
                 ask,
                 reading: Reading::Val { v: done(&body) },

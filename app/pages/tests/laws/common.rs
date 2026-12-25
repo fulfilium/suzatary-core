@@ -143,6 +143,7 @@ pub(crate) fn held<H: Clone + std::fmt::Debug + 'static, A: std::fmt::Debug, S: 
     answer: impl Strategy<Value = Value>,
 ) -> impl Strategy<Value = Input<H, A, S>> {
     (reading(answer), behind()).prop_map(move |(reading, behind)| Input::Held {
+        whose: viewtree::Whose::Outside,
         at: None,
         ask: ask.clone(),
         reading,
@@ -490,7 +491,7 @@ pub(crate) enum Delivered {
 pub(crate) fn delivered(input: &Value) -> Delivered {
     match (&input["type"], &input["reading"]["v"], &input["answer"]) {
         (t, v, _) if t == "Held" && v["type"] == "Done" => Delivered::Reply(
-            json!({"type": "Held", "ask": input["ask"], "behind": input["behind"], "at": input["at"]}),
+            json!({"type": "Held", "ask": input["ask"], "whose": input["whose"], "behind": input["behind"], "at": input["at"]}),
             v["body"].to_string().into_bytes(),
         ),
         (t, _, a) if t == "Answered" && a["type"] == "Done" => Delivered::Reply(

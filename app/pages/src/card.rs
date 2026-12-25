@@ -18,11 +18,10 @@ use suzatary_inbox::wire::inbox::{
 };
 use suzatary_topics::wire::topics::{CardStanding, Decided, ProposalRow, ProposalState};
 use viewtree::Attr::{Class, Data, Hidden, Href, Title, Type};
-use viewtree::kit::para;
 use viewtree::node::slot;
 use viewtree::{Node, view};
 
-use crate::chrome::{Chips, link, prose};
+use crate::chrome::{Chips, link, para, prose};
 use crate::digest;
 use crate::form::{self, SECRET};
 

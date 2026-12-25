@@ -28,7 +28,7 @@ const instance = (): string => readFileSync(INSTANCE, "utf8");
 const stored = (): string => (existsSync(STORE) ? readFileSync(STORE, "utf8") : "");
 
 /** The box's own cards stand in one Setup group, whose cards are drawn once it is open. */
-const SETUP = ".inboxpage .setupgroup .fold";
+const SETUP = ".inboxpage .setupgroup .prosopon-fold";
 const openSetup = (): Promise<void> => unfolded(app.page, SETUP);
 
 /** The box's open card asking for the calendar's link, by its index, or -1 while there is none. */
