@@ -2,9 +2,11 @@
  * Measures a new device's first load of the conversations on the lines server's generated store over Lighthouse's
  * Fast 4G (`SUZATARY_COLDSYNC_NET=none` for the box's own speed): every request the page and its workers make, the
  * worker's measures and marks, and how many pulled bytes the first screen's conversations rest on, until the stream's
- * first round is drawn (or, with `SUZATARY_COLDSYNC_PAGE=conversations`, every row of the list shows its words, or with `inbox`, the Inbox is drawn) and
- * until no read of the box's API is left open. No gate runs it: `SUZATARY_COLDSYNC=<file> scripts/web-e2e.sh coldsync`
- * does, by name, and writes each pass's record and table to `<file>`; `SUZATARY_LINES_RATE` slows the page's CPU, and
+ * first round is drawn (or, with `SUZATARY_COLDSYNC_PAGE=conversations`, every row of the list shows its words, or
+ * with `inbox`, the Inbox is drawn, its first card and its last dated beside it) and until no read of the box's API
+ * is left open. No gate runs it: `SUZATARY_COLDSYNC=<file> scripts/web-e2e.sh coldsync` does, by name, and writes
+ * each pass's record and table to `<file>`; `SUZATARY_LINES_RATE` slows the page's CPU,
+ * `SUZATARY_E2E_PROPOSING=40` files the Inbox's cards in that many conversations, each asked for on its own, and
  * `SUZATARY_COLDSYNC_TABS=2` loads a second tab of the device beside the measured one, at the same instant.
  *
  * Size the pieces to the link, or fetch the skeleton by conversation, only when this bench shows that the first piece
@@ -38,6 +40,7 @@ const SEARCH = process.env["SUZATARY_COLDSYNC_SEARCH"] ?? ""
 const FOUND = `(document.querySelector(".chathit, .chatbody .chatsaid, .chatbody .empty") !== null)`
 // The Inbox is drawn once its title shows and nothing waits.
 const INBOX = `(document.querySelector("#view .pagetitle") !== null && document.querySelector("#view .pagewaiting") === null)`
+const CARDS = `document.querySelectorAll(".proposals > *").length`
 const MEASURED = SEARCH !== "" ? FOUND : PAGE === "conversations" ? LIST : PAGE === "inbox" ? INBOX : BULK
 
 const app = await suite("coldsync", PHONE)
@@ -59,7 +62,8 @@ const route = (url: string): string => {
   const store = /^\/api\/stores\/([^/]+)\/objects/.exec(path)
   if (store !== null) return `${store[1]} objects`
   if (/^\/api\/[^/]+\/(skeleton|content)/.test(path)) return "chain skeleton"
-  if (path.startsWith("/api/")) return "other api"
+  if (/^\/api\/secretary\/conversations\/[^/]+\/drawn$/.test(path)) return "cards drawn"
+  if (path.startsWith("/api/")) return `other: ${path.replace(/[0-9a-f]{64}/g, "<hash>")}`
   return "shell"
 }
 
@@ -151,6 +155,9 @@ const DRAWN_AT = `(() => {
   }).observe({ type: "measure" })
   const tick = () => {
     if (window.__rowAt === undefined && ${ROW}.length > 1) window.__rowAt = performance.now()
+    const cards = ${CARDS}
+    if (cards > 0) window.__cardAt ??= performance.now()
+    if (cards !== (window.__cards?.count ?? 0)) window.__cards = { count: cards, at: performance.now() }
     if (window.__drawnAt === undefined && ${MEASURED}) window.__drawnAt = performance.now()
     if (document.querySelector(".chatsections .chatrow.unheld") !== null) window.__unheldAt = performance.now()
     requestAnimationFrame(tick)
@@ -165,7 +172,9 @@ const forget = async (): Promise<void> => {
 }
 
 const QUIET_MS = 5000
-const reads = (open: readonly string[]): string[] => open.filter((r) => r.includes(" /api/") && !r.endsWith("/events"))
+// A read of the box's API that ends: the events and the presence stay open, or come again, as long as the page does.
+const ends = (url: string): boolean => url.startsWith("/api/") && !url.endsWith("/events") && !url.endsWith("/presence")
+const reads = (open: readonly string[]): string[] => open.filter((r) => ends(r.slice(r.indexOf(" ") + 1)))
 
 type Pass = {
   readonly page: string
@@ -177,6 +186,9 @@ type Pass = {
   // The page's readings of the list and of a search until the cold load ended.
   readonly asks: Record<string, number>
   readonly drawnMs: number
+  // The Inbox's first card, and the last instant the number of its cards changed.
+  readonly cardMs: number | null
+  readonly cards: { readonly count: number; readonly at: number } | null
   readonly endedMs: number
   readonly routes: Record<string, Route>
   readonly worker: Measures["by"]
@@ -215,9 +227,11 @@ const pass = async (n: number, others: readonly Page[]): Promise<Pass> => {
     }
     assert.deepEqual(reads(journal.inFlight()), [], "the cold load ended")
     const wired = stop()
+    const cardMs = await app.page.evaluate<number | null>(`window.__cardAt === undefined ? null : Math.round(window.__cardAt)`)
+    const cards = await app.page.evaluate<Pass["cards"]>(`window.__cards === undefined ? null : { count: window.__cards.count, at: Math.round(window.__cards.at) }`)
     const asks = await app.page.evaluate<Record<string, number>>(`window.__asks`)
     const drawn = await app.page.evaluate<string[]>(DRAWN)
-    const endedAt = Math.max(...wired.filter((w) => w.url.startsWith("/api/") && !w.url.endsWith("/events")).map((w) => w.ended))
+    const endedAt = Math.max(...wired.filter((w) => ends(w.url)).map((w) => w.ended))
     const worker = await app.page.inWorker<Measures>("prodromework", MEASURES)
     const marks = await app.page.inWorker<Record<string, number>>("prodromework", WORKER_MARKS)
     const box = piecesSince(from)
@@ -232,6 +246,8 @@ const pass = async (n: number, others: readonly Page[]): Promise<Pass> => {
       asks,
       skeletonMs: Math.round(Math.max(...wired.filter((w) => route(w.url) === "lines skeleton").map((w) => w.ended)) - origin),
       drawnMs: Math.round(drawnAt - origin),
+      cardMs,
+      cards,
       endedMs: Math.round(endedAt - origin),
       routes: routes(wired, drawnAt),
       protocols: [...new Set(wired.map((w) => `${w.from} ${w.protocol}`))],
@@ -270,6 +286,8 @@ const table = (p: Pass): string => {
   return [
     p.page === "conversations"
       ? `list's first row drawn ${p.rowMs ?? "with its words"} ms, every row's words ${p.drawnMs} ms, the skeleton whole ${p.skeletonMs} ms, the last row waiting for its words ${p.unheldMs ?? "never"} ms, cold load ended ${p.endedMs} ms after the document started`
+      : p.page === "inbox"
+      ? `Inbox drawn ${p.drawnMs} ms, its first card ${p.cardMs ?? "never"} ms, the last of its ${p.cards?.count ?? 0} cards ${p.cards?.at ?? "never"} ms, cold load ended ${p.endedMs} ms after the document started`
       : `first round drawn ${p.drawnMs} ms, cold load ended ${p.endedMs} ms after the document started`,
     "| route | requests | objects named (before the draw) | bytes on the wire (before the draw) | decoded | most at once | span ms | sum of each request's ms |",
     "|---|---|---|---|---|---|---|---|",
