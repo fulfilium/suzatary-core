@@ -17,6 +17,7 @@ pub mod secretary {
     pub mod changes;
     pub mod decide;
     pub mod diff;
+    pub mod episode;
     pub mod executor;
     pub mod fix;
     pub mod inbox;

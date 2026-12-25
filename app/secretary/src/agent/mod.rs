@@ -22,7 +22,7 @@ use std::collections::BTreeMap;
 use serde_json::{Map, Value};
 
 pub use call::Call;
-pub use holds::Holds;
+pub use holds::{Holds, Named};
 pub use says::Says;
 pub(crate) use surface::TriageSurface;
 pub use surface::{TriageCall, TriageVerb, tools};
