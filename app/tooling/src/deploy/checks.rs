@@ -3,11 +3,13 @@ use super::revision::Revision;
 use super::{Deploy, Worktree, io, refused, say, unlink};
 use crate::Error;
 use crate::git;
+use crate::plugins::{self, Answer, Question};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
-/// The new app, rooted under `deploy-`, and the instance it was checked against.
-pub(super) struct Checked {
+/// The new app, rooted under `deploy-`, and the instance it was checked against. `Tree` is the
+/// live half's worktree, `()` until the live half ran.
+pub(super) struct Checked<Tree = PathBuf> {
     pub(super) app: PathBuf,
     pub(super) roots: PathBuf,
     /// The instance the new binary read: the served one, or a carried copy beside it.
@@ -15,10 +17,10 @@ pub(super) struct Checked {
     /// The instance as a person names it: the served one, or the carried file.
     pub(super) shown: PathBuf,
     /// The live half's worktree of the pinned commit, which the journeys run in.
-    pub(super) tree: PathBuf,
+    pub(super) tree: Tree,
 }
 
-impl Checked {
+impl<Tree> Checked<Tree> {
     fn bin(&self) -> PathBuf {
         self.roots.join("deploy-bin/bin/suzatary")
     }
@@ -54,26 +56,14 @@ impl Deploy {
         // run must see only this one's.
         unlink(roots, &["deploy-", "admit-"]);
         self.fetch_builds(revision, roots)?;
-        let tree = self.live_half(revision, &found.site.git_dir, &instance)?;
         let mut checked = Checked {
             app: revision.app.clone(),
             roots: roots.clone(),
             instance,
             shown: found.instance.clone(),
-            tree,
+            tree: (),
         };
-        // Every output but the shell is in the store, so this builds the operator's shell alone.
-        self.host.act(
-            self.script("app-builds.sh")
-                .arg(&revision.app)
-                .arg(roots.join("deploy-")),
-            format!(
-                "the operator's shell of {} did not build; see nix's message above. Nothing \
-                 moved.",
-                self.short()
-            ),
-        )?;
-
+        // What takes seconds comes first, and needs the fetched builds and the instance alone.
         // `verify` writes nothing. An instance or store the new app refuses would crash-loop
         // every unit once the web restarted.
         let (status, said) = self.host.said(&mut checked.cmd(&["verify"]))?;
@@ -120,6 +110,25 @@ impl Deploy {
             },
         };
         let about = format!("{}/api/about", url.strip_suffix('/').unwrap_or(&url));
+        let tree = self.live_half(revision, &found.site.git_dir, &checked.instance)?;
+        // Every output but the shell is in the store, so this builds the operator's shell alone.
+        self.host.act(
+            self.script("app-builds.sh")
+                .arg(&revision.app)
+                .arg(checked.roots.join("deploy-")),
+            format!(
+                "the operator's shell of {} did not build; see nix's message above. Nothing \
+                 moved.",
+                self.short()
+            ),
+        )?;
+        let checked = Checked {
+            app: checked.app,
+            roots: checked.roots,
+            instance: checked.instance,
+            shown: checked.shown,
+            tree,
+        };
         Ok((checked, about))
     }
 
@@ -192,36 +201,40 @@ impl Deploy {
     /// instance pins moves nothing, unless only its component was built again at the contract the
     /// running bundle has: the binary then writes the instance with that digest, and the deploy
     /// carries it as an --instance file.
-    fn admit_plugins(&mut self, found: &mut Found, checked: &mut Checked) -> Result<(), Error> {
-        self.host.act(
-            self.script("plugin-bundles.sh")
-                .arg(checked.bin())
-                .arg(checked.roots.join("admit-"))
-                .arg(&checked.instance),
-            "a plugin bundle the instance names could not be fetched from the binary cache \
-                 (above). Nothing moved.",
+    fn admit_plugins(&mut self, found: &mut Found, checked: &mut Checked<()>) -> Result<(), Error> {
+        let bin = checked.bin();
+        let answer = plugins::ask(
+            &self.host,
+            Question {
+                bundles: self.script("plugin-bundles.sh"),
+                app: &checked.app,
+                bin: &bin,
+                instance: Some(&checked.instance),
+                components: &checked.roots.join("deploy-plugins"),
+                fetched: &checked.roots.join("admit-"),
+                live: &checked.roots.join("lock-"),
+                repin_to: &self.scratch.path().join("instance-repinned.toml"),
+            },
         )?;
-        let repinned = self.scratch.path().join("instance-repinned.toml");
-        let mut admit = checked.cmd(&["plugin", "admit", "--components"]);
-        admit
-            .arg(checked.roots.join("deploy-plugins"))
-            .arg("--fetched")
-            .arg(checked.roots.join("admit-"))
-            .arg("--live")
-            .arg(checked.roots.join("lock-"))
-            .arg("--repin-to")
-            .arg(&repinned);
-        let (status, said) = self.host.said(&mut admit)?;
-        if !status.success() {
-            return refused(format!(
-                "{} refuses a plugin bundle the instance names, in its own words:\n{said}\nNothing \
-                 moved. Pin each table to the digests `nix run .#plugin-check -- <its bundle>` \
-                 prints, and pass the instance with --instance <file>.",
-                self.short()
-            ));
-        }
+        let (said, repinned) = match answer {
+            Answer::Unfetched => {
+                return refused(
+                    "a plugin bundle the instance names could not be fetched from the binary \
+                     cache (above). Nothing moved.",
+                );
+            }
+            Answer::Refused(said) => {
+                return refused(format!(
+                    "{} refuses a plugin bundle the instance names, in its own words:\n{said}\n\
+                     Nothing moved. Pin each table to the digests `nix run .#plugin-check -- \
+                     <its bundle>` prints, and pass the instance with --instance <file>.",
+                    self.short()
+                ));
+            }
+            Answer::Admitted { said, repinned } => (said, repinned),
+        };
         say(format!("the plugins' bundles are admitted: {said}"));
-        if std::fs::metadata(&repinned).is_ok_and(|file| file.len() > 0) {
+        if let Some(repinned) = repinned {
             let carrying: Carried = match found.carried.take() {
                 Some(carrying) => carrying,
                 None => self.tracked(

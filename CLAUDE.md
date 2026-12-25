@@ -407,10 +407,10 @@ Threat model: an injected email can at worst mis-triage or write bad todo text
   merges it when that is green and `scripts/pr-scan.sh <pr>` is clean. No merge
   waits on the box (AGENTS.md, "How a change lands").
 - **Deploy is a commit to the user repository, by `scripts/deploy.sh`, and
-  nothing else.** It first runs the live half at exactly the revision it pins,
-  against the served stores, and a red live half or one with no verdict moves
-  nothing. The nightly gate runs the live half on master and files a todo on
-  red; its tree half, without the lanes that need a pull request, runs on GitHub
+  nothing else.** Before the lock moves it runs, at exactly the revision it pins, the new
+  `verify` and plugin admission and then the live half against the served
+  stores; a refusal, a red live half or one with no verdict moves nothing. The nightly gate runs the live half on master
+  and files a todo on red; its tree half, without the lanes that need a pull request, runs on GitHub
   on a schedule (`gate.yml`), where the run is the record. A rollback is a
   deploy of an earlier rev; committing or pushing in a dev checkout deploys
   nothing. Never hand-roll the deploy's wait for a `suzatary-roots` run's
