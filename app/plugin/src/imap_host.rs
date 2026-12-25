@@ -9,10 +9,11 @@ use wasmtime::component::Resource;
 
 use crate::call::mailbox::suzatary::plugin::imap as wit;
 use crate::call::{Call, Mail, Reader};
+use crate::imap::SessionError;
 
 impl wit::Host for Call {
     fn open(&mut self, grant: String) -> Result<Resource<wit::Session>, String> {
-        let Mail::Open(landing) = &self.mail else {
+        let Mail::Open(landing) = &mut self.mail else {
             return Err("this call holds no mailbox".to_owned());
         };
         let declared = self
@@ -22,12 +23,15 @@ impl wit::Host for Call {
             .ok_or_else(|| format!("no grant {grant} is declared"))?;
         let left = self.signing.left().map_err(|refused| refused.to_string())?;
         let effects = &self.effects;
-        let session = landing
-            .opens
-            .open(declared, &|admitted| {
-                crate::credential(admitted, effects, left)
-            })
-            .map_err(|error| error.to_string())?;
+        let opened = landing.opens.open(declared, &|admitted| {
+            crate::credential(admitted, effects, left)
+        });
+        landing.refused = if let Err(SessionError::Credential(refusal)) = &opened {
+            Some(refusal.clone())
+        } else {
+            None
+        };
+        let session = opened.map_err(|error| error.to_string())?;
         let placed = self
             .table
             .push(Reader(session))
