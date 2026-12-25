@@ -4,6 +4,7 @@ use serde_json::Value;
 use suzatary_digest::secretary::memories::Memories;
 
 use crate::conversation::round::Sink;
+use suzatary_conversations::secretary::asked;
 use suzatary_conversations::secretary::model::{
     Conversation, Earlier, Model, ModelError, Reply, ToolCall, Turn,
 };
@@ -13,6 +14,7 @@ use suzatary_conversations::secretary::taint::{self, Taint};
 use suzatary_digest::secretary::compaction::Reading;
 use suzatary_digest::secretary::record_steps::Steps;
 use suzatary_digest::secretary::told::{Asking, context_of};
+use suzatary_inbox::secretary::inbox;
 use suzatary_lines::secretary::transcript::Transcript;
 use suzatary_topics::secretary::topics::stores::TopicStores;
 
@@ -125,7 +127,19 @@ fn digest(
 ) -> Call {
     let stored = read.stored();
     let window = queue::window(stored, &read.queued());
-    let carries = taint::sent(stored, window.all().map(|(index, _)| *index));
+    let said = window
+        .all()
+        .map(|(index, _)| *index)
+        .chain(read.queued())
+        .collect();
+    let asked = inbox::fold(memories.cards).map(|cards| asked::asked_for(stored, &cards, &said));
+    let carries = taint::sent(
+        stored,
+        window
+            .all()
+            .map(|(index, _)| *index)
+            .chain(asked.iter().flatten().flat_map(|one| one.turns.clone())),
+    );
     let sent: std::collections::BTreeSet<prodrome_data::event::Hash> = window
         .first()
         .and_then(|first| read.line_of(first))
@@ -145,17 +159,25 @@ fn digest(
     let turns = |turns: &[(usize, &Said)]| -> Vec<Turn> {
         turns.iter().map(|(_, said)| said.turn.clone()).collect()
     };
+    let mut context = context_of(
+        memory.as_ref(),
+        topics.as_ref(),
+        record.as_ref(),
+        Steps::call(),
+        asking,
+    )
+    .context();
+    match asked {
+        Ok(asked) => context.rest.extend(asked::told(stored, &asked)),
+        Err(refusal) => context.rest.push(format!(
+            "THE OWNER'S OWN WORDS behind the open drafts cannot be read: {}",
+            refusal.message()
+        )),
+    }
     Call {
         call: Conversation {
             system: system.to_owned(),
-            context: context_of(
-                memory.as_ref(),
-                topics.as_ref(),
-                record.as_ref(),
-                Steps::call(),
-                asking,
-            )
-            .context(),
+            context,
             earlier: earlier(stored, &window.earlier),
             turns: turns(&window.round),
         },
