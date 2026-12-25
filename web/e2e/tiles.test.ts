@@ -1249,7 +1249,8 @@ app.scene("at 390 and 412 px, and at 150 percent text, the header is as tall wit
     const where = `${w} px at ${text} px text`;
     await app.page.textSize(text);
     await fresh(`#/todo/${todos.flat.id}`, [w, 900]);
-    await app.page.waitFor(`${todoDrawn} && ${offered}`, { timeout: 20000 });
+    // A reading the box has not answered yet draws its own line in the header.
+    await app.page.waitFor(`${todoDrawn} && ${offered} && document.querySelector("#stale").hidden`, { timeout: 20000 });
     await app.page.evaluate(SETTLED);
     const with_ = await app.page.evaluate<Measured>(measured);
     assert.ok(with_.door.h > 0, `${where}: the door is drawn`);

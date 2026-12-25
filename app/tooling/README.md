@@ -11,6 +11,8 @@ the release, the deploy, the merge gate's steps and the lock.
   scheduled). HUP, INT or TERM stop the run before anything waits, write
   no row and exit 128 plus the signal. It waits for the lock of another run. A red night files one
   todo on the instance's `[upkeep]` chain, once per tree, naming the failing steps and their logs.
+- `train release` (`scripts/train.sh release`): the release of origin's master, cut only when that
+  head's cached app loads the plugins the instance pins (`plugins.rs`, which the deploy asks too).
 - `train core-settings [--dry] [<owner>/<repo>]`, at a terminal: core's Actions, workflows, rulesets
   and the secrets of its environments, the cache token and the public Android app's key. `--dry` sends the reads and prints each write.
 - `train cache-unserved closure|list <in> <dir>` (publication.yml): the store paths neither cache

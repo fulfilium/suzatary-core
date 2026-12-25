@@ -7,7 +7,7 @@ use std::process::{Command, ExitStatus, Stdio};
 
 /// How one `scripts/app-builds.sh --cached` ended.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(super) enum Fetched {
+pub(crate) enum Fetched {
     /// Every output is in the store.
     Held,
     /// A cache lacks an output (75).
@@ -17,7 +17,7 @@ pub(super) enum Fetched {
 }
 
 impl Fetched {
-    pub(super) fn of(status: ExitStatus) -> Fetched {
+    pub(crate) fn of(status: ExitStatus) -> Fetched {
         match status.code() {
             Some(0) => Fetched::Held,
             Some(75) => Fetched::Missed,
