@@ -4,7 +4,7 @@
 import assert from "node:assert/strict"
 import { copyFileSync, existsSync, readFileSync, readdirSync, renameSync, writeFileSync } from "node:fs"
 
-import { DESKTOP, PHONE, TYPST_MODULE, WRITE_BASE, suite, trustThisDevice } from "./harness"
+import { DESKTOP, PHONE, TYPST_MODULE, WRITE_BASE, suite, trustThisDevice, updatesPicture } from "./harness"
 import shell from "../src/app/shell"
 import site, { SERIF } from "../src/app/site"
 
@@ -226,9 +226,17 @@ scene("a running page hears a new build on a reconnect and as it comes back, and
   await app.page.waitFor(ready, { timeout: 30000 })
   await app.page.waitFor(settle)
   assert.equal(await app.page.evaluate<boolean>(marked), true, "coming back offers a newer build, and reloads nothing")
-  // The box moves past the build it offered: Reload goes to the one it serves at the press.
+  await updatesPicture(app.page, "new version", "1-ready")
+  // The box moves past the build it offered: Reload goes to the one it serves at the press. The page's question is held
+  // while the pressed line is drawn, and its 2 s limit never fires in this document, so a slow runner is not a race.
   deploy("e2e-3")
+  const answer = await app.page.holdRequests(["/api/about"])
+  await app.page.evaluate(`(() => { const real = window.setTimeout; window.setTimeout = (f, ms, ...a) => (ms === 2000 ? 0 : real(f, ms, ...a)); return true })()`)
   await app.page.click(".updatedreload")
+  await app.page.untilHeld()
+  assert.match(await lineSays(), /^Suzatary \S+ is readyOpening…Dismiss$/)
+  await updatesPicture(app.page, "new version", "2-opening")
+  await answer()
   await land("e2e-3")
   await app.page.waitFor(`caches.keys().then((ns) => ns.filter((n) => n.startsWith(${JSON.stringify(site.cacheOf(""))})).join() === "suzatary-shell-e2e-3")`, { timeout: 20000 })
   await app.page.waitFor(`!${line}.hidden`, { timeout: 20000 })
