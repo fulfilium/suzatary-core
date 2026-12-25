@@ -204,7 +204,11 @@ pub(crate) fn press<A>(
         EntryState::Cancelled => "cancelled",
     };
     vec![Effect::Toast {
-        words: format!("{} is {state} — nothing to {}", e.todo, verb.nothing_to()),
+        words: format!(
+            "“{}” is {state}, so there is nothing to {}",
+            headline(e),
+            verb.nothing_to()
+        ),
         kind: ToastKind::Error,
     }]
 }
@@ -258,6 +262,8 @@ pub(crate) fn field_word(field: &str) -> &str {
 #[must_use]
 pub(crate) fn event_word(kind: &str) -> &str {
     match kind {
+        "Created" => "Added",
+        "Tended" => "Done once",
         "Authored" => "Words written",
         "SpecRevised" => "Price changed",
         "EffectsRevised" => "Goals it helps changed",
@@ -386,28 +392,32 @@ pub(crate) fn gained(listed: &Listed) -> (String, &'static str) {
 /// What stands before the todo that waits on this one and gives it its place in the list.
 pub(crate) const NEEDED_FIRST: &str = "needed first for: ";
 
+/// What stands before the goals a todo helps.
+pub(crate) const HELPS: &str = "helps: ";
+
+/// `said`, then each todo of `ids` by its title. Each title stands on a line of its own, so two
+/// titles that begin alike are told apart, and the layout shortens each one on its line.
+pub(crate) fn naming<M>(said: &str, ids: &[String], titled: &dyn Fn(&str) -> String) -> Node<M> {
+    let lines: Vec<Node<M>> = ids
+        .iter()
+        .map(|id| view! { Span "rowmove" {Title => titled(id)} [titled(id)] })
+        .collect();
+    view! { Span "rowmoves" [
+        view! { Span "rowsaid" [said.to_owned()] },
+        (!lines.is_empty()).then(|| view! { Span "rowmovelist" [lines] }),
+    ] }
+}
+
 /// What doing a listed action helps, said by the titles `titled` gives the todos it names: the
-/// goals it helps, the todo whose price it takes, or that it helps none. Each title stands
-/// on a line of its own, so two titles that begin alike are told apart, and the layout shortens
-/// each one on its line.
+/// goals it helps, the todo whose price it takes, or that it helps none.
 pub(crate) fn moving<M>(listed: &Listed, titled: &dyn Fn(&str) -> String) -> Node<M> {
-    let named = |said: &str, ids: &[String]| {
-        let lines: Vec<Node<M>> = ids
-            .iter()
-            .map(|id| view! { Span "rowmove" {Title => titled(id)} [titled(id)] })
-            .collect();
-        view! { Span "rowmoves" [
-            view! { Span "rowsaid" [said.to_owned()] },
-            (!lines.is_empty()).then(|| view! { Span "rowmovelist" [lines] }),
-        ] }
-    };
     match listed {
         Listed::Priced { moves, .. } | Listed::Missed { moves } => match moves.as_slice() {
             [] => moving(&Listed::Unpriced, titled),
-            moved => named("helps: ", moved),
+            moved => naming(HELPS, moved, titled),
         },
-        Listed::Raised { by, .. } => named(NEEDED_FIRST, std::slice::from_ref(by)),
-        Listed::Unpriced => named("helps no goal yet", &[]),
+        Listed::Raised { by, .. } => naming(NEEDED_FIRST, std::slice::from_ref(by), titled),
+        Listed::Unpriced => naming("helps no goal yet", &[], titled),
     }
 }
 

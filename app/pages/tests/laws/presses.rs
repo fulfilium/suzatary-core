@@ -28,8 +28,8 @@ const KNOWN: &[(&[&str], &[&str], &str)] = &[
     (
         &["Todo"],
         &[
-            "the todo's action line, in Typst markup",
-            "detail, in Typst markup — empty clears it",
+            "what there is to do",
+            "what it means, leave it empty to clear it",
         ],
         "after the first change, the host's editor (a part) draws each keystroke; the page's tree has nothing more to show",
     ),

@@ -41,10 +41,10 @@ fn todo_payload() -> impl Strategy<Value = Value> {
         json!({
             "todo": "renewcard", "at": "2026-09-04T12:00:00", "entry": entry,
             "why": if priced {
-                json!({"type": "Priced", "heading": "Why this number, 30.0%", "says": "30.0%: a ramp.", "pass": "Last pass: never.",
+                json!({"type": "Priced", "heading": "Why this number, 30.0%", "says": "30.0%: a ramp.",
                     "parts": [{"says": "a: 30.0%", "parts": []}]})
             } else {
-                json!({"type": "Unpriced", "says": "The chain records no priority spec for this todo."})
+                json!({"type": "Unpriced", "says": "Nobody has said how urgent this is yet."})
             },
             "stream": [
                 {"hash": "a1", "parents": [], "literal": "Created(...)", "holds": "event", "kind": "Created", "todo": "renewcard",

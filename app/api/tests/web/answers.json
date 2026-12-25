@@ -6593,7 +6593,6 @@
         "why": {
           "heading": "Why this number, 66.0%",
           "parts": [],
-          "pass": null,
           "says": "66.0%, the same whatever the date.",
           "type": "Priced"
         }

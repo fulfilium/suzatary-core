@@ -4125,11 +4125,6 @@ h1[tabindex="-1"]:focus {
   color: var(--blue-35);
 }
 
-.whytree > .pass {
-  margin: 0 0 var(--s-2);
-  font-size: var(--t-small);
-}
-
 /* The price in one sentence, the section's lead. */
 .whytree > .says {
   margin: 0 0 var(--s-2);

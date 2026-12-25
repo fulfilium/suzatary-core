@@ -60,15 +60,6 @@ struct Reader<'a> {
     titled: &'a dyn Fn(&str) -> String,
 }
 
-/// When the first recurrence below `node` was last done, depth first; `None` for a number with
-/// no recurrence.
-fn pass(z: Zone, node: &Explanation) -> Option<String> {
-    match &*node.node {
-        KernelF::Recur { .. } => Some(last_done(z, node)),
-        _ => parts(node).into_iter().find_map(|(_, kid)| pass(z, kid)),
-    }
-}
-
 /// A note the core wrote beside a node, by the key it wrote it under.
 fn note<'a>(node: &'a Explanation, key: &str) -> Option<&'a Scalar> {
     match node.notes.get(key)? {
@@ -350,11 +341,10 @@ pub enum Why {
         /// The heading, with the price.
         heading: String,
         says: String,
-        /// When it was last done, of a todo that comes back.
-        pass: Option<String>,
         parts: Vec<Part>,
     },
-    /// The plan's level: where it was judged, and the finished todos that moved it since.
+    /// The plan's level. Of a goal: where it was judged, and the finished todos that moved it since.
+    /// Of a group: its members.
     Leveled {
         /// The heading, with the level.
         heading: String,
@@ -432,7 +422,6 @@ pub fn why(
         Some(Accounted::Todo(_)) | None => Why::Priced {
             heading,
             says: says(reader, price),
-            pass: pass(z, root),
             parts: parts(price)
                 .iter()
                 .map(|(label, kid)| part(reader, label, kid))

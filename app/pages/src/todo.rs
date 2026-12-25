@@ -7,7 +7,7 @@ use prosopon::ToastKind;
 use chrono::{Datelike as _, NaiveDate};
 use components::{Disclosure, Fold, Folds, Go, Role as ToggleRole, Switch, Tick, checkbox, toggle};
 use prodrome_json::FromJson;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::iter::once;
 use suzatary_api::wire::{Attachment, Levelled, Membership, TodoPayload, UpdateTodo};
 use suzatary_base::escape::{Escaped, unescape_markup};
@@ -45,13 +45,15 @@ use crate::runtime::{
 };
 use crate::serves::{ServesMsg, Serving};
 use crate::todoparts::{
-    Acting, NEEDED_FIRST, Standing, Verb, acts, begin, chips, conflicts, event_word, field_word,
-    gained, headline, is_open, kind, markup, moving, said, worded,
+    Acting, HELPS, NEEDED_FIRST, Standing, Verb, acts, begin, chips, conflicts, event_word,
+    field_word, gained, headline, is_open, kind, markup, moving, naming, said, worded,
 };
 use crate::waiting::InboxRead;
 use crate::zone::{Offset, day_ms, minute, next_day_ms};
 use prosopon::{Held, Slot, answered, hold, read, watch};
 use viewtree::Answer;
+
+const UNDRAWN: &str = "Shown the way it was written, because it could not be drawn.";
 
 #[derive(Debug, Clone, FromJson, TS)]
 #[ts(rename = "TodoFlags")]
@@ -1231,6 +1233,11 @@ impl Model {
         }
     }
 
+    /// What stands under a field whose text the box refused to draw.
+    fn undrawn(&self, e: &Entry, key: Option<&str>) -> Option<Node<Msg>> {
+        matches!(self.shown(e, key), Shown::Undrawn).then(|| para("legend", UNDRAWN))
+    }
+
     fn head(&self, e: &Entry) -> Node<Msg> {
         let a = e.authored.as_ref();
         let body = a.map(|a| {
@@ -1240,7 +1247,7 @@ impl Model {
         let note = a.and_then(|a| match self.shown(e, a.rich.body.name()) {
             Shown::Typst(_) | Shown::Kept | Shown::OnItsWay => None,
             Shown::Unconfirmed => Some("Shown the way it was written until you confirm it."),
-            Shown::Undrawn => Some("Shown the way it was written, because it could not be drawn."),
+            Shown::Undrawn => Some(UNDRAWN),
             Shown::NoPage => Some("Plain text: this tab has no rendered page for this todo yet."),
         });
         view! { Div "todohead" [
@@ -1280,12 +1287,43 @@ impl Model {
             Some(listed) => view! { Div "todofulfil" [
                 view! { Span "todopct" {Title => gained(listed).1} [gained(listed).0] },
                 match listed {
-                    Listed::Raised { by, .. } => view! { Span "todoraised" [NEEDED_FIRST, view! { A {Href => Place::Todo(by).href()} [titled(by)] }, format!(", {own} on its own")] },
-                    Listed::Priced { .. } | Listed::Missed { .. } | Listed::Unpriced => view! { Span "todoraised" [moving(listed, &titled)] },
+                    Listed::Raised { by, .. } => Some(view! { Span "todoraised" [NEEDED_FIRST, view! { A {Href => Place::Todo(by).href()} [titled(by)] }, format!(", {own} on its own")] }),
+                    Listed::Priced { moves, .. } | Listed::Missed { moves } if !moves.is_empty() => self.helps(moves).map(|goals| view! { Span "todoraised" [goals] }),
+                    Listed::Priced { .. } | Listed::Missed { .. } | Listed::Unpriced => Some(view! { Span "todoraised" [moving(listed, &titled)] }),
                 },
                 waiting,
             ] },
         }
+    }
+
+    /// The goals of `moves` that nothing else on the page names as this todo's.
+    fn helps(&self, moves: &[String]) -> Option<Node<Msg>> {
+        let worked = self
+            .payload()
+            .into_iter()
+            .flat_map(|p| &p.moves)
+            .flat_map(|work| &work.goals)
+            .map(|does| does.goal.as_str());
+        let held = match &self.fold {
+            Reading::Val { v: Some(f) } => Some(f.groups()),
+            Reading::Val { v: None } | Reading::Loading | Reading::Error { .. } => None,
+        };
+        let named: BTreeSet<&str> = held
+            .iter()
+            .flat_map(|groups| groups.holding(&self.id))
+            .chain(worked)
+            .collect();
+        let rest: Vec<String> = moves
+            .iter()
+            .filter(|goal| !named.contains(goal.as_str()))
+            .cloned()
+            .collect();
+        let said = if rest.len() == moves.len() {
+            HELPS
+        } else {
+            "also helps: "
+        };
+        (!rest.is_empty()).then(|| naming(said, &rest, &|todo| self.titled(todo)))
     }
 
     fn body(&self, e: &Entry) -> Vec<Node<Msg>> {
@@ -1421,7 +1459,7 @@ impl Model {
                 let key = self.block(e, a.rich.detail.name());
                 view! { Div "why" [
                     Disclosure::new("Detail", self.fold(Part::Detail), "detailbody")
-                        .drawn("", Msg::Flip(Part::Detail), || vec![markup("todobody", key, &a.detail)]),
+                        .drawn("", Msg::Flip(Part::Detail), || vec![view! { Div [markup("todobody", key, &a.detail), self.undrawn(e, a.rich.detail.name())] }]),
                 ] }
             });
         let parts = self.payload().and_then(|p| parts(&p.parts));
@@ -1450,6 +1488,7 @@ impl Model {
                     &a.waiting_on,
                     "todobody waitingbody",
                 ),
+                view! { Div [self.undrawn(e, a.rich.waiting_on.name())] },
             ]
         });
         let checklist =
@@ -1462,6 +1501,7 @@ impl Model {
                     None => view! { Ul "rationale" [a.rationale.iter().map(|l| view! { Li [l.as_str()] }).collect::<Vec<_>>()] },
                     Some(_) => rich(a.rich.rationale.name(), &joined, "todobody rationalebody"),
                 },
+                view! { Div [self.undrawn(e, a.rich.rationale.name())] },
             ]
         });
         let source = a
@@ -1793,13 +1833,11 @@ fn why(w: &suzatary_todo::reading::Why, dated: Option<Node<Msg>>) -> Node<Msg> {
         Why::Priced {
             heading,
             says,
-            pass,
             parts,
         } => view! { Section "whytree" [
             view! { H2 [heading.as_str()] },
             dated,
             para("says", says.as_str()),
-            pass.as_ref().map(|l| para("pass", l.as_str())),
             (!parts.is_empty()).then(|| view! { Ul "tree" [parts.iter().map(item).collect::<Vec<_>>()] }),
         ] },
         Why::Leveled {
@@ -2074,11 +2112,11 @@ impl Edit {
         view! { Div "pickerhead draftform" [
             unconfirmed.then(|| para("meta editprov", "Written by triage and not yet confirmed: saving an edit makes it yours, like confirming it.")),
             self.was_prose.then(|| para("meta", "Saved in plain text before, so it opens the way you would type it; characters like $ # @ * now read in Typst, which the preview shows.")),
-            self.body.view("body", "the todo's action line, in Typst markup", |t| Msg::Edit(EditMsg::Body(t))),
+            self.body.view("body", "what there is to do", |t| Msg::Edit(EditMsg::Body(t))),
             para("meta", "Typst markup: *bold*, _emphasis_, - lists, #link(\"https://…\")[text]. The preview is what the list shows."),
-            self.detail.view("detail", "detail, in Typst markup — empty clears it", |t| Msg::Edit(EditMsg::Detail(t))),
+            self.detail.view("detail", "what it means, leave it empty to clear it", |t| Msg::Edit(EditMsg::Detail(t))),
             groups_row(groups),
-            form::compact("edit-waiting", "What it is blocked on", "what it is blocked on — empty clears it", &self.waiting, |w| Msg::Edit(EditMsg::Waiting(w)), Some(Msg::Edit(EditMsg::Save))),
+            form::compact("edit-waiting", "What it is blocked on", "what it waits for, leave it empty to clear it", &self.waiting, |w| Msg::Edit(EditMsg::Waiting(w)), Some(Msg::Edit(EditMsg::Save))),
             checkbox("change the cycle", Tick::from(Switch::from(self.reprice == Reprice::Moved)), e(EditMsg::Reprice)),
             (self.reprice == Reprice::Moved).then(|| view! { Div "editprice" [
                 self.price.view().map(|p| Msg::Edit(EditMsg::Price(p))),
