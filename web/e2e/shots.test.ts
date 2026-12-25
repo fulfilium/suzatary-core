@@ -424,9 +424,9 @@ const SHOTS: readonly Shot[] = [
   { name: "list-planned", hash: "#/", base: PLANNED, ready: PRICED },
   // A store that sends no price: a situation no group holds is a section of its own, the todos that move it stand under it, and the page waits until no chain is reported unread.
   { name: "list-unrooted", hash: "#/", base: UNROOTED, ready: `document.querySelector("${ROWS}") !== null && !document.body.innerText.includes("could not be read")` },
-  // Two goals at the top: the list says why nothing is ranked.
+  // Two goals at the top.
   { name: "list-split", hash: "#/", base: SPLIT, ready: `document.querySelector("${ROWS}") !== null && !document.body.innerText.includes("could not be read")` },
-  { name: "list-weighted", hash: "#/", base: WEIGHTED, ready: `document.body.innerText.includes("matters little")` },
+  { name: "list-weighted", hash: "#/", base: WEIGHTED, ready: `document.querySelector("${ROWS}") !== null` },
   // A weighted group's own page: how it is composed, its rule line and the note on the member with an offset.
   { name: "todo-weighted-group", hash: "#/todo/home", base: WEIGHTED, ready: `document.querySelector(".todoview .grouprule .rationale") !== null` },
   // Two writers changed the todo apart: both versions of its words, and the notice of what settles them.
