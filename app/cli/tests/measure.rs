@@ -8,6 +8,7 @@ use std::sync::{Arc, Mutex};
 
 use chrono::{Duration, SecondsFormat, Utc};
 use serde_json::{Value, json};
+use suzatary_plan::measured::DRAFT_RUN;
 
 use super::todos::{a_chain, an_instance, scratch};
 use crate::common::fake_http::{read, respond};
@@ -28,6 +29,7 @@ fn run(id: u64, sha: &str, event: &str, conclusion: &str, hours: i64, minutes: i
     let at = |at: chrono::DateTime<Utc>| at.to_rfc3339_opts(SecondsFormat::Secs, true);
     json!({
         "id": id, "head_sha": sha, "event": event, "conclusion": conclusion, "run_attempt": 1,
+        "display_title": "whole gate: A change",
         "created_at": at(started), "updated_at": at(started + Duration::minutes(minutes)),
     })
 }
@@ -51,7 +53,14 @@ fn listings() -> Vec<(&'static str, String)> {
                        "created_at": ago(35), "body": "please rename <!--r-->"}]);
     let mut cured = run(2, "b", "pull_request", "success", 29, 40);
     cured["run_attempt"] = json!(2);
+    // A draft's green before the red on the same head, and a draft's red on a head of its own.
+    let draft = |mut run: Value| {
+        run["display_title"] = json!(format!("{DRAFT_RUN}A change"));
+        run
+    };
     let runs = json!({"workflow_runs": [
+        draft(run(6, "c", "pull_request", "success", 29, 3)),
+        draft(run(7, "f", "pull_request", "failure", 27, 3)),
         run(1, "a", "pull_request", "success", 30, 10),
         cured,
         run(3, "c", "pull_request", "failure", 28, 5),
