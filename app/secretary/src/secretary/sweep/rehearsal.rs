@@ -40,7 +40,6 @@ pub fn dry_run(
     settables: &Settables,
     chains: &[Bound<'_>],
     system: &str,
-    sends_as: &[String],
 ) -> Result<Run<DryRun>, Refusal> {
     let step = |id: &ConversationId, request: Request<SecretaryCall>, sent| {
         if let SecretaryCall::CardSettled(_) = &request.call {
@@ -61,7 +60,7 @@ pub fn dry_run(
         .map(|_| VerbAnswer::from(serde_json::json!({ "proposed": true })))
     };
     Ok(
-        match hear(caps, deployment, settables, chains, system, sends_as, &step)? {
+        match hear(caps, deployment, settables, chains, system, &step)? {
             Run::Done(heard) => Run::Done(counted(&heard)),
             Run::Paused(limited) => Run::Paused(limited),
         },

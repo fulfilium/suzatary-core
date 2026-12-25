@@ -2106,7 +2106,6 @@ fn sweep_dry_run(instance: &Instance, first: Option<&str>, json: bool) -> anyhow
         &instance.settables,
         &chains,
         &system_prompt(caps.manuals),
-        &instance.mail.accounts.sendable(),
     )
     .context("rehearsing the sweep")?;
     // `paused` ends the process, which would leave the directory behind.
@@ -2185,7 +2184,6 @@ fn sweep(instance: &Instance, first: Option<&str>, json: bool) -> anyhow::Result
         &instance.settables,
         &chains,
         &system_prompt(caps.manuals),
-        &instance.mail.accounts.sendable(),
     );
     page_unreadable(instance, unreadable);
     let swept = swept_or_failed(run, json)?;

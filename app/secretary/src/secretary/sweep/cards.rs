@@ -28,8 +28,8 @@ pub(crate) struct Card {
     pub mail: Vec<Candidate>,
 }
 
-/// Every untapped card that a mail could settle, each with its later mail; `sends_as` and the
-/// accounts are the person's own addresses. A card whose mail record does not read is left out.
+/// Every untapped card that a mail could settle, each with its later mail. A card whose mail
+/// record does not read is left out.
 ///
 /// # Errors
 /// A search the corpus refuses.
@@ -37,13 +37,11 @@ pub(crate) fn standing<'o>(
     objects: impl Iterator<Item = &'o Object>,
     mail: &dyn Mailbox,
     corpus: &dyn Corpus,
-    sends_as: &[String],
     now: Datetime,
 ) -> Result<Vec<Card>, Refusal> {
     let own: BTreeSet<String> = mail
-        .accounts()
+        .addresses()
         .iter()
-        .chain(sends_as)
         .map(|address| address.to_lowercase())
         .collect();
     let mut cards = Vec::new();

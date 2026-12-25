@@ -36,7 +36,7 @@ fn sweep(
     chains: &[Bound<'_>],
     system: &str,
 ) -> Result<Swept, suzatary_base::refusal::Refusal> {
-    suzatary_secretary::secretary::sweep::pass(caps, deployment, settables, chains, system, &[])
+    suzatary_secretary::secretary::sweep::pass(caps, deployment, settables, chains, system)
         .run
         .map(|run| match run {
             Run::Done(swept) => swept,
@@ -517,7 +517,6 @@ fn a_dry_run_counts_the_cards_and_files_none() {
         &suzatary_connect::settings::Settables::default(),
         &chains,
         "a brief",
-        &[],
     )
     .expect("the dry run runs");
     let Run::Done(report) = run else {
@@ -866,6 +865,7 @@ fn stand_cards(caps: &Fakes) -> [ProposalRef; 3] {
                 Changeset::new("life", vec![add]).expect("one act"),
                 Reasons::new("a mail asks for it", vec![source]).expect("reasons"),
                 None,
+                suzatary_base::zone::Zone::UTC,
                 &|_| Ok(()),
             )
             .expect("filed")

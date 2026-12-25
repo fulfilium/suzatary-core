@@ -244,10 +244,9 @@ pub fn pass(
     settables: &Settables,
     chains: &[Bound<'_>],
     system: &str,
-    sends_as: &[String],
 ) -> Noticed<Result<Run<Swept>, Refusal>> {
     noticed(caps, deployment.zone, || {
-        sweep(caps, deployment, settables, chains, system, sends_as)
+        sweep(caps, deployment, settables, chains, system)
     })
 }
 
@@ -257,12 +256,11 @@ fn sweep(
     settables: &Settables,
     chains: &[Bound<'_>],
     system: &str,
-    sends_as: &[String],
 ) -> Result<Run<Swept>, Refusal> {
     let step = |id: &ConversationId, request, sent| {
         super::run(deployment, settables, chains, id, request, sent)
     };
-    let heard = match hear(caps, deployment, settables, chains, system, sends_as, &step)? {
+    let heard = match hear(caps, deployment, settables, chains, system, &step)? {
         Run::Done(heard) => heard,
         Run::Paused(limited) => return Ok(Run::Paused(limited)),
     };
@@ -310,7 +308,6 @@ fn hear(
     settables: &Settables,
     chains: &[Bound<'_>],
     system: &str,
-    sends_as: &[String],
     step: &Step<'_>,
 ) -> Result<Run<Heard>, Refusal> {
     let bound = chains
@@ -321,7 +318,7 @@ fn hear(
         Run::Paused(limited) => return Ok(Run::Paused(limited)),
     };
     let id = round.id.clone();
-    let (list, prior) = gather(bound, deployment.zone, sends_as)?;
+    let (list, prior) = gather(bound, deployment.zone)?;
     if !list.holds_a_question() {
         let stored = round.idle(caps);
         return Ok(Run::Done(Heard {
@@ -409,11 +406,7 @@ fn hear(
 
 /// The open list of `chain` without what a waiting card would settle, the standing cards with
 /// later mail, and what the owner was asked.
-fn gather(
-    chain: &Bound<'_>,
-    zone: suzatary_base::zone::Zone,
-    sends_as: &[String],
-) -> Result<(Bounded, Prior), Refusal> {
+fn gather(chain: &Bound<'_>, zone: suzatary_base::zone::Zone) -> Result<(Bounded, Prior), Refusal> {
     let now = chain.caps.clock.now();
     let today = zone.day(instant_of(now));
     let sides = chain.caps.chain.sides()?;
@@ -484,13 +477,7 @@ fn gather(
         mail.retain(|found| answered.is_none_or(|answered| found.at > answered));
         listed.push(Listed { todo, mail });
     }
-    let cards = cards::standing(
-        inbox.objects(),
-        chain.caps.mail,
-        chain.caps.corpus,
-        sends_as,
-        now,
-    )?;
+    let cards = cards::standing(inbox.objects(), chain.caps.mail, chain.caps.corpus, now)?;
     Ok((bound(listed, cards), prior))
 }
 
