@@ -43,7 +43,7 @@ pub enum Refusal {
     GrantNoBearer(CredentialName),
     /// The grant's sign-in has ended, or what is kept for it is nothing a sign-in can use: only
     /// the owner's sign-in replaces it.
-    #[error("{0} needs its sign-in again")]
+    #[error("its sign-in has ended")]
     SignInNeeded(CredentialName),
     /// The sign-in of a grant failed; the text is the provider's own `error`, never a secret.
     #[error("{grant} could not sign in: {why}")]
@@ -68,7 +68,7 @@ pub enum Refusal {
     },
     /// A grant whose kept consent lacks parts this plugin's use of it needs: a sign-in that asks
     /// for them mends it.
-    #[error("{grant} does not hold the parts {parts}: sign in again to grant them")]
+    #[error("its sign-in does not cover {parts}")]
     GrantLacksParts {
         /// The grant.
         grant: CredentialName,
