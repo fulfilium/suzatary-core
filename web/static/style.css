@@ -348,6 +348,7 @@ header::before {
 
 .brand {
   font: var(--t-heading);
+  line-height: 1;
   letter-spacing: var(--t-heading-tracking);
   text-transform: var(--t-heading-case);
   color: var(--act);
