@@ -502,10 +502,7 @@ header::before {
   display: none !important;
 }
 
-/* ONE FOCUS RING, EVERYWHERE, and it is the keyboard's cursor as well as an
-   accessibility control (web/src/shell/keys.ts: `j`/`k` move focus and the browser
-   draws the mark). Two pixels of `--act` plus two of offset reads on both
-   themes; the offset is what keeps it off the thing it is ringing. */
+/* The one focus ring, which is also the keyboard's cursor (web/src/shell/keys.ts). */
 :focus-visible {
   outline: 2px solid var(--act);
   outline-offset: 2px;
@@ -1339,11 +1336,7 @@ dl.facts dd {
   margin: 0;
 }
 
-/* A `#link("todo:<id>")` inside rendered prose points back INTO this app, and
-   is marked as such rather than as an outbound link: a dotted
-   underline, where an outbound one is underlined solid. Nothing about it says
-   "leaves this page", because it does not. No ground and no padding: an inline
-   box's padding is space in the sentence. */
+/* A link to a todo in prose is underlined with dots, an outbound one solid. No padding: in an inline box it is space in the sentence. */
 
 .rich a.todolink {
   color: var(--act);
@@ -1769,7 +1762,7 @@ footer {
    The host (web/src/prosopon/tiles.ts) places each tile, crumb row and divider by
    its rectangle. A tile is a query container: a page asks its tile's width,
    never the window's. One tile alone flows and the document scrolls; tiles
-   drawn together (only under the wide chrome) stand in what the chrome leaves
+   drawn together stand in what the chrome leaves
    of the window, each scrolling itself. */
 
 /* Tiles drawn together take what the window's chrome leaves of the window:
@@ -1778,6 +1771,11 @@ body:has(#view.tiled) {
   display: flex;
   flex-direction: column;
   height: 100dvh;
+}
+
+/* Its auto margins would shrink it to its words in that column. */
+body:has(#view.tiled) > header {
+  width: 100%;
 }
 
 .tiled {
@@ -2046,11 +2044,7 @@ body:has(#view.tiled) {
 }
 
 /* --- mail ---------------------------------------------------------------- */
-/* The corpus, read on a phone. Every string on these pages came out of mail an
-   attacker controls, and every one of them is a DOM node (web/src/view/dom.ts) — the
-   only styling decision here is that a body is PROSE: pre-wrap so the sender's
-   own line breaks survive, and the page's own face, because a message is read,
-   not diffed. */
+/* A mail's body: pre-wrap keeps the sender's own line breaks. */
 
 .mailpage .pagetitle svg {
   vertical-align: -0.15em;
@@ -2198,10 +2192,7 @@ body:has(#view.tiled) {
   font-weight: 600;
 }
 
-/* The URL is always shown: a label is the sender's claim about where a link
-   goes, and in marketing mail the two disagree for a living. Clamped to two
-   lines because a tracking wrapper is 400 characters and ten of them would be
-   the whole page; the full string is the anchor's title and its href. */
+/* The URL is always shown, since a label is only the sender's claim. Two lines at most; the anchor's title holds the whole of it. */
 .linkurl {
   font: var(--t-note);
   color: var(--act);
@@ -2304,8 +2295,7 @@ body:has(#view.tiled) {
   font-weight: 600;
 }
 
-/* THIS APP'S OWN PAGES, apart from the owner's places (the 2026-10-13 audit,
-   X15): a rule and a small heading above them, the theme at their foot. */
+/* The app's own pages, under a rule and a small heading. */
 .moreapp {
   border-top: 2px solid var(--rule);
 }
@@ -2332,10 +2322,7 @@ body:has(#view.tiled) {
   font: var(--t-note);
 }
 
-/* LIGHT OR DARK, at the foot of the sheet (web/src/app/theme.ts). A setting, so it
-   sits under the destinations with a line above it rather than among them, and
-   it is three buttons because there are three states: the machine's answer is
-   the default and a two-state toggle cannot say "keep following it". */
+/* Light, dark or the machine's own choice (web/src/app/theme.ts). */
 .themerow {
   display: flex;
   align-items: center;
@@ -2485,10 +2472,7 @@ body:has(#view.tiled) {
   transform: none;
 }
 
-/* The router puts the keyboard on the new page's heading so a screen reader
-   announces it (web/src/prosopon/focus.ts). That focus is programmatic, and a ring
-   around a whole heading nobody asked to focus reads as a bug — :focus-visible
-   is not matched for it, and this makes sure of it. */
+/* The router focuses a new page's heading for a screen reader (web/src/prosopon/focus.ts); it draws no ring. */
 main:focus,
 h1[tabindex="-1"]:focus {
   outline: none;
@@ -2834,10 +2818,7 @@ h1[tabindex="-1"]:focus {
   color: var(--ink);
 }
 
-/* The one number on the list that means DO SOMETHING: a proposal nobody has
-   tapped is a thing waiting on the owner. It takes the WARNING colour and not
-   `--act`, so it matches the Inbox tab's badge — the same fact in two places
-   should not be two colours, and `--act` already means "you are here". */
+/* The count of proposals nobody has tapped, in the colour of the Inbox tab's badge. */
 .standing {
   display: inline-block;
   margin-top: var(--s-near);
@@ -3092,9 +3073,7 @@ h1[tabindex="-1"]:focus {
   color: var(--note);
 }
 
-/* A REFUSAL IS VISIBLE IN THE FOLD ITSELF, never only inside the opened
-   body — a reader should not have to expand a trace to learn that a verb
-   was declined. */
+/* A refusal shows on the closed fold too. */
 .roundfold .count {
   margin-left: auto;
   font-size: inherit;
@@ -3436,12 +3415,7 @@ h1[tabindex="-1"]:focus {
   color: var(--note);
 }
 
-/* --- references, in the page (2026-09-10) ---
-
-   A reference is drawn as its TEXT FORM, deliberately: it is what the model
-   writes and what the box stores, so a reader learns the spelling by seeing it.
-   Monospace because it IS a spelling, and tinted like every other link into the
-   app rather than like an outbound one. */
+/* A reference is drawn as its text form, the one the box stores, in monospace because it is a spelling. */
 /* A held value's placeholder: kind and last digits, and Show, which reveals it in place. */
 .heldvalue {
   display: inline-flex;
@@ -4035,11 +4009,7 @@ h1[tabindex="-1"]:focus {
 }
 
 /* --- the filter row ------------------------------------------------------- */
-/* One bordered strip instead of four blocks stacked down the page, in the order
-   the questions get asked: what am I looking for, is it open or done, does it
-   need a human, which part of my life. On a 390 px screen that is about 60 px
-   of vertical saved, which is the difference between two cards above the fold
-   and three. */
+/* One bordered strip: the search, open or done, needs a person, which part of life. */
 .filterbar {
   margin: var(--s-with) 0 var(--s-3);
   padding: var(--s-with);
@@ -4256,10 +4226,7 @@ h1[tabindex="-1"]:focus {
   color: var(--note);
 }
 
-/* SAYING NO IS NOT A DESTRUCTIVE ACT. It reaches nothing, it is answered by
-   asking again, and the proposal stays in the transcript with the reason on it
-   — so it is a quiet control beside Send rather than a red one competing with
-   it. `confirming` is where the weight goes, and only after a reason is typed. */
+/* Saying no reaches nothing and can be asked again, so it is a quiet control beside Send. `confirming` takes the weight once a reason is typed. */
 .act-dismiss,
 .act-replyto {
   color: var(--note);
@@ -4934,9 +4901,8 @@ h1[tabindex="-1"]:focus {
    is drawn is the say's (`aside.of`), never a rule here. ---- */
 /* At the header's end, just before the live mark, which stands at the end whether the door is drawn
    or not: the door takes the header's free room where it is drawn, and the mark where it is not.
-   Drawn only where the secretary is not, at the
-   height of the header's row: the brand's line and a step above and below, which its negative
-   margin gives back, so the header is as tall with it as without it (`tiles.test.ts`). Its width
+   Drawn only where the secretary is not, one line tall as the brand is, so the header is as tall
+   with it as without it (`tiles.test.ts`). Its width
    gives before the header overflows, at a large text size. Its tap area is the header's whole
    height at its width, a box of its own that draws nothing: a finger's 44 px would reach past a
    phone's header onto the page under it. */
@@ -4946,15 +4912,13 @@ h1[tabindex="-1"]:focus {
   flex: 0 1 var(--secretary-door);
   min-width: 0;
   white-space: nowrap;
-  padding: var(--s-near) var(--s-3);
-  margin-block: calc(-1 * var(--s-near));
+  padding: 0 var(--s-3);
   border: 0;
   box-shadow: inset 0 0 0 2px var(--edge);
   border-radius: var(--r-round);
   background: var(--ground);
   color: var(--act);
   font: var(--t-note);
-  line-height: 1;
 }
 
 .secretarytoggle:not([hidden]) + .live {
@@ -4964,7 +4928,7 @@ h1[tabindex="-1"]:focus {
 .secretarytoggle::after {
   content: "";
   position: absolute;
-  inset: calc(var(--s-near) - var(--s-2h) - env(safe-area-inset-top)) 0 calc(var(--s-near) - var(--s-with)) 0;
+  inset: calc(-1 * var(--s-2h) - env(safe-area-inset-top)) 0 calc(-1 * var(--s-with)) 0;
 }
 
 /* The frame header — "About <reference> · " (or, on the empty-slice
@@ -5020,10 +4984,7 @@ h1[tabindex="-1"]:focus {
   white-space: nowrap;
 }
 
-/* THE ONE "NEEDS YOU" POPUP (`needsyou.ts`): anything newly waiting on the owner,
-   whatever kind of request it is. IN THE FLOW under the header, never an
-   overlay: it pushes the page down rather than covering the button a page
-   is about, and it stays until the owner opens it or says later. */
+/* What newly waits on the owner (`needsyou.ts`), in the flow under the header, so it covers no button. */
 .needsyouhost {
   display: flex;
   flex-direction: column;
