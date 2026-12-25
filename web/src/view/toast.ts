@@ -46,6 +46,8 @@ function line(): void {
     announce.shared().say(words, "Polite");
   }
   floor.answer(box, undefined);
+  // A notice that ends leaves the box inert while it fades, and the line's Show has to be pressed.
+  box.inert = false;
   box.hidden = false;
 }
 
