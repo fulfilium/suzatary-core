@@ -1,6 +1,5 @@
-//! What the owner asked for behind each card that is still open: their own turns, selected from
-//! the conversation and the inbox and stored nowhere, so a later draft is written to the form an
-//! earlier turn gave even after the window has left that turn behind.
+//! The owner's own turns behind each open card, so a later draft keeps the form an earlier turn
+//! gave after the window has left it behind.
 
 use std::collections::BTreeSet;
 
@@ -18,24 +17,21 @@ use crate::secretary::taint::{self, Taint};
 
 /// How many bytes of the owner's words one open card adds to a call before the older of the words
 /// that followed its first request are left out.
-pub const ASKED_BYTES: usize = 8_192;
+const ASKED_BYTES: usize = 8_192;
 
-/// The owner's turns behind the open cards that have them in common.
+/// The turns that some open cards have in common.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AskedFor {
-    /// The newest card of each chain that `revises` links.
+    /// The newest card of each `revises` chain.
     pub cards: Vec<ProposalRef>,
-    /// The indices of the turns to say, oldest first.
+    /// Indices of turns, oldest first.
     pub turns: Vec<usize>,
-    /// How many of the owner's turns [`ASKED_BYTES`] left out.
+    /// How many turns the length bound left out.
     pub left_out: usize,
 }
 
-/// For each open card, the owner's live turns from the round that asked for its first draft up to
-/// its newest: what they said, and what they did to one of its drafts, such as a no with its
-/// reason. A turn in `said`, which the call holds or must not hold, is not selected. Cards with
-/// the same turns, such as two drafts for one request, share an entry. An erased turn has no
-/// words to select.
+/// For each open card, the owner's words and their acts on its drafts, from the round that asked
+/// for the first draft to the newest, without the turns in `said`.
 #[must_use]
 pub fn asked_for(stored: &Stored, inbox: &Fold, said: &BTreeSet<usize>) -> Vec<AskedFor> {
     let revised: BTreeSet<usize> = stored
@@ -61,7 +57,7 @@ pub fn asked_for(stored: &Stored, inbox: &Fold, said: &BTreeSet<usize>) -> Vec<A
     all
 }
 
-/// What an ask of `stored` now would carry: the turns it sends, and those it says beside them.
+/// The taint of an ask of `stored` now, the words from here included.
 #[must_use]
 pub fn carried(stored: &Stored, inbox: &Fold) -> Taint {
     let said = queue::held(stored)
@@ -171,7 +167,7 @@ fn words(turn: &Turn) -> Option<&str> {
     }
 }
 
-/// `asked` as a call says it, each turn's words as the conversation holds them; `None` for none.
+/// `asked` as a call says it; `None` for none.
 #[must_use]
 pub fn told(stored: &Stored, asked: &[AskedFor]) -> Option<String> {
     let cards: Vec<String> = asked
