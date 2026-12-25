@@ -23,6 +23,7 @@ mod job_log;
 mod lock;
 pub mod oid;
 mod outcome;
+mod plugins;
 mod process;
 mod reading;
 mod release;
