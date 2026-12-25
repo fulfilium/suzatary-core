@@ -1,4 +1,5 @@
-// Nothing is left out silently, and nothing left out fails a page: the page draws what could be read, and this line says what could not.
+// What a person must know or can act on of what this device could not read or send, in their words. The names of what was
+// left out are in Settings (`device` in `app/pages/src/settings.rs`).
 
 import { el, type Child } from "../view/dom"
 import excluded from "../stores/excluded"
@@ -20,57 +21,60 @@ export namespace leftout {
   type Standings = ReadonlyMap<string, Standing>
   type Stand = (chain: string, to: Standing | null) => void
 
-  const object = (refusals: Refusals) => (x: excluded.Left1): HTMLElement => {
-    const copy = x.cure?.copy
-    const lost = copy === undefined ? null : refusals.loses(copy)
-    const press = el(
-      "button",
-      { type: "button", class: "sincedismiss" },
-      `Let go of it, and reset this copy from the box (drops ${lost === null ? "every change not yet at the box" : `${lost} unsent ${lost === 1 ? "change" : "changes"}`})`,
-    )
-    press.addEventListener("click", () => (copy === undefined ? undefined : refusals.letGo(copy)))
-    const said = refusals.named(x.name)
+  const refused = (refusals: Refusals) => (x: excluded.Refused): HTMLElement => {
+    const lost = refusals.loses(x.copy)
+    const drops = lost === null ? "every change not yet at the box" : `${lost} unsent ${lost === 1 ? "change" : "changes"}`
     return el(
       "li",
       null,
-      said === null ? el("code", null, x.name) : el("strong", null, said),
-      ` — ${x.why}`,
-      x.resting.length === 0 ? "" : ` (${x.resting.length} resting on it: ${x.resting.map(n => `${n.slice(0, 12)}…`).join(", ")})`,
-      ...(x.cure === null ? [] : [" ", press]),
+      el("strong", null, refusals.named(x.name) ?? `A change to ${x.of}`),
+      `: the box refused it: ${x.why}.`,
+      x.resting === 0 ? "" : ` ${x.resting} later ${x.resting === 1 ? "change waits" : "changes wait"} on it.`,
+      " ",
+      el("button", { type: "button", class: "sincedismiss", onclick: () => refusals.letGo(x.copy) }, `Let go of it (drops ${drops})`),
     )
   }
 
-  const chain = (c: excluded.Chain): HTMLElement => el("li", { "data-chain": c.chain }, el("code", null, c.chain), ` — ${c.why}`)
-
   // A copy whose way out is a reset offers it where it is named, asks first what it drops, and is busy until it ends.
-  const row = (standing: Standings, stand: Stand, reset: (chain: string) => void, refusals: Refusals) => (r: excluded.Row): HTMLElement => {
+  const row = (standing: Standings, stand: Stand, reset: (chain: string) => void, refusals: Refusals) => (r: excluded.Reset): HTMLElement => {
     const control = (): Child[] => {
-      switch (standing.get(r.chain)) {
+      switch (standing.get(r.copy)) {
         case "running":
           return [el("button", { type: "button", class: "sincedismiss", disabled: true }, "Resetting this copy…")]
         case "asking": {
-          const lost = refusals.loses(r.chain)
+          const lost = refusals.loses(r.copy)
           const drops = lost === null ? "Every change not yet at the box" : `${lost} ${lost === 1 ? "change" : "changes"} not yet at the box`
           return [
             el("div", { class: "proposalconfirm" }, `Reset this copy from the box? ${drops} will be lost.`),
             el(
               "div",
               null,
-              el("button", { type: "button", class: "act act-erase confirming", onclick: () => reset(r.chain) }, "Reset this copy"),
+              el("button", { type: "button", class: "act act-erase confirming", onclick: () => reset(r.copy) }, "Reset this copy"),
               " ",
-              el("button", { type: "button", class: "act act-keep", onclick: () => stand(r.chain, null) }, "Keep this copy"),
+              el("button", { type: "button", class: "act act-keep", onclick: () => stand(r.copy, null) }, "Keep this copy"),
             ),
           ]
         }
         case undefined:
-          return [el("button", { type: "button", class: "sincedismiss", onclick: () => stand(r.chain, "asking") }, "Reset this copy from the box")]
+          return [el("button", { type: "button", class: "sincedismiss", onclick: () => stand(r.copy, "asking") }, "Reset this copy from the box")]
       }
     }
-    return el("li", { "data-row": r.chain }, el("code", null, r.chain), ` — ${r.why}`, ...(r.cure === "Reset" ? [" ", ...control()] : []))
+    return el("li", { "data-row": r.copy }, r.words, " ", ...control())
+  }
+
+  const notice = (standing: Standings, stand: Stand, reset: (copy: string) => void, refusals: Refusals) => (n: excluded.Notice): HTMLElement => {
+    switch (n.type) {
+      case "Refused":
+        return refused(refusals)(n)
+      case "Reset":
+        return row(standing, stand, reset, refusals)(n)
+      case "Told":
+        return el("li", null, n.words)
+    }
   }
 
   export const view = (l: excluded.Left, standing: Standings, stand: Stand, reset: (chain: string) => void, refusals: Refusals, open: boolean): HTMLElement =>
-    el("details", { open }, el("summary", null, `${l.said}.`), el("ul", null, ...l.objects.map(object(refusals)), ...l.chains.map(chain), ...l.rows.map(row(standing, stand, reset, refusals))))
+    el("details", { open }, el("summary", null, `${l.said}.`), el("ul", null, ...l.notices.map(notice(standing, stand, reset, refusals))))
 
   // Every reading may move what is left out, so the line is drawn again under a reader who opened it: it stays open.
   // The open state is the drawn <details> itself; a draw copies it into `open` before it replaces the line, so the

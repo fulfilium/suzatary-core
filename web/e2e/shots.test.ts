@@ -115,7 +115,7 @@ async function doneThenRefused(page: Page): Promise<string> {
   const id = await addedForDemo(page, "refused");
   await page.refuseObjects(["/objects"], "this device may not complete todos here");
   await doneOn(page, id);
-  await page.waitFor(`(document.getElementById("excluded")?.textContent ?? "").includes("was refused by the remote: this device may not complete todos here")`, { timeout: 15000 });
+  await page.waitFor(`(document.getElementById("excluded")?.textContent ?? "").includes("the box refused it: this device may not complete todos here")`, { timeout: 15000 });
   await page.waitFor(`document.querySelector('${row(id)} .rowrefused') !== null`, { timeout: 15000 });
   // The line's open state is kept across pages, so it is set, not toggled.
   await page.evaluate(`(() => { const d = document.querySelector("#excluded details"); if (!d.open) d.open = true; return true; })()`);

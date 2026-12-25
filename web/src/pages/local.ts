@@ -16,6 +16,7 @@ import signer from "../stores/signer"
 import acts from "../stores/acts"
 import uploads from "../stores/uploads"
 import storesync from "../stores/storesync"
+import readings from "../stores/readings"
 import reading from "../algebra/reading"
 import dressed from "../chat/dressed"
 import drafts from "../chat/drafts"
@@ -54,7 +55,7 @@ export namespace local {
     return () => unhear.forEach(u => u())
   })
 
-  const here = reading.map(reading.both(kept, signing), ([k, s]) => (k === null ? null : { ...k, signing: s }))
+  const here = reading.map(reading.both(reading.both(kept, signing), reading.held(readings.left, readings.watch)), ([[k, s], left]) => (k === null ? null : { ...k, signing: s, left_out: left.details }))
 
   // The worker says what it was priced without as the inbox's reader.
   const proposals = reading.againOn(

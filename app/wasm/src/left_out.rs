@@ -1,20 +1,24 @@
 //! What this device's readings left out (SPEC law 44), by the reader that read it. A reading told
-//! again replaces that reader's last, and the page draws the join of every reader's, with the one
-//! line that says it.
+//! again replaces that reader's last. The page draws the join of every reader's: what a person must
+//! know or can act on, in words (`Notice`), and Settings lists all of it by name (`Detail`).
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 use wasm_bindgen::prelude::*;
 
+use suzatary_api::wire::StoreName;
+use suzatary_base::spelling::plural;
+
+use crate::bars::label;
 use crate::object_rows::Standing;
 use crate::{json, parsed};
 
-/// What a reader knows of its own objects that its reading does not: the names the box refused, and
-/// the names of signatures, which rest on what they sign and are no act of their own.
+/// What a reader knows of its own objects that its reading does not: the names the box refused, each
+/// with the box's words, and the names of signatures, which rest on what they sign and are no act of their own.
 #[derive(Debug, Default)]
 pub(crate) struct Marks {
-    pub(crate) refused: BTreeSet<String>,
+    pub(crate) refused: BTreeMap<String, String>,
     pub(crate) signatures: BTreeSet<String>,
 }
 
@@ -26,16 +30,16 @@ impl Marks {
             if text.starts_with("Signed(") {
                 marks.signatures.insert(name.to_hex());
             }
-            if refused.is_some() {
-                marks.refused.insert(name.to_hex());
+            if let Some(why) = refused {
+                marks.refused.insert(name.to_hex(), why.to_owned());
             }
         }
         marks
     }
 }
 
-/// A reading's `tips` with the cure `Reset` on each name it leaves out that the box refused, which
-/// a reset lets go of, and no signature counted among what rests on a name.
+/// A reading's `tips` with the box's words and the cure `Reset` on each name it leaves out that the
+/// box refused, which a reset lets go of, and no signature counted among what rests on a name.
 pub(crate) fn cured(tips: &str, marks: &Marks) -> Result<String, String> {
     let mut read: serde_json::Value = serde_json::from_str(tips).map_err(|e| e.to_string())?;
     if let Some(left) = read
@@ -50,8 +54,9 @@ pub(crate) fn cured(tips: &str, marks: &Marks) -> Result<String, String> {
                 resting.retain(|n| n.as_str().is_none_or(|n| !marks.signatures.contains(n)));
             }
             if let Some(name) = out.get("name").and_then(serde_json::Value::as_str)
-                && marks.refused.contains(name)
+                && let Some(why) = marks.refused.get(name)
             {
+                out["why"] = why.as_str().into();
                 out["cure"] = serde_json::to_value(ObjectCure::Reset).map_err(|e| e.to_string())?;
             }
         }
@@ -66,27 +71,11 @@ pub(crate) enum ObjectCure {
     Reset,
 }
 
-/// A copy of a chain this device keeps that cannot be used as it is: `Reset` where resetting it
-/// from the box is the way out, else a word about the copy, which the wire spells `"None"`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
-enum Cure {
-    #[serde(rename = "None")]
-    Word,
-    Reset,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize)]
-struct Row {
-    chain: String,
-    why: String,
-    cure: Cure,
-}
-
 /// What a reader says of a copy it keeps; the sentence is the core's.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(tag = "type", deny_unknown_fields)]
 enum Cause {
-    /// A word about the copy, in the reader's words.
+    /// A word about the copy, in the reader's words, which the device sees to by itself.
     Word { chain: String, why: String },
     /// The box answered with an earlier epoch than this device has heard from it.
     Behind { chain: String },
@@ -94,29 +83,133 @@ enum Cause {
     Unread { chain: String, why: String },
     /// A part of it (`what`) did not read and is kept aside.
     Aside { chain: String, what: String },
+    /// This many acts were written in a store of this todo chain that the box no longer serves.
+    Stranded { chain: String, acts: usize },
 }
 
-impl From<Cause> for Row {
-    fn from(cause: Cause) -> Row {
-        match cause {
-            Cause::Word { chain, why } => Row { chain, why, cure: Cure::Word },
-            Cause::Behind { chain } => Row {
-                chain,
-                why: "the box answered with an earlier epoch than this device has heard from it, so its state was lost; this device keeps reading the later word until the box's epoch passes it, or this copy is reset".to_owned(),
-                cure: Cure::Word,
-            },
-            Cause::Unread { chain, why } => Row {
-                chain,
-                why: format!("what this device keeps of it does not read ({why}), so nothing done here can be kept until it is reset from the box, which writes over that copy and whatever it held"),
-                cure: Cure::Reset,
-            },
-            Cause::Aside { chain, what } => Row {
-                chain,
-                why: format!("part of what this device keeps of it did not read ({what}); that part is kept aside and the store works without it, and a reset of this copy from the box removes it"),
-                cure: Cure::Reset,
-            },
+/// A todo chain, as a sentence names it.
+fn todos(chain: &str) -> String {
+    format!("the “{chain}” todos")
+}
+
+/// A copy this device keeps (`store/inbox`, `store/chain/life`), as a sentence names it.
+fn copy_of(copy: &str) -> String {
+    let name = copy.strip_prefix("store/").unwrap_or(copy);
+    match name.strip_prefix("chain/") {
+        Some(chain) => todos(chain),
+        None => parsed_store(name).map_or_else(|| format!("“{name}”"), |s| label(s).to_owned()),
+    }
+}
+
+fn parsed_store(name: &str) -> Option<StoreName> {
+    serde_json::from_value(name.into()).ok()
+}
+
+impl Cause {
+    /// What a person is told of it, if there is anything for them to know or do.
+    fn notice(&self) -> Option<Notice> {
+        match self {
+            Cause::Word { .. } => None,
+            Cause::Behind { chain } => {
+                let of = copy_of(chain);
+                Some(Notice::Told {
+                    short: format!("the box has an older copy of {of} than this device"),
+                    words: format!(
+                        "The box went back to an older copy of {of}. This device keeps showing the newer one until the box has caught up."
+                    ),
+                })
+            }
+            Cause::Unread { chain, .. } => {
+                let of = copy_of(chain);
+                Some(Notice::Reset {
+                    words: format!(
+                        "What this device keeps of {of} cannot be read, so nothing you do there can be kept here. A reset takes it from the box again."
+                    ),
+                    copy: chain.clone(),
+                    of,
+                })
+            }
+            Cause::Aside { chain, .. } => {
+                let of = copy_of(chain);
+                Some(Notice::Reset {
+                    words: format!(
+                        "Part of what this device keeps of {of} could not be read and is set aside. The rest works. A reset takes it all from the box again."
+                    ),
+                    copy: chain.clone(),
+                    of,
+                })
+            }
+            Cause::Stranded { chain, acts } => {
+                let changes = plural(*acts, "change", "changes");
+                let of = todos(chain);
+                Some(Notice::Told {
+                    short: format!("{acts} {changes} to {of} cannot be sent"),
+                    words: format!(
+                        "{acts} {changes} made here to {of} cannot be sent: the box now has a different store. This device keeps {} and sends {} if the box has the old store again.",
+                        plural(*acts, "it", "them"),
+                        plural(*acts, "it", "them")
+                    ),
+                })
+            }
         }
     }
+
+    fn detail(self) -> Detail {
+        let (name, why) = match self {
+            Cause::Word { chain, why } | Cause::Unread { chain, why } => (chain, why),
+            Cause::Behind { chain } => (
+                chain,
+                "the box answered with an earlier epoch than this device has heard".to_owned(),
+            ),
+            Cause::Aside { chain, what } => (chain, format!("kept aside: {what}")),
+            Cause::Stranded { chain, acts } => (
+                chain,
+                format!("{acts} unsent, written in a store the box no longer serves"),
+            ),
+        };
+        Detail {
+            name,
+            why,
+            resting: BTreeSet::new(),
+        }
+    }
+}
+
+/// What the page tells the person, in words and by no object's name.
+#[derive(Debug, Serialize)]
+#[serde(tag = "type")]
+enum Notice {
+    /// The box refused a change made here, for `why`; `resting` later ones wait on it, and a reset
+    /// of `copy`, which holds `of`, lets go of them all. The page finds what the change was by its
+    /// `name`.
+    Refused {
+        name: String,
+        why: String,
+        resting: usize,
+        copy: String,
+        of: String,
+    },
+    /// To know, with nothing to press.
+    Told {
+        #[serde(skip)]
+        short: String,
+        words: String,
+    },
+    /// `copy`, which holds `of`, is mended by a reset from the box.
+    Reset {
+        copy: String,
+        #[serde(skip)]
+        of: String,
+        words: String,
+    },
+}
+
+/// One thing left out or said of a copy, by its name, for whoever looks into it in Settings.
+#[derive(Debug, Serialize)]
+struct Detail {
+    name: String,
+    why: String,
+    resting: BTreeSet<String>,
 }
 
 /// A name that is no object: its least why, every object resting on it, and `Reset` where the box
@@ -130,14 +223,13 @@ struct Object {
 }
 
 /// A semilattice whose bottom is `Left::default()`: names and chains by union, each keeping its
-/// least why (and a name every object resting on it), and rows as a set. It prints with the line
-/// that says it (`said`).
+/// least why (and a name every object resting on it), and what is said of the copies as a set.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 #[serde(into = "Printed")]
 pub(crate) struct Left {
     objects: BTreeMap<String, Object>,
     chains: BTreeMap<String, String>,
-    rows: BTreeSet<Row>,
+    rows: BTreeSet<Cause>,
 }
 
 /// What a reader tells: `{objects, chains, rows}`.
@@ -167,26 +259,12 @@ struct ToldChain {
     why: String,
 }
 
-/// An object left out as the page draws it: `cure` names the copy to reset, where that lets go of it.
-#[derive(Serialize)]
-struct LeftObject {
-    name: String,
-    why: String,
-    resting: BTreeSet<String>,
-    cure: Option<Remedy>,
-}
-
-#[derive(Serialize)]
-struct Remedy {
-    copy: String,
-}
-
+/// `said` is the notices in one line, empty when there are none.
 #[derive(Serialize)]
 struct Printed {
-    objects: Vec<LeftObject>,
-    chains: Vec<ToldChain>,
-    rows: Vec<Row>,
     said: String,
+    notices: Vec<Notice>,
+    details: Vec<Detail>,
 }
 
 fn least(held: &mut String, why: String) {
@@ -194,8 +272,6 @@ fn least(held: &mut String, why: String) {
         *held = why;
     }
 }
-
-use suzatary_base::spelling::plural;
 
 impl Left {
     fn join(&mut self, other: Left) {
@@ -222,74 +298,75 @@ impl Left {
         self.rows.extend(other.rows);
     }
 
-    fn objects_said(&self) -> String {
-        let n = self.objects.len();
-        let resting = self
-            .objects
-            .values()
-            .flat_map(|o| &o.resting)
-            .collect::<BTreeSet<_>>()
-            .len();
-        format!(
-            "{n} {} on this device {} left out ({resting} resting on {})",
-            plural(n, "object", "objects"),
-            plural(n, "was", "were"),
-            plural(n, "it", "them"),
-        )
+    fn notices(&self) -> Vec<Notice> {
+        let refused = self.objects.iter().filter_map(|(name, o)| {
+            let copy = o.copy.clone()?;
+            Some(Notice::Refused {
+                name: name.clone(),
+                why: o.why.trim_end_matches('.').to_owned(),
+                resting: o.resting.len(),
+                of: copy_of(&copy),
+                copy,
+            })
+        });
+        let chains = self.chains.keys().map(|chain| {
+            let of = todos(chain);
+            Notice::Told {
+                short: format!("{of} cannot be read here"),
+                words: format!("This device cannot read {of} yet, so a todo that waits on one of them shows no price until it can."),
+            }
+        });
+        refused
+            .chain(chains)
+            .chain(self.rows.iter().filter_map(Cause::notice))
+            .collect()
     }
+}
 
-    fn chains_said(&self) -> String {
-        match self.chains.keys().collect::<Vec<_>>()[..] {
-            [chain] => format!(
-                "the chain {chain} could not be read, so what refers into it is unpriced until it reads"
-            ),
-            _ => format!(
-                "{} chains could not be read, so what refers into them is unpriced until they read",
-                self.chains.len()
-            ),
-        }
-    }
-
-    /// A copy is said to need the owner only where the owner can do something for it: a reset
-    /// that writes over it. A row with no cure is a word about the copy, never a call.
-    fn rows_said(&self) -> String {
-        let (asking, telling): (Vec<&Row>, Vec<&Row>) =
-            self.rows.iter().partition(|r| r.cure == Cure::Reset);
-        let mut parts = Vec::new();
-        match asking[..] {
-            [] => {}
-            [one] => parts.push(format!("this device's copy of {} needs you", one.chain)),
-            _ => parts.push(format!("{} of this device's copies need you", asking.len())),
-        }
-        match telling[..] {
-            [] => {}
-            [one] => parts.push(format!("a word on this device's copy of {}", one.chain)),
-            _ => parts.push(format!(
-                "a word on {} of this device's copies",
-                telling.len()
-            )),
-        }
-        parts.join("; ")
-    }
-
-    /// The one line: what was left out of what was read, then what could not be read at all, then
-    /// what this device keeps.
-    fn said(&self) -> String {
-        let parts = [
-            (!self.objects.is_empty()).then(|| self.objects_said()),
-            (!self.chains.is_empty()).then(|| self.chains_said()),
-            (!self.rows.is_empty()).then(|| self.rows_said()),
-        ];
-        let line = parts.into_iter().flatten().collect::<Vec<_>>().join("; ");
-        suzatary_base::spelling::capitalised(&line)
-    }
+/// The notices in one line: the refused changes, then what is to know, then the copies to reset.
+fn said(notices: &[Notice]) -> String {
+    let refused = notices
+        .iter()
+        .filter(|n| matches!(n, Notice::Refused { .. }))
+        .count();
+    let told = notices.iter().filter_map(|n| match n {
+        Notice::Told { short, .. } => Some(short.clone()),
+        Notice::Refused { .. } | Notice::Reset { .. } => None,
+    });
+    let resets: BTreeSet<&str> = notices
+        .iter()
+        .filter_map(|n| match n {
+            Notice::Reset { of, .. } => Some(of.as_str()),
+            Notice::Refused { .. } | Notice::Told { .. } => None,
+        })
+        .collect();
+    let refusals = match refused {
+        0 => None,
+        1 => Some("the box refused a change you made here".to_owned()),
+        n => Some(format!("the box refused {n} changes you made here")),
+    };
+    let mending = match resets.iter().collect::<Vec<_>>()[..] {
+        [] => None,
+        [of] => Some(format!("this device's copy of {of} needs a reset")),
+        _ => Some(format!(
+            "{} of this device's copies need a reset",
+            resets.len()
+        )),
+    };
+    let line = refusals
+        .into_iter()
+        .chain(told)
+        .chain(mending)
+        .collect::<Vec<_>>()
+        .join("; ");
+    suzatary_base::spelling::capitalised(&line)
 }
 
 impl Left {
     /// What `reader` told, each object a reset of the reader's copy lets go of marked as such.
     fn of(reader: &str, told: Told) -> Left {
         let mut left = Left {
-            rows: told.rows.into_iter().map(Row::from).collect(),
+            rows: told.rows.into_iter().collect(),
             ..Left::default()
         };
         for o in told.objects {
@@ -317,25 +394,24 @@ impl Left {
 
 impl From<Left> for Printed {
     fn from(left: Left) -> Printed {
-        let said = left.said();
+        let notices = left.notices();
+        let objects = left.objects.into_iter().map(|(name, o)| Detail {
+            name,
+            why: o.why,
+            resting: o.resting,
+        });
+        let chains = left.chains.into_iter().map(|(name, why)| Detail {
+            name,
+            why,
+            resting: BTreeSet::new(),
+        });
         Printed {
-            objects: left
-                .objects
-                .into_iter()
-                .map(|(name, o)| LeftObject {
-                    name,
-                    why: o.why,
-                    resting: o.resting,
-                    cure: o.copy.map(|copy| Remedy { copy }),
-                })
+            said: said(&notices),
+            notices,
+            details: objects
+                .chain(chains)
+                .chain(left.rows.into_iter().map(Cause::detail))
                 .collect(),
-            chains: left
-                .chains
-                .into_iter()
-                .map(|(chain, why)| ToldChain { chain, why })
-                .collect(),
-            rows: left.rows.into_iter().collect(),
-            said,
         }
     }
 }
@@ -354,8 +430,7 @@ impl LeftOut {
     }
 
     /// `left` (`{objects, chains, rows}`, each row a `Cause`) as what `reader` last left out;
-    /// answers the join of every reader's with its line (`{objects, chains, rows, said}`), each
-    /// part in name order, or `undefined` when that join did not move.
+    /// answers the join of every reader's as `{said, notices, details}`, or `undefined` when that join did not move.
     pub fn told(&mut self, reader: &str, left: &str) -> Result<Option<String>, JsError> {
         let left = Left::of(
             reader,
@@ -422,6 +497,7 @@ mod tests {
             pick(&NAMES).prop_map(|chain| Cause::Behind { chain }),
             (pick(&NAMES), pick(&WHYS)).prop_map(|(chain, why)| Cause::Unread { chain, why }),
             (pick(&NAMES), pick(&WHYS)).prop_map(|(chain, what)| Cause::Aside { chain, what }),
+            (pick(&NAMES), 1..3usize).prop_map(|(chain, acts)| Cause::Stranded { chain, acts }),
         ];
         (
             prop::collection::vec(object, 0..4),
@@ -445,9 +521,9 @@ mod tests {
         j
     }
 
-    fn said(told: &str) -> String {
+    fn line(told: &str) -> String {
         let left = serde_json::from_str::<Told>(told).expect("a telling reads");
-        Left::of("r", left).said()
+        Printed::from(Left::of("r", left)).said
     }
 
     proptest! {
@@ -483,51 +559,31 @@ mod tests {
         }
     }
 
+    /// The page is silent where nothing is lost and nothing is to be done; Settings still names it.
     #[test]
-    fn what_was_left_out_is_said_in_one_line() {
-        let empty = r#"{"objects":[],"chains":[],"rows":[]}"#;
-        assert_eq!(said(empty), "");
-        assert_eq!(
-            said(
-                r#"{"objects":[{"name":"a1","why":"w","resting":["b2","c3"]}],"chains":[],"rows":[]}"#
-            ),
-            "1 object on this device was left out (2 resting on it)"
-        );
-        assert_eq!(
-            said(
-                r#"{"objects":[{"name":"a1","why":"w","resting":[]},{"name":"b2","why":"w","resting":["c3"]}],"chains":[{"chain":"x","why":"w"},{"chain":"y","why":"w"}],"rows":[]}"#
-            ),
-            "2 objects on this device were left out (1 resting on them); 2 chains could not be read, so what refers into them is unpriced until they read"
-        );
-        assert_eq!(
-            said(r#"{"objects":[],"chains":[{"chain":"life","why":"w"}],"rows":[]}"#),
-            "The chain life could not be read, so what refers into it is unpriced until it reads"
-        );
+    fn what_needs_no_person_is_said_nowhere_but_in_the_details() {
+        let told = r#"{"objects":[{"name":"a1","why":"not held","resting":["b2"]}],"chains":[],"rows":[{"type":"Word","chain":"store/topics","why":"w"}]}"#;
+        let left = Left::of("r", serde_json::from_str(told).expect("a telling reads"));
+        let printed = Printed::from(left);
+        assert_eq!(printed.said, "");
+        assert!(printed.notices.is_empty());
+        let named: Vec<&str> = printed.details.iter().map(|d| d.name.as_str()).collect();
+        assert_eq!(named, ["a1", "store/topics"]);
     }
 
-    /// A copy is said to need the owner only where a reset can help it.
     #[test]
-    fn a_row_asks_for_the_owner_only_where_a_reset_helps() {
+    fn what_a_person_must_know_is_said_in_one_line_of_their_words() {
         assert_eq!(
-            said(
-                r#"{"objects":[],"chains":[],"rows":[{"type":"Unread","chain":"store/lines","why":"w"},{"type":"Aside","chain":"store/asks","what":"w"},{"type":"Behind","chain":"store/inbox"},{"type":"Word","chain":"store/topics","why":"w"}]}"#
+            line(
+                r#"{"objects":[{"name":"a1","why":"w","resting":[],"cure":"Reset"}],"chains":[{"chain":"life","why":"w"}],"rows":[{"type":"Unread","chain":"store/lines","why":"w"},{"type":"Stranded","chain":"life","acts":1}]}"#
             ),
-            "2 of this device's copies need you; a word on 2 of this device's copies"
+            "The box refused a change you made here; the “life” todos cannot be read here; 1 change to the “life” todos cannot be sent; this device's copy of conversations needs a reset"
         );
-        let behind = serde_json::from_str::<Told>(
-            r#"{"objects":[],"chains":[],"rows":[{"type":"Behind","chain":"c"}]}"#,
-        )
-        .expect("reads");
-        let [row] = Left::of("r", behind)
-            .rows
-            .into_iter()
-            .collect::<Vec<_>>()
-            .try_into()
-            .expect("one row");
-        assert_eq!(row.cure, Cure::Word);
-        assert!(
-            row.why
-                .starts_with("the box answered with an earlier epoch")
+        assert_eq!(
+            line(
+                r#"{"objects":[],"chains":[],"rows":[{"type":"Unread","chain":"store/lines","why":"w"},{"type":"Aside","chain":"store/chain/life","what":"w"}]}"#
+            ),
+            "2 of this device's copies need a reset"
         );
     }
 }

@@ -79,6 +79,15 @@ pub struct Device {
     pub(crate) budget: f64,
     pub(crate) host: String,
     pub(crate) signing: Signing,
+    pub(crate) left_out: Vec<LeftOut>,
+}
+
+/// What a reading of this device left out, or a word on a copy it keeps, by its own name.
+#[derive(Debug, Clone, FromJson, TS)]
+pub(crate) struct LeftOut {
+    pub(crate) name: String,
+    pub(crate) why: String,
+    pub(crate) resting: Vec<String>,
 }
 
 #[derive(Debug, Clone, Copy, FromJson, TS)]
@@ -1164,6 +1173,23 @@ fn renewal(m: &Model, first: bool, label: &str) -> Node<Msg> {
     }
 }
 
+fn left_out(all: &[LeftOut]) -> Node<Msg> {
+    let line = |l: &LeftOut| {
+        let resting = (!l.resting.is_empty()).then(|| {
+            format!(
+                " Resting on it, and left out too: {}.",
+                l.resting.join(", ")
+            )
+        });
+        view! { Li [view! { Code [l.name.as_str()] }, format!(": {}.", l.why.trim_end_matches('.')), resting] }
+    };
+    disclosure(
+        "settingsleftout",
+        format!("For a developer: what this device left out ({})", all.len()),
+        view! { Ul "settingsmeta" => all.iter().map(|l| (format!("{}:{}", l.name, l.why), line(l))) },
+    )
+}
+
 fn device(m: &Model, d: &Device) -> Node<Msg> {
     let mb = |bytes: f64| format!("{:.1} MB", bytes / (1024.0 * 1024.0));
     let pieces = suzatary_base::spelling::plural(d.usage.count, "piece", "pieces");
@@ -1238,6 +1264,7 @@ fn device(m: &Model, d: &Device) -> Node<Msg> {
             "key",
             view! { P "settingsmeta settingskey" {Data("key") => key} [said(&d.signing)] },
         )),
+        (!d.left_out.is_empty()).then(|| ("leftout", left_out(&d.left_out))),
     ];
     view! { Section "settingsdevice" => head.into_iter().flatten().chain(acts).map(|(k, n)| (k.to_owned(), n)) }
 }
