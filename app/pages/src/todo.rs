@@ -1041,7 +1041,7 @@ impl Model {
         (!held.is_empty()).then(|| view! { Div "cardmeta" [held] })
     }
 
-    fn fulfil(&self, e: &Entry) -> Node<Msg> {
+    fn fulfil(&self, e: &Entry) -> Option<Node<Msg>> {
         let needs = match &self.fold {
             Reading::Val { v: Some(f) } => Some(f.needs(&self.chain)),
             Reading::Val { v: None } | Reading::Loading | Reading::Error { .. } => None,
@@ -1051,16 +1051,14 @@ impl Model {
             .is_some_and(|n| !n.on(&e.todo).is_empty())
             .then(|| chip("waiting", ""));
         let titled = |todo: &str| self.titled(todo);
-        match needs.and_then(|n| n.listed(&e.todo)) {
-            None => view! { Div "todofulfil" [view! { Span "todopct" [own] }, waiting] },
-            Some(listed) => view! { Div "todofulfil" [
-                match listed {
-                    Listed::Raised { by, .. } => view! { Span "todoraised" ["raised by ", view! { A {Href => Place::Todo(by).href()} [titled(by)] }] },
-                    Listed::Priced { .. } | Listed::Missed { .. } | Listed::Unpriced => view! { Span "todoraised" },
-                },
-                waiting,
-            ] },
-        }
+        let said = match needs.and_then(|n| n.listed(&e.todo)) {
+            None => Some(view! { Span "todopct" [own] }),
+            Some(Listed::Raised { by, .. }) => Some(
+                view! { Span "todoraised" ["raised by ", view! { A {Href => Place::Todo(by).href()} [titled(by)] }] },
+            ),
+            Some(Listed::Priced { .. } | Listed::Missed { .. } | Listed::Unpriced) => None,
+        };
+        (said.is_some() || waiting.is_some()).then(|| view! { Div "todofulfil" [said, waiting] })
     }
 
     fn body(&self, e: &Entry) -> Vec<Node<Msg>> {

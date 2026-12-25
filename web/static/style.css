@@ -833,9 +833,7 @@ a {
   padding: var(--s-3) var(--s-3) 0;
 }
 
-/* A todo's page shows its number in ink; its thirty-day line is in the price box below. */
-/* At most two fifths of the head, so the situations it moves shorten on their lines and the title
-   keeps the rest whole. */
+/* A situation's number in ink, or the todo that raises this one. At most two fifths of the head, so the title keeps the rest. */
 .todofulfil {
   float: right;
   max-width: 40%;
