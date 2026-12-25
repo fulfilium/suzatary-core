@@ -1,6 +1,7 @@
 //! A replica of a store whose nodes are its objects: the rows of its pull beside what this
 //! replica wrote. Every [`Move`] is a join, so two tabs' moves in any order hold the same replica.
 
+use std::cell::LazyCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::convert::Infallible;
 
@@ -280,28 +281,36 @@ impl<N: Node> Objects<N> {
         Move::Own(self.own.letting_go(names))
     }
 
+    /// `ask` with the test of a name the rows hold. The first name asked reads the rows, so a
+    /// replica with no write of its own never joins an unlanded pull to its rows.
+    fn beside_rows<R>(&self, ask: impl FnOnce(&dyn Fn(&Hash) -> bool) -> R) -> R {
+        let holding = LazyCell::new(|| self.rows.holding());
+        let reading = LazyCell::new(|| holding.replica().read());
+        ask(&|name| reading.holds(name))
+    }
+
     /// Every write the box has not taken and the rows do not hold, signatures included, each with
     /// its answer: what letting go loses.
     #[must_use]
     pub fn untaken(&self) -> Vec<&Own<Object>> {
-        let holding = self.rows.holding();
-        let reading = holding.replica().read();
-        self.own
-            .untaken()
-            .filter(|own| !reading.holds(own.node.name()))
-            .collect()
+        self.beside_rows(|held| {
+            self.own
+                .untaken()
+                .filter(|own| !held(own.node.name()))
+                .collect()
+        })
     }
 
     /// [`Writes::held`], less what the rows hold.
     #[must_use]
     pub fn held(&self) -> Vec<(&Object, Standing)> {
-        let holding = self.rows.holding();
-        let reading = holding.replica().read();
-        self.own
-            .held()
-            .into_iter()
-            .filter(|(node, _)| !reading.holds(node.name()))
-            .collect()
+        self.beside_rows(|held| {
+            self.own
+                .held()
+                .into_iter()
+                .filter(|(node, _)| !held(node.name()))
+                .collect()
+        })
     }
 
     /// What this replica says of the object `name`, the one that spells a decision's event: held
@@ -371,9 +380,7 @@ impl<N: Node> Objects<N> {
 
     #[must_use]
     pub fn unsent(&self) -> Vec<&Object> {
-        let holding = self.rows.holding();
-        let reading = holding.replica().read();
-        self.own.unsent(|name| reading.holds(name))
+        self.beside_rows(|held| self.own.unsent(held))
     }
 
     #[must_use]
@@ -389,10 +396,7 @@ impl<N: Node> Objects<N> {
     /// The unsent changes no signature of this replica covers; a refused signature covers none.
     #[must_use]
     pub fn unsigned<E: Schema>(&self, schema: &E::Vocabulary) -> Vec<&Object> {
-        let holding = self.rows.holding();
-        let reading = holding.replica().read();
-        self.own
-            .unsigned(|name| reading.holds(name), |o| role::<E>(schema, o))
+        self.beside_rows(|held| self.own.unsigned(held, |o| role::<E>(schema, o)))
     }
 
     /// [`Objects::unsent`] in posts that each fit `fit`, each change beside its signatures.
@@ -403,14 +407,7 @@ impl<N: Node> Objects<N> {
         fit: crate::replica::writes::Fit,
         weight: impl Fn(&Object) -> usize,
     ) -> Vec<Vec<&Object>> {
-        let holding = self.rows.holding();
-        let reading = holding.replica().read();
-        self.own.pieces(
-            |name| reading.holds(name),
-            |o| role::<E>(schema, o),
-            fit,
-            weight,
-        )
+        self.beside_rows(|held| self.own.pieces(held, |o| role::<E>(schema, o), fit, weight))
     }
 }
 
