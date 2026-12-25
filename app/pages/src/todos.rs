@@ -6,9 +6,7 @@ use crate::part::{Mark, PieKind};
 use components::layers::Opener;
 use components::sheet::Sheet as Panel;
 use components::stack::Named as _;
-use components::{
-    Chosen, Disclosure, Fold, Folds, Go, Header, Inset, Role, Switch, choice, toggle,
-};
+use components::{Chosen, Disclosure, Fold, Folds, Go, Inset, Role, Shows, Switch, choice, toggle};
 use prodrome_json::FromJson;
 use prosopon::ToastKind;
 use std::collections::{BTreeMap, BTreeSet};
@@ -2255,7 +2253,7 @@ impl Model {
                     Some(id) => self.entry(id).map_or_else(|| id.to_owned(), headline),
                     None => label(&n.place),
                 };
-                let header = Header::drawn(
+                let header = Shows::drawn(
                     format!("{said}, {count} open"),
                     vec![
                         view! { Span "grouplabel" [match id {

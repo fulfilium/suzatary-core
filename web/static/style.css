@@ -3686,7 +3686,7 @@ h1[tabindex="-1"]:focus {
 
 /* Inside the capsule the box has the capsule's border. */
 .composefield .prosopon-field-input {
-  --field-edge: transparent;
+  --control-edge: transparent;
   background: none;
   outline: none;
 }
