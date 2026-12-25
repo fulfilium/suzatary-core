@@ -1,7 +1,7 @@
 //! One todo as a row: what it asks, what it does for its goals, and what can be done with it.
 
 use chrono::NaiveDate;
-use components::{Disclosure, Fold, Go, Header, Tick, button, checkbox, unfolds};
+use components::{Disclosure, Fold, Go, Shows, Tick, button, checkbox, unfolds};
 use suzatary_base::reference::Reference;
 use suzatary_record::wire::{Does, Work};
 use suzatary_todo::wire::todo::{Entry, EntryState};
@@ -125,7 +125,7 @@ impl Model {
             Shown::Past(_) | Shown::Next(_) | Shown::Waiting(_) | Shown::Other(_) => Vec::new(),
         };
         let opening = Disclosure::new(
-            Header::drawn(headline(e), vec![parts::title(Some(e), &e.todo)]),
+            Shows::drawn(headline(e), vec![parts::title(Some(e), &e.todo)]),
             fold,
             format!("row-{key}"),
         )

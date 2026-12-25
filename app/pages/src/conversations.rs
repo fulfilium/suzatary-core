@@ -8,7 +8,7 @@ use viewtree::kit::Reading;
 use viewtree::{Node, Program, view};
 
 use crate::chats::{self, Search, Searching};
-use crate::chrome::{self, Chrome, Masthead, Shape, Status, link};
+use crate::chrome::{self, Chrome, Masthead, Shape, Status, told};
 use crate::needsyou::Route;
 use crate::places::Place;
 use crate::runtime::{self, Context, Effect, Listening, Local};
@@ -140,7 +140,10 @@ impl Program for Conversations {
             back: None,
             legend: None,
             now: vec![
-                view! { P "legend chatsmemory" [link("", Place::Memory, "What the secretary remembers")] },
+                told(
+                    "chatsmemory",
+                    components::link("What the secretary remembers", Place::Memory.href()),
+                ),
                 chats::head(&m.search, &m.context.reach, Msg::Searched),
             ],
             shape: Shape::Rows,

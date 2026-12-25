@@ -23,14 +23,16 @@ use suzatary_topics::wire::topics::{
     TopicsPayload, TurnRow, Waiting,
 };
 use ts_rs::TS;
-use viewtree::Attr::{AriaLabel, Class, Data, Disabled, Href, Role, Title, Type};
+use viewtree::Attr::{AriaLabel, Class, Data, Disabled, Href, Title, Type};
 use viewtree::kit::Reading;
 use viewtree::node::{lazy, slot};
 use viewtree::{Node, Printed, Program, view};
 
 use crate::answer::{self, Dressable, Dressed};
 use crate::chats::{self, Search, Searching};
-use crate::chrome::{self, Chips, Chrome, Masthead, Shape, Status, link, mark, para, pie, prose};
+use crate::chrome::{
+    self, Chips, Chrome, Masthead, Shape, Status, link, mark, para, pie, prose, state, told,
+};
 use crate::composer::{self, Composer};
 use crate::conversation::Spoken;
 use crate::named::Known;
@@ -439,11 +441,14 @@ impl Program for Secretary {
             back: None,
             legend: None,
             now: vec![
-                view! { P "legend chatsmemory" [
-                    link("", Place::Conversations, "Conversations"),
-                    " · ",
-                    link("", Place::Memory, "What the secretary remembers"),
-                ] },
+                told(
+                    "chatsmemory",
+                    [
+                        components::link("Conversations", Place::Conversations.href()),
+                        " · ".into(),
+                        components::link("What the secretary remembers", Place::Memory.href()),
+                    ],
+                ),
                 head,
             ],
             shape: Shape::Turns,
@@ -972,9 +977,9 @@ fn said(s: &Stream, chosen: &[String], asking: bool) -> Option<Node<Msg>> {
             and(chosen)
         )
     };
-    Some(view! { P "streamsaid legend" [
+    Some(view! { Div "streamsaid" [
         more.then(|| vec![view! { Span {Title => format!("{shown} of {} rounds shown", s.total)} [pie(share, PieKind::Neutral, PieMotion::Follows)] }, viewtree::node::text(" ")]),
-        words,
+        components::sentence(components::Telling::Note, words),
         more.then(|| vec![viewtree::node::text(" "), view! { Button "act act-earlier" {Type => "button", Disabled => asking} @click(Msg::Earlier) ["Earlier"] }]),
         (!chosen.is_empty()).then(|| vec![viewtree::node::text(" "), link("streamall", Place::Secretary(&[]), "All rounds")]),
     ] })
@@ -1116,7 +1121,7 @@ fn sheet(m: &Model, bar: &[TopicInUse]) -> Option<Node<Msg>> {
         Some(_) => (words, Ok(Go::Act(Msg::Submit))),
         None => (String::new(), Err(words)),
     };
-    let said = view! { P "topicsaid legend" {Role => "status"} [will] };
+    let said = state("topicsaid", will);
     let write = if renaming.is_some() { "Rename" } else { "Add" };
     let panel = Panel::new(
         Sheeted::Topic.id(),

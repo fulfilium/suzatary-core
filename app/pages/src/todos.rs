@@ -9,9 +9,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use chrono::NaiveDate;
 use components::layers::Opener;
-use components::{
-    Chosen, Count, Disclosure, Fold, Folds, Go, Header, Inset, Label, button, choice,
-};
+use components::{Chosen, Count, Disclosure, Fold, Folds, Go, Inset, Label, Shows, button, choice};
 use prodrome_json::FromJson;
 use prosopon::{Slot, ToastKind, answered, hold, keys, read, watch};
 use serde::{Deserialize, Serialize};
@@ -1352,7 +1350,7 @@ impl Model {
         };
         (n > 0).then(|| {
             Disclosure::new(
-                Header::from(Label::counted(
+                Shows::from(Label::counted(
                     words,
                     Count {
                         shown: n.to_string(),

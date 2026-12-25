@@ -94,27 +94,11 @@ fn generates_the_pages_boundary_types() {
     }
 }
 
-/// `web/static/look.css`. The library follows the device's theme alone, and a person can choose one here (`data-theme` on the
-/// root), so its dark block is written twice: for a dark device unless light is chosen, and for the choice of dark.
-fn stylesheet() -> String {
-    const OPENS: &str = "@media (prefers-color-scheme: dark) {\n  :root {\n";
-    const CLOSES: &str = "  }\n}\n";
-    let written = components::look::tokens_css(&suzatary_pages::look::LOOK);
-    let (day, rest) = written
-        .split_once(OPENS)
-        .expect("the library writes one dark block");
-    let (night, still) = rest.split_once(CLOSES).expect("the dark block ends");
-    format!(
-        "{day}@media (prefers-color-scheme: dark) {{\n  :root:not([data-theme=\"light\"]) {{\n{night}{CLOSES}\n\
-         :root[data-theme=\"dark\"] {{\n{night}}}\n{still}"
-    )
-}
-
 /// A stale stylesheet is rewritten and the test fails, so the next run passes and the change is in the diff.
 #[test]
 fn the_look_has_its_stylesheet_and_its_typefaces() {
     let web = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../web/static");
-    let current = stylesheet();
+    let current = components::look::tokens_css(&suzatary_pages::look::LOOK);
     for named in current.split("url(\"").skip(1) {
         let (file, _) = named.split_once('"').expect("a url ends");
         assert!(web.join(file).is_file(), "web/static lacks {file}");

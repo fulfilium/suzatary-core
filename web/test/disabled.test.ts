@@ -14,12 +14,17 @@ const block = (css: string, selector: string): string => {
   return css.slice(at, css.indexOf("}", at))
 }
 
-// The colours one set declares: the light set is every `:root` block of the two files, the dark one is every block under
-// `data-theme="dark"`.
+// The colours one set wears: the plain `:root` blocks of the two files, a `light-dark()` read by its side, then for the dark set the
+// blocks a chosen dark theme takes.
 const roles = (set: "light" | "dark"): Map<string, string> => {
-  const opens = set === "light" ? /^:root \{([^}]*)\}/gm : /^:root\[data-theme="dark"\] \{([^}]*)\}/gm
-  const text = [...tokens.matchAll(opens)].map(m => m[1] ?? "").join("\n")
-  return new Map([...text.matchAll(/--([a-z0-9-]+):\s*(#[0-9a-f]{6})/g)].map(m => [m[1] ?? "", m[2] ?? ""]))
+  const text = (opens: RegExp): string => [...tokens.matchAll(opens)].map(m => m[1] ?? "").join("\n")
+  const plain = text(/^:root \{([^}]*)\}/gm)
+  const dark = text(/^:root:where\(\[data-theme="dark"\]\) \{([^}]*)\}/gm)
+  assert.ok(dark.length > 0, "the look has a dark set")
+  const one = [...plain.matchAll(/--([a-z0-9-]+):\s*(#[0-9a-f]{6})/g)].map((m): [string, string] => [m[1] ?? "", m[2] ?? ""])
+  const both = [...plain.matchAll(/--([a-z0-9-]+):\s*light-dark\((#[0-9a-f]{6}), (#[0-9a-f]{6})\)/g)].map((m): [string, string] => [m[1] ?? "", (set === "light" ? m[2] : m[3]) ?? ""])
+  const own = set === "light" ? [] : [...dark.matchAll(/--([a-z0-9-]+):\s*(#[0-9a-f]{6})/g)].map((m): [string, string] => [m[1] ?? "", m[2] ?? ""])
+  return new Map([...one, ...both, ...own])
 }
 
 const luminance = (hex: string): number => {

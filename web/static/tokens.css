@@ -18,30 +18,10 @@
 }
 
 :root {
-  --blue-35: #033975;
-  --blue-wash: #f1f6fc;
-  --blue-line: #cfe0f6;
-  --problem: #813600;
-  --problem-wash: #f2dece;
-  --accent: #033975;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    --blue-35: #74a8ed;
-    --blue-wash: #1e242c;
-    --blue-line: #2c415d;
-    --problem: #d0a688;
-    --problem-wash: #4e3b2d;
-    --accent: #74a8ed;
-  }
-}
-
-:root[data-theme="dark"] {
-  --blue-35: #74a8ed;
-  --blue-wash: #1e242c;
-  --blue-line: #2c415d;
-  --problem: #d0a688;
-  --problem-wash: #4e3b2d;
-  --accent: #74a8ed;
+  --blue-35: light-dark(#033975, #74a8ed);
+  --blue-wash: light-dark(#f1f6fc, #1e242c);
+  --blue-line: light-dark(#cfe0f6, #2c415d);
+  --problem: light-dark(#813600, #d0a688);
+  --problem-wash: light-dark(#f2dece, #4e3b2d);
+  --accent: light-dark(#033975, #74a8ed);
 }

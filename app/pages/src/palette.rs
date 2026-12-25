@@ -12,6 +12,7 @@ use viewtree::node::{Key, el};
 use viewtree::{Node, Tag, view};
 
 use crate::chats::DEBOUNCE_MS;
+use crate::chrome::told;
 use crate::destination;
 use crate::keys;
 use crate::named::Known;
@@ -418,17 +419,17 @@ impl Find {
             match group {
                 Group::Nothing => {}
                 Group::Note(words) => {
-                    rows.push(view! { P "legend palgroup" [label] });
-                    rows.push(view! { P "legend" [*words] });
+                    rows.push(told("palgroup", label));
+                    rows.push(told("", *words));
                 }
                 Group::Rows(found) => {
-                    rows.push(view! { P "legend palgroup" [label] });
+                    rows.push(told("palgroup", label));
                     rows.extend(found.iter().map(|r| row(r)));
                 }
             }
         }
         if rows.is_empty() {
-            rows.push(view! { P "legend" ["Nothing matches."] });
+            rows.push(told("", "Nothing matches."));
         }
         let field = el(Tag::Input)
             .set(Type, "text")
@@ -445,7 +446,7 @@ impl Find {
         view! { Div "palette" [
             field,
             view! { Div "palettelist" {Role => "listbox", AriaLabel => "results"} [rows] },
-            view! { P "legend" ["↑ ↓ to move, Enter to go, Escape to close."] },
+            told("", "↑ ↓ to move, Enter to go, Escape to close."),
         ] }
     }
 }

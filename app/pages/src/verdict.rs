@@ -191,7 +191,7 @@ mod tests {
         assert_eq!(
             named(|x| x.owing == Owing::Answer),
             [
-                "Act", "Endorse", "Keep", "NewKey", "Post", "Put", "Undoable"
+                "Act", "Endorse", "Forget", "Keep", "NewKey", "Post", "Put", "Undoable"
             ]
         );
         assert_eq!(named(|x| x.leaving == Verdict::Waits), Vec::<String>::new());

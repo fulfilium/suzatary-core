@@ -88,7 +88,7 @@
 }
 
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
+  :root:where(:not([data-theme="light"])) {
     --ground: #110c0d;
     --raised: #211b1c;
     --sheet: #191414;
@@ -111,26 +111,38 @@
   }
 }
 
-:root[data-theme="dark"] {
-    --ground: #110c0d;
-    --raised: #211b1c;
-    --sheet: #191414;
-    --fill: #332729;
-    --chosen: #622b35;
-    --ink: #eee5e6;
-    --note: #d7ced0;
-    --title: #e8b5b6;
-    --heading: #f1c4c4;
-    --act: #e8b5b6;
-    --main: #a84b59;
-    --main-held: #962f45;
-    --on-main: #fefbfb;
-    --rule: #5b2832;
-    --mark: #2e181c;
-    --mark-edge: #953c4b;
-    --edge: #aea5a6;
-    --danger: #fec0af;
-    --scrim: #0000008c;
+:root:where([data-theme="dark"]) {
+  --ground: #110c0d;
+  --raised: #211b1c;
+  --sheet: #191414;
+  --fill: #332729;
+  --chosen: #622b35;
+  --ink: #eee5e6;
+  --note: #d7ced0;
+  --title: #e8b5b6;
+  --heading: #f1c4c4;
+  --act: #e8b5b6;
+  --main: #a84b59;
+  --main-held: #962f45;
+  --on-main: #fefbfb;
+  --rule: #5b2832;
+  --mark: #2e181c;
+  --mark-edge: #953c4b;
+  --edge: #aea5a6;
+  --danger: #fec0af;
+  --scrim: #0000008c;
+}
+
+:where(:root) {
+  color-scheme: light dark;
+}
+
+:where(:root[data-theme="light"]) {
+  color-scheme: light;
+}
+
+:where(:root[data-theme="dark"]) {
+  color-scheme: dark;
 }
 
 @media (prefers-reduced-motion: reduce) {

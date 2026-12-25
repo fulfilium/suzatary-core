@@ -30,7 +30,7 @@ use viewtree::{Node, Program, view};
 
 use crate::chrome::{
     self, Chrome, Masthead, Pressing, Shape, Status, Width, chip, inline_wait, link, mark, para,
-    placeholder, value,
+    placeholder, state, told, value,
 };
 
 use crate::editing::{self, Editable, Editing, Stored};
@@ -1011,9 +1011,7 @@ impl Model {
             Some(e) => (self.head(e), self.body(e)),
             None => (view! { Div "todohead" }, Vec::new()),
         };
-        let offline = self.offline().map(|said| {
-            view! { P "legend offlinenote" {Role => "status"} [said] }
-        });
+        let offline = self.offline().map(|said| state("offlinenote", said));
         chrome::page_headed(c, view! { Div "todomast" [offline, head] }, status, body)
     }
 
@@ -1040,7 +1038,7 @@ impl Model {
 
     /// What stands under a field whose text the box refused to draw.
     fn undrawn(&self, e: &Entry, key: Option<&str>) -> Option<Node<Msg>> {
-        matches!(self.shown(e, key), Shown::Undrawn).then(|| para("legend", UNDRAWN))
+        matches!(self.shown(e, key), Shown::Undrawn).then(|| told("", UNDRAWN))
     }
 
     fn head(&self, e: &Entry) -> Node<Msg> {
@@ -1060,7 +1058,7 @@ impl Model {
             view! { Code "todoid" [e.todo.as_str()] },
             chips(e),
             self.held_by(),
-            note.map(|n| para("legend", n)),
+            note.map(|n| told("", n)),
         ] }
     }
 
@@ -1114,8 +1112,8 @@ impl Model {
             match &self.page.reading {
                 Reading::Loading => None,
                 Reading::Val { v } => Some(self.history(v)),
-                Reading::Error { .. } => Some(para(
-                    "legend",
+                Reading::Error { .. } => Some(told(
+                    "",
                     "Its links and its history are on the box, so they are not here now.",
                 )),
             },
@@ -1216,7 +1214,7 @@ impl Model {
 
     fn content(&self, e: &Entry) -> Node<Msg> {
         let Some(a) = &e.authored else {
-            return view! { Section [para("legend", "The words of this todo are not here yet, only what happened to it.")] };
+            return view! { Section [told("", "The words of this todo are not here yet, only what happened to it.")] };
         };
         let rich = |key: Option<&str>, source: &str, class: &str| {
             markup(class, self.block(e, key), source)
@@ -1368,7 +1366,7 @@ impl Model {
         Some(view! { Section "todomoves" [
             view! { H2 [heading] },
             self.dated(),
-            (!rest.is_empty()).then(|| para("legend", "Two writes disagree. Each is shown; the next write settles it.")),
+            (!rest.is_empty()).then(|| told("", "Two writes disagree. Each is shown; the next write settles it.")),
             candidates.iter().map(|work| self.work(e, work)).collect::<Vec<_>>(),
         ] })
     }
@@ -1377,7 +1375,7 @@ impl Model {
         let due = work.due.as_deref().map(|day| self.day(day));
         let ahead = work.goals.iter().any(|does| does.left.is_some());
         view! { Div "goalworks" [
-            due.as_ref().filter(|_| !ahead).map(|day| para("legend", format!("Due {day}"))),
+            due.as_ref().filter(|_| !ahead).map(|day| told("", format!("Due {day}"))),
             work.goals.iter().map(|does| self.goal(e, does, due.as_deref())).collect::<Vec<_>>(),
         ] }
     }
@@ -1448,8 +1446,8 @@ impl Model {
             Thirty::Answered { said: Err(e), .. } => para("problem", format!("No curve: {e}")),
             Thirty::Answered { said: Ok(days), .. } => match &days.own {
                 Sampled::Nothing => return None,
-                Sampled::Unheld => para(
-                    "legend",
+                Sampled::Unheld => told(
+                    "",
                     "This device does not have the history of this todo yet. The curve comes with it.",
                 ),
                 Sampled::Drawn { drawn } => crate::part::part(
@@ -1512,7 +1510,7 @@ impl Model {
                 view! { H2 ["Links"] },
                 out,
                 back,
-                para("legend", "These come from the words of the todos: one names the other."),
+                told("", "These come from the words of the todos: one names the other."),
             ] }
         })
     }
@@ -1534,7 +1532,7 @@ impl Model {
             view! { Div "history" [
                 Disclosure::new(format!("History ({n} {})", suzatary_base::spelling::plural(n, "event", "events")), self.fold(Part::History), "historybody").drawn("", Msg::Flip(Part::History), || vec![view! { Div "historybody" [
                 self.dated(),
-                para("legend", "Oldest first."),
+                told("", "Oldest first."),
                 view! { Ol "timeline" [p.stream.iter().map(|l| event(&self.context.offsets, l, p.diffs.get(&l.hash), &p.stream)).collect::<Vec<_>>()] },
                 (!p.calibrated.is_empty()).then(|| view! { Div "calibrated" [
                     view! { H3 ["How much it counts in its goals"] },
@@ -1564,7 +1562,7 @@ fn drawings(r: &Rich) -> [&FieldDrawing; 4] {
 
 /// The line over what the box's page holds, where the page is from before what stands above it.
 fn as_of(read: &str) -> Node<Msg> {
-    para("legend stale", format!("As of {read}"))
+    told("stale", format!("As of {read}"))
 }
 
 fn why(w: &suzatary_todo::reading::Why, dated: Option<Node<Msg>>) -> Node<Msg> {
@@ -1609,7 +1607,7 @@ fn source_block(s: &AuthoredSource) -> Node<Msg> {
         view! { Dt ["date"] }, view! { Dd [s.date.as_str()] },
     ] };
     if s.hash.is_empty() {
-        return view! { Div [facts, para("legend", "The mail itself was not kept with this todo, so there is nothing to open.")] };
+        return view! { Div [facts, told("", "The mail itself was not kept with this todo, so there is nothing to open.")] };
     }
     view! { Div [
         view! { A "sourcelink" {Href => Place::Message(&s.hash).href()} [
@@ -1669,7 +1667,7 @@ fn conflicts_block(e: &Entry) -> Option<Node<Msg>> {
     });
     let candidates = (e.candidates.len() > 1).then(|| {
         view! { Ol "candidates" [e.candidates.iter().map(|v| view! { Li [
-            para("legend", format!("{}, {}", v.actor, v.at.get(..10).unwrap_or_default())),
+            told("", format!("{}, {}", v.actor, v.at.get(..10).unwrap_or_default())),
             markup("todobody", v.rich.body.drawn().map(|(key, _)| key), &v.body),
         ] }).collect::<Vec<_>>()] }
     });

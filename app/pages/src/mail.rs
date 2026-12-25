@@ -12,7 +12,7 @@ use viewtree::Attr::{AriaLabel, Data, Disabled, Href, Title, Type};
 use viewtree::kit::Reading;
 use viewtree::{Node, Program, view};
 
-use crate::chrome::{self, Chrome, Masthead, Shape, mark, para};
+use crate::chrome::{self, Chrome, Masthead, Shape, mark, para, told};
 use crate::form;
 use crate::mailrow::{account, arrived, decided, folder, held, remembered, sender, subject, todo};
 use crate::pending::{Asks, Heard};
@@ -248,7 +248,7 @@ impl Program for Mail {
             width: crate::chrome::Width::Column,
             back: None,
             legend: None,
-            now: vec![para("legend", legend), search],
+            now: vec![told("", legend), search],
             shape: Shape::Rows,
         };
         let both = match (&m.first.reading, &m.watches.reading) {

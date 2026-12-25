@@ -1,7 +1,7 @@
 //! "How things stand": the goals as a tree, each with its level now and what is planned for it.
 
 use crate::chrome::para;
-use components::{Disclosure, Fold, Header};
+use components::{Disclosure, Fold, Shows};
 use suzatary_record::role::SITUATION;
 use suzatary_todo::one_store::Top;
 use suzatary_todo::wire::todo::{Entry, Fulfillment};
@@ -155,7 +155,7 @@ impl Model {
             None => headline(e),
         };
         let open = self.fold_of(&goal.place);
-        Disclosure::new(Header::drawn(said, title), open, format!("body-{}", goal.place))
+        Disclosure::new(Shows::drawn(said, title), open, format!("body-{}", goal.place))
             .with_button([(Data("field"), goal.place.clone()), (Data("todo"), e.todo.clone())])
             .drawn("goal", Msg::Fold(goal.place.clone(), open.flip()), || {
                 let below = counted(fold, &e.todo, &goal.place);

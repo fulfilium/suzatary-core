@@ -68,7 +68,7 @@ app.scene("an unconfirmed body is shown as source, not rendered", async () => {
     "an untrusted actor's markup must not become elements",
   );
   const note = await app.page.evaluate<string>(
-    `[...document.querySelectorAll(".todoview .legend")].map((e) => e.textContent).join(" ")`,
+    `[...document.querySelectorAll(".todoview .told")].map((e) => e.textContent).join(" ")`,
   );
   assert.match(note, /until you confirm it/);
 });

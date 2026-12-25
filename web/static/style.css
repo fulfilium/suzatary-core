@@ -39,14 +39,6 @@
   --sticky-top: calc(2.4rem + env(safe-area-inset-top));
 }
 
-:root[data-theme="light"] {
-  color-scheme: light;
-}
-
-:root[data-theme="dark"] {
-  color-scheme: dark;
-}
-
 .pie {
   display: inline-block;
   flex: none;
@@ -628,6 +620,12 @@ a {
   text-decoration: none;
 }
 
+/* Small words of a page (`chrome::told`): the library draws them, and this is their room. */
+.told {
+  margin: var(--s-3) 0;
+}
+
+/* The line typst writes over the calendar, and a conversation whose words are not here. */
 .legend {
   color: var(--note);
   font: var(--t-note);
@@ -2329,7 +2327,7 @@ body:has(#view.prosopon-tiled) > header {
 
 /* The async groups' label ("Mail", "Conversations") — a smaller, dimmer line
    ahead of their rows, never itself a row (project chain `searcheverything`).
-   `.legend` already sets the size and the dim colour; this only tightens the
+   The library's small sentence has the size and the dim colour; this only tightens the
    spacing around it inside the list. */
 .palgroup {
   margin: var(--s-with) 0 0;
@@ -2435,7 +2433,7 @@ h1[tabindex="-1"]:focus {
   margin-top: var(--s-1h);
 }
 
-.candidates .legend {
+.candidates .told {
   margin: 0;
 }
 
@@ -3578,7 +3576,7 @@ h1[tabindex="-1"]:focus {
 
 /* Inside the capsule the box has the capsule's border. */
 .composefield .prosopon-field-input {
-  --field-edge: transparent;
+  --control-edge: transparent;
   background: none;
   outline: none;
 }
@@ -4766,12 +4764,6 @@ h1[tabindex="-1"]:focus {
   background: var(--ground);
   color: var(--act);
   font: var(--t-note);
-}
-
-.panelheader .legend {
-  flex: 0 0 auto;
-  margin: 0;
-  white-space: nowrap;
 }
 
 /* What newly waits on the owner (`needsyou.ts`), in the flow under the header, so it covers no button. */

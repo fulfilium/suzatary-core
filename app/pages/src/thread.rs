@@ -7,7 +7,7 @@ use ts_rs::TS;
 use viewtree::Attr::Href;
 use viewtree::{Node, view};
 
-use crate::chrome::para;
+use crate::chrome::told;
 use crate::mailrow::{account, arrived, body, decided, remembered, sender, subject, todo};
 use crate::named::Names;
 use crate::places::{Place, Question};
@@ -108,10 +108,7 @@ impl View for Thread {
 
 fn block(offsets: &[Offset], p: &MailPage, open: Fold) -> Node<Msg> {
     let row = &p.message.row;
-    let cut = p
-        .message
-        .truncated
-        .then(|| para("legend", "Cut at 200 KB."));
+    let cut = p.message.truncated.then(|| told("", "Cut at 200 KB."));
     let who = format!("{} · {}", sender(row), arrived(offsets, row));
     view! { Div "why threadmsg" [
         Disclosure::new(who, open, format!("thread-{}", row.id)).drawn("", Msg::Fold(Folded::Message(row.id.clone()), open.flip()), || vec![view! { Div "threadbody" [
