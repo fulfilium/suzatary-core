@@ -1,0 +1,1 @@
+Change(genesis='66602cd0dec37d58d03eec9518ca805a7ac38ea912d2b0c366a0b67b4b9f50b6', deps=('d3d6e527af349b1dfba684cfad4b9a58a5711b9f319a9a613d3427c8330be32b',), event=Governs(decision='onelanguageeach', at=datetime(2026, 12, 25, 0, 0, 0), actor='assistant', areas=('app/pages', 'web')))
