@@ -178,7 +178,6 @@ export namespace program {
     }
   }
 
-
   type Args = {
     readonly MailPage: Omit<MailFlags, "context">
     readonly MessagePage: MessageAt

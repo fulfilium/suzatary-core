@@ -51,6 +51,7 @@ test("law: no message but the app's answer to this save ends it", async () => {
 test("a browser has no app to ask, and an app built before the method is outdated", () => {
   const before = new EventTarget()
   Reflect.set(before, portal.BRIDGE, { forget: () => {} })
-  assert.equal(portal.saver(new EventTarget()).type, "Browser")
-  assert.equal(portal.saver(before).type, "Outdated")
+  assert.equal(portal.saver(new EventTarget(), "Mozilla/5.0").type, "Browser")
+  assert.equal(portal.saver(new EventTarget(), `Mozilla/5.0 ${portal.AGENT}`).type, "Outdated")
+  assert.equal(portal.saver(before, "Mozilla/5.0").type, "Outdated")
 })

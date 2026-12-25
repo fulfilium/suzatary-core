@@ -1,14 +1,16 @@
 // The Android app and this page: what the page asks of it, through the object the app binds (`MainActivity.Bridge`),
-// and what the app says back. A browser binds nothing.
+// and what the app says back.
 
 export namespace portal {
   export const BRIDGE = "SuzataryShell"
+  // What the app adds to its user agent (`MainActivity.AGENT`), which an app too old to bind anything sends too.
+  export const AGENT = "SuzataryPortal"
 
   // What became of a save, in the app's words (`MainActivity.Answer`).
   export type Answer = "saved" | "dismissed" | "failed"
   export type Download = { readonly name: string; readonly media: string; readonly base64: string }
 
-  // Who can save a file here. An app built before `save` can only be updated.
+  // Who can save a file here. An app built before `save`, or before the whole object, can only be updated.
   export type Saver =
     | { readonly type: "Browser" }
     | { readonly type: "Outdated" }
@@ -50,9 +52,9 @@ export namespace portal {
     return v.answer === "saved" || v.answer === "dismissed" || v.answer === "failed" ? v.answer : null
   }
 
-  export const saver = (page: EventTarget = window): Saver => {
+  export const saver = (page: EventTarget = window, agent: string = navigator.userAgent): Saver => {
     const bridge = bound(page)
-    if (bridge === null) return { type: "Browser" }
+    if (bridge === null) return { type: agent.split(" ").includes(AGENT) ? "Outdated" : "Browser" }
     const f: unknown = Reflect.get(bridge, "save")
     if (typeof f !== "function") return { type: "Outdated" }
     return {
