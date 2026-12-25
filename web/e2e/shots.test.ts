@@ -1513,7 +1513,7 @@ const SHOTS: readonly Shot[] = [
         return true;
       })()`);
       await page.click(".deferbox .addbtn");
-      await page.waitFor(`document.getElementById("toast")?.textContent?.includes("deferred") === true`, {
+      await page.waitFor(`document.getElementById("toast")?.textContent?.includes("Put off to") === true`, {
         timeout: 4000,
       });
       await page.waitFor(`document.querySelector(".curvebox .curveplot") !== null`, { timeout: 8000 });
@@ -1548,7 +1548,7 @@ const SHOTS: readonly Shot[] = [
       await snap("defer-edited");
       await page.evaluate(day(new Date(Date.now() + 60 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10)));
       await page.click(".deferbox .addbtn");
-      await page.waitFor(`document.getElementById("toast")?.textContent?.includes("deferred") === true`, { timeout: 4000 });
+      await page.waitFor(`document.getElementById("toast")?.textContent?.includes("Put off to") === true`, { timeout: 4000 });
     },
   },
   // The conversation's rename open: its field, Rename and the new Cancel.

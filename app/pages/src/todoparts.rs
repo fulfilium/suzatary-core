@@ -614,9 +614,8 @@ pub(crate) fn said<A>(acting: Acting, title: &str, undo: impl FnOnce(Verb) -> A)
 /// How many entries stand in view before the rest fold into a disclosure.
 const IN_VIEW: usize = 3;
 
-/// The entries that reach `todo`, nearest first: each one's kind, the group or situation that
-/// holds it (left out where `todo` holds it), a mark for each candidate of a conflict, and its
-/// words as text. The entries past [`IN_VIEW`] sit in a disclosure that `flip` toggles.
+/// The entries a group's heading on the list draws: [`reaching_from`] over the ones `todo` holds
+/// itself, so no line names another holder.
 #[must_use]
 pub(crate) fn reaching<M: Clone + 'static>(
     held: &[Reaching],
@@ -625,9 +624,25 @@ pub(crate) fn reaching<M: Clone + 'static>(
     id: &str,
     flip: M,
 ) -> Option<Node<M>> {
+    reaching_from(held, todo, &str::to_owned, rest, id, flip)
+}
+
+/// The entries that reach `todo`, nearest first: each one's kind, the group or situation that
+/// holds it by the title `titled` gives it (left out where `todo` holds it), a mark for each
+/// candidate of a conflict, and its words as text. The entries past [`IN_VIEW`] sit in a
+/// disclosure that `flip` toggles.
+#[must_use]
+pub(crate) fn reaching_from<M: Clone + 'static>(
+    held: &[Reaching],
+    todo: &str,
+    titled: &dyn Fn(&str) -> String,
+    rest: Fold,
+    id: &str,
+    flip: M,
+) -> Option<Node<M>> {
     let (shown, folded) = held.split_at(IN_VIEW.min(held.len()));
     let list = |entries: &[Reaching]| {
-        view! { Ul "rationale" [entries.iter().map(|r| entry_line(r, todo)).collect::<Vec<_>>()] }
+        view! { Ul "rationale" [entries.iter().map(|r| entry_line(r, todo, titled)).collect::<Vec<_>>()] }
     };
     (!held.is_empty()).then(|| {
         view! { Div "entries" [
@@ -637,7 +652,7 @@ pub(crate) fn reaching<M: Clone + 'static>(
     })
 }
 
-fn entry_line<M>(r: &Reaching, todo: &str) -> Node<M> {
+fn entry_line<M>(r: &Reaching, todo: &str, titled: &dyn Fn(&str) -> String) -> Node<M> {
     let kind = match r.kind {
         EntryKind::Note => "note",
         EntryKind::Decision => "decision",
@@ -645,7 +660,7 @@ fn entry_line<M>(r: &Reaching, todo: &str) -> Node<M> {
     };
     view! { Li [
         chip(kind, "kind"),
-        (r.ancestor != todo).then(|| view! { A "chip cat" {Href => Place::Todo(&r.ancestor).href()} [r.ancestor.as_str()] }),
+        (r.ancestor != todo).then(|| view! { A "chip cat" {Href => Place::Todo(&r.ancestor).href()} [titled(&r.ancestor)] }),
         match r.standing {
             EntryStanding::Conflict => Some(chip("conflict", "prov")),
             EntryStanding::InForce => None,

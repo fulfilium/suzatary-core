@@ -1731,9 +1731,10 @@ impl Model {
     }
 
     fn noted(&self, p: &TodoPayload) -> Option<Node<Msg>> {
-        let held = crate::todoparts::reaching(
+        let held = crate::todoparts::reaching_from(
             &p.context,
             &self.id,
+            &|todo| self.titled(todo),
             self.fold(Part::Context),
             "contextrest",
             Msg::Flip(Part::Context),
