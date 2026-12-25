@@ -13,8 +13,8 @@ fn todo_entry() -> impl Strategy<Value = Value> {
         .prop_map(|(state, unconfirmed, rendered, (value, on_loop, unlinked), subs, waiting, conflicted)| {
             let drawing = |field: &str, v: &str| match (unconfirmed, rendered) {
                 (true, true | false) => json!({"kind": "source"}),
-                (false, true) => json!({"kind": "drawn", "key": format!("k-{field}"), "html": format!("<p>{v}</p>")}),
-                (false, false) => json!({"kind": "awaited", "key": format!("k-{field}")}),
+                (false, true) => json!({"kind": "drawn", "name": format!("k-{field}"), "html": format!("<p>{v}</p>")}),
+                (false, false) => json!({"kind": "awaited", "name": format!("k-{field}")}),
             };
             json!({
                 "todo": "renewcard", "state": state, "states": if conflicted { json!([state, "open"]) } else { json!([state]) },
@@ -418,13 +418,13 @@ proptest! {
         payload["links"] = json!({"out": [], "in": []});
         payload["entry"]["value"] = json!(0.3);
         let mut entry = payload["entry"].clone();
-        entry["authored"]["rich"]["body"] = json!({"kind": "awaited", "key": "k-new"});
+        entry["authored"]["rich"]["body"] = json!({"kind": "awaited", "name": "k-new"});
         entry["authored"]["body"] = json!("Renew the card *today*");
         if kept {
             entry["stream"] = json!(["a1", "a3"]);
         } else {
             let kind = if refused { "failed" } else { "awaited" };
-            payload["entry"]["authored"]["rich"]["body"] = json!({"kind": kind, "key": "k-new"});
+            payload["entry"]["authored"]["rich"]["body"] = json!({"kind": kind, "name": "k-new"});
         }
         let drawn = drawn_with_fold(&payload, &entry);
         prop_assert!(drawn.contains("*today*"), "drawn: {}", drawn);
@@ -459,7 +459,7 @@ proptest! {
         page.step(todo::Msg::Edit(todo::EditMsg::Toggle(true)));
         page.step(todo::Msg::Edit(todo::EditMsg::Body("typed".to_owned())));
         let mut later = payload.clone();
-        later["entry"]["authored"]["rich"]["body"] = json!({"kind": "drawn", "key": "k-body", "html": "<p>drawn later</p>"});
+        later["entry"]["authored"]["rich"]["body"] = json!({"kind": "drawn", "name": "k-body", "html": "<p>drawn later</p>"});
         if moved {
             later["entry"]["authored"]["detail"] = json!("changed under the edit");
         }

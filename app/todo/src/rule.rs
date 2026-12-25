@@ -36,7 +36,7 @@ impl Counts {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, FromJson, JsonSchema, ts_rs::TS)]
-pub struct Part {
+pub struct GroupPart {
     pub todo: String,
     pub title: String,
     pub counts: Counts,
@@ -51,7 +51,7 @@ fn by_count(a: &Edge, b: &Edge) -> Ordering {
 
 /// The parts of `group`, the one that counts most first and equal ones in the group's own order.
 #[must_use]
-pub fn parts(group: &Group, titled: &dyn Fn(&str) -> String) -> Vec<Part> {
+pub fn parts(group: &Group, titled: &dyn Fn(&str) -> String) -> Vec<GroupPart> {
     let mut edges: Vec<&Edge> = group.edges().iter().collect();
     edges.sort_by(|a, b| by_count(a, b));
     let [top, ..] = edges.as_slice() else {
@@ -64,7 +64,7 @@ pub fn parts(group: &Group, titled: &dyn Fn(&str) -> String) -> Vec<Part> {
     };
     edges
         .iter()
-        .map(|edge| Part {
+        .map(|edge| GroupPart {
             todo: edge.member.to_string(),
             title: title(edge),
             counts: if by_count(top, edge).is_eq() {

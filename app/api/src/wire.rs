@@ -134,7 +134,7 @@ pub struct TodoPayload {
     pub diffs: BTreeMap<String, Vec<FieldChange>>,
     /// What the group is made of, the part that counts most first; empty where the todo is no
     /// group.
-    pub parts: Vec<suzatary_todo::rule::Part>,
+    pub parts: Vec<suzatary_todo::rule::GroupPart>,
     /// What the groups that hold it changed in calibration, oldest first.
     pub calibrated: Vec<Calibrated>,
     /// What it does for its goals: one reading for the effects in force, several for a conflict;

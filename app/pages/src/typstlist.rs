@@ -450,7 +450,7 @@ mod tests {
         )
             .prop_map(|(n, body, rendered, state, (recurring, unconfirmed))| {
                 let source = json!({"kind": "source"});
-                let drawn = json!({"kind": "drawn", "key": "k", "html": "<p>r</p>"});
+                let drawn = json!({"kind": "drawn", "name": "k", "html": "<p>r</p>"});
                 let rich = json!({"body": if rendered { &drawn } else { &source },
                     "detail": source, "rationale": source, "waiting_on": source});
                 json!({"todo": format!("t{n}"), "state": state, "states": [state], "at": "", "claimed": "",

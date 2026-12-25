@@ -1077,7 +1077,7 @@ struct Printed<T> {
     reading: Urgency,
     /// What the group is made of, the part that counts most first; empty where the todo is no
     /// group.
-    parts: Vec<suzatary_todo::rule::Part>,
+    parts: Vec<suzatary_todo::rule::GroupPart>,
     /// What the groups that hold it changed in calibration, oldest first.
     calibrated: Vec<suzatary_todo::wire::todo::Calibrated>,
     /// What it does for its goals: one reading for the effects in force, several for a conflict;

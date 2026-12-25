@@ -26,7 +26,7 @@ const each = (r: Rich, f: (d: Drawing) => Drawing): Rich =>
   ({ body: f(r.body), detail: f(r.detail), rationale: f(r.rationale), waiting_on: f(r.waiting_on) })
 
 const unrendered = (es: readonly Entry[]): Entry[] =>
-  es.map(e => (e.authored === null ? e : { ...e, authored: { ...e.authored, rich: each(e.authored.rich, d => d.kind === "drawn" ? { kind: "awaited", key: d.key } : d) } }))
+  es.map(e => (e.authored === null ? e : { ...e, authored: { ...e.authored, rich: each(e.authored.rich, d => d.kind === "drawn" ? { kind: "awaited", name: d.name } : d) } }))
 
 test("a fold the box rendered, kept and read back into the same fold unrendered, is the fold again", async () => {
   const store = memory()

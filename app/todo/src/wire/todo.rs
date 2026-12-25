@@ -87,8 +87,8 @@ pub struct Rich {
     pub waiting_on: Drawing,
 }
 
-/// How far typst is with one text. A `key` is the text's key in the rendered-HTML tabulation
-/// ([`crate::template::Template::key`]).
+/// How far typst is with one text. Its `name` is what the rendered-HTML
+/// tabulation files the text under ([`crate::template::Template::key`]).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, FromJson, TS)]
 #[serde(tag = "kind", rename_all = "lowercase")]
 pub enum Drawing {
@@ -96,32 +96,32 @@ pub enum Drawing {
     Source,
     /// Not compiled yet.
     Awaited {
-        key: String,
+        name: String,
     },
     Drawn {
-        key: String,
+        name: String,
         html: String,
     },
     /// Typst refused this text.
     Failed {
-        key: String,
+        name: String,
     },
 }
 
 impl Drawing {
     #[must_use]
-    pub fn key(&self) -> Option<&str> {
+    pub fn name(&self) -> Option<&str> {
         match self {
             Self::Source => None,
-            Self::Awaited { key } | Self::Drawn { key, .. } | Self::Failed { key } => Some(key),
+            Self::Awaited { name } | Self::Drawn { name, .. } | Self::Failed { name } => Some(name),
         }
     }
 
-    /// The key and the HTML of a drawn text.
+    /// The name and the HTML of a drawn text.
     #[must_use]
     pub fn drawn(&self) -> Option<(&str, &str)> {
         match self {
-            Self::Drawn { key, html } => Some((key, html)),
+            Self::Drawn { name, html } => Some((name, html)),
             Self::Source | Self::Awaited { .. } | Self::Failed { .. } => None,
         }
     }

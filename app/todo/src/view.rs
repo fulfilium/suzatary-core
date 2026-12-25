@@ -215,22 +215,22 @@ fn rich<R: Render + ?Sized>(render: &R, record: &Authored, untrusted: &Untrusted
     } else {
         Vec::new()
     };
-    let drawing = |name: &str| {
+    let drawing = |wanted: &str| {
         sources
             .iter()
-            .find(|(field, _)| *field == name)
+            .find(|(field, _)| *field == wanted)
             .and_then(|(_, source)| {
                 let markup = crate::rendering::Markup {
                     source: source.clone(),
                 };
-                let key = crate::rendering::MARKUP.key(&markup).ok()?;
+                let name = crate::rendering::MARKUP.key(&markup).ok()?;
                 Some(match render.cached(source) {
-                    Cached::Awaited => wire::Drawing::Awaited { key },
+                    Cached::Awaited => wire::Drawing::Awaited { name },
                     Cached::Drawn(html) => wire::Drawing::Drawn {
-                        key,
+                        name,
                         html: html.as_str().to_owned(),
                     },
-                    Cached::Refused => wire::Drawing::Failed { key },
+                    Cached::Refused => wire::Drawing::Failed { name },
                 })
             })
             .unwrap_or(wire::Drawing::Source)
@@ -1069,7 +1069,7 @@ pub fn parts(
     untrusted: &Untrusted,
     now: fpl::Instant,
     titled: &dyn Fn(&str) -> String,
-) -> Vec<crate::rule::Part> {
+) -> Vec<crate::rule::GroupPart> {
     spec_of(entry, by_hash, untrusted, now)
         .and_then(Group::of_term)
         .map(|group| crate::rule::parts(&group, titled))

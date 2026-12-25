@@ -381,7 +381,7 @@ mod tests {
                 let entry = |id: &str| {
                     json!({"todo": id, "state": "open", "states": ["open"], "at": "", "claimed": "", "value": 0.5,
                         "loop": null, "moves": [], "recurring": false, "noted": [], "unconfirmed": false, "conflicts": {}, "candidates": [], "stream": [],
-                        "authored": {"rich": {"body": {"kind": "drawn", "key": "k", "html": "<p>B</p>"}, "detail": {"kind": "source"},
+                        "authored": {"rich": {"body": {"kind": "drawn", "name": "k", "html": "<p>B</p>"}, "detail": {"kind": "source"},
                             "rationale": {"kind": "source"}, "waiting_on": {"kind": "source"}},
                             "block": {"kind": "todo", "name": "todo"}, "created": "2026-08-01", "body": format!("Do {id}"),
                             "text": format!("Do {id}"), "detail": "", "waiting_on": "", "rationale": [],

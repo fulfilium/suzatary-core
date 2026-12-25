@@ -307,7 +307,7 @@ fn says(reader: Reader<'_>, node: &Explanation) -> String {
                 .unwrap_or_default();
             format!(
                 "{v}. It waits on “{}”, which {}.{needs}",
-                (reader.titled)(&event.to_string()),
+                (reader.titled)(event),
                 bound(node)
             )
         }

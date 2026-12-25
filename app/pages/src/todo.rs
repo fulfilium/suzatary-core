@@ -398,7 +398,7 @@ impl Model {
             let a = page.entry.authored.as_ref()?;
             drawings(&a.rich)
                 .into_iter()
-                .find(|d| d.key() == Some(k))
+                .find(|d| d.name() == Some(k))
                 .map(|d| (k, d))
         });
         match (held, self.parts()) {
@@ -1234,10 +1234,10 @@ impl Model {
     fn head(&self, e: &Entry) -> Node<Msg> {
         let a = e.authored.as_ref();
         let body = a.map(|a| {
-            let key = self.block(e, a.rich.body.key());
+            let key = self.block(e, a.rich.body.name());
             view! { Div "todolead" [markup("todobody", key, &a.body)] }
         });
-        let note = a.and_then(|a| match self.shown(e, a.rich.body.key()) {
+        let note = a.and_then(|a| match self.shown(e, a.rich.body.name()) {
             Shown::Typst(_) | Shown::Kept | Shown::OnItsWay => None,
             Shown::Unconfirmed => Some("Shown the way it was written until you confirm it."),
             Shown::Undrawn => Some("Shown the way it was written, because it could not be drawn."),
@@ -1418,7 +1418,7 @@ impl Model {
             .as_ref()
             .filter(|a| !a.detail.is_empty())
             .map(|a| {
-                let key = self.block(e, a.rich.detail.key());
+                let key = self.block(e, a.rich.detail.name());
                 view! { Div "why" [
                     Disclosure::new("Detail", self.fold(Part::Detail), "detailbody")
                         .drawn("", Msg::Flip(Part::Detail), || vec![markup("todobody", key, &a.detail)]),
@@ -1446,7 +1446,7 @@ impl Model {
             vec![
                 view! { H2 ["Waiting on"] },
                 rich(
-                    a.rich.waiting_on.key(),
+                    a.rich.waiting_on.name(),
                     &a.waiting_on,
                     "todobody waitingbody",
                 ),
@@ -1460,7 +1460,7 @@ impl Model {
                 view! { H2 ["Why this price"] },
                 match a.rich.rationale.drawn() {
                     None => view! { Ul "rationale" [a.rationale.iter().map(|l| view! { Li [l.as_str()] }).collect::<Vec<_>>()] },
-                    Some(_) => rich(a.rich.rationale.key(), &joined, "todobody rationalebody"),
+                    Some(_) => rich(a.rich.rationale.name(), &joined, "todobody rationalebody"),
                 },
             ]
         });
@@ -1913,7 +1913,7 @@ fn printed(v: &str) -> Node<Msg> {
     }
 }
 
-fn parts(of: &[suzatary_todo::rule::Part]) -> Option<Node<Msg>> {
+fn parts(of: &[suzatary_todo::rule::GroupPart]) -> Option<Node<Msg>> {
     (!of.is_empty()).then(|| {
         view! { Section "groupparts" [
             view! { H2 ["What it is made of"] },

@@ -15,8 +15,8 @@ const body = `reply to ${cast.world.counsel.name}`;
 function authored(over: Partial<Authored> = {}): Authored {
   return {
     rich: {
-      body: { kind: "drawn", key: "k-body", html: "<p>body</p>" },
-      detail: { kind: "drawn", key: "k-detail", html: "<p>a screen and a half</p>" },
+      body: { kind: "drawn", name: "k-body", html: "<p>body</p>" },
+      detail: { kind: "drawn", name: "k-detail", html: "<p>a screen and a half</p>" },
       rationale: { kind: "source" },
       waiting_on: { kind: "source" },
     },
@@ -65,7 +65,7 @@ test("slimming drops exactly what no card draws", () => {
   assert.deepEqual(small.authored?.rich.detail, { kind: "source" });
   // …and keeps everything that a card does.
   assert.equal(small.authored?.body, body);
-  assert.deepEqual(small.authored?.rich.body, { kind: "drawn", key: "k-body", html: "<p>body</p>" });
+  assert.deepEqual(small.authored?.rich.body, { kind: "drawn", name: "k-body", html: "<p>body</p>" });
   assert.equal(small.value, 0.42);
   assert.equal(small.todo, "harrowreply");
 });
