@@ -1623,6 +1623,25 @@ const SHOTS: readonly Shot[] = [
     base: WRITE_BASE,
     act: lastLine,
   },
+  // The same section on a device that leaves an object out, its closed list opened: the one place that names it.
+  {
+    name: "settings-device-leftout",
+    hash: "#/",
+    ready: `document.querySelectorAll(".tree .row").length > 0`,
+    base: WRITE_BASE,
+    act: async (page: Page): Promise<void> => {
+      await doneThenRefused(page);
+      await toastAway(page);
+      await page.evaluate(`location.hash = "#/settings?at=device"`);
+      await page.waitFor(`document.querySelector(".settingsleftout li") !== null`, { timeout: 15000 });
+      await page.evaluate(`(() => { const d = document.querySelector(".settingsleftout"); d.open = true; d.scrollIntoView({ block: "center" }); return true; })()`);
+    },
+    undo: async (page: Page): Promise<void> => {
+      await page.resumeRequests();
+      await page.click("#excluded .sincedismiss");
+      await page.waitFor(`document.getElementById("excluded").hidden === true`, { timeout: 15000 });
+    },
+  },
   // The same section where the box has a DNS name and no port, as a real box does: the pairing code is drawn.
   {
     name: "settings-paired",

@@ -1181,7 +1181,7 @@ fn left_out(all: &[LeftOut]) -> Node<Msg> {
                 l.resting.join(", ")
             )
         });
-        view! { Li [view! { Code [l.name.as_str()] }, format!(": {}.", l.why.trim_end_matches('.')), resting] }
+        view! { Li [view! { Code [l.name.as_str()] }, format!(" {}.", l.why.trim_end_matches('.')), resting] }
     };
     disclosure(
         "settingsleftout",
