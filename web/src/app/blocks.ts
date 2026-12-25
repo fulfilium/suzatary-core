@@ -1,6 +1,7 @@
 // The rendered blocks, read through the core's worker, the one reader and writer of the device's rows: the page writes
 // no block to the device and hashes no source.
 
+import asked from "./asked"
 import rendered from "./rendered"
 import awaited from "../prosopon/awaited"
 import remote from "../stores/remote"
@@ -14,7 +15,7 @@ export namespace blocks {
   })
 
   // The blocks a page placed before this device held their HTML wait here, and each join that keeps one answers it.
-  const waiting = awaited.over(key => store.get([key]).then(r => r[0] ?? null))
+  const waiting = awaited.over(asked.together((keys: readonly string[]) => store.get(keys)))
 
   export const store: rendered.Store = {
     ...worker,

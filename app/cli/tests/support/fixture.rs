@@ -1962,11 +1962,15 @@ pub struct Bulk {
     /// names in turn, so the stream reads a topic store of the live shape.
     #[arg(long, default_value_t = 0, requires = "lines")]
     topics: usize,
-    /// How many more proposals to file, in a conversation of their own, every one but each tenth
+    /// How many more proposals to file, in conversations of their own, every one but each tenth
     /// dismissed, so the inbox holds as many objects as a store a year old; each serves one of the
     /// generated todos in turn, where there are any.
     #[arg(long, default_value_t = 0)]
     proposals: usize,
+    /// How many conversations the proposals are filed in, ten to each in turn, one of the ten
+    /// open: the Inbox asks for the cards of each conversation that has an open one.
+    #[arg(long, default_value = "1", requires = "proposals")]
+    proposing: std::num::NonZeroUsize,
     /// How many more todos to write to a chain, as `<chain>=<count>`, generated, so the folds of the
     /// todo chains read chains of the live shape; given once for each chain. The proposals serve
     /// those of `life`.
@@ -2016,7 +2020,7 @@ impl Bulk {
         for generated in &self.todos {
             bulk_todos(read, generated)?;
         }
-        bulk_proposals(read, self.proposals, self.life_todos())?;
+        bulk_proposals(read, self.proposals, self.proposing, self.life_todos())?;
         bulk_lines(
             read,
             &sizes(self.lines, self.conversations, self.heavy, self.wide),
@@ -2371,45 +2375,55 @@ fn bulk_todos(read: &crate::instance::Instance, generated: &Generated) -> anyhow
     )
 }
 
-/// `count` proposals filed in a conversation of their own, each an email to the counsel, every one
-/// but each tenth dismissed: the inbox's objects of a store a year old. Each serves one of the
-/// `todos` generated todos in turn, where there are any.
+/// `count` proposals, ten at a time to each of `proposing` conversations in turn, each an email to
+/// the counsel, every one but each tenth dismissed: the inbox's objects of a store a year old. Each
+/// serves one of the `todos` generated todos in turn, where there are any.
 fn bulk_proposals(
     read: &crate::instance::Instance,
     count: usize,
+    proposing: std::num::NonZeroUsize,
     todos: usize,
 ) -> anyhow::Result<()> {
     use prodrome_data::event::Actor;
     use suzatary_base::conversation_id::ConversationId;
     use suzatary_conversations::secretary::store::{Entry, Kind};
     use suzatary_inbox::secretary::proposal::{Draft, Proposal, Reasons};
+    const PER_OPEN: usize = 10;
     if count == 0 {
         return Ok(());
     }
     let store = read.conversation_stores();
     let conversations = store.conversations();
     let inbox = read.inbox_store();
-    let id = ConversationId::new("bulk-proposals")?;
     let now = SystemClock.now();
-    transcript::start(
-        conversations,
-        &id,
-        &Entry::Opened {
-            at: now,
-            title: suzatary_memory::secretary::words::Words::kept("Letters".to_owned()),
-            model: "scripted/fixture".to_owned(),
-            kind: Kind::Topic,
-        },
-    )?;
+    let ids = (0..proposing.get())
+        .map(|k| ConversationId::new(format!("bulk-proposals-{k}")))
+        .collect::<Result<Vec<_>, _>>()?;
+    for id in &ids {
+        transcript::start(
+            conversations,
+            id,
+            &Entry::Opened {
+                at: now,
+                title: suzatary_memory::secretary::words::Words::kept("Letters".to_owned()),
+                model: "scripted/fixture".to_owned(),
+                kind: Kind::Topic,
+            },
+        )?;
+    }
     let owner = Actor::new(WRITER_ACTOR)?;
-    for n in 0..count {
+    for (n, id) in (0..count).zip(
+        ids.iter()
+            .flat_map(|id| std::iter::repeat_n(id, PER_OPEN))
+            .cycle(),
+    ) {
         let (_, object) = suzatary_topics::secretary::filed::file(
             conversations,
             &inbox,
             &[],
             now,
             suzatary_topics::secretary::filed::Filing {
-                conversation: &id,
+                conversation: id,
                 proposer: proposer::Proposer::Secretary,
                 proposal: Proposal::Email(Draft {
                     account: CAST.owner.email.to_owned(),
@@ -2432,7 +2446,7 @@ fn bulk_proposals(
             },
         )
         .map_err(|refusal| anyhow::anyhow!("{}", refusal.message()))?;
-        if n % 10 != 0 {
+        if n % PER_OPEN != 0 {
             inbox::dismiss(&inbox, &object, &owner, now, "sent by hand")
                 .map_err(|refusal| anyhow::anyhow!("{}", refusal.message()))?;
         }
