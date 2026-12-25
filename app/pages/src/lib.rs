@@ -184,7 +184,6 @@ viewtree::export_element!(SecretaryPage = secretary::Secretary);
 #[cfg(target_arch = "wasm32")]
 viewtree::export_element!(ConversationPage = conversation::Conversation);
 #[cfg(target_arch = "wasm32")]
-#[cfg(target_arch = "wasm32")]
 viewtree::export_element!(ConversationsPage = conversations::Conversations);
 #[cfg(target_arch = "wasm32")]
 viewtree::export_element!(NeedsYouPage = needsyou::NeedsYou);

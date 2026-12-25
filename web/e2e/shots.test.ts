@@ -2316,7 +2316,7 @@ const SHOTS: readonly Shot[] = [
       await page.waitFor(`document.querySelector("[data-layer=topic] .topicsaid")?.textContent.includes("one topic") === true`, { timeout: 8000 });
     },
     undo: async (page: Page): Promise<void> => {
-      await page.click("[data-layer=topic] .act:not(.act-topicwrite)");
+      await page.evaluate(`document.querySelector("[data-layer=topic] .scrim").click()`);
       await page.waitFor(`document.querySelector("[data-layer=topic]") === null`, { timeout: 8000 });
     },
   },

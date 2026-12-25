@@ -178,9 +178,8 @@ pub(crate) fn page_headed<M: Clone>(
     let legend = c
         .legend
         .map(|l| view! { P "legend" {viewtree::Attr::Hidden => l.is_empty()} [l] });
-    // Every slot is always drawn, hidden when empty, and none is keyed: a keyed node is a row of the still
-    // gate's window, and a body that is a row would differ at every reading. A slot that comes and goes
-    // moves nothing, since the others keep their places.
+    // Every slot is always drawn, hidden when empty: one that comes and goes moves nothing, since the others
+    // keep their places.
     let hidden = || view! { Div {viewtree::Attr::Hidden => true} };
     view! { Div {Class => column} [
         back.unwrap_or_else(|| view! { Span {viewtree::Attr::Hidden => true} }),

@@ -8,8 +8,8 @@ use components::layers::Opener;
 use components::sheet::Sheet as Panel;
 use components::stack::Named as _;
 use components::{
-    Count, Disclosure, Field, Fold, Folds, Go, Heard, Inset, Label, Role as ToggleRole, Switch,
-    Typed, toggle,
+    Body, Count, Disclosure, Field, Fold, Folds, Go, Heard, Inset, Label, Role as ToggleRole,
+    Switch, Typed, toggle,
 };
 use prodrome_json::FromJson;
 use prosopon::ToastKind;
@@ -417,7 +417,7 @@ impl Program for Secretary {
                 }
                 Vec::new()
             }
-            Msg::Submit => match ready(m) {
+            Msg::Submit => match named(m) {
                 Some(topic) => update_write(m, topic),
                 None => Vec::new(),
             },
@@ -837,7 +837,7 @@ fn topic_answered(m: &mut Model, w: &Wrote, a: Answer) -> Vec<Effect> {
     }
 }
 
-fn ready(m: &Model) -> Option<String> {
+fn named(m: &Model) -> Option<String> {
     let (typed, renaming) = match &m.sheet {
         Sheet::Closed => return None,
         Sheet::Renaming { topic, typed } => (typed, Some(topic)),
@@ -1081,7 +1081,7 @@ fn sheet(m: &Model, bar: &[TopicInUse]) -> Option<Node<Msg>> {
     let in_use = |t: &str| bar.iter().any(|b| b.topic == t);
     let words = match (&check, renaming) {
         (Check::Blank, None) => "Pick one, or write a new one.".to_owned(),
-        (Check::Blank, Some(_)) => String::new(),
+        (Check::Blank, Some(_)) => "Write its new name.".to_owned(),
         (Check::Breaks(why), _) => why.clone(),
         (Check::Fits(t), None) if on.contains(t) => "This round has it.".to_owned(),
         (Check::Fits(t), None) if in_use(t) => format!("Adds “{t}”."),
@@ -1096,7 +1096,6 @@ fn sheet(m: &Model, bar: &[TopicInUse]) -> Option<Node<Msg>> {
         Some(_) => Vec::new(),
         None => bar.iter().filter(|t| !on.contains(&t.topic)).collect(),
     };
-    let breaks = matches!(check, Check::Breaks(_));
     let heading = renaming.map_or_else(|| "Add a topic".to_owned(), |t| format!("Rename “{t}”"));
     let opener = match &m.sheet {
         Sheet::Closed => Opener::Page,
@@ -1114,16 +1113,17 @@ fn sheet(m: &Model, bar: &[TopicInUse]) -> Option<Node<Msg>> {
         crate::form::SECRET,
         typed,
     );
-    let form = view! { Div "topicform" [
-        components::field(&name, |heard| match heard {
-            Heard::Typed(Typed(words)) => Msg::Typed(words),
-            Heard::Enter => Msg::Submit,
-            Heard::Escape => Msg::Close,
-        }),
-        view! { Button "act act-topicwrite" {Type => "button", Disabled => ready(m).is_none()} @click(Msg::Submit) [if renaming.is_some() { "Rename" } else { "Add" }] },
-        view! { Button "act" {Type => "button"} @click(Msg::Close) ["Cancel"] },
-    ] };
-    let said = view! { P {Class => if breaks { "topicsaid problem" } else { "topicsaid legend" }, Role => "status"} [words] };
+    let field = components::field(&name, |heard| match heard {
+        Heard::Typed(Typed(words)) => Msg::Typed(words),
+        Heard::Enter => Msg::Submit,
+        Heard::Escape => Msg::Close,
+    });
+    let (will, act) = match named(m) {
+        Some(_) => (words, Ok(Go::Act(Msg::Submit))),
+        None => (String::new(), Err(words)),
+    };
+    let said = view! { P "topicsaid legend" {Role => "status"} [will] };
+    let write = if renaming.is_some() { "Rename" } else { "Add" };
     let panel = Panel::new(
         Sheeted::Topic.id(),
         heading,
@@ -1133,7 +1133,7 @@ fn sheet(m: &Model, bar: &[TopicInUse]) -> Option<Node<Msg>> {
         opener,
     );
     Some(view! { Div "topicsheet" [
-        slot(panel.drawn(Msg::Close, || view! { Div [offers, form, said] })),
+        slot(panel.drawn(Msg::Close, || Body::Acting(view! { Div [offers, field, said] }, write.into(), act))),
     ] })
 }
 

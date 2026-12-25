@@ -1009,7 +1009,6 @@ button {
 .chathead .field-input,
 .textline .field-input,
 .renameline .field-input,
-.topicform .field-input,
 .pairing .field-input {
   width: 100%;
   min-height: var(--tap);
@@ -3698,7 +3697,6 @@ h1[tabindex="-1"]:focus {
 .searchbox .field-label,
 .textline .field-label,
 .renameline .field-label,
-.topicform .field-label,
 .pairing .field-label,
 .chathead .field-label {
   position: absolute;
@@ -5217,13 +5215,6 @@ h1[tabindex="-1"]:focus {
   min-width: 0;
 }
 
-.act.act-topicwrite {
-  flex: none;
-  border-color: var(--main);
-  background: var(--main);
-  color: var(--on-main);
-}
-
 /* --- the topic bar and the stream -------
    The bar reads at a glance: lowercase names with their round counts, the
    chosen ones filled. A round's chips stay small and muted beside its words. */
@@ -5379,23 +5370,6 @@ h1[tabindex="-1"]:focus {
   flex-wrap: wrap;
   overflow-x: visible;
   margin-bottom: var(--s-with);
-}
-
-.topicform {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--s-with);
-}
-
-.topicform > .field {
-  flex: 1 1 100%;
-  min-width: 0;
-}
-
-.act.act-topicwrite[disabled] {
-  border-color: var(--note);
-  background: transparent;
-  color: var(--note);
 }
 
 .topicsaid {
