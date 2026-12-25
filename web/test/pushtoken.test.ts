@@ -3,19 +3,20 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
 
+import portal from "../src/app/portal"
 import pushtoken from "../src/app/pushtoken"
 import { SLUG, forAll } from "./gen"
 
 test("only a message with no source window and an empty origin, of the app's shape, carries a token", () => {
   const sent = JSON.stringify({ pushToken: "a-token" })
   const window = {}
-  assert.equal(pushtoken.fromApp(null, ""), true)
+  assert.equal(portal.fromApp(null, ""), true)
   for (const [source, origin] of [
     [window, ""],
     [null, "https://elsewhere.example"],
     [window, "https://elsewhere.example"],
   ] as const)
-    assert.equal(pushtoken.fromApp(source, origin), false, `${String(source)} ${origin}`)
+    assert.equal(portal.fromApp(source, origin), false, `${String(source)} ${origin}`)
   assert.equal(pushtoken.heard(sent, true), "a-token")
   assert.equal(pushtoken.heard(sent, false), null)
   for (const data of [
