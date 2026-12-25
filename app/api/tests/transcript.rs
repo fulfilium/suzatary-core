@@ -31,7 +31,7 @@ use suzatary_inbox::secretary::inbox::ProposalId;
 use suzatary_inbox::secretary::inbox_event::{InboxEvent, Said};
 use suzatary_inbox::secretary::proposal::{Draft, Proposal, Reasons};
 use suzatary_inbox::secretary::responded::{Done, Responded, Tried};
-use suzatary_inbox::secretary::stamp::stamp;
+use suzatary_inbox::secretary::stamp::{Stamp, stamp};
 use suzatary_lines::nothing::Counting;
 use suzatary_lines::secretary::answer::{Answer, BoxLine};
 use suzatary_lines::secretary::line_event::{LineEvent, LineVocabulary};
@@ -192,6 +192,15 @@ fn steps() -> impl Strategy<Value = Vec<(Step, u32)>> {
 
 fn object(n: usize) -> ProposalId {
     ProposalId::new(format!("p{n:032x}")).expect("an id")
+}
+
+/// Whether `said` asks a model for something: a person's turn, or an act of the owner's.
+fn waits(said: &Said) -> bool {
+    match said.turn {
+        Turn::Person { .. } => true,
+        Turn::Act { .. } => matches!(said.by, Some(Stamp::Actor(_))),
+        Turn::Model { .. } | Turn::Tool { .. } | Turn::Erased { .. } => false,
+    }
 }
 
 fn person(n: u8) -> Turn {
@@ -538,8 +547,8 @@ fn rounds() -> impl Strategy<Value = Vec<RoundStep>> {
 struct Rounds {
     /// Each request no round covers yet, and whether it wakes a model.
     queued: Vec<(usize, bool)>,
-    /// What the open round covers and the answers it wrote, if one is open.
-    open: Option<Vec<usize>>,
+    /// The requests the open round covers, and whether each wakes a model, if one is open.
+    open: Option<Vec<(usize, bool)>>,
 }
 
 impl Rounds {
@@ -557,7 +566,7 @@ impl Rounds {
 
 /// An act line at `second`: the owner's, stamped by the gate, or the box's.
 fn act(second: u32, owners: bool) -> Entry {
-    use suzatary_inbox::secretary::stamp::{Speaker, Stamp};
+    use suzatary_inbox::secretary::stamp::Speaker;
     Entry::Said {
         at: at(second),
         turn: Turn::Act {
@@ -643,7 +652,7 @@ fn answered_by_rounds(script: &[RoundStep]) -> (std::sync::Arc<Transcript>, Roun
                     "a claim begins a round exactly when a request that wakes a model is queued"
                 );
                 if wakes {
-                    model.open = Some(model.queued.drain(..).map(|(turn, _)| turn).collect());
+                    model.open = Some(std::mem::take(&mut model.queued));
                     run = Some(fresh);
                 }
             }
@@ -652,10 +661,10 @@ fn answered_by_rounds(script: &[RoundStep]) -> (std::sync::Arc<Transcript>, Roun
                     continue;
                 };
                 transcript::join(store, &id(), run, now, &|_| true).expect("joins");
-                open.extend(model.queued.drain(..).map(|(turn, _)| turn));
+                open.append(&mut model.queued);
             }
             RoundStep::Call | RoundStep::Answer => {
-                let (Some(open), Some(running)) = (&mut model.open, &run) else {
+                let (Some(_), Some(running)) = (&model.open, &run) else {
                     continue;
                 };
                 let calling = matches!(step, RoundStep::Call);
@@ -666,8 +675,6 @@ fn answered_by_rounds(script: &[RoundStep]) -> (std::sync::Arc<Transcript>, Roun
                 if matches!(step, RoundStep::Answer) {
                     model.open = None;
                     run = None;
-                } else {
-                    open.push(turns);
                 }
                 turns += 1;
             }
@@ -856,15 +863,15 @@ proptest! {
 
     /// THE OWED LAW OVER ROUNDS: in a conversation the box answers through claims (a claim, its
     /// joins, its answers pushed while it is open, a person's and the owner's turns between them,
-    /// a stop), the owed register is what this script left unanswered, read by a model of the
-    /// rounds that knows nothing of position: a request is owed until a round that covered it
-    /// closes or a stop rests on it, and a round's own answers until it closes. So a question said
-    /// after a round's last join and before its closing reply stays owed, and the state reads it.
+    /// a stop), the owed are the requests this script left unanswered, read by a model of the
+    /// rounds that knows nothing of position: a request that wakes a model is owed until a round
+    /// that covered it closes or a stop rests on it, and nothing else is. So a question said after
+    /// a round's last join and before its closing reply stays owed, and the state reads it.
     #[test]
     fn owed_is_the_queue(script in rounds()) {
         let (read, model) = answered_by_rounds(&script);
         let owed: Vec<usize> = read.owed().into_iter().map(|(turn, _)| turn).collect();
-        let mut expected: Vec<usize> = model.queued.iter().map(|(turn, _)| *turn).chain(model.open.iter().flatten().copied()).collect();
+        let mut expected: Vec<usize> = model.queued.iter().chain(model.open.iter().flatten()).filter(|(_, wakes)| *wakes).map(|(turn, _)| *turn).collect();
         expected.sort_unstable();
         prop_assert_eq!(owed, expected, "{:?}", script);
         let queued: Vec<usize> = read.queued().into_iter().collect();
@@ -873,18 +880,18 @@ proptest! {
     }
 
     /// With no claim written, every close settles everything beneath it, as before claims: the
-    /// owed register is then every turn `queue::delta` would send, and nothing else.
+    /// owed are then the requests among the turns `queue::delta` would send, and nothing else.
     #[test]
     fn without_claims_owed_is_the_positional_queue(script in steps()) {
         let lines = conversation(&script);
         let (_, read) = written(&lines);
         let file = Stored::of(&id(), &through_the_door(&lines)).expect("folds");
         let owed: Vec<_> = read.owed().into_iter().map(|(turn, said)| (turn, said.clone())).collect();
-        let queued: Vec<_> = queue::delta(&file).into_iter().map(|(turn, said)| (turn, said.clone())).collect();
+        let queued: Vec<_> = queue::delta(&file).into_iter().filter(|(_, said)| waits(said)).map(|(turn, said)| (turn, said.clone())).collect();
         prop_assert_eq!(owed, queued);
     }
 
-    /// THE OWED LAW, by descent: a live turn is owed exactly while no live answer with no calls
+    /// THE OWED LAW, by descent: a live request is owed exactly while no live answer with no calls
     /// and no live stop rests on it or is it. So a stop closes its question in its own one write,
     /// and no reading after that write can call the question owed again.
     #[test]
@@ -915,6 +922,7 @@ proptest! {
         let expected: Vec<usize> = stored
             .live()
             .into_iter()
+            .filter(|(_, said)| waits(said))
             .map(|(turn, _)| turn)
             .filter(|&turn| !(0..stored.turns.len()).any(|c| closing(c) && rests_on(c, turn)))
             .collect();

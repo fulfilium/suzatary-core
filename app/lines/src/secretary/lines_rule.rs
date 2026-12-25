@@ -601,8 +601,9 @@ fn said(
     Ok(())
 }
 
-/// Whether the conversation has room for what `change` makes owed: a line that leaves more turns
-/// owed than before is taken only while the owed stay within [`queue::MAX_PENDING`].
+/// Whether the conversation has room for the request `change` makes: a line that leaves more
+/// requests waiting than before is taken only while they stay within [`queue::MAX_PENDING`]. The
+/// answers make room, so the refusal is one the device posts again by itself.
 fn room(change: &Change<LineEvent>, post: &Post<'_, '_, LinesRule>) -> Result<(), Inadmissible> {
     if !matches!(
         change.event.shape(),
@@ -620,8 +621,8 @@ fn room(change: &Change<LineEvent>, post: &Post<'_, '_, LinesRule>) -> Result<()
         .after(post.name, change)
         .map_or(owed, |read| read.owed().len());
     if after > owed && after > queue::MAX_PENDING {
-        return Err(Inadmissible::finally(format!(
-            "{owed} lines already wait for the secretary; say it after they are answered"
+        return Err(Inadmissible::later(format!(
+            "{owed} lines already wait for the secretary; this one goes by itself once they are answered"
         )));
     }
     Ok(())

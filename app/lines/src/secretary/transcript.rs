@@ -216,28 +216,33 @@ impl Transcript {
         &self.stored
     }
 
-    /// The owed register: every live turn the claims do not read as settled, with its index. A
-    /// person's or an act's turn is settled by a closed round that covered it, or by a stop or a
-    /// close with no round open that rests on it; a model's or a verb's by any close resting on it.
-    /// It reads descent and claims, not position, so it is the same for every arrival order.
+    /// The requests that wait: every live turn of a person, and every act of the owner's, that the
+    /// claims do not read as settled, with its index. A closed round that covered it settles it,
+    /// and so does a stop or a close with no round open that rests on it. The box's own notes and
+    /// a round's answers ask for nothing, so they never wait. It reads descent and claims, not
+    /// position, so it is the same for every arrival order.
     #[must_use]
     pub fn owed(&self) -> Vec<(usize, &Said)> {
         self.stored
             .live()
             .into_iter()
-            .filter(|(turn, _)| self.claims.standing(self.turns[*turn]) != Standing::Settled)
+            .filter(|(turn, said)| {
+                let line = self.turns[*turn];
+                matches!(self.marks[line], Mark::Request)
+                    && suzatary_conversations::secretary::queue::wakes(said)
+                    && self.claims.standing(line) != Standing::Settled
+            })
             .collect()
     }
 
-    /// Whether a turn that wakes a model is owed.
+    /// Whether a request waits.
     #[must_use]
     pub fn owes_a_round(&self) -> bool {
-        self.owed()
-            .iter()
-            .any(|(_, said)| suzatary_conversations::secretary::queue::wakes(said))
+        !self.owed().is_empty()
     }
 
-    /// Each live turn owed a round that no round covers yet, by index.
+    /// Each live turn the next round will claim, by index: the requests no round covers yet, and
+    /// the box's notes beside them.
     #[must_use]
     pub fn queued(&self) -> BTreeSet<usize> {
         self.stored
@@ -280,8 +285,8 @@ impl Transcript {
     }
 
     /// The conversation's answering state, read off the claims: thinking while a round is open,
-    /// queued while a turn that wakes a model is owed and no round covers it, idle otherwise. A
-    /// round whose run is gone reads thinking until the box's close settles it.
+    /// queued while a request waits, idle otherwise. A round whose run is gone reads thinking until
+    /// the box's close settles it.
     #[must_use]
     pub fn state(&self) -> ConversationState {
         let open = self
@@ -289,13 +294,9 @@ impl Transcript {
             .rounds()
             .iter()
             .any(|round| round.end == crate::secretary::claim::End::Open);
-        let waiting = self
-            .queued()
-            .into_iter()
-            .any(|turn| suzatary_conversations::secretary::queue::wakes(&self.stored.turns[turn]));
         if open {
             ConversationState::Thinking
-        } else if waiting {
+        } else if self.owes_a_round() {
             ConversationState::Queued
         } else {
             ConversationState::Idle

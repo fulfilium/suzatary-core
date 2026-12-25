@@ -109,7 +109,65 @@ fn a_say_during_an_answer_is_answered_by_the_next_exchange() {
     );
 }
 
-/// With no round able to complete, a say past `MAX_PENDING` is refused in the lines' exact words.
+/// The box's notes ask for nothing: however many it wrote in Setup, what a person writes there is
+/// taken and answered, and the call is sent the newest notes, not all of them.
+#[test]
+fn a_person_is_answered_in_setup_after_many_notes_of_the_box() {
+    use suzatary_base::conversation_id::SETUP;
+    use suzatary_conversations::secretary::model::{Earlier, Turn};
+    use suzatary_conversations::secretary::store::{Entry, Kind};
+    use suzatary_lines::secretary::{spoken, transcript};
+
+    let whois = common::FakeWhois::new().naming(common::v4(), ada());
+    let fakes = Arc::new(
+        Fakes::new("worker-setup-notes")
+            .whois(whois)
+            .model(FakeModel::saying(["{\"say\": \"the calendar is next\"}"])),
+    );
+    let conversations = fakes.conversations.conversations();
+    let at = suzatary_base::capability::Datetime::new(2026, 9, 2, 11, 0, 0, 0).expect("an instant");
+    let opened = Entry::Opened {
+        at,
+        title: suzatary_memory::secretary::words::Words::kept("Setup".to_owned()),
+        model: "a fake".to_owned(),
+        kind: Kind::Topic,
+    };
+    transcript::start(conversations, &SETUP, &opened).expect("opened");
+    for n in 0..400 {
+        let note = spoken::noted(at, format!("The box asks: key {n}."), Vec::new());
+        transcript::push(conversations, &SETUP, &note).expect("noted");
+    }
+    let deployment = common::deployment([ada()], [(ada(), common::actor("ada"))]);
+    let base = common::Server::new(fakes.clone(), deployment, Vec::new())
+        .start()
+        .base;
+
+    say(&base, SETUP.as_str(), "which key do you need first?");
+    let payload = common::settled(&base, SETUP.as_str());
+
+    let last = payload["turns"].as_array().and_then(|turns| turns.last());
+    assert_eq!(
+        last.expect("a turn")["text"],
+        "the calendar is next",
+        "{}",
+        common::told(&payload)
+    );
+    let asked = fakes.model.asked();
+    let call = asked.first().expect("one call");
+    assert!(
+        matches!(&call.turns[..], [Turn::Person { text, .. }] if text == "which key do you need first?"),
+        "the question is what the call answers: {:?}",
+        call.turns
+    );
+    assert!(call.earlier.len() <= queue::EARLIER_TURNS);
+    assert!(
+        matches!(call.earlier.last(), Some(Earlier::Said(Turn::Act { text, .. })) if text == "The box asks: key 399."),
+        "the newest note is sent before it"
+    );
+}
+
+/// With no round able to complete, a say past `MAX_PENDING` is refused in the lines' exact words,
+/// and the same line is taken once they are answered, as they say.
 #[test]
 fn a_say_past_max_pending_is_refused_before_it_is_appended() {
     let gate = Gate::new();
@@ -134,7 +192,7 @@ fn a_say_past_max_pending_is_refused_before_it_is_appended() {
     assert_eq!(
         common::refused_line(&base, &refused),
         format!(
-            "{} lines already wait for the secretary; say it after they are answered",
+            "{} lines already wait for the secretary; this one goes by itself once they are answered",
             queue::MAX_PENDING
         )
     );
@@ -147,6 +205,14 @@ fn a_say_past_max_pending_is_refused_before_it_is_appended() {
         persons,
         queue::MAX_PENDING,
         "the refused line never joined the transcript: {turns:?}"
+    );
+
+    common::post_lines(&base, &refused.body);
+    let payload = common::settled(&base, &id);
+    let turns = payload["turns"].as_array().expect("turns");
+    assert!(
+        turns.iter().any(|turn| turn["text"] == "one too many"),
+        "the device's own second post is taken: {turns:?}"
     );
 }
 
