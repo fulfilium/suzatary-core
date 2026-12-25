@@ -136,7 +136,7 @@ pub(crate) fn effects<A>(
     for o in outs {
         match o {
             Out::Keep(register, value) => {
-                effects.push(Effect::Other(AppEffect::Keep { register, value }));
+                effects.push(Effect::Other(AppEffect::SetRegister { register, value }));
             }
             Out::Hold { id, base64 } => effects.push(Effect::Other(AppEffect::Hold { id, base64 })),
             Out::LetGo(id) => effects.push(Effect::Other(AppEffect::LetGo { id })),

@@ -69,7 +69,7 @@ pub(crate) fn subject_key(r: &Reference) -> String {
 /// A mail subject a page has read, kept for every page that names the message.
 #[must_use]
 pub(crate) fn keep_subject<A>(r: &Reference, subject: &str) -> Effect<A> {
-    Effect::Other(AppEffect::Keep {
+    Effect::Other(AppEffect::SetRegister {
         register: Register::Ui {
             key: subject_key(r),
         },

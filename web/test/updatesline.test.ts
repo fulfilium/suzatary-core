@@ -3,7 +3,7 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
 
-import { updates } from "../src/view/toast"
+import { news } from "../src/view/toast"
 
 class FakeNode {
   hidden = true
@@ -35,9 +35,9 @@ const page = () => ({ isConnected: true }) as { isConnected: boolean } & HTMLEle
 test("Show calls the page that holds at the press, when another page's equal count took the line", () => {
   const shown: string[] = []
   const first = page()
-  updates(1, () => shown.push("first"), first)
+  news({ type: "Changed", rows: 1 }, () => shown.push("first"), first)
   first.isConnected = false
-  updates(1, () => shown.push("second"), page())
+  news({ type: "Changed", rows: 1 }, () => shown.push("second"), page())
   assert.equal(box.kids[0], "1 update")
   ;(box.kids[1] as FakeNode).press()
   assert.deepEqual(shown, ["second"])

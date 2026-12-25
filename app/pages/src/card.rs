@@ -1473,7 +1473,7 @@ pub(crate) fn effects<A>(
     for o in outs {
         match o {
             Out::Keep(register, value) => {
-                effects.push(Effect::Other(AppEffect::Keep { register, value }));
+                effects.push(Effect::Other(AppEffect::SetRegister { register, value }));
             }
             Out::Act(key, act, secret, then) => {
                 effects.push(Effect::Other(AppEffect::Act {

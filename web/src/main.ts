@@ -283,14 +283,14 @@ function go(a: app.App, fresh: boolean, heard: boolean, again = false): void {
   });
 }
 
-let close = (): void => {};
+let events: stream.T | null = null;
 
 const tipFrame = d.json(payload.TipFrame);
 
 // One stream per chain: another chain's tip would refetch a fold nobody is looking at.
 function connect(): void {
-  close();
-  close = stream.open(stream.of(`${app.apiBase(app.now())}/events`), {
+  events?.close();
+  events = stream.open(stream.of(`${app.apiBase(app.now())}/events`), {
     // A reopened connection may have missed a deploy, or a login the box could not name.
     opened: () => {
       app.dispatch({ type: "Opened" });
@@ -521,8 +521,8 @@ storesync.watchProgress(syncing.install(byId("syncing")));
 bfcache.across(window, {
   close: () => {
     closeStores();
-    close();
-    close = () => {};
+    events?.close();
+    events = null;
     host.destroy();
   },
   open: () => {

@@ -28,7 +28,7 @@ fn generates_the_pages_boundary_types() {
     d.visit::<runtime::KeyKind>();
     d.visit::<mail::Flags>();
     d.visit::<settings::Flags>();
-    d.visit::<settings::Device>();
+    d.visit::<settings::ThisDevice>();
     d.visit::<suzatary_pages::inbox::Flags>();
     d.visit::<suzatary_pages::pending::Asks>();
     d.visit::<suzatary_pages::waiting::InboxRead>();

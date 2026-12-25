@@ -36,16 +36,16 @@ const rehearse = async (module: WebAssembly.Module): Promise<void> => {
       page.first()
       page.effects()
       page.subs()
-      page.waiting()
+      page.news()
       for (const input of inputs) {
         const delivered = written(input)
         named(page, delivered)
         deliver(page, delivered)
         page.effects()
         page.subs()
-        page.waiting()
+        page.news()
         // What the host asks after each step: the window, through which the held readings pass.
-        page.look(inView)
+        page.look(0, inView)
         // The draw the host makes of each frame: a reading after the first meets a painted tree, the path a visit takes.
         page.show()
       }

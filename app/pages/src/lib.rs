@@ -196,11 +196,11 @@ viewtree::export_application!(Desk = desk::Desk);
 #[cfg(target_arch = "wasm32")]
 viewtree::export_machine!(Onscreen = onscreen::Fold);
 #[cfg(target_arch = "wasm32")]
+viewtree::export_machine!(Settling = components::Settle);
+#[cfg(target_arch = "wasm32")]
 viewtree::export_stepper!(Editor = sourcefield::SourceField);
 #[cfg(target_arch = "wasm32")]
 viewtree::export_stepper!(Stacking = layers::Sheets);
-#[cfg(target_arch = "wasm32")]
-viewtree::export_machine!(Settling = components::Settle);
 
 /// The types of `Onscreen`.
 pub fn machines(visit: &mut impl ts_rs::TypeVisitor) {

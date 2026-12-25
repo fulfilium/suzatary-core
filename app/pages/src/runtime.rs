@@ -120,7 +120,7 @@ pub enum AppEffect<A> {
     AgainWindow { id: String, window: Window },
     /// Put a new key in this device's place, answered with `null`.
     NewKey { ask: A },
-    Keep {
+    SetRegister {
         register: Register,
         #[ts(type = "unknown")]
         value: serde_json::Value,
@@ -179,7 +179,9 @@ impl<A, B> prosopon::Asks<A, B> for AppEffect<A> {
         match self {
             AppEffect::AgainWindow { id, window } => AppEffect::AgainWindow { id, window },
             AppEffect::NewKey { ask } => AppEffect::NewKey { ask: f(ask) },
-            AppEffect::Keep { register, value } => AppEffect::Keep { register, value },
+            AppEffect::SetRegister { register, value } => {
+                AppEffect::SetRegister { register, value }
+            }
             AppEffect::Sync => AppEffect::Sync,
             AppEffect::Act { ask, act, secret } => AppEffect::Act {
                 ask: f(ask),
@@ -539,7 +541,7 @@ pub enum Nameable {
 #[ts(rename_all = "PascalCase")]
 #[allow(dead_code)]
 pub struct LocalAnswers {
-    device: Option<crate::settings::Device>,
+    device: Option<crate::settings::ThisDevice>,
     proposals: crate::waiting::InboxRead,
     decisions: suzatary_api::wire::FoldPayload,
     conversations: suzatary_topics::wire::topics::ConversationsPayload,

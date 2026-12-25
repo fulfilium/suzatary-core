@@ -2489,7 +2489,7 @@ mod tests {
             effects
                 .iter()
                 .filter_map(|e| match e {
-                    Effect::Other(AppEffect::Keep { value, .. }) => Some(value.clone()),
+                    Effect::Other(AppEffect::SetRegister { value, .. }) => Some(value.clone()),
                     _ => None,
                 })
                 .collect()
