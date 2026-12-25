@@ -647,9 +647,10 @@ fn merge_gate_roots_the_shell_it_runs_in_before_it_collects() {
 /// keeps no empty folder.
 const EMPTIED_BY_A_RELEASE: &str = "changelog.d";
 
-/// Every path the gate's read lists name is in the tree, since a misspelt or moved path matches no
-/// file, and a step that reads it then keeps its pass when the real file changes. The folder a
-/// release empties may be absent: a file that lands there is in the next key.
+/// Every path the gate's read lists and skip lists name is in the tree, since a misspelt or moved
+/// path matches no file: a read list then misses the real one and its step keeps a stale pass, and
+/// a skip list no longer skips it. The folder a release empties may be absent, since there is then
+/// nothing in it to read or to skip, and a file that lands there is read or skipped as listed.
 #[test]
 fn merge_gate_every_path_a_read_list_names_is_in_the_tree() {
     let checkout = checkout();
