@@ -281,8 +281,8 @@ impl<N: Node> Objects<N> {
         Move::Own(self.own.letting_go(names))
     }
 
-    /// `ask` with the test of a name the rows hold. The first name asked reads the rows, so a
-    /// replica with no write of its own never joins an unlanded pull to its rows.
+    /// Runs `ask` with a function that says whether the rows hold a name. Its first call reads the
+    /// rows, so a replica with no write of its own never reads them.
     fn beside_rows<R>(&self, ask: impl FnOnce(&dyn Fn(&Hash) -> bool) -> R) -> R {
         let holding = LazyCell::new(|| self.rows.holding());
         let reading = LazyCell::new(|| holding.replica().read());
