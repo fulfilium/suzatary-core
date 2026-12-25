@@ -19,8 +19,8 @@ export namespace richkeep {
     es.flatMap((e, at) => {
       const a = e.authored
       return a === null ? [] : FIELDS.flatMap(field => {
-        const [html, k] = [a.rich[field], a.rich.keys[field]]
-        return html === null || k === null ? [] : [{ at, field, k, html }]
+        const d = a.rich[field]
+        return d.kind === "drawn" ? [{ at, field, k: d.name, html: d.html }] : []
       })
     })
 
@@ -29,8 +29,8 @@ export namespace richkeep {
     es.flatMap((e, at) => {
       const a = e.authored
       return a === null || e.unconfirmed ? [] : FIELDS.flatMap(field => {
-        const k = a.rich.keys[field]
-        return a.rich[field] === null && k !== null ? [{ at, field, k }] : []
+        const d = a.rich[field]
+        return d.kind === "awaited" ? [{ at, field, k: d.name }] : []
       })
     })
 
@@ -42,7 +42,7 @@ export namespace richkeep {
           const a: Authored | null = e.authored
           return mine.length === 0 || a === null
             ? e
-            : { ...e, authored: { ...a, rich: mine.reduce((r, f) => ({ ...r, [f.field]: f.html }), a.rich) } }
+            : { ...e, authored: { ...a, rich: mine.reduce((r, f) => ({ ...r, [f.field]: { kind: "drawn", name: f.k, html: f.html } }), a.rich) } }
         })
 
   // The box's pairs joined into this device's: what it already held, again, changes nothing.

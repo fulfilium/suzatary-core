@@ -16,7 +16,7 @@
  */
 
 import type { Route } from "../src/wire/generated/pages";
-import type { Authored, Block, Entry, FailureClass, Group, LineStanding, OverviewLine } from "../src/wire/generated/wire";
+import type { Authored, Block, Entry, FailureClass, Group, LineStanding, OverviewLine, Rich } from "../src/wire/generated/wire";
 import lo from "../src/algebra/lo";
 import type kv from "../src/app/kv";
 
@@ -211,11 +211,13 @@ export function loState<S>(r: Rng, value: () => S): lo.T<S> {
 /** Text a mail could carry: words, and every character typst, HTML or a URL would read as structure. */
 export const HOSTILE = ["#strong[x]", "<script>alert(1)</script>", "]", "#link(\"javascript:alert(1)\")[go]", "```raw```", "$x$", "\\", "\"", "&amp;"];
 
-/** One fold entry, authored or not, in any state, with any value. */
+/** A text no field of which is drawn. */
+export const SOURCE: Rich = { body: { kind: "source" }, detail: { kind: "source" }, rationale: { kind: "source" }, waiting_on: { kind: "source" } };
+
 /** A record drawn as `block`, its prose plain words: for a row whose content is beside the point. */
 export function authoredAs(block: Block, body = "A thing to do"): Authored {
   return {
-    rich: { body: null, detail: null, rationale: null, waiting_on: null, keys: { body: null, detail: null, rationale: null, waiting_on: null } },
+    rich: SOURCE,
     block,
     created: "2026-09-17",
     body,
@@ -231,6 +233,7 @@ export function authoredAs(block: Block, body = "A thing to do"): Authored {
   };
 }
 
+/** One fold entry, authored or not, in any state, with any value. */
 export function entry(r: Rng): Entry {
   const words = (): string => r.array(r.int(4), () => r.bool(0.7) ? r.string("abcdefgh ", 1 + r.int(8)) : r.pick(HOSTILE)).join(" ");
   return {
@@ -250,7 +253,7 @@ export function entry(r: Rng): Entry {
     authored: r.bool(0.1)
       ? null
       : {
-          rich: { body: null, detail: null, rationale: null, waiting_on: null, keys: { body: null, detail: null, rationale: null, waiting_on: null } },
+          rich: SOURCE,
           block: r.pick<Block>([{ kind: "todo", name: "todo" }, { kind: "todo", name: "ekaTodo" }, { kind: "decision" }]),
           created: day(r),
           ...((b: string) => ({ body: b, text: b }))(words()),

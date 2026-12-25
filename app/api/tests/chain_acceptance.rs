@@ -10,7 +10,7 @@ use suzatary_base::capability::{Rejected, RenderError, Typeset};
 use suzatary_base::escape::Escaped;
 use suzatary_record::record::{ChainEvent, Envelope, chain_vocabulary, stored};
 use suzatary_store::store::{Prodrome as _, Reads as _};
-use suzatary_todo::render::{Html, Render};
+use suzatary_todo::render::{Cached, Html, Render};
 use suzatary_todo::template::Called;
 
 fn chain(root: &Secret) -> suzatary_base::chains::ChainPolicy {
@@ -39,10 +39,10 @@ impl Typeset for Watching<'_> {
 
 impl Render for Watching<'_> {
     fn html(&self, _markup: &Escaped) -> Result<Html, RenderError> {
-        Err(RenderError::Refused("unrendered".into()))
+        Err(RenderError::Unavailable("unrendered".into()))
     }
-    fn cached(&self, _markup: &Escaped) -> Option<Html> {
-        None
+    fn cached(&self, _markup: &Escaped) -> Cached {
+        Cached::Awaited
     }
     fn warm(&self, markup: &[Escaped]) -> usize {
         let held = holds(self.store, &self.record);
@@ -53,7 +53,7 @@ impl Render for Watching<'_> {
         markup.len()
     }
     fn page(&self, _page: &Called) -> Result<Html, RenderError> {
-        Err(RenderError::Refused("unrendered".into()))
+        Err(RenderError::Unavailable("unrendered".into()))
     }
 }
 

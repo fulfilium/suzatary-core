@@ -288,7 +288,7 @@ app.scene("deferring a todo takes it to the bottom of the list, fully fulfilled 
     return true;
   })()`);
   await tapped(app.page, ".deferbox .addbtn");
-  await app.page.waitFor(`document.getElementById("toast")?.textContent?.includes("deferred") === true`, {
+  await app.page.waitFor(`document.getElementById("toast")?.textContent?.includes("Put off to") === true`, {
     timeout: 4000,
   });
 
@@ -456,7 +456,7 @@ app.scene("A group's chip on the edit sheet attaches the todo to it, and the tod
 
   await app.page.reload();
   await untilReplica(app.page);
-  await app.page.waitFor(`[...document.querySelectorAll(".todohead .chip")].some((c) => c.textContent.trim() === ${JSON.stringify(group)})`, { timeout: 15000 });
+  await app.page.waitFor(`[...document.querySelectorAll(".todohead .chip")].some((c) => c.textContent.trim() === "Errands")`, { timeout: 15000 });
 });
 
 /** A rule recorded on a group is drawn under the group's heading on the list, and on the page of a todo below it. */
@@ -478,6 +478,6 @@ app.scene("A rule on a group shows under its heading and on the page of a todo i
   await app.page.reload();
   await untilReplica(app.page);
   await app.page.waitFor(said(".todocontext li"), { timeout: 15000 });
-  await app.page.waitFor(`[...document.querySelectorAll(".todocontext li .chip.cat")].some((c) => c.textContent.trim() === ${JSON.stringify(group)})`, { timeout: 15000 });
+  await app.page.waitFor(`[...document.querySelectorAll(".todocontext li .chip.cat")].some((c) => c.textContent.trim() === "Permits")`, { timeout: 15000 });
 });
 

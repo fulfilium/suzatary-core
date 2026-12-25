@@ -58,7 +58,7 @@ use suzatary_record::record;
 use suzatary_signatures::signatures;
 use suzatary_store::receipt;
 use suzatary_store::wire::store::SinceRead;
-use suzatary_todo::render::{Html, Render};
+use suzatary_todo::render::{Cached, Html, Render};
 use suzatary_todo::template::Called;
 use suzatary_todo::wire::todo::{Entry, EntryState, Fulfillment, Neighbour};
 use suzatary_todo::{reading, view};
@@ -174,7 +174,7 @@ impl Render for Timed<'_> {
         part("render", || self.0.html(markup))
     }
 
-    fn cached(&self, markup: &Escaped) -> Option<Html> {
+    fn cached(&self, markup: &Escaped) -> Cached {
         part("render", || self.0.cached(markup))
     }
 
@@ -239,10 +239,7 @@ pub fn todo(
     let id = todo_id(id)?;
     let (by_hash, sides, rows) = rows(set, &chain.name)?;
     let Some(row) = rows.iter().find(|row| row.key.as_str() == id) else {
-        return Err(Refusal::not_found(format!(
-            "no event on the chain mentions todo {}",
-            shown(id)
-        )));
+        return Err(Refusal::no_todo(id));
     };
     let env = Believed::of(sides, at, untrusted)
         .map_err(|e| Refusal::internal(e.to_string()))?
@@ -302,7 +299,7 @@ pub fn todo(
             .filter_map(|name| by_hash.get(name).map(|e| view::link(name, e)))
             .collect(),
         diffs: view::diffs(&row.stream, &by_hash, untrusted, &titled),
-        rule: view::rule(row, &by_hash, untrusted, fpl::instant_of(at), &titled),
+        parts: view::parts(row, &by_hash, untrusted, fpl::instant_of(at), &titled),
         calibrated: view::calibrated(id, &rows, &by_hash, untrusted, &titled),
         moves,
         context,

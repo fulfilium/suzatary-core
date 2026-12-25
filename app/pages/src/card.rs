@@ -33,6 +33,7 @@ use crate::runtime::{
     Act, Answering, AppEffect, Asked, Kept, Local, Reach, Register, Secret, Untrusted, pressed,
 };
 use crate::settings::Section;
+use crate::todoparts::field_word;
 use crate::zone::{Offset, when};
 use components::{Disclosure, Field, Fold, Folds, Heard, Said, Typed};
 use prosopon::answered;
@@ -311,12 +312,9 @@ pub(crate) fn said(p: &ProposalRow) -> String {
         ProposalState::Started => format!("Running: {o}"),
         ProposalState::Acted => format!("Done: {o}{again}"),
         ProposalState::Looked => o.clone(),
-        ProposalState::Failed => format!("{}, {}: {o}", p.card.failed, tried(p.tries)),
-        ProposalState::Refused => format!(
-            "{}, {}: {o}. Trying again would be refused the same way.",
-            p.card.failed,
-            tried(p.tries)
-        ),
+        ProposalState::Failed | ProposalState::Refused => {
+            format!("{}, {}: {o}", p.card.failed, tried(p.tries))
+        }
         ProposalState::Unfinished => format!("Unfinished, {}: {o}", tried(p.tries)),
         ProposalState::Unknown => {
             format!("Failed, {}: {o}. {}", tried(p.tries), p.card.uncertain)
@@ -834,7 +832,7 @@ fn changed(o: &ProposedObject) -> Option<Node<Ev>> {
             .iter()
             .flat_map(|c| {
                 [
-                    view! { Dt [c.field.as_str()] },
+                    view! { Dt [field_word(&c.field)] },
                     view! { Dd [
                         view! { Span "was" [dash(&c.before)] },
                         view! { Span "arrow" ["→"] },
@@ -864,7 +862,7 @@ fn object_row(o: &ProposedObject, new: bool) -> Node<Ev> {
         (!t.body.is_empty()).then(|| para("proposedbody", t.body.as_str())),
         note.map(|n| para("proposednote", n)),
         changed(o),
-        t.pending_todo.then(|| para("proposedpending", "This todo is not on the chain yet: another card adds it, and this one records an outcome for a todo with no content until that one is tapped.")),
+        t.pending_todo.then(|| para("proposedpending", "This todo is not added yet. Another card adds it, so tap that one first.")),
         link("proposedlink", Place::Todo(&t.todo), "open the todo"),
     ] }
 }
@@ -1417,7 +1415,7 @@ fn view(
         (!card.problem.is_empty()).then(|| {
             para(
                 "problem proposalproblem",
-                format!("This changeset no longer applies: {}", card.problem),
+                format!("This change no longer fits: {}", card.problem),
             )
         }),
         Some(details),

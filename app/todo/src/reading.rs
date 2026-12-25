@@ -18,6 +18,8 @@ use schemars::JsonSchema;
 use serde::Serialize;
 use suzatary_base::zone::Zone;
 
+use crate::rule::PULLS;
+
 /// What a page shows of a fulfillment: tenths of a percent, to the nearest, so a page's bytes, and
 /// the memo that keys a page by them, move only where the observed value does.
 pub(crate) const SHOWN: Observation = Observation::new(
@@ -34,9 +36,9 @@ fn pct(value: f64) -> String {
     format!("{}.{}%", step / 10, step % 10)
 }
 
-/// A node's reading: its number, or `∅` where it has none, never a number standing in.
+/// A node's reading: its number, or that it has none, never a number standing in.
 fn reads(value: Option<f64>) -> String {
-    value.map_or_else(|| "∅".to_owned(), pct)
+    value.map_or_else(|| "no number".to_owned(), pct)
 }
 
 /// The core's explanation of one price, read by its closed shape, so a kind the core gains
@@ -49,20 +51,13 @@ impl Explained {
     pub fn of(explanation: Explanation) -> Self {
         Self(explanation)
     }
-
-    /// The first recurrence's last pass, depth first: "tended Sep 13, 12 days
-    /// ago", "not tended yet", or `None` for a price with no recurrence.
-    #[must_use]
-    pub fn pass(&self, zone: Zone) -> Option<String> {
-        pass(zone, &self.0)
-    }
 }
 
-fn pass(z: Zone, node: &Explanation) -> Option<String> {
-    match &*node.node {
-        KernelF::Recur { .. } => Some(tended(z, node)),
-        _ => parts(node).into_iter().find_map(|(_, kid)| pass(z, kid)),
-    }
+/// Who reads the explanation: the zone its days are in and the titles its todos go by.
+#[derive(Clone, Copy)]
+struct Reader<'a> {
+    zone: Zone,
+    titled: &'a dyn Fn(&str) -> String,
 }
 
 /// A note the core wrote beside a node, by the key it wrote it under.
@@ -87,19 +82,6 @@ fn instant(node: &Explanation, key: &str) -> Option<Instant> {
     match note(node, key)? {
         Scalar::Text(t) => NaiveDateTime::parse_from_str(t, "%Y-%m-%dT%H:%M:%S%.f").ok(),
         Scalar::Float(_) | Scalar::Int(_) | Scalar::Bool(_) => None,
-    }
-}
-
-fn shares(node: &Explanation) -> Vec<f64> {
-    match node.notes.get("shares") {
-        Some(Note::Many(xs)) => xs
-            .iter()
-            .filter_map(|x| match x {
-                Scalar::Float(x) => Some(*x),
-                _ => None,
-            })
-            .collect(),
-        _ => Vec::new(),
     }
 }
 
@@ -164,7 +146,7 @@ fn span(d: Delta) -> String {
     }
 }
 
-fn tended(z: Zone, node: &Explanation) -> String {
+fn last_done(z: Zone, node: &Explanation) -> String {
     match (instant(node, "tended"), number(node, "agoHours")) {
         (Some(at), Some(ago)) => {
             let days = (ago / 24.0).floor();
@@ -173,9 +155,9 @@ fn tended(z: Zone, node: &Explanation) -> String {
             } else {
                 format!("{} ago", counted(days, "day"))
             };
-            format!("tended {}, {ago}", z.wall(at).format("%b %-d"))
+            format!("Last done {}, {ago}.", z.wall(at).format("%b %-d"))
         }
-        _ => "not tended yet".to_owned(),
+        _ => "Not done yet.".to_owned(),
     }
 }
 
@@ -187,75 +169,42 @@ fn parts(node: &Explanation) -> Vec<(String, &Explanation)> {
         KernelF::Flat { .. } | KernelF::Decay { .. } | KernelF::Curve { .. } | KernelF::Absent => {
             Vec::new()
         }
-        KernelF::Conj { terms, .. } => {
-            let shares = shares(node);
-            terms
-                .iter()
-                .enumerate()
-                .map(|(i, kid)| {
-                    let pull = shares
-                        .get(i)
-                        .map(|s| format!(", {} of the pull", share(*s)))
-                        .unwrap_or_default();
-                    (format!("Part {}{pull}: ", i + 1), kid)
-                })
-                .collect()
-        }
-        KernelF::Mean { members, .. } => members
-            .iter()
-            .enumerate()
-            .map(|(i, member)| {
-                let weight = if member.weight.total_cmp(&1.0).is_eq() {
-                    String::new()
-                } else {
-                    format!(", weight {}", plain(member.weight))
-                };
-                (format!("Part {}{weight}: ", i + 1), &member.term)
-            })
-            .collect(),
-        KernelF::Least { terms } => terms
-            .iter()
-            .enumerate()
-            .map(|(i, kid)| (format!("Version {}: ", i + 1), kid))
-            .collect(),
+        KernelF::Conj { terms, .. } => numbered("Part", terms.iter()),
+        KernelF::Mean { members, .. } => numbered("Part", members.iter().map(|m| &m.term)),
+        KernelF::Least { terms } => numbered("Version", terms.iter()),
         KernelF::Offset { term, .. }
         | KernelF::Importance { term, .. }
         | KernelF::Shift { term, .. }
         | KernelF::Within { term, .. }
         | KernelF::Periodic { term, .. } => one(term),
-        KernelF::Piecewise(schedule) => one(schedule.head()),
+        KernelF::Piecewise(schedule) => parts(schedule.head()),
         KernelF::Gate { gate, body } => vec![
-            ("The gate: ".to_owned(), gate),
-            ("The body: ".to_owned(), body),
+            ("The condition: ".to_owned(), gate),
+            ("What waits on it: ".to_owned(), body),
         ],
         KernelF::OffsetBy { delta, term } => vec![
             ("Moved by: ".to_owned(), delta),
-            ("The part moved: ".to_owned(), term),
+            ("What it moves: ".to_owned(), term),
         ],
         KernelF::After { term, pending, .. } => vec![
             ("Once it is done: ".to_owned(), term),
             ("Until then: ".to_owned(), pending),
         ],
         KernelF::Recur { term, pending, .. } => vec![
-            ("Since the last pass: ".to_owned(), term),
-            ("Before the first pass: ".to_owned(), pending),
+            ("Since it was last done: ".to_owned(), term),
+            ("Until it is first done: ".to_owned(), pending),
         ],
     }
 }
 
-/// Which of a todo's specs is in force: "the spec revised on Sep 16 (2
-/// revisions in all)", or "the spec as first written".
-fn spec(z: Zone, node: &Explanation) -> String {
-    instant(node, "since").map_or_else(
-        || "the spec as first written".to_owned(),
-        |t| {
-            format!(
-                "the spec revised on {} ({} in all)",
-                when(z, t),
-                counted(number(node, "pieces").unwrap_or(0.0), "revision")
-            )
-        },
-    )
+fn numbered<'a>(
+    what: &str,
+    kids: impl Iterator<Item = &'a Explanation>,
+) -> Vec<(String, &'a Explanation)> {
+    (1..)
+        .zip(kids)
+        .map(|(n, kid)| (format!("{what} {n}: "), kid))
+        .collect()
 }
 
 /// A drawn line's points: "80% on Sep 1, then 40% on Oct 1, 09:30 (filing)".
@@ -274,32 +223,15 @@ fn through(z: Zone, points: &[CurvePoint]) -> String {
         .join(", then ")
 }
 
-/// What history says of the event an `After` waits on.
+/// What history says of the todo an `After` waits on.
 fn bound(node: &Explanation) -> &'static str {
     match note(node, "bound") {
-        Some(Scalar::Text(t)) if t == "completed" => {
-            "is done, so the follow-up runs from when it was"
+        Some(Scalar::Text(t)) if t == "completed" => "is done, and this runs from that day",
+        Some(Scalar::Text(t)) if t == "cancelled" => {
+            "was cancelled, so there is nothing left to do here"
         }
-        Some(Scalar::Text(t)) if t == "cancelled" => "was cancelled, so this is moot",
         _ => "is not done yet",
     }
-}
-
-/// A conflict's sentence: `Least` is how the chain prices writes nobody has settled.
-fn least(v: &str, versions: usize) -> String {
-    format!(
-        "{v}: the most urgent of {versions} versions written concurrently, until the next write \
-         settles them."
-    )
-}
-
-/// A `Mean`'s sentence: its parts taken together by weight.
-fn weighted(v: &str, parts: usize, p: f64) -> String {
-    format!(
-        "{v}: {} taken together by weight at strictness {}, the lowest pulling hardest.",
-        counted(f64::from(u32::try_from(parts).unwrap_or(u32::MAX)), "part"),
-        plain(p)
-    )
 }
 
 /// An `Offset`: the part below, moved toward 0% or 100%.
@@ -310,41 +242,33 @@ fn offset_says(v: &str, delta: f64) -> String {
         ("raised", "100%")
     };
     format!(
-        "{v}: the part below, {way} {} of the way to {to}.",
+        "{v}: what is below, {way} {} of the way to {to}.",
         share(delta.abs())
     )
 }
 
-/// One node in one plain sentence, its own fulfillment first.
-fn says(z: Zone, node: &Explanation) -> String {
+/// One node in one plain sentence, its own number first.
+fn says(reader: Reader<'_>, node: &Explanation) -> String {
+    let z = reader.zone;
     let v = reads(node.value);
     match &*node.node {
-        KernelF::Absent => format!("{v}: nothing prices it, so it has no number."),
-        KernelF::Flat { .. } => format!("{v}: the same whatever the date."),
+        KernelF::Absent => "Nobody has said how urgent this is yet.".to_owned(),
+        KernelF::Flat { .. } => format!("{v}, the same whatever the date."),
         KernelF::Decay { end_date, .. } => {
-            format!("{v} now, falling toward {}.", due(z, *end_date))
-        }
-        KernelF::Curve { points } => {
-            format!("{v} now, along a drawn line: {}.", through(z, points))
-        }
-        KernelF::Least { terms } => least(&v, terms.len()),
-        KernelF::Conj { terms, p } => {
-            let floor = number(node, "certifies")
-                .map(|c| format!(", so none of them is below {}", share(c)))
-                .unwrap_or_default();
             format!(
-                "{v}: {} taken together at strictness {}, the lowest pulling hardest{floor}.",
-                counted(
-                    f64::from(u32::try_from(terms.len()).unwrap_or(u32::MAX)),
-                    "part"
-                ),
-                plain(*p)
+                "{v} now, and more urgent each day until {}.",
+                due(z, *end_date)
             )
         }
-        KernelF::Mean { members, p } => weighted(&v, members.len(), *p),
+        KernelF::Curve { points } => format!("{v} now, set by date: {}.", through(z, points)),
+        KernelF::Least { terms } => format!(
+            "{v}. {} versions disagree, and the most urgent one counts until you choose.",
+            terms.len()
+        ),
+        KernelF::Conj { .. } | KernelF::Mean { .. } => format!("{v}. {PULLS}"),
         KernelF::Offset { delta, .. } => offset_says(&v, *delta),
         KernelF::Gate { .. } => {
-            format!("{v}: the body counts only as far as its gate is met.")
+            format!("{v}. What waits counts only as far as the condition holds.")
         }
         KernelF::Shift { delta, .. } => {
             let at = match delta.cmp(&Delta::zero()) {
@@ -352,45 +276,41 @@ fn says(z: Zone, node: &Explanation) -> String {
                 Ordering::Less => format!("as it stood {} earlier", span(*delta)),
                 Ordering::Equal => "as it stands now".to_owned(),
             };
-            format!("{v}: the part below, {at}.")
+            format!("{v}: what is below, {at}.")
         }
-        KernelF::Within { window, p, .. } => {
+        KernelF::Within { window, .. } => {
             let peak = instant(node, "peakAt")
-                .map(|t| format!("; it pulls hardest on {}", when(z, t)))
+                .map(|t| format!(" It is the most urgent on {}.", when(z, t)))
                 .unwrap_or_default();
-            format!(
-                "{v}: the part below across the next {}, at strictness {}{peak}.",
-                span(*window),
-                plain(*p)
-            )
+            format!("{v}: what is below, over the next {}.{peak}", span(*window))
         }
         KernelF::Importance { w, .. } => {
-            let how = if *w > 1.0 {
-                "sharpened toward urgent"
-            } else if *w < 1.0 {
-                "softened toward done"
-            } else {
-                "unchanged"
+            let how = match w.total_cmp(&1.0) {
+                Ordering::Greater => "made more urgent",
+                Ordering::Less => "made less urgent",
+                Ordering::Equal => "unchanged",
             };
-            format!("{v}: the part below, weighted {}: {how}.", plain(*w))
+            format!("{v}: what is below, {how}.")
         }
         KernelF::After { event, needs, .. } => {
             let needs = needs
-                .map(|n| format!(", and needs {} after it", span(n)))
+                .map(|n| format!(" It needs {} after that.", span(n)))
                 .unwrap_or_default();
-            format!("{v}: waits on {event}, which {}{needs}.", bound(node))
+            format!(
+                "{v}. It waits on “{}”, which {}.{needs}",
+                (reader.titled)(event),
+                bound(node)
+            )
         }
-        KernelF::Recur { .. } => format!("{v}: it recurs, {}.", tended(z, node)),
+        KernelF::Recur { .. } => format!("{v}. It comes back. {}", last_done(z, node)),
         KernelF::Periodic { period, .. } => {
             let round = instant(node, "cycleStart")
-                .map(|t| format!("; this round began {}", when(z, t)))
+                .map(|t| format!(" This round began {}.", when(z, t)))
                 .unwrap_or_default();
-            format!("{v}: it repeats every {}{round}.", span(*period))
+            format!("{v}. It comes back every {}.{round}", span(*period))
         }
-        KernelF::Piecewise { .. } => format!("{v}, by {}.", spec(z, node)),
-        KernelF::OffsetBy { .. } => {
-            format!("{v}: one part, moved by what the other gives.")
-        }
+        KernelF::Piecewise(schedule) => says(reader, schedule.head()),
+        KernelF::OffsetBy { .. } => format!("{v}: one part, moved by the other."),
     }
 }
 
@@ -400,12 +320,12 @@ pub struct Part {
     pub parts: Vec<Part>,
 }
 
-fn part(z: Zone, label: &str, node: &Explanation) -> Part {
+fn part(reader: Reader<'_>, label: &str, node: &Explanation) -> Part {
     Part {
-        says: format!("{label}{}", says(z, node)),
+        says: format!("{label}{}", says(reader, node)),
         parts: parts(node)
             .iter()
-            .map(|(label, kid)| part(z, label, kid))
+            .map(|(label, kid)| part(reader, label, kid))
             .collect(),
     }
 }
@@ -421,11 +341,10 @@ pub enum Why {
         /// The heading, with the price.
         heading: String,
         says: String,
-        /// Which spec prices it, and its last pass, a line each.
-        passes: Vec<String>,
         parts: Vec<Part>,
     },
-    /// The plan's level: where it was judged, and the finished todos that moved it since.
+    /// The plan's level. Of a goal: where it was judged, and the finished todos that moved it since.
+    /// Of a group: its members.
     Leveled {
         /// The heading, with the level.
         heading: String,
@@ -469,73 +388,67 @@ pub fn why(
         Explaining::Planned(tree, account) => (tree, Some(account)),
         Explaining::OnLoop(text) => {
             return Why::Unpriced {
-                says: format!("It has no number now: it is {text}."),
+                says: format!("It has no number: it is {text}."),
             };
         }
         Explaining::Unlinked => {
             return Why::Unpriced {
-                says: "This todo's price names a todo that cannot be read, so it has no number."
+                says: "Its number depends on a todo that cannot be read, so it has none."
                     .to_owned(),
             };
         }
     };
     if matches!(*root.node, KernelF::Absent) {
         return Why::Unpriced {
-            says: "The chain records no priority spec for this todo.".to_owned(),
+            says: "Nobody has said how urgent this is yet.".to_owned(),
         };
     }
-    let revision = matches!(*root.node, KernelF::Piecewise(_)).then(|| spec(z, root));
     let price = head(root);
+    let reader = Reader { zone: z, titled };
     let value = account.map_or(root.value, Accounted::level);
-    let heading = format!("Why this number — {}", reads(value));
-    if let Some(account) = account.filter(|account| account.moved()) {
-        let (says, steps) = match account {
-            Accounted::Todo(account) => (judged(z, account, Some(price)), steps(account, titled)),
-            // Not `says` of the group's own term: its reading holds none of the finished work.
-            Accounted::Group { members, .. } => (
-                format!(
-                    "{} taken together by weight, the lowest pulling hardest:",
-                    counted(
-                        f64::from(u32::try_from(members.len()).unwrap_or(u32::MAX)),
-                        "part"
-                    )
-                ),
-                by_member(z, members, titled, explained),
-            ),
-        };
-        return Why::Leveled {
+    let heading = format!("Why this number, {}", reads(value));
+    match account {
+        // Not `says` of the group's own term: its reading holds none of the finished work.
+        Some(Accounted::Group { members, .. }) => Why::Leveled {
             heading,
-            says,
-            steps,
-        };
-    }
-    Why::Priced {
-        heading,
-        says: says(z, price),
-        passes: revision
-            .map(|revision| format!("Priced by {revision}."))
-            .into_iter()
-            .chain(pass(z, root).map(|pass| format!("Last pass: {pass}.")))
-            .collect(),
-        parts: parts(price)
-            .iter()
-            .map(|(label, kid)| part(z, label, kid))
-            .collect(),
+            says: PULLS.to_owned(),
+            steps: by_member(reader, members, explained),
+        },
+        Some(moved @ Accounted::Todo(account)) if moved.moved() => Why::Leveled {
+            heading,
+            says: judged(reader, account, Some(price)),
+            steps: steps(account, titled),
+        },
+        Some(Accounted::Todo(_)) | None => Why::Priced {
+            heading,
+            says: says(reader, price),
+            parts: parts(price)
+                .iter()
+                .map(|(label, kid)| part(reader, label, kid))
+                .collect(),
+        },
     }
 }
 
-/// What the level of a todo started from: what its function gives, and the day of its last
-/// judgment. The steps that moved it follow.
-fn judged(z: Zone, account: &Account<Located>, function: Option<&Explanation>) -> String {
+/// What the level of a todo started from: what its function gives, and the day a person last set
+/// it. The steps that moved it follow.
+fn judged(
+    reader: Reader<'_>,
+    account: &Account<Located>,
+    function: Option<&Explanation>,
+) -> String {
     let moving = function.filter(|node| !matches!(*node.node, KernelF::Flat { .. }));
-    let day = account.judged.map(|at| z.wall(at).format("%b %-d"));
+    let day = account
+        .judged
+        .map(|at| reader.zone.wall(at).format("%b %-d"));
     let from = reads(account.from);
-    match (moving, day) {
-        (None, Some(day)) => format!("{from} as judged on {day}. Since then:"),
-        (None, None) => format!("{from} to start. Since then:"),
-        (Some(node), Some(day)) => format!("{} Judged on {day}. Since then:", says(z, node)),
-        (Some(node), None) => format!("{} Since then:", says(z, node)),
-    }
+    let start = match (moving, day) {
+        (None, Some(day)) => format!("It was set to {from} on {day}."),
+        (None, None) => format!("It started at {from}."),
+        (Some(node), Some(day)) => format!("{} It was set on {day}.", says(reader, node)),
+        (Some(node), None) => says(reader, node),
+    };
+    format!("{start} What changed it since:")
 }
 
 /// Each todo that changed a level, with the level after it.
@@ -545,12 +458,16 @@ fn steps(account: &Account<Located>, titled: &dyn Fn(&str) -> String) -> Vec<Par
         .iter()
         .map(|Happened { by, cause, level }| {
             let happened = match cause {
-                Cause::Done(_) => "",
-                Cause::Missed(_) => " missed",
-                Cause::Recurs => " recurs",
+                Cause::Done(_) => "done",
+                Cause::Missed(_) => "missed",
+                Cause::Recurs => "due again",
             };
             Part {
-                says: format!("{}{happened}, to {}.", titled(by.1.as_str()), reads(*level)),
+                says: format!(
+                    "{}: {happened}, which made it {}.",
+                    titled(by.1.as_str()),
+                    reads(*level)
+                ),
                 parts: Vec::new(),
             }
         })
@@ -559,32 +476,34 @@ fn steps(account: &Account<Located>, titled: &dyn Fn(&str) -> String) -> Vec<Par
 
 /// The members of a group, each with its level and, where finished work moved it, how.
 fn by_member(
-    z: Zone,
+    reader: Reader<'_>,
     members: &[(Located, Accounted<Located>)],
-    titled: &dyn Fn(&str) -> String,
     explained: &dyn Fn(&Located) -> Option<Explained>,
 ) -> Vec<Part> {
     members
         .iter()
         .map(|(member, account)| Part {
-            says: format!("{}: {}.", titled(member.1.as_str()), reads(account.level())),
-            parts: if account.moved() {
-                match account {
-                    Accounted::Todo(own) => {
-                        let function = explained(member);
-                        vec![Part {
-                            says: judged(
-                                z,
-                                own,
-                                function.as_ref().map(|Explained(root)| head(root)),
-                            ),
-                            parts: steps(own, titled),
-                        }]
-                    }
-                    Accounted::Group { members, .. } => by_member(z, members, titled, explained),
+            says: format!(
+                "{}: {}.",
+                (reader.titled)(member.1.as_str()),
+                reads(account.level())
+            ),
+            parts: match account {
+                Accounted::Todo(own) if account.moved() => {
+                    let function = explained(member);
+                    vec![Part {
+                        says: judged(
+                            reader,
+                            own,
+                            function.as_ref().map(|Explained(root)| head(root)),
+                        ),
+                        parts: steps(own, reader.titled),
+                    }]
                 }
-            } else {
-                Vec::new()
+                Accounted::Group { members, .. } if account.moved() => {
+                    by_member(reader, members, explained)
+                }
+                Accounted::Todo(_) | Accounted::Group { .. } => Vec::new(),
             },
         })
         .collect()

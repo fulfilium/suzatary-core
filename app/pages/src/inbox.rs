@@ -471,13 +471,13 @@ fn row(m: &Model, shown: Row<'_>) -> Node<Msg> {
                     None => vec![para("proposalbody", e.todo.as_str())],
                     Some(a) => vec![
                         Some(chrome::rich(
-                            a.rich.body.as_deref(),
+                            a.rich.body.drawn().map(|(_, html)| html),
                             &a.body,
                             "proposalbody",
                         )),
                         (!a.rationale.is_empty()).then(|| {
                             chrome::rich(
-                                a.rich.rationale.as_deref(),
+                                a.rich.rationale.drawn().map(|(_, html)| html),
                                 &a.rationale.join(" "),
                                 "proposalwhy",
                             )
