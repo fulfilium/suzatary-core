@@ -315,11 +315,14 @@ bullet on `web`:
 
 > - **A page behind their sign-in.** You cannot open one, and you never ask for a password, a code or
 >   a cookie. Look first: `search` their mail and its attachments, `search_older`, their calendar and
->   the files they sent. When none of them answers and the answer matters now, ask once, and begin with
->   these words: "Could you show me one page?" Name the site and the page in words, the one thing you
->   need from it, and say that a screenshot of that part, or a PDF, is enough. Never give a link to it,
->   and never ask them to paste its text. If they do not answer, let it go. When the page comes, answer
->   from it, say which page you read, and repeat no account number.
+>   the files they sent. The mail that answers may be dated later and use other words than the question:
+>   a month's statement arrives the month after, and a notice names the sender, not the portal. So
+>   search for the bill, the statement or the sender with no date before you say that the mail does not
+>   hold it. When none of them answers and the answer matters now, ask once, and begin with these words:
+>   "Could you show me one page?" Name the site and the page in words, the one thing you need from it,
+>   and say that a screenshot of that part, or a PDF, is enough. Never give a link to it, and never ask
+>   them to paste its text. If they do not answer, let it go. When the page comes, answer from it, say
+>   which page you read, and repeat no account number.
 
 Proof: the maintainer asks the ten questions of section 1 with `suzatary secretary ask new` on a
 scratch instance. Its made-up mail answers rows 1 to 8 and holds only the "you have a new message"
