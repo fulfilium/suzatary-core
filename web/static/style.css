@@ -274,7 +274,7 @@ html {
 }
 
 body {
-  padding: 0 var(--gutter) var(--s-apart);
+  padding: 0 var(--s-apart) var(--s-apart);
   font-optical-sizing: auto;
   overscroll-behavior-y: contain;
   overflow-x: clip;
@@ -353,6 +353,7 @@ header::before {
 .brand {
   font: var(--t-heading);
   line-height: 1;
+  min-height: var(--tap);
   letter-spacing: var(--t-heading-tracking);
   text-transform: var(--t-heading-case);
   color: var(--act);
@@ -3603,7 +3604,7 @@ h1[tabindex="-1"]:focus {
   max-width: var(--m-reading);
   margin: 0 auto;
   /* The box lines up with the cards: the page's gutter and the content's own step. */
-  padding: var(--s-with) calc(var(--gutter) + var(--s-near));
+  padding: var(--s-with) calc(var(--s-apart) + var(--s-near));
   background: var(--ground);
 }
 
@@ -4913,13 +4914,15 @@ h1[tabindex="-1"]:focus {
   flex: 0 1 var(--secretary-door);
   min-width: 0;
   white-space: nowrap;
-  padding: 0 var(--s-3);
+  padding: var(--s-near) var(--s-3);
+  margin-block: calc(-1 * var(--s-near));
   border: 0;
   box-shadow: inset 0 0 0 2px var(--edge);
   border-radius: var(--r-round);
   background: var(--ground);
   color: var(--act);
   font: var(--t-note);
+  line-height: 1;
 }
 
 .secretarytoggle:not([hidden]) + .live {
@@ -4929,7 +4932,7 @@ h1[tabindex="-1"]:focus {
 .secretarytoggle::after {
   content: "";
   position: absolute;
-  inset: calc(-1 * var(--s-2h) - env(safe-area-inset-top)) 0 calc(-1 * var(--s-with)) 0;
+  inset: calc(var(--s-near) - var(--s-2h) - env(safe-area-inset-top)) 0 calc(var(--s-near) - var(--s-with)) 0;
 }
 
 /* The frame header — "About <reference> · " (or, on the empty-slice
