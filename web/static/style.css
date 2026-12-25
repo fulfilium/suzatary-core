@@ -2290,6 +2290,8 @@ body:has(#view.tiled) {
   gap: var(--s-3);
   min-height: var(--tap);
   padding: 0 var(--s-apart);
+  border: 0;
+  border-radius: 0;
   color: var(--ink);
   text-decoration: none;
   font: var(--t-control);
