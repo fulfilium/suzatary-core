@@ -20,7 +20,7 @@ const KNOWN: &[(&str, &str, usize)] = &[
     ("palette", "Button", 1),
     ("palette", "Input", 1),
     ("refused", "Button", 3),
-    ("secretary", "Button", 8),
+    ("secretary", "Button", 6),
     ("settings", "Button", 4),
     ("todo", "Button", 9),
     ("todos", "Button", 9),
