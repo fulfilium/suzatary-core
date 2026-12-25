@@ -661,7 +661,7 @@ const SHOTS: readonly Shot[] = [
       };
       await page.navigate(`${WRITE_BASE}/#/todo/${todo}`);
       await openEditSheet(page);
-      await page.waitFor(`document.querySelector(".servespicks .button") !== null`);
+      await page.waitFor(`document.getElementById("serves-find") !== null`);
       await centre(".serves");
       await snap("moves-form-nothing");
       await pick(near, "free eve");
@@ -675,6 +675,8 @@ const SHOTS: readonly Shot[] = [
       await pick(long, "every paper");
       await page.type(`#serves-done-${long}`, "65");
       const due = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+      await page.clickText(`${EDIT_SHEET} [role=option]`, "Deadline");
+      await page.waitFor(`document.getElementById("edit-due") !== null`);
       await page.evaluate(`(() => { const f = document.getElementById("edit-due"); f.value = "${due}"; f.dispatchEvent(new Event("input", { bubbles: true })); return true; })()`);
       await page.waitFor(`document.getElementById("serves-missed-${long}") !== null`);
       await page.type(`#serves-missed-${long}`, "30");
@@ -689,7 +691,7 @@ const SHOTS: readonly Shot[] = [
       await page.waitFor(`document.querySelector("${EDIT_SHEET}") === null`);
       await snap("moves-form-tapped");
       await page.waitFor(UNSENT, { timeout: 15000 });
-      await centre(".serves");
+      await centre("#outbox");
       await snap("moves-form-sent");
       await release();
       await page.waitFor(`document.querySelector(".todomoves")?.textContent.includes("If you do it65%") === true`, { timeout: 15000 });
