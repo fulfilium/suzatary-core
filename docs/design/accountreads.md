@@ -25,8 +25,8 @@ Three reasons:
 The wish had two halves. "The model never sees a password, a cookie or a token" holds here because
 the box has none. "The server signs in" is the half this design refuses.
 
-Two stages are specified below. The first is one bullet in `SECRETARY.md` and one repair: today,
-erasing a turn does not delete the file that was sent with it. Section 9 is about a gap that is there
+Two stages are specified below. The first is one bullet in `SECRETARY.md` and one repair: erasing a
+turn deletes the file that was sent with it. Section 9 is about a gap that is there
 with or without this design: pasted text counts as the person's own words.
 
 ## 1. Ten questions, and what already answers them
