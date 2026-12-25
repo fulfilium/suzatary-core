@@ -927,7 +927,7 @@ fn assert_the_builds_precede_the_move(deployed: &Box_) {
             deployed.store_of(&deployed.new).display()
         ))
         .expect("the new binary reads the live instance");
-    assert!(checked < shell && checked < moved, "{log}");
+    assert!(checked < shell && shell < moved, "{log}");
     let roots = deployed.scratch.join("roots");
     let store = deployed.store_of(&deployed.new);
     for output in ["bin", "plugins", "shell"] {
