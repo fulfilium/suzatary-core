@@ -37,9 +37,10 @@ impl Held {
     /// The chain holds no record of `todo`.
     pub fn of(believed: &Believed, todo: &str) -> Result<Held, Refusal> {
         let id = TodoId::new(todo).map_err(|failed| Refusal::bad_request(failed.to_string()))?;
-        let record = believed.record(&id).cloned().ok_or_else(|| {
-            Refusal::not_found(format!("no todo with id {} on the chain", shown(todo)))
-        })?;
+        let record = believed
+            .record(&id)
+            .cloned()
+            .ok_or_else(|| Refusal::no_todo(todo))?;
         let specs = believed.specs.get(&id).cloned().unwrap_or_default();
         Ok(Held { record, specs })
     }

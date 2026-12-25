@@ -66,9 +66,7 @@ pub fn revision(
     let state = fold(&sides.0);
     let stream = holding(&state, &id)
         .and_then(|prodrome| prodrome.get(&id))
-        .ok_or_else(|| {
-            Refusal::not_found(format!("no todo with id {} on the chain", shown(todo)))
-        })?;
+        .ok_or_else(|| Refusal::no_todo(todo))?;
     let held = read(stream, Some(instant_of(at)), untrusted).entries_in_force();
     let in_force = |entry: &Hash| {
         held.iter().find(|held| held.id == *entry).ok_or_else(|| {

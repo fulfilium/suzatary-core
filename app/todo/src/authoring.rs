@@ -601,15 +601,12 @@ pub fn confirm_todo(
     note: &str,
 ) -> Result<TodoEvent, Refusal> {
     let Some(before) = crate::todos::current(&sides.0, at, todo) else {
-        return Err(Refusal::not_found(format!(
-            "no todo with id {} on the chain",
-            shown(todo)
-        )));
+        return Err(Refusal::no_todo(todo));
     };
     let is_untrusted = |name: &str| untrusted.actors().iter().any(|a| a.as_str() == name);
     if !is_untrusted(before.actor.as_str()) {
         return Err(Refusal::conflict(format!(
-            "{} was last authored by {}, a trusted actor — there is nothing to confirm",
+            "{} is confirmed already, {} wrote it last",
             shown(before.todo.as_str()),
             shown(before.actor.as_str())
         )));
@@ -862,10 +859,7 @@ fn moves_note(moving: &Moving) -> String {
 
 fn link_refusal(refused: Refused) -> Refusal {
     match refused {
-        Refused::NoSuchTodo(todo) => Refusal::not_found(format!(
-            "no todo with id {} on the chain",
-            shown(todo.as_str())
-        )),
+        Refused::NoSuchTodo(todo) => Refusal::no_todo(todo.as_str()),
         refused @ (Refused::Parts(_)
         | Refused::Itself(_)
         | Refused::NoMissed { .. }
@@ -1353,7 +1347,7 @@ mod tests {
 
         assert_eq!(
             confirm(&mine, "ada", "").unwrap_err().message(),
-            "'filething' was last authored by 'ada', a trusted actor — there is nothing to confirm"
+            "'filething' is confirmed already, 'ada' wrote it last"
         );
         assert_eq!(
             confirm(&theirs, "triage", "").unwrap_err().message(),

@@ -97,7 +97,7 @@ agent record [sources garbled] refused 400: sources: a reference is todo:<chain>
 agent record [todo missing] refused 400: todo is required
 agent record [todo null] refused 400: invalid type: unit value, expected a string
 agent record [todo mistyped] refused 400: invalid type: integer `7`, expected a string
-agent record [todo garbled] refused 404: act 1 (complete ?) was refused, so nothing was appended: unknown todo id '?' — no event on the chain mentions it
+agent record [todo garbled] refused 404: act 1 (complete ?) was refused, so nothing was appended: there is no todo '?'
 agent record [why missing] refused 400: why is required
 agent record [why null] refused 400: invalid type: unit value, expected a string
 agent record [why mistyped] refused 400: invalid type: integer `7`, expected a string
@@ -330,7 +330,7 @@ agent todo_show [chain garbled] refused 404: no chain named '?' — this deploym
 agent todo_show [todo_id missing] refused 400: todo_id is required
 agent todo_show [todo_id null] refused 400: todo_id is required
 agent todo_show [todo_id mistyped] refused 400: todo_id must be a string
-agent todo_show [todo_id garbled] answered {"error":"no todo with id '?' on the chain","ok":false}
+agent todo_show [todo_id garbled] answered {"error":"there is no todo '?'","ok":false}
 agent todo_show [chain unknown] refused 404: no chain named 'nowhere' — this deployment serves life
 agent todo_show [chain mistyped] refused 400: chain must be a string or null
 agent recall [valid] answered {"facts":[],"lines":[],"query":"from:a@b.test"}
@@ -439,7 +439,7 @@ secretary todo_show [chain garbled] refused 404: no chain named '?' — this dep
 secretary todo_show [todo_id missing] refused 400: todo_id is required
 secretary todo_show [todo_id null] refused 400: todo_id is required
 secretary todo_show [todo_id mistyped] refused 400: todo_id must be a string
-secretary todo_show [todo_id garbled] answered {"error":"no todo with id '?' on the chain","ok":false}
+secretary todo_show [todo_id garbled] answered {"error":"there is no todo '?'","ok":false}
 secretary todo_show [chain unknown] refused 404: no chain named 'nowhere' — this deployment serves life
 secretary todo_show [chain mistyped] refused 400: chain must be a string or null
 secretary history [valid] answered "authored  2026-09-01T00:00:00  owner"
@@ -750,7 +750,7 @@ secretary record [sources garbled] refused 400: sources: a reference is todo:<ch
 secretary record [todo missing] refused 400: todo is required
 secretary record [todo null] refused 400: invalid type: unit value, expected a string
 secretary record [todo mistyped] refused 400: invalid type: integer `7`, expected a string
-secretary record [todo garbled] refused 404: act 1 (complete ?) was refused, so nothing was appended: unknown todo id '?' — no event on the chain mentions it
+secretary record [todo garbled] refused 404: act 1 (complete ?) was refused, so nothing was appended: there is no todo '?'
 secretary record [why given] answered {"chain":"life","next":"This round holds words that are not the owner's own, so the write is a card they tap and nothing is on the chain until then. Say so in one clause.","proposed":0}
 secretary record [why null] refused 400: this round has read something that is not the owner's own words, so the write becomes a card they tap, and a card needs its reasons: why must say, in a sentence or two, what this is for and what led to it
 secretary record [why mistyped] refused 400: invalid type: integer `7`, expected a string

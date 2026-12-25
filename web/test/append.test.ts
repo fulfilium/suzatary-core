@@ -85,7 +85,7 @@ test("the core spells an undo, a redo and a refused confirmation from what the r
     /Completed/,
     "the undone event, again",
   )
-  assert.throws(() => spelled(held, t => t.confirm(todo, "2026-09-10T15:00:00", actor, "[]", "")), /nothing to confirm/)
+  assert.throws(() => spelled(held, t => t.confirm(todo, "2026-09-10T15:00:00", actor, "[]", "")), /is confirmed already/)
 })
 
 test("the core spells a new todo, a subtodo and a change from what the replica holds, and refuses what the parser refuses", () => {

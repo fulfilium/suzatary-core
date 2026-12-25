@@ -240,10 +240,7 @@ pub fn todo(
     let id = todo_id(id)?;
     let (by_hash, sides, rows) = rows(set, &chain.name)?;
     let Some(row) = rows.iter().find(|row| row.key.as_str() == id) else {
-        return Err(Refusal::not_found(format!(
-            "no event on the chain mentions todo {}",
-            shown(id)
-        )));
+        return Err(Refusal::no_todo(id));
     };
     let env = Believed::of(sides, at, untrusted)
         .map_err(|e| Refusal::internal(e.to_string()))?

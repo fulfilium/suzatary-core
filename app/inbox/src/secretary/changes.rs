@@ -649,8 +649,7 @@ fn existing(
     at: Datetime,
     todo: &str,
 ) -> Result<suzatary_record::record::Authored, Refusal> {
-    suzatary_todo::todos::current(nodes, at, todo)
-        .ok_or_else(|| Refusal::not_found(format!("no todo with id {} on the chain", quoted(todo))))
+    suzatary_todo::todos::current(nodes, at, todo).ok_or_else(|| Refusal::no_todo(todo))
 }
 
 /// The typo guard `record` has: some event on the chain must already mention the todo.
@@ -662,10 +661,7 @@ fn known(nodes: &[Node], todo: &str) -> Result<(), Refusal> {
     {
         Ok(())
     } else {
-        Err(Refusal::not_found(format!(
-            "unknown todo id {} — no event on the chain mentions it",
-            quoted(todo)
-        )))
+        Err(Refusal::no_todo(todo))
     }
 }
 

@@ -271,7 +271,7 @@ pub(crate) fn todo_show(
     let Some(found) = todos::current(nodes, now, todo_id) else {
         return Ok(json!({
             "ok": false,
-            "error": format!("no todo with id {} on the chain", shown(todo_id)),
+            "error": Refusal::no_todo(todo_id).message(),
         }));
     };
     let block = todos::render_current(&sides, now, &chain.untrusted, &found)?;
