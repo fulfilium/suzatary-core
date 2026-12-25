@@ -8,7 +8,7 @@ use suzatary_base::reference::ProposalRef;
 use suzatary_base::reference::TodoRef;
 use suzatary_base::refusal::Refusal;
 use suzatary_base::zone::Zone;
-use suzatary_conversations::secretary::store::{Entry, Kind};
+use suzatary_conversations::secretary::store::{Asking, Entry, Kind};
 use suzatary_inbox::secretary::acts::Act;
 use suzatary_inbox::secretary::changes::{Act as TodoAct, Changeset};
 use suzatary_inbox::secretary::episode::Episode;
@@ -219,8 +219,9 @@ impl<'a> TriageCards<'a> {
         let conversation = self.opened(at)?;
         let _held = self.inbox.locked()?;
         let fold = inbox::fold(self.inbox)?;
-        match said(&fold, &Subject::Sender(sender)) {
-            Said::Open(open) => return Ok(open.asked.asked.clone()),
+        let drawn = conversations::read(self.conversations, &conversation)?.proposals;
+        match said(&fold, &drawn, &Subject::Sender(sender)) {
+            Said::Waits(open) | Said::Joins(open) => return Ok(open.asked.asked.clone()),
             Said::Answered(answered) => {
                 return Err(Refusal::conflict(format!(
                     "the owner has already answered about this sender, as {}, which is {}; {}",
@@ -281,8 +282,18 @@ impl<'a> TriageCards<'a> {
         {
             return Err(Refusal::bad_request("`failing_since` is a day yet to come"));
         }
-        let open = match said(&fold, &subject) {
-            Said::Open(object) => triage_card(object).map(|standing| (object, standing)),
+        let drawn = conversations::read(self.conversations, &conversation)?.proposals;
+        let open = match said(&fold, &drawn, &subject) {
+            Said::Waits(waiting) => {
+                let card = triage_card(waiting);
+                return Ok(Carded {
+                    card: waiting.asked.asked.clone(),
+                    todo: card.and_then(first_todo).map(|(_, todo)| todo.to_owned()),
+                    acts: card.map_or(0, |card| card.acts().len()),
+                    how: Carding::Already,
+                });
+            }
+            Said::Joins(object) => triage_card(object).map(|standing| (object, standing)),
             Said::Answered(answered) => {
                 return Err(Refusal::conflict(format!(
                     "this was asked before, as {}, which is {}; {}",
@@ -293,16 +304,6 @@ impl<'a> TriageCards<'a> {
             }
             Said::Nothing => None,
         };
-        if let Some((object, standing)) = open
-            && (matches!(subject, Subject::Failure { .. }) || asks_for(standing, &changeset))
-        {
-            return Ok(Carded {
-                card: object.asked.asked.clone(),
-                todo: first_todo(standing).map(|(_, todo)| todo.to_owned()),
-                acts: standing.acts().len(),
-                how: Carding::Already,
-            });
-        }
         let (changeset, reasons, revises) = match open {
             None => (changeset, reasons, None),
             Some((object, standing)) => {
@@ -436,34 +437,43 @@ fn noted(changeset: &Changeset) -> Option<Episode> {
 
 /// What the inbox already says about a subject.
 enum Said<'f> {
-    /// The card nobody has answered.
-    Open(&'f inbox::Object),
+    /// A waiting card already asks this: nothing is filed.
+    Waits(&'f inbox::Object),
+    /// An open card about the same todo, which other acts join.
+    Joins(&'f inbox::Object),
     /// The card whose answer stands.
     Answered(&'f inbox::Object),
     Nothing,
 }
 
-/// Filing on a subject, as a function of the subject and the cards: a waiting card wins over an
-/// answered one.
-fn said<'f>(fold: &'f inbox::Fold, subject: &Subject<'_>) -> Said<'f> {
-    let mut answered = None;
+/// Filing on a subject, as a function of the subject, the cards and the lines they are `drawn`
+/// on: a card that already asks wins over an answer, and an answer over a join.
+fn said<'f>(fold: &'f inbox::Fold, drawn: &[Asking], subject: &Subject<'_>) -> Said<'f> {
+    let (mut joins, mut answered) = (None, None);
     for object in fold
         .objects()
         .filter(|object| object.asked.proposer == Proposer::Triage)
     {
-        let Some(last) = standing_for(fold, object) else {
+        let Some(reached) = standing_for(fold, drawn, object) else {
             continue;
         };
+        let (Reached::Own(last) | Reached::Replacement(last)) = reached;
         // A card whose tap failed still waits to be tapped, but takes no new act: it is the owner's.
         let open = match subject {
             Subject::Sender(_) | Subject::Failure { .. } => last.reading.open(),
             Subject::Todo { .. } => matches!(last.reading, Reading::Standing),
         };
-        let asks = match subject {
+        let held = if open {
+            Said::Waits(last)
+        } else {
+            Said::Answered(last)
+        };
+        let says = match subject {
             Subject::Sender(sender) => matches!(
                 &object.asked.proposal,
                 Proposal::Act(Act::Noise { sender: asked, .. }) if asked == sender
-            ),
+            )
+            .then_some(held),
             Subject::Failure {
                 chain,
                 episode,
@@ -474,46 +484,85 @@ fn said<'f>(fold: &'f inbox::Fold, subject: &Subject<'_>) -> Said<'f> {
                 .is_some_and(|asked| {
                     let on = zone.day(prodrome_data::instant::instant_of(object.at));
                     episode.same_run(&asked, on)
-                }),
-            Subject::Todo { changeset, reasons } => triage_card(object).is_some_and(|card| {
-                if open {
-                    first_todo(card) == first_todo(changeset)
-                } else {
-                    asks_for(card, changeset)
+                })
+                .then_some(held),
+            Subject::Todo { changeset, reasons } => triage_card(object).and_then(|card| {
+                match reached {
+                    // Only the card itself, or its revision, takes another write to its todo.
+                    Reached::Own(_) if open => {
+                        (first_todo(card) == first_todo(changeset)).then(|| {
+                            if asks_for(card, changeset) {
+                                held
+                            } else {
+                                Said::Joins(last)
+                            }
+                        })
+                    }
+                    Reached::Own(_) | Reached::Replacement(_) => (asks_for(card, changeset)
                         && reasons
                             .sources()
                             .iter()
-                            .all(|source| object.asked.reasons.sources().contains(source))
+                            .all(|source| object.asked.reasons.sources().contains(source)))
+                    .then_some(held),
                 }
             }),
         };
-        if asks {
-            if open {
-                return Said::Open(last);
-            }
-            answered = Some(last);
+        match says {
+            Some(Said::Waits(card)) => return Said::Waits(card),
+            Some(Said::Joins(card)) => joins = joins.or(Some(card)),
+            Some(Said::Answered(card)) => answered = Some(card),
+            Some(Said::Nothing) | None => {}
         }
     }
-    answered.map_or(Said::Nothing, Said::Answered)
+    answered
+        .map(Said::Answered)
+        .or(joins.map(Said::Joins))
+        .unwrap_or(Said::Nothing)
 }
 
-/// The card whose reading answers for `object`: itself, or the one the secretary replaced it with.
-/// None for a card a later one superseded, which speaks for itself. Two cards replaced by each
-/// other end at an answered one.
-fn standing_for<'f>(fold: &'f inbox::Fold, object: &'f inbox::Object) -> Option<&'f inbox::Object> {
-    let replaced = |object: &&'f inbox::Object| match withdrawal(&object.reading) {
-        Some(Withdrawal::Replaced { by }) => fold.objects().find(|other| other.asked.asked == *by),
-        Some(
-            Withdrawal::Superseded
-            | Withdrawal::NoLongerNeeded { .. }
-            | Withdrawal::DoneElsewhere { .. },
-        )
-        | None => None,
+/// The card whose reading answers for another.
+#[derive(Clone, Copy)]
+enum Reached<'f> {
+    /// The card itself, or the one that revised it and so holds its acts.
+    Own(&'f inbox::Object),
+    /// A card the secretary put in its place, about whatever that one is about.
+    Replacement(&'f inbox::Object),
+}
+
+/// Follows `object` to the card that revised or replaced it. None for a superseded card no line
+/// revises. Two cards replaced by each other end at an answered one.
+fn standing_for<'f>(
+    fold: &'f inbox::Fold,
+    drawn: &[Asking],
+    object: &'f inbox::Object,
+) -> Option<Reached<'f>> {
+    let drawn_as = |card: &ProposalRef| fold.objects().find(|other| other.asked.asked == *card);
+    let next = |reached: &Reached<'f>| {
+        let (Reached::Own(card) | Reached::Replacement(card)) = *reached;
+        match withdrawal(&card.reading)? {
+            Withdrawal::Replaced { by } => drawn_as(by).map(Reached::Replacement),
+            Withdrawal::Superseded => {
+                let old = &card.asked.asked;
+                let revision = drawn.iter().find(|line| line.revises == Some(old.index))?;
+                let new = drawn_as(&ProposalRef {
+                    conversation: old.conversation.clone(),
+                    index: revision.index,
+                })?;
+                Some(match reached {
+                    Reached::Own(_) => Reached::Own(new),
+                    Reached::Replacement(_) => Reached::Replacement(new),
+                })
+            }
+            Withdrawal::NoLongerNeeded { .. } | Withdrawal::DoneElsewhere { .. } => None,
+        }
     };
-    std::iter::successors(Some(object), replaced)
+    std::iter::successors(Some(Reached::Own(object)), next)
         .take(fold.objects().count())
         .last()
-        .filter(|last| withdrawal(&last.reading) != Some(&Withdrawal::Superseded))
+        .filter(|reached| {
+            let (Reached::Own(last) | Reached::Replacement(last)) = *reached;
+            withdrawal(&last.reading) != Some(&Withdrawal::Superseded)
+        })
 }
 
 fn withdrawal(reading: &Reading) -> Option<&Withdrawal> {

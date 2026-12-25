@@ -300,6 +300,47 @@ fn a_subject_is_asked_about_once() {
     }
 }
 
+/// A request whose card the secretary replaced with one about another todo waits there: asked
+/// again, that card answers and takes no new act, also once a later write has revised it.
+#[test]
+fn a_replaced_request_is_not_joined_to_its_replacement() {
+    let conversations = suzatary_stores::stores::conversations::InMemory::default();
+    let inbox = InMemory::<InboxEvent>::default();
+    let cards = TriageCards::new(conversations.conversations(), &inbox);
+    let ask = |minute, shape, todo: &str, percent| {
+        let act = priced(shape, todo, percent, 0);
+        filed_triage(&cards, at(minute), act, resting_on(&["2026-11-02"])).expect("filed")
+    };
+    let first = ask(0, 0, "one", 50);
+    let second = ask(1, 0, "two", 50);
+    let id = inbox::fold(&inbox)
+        .expect("reads")
+        .objects()
+        .find(|object| object.asked.asked == first.card)
+        .expect("the card")
+        .id
+        .clone();
+    let by = second.card.clone();
+    inbox::withdraw(
+        &inbox,
+        &id,
+        &transcript::writer(),
+        at(2),
+        responded::Withdrawal::Replaced { by },
+    )
+    .expect("withdrawn");
+
+    let again = ask(3, 0, "one", 50);
+    assert_eq!((again.card, again.how), (second.card, Carding::Already));
+    assert_eq!(inbox::fold(&inbox).expect("reads").objects().count(), 2);
+
+    let revision = ask(4, 2, "two", 40);
+    assert_eq!(revision.how, Carding::Joined);
+    let again = ask(5, 0, "one", 50);
+    assert_eq!((again.card, again.how), (revision.card, Carding::Already));
+    assert_eq!(inbox::fold(&inbox).expect("reads").objects().count(), 3);
+}
+
 proptest::proptest! {
     /// Filing on a subject any number of times, with answers between, never leaves two open
     /// cards about it, files the first time, and files nothing after an answer.
