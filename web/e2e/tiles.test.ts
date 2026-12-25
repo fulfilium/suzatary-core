@@ -1,6 +1,6 @@
 /**
  * The arrangement asks the room the tiles stand in (the window less the body's gutters) and the chrome asks the window:
- * tiles stand side by side exactly where the room holds their least widths, at every width and text size. A tile kept
+ * tiles stand together exactly where the room holds them side by side or in a stack, at every width and text size. A tile kept
  * across a move keeps its element, its focus and where its page stood, and a write in flight when its tile goes still
  * lands; `SUZATARY_SHOTS` (or a temp directory) receives the pictures of the last scenes.
  */
@@ -65,24 +65,35 @@ const SEEN = `(() => {
   };
 })()`;
 
-// The room in pixels at the 16px root, which `arrange` is given.
-const units = (s: Seen): number => (s.room * 16) / s.root;
+// The room in pixels at the 16px root, which `arrange` is given: the tiles' width, and the window's whole height.
+type Room = { w: number; h: number };
+const units = (s: Seen): Room => ({ w: (s.room * 16) / s.root, h: (s.inner.h * 16) / s.root });
 const { list, divider: gap, column, beside: aside } = tokens.measure;
-const TWO = list + gap + column;
+// The least height of a page in a stack, and of the row of crumbs over pages that hide another: `measures` in `app/pages/src/desk.rs`.
+const TALL = 320;
+const CRUMBS = 44;
 
-// How many tiles a todo opened from the list draws from each room width on, the secretary hidden and shown.
-const TILES: { readonly [K in "hidden" | "shown"]: readonly (readonly [number, number])[] } = {
-  hidden: [[0, 1], [list + gap + column, 2]],
-  shown: [[0, 1], [list + gap + column, 2], [list + gap + column + gap + aside, 3]],
+// How many tiles a todo opened from the list draws in a room: the longest run of pages that holds the todo and fits,
+// side by side or one over the other.
+const tilesFor = (room: Room, open: boolean): number => {
+  const pages = open ? [list, column, aside] : [list, column];
+  const runs = pages.flatMap((_, from) => pages.slice(from).map((_, n) => ({ from, to: from + n + 1 })));
+  const fits = runs.filter(({ from, to }) => {
+    const run = pages.slice(from, to);
+    const lines = gap * (run.length - 1);
+    const beside = run.reduce((sum, least) => sum + least, lines) <= room.w;
+    const stacked = Math.max(...run) <= room.w && run.length * TALL + lines + (run.length < pages.length ? CRUMBS : 0) <= room.h;
+    return from <= 1 && to > 1 && (beside || stacked);
+  });
+  return Math.max(1, ...fits.map(({ from, to }) => to - from));
 };
-const tilesFor = (w: number, open: boolean): number => (TILES[open ? "shown" : "hidden"].filter(([from]) => w >= from).pop() ?? [0, 1])[1];
 
-// The law: tiles stand exactly where the room holds their least widths and dividers, each with room for what stands over
-// its foot in either chrome.
+// The law: tiles stand exactly where the room holds their least widths side by side, or their least heights in a stack,
+// each with room for what stands over its foot in either chrome.
 // The header's door is hidden exactly where the secretary is drawn, on a todo at every width and on the list under the
 // wide chrome.
 const agree = (s: Seen, where: string, open = false): void => {
-  assert.equal(s.tiles.length, tilesFor(units(s), open), `${where}: a room of ${units(s)} px draws ${s.tiles.length} tile(s)`);
+  assert.equal(s.tiles.length, tilesFor(units(s), open), `${where}: a room of ${units(s).w} x ${units(s).h} px draws ${s.tiles.length} tile(s)`);
   const drawn = s.tiles.some((t) => t.cls === "aside");
   assert.ok(!(s.door && drawn), `${where}: a door to a secretary drawn`);
   if (s.wide || s.tiles.some((t) => t.cls === "todo")) assert.equal(s.door, !drawn, `${where}: the door is hidden exactly where the secretary is drawn`);
@@ -109,8 +120,8 @@ const stand = (s: Seen, where: string): void => {
 
 const seen = (): Promise<Seen> => app.page.evaluate<Seen>(SEEN);
 
-// Whether the room at a window of `w` px (16 px text, the secretary hidden, no scrollbar) holds two tiles.
-const twoAt = (w: number): boolean => w - 2 * tokens.measure.gutter >= TWO;
+// The room of a window at 16 px text with no scrollbar.
+const roomAt = (w: number, h: number): Room => ({ w: w - 2 * tokens.measure.gutter, h });
 
 // The one door that shows the secretary, the header's, at every width.
 const door = `"#beside"`;
@@ -180,7 +191,7 @@ app.scene("with classic scrollbars, the tiles a window draws do not depend on wh
       await page.evaluate(SETTLED);
       const s = await page.evaluate<Seen>(SEEN);
       agree({ ...s, room: s.room + (s.scrolls ? bar : 0) }, `${w} px with scrollbars`);
-      assert.equal(s.tiled, twoAt(w), `${w} px with scrollbars: the tiles follow the window, not the scrollbar`);
+      assert.equal(s.tiled, tilesFor(roomAt(w, 700), false) === 2, `${w} px with scrollbars: the tiles follow the window, not the scrollbar`);
       // Drawn again for the same window, the same tiles: nothing flips once the scrollbar comes or goes.
       await page.evaluate(`window.dispatchEvent(new Event("resize"))`);
       await page.evaluate(SETTLED);
@@ -198,7 +209,7 @@ app.scene("at 1100 px with the secretary open, the todo stands beside it, and at
   for (const w of [1100, 1440]) {
     await app.resize([w, 800]);
     await panelOpen(true);
-    await app.page.waitFor(`${todoDrawn} && document.querySelectorAll("#view > .tile").length === ${tilesFor(w - 2 * tokens.measure.gutter, true)}`, { timeout: 20000 });
+    await app.page.waitFor(`${todoDrawn} && document.querySelectorAll("#view > .tile").length === ${tilesFor(roomAt(w, 800), true)}`, { timeout: 20000 });
     const s = await seen();
     agree(s, `${w} px, the secretary open`, true);
     assert.deepEqual(s.tiles.map((t) => t.cls).slice(-2), ["todo", "aside"], `${w} px: the secretary stands after the todo`);
@@ -220,7 +231,7 @@ app.scene("a resize across the edge with a todo open remounts nothing that stays
   await app.page.type(field, "half a thought");
   for (const w of [840, 1100, 700, 900, 1440]) {
     await app.resize([w, 800]);
-    await app.page.waitFor(twoAt(w) ? beside : `!document.querySelector("#view").classList.contains("tiled") && ${todoDrawn}`, { timeout: 20000 });
+    await app.page.waitFor(tilesFor(roomAt(w, 800), false) === 2 ? beside : `!document.querySelector("#view").classList.contains("tiled") && ${todoDrawn}`, { timeout: 20000 });
     agree(await seen(), `${w} px`);
     assert.equal(await app.page.evaluate<string | undefined>(`document.querySelector(".todoview").dataset.mark`), "kept", `${w} px: the todo was mounted again`);
     assert.equal(await app.page.evaluate<string>(`document.querySelector("${field}").value`), "half a thought");
@@ -509,8 +520,8 @@ const whats = async (): Promise<string> => (await shown()).map((t) => t.what).jo
 const source = `document.querySelector(".tile .todoview .sourcelink")`;
 
 // Opens the agent's todo, whose source is a message, and marks its tile's element to be found again.
-const openAgents = async (w: number): Promise<void> => {
-  await app.resize([w, 900]);
+const openAgents = async (w: number, h = 900): Promise<void> => {
+  await app.resize([w, h]);
   await app.page.navigate(`${BASE}/#/todo/${todos.agents.id}`);
   await app.page.waitFor(`${source} !== null`, { timeout: 20000 });
   await app.page.evaluate(SETTLED);
@@ -546,8 +557,9 @@ app.scene("at a desk's width, a message opened from a todo stands beside it, and
 });
 
 app.scene("at a phone's width and under a phone's chrome, a message opened from a todo is drawn over it, and Back is the todo", async () => {
-  for (const w of [412, 960]) {
-    await openAgents(w);
+  // The wide window is too low for the message to stand under its todo.
+  for (const [w, h] of [[412, 900], [960, 700]] as const) {
+    await openAgents(w, h);
     const todo = w === 412 ? "todo" : "list todo";
     assert.equal(await whats(), todo, `${w} px`);
     await app.page.click(".tile .todoview .sourcelink");
