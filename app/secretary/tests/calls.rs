@@ -551,6 +551,7 @@ fn secretary(
                 keys: &*KEYS,
                 entropy: &*ENTROPY,
                 renders: &suzatary_base::capability::Nothing,
+                uploads: &suzatary_base::capability::Nothing,
                 opened: &OPENED,
                 runs: &*suzatary_lines::nothing::RUNS,
             },

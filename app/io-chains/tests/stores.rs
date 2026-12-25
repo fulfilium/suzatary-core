@@ -126,6 +126,7 @@ fn conversations_over<'a>(
         keys,
         entropy,
         renders: &suzatary_base::capability::Nothing,
+        uploads: &suzatary_base::capability::Nothing,
         opened: Box::leak(Box::default()),
     }
 }
@@ -510,10 +511,17 @@ fn state(root: &Path) {
 /// An upload kept on the box, one kept private, and a file a verb kept for the model.
 fn uploads(root: &Path) {
     let uploads = AttachmentStore::new(root.join("secretary/attachments"), Pdftotext::new("."));
-    uploads.put(PNG).expect("kept");
-    uploads
-        .keep_private(SCAN, "scan.png", &Vault)
-        .expect("kept private");
+    let lines = Objects::<LineEvent>::open(root.join(LINES));
+    let hold = lines.locked().expect("held");
+    for accepted in [
+        uploads.accept(PNG).expect("accepted"),
+        uploads
+            .accept_private(SCAN, "scan.png", &Vault)
+            .expect("kept private"),
+    ] {
+        let sent = uploads.keep(accepted, &*hold).expect("kept");
+        uploads.sent(&sent.id).expect("sent");
+    }
     Blobs::open(root.join("secretary/files"))
         .put(b"%PDF-1.7 a kept file")
         .expect("kept");

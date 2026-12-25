@@ -12,6 +12,8 @@ use suzatary_conversations::secretary::model::Turn;
 use suzatary_held::attachment::AttachmentId;
 use suzatary_held::held_value::HeldFile;
 use suzatary_held::secretary::upload_standing::UploadStanding;
+use suzatary_lines::secretary::conversations::Conversations;
+use suzatary_lines::secretary::upload_store::Upload;
 
 /// Open one file the owner sent in a chat.
 pub struct UploadRead;
@@ -88,12 +90,20 @@ impl Verb for UploadRead {
         if let Some(copy) = attachment.and_then(|attachment| attachment.private.as_ref()) {
             head.insert("private".to_owned(), Value::from(copy.path.to_string()));
         }
+        let Conversations { lines, uploads, .. } = call.caps.conversations;
         VerbAnswer::reading(
             head,
             &HeldFile::Upload { id: id.clone() },
             &name,
             read,
-            |bytes| kept(call.caps, bytes),
+            // Under the lock a sweep takes, so no copy is made of a file that an erasure removed.
+            |bytes| {
+                let _held = lines.locked().map_err(|failed| failed.to_string())?;
+                match uploads.upload(&id).map_err(|failed| failed.to_string())? {
+                    Upload::Absent => Err(format!("file {id} was erased while it was read")),
+                    Upload::Unsent { .. } | Upload::Sent => kept(call.caps, bytes),
+                }
+            },
         )
     }
 }

@@ -498,6 +498,15 @@ pub fn upload_store(instance: &Instance) -> AttachmentStore {
     )
 }
 
+/// The uploads as a post and an erasure reach them.
+#[must_use]
+pub fn uploads(instance: &Instance) -> suzatary_io_chains::uploads::Uploads {
+    suzatary_io_chains::uploads::Uploads {
+        sent: upload_store(instance),
+        copies: file_store(instance),
+    }
+}
+
 /// The upload index, `upload-index/` inside the conversations directory: box-local,
 /// git-ignored with the uploads, never pushed.
 #[must_use]

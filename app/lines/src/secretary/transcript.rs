@@ -18,6 +18,7 @@ use crate::secretary::conversations::Conversations;
 use crate::secretary::held_lines::HeldLines;
 use crate::secretary::line_event::LineEvent;
 use crate::secretary::line_shape::LineShape;
+use crate::secretary::sent_files::{LeftOut, SentFiles};
 use crate::secretary::sequence;
 use crate::secretary::spoken::Plain;
 use crate::wire::lines::LineWriter;
@@ -1199,7 +1200,7 @@ impl<'l> Named<'l> for &'l (&'l Hash, &'l Envelope<LineEvent>) {
     }
 }
 
-fn lines_of<'l>(
+pub(crate) fn lines_of<'l>(
     objects: impl IntoIterator<Item = impl Named<'l>>,
 ) -> impl Iterator<Item = (&'l Hash, &'l LineEvent)> {
     objects.into_iter().filter_map(|object| {
@@ -1405,14 +1406,16 @@ pub fn keys(conversations: Conversations<'_>) -> Result<Vec<ConversationId>, Sto
 /// Destroy every key the key store still holds that an erasure line names, that a reseal which
 /// opens supersedes, or that seals a reseal waiting outside the history whose slot the history
 /// reads without it, each once every holder of its words is emptied ([`Holder::ALL`]), and say how
-/// many. A key goes only where what it opens is held elsewhere or erased, checked. The sweep is
-/// monotone: it takes no hold, and running it twice, or on two replicas, destroys what running it
-/// once does. Taking no hold, it can see a batch's child placed before its parent while a migration
-/// places its lines; the slot reads the same, and the next run seals it again.
+/// many. A key goes only where what it opens is held elsewhere or erased, checked. Then remove the
+/// files whose every message was erased: the lines still name them once the key is gone, so a file
+/// that stayed keeps no key and the next sweep finds it again. The sweep is monotone: running it
+/// twice, or on two replicas, destroys what running it once does. It takes the lines' hold, which
+/// its caller must not have: no file is uploaded or sent between the reading of the lines and the
+/// removal.
 ///
 /// # Errors
 /// [`StoreError::Unwritable`] naming every key kept because a copy of its words may still be on
-/// disk; the next sweep tries again.
+/// disk, and every file that stayed; the next sweep tries again.
 pub fn sweep(conversations: Conversations<'_>) -> Result<usize, StoreError> {
     sweep_knowing(conversations, &Known::default())
 }
@@ -1440,19 +1443,22 @@ pub(crate) fn sweep_knowing(
     conversations: Conversations<'_>,
     known: &Known,
 ) -> Result<usize, StoreError> {
+    let _held = conversations.lines.locked()?;
     let graph = conversations.lines.graph()?;
+    let left_out = left_out(conversations.lines)?;
+    let files = SentFiles::of(lines_of(graph.objects()), &left_out);
     // A key neither holds has nothing left to empty; an unreadable store is asked, and refuses.
     let held = |name: &KeyName| {
         conversations.opened.holds(name) || !matches!(conversations.keys.get(name), Ok(None))
     };
     let keys = |name: &KeyName| conversations.reads().key(name);
-    let waiting = waiting_reseals(conversations.lines, &graph, &keys)?;
+    let waiting = waiting_reseals(&left_out, &graph, &keys);
     // A waiting reseal of an erased slot is a dead slot: every holder of its words is emptied.
     let erased = waiting
         .erased
         .iter()
         .filter_map(|line| line.keys().next().map(|key| (line, 0, key)));
-    destroy(
+    let destroyed = destroy(
         conversations,
         &waiting.read_elsewhere,
         dead_among(
@@ -1465,7 +1471,18 @@ pub(crate) fn sweep_knowing(
         )
         .into_iter()
         .chain(erased),
-    )
+    );
+    let removed = files
+        .erased(&BTreeSet::new(), conversations.uploads)
+        .and_then(|erased| files.remove(&erased.gone, conversations.uploads));
+    match (destroyed, removed) {
+        (Ok(destroyed), Ok(())) => Ok(destroyed),
+        (Err(kept), Ok(())) | (Ok(_), Err(kept)) => Err(kept),
+        (Err(words), Err(files)) => Err(StoreError::unwritable(
+            "what was erased",
+            format!("{words}; {files}"),
+        )),
+    }
 }
 
 /// The key of every reseal outside the history whose slot the history reads without it: a seal
@@ -1473,11 +1490,10 @@ pub(crate) fn sweep_knowing(
 /// slot. A reseal is also left out when a line beneath it does not read, for a cause that can be
 /// mended; then the history holds no other seal that opens, and the key stays.
 fn waiting_reseals(
-    lines: &dyn Prodrome<LineEvent>,
+    left_out: &LeftOut,
     history: &suzatary_store::store::Graph<LineEvent>,
     slots: &impl Slots,
-) -> Result<Waiting, StoreError> {
-    let vocabulary = crate::secretary::line_event::LineVocabulary;
+) -> Waiting {
     let by = by_conversation(lines_of(history.objects()));
     let erased = |waiting: &LineEvent, of: &KeyName| {
         by.get(waiting.conversation())
@@ -1498,25 +1514,37 @@ fn waiting_reseals(
         })
     };
     let mut waiting = Waiting::default();
-    let excluded = lines.excluded()?;
-    let left_out = excluded
-        .iter()
-        .filter_map(|name| lines.literals(std::slice::from_ref(name)).ok()?.pop()?)
-        .filter_map(|print| {
-            prodrome_data::event::parse_envelope::<LineEvent>(&vocabulary, &print).ok()
-        })
-        .filter_map(|object| object.event().cloned());
-    for line in left_out {
+    for line in &left_out.lines {
         let LineShape::Resealed { of, .. } = line.shape() else {
             continue;
         };
-        if erased(&line, of) {
-            waiting.erased.push(line);
-        } else if read_elsewhere(&line, of) {
+        if erased(line, of) {
+            waiting.erased.push(line.clone());
+        } else if read_elsewhere(line, of) {
             waiting.read_elsewhere.extend(line.keys().cloned());
         }
     }
-    Ok(waiting)
+    waiting
+}
+
+/// The lines the store holds outside its history.
+pub(crate) fn left_out(lines: &dyn Prodrome<LineEvent>) -> Result<LeftOut, StoreError> {
+    let vocabulary = crate::secretary::line_event::LineVocabulary;
+    let mut left_out = LeftOut::default();
+    for name in lines.excluded()? {
+        let object = lines
+            .literals(std::slice::from_ref(&name))
+            .ok()
+            .and_then(|mut prints| prints.pop().flatten())
+            .and_then(|print| {
+                prodrome_data::event::parse_envelope::<LineEvent>(&vocabulary, &print).ok()
+            });
+        match object {
+            Some(object) => left_out.lines.extend(object.event().cloned()),
+            None => left_out.unread.push(name),
+        }
+    }
+    Ok(left_out)
 }
 
 /// The reseals waiting outside the history that a sweep destroys the key of.
@@ -1585,8 +1613,17 @@ fn destroy<'l>(
             }
             Holder::Renders => conversations.renders.forget(slot_of(line, name)),
             // The keys are destroyed below, together, once every other holder of each is
-            // emptied; the rest are out of the box's reach, and the erase question names them.
-            Holder::Keys | Holder::Vault | Holder::DataHistory | Holder::DeviceLines => Ok(()),
+            // emptied, and the files by the caller; the rest are out of the box's reach, and the
+            // erase question names them.
+            Holder::Keys
+            | Holder::Uploads
+            | Holder::HeldFiles
+            | Holder::Vault
+            | Holder::PrivateDrive
+            | Holder::Retold
+            | Holder::DataHistory
+            | Holder::DeviceLines
+            | Holder::Provider => Ok(()),
         });
         match other_holders {
             Ok(()) => emptied.push(name),
@@ -1615,7 +1652,7 @@ fn destroy<'l>(
 }
 
 /// Erase `keys`' words from conversation `id`: one erasure line naming them, then the sweep, whose
-/// count it answers (a sweep that kept keys is logged and counts nothing).
+/// count it answers (a sweep that left a key or a file is logged and counts nothing).
 ///
 /// # Errors
 /// [`StoreError::NotAppended`] for no keys, or a key that is not the first key of a slot of `id`:
@@ -1645,10 +1682,9 @@ pub fn erase(
             &Entry::Erased { at, keys, erasure },
         )?;
     }
-    // The erasure stands whatever the sweep does: a key it could not destroy yet is destroyed by
-    // the next sweep.
+    // The erasure stands whatever the sweep does: what it could not remove yet, the next one does.
     Ok(sweep(conversations).unwrap_or_else(|failed| {
-        tracing::warn!(refused = %failed, "the sweep after an erasure kept keys");
+        tracing::warn!(refused = %failed, "the sweep after an erasure left something");
         0
     }))
 }

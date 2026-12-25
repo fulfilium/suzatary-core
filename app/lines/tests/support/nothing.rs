@@ -3,9 +3,12 @@
 use std::sync::LazyLock;
 
 use suzatary_base::capability::{Entropy, Nothing};
+use suzatary_held::attachment::AttachmentId;
+use suzatary_store::store::StoreError;
 
 use crate::secretary::conversations::Conversations;
 use crate::secretary::opened::Opened;
+use crate::secretary::upload_store::{Upload, UploadStore};
 
 /// The runs of every test's conversations held in memory.
 pub static RUNS: LazyLock<InMemory> = LazyLock::new(InMemory::default);
@@ -22,9 +25,29 @@ impl Conversations<'static> {
             keys: &Nothing,
             entropy: &Nothing,
             renders: &Nothing,
+            uploads: &Nothing,
             opened: &OPENED,
             runs: &*RUNS,
         }
+    }
+}
+
+/// No file was ever uploaded.
+impl UploadStore for Nothing {
+    fn upload(&self, _: &AttachmentId) -> Result<Upload, StoreError> {
+        Ok(Upload::Absent)
+    }
+
+    fn sent(&self, _: &AttachmentId) -> Result<(), StoreError> {
+        Ok(())
+    }
+
+    fn remove(&self, _: &AttachmentId) -> Result<(), StoreError> {
+        Ok(())
+    }
+
+    fn remove_copy(&self, _: &AttachmentId) -> Result<(), StoreError> {
+        Ok(())
     }
 }
 
