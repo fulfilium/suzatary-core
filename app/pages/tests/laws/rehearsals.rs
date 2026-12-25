@@ -97,7 +97,7 @@ fn every_arm_of_an_input_and_a_reply_is_read() {
         json!({"type": "Held", "ask": 1, "behind": null, "at": null, "reading": {"type": "Error", "e": "no"}}),
         json!({"type": "Held", "ask": 1, "behind": null, "at": null, "reading": {"type": "Val", "v": refused}}),
         json!({"type": "Answered", "ask": 2, "answer": refused}),
-        json!({"type": "Heard", "ask": 3, "frame": "{}", "at": null}),
+        json!({"type": "Heard", "ask": 3, "id": "", "frame": "{}", "at": null}),
         json!({"type": "Opened", "ask": 3}),
         json!({"type": "Lost", "ask": 3}),
     ];

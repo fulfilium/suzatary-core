@@ -184,13 +184,15 @@ mod tests {
         assert_eq!(
             named(|x| x.leaving == Verdict::Performs),
             [
-                "Act", "Announce", "Endorse", "Hold", "LetGo", "NewKey", "Post", "Put", "Toast",
-                "Undoable"
+                "Act", "Announce", "Endorse", "Forget", "Hold", "Keep", "LetGo", "NewKey", "Post",
+                "Put", "Toast", "Undoable"
             ]
         );
         assert_eq!(
             named(|x| x.owing == Owing::Answer),
-            ["Act", "Endorse", "NewKey", "Post", "Put", "Undoable"]
+            [
+                "Act", "Endorse", "Keep", "NewKey", "Post", "Put", "Undoable"
+            ]
         );
         assert_eq!(named(|x| x.leaving == Verdict::Waits), Vec::<String>::new());
     }
