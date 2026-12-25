@@ -12,8 +12,8 @@ pub mod secretary {
     pub mod done_elsewhere;
     pub mod failing;
     pub mod fixes;
-    pub mod lapsed;
-    pub mod merged_patches;
+    mod lapsed;
+    mod merged_patches;
     pub mod noticed;
     pub mod undo;
 }

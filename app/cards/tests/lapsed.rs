@@ -1,10 +1,11 @@
 //! A calendar card lapses once its event has ended (`secretary::lapsed`).
 use chrono::NaiveDate;
 use suzatary_base::capability::Datetime;
+use suzatary_base::capability::Nothing;
 use suzatary_base::conversation_id::ConversationId;
 use suzatary_base::reference::ProposalRef;
 use suzatary_base::zone::Zone;
-use suzatary_cards::secretary::lapsed::sweep;
+use suzatary_cards::secretary::done_elsewhere::{RULES, Records, Swept, settle};
 use suzatary_google::calendar::When;
 use suzatary_inbox::secretary::acts::Act;
 use suzatary_inbox::secretary::calendar_insert::CalendarInsert;
@@ -61,6 +62,14 @@ fn withdrawn(inbox: &InMemory<InboxEvent>, id: &inbox::ProposalId) -> bool {
     )
 }
 
+fn sweep(inbox: &InMemory<InboxEvent>, zone: Zone, now: Datetime) -> Swept {
+    let records = Records {
+        repositories: &Nothing,
+        zone,
+    };
+    settle(inbox, &RULES, &records, now).expect("swept")
+}
+
 /// A timed event's card closes at its end, an all-day one's when the owner's day after its last
 /// begins, and not before.
 #[test]
@@ -79,19 +88,14 @@ fn a_calendar_card_lapses_once_its_event_has_ended() {
     let all_day = card(&inbox, 1, When::all_day(day(12), day(13)).expect("a day"));
     let zone = Zone::UTC;
 
-    let early = sweep(&inbox, zone, at(12, 9)).expect("swept");
+    let early = sweep(&inbox, zone, at(12, 9));
     assert!(early.closed.is_empty(), "{early:?}");
-    let after_timed = sweep(&inbox, zone, at(12, 10)).expect("swept");
+    let after_timed = sweep(&inbox, zone, at(12, 10));
     assert_eq!(after_timed.closed, vec![timed.clone()]);
     assert!(withdrawn(&inbox, &timed));
     assert!(!withdrawn(&inbox, &all_day));
-    let next_day = sweep(&inbox, zone, at(13, 0)).expect("swept");
+    let next_day = sweep(&inbox, zone, at(13, 0));
     assert_eq!(next_day.closed, vec![all_day.clone()]);
     assert!(withdrawn(&inbox, &all_day));
-    assert!(
-        sweep(&inbox, zone, at(14, 0))
-            .expect("swept")
-            .closed
-            .is_empty()
-    );
+    assert!(sweep(&inbox, zone, at(14, 0)).closed.is_empty());
 }

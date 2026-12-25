@@ -579,7 +579,6 @@ fn watch_from_now_on(
         state,
         first,
         rest,
-        interpreters::mirrors(instance),
         Arc::new(suzatary_io_access::github_tokens::GithubTokens::new(
             instance.paths.github_tokens.clone(),
             Box::new(instance.secrets()),
