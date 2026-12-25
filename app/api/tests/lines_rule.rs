@@ -691,14 +691,23 @@ fn written_in_a_row(owed: u32, script: &[Written]) -> (Door, Vec<Posted>) {
     (door, lines)
 }
 
-/// What a store holds, handed `lines` in `posts` (each a list of indices into `lines`), as a tab
-/// does: what the box holds back for now (a line whose parent it does not hold yet) goes again
-/// with the next post, and at the end, once the box's clock reads as `later` does, until nothing
-/// moves. The door after, and the names taken.
+/// When a line the box holds back for now (its parent not held yet, the queue full) goes again.
+#[derive(Debug, Clone, Copy)]
+enum Resent {
+    /// With the next post, as a tab sends it, and after the last.
+    WithTheNext,
+    /// After the last post alone, so the posts are judged in the order they are given.
+    AfterTheLast,
+}
+
+/// What a store holds, handed `lines` in `posts` (each a list of indices into `lines`): what the
+/// box holds back for now goes again as `resent` says, and at the end, once the box's clock reads
+/// as `later` does, until nothing moves. The door after, and the names taken.
 fn handed_over(
     mut door: Door,
     lines: &[Posted],
     posts: &[Vec<usize>],
+    resent: Resent,
     later: &'static dyn World,
 ) -> (Door, BTreeSet<Hash>) {
     let mut taken = BTreeSet::new();
@@ -720,8 +729,13 @@ fn handed_over(
             .collect()
     };
     for post in posts {
-        let these: Vec<usize> = again.iter().copied().chain(post.iter().copied()).collect();
-        again = hand(&mut door, these);
+        match resent {
+            Resent::WithTheNext => {
+                let these = again.iter().chain(post).copied().collect();
+                again = hand(&mut door, these);
+            }
+            Resent::AfterTheLast => again.extend(hand(&mut door, post.clone())),
+        }
     }
     door.world = later;
     loop {
@@ -757,7 +771,8 @@ proptest::proptest! {
     ) {
         let (_, lines) = written_in_a_row(owed, &script);
         let taken_in = |posts: &[Vec<usize>]| {
-            handed_over(written_in_a_row(owed, &script).0, &lines, posts, &ON_A_DEVICE).1
+            let door = written_in_a_row(owed, &script).0;
+            handed_over(door, &lines, posts, Resent::WithTheNext, &ON_A_DEVICE).1
         };
         let whole = taken_in(&[(0..lines.len()).collect()]);
         // The lines cut into pieces, each piece shuffled, and the pieces turned.
@@ -1218,7 +1233,9 @@ proptest::proptest! {
     /// the store holds, setups, stops, edits and regenerates, renames and questions under a shared
     /// key and under a held line's, lines dated ahead (taken once the box's clock moves), turns
     /// naming a file (taken once it is put) and lines resting on nothing held: (i) a post takes
-    /// exactly what its lines posted one by one in the box's order take; (ii) however they are cut
+    /// exactly what its lines posted one by one in the box's order take, a line held back going again
+    /// after the last of them (sent again sooner, a question the full queue held back could be
+    /// judged before a line that shares its key, once a stop made room); (ii) however they are cut
     /// into posts and the posts ordered, the store keeps its invariants. (iii), a writer's own
     /// chain taken the same however it is split, is
     /// [`the_lines_taken_do_not_depend_on_how_they_are_posted`]: over these siblings it does not
@@ -1232,12 +1249,12 @@ proptest::proptest! {
     ) {
         let (_, lines) = written_beside(owed, &script);
         proptest::prop_assume!(!lines.is_empty());
-        let handed = |posts: &[Vec<usize>]| {
-            handed_over(written_beside(owed, &script).0, &lines, posts, &MOVED)
+        let handed = |posts: &[Vec<usize>], resent: Resent| {
+            handed_over(written_beside(owed, &script).0, &lines, posts, resent, &MOVED)
         };
-        let whole = handed(&[(0..lines.len()).collect()]);
+        let whole = handed(&[(0..lines.len()).collect()], Resent::AfterTheLast);
         let one_by_one: Vec<Vec<usize>> = canonical_order(&lines).into_iter().map(|k| vec![k]).collect();
-        let single = handed(&one_by_one);
+        let single = handed(&one_by_one, Resent::AfterTheLast);
         proptest::prop_assert_eq!(&whole.1, &single.1, "(i)");
         proptest::prop_assert_eq!(invariants(&whole.0, owed), Ok(()), "(ii) in one post");
 
@@ -1248,7 +1265,7 @@ proptest::proptest! {
         let mut posts: Vec<Vec<usize>> = at.windows(2).map(|w| (w[0]..w[1]).rev().collect()).collect();
         let first = turn.index(posts.len());
         posts.rotate_left(first);
-        let (door, _) = handed(&posts);
+        let (door, _) = handed(&posts, Resent::WithTheNext);
         proptest::prop_assert_eq!(invariants(&door, owed), Ok(()), "(ii) in {:?}", posts);
     }
 }
