@@ -15,6 +15,7 @@ use super::verbs::{
 };
 use super::verbs::{IfCarded, check, propose};
 use crate::agent::Agent;
+use crate::agent::verbs::ById;
 use crate::agent::{Holds, Says};
 use crate::secretary::gate::Gate;
 use crate::verb::{Surface, verbs};
@@ -111,6 +112,7 @@ impl Holds for SecretarySurface {
         guess, or ask.",
     };
     type Filing = IfCarded;
+    type Name = ById;
     type Shows = Everything;
 
     fn agent<'a>(call: &Self::Call<'a>) -> Agent<'a> {

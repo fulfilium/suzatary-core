@@ -24,8 +24,8 @@ impl Verb for Mark {
     type Answer = Value;
     const NAME: &'static str = "mark";
     const DESCRIPTION: &'static str = "Record a decision about a message. disposition: 'todo', 'noise', or \
-        'skip'. Pass todo_id when disposition is 'todo', matching the id you gave \
-        to `todo_add`; a 'todo' without it, or a 'noise' or 'skip' with it, is refused. Pass native_id as the `id` from the same new/search row \
+        'skip'. Pass todo_id when disposition is 'todo', the `todo` that \
+        `todo_add` answered; a 'todo' without it, or a 'noise' or 'skip' with it, is refused. Pass native_id as the `id` from the same new/search row \
         this `hash` came from; without it, the `id` that row was listed under is kept.";
 
     fn run(call: &Call<'_>, args: MarkArgs) -> Result<Value, Refusal> {

@@ -6,6 +6,8 @@
 use std::fmt::Write as _;
 use std::path::PathBuf;
 
+use crate::mailbox::{ACCOUNT, Sent};
+
 use prodrome_data::event::{Actor, Hash};
 use prodrome_data::policy::Untrusted;
 use serde_json::{Map, Value, json};
@@ -15,13 +17,10 @@ use suzatary_base::refusal::Refusal;
 use suzatary_base::repo_ids::{CommitId, RepoName, RepoPath, Rev};
 use suzatary_connect::deployment::Deployment;
 use suzatary_conversations::secretary::store::Entry;
-use suzatary_held::mail_error::MailError;
 use suzatary_lines::secretary::line_event::LineEvent;
 use suzatary_lines::secretary::opened;
 use suzatary_mail::mail::mail_sync::{MailSync, SyncFailure, Synced};
-use suzatary_mail::mail::mailbox::{Mailbox, Named, Query};
 use suzatary_mail::mail::sync_report::{AccountSync, SyncReport};
-use suzatary_mail::mail::{AttachmentFile, AttachmentMeta, MailMessage, MailRow};
 use suzatary_record::record::{ChainEvent, Envelope, EventStore};
 use suzatary_secretary::agent::Agent;
 use suzatary_secretary::secretary::{Bound, Secretary};
@@ -216,8 +215,8 @@ impl Prodrome<LineEvent> for Fixed {
     }
 }
 
-/// One mail account, whose Junk is readable and empty.
-const ACCOUNT: &str = "a@b.test";
+/// The mail account's Junk is readable and empty.
+const SENT: Sent = Sent::To(&[]);
 
 impl Junk for Fixed {
     fn junk_accounts(&self) -> Vec<String> {
@@ -238,54 +237,6 @@ impl Junk for Fixed {
             account: account.to_owned(),
             id,
         })
-    }
-}
-
-impl Mailbox for Fixed {
-    fn accounts(&self) -> Vec<String> {
-        vec![ACCOUNT.to_owned()]
-    }
-    fn inbox(
-        &self,
-        account: Option<&str>,
-        limit: usize,
-        before: Option<Datetime>,
-    ) -> Result<Vec<MailRow>, MailError> {
-        Nothing.inbox(account, limit, before)
-    }
-    fn search(
-        &self,
-        query: &Query,
-        account: Option<&str>,
-        limit: usize,
-        before: Option<Datetime>,
-    ) -> Result<Vec<MailRow>, MailError> {
-        Mailbox::search(&Nothing, query, account, limit, before)
-    }
-    fn message(&self, id: &str) -> Result<MailMessage, MailError> {
-        Nothing.message(id)
-    }
-    fn thread(&self, thread: &str, limit: usize) -> Result<Vec<MailMessage>, MailError> {
-        Nothing.thread(thread, limit)
-    }
-    fn rows_named(&self, names: &[Named]) -> Result<Vec<Option<MailRow>>, MailError> {
-        Nothing.rows_named(names)
-    }
-    fn attachments(&self, id: &str) -> Result<Vec<AttachmentMeta>, MailError> {
-        Nothing.attachments(id)
-    }
-    fn stored(&self, id: &str, cap: u64) -> Result<suzatary_mail::mail::Stored, MailError> {
-        Nothing.stored(id, cap)
-    }
-    fn attachment(&self, id: &str, name: &str) -> Result<AttachmentFile, MailError> {
-        Nothing.attachment(id, name)
-    }
-    fn read_attachment(
-        &self,
-        id: &str,
-        name: &str,
-    ) -> Result<suzatary_held::file_read::FileRead, MailError> {
-        Nothing.read_attachment(id, name)
     }
 }
 
@@ -379,6 +330,8 @@ fn valid(verb: &str, name: &str) -> Value {
         ("add_topics", "topics") | ("revise_topics", "drop") => json!(["garden"]),
         ("add_topics" | "revise_topics", "on") => json!("round"),
         ("todo_add", "todo_id") => json!("beta"),
+        ("todo_add", "failing") => json!("nightly sync"),
+        ("todo_add", "failing_since") => json!("2026-09-01"),
         ("remember" | "consolidate", "kind") => json!("person"),
         ("consolidate", "from") => json!([1, 2]),
         ("watch_mail", "on") => json!("sender"),
@@ -440,7 +393,7 @@ fn valid(verb: &str, name: &str) -> Value {
 /// in a round the box opened, so it is a card and needs its reasons.
 fn companions(verb: &str) -> &'static [&'static str] {
     match verb {
-        "todo_add" => &["priority", "why", "sources"],
+        "todo_add" => &["todo_id", "priority", "why", "sources"],
         "todo_update" => &["priority", "rationale", "why", "sources"],
         "record" => &["why", "sources"],
         "propose_act" => &["account"],
@@ -556,7 +509,7 @@ fn secretary(
                 runs: &*suzatary_lines::nothing::RUNS,
             },
             junk: fixed,
-            mail: fixed,
+            mail: &SENT,
             sync: fixed,
             repositories: fixed,
             watches: &*WATCHES,
