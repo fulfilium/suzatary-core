@@ -4352,9 +4352,9 @@ h1[tabindex="-1"]:focus {
 }
 
 /* The card has the round corners; the list inside it meets the lines above and below. */
-.todo-next .pile,
-.standlines .pile,
-.found .pile {
+.todo-next .prosopon-pile,
+.standlines .prosopon-pile,
+.found .prosopon-pile {
   border-radius: 0;
 }
 
