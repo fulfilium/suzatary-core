@@ -26,6 +26,7 @@ import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup.LayoutParams;
+import android.view.inputmethod.InputMethodManager;
 import android.webkit.CookieManager;
 import android.webkit.HttpAuthHandler;
 import android.webkit.JavascriptInterface;
@@ -268,6 +269,8 @@ public final class MainActivity extends Activity {
 
     /** Ask the typed box off the main thread; only Pairing's answer is kept, never the typed name. */
     private void pair() {
+        // The answer pushes Connect down, under an open keyboard.
+        getSystemService(InputMethodManager.class).hideSoftInputFromWindow(typed.getWindowToken(), 0);
         final String host = Box.hostOf(typed.getText());
         if (host == null) {
             said.setText(R.string.pairing_not_a_name);
