@@ -1,0 +1,1 @@
+Change(genesis='66602cd0dec37d58d03eec9518ca805a7ac38ea912d2b0c366a0b67b4b9f50b6', deps=('c170014cf82cee2336e5bc9d5b9e354c779872e977e0377303472a98e41955b3',), event=Governs(decision='ciworkflows', at=datetime(2026, 12, 25, 21, 9, 2, 572076), actor='assistant', areas=('nix', 'scripts')))
