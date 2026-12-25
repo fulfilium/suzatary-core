@@ -32,6 +32,8 @@ pub enum Seen {
 /// The records the rules read.
 pub struct Records<'a> {
     pub mail: &'a dyn Mailbox,
+    /// Every address its person sends from, aliases included.
+    pub sends_as: &'a [String],
     pub calendar: &'a dyn Calendar,
     pub repositories: &'a dyn Repositories,
     /// The owner's zone.
@@ -77,7 +79,8 @@ pub fn settle(
     })
 }
 
-/// Close every waiting card that `seen` finds needs nothing more.
+/// Close every waiting card that `seen` finds needs nothing more. A tapped card is its tap's to
+/// end, so it is left alone.
 pub fn sweep(
     inbox: &dyn Prodrome<InboxEvent>,
     at: Datetime,
@@ -85,17 +88,18 @@ pub fn sweep(
 ) -> Result<Swept, Refusal> {
     let fold = inbox::fold(inbox)?;
     let mut swept = Swept::default();
-    for card in fold.objects().filter(|card| card.reading.performs()) {
+    for card in fold.objects().filter(|card| card.untapped()) {
         match seen(card)? {
             Seen::Closed(withdrawal) => {
-                inbox::withdraw(
+                if inbox::withdraw_untapped(
                     inbox,
                     &card.id,
                     &suzatary_lines::secretary::transcript::writer(),
                     at,
                     withdrawal,
-                )?;
-                swept.closed.push(card.id.clone());
+                )? {
+                    swept.closed.push(card.id.clone());
+                }
             }
             Seen::Waits => {}
             Seen::Unread(why) => {

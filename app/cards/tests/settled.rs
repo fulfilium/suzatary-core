@@ -1,6 +1,7 @@
 //! The hourly walk over waiting cards (`secretary::done_elsewhere`): what closes one.
 
 use chrono::NaiveDate;
+use prodrome_data::event::Actor;
 use suzatary_base::capability::{Datetime, Nothing};
 use suzatary_base::conversation_id::ConversationId;
 use suzatary_base::reference::ProposalRef;
@@ -15,14 +16,15 @@ use suzatary_inbox::secretary::acts::Act;
 use suzatary_inbox::secretary::calendar_insert::CalendarInsert;
 use suzatary_inbox::secretary::inbox;
 use suzatary_inbox::secretary::inbox::{Asked, Price, ProposalId};
-use suzatary_inbox::secretary::inbox_event::InboxEvent;
+use suzatary_inbox::secretary::inbox_event::{InboxEvent, Said};
 use suzatary_inbox::secretary::proposal::Draft;
 use suzatary_inbox::secretary::proposal::Proposal;
 use suzatary_inbox::secretary::proposal::Reasons;
 use suzatary_inbox::secretary::proposer::Proposer;
+use suzatary_inbox::secretary::tap_answer::TapAnswer;
 use suzatary_mail::mail::mailbox::{Mailbox, Named, Query};
 use suzatary_mail::mail::{AttachmentMeta, Disposed, MailMessage, MailRow};
-use suzatary_store::store::StoreError;
+use suzatary_store::store::{Prodrome, StoreError};
 use suzatary_stores::stores::InMemory;
 
 fn at(day: u32, hour: u32) -> Datetime {
@@ -90,14 +92,17 @@ fn meeting(when: When) -> Proposal {
     }))
 }
 
-/// Threads by id, each message `(sender, To or Cc, its address, day sent)`; `down` answers no read.
+/// Threads by id, each message `(sender, To or Cc, its address, Date header)`; `down` answers no
+/// read.
 #[derive(Default)]
 struct Mail {
     threads: Vec<(&'static str, Vec<Sent>)>,
     down: bool,
 }
 
-type Sent = (&'static str, &'static str, &'static str, u32);
+type Sent = (&'static str, &'static str, &'static str, &'static str);
+
+const NEXT_DAY: &str = "02 Nov 2026 08:00:00 +0000";
 
 impl Mail {
     fn read(&self, thread: &str) -> Result<Vec<MailMessage>, MailError> {
@@ -112,23 +117,25 @@ impl Mail {
         };
         Ok(sent
             .iter()
-            .map(|(sender, header, value, sent)| MailMessage {
+            .map(|(sender, header, value, date)| MailMessage {
                 row: MailRow {
                     hash: "abcdef0123".to_owned(),
                     id: "a@example.test".to_owned(),
                     sender: (*sender).to_owned(),
                     subject: "Re: the minutes".to_owned(),
-                    date: Some(at(*sent, 8)),
+                    date: None,
                     container: "Sent".to_owned(),
                     account: "ada@example.test".to_owned(),
                     disposition: Disposed::Undecided,
                     held: suzatary_base::finite::Set::default(),
                 },
                 thread: (*id).to_owned(),
-                headers: vec![MailHeader {
-                    name: (*header).to_owned(),
-                    value: (*value).to_owned(),
-                }],
+                headers: [(*header, *value), ("Date", *date)]
+                    .map(|(name, value)| MailHeader {
+                        name: name.to_owned(),
+                        value: value.to_owned(),
+                    })
+                    .to_vec(),
                 body: String::new(),
                 truncated: false,
                 links: Vec::new(),
@@ -238,6 +245,7 @@ fn walk(
 ) -> (Vec<ProposalId>, usize) {
     let records = Records {
         mail,
+        sends_as: &["Ada.Lovelace@example.test".to_owned()],
         calendar,
         repositories: &Nothing,
         zone: Zone::UTC,
@@ -252,61 +260,75 @@ fn walk(
 fn the_mail_rule() {
     let ada = "ada@example.test";
     let bo = "Bo <bo@example.test>";
-    let rows: [(&str, &str, &str, Sent, bool); 8] = [
+    let rows: [(&str, &str, &str, Sent, bool); 10] = [
         (
             "after, to the recipient",
             "thread:minutes",
             "minutes",
-            (ada, "To", bo, 2),
+            (ada, "To", bo, NEXT_DAY),
             true,
+        ),
+        (
+            "from an alias",
+            "thread:minutes",
+            "minutes",
+            ("ada.lovelace@example.test", "To", bo, NEXT_DAY),
+            true,
+        ),
+        (
+            "before the filing, by a clock ahead of it",
+            "thread:minutes",
+            "minutes",
+            (ada, "To", bo, "01 Nov 2026 12:00:00 +0500"),
+            false,
         ),
         (
             "in copy",
             "thread:minutes",
             "minutes",
-            (ada, "Cc", bo, 2),
+            (ada, "Cc", bo, NEXT_DAY),
             true,
         ),
         (
             "the source is a message",
             "mail:abcdef0123",
             "minutes",
-            (ada, "To", bo, 2),
+            (ada, "To", bo, NEXT_DAY),
             true,
         ),
         (
             "before the filing",
             "thread:minutes",
             "minutes",
-            (ada, "To", bo, 1),
+            (ada, "To", bo, "01 Nov 2026 08:00:00 +0000"),
             false,
         ),
         (
             "another thread",
             "thread:budget",
             "minutes",
-            (ada, "To", bo, 2),
+            (ada, "To", bo, NEXT_DAY),
             false,
         ),
         (
             "to somebody else",
             "thread:minutes",
             "minutes",
-            (ada, "To", "cy@example.test", 2),
+            (ada, "To", "cy@example.test", NEXT_DAY),
             false,
         ),
         (
             "sent by another",
             "thread:minutes",
             "minutes",
-            ("cy@example.test", "To", bo, 2),
+            ("cy@example.test", "To", bo, NEXT_DAY),
             false,
         ),
         (
             "no thread named",
             "briefing:2026-11-12",
             "minutes",
-            (ada, "To", bo, 2),
+            (ada, "To", bo, NEXT_DAY),
             false,
         ),
     ];
@@ -334,6 +356,33 @@ fn the_mail_rule() {
         (Vec::new(), 1),
         "an unread record closes nothing and is said once"
     );
+}
+
+/// A tapped card is its tap's to end, whatever the records say of it.
+#[test]
+fn a_tapped_card_is_left_to_its_tap() {
+    let inbox = InMemory::<InboxEvent>::default();
+    let id = filed(&inbox, 0, reply(), "thread:minutes");
+    inbox
+        .append(InboxEvent {
+            proposal: id,
+            at: at(2, 9),
+            actor: Actor::new("ada").expect("an actor"),
+            said: Said::Tapped(TapAnswer::Perform {
+                note: String::new(),
+                always: false,
+            }),
+        })
+        .expect("a tap");
+    let mail = Mail {
+        threads: vec![(
+            "minutes",
+            vec![("ada@example.test", "To", "bo@example.test", NEXT_DAY)],
+        )],
+        down: false,
+    };
+    let walked = walk(&inbox, &RULES, &mail, &Held(Some(Vec::new())), at(3, 0));
+    assert_eq!(walked, (Vec::new(), 0));
 }
 
 /// A calendar card closes once the calendar holds its start and title, standing, not made by it.
@@ -423,7 +472,7 @@ fn a_walk_is_idempotent_and_the_order_of_the_rules_does_not_matter() {
         let mail = Mail {
             threads: vec![(
                 "minutes",
-                vec![("ada@example.test", "To", "bo@example.test", 2)],
+                vec![("ada@example.test", "To", "bo@example.test", NEXT_DAY)],
             )],
             down: false,
         };

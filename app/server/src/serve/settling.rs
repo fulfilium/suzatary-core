@@ -25,9 +25,12 @@ async fn once(state: &State) {
         Noticing::Silent => return,
     }
     let (caps, zone) = (state.first.caps, state.deployment.zone);
+    let accounts = state.live().accounts;
     let swept = tokio::task::spawn_blocking(move || {
+        let sends_as = accounts.sendable();
         let records = Records {
             mail: caps.secretary.mail,
+            sends_as: &sends_as,
             calendar: caps.secretary.calendar,
             repositories: caps.secretary.repositories,
             zone,

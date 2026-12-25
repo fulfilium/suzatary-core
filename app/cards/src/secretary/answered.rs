@@ -3,6 +3,7 @@
 
 use std::collections::BTreeSet;
 
+use chrono::DateTime;
 use prodrome_data::instant::{Instant, instant_of};
 use suzatary_address::addresses;
 use suzatary_base::reference::Reference;
@@ -28,7 +29,12 @@ pub(crate) fn seen(card: &Object, records: &Records<'_>, _: Instant) -> Seen {
     };
     let recipients = mailed(to.iter().chain(cc));
     let filed = instant_of(card.at);
-    let own = records.mail.accounts();
+    let accounts = records.mail.accounts();
+    let own: BTreeSet<String> = accounts
+        .iter()
+        .chain(records.sends_as)
+        .map(|address| address.to_lowercase())
+        .collect();
     let mut verdict = Seen::Waits;
     for source in card.asked.reasons.sources() {
         let messages = match named_thread(records.mail, source) {
@@ -41,25 +47,38 @@ pub(crate) fn seen(card: &Object, records: &Records<'_>, _: Instant) -> Seen {
             }
         };
         let answer = messages.iter().find_map(|message| {
-            let sent = instant_of(message.row.date?);
-            let headed = message
-                .headers
-                .iter()
-                .filter(|header| matches!(header.name.as_str(), "To" | "Cc"))
-                .map(|header| &header.value);
+            let sent = sent(message)?;
+            let headed = headers(message, &["To", "Cc"]);
             (sent > filed
                 && own.contains(&message.row.sender)
                 && !mailed(headed).is_disjoint(&recipients))
             .then_some((sent, &message.row.subject))
         });
         if let Some((sent, subject)) = answer {
-            let day = records.zone.wall(sent).date();
+            let day = records.zone.day(sent);
             return Seen::Closed(Withdrawal::DoneElsewhere {
                 what: format!("you sent \"{subject}\" on {day}, after this was filed"),
             });
         }
     }
     verdict
+}
+
+/// The instant a message was sent. The row's date is the sender's wall clock without its zone,
+/// so the instant comes from the header.
+fn sent(message: &MailMessage) -> Option<Instant> {
+    let written = headers(message, &["Date"]).next()?;
+    DateTime::parse_from_rfc2822(written)
+        .ok()
+        .map(|dated| dated.naive_utc())
+}
+
+fn headers<'t>(message: &'t MailMessage, names: &[&str]) -> impl Iterator<Item = &'t String> {
+    message
+        .headers
+        .iter()
+        .filter(move |header| names.contains(&header.name.as_str()))
+        .map(|header| &header.value)
 }
 
 /// The messages of the thread a source names; none where it names no mail.
