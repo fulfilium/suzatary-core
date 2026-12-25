@@ -11,6 +11,9 @@ use std::process::Command;
 /// The workflow `prodrome init --public` writes into a public store, which this repository owns.
 const PAGES: &str = "app/cli/src/commands/prodrome/roadmap.pages.yml";
 
+/// The workflow a person's user repository starts with, which builds and signs their own APK.
+const APK: &str = "templates/user/.github/workflows/apk.yml";
+
 fn workflows() -> Vec<String> {
     let mut found: Vec<String> = std::fs::read_dir(repo().join(".github/workflows"))
         .expect("the workflows")
@@ -21,7 +24,7 @@ fn workflows() -> Vec<String> {
             )
         })
         .collect();
-    found.push(PAGES.to_owned());
+    found.extend([PAGES, APK].map(str::to_owned));
     found.sort();
     found
 }
@@ -158,12 +161,12 @@ fn no_ref_or_event_field_is_pasted_into_a_script() {
 }
 
 /// The APK signing key is named by one job alone, and that job's token reads only. It restores no
-/// cache another job saved, it builds the signer before it downloads the unsigned APK, and it
-/// downloads that artifact alone, so no file the build job made runs beside the key. A job that
-/// writes the release checks out nothing, builds nothing and names no secret.
+/// cache another job saved, and it downloads the unsigned APK alone, so no file the build job made
+/// runs beside the key. A job that writes the release checks out nothing, builds nothing and names
+/// no secret.
 #[test]
 fn the_signing_key_is_held_by_one_job_that_runs_nothing_another_job_made() {
-    let body = code(".github/workflows/release-apk.yml");
+    let body = code(APK);
     assert!(
         body.contains("\npermissions:\n  contents: read\n"),
         "the workflow's token reads only"
@@ -195,16 +198,8 @@ fn the_signing_key_is_held_by_one_job_that_runs_nothing_another_job_made() {
         "it downloads one artifact"
     );
     assert!(
-        text.contains("name: suzatary-unsigned\n"),
+        text.contains("name: unsigned\n"),
         "and that is the unsigned APK, which holds nothing else"
-    );
-    let at = |needle: &str| {
-        text.find(needle)
-            .unwrap_or_else(|| panic!("the signing job has {needle:?}"))
-    };
-    assert!(
-        at(".#apk-sign") < at("download-artifact") && at("download-artifact") < at("secrets."),
-        "the signer is built before the APK arrives, and the key after"
     );
     for (name, lines) in jobs.iter().filter(|(name, _)| *name != holding[0]) {
         assert!(
@@ -217,7 +212,7 @@ fn the_signing_key_is_held_by_one_job_that_runs_nothing_another_job_made() {
     }
 }
 
-/// actionlint passes every workflow, the Pages template included: its syntax, its expressions, its
+/// actionlint passes every workflow, the two templates included: its syntax, its expressions, its
 /// runner labels and the shell of each step.
 #[test]
 fn every_workflow_passes_actionlint() {

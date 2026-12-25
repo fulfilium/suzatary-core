@@ -410,10 +410,11 @@ Threat model: an injected email can at worst mis-triage or write bad todo text
   nothing else.** It first runs the live half at exactly the revision it pins,
   against the served stores, and a red live half or one with no verdict moves
   nothing. The nightly gate runs the live half on master and files a todo on
-  red; its tree half runs full on GitHub on a schedule (`gate.yml`), where the run is the record. A rollback is a deploy of an earlier rev; committing or
-  pushing in a dev checkout deploys nothing. Never hand-roll the deploy's wait
-  for a `suzatary-roots` run's `Result=success` (→
-  `deploy`).
+  red; its tree half, without the lanes that need a pull request, runs on GitHub
+  on a schedule (`gate.yml`), where the run is the record. A rollback is a
+  deploy of an earlier rev; committing or pushing in a dev checkout deploys
+  nothing. Never hand-roll the deploy's wait for a `suzatary-roots` run's
+  `Result=success` (→ `deploy`).
 - **A store is read by the mark of its last hold**, so everything that writes
   one moves together. The deploy pauses the timers and the mail watcher while
   the units move, and ends non-zero naming any that did not start again. A live
@@ -559,5 +560,5 @@ Threat model: an injected email can at worst mis-triage or write bad todo text
   an `app/` or `web/` change that adds no fragment, and any edit to
   `CHANGELOG.md` outside a release.
 - **A release is a `v<version>` tag**, made by `scripts/train.sh release` alone.
-  `release-apk.yml` runs only when the Android shell changed or a MAJOR starts (→
-  `ciworkflows`).
+  It builds no APK: a person's own user repository builds and signs theirs
+  (`templates/user/.github/workflows/apk.yml`; → `ciworkflows`).
