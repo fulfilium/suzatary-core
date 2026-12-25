@@ -81,6 +81,8 @@ export namespace newbuild {
 
   export const view = (l: shell.Line, acts: Acts): Node[] => {
     const button = (label: string, cls: string, run: () => void) => el("button", { type: "button", class: cls, onclick: run }, label)
+    // Both buttons stay when Reload is pressed, so the line keeps its height and the page below stays still.
+    const spent = (label: string, cls: string) => el("button", { type: "button", class: cls, disabled: true }, label)
     const ready = (version: string) => el("span", { class: "updatedwhat" }, `Suzatary ${version} is ready`)
     switch (l.type) {
       case "None":
@@ -90,7 +92,7 @@ export namespace newbuild {
       case "Ready":
         return [ready(l.version), button("Reload", "updatedreload", acts.reload), button("Dismiss", "updateddismiss", acts.dismiss)]
       case "Leaving":
-        return [ready(l.version), el("button", { type: "button", class: "updatedreload", disabled: true }, "Opening…")]
+        return [ready(l.version), spent("Opening…", "updatedreload"), spent("Dismiss", "updateddismiss")]
     }
   }
 
