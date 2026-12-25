@@ -41,6 +41,10 @@ pub enum Refusal {
     /// A grant whose flow mints no bearer token: a password.
     #[error("{0} signs in with a flow that gives no bearer token for a fetch")]
     GrantNoBearer(CredentialName),
+    /// The grant's sign-in has ended, or what is kept for it is nothing a sign-in can use: only
+    /// the owner's sign-in replaces it.
+    #[error("{0} needs its sign-in again")]
+    SignInNeeded(CredentialName),
     /// The sign-in of a grant failed; the text is the provider's own `error`, never a secret.
     #[error("{grant} could not sign in: {why}")]
     SignInFailed {
