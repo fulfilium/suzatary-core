@@ -755,10 +755,10 @@ export async function everyTodo(page: Page): Promise<string[]> {
   return shownTodos(page);
 }
 
-/** Opens the list that hides a todo's line. */
-export async function reveal(page: Page, todo: string): Promise<void> {
+/** Opens the list that hides a todo's line, until `part` of the line stands on the page. */
+export async function reveal(page: Page, todo: string, part = row(todo)): Promise<void> {
   await page.waitFor(
-    `(() => { if (document.querySelector('${row(todo)}') !== null) return true; ${SHUT_LISTS}.forEach((b) => b.click()); return false; })()`,
+    `(() => { if (document.querySelector('${part}') !== null) return true; ${SHUT_LISTS}.forEach((b) => b.click()); return false; })()`,
     { timeout: 8000 },
   );
 }
@@ -797,8 +797,7 @@ export async function openInPlace(page: Page, todo: string): Promise<void> {
 
 /** Mark a todo done from the list; its checkbox arrives with `GET /api/me`'s answer, not with the line. */
 export async function doneFromList(page: Page, todo: string, press: Press = tapped): Promise<void> {
-  await reveal(page, todo);
-  await page.waitFor(`document.querySelector('${rowDone(todo)}') !== null`, { timeout: 8000 });
+  await reveal(page, todo, rowDone(todo));
   await press(page, rowDone(todo));
 }
 
