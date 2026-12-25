@@ -310,7 +310,7 @@ mod tests {
         down.store(true, SeqCst);
         assert!(matches!(
             signed(&note),
-            Performed::Unsigned(Refusal::SignInFailed { .. })
+            Performed::Unsigned(Refusal::SignInNeeded(_))
         ));
         assert_eq!(sent_to_push(), 4, "nothing was sent");
         down.store(false, SeqCst);

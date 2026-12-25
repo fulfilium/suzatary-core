@@ -885,10 +885,10 @@ fn line_cards(m: &Model, l: &OverviewLine) -> Vec<(String, Node<Msg>)> {
         .collect()
 }
 
-fn cause(c: Failure) -> &'static str {
+fn cause(g: Group, c: Failure) -> &'static str {
     match c {
         Failure::Revoked { .. } => " Its link was changed or revoked, so store the new one.",
-        Failure::NeedsLogin => " Its sign-in lapsed: sign in again.",
+        Failure::NeedsLogin => " Sign in again.",
         Failure::NeedsAdministrator => {
             " An administrator of its organisation must approve the app; signing in again does not help."
         }
@@ -898,7 +898,16 @@ fn cause(c: Failure) -> &'static str {
             " The limit ends by itself, and the box asks the model nothing until then."
         }
         Failure::Unusable => " The link stored for it is not one the box sends: set it again.",
-        Failure::Unreachable => " Check the link and set it again.",
+        Failure::Unreachable => match g {
+            Group::Calendar | Group::Plugins => " Check the link and set it again.",
+            Group::Storage
+            | Group::Mail
+            | Group::Drive
+            | Group::Models
+            | Group::Notifications
+            | Group::Coding
+            | Group::Box => " The box tries again.",
+        },
         Failure::Held { .. } | Failure::Unclassified => "",
     }
 }
@@ -911,6 +920,7 @@ fn and(xs: &[String]) -> String {
 }
 
 fn health<'a>(
+    g: Group,
     s: &'a Standing,
     at: &dyn Fn(&str) -> String,
 ) -> Option<(bool, String, Option<&'a str>)> {
@@ -945,7 +955,7 @@ fn health<'a>(
             } else {
                 format!(" (last tried {last})")
             };
-            format!("Failing since {since}: {words}{tried}.{}", cause(*class))
+            format!("Failing since {since}: {words}{tried}.{}", cause(g, *class))
         }
         Standing::Missing { what } => format!("Needs {}.", and(what)),
     };
@@ -955,7 +965,7 @@ fn health<'a>(
 /// `11:32 on 2026-09-04` on the owner's clock; one that does not parse is said as written, as
 /// `web/src/view/format.ts`'s `when` does.
 fn line(m: &Model, g: Group, l: &OverviewLine) -> Node<Msg> {
-    let said = health(&l.standing, &|t| when(&m.context.offsets, t));
+    let said = health(g, &l.standing, &|t| when(&m.context.offsets, t));
     let (asks, words, command) = said.map_or((false, None, None), |(a, w, c)| (a, Some(w), c));
     let (line, health) = if asks {
         (

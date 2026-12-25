@@ -739,8 +739,8 @@ The usual failures:
   sets it again with `./suzatary secret SUZATARY_DATA_PUSH_TOKEN`. Nothing is lost meanwhile: the commits wait on the box.
 - **Mail stops syncing.** Read the account's line in the app's Settings: `Failing since`,
   then the last line of what the sync answered. The journal of `suzatary-triage` does not hold
-  it. When a sign-in lapsed, the box's own words are `could not sign in:` and the
-  provider's code, such as `invalid_grant`. For a Microsoft account the person then runs
+  it. When a sign-in ended, the line says `its sign-in has ended. Sign in again.` and the
+  person taps the card in the Inbox. For a Microsoft account they can also run
   `./suzatary auth <address>` again.
 - **`deploy.sh` refuses.** Each refusal is one sentence ending in `Nothing moved.` Do
   what it says. A rev that is not on the followed branch's first-parent chain is refused
