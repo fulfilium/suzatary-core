@@ -168,6 +168,7 @@
             # A test pins the file by which the site vouches for the Android app.
             ./web/static/.well-known/assetlinks.json
             # The app's own stylesheets, which `prodrome pages` writes beside a store's pages.
+            ./web/static/look.css
             ./web/static/tokens.css
             ./web/static/style.css
             # THE SAMPLE, NOT THE DEPLOYMENT: `tests/init.rs` pins it as `suzatary init`'s output;
