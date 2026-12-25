@@ -85,8 +85,13 @@ pub(crate) fn ms(at: &str) -> Option<i64> {
 
 #[must_use]
 pub(crate) fn day_ms(offsets: &[Offset], ms: i64) -> NaiveDate {
-    let t = DateTime::from_timestamp_millis(ms).map_or(NaiveDateTime::MIN, |t| t.naive_utc());
-    wall(offsets, t).date()
+    wall(offsets, utc_ms(ms)).date()
+}
+
+/// The first instant there is, for a time no calendar holds.
+#[must_use]
+pub(crate) fn utc_ms(ms: i64) -> NaiveDateTime {
+    DateTime::from_timestamp_millis(ms).map_or(NaiveDateTime::MIN, |t| t.naive_utc())
 }
 
 pub(crate) use suzatary_base::offsets::day;

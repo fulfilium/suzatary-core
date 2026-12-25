@@ -92,28 +92,62 @@ pub fn fresh_id(base: &str, known: &std::collections::BTreeSet<String>) -> Resul
 
 use suzatary_record::decoration::KINDS;
 
-/// The recurrence in force in `term` at `now`, in words ("every 60 days after a pass, from
-/// 100% to 30%"); `None` where nothing recurs or the body is not a ramp `Cycle::ramp` wrote.
-#[must_use]
-pub fn recurrence_words(term: &Term, now: fpl::Instant) -> Option<String> {
-    match term.out() {
-        TermF::Kernel(KernelF::Recur { term: body, .. }) => {
-            let cycle = ramp_of(body)?;
-            Some(cycle.every_days().map_or_else(
-                || format!("every {} days after a pass, {}", cycle.days, ends(cycle)),
-                |days| format!("every {days} days after a pass"),
-            ))
+/// A cycle in force in a term, by what starts each round.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Recurrence {
+    /// Each pass starts it again.
+    AfterAPass(Cycle),
+    OnTheCalendar(Cycle),
+}
+
+impl Recurrence {
+    /// The first in `term` at `now`; `None` where nothing recurs or the body is not a ramp
+    /// `Cycle::ramp` wrote.
+    #[must_use]
+    pub fn in_force(term: &Term, now: fpl::Instant) -> Option<Recurrence> {
+        match term.out() {
+            TermF::Kernel(KernelF::Recur { term: body, .. }) => {
+                ramp_of(body).map(Recurrence::AfterAPass)
+            }
+            TermF::Kernel(KernelF::Periodic {
+                period, term: body, ..
+            }) => ramp_of(body)
+                .filter(|cycle| Duration::days(cycle.days.into()) == *period)
+                .map(Recurrence::OnTheCalendar),
+            TermF::Kernel(KernelF::Piecewise(schedule)) => {
+                Recurrence::in_force(schedule.at(now), now)
+            }
+            other => other
+                .children()
+                .into_iter()
+                .find_map(|child| Recurrence::in_force(child, now)),
         }
-        TermF::Kernel(KernelF::Periodic {
-            period, term: body, ..
-        }) => ramp_of(body)
-            .filter(|cycle| Duration::days(cycle.days.into()) == *period)
-            .map(|cycle| format!("every {} days on the calendar, {}", cycle.days, ends(cycle))),
-        TermF::Kernel(KernelF::Piecewise(schedule)) => recurrence_words(schedule.at(now), now),
-        other => other
-            .children()
-            .into_iter()
-            .find_map(|child| recurrence_words(child, now)),
+    }
+
+    /// Every how many days it is due.
+    #[must_use]
+    pub fn days(self) -> u32 {
+        match self {
+            Recurrence::AfterAPass(cycle) => cycle.every_days().unwrap_or(cycle.days),
+            Recurrence::OnTheCalendar(cycle) => cycle.days,
+        }
+    }
+
+    /// "every 60 days after a pass, from 100% to 30%".
+    #[must_use]
+    pub fn words(self) -> String {
+        let days = self.days();
+        match self {
+            Recurrence::AfterAPass(cycle) if cycle.every_days().is_some() => {
+                format!("every {days} days after a pass")
+            }
+            Recurrence::AfterAPass(cycle) => {
+                format!("every {days} days after a pass, {}", ends(cycle))
+            }
+            Recurrence::OnTheCalendar(cycle) => {
+                format!("every {days} days on the calendar, {}", ends(cycle))
+            }
+        }
     }
 }
 
@@ -703,7 +737,7 @@ pub fn stop_repeating(held: &Held, now: Moment, actor: &str) -> Result<Option<To
     let repeats = |spec: &Term| {
         Parent::of(spec)
             .own()
-            .is_some_and(|own| recurrence_words(own, at).is_some())
+            .is_some_and(|own| Recurrence::in_force(own, at).is_some())
     };
     if !held.specs().iter().any(repeats) {
         return Ok(None);

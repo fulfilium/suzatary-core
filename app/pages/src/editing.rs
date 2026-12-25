@@ -3,7 +3,7 @@
 
 use std::collections::BTreeSet;
 
-use chrono::NaiveDate;
+use chrono::{NaiveDate, NaiveDateTime};
 use components::{
     Chosen, Disclosure, Field, Fold, Go, Role as ToggleRole, Switch, button, choice, toggle,
 };
@@ -11,7 +11,10 @@ use prosopon::ToastKind;
 use suzatary_api::wire::{Attachment, Edited, Grouped, Timing};
 use suzatary_base::day::parse_day;
 use suzatary_base::escape::{Escaped, unescape_markup};
+use suzatary_base::term_json;
+use suzatary_record::role::SITUATION;
 use suzatary_record::wire::Work;
+use suzatary_todo::authoring::Recurrence;
 use suzatary_todo::wire::todo::{Authored, Entry};
 use viewtree::kit::para;
 use viewtree::node::slot;
@@ -166,7 +169,7 @@ impl<'a> Editable<'a> {
     /// `works` are the todo's own readings; a store can hold a link from a goal, and only this sheet takes it off.
     pub(crate) fn of(e: &Entry, works: &'a [Work]) -> Editable<'a> {
         let linked = works.iter().any(|work| !work.goals.is_empty());
-        let action = e.authored.as_ref().is_some_and(|a| kind(a) != "situation");
+        let action = e.authored.as_ref().is_some_and(|a| kind(a) != SITUATION);
         if is_open(e) && (linked || action) {
             Editable::Acts(works.first())
         } else {
@@ -180,36 +183,8 @@ fn typed_form(stored: &str) -> String {
     unescape_markup(&Escaped::from_chain(stored.to_owned())).unwrap_or_else(|_| stored.to_owned())
 }
 
-/// The days of the repeat inside a todo's own spec.
-fn repeats(spec: &serde_json::Value) -> Option<u32> {
-    let own = || {
-        matches!(spec.get("kind")?.as_str()?, "recur" | "periodic").then_some(())?;
-        let points = spec.get("term")?.get("points")?.as_array()?;
-        let [a, b] = points.as_slice() else {
-            return None;
-        };
-        let at = |p: &serde_json::Value| crate::zone::ms(p.get("at")?.as_str()?);
-        let value = |p: &serde_json::Value| p.get("value")?.as_f64();
-        let days = u32::try_from((at(b)? - at(a)?) / 86_400_000).ok()?;
-        // A repeat that is set from its days alone falls to nothing over twice as many.
-        Some(if value(a)? >= 1.0 && value(b)? <= 0.0 {
-            days / 2
-        } else {
-            days
-        })
-    };
-    own().or_else(|| match spec {
-        serde_json::Value::Object(members) => members.values().find_map(repeats),
-        serde_json::Value::Array(members) => members.iter().find_map(repeats),
-        serde_json::Value::Null
-        | serde_json::Value::Bool(_)
-        | serde_json::Value::Number(_)
-        | serde_json::Value::String(_) => None,
-    })
-}
-
 impl Form {
-    fn of(e: &Entry, of: Authored, does: &Editable) -> Form {
+    fn of(e: &Entry, of: Authored, does: &Editable, now: NaiveDateTime) -> Form {
         let plan = match does {
             Editable::Holds => None,
             Editable::Acts(work) => {
@@ -218,8 +193,11 @@ impl Form {
                     || {
                         of.spec
                             .as_deref()
-                            .and_then(repeats)
-                            .map_or(When::Neither, |days| When::Repeats(days.to_string()))
+                            .and_then(|spec| term_json::from_json(spec).ok())
+                            .and_then(|term| Recurrence::in_force(&term, now))
+                            .map_or(When::Neither, |round| {
+                                When::Repeats(round.days().to_string())
+                            })
                     },
                     When::Deadline,
                 );
@@ -492,20 +470,20 @@ impl Form {
 }
 
 impl Editing {
-    pub(crate) fn open(&mut self, e: &Entry, does: &Editable) {
-        let Some(now) = e.authored.clone() else {
+    pub(crate) fn open(&mut self, e: &Entry, does: &Editable, now: NaiveDateTime) {
+        let Some(of) = e.authored.clone() else {
             return;
         };
         *self = match std::mem::take(self) {
             Editing::Shut(mut form) | Editing::Open(mut form) | Editing::Sent(mut form)
-                if form.todo == e.todo && form.edits(&now) =>
+                if form.todo == e.todo && form.edits(&of) =>
             {
                 form.body.reopen();
                 form.detail.reopen();
                 Editing::Open(form)
             }
             Editing::Empty | Editing::Shut(_) | Editing::Open(_) | Editing::Sent(_) => {
-                Editing::Open(Box::new(Form::of(e, now, does)))
+                Editing::Open(Box::new(Form::of(e, of, does, now)))
             }
         };
     }

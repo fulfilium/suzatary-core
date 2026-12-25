@@ -263,7 +263,8 @@ fn price(record: &Authored) -> String {
     });
     [
         number,
-        suzatary_todo::authoring::recurrence_words(term, now),
+        suzatary_todo::authoring::Recurrence::in_force(term, now)
+            .map(suzatary_todo::authoring::Recurrence::words),
     ]
     .into_iter()
     .flatten()

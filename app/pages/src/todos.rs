@@ -51,7 +51,7 @@ use crate::settings::Section;
 use crate::todoparts::{
     self as parts, Acting, Goes, Verb, applicable, finish, headline, is_open, press,
 };
-use crate::zone::{day_ms, ms as ms_of};
+use crate::zone::{day_ms, ms as ms_of, utc_ms};
 
 #[derive(Debug, Clone, FromJson, TS)]
 #[ts(rename = "TodosFlags")]
@@ -666,7 +666,7 @@ impl Model {
                     } else {
                         Editable::Holds
                     };
-                    self.editing.open(e, &does);
+                    self.editing.open(e, &does, utc_ms(self.at_ms()));
                 }
                 Vec::new()
             }

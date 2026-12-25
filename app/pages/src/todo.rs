@@ -12,6 +12,7 @@ use std::collections::BTreeMap;
 use suzatary_api::wire::{TodoPayload, UpdateTodo};
 use suzatary_base::reference::TodoRef;
 use suzatary_base::thirty::{Days, Fork, Thirty as Sampled};
+use suzatary_record::role::SITUATION;
 use suzatary_record::todo::{Patch, TodoPatch};
 use suzatary_record::wire::record::SubTodo;
 use suzatary_record::wire::{Does, Work};
@@ -50,7 +51,7 @@ use crate::todoparts::{
     worded,
 };
 use crate::waiting::InboxRead;
-use crate::zone::{Offset, day_ms, minute, next_day_ms};
+use crate::zone::{Offset, day_ms, minute, next_day_ms, utc_ms};
 use prosopon::{Held, Slot, answered, hold, read, watch};
 use viewtree::Answer;
 
@@ -462,15 +463,15 @@ impl Model {
                 })]
             }
             Msg::OpenEdit => {
-                let now = self.entry().cloned();
-                if let (Some(e), Reading::Val { v: page }) = (now, &self.page.reading) {
+                let entry = self.entry().cloned().zip(self.instant());
+                if let (Some((e, now)), Reading::Val { v: page }) = (entry, &self.page.reading) {
                     // A todo whose fulfillment its members make has no goals of its own.
                     let does = if page.rule.is_empty() {
                         Editable::of(&e, &page.moves)
                     } else {
                         Editable::Holds
                     };
-                    self.editing.open(&e, &does);
+                    self.editing.open(&e, &does, utc_ms(now));
                 }
                 Vec::new()
             }
@@ -1141,7 +1142,7 @@ impl Model {
     }
 
     fn level_box(&self, e: &Entry) -> Option<Node<Msg>> {
-        e.authored.as_ref().filter(|a| kind(a) == "situation")?;
+        e.authored.as_ref().filter(|a| kind(a) == SITUATION)?;
         Some(
             view! { Div "why editbox levelbox" [self.level.view(&e.todo, level::now_of(e)).map(Msg::Level)] },
         )

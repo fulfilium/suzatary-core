@@ -4,6 +4,7 @@ use std::collections::BTreeMap;
 
 use components::{Field, Go, Heard, Typed, button};
 use suzatary_api::wire::Gives;
+use suzatary_record::role::SITUATION;
 use suzatary_record::wire::Does;
 use suzatary_todo::wire::todo::{Entry, Fulfillment};
 use viewtree::kit::para;
@@ -254,7 +255,7 @@ impl Serving {
             .iter()
             .filter(|_| !sought.is_empty())
             .filter(|e| is_open(e) && e.todo != todo)
-            .filter(|e| e.authored.as_ref().is_some_and(|a| kind(a) == "situation"))
+            .filter(|e| e.authored.as_ref().is_some_and(|a| kind(a) == SITUATION))
             .filter(|e| percent_of(e).is_some_and(|now| (now * 100.0).round() < 100.0))
             .filter(|e| !rows.groups().holds(&e.todo))
             .filter(|e| self.stands(&e.todo).is_none() && !self.changes.contains_key(&e.todo))
