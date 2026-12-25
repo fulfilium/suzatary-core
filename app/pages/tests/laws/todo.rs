@@ -375,6 +375,17 @@ proptest! {
 
 /// The page of `payload` with the fold holding `entry` for the todo, drawn.
 fn drawn_with_fold(payload: &Value, entry: &Value) -> String {
+    text_of(&seen_with_fold(payload, entry, "2026-09-04T13:00:00", None).0)
+}
+
+/// The page of `payload` with the fold read at `at` holding `entry`, then the prices the box
+/// `sent`, if it has answered: as drawn, and what the page asked the host at the fold.
+fn seen_with_fold(
+    payload: &Value,
+    entry: &Value,
+    at: &str,
+    sent: Option<&Value>,
+) -> (Vec<viewtree::dom::Seen>, Vec<Effect<todo::Ask>>) {
     let (mut page, _) = Runtime::<todo::Todo>::start(todo::Flags {
         context: context(true),
         chain: "life".to_owned(),
@@ -393,18 +404,98 @@ fn drawn_with_fold(payload: &Value, entry: &Value) -> String {
     })));
     page.step(todo::Msg::Host(Box::new(Input::Held {
         at: None,
-        ask: todo::Hold::Fold,
+        ask: todo::Hold::Unsent,
         reading: Reading::Val {
             v: Answer::Done {
-                body: Text::printed(&json!({"entries": [entry], "at": "2026-09-04T13:00:00"})),
+                body: Text::printed(&json!({"todos": {}, "acts": [], "refused": [], "stranded": 0, "losses": [], "waiting": 0})),
             },
         },
         behind: None,
     })));
+    let (_, asked) = page.step(todo::Msg::Host(Box::new(Input::Held {
+        at: None,
+        ask: todo::Hold::Fold,
+        reading: Reading::Val {
+            v: Answer::Done {
+                body: Text::printed(&json!({"entries": [entry], "at": at})),
+            },
+        },
+        behind: None,
+    })));
+    if let Some(prices) = sent {
+        page.step(todo::Msg::Host(Box::new(Input::Held {
+            at: None,
+            ask: todo::Hold::Prices,
+            reading: Reading::Val {
+                v: Answer::Done {
+                    body: Text::printed(
+                        &json!({"at": at, "read": {}, "prices": prices, "works": []}),
+                    ),
+                },
+            },
+            behind: None,
+        })));
+    }
     let seen = viewtree::dom::fresh(&<todo::Todo as viewtree::program::Program>::view(
         page.model(),
     ));
-    text_of(&seen)
+    (seen, asked)
+}
+
+proptest! {
+    /// Law: the number at the top is the number "Why this number" explains, whichever of the box's
+    /// page and the fold was read later. Where the fold read another one later, the explanation is
+    /// dated, and the page asks the box for a new one.
+    #[test]
+    fn the_number_at_the_top_is_the_one_explained(
+        payload in todo_payload(),
+        tenths in 1u32..10,
+        later: bool,
+    ) {
+        let mut payload = payload;
+        payload["entry"]["state"] = json!("open");
+        payload["entry"]["loop"] = Value::Null;
+        payload["entry"]["value"] = json!(0.3);
+        payload["links"] = json!({"out": [], "in": []});
+        payload["why"] = json!({"type": "Priced", "heading": "Why this number, 30.0%", "says": "30.0%: a ramp.", "parts": []});
+        let mut entry = payload["entry"].clone();
+        entry["value"] = json!(f64::from(tenths) / 10.0);
+        let at = if later { "2026-09-04T13:00:00" } else { "2026-09-04T11:00:00" };
+        let (seen, asked) = seen_with_fold(&payload, &entry, at, None);
+        let top = text_of(std::slice::from_ref(classed(&seen, "todopct").expect("a number")));
+        let why = text_of(std::slice::from_ref(classed(&seen, "whytree").expect("its explanation")));
+        let moved = later && tenths != 3;
+        prop_assert_eq!(why.contains(&top), !moved, "{} over {}", top, why);
+        prop_assert_eq!(why.contains("As of "), moved, "{} over {}", top, why);
+        prop_assert_eq!(asked.iter().any(|e| matches!(e, Effect::Again { .. })), moved, "asked: {:?}", asked);
+    }
+
+    /// Law: a page says "unpriced" only of an open todo, and only once the box has sent the prices
+    /// of its chain; a closed todo shows no number and no explanation of one.
+    #[test]
+    fn unpriced_is_said_only_of_an_open_todo_whose_prices_are_read(
+        payload in todo_payload(),
+        open: bool,
+        number: bool,
+        sent: bool,
+    ) {
+        let mut payload = payload;
+        payload["entry"]["state"] = json!(if open { "open" } else { "completed" });
+        payload["entry"]["loop"] = Value::Null;
+        payload["entry"]["value"] = if number { json!(0.3) } else { json!("absent") };
+        payload["links"] = json!({"out": [], "in": []});
+        let entry = payload["entry"].clone();
+        let prices = json!([]);
+        let (seen, _) = seen_with_fold(&payload, &entry, "2026-09-04T13:00:00", sent.then_some(&prices));
+        let top = classed(&seen, "todopct").map(|n| text_of(std::slice::from_ref(n)));
+        let said = match (open, number, sent) {
+            (true, true, _) => Some("30.0%"),
+            (true, false, true) => Some("unpriced"),
+            (true, false, false) | (false, _, _) => None,
+        };
+        prop_assert_eq!(top.as_deref(), said);
+        prop_assert_eq!(classed(&seen, "whytree").is_some(), open && number);
+    }
 }
 
 proptest! {
@@ -416,6 +507,7 @@ proptest! {
         let mut payload = payload;
         payload["entry"]["unconfirmed"] = json!(false);
         payload["links"] = json!({"out": [], "in": []});
+        payload["entry"]["state"] = json!("open");
         payload["entry"]["value"] = json!(0.3);
         let mut entry = payload["entry"].clone();
         entry["authored"]["rich"]["body"] = json!({"kind": "awaited", "name": "k-new"});

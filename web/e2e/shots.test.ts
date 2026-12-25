@@ -484,7 +484,7 @@ const SHOTS: readonly Shot[] = [
   // The fixture's two calendars of one Google account, on the day it learned them.
   { name: "calendar", hash: "#/calendar/2026-10-08", ready: `document.querySelector(".calendarpage .calendarweek")?.textContent?.includes("Family") === true`, phoneOnly: true },
   // A priced action's own page: its gain, and the two goals it helps by title.
-  { name: "todo-planned-roof", hash: "#/todo/roof", base: PLANNED, ready: `document.querySelector(".todoview .todomoves") !== null && document.querySelector(".todopct")?.textContent !== "unpriced"` },
+  { name: "todo-planned-roof", hash: "#/todo/roof", base: PLANNED, ready: `document.querySelector(".todoview .todomoves") !== null && document.querySelector(".todoview .todopct") !== null` },
   // An action that moves nothing: no gain, and it says so.
   { name: "todo-planned-novel", hash: "#/todo/novel", base: PLANNED, ready: `document.querySelector(".todoview .todoraised") !== null` },
   {
@@ -638,7 +638,7 @@ const SHOTS: readonly Shot[] = [
       atTheTerminal(["todo", "update", open, "--moves", `+${goal}=0.9`]);
       await page.navigate(`${WRITE_BASE}/api/about`);
       await page.navigate(`${WRITE_BASE}/#/todo/${open}`);
-      const ranked = `(document.querySelector(".todomoves")?.textContent ?? "").includes("Tidy rooms") && document.querySelector(".todopct")?.textContent !== "unpriced"`;
+      const ranked = `(document.querySelector(".todomoves")?.textContent ?? "").includes("Tidy rooms") && document.querySelector(".todopct") !== null`;
       await page.waitFor(ranked, { timeout: 30000 });
       // The words stand once shown: the device's older copy of the store must not take them off the page.
       const stands = async (name: string): Promise<void> => {
