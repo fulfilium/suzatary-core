@@ -62,9 +62,9 @@ one tap cannot say which of two things happened. It gives both levels ("The shel
 in time, 60% if not") and has three buttons:
 
 - **Done** asks for the day, up to today, with the deadline's day filled in. The goal's level under
-  the field changes with the day. The completion carries that day, so a thing done late is done and
-  its goal reads the `missed` level.
-- **Not done** cancels the todo. The goal stays at its `missed` level.
+  the field changes with the day. The completion carries that day. An action done after its
+  deadline is not done for any reading, so its goal stays where it stands now.
+- **Not done** cancels the todo. The goal stays where it stands now too.
 - **New date** opens the date field, and the row goes back among the actions.
 
 ## Where the numbers come from
@@ -78,6 +78,10 @@ pub enum Then {
     Due { done: Level, missed: Level },
 }
 ```
+
+The `missed` level is what one todo states: the most that it leaves the goal. Another missed todo can
+hold the goal lower, so only the Edit sheet prints it. A past row's "if not" is `now`, the number
+beside the goal in "How things stand".
 
 A todo with no deadline has no `missed`, so no page can print one. The page computes none of the
 numbers. The first number of a pair is the number that stands beside the goal in "How things stand".
