@@ -1,0 +1,1 @@
+Change(genesis='66602cd0dec37d58d03eec9518ca805a7ac38ea912d2b0c366a0b67b4b9f50b6', deps=('2ad76bc8bc756a92b7d00feef53dc8945d2355aa54dec22f796b6ef15bbd39e0',), event=Governs(decision='publicapp', at=datetime(2026, 12, 25, 0, 0, 0), actor='owner', areas=('.github/workflows/android.yml', 'android', 'app/tooling/src/core_settings.rs', 'nix/apk.nix')))

@@ -10,7 +10,7 @@
 # with "Exec format error"), and one system keeps the store path the same on every machine.
 #
 # NO SIGNING HERE: a key in a derivation is world-readable in the store and copied to every
-# substituter, so this makes an UNSIGNED apk and its sha256, and scripts/sign-apk.sh signs it.
+# substituter, so this makes an UNSIGNED apk, and scripts/sign-apk.sh signs it.
 {
   nixpkgs,
   # Used ONLY for the signer, a JVM program.
@@ -85,7 +85,7 @@ let
       jars = [ ];
       libs = null;
       res = null;
-      package = null;
+      package = "com.bmabsout.suzatary";
     };
     tsnet = {
       name = "tsnet";
@@ -230,6 +230,9 @@ let
       '' else ''
         sed -i 's|@PROFILE_HOST@|${profile.box.host}|g' android/AndroidManifest.xml
       ''}
+      # aapt2 renames the manifest's package and no category, and the push receiver's category is
+      # the installed package.
+      sed -i 's|@PROFILE_PACKAGE@|${package}|' android/AndroidManifest.xml
       ${lib.optionalString (profile.label != null) ''
         sed -i 's|<string name="app_name">[^<]*</string>|<string name="app_name">${profile.label}</string>|' android/res/values/strings.xml
         grep -q '<string name="app_name">${profile.label}</string>' android/res/values/strings.xml
@@ -261,7 +264,7 @@ let
         --custom-package com.bmabsout.suzatary \
         --version-code ${versionCode} \
         --version-name ${versionName} \
-        ${lib.optionalString (package != null) "--rename-manifest-package ${package}"} \
+        --rename-manifest-package ${package} \
         compiled.zip \
         ${lib.optionalString (route.res != null) "--auto-add-overlay -R overlay.zip"}
 
@@ -301,11 +304,6 @@ let
       runHook preInstall
       mkdir -p $out
       cp suzatary-unsigned.apk $out/
-      # The release notes read the version here, never by evaluating the flake again.
-      printf '%s\n' ${versionName} > $out/version
-      # The release workflow skips the upload when this matches the published one: the UNSIGNED
-      # hash, a fact about the inputs alone, never about a signature's determinism.
-      ( cd $out && sha256sum suzatary-unsigned.apk > suzatary-unsigned.apk.sha256 )
       runHook postInstall
     '';
 

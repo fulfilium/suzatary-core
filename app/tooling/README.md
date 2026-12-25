@@ -12,7 +12,7 @@ the release, the deploy, the merge gate's steps and the lock.
   no row and exit 128 plus the signal. It waits for the lock of another run. A red night files one
   todo on the instance's `[upkeep]` chain, once per tree, naming the failing steps and their logs.
 - `train core-settings [--dry] [<owner>/<repo>]`, at a terminal: core's Actions, workflows, rulesets
-  and cache token. `--dry` sends the reads and prints each write.
+  and the secrets of its environments, the cache token and the public Android app's key. `--dry` sends the reads and prints each write.
 - `train cache-unserved closure|list <in> <dir>` (publication.yml): the store paths neither cache
   serves, in `<dir>/unserved.txt`, and refused when a cache cannot answer or the push is over its limit.
 - `train adopt-signatures`: device signatures adopted on the fetcher, the writers stopped for it

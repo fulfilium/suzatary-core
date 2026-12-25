@@ -14,9 +14,11 @@ import org.json.JSONObject;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.URL;
+import java.net.UnknownHostException;
 import java.util.regex.Pattern;
 
 import javax.net.ssl.HttpsURLConnection;
+import javax.net.ssl.SSLException;
 
 final class Pairing {
 
@@ -26,15 +28,36 @@ final class Pairing {
     /** `portal::Sender` on the box: the project's number. */
     private static final Pattern SENDER = Pattern.compile("[0-9]{1,20}");
 
+    /** Why there is no box, as the string that tells the person what to do next; it takes the name asked. */
+    static final class Refused extends Exception {
+        final int words;
+
+        Refused(int words) {
+            this.words = words;
+        }
+    }
+
     private Pairing() {
     }
 
     /**
-     * The box at `host`, as it answered. HTTPS only, like every request this
-     * app makes; a refusal or an answer of another shape is an IOException
-     * whose message the pairing screen shows.
+     * The box at `host`, as it answered. HTTPS only, like every request this app makes. With
+     * Tailscale off, the phone's own DNS does not know a tailnet name, so that and a misspelt
+     * name are one failure here.
      */
-    static Box ask(String host) throws IOException {
+    static Box ask(String host) throws Refused {
+        try {
+            return answered(host, answer(host));
+        } catch (UnknownHostException e) {
+            throw new Refused(R.string.pairing_no_such_name);
+        } catch (SSLException | JSONException e) {
+            throw new Refused(R.string.pairing_not_a_box);
+        } catch (IOException e) {
+            throw new Refused(R.string.pairing_no_answer);
+        }
+    }
+
+    private static String answer(String host) throws IOException, Refused {
         HttpsURLConnection c = (HttpsURLConnection) new URL("https://" + host + "/api/portal").openConnection();
         try {
             c.setRequestMethod("GET");
@@ -42,30 +65,32 @@ final class Pairing {
             c.setReadTimeout(15000);
             c.setRequestProperty("Accept", "application/json");
             int code = c.getResponseCode();
-            if (code != 200) {
-                throw new IOException(host + " answered " + code + ": it is not a box this phone may open");
+            if (code == 403) {
+                throw new Refused(R.string.pairing_not_admitted);
             }
-            return answered(host, read(c.getInputStream()));
+            if (code >= 500) {
+                throw new Refused(R.string.pairing_no_answer);
+            }
+            if (code != 200) {
+                throw new Refused(R.string.pairing_not_a_box);
+            }
+            return read(c.getInputStream());
         } finally {
             c.disconnect();
         }
     }
 
-    private static Box answered(String host, String body) throws IOException {
-        try {
-            JSONObject push = new JSONObject(body).getJSONObject("push");
-            String kind = push.getString("kind");
-            if ("none".equals(kind)) {
-                return new Box(host, null);
-            }
-            String sender = push.getString("sender");
-            if ("fcm".equals(kind) && SENDER.matcher(sender).matches()) {
-                return new Box(host, sender);
-            }
-        } catch (JSONException e) {
-            throw new IOException(host + " is not a Suzatary box: " + e.getMessage());
+    private static Box answered(String host, String body) throws JSONException, Refused {
+        JSONObject push = new JSONObject(body).getJSONObject("push");
+        String kind = push.getString("kind");
+        if ("none".equals(kind)) {
+            return new Box(host, null);
         }
-        throw new IOException(host + " is not a Suzatary box: its answer names no push this app reads");
+        String sender = push.getString("sender");
+        if ("fcm".equals(kind) && SENDER.matcher(sender).matches()) {
+            return new Box(host, sender);
+        }
+        throw new Refused(R.string.pairing_not_a_box);
     }
 
     private static String read(InputStream in) throws IOException {

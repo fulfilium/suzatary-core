@@ -559,5 +559,7 @@ Threat model: an injected email can at worst mis-triage or write bad todo text
   an `app/` or `web/` change that adds no fragment, and any edit to
   `CHANGELOG.md` outside a release.
 - **A release is a `v<version>` tag**, made by `scripts/train.sh release` alone.
-  It builds no APK: a person's own user repository builds and signs theirs
+  It builds no APK: the operator starts the public app's build
+  (`.github/workflows/android.yml`) when the app changed (→ `publicapp`), and a
+  person's own user repository builds and signs theirs
   (`templates/user/.github/workflows/apk.yml`; → `ciworkflows`).

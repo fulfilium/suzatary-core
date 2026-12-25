@@ -48,8 +48,8 @@ the box holds your mail.
 
 ## Your Android app
 
-The app's own Android build is generic: it asks for its box at first launch. To build
-your own, with your box and your icon, commit a profile:
+You need none of your own: the public app, on the releases of the app's repository, asks for its
+box at first launch. To build your own, with your box and your icon, commit a profile:
 
 ```toml
 # profile/apk.toml

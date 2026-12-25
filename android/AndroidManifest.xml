@@ -1,49 +1,27 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  The whole app, declared. `package` is written here rather than in a Gradle
-  namespace because aapt2 is the only tool that reads this file: there is no
-  Gradle in this build (nix/apk.nix), so the manifest is the source of truth it
-  always was before AGP started synthesising one.
-
-  versionCode and versionName are deliberately ABSENT. They are derived from
-  the repository — the commit count and suzatary.__version__ plus the short sha
-  — and injected by aapt2 link's version-code / version-name flags, so a released
-  APK's version is a fact about the tree it was built from and cannot drift
-  from it by someone forgetting to bump a literal.
+  There is no Gradle: aapt2 alone reads this file (nix/apk.nix), and its link writes versionCode and
+  versionName from the tree.
 -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.bmabsout.suzatary">
 
-    <!-- The app talks to one host over the tailnet and does nothing else; it
-         holds no credential, no storage, no location. -->
     <uses-permission android:name="android.permission.INTERNET" />
 
-    <!-- PUSH (Push.java). This is the permission that lets Play Services
-         deliver to us, and it is the whole of what the FCM SDK would have
-         merged in from its own manifest. `<package>.permission.C2D_MESSAGE`,
-         the signature permission every GCM app declared before 2016, is
-         deliberately ABSENT: GCM 3.0 stopped requiring it and Play Services no
-         longer looks for it, so declaring one would be a permission on the
-         phone's list that nothing checks. The RECEIVER below is gated the
-         other way instead — on a permission only GMS holds. -->
+    <!-- Lets Play Services deliver a push (Push.java). `<package>.permission.C2D_MESSAGE` is absent:
+         Play Services does not look for it. -->
     <uses-permission android:name="com.google.android.c2dm.permission.RECEIVE" />
 
-    <!-- Since API 33 a notification is a runtime permission like the camera.
-         Declared here and ASKED FOR by MainActivity the first time the app
-         opens; refused, the app works exactly as it did before push existed,
-         and nothing in it treats that as an error. -->
+    <!-- MainActivity asks for it once the app has a box. Refused, only the notifications are lost. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
-    <!-- 26 is the floor for a WebView that ships its own updatable Chromium and
-         for network_security_config (below, which refuses cleartext). 34 is the
-         target the toolchain compiles against. -->
+    <!-- 26 is the first with network_security_config, which refuses cleartext, and with a WebView that
+         updates itself. 34 is what the toolchain compiles against. -->
     <uses-sdk
         android:minSdkVersion="26"
         android:targetSdkVersion="34" />
 
-    <!-- No backup and no device transfer (res/xml/data_extraction_rules.xml):
-         allowBackup covers the first, and from API 31 only the rules cover
-         the second. -->
+    <!-- allowBackup covers the backup; from API 31 only the extraction rules cover a device transfer. -->
     <application
         android:allowBackup="false"
         android:dataExtractionRules="@xml/data_extraction_rules"
@@ -53,23 +31,8 @@
         android:supportsRtl="true"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
 
-        <!-- exported is stated rather than inherited: a LAUNCHER activity must
-             be exported, and since API 31 an unstated value is a build error.
-             Saying it here means the answer is in the file rather than in a
-             default that changed once already.
-
-             configChanges covers everything that would otherwise destroy and
-             recreate the activity — the WebView would reload the page and lose
-             the scroll position and any half-typed todo. The activity handles
-             these by doing nothing, which is correct: the web app is
-             responsive and re-lays itself out.
-
-             launchMode is singleTask so a tapped link REUSES the running app:
-             the intent arrives at onNewIntent and the existing WebView is told
-             to load that page, rather than a second copy of the activity being
-             stacked on the first with its own history and its own cache read.
-             One app, one task, one WebView — the same "exactly once" rule the
-             rest of the repo applies to evaluators. -->
+        <!-- configChanges: a recreated activity would reload the page and lose a half-typed todo.
+             singleTask: a tapped link reaches the running app at onNewIntent, so there is one WebView. -->
         <activity
             android:name=".MainActivity"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|density|fontScale|uiMode|locale|layoutDirection"
@@ -81,26 +44,10 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
 
-            <!-- THE LINKS IN THE BRIEFING OPEN HERE. Every todo and every
-                 briefing the daily chat hands the owner is a plain
-                 https://<your-box>.<tailnet>.ts.net/#/… URL — a real address that
-                 works in any browser on the tailnet — and autoVerify is what
-                 makes the phone route it to this app instead. Android checks
-                 the claim by fetching
-                 https://<your-box>.<tailnet>.ts.net/.well-known/assetlinks.json
-                 (web/static/.well-known/assetlinks.json) and matching this
-                 package and the installed APK's signing certificate against
-                 it, so the site vouches for the app rather than the app
-                 asserting something about the site. That fetch is https on 443
-                 only, which is why the app's URL carries no port any more.
-
-                 No android:path*: this host serves ONE app, so every path on
-                 it is this app's, and a filter that enumerated #/todo and
-                 #/briefings would have to be edited every time the web app
-                 grows a page. The interesting part of these URLs is the
-                 FRAGMENT anyway, which no intent filter can match on — it
-                 rides along in the intent's data and MainActivity loads the
-                 whole URI. -->
+            <!-- The box's https links open here. Android verifies the claim with the box's
+                 /.well-known/assetlinks.json, which names this package and its signing
+                 certificate, and it asks on port 443 alone. The page is in the URL's fragment,
+                 which no filter can match, so the filter takes every path. -->
             <!-- profile box: nix/apk.nix keeps this filter only when the
                  profile names the box; the generic APK has no host to claim. -->
             <intent-filter android:autoVerify="true">
@@ -111,18 +58,10 @@
             </intent-filter>
             <!-- /profile box -->
 
-            <!-- BELT TO THE BRACES. `suzatary://todo/<id>`,
-                 `suzatary://briefings/<date>` and bare `suzatary://` say the
-                 same things in a form nothing can verify and nothing can
-                 steal: a custom scheme belongs to whoever claims it, so this
-                 filter is for the places an App Link cannot reach — a notes
-                 app that does not linkify a tailnet name, a QR code, an `am
-                 start` from adb. The box also ends a Google consent opened in
-                 a Custom Tab with `suzatary://google/<card>/<outcome>`, which
-                 only this filter can deliver. It is deliberately NOT what the briefing
-                 emits: an unverified scheme is a link that dies when the app
-                 is not installed, and the https URL still opens the page in a
-                 browser. MainActivity maps these onto the https URL above. -->
+            <!-- `suzatary://todo/<id>`, `suzatary://briefings/<date>`, `suzatary://box/<name>` (the QR
+                 code in Settings) and `suzatary://google/<card>/<outcome>` (the box ends a Google
+                 consent with it). Any app may claim a custom scheme, so Android asks when two do.
+                 MainActivity maps a page's link onto its https URL. -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
@@ -130,11 +69,7 @@
                 <data android:scheme="suzatary" />
             </intent-filter>
 
-            <!-- THE SHARE SHEET: text/plain only, because a share's words go into
-                 the add form and an image or file has no place there. BROWSABLE is
-                 absent since a share is never a URL a browser hands out. The
-                 activity is the target, so a share arrives at onNewIntent like a
-                 link. -->
+            <!-- text/plain alone: a share's words go into the add form, which takes no file. -->
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />
@@ -142,22 +77,10 @@
             </intent-filter>
         </activity>
 
-        <!-- WHERE GOOGLE'S PUSH SERVICE ANSWERS. REGISTRATION is the reply to
-             the intent Push.ensure sends; RECEIVE is a message the box asked
-             Google to deliver.
-
-             android:permission is the access control and it is the reason
-             exported="true" is safe: only a caller holding
-             com.google.android.c2dm.permission.SEND may reach this component,
-             and Play Services is the only package on the phone that holds it.
-             Without it, exporting a receiver on these actions would let any
-             app on the device hand this one a "notification" of its choosing.
-
-             The <category> is the PACKAGE NAME by protocol: C2DM routes a
-             delivery to the app it is addressed to by matching the category
-             against the receiving package, which is how one broadcast action
-             serves every app on the phone. It is not a category in the usual
-             intent-filter sense and it must equal the manifest's package. -->
+        <!-- REGISTRATION answers the intent Push.ensure sends; RECEIVE is a message from the box.
+             Only Play Services holds the SEND permission, so no other app can hand this receiver a
+             notification. C2DM finds the app by a category equal to the package the APK installs
+             as, which nix/apk.nix writes here. -->
         <receiver
             android:name=".PushReceiver"
             android:exported="true"
@@ -165,15 +88,11 @@
             <intent-filter>
                 <action android:name="com.google.android.c2dm.intent.REGISTRATION" />
                 <action android:name="com.google.android.c2dm.intent.RECEIVE" />
-                <category android:name="com.bmabsout.suzatary" />
+                <category android:name="@PROFILE_PACKAGE@" />
             </intent-filter>
         </receiver>
 
-        <!-- THE HOME-SCREEN WIDGET (Widget.java). exported="false" is safe because
-             the AppWidget host is the system and binds this component by name.
-             PushReceiver also sends ACTION_APPWIDGET_UPDATE when the chain moves.
-             The provider meta-data holds the sizes, the layout and the period;
-             without it the receiver is not a widget. -->
+        <!-- The widget (Widget.java). The system binds it by name, so it is not exported. -->
         <receiver
             android:name=".Widget"
             android:exported="false"
