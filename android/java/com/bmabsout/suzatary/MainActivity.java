@@ -26,6 +26,7 @@ import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup.LayoutParams;
+import android.view.inputmethod.InputMethodManager;
 import android.webkit.CookieManager;
 import android.webkit.HttpAuthHandler;
 import android.webkit.JavascriptInterface;
@@ -43,13 +44,12 @@ import android.widget.Button;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
 import org.json.JSONException;
 import org.json.JSONObject;
-
-import java.io.IOException;
 
 public final class MainActivity extends Activity {
 
@@ -167,7 +167,6 @@ public final class MainActivity extends Activity {
             begin(saved);
         }
         Push.kept(this).registerOnSharedPreferenceChangeListener(tokens);
-        askToNotify();
     }
 
     @Override
@@ -239,6 +238,7 @@ public final class MainActivity extends Activity {
                 Push.ensure(getApplicationContext());
             }
         }, "suzatary-register").start();
+        askToNotify();
     }
 
     @Override
@@ -269,6 +269,8 @@ public final class MainActivity extends Activity {
 
     /** Ask the typed box off the main thread; only Pairing's answer is kept, never the typed name. */
     private void pair() {
+        // The answer pushes Connect down, under an open keyboard.
+        getSystemService(InputMethodManager.class).hideSoftInputFromWindow(typed.getWindowToken(), 0);
         final String host = Box.hostOf(typed.getText());
         if (host == null) {
             said.setText(R.string.pairing_not_a_name);
@@ -284,8 +286,8 @@ public final class MainActivity extends Activity {
                 try {
                     answered = Pairing.ask(host);
                     Box.keep(getApplicationContext(), answered);
-                } catch (IOException e) {
-                    why = String.valueOf(e.getMessage());
+                } catch (Pairing.Refused no) {
+                    why = getString(no.words, host);
                 }
                 final Box kept = answered;
                 final String refused = why;
@@ -550,8 +552,8 @@ public final class MainActivity extends Activity {
         typed.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
 
         said = new TextView(this);
-        said.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-        said.setTextColor(Color.parseColor("#8a8a86"));
+        said.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+        said.setTextColor(Color.parseColor("#4a4a48"));
         said.setPadding(0, dp(8), 0, dp(8));
 
         connect = new Button(this);
@@ -568,7 +570,11 @@ public final class MainActivity extends Activity {
         screen.addView(typed);
         screen.addView(said);
         screen.addView(connect);
-        return screen;
+        // The words and the keyboard together are taller than a small phone.
+        ScrollView scroll = new ScrollView(this);
+        scroll.setFillViewport(true);
+        scroll.addView(screen);
+        return scroll;
     }
 
     private int dp(int units) {

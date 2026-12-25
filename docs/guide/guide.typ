@@ -228,6 +228,5 @@ What `init` and the module do not do for you yet, said plainly:
   you set their options.
 - *The secretary's manuals price against your anchors*, which `init` leaves
   empty: write them before you trust a number.
-- The Android portal is built by Nix and signed by you, with your own
-  keystore and, for push, your own Firebase project.
+- Push on the phone needs a Firebase project of your own, which your box names to the app.
 - One person per deployment, reached only over a tailnet.
