@@ -3,7 +3,7 @@
 
 use crate::Error;
 use crate::adopt_signatures::{Fetcher, Said, WRITERS};
-use crate::core_settings::{Hub, Token};
+use crate::core_settings::{Hub, Secret, Vault};
 use crate::unserved::{Answer, Cache, Reply, StorePath};
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
@@ -94,11 +94,11 @@ impl Hub for Fake {
         &mut self,
         _: &str,
         environment: &str,
-        name: &str,
-        value: &mut dyn FnMut() -> Result<Token, Error>,
+        secret: &Secret,
+        vault: Vault<'_>,
     ) -> Result<(), Error> {
-        value()?;
-        self.note(format!("secret {name} in {environment}"));
+        vault(secret)?;
+        self.note(format!("secret {} in {environment}", secret.name));
         Ok(())
     }
 }

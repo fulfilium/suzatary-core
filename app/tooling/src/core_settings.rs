@@ -1,7 +1,7 @@
 //! `train core-settings`: the settings that let core (the public repository) run the gate, set once
 //! by the operator at a terminal. Idempotent. Only an administrator may move master, else any
-//! workflow could move it and run its own code beside the cache token, and the token goes to GitHub
-//! on stdin, so it is in no argument, file or printed line.
+//! workflow could move it and run its own code beside a secret, and a secret goes to GitHub on
+//! stdin, so it is in no argument, file or printed line.
 //!
 //! Every call goes through `Hub`, which names a read and a write apart, so `--dry` sends the
 //! reads and prints the writes by what each call is, never by reading its arguments.
@@ -11,20 +11,62 @@ use serde_json::{Value, json};
 use std::process::{Command, Stdio};
 
 /// The workflows that run in core; every other one is turned off.
-pub const CORE_WORKFLOWS: [&str; 4] = [
+pub const CORE_WORKFLOWS: [&str; 5] = [
     "gate.yml",
     "gate-store.yml",
     "publication.yml",
     "anylinux.yml",
+    "android.yml",
 ];
 /// The ruleset under which only an administrator may move master.
 const UPDATE_RULES: &str = "master-updates-admin-only";
-/// The environment that holds the cache token, which a run on master alone enters.
-const ENVIRONMENT: &str = "cachix";
-const TOKEN: &str = "CACHIX_AUTH_TOKEN";
 
-/// The token, which no print can show.
+/// A secret of an environment, by the name a workflow reads.
+pub(crate) struct Secret {
+    pub(crate) name: &'static str,
+    /// Its name in `secretspec.toml`.
+    kept_as: &'static str,
+    /// What it is, for secretspec's audit log.
+    what: &'static str,
+}
+
+/// An environment of core, which a run on master alone enters, and every secret it holds.
+struct Environment {
+    name: &'static str,
+    secrets: &'static [Secret],
+}
+
+const ENVIRONMENTS: [Environment; 2] = [
+    Environment {
+        name: "cachix",
+        secrets: &[Secret {
+            name: "CACHIX_AUTH_TOKEN",
+            kept_as: "CACHIX_AUTH_TOKEN",
+            what: "the publication's Cachix push token",
+        }],
+    },
+    Environment {
+        name: "android",
+        secrets: &[
+            Secret {
+                name: "ANDROID_KEYSTORE_B64",
+                kept_as: "PUBLIC_ANDROID_KEYSTORE_B64",
+                what: "the public app's signing key",
+            },
+            Secret {
+                name: "ANDROID_KEYSTORE_PASSWORD",
+                kept_as: "PUBLIC_ANDROID_KEYSTORE_PASSWORD",
+                what: "the password of the public app's signing key",
+            },
+        ],
+    },
+];
+
+/// The value of a secret, which no print can show.
 pub(crate) struct Token(String);
+
+/// Where a secret's value is read from.
+pub(crate) type Vault<'a> = &'a mut dyn FnMut(&Secret) -> Result<Token, Error>;
 
 /// Whether the writes are sent, or printed and not sent.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -37,13 +79,13 @@ pub enum Touch {
 pub(crate) trait Hub {
     fn read(&mut self, args: &[&str]) -> Result<String, Error>;
     fn write(&mut self, args: &[&str], body: Option<&Value>) -> Result<(), Error>;
-    /// `name` as a secret of `environment`, its value read only when it is to be sent.
+    /// `secret` set in `environment`, its value read only when it is to be sent.
     fn set_secret(
         &mut self,
         repo: &str,
         environment: &str,
-        name: &str,
-        value: &mut dyn FnMut() -> Result<Token, Error>,
+        secret: &Secret,
+        vault: Vault<'_>,
     ) -> Result<(), Error>;
 }
 
@@ -88,13 +130,7 @@ impl<H: Hub> Hub for Dry<H> {
         Ok(())
     }
 
-    fn set_secret(
-        &mut self,
-        _: &str,
-        _: &str,
-        _: &str,
-        _: &mut dyn FnMut() -> Result<Token, Error>,
-    ) -> Result<(), Error> {
+    fn set_secret(&mut self, _: &str, _: &str, _: &Secret, _: Vault<'_>) -> Result<(), Error> {
         println!("core-settings: would set it from secretspec, on stdin (--dry reads no secret)");
         Ok(())
     }
@@ -117,11 +153,19 @@ impl Hub for Gh {
         &mut self,
         repo: &str,
         environment: &str,
-        name: &str,
-        value: &mut dyn FnMut() -> Result<Token, Error>,
+        secret: &Secret,
+        vault: Vault<'_>,
     ) -> Result<(), Error> {
-        let token = value()?;
-        let args = ["secret", "set", name, "--env", environment, "--repo", repo];
+        let token = vault(secret)?;
+        let args = [
+            "secret",
+            "set",
+            secret.name,
+            "--env",
+            environment,
+            "--repo",
+            repo,
+        ];
         piped(&mut gh(&args), &token.0)
     }
 }
@@ -140,23 +184,25 @@ fn rows(text: &str) -> impl Iterator<Item = Vec<&str>> {
     text.lines().map(|line| line.split('\t').collect())
 }
 
-fn read_token() -> Result<Token, Error> {
+fn from_secretspec(secret: &Secret) -> Result<Token, Error> {
+    let name = secret.kept_as;
+    let reason = format!("core-settings: {}", secret.what);
     let said = process::out(Command::new("secretspec").args([
         "get",
-        TOKEN,
+        name,
         "--file",
         "secretspec.toml",
         "--reason",
-        "core-settings: the publication's Cachix push token",
+        &reason,
     ]))
     .map_err(|_| {
         Error::Said(format!(
-            "secretspec has no {TOKEN}: secretspec set {TOKEN}, then run this again"
+            "secretspec has no {name}: secretspec set {name}, then run this again"
         ))
     })?;
     if said.is_empty() {
         return Err(Error::Said(format!(
-            "secretspec's {TOKEN} is empty: nothing set"
+            "secretspec's {name} is empty: nothing set"
         )));
     }
     Ok(Token(said))
@@ -310,16 +356,18 @@ fn workflows(hub: &mut impl Hub, repo: &str) -> Result<(), Error> {
     Ok(())
 }
 
-/// The environment the cache token lives in, entered by a run on master alone, and the token in it.
-fn cache_token(
+/// `environment` made, entered by a run on master alone, then its secrets set in it and nowhere
+/// else.
+fn put_environment(
     hub: &mut impl Hub,
     repo: &str,
-    token: &mut dyn FnMut() -> Result<Token, Error>,
+    Environment { name, secrets }: &Environment,
+    vault: Vault<'_>,
 ) -> Result<(), Error> {
     say(&format!(
-        "the environment {ENVIRONMENT}, which a run on master alone enters"
+        "the environment {name}, which a run on master alone enters"
     ));
-    let at = format!("repos/{repo}/environments/{ENVIRONMENT}");
+    let at = format!("repos/{repo}/environments/{name}");
     let policy = json!({"deployment_branch_policy": {"protected_branches": false, "custom_branch_policies": true}});
     hub.write(
         &["api", "--silent", "-X", "PUT", &at, "--input", "-"],
@@ -372,18 +420,32 @@ fn cache_token(
             None,
         )?;
     }
+    for secret in *secrets {
+        put_secret(hub, repo, name, secret, vault)?;
+    }
+    Ok(())
+}
+
+/// `secret` set in `environment`, and the repository's own copy, which any branch's workflow could
+/// read, deleted.
+fn put_secret(
+    hub: &mut impl Hub,
+    repo: &str,
+    environment: &str,
+    secret: &Secret,
+    vault: Vault<'_>,
+) -> Result<(), Error> {
+    let Secret { name, kept_as, .. } = secret;
     say(&format!(
-        "the secret {TOKEN}, from secretspec, in the environment {ENVIRONMENT}"
+        "the secret {name}, from secretspec's {kept_as}, in the environment {environment}"
     ));
-    hub.set_secret(repo, ENVIRONMENT, TOKEN, token)?;
+    hub.set_secret(repo, environment, secret, vault)?;
     let names = hub.read(&[
         "secret", "list", "--app", "actions", "--repo", repo, "--json", "name", "--jq", ".[].name",
     ])?;
-    if names.lines().any(|name| name == TOKEN) {
+    if names.lines().any(|held| held == *name) {
         hub.write(
-            &[
-                "secret", "delete", TOKEN, "--app", "actions", "--repo", repo,
-            ],
+            &["secret", "delete", name, "--app", "actions", "--repo", repo],
             None,
         )?;
         say("  the repository's own copy deleted");
@@ -393,11 +455,7 @@ fn cache_token(
 
 /// Core's settings made. Nothing is set where the repository is private, whose
 /// runners are not free.
-pub(crate) fn settle_with(
-    hub: &mut impl Hub,
-    repo: &str,
-    token: &mut dyn FnMut() -> Result<Token, Error>,
-) -> Result<(), Error> {
+pub(crate) fn settle_with(hub: &mut impl Hub, repo: &str, vault: Vault<'_>) -> Result<(), Error> {
     let visibility = hub.read(&[
         "repo",
         "view",
@@ -420,7 +478,9 @@ pub(crate) fn settle_with(
         "the ruleset {UPDATE_RULES}, under which only an administrator may move master"
     ));
     put_ruleset(hub, repo, UPDATE_RULES, &update_rules())?;
-    cache_token(hub, repo, token)?;
+    for environment in &ENVIRONMENTS {
+        put_environment(hub, repo, environment, vault)?;
+    }
     say("done");
     Ok(())
 }
@@ -433,8 +493,8 @@ pub fn run(repo: &str, touch: Touch) -> Result<u8, Error> {
         ));
     }
     match touch {
-        Touch::Post => settle_with(&mut Gh, repo, &mut read_token)?,
-        Touch::Dry => settle_with(&mut Dry(Gh), repo, &mut read_token)?,
+        Touch::Post => settle_with(&mut Gh, repo, &mut from_secretspec)?,
+        Touch::Dry => settle_with(&mut Dry(Gh), repo, &mut from_secretspec)?,
     }
     Ok(0)
 }
@@ -457,17 +517,18 @@ mod tests {
             "deployment-branch-policies --jq".into(),
             "7\tbranch\tmaster\n8\tbranch\tgate/x\n".into(),
         );
-        hub.says.insert("secret list".into(), format!("{TOKEN}\n"));
+        hub.says
+            .insert("secret list".into(), "CACHIX_AUTH_TOKEN\n".into());
         hub
     }
 
-    /// Master moves only for an administrator, and the cache token is held by the one
-    /// environment that a run on master alone enters, so no workflow can move master or reach the
-    /// token with code of its own.
+    /// Master moves only for an administrator, and each secret is held by one environment that a
+    /// run on master alone enters, so no workflow can move master or reach a secret with code of
+    /// its own.
     #[test]
-    fn only_an_administrator_moves_master_and_only_master_reaches_the_token() {
+    fn only_an_administrator_moves_master_and_only_master_reaches_a_secret() {
         let mut hub = core();
-        settle_with(&mut hub, REPO, &mut || Ok(Token("secret".into()))).expect("settled");
+        settle_with(&mut hub, REPO, &mut |_| Ok(Token("secret".into()))).expect("settled");
         let log = hub.logged();
         let rules = log
             .iter()
@@ -480,16 +541,16 @@ mod tests {
         ] {
             assert!(rules.contains(part), "{part} in {rules}");
         }
-        assert!(
-            log.iter()
-                .any(|call| call.ends_with("deployment-branch-policies/8")),
-            "{log:?}"
-        );
-        assert!(
-            !log.iter()
-                .any(|call| call.ends_with("deployment-branch-policies/7"))
-        );
-        assert!(log.contains(&format!("secret {TOKEN} in {ENVIRONMENT}")));
+        for (environment, secret) in [
+            ("cachix", "CACHIX_AUTH_TOKEN"),
+            ("android", "ANDROID_KEYSTORE_B64"),
+            ("android", "ANDROID_KEYSTORE_PASSWORD"),
+        ] {
+            let policy = |id| format!("environments/{environment}/deployment-branch-policies/{id}");
+            assert!(log.iter().any(|call| call.ends_with(&policy(8))), "{log:?}");
+            assert!(!log.iter().any(|call| call.ends_with(&policy(7))));
+            assert!(log.contains(&format!("secret {secret} in {environment}")));
+        }
         assert!(
             log.iter()
                 .any(|call| call.starts_with("write secret delete")),
@@ -504,7 +565,7 @@ mod tests {
     fn a_private_repository_is_left_alone() {
         let mut hub = core();
         hub.says.insert("repo view".into(), "PRIVATE".into());
-        settle_with(&mut hub, REPO, &mut || Ok(Token("secret".into()))).expect_err("refused");
+        settle_with(&mut hub, REPO, &mut |_| Ok(Token("secret".into()))).expect_err("refused");
         assert!(
             hub.logged().iter().all(|call| call.starts_with("read")),
             "{:?}",
@@ -516,7 +577,7 @@ mod tests {
     #[test]
     fn a_dry_run_sends_no_write_and_reads_no_secret() {
         let mut dry = Dry(core());
-        settle_with(&mut dry, REPO, &mut || panic!("the secret was read")).expect("settled");
+        settle_with(&mut dry, REPO, &mut |_| panic!("the secret was read")).expect("settled");
         assert!(
             dry.0.logged().iter().all(|call| call.starts_with("read")),
             "{:?}",
