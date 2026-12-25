@@ -154,22 +154,22 @@ pub fn told(stored: &Stored, asked: &[AskedFor]) -> Option<String> {
     let cards: Vec<String> = asked
         .iter()
         .map(|one| {
-            let mut block = one.card.to_string();
-            if one.left_out > 0 {
-                let left_out = one.left_out;
-                block.push_str(&format!(
-                    "\n({left_out} of their turns are left out for length)"
-                ));
-            }
-            for index in &one.turns {
-                if let Turn::Person { text, .. } | Turn::Act { text, .. } =
-                    &stored.turns[*index].turn
-                {
-                    block.push_str("\n- ");
-                    block.push_str(&text.replace('\n', "\n  "));
-                }
-            }
-            block
+            let left_out = (one.left_out > 0)
+                .then(|| format!("({} of their turns are left out for length)", one.left_out));
+            let turns = one
+                .turns
+                .iter()
+                .filter_map(|index| match &stored.turns[*index].turn {
+                    Turn::Person { text, .. } | Turn::Act { text, .. } => {
+                        Some(format!("- {}", text.replace('\n', "\n  ")))
+                    }
+                    Turn::Model { .. } | Turn::Tool { .. } | Turn::Erased { .. } => None,
+                });
+            std::iter::once(one.card.to_string())
+                .chain(left_out)
+                .chain(turns)
+                .collect::<Vec<_>>()
+                .join("\n")
         })
         .collect();
     (!cards.is_empty()).then(|| {
