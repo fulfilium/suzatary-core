@@ -97,7 +97,7 @@ agent record [sources garbled] refused 400: sources: a reference is todo:<chain>
 agent record [todo missing] refused 400: todo is required
 agent record [todo null] refused 400: invalid type: unit value, expected a string
 agent record [todo mistyped] refused 400: invalid type: integer `7`, expected a string
-agent record [todo garbled] refused 404: act 1 (complete ?) was refused, so nothing was appended: unknown todo id '?' — no event on the chain mentions it
+agent record [todo garbled] refused 404: Nothing changed. Step 1, complete ?, could not be done: there is no todo '?'
 agent record [why missing] refused 400: why is required
 agent record [why null] refused 400: invalid type: unit value, expected a string
 agent record [why mistyped] refused 400: invalid type: integer `7`, expected a string
@@ -164,18 +164,18 @@ agent todo_add [detail given] answered {"acts":1,"filed":"proposal:triage/0","ne
 agent todo_add [detail null] answered {"acts":1,"filed":"proposal:triage/0","next":"Filed as a card in the owner's Inbox. Nothing is on the chain until he taps it; a later todo_update or record on this todo joins this card."}
 agent todo_add [detail mistyped] refused 400: invalid type: integer `7`, expected a string
 agent todo_add [detail garbled] answered {"acts":1,"filed":"proposal:triage/0","next":"Filed as a card in the owner's Inbox. Nothing is on the chain until he taps it; a later todo_update or record on this todo joins this card."}
-agent todo_add [due given] refused 400: act 2 (moves beta) was refused, so nothing was appended: "x": must be YYYY-MM-DD, got 'x', or none
+agent todo_add [due given] refused 400: Nothing changed. Step 2, moves beta, could not be done: "x": must be YYYY-MM-DD, got 'x', or none
 agent todo_add [due null] answered {"acts":1,"filed":"proposal:triage/0","next":"Filed as a card in the owner's Inbox. Nothing is on the chain until he taps it; a later todo_update or record on this todo joins this card."}
 agent todo_add [due mistyped] refused 400: invalid type: integer `7`, expected a string
-agent todo_add [due garbled] refused 400: act 2 (moves beta) was refused, so nothing was appended: "?": must be YYYY-MM-DD, got '?', or none
-agent todo_add [moves given] refused 400: act 2 (moves beta) was refused, so nothing was appended: "x": start it with + to state what the todo does for a goal, or - to drop a link
+agent todo_add [due garbled] refused 400: Nothing changed. Step 2, moves beta, could not be done: "?": must be YYYY-MM-DD, got '?', or none
+agent todo_add [moves given] refused 400: Nothing changed. Step 2, moves beta, could not be done: "x": start it with + to state what the todo does for a goal, or - to drop a link
 agent todo_add [moves null] answered {"acts":1,"filed":"proposal:triage/0","next":"Filed as a card in the owner's Inbox. Nothing is on the chain until he taps it; a later todo_update or record on this todo joins this card."}
 agent todo_add [moves mistyped] refused 400: invalid type: integer `7`, expected a string
-agent todo_add [moves garbled] refused 400: act 2 (moves beta) was refused, so nothing was appended: "?": start it with + to state what the todo does for a goal, or - to drop a link
+agent todo_add [moves garbled] refused 400: Nothing changed. Step 2, moves beta, could not be done: "?": start it with + to state what the todo does for a goal, or - to drop a link
 agent todo_add [parent given] answered {"acts":1,"filed":"proposal:triage/0","next":"Filed as a card in the owner's Inbox. Nothing is on the chain until he taps it; a later todo_update or record on this todo joins this card."}
 agent todo_add [parent null] answered {"acts":1,"filed":"proposal:triage/0","next":"Filed as a card in the owner's Inbox. Nothing is on the chain until he taps it; a later todo_update or record on this todo joins this card."}
 agent todo_add [parent mistyped] refused 400: invalid type: integer `7`, expected a string
-agent todo_add [parent garbled] refused 400: act 1 (add beta) was refused, so nothing was appended: todo id must match ^[a-z0-9_-]+$ (nonempty), got "?"
+agent todo_add [parent garbled] refused 400: Nothing changed. Step 1, add beta, could not be done: todo id must match ^[a-z0-9_-]+$ (nonempty), got "?"
 agent todo_add [periodic_every_days given] refused 400: `periodic_every_days` needs both ends of its cycle: `cycle_from_priority` and `cycle_to_priority`
 agent todo_add [periodic_every_days null] answered {"acts":1,"filed":"proposal:triage/0","next":"Filed as a card in the owner's Inbox. Nothing is on the chain until he taps it; a later todo_update or record on this todo joins this card."}
 agent todo_add [periodic_every_days mistyped] refused 400: invalid type: string "7", expected usize
@@ -213,7 +213,7 @@ agent todo_add [sources garbled] refused 400: sources: a reference is todo:<chai
 agent todo_add [todo_id missing] refused 400: todo_id is required
 agent todo_add [todo_id null] refused 400: invalid type: unit value, expected a string
 agent todo_add [todo_id mistyped] refused 400: invalid type: integer `7`, expected a string
-agent todo_add [todo_id garbled] refused 400: act 1 (add ?) was refused, so nothing was appended: todo_id must be 3-64 lowercase letters/digits starting with a letter, got '?' — ids are referenced by mark and record, so no punctuation, spaces or capitals
+agent todo_add [todo_id garbled] refused 400: Nothing changed. Step 1, add ?, could not be done: todo_id must be 3-64 lowercase letters/digits starting with a letter, got '?' — ids are referenced by mark and record, so no punctuation, spaces or capitals
 agent todo_add [waiting_on given] answered {"acts":1,"filed":"proposal:triage/0","next":"Filed as a card in the owner's Inbox. Nothing is on the chain until he taps it; a later todo_update or record on this todo joins this card."}
 agent todo_add [waiting_on null] answered {"acts":1,"filed":"proposal:triage/0","next":"Filed as a card in the owner's Inbox. Nothing is on the chain until he taps it; a later todo_update or record on this todo joins this card."}
 agent todo_add [waiting_on mistyped] refused 400: invalid type: integer `7`, expected a string
@@ -243,45 +243,45 @@ agent todo_add [source whole] refused 400: why is required
 agent todo_add [source date garbled] refused 400: why is required
 agent todo_add [rationale alone] refused 400: why is required
 agent todo_add [detail both] refused 400: why is required
-agent todo_update [valid] refused 400: act 1 (update alpha) was refused, so nothing was appended: 'alpha' has no priority to annotate
-agent todo_update [body given] refused 400: act 1 (update alpha) was refused, so nothing was appended: 'alpha' has no priority to annotate
-agent todo_update [body null] refused 400: act 1 (update alpha) was refused, so nothing was appended: 'alpha' has no priority to annotate
+agent todo_update [valid] refused 400: Nothing changed. Step 1, update alpha, could not be done: 'alpha' has no priority to annotate
+agent todo_update [body given] refused 400: Nothing changed. Step 1, update alpha, could not be done: 'alpha' has no priority to annotate
+agent todo_update [body null] refused 400: Nothing changed. Step 1, update alpha, could not be done: 'alpha' has no priority to annotate
 agent todo_update [body mistyped] refused 400: invalid type: integer `7`, expected a string
-agent todo_update [body garbled] refused 400: act 1 (update alpha) was refused, so nothing was appended: 'alpha' has no priority to annotate
-agent todo_update [chain given] refused 400: act 1 (update alpha) was refused, so nothing was appended: 'alpha' has no priority to annotate
-agent todo_update [chain null] refused 400: act 1 (update alpha) was refused, so nothing was appended: 'alpha' has no priority to annotate
+agent todo_update [body garbled] refused 400: Nothing changed. Step 1, update alpha, could not be done: 'alpha' has no priority to annotate
+agent todo_update [chain given] refused 400: Nothing changed. Step 1, update alpha, could not be done: 'alpha' has no priority to annotate
+agent todo_update [chain null] refused 400: Nothing changed. Step 1, update alpha, could not be done: 'alpha' has no priority to annotate
 agent todo_update [chain mistyped] refused 400: chain must be a string or null
 agent todo_update [chain garbled] refused 404: no chain named '?' — this deployment serves life
-agent todo_update [clear_waiting_on given] refused 400: act 1 (update alpha) was refused, so nothing was appended: 'alpha' has no priority to annotate
-agent todo_update [clear_waiting_on null] refused 400: act 1 (update alpha) was refused, so nothing was appended: 'alpha' has no priority to annotate
+agent todo_update [clear_waiting_on given] refused 400: Nothing changed. Step 1, update alpha, could not be done: 'alpha' has no priority to annotate
+agent todo_update [clear_waiting_on null] refused 400: Nothing changed. Step 1, update alpha, could not be done: 'alpha' has no priority to annotate
 agent todo_update [clear_waiting_on mistyped] refused 400: invalid type: string "yes", expected a boolean
 agent todo_update [cycle_from_priority given] refused 400: `cycle_from_priority` and `cycle_to_priority` shape a cycle: give `recur_every_days` or `periodic_every_days` with them
-agent todo_update [cycle_from_priority null] refused 400: act 1 (update alpha) was refused, so nothing was appended: 'alpha' has no priority to annotate
+agent todo_update [cycle_from_priority null] refused 400: Nothing changed. Step 1, update alpha, could not be done: 'alpha' has no priority to annotate
 agent todo_update [cycle_from_priority mistyped] refused 400: invalid type: integer `7`, expected a string
 agent todo_update [cycle_from_priority garbled] refused 400: `cycle_from_priority` and `cycle_to_priority` shape a cycle: give `recur_every_days` or `periodic_every_days` with them
 agent todo_update [cycle_to_priority given] refused 400: `cycle_from_priority` and `cycle_to_priority` shape a cycle: give `recur_every_days` or `periodic_every_days` with them
-agent todo_update [cycle_to_priority null] refused 400: act 1 (update alpha) was refused, so nothing was appended: 'alpha' has no priority to annotate
+agent todo_update [cycle_to_priority null] refused 400: Nothing changed. Step 1, update alpha, could not be done: 'alpha' has no priority to annotate
 agent todo_update [cycle_to_priority mistyped] refused 400: invalid type: integer `7`, expected a string
 agent todo_update [cycle_to_priority garbled] refused 400: `cycle_from_priority` and `cycle_to_priority` shape a cycle: give `recur_every_days` or `periodic_every_days` with them
-agent todo_update [detail given] refused 400: act 1 (update alpha) was refused, so nothing was appended: 'alpha' has no priority to annotate
-agent todo_update [detail null] refused 400: act 1 (update alpha) was refused, so nothing was appended: 'alpha' has no priority to annotate
+agent todo_update [detail given] refused 400: Nothing changed. Step 1, update alpha, could not be done: 'alpha' has no priority to annotate
+agent todo_update [detail null] refused 400: Nothing changed. Step 1, update alpha, could not be done: 'alpha' has no priority to annotate
 agent todo_update [detail mistyped] refused 400: invalid type: integer `7`, expected a string
-agent todo_update [detail garbled] refused 400: act 1 (update alpha) was refused, so nothing was appended: 'alpha' has no priority to annotate
-agent todo_update [detail_append given] refused 400: act 1 (update alpha) was refused, so nothing was appended: 'alpha' has no priority to annotate
-agent todo_update [detail_append null] refused 400: act 1 (update alpha) was refused, so nothing was appended: 'alpha' has no priority to annotate
+agent todo_update [detail garbled] refused 400: Nothing changed. Step 1, update alpha, could not be done: 'alpha' has no priority to annotate
+agent todo_update [detail_append given] refused 400: Nothing changed. Step 1, update alpha, could not be done: 'alpha' has no priority to annotate
+agent todo_update [detail_append null] refused 400: Nothing changed. Step 1, update alpha, could not be done: 'alpha' has no priority to annotate
 agent todo_update [detail_append mistyped] refused 400: invalid type: integer `7`, expected a string
-agent todo_update [detail_append garbled] refused 400: act 1 (update alpha) was refused, so nothing was appended: 'alpha' has no priority to annotate
+agent todo_update [detail_append garbled] refused 400: Nothing changed. Step 1, update alpha, could not be done: 'alpha' has no priority to annotate
 agent todo_update [periodic_every_days given] refused 400: `periodic_every_days` needs both ends of its cycle: `cycle_from_priority` and `cycle_to_priority`
-agent todo_update [periodic_every_days null] refused 400: act 1 (update alpha) was refused, so nothing was appended: 'alpha' has no priority to annotate
+agent todo_update [periodic_every_days null] refused 400: Nothing changed. Step 1, update alpha, could not be done: 'alpha' has no priority to annotate
 agent todo_update [periodic_every_days mistyped] refused 400: invalid type: string "7", expected usize
 agent todo_update [periodic_every_days negative] refused 400: invalid value: integer `-1`, expected usize
 agent todo_update [periodic_every_days fractional] refused 400: invalid type: floating point `1.5`, expected usize
-agent todo_update [rationale given] refused 400: act 1 (update alpha) was refused, so nothing was appended: 'alpha' has no priority to annotate
-agent todo_update [rationale null] refused 400: act 1 (update alpha) was refused, so nothing was appended: an edit must change something — nothing here differs from what is on the chain
+agent todo_update [rationale given] refused 400: Nothing changed. Step 1, update alpha, could not be done: 'alpha' has no priority to annotate
+agent todo_update [rationale null] refused 400: Nothing changed. Step 1, update alpha, could not be done: nothing to save, this is what the todo already says
 agent todo_update [rationale mistyped] refused 400: invalid type: integer `7`, expected a string
-agent todo_update [rationale garbled] refused 400: act 1 (update alpha) was refused, so nothing was appended: 'alpha' has no priority to annotate
+agent todo_update [rationale garbled] refused 400: Nothing changed. Step 1, update alpha, could not be done: 'alpha' has no priority to annotate
 agent todo_update [recur_every_days given] refused 400: `recur_every_days` needs both ends of its cycle: `cycle_from_priority` and `cycle_to_priority`
-agent todo_update [recur_every_days null] refused 400: act 1 (update alpha) was refused, so nothing was appended: 'alpha' has no priority to annotate
+agent todo_update [recur_every_days null] refused 400: Nothing changed. Step 1, update alpha, could not be done: 'alpha' has no priority to annotate
 agent todo_update [recur_every_days mistyped] refused 400: invalid type: string "7", expected usize
 agent todo_update [recur_every_days negative] refused 400: invalid value: integer `-1`, expected usize
 agent todo_update [recur_every_days fractional] refused 400: invalid type: floating point `1.5`, expected usize
@@ -292,15 +292,15 @@ agent todo_update [sources garbled] refused 400: sources: a reference is todo:<c
 agent todo_update [todo_id missing] refused 400: todo_id is required
 agent todo_update [todo_id null] refused 400: invalid type: unit value, expected a string
 agent todo_update [todo_id mistyped] refused 400: invalid type: integer `7`, expected a string
-agent todo_update [todo_id garbled] refused 400: act 1 (update ?) was refused, so nothing was appended: todo id must match ^[a-z0-9_-]+$ (nonempty), got "?"
-agent todo_update [waiting_on given] refused 400: act 1 (update alpha) was refused, so nothing was appended: 'alpha' has no priority to annotate
-agent todo_update [waiting_on null] refused 400: act 1 (update alpha) was refused, so nothing was appended: 'alpha' has no priority to annotate
+agent todo_update [todo_id garbled] refused 400: Nothing changed. Step 1, update ?, could not be done: todo id must match ^[a-z0-9_-]+$ (nonempty), got "?"
+agent todo_update [waiting_on given] refused 400: Nothing changed. Step 1, update alpha, could not be done: 'alpha' has no priority to annotate
+agent todo_update [waiting_on null] refused 400: Nothing changed. Step 1, update alpha, could not be done: 'alpha' has no priority to annotate
 agent todo_update [waiting_on mistyped] refused 400: invalid type: integer `7`, expected a string
-agent todo_update [waiting_on garbled] refused 400: act 1 (update alpha) was refused, so nothing was appended: 'alpha' has no priority to annotate
+agent todo_update [waiting_on garbled] refused 400: Nothing changed. Step 1, update alpha, could not be done: 'alpha' has no priority to annotate
 agent todo_update [why missing] refused 400: why is required
 agent todo_update [why null] refused 400: invalid type: unit value, expected a string
 agent todo_update [why mistyped] refused 400: invalid type: integer `7`, expected a string
-agent todo_update [why garbled] refused 400: act 1 (update alpha) was refused, so nothing was appended: 'alpha' has no priority to annotate
+agent todo_update [why garbled] refused 400: Nothing changed. Step 1, update alpha, could not be done: 'alpha' has no priority to annotate
 agent todo_update [chain unknown] refused 404: no chain named 'nowhere' — this deployment serves life
 agent todo_update [chain mistyped] refused 400: chain must be a string or null
 agent todo_update [no price] refused 400: why is required
@@ -330,7 +330,7 @@ agent todo_show [chain garbled] refused 404: no chain named '?' — this deploym
 agent todo_show [todo_id missing] refused 400: todo_id is required
 agent todo_show [todo_id null] refused 400: todo_id is required
 agent todo_show [todo_id mistyped] refused 400: todo_id must be a string
-agent todo_show [todo_id garbled] answered {"error":"no todo with id '?' on the chain","ok":false}
+agent todo_show [todo_id garbled] answered {"error":"there is no todo '?'","ok":false}
 agent todo_show [chain unknown] refused 404: no chain named 'nowhere' — this deployment serves life
 agent todo_show [chain mistyped] refused 400: chain must be a string or null
 agent recall [valid] answered {"facts":[],"lines":[],"query":"from:a@b.test"}
@@ -439,7 +439,7 @@ secretary todo_show [chain garbled] refused 404: no chain named '?' — this dep
 secretary todo_show [todo_id missing] refused 400: todo_id is required
 secretary todo_show [todo_id null] refused 400: todo_id is required
 secretary todo_show [todo_id mistyped] refused 400: todo_id must be a string
-secretary todo_show [todo_id garbled] answered {"error":"no todo with id '?' on the chain","ok":false}
+secretary todo_show [todo_id garbled] answered {"error":"there is no todo '?'","ok":false}
 secretary todo_show [chain unknown] refused 404: no chain named 'nowhere' — this deployment serves life
 secretary todo_show [chain mistyped] refused 400: chain must be a string or null
 secretary history [valid] answered "authored  2026-09-01T00:00:00  owner"
@@ -572,18 +572,18 @@ secretary todo_add [detail given] answered {"chain":"life","next":"This round ho
 secretary todo_add [detail null] answered {"chain":"life","next":"This round holds words that are not the owner's own, so the write is a card they tap and nothing is on the chain until then. Say so in one clause.","proposed":0}
 secretary todo_add [detail mistyped] refused 400: invalid type: integer `7`, expected a string
 secretary todo_add [detail garbled] answered {"chain":"life","next":"This round holds words that are not the owner's own, so the write is a card they tap and nothing is on the chain until then. Say so in one clause.","proposed":0}
-secretary todo_add [due given] refused 400: act 2 (moves beta) was refused, so nothing was appended: "x": must be YYYY-MM-DD, got 'x', or none
+secretary todo_add [due given] refused 400: Nothing changed. Step 2, moves beta, could not be done: "x": must be YYYY-MM-DD, got 'x', or none
 secretary todo_add [due null] answered {"chain":"life","next":"This round holds words that are not the owner's own, so the write is a card they tap and nothing is on the chain until then. Say so in one clause.","proposed":0}
 secretary todo_add [due mistyped] refused 400: invalid type: integer `7`, expected a string
-secretary todo_add [due garbled] refused 400: act 2 (moves beta) was refused, so nothing was appended: "?": must be YYYY-MM-DD, got '?', or none
-secretary todo_add [moves given] refused 400: act 2 (moves beta) was refused, so nothing was appended: "x": start it with + to state what the todo does for a goal, or - to drop a link
+secretary todo_add [due garbled] refused 400: Nothing changed. Step 2, moves beta, could not be done: "?": must be YYYY-MM-DD, got '?', or none
+secretary todo_add [moves given] refused 400: Nothing changed. Step 2, moves beta, could not be done: "x": start it with + to state what the todo does for a goal, or - to drop a link
 secretary todo_add [moves null] answered {"chain":"life","next":"This round holds words that are not the owner's own, so the write is a card they tap and nothing is on the chain until then. Say so in one clause.","proposed":0}
 secretary todo_add [moves mistyped] refused 400: invalid type: integer `7`, expected a string
-secretary todo_add [moves garbled] refused 400: act 2 (moves beta) was refused, so nothing was appended: "?": start it with + to state what the todo does for a goal, or - to drop a link
+secretary todo_add [moves garbled] refused 400: Nothing changed. Step 2, moves beta, could not be done: "?": start it with + to state what the todo does for a goal, or - to drop a link
 secretary todo_add [parent given] answered {"chain":"life","next":"This round holds words that are not the owner's own, so the write is a card they tap and nothing is on the chain until then. Say so in one clause.","proposed":0}
 secretary todo_add [parent null] answered {"chain":"life","next":"This round holds words that are not the owner's own, so the write is a card they tap and nothing is on the chain until then. Say so in one clause.","proposed":0}
 secretary todo_add [parent mistyped] refused 400: invalid type: integer `7`, expected a string
-secretary todo_add [parent garbled] refused 400: act 1 (add beta) was refused, so nothing was appended: todo id must match ^[a-z0-9_-]+$ (nonempty), got "?"
+secretary todo_add [parent garbled] refused 400: Nothing changed. Step 1, add beta, could not be done: todo id must match ^[a-z0-9_-]+$ (nonempty), got "?"
 secretary todo_add [periodic_every_days given] refused 400: `periodic_every_days` needs both ends of its cycle: `cycle_from_priority` and `cycle_to_priority`
 secretary todo_add [periodic_every_days null] answered {"chain":"life","next":"This round holds words that are not the owner's own, so the write is a card they tap and nothing is on the chain until then. Say so in one clause.","proposed":0}
 secretary todo_add [periodic_every_days mistyped] refused 400: invalid type: string "7", expected usize
@@ -621,7 +621,7 @@ secretary todo_add [sources garbled] refused 400: sources: a reference is todo:<
 secretary todo_add [todo_id missing] refused 400: todo_id is required
 secretary todo_add [todo_id null] refused 400: invalid type: unit value, expected a string
 secretary todo_add [todo_id mistyped] refused 400: invalid type: integer `7`, expected a string
-secretary todo_add [todo_id garbled] refused 400: act 1 (add ?) was refused, so nothing was appended: todo_id must be 3-64 lowercase letters/digits starting with a letter, got '?' — ids are referenced by mark and record, so no punctuation, spaces or capitals
+secretary todo_add [todo_id garbled] refused 400: Nothing changed. Step 1, add ?, could not be done: todo_id must be 3-64 lowercase letters/digits starting with a letter, got '?' — ids are referenced by mark and record, so no punctuation, spaces or capitals
 secretary todo_add [waiting_on given] answered {"chain":"life","next":"This round holds words that are not the owner's own, so the write is a card they tap and nothing is on the chain until then. Say so in one clause.","proposed":0}
 secretary todo_add [waiting_on null] answered {"chain":"life","next":"This round holds words that are not the owner's own, so the write is a card they tap and nothing is on the chain until then. Say so in one clause.","proposed":0}
 secretary todo_add [waiting_on mistyped] refused 400: invalid type: integer `7`, expected a string
@@ -651,64 +651,64 @@ secretary todo_add [source whole] refused 400: this round has read something tha
 secretary todo_add [source date garbled] refused 400: source_date must be YYYY-MM-DD, got 'soon'
 secretary todo_add [rationale alone] refused 400: this round has read something that is not the owner's own words, so the write becomes a card they tap, and a card needs its reasons: why must say, in a sentence or two, what this is for and what led to it
 secretary todo_add [detail both] refused 400: this round has read something that is not the owner's own words, so the write becomes a card they tap, and a card needs its reasons: why must say, in a sentence or two, what this is for and what led to it
-secretary todo_update [valid] refused 400: act 1 (update alpha) was refused, so nothing was appended: 'alpha' has no priority to annotate
-secretary todo_update [body given] refused 400: act 1 (update alpha) was refused, so nothing was appended: 'alpha' has no priority to annotate
-secretary todo_update [body null] refused 400: act 1 (update alpha) was refused, so nothing was appended: 'alpha' has no priority to annotate
+secretary todo_update [valid] refused 400: Nothing changed. Step 1, update alpha, could not be done: 'alpha' has no priority to annotate
+secretary todo_update [body given] refused 400: Nothing changed. Step 1, update alpha, could not be done: 'alpha' has no priority to annotate
+secretary todo_update [body null] refused 400: Nothing changed. Step 1, update alpha, could not be done: 'alpha' has no priority to annotate
 secretary todo_update [body mistyped] refused 400: invalid type: integer `7`, expected a string
-secretary todo_update [body garbled] refused 400: act 1 (update alpha) was refused, so nothing was appended: 'alpha' has no priority to annotate
-secretary todo_update [chain given] refused 400: act 1 (update alpha) was refused, so nothing was appended: 'alpha' has no priority to annotate
-secretary todo_update [chain null] refused 400: act 1 (update alpha) was refused, so nothing was appended: 'alpha' has no priority to annotate
+secretary todo_update [body garbled] refused 400: Nothing changed. Step 1, update alpha, could not be done: 'alpha' has no priority to annotate
+secretary todo_update [chain given] refused 400: Nothing changed. Step 1, update alpha, could not be done: 'alpha' has no priority to annotate
+secretary todo_update [chain null] refused 400: Nothing changed. Step 1, update alpha, could not be done: 'alpha' has no priority to annotate
 secretary todo_update [chain mistyped] refused 400: chain must be a string or null
 secretary todo_update [chain garbled] refused 404: no chain named '?' — this deployment serves life
-secretary todo_update [clear_waiting_on given] refused 400: act 1 (update alpha) was refused, so nothing was appended: 'alpha' has no priority to annotate
-secretary todo_update [clear_waiting_on null] refused 400: act 1 (update alpha) was refused, so nothing was appended: 'alpha' has no priority to annotate
+secretary todo_update [clear_waiting_on given] refused 400: Nothing changed. Step 1, update alpha, could not be done: 'alpha' has no priority to annotate
+secretary todo_update [clear_waiting_on null] refused 400: Nothing changed. Step 1, update alpha, could not be done: 'alpha' has no priority to annotate
 secretary todo_update [clear_waiting_on mistyped] refused 400: invalid type: string "yes", expected a boolean
 secretary todo_update [cycle_from_priority given] refused 400: `cycle_from_priority` and `cycle_to_priority` shape a cycle: give `recur_every_days` or `periodic_every_days` with them
-secretary todo_update [cycle_from_priority null] refused 400: act 1 (update alpha) was refused, so nothing was appended: 'alpha' has no priority to annotate
+secretary todo_update [cycle_from_priority null] refused 400: Nothing changed. Step 1, update alpha, could not be done: 'alpha' has no priority to annotate
 secretary todo_update [cycle_from_priority mistyped] refused 400: invalid type: integer `7`, expected a string
 secretary todo_update [cycle_from_priority garbled] refused 400: `cycle_from_priority` and `cycle_to_priority` shape a cycle: give `recur_every_days` or `periodic_every_days` with them
 secretary todo_update [cycle_to_priority given] refused 400: `cycle_from_priority` and `cycle_to_priority` shape a cycle: give `recur_every_days` or `periodic_every_days` with them
-secretary todo_update [cycle_to_priority null] refused 400: act 1 (update alpha) was refused, so nothing was appended: 'alpha' has no priority to annotate
+secretary todo_update [cycle_to_priority null] refused 400: Nothing changed. Step 1, update alpha, could not be done: 'alpha' has no priority to annotate
 secretary todo_update [cycle_to_priority mistyped] refused 400: invalid type: integer `7`, expected a string
 secretary todo_update [cycle_to_priority garbled] refused 400: `cycle_from_priority` and `cycle_to_priority` shape a cycle: give `recur_every_days` or `periodic_every_days` with them
-secretary todo_update [detail given] refused 400: act 1 (update alpha) was refused, so nothing was appended: 'alpha' has no priority to annotate
-secretary todo_update [detail null] refused 400: act 1 (update alpha) was refused, so nothing was appended: 'alpha' has no priority to annotate
+secretary todo_update [detail given] refused 400: Nothing changed. Step 1, update alpha, could not be done: 'alpha' has no priority to annotate
+secretary todo_update [detail null] refused 400: Nothing changed. Step 1, update alpha, could not be done: 'alpha' has no priority to annotate
 secretary todo_update [detail mistyped] refused 400: invalid type: integer `7`, expected a string
-secretary todo_update [detail garbled] refused 400: act 1 (update alpha) was refused, so nothing was appended: 'alpha' has no priority to annotate
-secretary todo_update [detail_append given] refused 400: act 1 (update alpha) was refused, so nothing was appended: 'alpha' has no priority to annotate
-secretary todo_update [detail_append null] refused 400: act 1 (update alpha) was refused, so nothing was appended: 'alpha' has no priority to annotate
+secretary todo_update [detail garbled] refused 400: Nothing changed. Step 1, update alpha, could not be done: 'alpha' has no priority to annotate
+secretary todo_update [detail_append given] refused 400: Nothing changed. Step 1, update alpha, could not be done: 'alpha' has no priority to annotate
+secretary todo_update [detail_append null] refused 400: Nothing changed. Step 1, update alpha, could not be done: 'alpha' has no priority to annotate
 secretary todo_update [detail_append mistyped] refused 400: invalid type: integer `7`, expected a string
-secretary todo_update [detail_append garbled] refused 400: act 1 (update alpha) was refused, so nothing was appended: 'alpha' has no priority to annotate
+secretary todo_update [detail_append garbled] refused 400: Nothing changed. Step 1, update alpha, could not be done: 'alpha' has no priority to annotate
 secretary todo_update [periodic_every_days given] refused 400: `periodic_every_days` needs both ends of its cycle: `cycle_from_priority` and `cycle_to_priority`
-secretary todo_update [periodic_every_days null] refused 400: act 1 (update alpha) was refused, so nothing was appended: 'alpha' has no priority to annotate
+secretary todo_update [periodic_every_days null] refused 400: Nothing changed. Step 1, update alpha, could not be done: 'alpha' has no priority to annotate
 secretary todo_update [periodic_every_days mistyped] refused 400: invalid type: string "7", expected usize
 secretary todo_update [periodic_every_days negative] refused 400: invalid value: integer `-1`, expected usize
 secretary todo_update [periodic_every_days fractional] refused 400: invalid type: floating point `1.5`, expected usize
-secretary todo_update [rationale given] refused 400: act 1 (update alpha) was refused, so nothing was appended: 'alpha' has no priority to annotate
-secretary todo_update [rationale null] refused 400: act 1 (update alpha) was refused, so nothing was appended: an edit must change something — nothing here differs from what is on the chain
+secretary todo_update [rationale given] refused 400: Nothing changed. Step 1, update alpha, could not be done: 'alpha' has no priority to annotate
+secretary todo_update [rationale null] refused 400: Nothing changed. Step 1, update alpha, could not be done: nothing to save, this is what the todo already says
 secretary todo_update [rationale mistyped] refused 400: invalid type: integer `7`, expected a string
-secretary todo_update [rationale garbled] refused 400: act 1 (update alpha) was refused, so nothing was appended: 'alpha' has no priority to annotate
+secretary todo_update [rationale garbled] refused 400: Nothing changed. Step 1, update alpha, could not be done: 'alpha' has no priority to annotate
 secretary todo_update [recur_every_days given] refused 400: `recur_every_days` needs both ends of its cycle: `cycle_from_priority` and `cycle_to_priority`
-secretary todo_update [recur_every_days null] refused 400: act 1 (update alpha) was refused, so nothing was appended: 'alpha' has no priority to annotate
+secretary todo_update [recur_every_days null] refused 400: Nothing changed. Step 1, update alpha, could not be done: 'alpha' has no priority to annotate
 secretary todo_update [recur_every_days mistyped] refused 400: invalid type: string "7", expected usize
 secretary todo_update [recur_every_days negative] refused 400: invalid value: integer `-1`, expected usize
 secretary todo_update [recur_every_days fractional] refused 400: invalid type: floating point `1.5`, expected usize
-secretary todo_update [sources given] refused 400: act 1 (update alpha) was refused, so nothing was appended: 'alpha' has no priority to annotate
+secretary todo_update [sources given] refused 400: Nothing changed. Step 1, update alpha, could not be done: 'alpha' has no priority to annotate
 secretary todo_update [sources null] refused 400: this round has read something that is not the owner's own words, so the write becomes a card they tap, and a card needs its reasons: sources must name at least one thing this rests on — a mail message, a thread, a todo, a briefing or an earlier proposal
 secretary todo_update [sources mistyped] refused 400: invalid type: integer `7`, expected a string
 secretary todo_update [sources garbled] refused 400: sources: a reference is todo:<chain>/<id>, todo:+<genesis>/<id>, mail:<hash>, thread:<id>, briefing:<YYYY-MM-DD>, proposal:<conversation>/<n>, batch:<chain>/<head>, round:<conversation>/<turn> or note:<conversation>/<turn>, got "?"
 secretary todo_update [todo_id missing] refused 400: todo_id is required
 secretary todo_update [todo_id null] refused 400: invalid type: unit value, expected a string
 secretary todo_update [todo_id mistyped] refused 400: invalid type: integer `7`, expected a string
-secretary todo_update [todo_id garbled] refused 400: act 1 (update ?) was refused, so nothing was appended: todo id must match ^[a-z0-9_-]+$ (nonempty), got "?"
-secretary todo_update [waiting_on given] refused 400: act 1 (update alpha) was refused, so nothing was appended: 'alpha' has no priority to annotate
-secretary todo_update [waiting_on null] refused 400: act 1 (update alpha) was refused, so nothing was appended: 'alpha' has no priority to annotate
+secretary todo_update [todo_id garbled] refused 400: Nothing changed. Step 1, update ?, could not be done: todo id must match ^[a-z0-9_-]+$ (nonempty), got "?"
+secretary todo_update [waiting_on given] refused 400: Nothing changed. Step 1, update alpha, could not be done: 'alpha' has no priority to annotate
+secretary todo_update [waiting_on null] refused 400: Nothing changed. Step 1, update alpha, could not be done: 'alpha' has no priority to annotate
 secretary todo_update [waiting_on mistyped] refused 400: invalid type: integer `7`, expected a string
-secretary todo_update [waiting_on garbled] refused 400: act 1 (update alpha) was refused, so nothing was appended: 'alpha' has no priority to annotate
-secretary todo_update [why given] refused 400: act 1 (update alpha) was refused, so nothing was appended: 'alpha' has no priority to annotate
+secretary todo_update [waiting_on garbled] refused 400: Nothing changed. Step 1, update alpha, could not be done: 'alpha' has no priority to annotate
+secretary todo_update [why given] refused 400: Nothing changed. Step 1, update alpha, could not be done: 'alpha' has no priority to annotate
 secretary todo_update [why null] refused 400: this round has read something that is not the owner's own words, so the write becomes a card they tap, and a card needs its reasons: why must say, in a sentence or two, what this is for and what led to it
 secretary todo_update [why mistyped] refused 400: invalid type: integer `7`, expected a string
-secretary todo_update [why garbled] refused 400: act 1 (update alpha) was refused, so nothing was appended: 'alpha' has no priority to annotate
+secretary todo_update [why garbled] refused 400: Nothing changed. Step 1, update alpha, could not be done: 'alpha' has no priority to annotate
 secretary todo_update [chain unknown] refused 404: no chain named 'nowhere' — this deployment serves life
 secretary todo_update [chain mistyped] refused 400: chain must be a string or null
 secretary todo_update [no price] refused 400: this round has read something that is not the owner's own words, so the write becomes a card they tap, and a card needs its reasons: why must say, in a sentence or two, what this is for and what led to it
@@ -750,7 +750,7 @@ secretary record [sources garbled] refused 400: sources: a reference is todo:<ch
 secretary record [todo missing] refused 400: todo is required
 secretary record [todo null] refused 400: invalid type: unit value, expected a string
 secretary record [todo mistyped] refused 400: invalid type: integer `7`, expected a string
-secretary record [todo garbled] refused 404: act 1 (complete ?) was refused, so nothing was appended: unknown todo id '?' — no event on the chain mentions it
+secretary record [todo garbled] refused 404: Nothing changed. Step 1, complete ?, could not be done: there is no todo '?'
 secretary record [why given] answered {"chain":"life","next":"This round holds words that are not the owner's own, so the write is a card they tap and nothing is on the chain until then. Say so in one clause.","proposed":0}
 secretary record [why null] refused 400: this round has read something that is not the owner's own words, so the write becomes a card they tap, and a card needs its reasons: why must say, in a sentence or two, what this is for and what led to it
 secretary record [why mistyped] refused 400: invalid type: integer `7`, expected a string

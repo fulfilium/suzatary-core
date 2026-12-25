@@ -64,9 +64,13 @@ impl Change<'_> {
     #[must_use]
     pub fn field(&self, name: &dyn Fn(&str) -> String) -> String {
         match self {
-            Change::Exponent { .. } => "exponent".to_owned(),
-            Change::Weight { member, .. } => format!("weight of {}", name(&member.to_string())),
-            Change::Offset { member, .. } => format!("offset of {}", name(&member.to_string())),
+            Change::Exponent { .. } => "how hard the lowest part pulls".to_owned(),
+            Change::Weight { member, .. } => {
+                format!("how much {} counts", name(&member.to_string()))
+            }
+            Change::Offset { member, .. } => {
+                format!("how far {} is held back", name(&member.to_string()))
+            }
         }
     }
 

@@ -127,7 +127,7 @@ pub(crate) enum Opened {
 
 /// Escaped prose reads back into the prose it was; a person's markup is markup only where the
 /// box rendered it, kept byte for byte, since collapsing its whitespace could change it.
-fn text(markup: &str, rendered: Option<&String>) -> Text {
+fn text(markup: &str, rendered: Option<(&str, &str)>) -> Text {
     match (unescape_markup(&Escaped::from_chain(markup)).ok(), rendered) {
         (None, Some(_)) => Text::Markup {
             source: markup.to_owned(),
@@ -149,7 +149,7 @@ fn row(chain: &str, gate: Gate, f: &Folded, e: &Entry) -> Row {
                 text: e.todo.clone(),
             }
         } else {
-            text(body, a.and_then(|a| a.rich.body.as_ref()))
+            text(body, a.and_then(|a| a.rich.body.drawn()))
         },
         groups: f.groups().holding(&e.todo).map(str::to_owned).collect(),
         value: match (needs.listed(&e.todo), &e.value) {
@@ -202,7 +202,7 @@ pub(crate) fn state(f: &Folded, chain: &str, open: &str, gate: Gate, taps: &Taps
             created: a.map(|a| a.created.clone()).unwrap_or_default(),
             detail: text(
                 a.map_or("", |a| a.detail.as_str()),
-                a.and_then(|a| a.rich.detail.as_ref()),
+                a.and_then(|a| a.rich.detail.drawn()),
             ),
             why: a
                 .map(|a| a.rationale.as_slice())
@@ -449,10 +449,10 @@ mod tests {
             (any::<bool>(), any::<bool>()),
         )
             .prop_map(|(n, body, rendered, state, (recurring, unconfirmed))| {
-                let none = json!({"body": null, "detail": null, "rationale": null, "waiting_on": null});
-                let mut rich = none.clone();
-                rich["body"] = if rendered { json!("<p>r</p>") } else { Value::Null };
-                rich["keys"] = none;
+                let source = json!({"kind": "source"});
+                let drawn = json!({"kind": "drawn", "name": "k", "html": "<p>r</p>"});
+                let rich = json!({"body": if rendered { &drawn } else { &source },
+                    "detail": source, "rationale": source, "waiting_on": source});
                 json!({"todo": format!("t{n}"), "state": state, "states": [state], "at": "", "claimed": "",
                     "value": 0.5, "unlinked": "", "moves": [], "recurring": recurring, "noted": [], "unconfirmed": unconfirmed, "conflicts": {},
                     "authored": {"rich": rich, "block": {"kind": "todo", "name": "todo"}, "created": "2026-10-01",
@@ -466,8 +466,7 @@ mod tests {
     fn open_entry(id: &str, value: f64, waiting_on: &str) -> Value {
         json!({"todo": id, "state": "open", "states": ["open"], "at": "", "claimed": "",
             "value": value, "unlinked": "", "moves": [], "recurring": false, "noted": [], "unconfirmed": false, "conflicts": {},
-            "authored": {"rich": {"body": null, "detail": null, "rationale": null, "waiting_on": null,
-                    "keys": {"body": null, "detail": null, "rationale": null, "waiting_on": null}},
+            "authored": {"rich": {"body": {"kind": "source"}, "detail": {"kind": "source"}, "rationale": {"kind": "source"}, "waiting_on": {"kind": "source"}},
                 "block": {"kind": "todo", "name": "todo"}, "created": "2026-10-01", "body": id, "text": id,
                 "detail": "", "waiting_on": waiting_on, "rationale": [],
                 "spec": null, "actor": "ada", "at": "", "source": null, "subtodos": []},
@@ -521,7 +520,7 @@ mod tests {
                 match &r.title {
                     Text::Markup { source } => {
                         prop_assert_eq!(source, &a.body);
-                        prop_assert!(a.rich.body.is_some());
+                        prop_assert!(a.rich.body.drawn().is_some());
                         prop_assert!(unescape_markup(&Escaped::from_chain(&a.body)).is_err());
                     }
                     Text::Prose { .. } => {}
