@@ -109,6 +109,13 @@ test("a newer build is offered, and a dismissed one stays dismissed until a newe
   b.deploy("b1")
   await m.check()
   assert.deepEqual(b.lines.at(-1), { type: "None" }, "a build taken back is no longer offered")
+  b.deploy("b2", "0.18.0")
+  await m.check()
+  m.acts.reload()
+  assert.deepEqual(b.lines.at(-1), { type: "Leaving", version: "0.18.0" }, "the press is answered before the box is")
+  b.deploy("b3", "0.19.0")
+  await m.check()
+  assert.deepEqual(b.lines.at(-1), { type: "Leaving", version: "0.18.0" }, "no later answer offers Reload again")
 })
 
 test("an answer that names no build is no answer", async () => {
