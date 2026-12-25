@@ -9,7 +9,7 @@ use viewtree::Program;
 const KNOWN: &[(&[&str], &[&str], &str)] = &[
     (
         &["Conversations", "Secretary", "Settings", "Todo", "Todos"],
-        &["Search", "Search todos"],
+        &["Search", "Search todos", "Find a goal"],
         "a search has no act to send: Enter and Escape say the words again",
     ),
     (
