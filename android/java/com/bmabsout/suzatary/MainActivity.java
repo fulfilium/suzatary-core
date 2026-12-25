@@ -2,7 +2,7 @@
  * A PORTAL, NOT A SECOND CLIENT: web/ at the box's tailnet address, with no
  * fold, fulfillment, verifier or HTML of its own. Identity is the tailnet's
  * (a Route, android/route/); the app holds no credential. Native only for
- * deep links, the share target, the widget, push and forgetting what it holds when the page wipes. A link or a
+ * deep links, the share target, the widget, push, forgetting what it holds when the page wipes and saving a file the page holds. A link or a
  * share reaches the web app as an address, parsed by none of this class. Until
  * a box has answered Pairing (Box), nothing loads. The failure screen is
  * Android widgets.
@@ -12,15 +12,20 @@ package com.bmabsout.suzatary;
 import android.app.Activity;
 import android.content.ActivityNotFoundException;
 import android.content.ClipData;
+import android.content.ContentResolver;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
+import android.database.Cursor;
 import android.graphics.Color;
 import android.net.Uri;
 import android.net.http.SslError;
 import android.os.Build;
 import android.os.Bundle;
+import android.provider.DocumentsContract;
+import android.provider.OpenableColumns;
 import android.text.InputType;
+import android.util.Base64;
 import android.util.Log;
 import android.util.TypedValue;
 import android.view.Gravity;
@@ -51,6 +56,10 @@ import android.widget.Toast;
 import org.json.JSONException;
 import org.json.JSONObject;
 
+import java.io.FileNotFoundException;
+import java.io.IOException;
+import java.io.OutputStream;
+
 public final class MainActivity extends Activity {
 
     /** `suzatary://todo/<id>` is the home page plus "#/todo/<id>"; mapped here alone. */
@@ -58,7 +67,8 @@ public final class MainActivity extends Activity {
 
     /**
      * Added to this WebView's user agent, which the box reads on a Google consent
-     * (`google_sign_in::APP_AGENT`): the consent then ends with a link only this app handles.
+     * (`google_sign_in::APP_AGENT`): the consent then ends with a link only this app handles. The page reads it too
+     * (`portal.AGENT`), to know an app that binds no `save`.
      */
     private static final String AGENT = "SuzataryPortal";
 
@@ -117,9 +127,16 @@ public final class MainActivity extends Activity {
 
     /** The request code of the one file chooser this app starts. */
     private static final int CHOOSE_FILES = 2;
+    private static final int SAVE_FILE = 3;
 
     /** The page waiting on the picker; answered once on every path, or its file input dies. */
     private ValueCallback<Uri[]> choosing;
+
+    /**
+     * The one file waiting on the save dialog. In memory alone: this app keeps no copy, so it dies with
+     * this activity, and a dialog's answer to the next one finds nothing to write.
+     */
+    private Saving saving;
 
     /** Hands each token Play Services gives to the page; held here, since preferences hold listeners weakly. */
     private final SharedPreferences.OnSharedPreferenceChangeListener tokens =
@@ -189,10 +206,14 @@ public final class MainActivity extends Activity {
             if (token != null) {
                 held.put("pushToken", token);
             }
-            web.postWebMessage(new WebMessage(held.toString()), Uri.parse("https://" + box.host));
+            post(held);
         } catch (JSONException e) {
             Log.w(Push.TAG, "what this app holds could not be written for the page", e);
         }
+    }
+
+    private void post(JSONObject said) {
+        web.postWebMessage(new WebMessage(said.toString()), Uri.parse("https://" + box.host));
     }
 
     /** A wipe the page ran: the app's own stores go too. The tailnet identity stays, so a refused node stays refused. */
@@ -581,12 +602,37 @@ public final class MainActivity extends Activity {
         return Math.round(units * getResources().getDisplayMetrics().density);
     }
 
+    /** A file the page asked to save, under the page's name for the ask. */
+    private static final class Saving {
+        final String id;
+        final byte[] bytes;
+
+        Saving(String id, byte[] bytes) {
+            this.id = id;
+            this.bytes = bytes;
+        }
+    }
+
+    /** What became of a save, in the words the page reads (web/src/app/portal.ts). */
+    private enum Answer {
+        SAVED("saved"),
+        DISMISSED("dismissed"),
+        FAILED("failed");
+
+        final String word;
+
+        Answer(String word) {
+            this.word = word;
+        }
+    }
+
     /**
-     * WHAT A PAGE MAY ASK OF THIS APP: to forget what it holds. A
+     * WHAT A PAGE MAY ASK OF THIS APP: to forget what it holds, and to save a file. A
      * JavaScript interface reaches every page this WebView holds, and it holds only the box's, since
      * each other address goes to the system (Portal) and the box's policy allows no foreign frame. Each
      * call is checked again against the page now shown. A page that did get here could empty this app's
-     * own stores, and do nothing else.
+     * own stores and open the save dialog on bytes of its own, which are written only where the person
+     * picks, and do nothing else.
      */
     private final class Bridge {
         @JavascriptInterface
@@ -597,6 +643,23 @@ public final class MainActivity extends Activity {
                     MainActivity.this.forget();
                 }
             });
+        }
+
+        /**
+         * Returns at once; the answer is posted with the page's own {@code id}. The page holds a file the
+         * box revealed, at most 20 MiB ({@code held_value::MAX_OPENED}), as base64.
+         */
+        @JavascriptInterface
+        public void save(final String id, final String name, final String media, String base64) {
+            byte[] decoded;
+            try {
+                decoded = Base64.decode(base64, Base64.DEFAULT);
+            } catch (IllegalArgumentException e) {
+                fromTheBox(new Runnable() { @Override public void run() { answer(id, Answer.FAILED); } });
+                return;
+            }
+            final Saving asked = new Saving(id, decoded);
+            fromTheBox(new Runnable() { @Override public void run() { ask(asked, name, media); } });
         }
 
         /** Runs on the main thread, and only while the page shown is the box's. */
@@ -651,11 +714,112 @@ public final class MainActivity extends Activity {
 
     @Override
     protected void onActivityResult(int request, int result, Intent data) {
+        if (request == SAVE_FILE) {
+            picked(result == RESULT_OK && data != null ? data.getData() : null);
+            return;
+        }
         if (request != CHOOSE_FILES) {
             super.onActivityResult(request, result, data);
             return;
         }
         answerChooser(result == RESULT_OK && data != null ? chosen(data) : null);
+    }
+
+    /** Opens the system's save dialog, one at a time: a second ask while it is open reads as dismissed. */
+    private void ask(Saving asked, String name, String media) {
+        if (saving != null) {
+            answer(asked.id, Answer.DISMISSED);
+            return;
+        }
+        Intent create = new Intent(Intent.ACTION_CREATE_DOCUMENT)
+                .addCategory(Intent.CATEGORY_OPENABLE)
+                .setType(media)
+                .putExtra(Intent.EXTRA_TITLE, name);
+        try {
+            startActivityForResult(create, SAVE_FILE);
+            saving = asked;
+        } catch (ActivityNotFoundException e) {
+            answer(asked.id, Answer.FAILED);
+        }
+    }
+
+    /** The dialog's answer: the document it made, or null. Nothing waits for it after a restart. */
+    private void picked(final Uri to) {
+        final Saving asked = saving;
+        saving = null;
+        if (to == null) {
+            if (asked != null) {
+                answer(asked.id, Answer.DISMISSED);
+            }
+            return;
+        }
+        final ContentResolver files = getApplicationContext().getContentResolver();
+        if (asked == null) {
+            Toast.makeText(this, "Not saved: the app restarted. Open the file and save again.", Toast.LENGTH_LONG).show();
+        }
+        new Thread(new Runnable() { @Override public void run() {
+            if (asked == null) {
+                // A new document has no bytes yet; one that has some was there before.
+                if (empty(files, to)) {
+                    discard(files, to);
+                }
+                return;
+            }
+            final Answer done = write(files, to, asked.bytes);
+            runOnUiThread(new Runnable() { @Override public void run() { answer(asked.id, done); } });
+        } }).start();
+    }
+
+    /** SAVED only once the stream has closed. A save that fails takes its empty or half file with it. */
+    private static Answer write(ContentResolver files, Uri to, byte[] bytes) {
+        OutputStream out;
+        // A provider is another app: what it throws is not ours to know.
+        try {
+            out = files.openOutputStream(to, "wt");
+        } catch (IOException | RuntimeException e) {
+            Log.w(Push.TAG, "the picked place did not open", e);
+            out = null;
+        }
+        if (out == null) {
+            // Nothing was truncated: only a document with no bytes is the dialog's own.
+            if (empty(files, to)) {
+                discard(files, to);
+            }
+            return Answer.FAILED;
+        }
+        try (OutputStream closed = out) {
+            closed.write(bytes);
+        } catch (IOException | RuntimeException e) {
+            Log.w(Push.TAG, "the file was not written", e);
+            discard(files, to);
+            return Answer.FAILED;
+        }
+        return Answer.SAVED;
+    }
+
+    private static boolean empty(ContentResolver files, Uri document) {
+        try (Cursor c = files.query(document, new String[] {OpenableColumns.SIZE}, null, null, null)) {
+            return c != null && c.moveToFirst() && !c.isNull(0) && c.getLong(0) == 0;
+        } catch (RuntimeException e) {
+            Log.w(Push.TAG, "the picked place did not tell its size", e);
+            return false;
+        }
+    }
+
+    private static void discard(ContentResolver files, Uri document) {
+        try {
+            DocumentsContract.deleteDocument(files, document);
+        } catch (FileNotFoundException | RuntimeException e) {
+            Log.w(Push.TAG, "the half file stays where it is", e);
+        }
+    }
+
+    private void answer(String id, Answer answer) {
+        try {
+            post(new JSONObject().put("save", id).put("answer", answer.word));
+        } catch (JSONException e) {
+            Log.w(Push.TAG, "the answer to a save could not be written for the page", e);
+        }
     }
 
     private void answerChooser(Uri[] uris) {

@@ -6,6 +6,8 @@ use prodrome_data::policy::Untrusted;
 use serde_json::{Map, Value, json};
 use suzatary_base::capability::Nothing;
 use suzatary_base::chains::{ChainName, ChainPolicy, Chains};
+
+use crate::mailbox::Sent;
 use suzatary_connect::deployment::Deployment;
 use suzatary_inbox::secretary::changes::Act;
 use suzatary_inbox::secretary::inbox;
@@ -390,6 +392,7 @@ fn the_agent_silences_no_sender_and_files_a_card_for_a_queued_one() {
         "life".to_owned(),
         Agent {
             corpus: &Forged,
+            mail: &Sent::To(&[]),
             ..Agent::nothing()
         },
     )]
@@ -428,6 +431,30 @@ fn the_agent_silences_no_sender_and_files_a_card_for_a_queued_one() {
         "one card, nothing performed"
     );
     assert!(fold.objects().all(|object| object.reading.performs()));
+}
+
+/// No card offers to ignore an address the owner has written to, or one the sent mail cannot
+/// answer for.
+#[test]
+fn an_address_the_owner_wrote_to_is_never_offered_to_be_ignored() {
+    let inbox = InMemory::<InboxEvent>::default();
+    let conversations = suzatary_stores::stores::conversations::InMemory::default();
+    let cards = TriageCards::new(conversations.conversations(), &inbox);
+    let deployment = deployment();
+    let asked = |mail: &Sent| {
+        let caps = Agent {
+            corpus: &Forged,
+            mail,
+            ..Agent::nothing()
+        };
+        let records = [("life".to_owned(), caps)].into_iter().collect();
+        let value = json!({"hash": FORGED, "why": "a recurring marketing sender"});
+        suzatary_secretary::agent::call(&records, &cards, &deployment, "noise_add", &args(&value))
+    };
+    let kept = asked(&Sent::To(&["alerts@bank.example.test"])).expect("answered");
+    assert_eq!(kept["filed"], Value::Null);
+    assert!(asked(&Sent::Unreadable).is_err());
+    assert_eq!(inbox::fold(&inbox).expect("reads").objects().count(), 0);
 }
 
 /// Mail as the real corpus keeps it: `mark` takes a message out of the queue and leaves it held.
@@ -523,6 +550,7 @@ fn run_agent(corpus: &Marking, calls: &[(&str, Value)]) -> Left {
         Agent {
             corpus,
             chain: &chain,
+            mail: &Sent::To(&[]),
             ..Agent::nothing()
         },
     )]

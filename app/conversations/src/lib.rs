@@ -5,6 +5,7 @@
 pub mod nonempty;
 pub mod secretary {
     pub mod about;
+    pub mod asked;
     pub mod found;
     pub mod model;
     pub mod outcome;

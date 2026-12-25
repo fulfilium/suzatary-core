@@ -1,6 +1,8 @@
 // A held value's chip: the placeholder the core read (`span::spans`, over `suzatary_held::held_value`), which a tap reveals.
 
 import { el } from "./dom"
+import base64 from "../algebra/base64"
+import portal from "../app/portal"
 import type { ProseRun } from "../wire/generated/pages"
 
 export namespace heldvalue {
@@ -18,25 +20,42 @@ export namespace heldvalue {
   const dotted = (r: Run): string =>
     r.type === "HeldFile" ? `file ${r.name}, ${r.size}` : `${r.kind} ${r.digits === "" ? "••••••" : `••••${r.digits}`}`
 
-  // The file as a link named as the box read it, its object URL revoked once used; saving is the owner's act, and the
-  // portal, which handles no download, saves nothing.
-  const fileLink = (name: string, media: string, bytes: string): HTMLElement => {
-    const raw = atob(bytes)
-    const data = new Uint8Array(raw.length)
-    for (let i = 0; i < raw.length; i++) data[i] = raw.charCodeAt(i)
-    const url = URL.createObjectURL(new Blob([data], { type: media }))
-    const link = el(
-      "a",
-      { href: url, download: name, class: "heldfile", title: "The copy leaves the app: a wipe of this device does not delete it." },
-      `Save ${name} to this device`,
-    )
-    link.addEventListener("click", () => {
-      setTimeout(() => {
-        URL.revokeObjectURL(url)
-        link.replaceWith(document.createTextNode(`${name} (saved)`))
-      }, 0)
-    })
-    return link
+  const WIPED = "The copy leaves the app: a wipe of this device does not delete it."
+
+  // "Saved." is written for the app's word alone.
+  const SAID: Record<portal.Answer, string> = { saved: "Saved.", dismissed: "", failed: "Not saved. Tap to try again." }
+
+  // The file's way out of the page, which is the owner's act. The line under the button is always there, so an answer
+  // moves nothing.
+  const saving = (file: portal.Download, saver: portal.Saver): HTMLElement => {
+    const status = el("span", { class: "heldstatus", role: "status" })
+    const button = el("button", { type: "button", class: "heldshow", title: WIPED }, `Save ${file.name} to this device`)
+    switch (saver.type) {
+      case "Outdated":
+        status.textContent = `Update the app to save ${file.name}.`
+        return el("span", { class: "heldsave" }, status)
+      case "Browser":
+        button.addEventListener("click", () => {
+          const url = URL.createObjectURL(new Blob([base64.bytes(file.base64)], { type: file.media }))
+          el("a", { href: url, download: file.name }).click()
+          setTimeout(() => URL.revokeObjectURL(url), 0)
+          status.textContent = "Handed to your browser."
+        })
+        break
+      case "App":
+        button.addEventListener("click", () => {
+          button.disabled = true
+          status.textContent = "Saving…"
+          const show = (answer: portal.Answer): void => {
+            button.disabled = false
+            status.textContent = SAID[answer]
+          }
+          // The call itself throws when the app cannot take the bytes.
+          saver.save(file).then(show, () => show("failed"))
+        })
+        break
+    }
+    return el("span", { class: "heldsave" }, button, status)
   }
 
   const lastDigits = (value: string): string => {
@@ -61,7 +80,8 @@ export namespace heldvalue {
                 r.type === "HeldNumber" && lastDigits(opened.value) === r.digits ? opened.value : `${dotted(r)} (changed since it was read; read it again)`
               break
             case "File":
-              label.replaceChildren(fileLink(opened.name, opened.media, opened.bytes))
+              box.classList.add("filed")
+              label.replaceChildren(saving({ name: opened.name, media: opened.media, base64: opened.bytes }, portal.saver()))
               break
             case "Gone":
               label.textContent = `${dotted(r)} (no longer held; ${r.type === "HeldFile" ? "read the file" : "open the message"} again)`

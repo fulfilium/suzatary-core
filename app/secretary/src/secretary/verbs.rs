@@ -132,8 +132,9 @@ pub(crate) fn mail_refusal(failed: &MailError) -> Refusal {
     }
 }
 
-/// File `proposal` in the inbox, name it in the conversation, and supersede what it revises; an
-/// unsupersedable `revises` is refused first, and the object is filed before the line names it.
+/// File `proposal` in the inbox, name it in the conversation, and supersede what it revises
+/// if that still stands; an unsupersedable `revises` is refused first, and the object is filed
+/// before the line names it.
 /// A coding session serving a todo is counted with each todo read open in `chains`.
 pub fn propose(
     caps: &Secretary<'_>,
@@ -189,7 +190,7 @@ pub fn propose(
 }
 
 /// Proposal `index` as a later card replaces it: what to withdraw, and none for a look that
-/// ended, which is asked again and leaves nothing standing.
+/// ended or a card the owner refused, which leave nothing standing.
 fn replaceable(
     caps: &Secretary<'_>,
     stored: &store::Stored,
@@ -202,12 +203,11 @@ fn replaceable(
         .shown()
         .map(|answer| &answer.response)
     {
-        Some(Responded::Looked(_)) => Ok(None),
+        Some(Responded::Looked(_) | Responded::Dismissed { .. }) => Ok(None),
         Some(
             Responded::Tried { .. }
             | Responded::Done(_)
             | Responded::Checked(_)
-            | Responded::Dismissed { .. }
             | Responded::Withdrawn(_),
         )
         | None => withdrawable(caps, stored, index).map(Some),

@@ -36,7 +36,7 @@ pub use search::Search;
 pub use show::{Part, Show, Shown};
 pub(crate) use show::{ShowArgs, WholeArgs};
 pub use sync::Sync;
-pub(crate) use todo_add::TodoAdd;
+pub(crate) use todo_add::{ById, ByIdOrFailure, TodoAdd};
 pub(crate) use todo_show::TodoShow;
 pub(crate) use todo_update::TodoUpdate;
 pub(crate) use verify_chain::VerifyChain;

@@ -143,6 +143,9 @@ mod tests {
     struct Roster;
 
     impl Mailbox for Roster {
+        fn addresses(&self) -> Vec<String> {
+            self.accounts()
+        }
         fn accounts(&self) -> Vec<String> {
             vec!["ada@example.test".to_owned(), "bo@example.test".to_owned()]
         }
