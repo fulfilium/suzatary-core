@@ -3614,7 +3614,7 @@ h1[tabindex="-1"]:focus {
   overflow-wrap: anywhere;
 }
 
-/* The button is the whole width of a finger, not one line of small type. */
+/* The button is as tall as a finger needs, not one line of small type. */
 .heldsave .heldshow {
   padding: var(--s-2) 0 var(--s-1);
   text-align: left;
