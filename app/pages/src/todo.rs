@@ -1166,7 +1166,7 @@ impl Model {
             }
             Write::Tick { .. } => Vec::new(),
             Write::Regroup => vec![Effect::Toast {
-                words: "Its parts are saved.".to_owned(),
+                words: "Its groups are saved.".to_owned(),
                 kind: ToastKind::Info,
             }],
             Write::Moves => {
@@ -1217,10 +1217,10 @@ impl Model {
     fn offline(&self) -> Option<String> {
         match (&self.page.reading, &self.page.behind) {
             (Reading::Val { .. }, Some(prosopon::Behind { why: Some(why), .. })) => Some(format!(
-                "The box did not answer ({why}); this is the page as this tab last fetched it."
+                "I could not reach the box ({why}), so this is the page as I last read it."
             )),
             (Reading::Error { e }, _) if self.entry().is_some() => Some(format!(
-                "The box did not answer ({e}); this tab never fetched this todo's page."
+                "I could not reach the box ({e}), so its words stand here the way they were written."
             )),
             (Reading::Val { .. } | Reading::Loading | Reading::Error { .. }, _) => None,
         }
@@ -1247,10 +1247,9 @@ impl Model {
             view! { Div "todolead" [markup("todobody", key, &a.body)] }
         });
         let note = a.and_then(|a| match self.shown(e, a.rich.body.name()) {
-            Shown::Typst(_) | Shown::Kept | Shown::OnItsWay => None,
+            Shown::Typst(_) | Shown::NoPage | Shown::Kept | Shown::OnItsWay => None,
             Shown::Unconfirmed => Some("Shown the way it was written until you confirm it."),
             Shown::Undrawn => Some(UNDRAWN),
-            Shown::NoPage => Some("Plain text: this tab has no rendered page for this todo yet."),
         });
         view! { Div "todohead" [
             self.fulfil(e),
@@ -1298,10 +1297,15 @@ impl Model {
         }
     }
 
-    /// The goals of `moves` that nothing else on the page names as this todo's.
+    /// The goals of `moves` that nothing else on the page names as this todo's, once the page has
+    /// said which it names.
     fn helps(&self, moves: &[String]) -> Option<Node<Msg>> {
-        let worked = self
-            .payload()
+        let page = match &self.page.reading {
+            Reading::Loading => return None,
+            Reading::Val { v } => Some(v),
+            Reading::Error { .. } => None,
+        };
+        let worked = page
             .into_iter()
             .flat_map(|p| &p.moves)
             .flat_map(|work| &work.goals)
@@ -1343,15 +1347,14 @@ impl Model {
             claim(e),
             self.proposed(),
             self.curve(e),
-            Some(payload.map_or_else(
-                || {
-                    para(
-                        "legend",
-                        "Its links and history come with its page from the box.",
-                    )
-                },
-                |p| self.history(p),
-            )),
+            match &self.page.reading {
+                Reading::Loading => None,
+                Reading::Val { v } => Some(self.history(v)),
+                Reading::Error { .. } => Some(para(
+                    "legend",
+                    "Its links and its history are on the box, so they are not here now.",
+                )),
+            },
         ]
         .into_iter()
         .flatten()
@@ -1415,8 +1418,7 @@ impl Model {
             .filter(|p| is_open(e) && p.parts.is_empty())?;
         // A store can hold a link from a goal; only this form takes it off.
         let linked = payload.moves.iter().any(|work| !work.goals.is_empty());
-        let goal = e.authored.as_ref().is_some_and(|a| kind(a) == "situation");
-        (linked || !goal).then_some(())?;
+        (linked || !is_goal(e)).then_some(())?;
         let (open, form) = match &self.moving {
             Moving::Shut => (false, None),
             Moving::Open(form) => (true, Some(form)),
@@ -1432,7 +1434,7 @@ impl Model {
     }
 
     fn level_box(&self, e: &Entry) -> Option<Node<Msg>> {
-        e.authored.as_ref().filter(|a| kind(a) == "situation")?;
+        is_goal(e).then_some(())?;
         let quiet = Refusal::default();
         let (open, percent, why, said) = match &self.level {
             Levelling::Shut => (false, "", "", &quiet),
@@ -1498,7 +1500,7 @@ impl Model {
         let rationale = (!a.rationale.is_empty()).then(|| {
             let joined = a.rationale.join(" ");
             vec![
-                view! { H2 ["Why this price"] },
+                view! { H2 ["The reason given"] },
                 match a.rich.rationale.drawn() {
                     None => view! { Ul "rationale" [a.rationale.iter().map(|l| view! { Li [l.as_str()] }).collect::<Vec<_>>()] },
                     Some(_) => rich(a.rich.rationale.name(), &joined, "todobody rationalebody"),
@@ -1892,6 +1894,10 @@ fn short(hash: &str) -> Node<Msg> {
     view! { Code "hash" {Title => hash.to_owned()} [hash.get(..12).unwrap_or(hash)] }
 }
 
+fn is_goal(e: &Entry) -> bool {
+    e.authored.as_ref().is_some_and(|a| kind(a) == "situation")
+}
+
 fn conflicts_block(e: &Entry) -> Option<Node<Msg>> {
     let cs = conflicts(e);
     if cs.is_empty() {
@@ -1932,12 +1938,17 @@ fn conflicts_block(e: &Entry) -> Option<Node<Msg>> {
         }
         view! { Li [parts] }
     }).collect::<Vec<_>>()] };
+    let number = if is_goal(e) {
+        "a new level under “Set the level…”"
+    } else {
+        "a new time “On the calendar”"
+    };
     Some(view! { Section "conflictbox" {Role => "status"} [
         view! { H2 ["Changed in two places"] },
         states,
         candidates,
         list,
-        para("conflictwhat", "This was changed in two places at once, so you see every version. Save new words under Edit to settle the words, and a new time “On the calendar” to settle the number. Your secretary can set a plain number. Until then the number is the most urgent version's."),
+        para("conflictwhat", format!("This was changed in two places at once, so you see every version. Save new words under Edit to settle the words, and {number} to settle the number. Until then the number is the most urgent version's.")),
     ] })
 }
 

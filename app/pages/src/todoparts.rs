@@ -250,7 +250,7 @@ pub(crate) fn field_word(field: &str) -> &str {
     match field {
         "body" => "title",
         "spec" | "priority" => "price",
-        "rationale" => "why this price",
+        "rationale" => "the reason given",
         "waiting_on" => "waiting on",
         "moves" => "what it does for goals",
         "subtodos" => "checklist",
