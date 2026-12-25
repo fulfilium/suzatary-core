@@ -17,7 +17,8 @@ use suzatary_record::todo::{Cycle, Patch, TodoPatch};
 use suzatary_record::wire::record::SubTodo;
 use suzatary_record::wire::{Does, Work};
 use suzatary_todo::wire::todo::{
-    Authored, AuthoredSource, Calibrated, Entry, FieldChange, Holds, Link, Neighbour, Reverses,
+    Authored, AuthoredSource, Calibrated, Drawing, Entry, FieldChange, Holds, Link, Neighbour,
+    Reverses, Rich,
 };
 use suzatary_topics::secretary::build;
 use suzatary_topics::wire::topics::InboxState;
@@ -119,6 +120,8 @@ enum Shown<'a> {
     Unconfirmed,
     NoPage,
     Kept,
+    /// The box is still compiling this text.
+    OnItsWay,
     Undrawn,
 }
 
@@ -385,28 +388,28 @@ impl Model {
     /// How a field of the fold's row is drawn: as the box's typst where the box's page holds the
     /// HTML of this very text, else as its source.
     fn shown<'a>(&self, e: &Entry, key: Option<&'a str>) -> Shown<'a> {
-        let drawn = |k: &str| {
-            self.payload()
-                .and_then(|p| p.entry.authored.as_ref())
-                .is_some_and(|a| {
-                    [
-                        (&a.rich.keys.body, &a.rich.body),
-                        (&a.rich.keys.detail, &a.rich.detail),
-                        (&a.rich.keys.rationale, &a.rich.rationale),
-                        (&a.rich.keys.waiting_on, &a.rich.waiting_on),
-                    ]
-                    .into_iter()
-                    .any(|(key, html)| key.as_deref() == Some(k) && html.is_some())
-                })
+        if e.unconfirmed {
+            return Shown::Unconfirmed;
+        }
+        let Some(page) = self.payload() else {
+            return Shown::NoPage;
         };
-        match (e.unconfirmed, key, self.payload()) {
-            (true, _, _) => Shown::Unconfirmed,
-            (false, Some(k), Some(_)) if drawn(k) => Shown::Typst(k),
-            (false, _, None) => Shown::NoPage,
-            (false, _, Some(_)) => match self.parts() {
-                Parts::Ahead { .. } => Shown::Kept,
-                Parts::Level => Shown::Undrawn,
-            },
+        let held = key.and_then(|k| {
+            let a = page.entry.authored.as_ref()?;
+            drawings(&a.rich)
+                .into_iter()
+                .find(|d| d.key() == Some(k))
+                .map(|d| (k, d))
+        });
+        match (held, self.parts()) {
+            (Some((k, Drawing::Drawn { .. })), _) => Shown::Typst(k),
+            (Some((_, Drawing::Failed { .. })), _) => Shown::Undrawn,
+            (Some((_, Drawing::Awaited { .. } | Drawing::Source)) | None, Parts::Ahead { .. }) => {
+                Shown::Kept
+            }
+            (Some((_, Drawing::Awaited { .. } | Drawing::Source)) | None, Parts::Level) => {
+                Shown::OnItsWay
+            }
         }
     }
 
@@ -1091,15 +1094,11 @@ impl Model {
         let Some(r) = e.authored.as_ref().map(|a| &a.rich) else {
             return Vec::new();
         };
-        let pairs: Vec<(String, String)> = [
-            (&r.keys.body, &r.body),
-            (&r.keys.detail, &r.detail),
-            (&r.keys.rationale, &r.rationale),
-            (&r.keys.waiting_on, &r.waiting_on),
-        ]
-        .into_iter()
-        .filter_map(|(k, html)| Some((k.clone()?, html.clone()?)))
-        .collect();
+        let pairs: Vec<(String, String)> = drawings(r)
+            .into_iter()
+            .filter_map(Drawing::drawn)
+            .map(|(key, html)| (key.to_owned(), html.to_owned()))
+            .collect();
         if pairs.is_empty() {
             Vec::new()
         } else {
@@ -1226,20 +1225,22 @@ impl Model {
     fn block<'a>(&self, e: &Entry, key: Option<&'a str>) -> Option<&'a str> {
         match self.shown(e, key) {
             Shown::Typst(k) => Some(k),
-            Shown::Unconfirmed | Shown::NoPage | Shown::Kept | Shown::Undrawn => None,
+            Shown::Unconfirmed | Shown::NoPage | Shown::Kept | Shown::OnItsWay | Shown::Undrawn => {
+                None
+            }
         }
     }
 
     fn head(&self, e: &Entry) -> Node<Msg> {
         let a = e.authored.as_ref();
         let body = a.map(|a| {
-            let key = self.block(e, a.rich.keys.body.as_deref());
+            let key = self.block(e, a.rich.body.key());
             view! { Div "todolead" [markup("todobody", key, &a.body)] }
         });
-        let note = a.and_then(|a| match self.shown(e, a.rich.keys.body.as_deref()) {
-            Shown::Typst(_) | Shown::Kept => None,
+        let note = a.and_then(|a| match self.shown(e, a.rich.body.key()) {
+            Shown::Typst(_) | Shown::Kept | Shown::OnItsWay => None,
             Shown::Unconfirmed => Some("Shown the way it was written until you confirm it."),
-            Shown::Undrawn => Some("Shown the way it was written: Typst could not draw it."),
+            Shown::Undrawn => Some("Shown the way it was written, because it could not be drawn."),
             Shown::NoPage => Some("Plain text: this tab has no rendered page for this todo yet."),
         });
         view! { Div "todohead" [
@@ -1417,7 +1418,7 @@ impl Model {
             .as_ref()
             .filter(|a| !a.detail.is_empty())
             .map(|a| {
-                let key = self.block(e, a.rich.keys.detail.as_deref());
+                let key = self.block(e, a.rich.detail.key());
                 view! { Div "why" [
                     Disclosure::new("Detail", self.fold(Part::Detail), "detailbody")
                         .drawn("", Msg::Flip(Part::Detail), || vec![markup("todobody", key, &a.detail)]),
@@ -1445,7 +1446,7 @@ impl Model {
             vec![
                 view! { H2 ["Waiting on"] },
                 rich(
-                    a.rich.keys.waiting_on.as_deref(),
+                    a.rich.waiting_on.key(),
                     &a.waiting_on,
                     "todobody waitingbody",
                 ),
@@ -1457,9 +1458,9 @@ impl Model {
             let joined = a.rationale.join(" ");
             vec![
                 view! { H2 ["Why this price"] },
-                match a.rich.rationale.as_deref() {
+                match a.rich.rationale.drawn() {
                     None => view! { Ul "rationale" [a.rationale.iter().map(|l| view! { Li [l.as_str()] }).collect::<Vec<_>>()] },
-                    Some(_) => rich(a.rich.keys.rationale.as_deref(), &joined, "todobody rationalebody"),
+                    Some(_) => rich(a.rich.rationale.key(), &joined, "todobody rationalebody"),
                 },
             ]
         });
@@ -1773,6 +1774,10 @@ impl Kinded for Link {
     }
 }
 
+fn drawings(r: &Rich) -> [&Drawing; 4] {
+    [&r.body, &r.detail, &r.rationale, &r.waiting_on]
+}
+
 fn why(w: &suzatary_todo::reading::Why, dated: Option<Node<Msg>>) -> Node<Msg> {
     use suzatary_todo::reading::{Part, Why};
     fn item(p: &Part) -> Node<Msg> {
@@ -1874,7 +1879,7 @@ fn conflicts_block(e: &Entry) -> Option<Node<Msg>> {
     let candidates = (e.candidates.len() > 1).then(|| {
         view! { Ol "candidates" [e.candidates.iter().map(|v| view! { Li [
             para("legend", format!("{}, {}", v.actor, v.at.get(..10).unwrap_or_default())),
-            markup("todobody", v.rich.keys.body.as_deref().filter(|_| v.rich.body.is_some()), &v.body),
+            markup("todobody", v.rich.body.drawn().map(|(key, _)| key), &v.body),
         ] }).collect::<Vec<_>>()] }
     });
     let list = view! { Ul "conflictlist" [cs.iter().map(|(kind, hashes)| {

@@ -25,6 +25,14 @@ impl Html {
     }
 }
 
+/// What a [`Render`] knows of a fragment without compiling it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Cached {
+    Awaited,
+    Drawn(Html),
+    Refused,
+}
+
 /// Turning markup into the HTML a browser may parse: it takes an [`Escaped`], which only confirmed
 /// content yields, so rendered means confirmed, and compiles a fragment in the closed world the
 /// markup door admits a text through.
@@ -32,9 +40,9 @@ pub trait Render: Typeset {
     /// Render one fragment, compiling it if this box has never seen it.
     fn html(&self, markup: &Escaped) -> Result<Html, RenderError>;
 
-    /// The rendered fragment if it is already known, never a compile, so a request never
-    /// spawns one subprocess per todo.
-    fn cached(&self, markup: &Escaped) -> Option<Html>;
+    /// What is already known of the fragment, never a compile, so a request never spawns one
+    /// subprocess per todo.
+    fn cached(&self, markup: &Escaped) -> Cached;
 
     /// Render every fragment not cached yet, in this thread, and answer how many now have HTML.
     fn warm(&self, markup: &[Escaped]) -> usize;
@@ -81,12 +89,12 @@ impl<T: Typeset> Typeset for Remembered<T> {
         };
         let (Ok(answer) | Err(answer)) = self.answers.attempt(key, || {
             let answer = self.typeset.closed(source);
-            // A refusal typst located is a fact about the text; one about nothing (a timeout, a
-            // child that would not start) may be about the box, so it is asked again next time.
-            let of_the_text = answer
-                .as_ref()
-                .map_or_else(|r| r.diagnostics.iter().any(|d| d.span.is_some()), |_| true);
-            if of_the_text { Ok(answer) } else { Err(answer) }
+            // A refusal that may be about the box is asked again next time.
+            if answer.as_ref().map_or_else(Rejected::of_the_text, |_| true) {
+                Ok(answer)
+            } else {
+                Err(answer)
+            }
         });
         answer
     }

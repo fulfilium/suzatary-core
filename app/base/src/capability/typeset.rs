@@ -3,6 +3,8 @@ use std::ops::Range;
 
 use serde::{Deserialize, Serialize};
 
+use super::RenderError;
+
 /// Compiling one text, alone, in the closed world: a standard library with no `html` module
 /// and no `plugin`, no file but the text itself, no package, no font and no clock.
 ///
@@ -107,6 +109,23 @@ impl Rejected {
             .map(|d| d.said(source))
             .collect::<Vec<_>>()
             .join("; ")
+    }
+
+    /// Whether typst refused the text itself. An error typst did not locate (a timeout, a child
+    /// that would not start) may be about the box.
+    #[must_use]
+    pub fn of_the_text(&self) -> bool {
+        self.diagnostics.iter().any(|d| d.span.is_some())
+    }
+
+    #[must_use]
+    pub fn error(&self, source: &str) -> RenderError {
+        let said = self.said(source);
+        if self.of_the_text() {
+            RenderError::Refused(said)
+        } else {
+            RenderError::Unavailable(said)
+        }
     }
 }
 

@@ -23,7 +23,7 @@ use suzatary_record::record::{Authored, Entry, Envelope, Node, TodoEvent, todo_e
 
 use crate::calibration::{self, Change};
 use crate::one_store;
-use crate::render::Render;
+use crate::render::{Cached, Render};
 use crate::wire::todo as wire;
 use prodrome_todo::event::Effects;
 use suzatary_base::capability::Datetime;
@@ -209,54 +209,37 @@ pub fn renderable<'a>(
         .collect()
 }
 
-/// The four fields as typst's HTML, `None` for any absent, uncompiled or untrusted one.
 fn rich<R: Render + ?Sized>(render: &R, record: &Authored, untrusted: &Untrusted) -> wire::Rich {
-    if !renders(record, untrusted) {
-        return wire::Rich {
-            body: None,
-            detail: None,
-            rationale: None,
-            waiting_on: None,
-            keys: wire::RichKeys {
-                body: None,
-                detail: None,
-                rationale: None,
-                waiting_on: None,
-            },
-        };
-    }
-    let sources = rich_sources(record);
-    let source = |name: &str| {
+    let sources = if renders(record, untrusted) {
+        rich_sources(record)
+    } else {
+        Vec::new()
+    };
+    let drawing = |name: &str| {
         sources
             .iter()
             .find(|(field, _)| *field == name)
-            .map(|(_, source)| source)
-    };
-    let found = |name: &str| {
-        source(name)
-            .and_then(|source| render.cached(source))
-            .map(|html| html.as_str().to_owned())
-    };
-    let key = |name: &str| {
-        source(name).and_then(|source| {
-            crate::rendering::MARKUP
-                .key(&crate::rendering::Markup {
+            .and_then(|(_, source)| {
+                let markup = crate::rendering::Markup {
                     source: source.clone(),
+                };
+                let key = crate::rendering::MARKUP.key(&markup).ok()?;
+                Some(match render.cached(source) {
+                    Cached::Awaited => wire::Drawing::Awaited { key },
+                    Cached::Drawn(html) => wire::Drawing::Drawn {
+                        key,
+                        html: html.as_str().to_owned(),
+                    },
+                    Cached::Refused => wire::Drawing::Failed { key },
                 })
-                .ok()
-        })
+            })
+            .unwrap_or(wire::Drawing::Source)
     };
     wire::Rich {
-        body: found("body"),
-        detail: found("detail"),
-        rationale: found("rationale"),
-        waiting_on: found("waiting_on"),
-        keys: wire::RichKeys {
-            body: key("body"),
-            detail: key("detail"),
-            rationale: key("rationale"),
-            waiting_on: key("waiting_on"),
-        },
+        body: drawing("body"),
+        detail: drawing("detail"),
+        rationale: drawing("rationale"),
+        waiting_on: drawing("waiting_on"),
     }
 }
 
@@ -1119,8 +1102,8 @@ mod tests {
         fn html(&self, markup: &Escaped) -> Result<Html, RenderError> {
             Ok(Html::from_render(format!("<p>{}</p>", markup.as_str())))
         }
-        fn cached(&self, markup: &Escaped) -> Option<Html> {
-            Some(Html::from_render(format!("<p>{}</p>", markup.as_str())))
+        fn cached(&self, markup: &Escaped) -> Cached {
+            Cached::Drawn(Html::from_render(format!("<p>{}</p>", markup.as_str())))
         }
         fn warm(&self, markup: &[Escaped]) -> usize {
             markup.len()
@@ -1289,7 +1272,7 @@ mod tests {
     }
 
     #[test]
-    fn an_untrusted_records_rich_is_four_nulls_and_its_source_is_whole() {
+    fn an_untrusted_records_rich_is_its_source_whole() {
         let theirs = record("email-harrow", "triage");
         let mine = record("file-permit", "ada");
         let policy = untrusted();
@@ -1297,15 +1280,20 @@ mod tests {
         assert!(renders(&mine, &policy));
 
         let hidden = authored(&Echo, &theirs, None, &policy);
-        assert_eq!(hidden.rich.body, None);
-        assert_eq!(hidden.rich.detail, None);
-        assert_eq!(hidden.rich.rationale, None);
-        assert_eq!(hidden.rich.waiting_on, None);
+        assert_eq!(
+            hidden.rich,
+            wire::Rich {
+                body: wire::Drawing::Source,
+                detail: wire::Drawing::Source,
+                rationale: wire::Drawing::Source,
+                waiting_on: wire::Drawing::Source,
+            }
+        );
         assert_eq!(hidden.body, "File the \\*permit\\(s\\)\\* renewal");
 
         let shown = authored(&Echo, &mine, None, &policy);
         assert_eq!(
-            shown.rich.body.as_deref(),
+            shown.rich.body.drawn().map(|(_, html)| html),
             Some("<p>File the \\*permit\\(s\\)\\* renewal</p>")
         );
     }
@@ -1317,7 +1305,7 @@ mod tests {
             r#"Email *Harrow* about #link("https://example.org")[the deed]"#,
         );
         let hidden = authored(&Echo, &theirs, None, &untrusted());
-        assert_eq!(hidden.rich.body, None);
+        assert_eq!(hidden.rich.body, wire::Drawing::Source);
         assert_eq!(hidden.text, "Email Harrow about the deed");
         assert_eq!(
             hidden.body,

@@ -15,10 +15,11 @@ use suzatary_base::capability::RenderError;
 use suzatary_base::capability::{Rejected, Typeset};
 use suzatary_base::escape::Escaped;
 use suzatary_base::narrowing::narrowed;
+use suzatary_base::table::Table;
 use suzatary_base::tripwire::suspicious;
 use suzatary_memory::secretary::copied::Copied;
 use suzatary_memory::secretary::locked_text::KeyName;
-use suzatary_todo::render::{Html, Remembered, Render};
+use suzatary_todo::render::{Cached, Html, Remembered, Render};
 use suzatary_todo::rendering::{self, ANSWER, MARKUP, Markup};
 use suzatary_todo::template::{Called, Job, Kept, Output, Unprintable};
 use suzatary_topics::secretary::answers::{AnswerError, Answers};
@@ -36,6 +37,8 @@ const COPIES: &str = "copies";
 
 pub struct Typst {
     fragments: Rendered,
+    /// The fragments typst refused since this process started.
+    refused: Table<()>,
     /// Whose words each kept answer copies. A render adds its key before it compiles and keeps
     /// the copy only if each slot's record still holds the key, both under the record's lock; a
     /// forget reads and removes a record under the same lock. So a render that a forget of one of
@@ -75,6 +78,7 @@ impl Typst {
         Self {
             copies: Copies::at(cache.join(COPIES)),
             fragments: Rendered::on_disk(cache, FRAGMENTS_KEPT, &rendering::kept()),
+            refused: Table::new(FRAGMENTS_KEPT),
             pages: Rendered::in_memory(PAGES_KEPT),
             closed: Remembered::new(Texts(Arc::clone(&compiler)), PAGES_KEPT),
             compiler,
@@ -151,7 +155,7 @@ impl Typst {
 pub fn drawn(compiler: &dyn Compiler, called: &Called) -> Result<String, RenderError> {
     let document = compiler
         .compile(called.job())
-        .map_err(|rejected| RenderError::Refused(rejected.said(called.job().main_text())))?;
+        .map_err(|rejected| rejected.error(called.job().main_text()))?;
     match called.output() {
         Output::Body => narrowed(&document),
         Output::Document => match suspicious(&document) {
@@ -177,21 +181,27 @@ impl Typeset for Typst {
 
 impl Render for Typst {
     fn html(&self, escaped: &Escaped) -> Result<Html, RenderError> {
-        self.rendered(&markup(escaped)?)
+        let called = markup(escaped)?;
+        let answer = self.rendered(&called);
+        if let Err(RenderError::Refused(_) | RenderError::Suspicious(_)) = &answer {
+            // Two equal units are never a finding.
+            let _ = self.refused.keep(called.key().clone(), ());
+        }
+        answer
     }
 
-    fn cached(&self, escaped: &Escaped) -> Option<Html> {
+    fn cached(&self, escaped: &Escaped) -> Cached {
         // Never compiles; an unreadable cache is reported by `html`, which reads it again.
-        let key = MARKUP
-            .key_of(&Markup {
-                source: escaped.clone(),
-            })
-            .ok()?;
-        self.fragments
-            .recall(&key)
-            .ok()
-            .flatten()
-            .map(Html::from_render)
+        let Ok(key) = MARKUP.key_of(&Markup {
+            source: escaped.clone(),
+        }) else {
+            return Cached::Awaited;
+        };
+        match (self.fragments.recall(&key), self.refused.kept(&key)) {
+            (Ok(Some(html)), _) => Cached::Drawn(Html::from_render(html)),
+            (Ok(None) | Err(_), Some(())) => Cached::Refused,
+            (Ok(None) | Err(_), None) => Cached::Awaited,
+        }
     }
 
     fn warm(&self, markup: &[Escaped]) -> usize {
@@ -233,11 +243,11 @@ impl Answers for Typst {
 
 /// An unreadable cache is an error, so a broken disk is never a compile every request.
 fn unread(failed: &std::io::Error) -> RenderError {
-    RenderError::Refused(format!("the rendered cache could not be read: {failed}"))
+    RenderError::Unavailable(format!("the rendered cache could not be read: {failed}"))
 }
 
 fn unprintable(failed: &Unprintable) -> RenderError {
-    RenderError::Refused(failed.to_string())
+    RenderError::Unavailable(failed.to_string())
 }
 
 #[cfg(test)]
@@ -288,8 +298,8 @@ mod tests {
             .expect("no finding");
         let typst = Typst::new(&cache, crate::typeset::InProcess);
         assert_eq!(
-            typst.cached(&markup).map(|html| html.as_str().to_string()),
-            Some("<p>kept</p>".to_string())
+            typst.cached(&markup),
+            Cached::Drawn(Html::from_render("<p>kept</p>"))
         );
     }
 

@@ -81,7 +81,7 @@ use suzatary_store::store::{
 };
 use suzatary_stores::stores::conversations::InMemory as Conversations;
 use suzatary_stores::stores::{Faulty, Health, Healthy, InMemory};
-use suzatary_todo::render::{Html, Render};
+use suzatary_todo::render::{Cached, Html, Render};
 use suzatary_todo::wire::todo as todo_wire;
 use suzatary_topics::secretary::answers::{AnswerError, Answers};
 use suzatary_topics::secretary::readings;
@@ -568,8 +568,8 @@ impl<H: Health> Render for Bundle<H> {
         Ok(Html::from_render(markup.as_str()))
     }
 
-    fn cached(&self, markup: &Escaped) -> Option<Html> {
-        Some(Html::from_render(markup.as_str()))
+    fn cached(&self, markup: &Escaped) -> Cached {
+        Cached::Drawn(Html::from_render(markup.as_str()))
     }
 
     fn warm(&self, markup: &[Escaped]) -> usize {

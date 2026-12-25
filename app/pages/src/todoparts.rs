@@ -416,10 +416,10 @@ pub(crate) fn moving<M>(listed: &Listed, titled: &dyn Fn(&str) -> String) -> Nod
 #[must_use]
 pub(crate) fn title<M>(e: Option<&Entry>, id: &str) -> Node<M> {
     match e.and_then(|e| e.authored.as_ref().map(|a| (e, a))) {
-        Some((e, a)) if !e.unconfirmed && a.rich.body.is_some() => {
-            view! { Span "rowtitle" [a.rich.keys.body.as_deref().map(|k| viewtree::node::block(k, headline(e)))] }
-        }
-        Some((e, _)) => view! { Span "rowtitle assource" [headline(e)] },
+        Some((e, a)) => match a.rich.body.drawn().filter(|_| !e.unconfirmed) {
+            Some((k, _)) => view! { Span "rowtitle" [viewtree::node::block(k, headline(e))] },
+            None => view! { Span "rowtitle assource" [headline(e)] },
+        },
         None => view! { Span "rowtitle" [id] },
     }
 }

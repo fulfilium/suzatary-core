@@ -77,27 +77,54 @@ pub struct AuthoredSource {
     pub message_id: String,
 }
 
-/// Typst's HTML for the prose fields; `null` when absent, not rendered, or untrusted, and the page
-/// shows the source beside it.
+/// The prose fields as typst draws them; the page shows the source beside any that is not drawn.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, FromJson, TS)]
 pub struct Rich {
-    pub body: Option<String>,
-    pub detail: Option<String>,
-    pub rationale: Option<String>,
+    pub body: Drawing,
+    pub detail: Drawing,
+    pub rationale: Drawing,
     /// From string source.
-    pub waiting_on: Option<String>,
-    /// Each present field's HTML key; `null` for an absent or untrusted one.
-    pub keys: RichKeys,
+    pub waiting_on: Drawing,
 }
 
-/// Each field's key in the rendered-HTML tabulation ([`crate::template::Template::key`]).
+/// How far typst is with one text. A `key` is the text's key in the rendered-HTML tabulation
+/// ([`crate::template::Template::key`]).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, FromJson, TS)]
-pub struct RichKeys {
-    pub body: Option<String>,
-    pub detail: Option<String>,
-    pub rationale: Option<String>,
-    /// Escaped.
-    pub waiting_on: Option<String>,
+#[serde(tag = "kind", rename_all = "lowercase")]
+pub enum Drawing {
+    /// Never drawn: the field is absent, or its writer is untrusted.
+    Source,
+    /// Not compiled yet.
+    Awaited {
+        key: String,
+    },
+    Drawn {
+        key: String,
+        html: String,
+    },
+    /// Typst refused this text.
+    Failed {
+        key: String,
+    },
+}
+
+impl Drawing {
+    #[must_use]
+    pub fn key(&self) -> Option<&str> {
+        match self {
+            Self::Source => None,
+            Self::Awaited { key } | Self::Drawn { key, .. } | Self::Failed { key } => Some(key),
+        }
+    }
+
+    /// The key and the HTML of a drawn text.
+    #[must_use]
+    pub fn drawn(&self) -> Option<(&str, &str)> {
+        match self {
+            Self::Drawn { key, html } => Some((key, html)),
+            Self::Source | Self::Awaited { .. } | Self::Failed { .. } => None,
+        }
+    }
 }
 
 /// A decision is a choice awaiting the owner's tap, never a todo on a list.

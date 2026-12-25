@@ -4,7 +4,7 @@
 use suzatary_base::capability::RenderError;
 use suzatary_base::capability::{Rejected, Typeset};
 use suzatary_base::escape::Escaped;
-use suzatary_todo::render::{Html, Render};
+use suzatary_todo::render::{Cached, Html, Render};
 use suzatary_todo::template::Called;
 
 pub struct Unrendered;
@@ -19,11 +19,11 @@ impl Typeset for Unrendered {
 
 impl Render for Unrendered {
     fn html(&self, _markup: &Escaped) -> Result<Html, RenderError> {
-        Err(RenderError::Refused(NONE.into()))
+        Err(RenderError::Unavailable(NONE.into()))
     }
 
-    fn cached(&self, _markup: &Escaped) -> Option<Html> {
-        None
+    fn cached(&self, _markup: &Escaped) -> Cached {
+        Cached::Awaited
     }
 
     fn warm(&self, _markup: &[Escaped]) -> usize {
@@ -31,6 +31,6 @@ impl Render for Unrendered {
     }
 
     fn page(&self, _page: &Called) -> Result<Html, RenderError> {
-        Err(RenderError::Refused(NONE.into()))
+        Err(RenderError::Unavailable(NONE.into()))
     }
 }

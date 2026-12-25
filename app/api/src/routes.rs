@@ -59,7 +59,7 @@ use suzatary_record::record;
 use suzatary_signatures::signatures;
 use suzatary_store::receipt;
 use suzatary_store::wire::store::SinceRead;
-use suzatary_todo::render::{Html, Render};
+use suzatary_todo::render::{Cached, Html, Render};
 use suzatary_todo::template::Called;
 use suzatary_todo::wire::todo::{Entry, EntryState, Fulfillment, Neighbour};
 use suzatary_todo::{reading, view};
@@ -175,7 +175,7 @@ impl Render for Timed<'_> {
         part("render", || self.0.html(markup))
     }
 
-    fn cached(&self, markup: &Escaped) -> Option<Html> {
+    fn cached(&self, markup: &Escaped) -> Cached {
         part("render", || self.0.cached(markup))
     }
 

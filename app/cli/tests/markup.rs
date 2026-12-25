@@ -1,5 +1,5 @@
-//! `rich`, typst's HTML beside the source: the wire always carries the four keys, and an
-//! untrusted todo is served as source until it is confirmed.
+//! `rich`, how far typst is with each text beside its source: the wire always carries the four
+//! fields, and an untrusted todo is served as source until it is confirmed.
 //!
 //! `common::FakeRender` wraps the markup in `<p>…</p>`, so a test sees which fragment reached it
 //! without typst on `PATH`.
@@ -50,12 +50,12 @@ fn an_untrusted_todo_is_source_until_it_is_confirmed() {
     let caps = std::sync::Arc::new(fakes);
     let base = common::start(std::sync::Arc::clone(&caps), deployment, Vec::new());
 
-    assert!(rich(&base, "email-harrow")["body"].is_null());
+    assert_eq!(rich(&base, "email-harrow")["body"]["kind"], "source");
 
     confirm(&base, &caps, "email-harrow");
 
     assert_eq!(
-        rich(&base, "email-harrow")["body"],
+        rich(&base, "email-harrow")["body"]["html"],
         "<p>Email *Harrow* about the deed</p>"
     );
 }
@@ -115,5 +115,8 @@ fn a_todo_added_now_comes_back_rendered() {
     );
     assert_eq!(common::status(&posted), 200);
 
-    assert_eq!(rich(&base, &written.todo)["body"], "<p>Send the letter</p>");
+    assert_eq!(
+        rich(&base, &written.todo)["body"]["html"],
+        "<p>Send the letter</p>"
+    );
 }
