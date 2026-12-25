@@ -429,7 +429,20 @@ const workerAnswers = (mode: "hold" | "refuse", kinds: readonly string[], replay
   return true;
 })()`;
 
-/** The undo of the script a todo-page reset shot put before every document, while that shot is up. */
+/** Answers a todo's page with a title typst refused: no writer's door takes such a text, so no fixture can hold one. */
+const TITLE_REFUSED = `(() => {
+  const asked = window.fetch;
+  window.fetch = async (path, init) => {
+    const response = await asked(path, init);
+    if (!response.ok || !/^\\/api\\/[^/]+\\/todo\\/[^/]+$/.test(String(path))) return response;
+    const page = await response.json();
+    const rich = page.entry.authored.rich;
+    rich.body = { kind: "failed", name: rich.body.name };
+    return new Response(JSON.stringify(page), { status: response.status, headers: response.headers });
+  };
+})()`;
+
+/** The undo of the script a shot of the todo page put before every document, while that shot is up. */
 let forget: (() => Promise<void>) | null = null;
 
 const SHOTS: readonly Shot[] = [
@@ -1754,6 +1767,27 @@ const SHOTS: readonly Shot[] = [
       await page.waitFor(`document.querySelector("#view") !== null`, { timeout: 8000 });
     },
   })),
+  {
+    name: "todo-undrawn",
+    hash: "#/",
+    ready: `document.querySelectorAll(".tree .row[data-todo]").length > 0`,
+    base: WRITE_BASE,
+    phoneOnly: true,
+    act: async (page: Page): Promise<void> => {
+      const id = await page.evaluate<string>(`document.querySelector(".tree .row[data-todo]").getAttribute("data-todo")`);
+      forget = await page.beforeEveryDocument(TITLE_REFUSED);
+      await page.navigate(`${WRITE_BASE}/.well-known/assetlinks.json`);
+      await page.navigate(`${WRITE_BASE}/#/todo/${id}`);
+      await page.waitFor(`(document.querySelector(".todohead")?.textContent ?? "").includes("could not be drawn")`, { timeout: 8000 });
+    },
+    undo: async (page: Page): Promise<void> => {
+      if (forget !== null) await forget();
+      forget = null;
+      await page.navigate(`${WRITE_BASE}/.well-known/assetlinks.json`);
+      await page.navigate(`${WRITE_BASE}/#/`);
+      await page.waitFor(`document.querySelector("#view") !== null`, { timeout: 8000 });
+    },
+  },
   // A press that waits on the box, in the states a person sees: just tapped, held at the box past 300 ms, and refused
   // in the box's words. The wait is the line that replaces the pressed button, not a spinner on it.
   ...(["tapped", "held", "refused"] as const).map((state): Shot => ({
