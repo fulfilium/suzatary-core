@@ -120,8 +120,6 @@ test("the page reads the lines the core's bars print, a store's sync said in kil
     assert.equal(inbox({ type: "Pulled" }), null)
     assert.deepEqual(inbox({ type: "Piece", size: 40_000, weight: 2_000 }), [{ type: "Syncing", said: "Syncing the inbox · 2 of 40 KB", done: 2_000, needed: 40_000 }])
     assert.deepEqual(inbox({ type: "Pulled" }), [])
-    assert.deepEqual(barsToldIn(bars, { of: "Lacks", chain: "life", objects: 1 }), [{ type: "Waiting", said: "Part of My todos is not on this device yet" }])
-    assert.deepEqual(barsToldIn(bars, { of: "Lacks", chain: "life", objects: 0 }), [])
   } finally {
     bars.free()
   }

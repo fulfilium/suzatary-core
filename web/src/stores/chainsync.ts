@@ -143,12 +143,13 @@ export namespace chainsync {
       const moved = (type: "Asked" | "Came" | "Lost") => (bytes: number): void => fx.synced({ of: "Chain", name, event: { type, bytes } })
       const bars: literals.Bars = { asked: moved("Asked"), came: moved("Came"), lost: moved("Lost") }
       const fetcher = literals.fetcher(store, `the chain ${name}`, new core.Fetches(), hashes => storereads.chainContent(name, hashes), bars, () => {})
-      // However the fetch ends, the sync mark is told what the chain still lacks.
+      // However the fetch ends, the sync mark is told what the chain still lacks. A store started over since the fetch
+      // began has no skeleton: it lacks nothing and is not whole.
       const whole = async (): Promise<void> => {
         try {
           if (await literals.whole(fetcher, store)) said()
         } finally {
-          fx.synced({ of: "Lacks", chain: name, objects: literals.lacking(store) })
+          if (sync.sync.landed()) fx.synced({ of: "Lacks", chain: name, objects: literals.lacking(store) })
         }
       }
       const sync = replicasync.of(
@@ -173,7 +174,7 @@ export namespace chainsync {
           ...copies.words(copies.chain(name), fx.told),
           bars: () => {},
           moved: said,
-          replaced: () => {},
+          replaced: () => fx.synced({ of: "Anew", chain: name }),
         },
       )
       const held = { name, store, sync, made: new Set<string>(), whole, owner: literals.owner(store) }

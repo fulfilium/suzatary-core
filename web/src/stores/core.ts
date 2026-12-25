@@ -762,7 +762,8 @@ const BarLines: d.Decoder<BarLine[]> = arr(d.sum<BarLine, "type">("type", { Sync
 export type SyncTold =
   | { readonly of: "Store"; readonly name: stores.Name; readonly event: stores.Sync }
   | { readonly of: "Chain"; readonly name: string; readonly event: stores.Sync }
-  | { readonly of: "Lacks"; readonly chain: string; readonly objects: number };
+  | { readonly of: "Lacks"; readonly chain: string; readonly objects: number }
+  | { readonly of: "Anew"; readonly chain: string };
 
 /** `told`: the lines to draw once a sync's event moved them, `undefined` when they did not (`app/wasm/src/bars.rs`). */
 export interface Bars {

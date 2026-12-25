@@ -90,12 +90,12 @@ pub(crate) enum Event {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-struct One {
+pub(crate) struct One {
     pull: Pull,
     fetch: Fetch,
 }
 
-const IDLE: One = One {
+pub(crate) const IDLE: One = One {
     pull: Pull::Idle,
     fetch: Fetch::Idle,
 };
@@ -109,7 +109,7 @@ pub(crate) struct Bar {
 }
 
 impl One {
-    fn step(self, event: Event) -> One {
+    pub(crate) fn step(self, event: Event) -> One {
         match event {
             Event::Piece { size, weight } => One {
                 pull: self.pull.piece(size, weight),
@@ -134,7 +134,7 @@ impl One {
         }
     }
 
-    fn bar(self) -> Option<Bar> {
+    pub(crate) fn bar(self) -> Option<Bar> {
         let (pulled, pull) = match self.pull {
             Pull::Idle => (0, 0),
             Pull::Pulling { needed, lacking } => (needed - lacking.get(), needed),
