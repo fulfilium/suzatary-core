@@ -1,7 +1,8 @@
 //! The release is the one command that pushes a commit and a tag to the public repository. These
 //! tests run `train release` in a clone of a throwaway origin named as a GitHub one, with stubs
 //! for `gh`, `nix` and the scripts it calls (`SUZATARY_SCRIPTS`): what a refused scan, a todo
-//! found nowhere and a second run leave on origin, on the tags and on the roadmap.
+//! found nowhere, a refused plugin bundle and a second run leave on origin, on the tags and on the
+//! roadmap.
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
@@ -21,10 +22,12 @@ case "$2" in
 esac
 "#;
 
-/// `release store`, `known`, `complete` and `cut`, as far as the release reads them: a todo is
-/// known when `known` lists it.
+/// `release store`, `known`, `complete` and `cut` and `plugin admit`, as far as the release reads
+/// them: a todo is known when `known` lists it, and a bundle is refused where `refused-bundle`
+/// exists.
 const APP: &str = r#"#!/bin/sh
 case "$2" in
+  admit) [ ! -e "$HERE/refused-bundle" ] || exit 1 ;;
   store) echo "$HERE/roadmap" ;;
   known)
     shift 4
@@ -53,6 +56,9 @@ git add -A
 git -c user.name=Box -c user.email=box@example.test commit -q --allow-empty -m "$subject" -m "$(printf '%s\n' "$@")" || exit 2
 git push -q origin HEAD:master
 "#;
+
+/// The head's builds, held by the cache: its app is the stub.
+const BUILDS: &str = "#!/bin/sh\nln -sfn \"$HERE/app\" \"$3bin\"\n";
 
 /// The pin moved to origin's master, as `nix flake lock` moves it.
 const NIX: &str = r#"#!/bin/sh
@@ -116,6 +122,17 @@ impl Released {
         program(
             &here.join("scripts/app-bin.sh"),
             "#!/bin/sh\necho \"$HERE/app\"\n",
+            &here,
+        );
+        program(&here.join("scripts/app-builds.sh"), BUILDS, &here);
+        program(
+            &here.join("scripts/public-tree.sh"),
+            "#!/bin/sh\necho \"$HERE\"\n",
+            &here,
+        );
+        program(
+            &here.join("scripts/plugin-bundles.sh"),
+            "#!/bin/sh\n",
             &here,
         );
         std::fs::write(here.join("known"), "alpha\nbeta\n").expect("the known todos");
@@ -274,6 +291,20 @@ fn a_scan_that_refuses_pushes_nothing() {
         "{}",
         text(&out.stderr)
     );
+    r.is_unmoved(&master, &roadmap);
+    assert_eq!(git(&r.at("work"), &["tag"]), "");
+}
+
+/// A head whose app refuses a pinned plugin bundle is given no version: origin gets no commit and
+/// no tag, and the roadmap records nothing.
+#[test]
+fn a_refused_plugin_bundle_cuts_nothing() {
+    let r = Released::new();
+    let master = r.merges(1, "Completes: alpha");
+    let roadmap = r.roadmap_origin(&["rev-parse", "master"]);
+    std::fs::write(r.at("refused-bundle"), "").expect("a refusal");
+    let out = r.release();
+    assert!(!out.status.success(), "{}", text(&out.stdout));
     r.is_unmoved(&master, &roadmap);
     assert_eq!(git(&r.at("work"), &["tag"]), "");
 }

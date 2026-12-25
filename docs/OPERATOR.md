@@ -171,6 +171,10 @@ every `SUZATARY_DEPLOY_FETCH_RETRY` seconds (20), for at most
 host's TTL. Set `nix.settings.narinfo-cache-negative-ttl = 60;` on the host, so that
 the miss ends well inside the bound.
 
+With the builds fetched, the deploy runs the new `verify`, then asks it to load the plugins the
+instance pins, then runs the live half. `scripts/train.sh release` asks the same plugin question of
+the head it is about to cut, from the cache alone.
+
 ## The daily level of a situation
 
 `suzatary measure` runs once a day. For each situation that `[[measures]]` in the

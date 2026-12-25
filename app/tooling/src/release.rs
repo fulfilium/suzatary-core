@@ -1,10 +1,12 @@
 //! `train release`: the release of what origin/master holds, cut in a clean clone of the public
 //! repository. Each step is skipped where its repository already holds its result, so running it
-//! again repairs a release cut short: record the newest release on the roadmap; read the
+//! again repairs a release cut short: record the newest release on the roadmap; admit the head to
+//! be cut (`admitted.rs`); read the
 //! `Completes:` and `Advances:` lines of the pull requests merged since the last one; cut, scan
 //! (`scripts/public-scan.sh`) and push the commit and the tag in one atomic push; record the
 //! release on the roadmap (`scripts/roadmap-push.sh`).
 
+mod admitted;
 mod claim;
 mod commit;
 
@@ -13,6 +15,7 @@ use crate::git::github_repo;
 use crate::oid::Oid;
 use crate::scratch::Scratch;
 use crate::{Error, git, process};
+use admitted::AdmittedHead;
 use claim::{Claim, Kind, TodoId, claims, ids, on_roadmap};
 use commit::{Commit, IDENTITY};
 use serde::Deserialize;
@@ -97,36 +100,56 @@ pub(crate) fn run() -> Result<u8, Error> {
     let _back = Returns::from_here()?;
     let master = git::commit("origin/master")?;
     let scripts = std::env::var_os(SCRIPTS).map_or_else(|| root.join("scripts"), PathBuf::from);
-    let bin = app(&scripts, &master)?;
-    let roadmap = process::out(Command::new(&bin).args(["release", "store"]))?;
+    let base = last_release("origin/master")?
+        .ok_or_else(|| said("origin/master holds no release, so it has no last one."))?;
+    let released = app(&scripts, &base)?;
+    let roadmap = process::out(Command::new(&released).args(["release", "store"]))?;
     if roadmap.is_empty() {
         return Err(said(
             "the deployment mounts no roadmap, so no release is cut.",
         ));
     }
-    let release = Release {
+    let mut release = Release {
         root,
         scripts,
         slug,
-        bin,
+        bin: released,
         roadmap: roadmap.into(),
         scratch: Scratch::new()?,
     };
-    release.cut(&master)?;
+    release.roadmap_fetched()?;
+    // The last release is recorded whether or not the head after it is admitted.
+    release.record(&base)?;
+    if base == master {
+        println!(
+            "nothing to release: origin/master {} is the release {}",
+            master.short(),
+            last_version(&master.to_string())?
+        );
+        return Ok(0);
+    }
+    let head = admitted::head(
+        &release.scripts,
+        &release.slug,
+        &master,
+        release.scratch.path(),
+    )?;
+    head.bin().clone_into(&mut release.bin);
+    release.cut(&base, &head)?;
     Ok(0)
 }
 
-/// The app of origin/master, which cuts and records; the deployed one where no cache holds it.
-fn app(scripts: &Path, master: &Oid) -> Result<PathBuf, Error> {
+/// The app of the last release, which records it; the deployed one where no cache holds it.
+fn app(scripts: &Path, released: &Oid) -> Result<PathBuf, Error> {
     let script = scripts.join("app-bin.sh");
     let mut built = Command::new(&script);
-    built.env("SUZATARY_APP_REV", master.to_string());
+    built.env("SUZATARY_APP_REV", released.to_string());
     if let Ok(out) = process::out(built.stderr(Stdio::inherit())) {
         return Ok(PathBuf::from(out).join("bin/suzatary"));
     }
     say(&format!(
         "no cache holds {}'s app: the deployed one runs in its place",
-        master.short()
+        released.short()
     ));
     let deployed = process::out(Command::new(&script).arg("--deployed"))?;
     Ok(PathBuf::from(deployed).join("bin/suzatary"))
@@ -149,23 +172,18 @@ impl Release {
         cmd
     }
 
-    fn cut(&self, master: &Oid) -> Result<(), Error> {
+    fn roadmap_fetched(&self) -> Result<(), Error> {
         let mut fetch = self.roadmap_git(&["fetch", "--quiet", "origin", "master"]);
         if !process::succeeds(&mut fetch, Stdio::inherit())? {
             return Err(said("the roadmap's origin could not be fetched."));
         }
-        let base = last_release("origin/master")?
-            .ok_or_else(|| said("origin/master holds no release, so it has no last one."))?;
-        self.record(&base)?;
+        Ok(())
+    }
+
+    fn cut(&self, base: &Oid, head: &AdmittedHead) -> Result<(), Error> {
+        let master = head.rev();
         let last = last_version(&master.to_string())?;
-        if base == *master {
-            println!(
-                "nothing to release: origin/master {} is the release {last}",
-                master.short()
-            );
-            return Ok(());
-        }
-        let merged = self.merged(&base, &master.to_string())?;
+        let merged = self.merged(base, &master.to_string())?;
         let completes = ids(&merged, Kind::Completes);
         let advances = ids(&merged, Kind::Advances);
 
@@ -218,7 +236,7 @@ impl Release {
             tasks: &tasks,
         };
         Self::commit_and_tag(&message, &tag)?;
-        self.publish(master, &tag, &version)
+        self.publish(head, &tag, &version)
     }
 
     /// The commit and the tag, as the public identity alone, with the files the cut wrote.
@@ -277,7 +295,8 @@ impl Release {
     }
 
     /// The scan of the commit and the tag, then the atomic push, then the record.
-    fn publish(&self, master: &Oid, tag: &str, version: &str) -> Result<(), Error> {
+    fn publish(&self, head: &AdmittedHead, tag: &str, version: &str) -> Result<(), Error> {
+        let master = head.rev();
         let untag = || {
             let _ = git::cmd(&["tag", "--delete", tag])
                 .stdout(Stdio::null())

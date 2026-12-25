@@ -1,4 +1,4 @@
-use crate::{Error, process};
+use crate::{Error, plugins, process};
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitStatus, Stdio};
 use std::sync::Arc;
@@ -112,6 +112,16 @@ impl Host {
     fn sleep(&self, seconds: u64) -> Result<(), Error> {
         self.run(Command::new("sleep").arg(seconds.to_string()))
             .map(|_| ())
+    }
+}
+
+impl plugins::Runs for Host {
+    fn status(&self, cmd: &mut Command) -> Result<ExitStatus, Error> {
+        self.run(cmd)
+    }
+
+    fn said(&self, cmd: &mut Command) -> Result<(ExitStatus, String), Error> {
+        Host::said(self, cmd)
     }
 }
 

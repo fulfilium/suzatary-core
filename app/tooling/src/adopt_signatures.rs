@@ -286,13 +286,8 @@ pub(crate) fn run() -> Result<u8, Error> {
             "XDG_RUNTIME_DIR is unset, so systemctl --user reaches no manager: run this from the owner's login session",
         ));
     }
-    let roots = env("SUZATARY_ROOTS").map(PathBuf::from).or_else(|| {
-        let state = env("XDG_STATE_HOME")
-            .map(PathBuf::from)
-            .or_else(|| Some(PathBuf::from(env("HOME")?).join(".local/state")))?;
-        Some(state.join("suzatary/roots"))
-    });
-    let roots = roots.ok_or_else(|| said("neither SUZATARY_ROOTS nor HOME is set"))?;
+    let roots =
+        crate::deployed::roots().ok_or_else(|| said("neither SUZATARY_ROOTS nor HOME is set"))?;
     let instance = env("SUZATARY_INSTANCE").ok_or_else(|| {
         Error::Usage("SUZATARY_INSTANCE names the instance file the units read".into())
     })?;
