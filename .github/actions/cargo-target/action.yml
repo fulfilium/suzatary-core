@@ -9,14 +9,16 @@ description: >
 # writes every file now; so a restore sets every tracked file whose mode and
 # blob equal the build's to an old time, and cargo builds again exactly what
 # changed and what depends on it. A changed or new file keeps the checkout's
-# time, which is newer than the build, so an entry can be incomplete but never
-# stale. A third-party unit is named by package, version, compiler, profile,
-# features and flags, never by a file's time.
+# time, which is newer than the build. This holds only for a unit that matches
+# `built-from`: one the saving run did not reach may be older, and cargo would
+# take it as fresh. So an entry is saved only after a green build, and the key's
+# flags hold the files that say what is built. A third-party unit is named by
+# package, version, compiler, profile, features and flags, never by a file's time.
 #
 # WHOSE BUILD: gate.yml's cargo and e2e lanes, with app/Cargo.toml's profile and the flake's
 # toolchain; gate-store.yml saves it on master.
 # The key ends in the commit, so each push to master keeps its own build and a
-# restore takes the newest one. A job saves only once its compile step has
+# restore takes the newest one. A job saves only once every build command has
 # succeeded, and only from a tree no step changed.
 inputs:
   mode:
@@ -39,7 +41,10 @@ runs:
     - id: key
       shell: bash
       env:
-        READ: ${{ hashFiles('app/Cargo.lock', 'flake.lock', 'flake.nix', 'app/**/Cargo.toml') }}
+        READ: >-
+          ${{ hashFiles('app/Cargo.lock', 'flake.lock', 'flake.nix', 'app/**/Cargo.toml',
+          '.github/workflows/gate-store.yml', 'scripts/merge-gate.sh', 'scripts/app-build.sh',
+          'app/tooling/src/steps/table.rs') }}
         SHA: ${{ github.sha }}
       run: |
         prefix="gate-target-$RUNNER_OS-$RUNNER_ARCH-"

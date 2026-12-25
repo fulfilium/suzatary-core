@@ -157,8 +157,8 @@ jobs:
         uses: ./.github/actions/cargo-target
         with: { mode: restore }
 
-      # A build made with other flags (another lock, manifest or gate script) would keep its units
-      # beside the new ones in every entry after it, so the build starts from none.
+      # A build made with other flags (another lock, manifest or file that says what is built) may
+      # hold units these steps do not rebuild, as old as their tree, so the build starts from none.
       - name: Drop a build made with other flags
         if: ${{ !cancelled() && steps.target.outputs.hit != 'true' && steps.target.outputs.same-flags != 'true' }}
         run: rm -rf app/target

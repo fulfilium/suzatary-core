@@ -139,8 +139,8 @@ GitHub, and `scripts/pr-scan.sh` with the owner's lists on the box. Beyond that:
   deploy of that commit then refuses.
 - **The Actions cache** holds 10 GB and evicts past it. On each push to `master`,
   `gate-store.yml` builds what no binary cache serves (the dependency builds and
-  Prosopon's typeset module) and the cargo lanes' `app/target`, saves them, and
-  deletes each older entry. A run on a branch reads only the caches of that branch
+  Prosopon's typeset module) and the cargo lanes' `app/target`, saves them (the
+  latter only when its build is green), and deletes each older entry. A run on a branch reads only the caches of that branch
   and of `master`, so the entries are saved on `master`. A gate job restores the
   newest one and saves none; a miss makes the job slower, never red. The job's last
   step fails when the store's entry is over 5 GB, so that two of them fit while a
