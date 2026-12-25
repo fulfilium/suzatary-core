@@ -131,9 +131,13 @@ pub(crate) fn mint<U: Use>(
             Ok(access.token)
         }
         // A service account's key is no sign-in the owner can make again.
-        Refreshed::Lapsed { code, description } => Err(match stored {
-            Stored::ServiceKey => failed(format!("{code}: {description}")),
-            Stored::RefreshToken | Stored::Grant(_) => Refusal::SignInNeeded(name.clone()),
+        Refreshed::Lapsed { lapse, description } => Err(match stored {
+            Stored::RefreshToken | Stored::Grant(_) if lapse.ends_sign_in() => {
+                Refusal::SignInNeeded(name.clone())
+            }
+            Stored::RefreshToken | Stored::Grant(_) | Stored::ServiceKey => {
+                failed(format!("{lapse}: {description}"))
+            }
         }),
     }
 }
@@ -408,7 +412,7 @@ mod tests {
     }
 
     /// A grant the provider ended, and a value that is no grant, need the sign-in again; an outage
-    /// does not, and a client the store lacks asks nothing.
+    /// and an ended client do not, and a client the store lacks asks nothing.
     #[test]
     fn a_grant_that_cannot_sign_in_says_why_and_asks_no_one_it_must_not() {
         let said = |http: &Arc<Scripted>, held: &[(&'static str, &str)]| {
@@ -430,6 +434,11 @@ mod tests {
         let outage = answering(503, &serde_json::json!({}));
         assert!(matches!(
             said(&outage, &CODE_HELD),
+            Refusal::SignInFailed { .. }
+        ));
+        let deleted = answering(401, &serde_json::json!({"error": "invalid_client"}));
+        assert!(matches!(
+            said(&deleted, &CODE_HELD),
             Refusal::SignInFailed { .. }
         ));
         let silent = answering(200, &serde_json::json!({}));

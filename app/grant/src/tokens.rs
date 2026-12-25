@@ -45,7 +45,7 @@ pub enum Refreshed {
     Rotated(AccessToken, RefreshToken),
     /// The provider ended the grant, in words only a new sign-in answers.
     Lapsed {
-        code: String,
+        lapse: Lapse,
         description: String,
     },
 }
@@ -58,9 +58,10 @@ impl Refreshed {
     /// `refresh_token` [`RefreshToken::parse`] refuses, since the box could not keep it.
     pub fn read(answered: &Answered) -> Result<Self, OauthError> {
         match refusal(answered) {
-            Some(OauthError::Refused { code, description }) if Lapse::of_code(&code).is_some() => {
-                Ok(Self::Lapsed { code, description })
-            }
+            Some(OauthError::Refused { code, description }) => match Lapse::of_code(&code) {
+                Some(lapse) => Ok(Self::Lapsed { lapse, description }),
+                None => Err(OauthError::Refused { code, description }),
+            },
             Some(refused) => Err(refused),
             None => {
                 let token = answered

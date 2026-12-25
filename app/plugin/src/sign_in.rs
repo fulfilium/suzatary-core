@@ -71,9 +71,10 @@ impl SignIn {
                         step: "token",
                         why: "the grant carried no refresh token to store".to_owned(),
                     }),
-                    Refreshed::Lapsed { code, description } => {
-                        Err(OauthError::Refused { code, description })
-                    }
+                    Refreshed::Lapsed { lapse, description } => Err(OauthError::Refused {
+                        code: lapse.code().to_owned(),
+                        description,
+                    }),
                 },
             },
         )?;
