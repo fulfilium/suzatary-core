@@ -189,7 +189,7 @@ pub fn propose(
 }
 
 /// Proposal `index` as a later card replaces it: what to withdraw, and none for a look that
-/// ended, which is asked again and leaves nothing standing.
+/// ended or a card the owner refused, which leave nothing standing.
 fn replaceable(
     caps: &Secretary<'_>,
     stored: &store::Stored,
@@ -202,12 +202,11 @@ fn replaceable(
         .shown()
         .map(|answer| &answer.response)
     {
-        Some(Responded::Looked(_)) => Ok(None),
+        Some(Responded::Looked(_) | Responded::Dismissed { .. }) => Ok(None),
         Some(
             Responded::Tried { .. }
             | Responded::Done(_)
             | Responded::Checked(_)
-            | Responded::Dismissed { .. }
             | Responded::Withdrawn(_),
         )
         | None => withdrawable(caps, stored, index).map(Some),
