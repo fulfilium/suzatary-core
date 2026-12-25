@@ -789,8 +789,8 @@ app.scene("on a phone, a write made while the list is behind its todo lands, and
   await openTodo(app.page, id);
   await app.page.waitFor(`document.querySelector(".prosopon-tile .todoview .act-done") !== null && !window.__list.isConnected && ${running} === ${2}`, { timeout: 20000 });
   await tapped(app.page, ".prosopon-tile .todoview .act-done");
-  // The list hears its store while hidden: the row goes from the element kept behind.
-  await app.page.waitFor(`window.__list.querySelector('${row(id)}') === null`, { timeout: 20000 });
+  // The list hears its store while hidden and draws nothing: a hidden page is drawn when it comes back.
+  await app.page.waitFor(`document.querySelector(".prosopon-tile .todoview .act-reopen") !== null`, { timeout: 20000 });
   await app.page.evaluate(`history.back()`);
   await app.page.waitFor(`location.hash === "#/" && window.__list.isConnected`, { timeout: 20000 });
   assert.equal(await app.page.evaluate<boolean>(`document.querySelector('${row(id)}') === null`), true, "the done todo is not listed");
