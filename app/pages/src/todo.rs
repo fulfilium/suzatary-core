@@ -17,7 +17,7 @@ use suzatary_record::todo::{Cycle, Patch, TodoPatch};
 use suzatary_record::wire::record::SubTodo;
 use suzatary_record::wire::{Does, Work};
 use suzatary_todo::wire::todo::{
-    Authored, AuthoredSource, Calibrated, Drawing, Entry, FieldChange, Holds, Link, Neighbour,
+    Authored, AuthoredSource, Calibrated, Entry, FieldChange, FieldDrawing, Holds, Link, Neighbour,
     Reverses, Rich,
 };
 use suzatary_topics::secretary::build;
@@ -404,14 +404,16 @@ impl Model {
                 .map(|d| (k, d))
         });
         match (held, self.parts()) {
-            (Some((k, Drawing::Drawn { .. })), _) => Shown::Typst(k),
-            (Some((_, Drawing::Failed { .. })), _) => Shown::Undrawn,
-            (Some((_, Drawing::Awaited { .. } | Drawing::Source)) | None, Parts::Ahead { .. }) => {
-                Shown::Kept
-            }
-            (Some((_, Drawing::Awaited { .. } | Drawing::Source)) | None, Parts::Level) => {
-                Shown::OnItsWay
-            }
+            (Some((k, FieldDrawing::Drawn { .. })), _) => Shown::Typst(k),
+            (Some((_, FieldDrawing::Failed { .. })), _) => Shown::Undrawn,
+            (
+                Some((_, FieldDrawing::Awaited { .. } | FieldDrawing::Source)) | None,
+                Parts::Ahead { .. },
+            ) => Shown::Kept,
+            (
+                Some((_, FieldDrawing::Awaited { .. } | FieldDrawing::Source)) | None,
+                Parts::Level,
+            ) => Shown::OnItsWay,
         }
     }
 
@@ -1098,7 +1100,7 @@ impl Model {
         };
         let pairs: Vec<(String, String)> = drawings(r)
             .into_iter()
-            .filter_map(Drawing::drawn)
+            .filter_map(FieldDrawing::drawn)
             .map(|(key, html)| (key.to_owned(), html.to_owned()))
             .collect();
         if pairs.is_empty() {
@@ -1814,7 +1816,7 @@ impl Kinded for Link {
     }
 }
 
-fn drawings(r: &Rich) -> [&Drawing; 4] {
+fn drawings(r: &Rich) -> [&FieldDrawing; 4] {
     [&r.body, &r.detail, &r.rationale, &r.waiting_on]
 }
 

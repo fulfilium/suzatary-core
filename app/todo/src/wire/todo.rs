@@ -80,18 +80,18 @@ pub struct AuthoredSource {
 /// The prose fields as typst draws them; the page shows the source beside any that is not drawn.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, FromJson, TS)]
 pub struct Rich {
-    pub body: Drawing,
-    pub detail: Drawing,
-    pub rationale: Drawing,
+    pub body: FieldDrawing,
+    pub detail: FieldDrawing,
+    pub rationale: FieldDrawing,
     /// From string source.
-    pub waiting_on: Drawing,
+    pub waiting_on: FieldDrawing,
 }
 
 /// How far typst is with one text. Its `name` is what the rendered-HTML
 /// tabulation files the text under ([`crate::template::Template::key`]).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, FromJson, TS)]
 #[serde(tag = "kind", rename_all = "lowercase")]
-pub enum Drawing {
+pub enum FieldDrawing {
     /// Never drawn: the field is absent, or its writer is untrusted.
     Source,
     /// Not compiled yet.
@@ -108,7 +108,7 @@ pub enum Drawing {
     },
 }
 
-impl Drawing {
+impl FieldDrawing {
     #[must_use]
     pub fn name(&self) -> Option<&str> {
         match self {

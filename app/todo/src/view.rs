@@ -225,15 +225,15 @@ fn rich<R: Render + ?Sized>(render: &R, record: &Authored, untrusted: &Untrusted
                 };
                 let name = crate::rendering::MARKUP.key(&markup).ok()?;
                 Some(match render.cached(source) {
-                    Cached::Awaited => wire::Drawing::Awaited { name },
-                    Cached::Drawn(html) => wire::Drawing::Drawn {
+                    Cached::Awaited => wire::FieldDrawing::Awaited { name },
+                    Cached::Drawn(html) => wire::FieldDrawing::Drawn {
                         name,
                         html: html.as_str().to_owned(),
                     },
-                    Cached::Refused => wire::Drawing::Failed { name },
+                    Cached::Refused => wire::FieldDrawing::Failed { name },
                 })
             })
-            .unwrap_or(wire::Drawing::Source)
+            .unwrap_or(wire::FieldDrawing::Source)
     };
     wire::Rich {
         body: drawing("body"),
@@ -1283,10 +1283,10 @@ mod tests {
         assert_eq!(
             hidden.rich,
             wire::Rich {
-                body: wire::Drawing::Source,
-                detail: wire::Drawing::Source,
-                rationale: wire::Drawing::Source,
-                waiting_on: wire::Drawing::Source,
+                body: wire::FieldDrawing::Source,
+                detail: wire::FieldDrawing::Source,
+                rationale: wire::FieldDrawing::Source,
+                waiting_on: wire::FieldDrawing::Source,
             }
         );
         assert_eq!(hidden.body, "File the \\*permit\\(s\\)\\* renewal");
@@ -1305,7 +1305,7 @@ mod tests {
             r#"Email *Harrow* about #link("https://example.org")[the deed]"#,
         );
         let hidden = authored(&Echo, &theirs, None, &untrusted());
-        assert_eq!(hidden.rich.body, wire::Drawing::Source);
+        assert_eq!(hidden.rich.body, wire::FieldDrawing::Source);
         assert_eq!(hidden.text, "Email Harrow about the deed");
         assert_eq!(
             hidden.body,

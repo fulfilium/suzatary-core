@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs"
 
 import d from "../src/wire/decoder"
 import wire from "../src/wire/generated/payload"
-import type { Drawing, Entry, Rich } from "../src/wire/generated/wire"
+import type { FieldDrawing, Entry, Rich } from "../src/wire/generated/wire"
 import richkeep from "../src/app/richkeep"
 import { device } from "./blockdevice"
 import { fakeIndexedDB } from "./fakeidb"
@@ -22,7 +22,7 @@ const memory = () => {
   return Object.assign(store, { kept: async () => (await store.usage()).count })
 }
 
-const each = (r: Rich, f: (d: Drawing) => Drawing): Rich =>
+const each = (r: Rich, f: (d: FieldDrawing) => FieldDrawing): Rich =>
   ({ body: f(r.body), detail: f(r.detail), rationale: f(r.rationale), waiting_on: f(r.waiting_on) })
 
 const unrendered = (es: readonly Entry[]): Entry[] =>
