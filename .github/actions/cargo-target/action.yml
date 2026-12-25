@@ -8,7 +8,7 @@ description: >
 # unit as fresh when no source it read is newer than the unit, and a checkout
 # writes every file now; so a restore sets every tracked file whose mode and
 # blob equal the build's to an old time, and cargo builds again exactly what
-# changed and what depends on it. A changed or new file keeps the checkout's
+# changed and what depends on it. A changed or new file takes the restore's
 # time, which is newer than the build. This holds only for a unit that matches
 # `built-from`: one the saving run did not reach may be older, and cargo would
 # take it as fresh. So an entry is saved only after a green build, and the key's
@@ -17,8 +17,8 @@ description: >
 #
 # WHOSE BUILD: gate.yml's cargo and e2e lanes, with app/Cargo.toml's profile and the flake's
 # toolchain; gate-store.yml saves it on master.
-# The key ends in the commit, so each push to master keeps its own build and a
-# restore takes the newest one. A job saves only once every build command has
+# The key ends in the commit, so each green push to master keeps its own build
+# and a restore takes the newest one. A job saves only once every build command has
 # succeeded, and only from a tree no step changed.
 inputs:
   mode:
@@ -72,6 +72,8 @@ runs:
         set -euo pipefail
         built=app/target/built-from
         [[ -e "$built" ]] || { echo "no build of a known tree was restored, so cargo builds every member"; exit 0; }
+        # A lane's checkout can be older than the build it restores, so every file is made new first.
+        git ls-files -z | xargs -0r touch -ch
         # The index's entries equal to the build's, less any file the work tree changed since.
         comm -23 -z \
           <(comm -12 -z <(git ls-files -s -z | LC_ALL=C sort -z) <(LC_ALL=C sort -z "$built") | cut -z -f2- | LC_ALL=C sort -z) \
