@@ -685,6 +685,14 @@ export const tapped = (page: Page, selector: string): Promise<void> => answered(
 
 /** Every line of the Todos page, wherever it stands: among the actions, or in what a search found. */
 export const ROWS = ":is(.todo-next, .found) .unfolds";
+/** True once the actions stand in the order of the box's prices. The rows can be drawn before the prices, in the order
+ * of the todos' own numbers. */
+export const IN_PRICE_ORDER =
+  `fetch("/api/life/prices").then((r) => r.json()).then((b) => {
+    const price = new Map(b.prices.map((p) => [p.todo, "open" in p.price ? p.price.open.price : 0]));
+    const drawn = [...document.querySelectorAll('.unfolds-title[data-field^="next|"]')].map((r) => price.get(r.dataset.todo));
+    return drawn.every((p, i) => i === 0 || drawn[i - 1] <= p);
+  })`;
 
 /** The sheet that adds a todo, once it stands open. */
 export const ADD_SHEET = "[data-layer=add]";

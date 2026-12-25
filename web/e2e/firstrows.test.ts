@@ -6,7 +6,7 @@
 
 import assert from "node:assert/strict";
 
-import { BASE, chainKept, shownTodos, suite, ROWS, chainLanded } from "./harness";
+import { BASE, IN_PRICE_ORDER, chainKept, shownTodos, suite, ROWS, chainLanded } from "./harness";
 
 const app = await suite("firstrows");
 
@@ -14,14 +14,7 @@ app.scene("Todos draws its rows from the box's fold before the local fold, and t
   const release = await app.page.holdRequests(["/skeleton"]);
   await app.page.navigate(`${BASE}/#/`);
   await app.page.waitFor(`document.querySelector("${ROWS}") !== null`);
-  // The first drawing can come before the box's prices, in the todos' own order: the rows compared are the priced ones.
-  await app.page.waitFor(
-    `fetch("/api/life/prices").then((r) => r.json()).then((b) => {
-      const price = new Map(b.prices.map((p) => [p.todo, "open" in p.price ? p.price.open.price : 0]));
-      const drawn = [...document.querySelectorAll('.unfolds-title[data-field^="next|"]')].map((r) => price.get(r.dataset.todo));
-      return drawn.every((p, i) => i === 0 || drawn[i - 1] <= p);
-    })`,
-  );
+  await app.page.waitFor(IN_PRICE_ORDER);
   const keys = `[...document.querySelectorAll("${ROWS} [data-key]")].map((n) => n.getAttribute("data-key"))`;
   const before = await app.page.evaluate<string[]>(keys);
   const todos = await shownTodos(app.page);

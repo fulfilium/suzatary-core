@@ -7,7 +7,7 @@
 
 import assert from "node:assert/strict";
 
-import { BASE, freshConversation, SETTLED, suite, WRITE_BASE, ROWS, ADD_HANDLE, ADD_SHEET } from "./harness";
+import { BASE, IN_PRICE_ORDER, freshConversation, SETTLED, suite, WRITE_BASE, ROWS, ADD_HANDLE, ADD_SHEET } from "./harness";
 import cast from "../test/cast";
 
 const { todos, mail, counsel } = cast.world;
@@ -40,6 +40,7 @@ const actions = async (): Promise<[string, string]> =>
 
 app.scene("j and k move the cursor down and up the actions", async () => {
   await app.open(BASE);
+  await app.page.waitFor(IN_PRICE_ORDER);
   const [first, second] = await actions();
   await app.page.press("j");
   await arrives("j from nowhere", first);

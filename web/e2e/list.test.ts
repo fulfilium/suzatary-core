@@ -6,7 +6,7 @@
 
 import assert from "node:assert/strict";
 
-import { BASE, PHONE, ROWS, WRITE_BASE, everyTodo, openInPlace, openSearch, row, rowActs, shownTodos, suite } from "./harness";
+import { BASE, IN_PRICE_ORDER, PHONE, ROWS, WRITE_BASE, everyTodo, openInPlace, openSearch, row, rowActs, shownTodos, suite } from "./harness";
 import cast from "../test/cast";
 
 const { todos } = cast.world;
@@ -16,13 +16,9 @@ const app = await suite("list");
 app.scene("the actions stand in the order of the box's prices", async () => {
   await app.open(BASE);
   await everyTodo(app.page);
+  await app.page.waitFor(IN_PRICE_ORDER);
   const next = await app.page.evaluate<string[]>(`[...document.querySelectorAll('.unfolds-title[data-field^="next|"]')].map((r) => r.dataset.todo)`);
   assert.ok(next.length > 3, `${next.length} actions`);
-  const priced = await app.page.evaluate<Record<string, number>>(
-    `fetch("/api/life/prices").then((r) => r.json()).then((b) => Object.fromEntries(b.prices.map((p) => [p.todo, "open" in p.price ? p.price.open.price : 0])))`,
-  );
-  const prices = next.map((todo) => priced[todo] ?? Number.NaN);
-  assert.deepEqual(prices, [...prices].sort((x, y) => x - y), JSON.stringify(next));
 });
 
 app.scene("on a phone the first action starts in the top third, and the search finds any todo", async () => {
