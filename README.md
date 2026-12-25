@@ -139,10 +139,12 @@ The Android app opens your box. It holds nothing of yours, and one app serves ev
    `https://github.com/fulfilium/suzatary-core` there, and it installs the app and each update.
 3. **Name your box.** Connect Tailscale on the phone. Open Suzatary in a browser on your
    computer, go to Settings, and scan the code there with the phone's camera. The app opens with
-   your box's name filled in; tap Connect. You can also type the name.
+   your box's name filled in; tap Connect. You can also type the name. The app then keeps this
+   box; to name another, clear the app's storage in Android's settings.
 
 If you also have an app of your own, built from [your repository](templates/user/README.md),
-the two stand side by side, and Android asks which one opens the code.
+the two stand side by side, and Android asks which one opens the code. A `label` in your
+profile gives yours a name of its own there.
 
 ### What is still rough
 

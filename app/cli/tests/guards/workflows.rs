@@ -230,7 +230,7 @@ fn the_public_key_is_reached_from_master_alone() {
         let text = lines.join("\n");
         assert!(
             text.contains(
-                "    if: ${{ github.ref == 'refs/heads/master' && github.triggering_actor == "
+                "    if: ${{ github.ref == 'refs/heads/master' && github.triggering_actor == 'bmabsout' }}\n"
             ),
             "{name} runs on master alone"
         );

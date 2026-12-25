@@ -31,16 +31,22 @@ The box downloads them from there.
 ## The settings, once
 
 Run `scripts/train.sh core-settings` at a terminal, with `gh` logged in as an
-administrator of the repository. The command reads `CACHIX_AUTH_TOKEN` from
-secretspec: the push token of the `bmabsout` cache, scoped to that cache
-(`secretspec set CACHIX_AUTH_TOKEN`). `--dry` prints each change and makes none.
+administrator of the repository. The command reads three secrets from secretspec,
+and `secretspec.toml` says how to make each one:
+
+- `CACHIX_AUTH_TOKEN`, the push token of the `bmabsout` cache, scoped to that cache;
+- `PUBLIC_ANDROID_KEYSTORE_B64` and `PUBLIC_ANDROID_KEYSTORE_PASSWORD`, the signing
+  key of the public Android app and its password.
+
+It stops at the first one that is missing and names it. `--dry` prints each change
+and makes none.
 The command sets:
 
 - **Actions on**, allowing GitHub's own actions,
   `cachix/install-nix-action` and `nix-community/cache-nix-action`'s
   `restore` and `save` alone. Every workflow pins each by its commit.
-- **Three workflows on, every other workflow off**: `gate.yml`, `gate-store.yml`
-  and `publication.yml`.
+- **The workflows of `CORE_WORKFLOWS` on, every other workflow off**
+  (`app/tooling/src/core_settings.rs`).
 - **A run's token reads only** (`default_workflow_permissions=read`) and
   cannot approve a pull request.
 - **An outside contributor's run waits for the maintainer's approval**
@@ -48,11 +54,11 @@ The command sets:
 - **The ruleset `master-updates-admin-only`**: only a repository administrator
   may move `master`. A run's token is never an administrator, even when its
   workflow asks for `contents: write`.
-- **The environment `cachix`**, which only a run on `master` may enter, and
-  in it **the secret `CACHIX_AUTH_TOKEN`**, which `publication.yml` alone
-  names. The command gives the token to `gh secret set` on its stdin, so the token
-  is never in an argument or printed. It deletes a repository-wide copy of the
-  secret.
+- **Two environments, which only a run on `master` may enter**: `cachix`, with
+  the secret `CACHIX_AUTH_TOKEN` that `publication.yml` alone names, and `android`,
+  with `ANDROID_KEYSTORE_B64` and `ANDROID_KEYSTORE_PASSWORD`, which `android.yml`
+  alone names. The command gives each secret to `gh secret set` on its stdin, so it
+  is never in an argument or printed. It deletes a repository-wide copy of each.
 
 A second ruleset keeps `master` fast-forward only and undeletable; no script sets
 it.
@@ -64,6 +70,13 @@ and the next publication run would run that commit's code.
 
 The credential that merges or pushes a change under `.github/workflows/` needs a
 fine-grained token's Workflows permission, read and write.
+
+## The public Android app
+
+When the app changed, start "Public Android app" (`android.yml`) on `master` with the
+newest release tag. It builds the app of that tag, signs it and makes the tag's
+GitHub release with it. The header of the workflow says who can reach the key. A tag
+that has a release already is refused, so a new app needs a new release.
 
 ## Who can reach the Cachix token
 
