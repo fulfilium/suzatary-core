@@ -303,7 +303,7 @@ impl Serving {
         let goals: Vec<Node<ServesMsg>> = self.goals().map(|goal| self.goal(goal, rows)).collect();
         view! { Div "pickerhead draftform" [
             form::day("serves-due", "Due", Some(today), &self.due, &self.said_at(&Spot::Due), ServesMsg::Due, ServesMsg::Send),
-            goals.is_empty().then(|| para("meta", "It serves no goal yet.")),
+            goals.is_empty().then(|| para("meta", "It helps no goal yet.")),
             goals,
             rows.map(|rows| self.adding(todo, rows)),
             view! { Div "servessave" [button("Save", Go::Act(ServesMsg::Send))] },
@@ -359,7 +359,7 @@ impl Serving {
         let none = picks.is_empty();
         view! { Div "servesadd" [
             form::field(&Field::new("serves-find", "Add a goal", SEARCH, self.find.as_str()).prompt("Find a goal"), &self.find, ServesMsg::Find),
-            none.then(|| para("meta", "No other goal takes a link.")),
+            none.then(|| para("meta", "There is no other goal to add.")),
             view! { Div "servespicks" [picks] },
             (more > 0).then(|| para("meta", format!("{more} more. Type to find one."))),
         ] }

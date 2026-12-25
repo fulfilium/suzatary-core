@@ -83,13 +83,13 @@ pub(crate) fn lines(rows: &[ProposedObject]) -> (String, Vec<String>) {
     if !urgent.is_empty() {
         let priced: Vec<String> = urgent.iter().map(|(t, p)| format!("{t} at {p}%")).collect();
         flags.push(format!(
-            "At or under the {HOLD}% the review holds: {}",
+            "At {HOLD}% or lower, so the secretary leaves it to you: {}",
             priced.join(", ")
         ));
     }
     if !pending.is_empty() {
         flags.push(format!(
-            "Not on the chain yet, waiting on another card: {}",
+            "Not added yet, another card adds it: {}",
             pending.join(", ")
         ));
     }
