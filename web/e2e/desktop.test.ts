@@ -43,8 +43,17 @@ app.scene("More opens a sheet whose controls are visible and take a press", asyn
   })`);
   assert.ok(links.length > 0, "the sheet holds the theme's buttons");
   assert.deepEqual(links.filter((l) => !l.shown).map((l) => l.text), [], "every button is drawn where a press reaches it");
-  await app.page.click("#moresheet .themerow [aria-checked=true]");
-  assert.equal(await app.page.evaluate<string | null>(`document.querySelector("#moresheet .themerow [aria-checked=true]")?.getAttribute("aria-checked") ?? null`), "true", "a press on a theme keeps it");
+  assert.deepEqual(
+    await app.page.evaluate<boolean[]>(`[...document.querySelectorAll("#moresheet .prosopon-choice")].map((row) => {
+      const fill = (o) => getComputedStyle(o).backgroundColor;
+      const chosen = row.querySelector("[aria-selected=true]");
+      return chosen !== null && [...row.children].every((o) => o === chosen || fill(o) !== fill(chosen));
+    })`),
+    [true, true],
+    "the chosen store and the chosen theme are filled, and no other option is",
+  );
+  await app.page.click("#moresheet .themerow [aria-selected=true]");
+  assert.equal(await app.page.evaluate<string | null>(`document.querySelector("#moresheet .themerow [aria-selected=true]")?.getAttribute("aria-selected") ?? null`), "true", "a press on a theme keeps it");
   await app.page.evaluate(`document.querySelector("#moresheet > .prosopon-scrim").click()`);
   await app.page.waitFor(`document.querySelector("#moresheet") === null`);
 });
