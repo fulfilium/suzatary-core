@@ -130,6 +130,38 @@ impl From<suzatary_mail::mail::fault::Fault> for Failure {
     }
 }
 
+impl From<&Refusal> for suzatary_mail::mail::fault::Fault {
+    fn from(refusal: &Refusal) -> Self {
+        use suzatary_mail::mail::fault::Fault;
+        match refusal {
+            Refusal::GrantLacksParts { .. } | Refusal::SignInNeeded(_) => Fault::NeedsLogin,
+            Refusal::NeedsAdministrator { .. } => Fault::NeedsAdministrator,
+            Refusal::CredentialUnset(_) => Fault::Unresolved,
+            Refusal::Unreachable | Refusal::TimedOut | Refusal::Lost => Fault::Unreachable,
+            Refusal::BadUrl(_)
+            | Refusal::OriginNotAllowed(_)
+            | Refusal::CredentialNotDeclared(_)
+            | Refusal::CredentialUnavailable(_)
+            | Refusal::CredentialNotAUrl(_)
+            | Refusal::InTheClear(_)
+            | Refusal::Echoed(_)
+            | Refusal::PathNotAllowed(_)
+            | Refusal::HeaderNotDeclared(_)
+            | Refusal::HeaderTwice(_)
+            | Refusal::BadHeaderValue(_)
+            | Refusal::GrantNotDeclared(_)
+            | Refusal::GrantNotForReading(_)
+            | Refusal::GrantNotForSending(_)
+            | Refusal::GrantNotReaching(_)
+            | Refusal::GrantNoBearer(_)
+            | Refusal::SignInFailed { .. }
+            | Refusal::TooManyRequests
+            | Refusal::BodyTooLarge
+            | Refusal::TooManyFetches => Fault::Unclassified,
+        }
+    }
+}
+
 impl Failure {
     /// The class of a fetch answered with `status` that was not stored.
     #[must_use]
@@ -150,31 +182,10 @@ impl Failure {
 
     /// The class of a fetch the host refused to send or to hand back.
     #[must_use]
-    pub const fn of_refusal(refusal: &Refusal) -> Self {
+    pub fn of_refusal(refusal: &Refusal) -> Self {
         match refusal {
-            Refusal::CredentialUnset(_) => Failure::Unresolved,
-            Refusal::GrantLacksParts { .. } => Failure::NeedsLogin,
-            Refusal::NeedsAdministrator { .. } => Failure::NeedsAdministrator,
             Refusal::CredentialNotAUrl(_) | Refusal::InTheClear(_) => Failure::Unusable,
-            Refusal::BadUrl(_)
-            | Refusal::OriginNotAllowed(_)
-            | Refusal::CredentialNotDeclared(_)
-            | Refusal::CredentialUnavailable(_)
-            | Refusal::Echoed(_)
-            | Refusal::PathNotAllowed(_)
-            | Refusal::HeaderNotDeclared(_)
-            | Refusal::HeaderTwice(_)
-            | Refusal::BadHeaderValue(_)
-            | Refusal::GrantNotDeclared(_)
-            | Refusal::GrantNotForReading(_)
-            | Refusal::GrantNotForSending(_)
-            | Refusal::GrantNotReaching(_)
-            | Refusal::GrantNoBearer(_)
-            | Refusal::SignInFailed { .. }
-            | Refusal::TooManyRequests
-            | Refusal::BodyTooLarge
-            | Refusal::TooManyFetches => Failure::Unclassified,
-            Refusal::Unreachable | Refusal::TimedOut | Refusal::Lost => Failure::Unreachable,
+            other => suzatary_mail::mail::fault::Fault::from(other).into(),
         }
     }
 

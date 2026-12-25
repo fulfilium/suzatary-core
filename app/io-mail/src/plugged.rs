@@ -7,13 +7,14 @@ use std::sync::Arc;
 
 use suzatary_health::health::plugin::Refusal;
 use suzatary_mail::mail::account::{ByPlugin, MailAccount};
+use suzatary_mail::mail::fault::Fault;
 use suzatary_mail::mail::imap::INBOX;
 use suzatary_mail::mail::slot::Slot;
 use suzatary_os::present::Present as _;
 use suzatary_plugin::imap::{
     Endpoint, Fence, Fenced, Opens, Reach, Reading, Session, SessionError, Trust,
 };
-use suzatary_plugin::{Ask, Credential, Effects, MailSource, Pulled};
+use suzatary_plugin::{Ask, Credential, Effects, MailSource, Pulled, RunError};
 use suzatary_services::plugin::{self, Admitted, Grant, Places};
 
 use crate::tables::{SIGN_IN_WITHIN, Tables};
@@ -25,6 +26,11 @@ pub trait Mailboxes: Send + std::marker::Sync {
     /// # Errors
     /// No such table, a bundle that does not match its pin, or a component the host refuses.
     fn load(&self, table: &str) -> Result<(MailSource, Effects), String>;
+
+    /// The way to the server each grant names, signed in as `user`.
+    fn servers(&self, user: String) -> Box<dyn Opens> {
+        Box::new(Servers { user })
+    }
 }
 
 /// An instance with no mailbox plugin, for a test whose roster has no plugin account.
@@ -52,7 +58,7 @@ impl Plugged {
         state_dir: &Path,
         (account, plugged): (&MailAccount, &ByPlugin),
         since: chrono::NaiveDate,
-    ) -> Result<Self, String> {
+    ) -> Result<Self, Unpulled> {
         let cursor = cursor_file(state_dir, account, &plugged.plugin);
         let held = std::fs::read(&cursor)
             .present()
@@ -67,6 +73,25 @@ impl Plugged {
     }
 }
 
+/// Why an account's pull failed: its class where the box saw the cause, and the words of its
+/// report.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error("{why}")]
+pub struct Unpulled {
+    pub fault: Fault,
+    pub why: String,
+}
+
+/// A failure the box has only words for.
+impl From<String> for Unpulled {
+    fn from(why: String) -> Self {
+        Self {
+            fault: Fault::Unclassified,
+            why,
+        }
+    }
+}
+
 /// Run `account`'s table, which `plugged` names, on `ask` from `cursor`.
 ///
 /// # Errors
@@ -76,17 +101,28 @@ pub fn ask(
     (account, plugged): (&MailAccount, &ByPlugin),
     ask: &Ask,
     cursor: Option<&[u8]>,
-) -> Result<Pulled, String> {
+) -> Result<Pulled, Unpulled> {
     let (source, effects) = mailboxes.load(&plugged.plugin)?;
-    let servers = Servers {
-        user: account.email.to_string(),
-    };
+    let servers = mailboxes.servers(account.email.to_string());
     let fence = Fence::of(ask, account);
     let run = source.pull(&effects, Arc::new(Fenced::new(servers, fence)), ask, cursor);
     for said in &run.said {
         eprintln!("plugin {} said: {said}", plugged.plugin);
     }
-    run.result.map_err(|failed| failed.to_string())
+    run.result.map_err(|failed| Unpulled {
+        fault: match &failed {
+            RunError::SignIn(refusal) => Fault::from(refusal),
+            // The plugin's own words say nothing of a request the host would not send.
+            RunError::Plugin(_)
+            | RunError::Instantiate(_)
+            | RunError::Deadline
+            | RunError::Memory
+            | RunError::Trapped(_) => (run.fetches.last())
+                .and_then(|fetch| fetch.outcome.as_ref().err())
+                .map_or(Fault::Unclassified, Fault::from),
+        },
+        why: failed.to_string(),
+    })
 }
 
 /// What `mail idle` waits on for `account`: a session on the server of the grant of `plugged`'s

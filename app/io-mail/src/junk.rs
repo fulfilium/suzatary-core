@@ -69,6 +69,7 @@ impl JunkFolders {
     ) -> Result<Vec<Vec<u8>>, JunkFailure> {
         let asked = crate::plugged::ask(&*self.mailboxes, (account, plugged), &Ask::Junk, None);
         asked
+            .map_err(|unpulled| unpulled.why)
             .and_then(|pulled| pulled.read().map_err(|forged| forged.to_string()))
             .map_err(|failed| unreachable(account, &failed))
     }

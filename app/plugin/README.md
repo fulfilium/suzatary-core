@@ -26,6 +26,8 @@ renders for an object, once.
   sees it.
   An authorization-code sign-in asks for only the parts its plugin's use needs, and is refused
   (`GrantLacksParts`) when the kept grant does not hold one of them.
+  A sign-in that has ended is refused as `SignInNeeded`, and a mailbox run it stops is
+  `RunError::SignIn`: only the owner signing in again ends either.
 - `Sink::prepare(effects, object)` renders an `Object` and admits every request or none.
   `Prepared::perform(effects, ledger)` signs in with each grant (a failure takes no claim), claims
   the object in the `Ledger` (`Dir`: one file for each claim) and sends the requests once.
