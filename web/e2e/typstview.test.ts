@@ -10,7 +10,7 @@ import { mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { BASE, DESKTOP, PHONE, TYPST_MODULE, WRITE_BASE, row, suite, untilReplica, ROWS, ADD_HANDLE, ADD_SHEET } from "./harness";
+import { BASE, DESKTOP, PHONE, TYPST_MODULE, WRITE_BASE, reveal, suite, untilReplica, ROWS, ADD_HANDLE, ADD_SHEET } from "./harness";
 import type { Computed, Redraw } from "./typstdraw";
 import { bench, entries, fixtureState, redraw, retitled, sized } from "./typstdraw";
 
@@ -48,7 +48,7 @@ async function add(title: string, id: string): Promise<void> {
   await app.page.waitFor(`document.activeElement?.className.includes("sourcefield-text") === true`);
   await app.page.type(".sourcefield-text", typed(title));
   await app.page.click(".addbtn");
-  await app.page.waitFor(`document.querySelector('${row(id)}') !== null`, { timeout: 8000 });
+  await reveal(app.page, id);
 }
 
 const trow = (id: string): string =>

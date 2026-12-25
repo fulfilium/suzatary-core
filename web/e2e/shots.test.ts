@@ -441,10 +441,10 @@ const SHOTS: readonly Shot[] = [
   },
   // The fixture's two calendars of one Google account, on the day it learned them.
   { name: "calendar", hash: "#/calendar/2026-10-08", ready: `document.querySelector(".calendarpage .calendarweek")?.textContent?.includes("Family") === true`, phoneOnly: true },
-  // A priced action's own page: its gain and the two situations it moves, by title.
-  { name: "todo-planned-roof", hash: "#/todo/roof", base: PLANNED, ready: `document.querySelector(".todoview .todoraised .rowmove") !== null` },
-  // An action that moves nothing: no gain, and it says so.
-  { name: "todo-planned-novel", hash: "#/todo/novel", base: PLANNED, ready: `document.querySelector(".todoview .todoraised") !== null` },
+  // A priced action's own page: what it does for the two goals it serves.
+  { name: "todo-planned-roof", hash: "#/todo/roof", base: PLANNED, ready: `document.querySelector(".todoview .todomoves") !== null` },
+  // An action that serves no goal.
+  { name: "todo-planned-novel", hash: "#/todo/novel", base: PLANNED, ready: `document.querySelector(".todoview .todobody") !== null` },
   {
     name: "todo",
     hash: `#/todo/${todos.urgent.id}`,
@@ -596,7 +596,7 @@ const SHOTS: readonly Shot[] = [
       atTheTerminal(["todo", "update", open, "--moves", `+${goal}=0.9`]);
       await page.navigate(`${WRITE_BASE}/api/about`);
       await page.navigate(`${WRITE_BASE}/#/todo/${open}`);
-      const ranked = `document.querySelector(".todomoves") !== null && (document.querySelector(".todohead")?.textContent ?? "").includes("moves Tidy rooms")`;
+      const ranked = `document.querySelector(".todomoves")?.textContent.includes("Tidy rooms") === true`;
       await page.waitFor(ranked, { timeout: 30000 });
       // The words stand once shown: the device's older copy of the store must not take them off the page.
       const stands = async (name: string): Promise<void> => {
@@ -1224,7 +1224,7 @@ const SHOTS: readonly Shot[] = [
       await page.click(".inboxpage .act-canceldismiss");
     },
   },
-  // Done, before: the line opened in place, Done and Cancel at the two ends of one row.
+  // Done, before: the line opened in place, with its acts under it.
   {
     name: "todos-before",
     hash: "#/",

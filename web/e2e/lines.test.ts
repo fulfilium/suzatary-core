@@ -347,11 +347,14 @@ app.scene("a store's sync is drawn as a neutral pie, named in words", async () =
     await app.open(WRITE_BASE)
     await app.page.evaluate(`void (location.hash = "#/secretary/default")`)
     await app.page.untilHeld()
-    await app.page.waitFor(`document.querySelector("#syncing .syncline svg.pie") !== null`, { timeout: 15000 })
+    // Another store may sync at the same time, on a line of its own.
+    const line = `[...document.querySelectorAll("#syncing .syncline")].find((l) => l.textContent.startsWith("Syncing conversations"))`
+    await app.page.waitFor(`${line}?.querySelector("svg.pie") != null`, { timeout: 15000 })
     const [role, name, kind, words, bars] = await app.page.evaluate<[string, string, string, string, number]>(
       `(() => {
-         const p = document.querySelector("#syncing .syncline svg.pie")
-         return [p.getAttribute("role"), p.getAttribute("aria-label"), p.getAttribute("class"), p.closest(".syncline").textContent, document.querySelectorAll("progress").length]
+         const l = ${line}
+         const p = l.querySelector("svg.pie")
+         return [p.getAttribute("role"), p.getAttribute("aria-label"), p.getAttribute("class"), l.textContent, document.querySelectorAll("progress").length]
        })()`,
     )
     assert.equal(role, "img")

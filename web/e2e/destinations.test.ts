@@ -45,7 +45,7 @@ app.scene("the chain picker opens the OTHER chain's list, not the same list unde
 
   // The fixture's second chain holds one resolved todo, so nothing in it is open.
   const said = await app.page.evaluate<string>(`document.querySelector(".todospane .empty:not([hidden])").textContent`);
-  assert.match(said, /Nothing is open/, `the empty note should name the reason this list is empty: ${said}`);
+  assert.match(said, /Nothing to do now/, `the empty note should name the reason this list is empty: ${said}`);
   assert.equal(said.includes("filter"), false, "nobody narrowed a filter; do not tell them to widen one");
 
   const title = `document.querySelector("#view .pagetitle")?.textContent`;
