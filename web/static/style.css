@@ -4377,6 +4377,13 @@ h1[tabindex="-1"]:focus {
   overflow: clip;
 }
 
+/* The card has the round corners; the list inside it meets the lines above and below. */
+.todo-next .pile,
+.standlines .pile,
+.found .pile {
+  border-radius: 0;
+}
+
 .todo-next > * + *,
 .todo-next .fold-body,
 .standlines > * + * {
@@ -4415,8 +4422,15 @@ h1[tabindex="-1"]:focus {
   overflow: visible;
 }
 
-.listline > .fold {
+/* A line that counts what is under it stands as far from the card's edge as a row. */
+.listline > .fold,
+.goal > .fold,
+.todo-next > .settledtoday .fold {
   min-height: var(--tap);
+  padding-inline: var(--group-inset);
+}
+
+.listline > .fold {
   color: var(--ink);
   font-weight: 400;
 }
@@ -4441,8 +4455,6 @@ h1[tabindex="-1"]:focus {
 }
 
 .todo-next > .settledtoday .fold {
-  min-height: var(--tap);
-  padding: 0 var(--s-3);
   color: var(--ink);
   font: var(--t-control);
 }
@@ -4460,7 +4472,7 @@ h1[tabindex="-1"]:focus {
   font-weight: 600;
 }
 
-.rowdue.late,
+.rowdue.missed,
 .rowrefused {
   color: var(--act);
 }

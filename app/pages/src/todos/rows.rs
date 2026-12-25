@@ -163,7 +163,7 @@ impl Model {
         match shown {
             Shown::Past(past) => lines.push(line(
                 "due",
-                "rowdue late",
+                "rowdue missed",
                 &format!("Was due {}", day(past.due)),
             )),
             Shown::Next(_) | Shown::Waiting(_) => {
