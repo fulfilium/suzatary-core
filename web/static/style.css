@@ -3614,9 +3614,12 @@ h1[tabindex="-1"]:focus {
   overflow-wrap: anywhere;
 }
 
-/* The button is as tall as a finger needs, not one line of small type. */
+/* The button is as tall as a tap, its words at the foot, beside the line under it. */
 .heldsave .heldshow {
-  padding: var(--s-2) 0 var(--s-1);
+  display: flex;
+  align-items: flex-end;
+  min-height: var(--tap);
+  padding: var(--s-1) 0;
   text-align: left;
 }
 
