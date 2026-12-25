@@ -53,11 +53,11 @@ pub mod noticing;
 mod noting;
 pub mod oauth;
 mod params;
-mod patches;
 pub(crate) mod reply;
 pub mod route;
 mod secretary;
 mod settings;
+mod settling;
 pub mod sign_ins;
 mod stores;
 mod stream;
@@ -1244,16 +1244,15 @@ pub async fn executing(state: State) {
     executor::executing(state).await;
 }
 
-/// The patch sweep over `mirrors`, the token watch over `tokens` and each chain's watch; only the
+/// The sweep of settled cards, the token watch over `tokens` and each chain's watch; only the
 /// first chain pushes.
 pub fn watching(
     state: &State,
     first: &Chained,
     rest: Vec<Chained>,
-    mirrors: Arc<suzatary_io_sources::repos::Mirrors>,
     tokens: Arc<suzatary_io_access::github_tokens::GithubTokens>,
 ) {
-    tokio::spawn(patches::sweeping(state.clone(), mirrors));
+    tokio::spawn(settling::sweeping(state.clone()));
     tokio::spawn(token_expiry::watching(state.clone(), tokens));
     tokio::spawn(watch::watcher(
         first.caps,

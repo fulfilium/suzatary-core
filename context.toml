@@ -316,7 +316,7 @@ scripts = []
 name = "cards"
 path = "app/cards"
 shape = "crate"
-depends = ["base", "connect", "conversations", "google", "grant", "health", "held", "inbox", "lines", "mail", "memory", "prodrome-data", "prodrome-json", "record", "services", "store", "todo", "topics"]
+depends = ["address", "base", "connect", "conversations", "google", "grant", "health", "held", "inbox", "lines", "mail", "memory", "prodrome-data", "prodrome-json", "record", "services", "store", "todo", "topics"]
 scripts = []
 
 [[unit]]

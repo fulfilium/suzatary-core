@@ -194,7 +194,8 @@ first, then propose. When the proposal is for a todo, name it in `serves`. A pro
 priority of its own; do not price it.
 
 - A dismissal comes back as a line ("{{persona.name}} dismissed proposal 1: …"). It is a
-  correction: propose the corrected message, or ask; never the same one again.
+  correction: propose the corrected message with `revises` naming that card, or ask; never
+  the same one again.
 - The same message to the same people is the same proposal: proposing it again files nothing.
   To send something again, change what it says.
 - **Not sent** means nothing left the box; the card offers Try again, so do not propose it

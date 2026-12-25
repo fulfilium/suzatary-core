@@ -1412,8 +1412,8 @@ pub fn withdraw_trusted(
     root: &PublicKey,
     at: Datetime,
 ) -> Result<Vec<ProposalId>, Refusal> {
-    let swept = suzatary_cards::secretary::done_elsewhere::sweep(inbox, at, |proposal| {
-        let Proposal::Act(Act::Device(enrolment)) = proposal else {
+    let swept = suzatary_cards::secretary::done_elsewhere::sweep(inbox, at, |card| {
+        let Proposal::Act(Act::Device(enrolment)) = &card.asked.proposal else {
             return Ok(Seen::Waits);
         };
         let trusted = signatures::trusted_for(history, root, &enrolment.key)?;
