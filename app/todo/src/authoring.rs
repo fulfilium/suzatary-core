@@ -92,6 +92,9 @@ pub fn fresh_id(base: &str, known: &std::collections::BTreeSet<String>) -> Resul
 
 use suzatary_record::decoration::KINDS;
 
+/// What an edit that changes nothing is told.
+const UNCHANGED: &str = "nothing to save, this is what the todo already says";
+
 /// A cycle in force in a term, by what starts each round.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Recurrence {
@@ -488,9 +491,7 @@ pub fn update_todo(
     typeset: &dyn Typeset,
 ) -> Result<TodoEvent, Refusal> {
     if edit.is_empty() {
-        return Err(Refusal::bad_request(
-            "an edit must change something — nothing here differs from what is on the chain",
-        ));
+        return Err(Refusal::bad_request(UNCHANGED));
     }
     if !edit.detail.is_keep() && !edit.detail_append.is_keep() {
         return Err(Refusal::bad_request(
@@ -513,9 +514,7 @@ pub fn update_todo(
         (Patch::Set(text), _) if text.trim().is_empty() => MarkupSource::empty(),
         (Patch::Set(text), _) => admitted("detail", text, typeset)?,
         (Patch::Keep, Patch::Set(text)) if text.trim().is_empty() => {
-            return Err(Refusal::bad_request(
-                "an edit must change something — nothing here differs from what is on the chain",
-            ));
+            return Err(Refusal::bad_request(UNCHANGED));
         }
         (Patch::Keep, Patch::Set(text)) => {
             let existing = before.payload.detail.as_str();
@@ -643,15 +642,12 @@ pub fn confirm_todo(
     note: &str,
 ) -> Result<TodoEvent, Refusal> {
     let Some(before) = crate::todos::current(&sides.0, at, todo) else {
-        return Err(Refusal::not_found(format!(
-            "no todo with id {} on the chain",
-            shown(todo)
-        )));
+        return Err(Refusal::no_todo(todo));
     };
     let is_untrusted = |name: &str| untrusted.actors().iter().any(|a| a.as_str() == name);
     if !is_untrusted(before.actor.as_str()) {
         return Err(Refusal::conflict(format!(
-            "{} was last authored by {}, a trusted actor — there is nothing to confirm",
+            "{} is confirmed already, {} wrote it last",
             shown(before.todo.as_str()),
             shown(before.actor.as_str())
         )));
@@ -816,7 +812,7 @@ pub fn effects_after(
         .find(|goal| !held.situations().contains(goal))
     {
         return Err(Refusal::bad_request(format!(
-            "the todo moves no {}, so there is no move to drop",
+            "the todo does not help {}, so there is nothing to take off",
             shown(goal.as_str())
         )));
     }
@@ -943,10 +939,7 @@ fn moves_note(moving: &Moving) -> String {
 
 fn link_refusal(refused: Refused) -> Refusal {
     match refused {
-        Refused::NoSuchTodo(todo) => Refusal::not_found(format!(
-            "no todo with id {} on the chain",
-            shown(todo.as_str())
-        )),
+        Refused::NoSuchTodo(todo) => Refusal::no_todo(todo.as_str()),
         refused @ (Refused::Parts(_)
         | Refused::Itself(_)
         | Refused::NoMissed { .. }
@@ -1434,7 +1427,7 @@ mod tests {
 
         assert_eq!(
             confirm(&mine, "ada", "").unwrap_err().message(),
-            "'filething' was last authored by 'ada', a trusted actor — there is nothing to confirm"
+            "'filething' is confirmed already, 'ada' wrote it last"
         );
         assert_eq!(
             confirm(&theirs, "triage", "").unwrap_err().message(),

@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs"
 
 import d from "../src/wire/decoder"
 import wire from "../src/wire/generated/payload"
-import type { Entry } from "../src/wire/generated/wire"
+import type { FieldDrawing, Entry, Rich } from "../src/wire/generated/wire"
 import richkeep from "../src/app/richkeep"
 import { device } from "./blockdevice"
 import { fakeIndexedDB } from "./fakeidb"
@@ -22,8 +22,11 @@ const memory = () => {
   return Object.assign(store, { kept: async () => (await store.usage()).count })
 }
 
+const each = (r: Rich, f: (d: FieldDrawing) => FieldDrawing): Rich =>
+  ({ body: f(r.body), detail: f(r.detail), rationale: f(r.rationale), waiting_on: f(r.waiting_on) })
+
 const unrendered = (es: readonly Entry[]): Entry[] =>
-  es.map(e => (e.authored === null ? e : { ...e, authored: { ...e.authored, rich: { ...e.authored.rich, body: null, detail: null, rationale: null, waiting_on: null } } }))
+  es.map(e => (e.authored === null ? e : { ...e, authored: { ...e.authored, rich: each(e.authored.rich, d => d.kind === "drawn" ? { kind: "awaited", name: d.name } : d) } }))
 
 test("a fold the box rendered, kept and read back into the same fold unrendered, is the fold again", async () => {
   const store = memory()
@@ -39,15 +42,15 @@ test("an unconfirmed row is never filled, whatever this device holds for its sou
   const trusted = entries.find(e => !e.unconfirmed && e.authored !== null)
   const provisional = entries.find(e => e.unconfirmed && e.authored !== null)
   assert.ok(trusted !== undefined && provisional !== undefined && provisional.authored !== null && trusted.authored !== null)
-  const copied: Entry = { ...provisional, authored: { ...provisional.authored, body: trusted.authored.body, rich: { ...provisional.authored.rich, keys: trusted.authored.rich.keys } } }
+  const copied: Entry = { ...provisional, authored: { ...provisional.authored, body: trusted.authored.body, rich: trusted.authored.rich } }
   await richkeep.keep([trusted], fx)
   const [back] = await richkeep.fill(unrendered([copied]), fx)
-  assert.equal(back?.authored?.rich.body, null)
+  assert.equal(back?.authored?.rich.body.kind, "awaited")
 })
 
 test("a field the core named no key for is neither kept nor looked up", async () => {
   const keyless = (es: readonly Entry[]): Entry[] =>
-    es.map(e => (e.authored === null ? e : { ...e, authored: { ...e.authored, rich: { ...e.authored.rich, keys: { body: null, detail: null, rationale: null, waiting_on: null } } } }))
+    es.map(e => (e.authored === null ? e : { ...e, authored: { ...e.authored, rich: each(e.authored.rich, () => ({ kind: "source" })) } }))
   const none = { store: memory() }
   await richkeep.keep(keyless(entries), none)
   assert.equal(await none.store.kept(), 0)

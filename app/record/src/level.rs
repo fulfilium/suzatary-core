@@ -31,13 +31,9 @@ impl Level {
     /// A candidate that is made of other todos, whose levels are read and not set.
     pub fn over(&self, situation: &str, held: &[Term]) -> Result<Term, Refusal> {
         for term in held {
-            let parts = match Group::of_term(term) {
-                Some(group) => group.rule(),
-                None => Vec::from_iter(refs(term)).join(", "),
-            };
-            if !parts.is_empty() {
+            if Group::of_term(term).is_some() || !refs(term).is_empty() {
                 return Err(Refusal::conflict(format!(
-                    "{} is made of {parts} and has no judged level to set",
+                    "{} takes its level from its parts, so set the level of a part",
                     shown(situation)
                 )));
             }

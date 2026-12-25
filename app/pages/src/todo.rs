@@ -17,7 +17,8 @@ use suzatary_record::todo::{Patch, TodoPatch};
 use suzatary_record::wire::record::SubTodo;
 use suzatary_record::wire::{Does, Work};
 use suzatary_todo::wire::todo::{
-    Authored, AuthoredSource, Calibrated, Entry, FieldChange, Holds, Link, Neighbour, Reverses,
+    Authored, AuthoredSource, Calibrated, Entry, FieldChange, FieldDrawing, Holds, Link, Neighbour,
+    Reverses, Rich,
 };
 use suzatary_topics::secretary::build;
 use suzatary_topics::wire::topics::InboxState;
@@ -47,13 +48,15 @@ use crate::runtime::{
     pressed,
 };
 use crate::todoparts::{
-    Acting, Standing, Verb, acts, begin, chips, conflicts, headline, is_open, kind, markup, said,
-    worded,
+    Acting, NEEDED_FIRST, Standing, Verb, acts, begin, chips, conflicts, event_word, field_word,
+    headline, is_open, kind, markup, said, worded,
 };
 use crate::waiting::InboxRead;
 use crate::zone::{Offset, day_ms, minute, next_day_ms, utc_ms};
 use prosopon::{Held, Slot, answered, hold, read, watch};
 use viewtree::Answer;
+
+const UNDRAWN: &str = "Shown the way it was written, because it could not be drawn.";
 
 #[derive(Debug, Clone, FromJson, TS)]
 #[ts(rename = "TodoFlags")]
@@ -121,6 +124,8 @@ enum Shown<'a> {
     Unconfirmed,
     NoPage,
     Kept,
+    /// The box is still compiling this text.
+    OnItsWay,
     Undrawn,
 }
 
@@ -322,28 +327,30 @@ impl Model {
     /// How a field of the fold's row is drawn: as the box's typst where the box's page holds the
     /// HTML of this very text, else as its source.
     fn shown<'a>(&self, e: &Entry, key: Option<&'a str>) -> Shown<'a> {
-        let drawn = |k: &str| {
-            self.payload()
-                .and_then(|p| p.entry.authored.as_ref())
-                .is_some_and(|a| {
-                    [
-                        (&a.rich.keys.body, &a.rich.body),
-                        (&a.rich.keys.detail, &a.rich.detail),
-                        (&a.rich.keys.rationale, &a.rich.rationale),
-                        (&a.rich.keys.waiting_on, &a.rich.waiting_on),
-                    ]
-                    .into_iter()
-                    .any(|(key, html)| key.as_deref() == Some(k) && html.is_some())
-                })
+        if e.unconfirmed {
+            return Shown::Unconfirmed;
+        }
+        let Some(page) = self.payload() else {
+            return Shown::NoPage;
         };
-        match (e.unconfirmed, key, self.payload()) {
-            (true, _, _) => Shown::Unconfirmed,
-            (false, Some(k), Some(_)) if drawn(k) => Shown::Typst(k),
-            (false, _, None) => Shown::NoPage,
-            (false, _, Some(_)) => match self.parts() {
-                Parts::Ahead { .. } => Shown::Kept,
-                Parts::Level => Shown::Undrawn,
-            },
+        let held = key.and_then(|k| {
+            let a = page.entry.authored.as_ref()?;
+            drawings(&a.rich)
+                .into_iter()
+                .find(|d| d.name() == Some(k))
+                .map(|d| (k, d))
+        });
+        match (held, self.parts()) {
+            (Some((k, FieldDrawing::Drawn { .. })), _) => Shown::Typst(k),
+            (Some((_, FieldDrawing::Failed { .. })), _) => Shown::Undrawn,
+            (
+                Some((_, FieldDrawing::Awaited { .. } | FieldDrawing::Source)) | None,
+                Parts::Ahead { .. },
+            ) => Shown::Kept,
+            (
+                Some((_, FieldDrawing::Awaited { .. } | FieldDrawing::Source)) | None,
+                Parts::Level,
+            ) => Shown::OnItsWay,
         }
     }
 
@@ -515,7 +522,7 @@ impl Model {
             entry,
             of: entry.authored.as_ref()?,
             // A todo whose fulfillment its members make has no goals of its own.
-            does: if page.rule.is_empty() {
+            does: if page.parts.is_empty() {
                 Editable::of(entry, &page.moves)
             } else {
                 Editable::Holds
@@ -882,15 +889,11 @@ impl Model {
         let Some(r) = e.authored.as_ref().map(|a| &a.rich) else {
             return Vec::new();
         };
-        let pairs: Vec<(String, String)> = [
-            (&r.keys.body, &r.body),
-            (&r.keys.detail, &r.detail),
-            (&r.keys.rationale, &r.rationale),
-            (&r.keys.waiting_on, &r.waiting_on),
-        ]
-        .into_iter()
-        .filter_map(|(k, html)| Some((k.clone()?, html.clone()?)))
-        .collect();
+        let pairs: Vec<(String, String)> = drawings(r)
+            .into_iter()
+            .filter_map(FieldDrawing::drawn)
+            .map(|(key, html)| (key.to_owned(), html.to_owned()))
+            .collect();
         if pairs.is_empty() {
             Vec::new()
         } else {
@@ -945,7 +948,7 @@ impl Model {
                 };
                 self.defer = Deferring::Shut;
                 vec![Effect::Toast {
-                    words: format!("deferred {} to {day}", self.id),
+                    words: format!("Put off to {day}."),
                     kind: ToastKind::Info,
                 }]
             }
@@ -953,7 +956,7 @@ impl Model {
             Write::Level => {
                 self.level.saved(&self.id);
                 vec![Effect::Toast {
-                    words: format!("set the level of {}", self.id),
+                    words: "The level is set.".to_owned(),
                     kind: ToastKind::Info,
                 }]
             }
@@ -991,10 +994,10 @@ impl Model {
     fn offline(&self) -> Option<String> {
         match (&self.page.reading, &self.page.behind) {
             (Reading::Val { .. }, Some(prosopon::Behind { why: Some(why), .. })) => Some(format!(
-                "The box did not answer ({why}); this is the page as this tab last fetched it."
+                "I could not reach the box ({why}), so this is the page as I last read it."
             )),
             (Reading::Error { e }, _) if self.entry().is_some() => Some(format!(
-                "The box did not answer ({e}); this tab never fetched this todo's page."
+                "I could not reach the box ({e}), so its words stand here the way they were written."
             )),
             (Reading::Val { .. } | Reading::Loading | Reading::Error { .. }, _) => None,
         }
@@ -1003,21 +1006,27 @@ impl Model {
     fn block<'a>(&self, e: &Entry, key: Option<&'a str>) -> Option<&'a str> {
         match self.shown(e, key) {
             Shown::Typst(k) => Some(k),
-            Shown::Unconfirmed | Shown::NoPage | Shown::Kept | Shown::Undrawn => None,
+            Shown::Unconfirmed | Shown::NoPage | Shown::Kept | Shown::OnItsWay | Shown::Undrawn => {
+                None
+            }
         }
+    }
+
+    /// What stands under a field whose text the box refused to draw.
+    fn undrawn(&self, e: &Entry, key: Option<&str>) -> Option<Node<Msg>> {
+        matches!(self.shown(e, key), Shown::Undrawn).then(|| para("legend", UNDRAWN))
     }
 
     fn head(&self, e: &Entry) -> Node<Msg> {
         let a = e.authored.as_ref();
         let body = a.map(|a| {
-            let key = self.block(e, a.rich.keys.body.as_deref());
+            let key = self.block(e, a.rich.body.name());
             view! { Div "todolead" [markup("todobody", key, &a.body)] }
         });
-        let note = a.and_then(|a| match self.shown(e, a.rich.keys.body.as_deref()) {
-            Shown::Typst(_) | Shown::Kept => None,
+        let note = a.and_then(|a| match self.shown(e, a.rich.body.name()) {
+            Shown::Typst(_) | Shown::NoPage | Shown::Kept | Shown::OnItsWay => None,
             Shown::Unconfirmed => Some("Shown the way it was written until you confirm it."),
-            Shown::Undrawn => Some("Shown the way it was written: Typst could not draw it."),
-            Shown::NoPage => Some("Plain text: this tab has no rendered page for this todo yet."),
+            Shown::Undrawn => Some(UNDRAWN),
         });
         view! { Div "todohead" [
             self.fulfil(e),
@@ -1036,7 +1045,7 @@ impl Model {
         let held: Vec<Node<Msg>> = f
             .groups()
             .holding(&self.id)
-            .map(|g| view! { A "chip cat" {Href => Place::Todo(g).href()} [g] })
+            .map(|g| view! { A "chip cat" {Href => Place::Todo(g).href()} [self.titled(g)] })
             .collect();
         (!held.is_empty()).then(|| view! { Div "cardmeta" [held] })
     }
@@ -1054,7 +1063,7 @@ impl Model {
         let said = match needs.and_then(|n| n.listed(&e.todo)) {
             None => Some(view! { Span "todopct" [own] }),
             Some(Listed::Raised { by, .. }) => Some(
-                view! { Span "todoraised" ["raised by ", view! { A {Href => Place::Todo(by).href()} [titled(by)] }] },
+                view! { Span "todoraised" [NEEDED_FIRST, view! { A {Href => Place::Todo(by).href()} [titled(by)] }] },
             ),
             Some(Listed::Priced { .. } | Listed::Missed { .. } | Listed::Unpriced) => None,
         };
@@ -1076,15 +1085,14 @@ impl Model {
             claim(e),
             self.proposed(),
             self.curve(e),
-            Some(payload.map_or_else(
-                || {
-                    para(
-                        "legend",
-                        "Its links and history come with its page from the box.",
-                    )
-                },
-                |p| self.history(p),
-            )),
+            match &self.page.reading {
+                Reading::Loading => None,
+                Reading::Val { v } => Some(self.history(v)),
+                Reading::Error { .. } => Some(para(
+                    "legend",
+                    "Its links and its history are on the box, so they are not here now.",
+                )),
+            },
         ]
         .into_iter()
         .flatten()
@@ -1146,7 +1154,7 @@ impl Model {
     }
 
     fn level_box(&self, e: &Entry) -> Option<Node<Msg>> {
-        e.authored.as_ref().filter(|a| kind(a) == SITUATION)?;
+        is_goal(e).then_some(())?;
         Some(
             view! { Div "why editbox levelbox" [self.level.view(&e.todo, level::now_of(e)).map(Msg::Level)] },
         )
@@ -1158,25 +1166,25 @@ impl Model {
             .as_ref()
             .filter(|a| !a.detail.is_empty())
             .map(|a| {
-                let key = self.block(e, a.rich.keys.detail.as_deref());
+                let key = self.block(e, a.rich.detail.name());
                 view! { Div "why" [
                     Disclosure::new("Detail", self.fold(Part::Detail), "detailbody")
-                        .drawn("", Msg::Flip(Part::Detail), || vec![markup("todobody", key, &a.detail)]),
+                        .drawn("", Msg::Flip(Part::Detail), || vec![view! { Div [markup("todobody", key, &a.detail), self.undrawn(e, a.rich.detail.name())] }]),
                 ] }
             });
-        let rule = self.payload().and_then(|p| rule(&p.rule));
+        let parts = self.payload().and_then(|p| parts(&p.parts));
         let why = match Standing::of_entry(e) {
             Standing::Absent => None,
             Standing::Value(_) | Standing::OnLoop(_) | Standing::Unlinked(_) => {
                 self.payload().map(|p| why(&p.why, self.dated()))
             }
         };
-        view! { Div "reading" [detail, rule, why] }
+        view! { Div "reading" [detail, parts, why] }
     }
 
     fn content(&self, e: &Entry) -> Node<Msg> {
         let Some(a) = &e.authored else {
-            return view! { Section [para("legend", "The chain holds no Authored record for this todo — only lifecycle events.")] };
+            return view! { Section [para("legend", "The words of this todo are not here yet, only what happened to it.")] };
         };
         let rich = |key: Option<&str>, source: &str, class: &str| {
             markup(class, self.block(e, key), source)
@@ -1185,10 +1193,11 @@ impl Model {
             vec![
                 view! { H2 ["Waiting on"] },
                 rich(
-                    a.rich.keys.waiting_on.as_deref(),
+                    a.rich.waiting_on.name(),
                     &a.waiting_on,
                     "todobody waitingbody",
                 ),
+                view! { Div [self.undrawn(e, a.rich.waiting_on.name())] },
             ]
         });
         let checklist =
@@ -1196,17 +1205,18 @@ impl Model {
         let rationale = (!a.rationale.is_empty()).then(|| {
             let joined = a.rationale.join(" ");
             vec![
-                view! { H2 ["Rationale"] },
-                match a.rich.rationale.as_deref() {
+                view! { H2 ["The reason given"] },
+                match a.rich.rationale.drawn() {
                     None => view! { Ul "rationale" [a.rationale.iter().map(|l| view! { Li [l.as_str()] }).collect::<Vec<_>>()] },
-                    Some(_) => rich(a.rich.keys.rationale.as_deref(), &joined, "todobody rationalebody"),
+                    Some(_) => rich(a.rich.rationale.name(), &joined, "todobody rationalebody"),
                 },
+                view! { Div [self.undrawn(e, a.rich.rationale.name())] },
             ]
         });
         let source = a
             .source
             .as_ref()
-            .map(|s| vec![view! { H2 ["Source message"] }, source_block(s)]);
+            .map(|s| vec![view! { H2 ["The mail it came from"] }, source_block(s)]);
         view! { Section "todocontent" [waiting, checklist, rationale, source] }
     }
 
@@ -1406,7 +1416,7 @@ impl Model {
                 Sampled::Nothing => return None,
                 Sampled::Unheld => para(
                     "legend",
-                    "No curve yet: this browser does not hold this todo's events. It draws once they sync.",
+                    "This device does not have the history of this todo yet. The curve comes with it.",
                 ),
                 Sampled::Drawn { drawn } => crate::part::part(
                     &self.id,
@@ -1417,15 +1427,16 @@ impl Model {
             },
         };
         Some(view! { Section "pricebox" [
-            view! { H2 "priceheading" ["Fulfillment, 30 days"] },
+            view! { H2 "priceheading" ["The next 30 days"] },
             view! { Div "curvebox" [inside] },
         ] })
     }
 
     fn noted(&self, p: &TodoPayload) -> Option<Node<Msg>> {
-        let held = crate::todoparts::reaching(
+        let held = crate::todoparts::reaching_from(
             &p.context,
             &self.id,
+            &|todo| self.titled(todo),
             self.fold(Part::Context),
             "contextrest",
             Msg::Flip(Part::Context),
@@ -1436,18 +1447,61 @@ impl Model {
         ] })
     }
 
+    fn neighbour(&self, n: &Neighbour) -> Node<Msg> {
+        view! { A "linkrow" {Data("todo") => n.todo.clone(), Href => Place::Todo(&n.todo).href()} [
+            value(Standing::of_neighbour(n), PieKind::Judgement),
+            view! { Span "linktitle" [self.titled(&n.todo)] },
+            chip(&serde_json::to_value(n.state).ok().and_then(|v| v.as_str().map(str::to_owned)).unwrap_or_default(), if n.state == suzatary_todo::wire::todo::EntryState::Open { "" } else { "done" }),
+            n.unconfirmed.then(|| chip("unconfirmed", "prov")),
+            mark(Mark::Chevron),
+        ] }
+    }
+
+    fn links(&self, p: &TodoPayload) -> Option<Node<Msg>> {
+        let half = |ns: &[Neighbour], head: &str| {
+            (!ns.is_empty()).then(|| {
+                vec![
+                    view! { H3 "linkhead" [format!("{head} ({})", ns.len())] },
+                    view! { Div "linklist" [ns.iter().map(|n| self.neighbour(n)).collect::<Vec<_>>()] },
+                ]
+            })
+        };
+        let (out, back) = (
+            half(&p.links.out, "Links to"),
+            half(&p.links.inward, "Linked from"),
+        );
+        (out.is_some() || back.is_some()).then(|| {
+            view! { Section "linksection" [
+                view! { H2 ["Links"] },
+                out,
+                back,
+                para("legend", "These come from the words of the todos: one names the other."),
+            ] }
+        })
+    }
+
+    fn calibration(&self, c: &Calibrated) -> Node<Msg> {
+        view! { Li "tlitem" [
+            view! { Div "tlhead" [
+                view! { Strong [self.titled(&c.group)] },
+                view! { Span "meta" [format!("{} · {}", minute(&self.context.offsets, &c.at), c.actor)] },
+            ] },
+            diff(Some(&c.changes)),
+        ] }
+    }
+
     fn history(&self, p: &TodoPayload) -> Node<Msg> {
         let n = p.stream.len();
         view! { Div "historyparts" [
-            links(p),
+            self.links(p),
             view! { Div "history" [
                 Disclosure::new(format!("History ({n} {})", suzatary_base::spelling::plural(n, "event", "events")), self.fold(Part::History), "historybody").drawn("", Msg::Flip(Part::History), || vec![view! { Div "historybody" [
                 self.dated(),
                 para("legend", "Oldest first."),
                 view! { Ol "timeline" [p.stream.iter().map(|l| event(&self.context.offsets, l, p.diffs.get(&l.hash), &p.stream)).collect::<Vec<_>>()] },
                 (!p.calibrated.is_empty()).then(|| view! { Div "calibrated" [
-                    view! { H3 ["Calibration of the groups that hold it"] },
-                    view! { Ul "timeline" [p.calibrated.iter().map(|c| calibration(&self.context.offsets, c)).collect::<Vec<_>>()] },
+                    view! { H3 ["How much it counts in its goals"] },
+                    view! { Ul "timeline" [p.calibrated.iter().map(|c| self.calibration(c)).collect::<Vec<_>>()] },
                 ] }),
                 ] }]),
             ] },
@@ -1467,6 +1521,10 @@ impl Kinded for Link {
     }
 }
 
+fn drawings(r: &Rich) -> [&FieldDrawing; 4] {
+    [&r.body, &r.detail, &r.rationale, &r.waiting_on]
+}
+
 fn why(w: &suzatary_todo::reading::Why, dated: Option<Node<Msg>>) -> Node<Msg> {
     use suzatary_todo::reading::{Part, Why};
     fn item(p: &Part) -> Node<Msg> {
@@ -1482,15 +1540,12 @@ fn why(w: &suzatary_todo::reading::Why, dated: Option<Node<Msg>>) -> Node<Msg> {
         Why::Priced {
             heading,
             says,
-            passes,
             parts,
         } => view! { Section "whytree" [
             view! { H2 [heading.as_str()] },
             dated,
             para("says", says.as_str()),
-            passes.iter().map(|l| para("pass", l.as_str())).collect::<Vec<_>>(),
             (!parts.is_empty()).then(|| view! { Ul "tree" [parts.iter().map(item).collect::<Vec<_>>()] }),
-            (!parts.is_empty()).then(|| para("legend", "Each part is priced at the moment its parent read it. The box computed every number.")),
         ] },
         Why::Leveled {
             heading,
@@ -1512,7 +1567,7 @@ fn source_block(s: &AuthoredSource) -> Node<Msg> {
         view! { Dt ["date"] }, view! { Dd [s.date.as_str()] },
     ] };
     if s.hash.is_empty() {
-        return view! { Div [facts, para("legend", "No message hash was recorded with this todo, so there is nothing to open.")] };
+        return view! { Div [facts, para("legend", "The mail itself was not kept with this todo, so there is nothing to open.")] };
     }
     view! { Div [
         view! { A "sourcelink" {Href => Place::Message(&s.hash).href()} [
@@ -1533,13 +1588,17 @@ fn claim(e: &Entry) -> Option<Node<Msg>> {
         ClaimedState::Cancelled => "cancelled",
     };
     Some(view! { P "claim" [
-        chip(&format!("claimed {claimed}"), "prov"),
-        " An untrusted actor recorded this outcome. The pricing fold does not apply it until a trusted actor re-appends it, so the number above still treats this todo as open.",
+        chip(&format!("said to be {claimed}"), "prov"),
+        " You have not confirmed this. If it is true, say so here yourself. Until then the number above treats this todo as open.",
     ] })
 }
 
 fn short(hash: &str) -> Node<Msg> {
     view! { Code "hash" {Title => hash.to_owned()} [hash.get(..12).unwrap_or(hash)] }
+}
+
+fn is_goal(e: &Entry) -> bool {
+    e.authored.as_ref().is_some_and(|a| kind(a) == SITUATION)
 }
 
 fn conflicts_block(e: &Entry) -> Option<Node<Msg>> {
@@ -1561,19 +1620,19 @@ fn conflicts_block(e: &Entry) -> Option<Node<Msg>> {
         para(
             "conflictstate",
             format!(
-                "Its state is {}; it is filed open while any version is.",
-                said.join(" or ")
+                "One version says {}. It counts as open until you settle it.",
+                said.join(" and another says ")
             ),
         )
     });
     let candidates = (e.candidates.len() > 1).then(|| {
         view! { Ol "candidates" [e.candidates.iter().map(|v| view! { Li [
             para("legend", format!("{}, {}", v.actor, v.at.get(..10).unwrap_or_default())),
-            markup("todobody", v.rich.keys.body.as_deref().filter(|_| v.rich.body.is_some()), &v.body),
+            markup("todobody", v.rich.body.drawn().map(|(key, _)| key), &v.body),
         ] }).collect::<Vec<_>>()] }
     });
     let list = view! { Ul "conflictlist" [cs.iter().map(|(kind, hashes)| {
-        let mut parts: Vec<Node<Msg>> = vec![view! { Strong [*kind] }, text(": ")];
+        let mut parts: Vec<Node<Msg>> = vec![view! { Strong [event_word(kind)] }, text(": ")];
         for (i, h) in hashes.iter().enumerate() {
             if i > 0 {
                 parts.push(text(", "));
@@ -1582,46 +1641,18 @@ fn conflicts_block(e: &Entry) -> Option<Node<Msg>> {
         }
         view! { Li [parts] }
     }).collect::<Vec<_>>()] };
+    let number = if is_goal(e) {
+        "a new level under “Set the level”"
+    } else {
+        "a new deadline or repeat"
+    };
     Some(view! { Section "conflictbox" {Role => "status"} [
-        view! { H2 ["Concurrent writes"] },
+        view! { H2 ["Changed in two places"] },
         states,
         candidates,
         list,
-        para("conflictwhat", "Two writers changed this at once, and every version stands until it is settled. Under Edit, changing the words settles the words, and a new deadline or repeat settles the number. A plain number is set at the terminal: suzatary todo update --percent. Until then the number is the most urgent version's."),
+        para("conflictwhat", format!("This was changed in two places at once, so you see every version. Save new words under Edit to settle the words, and {number} to settle the number. Until then the number is the most urgent version's.")),
     ] })
-}
-
-fn neighbour(n: &Neighbour) -> Node<Msg> {
-    view! { A "linkrow" {Data("todo") => n.todo.clone(), Href => Place::Todo(&n.todo).href()} [
-        value(Standing::of_neighbour(n), PieKind::Judgement),
-        view! { Code "linkid" [n.todo.as_str()] },
-        chip(&serde_json::to_value(n.state).ok().and_then(|v| v.as_str().map(str::to_owned)).unwrap_or_default(), if n.state == suzatary_todo::wire::todo::EntryState::Open { "" } else { "done" }),
-        n.unconfirmed.then(|| chip("unconfirmed", "prov")),
-        mark(Mark::Chevron),
-    ] }
-}
-
-fn links(p: &TodoPayload) -> Option<Node<Msg>> {
-    let half = |ns: &[Neighbour], head: &str| {
-        (!ns.is_empty()).then(|| {
-            vec![
-                view! { H3 "linkhead" [format!("{head} ({})", ns.len())] },
-                view! { Div "linklist" [ns.iter().map(neighbour).collect::<Vec<_>>()] },
-            ]
-        })
-    };
-    let (out, back) = (
-        half(&p.links.out, "Links to"),
-        half(&p.links.inward, "Linked from"),
-    );
-    (out.is_some() || back.is_some()).then(|| {
-        view! { Section "linksection" [
-            view! { H2 ["Links"] },
-            out,
-            back,
-            para("legend", "Derived from content — an explicit #link(\"todo:…\"), or an id spelled in prose. The chain stores no link."),
-        ] }
-    })
 }
 
 /// A quoted string is prose and wraps; any other literal is structure, shown whole in its own
@@ -1636,39 +1667,29 @@ fn printed(v: &str) -> Node<Msg> {
     }
 }
 
-fn rule(lines: &[String]) -> Option<Node<Msg>> {
-    let (first, rest) = lines.split_first()?;
-    Some(view! { Section "grouprule" [
-        view! { H2 ["How this group is composed"] },
-        para("says", first.as_str()),
-        (!rest.is_empty()).then(|| view! { Ul "rationale" [rest.iter().map(|l| view! { Li [l.as_str()] }).collect::<Vec<_>>()] }),
-    ] })
-}
-
-fn calibration(offsets: &[Offset], c: &Calibrated) -> Node<Msg> {
-    view! { Li "tlitem" [
-        view! { Div "tlhead" [
-            view! { Strong [c.group.as_str()] },
-            view! { Span "meta" [format!("{} · {}", minute(offsets, &c.at), c.actor)] },
-        ] },
-        diff(Some(&c.changes)),
-    ] }
+fn parts(of: &[suzatary_todo::rule::GroupPart]) -> Option<Node<Msg>> {
+    (!of.is_empty()).then(|| {
+        view! { Section "groupparts" [
+            view! { H2 ["What it is made of"] },
+            view! { Ul "rationale" [of.iter().map(|part| view! { Li [
+                view! { A {Href => Place::Todo(&part.todo).href()} [part.title.as_str()] },
+                part.counts.words().map(|words| format!(", {words}")),
+            ] }).collect::<Vec<_>>()] },
+        ] }
+    })
 }
 
 fn diff(changes: Option<&Vec<FieldChange>>) -> Option<Node<Msg>> {
     let changes = changes?;
     if changes.is_empty() {
-        return Some(para(
-            "meta",
-            "no content change against the previous Authored record",
-        ));
+        return Some(para("meta", "The words are the same as before."));
     }
     Some(
         view! { Dl "diff" [changes.iter().flat_map(|c| if c.before.is_empty() {
-            vec![view! { Dt [c.field.as_str()] }, view! { Dd "now" [printed(&c.after)] }]
+            vec![view! { Dt [field_word(&c.field)] }, view! { Dd "now" [printed(&c.after)] }]
         } else {
             vec![
-                view! { Dt [c.field.as_str()] },
+                view! { Dt [field_word(&c.field)] },
                 view! { Dd "was" [printed(&c.before)] },
                 view! { Dd "now" [view! { Span "arrow" ["→"] }, printed(&c.after)] },
             ]
@@ -1686,7 +1707,7 @@ fn reversal(r: &Reverses, stream: &[Link]) -> Option<&'static str> {
                 Some("Cancelled") => "undid cancellation",
                 Some("Reopened") => "undid reopening",
                 Some("SpecRevised") => "undid a price change",
-                Some("Authored") => "undid a content edit",
+                Some("Authored") => "undid a change of words",
                 Some(_) | None => "undid the previous act",
             },
         ),
@@ -1712,9 +1733,9 @@ fn event(
         ),
     };
     view! { Li "tlitem" [
-        view! { Div "tlhead" [view! { Strong [l.kind()] }, act, meta] },
+        view! { Div "tlhead" [view! { Strong [event_word(l.kind())] }, act, meta] },
         diff(changes),
-        view! { Div "hashes" ["hash ", short(&l.hash), l.parents.is_empty().then_some(" · genesis")] },
+        view! { Div "hashes" ["hash ", short(&l.hash)] },
     ] }
 }
 

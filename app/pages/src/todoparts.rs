@@ -204,7 +204,11 @@ pub(crate) fn press<A>(
         EntryState::Cancelled => "cancelled",
     };
     vec![Effect::Toast {
-        words: format!("{} is {state} — nothing to {}", e.todo, verb.nothing_to()),
+        words: format!(
+            "“{}” is {state}, so there is nothing to {}",
+            headline(e),
+            verb.nothing_to()
+        ),
         kind: ToastKind::Error,
     }]
 }
@@ -236,6 +240,35 @@ pub(crate) fn kind(a: &Authored) -> &str {
     match &a.block {
         Block::Decision => "decision",
         Block::Todo { name } => name,
+    }
+}
+
+/// A field of a record as a person calls it, from the name a change prints; a line of calibration
+/// already names its part in words.
+#[must_use]
+pub(crate) fn field_word(field: &str) -> &str {
+    match field {
+        "body" => "title",
+        "spec" | "priority" => "price",
+        "rationale" => "the reason given",
+        "waiting_on" => "waiting on",
+        "moves" => "what it does for goals",
+        "subtodos" => "checklist",
+        said => said,
+    }
+}
+
+/// What an event did to a todo, in words, from the kind the event prints.
+#[must_use]
+pub(crate) fn event_word(kind: &str) -> &str {
+    match kind {
+        "Created" => "Added",
+        "Tended" => "Done once",
+        "Authored" => "Words written",
+        "SpecRevised" => "Price changed",
+        "EffectsRevised" => "Goals it helps changed",
+        "EntryRevised" => "A note changed",
+        said => said,
     }
 }
 
@@ -325,28 +358,35 @@ pub(crate) fn state_chip<M>(e: &Entry) -> Node<M> {
     }
 }
 
-/// The chips under a todo's title: its state, kind, provenance, conflicts and checklist.
+/// The chips under a todo's title: its state, that it is a decision, provenance, conflicts and
+/// checklist.
 #[must_use]
 pub(crate) fn chips<M>(e: &Entry) -> Node<M> {
-    let a = e.authored.as_ref();
+    let decided = |a: &Authored| match &a.block {
+        Block::Decision => Some(chip("decision", "kind")),
+        Block::Todo { .. } => None,
+    };
     view! { Div "cardmeta" [
         state_chip(e),
-        a.map(|a| chip(kind(a), "kind")),
+        e.authored.as_ref().and_then(decided),
         e.unconfirmed.then(|| chip("unconfirmed", "prov")),
         (!conflicts(e).is_empty()).then(|| chip("conflict", "prov")),
         subtodos(e).map(|s| chip(&s, "")),
     ] }
 }
 
+/// What stands before the todo that waits on this one and gives it its place in the list.
+pub(crate) const NEEDED_FIRST: &str = "needed first for: ";
+
 /// Its title: the box's block once the row carries the HTML, so one reading draws one list; else
 /// its words, or the id with no record.
 #[must_use]
 pub(crate) fn title<M>(e: Option<&Entry>, id: &str) -> Node<M> {
     match e.and_then(|e| e.authored.as_ref().map(|a| (e, a))) {
-        Some((e, a)) if !e.unconfirmed && a.rich.body.is_some() => {
-            view! { Span "rowtitle" [a.rich.keys.body.as_deref().map(|k| viewtree::node::block(k, headline(e)))] }
-        }
-        Some((e, _)) => view! { Span "rowtitle assource" [headline(e)] },
+        Some((e, a)) => match a.rich.body.drawn().filter(|_| !e.unconfirmed) {
+            Some((k, _)) => view! { Span "rowtitle" [viewtree::node::block(k, headline(e))] },
+            None => view! { Span "rowtitle assource" [headline(e)] },
+        },
         None => view! { Span "rowtitle" [id] },
     }
 }
@@ -550,19 +590,21 @@ pub(crate) fn said<A>(acting: Acting, title: &str, undo: impl FnOnce(Verb) -> A)
 const IN_VIEW: usize = 3;
 
 /// The entries that reach `todo`, nearest first: each one's kind, the group or situation that
-/// holds it (left out where `todo` holds it), a mark for each candidate of a conflict, and its
-/// words as text. The entries past [`IN_VIEW`] sit in a disclosure that `flip` toggles.
+/// holds it by the title `titled` gives it (left out where `todo` holds it), a mark for each
+/// candidate of a conflict, and its words as text. The entries past [`IN_VIEW`] sit in a
+/// disclosure that `flip` toggles.
 #[must_use]
-pub(crate) fn reaching<M: Clone + 'static>(
+pub(crate) fn reaching_from<M: Clone + 'static>(
     held: &[Reaching],
     todo: &str,
+    titled: &dyn Fn(&str) -> String,
     rest: Fold,
     id: &str,
     flip: M,
 ) -> Option<Node<M>> {
     let (shown, folded) = held.split_at(IN_VIEW.min(held.len()));
     let list = |entries: &[Reaching]| {
-        view! { Ul "rationale" [entries.iter().map(|r| entry_line(r, todo)).collect::<Vec<_>>()] }
+        view! { Ul "rationale" [entries.iter().map(|r| entry_line(r, todo, titled)).collect::<Vec<_>>()] }
     };
     (!held.is_empty()).then(|| {
         view! { Div "entries" [
@@ -572,7 +614,7 @@ pub(crate) fn reaching<M: Clone + 'static>(
     })
 }
 
-fn entry_line<M>(r: &Reaching, todo: &str) -> Node<M> {
+fn entry_line<M>(r: &Reaching, todo: &str, titled: &dyn Fn(&str) -> String) -> Node<M> {
     let kind = match r.kind {
         EntryKind::Note => "note",
         EntryKind::Decision => "decision",
@@ -580,7 +622,7 @@ fn entry_line<M>(r: &Reaching, todo: &str) -> Node<M> {
     };
     view! { Li [
         chip(kind, "kind"),
-        (r.ancestor != todo).then(|| view! { A "chip cat" {Href => Place::Todo(&r.ancestor).href()} [r.ancestor.as_str()] }),
+        (r.ancestor != todo).then(|| view! { A "chip cat" {Href => Place::Todo(&r.ancestor).href()} [titled(&r.ancestor)] }),
         match r.standing {
             EntryStanding::Conflict => Some(chip("conflict", "prov")),
             EntryStanding::InForce => None,

@@ -102,7 +102,7 @@ fn two_todos_on_a_loop_show_it_on_both_pages_and_a_revise_heals_both() {
         assert_eq!(
             looped.why,
             suzatary_todo::reading::Why::Unpriced {
-                says: format!("It has no number now: it is {text}."),
+                says: format!("It has no number: it is {text}."),
             }
         );
         let healed = page(&read, &policy, at(6), todo);

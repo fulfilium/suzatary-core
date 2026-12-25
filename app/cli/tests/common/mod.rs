@@ -43,7 +43,7 @@ use suzatary_record::record::{
 use suzatary_server::serve::card_keys::CardKeys;
 use suzatary_server::serve::{self, Chained, State};
 use suzatary_services::repository::{Repository, RepositoryError};
-use suzatary_todo::render::{Html, Render};
+use suzatary_todo::render::{Cached, Html, Render};
 use suzatary_topics::secretary::answers::{AnswerError, Answers};
 use suzatary_triage::mail::corpus::{Corpus, CorpusError};
 use suzatary_triage::mail::junk;
@@ -659,13 +659,14 @@ impl Render for FakeRender {
         Ok(Html::from_render(html))
     }
 
-    fn cached(&self, markup: &Escaped) -> Option<Html> {
+    fn cached(&self, markup: &Escaped) -> Cached {
         self.compiled
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .get(markup.as_str())
-            .cloned()
-            .map(Html::from_render)
+            .map_or(Cached::Awaited, |html| {
+                Cached::Drawn(Html::from_render(html.clone()))
+            })
     }
 
     fn warm(&self, markup: &[Escaped]) -> usize {

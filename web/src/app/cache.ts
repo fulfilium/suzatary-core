@@ -17,7 +17,7 @@ export function cacheKey(): string {
 export const MAX_CHARS = 700_000;
 
 function slimAuthored(authored: Authored): Authored {
-  return { ...authored, detail: "", rich: { ...authored.rich, detail: null } };
+  return { ...authored, detail: "", rich: { ...authored.rich, detail: { kind: "source" } } };
 }
 
 /** One entry without `detail`, `rich.detail` and `stream`, which a card never draws. */

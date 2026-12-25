@@ -11,16 +11,19 @@ fn todo_entry() -> impl Strategy<Value = Value> {
         any::<bool>(),
     )
         .prop_map(|(state, unconfirmed, rendered, (value, on_loop, unlinked), subs, waiting, conflicted)| {
-            let html = |v: &str| if rendered { json!(format!("<p>{v}</p>")) } else { Value::Null };
-            let key = |v: &str| if unconfirmed { Value::Null } else { json!(format!("k-{v}")) };
+            let drawing = |field: &str, v: &str| match (unconfirmed, rendered) {
+                (true, true | false) => json!({"kind": "source"}),
+                (false, true) => json!({"kind": "drawn", "name": format!("k-{field}"), "html": format!("<p>{v}</p>")}),
+                (false, false) => json!({"kind": "awaited", "name": format!("k-{field}")}),
+            };
             json!({
                 "todo": "renewcard", "state": state, "states": if conflicted { json!([state, "open"]) } else { json!([state]) },
                 "at": if state == "open" { "" } else { "2026-09-02T10:00:00" }, "claimed": "", "value": value,
                 "loop": on_loop, "unlinked": unlinked, "moves": [], "recurring": false, "noted": [], "unconfirmed": unconfirmed,
                 "conflicts": if conflicted { json!({"Authored": ["a1", "a2"]}) } else { json!({}) },
                 "authored": {
-                    "rich": {"body": html("Renew"), "detail": html("Soon"), "rationale": Value::Null, "waiting_on": Value::Null,
-                        "keys": {"body": key("body"), "detail": key("detail"), "rationale": Value::Null, "waiting_on": Value::Null}},
+                    "rich": {"body": drawing("body", "Renew"), "detail": drawing("detail", "Soon"),
+                        "rationale": {"kind": "source"}, "waiting_on": {"kind": "source"}},
                     "block": {"kind": "todo", "name": "todo"}, "created": "2026-08-01", "body": "*Renew* the card", "text": "Renew the card",
                     "detail": "Soon", "waiting_on": if waiting { "the bank" } else { "" }, "rationale": ["it expires"],
                     "spec": {"kind": "recur", "todo": "renewcard", "term": {"kind": "curve", "points": [
@@ -38,10 +41,10 @@ fn todo_payload() -> impl Strategy<Value = Value> {
         json!({
             "todo": "renewcard", "at": "2026-09-04T12:00:00", "entry": entry,
             "why": if priced {
-                json!({"type": "Priced", "heading": "Why this number — 30.0%", "says": "30.0%: a ramp.", "passes": ["Last pass: never."],
+                json!({"type": "Priced", "heading": "Why this number, 30.0%", "says": "30.0%: a ramp.",
                     "parts": [{"says": "a: 30.0%", "parts": []}]})
             } else {
-                json!({"type": "Unpriced", "says": "The chain records no priority spec for this todo."})
+                json!({"type": "Unpriced", "says": "Nobody has said how urgent this is yet."})
             },
             "stream": [
                 {"hash": "a1", "parents": [], "literal": "Created(...)", "holds": "event", "kind": "Created", "todo": "renewcard",
@@ -50,7 +53,8 @@ fn todo_payload() -> impl Strategy<Value = Value> {
                     "actor": "ada", "at": "2026-08-02T09:00:00", "note": "", "reverses": {"kind": "undo", "of": "a1"}},
             ],
             "diffs": {"a1": [{"field": "body", "before": "", "after": "'Renew'"}]},
-            "rule": ["all of: a, b"],
+            "parts": [{"todo": "a", "title": "A", "counts": {"type": "Most"}},
+                {"todo": "b", "title": "B", "counts": {"type": "LessThan", "title": "A"}}],
             "moves": [], "context": [],
             "calibrated": [{"group": "g", "object": "g1", "actor": "ada", "at": "2026-08-03T09:00:00", "changes": [{"field": "weight of renewcard", "before": "1", "after": "2"}]}],
             "links": {"out": [{"todo": "other", "state": "open", "value": 0.5, "loop": Value::Null, "unlinked": "", "unconfirmed": false}], "in": []},
@@ -408,25 +412,27 @@ fn drawn_with_fold(payload: &Value, entry: &Value) -> String {
 
 proptest! {
     /// Law: an edit this device kept to a todo with a number, after the box's page was read, draws as the edit, its parts from
-    /// the page dated by the page's reading, and never says Typst could not draw it; the same text
-    /// the page holds with no HTML for it still says so, undated.
+    /// the page dated by the page's reading, and never says it could not be drawn; the same text
+    /// the page holds undated says so only when typst refused it, never while the box compiles it.
     #[test]
-    fn a_kept_edit_draws_as_the_edit_and_dates_the_page(payload in todo_payload(), kept: bool) {
+    fn a_kept_edit_draws_as_the_edit_and_dates_the_page(payload in todo_payload(), kept: bool, refused: bool) {
         let mut payload = payload;
         payload["entry"]["unconfirmed"] = json!(false);
         payload["links"] = json!({"out": [], "in": []});
         payload["entry"]["value"] = json!(0.3);
         let mut entry = payload["entry"].clone();
-        entry["authored"]["rich"]["body"] = Value::Null;
-        entry["authored"]["rich"]["keys"]["body"] = json!("k-new");
+        entry["authored"]["rich"]["body"] = json!({"kind": "awaited", "name": "k-new"});
         entry["authored"]["body"] = json!("Renew the card *today*");
         if kept {
             entry["stream"] = json!(["a1", "a3"]);
+        } else {
+            let kind = if refused { "failed" } else { "awaited" };
+            payload["entry"]["authored"]["rich"]["body"] = json!({"kind": kind, "name": "k-new"});
         }
         let drawn = drawn_with_fold(&payload, &entry);
         prop_assert!(drawn.contains("*today*"), "drawn: {}", drawn);
         prop_assert_eq!(drawn.contains("As of ") && drawn.contains("on 2026-09-04"), kept, "drawn: {}", drawn);
-        prop_assert_eq!(drawn.contains("Typst could not draw it"), !kept, "drawn: {}", drawn);
+        prop_assert_eq!(drawn.contains("could not be drawn"), refused && !kept, "drawn: {}", drawn);
     }
 }
 
@@ -456,7 +462,7 @@ proptest! {
         page.step(todo::Msg::OpenEdit);
         page.step(todo::Msg::Edit(todo::EditMsg::Body("typed".to_owned())));
         let mut later = payload.clone();
-        later["entry"]["authored"]["rich"]["body"] = json!("<p>drawn later</p>");
+        later["entry"]["authored"]["rich"]["body"] = json!({"kind": "drawn", "name": "k-body", "html": "<p>drawn later</p>"});
         if moved {
             later["entry"]["authored"]["detail"] = json!("changed under the edit");
         }

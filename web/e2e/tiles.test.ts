@@ -354,7 +354,7 @@ app.scene("a write in flight when its tile goes still lands, and says so", async
   // The tab's handing of the deferral to the box is held: the todo's tile is closed before the box has it.
   const release = await app.page.holdRequests(["/api/life/objects"]);
   await tapped(app.page, ".deferbox .addbtn");
-  await app.page.waitFor(`document.getElementById("toast")?.textContent?.includes("deferred") === true`, { timeout: 15000 });
+  await app.page.waitFor(`document.getElementById("toast")?.textContent?.includes("Put off to") === true`, { timeout: 15000 });
   await app.page.untilHeld();
   await reveal(app.page, other);
   await openTodo(app.page, other);

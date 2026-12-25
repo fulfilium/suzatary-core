@@ -15,7 +15,7 @@ use serde_json::{Map, Value};
 
 use crate::priced::Priced;
 use crate::secretary::saying::{Remark, Said};
-use crate::situations;
+use crate::situations::{self, no_level};
 use prodrome_data::literal::codec::Literal;
 use suzatary_base::capability::{Datetime, Typeset};
 use suzatary_base::refusal::{Refusal, shown as quoted};
@@ -370,10 +370,7 @@ impl Act {
                 rationale,
             } => {
                 if !existing(nodes, at, todo)?.payload.is_situation() {
-                    return Err(Refusal::bad_request(format!(
-                        "{} is not a situation, and only a situation has a level to reprice",
-                        quoted(todo)
-                    )));
+                    return Err(no_level(todo));
                 }
                 levelled(todo, *level, rationale, sides, building)
             }
@@ -652,8 +649,7 @@ fn existing(
     at: Datetime,
     todo: &str,
 ) -> Result<suzatary_record::record::Authored, Refusal> {
-    suzatary_todo::todos::current(nodes, at, todo)
-        .ok_or_else(|| Refusal::not_found(format!("no todo with id {} on the chain", quoted(todo))))
+    suzatary_todo::todos::current(nodes, at, todo).ok_or_else(|| Refusal::no_todo(todo))
 }
 
 /// The typo guard `record` has: some event on the chain must already mention the todo.
@@ -665,10 +661,7 @@ fn known(nodes: &[Node], todo: &str) -> Result<(), Refusal> {
     {
         Ok(())
     } else {
-        Err(Refusal::not_found(format!(
-            "unknown todo id {} — no event on the chain mentions it",
-            quoted(todo)
-        )))
+        Err(Refusal::no_todo(todo))
     }
 }
 
@@ -762,7 +755,7 @@ fn named(index: usize, act: &Act, failed: &Refusal) -> Refusal {
     Refusal::new(
         failed.status(),
         format!(
-            "act {} ({} {}) was refused, so nothing was appended: {}",
+            "Nothing changed. Step {}, {} {}, could not be done: {}",
             index + 1,
             act.word(),
             act.todo(),

@@ -298,7 +298,13 @@ impl Model {
             .authored
             .as_ref()
             .filter(|a| !a.detail.is_empty())
-            .map(|a| rich(a.rich.detail.as_deref(), &a.detail, "rowdetail"));
+            .map(|a| {
+                rich(
+                    a.rich.detail.drawn().map(|(_, html)| html),
+                    &a.detail,
+                    "rowdetail",
+                )
+            });
         let verb = |v: Verb| button(v.label(), Go::Act(Msg::Act(id.clone(), v)));
         let offers = |v: Verb| self.writes() && applicable(e).contains(&v);
         let acts: Vec<Node<Msg>> = [

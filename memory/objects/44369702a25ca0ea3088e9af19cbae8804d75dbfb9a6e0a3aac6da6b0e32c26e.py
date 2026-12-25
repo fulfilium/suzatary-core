@@ -1,0 +1,1 @@
+Change(genesis='66602cd0dec37d58d03eec9518ca805a7ac38ea912d2b0c366a0b67b4b9f50b6', deps=('701bc2206597639386160e9ee717aaa92cb3b2fa51d969c26912921531bed14f',), event=Governs(decision='plainrows', at=datetime(2026, 12, 24, 0, 0, 0), actor='owner', areas=('app/base', 'app/secretary')))

@@ -740,7 +740,7 @@ fn a_changeset_with_one_bad_act_stores_and_appends_nothing() {
             &payload,
             "propose_changes",
             "refused",
-            &["act 2", "secretarychangetest2"]
+            &["Step 2", "secretarychangetest2"]
         ),
         "the model is told which act, and why: {:?}",
         turns(&payload)

@@ -256,7 +256,7 @@ fn price(record: &Authored) -> String {
     let number = Level::words(term).or_else(|| {
         fpl::Closed::of(term).map(|closed| {
             fpl::fulfillment(&closed, now, &fpl::Env::new()).map_or_else(
-                || "unpriced".to_owned(),
+                || "no price".to_owned(),
                 |value| format!("{:.0}%", value * 100.0),
             )
         })
@@ -287,7 +287,7 @@ fn moves_words(after: After<'_>, todo: &TodoId, at: Datetime) -> Result<String, 
     };
     let works = suzatary_record::moves::shown_of(&read.entries, todo, now, &read.set)?;
     Ok(if works.is_empty() {
-        "moves no goal".to_owned()
+        "helps no goal".to_owned()
     } else {
         works
             .iter()

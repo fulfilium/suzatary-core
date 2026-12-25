@@ -453,10 +453,7 @@ pub fn end(
     let Close { todo, how, note } = *close;
     let id = todo_id(todo)?;
     if suzatary_todo::todos::current(&sides.0, at, id).is_none() {
-        return Err(Refusal::not_found(format!(
-            "no todo with id {} on the chain",
-            shown(id)
-        )));
+        return Err(Refusal::no_todo(id));
     }
     let event = match how {
         Ending::Completed => mk_completed(id, at, actor, note),

@@ -28,15 +28,19 @@
       "conflicts": {},
       "authored": {
         "rich": {
-          "body": "Book the flight to Oslo",
-          "detail": null,
-          "rationale": null,
-          "waiting_on": null,
-          "keys": {
-            "body": "7ae084caf0e0cf1c6b4b23239941ae675c5d3df82f0fce1fb9f05df4ae938d11 2248e4d96ed708f9dbcaeab4f6eaa3f6615d2192aee2e74f297a044bb13fecf7",
-            "detail": null,
-            "rationale": null,
-            "waiting_on": null
+          "body": {
+            "kind": "drawn",
+            "name": "7ae084caf0e0cf1c6b4b23239941ae675c5d3df82f0fce1fb9f05df4ae938d11 2248e4d96ed708f9dbcaeab4f6eaa3f6615d2192aee2e74f297a044bb13fecf7",
+            "html": "Book the flight to Oslo"
+          },
+          "detail": {
+            "kind": "source"
+          },
+          "rationale": {
+            "kind": "source"
+          },
+          "waiting_on": {
+            "kind": "source"
           }
         },
         "block": {
@@ -82,15 +86,17 @@
       "conflicts": {},
       "authored": {
         "rich": {
-          "body": null,
-          "detail": null,
-          "rationale": null,
-          "waiting_on": null,
-          "keys": {
-            "body": null,
-            "detail": null,
-            "rationale": null,
-            "waiting_on": null
+          "body": {
+            "kind": "source"
+          },
+          "detail": {
+            "kind": "source"
+          },
+          "rationale": {
+            "kind": "source"
+          },
+          "waiting_on": {
+            "kind": "source"
           }
         },
         "block": {
@@ -143,15 +149,21 @@
       "conflicts": {},
       "authored": {
         "rich": {
-          "body": "File the *permit* renewal",
-          "detail": null,
-          "rationale": "Missing it is not recoverable.",
-          "waiting_on": null,
-          "keys": {
-            "body": "7ae084caf0e0cf1c6b4b23239941ae675c5d3df82f0fce1fb9f05df4ae938d11 d0d0006316e0ab05b3ff3a150a8f82a3ce46f99481c41d1047f3c7b6188a8fae",
-            "detail": null,
-            "rationale": "7ae084caf0e0cf1c6b4b23239941ae675c5d3df82f0fce1fb9f05df4ae938d11 830db6cc79b63407a2bdae7328e1637d57fca9dc7299340aba19d3e313d1c57a",
-            "waiting_on": null
+          "body": {
+            "kind": "drawn",
+            "name": "7ae084caf0e0cf1c6b4b23239941ae675c5d3df82f0fce1fb9f05df4ae938d11 d0d0006316e0ab05b3ff3a150a8f82a3ce46f99481c41d1047f3c7b6188a8fae",
+            "html": "File the *permit* renewal"
+          },
+          "detail": {
+            "kind": "source"
+          },
+          "rationale": {
+            "kind": "drawn",
+            "name": "7ae084caf0e0cf1c6b4b23239941ae675c5d3df82f0fce1fb9f05df4ae938d11 830db6cc79b63407a2bdae7328e1637d57fca9dc7299340aba19d3e313d1c57a",
+            "html": "Missing it is not recoverable."
+          },
+          "waiting_on": {
+            "kind": "source"
           }
         },
         "block": {
@@ -203,15 +215,21 @@
       "conflicts": {},
       "authored": {
         "rich": {
-          "body": "Pack for the trip",
-          "detail": "After #link(\"todo:book-flight\")[the flight] is booked.",
-          "rationale": null,
-          "waiting_on": null,
-          "keys": {
-            "body": "7ae084caf0e0cf1c6b4b23239941ae675c5d3df82f0fce1fb9f05df4ae938d11 ab997e8d05f1184515a135aae8992d5e00426695e0a6a8822645f02ad16bcc37",
-            "detail": "7ae084caf0e0cf1c6b4b23239941ae675c5d3df82f0fce1fb9f05df4ae938d11 b4048bd3725d3218909d763d18681cc5e14eee76ee81331356e051b07f719c86",
-            "rationale": null,
-            "waiting_on": null
+          "body": {
+            "kind": "drawn",
+            "name": "7ae084caf0e0cf1c6b4b23239941ae675c5d3df82f0fce1fb9f05df4ae938d11 ab997e8d05f1184515a135aae8992d5e00426695e0a6a8822645f02ad16bcc37",
+            "html": "Pack for the trip"
+          },
+          "detail": {
+            "kind": "drawn",
+            "name": "7ae084caf0e0cf1c6b4b23239941ae675c5d3df82f0fce1fb9f05df4ae938d11 b4048bd3725d3218909d763d18681cc5e14eee76ee81331356e051b07f719c86",
+            "html": "After #link(\"todo:book-flight\")[the flight] is booked."
+          },
+          "rationale": {
+            "kind": "source"
+          },
+          "waiting_on": {
+            "kind": "source"
           }
         },
         "block": {
@@ -266,15 +284,19 @@
       "conflicts": {},
       "authored": {
         "rich": {
-          "body": "Renew the library card",
-          "detail": null,
-          "rationale": null,
-          "waiting_on": null,
-          "keys": {
-            "body": "7ae084caf0e0cf1c6b4b23239941ae675c5d3df82f0fce1fb9f05df4ae938d11 d7377e7ca95f87cf381a82995a35691e0e3d4be3ea2974d9b35b4684dad3c11a",
-            "detail": null,
-            "rationale": null,
-            "waiting_on": null
+          "body": {
+            "kind": "drawn",
+            "name": "7ae084caf0e0cf1c6b4b23239941ae675c5d3df82f0fce1fb9f05df4ae938d11 d7377e7ca95f87cf381a82995a35691e0e3d4be3ea2974d9b35b4684dad3c11a",
+            "html": "Renew the library card"
+          },
+          "detail": {
+            "kind": "source"
+          },
+          "rationale": {
+            "kind": "source"
+          },
+          "waiting_on": {
+            "kind": "source"
           }
         },
         "block": {
@@ -321,15 +343,19 @@
       "conflicts": {},
       "authored": {
         "rich": {
-          "body": "Water the plants",
-          "detail": null,
-          "rationale": null,
-          "waiting_on": null,
-          "keys": {
-            "body": "7ae084caf0e0cf1c6b4b23239941ae675c5d3df82f0fce1fb9f05df4ae938d11 268def1561738cf0be8b92e851da5021bcc72dede4c802b31aed9da62d033828",
-            "detail": null,
-            "rationale": null,
-            "waiting_on": null
+          "body": {
+            "kind": "drawn",
+            "name": "7ae084caf0e0cf1c6b4b23239941ae675c5d3df82f0fce1fb9f05df4ae938d11 268def1561738cf0be8b92e851da5021bcc72dede4c802b31aed9da62d033828",
+            "html": "Water the plants"
+          },
+          "detail": {
+            "kind": "source"
+          },
+          "rationale": {
+            "kind": "source"
+          },
+          "waiting_on": {
+            "kind": "source"
           }
         },
         "block": {

@@ -316,8 +316,7 @@ fn action(id: &str) -> Value {
         "todo": id, "state": "open", "states": ["open"], "at": "", "claimed": "", "value": 0.5,
         "loop": Value::Null, "unlinked": "", "moves": [], "recurring": false, "noted": [], "unconfirmed": false, "conflicts": {},
         "authored": {
-            "rich": {"body": Value::Null, "detail": Value::Null, "rationale": Value::Null, "waiting_on": Value::Null,
-                "keys": {"body": Value::Null, "detail": Value::Null, "rationale": Value::Null, "waiting_on": Value::Null}},
+            "rich": {"body": {"kind": "source"}, "detail": {"kind": "source"}, "rationale": {"kind": "source"}, "waiting_on": {"kind": "source"}},
             "block": {"kind": "todo", "name": "todo"}, "created": "2026-08-01", "body": format!("Do {id}"), "text": format!("Do {id}"),
             "detail": "", "waiting_on": "", "rationale": [], "spec": {"kind": "flat", "value": 0.5},
             "actor": "ada", "at": "2026-08-01T09:00:00", "source": Value::Null, "subtodos": [],
