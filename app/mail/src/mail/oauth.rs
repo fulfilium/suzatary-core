@@ -100,8 +100,6 @@ impl Lapse {
         }
     }
 
-    /// The lapse an `error` names; `None` for any other code, which is an outage or a fault of
-    /// the request.
     /// Whether signing in again answers it; the others ended the OAuth client, which no sign-in
     /// mends.
     #[must_use]
@@ -115,6 +113,8 @@ impl Lapse {
         }
     }
 
+    /// The lapse an `error` names; `None` for any other code, which is an outage or a fault of
+    /// the request.
     #[must_use]
     pub fn of_code(code: &str) -> Option<Self> {
         Self::ALL.into_iter().find(|lapse| lapse.code() == code)
