@@ -14,7 +14,7 @@ use viewtree::node::slot;
 use viewtree::{Node, Program, view};
 
 use crate::card::{self, Cards, Drawn, Placed};
-use crate::chrome::{self, Chrome, Masthead, Shape, Status, link, para};
+use crate::chrome::{self, Chrome, Masthead, Shape, Status, link, para, told};
 
 use crate::named::Known;
 use crate::places::Place;
@@ -437,8 +437,8 @@ fn row(m: &Model, shown: Row<'_>) -> Node<Msg> {
     let waits = shown.waiting();
     let opened = m.opening.key() == Some(waits.key());
     let unpriced = waits.unpriced().map(|chain| {
-        para(
-            "legend notyetpriced",
+        told(
+            "notyetpriced",
             format!(
                 "Not yet priced: this device holds nothing of {} yet, so it is listed last.",
                 crate::listname::said(chain)

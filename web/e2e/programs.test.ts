@@ -26,14 +26,14 @@ app.scene("each page draws what the box answers", async () => {
   await drawn("#/briefings", "Briefings");
   assert.equal(await app.page.evaluate<boolean>(`document.querySelector(".briefingspage .pagetitle.destination") !== null`), true);
   await drawn("#/secretary/memory", "Memory");
-  assert.match(await app.page.evaluate<string>(`document.querySelector(".memorypage .legend").textContent`), /facts, background for every conversation\./);
+  assert.match(await app.page.evaluate<string>(`document.querySelector(".memorypage .told").textContent`), /facts, background for every conversation\./);
   await drawn("#/calendar", "Calendar");
 });
 
 app.scene("a day with no briefing is an answer, not a failure", async () => {
   await app.open(BASE);
   await drawn("#/briefings/2001-01-01", "2001-01-01");
-  const said = await app.page.evaluate<string>(`document.querySelector(".briefingpage .pagebody .legend").textContent`);
+  const said = await app.page.evaluate<string>(`document.querySelector(".briefingpage .pagebody .told").textContent`);
   assert.equal(said, "No briefing was written for this day.");
   assert.equal(await app.page.evaluate<boolean>(`document.querySelector(".briefingpage .problem") === null`), true);
 });
@@ -51,7 +51,7 @@ app.scene("the Briefing tab opens today's brief, and the list of earlier days is
   await app.page.evaluate(`[...document.querySelectorAll(".tabbar > .tab")].find((tab) => tab.textContent.includes("Briefing")).click()`);
   await app.page.waitFor(`document.querySelector("#view .pagetitle")?.textContent === "Today"`, { timeout: 15000 });
   assert.equal(await app.page.evaluate<string>(`location.hash`), "#/briefings/today");
-  await app.page.waitFor(`document.querySelector("#view .earlierbriefings") !== null`);
-  await app.page.evaluate(`document.querySelector("#view .earlierbriefings").click()`);
+  await app.page.waitFor(`document.querySelector("#view .earlierbriefings a") !== null`);
+  await app.page.evaluate(`document.querySelector("#view .earlierbriefings a").click()`);
   await app.page.waitFor(`document.querySelector("#view .pagetitle")?.textContent === "Briefings"`, { timeout: 15000 });
 });

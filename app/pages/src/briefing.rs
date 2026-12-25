@@ -6,7 +6,7 @@ use suzatary_base::reference::{Reference, mentions};
 use ts_rs::TS;
 use viewtree::{Node, view};
 
-use crate::chrome::{link, para, rich};
+use crate::chrome::{rich, told};
 use crate::named::Names;
 use crate::places::{Place, Question};
 use crate::reading::{FOLDS, Folded, Msg, View};
@@ -75,9 +75,10 @@ impl View for Briefing {
         folds: &Folds<Folded, FOLDS>,
     ) -> Vec<Node<Msg>> {
         let mut out = Self::day(a, names, d, folds);
-        out.push(
-            view! { P "legend" [link("earlierbriefings", Place::Briefings, "Earlier briefings")] },
-        );
+        out.push(told(
+            "earlierbriefings",
+            components::link("Earlier briefings", Place::Briefings.href()),
+        ));
         out
     }
 
@@ -95,8 +96,8 @@ impl View for Briefing {
 impl Briefing {
     fn day(a: &At, names: Names<'_>, d: &Day, folds: &Folds<Folded, FOLDS>) -> Vec<Node<Msg>> {
         let Day::Written(p) = d else {
-            return vec![para(
-                "legend",
+            return vec![told(
+                "",
                 if a.date == TODAY {
                     "No briefing has been written yet today."
                 } else {
@@ -130,13 +131,19 @@ impl Briefing {
                         false,
                     )
                     .unwrap_or_else(|| viewtree::node::text("")),
-                    view! { P "legend" [link("", reply, "Reply in the conversation"), ", where its proposals are."] },
+                    told(
+                        "",
+                        [
+                            components::link("Reply in the conversation", reply.href()),
+                            ", where its proposals are.".into(),
+                        ],
+                    ),
                 ]
             }
             BriefingDay::Saved { source, rich: html } => vec![
                 rich(html.as_deref(), source, "todobody"),
-                para(
-                    "legend",
+                told(
+                    "",
                     if html.is_some() {
                         "Rendered by typst."
                     } else {

@@ -10,7 +10,7 @@ use viewtree::Attr::{AriaCurrent, Class, Href, Role, Title, Type};
 use viewtree::kit::Reading;
 use viewtree::{Node, view};
 
-use crate::chrome::{self, Shape, link, para};
+use crate::chrome::{self, Shape, link, para, state};
 use crate::places::Place;
 use crate::runtime::{Effect, Listens, Local, Reach};
 use crate::settings::Section;
@@ -197,7 +197,7 @@ fn card<M>(rows: Vec<Node<M>>) -> Node<M> {
 
 /// What a search read, where it may not have read every conversation: the device holds the
 /// rest's words in part or not at all and asks for them, or is still hearing which there are.
-fn covered<M>(p: &SearchPayload) -> Option<Node<M>> {
+fn covered<M: Clone + 'static>(p: &SearchPayload) -> Option<Node<M>> {
     let said = match p.counted {
         Counted::SoFar => format!(
             "Searched {} of the {} conversations this device knows of so far; more are on their way.",
@@ -209,11 +209,11 @@ fn covered<M>(p: &SearchPayload) -> Option<Node<M>> {
         ),
         Counted::Every => return None,
     };
-    Some(view! { P "legend chatsaid" {Role => "status"} [said] })
+    Some(state("chatsaid", said))
 }
 
 #[must_use]
-pub(crate) fn hits<M>(
+pub(crate) fn hits<M: Clone + 'static>(
     q: &str,
     found: &Reading<SearchPayload>,
     offsets: &[Offset],

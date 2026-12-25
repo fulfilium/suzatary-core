@@ -27,7 +27,7 @@ use viewtree::{Node, Program, Tag, view};
 use crate::answer::{self, Dressable, Dressed, Worn};
 use crate::card::{self, Cards, Drawn, Placed};
 use crate::chats;
-use crate::chrome::{self, Chips, Chrome, Masthead, Shape, Status, link, mark, para, prose};
+use crate::chrome::{self, Chips, Chrome, Masthead, Shape, Status, link, mark, para, prose, told};
 use crate::composer::{self, Composer};
 
 use crate::named::{Known, Names};
@@ -754,9 +754,10 @@ impl Program for Conversation {
                     width: crate::chrome::Width::Column,
                     back: None,
                     legend: None,
-                    now: vec![
-                        view! { P "legend memorylink" [link("", Place::Memory, "What the secretary remembers")] },
-                    ],
+                    now: vec![told(
+                        "memorylink",
+                        components::link("What the secretary remembers", Place::Memory.href()),
+                    )],
                     shape: Shape::Turns,
                 };
                 chrome::page_headed(chrome, head(m), Status::Quiet, vec![transcript, compose])

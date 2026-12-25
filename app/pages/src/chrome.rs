@@ -1,5 +1,6 @@
 //! What stands around every page: Back, title, legend, status and body.
 
+use components::{Sentence, Telling, sentence};
 use viewtree::Attr::{AriaLabel, Class, Href, Role, Title, Type};
 use viewtree::kit::Reading;
 use viewtree::node::Child;
@@ -21,6 +22,20 @@ pub(crate) fn mark<M>(mark: Mark) -> Node<M> {
 /// A paragraph of the app's own, in a class of the app's.
 pub(crate) fn para<M>(class: &str, words: impl Child<M>) -> Node<M> {
     view! { P {Class => class} [words] }
+}
+
+/// Small words of a page, with the room that `class` gives them there.
+pub(crate) fn told<M: Clone + 'static>(class: &str, words: impl Into<Sentence>) -> Node<M> {
+    placed(class, sentence(Telling::Note, words))
+}
+
+/// As [`told`], for words that a screen reader says when they change.
+pub(crate) fn state<M: Clone + 'static>(class: &str, words: impl Into<Sentence>) -> Node<M> {
+    placed(class, sentence(Telling::Status, words))
+}
+
+fn placed<M>(class: &str, said: Node<M>) -> Node<M> {
+    view! { Div {Class => format!("told {class}").trim_end()} [said] }
 }
 
 /// At most this many head names: every enrolment's signature is a head too, and a sentence of
@@ -134,7 +149,11 @@ pub(crate) fn placeholder<M>(shape: Shape) -> Node<M> {
 }
 
 #[must_use]
-pub(crate) fn page<M: Clone>(c: Chrome<M>, status: Status<M>, body: Vec<Node<M>>) -> Node<M> {
+pub(crate) fn page<M: Clone + 'static>(
+    c: Chrome<M>,
+    status: Status<M>,
+    body: Vec<Node<M>>,
+) -> Node<M> {
     let title = view! { H1 {Class => match c.masthead {
         Masthead::Page => "pagetitle",
         Masthead::Destination => "pagetitle destination",
@@ -143,7 +162,7 @@ pub(crate) fn page<M: Clone>(c: Chrome<M>, status: Status<M>, body: Vec<Node<M>>
 }
 
 #[must_use]
-pub(crate) fn page_headed<M: Clone>(
+pub(crate) fn page_headed<M: Clone + 'static>(
     c: Chrome<M>,
     head: Node<M>,
     status: Status<M>,
@@ -158,12 +177,15 @@ pub(crate) fn page_headed<M: Clone>(
         Status::Behind {
             since,
             failed: None,
-        } => Some(view! { Div "legend stale" [format!("As of {since}; asking the box again…")] }),
+        } => Some(told(
+            "stale",
+            format!("As of {since}; asking the box again…"),
+        )),
         Status::Behind {
             since,
             failed: Some((why, m)),
-        } => Some(view! { Div "legend stale" [
-            format!("Could not refresh: {why}. This is what the tab last read, at {since}. "),
+        } => Some(view! { Div "told stale" [
+            sentence(Telling::Note, format!("Could not refresh: {why}. This is what the tab last read, at {since}.")),
             retry(m),
         ] }),
         Status::Quiet => None,
@@ -182,7 +204,7 @@ pub(crate) fn page_headed<M: Clone>(
     );
     let legend = c
         .legend
-        .map(|l| view! { P "legend" {viewtree::Attr::Hidden => l.is_empty()} [l] });
+        .map(|l| view! { Div "told" {viewtree::Attr::Hidden => l.is_empty()} [sentence(Telling::Note, l)] });
     // Every slot is always drawn, hidden when empty: one that comes and goes moves nothing, since the others
     // keep their places.
     let hidden = || view! { Div {viewtree::Attr::Hidden => true} };

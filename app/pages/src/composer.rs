@@ -22,7 +22,7 @@ use components::{Field, Typed, Unkeyed};
 use std::num::NonZeroU8;
 
 use crate::chats::readonly;
-use crate::chrome::mark;
+use crate::chrome::{mark, told};
 use crate::places::Place;
 use crate::runtime::{AppEffect, Keys, Local, Reach, Register};
 use prosopon::{answered, read};
@@ -755,7 +755,7 @@ pub(crate) fn view(c: &Composer, reach: &Reach, keys: Keys, affords: Affords) ->
         .collect();
     let elsewhere = (!c.others.is_empty()).then(|| {
         view! { Div "composeelsewhere" [
-            view! { P "legend" ["This draft was also typed elsewhere. Keep what is in the box, or take the other words:"] },
+            told("", "This draft was also typed elsewhere. Keep what is in the box, or take the other words:"),
             view! { Button "composekeep" {Type => "button"} @click(Ev::KeepMine) ["Keep mine"] },
             c.others.iter().map(|o| view! { Button "composeuse" {Type => "button"} @click(Ev::Take(o.clone())) [if o.text.is_empty() { "(nothing)" } else { o.text.as_str() }] }).collect::<Vec<_>>(),
         ] }

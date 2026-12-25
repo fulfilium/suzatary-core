@@ -88,7 +88,7 @@ app.scene("an address nothing is routed at says so, names the address, and leads
   await app.open(BASE);
   await app.page.navigate(`${BASE}/#/nowhere/at-all`);
   await app.page.waitFor(`document.querySelector("#view .unknownpage .pagetitle")?.textContent === "No such page"`);
-  assert.equal(await app.page.evaluate<string>(`document.querySelector("#view .unknownpage .legend").textContent`), "Nothing is routed at #/nowhere/at-all.");
+  assert.equal(await app.page.evaluate<string>(`document.querySelector("#view .unknownpage .told").textContent`), "Nothing is routed at #/nowhere/at-all.");
   await app.page.click("#view .unknownpage a[href]");
   await app.page.waitFor(`document.querySelector("#view .pagetitle")?.textContent === "Todos"`);
 });

@@ -16,6 +16,7 @@ use viewtree::kit::Reading;
 use viewtree::node::slot;
 use viewtree::{Node, Program, view};
 
+use crate::chrome::told;
 use crate::keys;
 use crate::palette::{self, Find, Stage, Then};
 use crate::route::Route;
@@ -262,7 +263,7 @@ fn shortcuts() -> Node<Msg> {
         .collect();
     view! { Div "shortcuts" [
         view! { Dl "shortcutlist" [rows] },
-        view! { P "legend" ["Keys are ignored while a field has the keyboard — except Escape, which leaves it."] },
+        told("", "Keys are ignored while a field has the keyboard — except Escape, which leaves it."),
     ] }
 }
 
