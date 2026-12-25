@@ -227,8 +227,8 @@ interface Reading {
   readonly outside: (() => Promise<void>) | null;
   /** The words that appear in `words` once Show is pressed. */
   readonly arrives: string;
-  /** What the reader is shown of the reading: "Held" behind the line, for one that would move the window; "Told", drawn at once with a line that counts the rows out of view; "Drawn" with no line, on a page with no rows or where the new row is in view. */
-  readonly shown: "Held" | "Told" | "Drawn";
+  /** Whether the reading lands inside the window the law protects: it does not on a page with no keyed rows, nor when a card comes in above the window. */
+  readonly holds: boolean;
   /** Whether a window row is anchored, so that it keeps its place when the reading lands above it. */
   readonly anchored: boolean;
 }
@@ -247,7 +247,7 @@ const READINGS: readonly Reading[] = [
     },
     outside: async () => void atTheTerminal(["todo", "update", seeing, "--body", "Changed elsewhere"]),
     arrives: "Changed elsewhere",
-    shown: "Held",
+    holds: true,
     anchored: false,
   },
   {
@@ -263,7 +263,7 @@ const READINGS: readonly Reading[] = [
     },
     outside: async () => void atTheTerminal(["todo", "update", todos.flat.id, "--body", "Changed on its own page"]),
     arrives: "Changed on its own page",
-    shown: "Drawn",
+    holds: false,
     anchored: false,
   },
   {
@@ -283,7 +283,7 @@ const READINGS: readonly Reading[] = [
       await askAtTheTerminal(asking, "propose the harrow reply");
     },
     arrives: "The deed documents",
-    shown: "Drawn",
+    holds: false,
     anchored: true,
   },
   {
@@ -303,7 +303,7 @@ const READINGS: readonly Reading[] = [
     },
     outside: async () => void (await askAtTheTerminal(seeing, "remember the garden gate")),
     arrives: "garden gate",
-    shown: "Told",
+    holds: false,
     anchored: false,
   },
   {
@@ -315,7 +315,7 @@ const READINGS: readonly Reading[] = [
     },
     outside: null,
     arrives: "",
-    shown: "Held",
+    holds: true,
     anchored: false,
   },
 ];
@@ -341,10 +341,10 @@ for (const page of READINGS) {
       return;
     }
     await page.outside();
-    if (page.shown !== "Held") {
+    if (!page.holds) {
+      // Nothing in the window changes (a page with no keyed rows, or a card that comes in above it): it is drawn at once, no line stands, and the row keeps its place.
       await app.page.waitFor(`document.querySelector('${at.words}').textContent.includes(${JSON.stringify(page.arrives)})`, { timeout: 20000 });
-      if (page.shown === "Told") await app.page.waitFor(`/^\\d+ new/.test(${WORDS})`, { timeout: 4000 });
-      else assert.equal(await app.page.evaluate<boolean>(`/^\\d+ (new|updates?)/.test(${WORDS})`), false, "nothing is held and nothing is out of view, so no line stands");
+      assert.equal(await app.page.evaluate<boolean>(`/^\\d+ (new|updates?)/.test(${WORDS})`), false, "nothing in the window changed, so no line stands");
       await app.page.scrollSettled();
       if (page.anchored) assert.ok(Math.abs((await app.page.evaluate<number>(`Math.round(document.querySelector('${at.row}').getBoundingClientRect().top)`)) - top) <= 1, "the row in the window kept its top");
       await updatesPicture(app.page, page.name, "2-arrived");
@@ -470,7 +470,7 @@ app.scene("the updates control: the person's own Inbox answer is drawn at once, 
   assert.deepEqual(await app.page.evaluate<string[]>(LINE_STOOD), [], "no updates line stood");
 });
 
-app.scene("the updates control: the person's own line to the Secretary is drawn at once, and only the answer is counted", async () => {
+app.scene("the updates control: the person's own line to the Secretary is drawn at once, and no line follows it", async () => {
   await app.resize(PHONE);
   const id = await converse(app.page, WRITE_BASE, "remember that I water the plants on Fridays");
   await app.page.waitFor(`document.querySelectorAll(".turns .turn-model").length > 0`, { timeout: 20000 });
@@ -485,5 +485,5 @@ app.scene("the updates control: the person's own line to the Secretary is drawn 
   await updatesPicture(app.page, "own line", "4-own-act");
   await new Promise((later) => setTimeout(later, AFTER_MS));
   assert.ok((await app.page.evaluate<string>("location.hash")).includes(id), "the reader is on the conversation");
-  assert.deepEqual((await app.page.evaluate<string[]>(LINE_STOOD)).filter((said) => !said.startsWith("1 new")), [], "the line counts the model's answer below the window, and nothing held");
+  assert.deepEqual(await app.page.evaluate<string[]>(LINE_STOOD), [], "no updates line stood");
 });

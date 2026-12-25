@@ -2716,10 +2716,18 @@ h1[tabindex="-1"]:focus {
 
 /* --- one conversation --- */
 
-.turns {
+/* The host keeps the reader's place by the boxes it sees, so `.rounds` and
+   `.roundwrap` have boxes of their own. */
+.turns,
+.rounds,
+.roundwrap {
   display: flex;
   flex-direction: column;
   gap: var(--s-with);
+}
+
+.rounds:empty {
+  display: none;
 }
 
 /* The shape carries the speaker: a person's turn sits on the right, the
@@ -2970,12 +2978,6 @@ h1[tabindex="-1"]:focus {
   flex-direction: column;
   gap: var(--s-with);
   margin-top: var(--s-with);
-}
-
-/* Keying nodes only: a day separator and its round are items of `.turns`. */
-.rounds,
-.roundwrap {
-  display: contents;
 }
 
 .dayseparator {
