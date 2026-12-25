@@ -1,7 +1,7 @@
 //! `train release`: the release of what origin/master holds, cut in a clean clone of the public
 //! repository. Each step is skipped where its repository already holds its result, so running it
-//! again repairs a release cut short: admit the head to be cut (`admitted.rs`); record the
-//! newest release on the roadmap; read the
+//! again repairs a release cut short: record the newest release on the roadmap; admit the head to
+//! be cut (`admitted.rs`); read the
 //! `Completes:` and `Advances:` lines of the pull requests merged since the last one; cut, scan
 //! (`scripts/public-scan.sh`) and push the commit and the tag in one atomic push; record the
 //! release on the roadmap (`scripts/roadmap-push.sh`).
@@ -102,63 +102,54 @@ pub(crate) fn run() -> Result<u8, Error> {
     let scripts = std::env::var_os(SCRIPTS).map_or_else(|| root.join("scripts"), PathBuf::from);
     let base = last_release("origin/master")?
         .ok_or_else(|| said("origin/master holds no release, so it has no last one."))?;
-    let scratch = Scratch::new()?;
-    // Whether the head loads the pinned plugins is asked before anything is read or written.
-    let found = if base == master {
-        Found::Released(app(&scripts, &master)?)
-    } else {
-        Found::Head(admitted::head(&scripts, &slug, &master, scratch.path())?)
-    };
-    let bin = match &found {
-        Found::Released(bin) => bin.clone(),
-        Found::Head(head) => head.bin().to_path_buf(),
-    };
-    let roadmap = process::out(Command::new(&bin).args(["release", "store"]))?;
+    let released = app(&scripts, &base)?;
+    let roadmap = process::out(Command::new(&released).args(["release", "store"]))?;
     if roadmap.is_empty() {
         return Err(said(
             "the deployment mounts no roadmap, so no release is cut.",
         ));
     }
-    let release = Release {
+    let mut release = Release {
         root,
         scripts,
         slug,
-        bin,
+        bin: released,
         roadmap: roadmap.into(),
-        scratch,
+        scratch: Scratch::new()?,
     };
     release.roadmap_fetched()?;
+    // The last release is recorded whether or not the head after it is admitted.
     release.record(&base)?;
-    match found {
-        Found::Released(_) => println!(
+    if base == master {
+        println!(
             "nothing to release: origin/master {} is the release {}",
             master.short(),
             last_version(&master.to_string())?
-        ),
-        Found::Head(head) => release.cut(&base, &head)?,
+        );
+        return Ok(0);
     }
+    let head = admitted::head(
+        &release.scripts,
+        &release.slug,
+        &master,
+        release.scratch.path(),
+    )?;
+    head.bin().clone_into(&mut release.bin);
+    release.cut(&base, &head)?;
     Ok(0)
 }
 
-/// What origin/master is.
-enum Found {
-    /// The last release itself, whose record may need repair by this app.
-    Released(PathBuf),
-    /// A head to cut.
-    Head(AdmittedHead),
-}
-
-/// The app of the released origin/master, which records; the deployed one where no cache holds it.
-fn app(scripts: &Path, master: &Oid) -> Result<PathBuf, Error> {
+/// The app of the last release, which records it; the deployed one where no cache holds it.
+fn app(scripts: &Path, released: &Oid) -> Result<PathBuf, Error> {
     let script = scripts.join("app-bin.sh");
     let mut built = Command::new(&script);
-    built.env("SUZATARY_APP_REV", master.to_string());
+    built.env("SUZATARY_APP_REV", released.to_string());
     if let Ok(out) = process::out(built.stderr(Stdio::inherit())) {
         return Ok(PathBuf::from(out).join("bin/suzatary"));
     }
     say(&format!(
         "no cache holds {}'s app: the deployed one runs in its place",
-        master.short()
+        released.short()
     ));
     let deployed = process::out(Command::new(&script).arg("--deployed"))?;
     Ok(PathBuf::from(deployed).join("bin/suzatary"))

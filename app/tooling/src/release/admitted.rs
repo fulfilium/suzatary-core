@@ -76,12 +76,13 @@ pub(super) fn head(
     )?;
     match answer {
         Answer::Unfetched => Err(said(
-            "a plugin bundle the instance names could not be fetched from the binary cache \
-             (above). Nothing is released.",
+            "the plugin bundles the instance names could not be fetched (above). Nothing is \
+             released.",
         )),
         Answer::Refused(words) => Err(said(format!(
             "{short} refuses a plugin bundle the instance names, in its own words:\n{words}\n\
-             Nothing is released. Change the bundle or the instance's pin, then release again."
+             Nothing is released. Change the bundle, or the instance's pin (SUZATARY_INSTANCE names a changed file), \
+             then release again."
         ))),
         // The deploy carries a re-pinned instance; a release writes none.
         Answer::Admitted {
