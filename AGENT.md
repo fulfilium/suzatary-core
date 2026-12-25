@@ -544,7 +544,8 @@ fact that an erased line was there and when.
 No device is trusted yet, so there is no trusted device to tap a card on. The first one is
 trusted with a short code from the box's terminal.
 
-1. On the phone, open the app and go to Settings. **This device** stands first while the
+1. On the phone, open the app (the README's [On your phone](README.md#on-your-phone) says
+   how to get it for Android; a browser works too) and go to Settings. **This device** stands first while the
    phone is not trusted.
 2. The person runs this in their own terminal on the box. You never run it, so the code
    never appears in your transcript:
