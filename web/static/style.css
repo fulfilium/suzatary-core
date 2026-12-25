@@ -2290,8 +2290,6 @@ body:has(#view.tiled) {
   gap: var(--s-3);
   min-height: var(--tap);
   padding: 0 var(--s-apart);
-  border: 0;
-  border-radius: 0;
   color: var(--ink);
   text-decoration: none;
   font: var(--t-control);
@@ -5973,6 +5971,7 @@ h1[tabindex="-1"]:focus {
   padding: 0 var(--s-apart);
   border: 0;
   border-top: 1px solid var(--rule);
+  border-radius: 0;
   background: none;
   color: var(--ink);
   font: var(--t-control);
