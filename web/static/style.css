@@ -2883,8 +2883,11 @@ h1[tabindex="-1"]:focus {
   cursor: pointer;
 }
 
-.staleretry[disabled] {
+.staleretry[disabled],
+.updatedreload[disabled],
+.updateddismiss[disabled] {
   opacity: 0.6;
+  cursor: default;
 }
 
 /* A store's sync in bytes (web/src/shell/syncing.ts): a quiet line under the
