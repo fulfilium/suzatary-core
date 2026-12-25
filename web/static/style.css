@@ -4862,6 +4862,7 @@ h1[tabindex="-1"]:focus {
 .rowacts .act {
   display: inline-flex;
   align-items: center;
+  min-height: var(--tap);
   gap: var(--s-1h);
   padding: 0 var(--s-apart);
   border: 2px solid var(--edge);

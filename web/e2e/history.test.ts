@@ -82,6 +82,8 @@ app.scene("at 150 percent text, Back from a row far down the list puts the list 
     const at = `({ scroll: Math.round(window.scrollY), top: Math.round(document.querySelector('${row(pick)}').getBoundingClientRect().top) })`;
     const before = await app.page.evaluate<{ scroll: number; top: number }>(at);
     assert.ok(before.scroll > height, `the row is more than a window down the list: ${before.scroll}`);
+    const heights = await app.page.evaluate<number[]>(`[...document.querySelectorAll('.rowopen[data-todo="${pick}"] .rowacts > *')].map((b) => b.getBoundingClientRect().height)`);
+    assert.ok(heights.length > 1 && heights.every((h) => h >= 44), `each act of the opened row is a finger high: ${heights.join(", ")}`);
     await app.page.click(link);
     await app.page.waitFor(`document.querySelector(".todoview") !== null`, { timeout: 20000 });
     await app.page.evaluate(SETTLED);

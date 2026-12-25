@@ -120,7 +120,7 @@ impl<M> Item<M> {
                         wait,
                     ] },
                 ] },
-                self.act.as_ref().map(|(label, m)| button("capsule tap", label, m.clone())),
+                self.act.as_ref().map(|(label, m)| button("capsule", label, m.clone())),
             ] },
             view! { P "settledwhy" [self.title.clone()] },
         ] }

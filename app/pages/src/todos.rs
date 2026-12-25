@@ -2206,17 +2206,17 @@ impl Model {
             .as_ref()
             .map(|a| a.waiting_on.as_str())
             .filter(|w| !w.is_empty());
-        let acts = acts(e, self.context.gate, "capsule tap", |v| {
+        let acts = acts(e, self.context.gate, "capsule", |v| {
             Msg::Act(id.to_owned(), v)
         });
         let ask = format!("todo:{}/{id}", self.chain);
         view! { Div "rowopen" {Data("depth") => depth.to_string(), Data("todo") => id.to_owned()} [
             waiting.map(|w| view! { P "waiting" [view! { Span "waitlabel" ["waiting on "] }, view! { Span "waitingtext" [crate::todoparts::preview(w)] }] }),
             view! { Div "rowacts" {Data("field") => acts_field(id)} [
-                view! { A "capsule primary tap" {Href => To::Todo(id).href()} ["Open"] },
+                view! { A "capsule primary" {Href => To::Todo(id).href()} ["Open"] },
                 acts,
-                view! { A "capsule tap" {Href => To::Ask(&ask).href()} ["Ask"] },
-                (self.writes() && is_open(e)).then(|| view! { Button "capsule addsub tap" {Type => "button"} @click(Msg::Under(id.to_owned())) ["Add a subtodo"] }),
+                view! { A "capsule" {Href => To::Ask(&ask).href()} ["Ask"] },
+                (self.writes() && is_open(e)).then(|| view! { Button "capsule addsub" {Type => "button"} @click(Msg::Under(id.to_owned())) ["Add a subtodo"] }),
             ] },
             crate::chats::readonly(&self.context.reach),
         ] }
