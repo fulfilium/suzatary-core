@@ -11,7 +11,12 @@ use serde_json::{Value, json};
 use std::process::{Command, Stdio};
 
 /// The workflows that run in core; every other one is turned off.
-pub const CORE_WORKFLOWS: [&str; 3] = ["gate.yml", "gate-store.yml", "publication.yml"];
+pub const CORE_WORKFLOWS: [&str; 4] = [
+    "gate.yml",
+    "gate-store.yml",
+    "publication.yml",
+    "anylinux.yml",
+];
 /// The ruleset under which only an administrator may move master.
 const UPDATE_RULES: &str = "master-updates-admin-only";
 /// The environment that holds the cache token, which a run on master alone enters.
