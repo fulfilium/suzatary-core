@@ -789,10 +789,10 @@ lines_shape=(
   --conversations "${SUZATARY_E2E_CONVERSATIONS:-100}"
   --reseals "${SUZATARY_E2E_RESEALS:-1500}"
   --proposals "${SUZATARY_E2E_PROPOSALS:-400}"
+  --proposing "${SUZATARY_E2E_PROPOSING:-1}"
   --topics "${SUZATARY_E2E_TOPICS:-900}"
   --todos "life=${SUZATARY_E2E_TODOS:-600},depth=${SUZATARY_E2E_DEPTH:-0}"
-  # The upkeep chain too, so the cold load reads more than one chain of the live size; the public roadmap chain
-  # takes no write from the fixture (door 1 reads its personal terms).
+  # A second chain of the live size: the public roadmap takes no write from the fixture (door 1).
   --todos "suzatary=${SUZATARY_E2E_TODOS_UPKEEP:-0}"
 )
 # No goals: over a ranked store every run goes over the 100 ms bound of web/e2e/bigstore.test.ts at this
@@ -810,7 +810,7 @@ begin planned && start planned --stock planned
 begin unrooted && start unrooted --stock unrooted
 # Two goals at the top, so nothing is ranked (the gallery only).
 begin split && start split --stock split
-# The Todos page over a group whose member has an offset, so it draws a note (the gallery only).
+# A group whose member has an offset, so the Todos page draws a note (the gallery only).
 begin weighted && start weighted --stock weighted
 # One todo that two writers changed apart, for the notice on its page (the gallery only).
 begin apart && start apart --stock apart

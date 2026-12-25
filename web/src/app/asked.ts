@@ -143,7 +143,7 @@ export namespace asked {
     }
   }
 
-  // The asks made in one turn of the event loop go to the box as one, answered in the order made; one that fails fails them all.
+  // The asks made in one turn of the event loop go as one question, answered in the order made; one that fails fails them all.
   export const together = <K, V>(ask: (keys: readonly K[]) => Promise<readonly V[]>): ((k: K) => Promise<V>) => {
     type Waiting = { readonly k: K; readonly ok: (v: V) => void; readonly no: (e: unknown) => void }
     let batch: Waiting[] = []
