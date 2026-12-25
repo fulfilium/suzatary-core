@@ -163,6 +163,6 @@ test("the two Source Serif files are kept as a page first draws in them, and the
     assert.ok(!FILES.includes(`fonts/${f}`), f)
   }
   for (const f of FACES) assert.ok(FILES.includes(`fonts/${f}`), f)
-  const css = readFileSync("web/static/style.css", "utf8")
-  for (const f of SERIF) assert.match(css, new RegExp(`font-display: swap;\\s*src: url\\(\\./fonts/${f.replace(/\./g, "\\.")}\\)`), `${f} swaps in, so no text waits on it`)
+  const css = ["look", "style"].map(f => readFileSync(`web/static/${f}.css`, "utf8")).join("\n")
+  for (const f of SERIF) assert.match(css, new RegExp(`font-display: (swap|optional);\\s*src: url\\("?(\\./)?fonts/${f.replace(/\./g, "\\.")}"?\\)`), `no text waits on ${f}`)
 })
