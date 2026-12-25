@@ -113,7 +113,7 @@ const stand = (s: Seen, where: string): void => {
     assert.ok(t.bottom <= s.inner.h + 0.5, `${at} is past the window's foot`);
     const clears = (top: number, what: string): void => assert.ok(t.room + 0.5 >= t.bottom - top, `${at} keeps ${t.room} px, under ${what} (from ${top})`);
     if (s.foot !== null) clears(s.foot.top, "the bar");
-    if (s.handle !== null && s.handle.left < t.x + t.w - 0.5 && s.handle.right > t.x + 0.5) clears(s.handle.top, "the add sheet's handle");
+    if (s.handle !== null && s.handle.left < t.x + t.w - 0.5 && s.handle.right > t.x + 0.5 && s.handle.bottom > t.y + 0.5) clears(s.handle.top, "the add sheet's handle");
   }
   assert.equal(s.scrolls, false, `${where}: the page scrolls; its tiles should`);
 };
@@ -1297,6 +1297,9 @@ app.scene("at 390 and 412 px, and at 150 percent text, the header is as tall wit
     await app.page.waitFor(`${todoDrawn} && ${offered}`, { timeout: 20000 });
     await app.page.evaluate(`history.back()`);
     await app.page.waitFor(`location.hash === "#/" && ${listed}`, { timeout: 20000 });
+    await app.page.evaluate(SETTLED);
+    // The library draws what was new and goes to its first row, so the list may stand further down.
+    await app.page.evaluate("scrollTo(0, 0)");
     await app.page.evaluate(SETTLED);
     assert.equal((await app.page.evaluate<Measured>(measured)).first, list.first, `${where}: the list's first line, after a page with the door`);
   }
