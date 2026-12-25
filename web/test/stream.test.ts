@@ -86,7 +86,7 @@ test("open: closing removes the wake, so nothing opens after it", () => {
 test("law: a given-up stream on a tab that stays shown and online opens anew on the slow tick, and only then", t => {
   t.mock.timers.enable({ apis: ["setInterval"] })
   const quiet = { addEventListener: () => {}, removeEventListener: () => {}, visibilityState: "visible" }
-  Object.assign(globalThis, { window: quiet, document: quiet })
+  Object.assign(globalThis, { self: quiet, document: quiet })
   const made: ReturnType<typeof fake>[] = []
   const { close } = stream.open(() => (made.push(fake()), made[made.length - 1]!.socket), { frame: () => {} })
   t.mock.timers.tick(stream.TICK_MS * 3)
