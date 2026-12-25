@@ -71,7 +71,7 @@ impl Folded {
 /// an empty list, and is never asked again.
 #[derive(Debug, Clone, Default)]
 pub(crate) enum Prices {
-    /// The box has not answered yet, so nobody can say that a todo has no price.
+    /// The box has not sent the prices yet, so a missing price means nothing.
     #[default]
     Awaited,
     Sent(Vec<Priced>),

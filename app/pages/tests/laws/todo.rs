@@ -378,6 +378,36 @@ fn drawn_with_fold(payload: &Value, entry: &Value) -> String {
     text_of(&seen_with_fold(payload, entry, "2026-09-04T13:00:00", None).0)
 }
 
+fn hold(page: &mut Runtime<todo::Todo>, ask: todo::Hold, body: &Value) -> Vec<Effect<todo::Ask>> {
+    page.step(todo::Msg::Host(Box::new(Input::Held {
+        at: None,
+        ask,
+        reading: Reading::Val {
+            v: Answer::Done {
+                body: Text::printed(body),
+            },
+        },
+        behind: None,
+    })))
+    .1
+}
+
+fn nothing_unsent() -> Value {
+    json!({"todos": {}, "acts": [], "refused": [], "stranded": 0, "losses": [], "waiting": 0})
+}
+
+fn opened_on(payload: &Value) -> Runtime<todo::Todo> {
+    let (mut page, _) = Runtime::<todo::Todo>::start(todo::Flags {
+        context: context(true),
+        chain: "life".to_owned(),
+        id: "renewcard".to_owned(),
+        now: 1_788_000_000_000,
+    });
+    hold(&mut page, todo::Hold::Page, payload);
+    hold(&mut page, todo::Hold::Unsent, &nothing_unsent());
+    page
+}
+
 /// The page of `payload` with the fold read at `at` holding `entry`, then the prices the box
 /// `sent`, if it has answered: as drawn, and what the page asked the host at the fold.
 fn seen_with_fold(
@@ -386,55 +416,18 @@ fn seen_with_fold(
     at: &str,
     sent: Option<&Value>,
 ) -> (Vec<viewtree::dom::Seen>, Vec<Effect<todo::Ask>>) {
-    let (mut page, _) = Runtime::<todo::Todo>::start(todo::Flags {
-        context: context(true),
-        chain: "life".to_owned(),
-        id: "renewcard".to_owned(),
-        now: 1_788_000_000_000,
-    });
-    page.step(todo::Msg::Host(Box::new(Input::Held {
-        at: None,
-        ask: todo::Hold::Page,
-        reading: Reading::Val {
-            v: Answer::Done {
-                body: Text::printed(payload),
-            },
-        },
-        behind: None,
-    })));
-    page.step(todo::Msg::Host(Box::new(Input::Held {
-        at: None,
-        ask: todo::Hold::Unsent,
-        reading: Reading::Val {
-            v: Answer::Done {
-                body: Text::printed(&json!({"todos": {}, "acts": [], "refused": [], "stranded": 0, "losses": [], "waiting": 0})),
-            },
-        },
-        behind: None,
-    })));
-    let (_, asked) = page.step(todo::Msg::Host(Box::new(Input::Held {
-        at: None,
-        ask: todo::Hold::Fold,
-        reading: Reading::Val {
-            v: Answer::Done {
-                body: Text::printed(&json!({"entries": [entry], "at": at})),
-            },
-        },
-        behind: None,
-    })));
+    let mut page = opened_on(payload);
+    let asked = hold(
+        &mut page,
+        todo::Hold::Fold,
+        &json!({"entries": [entry], "at": at}),
+    );
     if let Some(prices) = sent {
-        page.step(todo::Msg::Host(Box::new(Input::Held {
-            at: None,
-            ask: todo::Hold::Prices,
-            reading: Reading::Val {
-                v: Answer::Done {
-                    body: Text::printed(
-                        &json!({"at": at, "read": {}, "prices": prices, "works": []}),
-                    ),
-                },
-            },
-            behind: None,
-        })));
+        hold(
+            &mut page,
+            todo::Hold::Prices,
+            &json!({"at": at, "read": {}, "prices": prices, "works": []}),
+        );
     }
     let seen = viewtree::dom::fresh(&<todo::Todo as viewtree::program::Program>::view(
         page.model(),
@@ -468,6 +461,28 @@ proptest! {
         prop_assert_eq!(why.contains(&top), !moved, "{} over {}", top, why);
         prop_assert_eq!(why.contains("As of "), moved, "{} over {}", top, why);
         prop_assert_eq!(asked.iter().any(|e| matches!(e, Effect::Again { .. })), moved, "asked: {:?}", asked);
+    }
+
+    /// Law: a fold that gives another number does not settle the fetch a write is owed: the page
+    /// asks again at the next reading with nothing unsent.
+    #[test]
+    fn a_moved_number_leaves_the_fetch_a_write_is_owed(payload in todo_payload()) {
+        let mut payload = payload;
+        payload["entry"]["state"] = json!("open");
+        payload["entry"]["loop"] = Value::Null;
+        payload["entry"]["value"] = json!(0.3);
+        let mut entry = payload["entry"].clone();
+        entry["value"] = json!(0.5);
+        let mut page = opened_on(&payload);
+        page.step(todo::Msg::Host(Box::new(Input::Answered {
+            ask: todo::Ask::Written { write: todo::Write::Save },
+            answer: Answer::Done {
+                body: Text::printed(&json!({"type": "Answered", "answer": {"type": "Taken"}, "held": false})),
+            },
+        })));
+        hold(&mut page, todo::Hold::Fold, &json!({"entries": [entry], "at": "2026-09-04T13:00:00"}));
+        let asked = hold(&mut page, todo::Hold::Unsent, &nothing_unsent());
+        prop_assert!(asked.iter().any(|e| matches!(e, Effect::Again { .. })), "asked: {:?}", asked);
     }
 
     /// Law: a page says "unpriced" only of an open todo, and only once the box has sent the prices

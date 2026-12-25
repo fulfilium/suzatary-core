@@ -101,10 +101,9 @@ pub enum Ask {
 
 viewtree::kinded!(Ask: Written, Undo, Built, Thirty, Reread);
 
-/// Whether the box's page is owed a fetch: the page drawn may not hold a write to this todo, this
-/// tab's answered or one the replica shows unsent, or the fold reads another number than the page
-/// explains. Settled by a fetch once the replica holds no unsent act of the todo, which is when the
-/// box holds the write.
+/// Whether the page must be fetched from the box again: because of a write to this todo that the
+/// page may lack, or because the fold gives another number than the page explains. The fetch waits
+/// until the replica holds no unsent act of the todo, which is when the box holds the write.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Owed {
     Nothing,
@@ -382,8 +381,8 @@ impl Model {
     }
 
     /// The row of the box's page while its number is the todo's number now: the one "Why this
-    /// number" explains. None once the fold holds an event the page was read without, or read
-    /// another number later: a number moves with time and with the todos it is made of.
+    /// number" explains. None when the fold has an event the page lacks, or when a later fold gives
+    /// another number: a number moves with time and with the todos it is made of.
     fn explained(&self) -> Option<&Entry> {
         let page = self.payload()?;
         let Some((rows, held)) = self.rows().zip(self.folded()) else {
@@ -988,8 +987,8 @@ impl Model {
                 let mut effects = self.resample();
                 effects.extend(self.prices.again(Ask::Reread, &self.chain));
                 if self.payload().is_some() && self.explained().is_none() {
-                    self.owed = Owed::Fetch;
-                    effects.extend(self.caught_up(Owed::Nothing));
+                    let after = std::mem::replace(&mut self.owed, Owed::Fetch);
+                    effects.extend(self.caught_up(after));
                 }
                 effects
             }
@@ -1145,11 +1144,12 @@ impl Model {
         }
     }
 
-    /// The box's page asked again where a write is owed it and the replica holds no unsent act
-    /// of this todo; owed `after` the ask. One rule for every order of a write's answer, the
-    /// box's taking it and the readings of the replica, which may coalesce: a reading that shows
-    /// an unsent act owes a fetch, and the write's own answer fetches at once where the reading
-    /// already shows none, still owing one in case that reading was from before its keep.
+    /// The box's page asked again where a fetch is owed, by a write or by a number that moved, and
+    /// the replica holds no unsent act of this todo; owed `after` the ask. One rule for every order
+    /// of a write's answer, the box's taking it and the readings of the replica, which may coalesce:
+    /// a reading that shows an unsent act owes a fetch, and the write's own answer fetches at once
+    /// where the reading already shows none, still owing one in case that reading was from before
+    /// its keep.
     fn caught_up(&mut self, after: Owed) -> Vec<Fx> {
         match &self.unsent {
             Reading::Val { .. } if self.unsent_here() => {
