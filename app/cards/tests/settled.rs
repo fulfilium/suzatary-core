@@ -148,6 +148,9 @@ impl Mailbox for Mail {
     fn accounts(&self) -> Vec<String> {
         vec!["ada@example.test".to_owned()]
     }
+    fn addresses(&self) -> Vec<String> {
+        self.accounts()
+    }
     fn message(&self, _hash: &str) -> Result<MailMessage, MailError> {
         self.read("minutes")?
             .into_iter()
