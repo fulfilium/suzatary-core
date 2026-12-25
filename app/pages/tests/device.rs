@@ -199,7 +199,7 @@ fn an_ask_to_trust_is_drawn_from_the_act_and_ends_on_the_chain() {
         "the refusal is drawn under the code, not toasted"
     );
     assert_eq!(
-        classed(&m, "field-said"),
+        classed(&m, "prosopon-field-said"),
         ["That code is wrong. 4 tries left."]
     );
     assert!(classed(&m, "settingsasked").is_empty());
