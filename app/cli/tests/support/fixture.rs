@@ -1966,8 +1966,8 @@ pub struct Bulk {
     /// generated todos in turn, where there are any.
     #[arg(long, default_value_t = 0)]
     proposals: usize,
-    /// How many conversations the proposals are filed in, ten to each in turn, so the open ones
-    /// stand under that many: the Inbox asks for the cards of each conversation.
+    /// How many conversations the proposals are filed in, ten to each in turn, one of the ten
+    /// open: the Inbox asks for the cards of each conversation that has an open one.
     #[arg(long, default_value = "1", requires = "proposals")]
     proposing: std::num::NonZeroUsize,
     /// How many more todos to write to a chain, as `<chain>=<count>`, generated, so the folds of the
@@ -2387,6 +2387,7 @@ fn bulk_proposals(
     use suzatary_base::conversation_id::ConversationId;
     use suzatary_conversations::secretary::store::{Entry, Kind};
     use suzatary_inbox::secretary::proposal::{Draft, Proposal, Reasons};
+    const PER_OPEN: usize = 10;
     if count == 0 {
         return Ok(());
     }
@@ -2412,7 +2413,7 @@ fn bulk_proposals(
     let owner = Actor::new(WRITER_ACTOR)?;
     for (n, id) in (0..count).zip(
         ids.iter()
-            .flat_map(|id| std::iter::repeat_n(id, 10))
+            .flat_map(|id| std::iter::repeat_n(id, PER_OPEN))
             .cycle(),
     ) {
         let (_, object) = suzatary_topics::secretary::filed::file(
@@ -2444,7 +2445,7 @@ fn bulk_proposals(
             },
         )
         .map_err(|refusal| anyhow::anyhow!("{}", refusal.message()))?;
-        if n % 10 != 0 {
+        if n % PER_OPEN != 0 {
             inbox::dismiss(&inbox, &object, &owner, now, "sent by hand")
                 .map_err(|refusal| anyhow::anyhow!("{}", refusal.message()))?;
         }
