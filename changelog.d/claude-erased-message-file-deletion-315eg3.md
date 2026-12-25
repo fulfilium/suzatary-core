@@ -1,6 +1,6 @@
 ### Fixed
 
-- Erasing a message now also deletes the file that was sent with it, and the copy that the secretary read. A file that another message still holds stays until that one is erased too, and a file that is waiting to be sent stays. The question before an erasure says what the box cannot delete: a file kept private in Drive, the answers and remembered facts that repeat the words, and what Anthropic keeps of the requests.
+- Erasing a message now also deletes the file that was sent with it, and the copy that the secretary read. A file that another message or an earlier attempt still holds stays until that is erased too, and a file picked again after it was sent stays until it is sent and that message is erased. If two pages picked the same file, and one of them sent and erased it, the other asks for the file again. The question before an erasure now also names these files, a file kept private in Drive, and the answers and remembered facts that repeat the words.
 - An email card whose attached file was erased sends nothing and says why.
 
 ### Added

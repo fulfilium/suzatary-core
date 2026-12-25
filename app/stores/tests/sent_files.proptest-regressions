@@ -1,0 +1,10 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 2652019c62ba12fd4989f4bae846807ea27e5af9952232626f617af93539551c # shrinks to before = [Upload(1), Send { to: 0, files: {1} }, Upload(1)], after = [Erase { message: 0, disk: Works }]
+cc 7f29f01483c19c692c56e918ec01e95c31d2afdf7847be1cf97e89f6ee3bb2e5 # shrinks to before = [Upload(0)], after = [Send { to: 0, files: {0} }, Upload(0), Erase { message: 0, disk: Works }]
+cc ece33cbd2efdf9d6d114ed27082121af84ffa9c2a004fd2139918a28034cafd9 # shrinks to before = [Upload(2)], after = [Send { to: 0, files: {2} }, Erase { message: 0, disk: HidesALine }]
+cc addf560a2893d751bb7ad0b4d3265822d049032318d2f0386eb3028e8daa38e1 # shrinks to before = [Upload(1), Send { to: 0, files: {1} }], after = [Upload(2), Upload(0), Send { to: 0, files: {1} }, Send { to: 0, files: {0} }, Erase { message: 2, disk: HidesALine }]

@@ -3,7 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Mutex;
 
-use prodrome_data::event::Actor;
+use prodrome_data::event::{Actor, Envelope, Hash};
 use prodrome_data::literal::Datetime;
 use proptest::prelude::*;
 use suzatary_base::conversation_id::ConversationId;
@@ -12,6 +12,7 @@ use suzatary_conversations::secretary::store::{Entry, Kind};
 use suzatary_held::attachment::{Attachment, AttachmentId};
 use suzatary_lines::secretary::conversations::Conversations;
 use suzatary_lines::secretary::erased_files::{self, Then};
+use suzatary_lines::secretary::line_event::LineEvent;
 use suzatary_lines::secretary::sent_files::sent_by;
 use suzatary_lines::secretary::spoken::Spoken;
 use suzatary_lines::secretary::transcript::{erase, push_older, read, start, sweep};
@@ -19,16 +20,64 @@ use suzatary_lines::secretary::upload_store::{Upload, UploadStore};
 use suzatary_memory::secretary::erasure::Erasure;
 use suzatary_memory::secretary::locked_text::KeyName;
 use suzatary_memory::secretary::words::Words;
-use suzatary_store::store::StoreError;
+use suzatary_store::store::{Graph, Prodrome, Reads, StoreError, WriteLock};
 use suzatary_stores::stores::conversations::InMemory;
 
-/// Which removal the disk refuses.
+/// What the disk does while a sweep runs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 enum Disk {
     #[default]
     Works,
     KeepsCopies,
     KeepsFiles,
+    /// One object of the lines does not read.
+    HidesALine,
+}
+
+/// The lines as `disk` lets them be read.
+struct Lines<'a> {
+    held: &'a dyn Prodrome<LineEvent>,
+    disk: Disk,
+}
+
+impl Reads<LineEvent> for Lines<'_> {
+    fn objects(&self) -> Result<Vec<(Hash, Envelope<LineEvent>)>, StoreError> {
+        self.held.objects()
+    }
+
+    fn graph(&self) -> Result<std::sync::Arc<Graph<LineEvent>>, StoreError> {
+        self.held.graph()
+    }
+
+    fn excluded(&self) -> Result<BTreeSet<Hash>, StoreError> {
+        let mut excluded = self.held.excluded()?;
+        if self.disk == Disk::HidesALine {
+            excluded.insert(Hash::of_digest([7; 32]));
+        }
+        Ok(excluded)
+    }
+
+    fn tips(&self) -> Result<Vec<Hash>, StoreError> {
+        self.held.tips()
+    }
+
+    fn verify(&self) -> Vec<String> {
+        self.held.verify()
+    }
+}
+
+impl Prodrome<LineEvent> for Lines<'_> {
+    fn append(&self, event: LineEvent) -> Result<Hash, StoreError> {
+        self.held.append(event)
+    }
+
+    fn accept(&self, objects: &[(Hash, String)]) -> Result<Vec<Hash>, StoreError> {
+        self.held.accept(objects)
+    }
+
+    fn locked(&self) -> Result<Box<dyn WriteLock + '_>, StoreError> {
+        self.held.locked()
+    }
 }
 
 #[derive(Default)]
@@ -116,6 +165,7 @@ fn steps() -> impl Strategy<Value = Vec<Step>> {
             3 => Just(Disk::Works),
             1 => Just(Disk::KeepsCopies),
             1 => Just(Disk::KeepsFiles),
+            1 => Just(Disk::HidesALine),
         ]
     };
     proptest::collection::vec(
@@ -249,6 +299,15 @@ impl World {
         when
     }
 
+    /// The keys that still open the words of an erased message.
+    fn opening_what_was_erased(&self) -> Vec<KeyName> {
+        let erased = self.told.messages.iter().filter(|message| message.erased);
+        let keys: BTreeSet<&KeyName> = erased.flat_map(|message| &message.keys).collect();
+        let mut held = self.held.keys.names();
+        held.retain(|name| keys.contains(name));
+        held
+    }
+
     /// What `migrate-files` names as gone, having done `then`.
     fn migrated(&self, then: Then) -> BTreeSet<AttachmentId> {
         let mut gone = BTreeSet::new();
@@ -286,7 +345,12 @@ impl World {
                     return false;
                 };
                 self.uploads.held().disk = disk;
+                let lines = Lines {
+                    held: &self.held.lines,
+                    disk,
+                };
                 let conversations = Conversations {
+                    lines: &lines,
                     uploads: &self.uploads,
                     ..self.held.conversations()
                 };
@@ -295,7 +359,15 @@ impl World {
             }
             Step::Sweep(disk) => {
                 self.uploads.held().disk = disk;
-                sweep(self.conversations()).is_ok()
+                let lines = Lines {
+                    held: &self.held.lines,
+                    disk,
+                };
+                let conversations = Conversations {
+                    lines: &lines,
+                    ..self.conversations()
+                };
+                sweep(conversations).is_ok()
             }
         }
     }
@@ -343,10 +415,11 @@ fn conversation(place: usize) -> ConversationId {
 proptest! {
     #![proptest_config(ProptestConfig { cases: 64, ..Default::default() })]
 
-    /// Law: over any order of uploads, messages, reads, erasures, sweeps and refusals of the disk,
+    /// Law: over any order of uploads, messages, reads, erasures, sweeps and faults of the disk,
     /// begun on a box from before the marks, the box never loses a file that a standing message
-    /// holds or that a page may still send. After a sweep that ran to its end the only other files
-    /// it holds are those sent before the marks.
+    /// holds or that a page may still send, and no key opens an erased message, whatever became of
+    /// its files. After a sweep that ran to its end the only other files it holds are those sent
+    /// before the marks.
     #[test]
     fn a_file_sent_before_the_marks_stays_until_it_is_sent_again(
         before in steps(),
@@ -358,6 +431,7 @@ proptest! {
             let swept = world.step(when, step);
             let (owed, files) = (world.told.owed(), world.uploads.files());
             prop_assert!(owed.is_subset(&files), "{owed:?} {files:?}");
+            prop_assert_eq!(world.opening_what_was_erased(), Vec::new());
             if swept {
                 let unmarked = world.told.unmarked(deployed);
                 prop_assert!(files.is_subset(&(&owed | &unmarked)), "{files:?}");
@@ -388,6 +462,7 @@ proptest! {
             let swept = world.step(when, step);
             let (owed, files) = (world.told.owed(), world.uploads.files());
             prop_assert!(owed.is_subset(&files), "{owed:?} {files:?}");
+            prop_assert_eq!(world.opening_what_was_erased(), Vec::new());
             if swept {
                 prop_assert_eq!(&files, &owed);
                 prop_assert!(world.uploads.held().copies.is_subset(&owed));

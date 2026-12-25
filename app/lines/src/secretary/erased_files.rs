@@ -55,7 +55,7 @@ pub fn run(
             Upload::Unsent { .. } | Upload::Sent | Upload::Absent => {}
         }
     }
-    let erased = files.all(&sent, conversations.uploads)?;
+    let erased = files.erased(&sent, conversations.uploads)?;
     match name_them(&erased)? {
         Then::Remove => {
             for file in &sent {

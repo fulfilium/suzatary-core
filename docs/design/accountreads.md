@@ -257,7 +257,7 @@ card in the last row.
 | Refused: too large | "the file is … bytes; the limit for its type is …" |
 | Held back: a PDF that names an identity number | The composer offers "Keep it private" or "Don't send it". |
 | Done | The picture or the PDF's chip on the turn, then the answer, which names the page it read. |
-| Undone | "Erase" on the turn, then "Erase these words for good?". The file goes too. The answer stays, with the page's words in it, until the person taps "Erase" on the answer as well. |
+| Undone | "Erase" on the turn, then "Erase these words for good?". The file goes too, unless another message or an earlier attempt holds it. The answer stays, with the page's words in it, until the person taps "Erase" on the answer as well. |
 | A card that attaches the erased file, tapped | The card says that nothing was sent, and why: "the attached file … is not on the box: it was erased, or never sent". |
 
 If the person ignores the request, nothing happens. The assistant does not ask again, and nothing
@@ -267,13 +267,19 @@ waits in the Inbox.
 
 ### Stage 1: the rule, and a file that can be erased
 
-**An erasure deletes the file.** `Holder::Uploads` is one of the places that an erasure empties, before
-the key is destroyed. If a removal fails, the key stays and the next sweep tries again.
+**An erasure deletes the file.** `Holder::Uploads` is one of the places that an erasure empties. The
+words go first: the sweep destroys their key, then removes the file. If the removal fails, the words are
+gone all the same, and the next sweep tries the file again.
 
 *Which files go.* The ids of a turn's files stand in the clear in the line's shape, and an erasure
 keeps the shape. So the lines alone say which turns named a file, also after the words are gone.
-**The sweep removes a file only when every turn that names it is erased and no page may still send
-it.** A line that the box cannot read may name the file, so the file and the key then stay.
+**The sweep removes a file only when every turn that names it is erased and one of them was sent
+after the file was last uploaded.** A line that the box cannot read may name the file. While there is
+one, in any conversation, no file goes, and the words of an erased turn still do.
+
+*An edited question.* The question that an edit took the place of still stands, under "Earlier
+attempt", and it still holds its file. The person erases it there, with the same "Erase". Erasing the
+new question alone keeps the file, and the question before an erasure says so.
 
 *The same file sent again.* An id is the hash of the bytes, so a file sent again lands on the old
 one. The page puts a file on the box when the person picks it, and drops its own copy when the box
@@ -282,7 +288,7 @@ answers `kept`. So the device cannot send the file a second time, and the box mu
 - The door that takes a person's line writes an empty mark beside each file the line names,
   `<id>.sent`: a turn has taken this file since it was last uploaded.
 - An upload removes the mark.
-- A file with no mark stays, because a page may still send it.
+- A file with no mark stays, because the page that uploaded it may still send it.
 - The upload, the post and the sweep each hold the lines' lock, so a sweep sees no upload half sent.
 
 The mark is not a comparison of times. An erasure's time is the claim of the device that wrote it, and
@@ -310,7 +316,7 @@ absent file is a refusal in `secretary/opening.rs`, "the attached file <first 12
 was erased, or never sent", which the tap records as `Tried::NotSent`.
 
 The law is in `app/stores/tests/sent_files.rs`, over any order of uploads, sends, erasures and sweeps,
-with removals that fail.
+with removals that fail and with a line that does not read.
 
 Files that the assistant read from Drive on a tap are kept in another directory, `secretary/files`.
 An erased conversation leaves those behind as well: I found no code that removes one. That is outside

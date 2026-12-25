@@ -3,17 +3,20 @@
 /// A store holding a copy of a conversation's words, or of the files sent with them.
 /// The sweep (`suzatary_lines::secretary::transcript::sweep`) empties each [`Fate::Deleted`] holder
 /// in order.
-/// A copy the sweep could not delete keeps the key alive for the next sweep.
+/// A copy of the words that the sweep could not delete keeps their key for the next sweep. A file
+/// that it could not delete keeps no key: the next sweep finds it without one.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Holder {
     /// The words opened in memory.
     Opened,
     /// The pages the box drew from the model's answers.
     Renders,
-    /// The files the person sent with the words, less those another message holds.
-    Uploads,
-    /// The keys that open the sealed words, destroyed after every copy before them.
+    /// The keys that open the sealed words, destroyed after every copy of the words.
     Keys,
+    /// The files the person sent with the words.
+    Uploads,
+    /// Such a file that a standing message still names, or that was uploaded again since.
+    HeldFiles,
     /// The keys and the files in the vault's daily snapshots.
     Vault,
     /// The person's own Drive, where a file kept private was put.
@@ -31,19 +34,20 @@ pub enum Holder {
 /// What an erasure leaves in a holder.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Fate {
-    /// The sweep deletes the copy before it destroys the key.
+    /// The sweep deletes it.
     Deleted,
-    /// Out of the box's reach, for as long as this says.
+    /// The sweep leaves it, for as long as this says.
     Remains(&'static str),
 }
 
 impl Holder {
     /// In the order the sweep empties them.
-    pub const ALL: [Holder; 10] = [
+    pub const ALL: [Holder; 11] = [
         Holder::Opened,
         Holder::Renders,
-        Holder::Uploads,
         Holder::Keys,
+        Holder::Uploads,
+        Holder::HeldFiles,
         Holder::Vault,
         Holder::PrivateDrive,
         Holder::Retold,
@@ -59,7 +63,10 @@ impl Holder {
             Holder::Opened => "the words in memory",
             Holder::Renders => "the pages drawn from them",
             Holder::Keys => "the keys that open them",
-            Holder::Uploads => "the files sent with them that no other message holds",
+            Holder::Uploads => "the files sent with them (as soon as it can)",
+            Holder::HeldFiles => {
+                "a file that another message or an earlier attempt also holds, or that you picked again"
+            }
             Holder::Vault => "the keys and the files in the vault's encrypted snapshots on Drive",
             Holder::PrivateDrive => "a file you kept private, in your Drive",
             Holder::Retold => "the answers and the remembered facts that repeat them",
@@ -74,7 +81,8 @@ impl Holder {
     #[must_use]
     pub const fn fate(self) -> Fate {
         match self {
-            Holder::Opened | Holder::Renders | Holder::Uploads | Holder::Keys => Fate::Deleted,
+            Holder::Opened | Holder::Renders | Holder::Keys | Holder::Uploads => Fate::Deleted,
+            Holder::HeldFiles => Fate::Remains("until the last message with it is erased"),
             // `scripts/vault-backup.sh` keeps seven daily snapshots.
             Holder::Vault => Fate::Remains("for up to seven days"),
             Holder::PrivateDrive => Fate::Remains("until you delete it there"),

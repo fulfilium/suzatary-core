@@ -1,13 +1,12 @@
 //! Which files the lines name, and which an erasure takes with it.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 
 use prodrome_data::event::Hash;
 use suzatary_conversations::secretary::tool_name::ToolName;
 use suzatary_conversations::secretary::turn_shape::TurnShape;
 use suzatary_conversations::secretary::verb_name::VerbName;
 use suzatary_held::attachment::AttachmentId;
-use suzatary_memory::secretary::locked_text::KeyName;
 use suzatary_store::store::StoreError;
 
 use crate::secretary::line_event::LineEvent;
@@ -36,8 +35,8 @@ pub struct ErasedFiles<'l> {
 pub(crate) struct SentFiles<'l> {
     /// Named by a turn that no erasure names, wherever the turn is held.
     live: BTreeSet<&'l AttachmentId>,
-    /// Each erased turn's files, by the turn's first key.
-    erased: BTreeMap<&'l KeyName, BTreeSet<&'l AttachmentId>>,
+    /// Named by a turn that an erasure names.
+    erased: BTreeSet<&'l AttachmentId>,
     /// Filed for the model by a verb that did not read it from the uploads.
     filed: BTreeSet<&'l AttachmentId>,
     unread: &'l [Hash],
@@ -52,15 +51,21 @@ impl<'l> SentFiles<'l> {
         let erasures = erased_lines(lines.iter().copied());
         let mut files = SentFiles {
             live: BTreeSet::new(),
-            erased: BTreeMap::new(),
+            erased: BTreeSet::new(),
             filed: BTreeSet::new(),
             unread: &left_out.unread,
         };
         for (_, line) in lines {
-            match line.keys().next().filter(|key| erasures.contains_key(*key)) {
-                Some(key) => files.erased.entry(key).or_default().extend(sent_by(line)),
-                None => files.live.extend(sent_by(line)),
-            }
+            let erased = line
+                .keys()
+                .next()
+                .is_some_and(|key| erasures.contains_key(key));
+            let named = if erased {
+                &mut files.erased
+            } else {
+                &mut files.live
+            };
+            named.extend(sent_by(line));
             files.filed.extend(filed_by(line));
         }
         for line in &left_out.lines {
@@ -70,39 +75,19 @@ impl<'l> SentFiles<'l> {
         files
     }
 
-    /// Remove the files of the erased turn first sealed under `slot` that no live turn names and
-    /// no page may still send. A slot that is not an erased turn has none.
-    pub(crate) fn remove_with(
-        &self,
-        slot: &KeyName,
-        uploads: &dyn UploadStore,
-    ) -> Result<(), StoreError> {
-        let erased = self.among(
-            self.erased.get(slot).into_iter().flatten().copied(),
-            &BTreeSet::new(),
-            uploads,
-        )?;
-        self.remove(&erased.gone, uploads)
-    }
-
     /// Every file still on the box whose every turn was erased. `sent` names files known to be sent
     /// though they have no mark.
-    pub(crate) fn all(
+    ///
+    /// # Errors
+    /// The uploads cannot be read, or an object of the lines does not read and so may be a message
+    /// that still holds one of the files.
+    pub(crate) fn erased(
         &self,
-        sent: &BTreeSet<&AttachmentId>,
-        uploads: &dyn UploadStore,
-    ) -> Result<ErasedFiles<'l>, StoreError> {
-        self.among(self.erased.values().flatten().copied(), sent, uploads)
-    }
-
-    fn among(
-        &self,
-        named: impl Iterator<Item = &'l AttachmentId>,
         sent: &BTreeSet<&AttachmentId>,
         uploads: &dyn UploadStore,
     ) -> Result<ErasedFiles<'l>, StoreError> {
         let mut files = ErasedFiles::default();
-        for id in named.filter(|id| !self.live.contains(id)) {
+        for id in self.erased.difference(&self.live) {
             match uploads.upload(id)? {
                 Upload::Absent => {}
                 Upload::Unsent { .. } if !sent.contains(id) => {
@@ -114,7 +99,6 @@ impl<'l> SentFiles<'l> {
             }
         }
         match (files.gone.first(), self.unread) {
-            // An object that does not read may be a message that still holds the file.
             (Some(id), [unread, ..]) => Err(StoreError::unwritable(
                 "the files sent",
                 format!("kept file {id}: object {unread} of the lines does not read"),
@@ -125,17 +109,29 @@ impl<'l> SentFiles<'l> {
 
     /// Remove each of `gone`, and the model's copy unless another verb filed the same bytes. The
     /// copy goes first, so a file whose copy stayed is still found by the next sweep.
+    ///
+    /// # Errors
+    /// Names every file that may still be on disk; the others are gone.
     pub(crate) fn remove(
         &self,
         gone: &BTreeSet<&AttachmentId>,
         uploads: &dyn UploadStore,
     ) -> Result<(), StoreError> {
-        gone.iter().try_for_each(|id| {
+        let removed = |id: &AttachmentId| {
             if !self.filed.contains(id) {
                 uploads.remove_copy(id)?;
             }
             uploads.remove(id)
-        })
+        };
+        let kept: Vec<String> = gone
+            .iter()
+            .filter_map(|id| removed(id).err().map(|failed| format!("{id}: {failed}")))
+            .collect();
+        if kept.is_empty() {
+            Ok(())
+        } else {
+            Err(StoreError::unwritable("the files sent", kept.join("; ")))
+        }
     }
 }
 
