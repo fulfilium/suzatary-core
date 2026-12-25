@@ -8,7 +8,7 @@
 
     <!-- Shown only by an app whose profile names no box, until a box has answered. -->
     <string name="pairing_title">Which box?</string>
-    <string name="pairing_body">Suzatary runs on a computer of your own, your box, and this app opens it.\n\nConnect Tailscale on this phone. Then open Suzatary on a computer, go to Settings, and scan the code there with this phone\'s camera. Or type your box\'s name, as the browser\'s address bar shows it.\n\nNo box yet? github.com/fulfilium/suzatary-core says how to set one up.</string>
+    <string name="pairing_body">Suzatary runs on a computer of your own, your box, and this app opens it.\n\nConnect Tailscale on this phone. Then open Suzatary on a computer, go to Settings, and scan the code there with this phone\'s camera. Or type your box\'s name, as the browser\'s address bar shows it.\n\nNo box yet? This page says how to set one up:\ngithub.com/fulfilium/suzatary-core</string>
     <string name="pairing_hint">box.tailnet.ts.net</string>
     <string name="pairing_connect">Connect</string>
     <string name="pairing_asking">Asking %1$s…</string>
