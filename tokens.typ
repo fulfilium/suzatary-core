@@ -67,7 +67,7 @@
   measure: (
     tap: 2.75em,
     divider: space.s-6,
-    gutter: 1.25em,
+    gutter: 1em,
     wide: 62em,
     list: 20em,
     column: 30em,
