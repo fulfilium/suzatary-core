@@ -90,7 +90,7 @@ app.scene("a fast double tap on Done never reaches the row that moved under it",
     // The box takes the one act; then the page is given the time the second tap would have needed.
     await app.page.waitFor(`fetch("/api/fold").then((r) => r.json()).then((b) => b.entries.filter((e) => e.state === "completed").length === ${before + 1})`, { timeout: 15000 });
     await new Promise((later) => setTimeout(later, 700));
-    assert.equal(await app.page.evaluate<number>(`document.querySelectorAll('.unfolds-title[aria-expanded="true"]').length`), 0, "the second tap opened no row");
+    assert.equal(await app.page.evaluate<number>(`document.querySelectorAll('.prosopon-unfolds-title[aria-expanded="true"]').length`), 0, "the second tap opened no row");
     assert.equal((await fold(app.page)).filter((e) => e.state === "completed").length, before + 1, "one act was kept");
   } finally {
     await app.page.viewport(PHONE[0], PHONE[1], "Mouse");
@@ -386,7 +386,7 @@ app.scene("the updates control: a reload with a leftover refusal", async () => {
   assert.equal(said, "", "a page's load is never held, so a reload opens with no notice and no updates line");
 });
 
-const visibleRows = `[...document.querySelectorAll("${ROWS} .unfolds-title")].filter((r) => r.getBoundingClientRect().bottom < window.innerHeight - 40 && r.getBoundingClientRect().top > 0).map((r) => r.dataset.todo)`;
+const visibleRows = `[...document.querySelectorAll("${ROWS} .prosopon-unfolds-title")].filter((r) => r.getBoundingClientRect().bottom < window.innerHeight - 40 && r.getBoundingClientRect().top > 0).map((r) => r.dataset.todo)`;
 
 app.scene("the updates control: two outside writes count as two updates", async () => {
   await app.resize(PHONE);

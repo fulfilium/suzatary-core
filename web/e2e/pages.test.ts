@@ -58,7 +58,7 @@ const STATES: readonly State[] = LIVE
     : [
         { name: "the cast", base: BASE, claim: null, log: undefined },
         { name: "nothing needing attention", base: required("E2E_BASE_CALM"), claim: `document.querySelector(".pastline, .todo-next .rowdue") === null`, log: undefined },
-        { name: "one todo", base: required("E2E_BASE_LONE"), claim: `document.querySelectorAll(".todo-next .unfolds").length === 1`, log: undefined },
+        { name: "one todo", base: required("E2E_BASE_LONE"), claim: `document.querySelectorAll(".todo-next .prosopon-unfolds").length === 1`, log: undefined },
         { name: "no open todo", base: required("E2E_BASE_SETTLED"), claim: `document.querySelector(".nothingnow") !== null`, log: undefined },
       ];
 

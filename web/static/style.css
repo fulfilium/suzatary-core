@@ -4379,19 +4379,19 @@ h1[tabindex="-1"]:focus {
   gap: var(--s-6);
 }
 
-.todospane .unfolds-title {
+.todospane .prosopon-unfolds-title {
   font: var(--t-read);
 }
 
 /* What it lets happen or waits on is one line until the row is open. */
-.unfolds-title[aria-expanded="false"] ~ .unfolds-fact > .rownamed {
+.prosopon-unfolds-title[aria-expanded="false"] ~ .prosopon-unfolds-fact > .rownamed {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 /* The row cuts its title itself, at three lines, and an open row shows the whole. */
-.unfolds-words > .rowtitle {
+.prosopon-unfolds-words > .rowtitle {
   display: inline;
   overflow: visible;
 }

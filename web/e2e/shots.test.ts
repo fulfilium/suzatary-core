@@ -830,12 +830,12 @@ const SHOTS: readonly Shot[] = [
     act: async (page: Page): Promise<void> => {
       await page.evaluate(`window.scrollTo(0, document.documentElement.scrollHeight)`);
       await page.scrollSettled();
-      const last = await page.evaluate<string>(`(() => { const rows = [...document.querySelectorAll("${ROWS} .unfolds-title")]; return rows[rows.length - 1].getAttribute("data-todo"); })()`);
+      const last = await page.evaluate<string>(`(() => { const rows = [...document.querySelectorAll("${ROWS} .prosopon-unfolds-title")]; return rows[rows.length - 1].getAttribute("data-todo"); })()`);
       await openInPlace(page, last);
       await page.scrollSettled();
     },
     undo: async (page: Page): Promise<void> => {
-      await page.click(`${ROWS} .unfolds-title[aria-expanded="true"]`);
+      await page.click(`${ROWS} .prosopon-unfolds-title[aria-expanded="true"]`);
       await page.waitFor(`document.querySelector(".rowacts") === null`);
     },
   },
@@ -1692,7 +1692,7 @@ const SHOTS: readonly Shot[] = [
     base: WRITE_BASE,
     phoneOnly: true,
     act: async (page: Page): Promise<void> => {
-      const id = await page.evaluate<string>(`document.querySelector("${ROWS} .unfolds-title").getAttribute("data-todo")`);
+      const id = await page.evaluate<string>(`document.querySelector("${ROWS} .prosopon-unfolds-title").getAttribute("data-todo")`);
       // The script runs in the next document, so the first unsent reading is the staged one.
       forget = await page.beforeEveryDocument(workerAnswers(state === "refused" ? "refuse" : "hold", ["ResetChain"], false, true));
       await page.navigate(`${WRITE_BASE}/.well-known/assetlinks.json`);
@@ -1727,11 +1727,11 @@ const SHOTS: readonly Shot[] = [
   {
     name: "todo-undrawn",
     hash: "#/",
-    ready: `document.querySelector("${ROWS} .unfolds-title") !== null`,
+    ready: `document.querySelector("${ROWS} .prosopon-unfolds-title") !== null`,
     base: WRITE_BASE,
     phoneOnly: true,
     act: async (page: Page): Promise<void> => {
-      const id = await page.evaluate<string>(`document.querySelector("${ROWS} .unfolds-title").getAttribute("data-todo")`);
+      const id = await page.evaluate<string>(`document.querySelector("${ROWS} .prosopon-unfolds-title").getAttribute("data-todo")`);
       forget = await page.beforeEveryDocument(TITLE_REFUSED);
       await page.navigate(`${WRITE_BASE}/.well-known/assetlinks.json`);
       await page.navigate(`${WRITE_BASE}/#/todo/${id}`);

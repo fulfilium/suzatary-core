@@ -36,7 +36,7 @@ const arrives = (step: string, key: string): Promise<void> =>
 
 /** The keys of the first two actions of the page. */
 const actions = async (): Promise<[string, string]> =>
-  app.page.evaluate(`[...document.querySelectorAll(".todo-next .unfolds-title")].slice(0, 2).map((title) => title.dataset.key)`);
+  app.page.evaluate(`[...document.querySelectorAll(".todo-next .prosopon-unfolds-title")].slice(0, 2).map((title) => title.dataset.key)`);
 
 app.scene("j and k move the cursor down and up the actions", async () => {
   await app.open(BASE);

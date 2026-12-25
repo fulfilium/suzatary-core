@@ -17,7 +17,7 @@ app.scene("the actions stand in the order of the box's prices", async () => {
   await app.open(BASE);
   await everyTodo(app.page);
   await app.page.waitFor(IN_PRICE_ORDER);
-  const next = await app.page.evaluate<string[]>(`[...document.querySelectorAll('.unfolds-title[data-field^="next|"]')].map((r) => r.dataset.todo)`);
+  const next = await app.page.evaluate<string[]>(`[...document.querySelectorAll('.prosopon-unfolds-title[data-field^="next|"]')].map((r) => r.dataset.todo)`);
   assert.ok(next.length > 3, `${next.length} actions`);
 });
 

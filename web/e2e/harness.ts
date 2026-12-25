@@ -684,13 +684,13 @@ export async function answered(page: Page, what: string, press: () => Promise<vo
 export const tapped = (page: Page, selector: string): Promise<void> => answered(page, selector, () => page.click(selector));
 
 /** Every line of the Todos page, wherever it stands: among the actions, or in what a search found. */
-export const ROWS = ":is(.todo-next, .found) .unfolds";
+export const ROWS = ":is(.todo-next, .found) .prosopon-unfolds";
 /** True once the actions stand in the order of the box's prices. The rows can be drawn before the prices, in the order
  * of the todos' own numbers. */
 export const IN_PRICE_ORDER =
   `fetch("/api/life/prices").then((r) => r.json()).then((b) => {
     const price = new Map(b.prices.map((p) => [p.todo, "open" in p.price ? p.price.open.price : 0]));
-    const drawn = [...document.querySelectorAll('.unfolds-title[data-field^="next|"]')].map((r) => price.get(r.dataset.todo));
+    const drawn = [...document.querySelectorAll('.prosopon-unfolds-title[data-field^="next|"]')].map((r) => price.get(r.dataset.todo));
     return drawn.every((p, i) => i === 0 || drawn[i - 1] <= p);
   })`;
 
@@ -731,14 +731,14 @@ export async function addTodo(page: Page, body: string, days?: number): Promise<
 
 /** The todo ids the page is showing, in the order it is showing them. */
 export async function shownTodos(page: Page): Promise<string[]> {
-  return page.evaluate<string[]>(`[...document.querySelectorAll("${ROWS} .unfolds-title")].map((row) => row.getAttribute("data-todo"))`);
+  return page.evaluate<string[]>(`[...document.querySelectorAll("${ROWS} .prosopon-unfolds-title")].map((row) => row.getAttribute("data-todo"))`);
 }
 
 /** A todo's line among the actions, as a selector: its checkbox, its words and what it opens. */
-export const row = (todo: string): string => `${ROWS}:has(> .unfolds-head > [data-todo="${todo}"])`;
+export const row = (todo: string): string => `${ROWS}:has(> .prosopon-unfolds-head > [data-todo="${todo}"])`;
 
 /** The title of a todo's line, which opens and shuts it. */
-export const rowTitle = (todo: string): string => `${row(todo)} .unfolds-title`;
+export const rowTitle = (todo: string): string => `${row(todo)} .prosopon-unfolds-title`;
 
 /** The checkbox before a todo's line, which completes it. */
 export const rowDone = (todo: string): string => `${row(todo)} .prosopon-checkbox`;
@@ -1077,7 +1077,7 @@ export const ON_ITS_WAY = `(${OPEN_PILE}, [...document.querySelectorAll(".settle
 /** What the reader can see, by what names it, and where it is in the viewport. */
 const IN_THE_WINDOW = `(() => {
   const named = (e) => e.dataset.todo ? "todo:" + e.dataset.todo : e.dataset.pile ? "pile:" + e.dataset.pile : e.dataset.key ? "goal:" + e.dataset.key : "pile";
-  return Object.fromEntries([...document.querySelectorAll("${ROWS} .unfolds-title, .stand .goal .unfolds-title, .settledtoday, .settledbatch[data-pile]")]
+  return Object.fromEntries([...document.querySelectorAll("${ROWS} .prosopon-unfolds-title, .stand .goal .prosopon-unfolds-title, .settledtoday, .settledbatch[data-pile]")]
     .map((e) => [named(e), e.getBoundingClientRect()])
     .filter(([, r]) => r.bottom > 0 && r.top < innerHeight)
     .map(([k, r]) => [k, Math.round(r.top)]));

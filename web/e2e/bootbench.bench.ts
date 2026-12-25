@@ -24,7 +24,7 @@ const WATCH = `(() => {
   new MutationObserver(() => {
     const b = window.e2eBoot;
     if (b.started === null && document.documentElement.dataset.started === "app") b.started = performance.now();
-    if (b.row === null && document.querySelector(".todo-next .unfolds") !== null) b.row = performance.now();
+    if (b.row === null && document.querySelector(".todo-next .prosopon-unfolds") !== null) b.row = performance.now();
   }).observe(document, { subtree: true, childList: true, attributes: true });
 })()`;
 

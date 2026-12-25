@@ -273,7 +273,7 @@ app.scene("at 1440 px the row stays under the pointer when its todo opens beside
   await app.page.waitFor(listed);
   await reveal(app.page, todos.urgent.id);
   const rows = await app.page.evaluate<number>(`document.querySelectorAll("${ROWS}").length`);
-  const pick = await app.page.evaluate<string>(`[...document.querySelectorAll("${ROWS} .unfolds-title")].at(-4).dataset.todo`);
+  const pick = await app.page.evaluate<string>(`[...document.querySelectorAll("${ROWS} .prosopon-unfolds-title")].at(-4).dataset.todo`);
   assert.ok(rows > 4, "the list is longer than the window");
   // The row opens in place first; its own link is what opens the page beside it.
   await openInPlace(app.page, pick);
@@ -366,7 +366,7 @@ app.scene("a write in flight when its tile goes still lands, and says so", async
 
 // The place in the document of every row above `id`, so a notice that moved the content would show, whatever the scroll does.
 const ROWS_ABOVE = (id: string): string =>
-  `(() => { const top = document.querySelector('${row(id)}')?.getBoundingClientRect().top ?? Infinity; return Object.fromEntries([...document.querySelectorAll("${ROWS} .unfolds-title")].filter((r) => r.getBoundingClientRect().top < top).map((r) => [r.dataset.todo, r.getBoundingClientRect().top + scrollY])); })()`;
+  `(() => { const top = document.querySelector('${row(id)}')?.getBoundingClientRect().top ?? Infinity; return Object.fromEntries([...document.querySelectorAll("${ROWS} .prosopon-unfolds-title")].filter((r) => r.getBoundingClientRect().top < top).map((r) => [r.dataset.todo, r.getBoundingClientRect().top + scrollY])); })()`;
 const TOAST_UP = `document.getElementById("toast")?.hidden === false && document.querySelector("#toast .prosopon-toastact") !== null`;
 
 async function rowsAboveHold(id: string, tap: () => Promise<void>): Promise<void> {
@@ -375,7 +375,7 @@ async function rowsAboveHold(id: string, tap: () => Promise<void>): Promise<void
   await tap();
   // The notice and the list drawn without the todo: the reading that drops it can land before or after the notice.
   await app.page.waitFor(`${TOAST_UP} && document.querySelector('[data-todo="${id}"]') === null`, { timeout: 15000 });
-  const after = await app.page.evaluate<Record<string, number>>(`Object.fromEntries([...document.querySelectorAll("${ROWS} .unfolds-title")].map((r) => [r.dataset.todo, r.getBoundingClientRect().top + scrollY]))`);
+  const after = await app.page.evaluate<Record<string, number>>(`Object.fromEntries([...document.querySelectorAll("${ROWS} .prosopon-unfolds-title")].map((r) => [r.dataset.todo, r.getBoundingClientRect().top + scrollY]))`);
   for (const [todo, y] of Object.entries(before)) assert.equal(after[todo], y, `the row ${todo} moved from ${y} to ${after[todo]} when the notice appeared`);
 }
 

@@ -27,7 +27,7 @@ const SEEN = {
   bar: q(".tabbar .tab"),
   todo: q("#view .todoview"),
   conversation: `${q("#view .transcriptcontent .turns")} && !${q("#view .transcriptcontent .placeholder")}`,
-  list: q("#view .todo-next .unfolds"),
+  list: q("#view .todo-next .prosopon-unfolds"),
 } as const;
 const MARKS = `(() => {
   const want = { ${Object.entries(SEEN).map(([k, c]) => `${k}: () => ${c}`).join(", ")} };

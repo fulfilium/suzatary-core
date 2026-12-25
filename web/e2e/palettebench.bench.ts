@@ -67,7 +67,7 @@ const once = async (): Promise<Run> => {
   await app.page.forget(new URL(BIG).origin);
   await app.page.cold(true);
   await app.page.navigate(`${BIG}/#/`);
-  await app.page.waitFor(`document.querySelectorAll("#view .card, #view .unfolds").length > 20`, { timeout: 120000 });
+  await app.page.waitFor(`document.querySelectorAll("#view .card, #view .prosopon-unfolds").length > 20`, { timeout: 120000 });
   await new Promise((done) => setTimeout(done, QUIET_MS));
   const open = await opening();
   await app.page.waitFor(`document.querySelector(".palettefield") !== null`);

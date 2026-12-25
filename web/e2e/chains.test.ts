@@ -25,7 +25,7 @@ app.scene("switching to suzatary shows that chain's list and none of life's", as
 
   await switchChain(app.page, "suzatary");
   // A `Reset` puts the fold back to `Unloaded`, so the page never shows the other chain's todos meanwhile.
-  await app.page.waitFor(`[...document.querySelectorAll("${ROWS} .unfolds-title")].every((r) => !${JSON.stringify(life)}.includes(r.dataset.todo))`, { timeout: 10000 });
+  await app.page.waitFor(`[...document.querySelectorAll("${ROWS} .prosopon-unfolds-title")].every((r) => !${JSON.stringify(life)}.includes(r.dataset.todo))`, { timeout: 10000 });
   const there = await openOn("suzatary");
   assert.ok((await shownTodos(app.page)).every((todo) => there.includes(todo)), "and the page shows only what the box holds for the chain");
 
