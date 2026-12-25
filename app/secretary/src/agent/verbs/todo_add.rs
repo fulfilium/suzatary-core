@@ -7,21 +7,59 @@ use serde::Deserialize;
 use serde_json::Value;
 
 use super::Written;
-use crate::agent::Holds;
 use crate::agent::sourced::Sourced;
+use crate::agent::{Holds, Named};
 use crate::verb::{Chained, Verb};
 use suzatary_base::refusal::Refusal;
 use suzatary_inbox::priced::{Priced, day_of};
 use suzatary_inbox::secretary::changes::Act;
+use suzatary_inbox::secretary::episode::Episode;
 use suzatary_inbox::verb::Caught;
 use suzatary_record::todo::TodoFields;
 
 /// Author a new todo, as the surface writes.
 pub struct TodoAdd<S>(PhantomData<S>);
 
+/// The secretary names a todo by its id.
 #[derive(Deserialize, JsonSchema)]
-pub struct TodoAddArgs {
+pub struct ById {
     todo_id: String,
+}
+
+impl Named for ById {
+    fn todo_id(self) -> Result<String, Refusal> {
+        Ok(self.todo_id)
+    }
+}
+
+/// Triage names a todo by its id, or, for a note that something fails, by the failure.
+#[derive(Deserialize, JsonSchema)]
+pub struct ByIdOrFailure {
+    todo_id: Option<String>,
+    failing: Option<String>,
+    failing_since: Option<String>,
+}
+
+impl Named for ByIdOrFailure {
+    fn todo_id(self) -> Result<String, Refusal> {
+        match (self.todo_id, self.failing, self.failing_since) {
+            (Some(id), None, None) => Ok(id),
+            (None, Some(thing), Some(since)) => {
+                Episode::new(&thing, day_of(&since, "failing_since")?)
+                    .map(|episode| episode.todo_id())
+                    .ok_or_else(|| Refusal::bad_request("`failing` names nothing"))
+            }
+            _ => Err(Refusal::bad_request(
+                "give `todo_id`, or `failing` with `failing_since` and no `todo_id`",
+            )),
+        }
+    }
+}
+
+#[derive(Deserialize, JsonSchema)]
+pub struct TodoAddArgs<N> {
+    #[serde(flatten)]
+    name: N,
     body: String,
     rationale: String,
     #[serde(flatten)]
@@ -48,9 +86,10 @@ pub struct TodoAddArgs {
     due: Option<String>,
 }
 
-impl TodoAddArgs {
+impl<N: Named> TodoAddArgs<N> {
     /// The add, and the moves of the todo it adds where the call names any.
     fn acts(self) -> Result<Vec<Act>, Refusal> {
+        let todo = self.name.todo_id()?;
         let source = Sourced {
             sender: self.source_sender,
             subject: self.source_subject,
@@ -69,14 +108,14 @@ impl TodoAddArgs {
         let moves = match (self.moves, self.due) {
             (None, None) => None,
             (moves, due) => Some(Act::Moves {
-                todo: self.todo_id.clone(),
+                todo: todo.clone(),
                 moves: moves.unwrap_or_default(),
                 due: due.into(),
                 why: self.rationale.clone(),
             }),
         };
         let add = Act::Add(Addition {
-            todo: self.todo_id,
+            todo,
             fields: TodoFields {
                 body: self.body,
                 rationale: self.rationale,
@@ -98,7 +137,7 @@ impl TodoAddArgs {
 
 impl<S: Holds> Verb for TodoAdd<S> {
     type Surface = S;
-    type Args = Chained<Written<TodoAddArgs, S::Filing>>;
+    type Args = Chained<Written<TodoAddArgs<S::Name>, S::Filing>>;
     type Answer = Value;
     const NAME: &'static str = "todo_add";
     const DESCRIPTION: &'static str = S::SAYS.todo_add;

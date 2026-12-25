@@ -7,16 +7,18 @@ use suzatary_base::conversation_id::ConversationId;
 use suzatary_base::reference::ProposalRef;
 use suzatary_base::reference::TodoRef;
 use suzatary_base::refusal::Refusal;
+use suzatary_base::zone::Zone;
 use suzatary_conversations::secretary::store::{Entry, Kind};
 use suzatary_inbox::secretary::acts::Act;
-use suzatary_inbox::secretary::changes::Changeset;
+use suzatary_inbox::secretary::changes::{Act as TodoAct, Changeset};
+use suzatary_inbox::secretary::episode::Episode;
 use suzatary_inbox::secretary::inbox;
 use suzatary_inbox::secretary::inbox::ProposalId;
 use suzatary_inbox::secretary::inbox_event::InboxEvent;
 use suzatary_inbox::secretary::inbox_reading::Reading;
 use suzatary_inbox::secretary::proposal::{Proposal, Reasons};
 use suzatary_inbox::secretary::proposer::Proposer;
-use suzatary_inbox::secretary::responded;
+use suzatary_inbox::secretary::responded::{Responded, Withdrawal};
 use suzatary_lines::secretary::conversations;
 use suzatary_lines::secretary::transcript;
 use suzatary_store::store::{Prodrome, StoreError};
@@ -160,6 +162,8 @@ pub struct TriageCards<'a> {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Carded {
     pub card: ProposalRef,
+    /// The card's first todo, which a later write and `mark` name.
+    pub todo: Option<String>,
     /// Its acts, the one just asked for last.
     pub acts: usize,
     pub how: Carding,
@@ -200,15 +204,34 @@ impl<'a> TriageCards<'a> {
         Ok(conversation)
     }
 
-    /// The same act asked again answers the card already here.
-    pub fn file_act(
+    /// File a card to ignore `sender`, one per sender: the one waiting is answered with, and
+    /// after a no there is none.
+    ///
+    /// # Errors
+    /// [`Refusal::conflict`] for a sender the owner has answered about, and the stores' failures.
+    pub fn file_noise(
         &self,
         at: Datetime,
-        act: suzatary_inbox::secretary::acts::Act,
+        sender: &str,
+        message: String,
         reasons: Reasons,
     ) -> Result<ProposalRef, Refusal> {
         let conversation = self.opened(at)?;
-        let (filed, _) = file(
+        let _held = self.inbox.locked()?;
+        let fold = inbox::fold(self.inbox)?;
+        match said(&fold, &Subject::Sender(sender)) {
+            Said::Open(open) => return Ok(open.asked.asked.clone()),
+            Said::Answered(answered) => {
+                return Err(Refusal::conflict(format!(
+                    "the owner has already answered about this sender, as {}, which is {}; {}",
+                    answered.asked.asked,
+                    phase_said(&answered.reading),
+                    Subject::Sender(sender).asked_again_when(),
+                )));
+            }
+            Said::Nothing => {}
+        }
+        let (filed, _) = file_held(
             self.conversations,
             self.inbox,
             &[],
@@ -216,7 +239,10 @@ impl<'a> TriageCards<'a> {
             Filing {
                 conversation: &conversation,
                 proposer: Proposer::Triage,
-                proposal: Proposal::Act(act),
+                proposal: Proposal::Act(Act::Noise {
+                    sender: sender.to_owned(),
+                    message,
+                }),
                 reasons,
                 serves: None,
                 revises: None,
@@ -228,41 +254,54 @@ impl<'a> TriageCards<'a> {
         })
     }
 
-    /// Keeping one card per todo: a write the open card already asks for files nothing, and other
-    /// acts on the same todo join it in a card that replaces it. `check` refuses now a card the tap
-    /// would refuse.
+    /// Keeping one card per subject: a failure the open card notes files nothing, nor does a
+    /// write it already asks for, and other acts on the same todo join it in a card that replaces
+    /// it. `check` refuses now a card the tap would refuse.
     ///
     /// # Errors
-    /// [`Refusal::conflict`] for a write an answered card already asked for on the same sources,
-    /// `check`'s refusal, and the stores' failures.
+    /// [`Refusal::conflict`] for a failure the owner said no to, or a write an answered card
+    /// already asked for on the same sources; [`Refusal::bad_request`] for a failure that began
+    /// after `at`'s day; `check`'s refusal; and the stores' failures.
     pub fn file(
         &self,
         at: Datetime,
         changeset: Changeset,
         reasons: Reasons,
         serves: Option<TodoRef>,
+        zone: Zone,
         check: &dyn Fn(&Changeset) -> Result<(), Refusal>,
     ) -> Result<Carded, Refusal> {
         let conversation = self.opened(at)?;
         let _held = self.inbox.locked()?;
         let fold = inbox::fold(self.inbox)?;
-        let open = open_card(&fold, &changeset);
+        let subject = Subject::of(&changeset, &reasons, zone);
+        // A later day would outlast every no, as if the failure had always just begun again.
+        if let Subject::Failure { episode, .. } = &subject
+            && episode.since() > zone.day(prodrome_data::instant::instant_of(at))
+        {
+            return Err(Refusal::bad_request("`failing_since` is a day yet to come"));
+        }
+        let open = match said(&fold, &subject) {
+            Said::Open(object) => triage_card(object).map(|standing| (object, standing)),
+            Said::Answered(answered) => {
+                return Err(Refusal::conflict(format!(
+                    "this was asked before, as {}, which is {}; {}",
+                    answered.asked.asked,
+                    phase_said(&answered.reading),
+                    subject.asked_again_when(),
+                )));
+            }
+            Said::Nothing => None,
+        };
         if let Some((object, standing)) = open
-            && asks_for(standing, &changeset)
+            && (matches!(subject, Subject::Failure { .. }) || asks_for(standing, &changeset))
         {
             return Ok(Carded {
                 card: object.asked.asked.clone(),
+                todo: first_todo(standing).map(|(_, todo)| todo.to_owned()),
                 acts: standing.acts().len(),
                 how: Carding::Already,
             });
-        }
-        if let Some(answered) = answered_card(&fold, &changeset, &reasons) {
-            return Err(Refusal::conflict(format!(
-                "this was asked before, as {}, which is {}; the same request, whatever its \
-                 price, is filed again only on a source that card did not rest on",
-                answered.asked.asked,
-                phase_said(&answered.reading),
-            )));
         }
         let (changeset, reasons, revises) = match open {
             None => (changeset, reasons, None),
@@ -276,7 +315,10 @@ impl<'a> TriageCards<'a> {
             }
         };
         check(&changeset)?;
-        let acts = changeset.acts().len();
+        let (acts, todo) = (
+            changeset.acts().len(),
+            first_todo(&changeset).map(|(_, todo)| todo.to_owned()),
+        );
         let (filed, _) = file_held(
             self.conversations,
             self.inbox,
@@ -297,7 +339,7 @@ impl<'a> TriageCards<'a> {
                 old,
                 &transcript::writer(),
                 at,
-                responded::Withdrawal::Superseded,
+                Withdrawal::Superseded,
             )?;
         }
         Ok(Carded {
@@ -305,6 +347,7 @@ impl<'a> TriageCards<'a> {
                 conversation,
                 index: filed.index(),
             },
+            todo,
             acts,
             how: match (filed, &revises) {
                 (Filed::Already(_), _) => Carding::Already,
@@ -336,8 +379,155 @@ pub fn opened(
     }
 }
 
-/// The chain and the todo a changeset's first act is about: what makes two triage cards one.
-fn subject(changeset: &Changeset) -> Option<(&str, &str)> {
+/// What a triage card asks about.
+enum Subject<'p> {
+    /// Leaving a sender out of triage.
+    Sender(&'p str),
+    /// A note that something fails.
+    Failure {
+        chain: &'p str,
+        episode: Episode,
+        zone: Zone,
+    },
+    /// Any other write to a todo.
+    Todo {
+        changeset: &'p Changeset,
+        reasons: &'p Reasons,
+    },
+}
+
+impl<'p> Subject<'p> {
+    fn of(changeset: &'p Changeset, reasons: &'p Reasons, zone: Zone) -> Self {
+        match noted(changeset) {
+            Some(episode) => Subject::Failure {
+                chain: changeset.chain(),
+                episode,
+                zone,
+            },
+            None => Subject::Todo { changeset, reasons },
+        }
+    }
+
+    /// What a refusal tells the model about asking later.
+    fn asked_again_when(&self) -> &'static str {
+        match self {
+            Subject::Sender(_) => "do not propose this sender again",
+            Subject::Failure { .. } => {
+                "a failure is noted again only when it was mended and began again after that \
+                 card was filed, as `failing_since` says"
+            }
+            Subject::Todo { .. } => {
+                "the same request, whatever its price, is filed again only on a source that \
+                 card did not rest on"
+            }
+        }
+    }
+}
+
+/// The failure a changeset adds a todo about.
+fn noted(changeset: &Changeset) -> Option<Episode> {
+    changeset.acts().iter().find_map(|act| {
+        let TodoAct::Add(addition) = act else {
+            return None;
+        };
+        Episode::of(&addition.todo)
+    })
+}
+
+/// What the inbox already says about a subject.
+enum Said<'f> {
+    /// The card nobody has answered.
+    Open(&'f inbox::Object),
+    /// The card whose answer stands.
+    Answered(&'f inbox::Object),
+    Nothing,
+}
+
+/// Filing on a subject, as a function of the subject and the cards: a waiting card wins over an
+/// answered one.
+fn said<'f>(fold: &'f inbox::Fold, subject: &Subject<'_>) -> Said<'f> {
+    let mut answered = None;
+    for object in fold
+        .objects()
+        .filter(|object| object.asked.proposer == Proposer::Triage)
+    {
+        let Some(last) = standing_for(fold, object) else {
+            continue;
+        };
+        let open = matches!(last.reading, Reading::Standing);
+        let asks = match subject {
+            Subject::Sender(sender) => matches!(
+                &object.asked.proposal,
+                Proposal::Act(Act::Noise { sender: asked, .. }) if asked == sender
+            ),
+            Subject::Failure {
+                chain,
+                episode,
+                zone,
+            } => triage_card(object)
+                .filter(|card| card.chain() == *chain)
+                .and_then(noted)
+                .is_some_and(|asked| {
+                    let on = zone.day(prodrome_data::instant::instant_of(object.at));
+                    if open {
+                        episode.same_thing(&asked)
+                    } else {
+                        episode.answered_by(&asked, on)
+                    }
+                }),
+            Subject::Todo { changeset, reasons } => triage_card(object).is_some_and(|card| {
+                if open {
+                    first_todo(card) == first_todo(changeset)
+                } else {
+                    asks_for(card, changeset)
+                        && reasons
+                            .sources()
+                            .iter()
+                            .all(|source| object.asked.reasons.sources().contains(source))
+                }
+            }),
+        };
+        if asks {
+            if open {
+                return Said::Open(last);
+            }
+            answered = Some(last);
+        }
+    }
+    answered.map_or(Said::Nothing, Said::Answered)
+}
+
+/// The card whose reading answers for `object`: itself, or the one the secretary replaced it with.
+/// None for a card a later one superseded, which speaks for itself. Two cards replaced by each
+/// other end at an answered one.
+fn standing_for<'f>(fold: &'f inbox::Fold, object: &'f inbox::Object) -> Option<&'f inbox::Object> {
+    let replaced = |object: &&'f inbox::Object| match withdrawal(&object.reading) {
+        Some(Withdrawal::Replaced { by }) => fold.objects().find(|other| other.asked.asked == *by),
+        Some(
+            Withdrawal::Superseded
+            | Withdrawal::NoLongerNeeded { .. }
+            | Withdrawal::DoneElsewhere { .. },
+        )
+        | None => None,
+    };
+    std::iter::successors(Some(object), replaced)
+        .take(fold.objects().count())
+        .last()
+        .filter(|last| withdrawal(&last.reading) != Some(&Withdrawal::Superseded))
+}
+
+fn withdrawal(reading: &Reading) -> Option<&Withdrawal> {
+    match &reading.shown()?.response {
+        Responded::Withdrawn(withdrawal) => Some(withdrawal),
+        Responded::Tried { .. }
+        | Responded::Done(_)
+        | Responded::Checked(_)
+        | Responded::Dismissed { .. }
+        | Responded::Looked(_) => None,
+    }
+}
+
+fn first_todo(changeset: &Changeset) -> Option<(&str, &str)> {
     changeset
         .acts()
         .first()
@@ -360,23 +550,7 @@ pub fn triage_card(object: &inbox::Object) -> Option<&Changeset> {
     }
 }
 
-fn triage_cards(fold: &inbox::Fold) -> impl Iterator<Item = (&inbox::Object, &Changeset)> {
-    fold.objects()
-        .filter_map(|object| triage_card(object).map(|changeset| (object, changeset)))
-}
-
-/// The triage card about the same chain and todo as `changeset` that nobody has answered: a card
-/// the owner tapped, even one whose tap failed, is the owner's, and a new write files a card of its own.
-fn open_card<'f>(
-    fold: &'f inbox::Fold,
-    changeset: &Changeset,
-) -> Option<(&'f inbox::Object, &'f Changeset)> {
-    triage_cards(fold).find(|(object, standing)| {
-        matches!(object.reading, Reading::Standing) && subject(standing) == subject(changeset)
-    })
-}
-
-fn asked_by(card: &Changeset, act: &suzatary_inbox::secretary::changes::Act) -> bool {
+fn asked_by(card: &Changeset, act: &TodoAct) -> bool {
     card.acts()
         .iter()
         .any(|asked| asked.request() == act.request())
@@ -384,25 +558,6 @@ fn asked_by(card: &Changeset, act: &suzatary_inbox::secretary::changes::Act) -> 
 
 fn asks_for(card: &Changeset, changeset: &Changeset) -> bool {
     card.chain() == changeset.chain() && changeset.acts().iter().all(|act| asked_by(card, act))
-}
-
-/// An answered card that asked for every act of `changeset` on every source `reasons` names:
-/// the same request on the same evidence is never asked again.
-fn answered_card<'f>(
-    fold: &'f inbox::Fold,
-    changeset: &Changeset,
-    reasons: &Reasons,
-) -> Option<&'f inbox::Object> {
-    triage_cards(fold)
-        .find(|(object, card)| {
-            !matches!(object.reading, Reading::Standing)
-                && asks_for(card, changeset)
-                && reasons
-                    .sources()
-                    .iter()
-                    .all(|source| object.asked.reasons.sources().contains(source))
-        })
-        .map(|(object, _)| object)
 }
 
 fn joined(
