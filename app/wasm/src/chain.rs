@@ -540,7 +540,6 @@ mod tests {
         }
     }
 
-    /// The prints of this device's own writes.
     fn prints(chain: &Chain) -> Vec<String> {
         let own = chain.0.replica().own();
         own.map(|o| o.node.literal().to_owned()).collect()

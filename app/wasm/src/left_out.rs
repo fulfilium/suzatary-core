@@ -23,7 +23,6 @@ pub(crate) struct Marks {
 }
 
 impl Marks {
-    /// The marks of these standing objects.
     pub(crate) fn of<'s>(rows: impl IntoIterator<Item = Standing<'s>>) -> Marks {
         let mut marks = Marks::default();
         for (name, text, refused) in rows {
@@ -87,7 +86,6 @@ enum Cause {
     Stranded { chain: String, acts: usize },
 }
 
-/// A todo chain, as a sentence names it.
 fn todos(chain: &str) -> String {
     format!("the “{chain}” todos")
 }
@@ -106,7 +104,6 @@ fn parsed_store(name: &str) -> Option<StoreName> {
 }
 
 impl Cause {
-    /// What a person is told of it, if there is anything for them to know or do.
     fn notice(&self) -> Option<Notice> {
         match self {
             Cause::Word { .. } => None,
@@ -189,7 +186,6 @@ enum Notice {
         copy: String,
         of: String,
     },
-    /// To know, with nothing to press.
     Told {
         #[serde(skip)]
         short: String,
@@ -212,8 +208,7 @@ struct Detail {
     resting: BTreeSet<String>,
 }
 
-/// A name that is no object: its least why, every object resting on it, and `Reset` where the box
-/// refused it, which a reset from the box lets go of.
+/// A name that is no object: its least why, and every object resting on it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Object {
     why: String,

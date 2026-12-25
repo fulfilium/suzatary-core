@@ -1745,7 +1745,6 @@ fn record(
     Ok(())
 }
 
-/// What a post's receipt is read under: the store's key in the box's books, and when.
 struct Asked<'a> {
     key: &'a str,
     since: &'a Since,
