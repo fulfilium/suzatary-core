@@ -145,6 +145,7 @@ impl UploadIndex for UploadIndexFiles {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::attachments::tests::Alone;
     use crate::pdftotext::Pdftotext;
     use suzatary_testkit::pdf::minimal_pdf;
     use suzatary_testkit::world::vault::FakeVault;
@@ -217,9 +218,10 @@ mod tests {
             "nothing of a held upload is written"
         );
 
-        store
-            .keep_private(&w2, "w2.pdf", &FakeVault::default())
-            .expect("kept private");
+        let private = store
+            .accept_private(&w2, "w2.pdf", &FakeVault::default())
+            .expect("kept in the vault");
+        store.keep(private, &Alone).expect("kept private");
         let released = index.refresh(&one(&id)).expect("refreshed");
         let words = text(released.get(&id));
         assert!(

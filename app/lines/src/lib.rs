@@ -13,6 +13,7 @@ pub mod secretary {
     mod conversation_json;
     pub mod conversations;
     pub mod derived;
+    pub mod erased_files;
     pub mod held_lines;
     pub mod held_replica;
     pub mod husks;
@@ -30,12 +31,14 @@ pub mod secretary {
     pub mod row;
     pub mod run;
     pub mod saying;
+    pub mod sent_files;
     pub mod sequence;
     pub mod skew;
     pub mod spoken;
     pub mod step;
     pub mod targets;
     pub mod transcript;
+    pub mod upload_store;
 }
 pub mod timings;
 pub mod wire {

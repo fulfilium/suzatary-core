@@ -48,6 +48,8 @@ mod opened;
 mod operator_tap;
 #[path = "scene.rs"]
 mod scene;
+#[path = "sent_files.rs"]
+mod sent_files;
 #[path = "set_up.rs"]
 mod set_up;
 #[path = "signatures.rs"]

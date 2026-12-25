@@ -19,6 +19,7 @@ suzatary-base.workspace = true
 suzatary-held.workspace = true
 suzatary-health.workspace = true
 suzatary-services.workspace = true
+suzatary-store.workspace = true
 suzatary-conversations.workspace = true
 suzatary-inbox.workspace = true
 prodrome_data.workspace = true

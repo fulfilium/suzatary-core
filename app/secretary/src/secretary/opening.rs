@@ -84,11 +84,12 @@ fn upload(
     caps: &Secretary<'_>,
     id: &suzatary_held::attachment::AttachmentId,
 ) -> Result<Opened, Refusal> {
-    match caps
-        .uploads
-        .get(id)?
-        .ok_or_else(|| Refusal::not_found(format!("no file {id} was uploaded")))?
-    {
+    match caps.uploads.get(id)?.ok_or_else(|| {
+        Refusal::not_found(format!(
+            "the attached file {} is not on the box: it was erased, or never sent",
+            &id.as_str()[..12]
+        ))
+    })? {
         Upload::Here { media, bytes } => Ok(Opened {
             name: called(id, media, None),
             media: media.as_str().to_owned(),
