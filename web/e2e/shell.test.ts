@@ -221,11 +221,13 @@ scene("a running page hears a new build on a reconnect and as it comes back, and
   await app.page.waitFor(settle)
   assert.equal(await lineSays(), "", "a dismissed build is not offered again")
   assert.equal(await app.page.evaluate<boolean>(`${marked} && ${controlledBy("e2e-1")}`), true, "nothing moved under the reader")
-  deploy("e2e-3")
+  deploy("e2e-2b")
   await resume()
   await app.page.waitFor(ready, { timeout: 30000 })
   await app.page.waitFor(settle)
   assert.equal(await app.page.evaluate<boolean>(marked), true, "coming back offers a newer build, and reloads nothing")
+  // The box moves past the build it offered: Reload goes to the one it serves at the press.
+  deploy("e2e-3")
   await app.page.click(".updatedreload")
   await land("e2e-3")
   await app.page.waitFor(`caches.keys().then((ns) => ns.filter((n) => n.startsWith(${JSON.stringify(site.cacheOf(""))})).join() === "suzatary-shell-e2e-3")`, { timeout: 20000 })
@@ -438,19 +440,21 @@ scene("a tab whose build's worker a newer tab's worker took over still draws a p
 scene("a new build's worker takes over though requests start the old one again as the browser stops it", async () => {
   await startOn("e2e-6")
   const old = await app.page.workerVersion("build=e2e-6", "activated")
+  await app.page.evaluate(`(navigator.serviceWorker.addEventListener("message", (e) => { if (e.data.type === "takeover") window.e2eAsked = true }), true)`)
   // Kept on first use, so the old build's worker asks the box for it and the new one's install does not.
-  const release = await app.page.holdRequests(["/b/e2e-6/typst/kit.typ"])
+  const held = await app.page.holdWorkerRequest("build=e2e-6", "/b/e2e-6/typst/kit.typ")
   await app.page.evaluate(`(void fetch("/b/e2e-6/typst/kit.typ").catch(() => {}), true)`)
-  await app.page.untilHeld(1)
+  await held.arrived
   deploy("e2e-8")
   try {
     await app.page.evaluate(`(void navigator.serviceWorker.register(${JSON.stringify(shell.script("e2e-8"))}), true)`)
     await app.page.workerVersion("build=e2e-8", "installed")
     await app.page.stopWorker(old, `Promise.all([...Array(20).keys()].map((ms) => new Promise((ok) => setTimeout(ok, ms)).then(() => fetch("/b/current")))).then(() => true)`)
-    await release()
+    await held.release()
     await app.page.waitFor(controlledBy("e2e-8"), { timeout: 10000 })
+    assert.equal(await app.page.evaluate<boolean>(`window.e2eAsked === true`), true, "the takeover was dropped, and asked for again")
   } finally {
-    await release()
+    await held.release()
     deploy("e2e-6")
   }
 })

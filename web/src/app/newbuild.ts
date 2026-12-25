@@ -58,6 +58,9 @@ export namespace newbuild {
     }
   }
 
+  // How long Reload waits for the box to name its build, before it reloads to the one last heard.
+  const ASK_MS = 2000
+
   // A page whose build's code would not load moves to the box's build, at its address, when the box serves another;
   // otherwise it stays, so it never reloads in a loop.
   export type Lost = { readonly type: "Moved" } | { readonly type: "Unloaded" }
@@ -118,7 +121,13 @@ export namespace newbuild {
         go({ type: "Served", about: a })
       }),
     )
-    const reload = (): void => void inflight.settled().then(fx.reload)
+    const move = (): void => void inflight.settled().then(fx.reload)
+    // The loader starts the build last heard, so the box is asked at the press: it may have moved past the one offered.
+    const reload = (): void => {
+      const named = check().catch(() => {})
+      const waited = new Promise<void>(ok => setTimeout(ok, ASK_MS))
+      void Promise.race([named, waited]).then(move)
+    }
     return {
       check,
       lost: () =>
@@ -126,13 +135,12 @@ export namespace newbuild {
           a => {
             go({ type: "Served", about: a })
             const l = lost(name, a.build)
-            if (l.type === "Moved") reload()
+            if (l.type === "Moved") move()
             return l
           },
           (): Lost => ({ type: "Unloaded" }),
         ),
       acts: {
-        // Writes on their way are kept or refused first; the loader then starts the build the box serves.
         reload,
         dismiss: () => go({ type: "Dismiss" }),
       },
@@ -191,7 +199,8 @@ export namespace newbuild {
     })
     sw.addEventListener("controllerchange", () => frame.remove())
     // A page on the box's build that no worker serves registers that build's, so a cold start offline runs it; an
-    // install that failed is tried again at the next check. The first asks the worker to sweep the caches no page runs.
+    // install that failed is tried again at the next check. The first tells the worker, which
+    // sweeps the caches no page runs and gives way to a newer worker that waits.
     let swept = false
     const keep = (): Promise<void> => {
       const serving = sw.controller === null ? null : shell.named(shell.buildOf(sw.controller.scriptURL))
