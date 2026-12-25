@@ -4,7 +4,6 @@
 use prodrome_dag::dag::Dag;
 use prodrome_data::event::{Actor, Hash, TodoId, canonical_envelope, parse_envelope};
 use prodrome_data::schema::Schema;
-use prodrome_data::topo::reach;
 use prodrome_store::store::frontier::{Frontiers, Reached, Since};
 use prodrome_store::store::pieces::{self, Schedule};
 use std::collections::BTreeMap;
@@ -670,11 +669,10 @@ trait Sends<E: Schema> {
     fn group<'a>(&self, name: &'a Hash, _envelope: &'a event::Envelope<E>) -> Group<'a> {
         Group::Alone(name)
     }
-    /// The order to send `lacking` in, as its indices: a linear extension of the causal order,
-    /// so each prefix joined to what the asker holds is closed under parents. The store's linear
-    /// order unless a store says which objects a reader wants first.
-    fn order(&self, _graph: &Graph<E>, lacking: &[(&Hash, &event::Envelope<E>)]) -> Vec<usize> {
-        (0..lacking.len()).collect()
+    /// The names of `lacking` a reader wants first, in that order, as
+    /// [`Lacking::wanted_first`](prodrome_store::store::frontier::Lacking::wanted_first) takes them.
+    fn wanted(&self, _graph: &Graph<E>, _lacking: &[(&Hash, &event::Envelope<E>)]) -> Vec<Hash> {
+        Vec::new()
     }
 }
 
@@ -733,108 +731,60 @@ impl Sends<line_event::LineEvent> for Nodes {
         }
     }
 
-    /// The newest conversation first, each in the store's linear order, every object after the
-    /// ancestors it lacks, then what is no line, so a device draws the conversation it opens to
-    /// from the first piece.
-    ///
-    /// That order is a function of the head set, kept once for it; since what the asker holds is
-    /// closed under parents, a piece's order is its restriction to what it lacks (the law
-    /// `law_a_piece_is_sent_in_the_whole_order_less_what_is_held`).
-    fn order(
+    /// The newest conversation's lines first, in the store's linear order, each after whatever it
+    /// rests on, so a device draws the conversation it opens to from the first piece; what no line
+    /// rests on comes last. The lines' places are kept once per head set, and a pull sorts only
+    /// what it lacks.
+    fn wanted(
         &self,
         graph: &Graph<line_event::LineEvent>,
         lacking: &[(&Hash, &event::Envelope<line_event::LineEvent>)],
-    ) -> Vec<usize> {
-        let rank = graph.reading("newest first, each object's place", |graph| {
-            let every: Vec<_> = graph.objects().collect();
-            newest_first(&every)
+    ) -> Vec<Hash> {
+        let places = graph.reading("newest first, each line's place", |graph| {
+            newest_first(graph)
                 .into_iter()
-                .enumerate()
-                .map(|(place, at)| (*every[at].0, place))
+                .zip(0_usize..)
                 .collect::<std::collections::HashMap<_, _>>()
         });
-        // `closed_order` makes the answer a linear extension whatever the places say, and the
-        // store's own order after them sends any object without one, last.
-        let mut placed: Vec<(usize, usize)> = lacking
+        let mut wanted: Vec<_> = lacking
             .iter()
-            .enumerate()
-            .filter_map(|(at, (name, _))| Some((*rank.get(*name)?, at)))
+            .filter_map(|&(name, _)| Some((*places.get(name)?, *name)))
             .collect();
-        placed.sort_unstable();
-        closed_order(
-            lacking,
-            placed.into_iter().map(|(_, at)| at).chain(0..lacking.len()),
-        )
+        wanted.sort_unstable();
+        wanted.into_iter().map(|(_, name)| name).collect()
     }
 }
 
-/// [`Nodes::order`] over `every` object of one head set, as their indices.
-fn newest_first(every: &[(&Hash, &event::Envelope<line_event::LineEvent>)]) -> Vec<usize> {
+/// Every line of one head set, in [`Nodes::wanted`]'s order.
+fn newest_first(graph: &Graph<line_event::LineEvent>) -> Vec<Hash> {
+    let mut lines: Vec<_> = graph
+        .objects()
+        .filter_map(|(name, envelope)| Some((*name, envelope.event()?)))
+        .collect();
     let mut latest: std::collections::HashMap<
         &suzatary_base::conversation_id::ConversationId,
         fpl::Instant,
     > = std::collections::HashMap::new();
-    for (_, envelope) in every {
-        if let Some(line) = envelope.event() {
-            let at = fpl::instant_of(line.at());
-            latest
-                .entry(line.conversation())
-                .and_modify(|was| *was = (*was).max(at))
-                .or_insert(at);
-        }
+    for (_, line) in &lines {
+        let at = fpl::instant_of(line.at());
+        latest
+            .entry(line.conversation())
+            .and_modify(|was| *was = (*was).max(at))
+            .or_insert(at);
     }
-    let mut wanted: Vec<_> = every
-        .iter()
-        .enumerate()
-        .map(|(at, (_, envelope))| {
-            let conversation = envelope.event().map(line_event::LineEvent::conversation);
-            let newest = conversation.and_then(|id| latest.get(id)).copied();
-            (std::cmp::Reverse((newest, conversation)), at)
-        })
-        .collect();
-    wanted.sort_unstable();
-    closed_order(every, wanted.into_iter().map(|(_, at)| at))
-}
-
-/// `wanted`, `lacking`'s indices in the order wanted (each at least once; a repeat is passed over),
-/// made a linear extension: each object is sent after every ancestor of it `lacking` holds, those
-/// in `lacking`'s own order, which is one.
-fn closed_order<E>(
-    lacking: &[(&Hash, &event::Envelope<E>)],
-    wanted: impl Iterator<Item = usize>,
-) -> Vec<usize> {
-    let at: std::collections::HashMap<&Hash, usize> = lacking
-        .iter()
-        .enumerate()
-        .map(|(at, (name, _))| (*name, at))
-        .collect();
-    let mut sent = vec![false; lacking.len()];
-    let mut order = Vec::with_capacity(lacking.len());
-    for one in wanted {
-        if sent[one] {
-            continue;
-        }
-        let before = reach([one], |&next| {
-            event::parents_of(lacking[next].1)
-                .iter()
-                .filter_map(|parent| at.get(parent).copied())
-                .filter(|&parent| !sent[parent])
-                .collect::<Vec<usize>>()
-        });
-        for &next in &before {
-            sent[next] = true;
-        }
-        order.extend(before);
-    }
-    order
+    lines.sort_by_key(|(_, line)| {
+        let conversation = line.conversation();
+        std::cmp::Reverse((latest.get(conversation), conversation))
+    });
+    lines.into_iter().map(|(name, _)| name).collect()
 }
 
 /// An answer of `store`, read under its epoch's lock so the epoch and the objects are one
-/// snapshot: what `sends` makes of each object `since` does not reach, cut by `cut`, in `sends`'s
-/// order, a linear extension, so a receiver can apply them as they arrive. The frontier the asker
-/// holds once it has taken the answer is recorded, and named in it. The store is read through the
-/// graph it keeps by its heads, so an answer at heads already read reads no object, and one to a
-/// `since` at the store's heads walks none and sends nothing.
+/// snapshot: what `sends` makes of each object `since` does not reach, cut by `cut`, what `sends`
+/// wants first and then the rest, a linear extension, so a receiver can apply them as they arrive.
+/// The frontier the asker holds once it has taken the answer is recorded, and named in it. The
+/// store is read through the graph it keeps by its heads, so an answer at heads already read reads
+/// no object, and one to a `since` at the store's heads walks none and sends nothing.
 fn answered<E, S>(
     store: &dyn Prodrome<E>,
     key: &str,
@@ -878,15 +828,14 @@ where
         let order = match lacking.reached() {
             // A frontier the box let go sends nothing: the replica asks again naming its tips.
             Reached::Unknown => Vec::new(),
-            Reached::Everything | Reached::Known(_) => {
-                parts::part("order", || sends.order(&graph, lacking.lacking()))
-            }
+            Reached::Everything | Reached::Known(_) => parts::part("order", || {
+                lacking.wanted_first(sends.wanted(&graph, lacking.lacking()))
+            }),
         };
         parts::part("emit", || {
             let ordered: Vec<_> = order
                 .into_iter()
-                .map(|at| {
-                    let (name, envelope) = lacking.lacking()[at];
+                .map(|(name, envelope)| {
                     let weight = weights
                         .get(name)
                         .copied()
@@ -918,8 +867,8 @@ where
                     .map(|&(_, _, weight)| weight)
                     .sum::<usize>();
         });
-        // The pieces are sent in `order`, not as a prefix of the linear order, so the frontier is
-        // what the asker held joined to the closure of what it was sent.
+        // The pieces are sent in the wanted order, not as a prefix of the linear order, so the
+        // frontier is what the asker held joined to the closure of what it was sent.
         let sent: Vec<_> = piece.sent.iter().map(|(name, _)| *name).collect();
         let frontier = frontier_of(
             &parts::part("record", || lacking.record_with(sent)).map_err(StoreError::from)?,
