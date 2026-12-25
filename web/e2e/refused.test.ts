@@ -6,7 +6,7 @@
 
 import assert from "node:assert/strict";
 
-import { BASE, fold, openInPlace, openTodo, shownTodos, suite, ROWS } from "./harness";
+import { BASE, fold, openInPlace, openTodo, reveal, shownTodos, suite, ROWS } from "./harness";
 import cast from "../test/cast";
 
 const { todos } = cast.world;
@@ -15,6 +15,7 @@ const app = await suite("refused");
 
 app.scene("a read-only login gets no act controls at all", async () => {
   await app.open(BASE);
+  await reveal(app.page, todos.high.id);
   const before = await shownTodos(app.page);
   assert.ok(before.includes(todos.high.id), "the list still reads fine without a writer");
 
