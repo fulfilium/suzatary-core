@@ -50,7 +50,7 @@ impl Mailbox for Sent {
                 container: "Sent".to_owned(),
                 account: ACCOUNT.to_owned(),
                 disposition: Disposed::Undecided,
-                held: Default::default(),
+                held: suzatary_held::held_value::Kinds::default(),
             })
             .collect())
     }

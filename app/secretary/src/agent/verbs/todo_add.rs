@@ -59,7 +59,7 @@ impl Named for ByIdOrFailure {
 #[derive(Deserialize, JsonSchema)]
 pub struct TodoAddArgs<N> {
     #[serde(flatten)]
-    name: N,
+    name: Box<N>,
     body: String,
     rationale: String,
     #[serde(flatten)]
