@@ -8,6 +8,7 @@ use suzatary_record::wire::Work;
 use suzatary_todo::wire::todo::{Entry, Fulfillment};
 
 use crate::held::Folded;
+use crate::needs::Listed;
 use crate::todoparts::{is_open, kind};
 
 /// An action that can be done now.
@@ -92,7 +93,7 @@ pub(crate) fn ordered<'a>(fold: &'a Folded, chain: &str) -> Vec<&'a Entry> {
         .collect();
     let number = |e: &Entry| {
         if needs.prices() {
-            needs.listed(&e.todo).and_then(|listed| listed.price())
+            needs.listed(&e.todo).and_then(Listed::price)
         } else {
             match e.value {
                 Some(Fulfillment::Number(value)) => Some(value),

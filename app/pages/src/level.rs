@@ -7,7 +7,7 @@ use viewtree::view;
 use crate::form::{self, Refusal};
 use crate::runtime::Act;
 use suzatary_api::wire::Levelled;
-use suzatary_todo::wire::todo::Entry;
+use suzatary_todo::wire::todo::{Entry, Fulfillment};
 
 const WHY: &str = "Say why the level is that.";
 
@@ -44,7 +44,7 @@ pub(crate) enum Asks {
 /// The level of a goal as the form starts from it.
 pub(crate) fn now_of(goal: &Entry) -> String {
     goal.value
-        .and_then(|level| level.number())
+        .and_then(Fulfillment::number)
         .map_or_else(String::new, form::as_percent)
 }
 

@@ -27,6 +27,7 @@ pub struct Spot {
 }
 
 impl Spot {
+    #[must_use]
     pub fn new(place: &str, todo: &str) -> Spot {
         Spot {
             place: place.to_owned(),

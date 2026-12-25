@@ -1040,7 +1040,7 @@ impl Model {
             self.shared.clear();
         } else if r.shared != self.shared {
             self.shared.clone_from(&r.shared);
-            self.sheet.open_on(r.shared.clone());
+            self.sheet.open_on(r.shared);
             out.extend(self.raise());
             out.push(Effect::Replace {
                 href: To::Todos.href(),
