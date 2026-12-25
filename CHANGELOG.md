@@ -8,6 +8,30 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.2.33] - 2026-12-25
+
+- Completes `refusalgrowsold`: A refused card doesn't tell you trying again will fail when it won't
+- Completes `draftsnotcounted`: The gate's numbers count only whole gates
+
+### Added
+- There is a public Android app, the same for everybody. It asks for your box when you first open
+  it. The README's "On your phone" says how to get it and keep it new.
+
+### Changed
+- When the app cannot open your box for the first time, it says what to do next. It asks about
+  notifications only after it has a box.
+- A goal's page names its parts by their titles, each a link, in the order of how much they count. It says "counts less than" in words, and shows no weight, no strictness and no id.
+- "Why this number" says that the lowest part pulls the hardest. It no longer names the revision of the spec, which History holds.
+- The page of a todo says which goals it helps in plain words, and draws no "situation" or "todo" chip, because the look already says it.
+- The cards that propose a change, the forms and the digests use the same plain words.
+- The secretary, the triage agent and the coding sessions read one rule on how to write a new todo or goal.
+
+### Fixed
+- The measuring job counts whole gates alone. The short run of a draft pull request no longer counts as a fast green gate, and no longer turns a later red into one that no change made. Runs that started before the gate marked them are still counted, until they leave the measured window.
+- An Android app with a package name of its own now names that package to receive push.
+- A todo whose words are still being compiled shows them as they were written and says nothing about it. The sentence that they could not be drawn now stands for a real failure only.
+- A refused card gives its reason and makes no forecast about another try, because a later version may have removed the cause.
+
 ## [2.2.32] - 2026-12-25
 
 - Completes `decisionstrue`: The recorded decisions say what's true today
