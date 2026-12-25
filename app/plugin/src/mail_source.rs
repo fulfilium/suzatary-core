@@ -11,7 +11,7 @@ use crate::call::{Call, Landing, Mail, mailbox};
 use crate::imap::Opens;
 use crate::land::{Message, Seen};
 use crate::loaded::{Loaded, lent};
-use crate::{Effects, Pulled, Run};
+use crate::{Effects, Pulled, Run, RunError};
 use mailbox::exports::suzatary::plugin::pull as wit;
 use mailbox::suzatary::plugin::imap as imap_wit;
 
@@ -64,11 +64,16 @@ impl MailSource {
                 )
             },
         );
-        run.map(|pulled| {
+        let (received, refused) = mail.into_landed();
+        let mut run = run.map(|pulled| {
             let messages = pulled.messages.into_iter().map(message).collect();
-            let received = mail.into_received();
             Pulled::new(messages, pulled.cursor, pulled.searched, received)
-        })
+        });
+        // A run whose last sign-in was refused lands nothing, whatever the guest answered.
+        if let Some(refusal) = refused {
+            run.result = Err(RunError::SignIn(refusal));
+        }
+        run
     }
 }
 
