@@ -62,7 +62,7 @@ app.scene("a page on its way shows its placeholder after 300 ms with no words, s
       await app.page.waitFor(`matchMedia("(prefers-color-scheme: ${theme})").matches && matchMedia("(prefers-reduced-motion: reduce)").matches`);
       const seen = await app.page.evaluate<{ fill: string; bar: string; ground: string }>(`(() => {
         const s = (q) => getComputedStyle(document.querySelector(q));
-        return { fill: s(".mailpage .piewait .piefill").animationName, bar: s(".mailpage .phbar").backgroundColor, ground: getComputedStyle(document.body).backgroundColor };
+        return { fill: s(".mailpage .piewait .piefill").animationName, bar: s(".mailpage .phbar").backgroundColor, ground: getComputedStyle(document.documentElement).backgroundColor };
       })()`);
       assert.equal(seen.fill, "none", `${theme}: with reduced motion the mark holds still`);
       assert.notEqual(seen.bar, seen.ground, `${theme}: the bars stand out from the ground`);
