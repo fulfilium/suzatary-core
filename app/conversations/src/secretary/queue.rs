@@ -1,6 +1,7 @@
 //! The transcript is the queue: what is still undelivered is derived from it, never kept beside
 //! it, so "a queued message is never sent twice" is a property of a derivation, not a lock. For
-//! one writer it is the owed register (`transcript::Transcript::owed`), which a law holds equal.
+//! one writer the turns of it that [`wakes`] names are the requests that wait
+//! (`transcript::Transcript::owed`), which a law holds.
 
 use crate::secretary::model::Turn;
 use crate::secretary::turn_shape::TurnShape;
@@ -9,8 +10,8 @@ use std::collections::BTreeSet;
 use crate::secretary::store::{Said, Scope, Stored};
 use suzatary_inbox::secretary::stamp::Stamp;
 
-/// How many `say`s one conversation may hold unanswered at once; past it `say` refuses rather
-/// than grow the conversation forever.
+/// How many requests one conversation may hold unanswered at once; past it the next line waits
+/// on the device rather than grow the conversation forever.
 pub const MAX_PENDING: usize = 16;
 
 /// What waits to be answered: every live turn after the last one that closes a round, with its

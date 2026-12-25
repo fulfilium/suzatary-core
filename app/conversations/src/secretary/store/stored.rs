@@ -249,7 +249,9 @@ impl Stored {
             bytes: weight,
         };
         let index = self.turns.len();
-        let before = (0..index).rev().find(|earlier| self.is_live(*earlier));
+        let before = (0..index)
+            .rev()
+            .find(|earlier| self.is_live(*earlier) && self.parts(*earlier));
         let opens = self.opens_after(before, &said);
         self.turns.push(said);
         self.carried.push(carried);
@@ -263,7 +265,9 @@ impl Stored {
         for index in (0..self.turns.len()).filter(|index| self.is_live(*index)) {
             let opens = self.opens_after(before, &self.turns[index]);
             steps.turn(index, opens, queue::weight(self, index));
-            before = Some(index);
+            if self.parts(index) {
+                before = Some(index);
+            }
         }
         self.steps = steps;
     }
@@ -331,12 +335,23 @@ impl Stored {
     /// Whether position `at` of `live` (this conversation's [`Stored::live`]) opens a round.
     #[must_use]
     pub fn opens(&self, live: &[(usize, &Said)], at: usize) -> bool {
-        self.opens_after(at.checked_sub(1).map(|before| live[before].0), live[at].1)
+        let before = live[..at]
+            .iter()
+            .rev()
+            .map(|(index, _)| *index)
+            .find(|earlier| self.parts(*earlier));
+        self.opens_after(before, live[at].1)
     }
 
-    /// Whether `said` opens a round when the live turn before it is `before`: the first turn, or
-    /// the turn after one that [closes](Stored::closes), unless it is the empty answer a round
-    /// wrote after its stop, which belongs to its stop.
+    /// Whether turn `index` begins, continues or ends a round. A note of the box's does none of
+    /// them: written between two rounds it stands alone, and written in one it joins it.
+    fn parts(&self, index: usize) -> bool {
+        self.closes(index) || queue::wakes(&self.turns[index])
+    }
+
+    /// Whether `said` opens a round when the last live turn before it that is no note of the
+    /// box's is `before`: with none, or after one that [closes](Stored::closes), unless it is the
+    /// empty answer a round wrote after its stop, which belongs to its stop.
     #[must_use]
     pub(crate) fn opens_after(&self, before: Option<usize>, said: &Said) -> bool {
         before.is_none_or(|before| {

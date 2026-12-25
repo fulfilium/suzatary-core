@@ -26,6 +26,8 @@ enum Step {
     Owner,
     /// A turn the gate did not stamp as the owner's.
     Unstamped,
+    /// The box writes notes of its own, that many.
+    Notes(u8),
     Stop,
     /// The owner rewinds to a turn, as a share of the conversation.
     Rewind(u8),
@@ -46,6 +48,8 @@ enum Inner {
     Zoom(bool),
     /// The owner says something while the round runs.
     Owner,
+    /// The box writes a note while the round runs.
+    Note,
     /// The owner stops the round here.
     Stop,
     /// Another writer's edit of an earlier round lands mid-round: its turns set aside, as a
@@ -78,6 +82,7 @@ fn inner() -> impl Strategy<Value = Inner> {
         1 => Just(Inner::Long),
         1 => any::<bool>().prop_map(Inner::Zoom),
         3 => Just(Inner::Owner),
+        1 => Just(Inner::Note),
         1 => Just(Inner::Stop),
         1 => any::<u8>().prop_map(Inner::Aside),
         1 => any::<u8>().prop_map(Inner::Rewind),
@@ -98,6 +103,7 @@ fn step() -> impl Strategy<Value = Step> {
             .prop_map(|(inner, asking, written)| Step::Round(inner, asking, written)),
         8 => Just(Step::Owner),
         1 => Just(Step::Unstamped),
+        4 => (1u8..20).prop_map(Step::Notes),
         2 => Just(Step::Stop),
         2 => any::<u8>().prop_map(Step::Rewind),
         3 => (
@@ -151,6 +157,17 @@ fn owner(n: usize) -> Turn {
     }
 }
 
+fn note(n: usize) -> Entry {
+    Entry::Said {
+        at: at(),
+        turn: Turn::Act {
+            text: format!("the box notes {n}"),
+            references: Vec::new(),
+        },
+        by: Some(suzatary_inbox::secretary::stamp::Stamp::Box),
+    }
+}
+
 /// What a turn is, as the window's definition reads it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Sort {
@@ -162,7 +179,10 @@ enum Sort {
     EmptyAnswer,
     /// A stop: it closes its round.
     Stop,
-    /// A person's, an act's or a verb's turn.
+    /// A note of the box's: between two rounds it is a round alone, and no round begins or ends
+    /// for it.
+    Note,
+    /// A person's or a verb's turn.
     Other,
 }
 
@@ -267,6 +287,7 @@ impl Conversation {
                 }
                 (_, Turn::Model { calls, .. }) if calls.is_empty() => Sort::Answer,
                 (_, Turn::Model { .. }) => Sort::Calling,
+                (_, Turn::Act { .. }) => Sort::Note,
                 _ => Sort::Other,
             };
             self.kept.push(Kept {
@@ -399,19 +420,20 @@ impl Conversation {
 
     /// The live turns by round, by the window's definition, from the test's own record.
     fn rounds(&self) -> Vec<Vec<usize>> {
-        let live: Vec<usize> = (0..self.kept.len())
-            .filter(|at| self.kept[*at].live)
-            .collect();
+        let live = (0..self.kept.len()).filter(|at| self.kept[*at].live);
         let mut rounds: Vec<Vec<usize>> = Vec::new();
-        for (k, &turn) in live.iter().enumerate() {
-            let opens = k.checked_sub(1).is_none_or(|before| {
-                let before = self.kept[live[before]];
+        let mut before: Option<Kept> = None;
+        for turn in live {
+            let opens = before.is_none_or(|before| {
                 before.sort.closes()
                     && !(before.sort == Sort::Stop && self.kept[turn].sort == Sort::EmptyAnswer)
             });
             match rounds.last_mut() {
                 Some(round) if !opens => round.push(turn),
                 _ => rounds.push(vec![turn]),
+            }
+            if self.kept[turn].sort != Sort::Note {
+                before = Some(self.kept[turn]);
             }
         }
         rounds
@@ -437,6 +459,10 @@ impl Conversation {
             let (verb, answer, outside) = match step {
                 Inner::Owner => {
                     self.plain(said(owner(n)), false)?;
+                    continue;
+                }
+                Inner::Note => {
+                    self.plain(note(n), false)?;
                     continue;
                 }
                 Inner::Stop => {
@@ -605,6 +631,11 @@ proptest! {
                     Entry::Said { at: at(), turn: owner(n), by: None },
                     true,
                 )?,
+                Step::Notes(notes) => {
+                    for _ in 0..*notes {
+                        conversation.plain(note(n), false)?;
+                    }
+                }
                 Step::Stop => conversation.plain(
                     Entry::Stopped { at: at(), by: "ada".to_owned() },
                     false,
