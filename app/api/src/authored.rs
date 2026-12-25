@@ -344,10 +344,10 @@ pub fn edit(
         zone: writing.zone,
     };
     let patch = TodoPatch {
-        body: patched(body),
-        detail: patched(detail),
+        body: body.clone().into(),
+        detail: detail.clone().into(),
         clear_waiting_on: waiting_on.as_deref() == Some(""),
-        waiting_on: patched(waiting_on),
+        waiting_on: waiting_on.clone().into(),
         price: match timing {
             Some(Timing::Every { days }) => Patch::Set(Price::Recur(Cycle::every(*days))),
             Some(Timing::Due { .. } | Timing::Never) | None => Patch::Keep,
@@ -403,10 +403,6 @@ pub fn edit(
         todo: todo.clone(),
         follows: events.collect(),
     })
-}
-
-fn patched(text: &Option<String>) -> Patch<String> {
-    text.clone().map_or(Patch::Keep, Patch::Set)
 }
 
 fn move_edit(said: &Gives) -> Result<MoveEdit, Refusal> {
