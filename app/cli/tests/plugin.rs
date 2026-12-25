@@ -590,7 +590,7 @@ fn a_grant_the_host_refuses_is_a_run_that_fails_as_the_tape_says() {
         ["  tape tapes/two.tape: replays, deterministic (0 items)"]
     );
     let lapses_later = format!(
-        "[[steps]]\nitems = 1\n\n[[steps]]\nfails = \"could not sign in\"\n\n[[steps.answers]]\n\
+        "[[steps]]\nitems = 1\n\n[[steps]]\nfails = \"needs its sign-in again\"\n\n[[steps.answers]]\n\
          url = \"https://login.example.test/token\"\n{LAPSED}\n"
     );
     let later = check("later", &grant_tape("", SIGNS_IN, &lapses_later)).expect("the tape holds");
