@@ -90,7 +90,7 @@ echo "==> cast ceiling: $as_count <= $as_ceiling"
 # A ceiling on the lengths in web/static/style.css that are no step of its scales (`--s-*`,
 # `--t-*`, `--r-*`), that only moves down: each is marked where it stands. Counts every non-zero
 # number with a unit, outside var(), in padding, margin, gap, font, font-size and border radii.
-scale_ceiling=39
+scale_ceiling=36
 scale_count=$(awk '
   { css = css $0 "\n" }
   END {
@@ -115,11 +115,12 @@ fi
 
 echo "==> scale ceiling: $scale_count <= $scale_ceiling"
 
-# Every transition and animation in web/static/style.css takes its time from a `--motion-*` token,
-# and each token is 0s with reduced motion. `none` names no time.
-literal_motion=$(grep -nE '^[[:space:]]*(transition|animation)(-duration)?[[:space:]]*:' web/static/style.css | grep -vE ':[[:space:]]*none[[:space:]]*;|var\(--motion-' || true)
+# Every transition and animation in web/static/style.css takes its time from the look (`--m-answer`,
+# `--m-leave`, `--m-enter`, which look.css sets to 0ms with reduced motion) or from a `--motion-*` token of its own,
+# which is 0s with reduced motion. `none` names no time.
+literal_motion=$(grep -nE '^[[:space:]]*(transition|animation)(-duration)?[[:space:]]*:' web/static/style.css | grep -vE ':[[:space:]]*none[[:space:]]*;|var\(--(motion-|m-(answer|leave|enter)\))' || true)
 if [[ -n "$literal_motion" ]]; then
-  echo "web-static.sh: web/static/style.css times a motion with no --motion-* token:" >&2
+  echo "web-static.sh: web/static/style.css times a motion with no token (--m-answer, --m-leave, --m-enter or --motion-*):" >&2
   echo "$literal_motion" >&2
   exit 1
 fi

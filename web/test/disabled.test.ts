@@ -6,7 +6,7 @@ import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 
 const style = readFileSync("web/static/style.css", "utf8")
-const tokens = readFileSync("web/static/tokens.css", "utf8")
+const tokens = ["look", "tokens"].map(name => readFileSync(`web/static/${name}.css`, "utf8")).join("\n")
 
 const block = (css: string, selector: string): string => {
   const at = css.indexOf(`${selector} {`)
@@ -14,11 +14,11 @@ const block = (css: string, selector: string): string => {
   return css.slice(at, css.indexOf("}", at))
 }
 
-// The colour roles as one set declares them: the light set is the first `:root` block naming the sheet, the dark one is
-// under `data-theme="dark"`.
+// The colours one set declares: the light set is every `:root` block of the two files, the dark one is every block under
+// `data-theme="dark"`.
 const roles = (set: "light" | "dark"): Map<string, string> => {
-  const light = tokens.split(":root {").find(b => b.includes("--sheet-solid")) ?? ""
-  const text = set === "light" ? light.slice(0, light.indexOf("}")) : block(tokens, ':root[data-theme="dark"]')
+  const opens = set === "light" ? /^:root \{([^}]*)\}/gm : /^:root\[data-theme="dark"\] \{([^}]*)\}/gm
+  const text = [...tokens.matchAll(opens)].map(m => m[1] ?? "").join("\n")
   return new Map([...text.matchAll(/--([a-z0-9-]+):\s*(#[0-9a-f]{6})/g)].map(m => [m[1] ?? "", m[2] ?? ""]))
 }
 
@@ -42,7 +42,7 @@ test("a disabled act is not faded, and its outline and words stand out from the 
   }
   for (const set of ["light", "dark"] as const) {
     const r = roles(set)
-    const card = r.get("sheet-solid") ?? ""
+    const card = r.get("raised") ?? ""
     for (const property of ["border-color", "color"]) {
       const colour = r.get(role(property)) ?? ""
       assert.ok(contrast(colour, card) >= 3, `${set}: ${property} ${colour} on ${card} is ${contrast(colour, card).toFixed(2)}:1`)
@@ -55,7 +55,7 @@ test("a neutral pie wears the accent, whose outline stands out from the ground a
   for (const set of ["light", "dark"] as const) {
     const r = roles(set)
     const accent = r.get("accent") ?? ""
-    for (const under of ["ground", "sheet-solid"]) {
+    for (const under of ["ground", "raised"]) {
       const behind = r.get(under) ?? ""
       assert.ok(contrast(accent, behind) >= 3, `${set}: the accent ${accent} on ${under} ${behind} is ${contrast(accent, behind).toFixed(2)}:1`)
     }

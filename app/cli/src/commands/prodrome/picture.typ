@@ -11,7 +11,7 @@
 #import "/schema/Price.typ" as price
 
 #let d = json("/state.json")
-#let t = if theme.is-Dark(picture.theme(d)) { tokens.dark } else { tokens.light }
+#let t = if theme.is-Dark(picture.theme(d)) { tokens.look.dark } else { tokens.look.light }
 #set text(font: "Libertinus Serif", size: 13pt, fill: t.ink, lang: "en")
 
 #let quiet(body) = text(fill: t.ink-muted, size: 0.85em, body)

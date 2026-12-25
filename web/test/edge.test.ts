@@ -26,5 +26,5 @@ test("every width rule of the window's chrome is at the edge", () => {
 });
 
 test("the body's gutters are the token's", () => {
-  assert.match(css, /\nbody \{[^}]*\n  padding: 0 var\(--m-gutter\) /);
+  assert.match(css, /\nbody \{[^}]*\n  padding: 0 var\(--gutter\) /);
 });
