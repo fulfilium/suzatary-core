@@ -1845,10 +1845,9 @@ impl Model {
         match at {
             Some(At::Card(k, false)) => self.step(Msg::Fold(k.clone(), Fold::Open)),
             Some(At::Line(l)) => {
-                let folds = self.shown_folds();
                 let fk = key(&l.place);
                 let id = todo_of(&l.place).unwrap_or_default().to_owned();
-                if l.below && !is_open_at(&folds, &fk, &l.worth) {
+                if l.fold == Some(Fold::Shut) {
                     self.step(Msg::Fold(fk, Fold::Open))
                 } else if self.context.opens == Opens::Beside
                     || self.opened().as_deref() == Some(id.as_str())
@@ -1869,12 +1868,11 @@ impl Model {
         match at {
             Some(At::Card(k, true)) => self.step(Msg::Fold(k.clone(), Fold::Shut)),
             Some(At::Line(l)) => {
-                let folds = self.shown_folds();
                 let fk = key(&l.place);
                 let id = todo_of(&l.place).unwrap_or_default().to_owned();
                 if self.opened().as_deref() == Some(id.as_str()) {
                     self.open_row(None)
-                } else if l.below && is_open_at(&folds, &fk, &l.worth) {
+                } else if l.fold == Some(Fold::Open) {
                     self.step(Msg::Fold(fk, Fold::Shut))
                 } else {
                     let parent = l.parent.clone();
@@ -1979,7 +1977,8 @@ struct Shown {
     depth: usize,
     key: String,
     parent: String,
-    below: bool,
+    /// How its children stand, where it has any.
+    fold: Option<Fold>,
     count: usize,
 }
 
@@ -2091,7 +2090,10 @@ fn visible(
     out: &mut Vec<Shown>,
 ) {
     for k in kids {
-        let at = format!("{parent}/{}", key(&k.node.place));
+        let place = key(&k.node.place);
+        let at = format!("{parent}/{place}");
+        let fold = (!k.children.is_empty())
+            .then(|| Fold::of_open(is_open_at(folds, &place, &k.node.worth)));
         out.push(Shown {
             place: k.node.place.clone(),
             worth: k.node.worth.clone(),
@@ -2099,10 +2101,10 @@ fn visible(
             depth,
             key: at.clone(),
             parent: parent.to_owned(),
-            below: !k.children.is_empty(),
+            fold,
             count: todos_in(k).len(),
         });
-        if !k.children.is_empty() && is_open_at(folds, &key(&k.node.place), &k.node.worth) {
+        if fold == Some(Fold::Open) {
             visible(folds, &k.children, depth + 1, &at, out);
         }
     }
@@ -2122,9 +2124,6 @@ impl Model {
     fn line(&self, l: &Shown) -> Vec<(String, Node<Msg>)> {
         let id = todo_of(&l.place).unwrap_or_default();
         let e = self.entry(id);
-        let folds = self.shown_folds();
-        let fk = key(&l.place);
-        let open = is_open_at(&folds, &fk, &l.worth);
         let back = e.and_then(|e| match self.placed(e)? {
             pile::Placed::Back(pile::Why::Refused(why) | pile::Why::Unmade(why)) => Some(why),
             pile::Placed::Pile(_) => None,
@@ -2142,8 +2141,9 @@ impl Model {
         .flatten()
         .collect::<Vec<_>>()
         .join(" ");
-        let fold = if l.below {
-            let todo = fk.clone();
+        let fold = if let Some(fold) = l.fold {
+            let open = fold == Fold::Open;
+            let todo = key(&l.place);
             view! { Button "rowfold" {Type => "button", AriaExpanded => expanded(open), AriaLabel => format!("{} {id}", if open { "fold" } else { "unfold" })} @click(Msg::Fold(todo, Fold::of_open(!open))) [mark(Mark::Chevron)] }
         } else {
             view! { Span "rowgap" }
