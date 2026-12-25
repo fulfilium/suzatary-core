@@ -330,10 +330,10 @@ export namespace program {
       case "Watch": {
         const unwatch = local.watching(source.local, lane)
         const r = local.of(source.local.type, source.local, box(), at.root)
-        const whose = local.by[source.local.type]
+        const whose = local.whose(source.local.type)
         const tell = (): void => {
           const now = r.now()
-          send({ type: "Held", ask, reading: lo.map(now, (read): Answer => ({ type: "Done", body: read.v.bytes })), behind: null, at: now.type === "Val" ? now.v.at : null, whose })
+          send({ type: "Held", ask, reading: lo.map(now, (read): Answer => ({ type: "Done", body: read.v.bytes })), behind: null, at: now.type === "Val" ? now.v.at : null, whose: whose() })
         }
         // Where the box rested is told in the task of the pagehide that moved it: a page left at once keeps it.
         const unhear = source.local.type === "Rested" ? r.hear(tell) : host.heard(tell, f => r.hear(f))

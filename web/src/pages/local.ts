@@ -332,10 +332,10 @@ export namespace local {
     Kept: l => printed(onDevice(l.key)),
   }
 
-  // Who makes each one's changes, as the runtime is told: `Person`, this device and its window, is drawn at once with
-  // what waits beside it. What the person's typing or scrolling writes (`Ui`, `Kept`, `Rested`) is `Outside`, or it
-  // would move the rows read.
-  export const by: { readonly [K in Kind]: Whose } = {
+  // Who makes each one's changes, as the runtime is told: `Person`, this device and its window, is drawn at once, and
+  // what waits beside it still waits. What the person's typing or scrolling writes (`Ui`, `Kept`, `Rested`) is
+  // `Outside`, or it would move the rows read.
+  const by: { readonly [K in Kind]: Whose } = {
     Device: "Person",
     Inset: "Person",
     Chrome: "Person",
@@ -360,6 +360,21 @@ export namespace local {
     Waiting: "Outside",
     Late: "Outside",
   }
+
+  // A page may open on the copy this device kept, which says nothing about now: the first fold that does is still the
+  // page's load, which the person asked for, and no news. Every fold after it is news.
+  const opening = (): (() => Whose) => {
+    let open = true
+    return () => {
+      const now: Whose = open ? "Person" : by.Fold
+      const f = store.state()
+      open = open && !(f.type === "Shown" && f.by.type === "Now")
+      return now
+    }
+  }
+
+  /** Whose each message of one listening is, asked once a message. */
+  export const whose = (kind: Kind): (() => Whose) => (kind === "Fold" ? opening() : () => by[kind])
 
   export const of = <K extends Kind>(kind: K, l: Of[K], box: Element, root: Element): reading.Reading<Read<text.Text<Answer<K>>>> => readers[kind](l, box, root)
 

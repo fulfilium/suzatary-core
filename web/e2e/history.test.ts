@@ -65,7 +65,9 @@ app.scene("back after going to a todo is the list as it was left, and forward is
 });
 
 app.scene("at 150 percent text, Back from a row far down the list puts the list where it stood", async () => {
-  await app.page.viewport(PHONE[0], PHONE[1]);
+  // A short window, so that the fixture's list is more than one window long.
+  const height = 480;
+  await app.page.viewport(PHONE[0], height);
   await app.page.textSize(24);
   try {
     await app.page.navigate("about:blank");
@@ -79,7 +81,7 @@ app.scene("at 150 percent text, Back from a row far down the list puts the list 
     await app.page.evaluate(SETTLED);
     const at = `({ scroll: Math.round(window.scrollY), top: Math.round(document.querySelector('${row(pick)}').getBoundingClientRect().top) })`;
     const before = await app.page.evaluate<{ scroll: number; top: number }>(at);
-    assert.ok(before.scroll > PHONE[1], `the row is more than a window down the list: ${before.scroll}`);
+    assert.ok(before.scroll > height, `the row is more than a window down the list: ${before.scroll}`);
     await app.page.click(link);
     await app.page.waitFor(`document.querySelector(".todoview") !== null`, { timeout: 20000 });
     await app.page.evaluate(SETTLED);
@@ -89,6 +91,7 @@ app.scene("at 150 percent text, Back from a row far down the list puts the list 
     assert.deepEqual(await app.page.evaluate(at), before, "the list stands where it stood");
   } finally {
     await app.page.textSize(16);
+    await app.page.viewport(PHONE[0], PHONE[1]);
   }
 });
 
