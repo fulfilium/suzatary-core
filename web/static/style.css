@@ -1417,7 +1417,7 @@ dl.facts dd {
 }
 
 .picker {
-  border: 2px solid var(--edge);
+  border: 2px solid var(--rule);
   border-radius: var(--r-control);
   background: var(--raised);
 }
@@ -3715,7 +3715,7 @@ h1[tabindex="-1"]:focus {
 
 /* Inside the capsule the box has the capsule's border. */
 .composefield .field-input {
-  border: 0;
+  --field-edge: transparent;
   background: none;
   outline: none;
 }
@@ -5831,8 +5831,7 @@ h1[tabindex="-1"]:focus {
 }
 
 /* THE TYPST EDITOR is Prosopon's source field (web/src/prosopon/sourcefield.ts, styled by its components.css), which reads the
-   page's colours as custom properties. Each is one of this theme's roles, so the field follows the light and the dark set
-   with no colour of its own: the font, spacing, line, sheet, tint, ink and primary it reads are already the theme's. */
+   page's colours as custom properties. Each is one of this theme's roles. */
 :root {
   --paper: var(--raised);
   --tag-key: var(--act);
@@ -5840,6 +5839,10 @@ h1[tabindex="-1"]:focus {
   --tag-comment: var(--note);
   --tag-num: var(--problem);
   --tag-func: var(--blue-35);
+}
+
+.sourcefield-preview:empty {
+  display: none;
 }
 
 /* WHO ASKED, a tag on the head line: the box's own cards say Setup and a plugin's its name; the

@@ -6,7 +6,7 @@ import { copyFileSync, existsSync, readFileSync, readdirSync, renameSync, writeF
 
 import { DESKTOP, PHONE, TYPST_MODULE, WRITE_BASE, suite, trustThisDevice, updatesPicture } from "./harness"
 import shell from "../src/app/shell"
-import site, { SERIF } from "../src/app/site"
+import site, { ITALIC } from "../src/app/site"
 
 const need = (name: string): string => {
   const v = process.env[name]
@@ -55,12 +55,9 @@ scene("a stamped build keeps its whole shell in the cache named by it, and never
     .filter(f => !served.includes(f) && !site.manifest.files.includes(f) && !site.manifest.kept.includes(f) && !shell.chunk(f) && site.byContent(f) === null)
   assert.deepEqual(loose, [], "a file the build ships that no build's worker keeps")
   for (const f of ["views.js", "views_bg.wasm", "pagework.js"]) assert.ok(paths.includes(`/b/e2e-1/${f}`), `${f} is kept: ${paths.join(", ")}`)
-  // A serif face is kept on first use, never at install: one in the cache is one this page drew in (the list's muted
-  // italic lines draw in the italic), and so one the document loaded.
+  // The italic is kept on first use, never at install: in the cache it is one this page drew in (the list's muted lines).
   const loaded = await app.page.evaluate<string[]>(`[...document.fonts].filter((f) => f.status === "loaded" && f.family === "Source Serif 4").map((f) => f.style)`)
-  for (const f of SERIF)
-    if (paths.includes(`/b/e2e-1/fonts/${f}`))
-      assert.ok(loaded.includes(f.includes("italic") ? "italic" : "normal"), `${f} is kept only once a page drew in it: loaded ${loaded.join(", ")}`)
+  if (paths.includes(`/b/e2e-1/fonts/${ITALIC}`)) assert.ok(loaded.includes("italic"), `the italic is kept only once a page drew in it: loaded ${loaded.join(", ")}`)
   assert.deepEqual(paths.filter(p => !p.startsWith("/b/e2e-1/") && p !== "/index.html" && p !== "/boot.js"), [], "every build file under its build's name")
   assert.deepEqual(paths.filter(p => p.startsWith("/api/") || p === "/events"), [], "the API is never the worker's")
   assert.equal(await app.page.evaluate<boolean>(`document.getElementById("updated").hidden`), true, "a device's first build is not news")
