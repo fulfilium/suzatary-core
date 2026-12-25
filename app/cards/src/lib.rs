@@ -6,14 +6,16 @@
 pub mod notify;
 pub mod secretary {
     pub mod afresh;
+    mod answered;
+    mod booked;
     pub mod bootstrap;
     pub mod connections;
     pub mod consent;
     pub mod done_elsewhere;
     pub mod failing;
     pub mod fixes;
-    pub mod lapsed;
-    pub mod merged_patches;
+    mod lapsed;
+    mod merged_patches;
     pub mod noticed;
     pub mod undo;
 }
