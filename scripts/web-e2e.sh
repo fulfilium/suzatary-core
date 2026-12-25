@@ -789,6 +789,7 @@ lines_shape=(
   --conversations "${SUZATARY_E2E_CONVERSATIONS:-100}"
   --reseals "${SUZATARY_E2E_RESEALS:-1500}"
   --proposals "${SUZATARY_E2E_PROPOSALS:-400}"
+  --proposing "${SUZATARY_E2E_PROPOSING:-1}"
   --topics "${SUZATARY_E2E_TOPICS:-900}"
   --todos "life=${SUZATARY_E2E_TODOS:-600},depth=${SUZATARY_E2E_DEPTH:-0}"
   # The upkeep chain too, so the cold load reads more than one chain of the live size; the public roadmap chain
