@@ -7,8 +7,7 @@
 # needs it and the flake's pkgs grants unfree to claude-code alone.
 #
 # x86_64-linux ON EVERY HOST: Google publishes no aarch64 Linux build-tools (aapt2 there fails
-# with "Exec format error"), and one system keeps the store path, and release-apk.yml's cache,
-# the same on every machine.
+# with "Exec format error"), and one system keeps the store path the same on every machine.
 #
 # NO SIGNING HERE: a key in a derivation is world-readable in the store and copied to every
 # substituter, so this makes an UNSIGNED apk and its sha256, and scripts/sign-apk.sh signs it.
