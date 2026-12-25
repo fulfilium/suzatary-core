@@ -733,7 +733,7 @@ a {
 
 .count strong {
   color: var(--ink);
-  font: var(--t-read);
+  font: var(--t-strong);
 }
 
 .countnote {
@@ -1624,12 +1624,16 @@ dl.facts dd {
    sheet's edge. A focused field scrolls to above the strip. */
 .addfoot {
   position: sticky;
-  bottom: calc(-1 * var(--s-apart));
+  bottom: 0;
   display: flex;
   flex-direction: column;
   margin-block: calc(-1 * var(--s-with)) calc(-1 * var(--s-3h));
   padding-block: var(--s-with) max(var(--s-apart), env(safe-area-inset-bottom));
   background: var(--sheet);
+}
+
+.sheet > .disclosure > .fold-body:has(.addfoot) {
+  padding-bottom: 0;
 }
 
 .sheet:has(.addfoot) {
@@ -1733,7 +1737,7 @@ pre {
   border-radius: var(--r-control);
   padding: var(--s-2h) var(--s-3);
   overflow-x: auto;
-  font: var(--t-note);
+  font: var(--t-code);
   white-space: pre-wrap;
 }
 
@@ -2540,7 +2544,7 @@ h1[tabindex="-1"]:focus {
 
 .conflictbox h2 {
   margin: 0 0 var(--s-1h);
-  font: var(--t-read);
+  font: var(--t-strong);
 }
 
 .conflictlist {
@@ -2678,7 +2682,7 @@ h1[tabindex="-1"]:focus {
 }
 
 .calendarweek .calendarday h2 {
-  font: var(--t-read);
+  font: var(--t-strong);
   margin: var(--s-apart) 0 var(--s-with);
 }
 
@@ -2954,7 +2958,7 @@ h1[tabindex="-1"]:focus {
   padding: var(--s-with) var(--s-3);
   border-radius: var(--r-control);
   background: var(--mark);
-  font: var(--t-note);
+  font: var(--t-code);
 }
 
 .answerblock math[display="block"] {
@@ -4454,7 +4458,7 @@ h1[tabindex="-1"]:focus {
 .cardmeta .cardid { color: var(--note); }
 
 /* --- about ------------------- */
-.readspage h2 { margin: var(--s-6) 0 var(--s-1h); font: var(--t-read); }
+.readspage h2 { margin: var(--s-6) 0 var(--s-1h); font: var(--t-strong); }
 .aboutprose { font: var(--t-read);  margin: var(--s-1h) 0; }
 
 /* --- the Todos list: one tree of terms --- */
@@ -4571,6 +4575,7 @@ h1[tabindex="-1"]:focus {
 }
 
 .group {
+  gap: 0;
   padding: 0 var(--s-3) var(--s-3);
 }
 
@@ -4653,9 +4658,13 @@ h1[tabindex="-1"]:focus {
   color: var(--note);
 }
 
+.grouplabel .rowtitle,
+.peek .rowtitle {
+  font: inherit;
+}
+
 .peek .rowtitle {
   padding: 0;
-  font-size: inherit;
   -webkit-line-clamp: 1;
 }
 
