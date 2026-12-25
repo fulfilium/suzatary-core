@@ -549,8 +549,8 @@ public final class MainActivity extends Activity {
         typed.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
 
         said = new TextView(this);
-        said.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-        said.setTextColor(Color.parseColor("#8a8a86"));
+        said.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+        said.setTextColor(Color.parseColor("#4a4a48"));
         said.setPadding(0, dp(8), 0, dp(8));
 
         connect = new Button(this);
