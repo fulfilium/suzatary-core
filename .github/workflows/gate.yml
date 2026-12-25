@@ -1,4 +1,7 @@
 name: Gate
+# A pull request's run says in its title which it is, from the field that skips the jobs, and the
+# measuring job counts whole gates alone. Both kinds have a prefix, so no title forges the other.
+run-name: "${{ github.event.pull_request.draft && format('draft lanes: {0}', github.event.pull_request.title) || github.event.pull_request && format('whole gate: {0}', github.event.pull_request.title) || '' }}"
 
 # THE MERGE GATE'S TREE HALF, ON GITHUB'S RUNNERS, for a pull request to master and, full, every night
 # on master (`schedule`, or `workflow_dispatch`). Each job checks out one commit and runs one lane of
