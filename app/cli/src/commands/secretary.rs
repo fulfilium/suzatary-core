@@ -33,6 +33,7 @@ use suzatary_io_mail::tables::Tables;
 use suzatary_io_sources::drive::ReadOnly;
 use suzatary_io_sources::repos::{Author, Mirrors, Stopped};
 use suzatary_lines::secretary::erased_files::{self, Then};
+use suzatary_lines::secretary::sent_files::ErasedFiles;
 use suzatary_lines::secretary::spoken::Plain;
 use suzatary_lines::secretary::spoken::Spoken;
 use suzatary_lines::secretary::spoken::noted;
@@ -1397,24 +1398,37 @@ pub fn migrate_files(
 ) -> anyhow::Result<()> {
     let stores = conversations(instance);
     erased_files::run(stores.conversations(), |erased| {
-        let named: String = erased.gone.iter().map(|id| format!("  {id}\n")).collect();
-        let next = if apply {
-            "removing them"
-        } else {
-            "--apply removes them; removed nothing"
-        };
-        write!(
-            out,
-            "{} file(s) whose every message was erased\n{named}\
-             {} more stay: each may be in a message not sent yet\n{next}\n",
-            erased.gone.len(),
-            erased.waiting.len()
-        )
-        .map_err(|e| StoreError::unwritable("the list of files", e.to_string()))?;
-        Ok(if apply { Then::Remove } else { Then::Keep })
+        let then = if apply { Then::Remove } else { Then::Keep };
+        name_files(erased, then, out)
+            .map_err(|e| StoreError::unwritable("the list of files", e.to_string()))?;
+        Ok(then)
     })?;
-    if apply {
-        writeln!(out, "removed")?;
+    writeln!(out, "done")?;
+    Ok(())
+}
+
+fn name_files(
+    erased: &ErasedFiles<'_>,
+    then: Then,
+    out: &mut impl std::io::Write,
+) -> std::io::Result<()> {
+    let next = match then {
+        Then::Remove => "removing them",
+        Then::Keep => "--apply removes them",
+    };
+    let gone = erased.gone.len();
+    writeln!(out, "{gone} file(s) whose every message was erased; {next}")?;
+    for id in &erased.gone {
+        writeln!(out, "  {id}")?;
+    }
+    let waiting = erased.waiting.len();
+    writeln!(
+        out,
+        "{waiting} file(s) stay, though every message with them was erased: \
+         nothing shows that each was sent since it was last picked"
+    )?;
+    for id in &erased.waiting {
+        writeln!(out, "  {id}")?;
     }
     Ok(())
 }

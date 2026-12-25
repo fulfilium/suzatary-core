@@ -113,8 +113,8 @@ place that the box cannot empty (`app/memory/src/secretary/holder.rs`):
 - a summary that read the answer, until the answer is erased. A summary that read the erased turn
   itself goes in the same sweep (`app/stores/tests/digest.rs` tests this);
 - a remembered fact that holds the page's words, until the person forgets that fact;
-- the same file, if it was picked again and not sent (Stage 1 says why). The card does not name this
-  one, because the file is still waiting to be sent;
+- the same file, if it was picked again and not sent, or if nothing shows that it was sent (Stage 1
+  says why);
 - a copy in the vault's encrypted snapshots, for up to seven days;
 - a card or a briefing that quoted the page, in the data repository's history;
 - a file "kept private" in the person's Drive, which is theirs to delete;
@@ -269,13 +269,14 @@ waits in the Inbox.
 
 **An erasure deletes the file.** `Holder::Uploads` is one of the places that an erasure empties. The
 words go first: the sweep destroys their key, then removes the file. If the removal fails, the words are
-gone all the same, and the next sweep tries the file again.
+gone all the same, and the next sweep tries the file again. The copy that `upload_read` made for the
+model goes too, unless another verb, such as a read of Drive, filed the same bytes.
 
 *Which files go.* The ids of a turn's files stand in the clear in the line's shape, and an erasure
 keeps the shape. So the lines alone say which turns named a file, also after the words are gone.
-**The sweep removes a file only when every turn that names it is erased and one of them was sent
-after the file was last uploaded.** A line that the box cannot read may name the file. While there is
-one, in any conversation, no file goes, and the words of an erased turn still do.
+**The sweep removes a file only when every turn that names it is erased, and the box has a mark that
+a turn took the file since its last upload.** A line that the box cannot read may name the file.
+While there is one, in any conversation, no file goes, and the words of an erased turn still do.
 
 *An edited question.* The question that an edit took the place of still stands, under "Earlier
 attempt", and it still holds its file. The person erases it there, with the same "Erase". Erasing the
@@ -294,8 +295,8 @@ answers `kept`. So the device cannot send the file a second time, and the box mu
 The mark is not a comparison of times. An erasure's time is the claim of the device that wrote it, and
 a file picked before the erasure but sent after it would be lost. The mark has two costs. A file that
 is picked again and never sent stays on the box, like every unsent file. If the box stops between
-writing the mark and storing the line, and an erasure of an older turn is swept before the device
-posts again, the file is gone and the turn waits.
+writing the mark and storing the line, or cannot store the line (a full disk), and an erasure of an
+older turn is swept before the device posts again, the file is gone and the turn waits.
 
 A turn can also name an erased file with no new upload: an edit from a second device that has not
 heard of the erasure, or a second page that picked the same file before the first one sent and erased
@@ -304,11 +305,19 @@ again lets it through.
 
 *Files from before the marks.* A file sent before this version has no mark, so an erasure keeps it
 until `suzatary secretary migrate-files --apply` has run, once, right after the deploy. The command
-marks each file that a turn took after the file's last upload, and removes those whose every turn was
-erased. Without `--apply` it only names them. It compares the time in the turn, from the device's
-clock, with the time the file was written, from the box's clock. So it reads them once, and a sweep
-never does. It keeps a file that no turn ever named, a file uploaded after its last turn, and a file
-whose upload ended after its turn was written, which happens when the device was offline.
+marks each file that was sent after its last upload, and removes those whose every turn was erased.
+Without `--apply` it only names them. A file was sent after its last upload when the upload is before
+two times: the time that the turn claims, and the time that the box first answered that turn. The
+turn's time comes from the device, and a clock that runs ahead would count a file picked again after
+the turn as sent. The answer's time and the upload's time both come from the box's clock.
+
+The command keeps, and names, each file that this does not show to be sent: a file uploaded after its
+last turn, a file whose turn the box never answered, and a file whose upload ended after its turn was
+written, which happens when the device was offline. A restore from the vault gives each file a new
+time, so after one the command keeps them all. One case is left. If the device's clock ran ahead, and
+the box answered late, and the person picked the same file again in between and erased the first turn,
+the command takes the new pick for the old one and removes it. The box reads these times once here,
+and a sweep never does.
 
 *A card that names the file.* An email proposal can attach an upload by its id. The file goes and the
 card does not keep it, because an erasure is a promise. A tap on that card then sends nothing: the

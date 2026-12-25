@@ -65,7 +65,8 @@ impl Holder {
             Holder::Keys => "the keys that open them",
             Holder::Uploads => "the files sent with them (as soon as it can)",
             Holder::HeldFiles => {
-                "a file that another message or an earlier attempt also holds, or that you picked again"
+                "a file that another message or an earlier attempt also holds, that you picked again, \
+                 or that the box cannot show was sent"
             }
             Holder::Vault => "the keys and the files in the vault's encrypted snapshots on Drive",
             Holder::PrivateDrive => "a file you kept private, in your Drive",
@@ -82,7 +83,9 @@ impl Holder {
     pub const fn fate(self) -> Fate {
         match self {
             Holder::Opened | Holder::Renders | Holder::Keys | Holder::Uploads => Fate::Deleted,
-            Holder::HeldFiles => Fate::Remains("until the last message with it is erased"),
+            Holder::HeldFiles => {
+                Fate::Remains("until it is sent and every message with it is erased")
+            }
             // `scripts/vault-backup.sh` keeps seven daily snapshots.
             Holder::Vault => Fate::Remains("for up to seven days"),
             Holder::PrivateDrive => Fate::Remains("until you delete it there"),
