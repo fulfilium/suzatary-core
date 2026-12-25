@@ -103,6 +103,13 @@ app.scene("a deep link is a route printed, and its back is the fallback in its p
   await app.page.waitFor(`document.querySelector(".prosopon-tilelines .prosopon-crumbs .back") !== null`, { timeout: 20000 });
   assert.equal(await app.page.evaluate<string>(`location.hash`), `#/todo/${todos.urgent.id}`);
   const length = await app.page.evaluate<number>(`history.length`);
+  assert.ok(
+    await app.page.evaluate<boolean>(`(() => {
+      const left = (at) => document.querySelector(at).getBoundingClientRect().left;
+      return Math.abs(left(".prosopon-tilelines .prosopon-crumbs .back") - left(".prosopon-tilelines .prosopon-tile .pagetitle")) < 2;
+    })()`),
+    "the way back stands on the edge of the page under it",
+  );
   await app.page.click(".prosopon-tilelines .prosopon-crumbs .back");
   await app.page.waitFor(`location.hash === "#/" && ${listed}`);
   assert.equal(await app.page.evaluate<number>(`history.length`), length, "nothing lay behind the link, so back wrote no entry");

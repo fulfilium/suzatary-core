@@ -1877,6 +1877,7 @@ body:has(#view.prosopon-tiled) > header {
 .prosopon-tilelines > .prosopon-crumbs {
   max-width: var(--m-reading);
   margin: 0 auto;
+  padding-inline: 0;
 }
 
 .crumbafter {
@@ -1886,11 +1887,6 @@ body:has(#view.prosopon-tiled) > header {
   min-height: var(--tap);
   margin-left: auto;
   color: var(--act);
-}
-
-.prosopon-crumbs {
-  display: flex;
-  align-items: center;
 }
 
 /* ---------------------------------------------------------------- rendered
