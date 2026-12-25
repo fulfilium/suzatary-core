@@ -2,7 +2,7 @@
 
 use prodrome_json::FromJson;
 use prosopon::ToastKind;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use suzatary_base::opaque::Opaque;
 use suzatary_topics::wire::topics::ProposalRow;
 
@@ -14,6 +14,7 @@ use ts_rs::TS;
 use viewtree::Attr::{Class, Data, Disabled, Href, Type};
 use viewtree::kit::{Reading, button, disclosure, para};
 use viewtree::node::slot;
+use viewtree::state::ObjectKey;
 use viewtree::{Node, Program, view};
 
 use crate::card::{self, Cards, Drawn, Placed};
@@ -319,6 +320,17 @@ impl Program for Settings {
     }
 
     crate::runtime::holds_input!();
+
+    /// The reading that says the chain trusts this key answers the person's own ask, so it does not wait.
+    fn unanswered(m: &Model) -> BTreeSet<ObjectKey> {
+        match &m.pairing {
+            Pairing::Asked {
+                trust: Trust::Code(name) | Trust::Key(name),
+                ..
+            } => BTreeSet::from([ObjectKey(name.clone())]),
+            Pairing::Closed | Pairing::Open { .. } => BTreeSet::new(),
+        }
+    }
 
     fn subscriptions(m: &Model) -> Listening<Hold, Ask, Stream> {
         let rows = m.rows.rows();
