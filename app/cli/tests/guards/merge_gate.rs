@@ -643,8 +643,14 @@ fn merge_gate_roots_the_shell_it_runs_in_before_it_collects() {
     );
 }
 
-/// Every path the gate's read lists name is in the tree, since a listed path that holds nothing
-/// keys a step by nothing and keeps it stale once something lands there.
+/// The folder a release empties: the cut folds every fragment in it and deletes them, and git
+/// keeps no empty folder.
+const EMPTIED_BY_A_RELEASE: &str = "changelog.d";
+
+/// Every path the gate's read lists and skip lists name is in the tree, since a misspelt or moved
+/// path matches no file: a read list then misses the real one and its step keeps a stale pass, and
+/// a skip list no longer skips it. The folder a release empties may be absent, since there is then
+/// nothing in it to read or to skip, and a file that lands there is read or skipped as listed.
 #[test]
 fn merge_gate_every_path_a_read_list_names_is_in_the_tree() {
     let checkout = checkout();
@@ -657,7 +663,9 @@ fn merge_gate_every_path_a_read_list_names_is_in_the_tree() {
         })
         .chain(CRATE_READS.iter().map(|(_, path)| (*path).to_owned()))
         .chain(units_base(Units::Files(TestDir::E2e)));
-    let missing: BTreeSet<String> = listed.filter(|path| !repo().join(path).exists()).collect();
+    let missing: BTreeSet<String> = listed
+        .filter(|path| path != EMPTIED_BY_A_RELEASE && !repo().join(path).exists())
+        .collect();
     assert!(
         missing.is_empty(),
         "the merge gate's read lists name paths the tree does not hold: {missing:?}"

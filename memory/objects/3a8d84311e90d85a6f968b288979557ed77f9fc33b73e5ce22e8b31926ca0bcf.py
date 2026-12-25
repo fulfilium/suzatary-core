@@ -1,0 +1,1 @@
+Change(genesis='66602cd0dec37d58d03eec9518ca805a7ac38ea912d2b0c366a0b67b4b9f50b6', deps=('b1307bd3573d665e213488443dd6674dd08fb85cbd056f85bf4f5d8761314be3',), event=Governs(decision='equalsources', at=datetime(2026, 12, 25, 0, 0, 0), actor='assistant', areas=('app/pages/src', 'app/pages/src/runtime.rs', 'web/src/pages/program.ts')))
