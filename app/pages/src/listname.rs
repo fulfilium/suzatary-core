@@ -10,7 +10,9 @@ pub(crate) fn said(chain: &str) -> String {
 #[must_use]
 pub(crate) fn title(chain: &str, served: &[String]) -> String {
     match served.first() {
-        Some(first) if served.len() > 1 && first != chain => said(chain),
+        Some(first) if served.len() > 1 && first != chain => {
+            suzatary_base::chains::spoken(chain).to_owned()
+        }
         _ => "Todos".to_owned(),
     }
 }

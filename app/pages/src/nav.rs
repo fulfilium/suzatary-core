@@ -98,7 +98,7 @@ impl Nav {
                     .picks
                     .into_iter()
                     .map(|s| Pick {
-                        label: crate::listname::said(&s.name),
+                        label: suzatary_base::chains::spoken(&s.name).to_owned(),
                         name: s.name,
                         here: s.here,
                     })
