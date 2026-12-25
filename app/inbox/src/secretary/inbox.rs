@@ -358,6 +358,14 @@ pub struct Object {
 }
 
 impl Object {
+    /// Whether it still waits on its person and nothing they tapped is unanswered.
+    #[must_use]
+    pub fn untapped(&self) -> bool {
+        self.reading.performs() && self.taps.is_empty()
+    }
+}
+
+impl Object {
     /// How many times a tap performed it; a flow and the response that ended it count once.
     #[must_use]
     pub fn tries(&self) -> usize {
@@ -896,6 +904,25 @@ pub fn withdraw_unanswered<C: Prodrome<InboxEvent> + ?Sized>(
             )))
         }
     })
+}
+
+/// [`withdraw`] a proposal that nothing has ended and no tap waits on, both read under the inbox's
+/// lock; `false` where one has happened since the caller looked.
+pub fn withdraw_untapped<C: Prodrome<InboxEvent> + ?Sized>(
+    caps: &C,
+    id: &ProposalId,
+    by: &Actor,
+    at: Datetime,
+    withdrawal: Withdrawal,
+) -> Result<bool, Refusal> {
+    transition(caps, id, by, at, |object| {
+        if object.untapped() {
+            withdrawing(object, withdrawal)
+        } else {
+            Ok(Step::Answer)
+        }
+    })
+    .map(|response| matches!(response, Response::Ran(_)))
 }
 
 /// [`withdraw`], under the inbox's lock, which the caller has taken.
