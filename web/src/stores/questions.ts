@@ -390,15 +390,15 @@ export namespace questions {
     }
 
     const listed = (c: chainsync.Chain, at: string | null): Listed => {
+      setNow()
       const untrusted = heldUnder(c)
       if (untrusted === null) return { type: "Unheld" }
-      setNow()
       return { type: "Read", fold: listOf(todosOf(c), at, untrusted, c.name, set), settled: c.store.settled(), unsent: unsentIn(c.store) }
     }
     const reading = (c: chainsync.Chain, at: string): text.Text<Read> => {
+      const version = setNow()
       const untrusted = heldUnder(c)
       if (untrusted === null) return text.printed<Read>({ type: "Unheld" })
-      const version = setNow()
       return text.said(readings.read(todosOf(c), set, c.name, version, at, JSON.stringify(untrusted)))
     }
 
