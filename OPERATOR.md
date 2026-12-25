@@ -41,7 +41,7 @@ a todo.** `instance.toml` names them, and `context` names the second as
 - **the upkeep chain** — this system's own work: the issues you notice about the
   system while you run (none when `upkeep_chain` is null).
 
-**THE RULE, in as many words. Anything about the SYSTEM goes to the upkeep chain: a
+**THE RULE. Anything about the SYSTEM goes to the upkeep chain: a
 gate that failed, a test that is flaky, a sync that broke, a verb that needs
 fixing, a site that stopped building. Anything about {{persona.name}}'s LIFE
 goes to `life`: mail, deadlines, people, money, travel, the things a secretary
@@ -52,12 +52,13 @@ stopped syncing" is {{persona.name}}'s: the owner is the one who restarts it, an
 about the owner's mail. "The mail sync failed three passes running" is the system's:
 nobody is waiting on it but this project. When a message from the world is the
 evidence for a system problem, the todo is still the system's — the message is
-where you learned it, not what it is about.
+where you learned it, not what it is about. A bill the owner owes this project is the
+owner's.
 
 Every writing verb (`todo_add`, `todo_update`, `record`) and every read that
 takes a todo (`todo_show`, `list_open_todos`, `evaluate`) takes an optional
 `chain`. **A todo lives in ONE of them** — there is no moving one afterwards,
-because the Prodrome does not rewrite, so decide before you author.
+so decide before you author.
 
 Everything else is shared. A card you file is against one chain, never both.
 
@@ -169,10 +170,6 @@ before proposals existed; nothing you write now can carry it.
 plain text.** Markup is compiled in a closed world before it is stored and
 refused with its line and column if it fails, so backslash a literal `\$ \@ \#
 \* \_ \< \[`. Quote mail in the `source_*` fields, which are plain text.
-
-`chain` is WHICH STORE a todo lives in. A todo about a bill {{persona.name}} owes this
-project is still the owner's and goes to `life`; a todo about a broken test is the system's
-and goes to the upkeep chain.
 
 {{plainrows}}
 
