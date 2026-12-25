@@ -5,7 +5,7 @@
 // once the core holds each literal: what it lacks is fetched, the registers' frontiers first. The page holds none of it
 // and asks.
 
-import type { ChainStore, Core, Standing, Todos } from "./core"
+import type { ChainStore, Core, Standing, SyncTold, Todos } from "./core"
 import { boxHeadsIn, policyOf, standingIn } from "./core"
 import content from "../prodrome/content"
 import literals from "./literals"
@@ -43,6 +43,8 @@ export namespace chainsync {
     readonly told: (reader: string, left: excluded.Told) => void
     readonly said: (s: Said) => void
     readonly refused: (why: string) => void
+    // A chain's content fetch moved, or ended.
+    readonly synced: (told: SyncTold) => void
     // The device's content rows no store keeps dropped, once every store has heard the box (`content.keepOnly`).
     readonly sweep: () => Promise<lo.Settled<null>>
   }
@@ -79,8 +81,6 @@ export namespace chainsync {
 
   // What an act says where it cannot be kept, in the words the page shows.
   const UNLANDED = "this browser holds no chain yet — syncing first; nothing was recorded"
-  // A chain's content fetch says nothing to the sync bars: a chain is small beside the lines.
-  const NO_BARS: literals.Bars = { asked: () => {}, came: () => {}, lost: () => {} }
 
   const Losses = d.json(d.obj<{ losses: string[] }>({ losses: d.arr(d.str) }))
   type Unsent = { readonly hash: string; readonly literal: string }
@@ -140,9 +140,16 @@ export namespace chainsync {
       if (known !== undefined) return known
       const store = new core.Chain()
       const said = (): void => fx.said({ type: "Chain", chain: name, box: boxHeadsIn(store) })
-      const fetcher = literals.fetcher(store, `the chain ${name}`, new core.Fetches(), hashes => storereads.chainContent(name, hashes), NO_BARS, () => {})
+      const moved = (type: "Asked" | "Came" | "Lost") => (bytes: number): void => fx.synced({ of: "Chain", name, event: { type, bytes } })
+      const bars: literals.Bars = { asked: moved("Asked"), came: moved("Came"), lost: moved("Lost") }
+      const fetcher = literals.fetcher(store, `the chain ${name}`, new core.Fetches(), hashes => storereads.chainContent(name, hashes), bars, () => {})
+      // However the fetch ends, the sync mark is told what the chain still lacks.
       const whole = async (): Promise<void> => {
-        if (await literals.whole(fetcher, store)) said()
+        try {
+          if (await literals.whole(fetcher, store)) said()
+        } finally {
+          fx.synced({ of: "Lacks", chain: name, objects: literals.lacking(store) })
+        }
       }
       const sync = replicasync.of(
         {

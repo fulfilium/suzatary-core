@@ -752,17 +752,25 @@ export const heldBy = (b: Blocks, answers: readonly Words[]): string[] => checke
 export const sweptBy = (b: Blocks, held: readonly string[], kept: readonly string[]): string[] =>
   checked("blocks swept", b.swept(JSON.stringify(held), JSON.stringify(kept)), arr(str));
 
-/** One store's sync as the page draws it: its sentence and its bytes. */
-export type BarLine = { readonly said: string; readonly done: number; readonly needed: number };
-const BarLines: d.Decoder<BarLine[]> = arr(obj<BarLine>({ said: str, done: num, needed: num }));
+/** A sync as the page draws it: bytes under way and their sentence, or what a chain still waits for. */
+export type BarLine =
+  | { readonly type: "Syncing"; readonly said: string; readonly done: number; readonly needed: number }
+  | { readonly type: "Waiting"; readonly said: string };
+const BarLines: d.Decoder<BarLine[]> = arr(d.sum<BarLine, "type">("type", { Syncing: { said: str, done: num, needed: num }, Waiting: { said: str } }));
 
-/** `told`: the lines to draw once a store's sync event moved them, `undefined` when they did not (`app/wasm/src/bars.rs`). */
+/** What happened to a store's or a chain's sync, as `app/wasm/src/bars.rs` reads it. */
+export type SyncTold =
+  | { readonly of: "Store"; readonly name: stores.Name; readonly event: stores.Sync }
+  | { readonly of: "Chain"; readonly name: string; readonly event: stores.Sync }
+  | { readonly of: "Lacks"; readonly chain: string; readonly objects: number };
+
+/** `told`: the lines to draw once a sync's event moved them, `undefined` when they did not (`app/wasm/src/bars.rs`). */
 export interface Bars {
   told: (told: string) => string | undefined;
   free: () => void;
 }
-export const barsToldIn = (b: Bars, name: stores.Name, event: stores.Sync): readonly BarLine[] | null => {
-  const all = b.told(JSON.stringify({ name, event }));
+export const barsToldIn = (b: Bars, told: SyncTold): readonly BarLine[] | null => {
+  const all = b.told(JSON.stringify(told));
   return all === undefined ? null : checked("sync bars", all, BarLines);
 };
 

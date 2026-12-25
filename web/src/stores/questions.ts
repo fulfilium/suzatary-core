@@ -15,8 +15,8 @@ import type {
 } from "../wire/generated/wire"
 import type { BlockDrawing } from "../wire/generated/wire"
 import type { Basis, Dressed, Held, Offset, Placed, Revision, Streamed, Days, Talk, UnsentRead, Windowed as PageWindow } from "../wire/generated/pages"
-import type { AnsweredBlock, AskedWindow, ChainStore, Chains, Core, Drawing, Beside, Setting, Standing, Window, Withheld, Spellable } from "./core"
-import { TITLES_SCOPE, WHOLE_SCOPE, conversationScope } from "./core"
+import type { AnsweredBlock, AskedWindow, ChainStore, Chains, Core, Drawing, Beside, Setting, Standing, Window, Withheld, Spellable, SyncTold } from "./core"
+import { TITLES_SCOPE, WHOLE_SCOPE, barsToldIn, conversationScope } from "./core"
 import replicasync from "../prodrome/replicasync"
 import {
   barOf,
@@ -245,10 +245,16 @@ export namespace questions {
       const all = toldIn(leftOut, reader, left)
       if (all !== null) say({ type: "Left", left: all })
     }
+    const bars = new core.Bars()
+    const synced = (event: SyncTold): void => {
+      const lines = barsToldIn(bars, event)
+      if (lines !== null) say({ type: "Bars", lines })
+    }
     const chains = chainsync.of(core, {
       told,
       said: say,
       refused: why => say({ type: "Refused", why }),
+      synced,
       sweep: () => stores.sweep(),
     })
     const set: Chains = new core.Chains()
@@ -294,7 +300,7 @@ export namespace questions {
       kept: rows => admit?.kept(rows) ?? [],
       behind: () => admit?.behind() ?? Promise.resolve(),
     })
-    const stores = storeset.of(core, held, say, told, blocks, chains.owners)
+    const stores = storeset.of(core, held, say, told, blocks, chains.owners, synced)
     decided(stores.decisions)
     const sync = stores.lines
     const readFrame = storeevents.reader()

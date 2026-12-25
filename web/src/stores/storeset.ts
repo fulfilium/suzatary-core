@@ -1,8 +1,8 @@
 // Every store the tab holds, in the core's worker: their pulls, the hand-over of what this tab wrote, its refusals,
 // and what moved. The page holds none of it.
 
-import { barsToldIn, CoreError, unansweredOf } from "./core"
-import type { AskStore, BarLine, Core, Lines, ObjectStore, Proposals, Sealed, TopicReading, TopicStore } from "./core"
+import { CoreError, unansweredOf } from "./core"
+import type { AskStore, BarLine, Core, Lines, ObjectStore, Proposals, Sealed, SyncTold, TopicReading, TopicStore } from "./core"
 import type excluded from "./excluded"
 import type heads from "../prodrome/heads"
 import ownlines from "./ownlines"
@@ -149,12 +149,9 @@ export namespace storeset {
     told: (reader: string, left: excluded.Told) => void,
     blocks: rendered.Device,
     chains: () => readonly content.Owner[] | null,
+    synced: (told: SyncTold) => void,
   ): T => {
-    const sync = new core.Bars()
-    const bars = (name: stores.Name, e: stores.Sync): void => {
-      const lines = barsToldIn(sync, name, e)
-      if (lines !== null) say({ type: "Bars", lines })
-    }
+    const bars = (name: stores.Name, event: stores.Sync): void => synced({ of: "Store", name, event })
     // A store a later epoch started over no longer holds what a reading was ready over, so every reading of it waits
     // again, as for a store never landed, until a pull of it ends whole.
     const replaced = (name: stores.Name) => (): void => {
