@@ -1,11 +1,11 @@
-//! How far each sync has come, as the lines the page draws: one for each store or chain with
-//! bytes under way, and one for each chain that still waits for objects with nothing under way.
-//! The worker tells what happened; the page draws the lines it is answered.
+//! How far each sync has come, as the lines the page draws: one for each store or chain with bytes
+//! under way, or still waiting with nothing under way.
 
-use std::collections::BTreeMap;
+use std::collections::BTreeSet;
 
 use serde::{Deserialize, Serialize};
 use suzatary_api::wire::StoreName;
+use suzatary_base::chains;
 use wasm_bindgen::prelude::*;
 
 use crate::progress::{Bar, Event, Progress};
@@ -66,7 +66,7 @@ impl Synced {
     fn label(&self) -> String {
         match self {
             Synced::Store(name) => label(*name).to_owned(),
-            Synced::Chain(name) => format!("the chain {name}"),
+            Synced::Chain(name) => chains::spoken(name).to_owned(),
         }
     }
 }
@@ -84,12 +84,15 @@ enum Line {
     },
 }
 
-/// Each sync, and what each chain lacks.
+/// Each sync, and the chains that lack objects.
 #[wasm_bindgen]
 #[derive(Default)]
-pub struct Bars {
+pub struct Bars(Syncs);
+
+#[derive(Default)]
+struct Syncs {
     progress: Progress<Synced>,
-    lacks: BTreeMap<String, u64>,
+    lacking: BTreeSet<String>,
 }
 
 #[wasm_bindgen]
@@ -100,21 +103,19 @@ impl Bars {
         Bars::default()
     }
 
-    /// `told` (`{of: "Store" | "Chain", name, event}`, the event as `progress::Event` spells
-    /// it, or `{of: "Lacks", chain, objects}`) moves a sync; answers the lines to draw, the
-    /// stores' before the chains' (`{type: "Syncing", said, done, needed}`, then `{type:
-    /// "Waiting", said}`), or `undefined` when they did not move.
+    /// Moves a sync as `told`, a `Told`, says; answers the `Line`s to draw, the stores' before
+    /// the chains', or `undefined` when they did not move.
     pub fn told(&mut self, told: &str) -> Result<Option<String>, JsError> {
         let told = parsed("a sync's event", told)?;
         let was = self.lines();
         match told {
-            Told::Store { name, event } => self.progress.step(Synced::Store(name), event),
-            Told::Chain { name, event } => self.progress.step(Synced::Chain(name), event),
+            Told::Store { name, event } => self.0.progress.step(Synced::Store(name), event),
+            Told::Chain { name, event } => self.0.progress.step(Synced::Chain(name), event),
             Told::Lacks { chain, objects: 0 } => {
-                self.lacks.remove(&chain);
+                self.0.lacking.remove(&chain);
             }
-            Told::Lacks { chain, objects } => {
-                self.lacks.insert(chain, objects);
+            Told::Lacks { chain, .. } => {
+                self.0.lacking.insert(chain);
             }
         }
         let now = self.lines();
@@ -128,24 +129,19 @@ impl Bars {
 
 impl Bars {
     fn lines(&self) -> Vec<Line> {
-        let bars = self.progress.bars();
+        let bars = self.0.progress.bars();
         let waiting = self
-            .lacks
+            .0
+            .lacking
             .iter()
-            .filter(|(chain, _)| {
+            .filter(|chain| {
                 let chain = Synced::Chain((*chain).clone());
                 bars.iter().all(|(synced, _)| *synced != chain)
             })
-            .map(|(chain, &objects)| {
-                let (noun, verb) = if objects == 1 {
-                    ("object", "is")
-                } else {
-                    ("objects", "are")
-                };
+            .map(|chain| {
+                let list = chains::spoken(chain);
                 Line::Waiting {
-                    said: format!(
-                        "{objects} {noun} of the chain {chain} {verb} not on this device yet"
-                    ),
+                    said: format!("Part of {list} is not on this device yet"),
                 }
             })
             .collect::<Vec<_>>();

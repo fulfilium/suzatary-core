@@ -46,6 +46,7 @@ import {
   thirtyOf,
 } from "./core"
 import chainsync from "./chainsync"
+import literals from "./literals"
 import type topics from "./topics"
 import excluded from "./excluded"
 import type heads from "../prodrome/heads"
@@ -269,8 +270,10 @@ export namespace questions {
           .catch((): Listed => ({ type: "Unheld" }))
           .then(listed => ({ listed, wrote })),
       )
-    const heldUnder = (c: chainsync.Chain): readonly string[] | null => (c.sync.sync.landed() ? (policyOf(c.store)?.untrusted ?? null) : null)
-    const allReadable = (): Promise<readonly chainsync.Chain[]> => Promise.all(chains.held().map(c => chains.readable(c.name).catch(() => chains.ready(c.name))))
+    // A chain that still lacks objects is not read, only said to be unheld: the sync mark says what it waits for.
+    const heldUnder = (c: chainsync.Chain): readonly string[] | null => (c.sync.sync.landed() && literals.lacking(c.store) === 0 ? (policyOf(c.store)?.untrusted ?? null) : null)
+    const tried = (name: string): Promise<chainsync.Chain> => chains.readable(name).catch(() => chains.ready(name))
+    const allReadable = (): Promise<readonly chainsync.Chain[]> => Promise.all(chains.held().map(c => tried(c.name)))
     const setNow = (): string => {
       const held = chains.held()
       const { set: named, changed } = movedIn(session, held.map((c): readonly [string, number] => [c.name, c.store.version()]))
@@ -291,7 +294,7 @@ export namespace questions {
         ),
       ).then(allReadable)
     const heldNames = (): string[] => chains.held().flatMap(c => (heldUnder(c) === null ? [] : [c.name]))
-    const chain = (name: string): Promise<chainsync.Chain> => chains.readable(name).then(c => allReadable().then(() => c))
+    const chain = (name: string): Promise<chainsync.Chain> => tried(name).then(c => allReadable().then(() => c))
 
     const held = new core.Lines()
     let admit: rendered.Admit | null = null
