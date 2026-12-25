@@ -48,6 +48,7 @@ const rehearse = async (module: WebAssembly.Module): Promise<void> => {
         page.look(0, inView)
         // The draw the host makes of each frame: a reading after the first meets a painted tree, the path a visit takes.
         page.show()
+        page.next_new()
       }
       page.show()
       // The box's write for a turn, which the tab tells the page once an act's effect has written.
