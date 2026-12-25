@@ -34,27 +34,27 @@ const hidePlace = async (): Promise<{ at: Box; header: string }> => {
 app.scene("More opens a sheet whose controls are visible and take a press", async () => {
   await app.open(BASE);
   await app.page.clickNode(more);
-  await app.page.waitFor(`document.querySelector(".moresheet") !== null && !document.querySelector(".moresheet").hidden`);
+  await app.page.waitFor(`document.querySelector("#moresheet") !== null`);
   assert.equal(await app.page.evaluate<string>(`${more}.getAttribute("aria-expanded")`), "true", "More says it is open");
-  const links = await app.page.evaluate<{ text: string; shown: boolean }[]>(`[...document.querySelectorAll(".moresheet button")].map((a) => {
+  const links = await app.page.evaluate<{ text: string; shown: boolean }[]>(`[...document.querySelectorAll("#moresheet button")].map((a) => {
     const r = a.getBoundingClientRect();
     const at = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
     return { text: a.textContent.trim(), shown: r.height > 0 && r.bottom <= innerHeight && at !== null && a.contains(at) };
   })`);
   assert.ok(links.length > 0, "the sheet holds the theme's buttons");
   assert.deepEqual(links.filter((l) => !l.shown).map((l) => l.text), [], "every button is drawn where a press reaches it");
-  await app.page.click(".moresheet .themerow [aria-checked=true]");
-  assert.equal(await app.page.evaluate<string | null>(`document.querySelector(".moresheet .themerow [aria-checked=true]")?.getAttribute("aria-checked") ?? null`), "true", "a press on a theme keeps it");
+  await app.page.click("#moresheet .themerow [aria-checked=true]");
+  assert.equal(await app.page.evaluate<string | null>(`document.querySelector("#moresheet .themerow [aria-checked=true]")?.getAttribute("aria-checked") ?? null`), "true", "a press on a theme keeps it");
   await app.page.evaluate(`document.querySelector("#moresheet > .scrim").click()`);
-  await app.page.waitFor(`document.querySelector(".moresheet")?.hidden === true`);
+  await app.page.waitFor(`document.querySelector("#moresheet") === null`);
 });
 
 app.scene("More opens the palette, for a device with no keyboard", async () => {
   await app.open(BASE);
   await app.page.clickNode(more);
-  await app.page.waitFor(`document.querySelector(".moresheet") !== null && !document.querySelector(".moresheet").hidden`);
-  await app.page.clickNode(`document.querySelector(".moresheet .moreopen")`);
-  await app.page.waitFor(`document.querySelector(".moresheet")?.hidden === true && document.querySelector('#sheet input[placeholder^="Go to a page"]') !== null`);
+  await app.page.waitFor(`document.querySelector("#moresheet") !== null`);
+  await app.page.clickNode(`document.querySelector("#moresheet .moreopen")`);
+  await app.page.waitFor(`document.querySelector("#moresheet") === null && document.querySelector('#sheet input[placeholder^="Go to a page"]') !== null`);
   await app.page.press("Escape");
   await app.page.waitFor(`document.querySelector("#sheet [data-layer]") === null`);
 });

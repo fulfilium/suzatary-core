@@ -1,6 +1,7 @@
 import app from "../app/app";
 import { byId, el } from "../view/dom";
 import marks from "../view/marks";
+import leaving from "../prosopon/leaving";
 import type { NavItem, NavPick, NavView } from "../wire/generated/pages";
 import type { Sheets } from "./keyboard";
 import { THEMES, type Theme, labelFor, setTheme } from "../app/theme";
@@ -87,37 +88,51 @@ export namespace nav {
   const sameBut = (was: NavView, now: NavView) =>
     JSON.stringify({ ...was, more: { ...was.more, open: now.more.open } }) === JSON.stringify(now);
 
-  /** Put `now` in the bar, and the More sheet in its own host: a sheet of the stack (`prosopon/layers.ts`) stands outside the bar, whose blur would hold it. A toggle of the sheet alone keeps the nodes. */
+  const moreRows = (now: NavView, dispatch: (e: app.Event) => void, sheets: Sheets): readonly (HTMLElement | null)[] => [
+    chainRow(now.more.picks, dispatch),
+    ...now.more.places.map((l) => tabLink(l, "morelink")),
+    el(
+      "div",
+      { class: "moreapp", role: "group", "aria-label": "This app" },
+      el("p", { class: "morehead" }, "This app"),
+      ...now.more.app.map((l) => tabLink(l, "morelink")),
+      opener("Search and commands", () => sheets.find(), dispatch),
+      themeRow(now.more.theme),
+    ),
+  ];
+
+  /** The More sheet, in a host of its own outside the bar, whose blur would hold it. It stands in the page only while it is open, and a redraw of an open one keeps its layer, so it does not enter again. */
+  function paintMore(now: NavView, dispatch: (e: app.Event) => void, sheets: Sheets): void {
+    const stands = document.getElementById("moresheet");
+    if (!now.more.open) {
+      if (stands !== null) leaving.leave(stands);
+      return;
+    }
+    const sheet = el(
+      "div",
+      { class: "sheet", "data-foot": "sheet", role: "dialog", "aria-modal": "true", "aria-label": "More" },
+      ...moreRows(now, dispatch, sheets),
+    );
+    if (stands === null) {
+      byId("morelayer").append(
+        el("div", { class: "sheet-layer moresheet", id: "moresheet", "data-layer": "more", "data-opener": "more" }, el("div", { class: "scrim" }), sheet),
+      );
+      return;
+    }
+    // A theme picked from the sheet redraws it; the keyboard stays on the pick it made.
+    const picking = (document.activeElement?.closest(".themerow") ?? null) !== null;
+    stands.querySelector(".sheet")?.replaceChildren(...sheet.childNodes);
+    if (picking) stands.querySelector<HTMLElement>('.themerow [aria-checked="true"]')?.focus();
+  }
+
+  /** Put `now` in the bar and in the More sheet. A toggle of the sheet alone keeps the bar's nodes. */
   export function paint(bar: HTMLElement, now: NavView, was: NavView | null, dispatch: (e: app.Event) => void, sheets: Sheets): void {
-    const host = byId("morelayer");
-    const sheet = host.querySelector<HTMLElement>(".sheet-layer");
+    paintMore(now, dispatch, sheets);
     const button = bar.querySelector<HTMLElement>("button.tab");
-    if (was !== null && sheet !== null && button !== null && sameBut(was, now)) {
-      sheet.hidden = !now.more.open;
-      if (now.more.open) sheet.dataset.layer = "more";
-      else delete sheet.dataset.layer;
+    if (was !== null && button !== null && sameBut(was, now)) {
       button.setAttribute("aria-expanded", now.more.open ? "true" : "false");
       return;
     }
-    const more = el(
-      "div",
-      { class: "sheet-layer moresheet", id: "moresheet", hidden: !now.more.open, "data-layer": now.more.open ? "more" : null, "data-opener": "more" },
-      el("div", { class: "scrim" }),
-      el(
-        "div",
-        { class: "sheet", "data-foot": "sheet", role: "dialog", "aria-modal": "true", "aria-label": "More" },
-        chainRow(now.more.picks, dispatch),
-        ...now.more.places.map((l) => tabLink(l, "morelink")),
-        el(
-          "div",
-          { class: "moreapp", role: "group", "aria-label": "This app" },
-          el("p", { class: "morehead" }, "This app"),
-          ...now.more.app.map((l) => tabLink(l, "morelink")),
-          opener("Search and commands", () => sheets.find(), dispatch),
-          themeRow(now.more.theme),
-        ),
-      ),
-    );
     const toggle = el(
       "button",
       {
@@ -134,11 +149,7 @@ export namespace nav {
       now.more.on ? marks.diamond() : null,
       el("span", { class: "tablabel" }, "More"),
     );
-    // A theme picked from the sheet redraws it; the keyboard stays on the pick it made.
-    const picking = (document.activeElement?.closest(".themerow") ?? null) !== null;
     bar.replaceChildren(...now.tabs.map((l) => tabLink(l, "tab")), toggle);
-    host.replaceChildren(more);
-    if (picking) more.querySelector<HTMLElement>('.themerow [aria-checked="true"]')?.focus();
   }
 }
 export default nav
