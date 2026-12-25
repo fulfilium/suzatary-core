@@ -3437,12 +3437,12 @@ h1[tabindex="-1"]:focus {
 }
 
 .heldshow:disabled {
-  color: var(--ink-muted);
+  color: var(--note);
 }
 
 /* A revealed file: the button, and under it one line for what became of the save. */
 .heldvalue.filed {
-  border-radius: var(--r-card);
+  border-radius: var(--r-control);
 }
 
 .heldsave {
@@ -3457,14 +3457,14 @@ h1[tabindex="-1"]:focus {
   display: flex;
   align-items: flex-end;
   min-height: var(--tap);
-  padding: var(--s-1) 0;
+  padding: var(--s-near) 0;
   text-align: left;
 }
 
 .heldstatus {
   min-height: 1.5em; /* em: one line of its own text */
   line-height: 1.5;
-  color: var(--ink-muted);
+  color: var(--note);
 }
 
 .reflink {
