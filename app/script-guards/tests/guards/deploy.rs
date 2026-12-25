@@ -774,6 +774,11 @@ fn deploy_whose_checks_fail_moves_nothing() {
             "{}: the shell is built after the live half",
             row.name
         );
+        assert!(
+            row.name != "plugin-bundle-not-admitted" || !deployed.log().contains("live half at"),
+            "{}: the plugins are asked before the live half",
+            row.name
+        );
         assert_eq!(deployed.read("instance.toml"), live, "{}", row.name);
     }
 }
@@ -922,7 +927,7 @@ fn assert_the_builds_precede_the_move(deployed: &Box_) {
             deployed.store_of(&deployed.new).display()
         ))
         .expect("the new binary reads the live instance");
-    assert!(shell < checked && checked < moved, "{log}");
+    assert!(checked < shell && shell < moved, "{log}");
     let roots = deployed.scratch.join("roots");
     let store = deployed.store_of(&deployed.new);
     for output in ["bin", "plugins", "shell"] {
