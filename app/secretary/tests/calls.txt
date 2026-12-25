@@ -277,7 +277,7 @@ agent todo_update [periodic_every_days mistyped] refused 400: invalid type: stri
 agent todo_update [periodic_every_days negative] refused 400: invalid value: integer `-1`, expected usize
 agent todo_update [periodic_every_days fractional] refused 400: invalid type: floating point `1.5`, expected usize
 agent todo_update [rationale given] refused 400: act 1 (update alpha) was refused, so nothing was appended: 'alpha' has no priority to annotate
-agent todo_update [rationale null] refused 400: act 1 (update alpha) was refused, so nothing was appended: an edit must change something — nothing here differs from what is on the chain
+agent todo_update [rationale null] refused 400: act 1 (update alpha) was refused, so nothing was appended: nothing to save, this is what the todo already says
 agent todo_update [rationale mistyped] refused 400: invalid type: integer `7`, expected a string
 agent todo_update [rationale garbled] refused 400: act 1 (update alpha) was refused, so nothing was appended: 'alpha' has no priority to annotate
 agent todo_update [recur_every_days given] refused 400: `recur_every_days` needs both ends of its cycle: `cycle_from_priority` and `cycle_to_priority`
@@ -685,7 +685,7 @@ secretary todo_update [periodic_every_days mistyped] refused 400: invalid type: 
 secretary todo_update [periodic_every_days negative] refused 400: invalid value: integer `-1`, expected usize
 secretary todo_update [periodic_every_days fractional] refused 400: invalid type: floating point `1.5`, expected usize
 secretary todo_update [rationale given] refused 400: act 1 (update alpha) was refused, so nothing was appended: 'alpha' has no priority to annotate
-secretary todo_update [rationale null] refused 400: act 1 (update alpha) was refused, so nothing was appended: an edit must change something — nothing here differs from what is on the chain
+secretary todo_update [rationale null] refused 400: act 1 (update alpha) was refused, so nothing was appended: nothing to save, this is what the todo already says
 secretary todo_update [rationale mistyped] refused 400: invalid type: integer `7`, expected a string
 secretary todo_update [rationale garbled] refused 400: act 1 (update alpha) was refused, so nothing was appended: 'alpha' has no priority to annotate
 secretary todo_update [recur_every_days given] refused 400: `recur_every_days` needs both ends of its cycle: `cycle_from_priority` and `cycle_to_priority`
