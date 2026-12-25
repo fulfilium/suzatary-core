@@ -388,6 +388,11 @@ export namespace program {
         const member: unknown = Reflect.get(target, name)
         if (typeof member !== "function") return member
         if (name === "free") return () => (letGo(), target.free())
+        // What fills a page in as it opens is not new to the person, so each such row counts as told.
+        if (name === "news") return () => {
+          while (!touched && target.next_new() !== undefined);
+          return target.news()
+        }
         if (name === "look") return (anchor: number | undefined, ids: Uint32Array<ArrayBuffer>) => ((seen = { anchor, ids }), touched ? target.look(anchor, ids) : target.look(undefined, new Uint32Array()))
         return member.bind(target)
       },
