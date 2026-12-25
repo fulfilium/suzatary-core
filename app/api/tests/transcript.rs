@@ -1,9 +1,9 @@
 //! The conversations' laws, over conversations generated as the box writes them: the
 //! transcript reads as `Stored::of` over the same lines through the redaction door, the owed
-//! register is `queue::delta`, the standing register is the open proposals, none of them depends
-//! on the order the objects are handed over in, every line prints and parses back, the Prodrome's
-//! own store reads as the one in memory, and two replicas that wrote without seeing each other
-//! read the same once each holds the other's objects.
+//! register is the requests `queue::delta` would send, the standing register is the open
+//! proposals, none of them depends on the order the objects are handed over in, every line prints
+//! and parses back, the Prodrome's own store reads as the one in memory, and two replicas that
+//! wrote without seeing each other read the same once each holds the other's objects.
 
 use std::collections::BTreeMap;
 
@@ -25,6 +25,7 @@ use suzatary_conversations::secretary::store::{
     Decision, Entry, Line, Namer, Rewind, Said, Stored, Title, Unheld,
 };
 use suzatary_conversations::secretary::taint::Taint;
+use suzatary_conversations::secretary::turn_shape::{TurnShape, shape};
 use suzatary_inbox::coding;
 use suzatary_inbox::secretary::inbox;
 use suzatary_inbox::secretary::inbox::ProposalId;
@@ -60,6 +61,18 @@ fn key(name: &KeyName) -> Words<suzatary_memory::secretary::locked_text::TextKey
         || suzatary_memory::secretary::words::Gone::Missing.into(),
         Words::kept,
     )
+}
+
+/// The conversation as the lines' rule reads it: no key held, so every turn's words are locked.
+fn keyless(memory: &Memory) -> Transcript {
+    let locked = |_: &KeyName| -> Words<suzatary_memory::secretary::locked_text::TextKey> {
+        suzatary_memory::secretary::words::Gone::Missing.into()
+    };
+    let nodes = memory.conversations().nodes().expect("the lines");
+    transcript::transcripts(&nodes, &locked)
+        .expect("folds")
+        .remove(&id())
+        .expect("the conversation")
 }
 
 fn by() -> Actor {
@@ -195,13 +208,12 @@ fn object(n: usize) -> ProposalId {
     ProposalId::new(format!("p{n:032x}")).expect("an id")
 }
 
-/// Whether `said` asks a model for something: a person's turn, or an act of the owner's.
-fn waits(said: &Said) -> bool {
-    match said.turn {
-        Turn::Person { .. } => true,
-        Turn::Act { .. } => matches!(said.by, Some(Stamp::Actor(_) | Stamp::Unconfirmed(_))),
-        Turn::Model { .. } | Turn::Tool { .. } | Turn::Erased { .. } => false,
-    }
+/// Whether `said` is a request: a person's turn or an act, and one that wakes a model.
+fn requests(said: &Said) -> bool {
+    matches!(
+        shape(&said.turn),
+        TurnShape::Person { .. } | TurnShape::Act { .. }
+    ) && queue::wakes(said)
 }
 
 fn person(n: u8) -> Turn {
@@ -604,7 +616,7 @@ fn answer(second: u32, calling: bool) -> BoxLine {
 
 /// Every step of `script` written as the box writes it, through the claim, the join and the
 /// pushes of an open round, and the model of the rounds it comes to.
-fn answered_by_rounds(script: &[RoundStep]) -> (std::sync::Arc<Transcript>, Rounds) {
+fn answered_by_rounds(script: &[RoundStep]) -> (Memory, Rounds) {
     use suzatary_lines::secretary::run::Runs as _;
     let memory = Memory::default();
     let store = memory.conversations();
@@ -691,7 +703,7 @@ fn answered_by_rounds(script: &[RoundStep]) -> (std::sync::Arc<Transcript>, Roun
             }
         }
     }
-    (transcript::read(store, &id()).expect("read"), model)
+    (memory, model)
 }
 
 proptest! {
@@ -867,14 +879,18 @@ proptest! {
     /// a stop), the owed are the requests this script left unanswered, read by a model of the
     /// rounds that knows nothing of position: a request that wakes a model is owed until a round
     /// that covered it closes or a stop rests on it, and nothing else is. So a question said after
-    /// a round's last join and before its closing reply stays owed, and the state reads it.
+    /// a round's last join and before its closing reply stays owed, and the state reads it. The
+    /// rule reads the same lines without their words, and counts the same requests.
     #[test]
     fn owed_is_the_queue(script in rounds()) {
-        let (read, model) = answered_by_rounds(&script);
+        let (memory, model) = answered_by_rounds(&script);
+        let read = transcript::read(memory.conversations(), &id()).expect("read");
         let owed: Vec<usize> = read.owed().into_iter().map(|(turn, _)| turn).collect();
         let mut expected: Vec<usize> = model.queued.iter().chain(model.open.iter().flatten()).filter(|(_, wakes)| *wakes).map(|(turn, _)| *turn).collect();
         expected.sort_unstable();
-        prop_assert_eq!(owed, expected, "{:?}", script);
+        prop_assert_eq!(&owed, &expected, "{:?}", script);
+        let locked: Vec<usize> = keyless(&memory).owed().into_iter().map(|(turn, _)| turn).collect();
+        prop_assert_eq!(locked, expected, "without the words: {:?}", script);
         let queued: Vec<usize> = read.queued().into_iter().collect();
         prop_assert_eq!(queued, model.queued.iter().map(|(turn, _)| *turn).collect::<Vec<_>>());
         prop_assert_eq!(read.state(), model.state());
@@ -888,7 +904,7 @@ proptest! {
         let (_, read) = written(&lines);
         let file = Stored::of(&id(), &through_the_door(&lines)).expect("folds");
         let owed: Vec<_> = read.owed().into_iter().map(|(turn, said)| (turn, said.clone())).collect();
-        let queued: Vec<_> = queue::delta(&file).into_iter().filter(|(_, said)| waits(said)).map(|(turn, said)| (turn, said.clone())).collect();
+        let queued: Vec<_> = queue::delta(&file).into_iter().filter(|(_, said)| requests(said)).map(|(turn, said)| (turn, said.clone())).collect();
         prop_assert_eq!(owed, queued);
     }
 
@@ -923,7 +939,7 @@ proptest! {
         let expected: Vec<usize> = stored
             .live()
             .into_iter()
-            .filter(|(_, said)| waits(said))
+            .filter(|(_, said)| requests(said))
             .map(|(turn, _)| turn)
             .filter(|&turn| !(0..stored.turns.len()).any(|c| closing(c) && rests_on(c, turn)))
             .collect();

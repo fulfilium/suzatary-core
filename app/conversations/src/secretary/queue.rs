@@ -4,7 +4,7 @@
 //! (`transcript::Transcript::owed`), which a law holds.
 
 use crate::secretary::model::Turn;
-use crate::secretary::turn_shape::TurnShape;
+use crate::secretary::turn_shape::{TurnShape, shape};
 use std::collections::BTreeSet;
 
 use crate::secretary::store::{Said, Scope, Stored};
@@ -31,12 +31,12 @@ pub fn delta(stored: &Stored) -> Vec<(usize, &Said)> {
 }
 
 /// Whether `said` starts a round: anything but an act line the gate did not stamp as the
-/// owner's; the box's lines are sent with the next round, and wake no model alone.
+/// owner's. It reads the shape and the stamp, so it answers the same where the words are locked.
 #[must_use]
 pub fn wakes(said: &Said) -> bool {
-    match said.turn {
-        Turn::Act { .. } => Stamp::owners(said.by.as_ref()),
-        Turn::Person { .. } | Turn::Model { .. } | Turn::Tool { .. } | Turn::Erased { .. } => true,
+    match shape(&said.turn) {
+        TurnShape::Act { .. } => Stamp::owners(said.by.as_ref()),
+        TurnShape::Person { .. } | TurnShape::Model { .. } | TurnShape::Tool { .. } => true,
     }
 }
 
@@ -50,12 +50,9 @@ pub fn waits(waiting: &[(usize, &Said)]) -> bool {
 /// nothing, so a model with nothing to say owes it no sentence.
 #[must_use]
 pub fn asks(waiting: &[(usize, &Said)]) -> bool {
-    waiting.iter().any(|(_, said)| {
-        matches!(
-            crate::secretary::turn_shape::shape(&said.turn),
-            TurnShape::Person { .. }
-        )
-    })
+    waiting
+        .iter()
+        .any(|(_, said)| matches!(shape(&said.turn), TurnShape::Person { .. }))
 }
 
 /// How many of its own live turns before the round being answered a call is sent, at most. The

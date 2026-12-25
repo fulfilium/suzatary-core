@@ -548,10 +548,10 @@ fn an_again_is_refused_unless_it_saw_the_whole_answer_and_no_round_runs() {
 
 /// A regenerate makes its answered question owed again, so it asks the queue's bound as a
 /// question does: beside fifteen owed questions, asked beside it, it is taken; beside sixteen it
-/// is refused.
+/// is not taken yet.
 #[test]
 fn an_again_that_makes_a_question_owed_asks_the_queue() {
-    for (owed, want) in [(15, Want::Taken), (16, Want::Final("already wait"))] {
+    for (owed, want) in [(15, Want::Taken), (16, Want::Later("already wait"))] {
         let mut door = Door::new();
         let opening = door.default_opening();
         let asked = door.seal(&question(1, "Is the permit due?"), Seal::default());
@@ -616,8 +616,8 @@ fn a_seat_is_proven_only_by_an_admitted_signature() {
 }
 
 /// The queue's bound counts what a question rests on, held or posted beneath it: of a tab's
-/// seventeen questions, each resting on the one before, sixteen are taken and the seventeenth is
-/// refused for good, whether they come in one post or in two.
+/// seventeen questions, each resting on the one before, sixteen are taken and the seventeenth waits
+/// on the device, whether they come in one post or in two.
 #[test]
 fn the_queue_counts_what_a_question_rests_on() {
     let chain = asked_in_a_row(&Door::new(), 17);
@@ -641,7 +641,7 @@ fn the_queue_counts_what_a_question_rests_on() {
     );
     let mut door = Door::new();
     door.adopt(&chain[..16].iter().collect::<Vec<_>>());
-    door.judges("the seventeenth", &chain[16], Want::Final("already wait"));
+    door.judges("the seventeenth", &chain[16], Want::Later("already wait"));
 }
 
 /// `n` questions of `default` a tab seals one after another, each resting on the one before.

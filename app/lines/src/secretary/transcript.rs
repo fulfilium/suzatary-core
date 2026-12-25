@@ -223,16 +223,21 @@ impl Transcript {
     /// position, so it is the same for every arrival order.
     #[must_use]
     pub fn owed(&self) -> Vec<(usize, &Said)> {
+        self.unsettled()
+            .filter(|(_, said, _)| suzatary_conversations::secretary::queue::wakes(said))
+            .map(|(turn, said, _)| (turn, said))
+            .collect()
+    }
+
+    /// Each live turn a round is to cover that the claims do not read as settled, with its index
+    /// and where it stands.
+    fn unsettled(&self) -> impl Iterator<Item = (usize, &Said, Standing)> {
         self.stored
             .live()
             .into_iter()
-            .filter(|(turn, said)| {
-                let line = self.turns[*turn];
-                matches!(self.marks[line], Mark::Request)
-                    && suzatary_conversations::secretary::queue::wakes(said)
-                    && self.claims.standing(line) != Standing::Settled
-            })
-            .collect()
+            .filter(|(turn, _)| matches!(self.marks[self.turns[*turn]], Mark::Request))
+            .map(|(turn, said)| (turn, said, self.claims.standing(self.turns[turn])))
+            .filter(|(_, _, standing)| *standing != Standing::Settled)
     }
 
     /// Whether a request waits.
@@ -245,15 +250,9 @@ impl Transcript {
     /// the box's notes beside them.
     #[must_use]
     pub fn queued(&self) -> BTreeSet<usize> {
-        self.stored
-            .live()
-            .into_iter()
-            .filter(|(turn, _)| {
-                let line = self.turns[*turn];
-                matches!(self.marks[line], Mark::Request)
-                    && self.claims.standing(line) == Standing::Queued
-            })
-            .map(|(turn, _)| turn)
+        self.unsettled()
+            .filter(|(_, _, standing)| *standing == Standing::Queued)
+            .map(|(turn, _, _)| turn)
             .collect()
     }
 

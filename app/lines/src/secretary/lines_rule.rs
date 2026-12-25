@@ -650,7 +650,7 @@ fn held_upload(posted: &Attachment, world: &dyn World) -> Result<(), Inadmissibl
     }
 }
 
-/// Whether a stop stops something: a turn beneath it that is owed or a running round covers.
+/// Whether a stop stops something: a turn beneath it that no round covers yet or a running one does.
 fn stops(change: &Change<LineEvent>, held: &Held<'_>) -> Result<(), Inadmissible> {
     if !matches!(change.event.shape(), LineShape::Stopped { .. }) {
         return Ok(());
