@@ -37,7 +37,7 @@ confirm. Everything below derives from this.
   in `app/pages`, and the TypeScript paints the patches it returns; the web's
   laws are its tests (`docs/WEB-SPEC.md` holds the three doors and the laws no
   test can check), and the cast ceiling in `scripts/web-static.sh` only moves
-  down (→ `webalgebra`). The TypeScript follows `docs/TS-STYLE.md` (→
+  down (→ `purepages`). The TypeScript follows `docs/TS-STYLE.md` (→
   `tsstyle`).
 - **The look is the owner's design system**, `@local/typst-design`;
   `tokens.typ` names each colour role and `scripts/gen-tokens.mjs` prints the
@@ -317,8 +317,8 @@ Threat model: an injected email can at worst mis-triage or write bad todo text
 - Secrets never in git, URLs, logs or transcripts: static → secretspec/pass
   (audited), rotating caches → owner-managed, vaulted. SSN/TIN never in this
   repo; resume_typst/thesis are PUBLIC.
-- ⚠️ **A plugin is one function and its grant**: a WebAssembly component of
-  `app/wit/plugin.wit` whose one import of ours is `fetch`, with no WASI
+- ⚠️ **A plugin's manifest is its whole grant**: a WebAssembly component of
+  one world of `app/wit/plugin.wit` (`source`, `mailbox`, `sink`), with no WASI
   filesystem or sockets, credentials resolved by the host, origins allowed by
   its manifest, and every call bounded (→ `plugins`). The calendar is the
   first; its titles are tainted, its store is cache tier, and nothing writes
@@ -465,7 +465,7 @@ Threat model: an injected email can at worst mis-triage or write bad todo text
     agent's disposition a BADGE, never a filter (→ `mailreads`).
 - **`web/` is the app's frontend**: one esbuild bundle, no framework, no npm;
   a page's logic is Rust over a view tree and the TypeScript paints (→
-  `frameworklanguages`). The rules:
+  `onelanguageeach`). The rules:
   - The browser never computes a fulfillment of its own: it runs the same
     core as `suzatary-wasm` (→ `onebrowserevaluator`).
   - **Escaping is the DOM** (`web/src/view/dom.ts`) with ONE exception:

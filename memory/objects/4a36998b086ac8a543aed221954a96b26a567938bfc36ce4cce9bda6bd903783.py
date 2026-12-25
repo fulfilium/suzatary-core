@@ -1,0 +1,1 @@
+Change(genesis='66602cd0dec37d58d03eec9518ca805a7ac38ea912d2b0c366a0b67b4b9f50b6', deps=('62c174b4d99e4da9599ba09124a561485203ac94f779dbbdba967f463808d5f1',), event=Governs(decision='purepages', at=datetime(2026, 12, 25, 0, 0, 0), actor='assistant', areas=('app/pages', 'web')))
