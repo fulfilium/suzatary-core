@@ -53,6 +53,9 @@ pub(crate) struct Landing {
     pub(crate) opens: Arc<dyn Opens>,
     /// Every byte string the host handed the plugin, for the provenance law.
     pub(crate) received: Received,
+    /// Why the host would not sign the last session it was asked for in, kept here because the
+    /// guest hears only words.
+    pub(crate) refused: Option<Refusal>,
 }
 
 impl Landing {
@@ -60,16 +63,18 @@ impl Landing {
         Self {
             opens,
             received: Received::default(),
+            refused: None,
         }
     }
 }
 
 impl Mail {
-    /// What the call received: nothing, for a call that holds no mailbox.
-    pub(crate) fn into_received(self) -> Received {
+    /// What the call received, and the sign-in refused it: nothing, for a call that holds no
+    /// mailbox.
+    pub(crate) fn into_landed(self) -> (Received, Option<Refusal>) {
         match self {
-            Self::Closed => Received::default(),
-            Self::Open(landing) => landing.received,
+            Self::Closed => (Received::default(), None),
+            Self::Open(landing) => (landing.received, landing.refused),
         }
     }
 }

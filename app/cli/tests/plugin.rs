@@ -583,7 +583,7 @@ fn a_grant_the_host_refuses_is_a_run_that_fails_as_the_tape_says() {
         let files = plugin::bundled::Files::read(&dir).expect("the bundle");
         plugin::check::admitted(&dir, &files).map(|admitted| admitted.tapes)
     };
-    let opening = "fails = \"could not sign in: invalid_grant\"\n";
+    let opening = "fails = \"needs its sign-in again\"\n";
     let lapsed = check("lapsed", &grant_tape(opening, LAPSED, "")).expect("the tape holds");
     assert_eq!(
         lapsed,
