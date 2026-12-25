@@ -21,7 +21,8 @@ use suzatary_topics::wire::topics::{
 use ts_rs::TS;
 use viewtree::Attr::{AriaLabel, Class, Data, Disabled, Hidden, Href, Tabindex, Title, Type};
 use viewtree::kit::{Reading, para};
-use viewtree::{Node, Program, view};
+use viewtree::node::el;
+use viewtree::{Node, Program, Tag, view};
 
 use crate::answer::{self, Dressable, Dressed, Worn};
 use crate::card::{self, Cards, Drawn, Placed};
@@ -2041,15 +2042,33 @@ fn round_parts(m: &Model, p: &ConversationPayload, s: &Round) -> Vec<(String, No
     parts
 }
 
+/// The rounds are parts and not rows: an answer changes a round in place, and the page has its own line for a new one.
 fn rounds(m: &Model, p: &ConversationPayload, shapes: &[Round]) -> Node<Msg> {
-    view! { Div "rounds" => shapes.iter().map(|s| {
+    let round = |s: &Round| {
         let day = match &s.above {
             Above::Continues => None,
-            Above::Day { label } => Some(("day".to_owned(), view! { Div "dayseparator" [label.as_str()] })),
+            Above::Day { label } => Some((
+                "day".to_owned(),
+                view! { Div "dayseparator" [label.as_str()] },
+            )),
         };
-        let round = view! { Div "round" {Data("field") => format!("round/{}", s.key)} => round_parts(m, p, s) };
-        (s.key.to_string(), view! { Div "roundwrap" => day.into_iter().chain(std::iter::once(("round".to_owned(), round))) })
-    }) }
+        let round = el(Tag::Div)
+            .set(Class, "round")
+            .set(Data("field"), format!("round/{}", s.key))
+            .named(round_parts(m, p, s))
+            .node();
+        let parts = day
+            .into_iter()
+            .chain(std::iter::once(("round".to_owned(), round)));
+        (
+            s.key.to_string(),
+            el(Tag::Div).set(Class, "roundwrap").named(parts).node(),
+        )
+    };
+    el(Tag::Div)
+        .set(Class, "rounds")
+        .named(shapes.iter().map(round))
+        .node()
 }
 
 fn label(l: &Landing) -> String {
