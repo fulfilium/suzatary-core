@@ -3320,6 +3320,37 @@ h1[tabindex="-1"]:focus {
   cursor: pointer;
 }
 
+.heldshow:disabled {
+  color: var(--ink-muted);
+}
+
+/* A revealed file: the button, and under it one line for what became of the save. */
+.heldvalue.filed {
+  border-radius: var(--r-card);
+}
+
+.heldsave {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  overflow-wrap: anywhere;
+}
+
+/* The button is as tall as a tap, its words at the foot, beside the line under it. */
+.heldsave .heldshow {
+  display: flex;
+  align-items: flex-end;
+  min-height: var(--tap);
+  padding: var(--s-1) 0;
+  text-align: left;
+}
+
+.heldstatus {
+  min-height: 1.5em; /* em: one line of its own text */
+  line-height: 1.5;
+  color: var(--ink-muted);
+}
+
 .reflink {
   font: var(--t-code);
   color: var(--act);
