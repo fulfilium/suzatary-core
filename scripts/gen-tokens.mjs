@@ -31,10 +31,10 @@ const READ = `{
 
 const tokens = JSON.parse(execFileSync("typst", ["eval", READ, "--root", root], { cwd: root, encoding: "utf8" }));
 
-const cssVars = (theme, depth) =>
-  Object.entries(tokens[theme])
-    .map(([name, value]) => `${"  ".repeat(depth)}--${name}: ${value};`)
-    .join("\n");
+// One value for both themes: the look's stylesheet sets `color-scheme`, by the device and by the theme a person chose.
+const roles = Object.entries(tokens.light)
+  .map(([name, day]) => `  --${name}: light-dark(${day}, ${tokens.dark[name]});`)
+  .join("\n");
 
 // The half steps, in rem.
 const steps = Object.entries(tokens.space)
@@ -62,17 +62,7 @@ ${steps}
 }
 
 :root {
-${cssVars("light", 1)}
-}
-
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-${cssVars("dark", 2)}
-  }
-}
-
-:root[data-theme="dark"] {
-${cssVars("dark", 1)}
+${roles}
 }
 `;
 

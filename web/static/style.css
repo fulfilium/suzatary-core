@@ -42,14 +42,6 @@
   --sticky-top: calc(2.4rem + env(safe-area-inset-top));
 }
 
-:root[data-theme="light"] {
-  color-scheme: light;
-}
-
-:root[data-theme="dark"] {
-  color-scheme: dark;
-}
-
 .pie {
   display: inline-block;
   flex: none;

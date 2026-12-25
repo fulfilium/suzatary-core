@@ -51,7 +51,7 @@ const STYLESHEETS: [(&str, &str); 2] = [
     (
         "style.css",
         concat!(
-            ":root { color-scheme: light dark; background: var(--ground); color: var(--ink); }\n\
+            ":root { background: var(--ground); color: var(--ink); }\n\
              body { margin: 0; font: var(--t-read); }\n",
             include_str!("../../../../../web/static/style.css")
         ),
