@@ -46,6 +46,7 @@ impl Disk {
                 root.join("keys"),
                 root.join("runs"),
                 Arc::new(suzatary_base::capability::Nothing),
+                Arc::new(suzatary_base::capability::Nothing),
             ),
             digests: Objects::digests(root.join("digests"), owners.clone()),
             summaries: Texts::open(root.join("digest-texts")),

@@ -288,6 +288,61 @@ fn a_changed_or_missing_attachment_refuses_the_send_with_nothing_sent() {
     }
 }
 
+/// An email whose attached file the owner erased sends nothing when it is tapped, and says why.
+#[test]
+fn an_erased_attachment_refuses_the_send_and_says_why() {
+    use suzatary_held::attachment::AttachmentId;
+    let file = AttachmentId::of(NOTICE);
+    let fakes = Fakes::new("attaching-erased")
+        .whois(common::FakeWhois::new().naming(common::v4(), ada()))
+        .model(FakeModel::saying_owned([
+            proposing(&format!(r#"[{{"upload": "{file}"}}]"#)),
+            r#"{"say": "Proposed."}"#.to_owned(),
+        ]));
+    uploads(&fakes).insert(
+        file.clone(),
+        suzatary_held::upload::Upload::Here {
+            media: suzatary_held::enclosed::Enclosure::Pdf,
+            bytes: NOTICE.to_vec(),
+        },
+    );
+    let fakes = Arc::new(fakes);
+    let running =
+        common::Server::new(Arc::clone(&fakes), common::ada_deployment(), Vec::new()).start();
+    let payload = exchange(&running.base, "send the statement to counsel");
+    let [(_, false)] = proposal_answers(&payload).as_slice() else {
+        panic!("one proposal: {payload}");
+    };
+    uploads(&fakes).remove(&file);
+
+    let after = tap(&running.base, payload["id"].as_str().expect("an id"));
+    let row = &after["proposals"][0];
+    assert_eq!(row["state"], "failed", "{row}");
+    assert!(
+        row["outcome"]
+            .as_str()
+            .is_some_and(|why| why.contains("is not on the box: it was erased")),
+        "{row}"
+    );
+    assert!(running.sent.sent().is_empty());
+}
+
+fn uploads(
+    fakes: &Fakes,
+) -> std::sync::MutexGuard<
+    '_,
+    std::collections::HashMap<
+        suzatary_held::attachment::AttachmentId,
+        suzatary_held::upload::Upload,
+    >,
+> {
+    fakes
+        .files
+        .uploads
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
 /// A private file is attached unread and sent only on the tap: `propose_email` records it from
 /// what the upload kept, the Drive untouched, and the tap fetches it there, checks its digest
 /// and sends exactly those bytes.
@@ -297,14 +352,14 @@ fn a_private_file_is_attached_unread_and_fetched_by_the_tap() {
     let id = AttachmentId::of(NOTICE);
     let name = format!("{} w2.pdf", &id.as_str()[..8]);
     let drive = common::FakeDrive::new("attaching-private").holding_private(&name, NOTICE);
-    let mut fakes = Fakes::new("attaching-private")
+    let fakes = Fakes::new("attaching-private")
         .whois(common::FakeWhois::new().naming(common::v4(), ada()))
         .drive(&drive)
         .model(FakeModel::saying_owned([
             proposing(&format!(r#"[{{"upload": "{id}"}}]"#)),
             r#"{"say": "Proposed."}"#.to_owned(),
         ]));
-    fakes.files.uploads.insert(
+    uploads(&fakes).insert(
         id.clone(),
         suzatary_held::upload::Upload::Private {
             media: suzatary_held::enclosed::Enclosure::Pdf,

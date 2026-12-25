@@ -32,6 +32,8 @@ use suzatary_io_mail::signing::{Signing, microsoft_table};
 use suzatary_io_mail::tables::Tables;
 use suzatary_io_sources::drive::ReadOnly;
 use suzatary_io_sources::repos::{Author, Mirrors, Stopped};
+use suzatary_lines::secretary::erased_files::{self, Then};
+use suzatary_lines::secretary::sent_files::ErasedFiles;
 use suzatary_lines::secretary::spoken::Plain;
 use suzatary_lines::secretary::spoken::Spoken;
 use suzatary_lines::secretary::spoken::noted;
@@ -46,7 +48,7 @@ use suzatary_secretary::secretary::review::{Noticed, Pass};
 use suzatary_secretary::secretary::{Answered, Asker, Bound, Saying, Secretary};
 use suzatary_server::serve::Workers;
 use suzatary_server::serve::sign_ins::SignIns;
-use suzatary_store::store::Prodrome;
+use suzatary_store::store::{Prodrome, StoreError};
 
 use anyhow::Context as _;
 use suzatary_base::conversation_id::{ConversationId, DEFAULT};
@@ -1182,6 +1184,15 @@ enum Action {
         #[arg(long)]
         apply: bool,
     },
+    /// Remove the files sent with messages that were erased before an erasure removed files. Each
+    /// is named before any is removed, a file that another message holds and a file no message
+    /// ever named are kept, and a second run finds none. Without `--apply` it names them and
+    /// removes nothing.
+    MigrateFiles {
+        /// Remove the files named.
+        #[arg(long)]
+        apply: bool,
+    },
     /// What a prune of the lines lets go: every line no key opens a word of, now or later (each
     /// key retired and destroyed), and the large objects kept whole, by shape. Without `--apply`
     /// it writes nothing; with it, each such line is kept as its husk, and a second run writes
@@ -1298,6 +1309,7 @@ fn act(instance: &Instance, action: &Action) -> anyhow::Result<()> {
         Action::MigrateScrub { apply } => {
             migrate_scrub(instance, *apply, &mut std::io::stdout()).map(|_| ())
         }
+        Action::MigrateFiles { apply } => migrate_files(instance, *apply, &mut std::io::stdout()),
     }
 }
 
@@ -1375,6 +1387,49 @@ fn husk_dead(
         bytes / 1_000_000,
         bytes % 1_000_000 / 100_000
     )?;
+    Ok(())
+}
+
+/// `migrate-files`.
+pub fn migrate_files(
+    instance: &Instance,
+    apply: bool,
+    out: &mut impl std::io::Write,
+) -> anyhow::Result<()> {
+    let stores = conversations(instance);
+    erased_files::run(stores.conversations(), |erased| {
+        let then = if apply { Then::Remove } else { Then::Keep };
+        name_files(erased, then, out)
+            .map_err(|e| StoreError::unwritable("the list of files", e.to_string()))?;
+        Ok(then)
+    })?;
+    writeln!(out, "done")?;
+    Ok(())
+}
+
+fn name_files(
+    erased: &ErasedFiles<'_>,
+    then: Then,
+    out: &mut impl std::io::Write,
+) -> std::io::Result<()> {
+    let next = match then {
+        Then::Remove => "removing them",
+        Then::Keep => "--apply removes them",
+    };
+    let gone = erased.gone.len();
+    writeln!(out, "{gone} file(s) whose every message was erased; {next}")?;
+    for id in &erased.gone {
+        writeln!(out, "  {id}")?;
+    }
+    let waiting = erased.waiting.len();
+    writeln!(
+        out,
+        "{waiting} file(s) stay, though every message with them was erased: \
+         nothing shows that each was sent since it was last picked"
+    )?;
+    for id in &erased.waiting {
+        writeln!(out, "  {id}")?;
+    }
     Ok(())
 }
 
@@ -2033,6 +2088,13 @@ fn sweep_dry_run(instance: &Instance, first: Option<&str>, json: bool) -> anyhow
         thrown_away.path().join("keys"),
         thrown_away.path().join("runs"),
         std::sync::Arc::new(suzatary_io_typeset::unrendered::Unrendered),
+        std::sync::Arc::new(suzatary_io_chains::uploads::Uploads {
+            sent: suzatary_io_local::attachments::AttachmentStore::new(
+                thrown_away.path().join("uploads"),
+                suzatary_io_local::pdftotext::Pdftotext::new(instance.code()),
+            ),
+            copies: Blobs::open(thrown_away.path().join("files")),
+        }),
     );
     let caps = &secretary::Secretary {
         conversations: scratch.conversations(),
@@ -2407,6 +2469,7 @@ mod sign_in_completion {
             dir.path().join("lines"),
             dir.path().join("lines-keys"),
             dir.path().join("lines-runs"),
+            std::sync::Arc::new(suzatary_base::capability::Nothing),
             std::sync::Arc::new(suzatary_base::capability::Nothing),
         );
         let inbox: super::ActingInbox = Box::leak(Box::new(InMemory::default()));

@@ -3,6 +3,7 @@
 
 use std::path::PathBuf;
 
+use suzatary_base::capability::Datetime;
 use suzatary_base::drive_path::DriveFailure;
 use suzatary_held::attachment::{Attachment, AttachmentError, AttachmentId};
 use suzatary_held::enclosed::Enclosure;
@@ -11,7 +12,7 @@ use suzatary_held::held_value::HeldFile;
 use suzatary_held::vault::{PrivateCopy, Vault};
 
 use suzatary_held::upload::Upload;
-use suzatary_store::store::{Doc, Gets, StoreError};
+use suzatary_store::store::{Doc, Gets, StoreError, WriteLock};
 
 use crate::blobs::Blobs;
 use crate::docs::{DocCodec, Docs};
@@ -21,7 +22,20 @@ use crate::pdftotext::Pdftotext;
 pub struct AttachmentStore {
     files: Blobs,
     notes: Docs<AttachmentId, Attachment>,
+    /// The uploads a line has named since each was last uploaded.
+    sent: Docs<AttachmentId, ()>,
     pdftotext: Pdftotext,
+}
+
+/// A file the rules let the box keep, and not kept yet.
+#[derive(Debug)]
+pub enum Accepted<'b> {
+    Here {
+        attachment: Attachment,
+        bytes: &'b [u8],
+    },
+    /// The owner's Drive has it already; the note says where.
+    Private { note: Attachment },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -74,6 +88,7 @@ pub enum UploadError {
 impl AttachmentStore {
     #[must_use]
     pub fn new(root: PathBuf, pdftotext: Pdftotext) -> Self {
+        let marks = root.clone();
         Self {
             files: Blobs::open(root.clone()),
             notes: Docs::new(
@@ -81,13 +96,18 @@ impl AttachmentStore {
                 move |id: &AttachmentId| root.join(format!("{id}.private.json")),
                 &NOTE,
             ),
+            sent: Docs::new(
+                "upload store",
+                move |id: &AttachmentId| marks.join(format!("{id}.sent")),
+                &MARK,
+            ),
             pdftotext,
         }
     }
 
-    /// Accept and keep these bytes, once. A PDF is kept only when [`FileRead::of`] would hand it
-    /// to a model as itself.
-    pub fn put(&self, bytes: &[u8]) -> Result<Attachment, UploadError> {
+    /// Accept these bytes. A PDF is accepted only when [`FileRead::of`] would hand it to a model
+    /// as itself.
+    pub fn accept<'b>(&self, bytes: &'b [u8]) -> Result<Accepted<'b>, UploadError> {
         let attachment = Attachment::accept(bytes)?;
         if attachment.media_type == Enclosure::Pdf
             && let FileRead::Withheld { why, .. } = FileRead::of(
@@ -102,18 +122,17 @@ impl AttachmentStore {
         {
             return Err(UploadError::Withheld(why));
         }
-        self.files.put(bytes)?;
-        Ok(attachment)
+        Ok(Accepted::Here { attachment, bytes })
     }
 
-    /// Keep a private file in the owner's Drive through `vault`, the box holding only a note of
-    /// where. A PDF's text is kept masked, which is all a model is ever given of it.
-    pub fn keep_private(
+    /// Put a private file in the owner's Drive through `vault`, the box to hold only a note of
+    /// where. A PDF's text is noted masked, which is all a model is ever given of it.
+    pub fn accept_private(
         &self,
         bytes: &[u8],
         name: &str,
         vault: &dyn Vault,
-    ) -> Result<Attachment, UploadError> {
+    ) -> Result<Accepted<'static>, UploadError> {
         let attachment = Attachment::accept(bytes)?.named(name)?;
         let text = match attachment.media_type {
             Enclosure::Pdf => {
@@ -144,16 +163,59 @@ impl AttachmentStore {
             called.replace('/', "-")
         );
         let path = vault.keep(&drive_name, bytes).map_err(UploadError::Drive)?;
-        let kept = Attachment {
-            private: Some(PrivateCopy {
-                path,
-                size: bytes.len() as u64,
-                text,
-            }),
-            ..attachment
-        };
-        self.notes.set(&kept.id, &kept)?;
-        Ok(kept)
+        Ok(Accepted::Private {
+            note: Attachment {
+                private: Some(PrivateCopy {
+                    path,
+                    size: bytes.len() as u64,
+                    text,
+                }),
+                ..attachment
+            },
+        })
+    }
+
+    /// Keep an accepted file, once, as one no line has named yet. An old mark goes before the file
+    /// is written, so no sweep finds the new file with it; `_lines` is the hold on the lines, which
+    /// every sweep takes.
+    pub fn keep(
+        &self,
+        accepted: Accepted<'_>,
+        _lines: &dyn WriteLock,
+    ) -> Result<Attachment, StoreError> {
+        match accepted {
+            Accepted::Here { attachment, bytes } => {
+                self.sent.remove(&attachment.id)?;
+                self.files.put(bytes)?;
+                Ok(attachment)
+            }
+            Accepted::Private { note } => {
+                self.sent.remove(&note.id)?;
+                self.notes.set(&note.id, &note)?;
+                Ok(note)
+            }
+        }
+    }
+
+    pub fn is_sent(&self, id: &AttachmentId) -> Result<bool, StoreError> {
+        Ok(self.sent.get(id)?.is_some())
+    }
+
+    /// Mark the file as named by a line.
+    pub fn sent(&self, id: &AttachmentId) -> Result<(), StoreError> {
+        self.sent.set(id, &())
+    }
+
+    /// When the file, or a private file's note, was last uploaded; `None` when neither is here.
+    pub fn uploaded(&self, id: &AttachmentId) -> Result<Option<Datetime>, StoreError> {
+        Ok(self.files.written(id)?.max(self.notes.written(id)?))
+    }
+
+    /// Remove the file, its note and its mark; a private file's copy in the owner's Drive stays.
+    pub fn remove(&self, id: &AttachmentId) -> Result<(), StoreError> {
+        self.files.remove(id)?;
+        self.notes.remove(id)?;
+        self.sent.remove(id)
     }
 
     /// The file, re-typed from its bytes, or a private file's note: a file swapped under the
@@ -234,11 +296,28 @@ const NOTE: DocCodec<AttachmentId, Attachment> = DocCodec {
     },
 };
 
+/// The file's name is all the mark says.
+const MARK: DocCodec<AttachmentId, ()> = DocCodec {
+    print: |_, ()| Ok(Vec::new()),
+    parse: |_, _| Ok(Some(())),
+};
+
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use suzatary_testkit::world::vault::FakeVault;
 
     use super::*;
+
+    /// The hold on the lines, taken by nothing: no sweep runs beside these tests.
+    pub(crate) struct Alone;
+
+    impl WriteLock for Alone {}
+
+    impl AttachmentStore {
+        pub(crate) fn put(&self, bytes: &[u8]) -> Result<Attachment, UploadError> {
+            Ok(self.keep(self.accept(bytes)?, &Alone)?)
+        }
+    }
 
     const PNG: &[u8] = &[0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A, 1, 2, 3];
 
@@ -253,7 +332,19 @@ mod tests {
         let files = std::fs::read_dir(dir.path().join("attachments"))
             .expect("the store exists")
             .count();
-        assert_eq!(files, 1, "one file, no temporaries left behind");
+        assert_eq!(files, 1, "no temporaries left behind");
+    }
+
+    #[test]
+    fn a_file_is_marked_when_its_message_is_taken_until_it_is_picked_again() {
+        let dir = suzatary_testkit::scratch("attachments");
+        let store = AttachmentStore::new(dir.path().to_path_buf(), Pdftotext::new("."));
+        let id = store.put(PNG).expect("stored").id;
+        assert!(!store.is_sent(&id).expect("read"));
+        store.sent(&id).expect("sent");
+        assert!(store.is_sent(&id).expect("read"));
+        store.put(PNG).expect("picked again");
+        assert!(!store.is_sent(&id).expect("read"));
     }
 
     #[test]
@@ -340,8 +431,9 @@ mod tests {
         let vault = FakeVault::default();
         let w2 = suzatary_testkit::pdf::minimal_pdf("SSN 123-45-6789");
         let kept = store
-            .keep_private(&w2, "w2.pdf", &vault)
-            .expect("kept private");
+            .accept_private(&w2, "w2.pdf", &vault)
+            .expect("in the vault");
+        let kept = store.keep(kept, &Alone).expect("kept private");
         let id = AttachmentId::of(&w2);
         let short = &id.as_str()[..8];
         assert_eq!(
@@ -374,5 +466,12 @@ mod tests {
         let on_disk = std::fs::read_to_string(dir.path().join(format!("{id}.private.json")))
             .expect("the note");
         assert!(!on_disk.contains("123-45-6789"), "{on_disk}");
+        store.remove(&id).expect("removed");
+        assert_eq!(store.attachment(&id).expect("read"), None);
+        assert_eq!(
+            vault.0.lock().expect("unpoisoned").len(),
+            1,
+            "the copy in Drive is the owner's to delete"
+        );
     }
 }

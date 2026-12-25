@@ -402,7 +402,7 @@ fn resealed(
 /// each key a reseal supersedes. Running it again appends nothing and destroys nothing more.
 ///
 /// # Errors
-/// A reseal the door refuses, and a sweep that kept keys (the next run destroys them).
+/// A reseal the door refuses, and a sweep that left a key or a file (the next run removes it).
 pub fn run(
     conversations: Conversations<'_>,
     at: Datetime,

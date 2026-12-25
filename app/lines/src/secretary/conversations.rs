@@ -9,6 +9,7 @@ use crate::secretary::line_event::LineEvent;
 use crate::secretary::opened::Opened;
 use crate::secretary::spoken::Plain;
 use crate::secretary::transcript;
+use crate::secretary::upload_store::UploadStore;
 use crate::timings::{Phase, timed};
 use suzatary_base::capability::{Datetime, Entropy};
 use suzatary_base::conversation_id::ConversationId;
@@ -31,6 +32,8 @@ pub struct Conversations<'a> {
     /// What the box keeps of the HTML the words were rendered to, emptied of a slot's copies
     /// before its key is destroyed.
     pub renders: &'a dyn RenderCache,
+    /// The files sent with the words, removed with the last message that holds each.
+    pub uploads: &'a dyn UploadStore,
     /// The lines' fold, holding the words opened so far, forgotten before their key is destroyed.
     pub opened: &'a Opened,
     /// Where a round draws the run that claims it, and whether another's is gone.

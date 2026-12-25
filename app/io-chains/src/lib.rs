@@ -15,5 +15,6 @@ pub mod plugin_store;
 pub mod reading;
 pub(crate) mod runs;
 pub mod topics;
+pub mod uploads;
 pub mod watches;
 pub mod weather;
