@@ -13,6 +13,9 @@ use crate::came_true::CameTrue;
 /// The actor a measured level is written as.
 pub const ACTOR: &str = "measure";
 
+/// What `gate.yml`'s `run-name` puts before the title of a draft's run.
+pub const DRAFT_RUN: &str = "draft lanes: ";
+
 /// A source and what it reads, as a declaration spells it.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(tag = "source", deny_unknown_fields)]
@@ -277,7 +280,8 @@ pub struct Logged {
     pub at: i64,
 }
 
-/// A run of a gate workflow on a commit.
+/// A run of the whole of a gate workflow on a commit. A draft's run, of its quick lanes alone, is
+/// none.
 #[derive(Debug, Clone)]
 pub struct Run {
     pub sha: String,
