@@ -179,6 +179,8 @@ plain text.** Markup is compiled in a closed world before it is stored and
 refused with its line and column if it fails, so backslash a literal `\$ \@ \#
 \* \_ \< \[`. Quote mail in the `source_*` fields, which are plain text.
 
+{{plainrows}}
+
 - `todo_id` — short, unique across the whole repo. `todo_add` refuses a
   duplicate rather than shadowing the existing one.
 - `body` — the action. `detail` is the optional second paragraph.

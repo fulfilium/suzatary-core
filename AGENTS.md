@@ -475,6 +475,10 @@ Examples (compressed, then plain):
 Write a pull request description in two or three plain sentences, then a short list of the
 changes and one line on how you tested them.
 
+A todo or a goal that you add to a store follows
+[`app/base/src/plainrows.md`](app/base/src/plainrows.md), which the triage and the secretary read
+too.
+
 ## Releases and `Completes:`
 
 The version is read from the public roadmap store and its `releases.toml`, and `scripts/train.sh release`
