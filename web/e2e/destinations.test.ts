@@ -187,7 +187,7 @@ app.scene("the theme override wins over the machine, in both directions", async 
   await app.page.colorScheme("dark");
   await app.open(BASE);
   const ground = async (): Promise<string> =>
-    app.page.evaluate<string>(`getComputedStyle(document.body).backgroundColor`);
+    app.page.evaluate<string>(`getComputedStyle(document.documentElement).backgroundColor`);
   const onDarkMachine = await ground();
 
   await pickTheme("Light");

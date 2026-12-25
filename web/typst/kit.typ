@@ -14,7 +14,7 @@
 }
 
 // The value's colour as a custom property: `--c` colours the row's mark and its number.
-#let tint(v) = if v == none { "--c: var(--ink-muted)" } else { "--c: " + colour(v) }
+#let tint(v) = if v == none { "--c: var(--note)" } else { "--c: " + colour(v) }
 
 #let el(tag, attrs: (:), ..body) = html.elem(tag, attrs: attrs, body.pos().join())
 
