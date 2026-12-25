@@ -4477,22 +4477,7 @@ h1[tabindex="-1"]:focus {
   display: flex;
   flex-wrap: wrap;
   gap: var(--s-near);
-  margin-inline: calc(-1 * var(--s-3));
-}
-
-/* Quiet beside the checkbox, which is the row's first act; of a late row's three, the pressed one is filled. */
-.rowacts > .button,
-.lateanswers > .button {
-  background: none;
-  color: var(--act);
-}
-
-.rowacts > .button {
-  border-color: transparent;
-}
-
-.lateanswers > .button {
-  border-width: 1px;
+  margin-inline: calc(-1 * var(--s-with));
 }
 
 .lateanswers[data-asked="done"] > .button:first-child,
@@ -4547,6 +4532,11 @@ h1[tabindex="-1"]:focus {
   align-items: flex-start;
   gap: var(--s-3);
   padding: var(--s-apart) var(--s-3);
+}
+
+/* A button's words stand its padding in from its edge; here they line up with the words above. */
+.nothingnow > .button {
+  margin-inline: calc(-1 * var(--s-with));
 }
 
 .nothingnow .empty {
@@ -5638,6 +5628,20 @@ h1[tabindex="-1"]:focus {
 
 .sourcefield-preview:empty {
   display: none;
+}
+
+.sourcefield-preview > :first-child {
+  margin-block-start: 0;
+}
+
+.sourcefield-preview > :last-child {
+  margin-block-end: 0;
+}
+
+.sourcefield-text {
+  field-sizing: content;
+  min-height: calc(2lh + 2 * var(--s-apart));
+  max-height: calc(12lh + 2 * var(--s-apart));
 }
 
 /* WHO ASKED, a tag on the head line: the box's own cards say Setup and a plugin's its name; the
