@@ -1276,6 +1276,9 @@ app.scene("at 390 and 412 px, and at 150 percent text, the header is as tall wit
     await app.page.evaluate(`history.back()`);
     await app.page.waitFor(`location.hash === "#/" && ${listed}`, { timeout: 20000 });
     await app.page.evaluate(SETTLED);
+    // The library draws what was new and goes to its first row, so the list may stand further down.
+    await app.page.evaluate("scrollTo(0, 0)");
+    await app.page.evaluate(SETTLED);
     assert.equal((await app.page.evaluate<Measured>(measured)).first, list.first, `${where}: the list's first line, after a page with the door`);
   }
   await app.page.textSize(16);
