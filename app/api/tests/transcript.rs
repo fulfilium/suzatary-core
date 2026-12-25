@@ -22,13 +22,14 @@ use suzatary_conversations::secretary::model::{ToolCall, Turn};
 use suzatary_conversations::secretary::outcome;
 use suzatary_conversations::secretary::queue;
 use suzatary_conversations::secretary::store::{
-    Decision, Entry, Line, Namer, Rewind, Stored, Title, Unheld,
+    Decision, Entry, Line, Namer, Rewind, Said, Stored, Title, Unheld,
 };
 use suzatary_conversations::secretary::taint::Taint;
 use suzatary_inbox::coding;
 use suzatary_inbox::secretary::inbox;
 use suzatary_inbox::secretary::inbox::ProposalId;
-use suzatary_inbox::secretary::inbox_event::{InboxEvent, Said};
+use suzatary_inbox::secretary::inbox_event;
+use suzatary_inbox::secretary::inbox_event::InboxEvent;
 use suzatary_inbox::secretary::proposal::{Draft, Proposal, Reasons};
 use suzatary_inbox::secretary::responded::{Done, Responded, Tried};
 use suzatary_inbox::secretary::stamp::{Stamp, stamp};
@@ -198,7 +199,7 @@ fn object(n: usize) -> ProposalId {
 fn waits(said: &Said) -> bool {
     match said.turn {
         Turn::Person { .. } => true,
-        Turn::Act { .. } => matches!(said.by, Some(Stamp::Actor(_))),
+        Turn::Act { .. } => matches!(said.by, Some(Stamp::Actor(_) | Stamp::Unconfirmed(_))),
         Turn::Model { .. } | Turn::Tool { .. } | Turn::Erased { .. } => false,
     }
 }
@@ -403,7 +404,7 @@ fn inbox_of(proposals: usize, answers: &[u8], dropped: &[bool]) -> inbox::Fold {
             proposal: object(n),
             at,
             actor: Actor::new("assistant").expect("an actor"),
-            said: Said::Asked(Box::new(asked)),
+            said: inbox_event::Said::Asked(Box::new(asked)),
         };
         let response = match answers.get(n).copied().unwrap_or(0) % 5 {
             0 => None,
@@ -431,7 +432,7 @@ fn inbox_of(proposals: usize, answers: &[u8], dropped: &[bool]) -> inbox::Fold {
                 proposal: object(n),
                 at,
                 actor: owner.clone(),
-                said: Said::Responded(response),
+                said: inbox_event::Said::Responded(response),
             }))
     });
     inbox::Fold::of_chain(&events.collect::<Vec<_>>())
@@ -746,7 +747,7 @@ proptest! {
         for entry in weighed {
             let turns = folded.turns.len();
             let weight = suzatary_conversations::secretary::store::Folded::bare(entry).weight;
-            let said = suzatary_conversations::secretary::store::Said::of(entry).is_some();
+            let said = Said::of(entry).is_some();
             let weight = if said {
                 weights.get(turn).copied().unwrap_or(weight)
             } else {

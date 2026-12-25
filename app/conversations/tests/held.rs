@@ -541,21 +541,10 @@ impl Conversation {
 
     /// The live turns of the last round, when it is closed and opened by the owner's question.
     fn last_round(&self) -> Option<Vec<usize>> {
-        let live: Vec<usize> = (0..self.kept.len())
-            .filter(|at| self.kept[*at].live)
-            .collect();
-        let last = *live.last()?;
-        if !self.kept[last].sort.closes() {
+        let round = self.rounds().pop()?;
+        if !self.kept[*round.last()?].sort.closes() {
             return None;
         }
-        let start = live.iter().rposition(|turn| {
-            live.iter()
-                .position(|t| t == turn)
-                .and_then(|k| k.checked_sub(1))
-                .is_none_or(|before| self.kept[live[before]].sort.closes())
-                && *turn != last
-        })?;
-        let round: Vec<usize> = live[start..].to_vec();
         matches!(self.stored.turns[round[0]].turn, Turn::Person { .. }).then_some(round)
     }
 }
