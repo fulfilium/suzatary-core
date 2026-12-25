@@ -12,7 +12,7 @@ import { measure } from "../prosopon/measure"
 import writes from "../prosopon/writes"
 
 export namespace http {
-  // What the box said in place of the answer, with the status it said it in.
+  // Why there is no answer to read, with the status that it came in.
   export class ApiError extends Error {
     readonly status: number
     constructor(message: string, status: number) {
