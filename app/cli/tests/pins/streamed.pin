@@ -5,7 +5,7 @@
 {"line":"said","at":"2026-09-02T12:00:00.000002","turn":{"who":"model","text":"Looking.","calls":[{"verb":"context","args":{}},{"verb":"no_such_verb","args":{}},{"verb":"todo_show","args":{"todo_id":"nosuchtodo"}}]}}
 {"line":"said","at":"2026-09-02T12:00:00.000003","turn":{"who":"tool","verb":"context","answer":"{\n  \"authoring\": {\n    \"groups\": [],\n    \"note\": \"You do not edit files. todo_add and todo_update take fields. `body`, `detail` and `detail_append` are Typst MARKUP, checked before anything is stored: write `*bold*`, `_emph_`, lists, `#link(\\\"https://...\\\")[text]`, and backslash a character you mean literally (`\\\\$`, `\\\\@`, `\\\\#`, `\\\\*`). A refusal names the line and column. Every other field is plain text, escaped for you.\",\n    \"rationale\": \"required: the reason of the todo's moves, and of its cycle where it has one; with a cycle it becomes the comment above it.\",\n    \"upkeep_chain\": null\n  },\n  \"constitution\": \"Not carried here: CLAUDE.md is already your project memory.\",\n  \"declared_secrets\": \"\",\n  \"operator_manual\": \"the operator's manual\"\n}","outcome":{"is":"answered"}}}
 {"line":"said","at":"2026-09-02T12:00:00.000006","turn":{"who":"tool","verb":"no_such_verb","answer":"no verb named 'no_such_verb' — the secretary's verbs are <verbs>","outcome":{"is":"refused"}}}
-{"line":"said","at":"2026-09-02T12:00:00.000007","turn":{"who":"tool","verb":"todo_show","answer":"{\n  \"error\": \"no todo with id 'nosuchtodo' on the chain\",\n  \"ok\": false\n}","outcome":{"is":"answered"}}}
+{"line":"said","at":"2026-09-02T12:00:00.000007","turn":{"who":"tool","verb":"todo_show","answer":"{\n  \"error\": \"there is no todo 'nosuchtodo'\",\n  \"ok\": false\n}","outcome":{"is":"answered"}}}
 {"line":"said","at":"2026-09-02T12:00:00.000010","turn":{"who":"model","text":"Done.","calls":[]}}
 {"line":"said","at":"2026-09-02T12:00:00","turn":{"who":"person","text":"and now?","references":[]}}
 {"at":"2026-09-02T12:00:00.000011","covers":[{"taint":"tainted","turn":6}],"line":"began","run":1}
@@ -81,7 +81,7 @@
             },
             Tool {
                 verb: "todo_show",
-                answer: "{\n  \"error\": \"no todo with id 'nosuchtodo' on the chain\",\n  \"ok\": false\n}",
+                answer: "{\n  \"error\": \"there is no todo 'nosuchtodo'\",\n  \"ok\": false\n}",
                 outcome: Answered,
                 files: [],
             },
@@ -165,7 +165,7 @@
                 ),
                 turn: Tool {
                     verb: "todo_show",
-                    answer: "{\n  \"error\": \"no todo with id 'nosuchtodo' on the chain\",\n  \"ok\": false\n}",
+                    answer: "{\n  \"error\": \"there is no todo 'nosuchtodo'\",\n  \"ok\": false\n}",
                     outcome: Answered,
                     files: [],
                 },

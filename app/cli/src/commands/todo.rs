@@ -979,7 +979,7 @@ fn show(
         suzatary_todo::shown::shown(entry, &levels, &by_hash, held.untrusted, &titled)
             .map_err(crate::commands::sentence)?
     else {
-        bail!("no todo with id {id:?} on the chain");
+        return Err(suzatary_base::refusal::Refusal::no_todo(id).into());
     };
     let prodrome = entry
         .genesis
@@ -1281,7 +1281,7 @@ fn held_entry<'s, 'a>(
     let held = set.held(name).context("reading the chain")?;
     let entries = set.entries(name).context("folding the chain")?;
     let Some(row) = entries.iter().position(|entry| entry.key.as_str() == id) else {
-        bail!("no todo with id {id:?} on the chain");
+        return Err(suzatary_base::refusal::Refusal::no_todo(id).into());
     };
     Ok((held, entries, row))
 }
