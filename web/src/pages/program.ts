@@ -15,6 +15,7 @@ import app from "../app/app"
 import time from "../app/time"
 import clock from "../algebra/clock"
 import lo from "../algebra/lo"
+import base64 from "../algebra/base64"
 import once from "../algebra/once"
 import tokens from "../prosopon/tokens"
 import { news, toast } from "../view/toast"
@@ -181,8 +182,6 @@ export namespace program {
     }
   }
 
-  const bytesOf = (base64: string): Uint8Array<ArrayBuffer> => Uint8Array.from(atob(base64), c => c.charCodeAt(0))
-
   type Args = {
     readonly MailPage: Omit<MailFlags, "context">
     readonly MessagePage: MessageAt
@@ -255,7 +254,7 @@ export namespace program {
     // The put follows at once so a file the box withholds is said while the person is still choosing; where it cannot, the
     // exchange puts it before the line that names it.
     Hold: e =>
-      void uploads.hold(e.id, bytesOf(e.base64)).then(
+      void uploads.hold(e.id, base64.bytes(e.base64)).then(
         () => uploads.ready([e.id]).catch(() => {}),
         () => toast("This device could not keep that file: remove it and pick it again."),
       ),
