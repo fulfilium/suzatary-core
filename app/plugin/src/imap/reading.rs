@@ -61,6 +61,16 @@ pub trait Opens: Send + Sync {
     ) -> Result<Box<dyn Reading>, SessionError>;
 }
 
+impl<T: Opens + ?Sized> Opens for Box<T> {
+    fn open(
+        &self,
+        grant: &Grant,
+        credential: &dyn Fn(&Admitted<plugin::Reads>) -> Result<Credential, Refusal>,
+    ) -> Result<Box<dyn Reading>, SessionError> {
+        (**self).open(grant, credential)
+    }
+}
+
 impl<S: Read + Write + imap::extensions::idle::SetReadTimeout + Send + 'static> Reading
     for Session<S>
 {

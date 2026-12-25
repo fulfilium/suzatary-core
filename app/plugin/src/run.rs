@@ -69,6 +69,9 @@ pub enum RunError {
     /// The plugin trapped: a panic, an unreachable, a stack overflow, a flood of its log.
     #[error("the plugin trapped: {0}")]
     Trapped(Said),
+    /// The host refused to sign a mail server's door in.
+    #[error("{0}")]
+    SignIn(Refusal),
 }
 
 /// One fetch, as the host saw it, so a reader never rests on what a plugin says of itself.

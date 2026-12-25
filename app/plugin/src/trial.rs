@@ -211,6 +211,7 @@ const fn on_the_tape(refused: &Refusal) -> bool {
         | Refusal::GrantNotForSending(_)
         | Refusal::GrantNotReaching(_)
         | Refusal::GrantNoBearer(_)
+        | Refusal::SignInNeeded(_)
         | Refusal::SignInFailed { .. }
         | Refusal::NeedsAdministrator { .. }
         | Refusal::GrantLacksParts { .. }
