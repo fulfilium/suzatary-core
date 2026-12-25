@@ -739,14 +739,26 @@ const photographed = (name: string): Promise<void> => app.page.screenshot(join(S
 
 const CURRENT_QUESTION = ".turns .turn-person:not(.earlierattempt *)";
 
-/** Erases the turn at `turn` by its two presses, with a picture of the question as `asked`, and waits until the box has said so. */
-async function erased(turn: string, asked: string): Promise<void> {
+/** A picture with the first element at `selector` in the middle of the screen. */
+async function pictured(selector: string, name: string): Promise<void> {
+  await app.page.evaluate(`document.querySelector("${selector}").scrollIntoView({ block: "center" })`);
+  await photographed(name);
+}
+
+/**
+ * Erases the turn at `turn` by its two presses and waits until the box has said so. Pictures: the question, its
+ * buttons, the page as the second press leaves it, and the empty turn.
+ */
+async function erased(turn: string, name: string): Promise<void> {
   await unfolded(app.page, `${turn} .turnmore > .fold`);
   await app.page.click(`${turn} .turnerase .act-erase`);
   await app.page.waitFor(`document.querySelector("${turn} .turnerase .act-erase.confirming") !== null`, { timeout: 5000 });
-  await photographed(asked);
+  await photographed(`${name}-asked`);
+  await pictured(`${turn} .turnerase .act-keep`, `${name}-buttons`);
   await app.page.click(`${turn} .turnerase .act-erase.confirming`);
   await app.page.waitFor(`document.querySelector("${turn}.gone .turngone") !== null`, { timeout: 20000 });
+  await photographed(`${name}-pressed`);
+  await pictured(`${turn}.gone`, `${name}-gone`);
 }
 
 app.scene("a photo sent in the chat stays through an edit of its question, and goes with the last turn erased", async () => {
@@ -800,13 +812,11 @@ app.scene("a photo sent in the chat stays through an edit of its question, and g
   const answered = `fetch(${JSON.stringify(photo)}).then((r) => r.status)`;
   await app.page.waitFor(shown(".againbutton"), { timeout: 20000 });
   await photographed("chat-photo-sent");
-  await erased(CURRENT_QUESTION, "chat-photo-erase-current");
+  await erased(CURRENT_QUESTION, "chat-photo-current");
   assert.equal(await app.page.evaluate<number>(answered), 200, "the earlier attempt still holds the photo");
   await unfolded(app.page, ".earlierattempt .fold");
-  await photographed("chat-photo-earlier");
-  await erased(".earlierattempt .turn-person", "chat-photo-erase-earlier");
+  await erased(".earlierattempt .turn-person", "chat-photo-earlier");
   await app.page.waitFor(`${answered}.then((status) => status === 404)`, { timeout: 20000 });
-  await photographed("chat-photo-erased");
 });
 
 /** Page script that hands the composer's input a one-page PDF saying `text`, as a picker would. */
