@@ -4556,6 +4556,7 @@ dependencies = [
  "proptest",
  "serde",
  "serde_json",
+ "suzatary-address",
  "suzatary-base",
  "suzatary-cards",
  "suzatary-connect",

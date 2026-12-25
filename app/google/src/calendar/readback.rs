@@ -47,14 +47,16 @@ pub enum ReadBack {
     Missing,
 }
 
+/// Whether an occurrence with this `UID` is the one the insert of `event` made.
+#[must_use]
+pub fn confirms(event: &EffectName, uid: &str) -> bool {
+    uid.strip_prefix(event.as_str())
+        .is_some_and(|rest| rest.is_empty() || rest.starts_with('@'))
+}
+
 impl Sent {
     pub fn read_back(&self, read: Read<'_>) -> ReadBack {
-        let event = self.event.as_str();
-        let confirms = |uid: &str| {
-            uid.strip_prefix(event)
-                .is_some_and(|rest| rest.is_empty() || rest.starts_with('@'))
-        };
-        if let Some(found) = read.held.iter().find(|id| confirms(id.uid())) {
+        if let Some(found) = read.held.iter().find(|id| confirms(&self.event, id.uid())) {
             return ReadBack::Found(found.clone());
         }
         let (start, end) = match self.when {
