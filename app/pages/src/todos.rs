@@ -9,7 +9,9 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use chrono::NaiveDate;
 use components::layers::Opener;
-use components::{Count, Disclosure, Fold, Folds, Go, Header, Inset, Label, button};
+use components::{
+    Chosen, Count, Disclosure, Fold, Folds, Go, Header, Inset, Label, button, choice,
+};
 use prodrome_json::FromJson;
 use prosopon::{Slot, ToastKind, answered, hold, keys, read, watch};
 use serde::{Deserialize, Serialize};
@@ -772,7 +774,7 @@ impl Model {
                 Vec::new()
             }
             SheetMsg::Group(g) => {
-                self.sheet.parent = (!g.is_empty()).then(|| self.parent_of(g));
+                self.sheet.parent = Some(self.parent_of(g));
                 Vec::new()
             }
             SheetMsg::Days(days) => {
@@ -1214,7 +1216,7 @@ impl Model {
             .parent
             .as_ref()
             .filter(|p| groups.contains(&p.todo))
-            .map_or_else(String::new, |p| p.todo.clone());
+            .map(|p| p.todo.clone());
         let quiet = Refusal::default();
         let by = |a: About| if s.said.0 == a { &s.said.1 } else { &quiet };
         let subof = view! { P "subof" {Hidden => s.parent.is_none()} [s.parent.as_ref().map(|p| vec![
@@ -1222,12 +1224,32 @@ impl Model {
             view! { Strong [p.title.as_str()] },
             view! { Button "subofclear" {Type => "button", AriaLabel => "add it as a todo of its own"} @click(Msg::Sheet(SheetMsg::Unparent)) ["×"] },
         ])] };
+        let into = (!groups.is_empty()).then(|| {
+            let options = groups.iter().map(|g| (g.clone(), Label::from(g.as_str())));
+            let act = |g: &String| {
+                let is_in = chosen.as_ref() == Some(g);
+                Go::Act(Msg::Sheet(if is_in {
+                    SheetMsg::Unparent
+                } else {
+                    SheetMsg::Group(g.clone())
+                }))
+            };
+            vec![
+                view! { P "editlabel" ["Add it to a group"] },
+                choice(
+                    "Add it to a group",
+                    &Chosen::Optional(chosen.clone()),
+                    options,
+                    act,
+                ),
+            ]
+        });
         let head = view! { Div "pickerhead draftform" [
             subof,
             s.body.view("sheetbody", "the todo's action line, in Typst markup", |t| Msg::Sheet(SheetMsg::Body(t))),
             by(About::Body).view(),
             para("meta", "Typst markup: *bold*, _emphasis_, #link(\"https://…\")[text]. The preview is what the list shows."),
-            form::chips("Add it to a group", &groups, &chosen, |g| Msg::Sheet(SheetMsg::Group(g))),
+            into,
             form::submits(
                 &components::Field::new("sheet-days", "Repeats every … days (empty for once)", form::LINE, s.days.as_str())
                     .said(by(About::Days).said()),

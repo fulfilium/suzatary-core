@@ -4,9 +4,7 @@
 use std::collections::BTreeSet;
 
 use chrono::{NaiveDate, NaiveDateTime};
-use components::{
-    Chosen, Disclosure, Field, Fold, Go, Role as ToggleRole, Switch, button, choice, toggle,
-};
+use components::{Chosen, Disclosure, Field, Fold, Go, Label, button, chips, choice};
 use prosopon::ToastKind;
 use suzatary_api::wire::{Attachment, Edited, Grouped, Timing};
 use suzatary_base::day::parse_day;
@@ -294,15 +292,11 @@ impl Form {
             .unwrap_or_default()
     }
 
-    /// The groups, each with how the edit leaves the todo in it.
-    fn groups(&self, rows: Option<&Folded>) -> Vec<(String, Switch)> {
-        self.chips(rows)
-            .into_iter()
-            .map(|chip| {
-                let is_in = chip.tap == Attachment::Detach;
-                let is_in = is_in != self.switched.contains(&chip.group);
-                (chip.group, Switch::from(is_in))
-            })
+    /// The groups the edit leaves the todo in.
+    fn lit(&self, of: &[Chip]) -> BTreeSet<String> {
+        of.iter()
+            .filter(|chip| (chip.tap == Attachment::Detach) != self.switched.contains(&chip.group))
+            .map(|chip| chip.group.clone())
             .collect()
     }
 
@@ -438,25 +432,21 @@ impl Form {
     }
 
     fn more_view(&self, rows: Option<&Folded>) -> Vec<Node<EditMsg>> {
-        let groups = self.groups(rows);
+        let groups = self.chips(rows);
+        let lit = self.lit(&groups);
         let switches = (!groups.is_empty()).then(|| {
-            let switches: Vec<Node<EditMsg>> = groups
-                .into_iter()
-                .map(|(group, on)| {
-                    toggle(
-                        ToggleRole::Switch,
-                        group.as_str(),
-                        on,
-                        Go::Act(EditMsg::Switch(group.clone())),
-                    )
-                })
-                .collect();
-            view! { Div "chipfield" [
-                view! { Span "chipprompt" ["Groups"] },
-                view! { Div "chiprow" [switches] },
-            ] }
+            let options = groups.into_iter().map(|chip| {
+                let words = Label::from(chip.group.as_str());
+                (chip.group, words)
+            });
+            vec![
+                view! { P "editlabel" ["Groups"] },
+                chips("Groups", &lit, options, |group| {
+                    Go::Act(EditMsg::Switch(group.clone()))
+                }),
+            ]
         });
-        vec![
+        let mut parts = vec![
             view! { P "editlabel" ["Details"] },
             self.detail.view("edit-detail", "Details", EditMsg::Detail),
             form::submits(
@@ -465,8 +455,9 @@ impl Form {
                 EditMsg::Waiting,
                 Some(EditMsg::Save),
             ),
-            slot(switches),
-        ]
+        ];
+        parts.extend(switches.into_iter().flatten());
+        parts
     }
 }
 

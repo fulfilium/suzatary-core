@@ -4,7 +4,7 @@ use chrono::NaiveDate;
 use components::{
     Case, Date, Days, Field, Heard, Keyed, Said, Typed, Unkeyed, field as field_node,
 };
-use viewtree::Attr::{AriaLabel, AriaPressed, Class, Hidden, Role, Type};
+use viewtree::Attr::{AriaLabel, Class, Hidden, Role};
 use viewtree::{Node, view};
 
 pub(crate) const LINE: Keyed = Keyed::Line { most: None };
@@ -101,29 +101,6 @@ pub(crate) fn day<M: Clone + 'static>(
         &Field::new(id, label, Unkeyed::Day(days), v).said(said.said()),
         move |Typed(words)| typed(words),
     )
-}
-
-/// A choice among chips: tapping the lit one clears it.
-pub(crate) fn chips<M: Clone>(
-    prompt: &str,
-    options: &[String],
-    v: &str,
-    chose: impl Fn(String) -> M,
-) -> Node<M> {
-    let class = if v.is_empty() {
-        "chipfield unchosen"
-    } else {
-        "chipfield"
-    };
-    let chip = |o: &String| {
-        let on = o == v;
-        let next = if on { String::new() } else { o.clone() };
-        view! { Button {Type => "button", Class => if on { "chipbtn on" } else { "chipbtn" }, AriaPressed => if on { "true" } else { "false" }} @click(chose(next)) [o.as_str()] }
-    };
-    view! { Div {Class => class} [
-        view! { P "chipprompt" {Hidden => !v.is_empty()} [prompt] },
-        view! { Div "chiprow" {Role => "group", AriaLabel => prompt.to_owned()} [options.iter().map(chip).collect::<Vec<_>>()] },
-    ] }
 }
 
 /// A field of Typst source, drawn by the host's editor; a new opening is a new editor.
