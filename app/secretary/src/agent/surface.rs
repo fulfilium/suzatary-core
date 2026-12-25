@@ -5,6 +5,7 @@
 use serde_json::Value;
 use suzatary_signatures::believed::ChainSides as _;
 
+use super::verbs::ByIdOrFailure;
 use super::verbs::{
     Context, Evaluate, HistoryArgs, Mark, New, NoiseAdd, Recall, ShowArgs, Sync, VerifyChain,
 };
@@ -86,7 +87,13 @@ impl Holds for TriageSurface {
         `mail:<hash>` of the message.\n\
         `todo_id`: 3-64 lowercase letters/digits, starting with a letter. It is \
         the handle `mark --todo-id` and `record` use, so choose something you can \
-        reproduce (e.g. `permitfiling`).\n\
+        reproduce (e.g. `permitfiling`). The answer's `todo` is the todo's id.\n\
+        `failing`, `failing_since`: for a note that something FAILS (a job, a sync, a \
+        payment tried again and again), give these two and NO `todo_id`. `failing` is \
+        the thing that fails, as its messages name it, the same words every time. \
+        `failing_since` is the day, YYYY-MM-DD, of the first failure since it last \
+        worked: search the mail for it. One card is filed for one such run of failures, \
+        and another only for a run that began after that card was filed.\n\
         `body`: the action line, one sentence, as Typst MARKUP: `*bold*` is bold, and \
         a `$`, `@`, `#`, `*`, `_`, `<` or `[` you mean literally takes a backslash \
         (`Pay \\$40`). It is compiled before it is stored, without `html` or any \
@@ -145,6 +152,7 @@ impl Holds for TriageSurface {
         on what a summary says.",
     };
     type Filing = Reasoned;
+    type Name = ByIdOrFailure;
     type Shows = OwnersWords;
 
     fn agent<'a>(call: &Self::Call<'a>) -> Agent<'a> {
@@ -193,9 +201,13 @@ impl Holds for TriageSurface {
             typeset: call.caps.render,
         };
         let check = |changeset: &Changeset| changes::checked(changeset, call.caps.chain, &building);
-        let carded = call.cards.file(at, changeset, reasons, serves, &check)?;
+        let zone = call.deployment.zone;
+        let carded = call
+            .cards
+            .file(at, changeset, reasons, serves, zone, &check)?;
         Ok(json!({
             "filed": carded.card.to_string(),
+            "todo": carded.todo,
             "acts": carded.acts,
             "next": match carded.how {
                 Carding::New => {
@@ -207,7 +219,7 @@ impl Holds for TriageSurface {
                      in order. Nothing is on the chain until he taps it."
                 }
                 Carding::Already => {
-                    "The open card about this todo already asks for this: nothing new was filed."
+                    "A card about this already waits: nothing new was filed."
                 }
             },
         }))

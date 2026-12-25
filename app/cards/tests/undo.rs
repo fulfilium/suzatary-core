@@ -35,7 +35,14 @@ fn a_restore_applies_the_withdrawn_card_s_changes_alone() {
         )
         .expect("reasons");
         let card = TriageCards::new(lines.conversations(), &inbox)
-            .file(at, changes.clone(), reasons, None, &|_| Ok(()))
+            .file(
+                at,
+                changes.clone(),
+                reasons,
+                None,
+                suzatary_base::zone::Zone::UTC,
+                &|_| Ok(()),
+            )
             .expect("filed")
             .card;
         (card, changes)
