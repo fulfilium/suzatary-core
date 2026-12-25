@@ -74,7 +74,7 @@ pub enum Stream {
 viewtree::kinded!(Stream: Overview);
 
 #[derive(Debug, Clone, FromJson, TS)]
-pub struct Device {
+pub struct ThisDevice {
     pub(crate) persist: Persist,
     pub(crate) usage: Usage,
     pub(crate) budget: f64,
@@ -259,7 +259,7 @@ pub struct Model {
     context: Context,
     arriving: Section,
     overview: Held<Overview>,
-    device: Reading<Option<Device>>,
+    device: Reading<Option<ThisDevice>>,
     rows: Readings,
     cards: Cards,
     pairing: Pairing,
@@ -518,7 +518,7 @@ fn shown(m: &Model, o: &Overview) -> Node<Msg> {
     let here = view! { Div "settingshere" [device.map(|d| vec![view! { H2 ["This device"] }, self::device(m, d)])] };
     let first = matches!(
         device,
-        Some(Device {
+        Some(ThisDevice {
             signing: Signing::Keyed {
                 standing: KeyStanding::Untrusted,
                 ..
@@ -787,7 +787,7 @@ impl Model {
         matches!(
             self.device,
             Reading::Val {
-                v: Some(Device {
+                v: Some(ThisDevice {
                     signing: Signing::Keyed {
                         standing: KeyStanding::Trusted,
                         ..
@@ -1169,7 +1169,7 @@ fn renewal(m: &Model, first: bool, label: &str) -> Node<Msg> {
     }
 }
 
-fn device(m: &Model, d: &Device) -> Node<Msg> {
+fn device(m: &Model, d: &ThisDevice) -> Node<Msg> {
     let mb = |bytes: f64| format!("{:.1} MB", bytes / (1024.0 * 1024.0));
     let pieces = suzatary_base::spelling::plural(d.usage.count, "piece", "pieces");
     let persist = match d.persist {

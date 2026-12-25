@@ -13,7 +13,7 @@ use viewtree::{Node, Program, view};
 use crate::actions::ordered;
 use crate::chrome::{self, Chrome, Masthead, Shape, Width};
 use crate::held::{Folded, Unsents};
-use crate::needsyou::{Named, Route};
+use crate::needsyou::{PageKind, Route};
 use crate::pile::Taps;
 use crate::places::Place;
 use crate::runtime::{self, Context, Effect, Gate, Input, Listening, Local, Opens};
@@ -309,7 +309,7 @@ impl Program for Typst {
                 } => {
                     // A todo open beside the list, as a tile of its own, is not open in it.
                     if let Reading::Val { v } = read::<Route>(reading) {
-                        m.open = if v.page == Named::Typst {
+                        m.open = if v.page == PageKind::Typst {
                             v.selected
                         } else {
                             String::new()

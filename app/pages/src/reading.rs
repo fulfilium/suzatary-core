@@ -191,10 +191,11 @@ impl<V: View> Program for One<V> {
                     reading,
                     ..
                 } => m.known.hear_subject(&of, reading),
-                Input::Answered {
+                Input::Moved { .. }
+                | Input::Kept { .. }
+                | Input::Answered {
                     ask: Ask::Reread, ..
                 } => {}
-                Input::Moved { .. } | Input::Kept { .. } => {}
                 Input::Added { ask, .. }
                 | Input::Heard { ask, .. }
                 | Input::Opened { ask }

@@ -256,7 +256,7 @@ impl Restore {
         match self.stage {
             Stage::Watching if self.shelf.at(&self.route) != Some(&rested) => {
                 self.shelf = self.shelf.with(&self.route, rested);
-                vec![Effect::Other(AppEffect::Keep {
+                vec![Effect::Other(AppEffect::SetRegister {
                     register: Register::Kept {
                         key: SHELF.to_owned(),
                     },

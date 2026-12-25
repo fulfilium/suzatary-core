@@ -196,7 +196,7 @@ app.scene("a reason being typed stays in its own card while the card above it go
   await app.page.type(`${card(below)} [data-field^=reason]`, "not yet, the");
   // The other card goes in the box: the line stands for it, and the card being typed in is not moved.
   atTheTerminal(["secretary", "dismiss", above, "0", "--reason", "e2e reorder"]);
-  await app.page.waitFor(`/^\\d+ updates?/.test(document.getElementById("toast")?.hidden === false ? document.getElementById("toast").textContent : "")`, { timeout: 15000 });
+  await app.page.waitFor(`/^\\d+ (new|updates?)/.test(document.getElementById("toast")?.hidden === false ? document.getElementById("toast").textContent : "")`, { timeout: 15000 });
   await app.page.type(`${card(below)} [data-field^=reason]`, " deadline");
   assert.equal(
     await app.page.evaluate<string>(`document.querySelector('${card(below)} [data-field^=reason]').value`),

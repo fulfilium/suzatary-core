@@ -8,6 +8,7 @@ import type { Opens } from "../wire/generated/tileshost"
 import type { Answer, At, Fetching, Handle, SubPatch } from "../wire/generated/viewtree"
 import type { Draw } from "../view/page"
 import http from "../wire/http"
+import wait from "../wire/wait"
 import data from "../algebra/data"
 import asked from "../app/asked"
 import app from "../app/app"
@@ -16,7 +17,7 @@ import clock from "../algebra/clock"
 import lo from "../algebra/lo"
 import once from "../algebra/once"
 import tokens from "../prosopon/tokens"
-import { drawWaiting, toast, updates } from "../view/toast"
+import { drawWaiting, news, toast } from "../view/toast"
 import host from "../prosopon/host"
 import type run from "../prosopon/run"
 import { VERDICTS } from "../wire/generated/pages"
@@ -109,8 +110,11 @@ export namespace program {
       },
     )
 
+  // What this tab says no to before it asks the box (a key it cannot make, a value it no longer holds) reads as a bad request.
+  const refusedHere = (words: string): Answer => ({ type: "Refused", status: 400, words })
+
   const settled = (p: Promise<text.Text<unknown>>): Promise<Answer> =>
-    answer(p).catch((e: unknown): Answer => ({ type: "Refused", status: e instanceof http.ApiError ? e.status : 0, words: lo.reason(e) }))
+    answer(p).catch((e: unknown): Answer => (e instanceof wait.Unreached || e instanceof http.ApiError ? { type: "Unreached" } : refusedHere(lo.reason(e))))
 
   // One register per path, so a page opened again draws what the tab last read.
   // With each answer, the tab's writes its state holds, and those of them it may hold without their result: the same words
@@ -223,8 +227,14 @@ export namespace program {
     toast: lasting(tokens.ms("--m-toast")),
   }
 
+  // The pages keep what is the person's through the app's own registers (`local`) and the core, so none sends these.
+  const unasked = (e: Out, at: host.At<In, Held>): void =>
+    void effects.notice(ports.toast, `This page has no ${e.type}.`, "Assertive", undefined, at.root)
+
   const handlers: host.Handlers<In, Out, Held> = {
-    Keep: e => local.keep(e.register, e.value),
+    Keep: unasked,
+    Forget: unasked,
+    SetRegister: e => local.keep(e.register, e.value),
     Sync: () => void storesync.sync(),
     // The re-read comes back through the page's own source, so the ask is answered at once with nothing.
     Again: (e, at) => (held(e.path).again(), answered(at, e.ask)(effects.done({}))),
@@ -233,7 +243,7 @@ export namespace program {
     NewKey: (e, at) => void settled(signer.renew().then(() => text.printed(null))).then(answered(at, e.ask)),
     Act: (e, at) => {
       const secret = secretOf(at.field, e.secret)
-      if (secret === null) return answered(at, e.ask)({ type: "Refused", status: 0, words: "The value you typed is not kept on this page any more; type it again." })
+      if (secret === null) return answered(at, e.ask)(refusedHere("The value you typed is not kept on this page any more; type it again."))
       const kept = acts.keep(e.act, secret.value).then(k => text.printed(k.todo === undefined ? {} : { todo: k.todo }))
       return void settled(kept).then(answered(at, e.ask))
     },
@@ -292,7 +302,7 @@ export namespace program {
         const tell = (): void => {
           const reading = lo.map(q.now(), v => v.answer)
           const behind = q.behind()
-          if (reading.type === "Val" && reading.v.type === "Done") send({ type: "Stored", ask, body: reading.v.body, at: behind === null ? time.now() : behind.since })
+          if (reading.type === "Val" && reading.v.type === "Done") send({ type: "Stored", whose: "Outside", ask, body: reading.v.body, at: behind === null ? time.now() : behind.since })
           if (reading.type === "Val" && reading.v.type === "Refused") send({ type: "Refused", ask, words: reading.v.words })
           if (reading.type === "Error" || behind !== null) send({ type: "Unreached", ask })
         }
@@ -327,10 +337,10 @@ export namespace program {
         return () => (unhear(), unwatch())
       }
       case "Stream":
-        return sources.open(source.path, ask, send)
+        return sources.open(source.from, ask, send)
       case "Keys": {
         // A key is the person's own step, but the runtime hears a source's later messages as readings: what waits is drawn with it.
-        const press = (key: Keyed) => (): void => (send({ type: "Heard", ask, frame: JSON.stringify(key), at: null }), queueMicrotask(() => drawWaiting(at.root)))
+        const press = (key: Keyed) => (): void => (send({ type: "Heard", ask, frame: JSON.stringify(key), id: "", at: null }), queueMicrotask(() => drawWaiting(at.root)))
         const on = new Set(source.keys)
         const target: KeyTarget = {
           ...(on.has("Move") ? { move: (by: number) => press({ type: "Move", by })() } : {}),
@@ -353,6 +363,9 @@ export namespace program {
         return sources.at((instant, k) => clock.wake(clock.at(instant), k), ask, source.instant, send)
       case "Frames":
         return sources.frames(ask, send)
+      // No page asks for the library's own store: `Hold` and `Watch` above are where the readings of this app come from.
+      case "Device":
+        return () => {}
     }
   }
 
@@ -360,14 +373,14 @@ export namespace program {
   // Until the person first touches THIS page it reports no rows in view: what fills a page in as it opens is taken at once.
   const opening = (machine: run.Module, root: Element): run.Module => {
     let touched = false
-    let seen: Uint32Array<ArrayBuffer> = new Uint32Array()
+    let seen: { readonly anchor: number | undefined; readonly ids: Uint32Array<ArrayBuffer> } = { anchor: undefined, ids: new Uint32Array() }
     const letGo = (): void => TOUCHES.forEach(kind => window.removeEventListener(kind, touch, true))
     const touch = (e: Event): void => {
       if (e.target instanceof Node && !root.contains(e.target) && e.target !== document.body && e.target !== document.documentElement) return
       touched = true
       letGo()
       // Nothing is held while no row is in view, so the wider window lets nothing through.
-      machine.look(seen)
+      machine.look(seen.anchor, seen.ids)
     }
     for (const kind of TOUCHES) window.addEventListener(kind, touch, { capture: true, passive: true })
     return new Proxy(machine, {
@@ -375,7 +388,7 @@ export namespace program {
         const member: unknown = Reflect.get(target, name)
         if (typeof member !== "function") return member
         if (name === "free") return () => (letGo(), target.free())
-        if (name === "look") return (ids: Uint32Array<ArrayBuffer>) => ((seen = ids), target.look(touched ? ids : new Uint32Array()))
+        if (name === "look") return (anchor: number | undefined, ids: Uint32Array<ArrayBuffer>) => ((seen = { anchor, ids }), touched ? target.look(anchor, ids) : target.look(undefined, new Uint32Array()))
         return member.bind(target)
       },
     })
@@ -417,7 +430,7 @@ export namespace program {
           // Its keys only where no page on screen holds them.
           showed: x => (x.keys.held !== null && keysFree() ? setKeyTarget(x.keys.held) : undefined),
           painted,
-          updates,
+          news,
         },
         root,
       )

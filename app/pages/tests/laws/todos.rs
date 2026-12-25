@@ -410,7 +410,7 @@ fn the_setup_line_stands_before_the_box_answers() {
     let kept = effects
         .iter()
         .find_map(|e| match e {
-            Effect::Other(AppEffect::Keep { value, .. }) => Some(value),
+            Effect::Other(AppEffect::SetRegister { value, .. }) => Some(value),
             _ => None,
         })
         .expect("the device keeps the line");

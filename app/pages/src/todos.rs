@@ -383,7 +383,7 @@ impl Model {
             (key, true) => Register::Kept { key },
             (key, false) => Register::Ui { key },
         };
-        Effect::Other(AppEffect::Keep { register, value })
+        Effect::Other(AppEffect::SetRegister { register, value })
     }
 
     fn writes(&self) -> bool {

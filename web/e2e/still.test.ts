@@ -344,13 +344,13 @@ for (const page of READINGS) {
     if (!page.holds) {
       // Nothing in the window changes (a page with no keyed rows, or a card that comes in above it): it is drawn at once, no line stands, and the row keeps its place.
       await app.page.waitFor(`document.querySelector('${at.words}').textContent.includes(${JSON.stringify(page.arrives)})`, { timeout: 20000 });
-      assert.equal(await app.page.evaluate<boolean>(`/^\\d+ updates?/.test(${WORDS})`), false, "nothing in the window changed, so no line stands");
+      assert.equal(await app.page.evaluate<boolean>(`/^\\d+ (new|updates?)/.test(${WORDS})`), false, "nothing in the window changed, so no line stands");
       await app.page.scrollSettled();
       if (page.anchored) assert.ok(Math.abs((await app.page.evaluate<number>(`Math.round(document.querySelector('${at.row}').getBoundingClientRect().top)`)) - top) <= 1, "the row in the window kept its top");
       await updatesPicture(app.page, page.name, "2-arrived");
       return;
     }
-    await app.page.waitFor(`/^\\d+ updates?/.test(${WORDS})`, { timeout: 20000 });
+    await app.page.waitFor(`/^\\d+ (new|updates?)/.test(${WORDS})`, { timeout: 20000 });
     assert.equal(await app.page.evaluate<boolean>(`document.querySelector('${at.words}').textContent.includes(${JSON.stringify(page.arrives)})`), false, "nothing was put into the window");
     assert.equal(await app.page.evaluate<number>(`Math.round(document.querySelector('${at.row}').getBoundingClientRect().top)`), top, "the row in the window kept its top while the line stood");
     await updatesPicture(app.page, page.name, "2-held");
@@ -434,7 +434,7 @@ app.scene("the updates control: after an act of this device, an outside write is
   assert.ok(other !== undefined && below !== undefined, "the window holds another row, and one below it to be moved");
   // No scroll between the act and the outside write, which is long enough to wrap: its row grows and moves those below.
   atTheTerminal(["todo", "update", other, "--body", "Changed beside the act, in words enough that the row stands a line or two taller than it stood"]);
-  await app.page.waitFor(`/^\\d+ updates?/.test(${WORDS})`, { timeout: 20000 });
+  await app.page.waitFor(`/^\\d+ (new|updates?)/.test(${WORDS})`, { timeout: 20000 });
   assert.equal(await app.page.evaluate<boolean>(`document.querySelector('${row(other)}')?.textContent.includes("Changed beside the act") ?? false`), false, "the outside write waits behind the line");
   assert.ok(await gone(todos.flat.id), "the act's own answer left the list at once");
 });
@@ -444,7 +444,7 @@ app.scene("the updates control: after an act of this device, an outside write is
 const WATCH_THE_LINE = `(() => {
   window.__lineStood = [];
   const toast = document.getElementById("toast");
-  const look = () => { if (!toast.hidden && /^\\d+ updates?/.test(toast.textContent)) window.__lineStood.push(toast.textContent); };
+  const look = () => { if (!toast.hidden && /^\\d+ (new|updates?)/.test(toast.textContent)) window.__lineStood.push(toast.textContent); };
   new MutationObserver(look).observe(toast, { attributes: true, childList: true, characterData: true, subtree: true });
   look();
   return true;
