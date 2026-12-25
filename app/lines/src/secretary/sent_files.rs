@@ -23,6 +23,14 @@ pub(crate) struct LeftOut {
     pub(crate) unread: Vec<Hash>,
 }
 
+/// The files on the box whose every message was erased.
+#[derive(Debug, Default)]
+pub struct ErasedFiles<'l> {
+    pub gone: BTreeSet<&'l AttachmentId>,
+    /// Not known to be sent since the last upload, so a page may still send each: they stay.
+    pub waiting: BTreeSet<&'l AttachmentId>,
+}
+
 /// The files a store's lines name, read from the lines' clear shapes alone.
 #[derive(Debug)]
 pub(crate) struct SentFiles<'l> {
@@ -69,42 +77,49 @@ impl<'l> SentFiles<'l> {
         slot: &KeyName,
         uploads: &dyn UploadStore,
     ) -> Result<(), StoreError> {
-        let gone = self.gone(
+        let erased = self.among(
             self.erased.get(slot).into_iter().flatten().copied(),
+            &BTreeSet::new(),
             uploads,
         )?;
-        self.remove(&gone, uploads)
+        self.remove(&erased.gone, uploads)
     }
 
-    /// Every file still on the box whose every turn was erased and that no page may still send.
-    pub(crate) fn all_gone(
+    /// Every file still on the box whose every turn was erased. `sent` names files known to be sent
+    /// though they have no mark.
+    pub(crate) fn all(
         &self,
+        sent: &BTreeSet<&AttachmentId>,
         uploads: &dyn UploadStore,
-    ) -> Result<BTreeSet<&'l AttachmentId>, StoreError> {
-        self.gone(self.erased.values().flatten().copied(), uploads)
+    ) -> Result<ErasedFiles<'l>, StoreError> {
+        self.among(self.erased.values().flatten().copied(), sent, uploads)
     }
 
-    fn gone(
+    fn among(
         &self,
         named: impl Iterator<Item = &'l AttachmentId>,
+        sent: &BTreeSet<&AttachmentId>,
         uploads: &dyn UploadStore,
-    ) -> Result<BTreeSet<&'l AttachmentId>, StoreError> {
-        let mut gone = BTreeSet::new();
+    ) -> Result<ErasedFiles<'l>, StoreError> {
+        let mut files = ErasedFiles::default();
         for id in named.filter(|id| !self.live.contains(id)) {
             match uploads.upload(id)? {
-                Upload::Sent => {
-                    gone.insert(id);
+                Upload::Absent => {}
+                Upload::Unsent { .. } if !sent.contains(id) => {
+                    files.waiting.insert(id);
                 }
-                Upload::Absent | Upload::Unsent => {}
+                Upload::Unsent { .. } | Upload::Sent => {
+                    files.gone.insert(id);
+                }
             }
         }
-        match (gone.first(), self.unread) {
+        match (files.gone.first(), self.unread) {
             // An object that does not read may be a message that still holds the file.
             (Some(id), [unread, ..]) => Err(StoreError::unwritable(
                 "the files sent",
                 format!("kept file {id}: object {unread} of the lines does not read"),
             )),
-            (None, _) | (Some(_), []) => Ok(gone),
+            (None, _) | (Some(_), []) => Ok(files),
         }
     }
 

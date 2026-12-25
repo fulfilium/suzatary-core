@@ -5,5 +5,5 @@
 
 ### Added
 
-- `suzatary secretary migrate-files` names the files whose every message was erased before this release, and deletes them with `--apply`. Run it once on the deployment.
+- `suzatary secretary migrate-files` names the files whose every message was erased before this release, and deletes them with `--apply`. Run it once, right after the deploy: until then, erasing a message sent before this release keeps its file.
 - When only a page behind your sign-in has the answer, the secretary looks in your mail, files and calendar first, and then asks once for a screenshot or a PDF of that page. It never asks for a password or a code, and it never gives a link to the page.

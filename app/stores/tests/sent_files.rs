@@ -33,8 +33,9 @@ enum Disk {
 
 #[derive(Default)]
 struct Held {
-    files: BTreeSet<AttachmentId>,
-    unsent: BTreeSet<AttachmentId>,
+    /// Each file, by when it was last uploaded.
+    files: BTreeMap<AttachmentId, Datetime>,
+    sent: BTreeSet<AttachmentId>,
     copies: BTreeSet<AttachmentId>,
     disk: Disk,
 }
@@ -47,10 +48,14 @@ impl Uploads {
         self.0.lock().expect("no test thread panicked")
     }
 
-    fn keep(&self, id: &AttachmentId) {
+    fn keep(&self, id: &AttachmentId, uploaded: Datetime) {
         let mut held = self.held();
-        held.unsent.insert(id.clone());
-        held.files.insert(id.clone());
+        held.sent.remove(id);
+        held.files.insert(id.clone(), uploaded);
+    }
+
+    fn files(&self) -> BTreeSet<AttachmentId> {
+        self.held().files.keys().cloned().collect()
     }
 }
 
@@ -61,17 +66,15 @@ fn refused() -> StoreError {
 impl UploadStore for Uploads {
     fn upload(&self, id: &AttachmentId) -> Result<Upload, StoreError> {
         let held = self.held();
-        Ok(if held.unsent.contains(id) {
-            Upload::Unsent
-        } else if held.files.contains(id) {
-            Upload::Sent
-        } else {
-            Upload::Absent
+        Ok(match held.files.get(id) {
+            None => Upload::Absent,
+            Some(_) if held.sent.contains(id) => Upload::Sent,
+            Some(&uploaded) => Upload::Unsent { uploaded },
         })
     }
 
     fn sent(&self, id: &AttachmentId) -> Result<(), StoreError> {
-        self.held().unsent.remove(id);
+        self.held().sent.insert(id.clone());
         Ok(())
     }
 
@@ -152,6 +155,21 @@ struct Message {
     erased: bool,
 }
 
+impl Message {
+    fn erase(&mut self, conversations: Conversations<'_>, at: Datetime) {
+        self.erased = true;
+        let by = Actor::new("ada").expect("a name");
+        erase(
+            conversations,
+            &conversation(self.to),
+            self.keys.clone(),
+            Erasure::Asked { by },
+            at,
+        )
+        .expect("erased");
+    }
+}
+
 impl Told {
     /// The files the box must hold: a message that stands holds the file, or it was uploaded
     /// after the last message that held it.
@@ -164,6 +182,19 @@ impl Told {
                     || holding.all(|message| message.when < **uploaded)
             })
             .map(|(id, _)| id.clone())
+            .collect()
+    }
+
+    /// The files whose last message was taken before `deployed`, by a box that marked none.
+    fn unmarked(&self, deployed: u32) -> BTreeSet<AttachmentId> {
+        let last_sent = |id| {
+            let holding = self.messages.iter().filter(|m| m.files.contains(id));
+            holding.map(|message| message.when).max()
+        };
+        self.uploaded
+            .keys()
+            .filter(|id| last_sent(id).is_some_and(|when| when < deployed))
+            .cloned()
             .collect()
     }
 }
@@ -200,12 +231,41 @@ impl World {
         }
     }
 
-    /// Do one step through `conversations`. True when a sweep ran to its end.
+    /// Do `steps` on a box from before files had marks, where an erasure removed no file. Answers
+    /// when the first step on a box of this version is.
+    fn before_the_marks(&mut self, steps: Vec<Step>) -> u32 {
+        let mut when = 1;
+        for step in steps {
+            if let Step::Erase { message, .. } = step {
+                if let Some(message) = self.told.messages.get_mut(message) {
+                    message.erase(self.held.conversations(), at(when));
+                }
+            } else if !matches!(step, Step::Sweep(_)) {
+                self.step(when, step);
+            }
+            when += 1;
+        }
+        self.uploads.held().sent.clear();
+        when
+    }
+
+    /// What `migrate-files` names as gone, having done `then`.
+    fn migrated(&self, then: Then) -> BTreeSet<AttachmentId> {
+        let mut gone = BTreeSet::new();
+        erased_files::run(self.conversations(), |erased| {
+            gone = erased.gone.iter().map(|&id| id.clone()).collect();
+            Ok(then)
+        })
+        .expect("ran");
+        gone
+    }
+
+    /// Do one step. True when a sweep ran to its end.
     fn step(&mut self, when: u32, step: Step) -> bool {
         match step {
             Step::Upload(place) => {
                 let id = file(place).id;
-                self.uploads.keep(&id);
+                self.uploads.keep(&id, at(when));
                 self.told.uploaded.insert(id, when);
                 false
             }
@@ -216,7 +276,7 @@ impl World {
             Step::ReadByModel(place) => {
                 let id = file(place).id;
                 let mut held = self.uploads.held();
-                if held.files.contains(&id) {
+                if held.files.contains_key(&id) {
                     held.copies.insert(id);
                 }
                 false
@@ -225,18 +285,12 @@ impl World {
                 let Some(message) = self.told.messages.get_mut(message) else {
                     return false;
                 };
-                message.erased = true;
-                let (to, keys) = (message.to, message.keys.clone());
                 self.uploads.held().disk = disk;
-                let by = Actor::new("ada").expect("a name");
-                erase(
-                    self.conversations(),
-                    &conversation(to),
-                    keys,
-                    Erasure::Asked { by },
-                    at(when),
-                )
-                .expect("erased");
+                let conversations = Conversations {
+                    uploads: &self.uploads,
+                    ..self.held.conversations()
+                };
+                message.erase(conversations, at(when));
                 disk == Disk::Works
             }
             Step::Sweep(disk) => {
@@ -251,7 +305,7 @@ impl World {
         let files: Vec<Attachment> = places.into_iter().map(file).collect();
         if !files
             .iter()
-            .all(|f| self.uploads.held().files.contains(&f.id))
+            .all(|f| self.uploads.held().files.contains_key(&f.id))
         {
             return;
         }
@@ -290,70 +344,56 @@ proptest! {
     #![proptest_config(ProptestConfig { cases: 64, ..Default::default() })]
 
     /// Law: over any order of uploads, messages, reads, erasures, sweeps and refusals of the disk,
-    /// the box never loses a file that a standing message holds or that a page may still send, and
-    /// after a sweep that ran to its end it holds no other file and no copy of one.
+    /// begun on a box from before the marks, the box never loses a file that a standing message
+    /// holds or that a page may still send. After a sweep that ran to its end the only other files
+    /// it holds are those sent before the marks.
     #[test]
-    fn a_file_stays_exactly_while_a_message_or_a_page_holds_it(steps in steps()) {
+    fn a_file_sent_before_the_marks_stays_until_it_is_sent_again(
+        before in steps(),
+        after in steps(),
+    ) {
         let mut world = World::begun();
-        for (when, step) in (1u32..).zip(steps) {
+        let deployed = world.before_the_marks(before);
+        for (when, step) in (deployed..).zip(after) {
             let swept = world.step(when, step);
-            let owed = world.told.owed();
-            let held = world.uploads.held();
-            prop_assert!(owed.is_subset(&held.files), "{owed:?} {:?}", held.files);
+            let (owed, files) = (world.told.owed(), world.uploads.files());
+            prop_assert!(owed.is_subset(&files), "{owed:?} {files:?}");
             if swept {
-                prop_assert_eq!(&held.files, &owed);
-                prop_assert!(held.copies.is_subset(&owed));
+                let unmarked = world.told.unmarked(deployed);
+                prop_assert!(files.is_subset(&(&owed | &unmarked)), "{files:?}");
+            }
+        }
+    }
+
+    /// Law: on a box from before the marks the migration names exactly the files whose every
+    /// message was erased and that no page may still send, removes nothing until it is told to,
+    /// then removes those alone, and finds nothing when it runs again. From then on the box holds
+    /// exactly the files it owes after each sweep that ran to its end, and no copy of another.
+    #[test]
+    fn after_the_migration_a_file_stays_exactly_while_a_message_or_a_page_holds_it(
+        before in steps(),
+        after in steps(),
+    ) {
+        let mut world = World::begun();
+        let deployed = world.before_the_marks(before);
+        let (owed, held) = (world.told.owed(), world.uploads.files());
+        let gone: BTreeSet<AttachmentId> = held.difference(&owed).cloned().collect();
+        prop_assert_eq!(&world.migrated(Then::Keep), &gone);
+        prop_assert_eq!(&world.uploads.files(), &held);
+        prop_assert_eq!(&world.migrated(Then::Remove), &gone);
+        prop_assert_eq!(&world.uploads.files(), &owed);
+        prop_assert!(world.uploads.held().copies.is_subset(&owed));
+        prop_assert_eq!(world.migrated(Then::Remove), BTreeSet::new());
+        for (when, step) in (deployed..).zip(after) {
+            let swept = world.step(when, step);
+            let (owed, files) = (world.told.owed(), world.uploads.files());
+            prop_assert!(owed.is_subset(&files), "{owed:?} {files:?}");
+            if swept {
+                prop_assert_eq!(&files, &owed);
+                prop_assert!(world.uploads.held().copies.is_subset(&owed));
             }
         }
         world.step(59, Step::Sweep(Disk::Works));
-        prop_assert_eq!(&world.uploads.held().files, &world.told.owed());
-    }
-
-    /// Law: over messages erased by a box that removed no file, the migration names exactly the
-    /// files whose every message was erased, removes nothing until it is told to, then removes
-    /// those alone, and finds nothing when it runs again.
-    #[test]
-    fn the_migration_removes_the_files_whose_every_message_was_erased(steps in steps()) {
-        let mut world = World::begun();
-        for (when, step) in (1u32..).zip(steps) {
-            match step {
-                Step::Erase { message, .. } => {
-                    let Some(message) = world.told.messages.get_mut(message) else { continue };
-                    message.erased = true;
-                    let (to, keys) = (message.to, message.keys.clone());
-                    let by = Actor::new("ada").expect("a name");
-                    erase(
-                        world.held.conversations(),
-                        &conversation(to),
-                        keys,
-                        Erasure::Asked { by },
-                        at(when),
-                    )
-                    .expect("erased");
-                }
-                Step::Sweep(_) => {}
-                Step::Upload(_) | Step::Send { .. } | Step::ReadByModel(_) => {
-                    world.step(when, step);
-                }
-            }
-        }
-        let owed = world.told.owed();
-        let before = world.uploads.held().files.clone();
-        let gone: BTreeSet<AttachmentId> = before.difference(&owed).cloned().collect();
-        let run = |then| {
-            let mut named = BTreeSet::new();
-            erased_files::run(world.conversations(), |files| {
-                named = files.iter().map(|&id| id.clone()).collect();
-                Ok(then)
-            })
-            .expect("ran");
-            named
-        };
-        prop_assert_eq!(&run(Then::Keep), &gone);
-        prop_assert_eq!(&world.uploads.held().files, &before);
-        prop_assert_eq!(&run(Then::Remove), &gone);
-        prop_assert_eq!(&world.uploads.held().files, &owed);
-        prop_assert!(world.uploads.held().copies.is_subset(&owed));
-        prop_assert_eq!(run(Then::Remove), BTreeSet::new());
+        prop_assert_eq!(&world.uploads.files(), &world.told.owed());
     }
 }

@@ -1,5 +1,6 @@
 //! The files a person sent to the secretary, as a post and an erasure reach them.
 
+use suzatary_base::capability::Datetime;
 use suzatary_held::attachment::AttachmentId;
 use suzatary_store::store::StoreError;
 
@@ -7,12 +8,15 @@ use suzatary_store::store::StoreError;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Upload {
     Absent,
-    /// Uploaded, and named by no line taken since: a page may still send it.
-    Unsent,
+    /// Last uploaded then, and not known to be named by a line since: a page may still send it.
+    Unsent {
+        uploaded: Datetime,
+    },
     Sent,
 }
 
-/// The uploads on the box. Every writer of a file or of a mark holds the lines' lock, so a sweep sees no upload half sent.
+/// The uploads on the box. Every writer of a file or of a mark holds the lines' lock, so a sweep
+/// sees no upload half sent.
 pub trait UploadStore: Sync {
     /// # Errors
     /// The store cannot be read.

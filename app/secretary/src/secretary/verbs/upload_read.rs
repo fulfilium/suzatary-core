@@ -101,7 +101,7 @@ impl Verb for UploadRead {
                 let _held = lines.locked().map_err(|failed| failed.to_string())?;
                 match uploads.upload(&id).map_err(|failed| failed.to_string())? {
                     Upload::Absent => Err(format!("file {id} was erased while it was read")),
-                    Upload::Unsent | Upload::Sent => kept(call.caps, bytes),
+                    Upload::Unsent { .. } | Upload::Sent => kept(call.caps, bytes),
                 }
             },
         )

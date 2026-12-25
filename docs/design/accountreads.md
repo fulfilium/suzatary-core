@@ -279,15 +279,16 @@ it.** A line that the box cannot read may name the file, so the file and the key
 one. The page puts a file on the box when the person picks it, and drops its own copy when the box
 answers `kept`. So the device cannot send the file a second time, and the box must decide:
 
-- An upload writes an empty mark beside the file, `<id>.unsent`: this file was uploaded, and no turn
-  has taken it since.
-- The door that takes a person's line removes the mark of each file the line names.
+- The door that takes a person's line writes an empty mark beside each file the line names,
+  `<id>.sent`: a turn has taken this file since it was last uploaded.
+- An upload removes the mark.
+- A file with no mark stays, because a page may still send it.
 - The upload, the post and the sweep each hold the lines' lock, so a sweep sees no upload half sent.
 
 The mark is not a comparison of times. An erasure's time is the claim of the device that wrote it, and
 a file picked before the erasure but sent after it would be lost. The mark has two costs. A file that
 is picked again and never sent stays on the box, like every unsent file. If the box stops between
-removing the mark and storing the line, and an erasure of an older turn is swept before the device
+writing the mark and storing the line, and an erasure of an older turn is swept before the device
 posts again, the file is gone and the turn waits.
 
 A turn can also name an erased file with no new upload: an edit from a second device that has not
@@ -295,8 +296,13 @@ heard of the erasure, or a second page that picked the same file before the firs
 it. The turn is not taken, and shows "Not taken yet: no upload … on the box yet". Picking the file
 again lets it through.
 
-*Files of turns erased before this.* `suzatary secretary migrate-files` names each file whose every
-turn was erased, and removes them with `--apply`. It keeps a file that no turn ever named.
+*Files from before the marks.* A file sent before this version has no mark, so an erasure keeps it
+until `suzatary secretary migrate-files --apply` has run, once, right after the deploy. The command
+marks each file that a turn took after the file's last upload, and removes those whose every turn was
+erased. Without `--apply` it only names them. It compares the time in the turn, from the device's
+clock, with the time the file was written, from the box's clock. So it reads them once, and a sweep
+never does. It keeps a file that no turn ever named, a file uploaded after its last turn, and a file
+whose upload ended after its turn was written, which happens when the device was offline.
 
 *A card that names the file.* An email proposal can attach an upload by its id. The file goes and the
 card does not keep it, because an erasure is a promise. A tap on that card then sends nothing: the

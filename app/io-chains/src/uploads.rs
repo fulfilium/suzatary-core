@@ -14,12 +14,10 @@ pub struct Uploads {
 
 impl UploadStore for Uploads {
     fn upload(&self, id: &AttachmentId) -> Result<Upload, StoreError> {
-        if self.sent.is_unsent(id)? {
-            return Ok(Upload::Unsent);
-        }
-        Ok(match self.sent.place(id)? {
-            Some(_) => Upload::Sent,
+        Ok(match self.sent.uploaded(id)? {
             None => Upload::Absent,
+            Some(_) if self.sent.is_sent(id)? => Upload::Sent,
+            Some(uploaded) => Upload::Unsent { uploaded },
         })
     }
 

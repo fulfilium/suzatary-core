@@ -3,6 +3,7 @@
 
 use std::path::PathBuf;
 
+use suzatary_base::capability::Datetime;
 use suzatary_base::drive_path::DriveFailure;
 use suzatary_held::attachment::{Attachment, AttachmentError, AttachmentId};
 use suzatary_held::enclosed::Enclosure;
@@ -21,8 +22,8 @@ use crate::pdftotext::Pdftotext;
 pub struct AttachmentStore {
     files: Blobs,
     notes: Docs<AttachmentId, Attachment>,
-    /// The uploads no line taken since has named: a page may still send each.
-    unsent: Docs<AttachmentId, ()>,
+    /// The uploads a line has named since each was last uploaded.
+    sent: Docs<AttachmentId, ()>,
     pdftotext: Pdftotext,
 }
 
@@ -95,9 +96,9 @@ impl AttachmentStore {
                 move |id: &AttachmentId| root.join(format!("{id}.private.json")),
                 &NOTE,
             ),
-            unsent: Docs::new(
+            sent: Docs::new(
                 "upload store",
-                move |id: &AttachmentId| marks.join(format!("{id}.unsent")),
+                move |id: &AttachmentId| marks.join(format!("{id}.sent")),
                 &MARK,
             ),
             pdftotext,
@@ -174,9 +175,9 @@ impl AttachmentStore {
         })
     }
 
-    /// Keep an accepted file, once, as one no line has named yet. The mark is written before the
-    /// file, so no sweep finds the file without it; `_lines` is the hold on the lines, which every
-    /// sweep takes.
+    /// Keep an accepted file, once, as one no line has named yet. An old mark goes before the file
+    /// is written, so no sweep finds the new file with it; `_lines` is the hold on the lines, which
+    /// every sweep takes.
     pub fn keep(
         &self,
         accepted: Accepted<'_>,
@@ -184,30 +185,37 @@ impl AttachmentStore {
     ) -> Result<Attachment, StoreError> {
         match accepted {
             Accepted::Here { attachment, bytes } => {
-                self.unsent.set(&attachment.id, &())?;
+                self.sent.remove(&attachment.id)?;
                 self.files.put(bytes)?;
                 Ok(attachment)
             }
             Accepted::Private { note } => {
-                self.unsent.set(&note.id, &())?;
+                self.sent.remove(&note.id)?;
                 self.notes.set(&note.id, &note)?;
                 Ok(note)
             }
         }
     }
 
-    pub fn is_unsent(&self, id: &AttachmentId) -> Result<bool, StoreError> {
-        Ok(self.unsent.get(id)?.is_some())
+    pub fn is_sent(&self, id: &AttachmentId) -> Result<bool, StoreError> {
+        Ok(self.sent.get(id)?.is_some())
     }
 
+    /// Mark the file as named by a line.
     pub fn sent(&self, id: &AttachmentId) -> Result<(), StoreError> {
-        self.unsent.remove(id)
+        self.sent.set(id, &())
     }
 
-    /// Remove the file and its note; a private file's copy in the owner's Drive stays.
+    /// When the file, or a private file's note, was last uploaded; `None` when neither is here.
+    pub fn uploaded(&self, id: &AttachmentId) -> Result<Option<Datetime>, StoreError> {
+        Ok(self.files.written(id)?.max(self.notes.written(id)?))
+    }
+
+    /// Remove the file, its note and its mark; a private file's copy in the owner's Drive stays.
     pub fn remove(&self, id: &AttachmentId) -> Result<(), StoreError> {
         self.files.remove(id)?;
-        self.notes.remove(id)
+        self.notes.remove(id)?;
+        self.sent.remove(id)
     }
 
     /// The file, re-typed from its bytes, or a private file's note: a file swapped under the
@@ -324,22 +332,19 @@ pub(crate) mod tests {
         let files = std::fs::read_dir(dir.path().join("attachments"))
             .expect("the store exists")
             .count();
-        assert_eq!(
-            files, 2,
-            "the file and its mark, no temporaries left behind"
-        );
+        assert_eq!(files, 1, "no temporaries left behind");
     }
 
     #[test]
-    fn a_file_is_marked_until_its_message_is_taken_and_marked_again_when_picked_again() {
+    fn a_file_is_marked_when_its_message_is_taken_until_it_is_picked_again() {
         let dir = suzatary_testkit::scratch("attachments");
         let store = AttachmentStore::new(dir.path().to_path_buf(), Pdftotext::new("."));
         let id = store.put(PNG).expect("stored").id;
-        assert!(store.is_unsent(&id).expect("read"));
+        assert!(!store.is_sent(&id).expect("read"));
         store.sent(&id).expect("sent");
-        assert!(!store.is_unsent(&id).expect("read"));
+        assert!(store.is_sent(&id).expect("read"));
         store.put(PNG).expect("picked again");
-        assert!(store.is_unsent(&id).expect("read"));
+        assert!(!store.is_sent(&id).expect("read"));
     }
 
     #[test]

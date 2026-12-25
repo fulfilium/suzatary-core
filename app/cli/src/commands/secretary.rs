@@ -1396,8 +1396,8 @@ pub fn migrate_files(
     out: &mut impl std::io::Write,
 ) -> anyhow::Result<()> {
     let stores = conversations(instance);
-    erased_files::run(stores.conversations(), |gone| {
-        let named: String = gone.iter().map(|id| format!("  {id}\n")).collect();
+    erased_files::run(stores.conversations(), |erased| {
+        let named: String = erased.gone.iter().map(|id| format!("  {id}\n")).collect();
         let next = if apply {
             "removing them"
         } else {
@@ -1405,8 +1405,10 @@ pub fn migrate_files(
         };
         write!(
             out,
-            "{} file(s) whose every message was erased\n{named}{next}\n",
-            gone.len()
+            "{} file(s) whose every message was erased\n{named}\
+             {} more stay: each may be in a message not sent yet\n{next}\n",
+            erased.gone.len(),
+            erased.waiting.len()
         )
         .map_err(|e| StoreError::unwritable("the list of files", e.to_string()))?;
         Ok(if apply { Then::Remove } else { Then::Keep })
