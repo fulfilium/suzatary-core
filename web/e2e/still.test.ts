@@ -179,7 +179,7 @@ app.scene("the foot notice ends with the hold", async () => {
   await confirmed(id);
   await app.page.waitFor(`document.querySelector("#toast button") !== null`, { timeout: 4000 });
   await app.page.waitFor(`${pileWhen(HELD)} === 0 && document.querySelectorAll(".settledtoday .settledbatch").length > 0`, { timeout: HOLD_MS + 8000 });
-  assert.equal(await app.page.evaluate<boolean>(`document.getElementById("toast")?.hidden !== false`), true, "no Undo stands once the row has left the hold");
+  assert.equal(await app.page.evaluate<number>(`document.querySelectorAll("#toast:not([hidden]) button").length`), 0, "no Undo stands once the row has left the hold");
 });
 
 app.scene("a held Inbox answer survives a reload and is sent at its end", async () => {

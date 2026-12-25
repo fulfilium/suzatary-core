@@ -93,21 +93,11 @@ async function addedForDemo(page: Page, demo: string): Promise<string> {
   return id;
 }
 
-/** Done on a todo of the list, by the phone's opened line or the wide window's pane. */
-async function doneOn(page: Page, id: string): Promise<void> {
-  if (await page.evaluate<boolean>(`window.innerWidth < 992`)) await doneFromList(page, id, click);
-  else {
-    await page.click(`${rowTitle(id)}`);
-    await page.waitFor(`document.querySelector(".actrow .act-done") !== null`, { timeout: 8000 });
-    await page.click(".actrow .act-done");
-  }
-}
-
 /** A todo added and marked done while the box refuses every object for good; resolves once the line names the refusal. */
 async function doneThenRefused(page: Page): Promise<string> {
   const id = await addedForDemo(page, "refused");
   await page.refuseObjects(["/objects"], "this device may not complete todos here");
-  await doneOn(page, id);
+  await doneFromList(page, id, click);
   await page.waitFor(`(document.getElementById("excluded")?.textContent ?? "").includes("was refused by the remote: this device may not complete todos here")`, { timeout: 15000 });
   await page.waitFor(`document.querySelector('${row(id)} .rowrefused') !== null`, { timeout: 15000 });
   // The line's open state is kept across pages, so it is set, not toggled.
@@ -1272,7 +1262,7 @@ const SHOTS: readonly Shot[] = [
     act: async (page: Page): Promise<void> => {
       const id = await addedForDemo(page, "sending");
       releaseSending = await page.holdRequests(["/objects"]);
-      await doneOn(page, id);
+      await doneFromList(page, id, click);
       await page.waitFor(toastSays("Done: "), { timeout: 8000 });
       await toastAway(page);
       await page.waitFor(`${piledSays(id)} === "on its way"`, { timeout: 8000 });
@@ -1291,7 +1281,7 @@ const SHOTS: readonly Shot[] = [
     base: WRITE_BASE,
     act: async (page: Page): Promise<void> => {
       const id = await addedForDemo(page, "taken");
-      await doneOn(page, id);
+      await doneFromList(page, id, click);
       await toastAway(page);
       await page.waitFor(`${piledSays(id)} !== "" && ${piledSays(id)} !== "on its way"`, { timeout: 15000 });
       await page.evaluate(`document.querySelector(".settledtoday").scrollIntoView({ block: "center" })`);
@@ -1737,11 +1727,11 @@ const SHOTS: readonly Shot[] = [
   {
     name: "todo-undrawn",
     hash: "#/",
-    ready: `document.querySelectorAll(".tree .row[data-todo]").length > 0`,
+    ready: `document.querySelector("${ROWS} .unfolds-title") !== null`,
     base: WRITE_BASE,
     phoneOnly: true,
     act: async (page: Page): Promise<void> => {
-      const id = await page.evaluate<string>(`document.querySelector(".tree .row[data-todo]").getAttribute("data-todo")`);
+      const id = await page.evaluate<string>(`document.querySelector("${ROWS} .unfolds-title").getAttribute("data-todo")`);
       forget = await page.beforeEveryDocument(TITLE_REFUSED);
       await page.navigate(`${WRITE_BASE}/.well-known/assetlinks.json`);
       await page.navigate(`${WRITE_BASE}/#/todo/${id}`);
