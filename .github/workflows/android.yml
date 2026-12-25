@@ -1,0 +1,150 @@
+# THE PUBLIC ANDROID APP, one app for everybody: built from a release's tag with the profile
+# `android/profile/generic.toml`, which names no box, signed with the public app's own key, and
+# published to that tag's GitHub release. A person's own app is their repository's
+# (`templates/user/.github/workflows/apk.yml`), with a key of theirs.
+#
+# The operator starts it by hand when the app changed. A phone updates an app only from one key, so
+# this key is never replaced.
+#
+# WHO REACHES THE KEY. The code that reads the tag's tree and the key are never in one job: `build`
+# holds no secret and hands over one file; `sign` enters the environment `android` on a fresh runner
+# with master's checkout alone, and runs only the signer master pins; `publish` holds the token that
+# writes a release, no key and no code of the tree. So a build that is compromised can choose what is
+# signed once and never holds the key. The environment admits master alone (scripts/train.sh
+# core-settings), so a run on a tag never enters it: whoever can push a branch can push a tag whose
+# workflow is changed. The tag is an input instead, checked by its shape and built only when its
+# commit is on master.
+name: Public Android app
+run-name: Public Android app ${{ inputs.tag }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: The release tag to build, such as v1.2.3
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    if: ${{ github.ref == 'refs/heads/master' && github.triggering_actor == 'bmabsout' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      # Every commit and tag, and no file but master's: the next step asks where the tag stands.
+      - name: Checkout master
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          fetch-depth: 0
+          filter: blob:none
+          persist-credentials: false
+
+      - name: The tag's commit
+        id: tag
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::the input tag is no release tag, such as v1.2.3"; exit 1; }
+          commit="$(git rev-parse --verify --quiet "refs/tags/$TAG^{commit}")" || { echo "::error::there is no tag $TAG"; exit 1; }
+          git merge-base --is-ancestor "$commit" HEAD || { echo "::error::the commit of $TAG is not on master"; exit 1; }
+          echo "commit=$commit" >>"$GITHUB_OUTPUT"
+
+      # The tree to build, apart, so nothing of it runs as a step.
+      - name: Checkout the tag's tree
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          ref: ${{ steps.tag.outputs.commit }}
+          path: tree
+          persist-credentials: false
+
+      # Another profile is another package, which no phone takes for an update of this app.
+      - name: The tag builds the public app
+        run: |
+          cmp android/profile/generic.toml tree/android/profile/generic.toml \
+            || { echo "::error::this tag's generic profile is not master's, so it builds another app"; exit 1; }
+
+      - name: Install Nix
+        uses: cachix/install-nix-action@2126ae7fc54c9df00dd18f7f18754393182c73cd # v31.9.1
+        with:
+          extra_nix_config: |
+            accept-flake-config = false
+
+      - name: Build the unsigned APK
+        run: nix build --option accept-flake-config false --no-update-lock-file --print-build-logs ./tree#apk-unsigned --out-link result-apk
+
+      - name: Keep the unsigned APK
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: unsigned
+          path: result-apk/suzatary-unsigned.apk
+          if-no-files-found: error
+          retention-days: 1
+
+  sign:
+    needs: build
+    if: ${{ github.ref == 'refs/heads/master' && github.triggering_actor == 'bmabsout' }}
+    environment: android
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout master
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+
+      - name: Install Nix
+        uses: cachix/install-nix-action@2126ae7fc54c9df00dd18f7f18754393182c73cd # v31.9.1
+        with:
+          extra_nix_config: |
+            accept-flake-config = false
+
+      - name: The unsigned APK
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: unsigned
+          path: ${{ runner.temp }}/unsigned
+
+      - name: Sign the APK
+        env:
+          ANDROID_KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          nix run --option accept-flake-config false --no-update-lock-file .#apk-sign-secrets -- \
+            "$RUNNER_TEMP/unsigned/suzatary-unsigned.apk" "$RUNNER_TEMP/suzatary.apk"
+
+      - name: Keep the signed APK
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: signed
+          path: ${{ runner.temp }}/suzatary.apk
+          if-no-files-found: error
+          retention-days: 1
+
+  publish:
+    needs: sign
+    if: ${{ github.ref == 'refs/heads/master' && github.triggering_actor == 'bmabsout' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: The signed APK
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: signed
+          path: signed
+
+      # One call: gh uploads to a draft and publishes it last, so no phone finds a release without
+      # its file. A tag that has a release already is refused.
+      - name: Publish the release with the app
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          gh release create "$TAG" signed/suzatary.apk --verify-tag --title "Suzatary $TAG" \
+            --notes "The Android app. Download suzatary.apk on your phone and open it. The first screen asks for your box: https://github.com/$GH_REPO#on-your-phone"
