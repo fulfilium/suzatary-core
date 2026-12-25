@@ -2483,6 +2483,10 @@ impl Fakes {
             root.join("secretary-lines-keys"),
             root.join("secretary-lines-runs"),
             Arc::clone(&forgot) as _,
+            Arc::new(suzatary_io_chains::uploads::Uploads {
+                sent: upload_store(&root),
+                copies: kept_store(&root),
+            }),
         );
         conversations
             .lines
@@ -2790,7 +2794,8 @@ impl suzatary_services::drive::Port for NoDrive {
 
 #[derive(Default)]
 pub struct FakeFiles {
-    pub uploads: HashMap<suzatary_held::attachment::AttachmentId, suzatary_held::upload::Upload>,
+    pub uploads:
+        Mutex<HashMap<suzatary_held::attachment::AttachmentId, suzatary_held::upload::Upload>>,
     pub kept: Mutex<Vec<Vec<u8>>>,
 }
 
@@ -2804,7 +2809,12 @@ impl
         &self,
         id: &suzatary_held::attachment::AttachmentId,
     ) -> Result<Option<suzatary_held::upload::Upload>, suzatary_store::store::StoreError> {
-        Ok(self.uploads.get(id).cloned())
+        Ok(self
+            .uploads
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .get(id)
+            .cloned())
     }
 }
 

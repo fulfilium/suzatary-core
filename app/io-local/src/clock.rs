@@ -16,6 +16,13 @@ impl Clock for SystemClock {
     }
 }
 
+/// A file's time as this clock spells an instant; `None` outside the years 1..=9999.
+#[must_use]
+pub fn instant(at: std::time::SystemTime) -> Option<Datetime> {
+    let utc: chrono::DateTime<chrono::Utc> = at.into();
+    prodrome_data::instant::datetime_of(utc.naive_utc()).ok()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

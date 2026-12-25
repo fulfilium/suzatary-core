@@ -61,6 +61,7 @@ impl InMemory {
             keys: &self.keys,
             entropy: &self.entropy,
             renders: &self.forgot,
+            uploads: &suzatary_base::capability::Nothing,
             opened: &self.opened,
             runs: &self.runs,
         }

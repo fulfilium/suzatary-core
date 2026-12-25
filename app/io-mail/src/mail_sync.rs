@@ -10,6 +10,7 @@ use suzatary_mail::mail::mail_sync::{MailSync, SyncFailure, Synced};
 use suzatary_mail::mail::sync_report::SyncReport;
 
 use suzatary_io_access::run::{Cmd, Ran, RunError, run};
+use suzatary_io_local::clock::instant;
 use suzatary_os::present::Present as _;
 
 /// The systemd user unit the timer starts: a sync, then triage when there is something new.
@@ -104,12 +105,6 @@ pub fn read_report(path: &Path) -> std::io::Result<Option<(SyncReport, SystemTim
         return Ok(None);
     };
     Ok(Some((report, written)))
-}
-
-/// A file's time as the box's clock spells an instant: naive and UTC, as every `at` is.
-fn instant(at: SystemTime) -> Option<Datetime> {
-    let utc: chrono::DateTime<chrono::Utc> = at.into();
-    prodrome_data::instant::datetime_of(utc.naive_utc()).ok()
 }
 
 #[cfg(test)]

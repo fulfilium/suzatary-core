@@ -1721,6 +1721,48 @@ fn upload_read_opens_a_file_a_turn_sent_and_no_other() {
     );
 }
 
+/// Law: the erasure of the one message that holds a file takes both of the box's copies of it, and
+/// the conversation answers again over the turn that had read it.
+#[test]
+fn an_erased_message_takes_its_file_and_the_conversation_goes_on() {
+    let lease_pdf = common::pdf_saying("Lease for unit 4");
+    let own = suzatary_held::attachment::AttachmentId::of(&lease_pdf);
+    let live = World::ada("upload-erased")
+        .model(model([
+            says("Kept."),
+            call("Opening.", "upload_read", &json!({"file": own.to_string()})),
+            says("Read it."),
+            says("Still here."),
+        ]))
+        .start();
+    let (lease, id) = lease_sent(&live, &lease_pdf);
+    sending(&live.base, &id, "read it back", &[]);
+    let held = format!("/api/secretary/attachments/{lease}");
+    live.get("before", &held).expect(200, &[]);
+
+    let _ = common::erased(&live.base, &id, &[0]);
+
+    live.get("after", &held).expect(404, &[]);
+    assert_eq!(copies_of(&live.fakes.root, &lease_pdf), 0);
+    let payload = sending(&live.base, &id, "are you there?", &[]);
+    let last = turns(&payload).last().expect("a turn");
+    check("the answer", last, &[("/text", is("Still here."))]);
+}
+
+fn copies_of(root: &std::path::Path, bytes: &[u8]) -> usize {
+    std::fs::read_dir(root)
+        .expect("a directory")
+        .map(|entry| entry.expect("an entry").path())
+        .map(|path| {
+            if path.is_dir() {
+                copies_of(&path, bytes)
+            } else {
+                usize::from(std::fs::read(&path).is_ok_and(|held| held == bytes))
+            }
+        })
+        .sum()
+}
+
 /// Bytes that are not an image, an unstored photo, and a malformed id are refused by name.
 #[test]
 fn what_is_not_a_stored_photo_is_refused() {

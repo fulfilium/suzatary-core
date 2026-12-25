@@ -4,10 +4,13 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use suzatary_base::capability::Datetime;
 use suzatary_store::store::{Doc, Gets, StoreError};
 
 use suzatary_os::durable::Mode;
 use suzatary_os::present::Present as _;
+
+use crate::clock::instant;
 
 #[derive(Clone)]
 pub struct Docs<K: 'static, T: 'static> {
@@ -150,6 +153,22 @@ impl<K: 'static, T: 'static> Docs<K, T> {
                 what: self.store,
                 name: path.display().to_string(),
             })
+    }
+
+    /// When the document was last written; `None` when absent.
+    pub fn written(&self, key: &K) -> Result<Option<Datetime>, StoreError> {
+        let path = self.path(key);
+        std::fs::metadata(&path)
+            .and_then(|meta| meta.modified())
+            .present()
+            .map_err(|failed| self.failed_read(&path, &failed))?
+            .map(|at| {
+                instant(at).ok_or_else(|| {
+                    let why = format!("{}: its time is out of range", path.display());
+                    StoreError::unreadable(self.store, why)
+                })
+            })
+            .transpose()
     }
 
     fn failed_read(&self, path: &std::path::Path, failed: &std::io::Error) -> StoreError {

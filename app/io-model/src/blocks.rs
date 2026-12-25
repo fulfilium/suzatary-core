@@ -2,12 +2,13 @@
 
 use serde_json::{Value, json};
 use suzatary_conversations::secretary::model::{ModelError, Turn};
-use suzatary_held::attachment::{Attachment, AttachmentId};
+use suzatary_held::attachment::Attachment;
 use suzatary_held::enclosed::{Enclosed, Enclosure};
 use suzatary_held::for_model::ForModel;
 
 use suzatary_io_local::attachments::AttachmentStore;
 use suzatary_io_local::blobs::Blobs;
+use suzatary_store::store::StoreError;
 
 pub(crate) const PHOTOS_PER_EXCHANGE: usize = 8;
 
@@ -53,7 +54,8 @@ impl Named<'_> {
 
 impl Blocks {
     /// The blocks for `turns`: the latest photos and files within the counts and the byte
-    /// budget, in the order they were said. A turn naming something no store holds fails.
+    /// budget, in the order they were said. A message naming a file no store
+    /// holds fails; a verb's file no store holds is said to be gone.
     pub fn of(stores: &Stores, turns: &[Turn]) -> Result<Self, ModelError> {
         let (mut photos, mut files, mut bytes) = (0, 0, 0u64);
         let mut named: Vec<(usize, Named<'_>)> = Vec::new();
@@ -132,7 +134,11 @@ fn block(stores: &Stores, named: &Named<'_>) -> Result<Value, ModelError> {
                     "a verb handed over a file and no file store is configured".to_owned(),
                 )
             })?;
-            (file.media, file.name.as_str(), read(store, &file.id)?)
+            match store.read(&file.id) {
+                Ok(bytes) => (file.media, file.name.as_str(), bytes),
+                Err(StoreError::Absent { .. }) => return Ok(gone(&file.name)),
+                Err(failed) => return Err(ModelError::Failed(failed.to_string())),
+            }
         }
     };
     let data = {
@@ -158,10 +164,12 @@ fn uploads(stores: &Stores) -> Result<&AttachmentStore, ModelError> {
     })
 }
 
-fn read(store: &Blobs, id: &AttachmentId) -> Result<Vec<u8>, ModelError> {
-    store
-        .read(id)
-        .map_err(|failed| ModelError::Failed(failed.to_string()))
+/// An erasure removes a file's bytes and leaves the tool turn that read it.
+fn gone(name: &str) -> Value {
+    json!({
+        "type": "text",
+        "text": format!("The file {} is no longer on the box.", ForModel::file_name(name).as_str()),
+    })
 }
 
 #[cfg(test)]
@@ -233,12 +241,10 @@ mod tests {
     fn a_photo_and_a_file_come_back_in_the_order_they_were_said() {
         let dir = suzatary_testkit::scratch("blocks");
         let stores = stores(dir.path());
-        let photo = stores
-            .uploads
-            .as_ref()
-            .expect("a photo store")
+        Blobs::open(dir.path().join("uploads"))
             .put(PNG)
             .expect("kept");
+        let photo = Attachment::accept(PNG).expect("a photo");
         let turns = [
             Turn::Person {
                 text: "look".to_owned(),
@@ -317,12 +323,11 @@ mod tests {
         let stores = stores(dir.path());
         let turns: Vec<Turn> = (0..10u8)
             .map(|n| {
-                let photo = stores
-                    .uploads
-                    .as_ref()
-                    .expect("a photo store")
-                    .put(&[PNG, &[n]].concat())
+                let bytes = [PNG, &[n]].concat();
+                Blobs::open(dir.path().join("uploads"))
+                    .put(&bytes)
                     .expect("kept");
+                let photo = Attachment::accept(&bytes).expect("a photo");
                 Turn::Person {
                     text: String::new(),
                     references: Vec::new(),
@@ -337,7 +342,7 @@ mod tests {
     }
 
     #[test]
-    fn a_file_no_store_holds_is_refused_not_dropped() {
+    fn a_file_no_store_holds_is_named_as_gone() {
         let dir = suzatary_testkit::scratch("blocks");
         let turn = handed(&stores(dir.path()), "notice.pdf", PDF);
         let refused = Blocks::of(&Stores::default(), std::slice::from_ref(&turn));
@@ -346,6 +351,10 @@ mod tests {
             files: Some(Blobs::open(dir.path().join("elsewhere"))),
             ..Stores::default()
         };
-        assert!(Blocks::of(&empty, &[turn]).is_err());
+        let content = Blocks::of(&empty, &[turn]).expect("read").since_turn(0);
+        assert_eq!(
+            content,
+            [json!({"type": "text", "text": "The file notice.pdf is no longer on the box."})]
+        );
     }
 }
