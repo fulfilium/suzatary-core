@@ -778,9 +778,10 @@ impl Sends<line_event::LineEvent> for Nodes {
         }
     }
 
-    /// The newest conversation first, each in the store's linear order, then what is no line, so
-    /// a device draws the conversation it opens to from the first piece. The lines' places in
-    /// that order are kept once per head set, and a pull sorts only what it lacks.
+    /// The newest conversation's lines first, in the store's linear order, each after whatever it
+    /// rests on, so a device draws the conversation it opens to from the first piece; what no line
+    /// rests on comes last. The lines' places are kept once per head set, and a pull sorts only
+    /// what it lacks.
     fn wanted(
         &self,
         graph: &Graph<line_event::LineEvent>,
@@ -871,7 +872,7 @@ where
                     .collect::<std::collections::HashMap<_, _>>()
             })
         });
-        let wanted = match lacking.reached() {
+        let order = match lacking.reached() {
             // A frontier the box let go sends nothing: the replica asks again naming its tips.
             Reached::Unknown => Vec::new(),
             Reached::Everything | Reached::Known(_) => parts::part("order", || {
@@ -879,7 +880,7 @@ where
             }),
         };
         parts::part("emit", || {
-            let ordered: Vec<_> = wanted
+            let ordered: Vec<_> = order
                 .into_iter()
                 .map(|(name, envelope)| {
                     let weight = weights
