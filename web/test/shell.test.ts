@@ -28,6 +28,7 @@ const path = (r: Rng) =>
     () => shell.under(build(r), r.pick([contentNamed(r), `typeset_bg-${r.string(HEX, 63)}.wasm`, `views_bg-${digest(r)}.wasm`, `typeset_bg-${digest(r).toUpperCase()}.wasm`])),
     () => r.pick(FILES),
     () => shell.CURRENT,
+    () => shell.TAKEOVER,
     () => `api/${r.string(SLUG, 1 + r.int(10))}`,
     () => `api/${r.string(SLUG, 3)}/fold`,
     () => "events",
@@ -45,6 +46,7 @@ test("law: a build's file is routed under the build its name says, a file named 
     const [, b = "", file = ""] = m ?? []
     assert.equal(get.type === "Root", site.manifest.pages.includes(p === "" ? "index.html" : p), url)
     assert.equal(get.type === "Current", p === shell.CURRENT, url)
+    assert.equal(get.type === "Takeover", p === shell.TAKEOVER, url)
     const content = /^typeset_bg-[0-9a-f]{64}\.wasm$/.test(file)
     const built = m !== null && p !== shell.CURRENT && (site.manifest.files.includes(file) || shell.chunk(file) || site.manifest.kept.includes(file))
     assert.deepEqual(get.type === "Kept" ? get.kept.type : get.type, m !== null && content ? "Content" : built ? "Built" : get.type, url)
