@@ -8,6 +8,22 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.2.36] - 2026-12-25
+
+- Completes `draftkeeps`: A new draft keeps what you asked for in the first message
+
+### Added
+- A card closes on its own once something later has settled it. An email or forward card closes
+  when you have since written to one of its recipients in a thread the card names, and a calendar
+  card when the calendar already holds a meeting with the same start and title. The card says which
+  mail or meeting closed it, and its text stays readable.
+
+### Fixed
+- A later draft of a letter can keep the form you asked for. While a draft is open, each call in
+  its conversation repeats your own words, from the request that filed its first version up to the
+  newest one, after a long conversation has left them behind.
+- The secretary can name a draft you refused as the one its corrected draft replaces.
+
 ## [2.2.35] - 2026-12-25
 
 ### Fixed

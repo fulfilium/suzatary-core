@@ -13,6 +13,15 @@ use suzatary_inbox::secretary::changes::Act;
 
 use super::Says;
 
+/// The arguments of `todo_add` that name its todo.
+pub trait Named: DeserializeOwned + JsonSchema {
+    /// The id of the todo to add.
+    ///
+    /// # Errors
+    /// [`Refusal::bad_request`] for arguments that name no todo, or two.
+    fn todo_id(self) -> Result<String, Refusal>;
+}
+
 /// A surface whose calls hold the agent's record and the chain they named, so a verb both the
 /// triage agent and the secretary hold is one implementation over it: the record is a value the
 /// call hands the verb, and whatever else the surface's record holds the verb never sees.
@@ -22,6 +31,8 @@ pub trait Holds: Surface<Answer: From<Value>> {
     const SAYS: Says;
     /// What a writing verb takes beside its act: the reasons for the card it may file.
     type Filing: DeserializeOwned + JsonSchema;
+    /// How `todo_add` says which todo it adds.
+    type Name: Named;
     fn agent<'a>(call: &Self::Call<'a>) -> Agent<'a>;
     /// Which parts of the record this surface's model reads in words.
     type Shows: Shows;

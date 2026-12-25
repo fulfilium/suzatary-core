@@ -788,6 +788,14 @@ impl Mailbox for Notmuch {
             .collect()
     }
 
+    fn addresses(&self) -> Vec<String> {
+        let mut own = self.accounts();
+        own.extend(self.accounts.sendable());
+        own.sort();
+        own.dedup();
+        own
+    }
+
     fn inbox(
         &self,
         account: Option<&str>,

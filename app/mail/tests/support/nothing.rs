@@ -15,6 +15,9 @@ fn absent(kind: &'static str, name: &str) -> MailError {
 }
 
 impl Mailbox for Nothing {
+    fn addresses(&self) -> Vec<String> {
+        self.accounts()
+    }
     fn accounts(&self) -> Vec<String> {
         Vec::new()
     }

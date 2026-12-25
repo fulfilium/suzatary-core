@@ -77,19 +77,19 @@ agent list_open_todos [chain mistyped] refused 400: chain must be a string or nu
 agent git_diff_summary [valid] answered ""
 agent git_diff_summary [chain unknown] refused 404: no chain named 'nowhere' — this deployment serves life
 agent git_diff_summary [chain mistyped] refused 400: chain must be a string or null
-agent record [valid] answered {"acts":1,"filed":"proposal:triage/0","next":"Filed as a card in the owner's Inbox. Nothing is on the chain until he taps it; a later todo_update or record on this todo joins this card."}
-agent record [chain given] answered {"acts":1,"filed":"proposal:triage/0","next":"Filed as a card in the owner's Inbox. Nothing is on the chain until he taps it; a later todo_update or record on this todo joins this card."}
-agent record [chain null] answered {"acts":1,"filed":"proposal:triage/0","next":"Filed as a card in the owner's Inbox. Nothing is on the chain until he taps it; a later todo_update or record on this todo joins this card."}
+agent record [valid] answered {"acts":1,"filed":"proposal:triage/0","next":"Filed as a card in the owner's Inbox. Nothing is on the chain until he taps it; a later todo_update or record on this todo joins this card.","todo":"alpha"}
+agent record [chain given] answered {"acts":1,"filed":"proposal:triage/0","next":"Filed as a card in the owner's Inbox. Nothing is on the chain until he taps it; a later todo_update or record on this todo joins this card.","todo":"alpha"}
+agent record [chain null] answered {"acts":1,"filed":"proposal:triage/0","next":"Filed as a card in the owner's Inbox. Nothing is on the chain until he taps it; a later todo_update or record on this todo joins this card.","todo":"alpha"}
 agent record [chain mistyped] refused 400: chain must be a string or null
 agent record [chain garbled] refused 404: no chain named '?' — this deployment serves life
 agent record [kind missing] refused 400: kind is required
 agent record [kind null] refused 400: invalid type: unit value, expected a string
 agent record [kind mistyped] refused 400: invalid type: integer `7`, expected a string
 agent record [kind garbled] refused 400: kind must be one of completed, cancelled, reopened or tended, got '?'
-agent record [note given] answered {"acts":1,"filed":"proposal:triage/0","next":"Filed as a card in the owner's Inbox. Nothing is on the chain until he taps it; a later todo_update or record on this todo joins this card."}
-agent record [note null] answered {"acts":1,"filed":"proposal:triage/0","next":"Filed as a card in the owner's Inbox. Nothing is on the chain until he taps it; a later todo_update or record on this todo joins this card."}
+agent record [note given] answered {"acts":1,"filed":"proposal:triage/0","next":"Filed as a card in the owner's Inbox. Nothing is on the chain until he taps it; a later todo_update or record on this todo joins this card.","todo":"alpha"}
+agent record [note null] answered {"acts":1,"filed":"proposal:triage/0","next":"Filed as a card in the owner's Inbox. Nothing is on the chain until he taps it; a later todo_update or record on this todo joins this card.","todo":"alpha"}
 agent record [note mistyped] refused 400: invalid type: integer `7`, expected a string
-agent record [note garbled] answered {"acts":1,"filed":"proposal:triage/0","next":"Filed as a card in the owner's Inbox. Nothing is on the chain until he taps it; a later todo_update or record on this todo joins this card."}
+agent record [note garbled] answered {"acts":1,"filed":"proposal:triage/0","next":"Filed as a card in the owner's Inbox. Nothing is on the chain until he taps it; a later todo_update or record on this todo joins this card.","todo":"alpha"}
 agent record [sources missing] refused 400: sources is required
 agent record [sources null] refused 400: invalid type: unit value, expected a string
 agent record [sources mistyped] refused 400: invalid type: integer `7`, expected a string
@@ -101,7 +101,7 @@ agent record [todo garbled] refused 404: Nothing changed. Step 1, complete ?, co
 agent record [why missing] refused 400: why is required
 agent record [why null] refused 400: invalid type: unit value, expected a string
 agent record [why mistyped] refused 400: invalid type: integer `7`, expected a string
-agent record [why garbled] answered {"acts":1,"filed":"proposal:triage/0","next":"Filed as a card in the owner's Inbox. Nothing is on the chain until he taps it; a later todo_update or record on this todo joins this card."}
+agent record [why garbled] answered {"acts":1,"filed":"proposal:triage/0","next":"Filed as a card in the owner's Inbox. Nothing is on the chain until he taps it; a later todo_update or record on this todo joins this card.","todo":"alpha"}
 agent record [chain unknown] refused 404: no chain named 'nowhere' — this deployment serves life
 agent record [chain mistyped] refused 400: chain must be a string or null
 agent history [valid] answered "authored  2026-09-01T00:00:00  owner"
@@ -139,89 +139,97 @@ agent verify_chain [chain mistyped] refused 400: chain must be a string or null
 agent context [valid] answered {"authoring":{"groups":[],"note":"You do not edit files. todo_add and todo_update take fields. `body`, `detail` and `detail_append` are Typst MARKUP, checked before anything is stored: write `*bold*`, `_emph_`, lists, `#link(\"https://...\")[text]`, and backslash a character you mean literally (`\\$`, `\\@`, `\\#`, `\\*`). A refusal names the line and column. Every other field is plain text, escaped for you.","rationale":"required: the reason of the todo's moves, and of its cycle where it has one; with a cycle it becomes the comment above it.","upkeep_chain":null},"constitution":"Not carried here: CLAUDE.md is already your project memory.","memory":"The secretary remembers nothing yet.","operator_manual":"(OPERATOR.md is not present)"}
 agent context [chain unknown] refused 404: no chain named 'nowhere' — this deployment serves life
 agent context [chain mistyped] refused 400: chain must be a string or null
-agent todo_add [valid] answered {"acts":1,"filed":"proposal:triage/0","next":"Filed as a card in the owner's Inbox. Nothing is on the chain until he taps it; a later todo_update or record on this todo joins this card."}
+agent todo_add [valid] answered {"acts":1,"filed":"proposal:triage/0","next":"Filed as a card in the owner's Inbox. Nothing is on the chain until he taps it; a later todo_update or record on this todo joins this card.","todo":"beta"}
 agent todo_add [body missing] refused 400: body is required
 agent todo_add [body null] refused 400: invalid type: unit value, expected a string
 agent todo_add [body mistyped] refused 400: invalid type: integer `7`, expected a string
-agent todo_add [body garbled] answered {"acts":1,"filed":"proposal:triage/0","next":"Filed as a card in the owner's Inbox. Nothing is on the chain until he taps it; a later todo_update or record on this todo joins this card."}
-agent todo_add [chain given] answered {"acts":1,"filed":"proposal:triage/0","next":"Filed as a card in the owner's Inbox. Nothing is on the chain until he taps it; a later todo_update or record on this todo joins this card."}
-agent todo_add [chain null] answered {"acts":1,"filed":"proposal:triage/0","next":"Filed as a card in the owner's Inbox. Nothing is on the chain until he taps it; a later todo_update or record on this todo joins this card."}
+agent todo_add [body garbled] answered {"acts":1,"filed":"proposal:triage/0","next":"Filed as a card in the owner's Inbox. Nothing is on the chain until he taps it; a later todo_update or record on this todo joins this card.","todo":"beta"}
+agent todo_add [chain given] answered {"acts":1,"filed":"proposal:triage/0","next":"Filed as a card in the owner's Inbox. Nothing is on the chain until he taps it; a later todo_update or record on this todo joins this card.","todo":"beta"}
+agent todo_add [chain null] answered {"acts":1,"filed":"proposal:triage/0","next":"Filed as a card in the owner's Inbox. Nothing is on the chain until he taps it; a later todo_update or record on this todo joins this card.","todo":"beta"}
 agent todo_add [chain mistyped] refused 400: chain must be a string or null
 agent todo_add [chain garbled] refused 404: no chain named '?' — this deployment serves life
 agent todo_add [cycle_from_priority given] refused 400: `cycle_from_priority` and `cycle_to_priority` shape a cycle: give `recur_every_days` or `periodic_every_days` with them
-agent todo_add [cycle_from_priority null] answered {"acts":1,"filed":"proposal:triage/0","next":"Filed as a card in the owner's Inbox. Nothing is on the chain until he taps it; a later todo_update or record on this todo joins this card."}
+agent todo_add [cycle_from_priority null] answered {"acts":1,"filed":"proposal:triage/0","next":"Filed as a card in the owner's Inbox. Nothing is on the chain until he taps it; a later todo_update or record on this todo joins this card.","todo":"beta"}
 agent todo_add [cycle_from_priority mistyped] refused 400: invalid type: integer `7`, expected a string
 agent todo_add [cycle_from_priority garbled] refused 400: `cycle_from_priority` and `cycle_to_priority` shape a cycle: give `recur_every_days` or `periodic_every_days` with them
 agent todo_add [cycle_to_priority given] refused 400: `cycle_from_priority` and `cycle_to_priority` shape a cycle: give `recur_every_days` or `periodic_every_days` with them
-agent todo_add [cycle_to_priority null] answered {"acts":1,"filed":"proposal:triage/0","next":"Filed as a card in the owner's Inbox. Nothing is on the chain until he taps it; a later todo_update or record on this todo joins this card."}
+agent todo_add [cycle_to_priority null] answered {"acts":1,"filed":"proposal:triage/0","next":"Filed as a card in the owner's Inbox. Nothing is on the chain until he taps it; a later todo_update or record on this todo joins this card.","todo":"beta"}
 agent todo_add [cycle_to_priority mistyped] refused 400: invalid type: integer `7`, expected a string
 agent todo_add [cycle_to_priority garbled] refused 400: `cycle_from_priority` and `cycle_to_priority` shape a cycle: give `recur_every_days` or `periodic_every_days` with them
-agent todo_add [date given] answered {"acts":1,"filed":"proposal:triage/0","next":"Filed as a card in the owner's Inbox. Nothing is on the chain until he taps it; a later todo_update or record on this todo joins this card."}
-agent todo_add [date null] answered {"acts":1,"filed":"proposal:triage/0","next":"Filed as a card in the owner's Inbox. Nothing is on the chain until he taps it; a later todo_update or record on this todo joins this card."}
+agent todo_add [date given] answered {"acts":1,"filed":"proposal:triage/0","next":"Filed as a card in the owner's Inbox. Nothing is on the chain until he taps it; a later todo_update or record on this todo joins this card.","todo":"beta"}
+agent todo_add [date null] answered {"acts":1,"filed":"proposal:triage/0","next":"Filed as a card in the owner's Inbox. Nothing is on the chain until he taps it; a later todo_update or record on this todo joins this card.","todo":"beta"}
 agent todo_add [date mistyped] refused 400: invalid type: integer `7`, expected a string
 agent todo_add [date garbled] refused 400: date must be YYYY-MM-DD, got '?'
-agent todo_add [detail given] answered {"acts":1,"filed":"proposal:triage/0","next":"Filed as a card in the owner's Inbox. Nothing is on the chain until he taps it; a later todo_update or record on this todo joins this card."}
-agent todo_add [detail null] answered {"acts":1,"filed":"proposal:triage/0","next":"Filed as a card in the owner's Inbox. Nothing is on the chain until he taps it; a later todo_update or record on this todo joins this card."}
+agent todo_add [detail given] answered {"acts":1,"filed":"proposal:triage/0","next":"Filed as a card in the owner's Inbox. Nothing is on the chain until he taps it; a later todo_update or record on this todo joins this card.","todo":"beta"}
+agent todo_add [detail null] answered {"acts":1,"filed":"proposal:triage/0","next":"Filed as a card in the owner's Inbox. Nothing is on the chain until he taps it; a later todo_update or record on this todo joins this card.","todo":"beta"}
 agent todo_add [detail mistyped] refused 400: invalid type: integer `7`, expected a string
-agent todo_add [detail garbled] answered {"acts":1,"filed":"proposal:triage/0","next":"Filed as a card in the owner's Inbox. Nothing is on the chain until he taps it; a later todo_update or record on this todo joins this card."}
+agent todo_add [detail garbled] answered {"acts":1,"filed":"proposal:triage/0","next":"Filed as a card in the owner's Inbox. Nothing is on the chain until he taps it; a later todo_update or record on this todo joins this card.","todo":"beta"}
 agent todo_add [due given] refused 400: Nothing changed. Step 2, moves beta, could not be done: "x": must be YYYY-MM-DD, got 'x', or none
-agent todo_add [due null] answered {"acts":1,"filed":"proposal:triage/0","next":"Filed as a card in the owner's Inbox. Nothing is on the chain until he taps it; a later todo_update or record on this todo joins this card."}
+agent todo_add [due null] answered {"acts":1,"filed":"proposal:triage/0","next":"Filed as a card in the owner's Inbox. Nothing is on the chain until he taps it; a later todo_update or record on this todo joins this card.","todo":"beta"}
 agent todo_add [due mistyped] refused 400: invalid type: integer `7`, expected a string
 agent todo_add [due garbled] refused 400: Nothing changed. Step 2, moves beta, could not be done: "?": must be YYYY-MM-DD, got '?', or none
+agent todo_add [failing given] refused 400: give `todo_id`, or `failing` with `failing_since` and no `todo_id`
+agent todo_add [failing null] answered {"acts":1,"filed":"proposal:triage/0","next":"Filed as a card in the owner's Inbox. Nothing is on the chain until he taps it; a later todo_update or record on this todo joins this card.","todo":"beta"}
+agent todo_add [failing mistyped] refused 400: invalid type: integer `7`, expected a string
+agent todo_add [failing garbled] refused 400: give `todo_id`, or `failing` with `failing_since` and no `todo_id`
+agent todo_add [failing_since given] refused 400: give `todo_id`, or `failing` with `failing_since` and no `todo_id`
+agent todo_add [failing_since null] answered {"acts":1,"filed":"proposal:triage/0","next":"Filed as a card in the owner's Inbox. Nothing is on the chain until he taps it; a later todo_update or record on this todo joins this card.","todo":"beta"}
+agent todo_add [failing_since mistyped] refused 400: invalid type: integer `7`, expected a string
+agent todo_add [failing_since garbled] refused 400: give `todo_id`, or `failing` with `failing_since` and no `todo_id`
 agent todo_add [moves given] refused 400: Nothing changed. Step 2, moves beta, could not be done: "x": start it with + to state what the todo does for a goal, or - to drop a link
-agent todo_add [moves null] answered {"acts":1,"filed":"proposal:triage/0","next":"Filed as a card in the owner's Inbox. Nothing is on the chain until he taps it; a later todo_update or record on this todo joins this card."}
+agent todo_add [moves null] answered {"acts":1,"filed":"proposal:triage/0","next":"Filed as a card in the owner's Inbox. Nothing is on the chain until he taps it; a later todo_update or record on this todo joins this card.","todo":"beta"}
 agent todo_add [moves mistyped] refused 400: invalid type: integer `7`, expected a string
 agent todo_add [moves garbled] refused 400: Nothing changed. Step 2, moves beta, could not be done: "?": start it with + to state what the todo does for a goal, or - to drop a link
-agent todo_add [parent given] answered {"acts":1,"filed":"proposal:triage/0","next":"Filed as a card in the owner's Inbox. Nothing is on the chain until he taps it; a later todo_update or record on this todo joins this card."}
-agent todo_add [parent null] answered {"acts":1,"filed":"proposal:triage/0","next":"Filed as a card in the owner's Inbox. Nothing is on the chain until he taps it; a later todo_update or record on this todo joins this card."}
+agent todo_add [parent given] answered {"acts":1,"filed":"proposal:triage/0","next":"Filed as a card in the owner's Inbox. Nothing is on the chain until he taps it; a later todo_update or record on this todo joins this card.","todo":"beta"}
+agent todo_add [parent null] answered {"acts":1,"filed":"proposal:triage/0","next":"Filed as a card in the owner's Inbox. Nothing is on the chain until he taps it; a later todo_update or record on this todo joins this card.","todo":"beta"}
 agent todo_add [parent mistyped] refused 400: invalid type: integer `7`, expected a string
 agent todo_add [parent garbled] refused 400: Nothing changed. Step 1, add beta, could not be done: todo id must match ^[a-z0-9_-]+$ (nonempty), got "?"
 agent todo_add [periodic_every_days given] refused 400: `periodic_every_days` needs both ends of its cycle: `cycle_from_priority` and `cycle_to_priority`
-agent todo_add [periodic_every_days null] answered {"acts":1,"filed":"proposal:triage/0","next":"Filed as a card in the owner's Inbox. Nothing is on the chain until he taps it; a later todo_update or record on this todo joins this card."}
+agent todo_add [periodic_every_days null] answered {"acts":1,"filed":"proposal:triage/0","next":"Filed as a card in the owner's Inbox. Nothing is on the chain until he taps it; a later todo_update or record on this todo joins this card.","todo":"beta"}
 agent todo_add [periodic_every_days mistyped] refused 400: invalid type: string "7", expected usize
 agent todo_add [periodic_every_days negative] refused 400: invalid value: integer `-1`, expected usize
 agent todo_add [periodic_every_days fractional] refused 400: invalid type: floating point `1.5`, expected usize
 agent todo_add [rationale missing] refused 400: rationale is required
 agent todo_add [rationale null] refused 400: invalid type: unit value, expected a string
 agent todo_add [rationale mistyped] refused 400: invalid type: integer `7`, expected a string
-agent todo_add [rationale garbled] answered {"acts":1,"filed":"proposal:triage/0","next":"Filed as a card in the owner's Inbox. Nothing is on the chain until he taps it; a later todo_update or record on this todo joins this card."}
+agent todo_add [rationale garbled] answered {"acts":1,"filed":"proposal:triage/0","next":"Filed as a card in the owner's Inbox. Nothing is on the chain until he taps it; a later todo_update or record on this todo joins this card.","todo":"beta"}
 agent todo_add [recur_every_days given] refused 400: `recur_every_days` needs both ends of its cycle: `cycle_from_priority` and `cycle_to_priority`
-agent todo_add [recur_every_days null] answered {"acts":1,"filed":"proposal:triage/0","next":"Filed as a card in the owner's Inbox. Nothing is on the chain until he taps it; a later todo_update or record on this todo joins this card."}
+agent todo_add [recur_every_days null] answered {"acts":1,"filed":"proposal:triage/0","next":"Filed as a card in the owner's Inbox. Nothing is on the chain until he taps it; a later todo_update or record on this todo joins this card.","todo":"beta"}
 agent todo_add [recur_every_days mistyped] refused 400: invalid type: string "7", expected usize
 agent todo_add [recur_every_days negative] refused 400: invalid value: integer `-1`, expected usize
 agent todo_add [recur_every_days fractional] refused 400: invalid type: floating point `1.5`, expected usize
 agent todo_add [source_date given] refused 400: source is all four fields or none: source_sender, source_subject, source_date (YYYY-MM-DD) and source_hash
-agent todo_add [source_date null] answered {"acts":1,"filed":"proposal:triage/0","next":"Filed as a card in the owner's Inbox. Nothing is on the chain until he taps it; a later todo_update or record on this todo joins this card."}
+agent todo_add [source_date null] answered {"acts":1,"filed":"proposal:triage/0","next":"Filed as a card in the owner's Inbox. Nothing is on the chain until he taps it; a later todo_update or record on this todo joins this card.","todo":"beta"}
 agent todo_add [source_date mistyped] refused 400: invalid type: integer `7`, expected a string
 agent todo_add [source_date garbled] refused 400: source is all four fields or none: source_sender, source_subject, source_date (YYYY-MM-DD) and source_hash
 agent todo_add [source_hash given] refused 400: source is all four fields or none: source_sender, source_subject, source_date (YYYY-MM-DD) and source_hash
-agent todo_add [source_hash null] answered {"acts":1,"filed":"proposal:triage/0","next":"Filed as a card in the owner's Inbox. Nothing is on the chain until he taps it; a later todo_update or record on this todo joins this card."}
+agent todo_add [source_hash null] answered {"acts":1,"filed":"proposal:triage/0","next":"Filed as a card in the owner's Inbox. Nothing is on the chain until he taps it; a later todo_update or record on this todo joins this card.","todo":"beta"}
 agent todo_add [source_hash mistyped] refused 400: invalid type: integer `7`, expected a string
 agent todo_add [source_hash garbled] refused 400: source is all four fields or none: source_sender, source_subject, source_date (YYYY-MM-DD) and source_hash
 agent todo_add [source_sender given] refused 400: source is all four fields or none: source_sender, source_subject, source_date (YYYY-MM-DD) and source_hash
-agent todo_add [source_sender null] answered {"acts":1,"filed":"proposal:triage/0","next":"Filed as a card in the owner's Inbox. Nothing is on the chain until he taps it; a later todo_update or record on this todo joins this card."}
+agent todo_add [source_sender null] answered {"acts":1,"filed":"proposal:triage/0","next":"Filed as a card in the owner's Inbox. Nothing is on the chain until he taps it; a later todo_update or record on this todo joins this card.","todo":"beta"}
 agent todo_add [source_sender mistyped] refused 400: invalid type: integer `7`, expected a string
 agent todo_add [source_sender garbled] refused 400: source is all four fields or none: source_sender, source_subject, source_date (YYYY-MM-DD) and source_hash
 agent todo_add [source_subject given] refused 400: source is all four fields or none: source_sender, source_subject, source_date (YYYY-MM-DD) and source_hash
-agent todo_add [source_subject null] answered {"acts":1,"filed":"proposal:triage/0","next":"Filed as a card in the owner's Inbox. Nothing is on the chain until he taps it; a later todo_update or record on this todo joins this card."}
+agent todo_add [source_subject null] answered {"acts":1,"filed":"proposal:triage/0","next":"Filed as a card in the owner's Inbox. Nothing is on the chain until he taps it; a later todo_update or record on this todo joins this card.","todo":"beta"}
 agent todo_add [source_subject mistyped] refused 400: invalid type: integer `7`, expected a string
 agent todo_add [source_subject garbled] refused 400: source is all four fields or none: source_sender, source_subject, source_date (YYYY-MM-DD) and source_hash
 agent todo_add [sources missing] refused 400: sources is required
 agent todo_add [sources null] refused 400: invalid type: unit value, expected a string
 agent todo_add [sources mistyped] refused 400: invalid type: integer `7`, expected a string
 agent todo_add [sources garbled] refused 400: sources: a reference is todo:<chain>/<id>, todo:+<genesis>/<id>, mail:<hash>, thread:<id>, briefing:<YYYY-MM-DD>, proposal:<conversation>/<n>, batch:<chain>/<head>, round:<conversation>/<turn> or note:<conversation>/<turn>, got "?"
-agent todo_add [todo_id missing] refused 400: todo_id is required
-agent todo_add [todo_id null] refused 400: invalid type: unit value, expected a string
+agent todo_add [todo_id given] answered {"acts":1,"filed":"proposal:triage/0","next":"Filed as a card in the owner's Inbox. Nothing is on the chain until he taps it; a later todo_update or record on this todo joins this card.","todo":"beta"}
+agent todo_add [todo_id null] refused 400: give `todo_id`, or `failing` with `failing_since` and no `todo_id`
 agent todo_add [todo_id mistyped] refused 400: invalid type: integer `7`, expected a string
 agent todo_add [todo_id garbled] refused 400: Nothing changed. Step 1, add ?, could not be done: todo_id must be 3-64 lowercase letters/digits starting with a letter, got '?' — ids are referenced by mark and record, so no punctuation, spaces or capitals
-agent todo_add [waiting_on given] answered {"acts":1,"filed":"proposal:triage/0","next":"Filed as a card in the owner's Inbox. Nothing is on the chain until he taps it; a later todo_update or record on this todo joins this card."}
-agent todo_add [waiting_on null] answered {"acts":1,"filed":"proposal:triage/0","next":"Filed as a card in the owner's Inbox. Nothing is on the chain until he taps it; a later todo_update or record on this todo joins this card."}
+agent todo_add [waiting_on given] answered {"acts":1,"filed":"proposal:triage/0","next":"Filed as a card in the owner's Inbox. Nothing is on the chain until he taps it; a later todo_update or record on this todo joins this card.","todo":"beta"}
+agent todo_add [waiting_on null] answered {"acts":1,"filed":"proposal:triage/0","next":"Filed as a card in the owner's Inbox. Nothing is on the chain until he taps it; a later todo_update or record on this todo joins this card.","todo":"beta"}
 agent todo_add [waiting_on mistyped] refused 400: invalid type: integer `7`, expected a string
-agent todo_add [waiting_on garbled] answered {"acts":1,"filed":"proposal:triage/0","next":"Filed as a card in the owner's Inbox. Nothing is on the chain until he taps it; a later todo_update or record on this todo joins this card."}
+agent todo_add [waiting_on garbled] answered {"acts":1,"filed":"proposal:triage/0","next":"Filed as a card in the owner's Inbox. Nothing is on the chain until he taps it; a later todo_update or record on this todo joins this card.","todo":"beta"}
 agent todo_add [why missing] refused 400: why is required
 agent todo_add [why null] refused 400: invalid type: unit value, expected a string
 agent todo_add [why mistyped] refused 400: invalid type: integer `7`, expected a string
-agent todo_add [why garbled] answered {"acts":1,"filed":"proposal:triage/0","next":"Filed as a card in the owner's Inbox. Nothing is on the chain until he taps it; a later todo_update or record on this todo joins this card."}
+agent todo_add [why garbled] answered {"acts":1,"filed":"proposal:triage/0","next":"Filed as a card in the owner's Inbox. Nothing is on the chain until he taps it; a later todo_update or record on this todo joins this card.","todo":"beta"}
 agent todo_add [chain unknown] refused 404: no chain named 'nowhere' — this deployment serves life
 agent todo_add [chain mistyped] refused 400: chain must be a string or null
 agent todo_add [no price] refused 400: why is required
