@@ -38,7 +38,8 @@ enum Stored {
 ///
 /// # Errors
 /// A credential refusal for a value or a client the store does not give,
-/// [`Refusal::SignInFailed`] for a value the flow cannot use or a provider that refuses it, and
+/// [`Refusal::SignInNeeded`] for a sign-in only the owner can make again,
+/// [`Refusal::SignInFailed`] for any other value or answer the flow cannot use, and
 /// [`Refusal::CredentialUnavailable`] when the store does not take a rotated value.
 pub fn credential<U: Use>(
     grant: &Admitted<U>,
@@ -59,9 +60,9 @@ pub fn credential<U: Use>(
 ///
 /// # Errors
 /// [`Refusal::GrantNoBearer`] for a flow with no token endpoint, a credential refusal for a value
-/// or a client the store does not give, [`Refusal::SignInFailed`] for a value the flow cannot use
-/// or a provider that refuses it, and [`Refusal::CredentialUnavailable`] when the store does not
-/// take a rotated value.
+/// or a client the store does not give, [`Refusal::SignInNeeded`] for a sign-in only the owner can
+/// make again, [`Refusal::SignInFailed`] for any other value or answer the flow cannot use, and
+/// [`Refusal::CredentialUnavailable`] when the store does not take a rotated value.
 pub(crate) fn mint<U: Use>(
     grant: &Admitted<U>,
     effects: &Effects,
@@ -78,13 +79,13 @@ pub(crate) fn mint<U: Use>(
         Flow::DeviceCode(flow) => {
             let value = fetched()?;
             let refresh = RefreshToken::parse(value.expose())
-                .ok_or_else(|| failed("its value is not a refresh token".to_owned()))?;
+                .ok_or_else(|| Refusal::SignInNeeded(name.clone()))?;
             (flow.refresh(&refresh), Stored::RefreshToken)
         }
         Flow::AuthCode(flow) => {
             let value = fetched()?;
             let kept = KeptGrant::parse(value.expose(), flow.parts())
-                .ok_or_else(|| failed("its value is not a grant this box kept".to_owned()))?;
+                .ok_or_else(|| Refusal::SignInNeeded(name.clone()))?;
             let lacks: Vec<&str> = (grant.needs().parts().iter())
                 .filter(|part| !kept.parts.contains(part))
                 .map(String::as_str)
@@ -129,7 +130,15 @@ pub(crate) fn mint<U: Use>(
                 .map_err(|_| Refusal::CredentialUnavailable(name.clone()))?;
             Ok(access.token)
         }
-        Refreshed::Lapsed { code, description } => Err(failed(format!("{code}: {description}"))),
+        // A service account's key is no sign-in the owner can make again.
+        Refreshed::Lapsed { lapse, description } => Err(match stored {
+            Stored::RefreshToken | Stored::Grant(_) if lapse.ends_sign_in() => {
+                Refusal::SignInNeeded(name.clone())
+            }
+            Stored::RefreshToken | Stored::Grant(_) | Stored::ServiceKey => {
+                failed(format!("{lapse}: {description}"))
+            }
+        }),
     }
 }
 
@@ -402,8 +411,8 @@ mod tests {
         }
     }
 
-    /// A grant the provider ended is named by the provider's own words, an outage is not a
-    /// sign-in, and a value the flow cannot read or a client the store lacks asks nothing.
+    /// A grant the provider ended, and a value that is no grant, need the sign-in again; an outage
+    /// and an ended client do not, and a client the store lacks asks nothing.
     #[test]
     fn a_grant_that_cannot_sign_in_says_why_and_asks_no_one_it_must_not() {
         let said = |http: &Arc<Scripted>, held: &[(&'static str, &str)]| {
@@ -418,12 +427,18 @@ mod tests {
             400,
             &serde_json::json!({"error": "invalid_grant", "error_description": "revoked"}),
         );
-        assert!(
-            matches!(said(&lapsed, &CODE_HELD), Refusal::SignInFailed { why, .. } if why.to_string().contains("invalid_grant: revoked"))
-        );
+        assert!(matches!(
+            said(&lapsed, &CODE_HELD),
+            Refusal::SignInNeeded(_)
+        ));
         let outage = answering(503, &serde_json::json!({}));
         assert!(matches!(
             said(&outage, &CODE_HELD),
+            Refusal::SignInFailed { .. }
+        ));
+        let deleted = answering(401, &serde_json::json!({"error": "invalid_client"}));
+        assert!(matches!(
+            said(&deleted, &CODE_HELD),
             Refusal::SignInFailed { .. }
         ));
         let silent = answering(200, &serde_json::json!({}));
@@ -434,7 +449,7 @@ mod tests {
         ];
         assert!(matches!(
             said(&silent, &unreadable),
-            Refusal::SignInFailed { .. }
+            Refusal::SignInNeeded(_)
         ));
         assert!(
             matches!(said(&silent, &CODE_HELD[1..]), Refusal::CredentialUnset(name) if name.as_str() == "PLUGIN_BANK_GRANT")
@@ -453,8 +468,8 @@ mod tests {
         assert!(silent.sent().is_empty());
     }
 
-    /// A device-code grant the provider ended says so in the provider's words, an outage says its
-    /// status, and a value that is no refresh token or no value at all asks no one.
+    /// A device-code grant the provider ended, or whose value is no refresh token, needs the
+    /// sign-in again; an outage says its status, and no value at all asks no one.
     #[test]
     fn a_device_code_grant_that_cannot_sign_in_says_why_and_asks_no_one_it_must_not() {
         let said = |http: &Arc<Scripted>, value: &str| {
@@ -470,9 +485,7 @@ mod tests {
             400,
             &serde_json::json!({"error": "invalid_grant", "error_description": "expired"}),
         );
-        assert!(
-            matches!(said(&lapsed, "0.AAA"), Refusal::SignInFailed { why, .. } if why.to_string() == "invalid_grant: expired")
-        );
+        assert!(matches!(said(&lapsed, "0.AAA"), Refusal::SignInNeeded(_)));
         let outage = answering(503, &serde_json::json!({}));
         assert!(
             matches!(said(&outage, "0.AAA"), Refusal::SignInFailed { why, .. } if why.to_string() == "HTTP 503: ")
@@ -480,7 +493,7 @@ mod tests {
         let silent = answering(200, &serde_json::json!({}));
         assert!(matches!(
             said(&silent, "not a token"),
-            Refusal::SignInFailed { .. }
+            Refusal::SignInNeeded(_)
         ));
         assert!(matches!(said(&silent, ""), Refusal::CredentialUnset(_)));
         assert!(silent.sent().is_empty());
@@ -569,7 +582,10 @@ mod tests {
             let effects = effects(&answering(status, &body), &[("PLUGIN_BANK_GRANT", "0.AAA")]);
             let refused = mint(&grant(DEVICE_CODE), &effects, Duration::from_secs(5));
             assert!(
-                matches!(refused, Err(Refusal::SignInFailed { .. })),
+                matches!(
+                    refused,
+                    Err(Refusal::SignInFailed { .. } | Refusal::SignInNeeded(_))
+                ),
                 "{body}"
             );
             assert_eq!(held(&effects), "0.AAA", "{body}");

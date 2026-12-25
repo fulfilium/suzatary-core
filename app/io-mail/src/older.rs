@@ -151,7 +151,7 @@ impl<I: Index> Servers<I> {
     ) -> Result<Landed, Unsearched> {
         let ask = Ask::Older(older::imap_criteria(query, range)?.keys().to_vec());
         let answer = crate::plugged::ask(self.mailboxes.as_ref(), (account, plugged), &ask, None)
-            .map_err(failed)?;
+            .map_err(|unpulled| failed(unpulled.why))?;
         let matched = Matched::AtLeast(answer.count());
         let (newest, beyond) = answer.newest(MAX_MATCHES);
         let older = Mailbox::of(&self.mail_root, account).older();
