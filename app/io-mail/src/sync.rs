@@ -6,13 +6,12 @@
 use std::path::{Path, PathBuf};
 
 use suzatary_mail::mail::account::{MailAccount, Roster, Sync};
-use suzatary_mail::mail::fault::Fault;
 use suzatary_mail::mail::imap::window_start;
 use suzatary_mail::mail::sync_report::{AccountSync, SyncReport};
 use suzatary_mail::outcome::Outcome;
 
 use crate::mailbox::dedup::canonical_hash;
-use crate::plugged::{Mailboxes, Plugged, keep_cursor};
+use crate::plugged::{Mailboxes, Plugged, Unpulled, keep_cursor};
 use suzatary_io_access::run::{Cmd, succeed};
 use suzatary_plugin::land::{Batch, Index, Mailbox, MaildirError, Wrote, land};
 
@@ -57,7 +56,7 @@ enum Owed {
 
 impl Pulling {
     /// The batch to land in `mailbox`, once the provenance law admits it, and what is left after.
-    fn admit(self, mailbox: &Mailbox) -> Result<(Batch<'_>, Owed), String> {
+    fn admit(self, mailbox: &Mailbox) -> Result<(Batch<'_>, Owed), Unpulled> {
         match self {
             Pulling::Wrote(said) => Ok((Batch::empty(mailbox), Owed::Done(said))),
             Pulling::Answered(Plugged { pulled, cursor }) => {
@@ -77,7 +76,7 @@ impl Pulling {
 
 impl Owed {
     /// What the account's pull says, `wrote` being how the landing of its batch went.
-    fn settle(self, wrote: Result<Wrote, MaildirError>) -> Result<String, String> {
+    fn settle(self, wrote: Result<Wrote, MaildirError>) -> Result<String, Unpulled> {
         match self {
             Owed::Done(said) => Ok(said),
             Owed::Cursor {
@@ -97,10 +96,10 @@ impl Owed {
 }
 
 /// The report of an account whose pull said `ran`, or failed with it.
-fn reported(account: &MailAccount, ran: Result<String, String>) -> AccountSync {
+fn reported(account: &MailAccount, ran: Result<String, Unpulled>) -> AccountSync {
     let (outcome, said) = match ran {
         Ok(said) => (Outcome::Succeeded, said),
-        Err(why) => (Outcome::Failed(Fault::Unclassified), why),
+        Err(Unpulled { fault, why }) => (Outcome::Failed(fault), why),
     };
     AccountSync {
         account: account.email.clone(),
@@ -168,14 +167,14 @@ impl Syncer {
             .map(|failed| format!("the sync's hold could not be taken: {failed}"));
         let since = window_start(today);
         let accounts = self.accounts.accounts();
-        let pulled: Vec<Result<Pulling, String>> = (accounts.iter())
+        let pulled: Vec<Result<Pulling, Unpulled>> = (accounts.iter())
             .map(|account| self.pull(account, since))
             .collect();
 
         let mailboxes: Vec<Mailbox> = (accounts.iter())
             .map(|account| Mailbox::of(&self.mail_root, account))
             .collect();
-        let (batches, owed): (Vec<Batch<'_>>, Vec<Result<Owed, String>>) =
+        let (batches, owed): (Vec<Batch<'_>>, Vec<Result<Owed, Unpulled>>) =
             (pulled.into_iter().zip(&mailboxes))
                 .map(
                     |(pulled, mailbox)| match pulled.and_then(|pulling| pulling.admit(mailbox)) {
@@ -202,14 +201,15 @@ impl Syncer {
     }
 
     /// Pull one account: mbsync writes its own files, and a plugin's answer waits for the landing.
-    fn pull(&self, account: &MailAccount, since: chrono::NaiveDate) -> Result<Pulling, String> {
+    fn pull(&self, account: &MailAccount, since: chrono::NaiveDate) -> Result<Pulling, Unpulled> {
         match &account.sync {
             Sync::Proton(proton) => said(&mbsync(
                 Path::new("mbsync"),
                 &self.mbsyncrc,
                 &proton.channel,
             ))
-            .map(Pulling::Wrote),
+            .map(Pulling::Wrote)
+            .map_err(Unpulled::from),
             Sync::Plugin(by) => Plugged::pull(
                 self.mailboxes.as_ref(),
                 &self.state_dir,
@@ -250,6 +250,7 @@ pub(crate) use suzatary_plugin::land::tail;
 #[cfg(test)]
 mod tests {
     use super::*;
+    use suzatary_mail::mail::fault::Fault;
 
     /// mbsync gets the deployment's file and the account's channel alone. The report keeps its last
     /// line, and an exit other than zero is that account's failure.
@@ -260,7 +261,7 @@ mod tests {
         let ran = |body: &str| {
             let program = suzatary_testkit::fake_program(dir.path(), "mbsync", body);
             let cmd = mbsync(&program, Path::new("/etc/mbsyncrc"), "ada");
-            reported(&account, said(&cmd))
+            reported(&account, said(&cmd).map_err(Unpulled::from))
         };
 
         let synced = ran("echo reading\necho \"$*\"\n");
