@@ -17,11 +17,15 @@
       answers.
     -->
     <string name="pairing_title">Which box?</string>
-    <string name="pairing_body">Type your box\'s name on the tailnet, as its address shows it in a browser. Tailscale must be connected on this phone.</string>
+    <string name="pairing_body">Suzatary runs on a computer of your own, your box, and this app opens it.\n\nConnect Tailscale on this phone. Then open Suzatary on a computer, go to Settings, and scan the code there with this phone\'s camera. Or type your box\'s name, as the browser\'s address bar shows it.\n\nNo box yet? github.com/fulfilium/suzatary-core says how to set one up.</string>
     <string name="pairing_hint">box.tailnet.ts.net</string>
     <string name="pairing_connect">Connect</string>
     <string name="pairing_asking">Asking %1$s…</string>
     <string name="pairing_not_a_name">That is not a box\'s name: type the name alone, with no https:// and no path.</string>
+    <string name="pairing_no_such_name">This phone cannot find %1$s. Open the Tailscale app and check that it is connected. Then check the name against your box\'s address in a browser, and tap Connect again.</string>
+    <string name="pairing_no_answer">%1$s does not answer. Check that your box is on, that Suzatary runs on it, and that Tailscale is connected on the box and on this phone. Then tap Connect again.</string>
+    <string name="pairing_not_admitted">%1$s does not let this phone in. In the Tailscale app, sign in with the account you use for your box. Then tap Connect again.</string>
+    <string name="pairing_not_a_box">%1$s answers, but not as a Suzatary box. Check the name against your box\'s address in a browser, and tap Connect again.</string>
 
     <!--
       PUSH. A notification's own title and text come from the box and are never
