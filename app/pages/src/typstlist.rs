@@ -578,7 +578,7 @@ mod tests {
                 moves: vec!["calm".to_owned()],
             })
             .collect();
-        let f = fold(&entries).priced(heard(prices));
+        let f = heard(prices).on(fold(&entries));
         assert_eq!(
             shown_ids(&f),
             ["other", "need", "urgent", "mid", "elsewhere"]
@@ -624,7 +624,7 @@ mod tests {
             shown_ids(&unpriced),
             ["n", "e1", "s1", "e2", "e3", "s2", "s3"]
         );
-        let by_objectives = unpriced.priced(heard(prices));
+        let by_objectives = heard(prices).on(unpriced);
         assert_eq!(
             shown_ids(&by_objectives),
             ["s1", "e1", "e2", "s2", "e3", "s3", "n"]

@@ -48,8 +48,8 @@ use crate::runtime::{
     pressed,
 };
 use crate::todoparts::{
-    Acting, NEEDED_FIRST, Standing, Verb, acts, begin, chips, conflicts, event_word, field_word,
-    headline, is_open, kind, markup, said, worded,
+    Acting, NEEDED_FIRST, Read, Standing, Verb, acts, begin, chips, conflicts, event_word,
+    field_word, headline, is_open, kind, markup, said, worded,
 };
 use crate::waiting::InboxRead;
 use crate::zone::{Offset, day_ms, minute, next_day_ms, utc_ms};
@@ -103,13 +103,13 @@ pub enum Ask {
 
 viewtree::kinded!(Ask: Written, Undo, Built, Thirty, Reread);
 
-/// Whether the box's page is owed a fetch: a write to this todo, this tab's answered or one the
-/// replica shows unsent, that the page drawn may not hold. Settled by a fetch once the replica
-/// holds no unsent act of the todo, which is when the box holds the write.
+/// Whether the page must be fetched from the box again: because of a write to this todo that the
+/// page may lack, or because the fold gives another number than the page explains. The fetch waits
+/// until the replica holds no unsent act of the todo, which is when the box holds the write.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Owed {
     Nothing,
-    Write,
+    Fetch,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -317,9 +317,32 @@ impl Model {
         }
     }
 
+    /// The row of the box's page while its number is the todo's number now: the one "Why this
+    /// number" explains. None when the fold has an event the page lacks, or when a later fold gives
+    /// another number: a number moves with time and with the todos it is made of.
+    fn explained(&self) -> Option<&Entry> {
+        let page = self.payload()?;
+        let Some((rows, held)) = self.rows().zip(self.folded()) else {
+            return Some(&page.entry);
+        };
+        let later = crate::zone::ms(&rows.at) > crate::zone::ms(&page.at);
+        let same_number =
+            worded(Standing::of_entry(held)) == worded(Standing::of_entry(&page.entry));
+        (held.stream == page.entry.stream && (!later || same_number)).then_some(&page.entry)
+    }
+
+    /// How the page says `e` stands: at the number the box explains, where it explains the one now.
+    fn standing<'a>(&'a self, e: &'a Entry) -> Option<Standing<'a>> {
+        let prices = match (self.rows(), &self.prices) {
+            (Some(_), Prices::Sent { .. }) => Read::Done,
+            (None, Prices::Sent { .. }) | (Some(_) | None, Prices::Awaited) => Read::NotYet,
+        };
+        Standing::of_entry(self.explained().unwrap_or(e)).said(e.state, prices)
+    }
+
     fn dated(&self) -> Option<Node<Msg>> {
         match self.parts() {
-            Parts::Ahead { read } => Some(para("legend stale", format!("As of {read}"))),
+            Parts::Ahead { read } => Some(as_of(&read)),
             Parts::Level => None,
         }
     }
@@ -747,11 +770,13 @@ impl Model {
             } => {
                 self.fold = priced(read(reading), &self.prices);
                 self.reread();
-                let effects = self.resample();
+                let mut effects = self.resample();
+                effects.extend(self.prices.again(Ask::Reread, &self.chain));
+                if self.payload().is_some() && self.explained().is_none() {
+                    let after = std::mem::replace(&mut self.owed, Owed::Fetch);
+                    effects.extend(self.caught_up(after));
+                }
                 effects
-                    .into_iter()
-                    .chain(self.prices.again(Ask::Reread, &self.chain))
-                    .collect()
             }
             Input::Held {
                 ask: Hold::Prices,
@@ -901,18 +926,19 @@ impl Model {
         }
     }
 
-    /// The box's page asked again where a write is owed it and the replica holds no unsent act
-    /// of this todo; owed `after` the ask. One rule for every order of a write's answer, the
-    /// box's taking it and the readings of the replica, which may coalesce: a reading that shows
-    /// an unsent act owes a fetch, and the write's own answer fetches at once where the reading
-    /// already shows none, still owing one in case that reading was from before its keep.
+    /// The box's page asked again where a fetch is owed, by a write or by a number that moved, and
+    /// the replica holds no unsent act of this todo; owed `after` the ask. One rule for every order
+    /// of a write's answer, the box's taking it and the readings of the replica, which may coalesce:
+    /// a reading that shows an unsent act owes a fetch, and the write's own answer fetches at once
+    /// where the reading already shows none, still owing one in case that reading was from before
+    /// its keep.
     fn caught_up(&mut self, after: Owed) -> Vec<Fx> {
         match &self.unsent {
             Reading::Val { .. } if self.unsent_here() => {
-                self.owed = Owed::Write;
+                self.owed = Owed::Fetch;
                 Vec::new()
             }
-            Reading::Val { .. } if self.owed == Owed::Write => {
+            Reading::Val { .. } if self.owed == Owed::Fetch => {
                 self.owed = after;
                 vec![Effect::Again {
                     ask: Ask::Reread,
@@ -924,8 +950,8 @@ impl Model {
     }
 
     fn done(&mut self, write: Write) -> Vec<Fx> {
-        self.owed = Owed::Write;
-        let mut out = self.caught_up(Owed::Write);
+        self.owed = Owed::Fetch;
+        let mut out = self.caught_up(Owed::Fetch);
         out.extend(self.told(write));
         out
     }
@@ -1055,13 +1081,13 @@ impl Model {
             Reading::Val { v: Some(f) } => Some(f.needs(&self.chain)),
             Reading::Val { v: None } | Reading::Loading | Reading::Error { .. } => None,
         };
-        let own = worded(Standing::of_entry(e));
+        let own = self.standing(e).map(worded);
         let waiting = needs
             .is_some_and(|n| !n.on(&e.todo).is_empty())
             .then(|| chip("waiting", ""));
         let titled = |todo: &str| self.titled(todo);
         let said = match needs.and_then(|n| n.listed(&e.todo)) {
-            None => Some(view! { Span "todopct" [own] }),
+            None => own.map(|own| view! { Span "todopct" [own] }),
             Some(Listed::Raised { by, .. }) => Some(
                 view! { Span "todoraised" [NEEDED_FIRST, view! { A {Href => Place::Todo(by).href()} [titled(by)] }] },
             ),
@@ -1156,7 +1182,7 @@ impl Model {
     fn level_box(&self, e: &Entry) -> Option<Node<Msg>> {
         is_goal(e).then_some(())?;
         Some(
-            view! { Div "why editbox levelbox" [self.level.view(&e.todo, level::now_of(e)).map(Msg::Level)] },
+            view! { Div "why editbox levelbox" [self.level.view(&e.todo, level::now_of(self.explained().unwrap_or(e))).map(Msg::Level)] },
         )
     }
 
@@ -1173,10 +1199,16 @@ impl Model {
                 ] }
             });
         let parts = self.payload().and_then(|p| parts(&p.parts));
-        let why = match Standing::of_entry(e) {
-            Standing::Absent => None,
-            Standing::Value(_) | Standing::OnLoop(_) | Standing::Unlinked(_) => {
-                self.payload().map(|p| why(&p.why, self.dated()))
+        let why = match self.standing(e) {
+            None | Some(Standing::Absent) => None,
+            Some(Standing::Value(_) | Standing::OnLoop(_) | Standing::Unlinked(_)) => {
+                self.payload().map(|p| {
+                    let dated = match self.explained() {
+                        Some(_) => None,
+                        None => Some(as_of(&crate::zone::when(&self.context.offsets, &p.at))),
+                    };
+                    why(&p.why, dated)
+                })
             }
         };
         view! { Div "reading" [detail, parts, why] }
@@ -1404,9 +1436,11 @@ impl Model {
     }
 
     fn curve(&self, e: &Entry) -> Option<Node<Msg>> {
-        match Standing::of_entry(e) {
-            Standing::Value(_) => {}
-            Standing::Absent | Standing::OnLoop(_) | Standing::Unlinked(_) => return None,
+        match self.standing(e) {
+            Some(Standing::Value(_)) => {}
+            None | Some(Standing::Absent | Standing::OnLoop(_) | Standing::Unlinked(_)) => {
+                return None;
+            }
         }
         let inside = match &self.thirty {
             Thirty::Unasked => return None,
@@ -1449,7 +1483,10 @@ impl Model {
 
     fn neighbour(&self, n: &Neighbour) -> Node<Msg> {
         view! { A "linkrow" {Data("todo") => n.todo.clone(), Href => Place::Todo(&n.todo).href()} [
-            value(Standing::of_neighbour(n), PieKind::Judgement),
+            // The prices this page reads do not fill a link's number, so an absent one is one not read.
+            Standing::of_neighbour(n)
+                .said(n.state, Read::NotYet)
+                .map_or_else(|| view! { Span "mark" }, |s| value(s, PieKind::Judgement)),
             view! { Span "linktitle" [self.titled(&n.todo)] },
             chip(&serde_json::to_value(n.state).ok().and_then(|v| v.as_str().map(str::to_owned)).unwrap_or_default(), if n.state == suzatary_todo::wire::todo::EntryState::Open { "" } else { "done" }),
             n.unconfirmed.then(|| chip("unconfirmed", "prov")),
@@ -1523,6 +1560,11 @@ impl Kinded for Link {
 
 fn drawings(r: &Rich) -> [&FieldDrawing; 4] {
     [&r.body, &r.detail, &r.rationale, &r.waiting_on]
+}
+
+/// The line over what the box's page holds, where the page is from before what stands above it.
+fn as_of(read: &str) -> Node<Msg> {
+    para("legend stale", format!("As of {read}"))
 }
 
 fn why(w: &suzatary_todo::reading::Why, dated: Option<Node<Msg>>) -> Node<Msg> {
