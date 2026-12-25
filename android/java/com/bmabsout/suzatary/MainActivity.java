@@ -67,7 +67,8 @@ public final class MainActivity extends Activity {
 
     /**
      * Added to this WebView's user agent, which the box reads on a Google consent
-     * (`google_sign_in::APP_AGENT`): the consent then ends with a link only this app handles.
+     * (`google_sign_in::APP_AGENT`): the consent then ends with a link only this app handles. The page reads it too
+     * (`portal.AGENT`), to know an app that binds no `save`.
      */
     private static final String AGENT = "SuzataryPortal";
 
@@ -769,17 +770,21 @@ public final class MainActivity extends Activity {
         } }).start();
     }
 
-    /** SAVED only once the stream has closed. A write that fails takes its half file with it. */
+    /** SAVED only once the stream has closed. A save that fails takes its empty or half file with it. */
     private static Answer write(ContentResolver files, Uri to, byte[] bytes) {
-        final OutputStream out;
+        OutputStream out;
         // A provider is another app: what it throws is not ours to know.
         try {
             out = files.openOutputStream(to, "wt");
         } catch (IOException | RuntimeException e) {
             Log.w(Push.TAG, "the picked place did not open", e);
-            return Answer.FAILED;
+            out = null;
         }
         if (out == null) {
+            // Nothing was truncated: only a document with no bytes is the dialog's own.
+            if (empty(files, to)) {
+                discard(files, to);
+            }
             return Answer.FAILED;
         }
         try (OutputStream closed = out) {
