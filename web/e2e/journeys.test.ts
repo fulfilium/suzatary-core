@@ -8,7 +8,7 @@
 import assert from "node:assert/strict";
 import { cpSync, rmSync, writeFileSync } from "node:fs";
 
-import { CHAIN_LITERALS, PHONE, WRITE_BASE, answered, atTheTerminal, converse, everyTodo, fold, freshConversation, openInbox, required, rerunTriage, rerunTriageAt, reveal, row, suite, trustThisDevice, untilReplica, rowDone, rowTitle, ADD_HANDLE, ROWS, rowActs, openEditSheet, EDIT_SAVE, EDIT_SHEET, letIn } from "./harness";
+import { CHAIN_LITERALS, PHONE, WRITE_BASE, answered, atTheTerminal, converse, everyTodo, fold, freshConversation, openInbox, required, rerunTriage, rerunTriageAt, reveal, row, suite, trustThisDevice, untilReplica, rowDone, rowTitle, ADD_HANDLE, ROWS, rowActs, openEditSheet, EDIT_SAVE, EDIT_SHEET, letIn, piledSays, shownTodos } from "./harness";
 import cast from "../test/cast";
 
 const { todos, owner } = cast.world;
@@ -489,6 +489,35 @@ app.scene("journey 6: a page of the release before, under a deploy of this build
   }
   assert.deepEqual((await written(id)).filter((kind) => kind === "Completed"), ["Completed"], "the act lands once");
   done("a tap under the deploy lands");
+});
+
+app.scene("journey 10: the most urgent action stands on the first screen, Done puts it in the pile, and Undo returns it to its place", async () => {
+  const done = laps(10);
+  await cold();
+  await page.waitFor(`document.querySelector("${ROWS}") !== null`);
+  done("the page loads cold");
+  const listed = await shownTodos(page);
+  const urgent = listed[0];
+  assert.ok(urgent !== undefined, "the list holds an action");
+  const state = `fetch("/api/fold").then((r) => r.json()).then((b) => b.entries.find((e) => e.todo === "${urgent}")?.state)`;
+  assert.ok(
+    await page.evaluate<boolean>(`(() => {
+      const line = document.querySelector('${row(urgent)}').getBoundingClientRect();
+      const top = document.elementFromPoint(line.left + line.width / 2, line.bottom - 2);
+      return window.scrollY === 0 && line.top >= 0 && top?.closest('${ROWS}')?.querySelector('[data-todo="${urgent}"]') != null;
+    })()`),
+    `${urgent} stands whole on the first screen, under nothing`,
+  );
+  done("the most urgent action is on the first screen");
+  await answered(page, "Done", () => page.click(rowDone(urgent)));
+  await page.waitFor(`document.querySelector('${row(urgent)}') === null && ${piledSays(urgent)} !== ""`);
+  await page.waitFor(`${state}.then((s) => s === "completed")`);
+  done("it is done, in the pile and on the chain");
+  await answered(page, "Undo", () => page.click("#toast .toastact"));
+  await page.waitFor(`document.querySelector('${row(urgent)}') !== null`);
+  await page.waitFor(`${state}.then((s) => s === "open")`);
+  assert.deepEqual(await shownTodos(page), listed, "every line stands where it stood");
+  done("Undo puts it back in its place");
 });
 
 /**
