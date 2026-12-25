@@ -157,14 +157,13 @@ jobs:
         uses: ./.github/actions/cargo-target
         with: { mode: restore }
 
-      # A build made with other flags (another lock, manifest or file that says what is built) may
-      # hold units these steps do not rebuild, as old as their tree, so the build starts from none.
+      # A build made with other flags (lock, manifest, build commands) may hold units these steps
+      # do not rebuild, so the build starts from none.
       - name: Drop a build made with other flags
         if: ${{ !cancelled() && steps.target.outputs.hit != 'true' && steps.target.outputs.same-flags != 'true' }}
         run: rm -rf app/target
 
-      # Only a green build is saved: a red one stops short, and a unit it did not reach is still as
-      # an older tree built it, which `built-from` would not say. A red master keeps the last entry.
+      # Only a green build is saved: a red one stops short of units `built-from` would claim.
       - id: built
         name: Build what the cargo lanes compile
         if: ${{ !cancelled() && steps.target.outputs.hit != 'true' }}
