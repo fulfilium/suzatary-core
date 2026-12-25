@@ -440,9 +440,9 @@ const SHOTS: readonly Shot[] = [
   { name: "list-unrooted", hash: "#/", base: UNROOTED, ready: `document.querySelectorAll(".tree .row").length > 0 && !document.body.innerText.includes("could not be read")` },
   // Two goals at the top: the list says why nothing is ranked.
   { name: "list-split", hash: "#/", base: SPLIT, ready: `document.querySelectorAll(".tree .row").length > 0 && !document.body.innerText.includes("could not be read")` },
-  { name: "list-weighted", hash: "#/", base: WEIGHTED, ready: `document.body.innerText.includes("matters little")` },
-  // A weighted group's own page: how it is composed, its rule line and the note on the member with an offset.
-  { name: "todo-weighted-group", hash: "#/todo/home", base: WEIGHTED, ready: `document.querySelector(".todoview .grouprule .rationale") !== null` },
+  { name: "list-weighted", hash: "#/", base: WEIGHTED, ready: `document.body.innerText.includes("counts less than")` },
+  // A weighted group's own page: its parts by title, and how much each counts beside the others.
+  { name: "todo-weighted-group", hash: "#/todo/home", base: WEIGHTED, ready: `document.querySelector(".todoview .groupparts .rationale") !== null` },
   // Two writers changed the todo apart: both versions of its words, and the notice of what settles them.
   {
     name: "todo-changed-apart",
@@ -625,12 +625,12 @@ const SHOTS: readonly Shot[] = [
       atTheTerminal(["todo", "update", open, "--moves", `+${goal}=0.9`]);
       await page.navigate(`${WRITE_BASE}/api/about`);
       await page.navigate(`${WRITE_BASE}/#/todo/${open}`);
-      const ranked = `document.querySelector(".todomoves") !== null && (document.querySelector(".todohead")?.textContent ?? "").includes("moves Tidy rooms")`;
+      const ranked = `document.querySelector(".todomoves") !== null && (document.querySelector(".todohead")?.textContent ?? "").includes("helps: Tidy rooms")`;
       await page.waitFor(ranked, { timeout: 30000 });
       // The words stand once shown: the device's older copy of the store must not take them off the page.
       const stands = async (name: string): Promise<void> => {
         await snap(name);
-        assert.ok(await page.evaluate<boolean>(ranked), `${name}: the page no longer says what the todo moves`);
+        assert.ok(await page.evaluate<boolean>(ranked), `${name}: the page no longer says which goal the todo helps`);
       };
       await stands("thirty-effects-top");
       await page.evaluate(`document.querySelector(".todomoves").scrollIntoView({ block: "start" })`);
