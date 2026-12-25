@@ -2,9 +2,10 @@
  * Measures a new device's first load of the conversations on the lines server's generated store over Lighthouse's
  * Fast 4G (`SUZATARY_COLDSYNC_NET=none` for the box's own speed): every request the page and its workers make, the
  * worker's measures and marks, and how many pulled bytes the first screen's conversations rest on, until the stream's
- * first round is drawn (or, with `SUZATARY_COLDSYNC_PAGE=conversations`, every row of the list shows its words, or with `inbox`, the Inbox is drawn) and
- * until no read of the box's API is left open. No gate runs it: `SUZATARY_COLDSYNC=<file> scripts/web-e2e.sh coldsync`
- * does, by name, and writes each pass's record and table to `<file>`; `SUZATARY_LINES_RATE` slows the page's CPU, and
+ * first round is drawn (or, with `SUZATARY_COLDSYNC_PAGE=conversations`, every row of the list shows its words, or
+ * with `inbox`, the Inbox is drawn, its first card and its last dated beside it) and until no read of the box's API
+ * is left open. No gate runs it: `SUZATARY_COLDSYNC=<file> scripts/web-e2e.sh coldsync` does, by name, and writes each pass's record and table to `<file>`; `SUZATARY_LINES_RATE` slows the page's CPU, and
+ * `SUZATARY_E2E_PROPOSING=40` files the Inbox's cards in that many conversations, each asked for on its own, and
  * `SUZATARY_COLDSYNC_TABS=2` loads a second tab of the device beside the measured one, at the same instant.
  *
  * Size the pieces to the link, or fetch the skeleton by conversation, only when this bench shows that the first piece
@@ -170,7 +171,9 @@ const forget = async (): Promise<void> => {
 }
 
 const QUIET_MS = 5000
-const reads = (open: readonly string[]): string[] => open.filter((r) => r.includes(" /api/") && !r.endsWith("/events") && !r.endsWith("/presence"))
+// A read of the box's API that ends: the events and the presence stay open, or come again, as long as the page does.
+const ends = (url: string): boolean => url.startsWith("/api/") && !url.endsWith("/events") && !url.endsWith("/presence")
+const reads = (open: readonly string[]): string[] => open.filter((r) => ends(r.slice(r.indexOf(" ") + 1)))
 
 type Pass = {
   readonly page: string
@@ -227,7 +230,7 @@ const pass = async (n: number, others: readonly Page[]): Promise<Pass> => {
     const cards = await app.page.evaluate<Pass["cards"]>(`window.__cards === undefined ? null : { count: window.__cards.count, at: Math.round(window.__cards.at) }`)
     const asks = await app.page.evaluate<Record<string, number>>(`window.__asks`)
     const drawn = await app.page.evaluate<string[]>(DRAWN)
-    const endedAt = Math.max(...wired.filter((w) => w.url.startsWith("/api/") && !w.url.endsWith("/events")).map((w) => w.ended))
+    const endedAt = Math.max(...wired.filter((w) => ends(w.url)).map((w) => w.ended))
     const worker = await app.page.inWorker<Measures>("prodromework", MEASURES)
     const marks = await app.page.inWorker<Record<string, number>>("prodromework", WORKER_MARKS)
     const box = piecesSince(from)
