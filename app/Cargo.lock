@@ -4927,6 +4927,7 @@ dependencies = [
  "suzatary-io-local",
  "suzatary-os",
  "suzatary-services",
+ "suzatary-store",
  "suzatary-testkit",
  "tempfile",
  "thiserror",

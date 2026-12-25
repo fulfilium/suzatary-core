@@ -233,7 +233,8 @@ pub(crate) fn block(call: &Call<Reader, Block, ()>) -> Result<Json<BlockRender>,
         .map_err(|refused| Refusal::unprocessable(refused.to_string()))
 }
 
-/// `PUT /api/uploads/<sha256>`: the bytes kept once under the name they hash to.
+/// `PUT /api/uploads/<sha256>`: the bytes kept once under the name they hash to. A PDF is read and
+/// a private file goes to Drive before the lines are held.
 pub(crate) fn put(call: &Call<Writer, Put, Bytes>) -> Result<Json<Uploaded>, Refusal> {
     let uploads = uploads(&call.state)?;
     let Put { id, keep } = &call.params;
@@ -243,12 +244,16 @@ pub(crate) fn put(call: &Call<Writer, Put, Bytes>) -> Result<Json<Uploaded>, Ref
             "these bytes are not {id}, the name in the path"
         )));
     }
-    let kept = match keep {
+    let accepted = match keep {
         Keep::Private { name } => uploads
             .store
-            .keep_private(bytes, name, uploads.vault.as_ref()),
-        Keep::OnTheBox => uploads.store.put(bytes),
+            .accept_private(bytes, name, uploads.vault.as_ref()),
+        Keep::OnTheBox => uploads.store.accept(bytes),
     };
+    let kept = accepted.and_then(|accepted| {
+        let lines = call.chain.caps.secretary.conversations.lines.locked()?;
+        Ok(uploads.store.keep(accepted, &*lines)?)
+    });
     match kept {
         Ok(file) => Ok(Json(Uploaded::Kept {
             file: wire::AttachmentRow::from(&file),

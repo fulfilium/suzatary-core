@@ -376,12 +376,14 @@ impl Secretary {
         renders: std::sync::Arc<
             dyn suzatary_memory::secretary::render_cache::RenderCache + Send + Sync,
         >,
+        uploads: suzatary_io_chains::uploads::Uploads,
     ) -> ConversationStores {
         let mut stores = ConversationStores::open(
             self.line_store(),
             self.line_keys(),
             self.line_runs(),
             renders,
+            std::sync::Arc::new(uploads),
         );
         stores.lines = stores
             .lines

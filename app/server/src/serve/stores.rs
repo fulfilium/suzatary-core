@@ -25,6 +25,7 @@ use prodrome_data::event::Hash;
 use prodrome_data::schema::Schema;
 use suzatary_base::refusal;
 use suzatary_lines::secretary::line_event;
+use suzatary_lines::secretary::sent_files::sent_by;
 
 /// # Errors
 /// [`Refusal::not_found`] for a name that is no store's.
@@ -231,6 +232,13 @@ pub(crate) fn take(
                 for name in taken.iter().filter(|name| lines.contains(*name)) {
                     for key in keys.of(name) {
                         conversations.keys.set(&key.name(), key)?;
+                    }
+                }
+                for (_, line) in
+                    lines_of(&call.body.objects).filter(|(name, _)| taken.contains(name))
+                {
+                    for file in sent_by(&line) {
+                        conversations.uploads.sent(file)?;
                     }
                 }
                 Ok(())

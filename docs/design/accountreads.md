@@ -1,6 +1,6 @@
 # Reading a page of your own account
 
-Task `accountreads`. This document is a design and changes no code. Every company and person in it
+Task `accountreads`. Stage 1 is built (task `erasedfilegone`); the later stages are a design. Every company and person in it
 is invented, except where a source is cited.
 
 ## The answer
@@ -100,15 +100,12 @@ of what the box lacks:
 | How it ends | the person changes the password at the site | it ended when they sent it |
 | What remains after | a session, and the pages already read | the file, until its turn is erased |
 
-**What remains is wrong today, and Stage 1 repairs it.** When a turn is erased, its file leaves the
-search index and `upload_read` refuses it. The file's bytes stay. `Blobs` is a `Docs`, whose `remove`
-exists and takes an absent file as success (`app/io-local/src/docs.rs`), but I found no code that
-calls it for an upload, and `Holder::ALL`, the list of what an erasure empties, does not name
-uploads. The bytes stay in `secretary/attachments` on the box, and `scripts/vault-backup.sh` copies
-that directory into each daily snapshot. An assistant that asks for a page of test results must be
-able to delete it.
+**An erased turn takes its file.** When a turn is erased, the box removes the file from the search
+index and from its disk, with the copy that `upload_read` made for the model. A file that another
+turn still holds goes with the last of them.
 
-After the repair, this remains when a turn is erased:
+This remains when a turn is erased, and the card that asks "Erase these words for good?" names each
+place that the box cannot empty (`app/memory/src/secretary/holder.rs`):
 
 - **the assistant's answer**, which is another turn and can quote the page. "Erase" names one turn.
   I recommend that the person erases the answer too, with the answer's own "Erase"; that needs no
@@ -116,10 +113,10 @@ After the repair, this remains when a turn is erased:
 - a summary that read the answer, until the answer is erased. A summary that read the erased turn
   itself goes in the same sweep (`app/stores/tests/digest.rs` tests this);
 - a remembered fact that holds the page's words, until the person forgets that fact;
-- the same file, if it was picked again and not sent (Stage 1 says why);
+- the same file, if it was picked again and not sent (Stage 1 says why). The card does not name this
+  one, because the file is still waiting to be sent;
 - a copy in the vault's encrypted snapshots, for up to seven days;
-- a card or a briefing that quoted the page, in the data repository's history (`Holder::DataHistory`
-  already says so);
+- a card or a briefing that quoted the page, in the data repository's history;
 - a file "kept private" in the person's Drive, which is theirs to delete;
 - the screenshot on the person's phone;
 - whatever Anthropic keeps of a model call, under the terms of the account.
@@ -247,7 +244,7 @@ copying, and then the person decides.
 
 ## 7. What the person sees, on a phone
 
-All of these are drawn today. Stage 1 adds no control. It changes one sentence, the reason on the
+Stage 1 adds no control. It changes two sentences: what an erasure leaves behind, and the reason on the
 card in the last row.
 
 | State | What shows |
@@ -260,7 +257,7 @@ card in the last row.
 | Refused: too large | "the file is … bytes; the limit for its type is …" |
 | Held back: a PDF that names an identity number | The composer offers "Keep it private" or "Don't send it". |
 | Done | The picture or the PDF's chip on the turn, then the answer, which names the page it read. |
-| Undone | "Erase" on the turn, then "Erase these words for good?". After Stage 1 the file goes too. The answer stays, with the page's words in it, until the person taps "Erase" on the answer as well. |
+| Undone | "Erase" on the turn, then "Erase these words for good?". The file goes too. The answer stays, with the page's words in it, until the person taps "Erase" on the answer as well. |
 | A card that attaches the erased file, tapped | The card says that nothing was sent, and why: "the attached file … is not on the box: it was erased, or never sent". |
 
 If the person ignores the request, nothing happens. The assistant does not ask again, and nothing
@@ -270,72 +267,50 @@ waits in the Inbox.
 
 ### Stage 1: the rule, and a file that can be erased
 
-Two commits, in this order.
+**An erasure deletes the file.** `Holder::Uploads` is one of the places that an erasure empties, before
+the key is destroyed. If a removal fails, the key stays and the next sweep tries again.
 
-**Commit 1. An erasure deletes the file.**
+*Which files go.* The ids of a turn's files stand in the clear in the line's shape, and an erasure
+keeps the shape. So the lines alone say which turns named a file, also after the words are gone.
+**The sweep removes a file only when every turn that names it is erased and no page may still send
+it.** A line that the box cannot read may name the file, so the file and the key then stay.
 
-- Add `Holder::Uploads` to `app/memory/src/secretary/holder.rs`, with `Fate::Deleted`, before
-  `Holder::Keys` in `ALL`. Its name is "the files sent with them".
-- Change the name of `Holder::Vault` so that it also covers the files: "the keys and the files in the
-  vault's encrypted snapshots on Drive". Its fate stays "for up to seven days".
-- `AttachmentStore` gets one method, `remove`, by `AttachmentId`. It removes the file, the private
-  file's note with its masked text, and the mark described below, through the `remove` that `Docs`
-  has. `Blobs` gets nothing new. The Drive copy of a private file stays.
-- The sweep reads the erased turn's attachment ids while the turn's key still exists. It removes each
-  file that the rule below lets go, and only then destroys the key. If a removal fails, the key stays
-  and the next sweep tries again, which is the rule the other holders follow.
-- Files whose turns were erased before this change have lost their names. A one-time migration
-  removes each file that no live turn names, that has no mark, and that is more than seven days old.
-  A draft that still holds such a file must attach it again.
+*The same file sent again.* An id is the hash of the bytes, so a file sent again lands on the old
+one. The page puts a file on the box when the person picks it, and drops its own copy when the box
+answers `kept`. So the device cannot send the file a second time, and the box must decide:
 
-*The rule for the same file sent again.* An id is the hash of the bytes, so a file sent again lands
-on the old one. The page puts a file on the box when the person picks it, and drops its own copy when
-the box answers `kept`. So the device cannot send the file a second time, and the box must decide:
+- An upload writes an empty mark beside the file, `<id>.unsent`: this file was uploaded, and no turn
+  has taken it since.
+- The door that takes a person's line removes the mark of each file the line names.
+- The upload, the post and the sweep each hold the lines' lock, so a sweep sees no upload half sent.
 
-- `put` and `keep_private` write an empty mark beside the file, `<id>.unsent`: this file was
-  uploaded, and no turn has taken it since.
-- The door that takes a person's line removes the mark of each file the line names. This goes in the
-  `keep` step of the lines' post, which already runs for the taken lines before they are stored.
-- **The sweep removes a file only when no live turn names it and it has no mark.**
-- The upload, the post and the sweep's step from reading the lines to removing the file all run under
-  the lines' lock. The post holds that lock today. The sweep takes no hold today, so its comment
-  changes too.
+The mark is not a comparison of times. An erasure's time is the claim of the device that wrote it, and
+a file picked before the erasure but sent after it would be lost. The mark has two costs. A file that
+is picked again and never sent stays on the box, like every unsent file. If the box stops between
+removing the mark and storing the line, and an erasure of an older turn is swept before the device
+posts again, the file is gone and the turn waits.
 
-I chose a mark and not a comparison of times. An erasure's time is the claim of the device that wrote
-it, and a file picked before the erasure but sent after it would be lost. The mark has two costs. A
-file that is picked again and never sent stays on the box, like every unsent file today. If the box
-stops between removing the mark and storing the line, and an erasure of an older turn is swept before
-the device posts again, the file is gone and the turn waits.
+A turn can also name an erased file with no new upload: an edit from a second device that has not
+heard of the erasure, or a second page that picked the same file before the first one sent and erased
+it. The turn is not taken, and shows "Not taken yet: no upload … on the box yet". Picking the file
+again lets it through.
 
-A turn can also name an erased file with no new upload, for example an edit from a second device that
-has not heard of the erasure. It is not taken, and shows "Not taken yet: no upload … on the box yet",
-as today. Picking the file again lets it through.
+*Files of turns erased before this.* `suzatary secretary migrate-files` names each file whose every
+turn was erased, and removes them with `--apply`. It keeps a file that no turn ever named.
 
 *A card that names the file.* An email proposal can attach an upload by its id. The file goes and the
 card does not keep it, because an erasure is a promise. A tap on that card then sends nothing: the
-absent file is a refusal in `secretary/opening.rs`, which the tap records as `Tried::NotSent`. Today
-its reason is "no file <64 characters> was uploaded". Change it to "the attached file <first 12> is
-not on the box: it was erased, or never sent".
+absent file is a refusal in `secretary/opening.rs`, "the attached file <first 12> is not on the box: it
+was erased, or never sent", which the tap records as `Tried::NotSent`.
 
-Proof: a law in `app/lines` over any sequence of uploads, sends, erasures and sweeps. After a sweep
-that succeeds, a file that was uploaded is there **exactly when** a live turn names it, or it was
-uploaded again after the last line that names it was taken, or no line has named it. The sequences
-must include:
-
-- one file sent in two turns, with one turn erased;
-- a removal that fails once;
-- a turn erased, a sweep that fails, the same file sent again, then a sweep that succeeds: the file
-  stays and the new turn is taken;
-- the same file picked before the erasure and sent after it: the same result.
-
-One more test taps an email card whose file was erased: nothing is sent. This is a privacy boundary,
-so AGENTS.md §8 asks for the standing tests.
+The law is in `app/stores/tests/sent_files.rs`, over any order of uploads, sends, erasures and sweeps,
+with removals that fail.
 
 Files that the assistant read from Drive on a tap are kept in another directory, `secretary/files`.
 An erased conversation leaves those behind as well: I found no code that removes one. That is outside
 Stage 1.
 
-**Commit 2. The rule in `SECRETARY.md`**, in "The web, the documents and the repositories", after the
+**The rule in `SECRETARY.md`**, in "The web, the documents and the repositories", after the
 bullet on `web`:
 
 > - **A page behind their sign-in.** You cannot open one, and you never ask for a password, a code or
