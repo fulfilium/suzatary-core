@@ -604,3 +604,34 @@ fn an_edit_over_another_devices_change_is_sent_at_the_second_save() {
     assert!(drawn(&page).contains("Save again to put your words over that change."));
     assert_eq!(press_save(&mut page), 1);
 }
+
+/// The question of a past action says where its goal stands: the level of the action done by its
+/// deadline, or the level now for a later day. Neither is the lone todo's own `missed`.
+#[test]
+fn a_late_day_says_the_level_where_the_goal_stands_now() {
+    use todos::{Closing, LateMsg, Msg};
+    let mut page = started(true);
+    page.step(heard(
+        todos::Hold::Prices,
+        &json!({"at": "2026-08-29T10:00:00", "read": {}, "prices": [], "works": [{"todo": "a", "works": [
+            {"due": "2026-08-20", "goals": [{"goal": "b", "now": 0.45, "done": 0.67, "missed": 0.6, "left": null}]},
+        ]}]}),
+    ));
+    page.step(heard(
+        todos::Hold::Fold,
+        &json!({"entries": [action("a")], "at": "2026-08-29T10:00:00"}),
+    ));
+    page.step(Msg::Fold("past".to_owned(), components::Fold::Open));
+    page.step(Msg::Late(LateMsg::Ask {
+        todo: "a".to_owned(),
+        what: Closing::Done,
+        day: "2026-08-20".to_owned(),
+    }));
+    let mut line = |day: &str| {
+        page.step(Msg::Late(LateMsg::Day(day.to_owned())));
+        crate::todo::classed(&seen(&page), "latelevel")
+            .map(|line| text_of(std::slice::from_ref(line)))
+    };
+    assert_eq!(line("2026-08-20").as_deref(), Some("b: 67%"));
+    assert_eq!(line("2026-08-21").as_deref(), Some("b: 45%, it was late"));
+}

@@ -198,7 +198,7 @@ impl Model {
                     let late = work.due.as_deref().is_some_and(|due| day.to_string().as_str() > due);
                     let name = self.name_of(&does.goal);
                     Some(if late {
-                        view! { P "latelevel" [format!("{name}: {}, it was late", percent(does.missed?))] }
+                        view! { P "latelevel" [format!("{name}: {}, it was late", percent(does.now?))] }
                     } else {
                         view! { P "latelevel" [format!("{name}: {}", percent(does.done?))] }
                     })
