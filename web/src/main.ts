@@ -501,7 +501,10 @@ http.signWith(async () => {
   return held.type === "Held" ? { key: held.key.public, sign: (name: string) => signer.sign(held.key, name) } : null;
 });
 // Kept once the replica holds the ask, which the box performs and answers whenever it is reached.
-pushtoken.install(token => storesync.ask({ type: "Register", platform: "android", token }, time.moment()));
+pushtoken.install(
+  token => storesync.ask({ type: "Register", platform: "android", token }, time.moment()),
+  heard => app.hear(app.actor, heard),
+);
 installKeyboard(address.here, views, sheets);
 hosts.layersOn();
 tab.install();

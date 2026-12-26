@@ -301,17 +301,7 @@ impl Device {
 /// The page given `answer`, with every slice it asks for drawn; what it draws.
 fn drawn_after(rt: &mut Runtime<conversation::Conversation>, answer: &Value) -> String {
     use conversation::{Ask, Hold, Msg};
-    let held = Input::Held {
-        whose: viewtree::Whose::Outside,
-        at: None,
-        ask: Hold::Window,
-        reading: Reading::Val {
-            v: Answer::Done {
-                body: Text::printed(answer),
-            },
-        },
-        behind: None,
-    };
+    let held = settled(Hold::Window, answer);
     rt.step(Msg::Host(Box::new(held)));
     while rt.active().get(&Slot::Asked(Ask::Slice)).is_some() {
         let slice = Input::Answered {

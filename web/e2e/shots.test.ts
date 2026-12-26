@@ -1340,7 +1340,7 @@ const SHOTS: readonly Shot[] = [
       await foldRefused(page);
       // Held in place of the refusal with no gap between: a page the box answers again asks for itself, and the line would be gone.
       held = await page.holdRequests(["/api/"]);
-      await page.click("#view .problem .retry");
+      await page.click("#view .problem .prosopon-tap");
       await page.untilHeld();
       // The busy mark dims the control only after 300 ms.
       await new Promise((done) => setTimeout(done, 700));
@@ -1355,7 +1355,7 @@ const SHOTS: readonly Shot[] = [
     phoneOnly: true,
     act: async (page: Page): Promise<void> => {
       await foldRefused(page);
-      await page.click("#view .problem .retry");
+      await page.click("#view .problem .prosopon-tap");
       await page.untilFailed();
       await refusedShown(page);
     },
@@ -1371,7 +1371,7 @@ const SHOTS: readonly Shot[] = [
       await foldRefused(page);
       // Held while Retry is pressed and let through after, for the same reason: no moment when the box answers and the line is not there.
       const release = await page.holdRequests(["/api/"]);
-      await page.click("#view .problem .retry");
+      await page.click("#view .problem .prosopon-tap");
       await release();
       // Polled inside the page: `waitFor` stops a page that says "Could not load", which this one does until the box answers.
       await page.evaluate(`new Promise((done) => { const t = setInterval(() => { if (document.querySelector("${ROWS}") !== null && document.querySelector("#view .problem") === null) { clearInterval(t); done(true); } }, 50); })`);
@@ -2305,7 +2305,7 @@ const SHOTS: readonly Shot[] = [
     },
     undo: async (page: Page): Promise<void> => {
       await page.resumeRequests();
-      await click(page, ".ownrefusal .act");
+      await click(page, ".ownrefusal .prosopon-tap");
       await page.waitFor(`document.querySelector(".ownrefusal") === null`, { timeout: 8000 });
       if (act === "stop") {
         // A Stop that reaches the box ends the held answer: a release file would stay for the next slow answer.
@@ -2734,7 +2734,7 @@ const SHOTS: readonly Shot[] = [
 /** What a waiting shot holds at the box, let through by its `undo` once the picture is taken. */
 let held: () => Promise<void> = async () => {};
 /** The Todos list's own refusal line, with its Retry. */
-const FOLD_REFUSED = `document.querySelector("#view .problem .retry") !== null`;
+const FOLD_REFUSED = `document.querySelector("#view .problem .prosopon-tap") !== null`;
 
 /** A device that holds nothing, opening the list while the box refuses the fold: the page is reloaded cold. */
 async function foldRefused(page: Page): Promise<void> {

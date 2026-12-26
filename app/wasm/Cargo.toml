@@ -17,6 +17,8 @@ crate-type = ["cdylib"]
 
 [dependencies]
 prodrome_data.workspace = true
+sha2.workspace = true
+hex.workspace = true
 prodrome_memo.workspace = true
 prodrome_dag.workspace = true
 prodrome_term.workspace = true

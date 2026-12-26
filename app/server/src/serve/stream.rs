@@ -11,7 +11,8 @@ use suzatary_base::conversation_id::ConversationId;
 use suzatary_base::refusal::Refusal;
 use suzatary_conversations::secretary::store::ConversationState;
 use suzatary_health::health::{Register, SourceKey};
-use suzatary_store::store::StoreError;
+use suzatary_signatures::devices::Device;
+use suzatary_store::store::{Log, StoreError};
 
 use super::State;
 use super::params::Asked;
@@ -92,14 +93,16 @@ pub(crate) async fn store_events(AxumState(state): AxumState<State>) -> Response
     )
 }
 
-/// `GET /api/overview/events`: `polled` over the two health registers the overview reads, which a
-/// timer's sync moves while no page asks. The inbox's cards the overview also reads reach a page
+/// `GET /api/overview/events`: `polled` over the registers the overview reads that move while no
+/// page asks: the two health registers, which a timer's sync moves, and the registered phones,
+/// which the app moves when it registers. The inbox's cards the overview also reads reach a page
 /// through its own readings.
 pub(crate) async fn overview_events(AxumState(state): AxumState<State>) -> Response {
     let sources = state.first.caps.secretary.health;
+    let devices = state.first.caps.devices;
     let models = std::sync::Arc::clone(&state.answered);
     polled(
-        move || vec![((), registers_digest(sources, &*models))],
+        move || vec![((), registers_digest(sources, &*models, devices))],
         |(), digest| wire::OverviewFrame { digest },
     )
 }
@@ -107,8 +110,10 @@ pub(crate) async fn overview_events(AxumState(state): AxumState<State>) -> Respo
 fn registers_digest(
     sources: &dyn Register<SourceKey>,
     models: &dyn Register<String>,
+    devices: &dyn Log<String, Device>,
 ) -> Result<String, StoreError> {
-    let printed = format!("{:?}", (sources.healths()?, models.healths()?));
+    let phones = suzatary_signatures::devices::everyone(devices)?;
+    let printed = format!("{:?}", (sources.healths()?, models.healths()?, phones));
     Ok(hex::encode(Sha256::digest(printed)))
 }
 

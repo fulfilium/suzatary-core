@@ -18,10 +18,12 @@ use viewtree::state::ObjectKey;
 use viewtree::{Node, Program, view};
 
 use crate::card::{self, Cards, Drawn, Placed};
-use crate::chrome::{self, Chrome, Masthead, Pressing, Shape, para};
+use crate::chrome::{self, Chrome, Masthead, Pressing, Shape, inline_wait, para};
 use crate::form::{self, Refusal};
 use crate::pairlink::PairLink;
 use crate::part::part;
+use crate::pending::{Asks, Heard, Pending};
+use crate::phone_push::{Notice, PhoneApp};
 use crate::places::{Place, Question};
 use crate::runtime::{self, AppEffect, Body, Context, Gate, Listening, Local};
 use crate::waiting::{Readings, Row, Watched};
@@ -61,11 +63,12 @@ pub struct Flags {
 pub enum Hold {
     Overview,
     Device,
+    Asks,
     Rows(Watched),
     Card(card::Key),
 }
 
-viewtree::kinded!(Hold: Overview, Device, Rows, Card);
+viewtree::kinded!(Hold: Overview, Device, Asks, Rows, Card);
 
 #[derive(Debug, Clone, Copy, PartialEq, PartialOrd, Ord, Eq)]
 pub enum Stream {
@@ -82,6 +85,7 @@ pub struct ThisDevice {
     pub(crate) host: String,
     pub(crate) signing: Signing,
     pub(crate) left_out: Vec<LeftOut>,
+    pub(crate) app: PhoneApp,
 }
 
 /// What a reading of this device left out, or a word on a copy it keeps, by its own name.
@@ -131,6 +135,7 @@ pub enum Act {
     Renew,
     Pair { code: String },
     Replace { handle: String },
+    Register { digest: String },
 }
 
 impl Act {
@@ -167,6 +172,12 @@ impl Act {
                 Ask::Run(self.clone()),
                 runtime::Act::Replace {
                     handle: handle.clone(),
+                },
+            ),
+            Act::Register { digest } => runtime::act(
+                Ask::Run(self.clone()),
+                runtime::Act::Register {
+                    digest: digest.clone(),
                 },
             ),
         }
@@ -216,7 +227,7 @@ impl Trust {
         match act {
             Act::Pair { code } => Some(Trust::Code(code.clone())),
             Act::AskTrust { key } => Some(Trust::Key(key.clone())),
-            Act::Begin { .. } | Act::Renew | Act::Replace { .. } => None,
+            Act::Begin { .. } | Act::Renew | Act::Replace { .. } | Act::Register { .. } => None,
         }
     }
 
@@ -283,6 +294,7 @@ pub struct Model {
     /// send it again: each until its card asks no more.
     kept: BTreeSet<card::Key>,
     registers: Registers,
+    asks: Heard,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -298,6 +310,7 @@ pub enum Msg {
     Pairing(Pairing),
     Renewal(Pressing),
     Retry,
+    PhoneSettings,
     Card(card::Key, card::Ev),
 }
 
@@ -341,6 +354,7 @@ impl Program for Settings {
             following: BTreeMap::new(),
             kept: BTreeSet::new(),
             registers: Registers::Unheard,
+            asks: Heard::default(),
         };
         (model, Vec::new())
     }
@@ -373,6 +387,7 @@ impl Program for Settings {
         [
             hold(Hold::Overview, Question::Overview.path()),
             watch(Hold::Device, Local::Device),
+            watch(Hold::Asks, Local::Asks),
         ]
         .into_iter()
         .chain(m.rows.listening(Hold::Rows))
@@ -406,6 +421,17 @@ impl Program for Settings {
                                 m.pairing = Pairing::Closed;
                             }
                             arrived(m)
+                        }
+                        // The box has registered a phone, so the overview holds another token.
+                        Hold::Asks => {
+                            let done = match read::<Asks>(reading) {
+                                Reading::Val { v } => m.asks.hear(v),
+                                Reading::Loading | Reading::Error { .. } => Vec::new(),
+                            };
+                            let registered = done
+                                .iter()
+                                .any(|done| matches!(done, runtime::Act::Register { .. }));
+                            registered.then(again).into_iter().collect()
                         }
                         // A card the box files changes which line asks for what.
                         Hold::Rows(w) => {
@@ -469,6 +495,7 @@ impl Program for Settings {
                 Vec::new()
             }
             Msg::Retry => vec![again()],
+            Msg::PhoneSettings => vec![Effect::Other(AppEffect::PhoneSettings)],
             Msg::Card(key, ev) => card_acted(m, &key, ev),
         }
     }
@@ -569,7 +596,11 @@ fn shown(m: &Model, o: &Overview) -> Node<Msg> {
         ),
         Gate::Views => None,
     };
-    let groups = o.groups.iter().filter(|g| !g.lines.is_empty());
+    let phone = device.and_then(|d| Notice::of(&o.push, &d.app, &d.signing));
+    let groups = o
+        .groups
+        .iter()
+        .filter(|g| !g.lines.is_empty() || (g.group == Group::Notifications && phone.is_some()));
     // The parts above the body keep their slots, so the cards in it are never drawn anew.
     view! { Div "settingsview" [
         slot(before),
@@ -580,7 +611,10 @@ fn shown(m: &Model, o: &Overview) -> Node<Msg> {
             Reading::Loading | Reading::Val { .. } => None,
         }),
         slot(offered(m, o)),
-        view! { Div "settingsbody" => groups.map(|g| (key(g.group).to_owned(), group(m, g))) },
+        view! { Div "settingsbody" => groups.map(|g| {
+            let phone = phone.filter(|_| g.group == Group::Notifications);
+            (key(g.group).to_owned(), group(m, g, phone.map(|n| phone_line(m, o, n))))
+        }) },
         after,
     ] }
 }
@@ -627,7 +661,7 @@ fn answered(m: &mut Model, act: &Act, answer: Answer) -> Vec<Effect> {
                 m.pairing.lost();
                 Vec::new()
             }
-            Act::Renew | Act::Replace { .. } => vec![refused(NO_ANSWER.to_owned()), again()],
+            Act::Renew | Act::Replace { .. } | Act::Register { .. } => vec![refused(NO_ANSWER.to_owned()), again()],
             Act::Begin { .. } => vec![refused(NO_ANSWER.to_owned())],
         },
         Answer::Refused { words, .. } if matches!(act, Act::Pair { .. }) => {
@@ -641,7 +675,7 @@ fn answered(m: &mut Model, act: &Act, answer: Answer) -> Vec<Effect> {
                     m.pairing.dropped();
                     vec![said, again()]
                 }
-                Act::Renew | Act::Replace { .. } => vec![said, again()],
+                Act::Renew | Act::Replace { .. } | Act::Register { .. } => vec![said, again()],
                 Act::Begin { .. } | Act::Pair { .. } => vec![said],
             }
         }
@@ -662,6 +696,8 @@ fn answered(m: &mut Model, act: &Act, answer: Answer) -> Vec<Effect> {
                 words: "The card for the new value comes to this line; the old one stays until you store it.".to_owned(),
                 kind: ToastKind::Info,
             }],
+            // The line reads the ask itself, waiting and refused.
+            Act::Register { .. } => Vec::new(),
         },
     }
 }
@@ -1087,7 +1123,78 @@ fn line(m: &Model, g: Group, l: &OverviewLine) -> Node<Msg> {
     view! { Section {Class => line, Data("group") => key(g), Data("line") => &l.key, Data("key") => &l.key} => parts }
 }
 
-fn group(m: &Model, g: &OverviewGroup) -> Node<Msg> {
+/// Whether this phone gets notifications, with the one tap that mends it where a tap does.
+fn phone_line(m: &Model, o: &Overview, notice: Notice<'_>) -> Node<Msg> {
+    let health = match notice {
+        Notice::Gets => "settingshealth",
+        Notice::NoPlugin
+        | Notice::NoSender
+        | Notice::NoKey
+        | Notice::Update
+        | Notice::Refused
+        | Notice::Untrusted
+        | Notice::Reads
+        | Notice::CannotSign
+        | Notice::Reopen
+        | Notice::Register(_) => "settingshealth settingshealth-failing",
+    };
+    let tap = match notice {
+        Notice::Refused => Some(button(
+            "act act-phonesettings",
+            "Open phone settings",
+            Msg::PhoneSettings,
+        )),
+        Notice::Register(digest) => {
+            let register = || {
+                let act = Act::Register {
+                    digest: digest.to_owned(),
+                };
+                button("act act-register", "Register this phone", Msg::Run(act))
+            };
+            match m.asks.about(&runtime::Act::Register {
+                digest: digest.to_owned(),
+            }) {
+                Pending::Quiet => Some(register()),
+                Pending::Waiting => {
+                    return view! { Section "settingsline" {Data("line") => "thisphone"} [
+                        view! { P {Class => "settingshealth"} [inline_wait(), "Registering this phone."] },
+                    ] };
+                }
+                Pending::Refused { e } => {
+                    Some(view! { Div "settingsrefused" [para("problem", e), register()] })
+                }
+            }
+        }
+        Notice::NoSender => match m.context.gate {
+            Gate::Writes => o
+                .offers
+                .iter()
+                .find(|x| x.group == Group::Notifications)
+                .map(|x| {
+                    let act = Act::Begin {
+                        template: x.template.clone(),
+                        title: x.title.clone(),
+                    };
+                    button("act act-sender", "Add the sender", Msg::Run(act))
+                }),
+            Gate::Reads | Gate::Views => None,
+        },
+        Notice::Gets
+        | Notice::NoPlugin
+        | Notice::NoKey
+        | Notice::Update
+        | Notice::Untrusted
+        | Notice::Reads
+        | Notice::CannotSign
+        | Notice::Reopen => None,
+    };
+    view! { Section "settingsline" {Data("line") => "thisphone"} [
+        view! { P {Class => health} [notice.sentence()] },
+        slot(tap),
+    ] }
+}
+
+fn group(m: &Model, g: &OverviewGroup, phone: Option<Node<Msg>>) -> Node<Msg> {
     let signs_in = g.group == Group::Models
         && g.lines
             .iter()
@@ -1106,7 +1213,8 @@ fn group(m: &Model, g: &OverviewGroup) -> Node<Msg> {
         .lines
         .iter()
         .map(|l| (format!("line:{}", l.key), line(m, g.group, l)));
-    view! { Section "settingsgroup" {Data("group") => key(g.group)} => head.into_iter().flatten().map(|(k, n)| (k.to_owned(), n)).chain(lines) }
+    let phone = phone.map(|n| ("thisphone".to_owned(), n));
+    view! { Section "settingsgroup" {Data("group") => key(g.group)} => head.into_iter().flatten().map(|(k, n)| (k.to_owned(), n)).chain(lines).chain(phone) }
 }
 
 fn offer(m: &Model, x: &Offer) -> Node<Msg> {

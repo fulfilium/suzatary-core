@@ -3,25 +3,23 @@
 use suzatary_api::wire::BriefingsPayload;
 use viewtree::{Node, view};
 
-use crate::chrome::{Masthead, empty, link};
+use crate::chrome::{Masthead, empty};
 use crate::named::Names;
 use crate::places::{Place, Question};
 use crate::reading::{FOLDS, Folded, Msg, View};
 use crate::zone::Offset;
-use components::Folds;
+use components::{Folds, Go, Title, item, rows};
 use prosopon::{Nothing, answered};
 use viewtree::Answer;
+use viewtree::gap::Mark;
 
 #[derive(Debug, Clone)]
 pub enum Briefings {}
 
 fn row(date: &str, words: u32, title: &str) -> Node<Msg> {
-    let meta = view! { Div "briefingmeta" [view! { Span "briefingdate" [date] }, view! { Span [format!("{words} words")] }] };
-    link(
-        "briefingrow",
-        Place::Briefing(date),
-        vec![meta, view! { Div "briefingtitle" [title] }],
-    )
+    item(Title::new(title).facts([date.to_owned(), format!("{words} words")]))
+        .opens(Go::Link(Place::Briefing(date).href()))
+        .draw(Mark::Quiet)
 }
 
 impl View for Briefings {
@@ -53,24 +51,25 @@ impl View for Briefings {
         p: &BriefingsPayload,
         _: &Folds<Folded, FOLDS>,
     ) -> Vec<Node<Msg>> {
-        let mut briefs: Vec<Node<Msg>> = p
-            .briefs
-            .iter()
-            .map(|b| row(&b.date, b.words, &b.title))
-            .collect();
-        if briefs.is_empty() {
-            briefs.push(empty("No morning brief has been written yet."));
-        }
-        let saved: Vec<Node<Msg>> = p
-            .briefings
-            .iter()
-            .map(|b| row(&b.date, b.words, &b.title))
-            .collect();
-        let mut out = vec![view! { Div "briefinglist" [briefs] }];
-        if !saved.is_empty() {
+        let briefs = if p.briefs.is_empty() {
+            empty("No morning brief has been written yet.")
+        } else {
+            rows(p.briefs.iter().map(|b| {
+                let key = format!("{}/{}", b.conversation, b.turn);
+                (key, row(&b.date, b.words, &b.title))
+            }))
+            .into()
+        };
+        let mut out = vec![briefs];
+        if !p.briefings.is_empty() {
             out.extend([
                 view! { H2 ["Saved before 11 September 2026"] },
-                view! { Div "briefinglist" [saved] },
+                rows(
+                    p.briefings
+                        .iter()
+                        .map(|b| (b.date.as_str(), row(&b.date, b.words, &b.title))),
+                )
+                .into(),
             ]);
         }
         out

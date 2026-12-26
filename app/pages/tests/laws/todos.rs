@@ -442,7 +442,7 @@ fn the_setup_line_stands_before_the_box_answers() {
         heard(
             todos::Hold::Overview,
             &json!({"groups": [{"group": "models", "lines": [line("a", json!({"kind": "kept"})), line("b", standing)]}],
-                "ask": "setup", "offers": []}),
+                "ask": "setup", "offers": [], "push": {"type": "NoPlugin"}}),
         )
     };
     let mut first = started(true);

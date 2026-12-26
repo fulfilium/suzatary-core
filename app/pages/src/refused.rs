@@ -2,8 +2,8 @@
 //! question placed into an empty composer, or else shown with Copy and Dismiss. Placing the same
 //! words twice is one write, and acting is a join of names, so any number of tabs may do either.
 
+use components::{Go, button};
 use suzatary_topics::wire::topics::{Doing, Given, Ruling, Waiting};
-use viewtree::Attr::Type;
 use viewtree::{Node, view};
 
 use crate::chrome::para;
@@ -134,12 +134,12 @@ pub(crate) fn view<M: Clone + 'static>(
         Row::Words { line, why, words } => view! { Div "ownrefusal" [
             para("problem", format!("The box refused what you wrote: {why}")),
             view! { P "ownwords" [quoted(words)] },
-            view! { Button "act" {Type => "button"} @click(copy(quoted(words).to_owned())) ["Copy"] },
-            view! { Button "act" {Type => "button"} @click(dismiss(line.to_owned())) ["Dismiss"] },
+            button("Copy", Go::Act(copy(quoted(words).to_owned()))),
+            button("Dismiss", Go::Act(dismiss(line.to_owned()))),
         ] },
         Row::Act { own, act, why } => view! { Div "ownrefusal" [
             para("problem", declined_words(act, why)),
-            view! { Button "act" {Type => "button"} @click(dismiss(own.to_owned())) ["Dismiss"] },
+            button("Dismiss", Go::Act(dismiss(own.to_owned()))),
         ] },
     }).collect::<Vec<_>>()] }
 }
