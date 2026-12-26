@@ -3,16 +3,20 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use prodrome_data::event::{Envelope, Hash, parents_of};
+use suzatary_base::conversation_id::ConversationId;
 use suzatary_conversations::secretary::tool_name::ToolName;
 use suzatary_conversations::secretary::turn_shape::TurnShape;
 use suzatary_conversations::secretary::verb_name::VerbName;
 use suzatary_held::attachment::AttachmentId;
+use suzatary_memory::secretary::locked_text::{KeyName, TextKey};
+use suzatary_memory::secretary::words::{Gone, Words};
 use suzatary_store::store::StoreError;
 
+use crate::secretary::claim::{End, Round};
 use crate::secretary::line_event::LineEvent;
 use crate::secretary::line_shape::LineShape;
 use crate::secretary::step::Step;
-use crate::secretary::transcript::{Named, erased_lines, lines_of};
+use crate::secretary::transcript::{Named, Transcript, Write, erased_lines, lines_of};
 use crate::secretary::upload_store::{Upload, UploadStore};
 
 /// The lines a store holds outside its history, for a cause that can be mended.
@@ -36,7 +40,7 @@ pub struct ErasedFiles<'l> {
 pub(crate) struct SentFiles<'l> {
     /// Named by a turn that stands, wherever its line is held.
     live: BTreeSet<&'l AttachmentId>,
-    /// Named by an erased turn: a line an erasure names, or a lookup made for erased answers alone.
+    /// Named by an erased turn: a line an erasure names, or a lookup of an erased round.
     erased: BTreeSet<&'l AttachmentId>,
     unread: &'l [Hash],
 }
@@ -56,14 +60,14 @@ impl<'l> SentFiles<'l> {
                 .next()
                 .is_some_and(|key| erasures.contains_key(key))
         };
-        let gone_with_answers = lookups_of_erased_answers(&objects, &erased);
+        let gone_with_rounds = lookups_of_erased_rounds(&objects, &erased);
         let mut files = SentFiles {
             live: BTreeSet::new(),
             erased: BTreeSet::new(),
             unread: &left_out.unread,
         };
         for (name, line) in lines {
-            let named = if erased(line) || gone_with_answers.contains(name) {
+            let named = if erased(line) || gone_with_rounds.contains(name) {
                 &mut files.erased
             } else {
                 &mut files.live
@@ -137,50 +141,73 @@ impl<'l> SentFiles<'l> {
     }
 }
 
-/// The lookups that filed for erased answers and for no standing one. A file is shown to a person
-/// by the answer it was made for, and an erasure of that answer names the answer's line alone, so
-/// the answer's turn takes in each lookup back to where the box began it.
-fn lookups_of_erased_answers<'l>(
+/// The lookups that an erasure took with their round. A person erases a question or an answer and
+/// never a lookup, so a lookup goes with its round. A lookup no round covers stays, as does every
+/// lookup of a conversation that does not fold.
+fn lookups_of_erased_rounds<'l>(
     objects: &BTreeMap<&'l Hash, &'l Envelope<LineEvent>>,
     erased: &dyn Fn(&LineEvent) -> bool,
-) -> BTreeSet<&'l Hash> {
-    let mut of_erased = BTreeSet::new();
-    let mut of_standing = BTreeSet::new();
-    for object in objects.values() {
-        let Some(answer) = object.event() else {
-            continue;
-        };
-        if Step::of(answer.shape()) != Step::Answers {
-            continue;
-        }
-        let claimed = if erased(answer) {
-            &mut of_erased
-        } else {
-            &mut of_standing
-        };
-        let mut back = parents_of(object);
-        let mut seen = BTreeSet::new();
-        while let Some(name) = back.pop() {
-            let Some((&name, &object)) = objects.get_key_value(&name) else {
-                continue;
-            };
-            if !seen.insert(name) {
-                continue;
-            }
-            let Some(line) = object.event() else {
-                back.extend(parents_of(object));
-                continue;
-            };
-            if Step::of(line.shape()).bounds_an_answer() {
-                continue;
-            }
-            if filed_by(line).next().is_some() {
-                claimed.insert(name);
-            }
-            back.extend(parents_of(object));
+) -> BTreeSet<Hash> {
+    let mut conversations: BTreeMap<&ConversationId, Vec<(&Hash, &LineEvent, Vec<Hash>)>> =
+        BTreeMap::new();
+    for (&name, &object) in objects {
+        if let Some(line) = object.event() {
+            conversations.entry(line.conversation()).or_default().push((
+                name,
+                line,
+                parents_of(object),
+            ));
         }
     }
-    &of_erased - &of_standing
+    // Which round a line is of is read off the clear shapes.
+    let keyless = |_: &KeyName| -> Words<TextKey> { Gone::Missing.into() };
+    let mut gone = BTreeSet::new();
+    for (id, lines) in conversations {
+        let writes: Vec<Write<'_>> = lines
+            .iter()
+            .map(|(name, line, parents)| Write {
+                name,
+                line,
+                parents,
+            })
+            .collect();
+        let Ok(transcript) = Transcript::of(id, &writes, &keyless) else {
+            continue;
+        };
+        for round in transcript.claims().rounds() {
+            gone.extend(erased_lookups(&transcript, round, erased));
+        }
+    }
+    gone
+}
+
+/// The lookups of `round` that an erasure took: all of them with the answer that closed it, and
+/// each with the questions the round covered before it. So a question that joined after a lookup
+/// does not bring its file back, and the closing answer of a retry takes the lookups of the lost
+/// round too.
+fn erased_lookups<R>(
+    transcript: &Transcript,
+    round: &Round<R>,
+    erased: &dyn Fn(&LineEvent) -> bool,
+) -> Vec<Hash> {
+    let line = |at: usize| &transcript.lines()[at].line;
+    let answered = match round.end {
+        End::Closed(at) => Step::of(line(at).shape()) == Step::Answers && erased(line(at)),
+        End::Open | End::Withdrawn => false,
+    };
+    let mut asked: Vec<&LineEvent> = Vec::new();
+    let mut gone = Vec::new();
+    for &at in &round.covers {
+        let covered = &transcript.lines()[at];
+        if Step::of(covered.line.shape()).asks() {
+            asked.push(&covered.line);
+        } else if filed_by(&covered.line).next().is_some()
+            && (answered || (!asked.is_empty() && asked.iter().all(|&line| erased(line))))
+        {
+            gone.push(covered.name);
+        }
+    }
+    gone
 }
 
 /// The files a person's message was sent with.

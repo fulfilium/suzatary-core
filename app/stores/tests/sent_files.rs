@@ -1,5 +1,5 @@
 //! What erasing a turn does to the files it names, sent with a message or made for one, over the
-//! conversations in memory.
+//! conversations in memory and the rounds the box writes there.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Mutex;
@@ -11,16 +11,21 @@ use suzatary_base::conversation_id::ConversationId;
 use suzatary_conversations::secretary::model::Turn;
 use suzatary_conversations::secretary::outcome::Outcome;
 use suzatary_conversations::secretary::store::{Entry, Kind};
+use suzatary_conversations::secretary::taint::Taint;
 use suzatary_conversations::secretary::tool_name::ToolName;
 use suzatary_conversations::secretary::verb_name::VerbName;
 use suzatary_held::attachment::{Attachment, AttachmentId};
 use suzatary_held::enclosed::{Enclosed, Enclosure};
+use suzatary_lines::secretary::answer::{Answer, BoxLine};
 use suzatary_lines::secretary::conversations::Conversations;
 use suzatary_lines::secretary::erased_files::{self, Then};
 use suzatary_lines::secretary::line_event::LineEvent;
+use suzatary_lines::secretary::run::{Held as Run, Runs};
 use suzatary_lines::secretary::sent_files::named_by;
 use suzatary_lines::secretary::spoken::Spoken;
-use suzatary_lines::secretary::transcript::{erase, push_older, read, start, sweep};
+use suzatary_lines::secretary::transcript::{
+    Claimed, Retry, claim, erase, join, push_older, push_open, read, start, sweep,
+};
 use suzatary_lines::secretary::upload_store::{Upload, UploadStore};
 use suzatary_memory::secretary::erasure::Erasure;
 use suzatary_memory::secretary::locked_text::KeyName;
@@ -160,15 +165,25 @@ impl UploadStore for Uploads {
 #[derive(Debug, Clone)]
 enum Step {
     Upload(u8),
-    /// `ahead` is how far the device's clock runs before the box's. The box may make a file for the
-    /// message, in a lookup's turn of its own.
+    /// `ahead` is how far the device's clock runs before the box's.
     Send {
         to: usize,
         files: BTreeSet<u8>,
         ahead: u32,
-        makes: Option<u8>,
-        answered: bool,
     },
+    /// A claim step of the box: a first round, the retry of a lost one, or its close.
+    Claim(usize),
+    /// The running round takes the messages that wait.
+    Join(usize),
+    /// A verb of the running round makes a file.
+    Make {
+        to: usize,
+        place: u8,
+    },
+    Answer(usize),
+    /// The running round's process ends.
+    Lose(usize),
+    Stop(usize),
     ReadByModel(u8),
     Erase {
         turn: usize,
@@ -195,12 +210,14 @@ fn steps() -> impl Strategy<Value = Vec<Step>> {
                 0..2usize,
                 proptest::collection::btree_set(0..FILES, 1..3),
                 prop_oneof![3 => Just(0), 1 => 1..15u32],
-                proptest::option::weighted(0.4, 0..FILES),
-                proptest::bool::weighted(0.8),
             )
-                .prop_map(|(to, files, ahead, makes, answered)| {
-                    Step::Send { to, files, ahead, makes, answered }
-                }),
+                .prop_map(|(to, files, ahead)| Step::Send { to, files, ahead }),
+            4 => (0..2usize).prop_map(Step::Claim),
+            1 => (0..2usize).prop_map(Step::Join),
+            3 => (0..2usize, 0..FILES).prop_map(|(to, place)| Step::Make { to, place }),
+            2 => (0..2usize).prop_map(Step::Answer),
+            1 => (0..2usize).prop_map(Step::Lose),
+            1 => (0..2usize).prop_map(Step::Stop),
             1 => (0..FILES).prop_map(Step::ReadByModel),
             3 => (0..8usize, disk()).prop_map(|(turn, disk)| Step::Erase { turn, disk }),
             1 => disk().prop_map(Step::Sweep),
@@ -223,6 +240,14 @@ fn at(second: u32) -> Datetime {
 struct Told {
     uploaded: BTreeMap<AttachmentId, u32>,
     turns: Vec<Said>,
+    rounds: Vec<Round>,
+}
+
+/// A round of the box: the messages it took, and the turn that answered it.
+#[derive(Default)]
+struct Round {
+    questions: Vec<usize>,
+    answer: Option<usize>,
 }
 
 struct Said {
@@ -235,15 +260,26 @@ struct Said {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum By {
-    /// A message a person sent with its files.
-    Person { when: u32, answered: bool },
-    /// A verb's answer that made its file, with the answer it was made for once the box gave one.
-    Verb { answer: Option<usize> },
+    /// A message a person sent with its files, the time its device claims, and when the box first
+    /// answered it.
+    Person {
+        when: u32,
+        claimed: u32,
+        answered: Option<u32>,
+    },
+    /// A verb's turn that made its file, when its round had taken `asked` messages.
+    Verb { round: usize, asked: usize },
     /// The box's answer to a message.
     Answer,
 }
 
 impl Said {
+    fn answered(&mut self, at: u32) {
+        if let By::Person { answered, .. } = &mut self.by {
+            answered.get_or_insert(at);
+        }
+    }
+
     fn erase(&mut self, conversations: Conversations<'_>, at: Datetime) {
         self.erased = true;
         let by = Actor::new("ada").expect("a name");
@@ -259,25 +295,34 @@ impl Said {
 }
 
 impl Told {
-    /// Each message that was sent with `id`: when, and whether the box answered it.
-    fn messages<'a>(&'a self, id: &'a AttachmentId) -> impl Iterator<Item = (u32, bool)> + 'a {
+    /// Each message that was sent with `id`: when, and when the box answered it.
+    fn messages<'a>(
+        &'a self,
+        id: &'a AttachmentId,
+    ) -> impl Iterator<Item = (u32, Option<u32>)> + 'a {
         let holding = self
             .turns
             .iter()
             .filter(move |turn| turn.files.contains(id));
         holding.filter_map(|turn| match turn.by {
-            By::Person { when, answered } => Some((when, answered)),
+            By::Person { when, answered, .. } => Some((when, answered)),
             By::Verb { .. } | By::Answer => None,
         })
     }
 
-    /// Whether `turn` still names its files: a lookup made for an answer goes with the answer.
+    /// Whether `turn` still names its files: what a verb made goes with its round's answer, and
+    /// with the messages the round had taken when it was made.
     fn stands(&self, turn: &Said) -> bool {
-        let answer = match turn.by {
-            By::Verb { answer } => answer,
-            By::Person { .. } | By::Answer => None,
+        let erased = |&at: &usize| self.turns[at].erased;
+        let gone_with_its_round = match turn.by {
+            By::Verb { round, asked } => {
+                let round = &self.rounds[round];
+                round.answer.as_ref().is_some_and(erased)
+                    || round.questions[..asked].iter().all(erased)
+            }
+            By::Person { .. } | By::Answer => false,
         };
-        !turn.erased && !answer.is_some_and(|answer| self.turns[answer].erased)
+        !turn.erased && !gone_with_its_round
     }
 
     /// The files of the turns that stand and that `by` picks.
@@ -304,8 +349,9 @@ impl Told {
     /// `deployed` that the box never answered name them, or none does.
     fn unproven(&self, deployed: u32) -> BTreeSet<AttachmentId> {
         let proven = |id, uploaded| {
-            self.messages(id)
-                .any(|(when, answered)| uploaded < when && (answered || deployed <= when))
+            self.messages(id).any(|(when, answered)| {
+                uploaded < when && (deployed <= when || answered.is_some_and(|at| at < deployed))
+            })
         };
         self.uploaded
             .iter()
@@ -325,10 +371,23 @@ impl Told {
     }
 }
 
+/// What the box holds of one conversation's rounds.
+#[derive(Default)]
+struct Chat {
+    /// The messages that no round took.
+    waiting: Vec<usize>,
+    /// The rounds that nothing closed, the last the one that runs or was lost.
+    open: Vec<usize>,
+    running: Option<Run>,
+    /// The last line, when it is a message: a box line written next answers it.
+    last: Option<usize>,
+}
+
 struct World {
     held: InMemory,
     uploads: Uploads,
     told: Told,
+    chats: [Chat; 2],
 }
 
 impl World {
@@ -337,6 +396,7 @@ impl World {
             held: InMemory::default(),
             uploads: Uploads::default(),
             told: Told::default(),
+            chats: [Chat::default(), Chat::default()],
         };
         for to in 0..2 {
             let opened: Entry<Spoken> = Entry::Opened {
@@ -364,6 +424,7 @@ impl World {
         for step in steps {
             if let Step::Erase { turn, .. } = step {
                 if let Some(turn) = self.told.turns.get_mut(turn) {
+                    self.chats[turn.to].last = None;
                     turn.erase(self.held.conversations(), at(when));
                 }
             } else if !matches!(step, Step::Sweep(_)) {
@@ -417,27 +478,40 @@ impl World {
     fn step(&mut self, when: u32, step: Step) -> bool {
         match step {
             Step::Upload(place) => {
-                let id = file(place).id;
-                self.uploads.keep(&id, at(when));
-                self.told.uploaded.insert(id, when);
+                self.upload(when, place);
                 false
             }
-            Step::Send {
-                to,
-                files,
-                ahead,
-                makes,
-                answered,
-            } => {
-                let answered_or_looked_up = answered || makes.is_some();
-                if self.send(when, to, files, ahead, answered_or_looked_up) {
-                    if let Some(place) = makes {
-                        self.make(when, to, place);
-                    }
-                    if answered {
-                        self.answer(when, to);
-                    }
-                }
+            Step::Send { to, files, ahead } => {
+                self.send(when, to, files, ahead);
+                false
+            }
+            Step::Claim(to) => {
+                self.claim(when, to);
+                false
+            }
+            Step::Join(to) => {
+                self.join(when, to);
+                false
+            }
+            Step::Make { to, place } => {
+                self.make(when, to, place);
+                false
+            }
+            Step::Answer(to) => {
+                self.answer(when, to);
+                false
+            }
+            Step::Lose(to) => {
+                self.chats[to].running = None;
+                false
+            }
+            Step::Stop(to) => {
+                let stopped = Entry::Stopped {
+                    at: at(when),
+                    by: "ada".into(),
+                };
+                push_older(self.conversations(), &conversation(to), &stopped).expect("stopped");
+                self.chats[to] = Chat::default();
                 false
             }
             Step::ReadByModel(place) => {
@@ -462,6 +536,7 @@ impl World {
                     uploads: &self.uploads,
                     ..self.held.conversations()
                 };
+                self.chats[turn.to].last = None;
                 turn.erase(conversations, at(when));
                 disk == Disk::Works
             }
@@ -480,50 +555,146 @@ impl World {
         }
     }
 
-    fn answer(&mut self, when: u32, to: usize) {
-        let answered = Entry::Said {
-            at: at(when),
-            turn: Turn::Model {
-                text: "I read it.".to_owned(),
-                calls: Vec::new(),
-            },
-            by: None,
-        };
-        push_older(self.conversations(), &conversation(to), &answered).expect("answered");
-        let place = self.told.turns.len();
-        for turn in self.told.turns.iter_mut().filter(|turn| turn.to == to) {
-            if let By::Verb {
-                answer: answer @ None,
-            } = &mut turn.by
-            {
-                *answer = Some(place);
+    /// The box wrote a line in `to`, which answers a message that was the last one.
+    fn box_wrote(&mut self, when: u32, to: usize) {
+        if let Some(message) = self.chats[to].last.take() {
+            self.told.turns[message].answered(when);
+        }
+    }
+
+    /// Put the waiting messages of `to` in `round`.
+    fn take_waiting(&mut self, when: u32, to: usize, round: usize) {
+        for message in std::mem::take(&mut self.chats[to].waiting) {
+            self.told.turns[message].answered(when);
+            self.told.rounds[round].questions.push(message);
+        }
+    }
+
+    fn claim(&mut self, when: u32, to: usize) {
+        let run = self.held.runs.begin().expect("a run");
+        let closing = BoxLine::Answer(Answer::replied(
+            at(when),
+            "I could not.".to_owned(),
+            Vec::new(),
+            Taint::Clean,
+        ));
+        let claimed = claim(
+            self.conversations(),
+            &conversation(to),
+            &run.run,
+            at(when),
+            Retry::Allowed,
+            &|_| true,
+            |_| vec![closing],
+        )
+        .expect("claimed");
+        match claimed {
+            Claimed::Nothing => {}
+            Claimed::Began => {
+                self.box_wrote(when, to);
+                let round = self.told.rounds.len();
+                // A retry takes what the lost round took, and no message that waits.
+                let lost = self.chats[to].open.last().copied();
+                self.told.rounds.push(Round::default());
+                if let Some(lost) = lost {
+                    self.told.rounds[round].questions = self.told.rounds[lost].questions.clone();
+                } else {
+                    self.take_waiting(when, to, round);
+                }
+                self.chats[to].open.push(round);
+                self.chats[to].running = Some(run);
+            }
+            Claimed::Closed => {
+                if self.chats[to].open.is_empty() {
+                    self.chats[to].waiting.clear();
+                }
+                self.closed(when, to);
             }
         }
+    }
+
+    fn join(&mut self, when: u32, to: usize) {
+        let Some(run) = &self.chats[to].running else {
+            return;
+        };
+        let lines = |world: &World| {
+            let transcript = read(world.conversations(), &conversation(to)).expect("read");
+            transcript.lines().len()
+        };
+        let before = lines(self);
+        join(
+            self.conversations(),
+            &conversation(to),
+            &run.run,
+            at(when),
+            &|_| true,
+        )
+        .expect("joined");
+        if lines(self) > before {
+            self.box_wrote(when, to);
+            let round = *self.chats[to].open.last().expect("the running round");
+            self.take_waiting(when, to, round);
+        }
+    }
+
+    /// Write `line` for the running round of `to`. True when it has one.
+    fn write_open(&mut self, when: u32, to: usize, line: BoxLine) -> bool {
+        let Some(run) = &self.chats[to].running else {
+            return false;
+        };
+        push_open(self.conversations(), &conversation(to), &run.run, &[line]).expect("written");
+        self.box_wrote(when, to);
+        true
+    }
+
+    fn answer(&mut self, when: u32, to: usize) {
+        let answer = Answer::replied(at(when), "I read it.".to_owned(), Vec::new(), Taint::Clean);
+        if self.write_open(when, to, BoxLine::Answer(answer)) {
+            self.closed(when, to);
+        }
+    }
+
+    /// The box's closing turn, just written, answers every open round of `to`.
+    fn closed(&mut self, when: u32, to: usize) {
+        self.box_wrote(when, to);
+        let place = self.told.turns.len();
+        for round in std::mem::take(&mut self.chats[to].open) {
+            self.told.rounds[round].answer = Some(place);
+        }
+        self.chats[to].running = None;
+        self.chats[to].last = None;
         self.told_of(to, By::Answer, BTreeSet::new());
     }
 
     /// A verb of the box makes a file and files it with its answer.
     fn make(&mut self, when: u32, to: usize, place: u8) {
+        let Some(&round) = self.chats[to].open.last() else {
+            return;
+        };
         let id = file(place).id;
-        self.uploads.held().copies.insert(id.clone());
         let looked_up = Entry::Said {
             at: at(when),
-            turn: Turn::Tool {
-                verb: ToolName::Verb(VerbName::MailPdf),
-                answer: "The letter.".to_owned(),
-                outcome: Outcome::Answered,
-                files: vec![Enclosed {
+            turn: Spoken::tool(
+                ToolName::Verb(VerbName::MailPdf),
+                "The letter.".to_owned(),
+                Outcome::Answered,
+                vec![Enclosed {
                     id: id.clone(),
                     name: "letter.pdf".to_owned(),
                     media: Enclosure::Pdf,
                     size: 9,
                     text: String::new(),
                 }],
-            },
+            ),
             by: None,
         };
-        push_older(self.conversations(), &conversation(to), &looked_up).expect("looked up");
-        self.told_of(to, By::Verb { answer: None }, BTreeSet::from([id]));
+        if self.chats[to].running.is_some() {
+            self.uploads.held().copies.insert(id.clone());
+        }
+        if self.write_open(when, to, BoxLine::Plain(looked_up)) {
+            let asked = self.told.rounds[round].questions.len();
+            self.told_of(to, By::Verb { round, asked }, BTreeSet::from([id]));
+        }
     }
 
     /// The turn just said, as told.
@@ -544,21 +715,28 @@ impl World {
         });
     }
 
-    /// A post takes a message only while the box holds each of its files. True when it did.
-    fn send(
-        &mut self,
-        when: u32,
-        to: usize,
-        places: BTreeSet<u8>,
-        ahead: u32,
-        answered: bool,
-    ) -> bool {
+    /// A file is not picked again while a message with it waits for the box and its device's clock
+    /// is still ahead: the migration would count that pick as sent.
+    fn upload(&mut self, when: u32, place: u8) {
+        let id = file(place).id;
+        let hidden = self.told.turns.iter().any(|turn| {
+            turn.files.contains(&id)
+                && matches!(turn.by, By::Person { claimed, answered: None, .. } if claimed > when)
+        });
+        if !hidden {
+            self.uploads.keep(&id, at(when));
+            self.told.uploaded.insert(id, when);
+        }
+    }
+
+    /// A post takes a message only while the box holds each of its files.
+    fn send(&mut self, when: u32, to: usize, places: BTreeSet<u8>, ahead: u32) {
         let files: Vec<Attachment> = places.into_iter().map(file).collect();
         if !files
             .iter()
             .all(|f| self.uploads.held().files.contains_key(&f.id))
         {
-            return false;
+            return;
         }
         for file in &files {
             self.uploads.sent(&file.id).expect("marked");
@@ -574,8 +752,20 @@ impl World {
             by: Some("ada".into()),
         };
         push_older(self.conversations(), &conversation(to), &said).expect("said");
-        self.told_of(to, By::Person { when, answered }, named);
-        true
+        let place = self.told.turns.len();
+        self.chats[to].waiting.push(place);
+        self.chats[to].last = Some(place);
+        let answered = None;
+        let claimed = when + ahead;
+        self.told_of(
+            to,
+            By::Person {
+                when,
+                claimed,
+                answered,
+            },
+            named,
+        );
     }
 }
 

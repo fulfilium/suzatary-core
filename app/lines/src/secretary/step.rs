@@ -114,29 +114,6 @@ impl Step {
         }
     }
 
-    /// Whether nothing before a line of this step was done for an answer after it: the box began
-    /// its round there, or had answered already. A question, a note or an act sent while the box
-    /// works stands among its lookups and bounds nothing.
-    #[must_use]
-    pub(crate) fn bounds_an_answer(&self) -> bool {
-        match self {
-            Step::Opened { .. } | Step::Answers | Step::Began { .. } => true,
-            Step::Asks
-            | Step::Edits
-            | Step::Noted
-            | Step::Acts
-            | Step::Works
-            | Step::Rewound { .. }
-            | Step::Proposed
-            | Step::Coding { .. }
-            | Step::Titled
-            | Step::Resealed { .. }
-            | Step::Erased { .. }
-            | Step::Still
-            | Step::Again { .. } => false,
-        }
-    }
-
     /// Whether a line of this step asks the box for an answer.
     #[must_use]
     pub(crate) fn asks(&self) -> bool {
