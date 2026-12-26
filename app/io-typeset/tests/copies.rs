@@ -1,5 +1,5 @@
 //! The render cache against the erasure of a slot: a privacy boundary, since a kept render is a
-//! copy of the words, and the erase question promises it is deleted with them.
+//! copy of the words, and the erase list promises it is deleted with them.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};

@@ -1615,7 +1615,7 @@ fn destroy<'l>(
             Holder::Renders => conversations.renders.forget(slot_of(line, name)),
             // The keys are destroyed below, together, once every other holder of each is
             // emptied, and the files by the caller; the rest are out of the box's reach, and the
-            // erase question names them.
+            // erase list names them.
             Holder::Keys
             | Holder::Uploads
             | Holder::HeldFiles

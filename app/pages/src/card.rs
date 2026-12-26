@@ -24,6 +24,7 @@ use viewtree::{Node, view};
 
 use crate::chrome::{Chips, link, para, prose};
 use crate::digest;
+use crate::erasure;
 use crate::form::{self, SECRET};
 
 use crate::named::Names;
@@ -96,28 +97,38 @@ pub enum Step {
     },
 }
 
-/// The fold of a card's details, named by the card.
+/// A fold of a card, named by the card.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
-pub(crate) struct Details(Key);
+pub(crate) enum CardFold {
+    Details(Key),
+    /// What an erase card's words are held by.
+    Erasure(Key),
+}
 
-impl fmt::Display for Details {
+impl fmt::Display for CardFold {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "details:{}", self.0.print())
+        match self {
+            CardFold::Details(key) => write!(f, "details:{}", key.print()),
+            CardFold::Erasure(key) => write!(f, "erasure:{}", key.print()),
+        }
     }
 }
 
-impl FromStr for Details {
+impl FromStr for CardFold {
     type Err = ();
 
     fn from_str(s: &str) -> Result<Self, ()> {
-        let (conversation, index) = s
-            .strip_prefix("details:")
-            .and_then(|rest| rest.rsplit_once('/'))
-            .ok_or(())?;
-        Ok(Details(Key {
+        let (fold, key) = s.split_once(':').ok_or(())?;
+        let (conversation, index) = key.rsplit_once('/').ok_or(())?;
+        let key = Key {
             conversation: conversation.to_owned(),
             index: index.parse().map_err(|_| ())?,
-        }))
+        };
+        match fold {
+            "details" => Ok(CardFold::Details(key)),
+            "erasure" => Ok(CardFold::Erasure(key)),
+            _ => Err(()),
+        }
     }
 }
 
@@ -154,6 +165,8 @@ pub enum Ev {
     Close,
     /// The details take this fold.
     Details(Fold),
+    /// The erase list takes this fold.
+    Erasure(Fold),
     Yes(usize),
     Dismiss,
     Drop,
@@ -219,7 +232,7 @@ pub(crate) struct Cards {
     /// `Refused` is an empty field that a tap met, until something is typed. Kept in memory only.
     entries: BTreeMap<Key, Entry>,
     /// The details the viewer opened or shut.
-    details: Folds<Details, 256>,
+    details: Folds<CardFold, 256>,
     /// Fixes the page sent: each goes on once its card has moved, since the place it goes on to is
     /// served only once the box has performed it.
     following: BTreeMap<Key, Follow>,
@@ -398,6 +411,13 @@ pub(crate) enum Placed<'a> {
     Settings,
 }
 
+/// Which of a card's folds are open.
+#[derive(Debug, Clone, Copy)]
+struct Opened {
+    details: Fold,
+    erasure: Fold,
+}
+
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Drawn<'a> {
     pub(crate) conversation: &'a str,
@@ -410,8 +430,11 @@ pub(crate) struct Drawn<'a> {
 }
 
 impl Cards {
-    fn details_of(&self, key: &Key) -> Fold {
-        self.details.of(&Details(key.clone()), Fold::Shut)
+    fn folds_of(&self, key: &Key) -> Opened {
+        Opened {
+            details: self.details.of(&CardFold::Details(key.clone()), Fold::Shut),
+            erasure: self.details.of(&CardFold::Erasure(key.clone()), Fold::Shut),
+        }
     }
 
     /// The cards whose details are open, as the restore shelf names them.
@@ -474,11 +497,20 @@ impl Cards {
     ) -> Vec<Out> {
         match &ev {
             Ev::Details(to) => {
-                self.details.set(Details(key.clone()), *to).ok();
+                self.details.set(CardFold::Details(key.clone()), *to).ok();
+                return Vec::new();
+            }
+            Ev::Erasure(to) => {
+                self.details.set(CardFold::Erasure(key.clone()), *to).ok();
                 return Vec::new();
             }
             Ev::Open(Step::Confirming { .. }) => {
-                self.details.set(Details(key.clone()), Fold::Open).ok();
+                self.details
+                    .set(CardFold::Details(key.clone()), Fold::Open)
+                    .ok();
+                self.details
+                    .set(CardFold::Erasure(key.clone()), Fold::Shut)
+                    .ok();
             }
             Ev::Entered(entry) => {
                 self.entries.insert(key.clone(), *entry);
@@ -513,24 +545,7 @@ impl Cards {
                         },
                     );
                 }
-                let notice = (hold_ms > 0).then(|| {
-                    let said = if matches!(
-                        (&answer, &row.act),
-                        (
-                            Answering::Tap { .. },
-                            ProposedAct::Email { .. } | ProposedAct::Forward { .. }
-                        )
-                    ) {
-                        "Sending"
-                    } else {
-                        "Answered"
-                    };
-                    Out::Offer(
-                        format!("{said}: {}", row.card.title),
-                        key.clone(),
-                        u64::from(hold_ms),
-                    )
-                });
+                let notice = held_notice(key, row, &answer, hold_ms);
                 let then = Then { yes };
                 (
                     rest,
@@ -648,7 +663,7 @@ impl Cards {
             self.entry(&key),
             &key,
             &self.stance(&key, d.row),
-            self.details_of(&key),
+            self.folds_of(&key),
         );
         let mut el = viewtree::node::el(viewtree::Tag::Div);
         for (a, v) in attrs {
@@ -701,7 +716,7 @@ fn wants(key: &Key, row: &ProposalRow, ui: &Ui, ev: Ev, value: Value) -> Wants {
         }),
         Ev::Typed(text) => Wants::Ui(Ui { text, ..ui.clone() }),
         Ev::Close => Wants::Ui(Ui::default()),
-        Ev::Details(_) | Ev::Entered(_) => Wants::Ui(ui.clone()),
+        Ev::Details(_) | Ev::Erasure(_) | Ev::Entered(_) => Wants::Ui(ui.clone()),
         Ev::Yes(n) => match performing.get(n) {
             Some(a) => yes(key, row, a, ui, value),
             None => Wants::Ui(ui.clone()),
@@ -1367,13 +1382,44 @@ impl Pending {
     }
 }
 
+/// The notice offered while an answer is held, so that it can be taken back.
+fn held_notice(key: &Key, row: &ProposalRow, answer: &Answering, hold_ms: u32) -> Option<Out> {
+    (hold_ms > 0).then(|| {
+        let said = if matches!(
+            (answer, &row.act),
+            (
+                Answering::Tap { .. },
+                ProposedAct::Email { .. } | ProposedAct::Forward { .. }
+            )
+        ) {
+            "Sending"
+        } else {
+            "Answered"
+        };
+        Out::Offer(
+            format!("{said}: {}", row.card.title),
+            key.clone(),
+            u64::from(hold_ms),
+        )
+    })
+}
+
+/// What goes and what stays, under an erase card that is being asked.
+fn erase_list(row: &ProposalRow, acting: &Acting, key: &Key, open: Fold) -> Option<Node<Ev>> {
+    let asked = matches!(acting, Acting::Confirming(..));
+    (asked && matches!(row.act, ProposedAct::Erase { .. })).then(|| {
+        let id = format!("erasure-{}", key.print());
+        erasure::fold(open, id, Ev::Erasure(open.flip()))
+    })
+}
+
 fn view(
     d: Drawn<'_>,
     ui: &Ui,
     entry: Entry,
     key: &Key,
     stance: &Stance<'_>,
-    open: Fold,
+    open: Opened,
 ) -> (Vec<(viewtree::Attr, String)>, Parts) {
     let row = d.row;
     let card = &row.card;
@@ -1406,12 +1452,13 @@ fn view(
             flags.into_iter().map(|f| para("diffflag", f)).collect::<Vec<_>>(),
         ] }
     });
-    let details = details(d, key, open, carried);
+    let details = details(d, key, open.details, carried);
     let outcome =
         (row.state != ProposalState::Standing).then(|| para("proposaloutcome", said(row)));
     let acting = acting(d, ui, &shown, stance);
     let asked = asked_value(d, &acting, key, entry);
     let acts = acts(d, &acting, ui, key, entry, &shown, reply.as_ref());
+    let erasure = erase_list(row, &acting, key, open.erasure);
     let session = (!row.state.asks())
         .then(|| {
             row.coding
@@ -1469,6 +1516,7 @@ fn view(
         session,
         asked,
         acts,
+        erasure,
     ];
     (attrs, parts)
 }

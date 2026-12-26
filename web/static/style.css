@@ -3368,6 +3368,41 @@ h1[tabindex="-1"]:focus {
   margin-top: var(--s-1h);
 }
 
+.turnerase > .eraseask,
+.turnerase > .proposalconfirm,
+.turnerase > .eraselist {
+  flex-basis: 100%;
+}
+
+.turnerase > .eraseask {
+  font-weight: 600;
+}
+
+/* The open list takes the width it is given and asks for none: a turn's bubble would widen
+   to hold it, and move the buttons. */
+.eraselist > .prosopon-fold-body {
+  contain: inline-size;
+}
+
+.eraselist > .prosopon-fold {
+  color: var(--note);
+  font: var(--t-note);
+}
+
+.erasepart {
+  font: var(--t-note);
+  color: var(--note);
+}
+
+.erasepart > p {
+  margin: var(--s-near) 0 0;
+}
+
+.erasepart > ul {
+  margin: 0;
+  padding-left: var(--s-3);
+}
+
 .turnerase > .act-erase:not(.confirming) {
   padding: 0 var(--s-1h);
   border: 0;
