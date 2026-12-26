@@ -187,8 +187,8 @@ impl<E: Opened, N: Rows<E>, const SIGNATURES: bool> Store<E, N, SIGNATURES> {
     }
 
     /// The frame of `literals`, a JSON array, written as the tab's own, made and not taken, as
-    /// [`Store::let_go`]'s is: what [`Store::append`] made beside its signatures. A write that was let go is written again, in its
-    /// next turn; any other this replica already holds keeps its answer.
+    /// [`Store::let_go`]'s is: what [`Store::append`] made beside its signatures. A write that was let go or refused for good is
+    /// written again, in its next turn; any other this replica already holds keeps its answer.
     pub fn writing(&self, literals: &str) -> Result<Vec<u8>, JsError> {
         let literals: Vec<String> = parsed("literals", literals)?;
         let schema = E::vocabulary();
@@ -248,10 +248,12 @@ impl<E: Opened, N: Rows<E>, const SIGNATURES: bool> Store<E, N, SIGNATURES> {
     }
 
     /// `[{hash, literal}]`: `events`, a JSON array of prints, each sealed as a `Change` over the
-    /// kept reading and the changes before it, made and not taken; none for a twin. The replica
-    /// takes them only through [`Store::writing`] and [`Store::apply`], once the caller kept the
-    /// frame, so a move the device could not keep is not held either. A failed append leaves no
-    /// reading kept, so the next question makes one afresh.
+    /// kept reading and the changes before it, made and not taken; none for a twin, unless the
+    /// twin is held refused for good: that object is handed back, so that [`Store::writing`]
+    /// starts its next turn. The replica takes them only through [`Store::writing`] and
+    /// [`Store::apply`], once the caller kept the frame, so a move the device could not keep is
+    /// not held either. A failed append leaves no reading kept, so the next question makes one
+    /// afresh.
     pub fn append(&mut self, events: &str) -> Result<String, JsError> {
         let events: Vec<String> = parsed("events", events)?;
         let mut read = match self.read.take() {
@@ -264,6 +266,16 @@ impl<E: Opened, N: Rows<E>, const SIGNATURES: bool> Store<E, N, SIGNATURES> {
                 prodrome_wasm_exports::append(&mut read, event, None).map_err(refused)?;
             let appended: Appended = parsed("append", &appended)?;
             changes.extend(appended.objects);
+            changes.extend(
+                self.replica
+                    .refusals()
+                    .into_iter()
+                    .filter(|(o, ..)| o.name().to_hex() == appended.hash)
+                    .map(|(o, ..)| Text {
+                        hash: appended.hash.clone(),
+                        text: o.literal().to_owned(),
+                    }),
+            );
         }
         if changes.is_empty() {
             self.read = OnceCell::from(Ok(read));
@@ -733,6 +745,7 @@ pub(crate) struct Lacking {
 /// What the Prodrome's `append` answers.
 #[derive(serde::Deserialize)]
 struct Appended {
+    hash: String,
     objects: Vec<Text>,
 }
 

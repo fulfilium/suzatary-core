@@ -412,6 +412,25 @@ mod tests {
             .expect("kept");
     }
 
+    #[test]
+    fn a_refused_act_done_again_is_handed_to_the_box_again() {
+        let mut chain = begun();
+        act(&mut chain, "alpha", "first");
+        let first = named(&chain, "alpha");
+        chain.refuse(&posted(&first), "no").expect("refused");
+        act(&mut chain, "alpha", "first");
+        let read = reading(&chain);
+        assert_eq!(read["todos"], serde_json::json!({ "alpha": "Sending" }));
+        let rows: Vec<Vec<serde_json::Value>> =
+            serde_json::from_str(&chain.0.unsent().expect("unsent")).expect("json");
+        let sent: Vec<_> = rows
+            .iter()
+            .flatten()
+            .map(|r| (&r["hash"], &r["turn"]))
+            .collect();
+        assert_eq!(serde_json::json!(sent), serde_json::json!([[first[0], 1]]));
+    }
+
     /// The post of `names`, each in its first turn.
     fn posted(names: &[String]) -> String {
         let turns: Vec<_> = names.iter().map(|name| (name, 0)).collect();
