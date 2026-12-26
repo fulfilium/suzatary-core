@@ -107,10 +107,12 @@ export interface Core {
   /** The decision of answering the card `proposal` with `tap` (a `storeset.Tap`, a typed value naming the key `to` it is sealed to
    * with the 32 bytes `entropy` drew), as its print. */
   decide_answer: (proposal: string, at: string, actor: string, tap: string, entropy: Uint8Array) => string;
-  /** The decision of the ask `ask` (a page's `Act` of the box, as JSON), as its print. */
-  decide_ask: (ask: string, at: string, actor: string) => string;
+  /** The decision of `chosen` (a `decisions.Chosen`, as JSON), as its print. */
+  decide: (chosen: string, at: string, actor: string) => string;
   /** The event, a canonical print, that a decision's print makes as an object of its store. */
   decision_event: (decision: string) => string;
+  /** What a decision is about: a todo, a card, an ask, a topic's target. */
+  decision_subject: (decision: string) => string;
   /** `{standing, settling}` of a journal row's `tried` and what its store says (`Seen`), as JSON. */
   decision_reading: (tried: string, seen: string, hold: string, now: number) => string;
   /** `{hash, text}`: the `Signed`, refused unless `signature` verifies. */
@@ -436,8 +438,8 @@ interface Printed {
 
 export interface TopicReading {
   bar: () => string;
-  /** `[<event>, …]`: what makes the reading hold `write`, a JSON `topics.Write`, none where it already does. */
-  plan: (write: string, at: string, actor: string) => string;
+  /** `[<event>, …]`: what the topic write `decision` still needs over this reading, none where it already holds. */
+  spell: (decision: string) => string;
   free: () => void;
 }
 

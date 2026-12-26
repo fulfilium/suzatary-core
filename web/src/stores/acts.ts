@@ -78,7 +78,7 @@ export namespace acts {
         await reviseAct(a.todo, a.how)
         return {}
       case "Topic":
-        await storesync.write(a.write, time.moment())
+        await storesync.decide({ type: "Topic", write: a.write }, time.moment())
         return {}
       case "Answer": {
         const { conversation, index, proposal } = a.at
@@ -94,7 +94,7 @@ export namespace acts {
       case "CancelWatch":
       case "Build":
       case "Replace":
-        await storesync.ask(a, time.moment())
+        await storesync.decide({ type: "Ask", ask: a }, time.moment())
         return {}
       // The page names the token by its digest; the shell holds the one the app last told.
       case "Register":

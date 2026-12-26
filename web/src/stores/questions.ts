@@ -47,12 +47,11 @@ import {
 } from "./core"
 import chainsync from "./chainsync"
 import literals from "./literals"
-import type topics from "./topics"
+import type decisions from "./decisions"
 import excluded from "./excluded"
 import type heads from "../prodrome/heads"
 import lanes from "../prodrome/lanes"
 import phases from "../prodrome/phases"
-import type decisions from "./decisions"
 import storeset from "./storeset"
 import storeevents from "./storeevents"
 import stream from "../prosopon/stream"
@@ -189,14 +188,12 @@ export namespace questions {
     // Answered once the lines of the conversations the rounds are in are held; null while what the device holds
     // says no round yet.
     Stream: { q: { readonly chosen: readonly string[]; readonly pages: number }; a: Whole<Worded<Dressed<Streamed>> | null> }
-    // A refusal fails in the box's words.
-    Topic: { q: { readonly write: topics.Write; readonly at: string; readonly actor: string }; a: null }
     // Sealed as this tab's line, read at once and handed over behind the answer: its name and its conversation.
     Line: { q: { readonly line: storeset.Line; readonly at: string; readonly actor: string }; a: storeset.Told }
     Acted: { q: { readonly lines: readonly string[] }; a: null }
     Tap: { q: { readonly proposal: string; readonly tap: storeset.Tap; readonly at: string; readonly actor: string; readonly holdMs: number }; a: null }
-    // Sealed as this tab's ask and handed over behind the answer; nothing where the ask waits already.
-    Ask: { q: { readonly ask: string; readonly at: string; readonly actor: string }; a: null }
+    // Kept as this tab's and handed over behind the answer; a change the core refuses fails in its words.
+    Decide: { q: { readonly chosen: decisions.Chosen; readonly at: string; readonly actor: string }; a: null }
     // The asks a page draws, as JSON: each as its latest asking stands in the asks store this tab holds.
     Asked: { q: Readonly<Record<never, never>>; a: string }
   }
@@ -567,8 +564,6 @@ export namespace questions {
           ).then(async (w): Promise<Whole<Worded<Dressed<Streamed>> | null>> =>
             w.type === "Held" ? { type: "Held", v: w.v === null ? null : await dressing(w.v.read, w.v.blocks, []) } : w,
           )
-        case "Topic":
-          return stores.write(q.write, q.at, q.actor).then(() => null)
         case "Line":
           return stores.seal(q.line, q.at, q.actor)
         case "Acted":
@@ -581,8 +576,8 @@ export namespace questions {
           return stores.decisions.letGoRow(q.id).then(() => null)
         case "Tap":
           return stores.tap(q.proposal, q.tap, q.at, q.actor, q.holdMs).then(() => null)
-        case "Ask":
-          return stores.ask(q.ask, q.at, q.actor).then(() => null)
+        case "Decide":
+          return stores.decide(q.chosen, q.at, q.actor).then(() => null)
         case "Asked":
           return stores.asked()
       }

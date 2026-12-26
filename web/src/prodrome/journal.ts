@@ -195,7 +195,8 @@ export namespace journal {
   }
 
   // What spelling a decision into its store came to: it is spelled, or why it could not be.
-  export type Spelling<W> = { readonly type: "Spelled" } | { readonly type: "Failed"; readonly why: W }
+  // `Nothing` is a store that already holds what the decision asks for: the decision made no object, and its row goes.
+  export type Spelling<W> = { readonly type: "Spelled" } | { readonly type: "Nothing" } | { readonly type: "Failed"; readonly why: W }
   export type Observed<W> = { readonly type: "Seen"; readonly seen: readonly Seen[] } | { readonly type: "Failed"; readonly why: W }
 
   // What a store lends its settling.
@@ -205,6 +206,8 @@ export namespace journal {
     readonly turn: <R>(f: () => Promise<R>) => Promise<R | null>
     readonly observe: (e: Entry<S, W>) => Observed<W>
     readonly reading: (e: Entry<S, W>, seen: readonly Seen[]) => Reading<W>
+    // What the decision is about.
+    readonly subject: (e: Entry<S, W>) => string
     // Never throws: a failure is the reason it came to.
     readonly spell: (e: Entry<S, W>, seen: readonly Seen[]) => Promise<Spelling<W>>
     readonly now: () => number
@@ -212,6 +215,7 @@ export namespace journal {
 
   // Each decision kept for `store`, read again inside the store's turn since another tab may have settled it: one the box
   // took is let go, one no object spells is spelled, and a try that failed is marked so and tried again at the next settling.
+  // One that failed holds back the later ones about its subject that no object spells yet, and no other.
   // Answers how many it spelled and how many still could not be made. Idempotent: an object that spells a decision is never
   // spelled again.
   export type Settled = { readonly spelled: number; readonly unmade: number }
@@ -219,12 +223,17 @@ export namespace journal {
     if ((await j.rows(store)).length === 0) return { spelled: 0, unmade: 0 }
     let spelled = 0
     let unmade = 0
+    const behind = new Set<string>()
+    const failed = async (e: Entry<S, W>, why: W): Promise<void> => {
+      await j.failed(e.id, why, fx.now())
+      behind.add(fx.subject(e))
+      unmade += 1
+    }
     await fx.turn(async () => {
       for (const e of await j.rows(store)) {
         const seen = fx.observe(e)
         if (seen.type === "Failed") {
-          await j.failed(e.id, seen.why, fx.now())
-          unmade += 1
+          await failed(e, seen.why)
           continue
         }
         switch (fx.reading(e, seen.seen).settling) {
@@ -234,11 +243,11 @@ export namespace journal {
           case "Wait":
             break
           case "Spell": {
+            if (behind.size > 0 && e.spelled.length === 0 && behind.has(fx.subject(e))) break
             const made = await fx.spell(e, seen.seen)
-            if (made.type === "Failed") {
-              await j.failed(e.id, made.why, fx.now())
-              unmade += 1
-            } else {
+            if (made.type === "Failed") await failed(e, made.why)
+            else if (made.type === "Nothing") await j.drop(e.id)
+            else {
               spelled += 1
               if (e.tried.type === "Failed") await j.mended(e.id)
             }

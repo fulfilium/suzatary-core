@@ -38,13 +38,6 @@ impl TopicReading {
         json(&suzatary_topics::secretary::topics::reading::bar(&self.0))
     }
 
-    /// The events, printed as a JSON array, that make the reading hold `write`, a JSON
-    /// `{type: "Add" | "Remove", target, topic}` or `{type: "Rename", from, to}`: none where it
-    /// already does.
-    pub fn plan(&self, write: &str, at: &str, actor: &str) -> Result<String, JsError> {
-        self.planned(&parsed("a topic write", write)?, at, actor)
-    }
-
     /// The events, printed as a JSON array, the topic write `decision` still needs over this
     /// reading: none where it already holds.
     pub fn spell(&self, decision: &str) -> Result<String, JsError> {

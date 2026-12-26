@@ -95,7 +95,7 @@ export namespace written {
 
     const telling = new core.Telling()
     const told = async (e: Entry, made: ToTell): Promise<void> => {
-      if (e.settle === undefined) for (const sentence of made.said) say(sentence)
+      for (const sentence of made.said) say(sentence)
       if (made.seen.length > 0) await e.told?.seen(made.seen)
     }
 

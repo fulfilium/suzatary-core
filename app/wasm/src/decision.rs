@@ -189,23 +189,34 @@ pub fn decide(chosen: &str, at: &str, actor: &str) -> Result<String, JsError> {
     .printed()
 }
 
-/// The decision of the ask `ask`, as its print.
-#[wasm_bindgen]
-pub fn decide_ask(ask: &str, at: &str, actor: &str) -> Result<String, JsError> {
-    Decision {
-        at: at.to_owned(),
-        actor: actor.to_owned(),
-        chose: Chose::Ask {
-            ask: parsed("an ask", ask)?,
-        },
-    }
-    .printed()
-}
-
 /// The event `decision` (an answer or an ask) is as an object.
 #[wasm_bindgen]
 pub fn decision_event(decision: &str) -> Result<String, JsError> {
     parsed::<Decision>("a decision", decision)?.event()
+}
+
+/// What `decision` is about: two decisions about one subject are first spelled in the order they
+/// were kept.
+#[wasm_bindgen]
+pub fn decision_subject(decision: &str) -> Result<String, JsError> {
+    match parsed::<Decision>("a decision", decision)?.chose {
+        Chose::Answer { proposal, .. } | Chose::Vouch { proposal, .. } => json(&proposal),
+        Chose::Ask { ask } => json(&ask),
+        Chose::Topic { write } => match write {
+            TopicWrite::Add { target, .. } | TopicWrite::Remove { target, .. } => json(&target),
+            TopicWrite::Rename { from, .. } => json(&from),
+        },
+        Chose::Write { write, .. } => match write {
+            TodoWrite::Add { todo } => match &todo.id {
+                Some(id) => json(id),
+                None => json(&todo),
+            },
+            TodoWrite::Update { update } => json(&update.todo),
+            TodoWrite::Edit { edited } => json(&edited.todo),
+            TodoWrite::Level { level } => json(&level.situation),
+            TodoWrite::Lifecycle { todo, .. } | TodoWrite::Revise { todo, .. } => json(&todo),
+        },
+    }
 }
 
 /// The event of the vouch `decision`, with `signature` by the trusted `key` of the name

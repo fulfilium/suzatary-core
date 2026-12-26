@@ -6,7 +6,6 @@ import { CoreError } from "./core"
 import remote from "./remote"
 import type questions from "./questions"
 import type linesync from "./linesync"
-import type acts from "./acts"
 import lanes from "../prodrome/lanes"
 import type storeset from "./storeset"
 import chains, { heardChain } from "./sync"
@@ -14,7 +13,7 @@ import { told } from "./said"
 import readings from "./readings"
 import copies from "./copies"
 import stores from "./stores"
-import type topics from "./topics"
+import type decisions from "./decisions"
 import app from "../app/app"
 import inflight from "../app/inflight"
 import once from "../algebra/once"
@@ -94,16 +93,6 @@ export namespace storesync {
   type Streamed = questions.Answer<"Stream"> extends questions.Whole<infer A> ? A : never
   export const streamed = (chosen: readonly string[], pages: number, lane: lanes.Lane): Promise<remote.Stood<Streamed>> => over({ type: "Stream", chosen, pages }, true, lane).then(s => remote.restood(s, held))
 
-  // `w` written by the worker as this tab's actor, kept, and handed to the box with the next sync; a refusal is thrown.
-  export const write = async (w: topics.Write, at: string): Promise<void> => {
-    const actor = app.actor(app.now())
-    if (actor === null) throw new Error("this device only reads, so it writes no topic")
-    // Held as the page's own writes are, so a reload waits for the worker to keep it.
-    const start = performance.now()
-    await inflight.held(remote.ask({ type: "Topic", write: w, at, actor }, "Page"))
-    measure("write:worker", start)
-  }
-
   // `line` sealed by the worker as this tab's actor, read at once and handed to the box: its name and conversation,
   // answered once the box holds a line that begins a conversation, and at once for a rename. A refusal is thrown in
   // the box's words.
@@ -124,12 +113,14 @@ export namespace storesync {
     await inflight.held(remote.ask({ type: "Tap", proposal, tap, at, actor, holdMs }, "Page"))
   }
 
-  // The ask `ask` sealed by the worker as this tab's actor and kept before this answers; the box performs it behind the
-  // answer, and the asks store holds what it answered.
-  export const ask = async (ask: acts.Boxed, at: string): Promise<void> => {
+  // What the person chose, kept by the worker as this tab's actor before this answers, and handed to the box behind the
+  // answer. A change the core refuses is thrown. Held as the page's own writes are, so a reload waits for the worker to keep it.
+  export const decide = async (chosen: decisions.Chosen, at: string): Promise<void> => {
     const actor = app.actor(app.now())
-    if (actor === null) throw new Error("this device only reads, so it asks nothing")
-    await inflight.held(remote.ask({ type: "Ask", ask: JSON.stringify(ask), at, actor }, "Page"))
+    if (actor === null) throw new Error("this device only reads, so it changes nothing")
+    const start = performance.now()
+    await inflight.held(remote.ask({ type: "Decide", chosen, at, actor }, "Page"))
+    measure("write:worker", start)
   }
 
   // The asks a page draws, each as its latest asking stands, in the text a page parses.
@@ -137,7 +128,6 @@ export namespace storesync {
 
   // The person acted on the refusals of the own lines named `lines`, by the worker, which lets their words go.
   export const acted = (lines: readonly string[]): Promise<void> => inflight.held(remote.ask({ type: "Acted", lines }, "Page")).then(() => undefined)
-
 
   // What the lines of the conversation `id` on this device say of `about`; nothing is fetched for it.
   export const talk = (id: string, about: string, lane: lanes.Lane): Promise<questions.Talked> => over({ type: "Talk", id, about }, false, lane).then(s => s.v)
