@@ -37,6 +37,9 @@ export function required(name: string): string {
   return value;
 }
 
+/** The middle of the runs, the lower of the two where their count is even: always a run that happened. */
+export const median = (xs: readonly number[]): number => [...xs].sort((a, b) => a - b)[Math.floor((xs.length - 1) / 2)] ?? NaN;
+
 /** The read side, gated to a viewer who is not an actor, so its chain cannot change. */
 export const BASE = required("E2E_BASE");
 

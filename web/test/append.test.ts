@@ -2,7 +2,6 @@
 
 import { test } from "node:test"
 import assert from "node:assert/strict"
-import { createHash } from "node:crypto"
 import { readFileSync } from "node:fs"
 
 import type { Named, Todos } from "../src/stores/core"
@@ -11,6 +10,7 @@ import cast from "./cast"
 import { appended, core, verified } from "./core"
 import { entriesOf } from "./held"
 import { forAll, type Rng } from "./gen"
+import { sha256 } from "./print"
 
 const chain = JSON.parse(readFileSync("app/api/tests/web/chain.json", "utf8")) as {
   links: Named[]
@@ -21,7 +21,6 @@ const actor = cast.world.owner.actor
 const ids = [cast.world.todos.urgent.id, cast.world.todos.flat.id, cast.world.todos.checklist.id, cast.world.todos.high.id]
 const AT = "2026-09-30T00:00:00"
 
-const sha = (text: string): string => createHash("sha256").update(text, "utf8").digest("hex")
 
 /** A replica's acts, each sealed by the one core instance that read it: the objects cross once per act. */
 const writing = <T>(held: readonly Named[], write: (append: (event: string) => readonly Named[]) => T): T => {
@@ -50,7 +49,7 @@ test("an act is a Change over its todo's heads in this replica, named by the sha
   const event = lifecycleEvent(core, "Completed", todo, "2026-09-10T12:00:00", actor)
   const [object, ...more] = writing(base, append => append(event))
   assert.ok(object !== undefined && more.length === 0, "one new object")
-  assert.equal(object.hash, sha(object.literal), "the name is what the box rehashes")
+  assert.equal(object.hash, sha256(object.literal), "the name is what the box rehashes")
   const found = /^Change\(genesis='([0-9a-f]{64})', deps=\(([^)]*)\), event=(.*)\)$/.exec(object.literal)
   assert.ok(found !== null, object.literal)
   assert.equal(found[3], event)

@@ -5,7 +5,6 @@
  * assertions are the tests'.
  */
 
-import { createHash } from "node:crypto";
 import { spawn } from "node:child_process";
 import type { ChildProcess } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, rmdirSync, writeFileSync } from "node:fs";
@@ -13,6 +12,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import * as box from "../src/wire/box";
 import { BASELINE_MS, WAIT_MS } from "./budget";
+import { sha256 } from "../test/print";
 
 const sleep = (ms: number): Promise<void> => new Promise((done) => setTimeout(done, ms));
 
@@ -812,7 +812,7 @@ export class Page {
       heads: [],
       adopted: [],
       already: [],
-      refused: printsIn(JSON.parse(body)).map((print) => ({ hash: createHash("sha256").update(print, "utf8").digest("hex"), reason: this.refusal, kind: this.refusalKind })),
+      refused: printsIn(JSON.parse(body)).map((print) => ({ hash: sha256(print), reason: this.refusal, kind: this.refusalKind })),
       since: "Known",
       frontier: { digest: "9".repeat(64), count: 1 },
       epoch: 1,

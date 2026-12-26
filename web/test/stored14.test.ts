@@ -19,6 +19,7 @@ import idb from "../src/app/idb"
 import { REPLICA } from "../src/stores/objects"
 import replicalog from "../src/prodrome/replicalog"
 import questions from "../src/stores/questions"
+import { hex } from "../src/prodrome/hash"
 
 // The clock both engines pulled at: every `at` a frame or a row keeps is this.
 const AT = 1_798_000_000_000
@@ -47,7 +48,6 @@ const stood = Object.fromEntries(Object.entries(recorded).filter(([name]) => nam
 const earlier = read<string[]>("asked.json").filter(path => !path.startsWith("/api/stores/inbox/") && !path.startsWith("/api/stores/lines/") && !/^\/api\/[a-z][a-z0-9-]*\/objects/.test(path))
 
 const bytes = (hex: string): Uint8Array => Uint8Array.from(hex.match(/../g) ?? [], h => parseInt(h, 16))
-const hex = (b: Uint8Array): string => Array.from(b, x => x.toString(16).padStart(2, "0")).join("")
 const decoded = (v: unknown): unknown =>
   Array.isArray(v)
     ? v.map(decoded)

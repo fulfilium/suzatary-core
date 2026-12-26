@@ -18,7 +18,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
-import { createHash } from "node:crypto";
 
 import type { Todos } from "../src/stores/core";
 import type { CoreEnv } from "./evaluate";
@@ -29,6 +28,7 @@ import { built } from "./built";
 import { appended, core, keyAdded, provenanceOf, standingOf, termOf, verified } from "./core";
 import { linked, linkedKnots } from "./evaluate";
 import { lifecycleEvent, objectsOf, signedObject } from "../src/stores/core";
+import { device, named, sha256 } from "./print";
 
 /** The SEEDED vectors, from the Prodrome's `conformance/`. */
 const vectors = <T>(name: string): T => JSON.parse(readFileSync(`${built("SUZATARY_PRODROME_CONFORMANCE")}/${name}.json`, "utf8")) as T;
@@ -213,7 +213,7 @@ test("a lifecycle event the core spelled appends to the live chain as a change t
   assert.match(object.literal, /^Change\(genesis='[0-9a-f]{64}', deps=\(/);
   assert.equal(
     object.hash,
-    createHash("sha256").update(object.literal, "utf8").digest("hex"),
+    sha256(object.literal),
     "the name is sha256 of the print, which is what the box rehashes on receipt",
   );
   const verdict = verified([...objects, object]);
@@ -250,22 +250,18 @@ test("the module reads escaped markup back as its prose, and leaves a person's m
 // SPEC law 42: a device's WebCrypto signature, through the core.
 
 test("a signature this browser makes with WebCrypto is one the core seals, and a moved one is refused", async () => {
-  const pair = await crypto.subtle.generateKey({ name: "Ed25519" }, false, ["sign", "verify"]);
-  if (!("privateKey" in pair)) throw new Error("no key pair");
-  const raw = new Uint8Array(await crypto.subtle.exportKey("raw", pair.publicKey));
-  const key = { public: Array.from(raw, (b) => b.toString(16).padStart(2, "0")).join(""), key: pair.privateKey };
-  const genesis = "Genesis(label='todos', nonce='00000000000000000000000000000000')";
-  const named = { hash: createHash("sha256").update(genesis, "utf8").digest("hex"), literal: genesis };
-  const signature = await signer.sign(key, named.hash);
-  const sealed = signedObject(core, named.hash, key.public, signature);
-  assert.match(sealed.literal, new RegExp(`^Signed\\(object='${named.hash}', key='${key.public}'`));
-  assert.equal(sealed.hash, createHash("sha256").update(sealed.literal, "utf8").digest("hex"), "named by its own print");
+  const key = await device();
+  const genesis = named("Genesis(label='todos', nonce='00000000000000000000000000000000')");
+  const signature = await signer.sign(key, genesis.hash);
+  const sealed = signedObject(core, genesis.hash, key.public, signature);
+  assert.match(sealed.literal, new RegExp(`^Signed\\(object='${genesis.hash}', key='${key.public}'`));
+  assert.equal(sealed.hash, sha256(sealed.literal), "named by its own print");
   const other = "0".repeat(64);
   assert.throws(() => signedObject(core, other, key.public, signature), /does not verify/);
 
   // A key no root registered is untrusted, and the registration a card would ask for has a name a device can sign.
-  assert.equal(standingOf([named], "1".repeat(64), "ada", key.public), "untrusted");
-  assert.match(keyAdded([named], "ada", key.public), /^[0-9a-f]{64}$/);
-  const wrote = provenanceOf([named, sealed], null);
+  assert.equal(standingOf([genesis], "1".repeat(64), "ada", key.public), "untrusted");
+  assert.match(keyAdded([genesis], "ada", key.public), /^[0-9a-f]{64}$/);
+  const wrote = provenanceOf([genesis, sealed], null);
   assert.deepEqual(wrote, [], "a genesis and a signature carry no actor's word");
 });

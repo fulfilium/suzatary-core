@@ -4,18 +4,18 @@
 
 import { test } from "node:test"
 import assert from "node:assert/strict"
-import { createHash } from "node:crypto"
 
 import type { ObjectStore } from "../src/stores/core"
 import type { StoredObject } from "../src/wire/generated/wire"
 import { core } from "./core"
 import { storeOf } from "./held"
 import { forAllAsync, type Rng } from "./gen"
+import signer from "../src/stores/signer"
+import { device, named, sha256 } from "./print"
 
-const sha = (s: string): string => createHash("sha256").update(s, "utf8").digest("hex")
 const genesis = (label: string): StoredObject => {
   const literal = `Genesis(label='${label}', nonce='${"0".repeat(32)}')`
-  return { hash: sha(literal), literal }
+  return named(literal)
 }
 const at = (n: number): string => new Date(Date.UTC(2026, 10, 14, 8, 0, 0) + n * 1000).toISOString().replace("Z", "")
 const datetime = (n: number): string => {
@@ -72,7 +72,7 @@ const aliasing = (s: ObjectStore, r: Rng, n: number): string | undefined => {
   return e
 }
 const refusal = (_: ObjectStore, r: Rng, n: number): string =>
-  `Refused(request='${sha(String(r.int(1e9)))}', at=${datetime(n)}, actor='box', store='${r.pick(["topics", "topic-aliases"])}', reason='rests on what this box does not hold')`
+  `Refused(request='${sha256(String(r.int(1e9)))}', at=${datetime(n)}, actor='box', store='${r.pick(["topics", "topic-aliases"])}', reason='rests on what this box does not hold')`
 
 // The box's store: its genesis, then writes as `event` plans them over what is written so far.
 const written = (label: string, make: () => ObjectStore, event: (s: ObjectStore, r: Rng, n: number) => string | undefined) => (r: Rng): StoredObject[] => {
@@ -94,11 +94,8 @@ const KINDS: readonly Kind[] = [
   { name: "asks", make: () => new core.Asks(), registers: false, box: written("asks", () => new core.Asks(), refusal), event: refusal },
 ]
 
-const hex = (bytes: ArrayBuffer): string => Array.from(new Uint8Array(bytes), b => b.toString(16).padStart(2, "0")).join("")
-const key = (await crypto.subtle.generateKey({ name: "Ed25519" }, false, ["sign", "verify"])) as CryptoKeyPair
-const publicKey = hex(await crypto.subtle.exportKey("raw", key.publicKey))
-const signature = async (name: string): Promise<string> =>
-  hex(await crypto.subtle.sign({ name: "Ed25519" }, key.privateKey, new TextEncoder().encode(`prodrome object ${name}`)))
+const key = await device()
+const signature = (name: string): Promise<string> => signer.sign(key, name)
 
 test("law: for every store of objects, an append extends the kept reading to the reading of the same objects made afresh, and writes what an append to that fresh store writes", async () => {
   for (const kind of KINDS) {
@@ -114,7 +111,7 @@ test("law: for every store of objects, an append extends the kept reading to the
           const fresh = afresh(s, kind.make)
           const [f, own] = [frameOf(fresh, changesOf(fresh, e)), changesOf(s, e)]
           // Half the writes are signed as the tab writes them, in the one move that keeps them.
-          const signatures = r.bool() ? await Promise.all(own.map(async c => (JSON.parse(core.signed(c.hash, publicKey, await signature(c.hash))) as { text: string }).text)) : []
+          const signatures = r.bool() ? await Promise.all(own.map(async c => (JSON.parse(core.signed(c.hash, key.public, await signature(c.hash))) as { text: string }).text)) : []
           const g = frameOf(s, own, signatures)
           if (f !== undefined) fresh.apply(f)
           if (g !== undefined) s.apply(g)
@@ -128,7 +125,7 @@ test("law: for every store of objects, an append extends the kept reading to the
           assert.throws(() => s.append(JSON.stringify(["Unheard(of='nothing')"])))
         } else if (move === 2) {
           for (const name of JSON.parse(s.unsigned()) as string[]) {
-            const signed = JSON.parse(core.signed(name, publicKey, await signature(name))) as { text: string }
+            const signed = JSON.parse(core.signed(name, key.public, await signature(name))) as { text: string }
             s.signed(signed.text).free()
           }
         } else {

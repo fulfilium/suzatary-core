@@ -6,7 +6,7 @@ import assert from "node:assert/strict"
 
 import reading from "../src/algebra/reading"
 import lo from "../src/algebra/lo"
-import { forAll, loState } from "./gen"
+import { forAll, loState, flushed } from "./gen"
 import type { Rng } from "./gen"
 
 // A reading of a cell the test moves, heard by whoever listens.
@@ -61,10 +61,10 @@ test("once arrives once, however often it is heard", async () => {
   let arrived = 0
   const r = reading.once(() => Promise.resolve((arrived += 1)))
   const offs = [r.hear(() => {}), r.hear(() => {})]
-  await new Promise(ok => setTimeout(ok, 0))
+  await flushed()
   assert.deepEqual(r.now(), lo.val(1))
   r.again()
-  await new Promise(ok => setTimeout(ok, 0))
+  await flushed()
   assert.equal(arrived, 1)
   offs.forEach(o => o())
 })

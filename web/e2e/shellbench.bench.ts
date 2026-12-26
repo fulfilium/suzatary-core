@@ -10,7 +10,7 @@
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 
-import { BASE, PHONE, suite } from "./harness";
+import { BASE, PHONE, suite, median } from "./harness";
 import cast from "../test/cast";
 
 const app = await suite("shellbench", PHONE);
@@ -60,10 +60,7 @@ const keystroke = async (key: string): Promise<number> => {
   return app.page.evaluate<number>(`window.__key.moved - window.__key.down`);
 };
 
-const median = (xs: readonly number[]): number => {
-  const s = [...xs].sort((a, b) => a - b);
-  return Math.round((s[Math.floor((s.length - 1) / 2)] ?? NaN) * 10) / 10;
-};
+const round = (x: number): number => Math.round(x * 10) / 10;
 const spread = (xs: readonly number[]): string => `${Math.round(Math.min(...xs))}–${Math.round(Math.max(...xs))}`;
 
 app.scene("measured: the shell's first draws and a keystroke", async () => {
@@ -80,14 +77,14 @@ app.scene("measured: the shell's first draws and a keystroke", async () => {
     for (const [name, url, page, cold] of cases) {
       const loads: Load[] = [];
       for (let k = 0; k < RUNS; k++) loads.push(await load(url, page, cold));
-      rows.push({ case: name, drawnMs: median(loads.map((l) => l.drawn)), drawnSpread: spread(loads.map((l) => l.drawn)), barMs: median(loads.map((l) => l.bar)) });
+      rows.push({ case: name, drawnMs: round(median(loads.map((l) => l.drawn))), drawnSpread: spread(loads.map((l) => l.drawn)), barMs: round(median(loads.map((l) => l.bar))) });
     }
     await load(`${BASE}/#/`, "list", false);
     // The cursor first stands on the list's first row, so each `j` and `k` after it moves it.
     await keystroke("j");
     const keys: number[] = [];
     for (let k = 0; k < RUNS; k++) keys.push(await keystroke(k % 2 === 0 ? "j" : "k"));
-    rows.push({ case: "j and k on the list", stepMs: median(keys), stepSpread: spread(keys) });
+    rows.push({ case: "j and k on the list", stepMs: round(median(keys)), stepSpread: spread(keys) });
   } finally {
     await app.page.throttle(1);
     await unmark();

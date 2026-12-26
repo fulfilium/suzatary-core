@@ -7,7 +7,6 @@
 
 import { test } from "node:test"
 import assert from "node:assert/strict"
-import { createHash } from "node:crypto"
 
 import { objectsOf } from "../src/stores/core"
 import questions from "../src/stores/questions"
@@ -18,15 +17,15 @@ import { forAllAsync } from "./gen"
 import toast from "../src/prosopon/toast"
 import heads from "../src/prodrome/heads"
 import { chainContentOf, chainSkeletonOf, entriesOf, headsOf, heldChain, holdAll } from "./held"
+import { named, sha256 } from "./print"
 
 const chain = { untrusted: ["triage"] }
 // The box's chain begins as a store does: its genesis.
 const genesis = `Genesis(label='life', nonce='${"0".repeat(32)}')`
-const start: StoredObject[] = [{ hash: createHash("sha256").update(genesis, "utf8").digest("hex"), literal: genesis }]
+const start: StoredObject[] = [named(genesis)]
 const TODOS = ["book-flight", "email-harrow", "file-permit", "pack-bags", "renew-card", "water-plants"]
 const AT = "2026-11-20T09:00:00"
 
-const hashOf = (literal: string): string => createHash("sha256").update(literal, "utf8").digest("hex")
 const json = (v: unknown): Response => new Response(JSON.stringify(v), { status: 200, headers: { "content-type": "application/json" } })
 
 // The box's chain `life`, which takes what a tab posts and refuses an act whose note says so, under `root`; or no box at
@@ -66,15 +65,15 @@ Object.assign(globalThis, {
       await postGate
       const posted = JSON.parse(String(init?.body)) as PostedObjects
       const refused = posted.objects.filter(l => l.includes("note='refuse me'"))
-      const adopted = posted.objects.filter(l => !refused.includes(l)).map(literal => ({ hash: hashOf(literal), literal })).filter(o => !held.some(h => h.hash === o.hash))
+      const adopted = posted.objects.filter(l => !refused.includes(l)).map(named).filter(o => !held.some(h => h.hash === o.hash))
       held = [...held, ...adopted]
       atTaken()
       await takenGate
       return json({
         heads: headsOf(held),
         adopted: adopted.map(o => o.hash),
-        already: posted.objects.filter(l => !refused.includes(l)).map(hashOf).filter(h => !adopted.some(o => o.hash === h)),
-        refused: refused.map(l => ({ hash: hashOf(l), reason: "not this one", kind: "final" as const })),
+        already: posted.objects.filter(l => !refused.includes(l)).map(sha256).filter(h => !adopted.some(o => o.hash === h)),
+        refused: refused.map(l => ({ hash: sha256(l), reason: "not this one", kind: "final" as const })),
         since: "Known",
         frontier: frontier(),
         epoch: 1,

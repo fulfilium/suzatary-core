@@ -2,13 +2,13 @@
 
 import { test } from "node:test"
 import assert from "node:assert/strict"
-import { createHash } from "node:crypto"
 import { readdirSync, readFileSync } from "node:fs"
 
 import type { InboxNode, Phase } from "../src/wire/generated/wire"
 import type { Named } from "../src/stores/core"
 import { core } from "./core"
 import { inboxStoreOf } from "./held"
+import { named } from "./print"
 
 const store = "app/io-chains/tests/fixtures/inbox-proposals"
 const objects: Named[] = readdirSync(`${store}/objects`)
@@ -60,7 +60,7 @@ test("before anything was asked, nothing is", () => {
 
 test("a print that is no object at the schema is left out, named by its own bytes, and the rest reads as if it never arrived", () => {
   const literal = "Nonsense(at=1)"
-  const stray: Named = { hash: createHash("sha256").update(literal, "utf8").digest("hex"), literal }
+  const stray = named(literal)
   // The box serves a node for what a newer schema reads; this schema does not.
   const strange: InboxNode = { hash: stray.hash, parents: [], size: literal.length, header: { node: "structure", kind: "Nonsense" } }
   const read = readingsOf([...objects, stray], null, [strange])

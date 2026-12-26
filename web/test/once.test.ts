@@ -4,7 +4,7 @@ import { test } from "node:test"
 import assert from "node:assert/strict"
 
 import once from "../src/algebra/once"
-import { rng } from "./gen"
+import { chained, forAllAsync } from "./gen"
 
 // Runs the test settles by hand, each numbered by when it started.
 const world = () => {
@@ -18,13 +18,8 @@ const world = () => {
   return { run, settle: (ok: boolean) => inFlight.shift()?.settle(ok), inFlight: () => inFlight.length, runs: () => runs }
 }
 
-const settled = async (): Promise<void> => {
-  for (let turn = 0; turn < 8; turn += 1) await Promise.resolve()
-}
-
 test("law: once keeps a success and forgets a failure", async () => {
-  for (let seed = 1; seed <= 200; seed += 1) {
-    const r = rng(seed * 2654435761)
+  await forAllAsync(200, async r => {
     const w = world()
     const o = once.of(w.run)
     let kept: number | null = null
@@ -33,42 +28,22 @@ test("law: once keeps a success and forgets a failure", async () => {
         const ok = r.bool(0.6)
         const n = w.runs()
         w.settle(ok)
-        await settled()
+        await chained()
         if (ok) kept = n
       } else if (w.inFlight() === 0 && r.bool(0.1)) {
         o.forget()
         kept = null
       } else {
         const before = w.runs()
+        const starts = kept === null && w.inFlight() === 0
         const answered = o.get().catch(() => null)
-        await settled()
-        if (kept !== null) {
-          assert.equal(await answered, kept, `seed ${seed}: a kept success answers`)
-          assert.equal(w.runs(), before, `seed ${seed}: a kept success runs nothing`)
-        }
+        await chained()
+        assert.equal(w.runs(), starts ? before + 1 : before, "a call runs only with nothing kept and nothing in flight")
+        if (kept !== null) assert.equal(await answered, kept, "a kept success answers")
       }
-      assert.ok(w.inFlight() <= 1, `seed ${seed}: one run at a time`)
+      assert.ok(w.inFlight() <= 1, "one run at a time")
     }
-  }
-})
-
-test("once: a failure is forgotten, so the next call runs again; a success is not", async () => {
-  const w = world()
-  const o = once.of(w.run)
-  const first = o.get().catch(() => "failed")
-  assert.equal(o.get(), o.get(), "a run in flight is the one every call gets")
-  w.settle(false)
-  assert.equal(await first, "failed")
-  await settled()
-  const second = o.get()
-  assert.equal(w.runs(), 2)
-  w.settle(true)
-  assert.equal(await second, 2)
-  assert.equal(await o.get(), 2)
-  assert.equal(w.runs(), 2)
-  o.forget()
-  void o.get()
-  assert.equal(w.runs(), 3, "forgotten, the next call runs")
+  })
 })
 
 test("once: a run that throws before its promise is a failed run", async () => {
@@ -83,8 +58,7 @@ test("once: a run that throws before its promise is a failed run", async () => {
 })
 
 test("law: shared joins a run in flight", async () => {
-  for (let seed = 1; seed <= 200; seed += 1) {
-    const r = rng(seed * 2246822519)
+  await forAllAsync(200, async r => {
     const w = world()
     const s = once.shared(w.run)
     let idleCalls = 0
@@ -92,7 +66,7 @@ test("law: shared joins a run in flight", async () => {
     for (let step = 0; step < 40; step += 1) {
       if (w.inFlight() > 0 && r.bool(0.4)) {
         w.settle(r.bool(0.7))
-        await settled()
+        await chained()
         current = null
       } else {
         const p = s()
@@ -101,11 +75,11 @@ test("law: shared joins a run in flight", async () => {
           idleCalls += 1
           current = p
         } else {
-          assert.equal(p, current, `seed ${seed}: a call during a run joins it`)
+          assert.equal(p, current, "a call during a run joins it")
         }
       }
-      assert.ok(w.inFlight() <= 1, `seed ${seed}: one run at a time`)
+      assert.ok(w.inFlight() <= 1, "one run at a time")
     }
-    assert.equal(w.runs(), idleCalls, `seed ${seed}: a run starts only for a call made while none was in flight`)
-  }
+    assert.equal(w.runs(), idleCalls, "a run starts only for a call made while none was in flight")
+  })
 })

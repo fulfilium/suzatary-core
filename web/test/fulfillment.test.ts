@@ -8,28 +8,9 @@ import pie from "../src/view/pie"
 import tokens from "../src/view/tokens"
 import { forAll } from "./gen"
 import type { Rng } from "./gen"
+import { all, FakeElement } from "./fakedom"
 
 const value = (r: Rng): number => r.int(1_000_001) / 1_000_000
-
-class FakeNode {}
-class FakeElement extends FakeNode {
-  readonly attrs = new Map<string, string>()
-  readonly kids: FakeElement[] = []
-  constructor(readonly tag: string) {
-    super()
-  }
-  setAttribute(k: string, v: string) {
-    this.attrs.set(k, v)
-  }
-  appendChild(k: FakeElement) {
-    this.kids.push(k)
-  }
-  addEventListener() {}
-}
-Object.assign(globalThis, {
-  Node: FakeNode,
-  document: { createElementNS: (_: string, tag: string) => new FakeElement(tag) },
-})
 
 const drawn = (v: number, size?: number): FakeElement => pie.view(v, { type: "Judgement" }, "", size) as unknown as FakeElement
 
@@ -68,7 +49,7 @@ test("law: the pie's filled share is the value, in the value's colour", () => {
     const v = value(r)
     const size = 1 + r.int(64)
     const pie = drawn(v, size)
-    const fill = pie.kids.find((k) => k.attrs.get("class") === "piefill")
+    const fill = all(pie).find((k) => k.attrs.get("class") === "piefill")
     assert.ok(fill !== undefined)
     const [dash] = (fill.attrs.get("stroke-dasharray") ?? "").split(" ").map(Number)
     assert.equal((dash ?? NaN) / Number(fill.attrs.get("pathLength")), v)

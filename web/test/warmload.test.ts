@@ -8,7 +8,6 @@
 
 import { test } from "node:test"
 import assert from "node:assert/strict"
-import { createHash } from "node:crypto"
 import { readFileSync } from "node:fs"
 
 import type { Lines, Named } from "../src/stores/core"
@@ -20,8 +19,9 @@ import questions from "../src/stores/questions"
 import type { ContentPayload, InboxSkeleton, PostedObjects, ReceiptPayload, SkeletonNode, SkeletonPayload, StorePayload, StoredObject } from "../src/wire/generated/wire"
 import { core } from "./core"
 import { fakeIndexedDB } from "./fakeidb"
-import { forAllAsync } from "./gen"
+import { forAllAsync, flushed } from "./gen"
 import { headsOf as objectHeads, held as prodromes, BOX_INBOX_NODES, inboxStoreOf, storeOf } from "./held"
+import { named } from "./print"
 
 type Shipped = { hash: string; text: string }
 const box = JSON.parse(readFileSync("app/api/tests/web/replicas.json", "utf8")) as {
@@ -86,7 +86,7 @@ const inboxAnswer = (objects: readonly StoredObject[], since: string): InboxSkel
 // A store's first object, as the box begins one.
 const begun = (label: string): StoredObject => {
   const literal = `Genesis(label='${label}', nonce='${"0".repeat(32)}')`
-  return { hash: createHash("sha256").update(literal, "utf8").digest("hex"), literal }
+  return named(literal)
 }
 // The box as `fetch` reaches it: `holds` of its lines, its inbox's first `proposals` objects, its two topic stores,
 // which take what a tab posts, and the asks, holding nothing; or no box at all.
@@ -124,7 +124,7 @@ Object.assign(globalThis, {
     if (store !== undefined && method === "POST") {
       const posted = JSON.parse(String(init?.body)) as PostedObjects
       const held = topicStores[store]
-      const adopted = posted.objects.map(literal => ({ hash: createHash("sha256").update(literal, "utf8").digest("hex"), literal })).filter(o => !held.some(h => h.hash === o.hash))
+      const adopted = posted.objects.map(named).filter(o => !held.some(h => h.hash === o.hash))
       held.push(...adopted)
       return json({ heads: objectHeads(held), adopted: adopted.map(o => o.hash), already: [], refused: [], since: "Known", frontier: { digest: "8".repeat(64), count: held.length }, epoch: 1 } satisfies ReceiptPayload)
     }
@@ -161,7 +161,7 @@ const listed = async (t: Tab): Promise<string> => {
   for (;;) {
     const a = await t.ask({ type: "Conversations" })
     if (a.conversations.every(c => c.words.held !== "nothere")) return JSON.stringify(a)
-    await new Promise(next => setTimeout(next, 0))
+    await flushed()
   }
 }
 
@@ -170,7 +170,7 @@ const searchedAll = async (t: Tab): Promise<void> => {
   for (;;) {
     const a = await t.ask({ type: "Search", q: "a" })
     if (a.searched === a.of) return
-    await new Promise(next => setTimeout(next, 0))
+    await flushed()
   }
 }
 

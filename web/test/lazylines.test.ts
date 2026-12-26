@@ -15,7 +15,7 @@ import content from "../src/prodrome/content"
 import http from "../src/wire/http"
 import { sha256Hex } from "../src/prodrome/hash"
 import type { SkeletonNode, SkeletonPayload, SkeletonScope } from "../src/wire/generated/wire"
-import { forAll, forAllAsync, type Rng } from "./gen"
+import { forAll, forAllAsync, type Rng, flushed } from "./gen"
 import { fakeIndexedDB } from "./fakeidb"
 import idb from "../src/app/idb"
 import { CONTENT } from "../src/stores/objects"
@@ -201,11 +201,11 @@ test("an opened conversation's names go out before the whole store's batches sti
   // One name a batch, so the whole store queues more batches than go out at once.
   const one = box.skeleton.nodes.map(n => ({ ...n, size: BOUNDS.most_bytes }))
   const whole = fetch("Behind", one)
-  await new Promise(done => setTimeout(done, 0))
+  await flushed()
   assert.equal(asked.length, 4, "as many out as may be")
   const opened = one.filter(n => !asked.flat().includes(n.hash)).slice(-2)
   const first = fetch("First", opened)
-  await new Promise(done => setTimeout(done, 0))
+  await flushed()
   for (let i = 0; i < opened.length; i += 1) {
     const going = next()
     answers.shift()!()
@@ -305,7 +305,7 @@ test("a prefetch goes out one answer at a time, only when no other is out, and s
     atOnce: () => 4,
     ...readerOf(),
   }, true)
-  const tick = (): Promise<void> => new Promise(done => setTimeout(done, 0))
+  const tick = (): Promise<void> => flushed()
   const ahead = fetch("Ahead", one.slice(0, 6))
   await tick()
   assert.equal(asked.length, 1, "one prefetch answer out")
@@ -343,7 +343,7 @@ test("a prefetch sends nothing while the page is hidden, and once it is shown ex
     },
     false,
   )
-  const tick = (): Promise<void> => new Promise(done => setTimeout(done, 0))
+  const tick = (): Promise<void> => flushed()
   void fetcher.fetch("Ahead", nodes)
   await tick()
   assert.equal(asked.length, 0, "no prefetch answer goes out while the page is hidden")

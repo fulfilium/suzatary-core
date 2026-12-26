@@ -12,7 +12,7 @@ import signer from "../src/stores/signer"
 import uploads from "../src/stores/uploads"
 import { core } from "./core"
 import { fakeIndexedDB } from "./fakeidb"
-import { rng } from "./gen"
+import { rng, chained } from "./gen"
 import clock from "../src/algebra/clock"
 
 // The real core: the table of what an answer that is no receipt means is its own (`receipt::Unreceipted`).
@@ -487,7 +487,7 @@ test("a hand-over the box did not answer is posted again by itself, for every st
     now = Math.max(now, soonest.at)
     tasks.delete(id)
     soonest.k()
-    for (let i = 0; i < 50; i++) await Promise.resolve()
+    await chained()
     return waited
   }
   const real = globalThis.fetch

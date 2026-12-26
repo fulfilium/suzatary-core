@@ -11,7 +11,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import type { Page } from "./cdp";
-import { PHONE, TYPST_MODULE, WRITE_BASE, suite } from "./harness";
+import { PHONE, TYPST_MODULE, WRITE_BASE, suite, median } from "./harness";
 import type { Detail, Redraw } from "./typstdraw";
 import { bench, entries, fixtureState, opened, redraw, retitled, sized } from "./typstdraw";
 
@@ -23,11 +23,6 @@ const app = await suite("typstmeasure", PHONE);
 const RATES = [1, 4, 6] as const;
 const RUNS = 10;
 
-const median = (xs: readonly number[]): number => {
-  const s = [...xs].sort((a, b) => a - b);
-  const m = Math.floor(s.length / 2);
-  return s.length % 2 === 0 ? ((s[m - 1] ?? 0) + (s[m] ?? 0)) / 2 : (s[m] ?? 0);
-};
 
 async function typst(page: Page): Promise<void> {
   await page.navigate(`${WRITE_BASE}/#/typst`);

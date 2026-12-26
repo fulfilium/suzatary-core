@@ -10,7 +10,7 @@ import { conversationOf, inboxOf, listingOf, objectsOf, owedOf } from "../src/st
 
 import type { InboxProposalsPayload, MemoryPayload, SkeletonPayload } from "../src/wire/generated/wire"
 import { core } from "./core"
-import { forAll, type Rng } from "./gen"
+import { forAll, type Rng, shuffled } from "./gen"
 import { heldChain, holdAll, inboxStoreOf, restsOn } from "./held"
 import { keyed } from "./keyed"
 
@@ -108,15 +108,6 @@ const causal = (r: Rng, objects: readonly Named[]): Named[] => {
 const rounds = (r: Rng, objects: readonly Named[]): Named[][] => {
   const cuts = [...new Set(r.array(r.int(4), () => r.int(objects.length + 1)))].sort((a, b) => a - b)
   return [...cuts, objects.length].map(n => objects.slice(0, n))
-}
-
-const shuffled = <A>(r: Rng, xs: readonly A[]): A[] => {
-  const out = [...xs]
-  for (let i = out.length - 1; i > 0; i -= 1) {
-    const j = r.int(i + 1)
-    ;[out[i], out[j]] = [out[j] as A, out[i] as A]
-  }
-  return out
 }
 
 test("the module reads the box's objects as the box does, byte for byte", () => {
