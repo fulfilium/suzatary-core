@@ -98,9 +98,9 @@ export namespace local {
     )
   // A page opens on a window as it was last read, and every later one it asks for is asked afresh: it follows one the page
   // holds, and must not be older than that.
-  const opening = windowsKept(asked.KEPT)
-  const following = windowsKept(0)
-  const windows = (a: Asking): Windowed => (a.w.window.from === undefined && a.w.window.limit === undefined ? opening : following)(a)
+  const firstWindows = windowsKept(asked.KEPT)
+  const laterWindows = windowsKept(0)
+  const windows = (a: Asking): Windowed => (a.w.window.from === undefined && a.w.window.limit === undefined ? firstWindows : laterWindows)(a)
 
   type Windowed = reading.Reading<remote.Stood<text.Text<Answer<"Window">>>>
   const key = (l: Window): string => JSON.stringify([l.id, l.window])
