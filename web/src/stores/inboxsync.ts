@@ -19,7 +19,7 @@ import storereads from "../wire/storereads"
 import time from "../app/time"
 
 export namespace inboxsync {
-  export type Effects = {
+  type Effects = {
     readonly told: (reader: string, left: excluded.Told) => void
     readonly bars: (name: stores.Name, e: SyncEvent) => void
     readonly moved: () => void

@@ -8,7 +8,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import serial from "../src/algebra/serial";
-import { rng } from "./gen";
+import { chained, forAllAsync } from "./gen";
 
 /** An effect the test settles by hand; each run reads how many acts were sealed when it started. */
 function world() {
@@ -30,31 +30,25 @@ function world() {
   };
 }
 
-/** Every reaction the combinator chains is a few links deep, so sixteen microtask turns let all of them run. */
-const settled = async (): Promise<void> => {
-  for (let turn = 0; turn < 16; turn += 1) await Promise.resolve();
-};
-
 test("a sync asked while one is in flight resolves only after an exchange that carries the act", async () => {
   const w = world();
   const sync = serial.of(w.run);
   void sync();
-  await settled();
+  await chained();
   const act = w.seal();
   let answered: number | null = null;
   void sync().then((read) => (answered = read));
   w.settle(true);
-  await settled();
+  await chained();
   assert.equal(answered, null, "the exchange in flight read nothing of the act, so it does not answer the act's sync");
   assert.equal(w.inFlight(), 1, "the queued exchange started once the first settled");
   w.settle(true);
-  await settled();
+  await chained();
   assert.equal(answered, act, "the exchange that answered it read the act");
 });
 
 test("every call is answered by a run that started after it, one run at a time, under any interleaving", async () => {
-  for (let seed = 1; seed <= 200; seed += 1) {
-    const r = rng(seed * 2654435761);
+  await forAllAsync(200, async (r) => {
     const w = world();
     const s = serial.of(w.run);
     const answers: [number, number][] = [];
@@ -70,16 +64,16 @@ test("every call is answered by a run that started after it, one run at a time, 
           (error: unknown) => answers.push([at, Number((error as Error).message)]),
         );
       }
-      await settled();
+      await chained();
     }
     while (w.inFlight() > 0) {
       w.settle(true);
-      await settled();
+      await chained();
     }
-    assert.equal(answers.length, calls, `seed ${seed}: every call is answered`);
-    for (const [at, read] of answers) assert.ok(read >= at, `seed ${seed}: the act sealed at ${at} was answered by a run that read ${read}`);
-    assert.ok(w.most() <= 1, `seed ${seed}: ${w.most()} runs at once`);
-  }
+    assert.equal(answers.length, calls, "every call is answered");
+    for (const [at, read] of answers) assert.ok(read >= at, `the act sealed at ${at} was answered by a run that read ${read}`);
+    assert.ok(w.most() <= 1, `${w.most()} runs at once`);
+  });
 });
 
 test("a failed run still lets the queued one start, and a call after both starts afresh", async () => {
@@ -90,7 +84,7 @@ test("a failed run still lets the queued one start, and a call after both starts
   const second = s();
   w.settle(false);
   assert.equal(await first, "failed");
-  await settled();
+  await chained();
   assert.equal(w.inFlight(), 1);
   w.settle(true);
   assert.equal(await second, 1);

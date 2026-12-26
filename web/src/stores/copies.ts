@@ -17,11 +17,11 @@ export namespace copies {
 
   // A part of a copy that did not read and was set aside (`what`), said with the reset that removes it: the store works
   // without it.
-  export const aside = (name: string, what: string | null): excluded.Told =>
+  const aside = (name: string, what: string | null): excluded.Told =>
     excluded.told(excluded.NONE, [], what === null ? [] : [{ type: "Aside", chain: kept(name), what }])
 
   // The box's own copy of a store that is not closed under its parents, held unchanged and not taken again for that.
-  export const open = (name: string, why: string | null): excluded.Told =>
+  const open = (name: string, why: string | null): excluded.Told =>
     excluded.told(excluded.NONE, [], why === null ? [] : [{ type: "Word", chain: kept(name), why }])
 
   // How the replica of the store `name` is heard in this application's words: what it says of its copy, as what a

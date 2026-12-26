@@ -7,27 +7,16 @@
 
 import { writeFileSync } from "node:fs"
 
-import { atTheTerminal } from "./harness"
+import { atTheTerminal, median, required } from "./harness"
 import http from "../src/wire/http"
 import * as box from "../src/wire/box"
 import signer from "../src/stores/signer"
-
-const required = (name: string): string => {
-  const v = process.env[name]
-  if (v === undefined || v === "") throw new Error(`${name} is unset — run scripts/web-e2e.sh writewait`)
-  return v
-}
+import { device } from "../test/print"
+import { hex } from "../src/prodrome/hash"
 
 const BASE = required("E2E_BASE_LINES")
 const INSTANCE = required("E2E_LINES_INSTANCE")
 const RUNS = Number(process.env["SUZATARY_WRITEWAIT_RUNS"] ?? "7")
-
-const hex = (bytes: ArrayBuffer): string => Array.from(new Uint8Array(bytes), (b) => b.toString(16).padStart(2, "0")).join("")
-
-const keyed = async (): Promise<signer.Key> => {
-  const pair = (await crypto.subtle.generateKey({ name: "Ed25519" }, false, ["sign", "verify"])) as CryptoKeyPair
-  return { public: hex(await crypto.subtle.exportKey("raw", pair.publicKey)), key: pair.privateKey }
-}
 
 // A write as the app sends it: stamped now, named by its content, signed by `key`.
 const post = async (key: signer.Key, path: string, body: unknown): Promise<{ readonly status: number; readonly json: unknown }> => {
@@ -35,7 +24,7 @@ const post = async (key: signer.Key, path: string, body: unknown): Promise<{ rea
   const init = http.actRequest(body)
   const sent = typeof init.body === "string" ? init.body : ""
   const at = new Date().toISOString()
-  const nonce = hex(crypto.getRandomValues(new Uint8Array(16)).buffer)
+  const nonce = hex(crypto.getRandomValues(new Uint8Array(16)))
   const signature = await signer.sign(key, await box.requestName("POST", path, at, nonce, sent, key.public))
   const r = await fetch(BASE + path, {
     ...init,
@@ -56,14 +45,13 @@ const timed = async (name: string, act: (n: number) => Promise<number>): Promise
     statuses.push(await act(n))
     ms.push(performance.now() - start)
   }
-  const sorted = [...ms].sort((a, b) => a - b)
-  return { name, median: Math.round(sorted[Math.floor(sorted.length / 2)] ?? 0), slowest: Math.round(sorted.at(-1) ?? 0), statuses }
+  return { name, median: Math.round(median(ms)), slowest: Math.round(Math.max(...ms)), statuses }
 }
 
 const frontier = async (path: string): Promise<string> => ((await get(path)) as { frontier: { digest: string } }).frontier.digest
 
-const device = await keyed()
-atTheTerminal(["device", "trust", device.public], INSTANCE)
+const phone = await device()
+atTheTerminal(["device", "trust", phone.public], INSTANCE)
 
 // A tab opens, renames, says and stops by a line it seals, and taps or dismisses a card by an object it seals, so no
 // route is timed for any.
@@ -74,7 +62,7 @@ const results: Timed[] = [
   await timed("pull: lines skeleton, nothing new", async () => (await fetch(`${BASE}/api/stores/lines/skeleton?since=${linesSince}`)).status),
   await timed("pull: inbox objects, whole", async () => (await fetch(`${BASE}/api/stores/inbox/objects`)).status),
   await timed("ask to trust a new key (/api/devices/ask)", async () => {
-    const asker = await keyed()
+    const asker = await device()
     return (await post(asker, "/api/devices/ask", { key: asker.public })).status
   }),
 ]

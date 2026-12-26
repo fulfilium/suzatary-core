@@ -6,7 +6,7 @@ import portal from "../app/portal"
 import type { ProseRun } from "../wire/generated/pages"
 
 export namespace heldvalue {
-  export type Run = Extract<ProseRun, { type: "HeldNumber" | "HeldFile" }>
+  type Run = Extract<ProseRun, { type: "HeldNumber" | "HeldFile" }>
 
   // What a tap read back; `Gone` when the box no longer holds it or answered a replay, `Refused` with
   // the words of the box.

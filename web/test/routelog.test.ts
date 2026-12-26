@@ -4,10 +4,17 @@ import assert from "node:assert/strict"
 import routelog from "../src/shell/routelog"
 import { address, forAll, type Rng } from "./gen"
 
+// The browser moved to the log's own entry `at`.
+const stepped = (l: routelog.Log, at: number): routelog.Log => routelog.to(l, at, l.entries[at] ?? "")
+
 // A log a tab could hold: places gone to, replaced and moved over.
 const walk = (r: Rng): routelog.Log =>
   r.array(r.int(12), () => r.int(4)).reduce<routelog.Log>(
-    (l, k) => (k === 0 ? routelog.go(l, address(r)) : k === 1 ? routelog.back(l) : k === 2 ? routelog.forward(l) : routelog.replace(l, address(r))),
+    (l, k) =>
+      k === 0 ? routelog.go(l, address(r))
+      : k === 1 ? stepped(l, Math.max(0, l.at - 1))
+      : k === 2 ? stepped(l, Math.min(l.entries.length - 1, l.at + 1))
+      : routelog.replace(l, address(r)),
     routelog.of(address(r)),
   )
 
@@ -23,8 +30,9 @@ test("law: back after going is the identity on the place, and forward goes there
     const x = address(r)
     const there = routelog.go(l, x)
     if (x === routelog.address(l)) return assert.equal(there, l)
-    assert.equal(routelog.address(routelog.back(there)), routelog.address(l))
-    assert.equal(routelog.address(routelog.forward(routelog.back(there))), x)
+    const back = stepped(there, there.at - 1)
+    assert.equal(routelog.address(back), routelog.address(l))
+    assert.equal(routelog.address(stepped(back, there.at)), x)
   }))
 
 test("law: going somewhere drops what lay ahead; going where the reader is writes nothing", () =>
@@ -35,17 +43,16 @@ test("law: going somewhere drops what lay ahead; going where the reader is write
     assert.equal(routelog.go(there, x), there)
     if (there === l) return
     assert.equal(there.entries.length, l.at + 2)
-    assert.equal(routelog.forward(there), there)
+    assert.equal(there.at, there.entries.length - 1)
   }))
 
 test("law: the browser moving to an entry the log wrote is the pointer moving there, and nothing else", () =>
   forAll(300, r => {
     const l = walk(r)
     const at = r.int(l.entries.length)
-    const moved = routelog.to(l, at, l.entries[at] as string)
+    const moved = stepped(l, at)
     assert.deepEqual(moved.entries, l.entries)
     assert.equal(moved.at, at)
-    assert.deepEqual(routelog.to(l, l.at - 1, routelog.address(routelog.back(l))), routelog.back(l))
   }))
 
 test("law: an entry the log never wrote starts it again at that place", () =>

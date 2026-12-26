@@ -4,7 +4,7 @@
 export type Child = Node | string | number | null | undefined | false | readonly Child[];
 
 /** `on*` values are listeners; `false`, `null` and `undefined` drop the attribute, so a conditional needs no branch. */
-export type Attrs = Record<string, string | number | boolean | null | undefined | ((event: Event) => void)>;
+type Attrs = Record<string, string | number | boolean | null | undefined | ((event: Event) => void)>;
 
 function append(node: Element, child: Child): void {
   if (child === null || child === undefined || child === false) return;
@@ -51,10 +51,6 @@ export function svg<K extends keyof SVGElementTagNameMap>(
   ...children: Child[]
 ): SVGElementTagNameMap[K] {
   return fill(document.createElementNS(SVG_NS, tag), attrs, children);
-}
-
-export function clear(node: Element): void {
-  node.replaceChildren();
 }
 
 /** `document.getElementById`, with a miss reported rather than a `null` three frames later. */

@@ -8,22 +8,18 @@
 
 import { after, test } from "node:test"
 import assert from "node:assert/strict"
-import { createRequire } from "node:module"
 import { readFileSync } from "node:fs"
 
+import { core } from "./core"
 import { fakeIndexedDB } from "./fakeidb"
 import idb from "../src/app/idb"
 import { BLOCKS } from "../src/stores/objects"
-import type { Core, Named } from "../src/stores/core"
+import type { Named } from "../src/stores/core"
 import questions from "../src/stores/questions"
 import rendered from "../src/app/rendered"
 import http from "../src/wire/http"
 import type { ContentPayload, InboxSkeleton, SkeletonNode, SkeletonPayload, StorePayload, StoredObject } from "../src/wire/generated/wire"
 import { BOX_INBOX_NODES, headsOf as objectHeads, held as prodromes } from "./held"
-
-const built = process.env["SUZATARY_PRODROME_WASM"]
-if (built === undefined || built === "") throw new Error("SUZATARY_PRODROME_WASM is unset — run scripts/web-test.sh")
-const core = createRequire(import.meta.url)(`${built}/nodejs/prodrome.js`) as Core
 
 type Shipped = { hash: string; text: string }
 const box = JSON.parse(readFileSync("app/api/tests/web/replicas.json", "utf8")) as {

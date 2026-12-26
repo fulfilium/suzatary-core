@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs"
 import { readdirSync } from "node:fs"
 
 import shell from "../src/app/shell"
-import site, { FACES, FONTS, ITALIC } from "../src/app/site"
+import site, { FACES, ITALIC } from "../src/app/site"
 import { SLUG, forAll } from "./gen"
 import type { Rng } from "./gen"
 
@@ -34,6 +34,8 @@ const path = (r: Rng) =>
     () => "events",
     () => r.string(SLUG + "/.", r.int(20)),
   ])()
+
+const FONTS = [...FACES, ITALIC]
 
 test("law: a build's file is routed under the build its name says, a file named by its bytes to the content cache, the page and its loader are the worker's own, the box's build is the worker's to answer, and nothing else is the shell's", () =>
   forAll(500, r => {

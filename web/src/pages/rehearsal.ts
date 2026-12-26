@@ -31,7 +31,7 @@ export namespace rehearsal {
     readonly terminate: () => void
   }
 
-  export type T = {
+  type T = {
     // The zone's offsets, held, or the worker failed.
     readonly offsets: Promise<void>
     readonly rehearse: (m: WebAssembly.Module) => Promise<void>

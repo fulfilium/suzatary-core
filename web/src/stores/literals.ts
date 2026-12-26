@@ -12,7 +12,7 @@ import { CONTENT } from "./objects"
 
 export namespace literals {
   // A store that has heard the box, so that the names its skeleton gives are all it keeps.
-  export type Held = Literals & { readonly heard: () => boolean }
+  type Held = Literals & { readonly heard: () => boolean }
 
   // As the lines: one content answer out at a time over HTTP/1.1, where a page already holds three connections for streams.
   const AT_ONCE: http.AtOnce = { h1: 1, multiplexed: 4 }

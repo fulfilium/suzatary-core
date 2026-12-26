@@ -1,27 +1,8 @@
-// A fulfillment in [0, 1]: its state and its colour. The pie that draws it is `view/pie.ts`.
+// A fulfillment in [0, 1] as a colour. The pie that draws it is `view/pie.ts`.
 
 import tokens from "../view/tokens"
 
 export namespace fulfillment {
-  export type State = { type: "Problem" } | { type: "Watch" } | { type: "Fine" }
-
-  export const problem: State = { type: "Problem" }
-  export const watch: State = { type: "Watch" }
-  export const fine: State = { type: "Fine" }
-
-  // A value as the screen shows it, the whole percent: the core's `Observation::PERCENT`, `⌊100·v + ½⌋` over [0, 1],
-  // so a view of it moves exactly where the core says the next change is.
-  export const whole = (v: number): number => Math.floor(Math.min(1, Math.max(0, v)) * 100 + 0.5) / 100
-
-  export const WATCH = 0.5
-  export const FINE = 0.7
-
-  export const stateOf = (v: number): State => (v < WATCH ? problem : v < FINE ? watch : fine)
-
-  export const fold = <R>(s: State, k: { Problem: R; Watch: R; Fine: R }): R => k[s.type]
-
-  export const rank = (s: State): number => fold(s, { Problem: 0, Watch: 1, Fine: 2 })
-
   // The owner's scale as Typst samples it: linear in each OKLCH channel between the two stops either side of `v`,
   // and the end stop's colour at or past either end.
   export const lch = (v: number): tokens.Oklch => {

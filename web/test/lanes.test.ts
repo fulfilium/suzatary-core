@@ -6,12 +6,10 @@ import assert from "node:assert/strict"
 
 import lanes from "../src/prodrome/lanes"
 import questions from "../src/stores/questions"
-import { forAllAsync } from "./gen"
+import { forAllAsync, flushed } from "./gen"
 
 type Seen = { readonly type: "Arrived" | "Started" | "Read" | "Sent"; readonly id: number }
 
-// Every promise continuation that can run now, run.
-const flushed = (): Promise<void> => new Promise(done => setTimeout(done, 0))
 const KEYS = ["a", "b", "c"]
 
 // Each question is asked for one of a few readings, in the lane `lanes.watchers` gives it then: the page on screen and a

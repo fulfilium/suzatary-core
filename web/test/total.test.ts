@@ -4,23 +4,17 @@
 
 import { test } from "node:test"
 import assert from "node:assert/strict"
-import { createHash } from "node:crypto"
-import { createRequire } from "node:module"
 import { readFileSync } from "node:fs"
 
-import type { Core, Lines, Named, Proposals } from "../src/stores/core"
+import type { Lines, Named, Proposals } from "../src/stores/core"
 import type { SyncEvent } from "../src/wire/generated/core"
+import { core } from "./core"
 import { BOX_INBOX_NODES, entriesOf, heldChain, inboxStoreOf, restsOn } from "./held"
 import { barsToldIn, conversationOf, excludedOf, holdIn, inboxOf, linesLeft, listingOf, objectsOf, searchOf, toldIn } from "../src/stores/core"
 import excluded from "../src/stores/excluded"
 import type { InboxNode, MemoryPayload } from "../src/wire/generated/wire"
 import { keyed } from "./keyed"
-
-const core = ((): Core => {
-  const built = process.env["SUZATARY_PRODROME_WASM"]
-  if (built === undefined || built === "") throw new Error("SUZATARY_PRODROME_WASM is unset — run scripts/web-test.sh")
-  return createRequire(import.meta.url)(`${built}/nodejs/prodrome.js`) as Core
-})()
+import { named } from "./print"
 
 type Shipped = { hash: string; text: string }
 const box = JSON.parse(readFileSync("app/api/tests/web/replicas.json", "utf8")) as {
@@ -30,8 +24,7 @@ const box = JSON.parse(readFileSync("app/api/tests/web/replicas.json", "utf8")) 
   keys: Record<string, string>
   memory: MemoryPayload
 }
-const named = (xs: readonly Shipped[]): Named[] => xs.map(o => ({ hash: o.hash, literal: o.text }))
-const print = (literal: string): Named => ({ hash: createHash("sha256").update(literal, "utf8").digest("hex"), literal })
+const shipped = (xs: readonly Shipped[]): Named[] => xs.map(o => ({ hash: o.hash, literal: o.text }))
 
 const asked = box.inbox.find(o => o.text.includes("act=Remember(text="))
 // A dismissal resting on its card; the lagging conversation's own dismissal rests on nothing.
@@ -40,8 +33,8 @@ if (asked === undefined || dismissed === undefined) throw new Error("replicas.js
 const LOST = "p00000000000000000000000000000001"
 const proposal = (text: string): string => text.replace(/proposal='p[0-9a-f]{32}'/, `proposal='${LOST}'`)
 // The card as an older schema printed it, and a dismissal resting on it.
-const unread = print(proposal(asked.text).replace(/act=Remember\(text='[0-9a-f]+', /, "act=Remember("))
-const resting = print(proposal(dismissed.text).replace(/deps=\('[0-9a-f]{64}',\)/, `deps=('${unread.hash}',)`))
+const unread = named(proposal(asked.text).replace(/act=Remember\(text='[0-9a-f]+', /, "act=Remember("))
+const resting = named(proposal(dismissed.text).replace(/deps=\('[0-9a-f]{64}',\)/, `deps=('${unread.hash}',)`))
 
 // What the box says of them, as a newer schema than this one's reads them: a card, and a dismissal of it.
 const node = (o: Named, header: InboxNode["header"]): InboxNode => ({ hash: o.hash, parents: restsOn({ hash: o.hash, literal: o.literal }), size: o.literal.length, header })
@@ -53,8 +46,8 @@ const nodes: readonly InboxNode[] = [
 
 // No chain held: every proposal's price reads as it would with nothing to refer into.
 const none = new core.Chains()
-const inbox = named(box.inbox)
-const conversations = named(box.conversations)
+const inbox = shipped(box.inbox)
+const conversations = shipped(box.conversations)
 const held = [...inbox, unread, resting]
 
 // The inbox `i` and the box's lines as the worker reads them.
@@ -101,7 +94,7 @@ test("law: what was left out is exactly the print, in the parse's words, with wh
 })
 
 test("law: a chain held over an unreadable print reads what it can, and the set says what it left out", () => {
-  const junk = print("Sealed(prev=None, event=Nonsense())")
+  const junk = named("Sealed(prev=None, event=Nonsense())")
   assert.deepEqual(entriesOf(core, [junk], null, [], "life", none).entries, [])
   const set = new core.Chains()
   try {

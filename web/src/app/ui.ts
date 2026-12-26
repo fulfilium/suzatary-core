@@ -2,13 +2,14 @@
 // a plain value in memory; a `Device` one is this browser's storage, writes that carry their past, joined across its
 // tabs; an `Owner` one too, and its writes are what another device would be handed (`receive`).
 
+import data from "../algebra/data"
 import register from "../algebra/register"
 import kv from "./kv"
 import lo from "../algebra/lo"
 import d from "../wire/decoder"
 
 export namespace ui {
-  export type Declared<A> =
+  type Declared<A> =
     | { readonly name: string; readonly tier: "Tab"; readonly initial: A }
     | { readonly name: string; readonly tier: "Device" | "Owner"; readonly initial: A; readonly value: d.Decoder<A> }
   // A declared register, and a `Tab` one's value in memory, by key (a stored one has nothing in memory).
@@ -40,7 +41,6 @@ export namespace ui {
 
   // A name holds no "/", so a stored key is the slot after the prefix and reads back as one.
   const slot = (name: string, key: string): string => `${name}/${key}`
-  const same = <A>(a: A, b: A): boolean => JSON.stringify(a) === JSON.stringify(b)
 
   // One replica's registers over a store, kept under `prefix` (`<name>.ui.`): `by` names the writer, one per tab.
   export const over = (prefix: string, store: kv.Kv, by: string): Ui => {
@@ -56,13 +56,13 @@ export namespace ui {
     // again. An `Owner` one keeps its whole past, which another device's writes are read against (`receive`).
     const keep = <A>(kind: Kind<A>, key: string, r: register.T<A>): void => {
       const g = register.read(r)
-      if (g.type === "Value" && same(g.v, kind.initial)) store.drop(prefix + slot(kind.name, key))
+      if (g.type === "Value" && data.same(g.v, kind.initial)) store.drop(prefix + slot(kind.name, key))
       else store.set(prefix + slot(kind.name, key), JSON.stringify(kind.tier === "Device" ? register.cut(r) : r))
       tell(slot(kind.name, key))
     }
     const tab = <A>(kind: Kind<A>, key: string, a: A): void => {
-      if (same(a, kind.memory.get(key) ?? kind.initial)) return
-      if (same(a, kind.initial)) kind.memory.delete(key)
+      if (data.same(a, kind.memory.get(key) ?? kind.initial)) return
+      if (data.same(a, kind.initial)) kind.memory.delete(key)
       else kind.memory.set(key, a)
       tell(slot(kind.name, key))
     }
@@ -82,7 +82,7 @@ export namespace ui {
           // Writing what is read writes nothing; in a conflict every write settles it.
           set: a => {
             const g = read()
-            if (g.type !== "Conflict" && same(a, g.type === "Value" ? g.v : kind.initial)) return
+            if (g.type !== "Conflict" && data.same(a, g.type === "Value" ? g.v : kind.initial)) return
             if (kind.tier === "Tab") tab(kind, key, a)
             else stored(kind, key, held(kind, key), a)
           },

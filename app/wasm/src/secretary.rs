@@ -937,13 +937,6 @@ fn unread(name: &Hash, why: &Unread) -> String {
     }
 }
 
-/// What an erasure does, as the box's card says it before the owner confirms one.
-#[wasm_bindgen]
-#[must_use]
-pub fn erase_warning() -> String {
-    suzatary_memory::secretary::erasure::Erasure::for_good()
-}
-
 fn memory_of(memory: Option<String>) -> Result<Option<MemoryPayload>, JsError> {
     memory.map(|text| parsed("memory", &text)).transpose()
 }
