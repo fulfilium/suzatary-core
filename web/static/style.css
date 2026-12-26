@@ -3996,11 +3996,6 @@ h1[tabindex="-1"]:focus {
   color: var(--note);
 }
 
-/* A way back that has closed keeps its button's place. */
-[data-pile][data-closed] > .prosopon-item-press {
-  visibility: hidden;
-}
-
 .settledwhy {
   margin: var(--s-near) 0 0;
   font: var(--t-note);
