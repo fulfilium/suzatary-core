@@ -155,7 +155,7 @@ test("a row that does not read is said, and never written over by a save", async
 })
 
 // This tab's own lines (`ownlines`): a row of the rows' store that only climbs, kept across a reload.
-const ANSWERS: readonly unknown[] = ["Unsent", { Refused: { kind: "Trust", reason: "a key" } }, { Refused: { kind: "Outdated", reason: "reload" } }, "Taken"]
+const ANSWERS: readonly unknown[] = ["Unsent", { Refused: { kind: "Trust", reason: "a key" } }, { Refused: { kind: "Outdated", reason: "reload" } }, { TakenAt: { epoch: 1 } }]
 test("law: no own line is dropped, and each holds its furthest answer, whatever order", async () => {
   await forAllAsync(40, async r => {
     Object.assign(globalThis, { indexedDB: fakeIndexedDB(15) })
@@ -224,7 +224,7 @@ test("a load keeps a taken own line whose keys the landed rows do not hold yet",
   assert.equal((await ownlines.keep(rules, records)).type, "Val")
   assert.equal((await ownlines.settled(rules, new Set())).type, "Val")
   const kept = await ownlines.kept()
-  assert.deepEqual(kept.type === "Val" ? kept.v.map(r => r.answer) : kept, [ANSWERS[0], ANSWERS[1], ANSWERS[2], "Taken"])
+  assert.deepEqual(kept.type === "Val" ? kept.v.map(r => r.answer) : kept, ANSWERS)
 })
 
 test("the other tabs are woken only when a keep moved the row", async () => {

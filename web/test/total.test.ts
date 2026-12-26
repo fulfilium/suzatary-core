@@ -94,10 +94,10 @@ test("law: an unparseable print and what rests on it change no reading of the re
 
 test("law: what was left out is exactly the print, in the parse's words, with what rests on it", () => {
   const whole = reading(held, leftOf)
-  const left = whole.objects
+  const left = whole.details
   assert.deepEqual(left.map(x => [x.name, x.resting]), [[unread.hash, [resting.hash]]])
   assert.match(left[0]?.why ?? "", /^failed to parse: Asked\.act: Remember\(\.\.\.\) is missing text$/)
-  assert.equal(whole.said, "1 object on this device was left out (1 resting on it)")
+  assert.deepEqual([whole.said, whole.notices], ["", []])
 })
 
 test("law: a chain held over an unreadable print reads what it can, and the set says what it left out", () => {

@@ -2,6 +2,7 @@
 
 use prodrome_dag::sign::Secret;
 use prodrome_data::event::{Actor, Hash, canonical_envelope, seal_hash};
+use prodrome_data::literal::Datetime;
 use prodrome_data::policy::Untrusted;
 use prodrome_data::sign::KeyAdded;
 use prodrome_store::store::frontier::{Frontiers, KEPT, Since};
@@ -122,7 +123,13 @@ fn a_posted_record_is_rendered_before_the_chain_holds_it() {
             objects: &posted,
             since: &Since::Nothing,
         },
-        &Frontiers::remembered(KEPT),
+        (
+            routes::Books {
+                epochs: &suzatary_signatures::epoch::Epochs::remembered(),
+                frontiers: &Frontiers::remembered(KEPT),
+            },
+            Datetime::new(2026, 11, 3, 9, 0, 0, 0).expect("an instant"),
+        ),
         &Actor::new("ada").expect("an actor"),
     )
     .expect("answered");

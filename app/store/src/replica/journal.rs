@@ -56,7 +56,8 @@ pub enum Seen {
     Unsent { standing: Writing },
     /// The box took the object this replica wrote, and its copy has not landed here yet.
     Taken,
-    /// The box's copy has landed, or the box already holds what the decision says.
+    /// The box's copy has landed, or its later word on the object, or the box already holds what the
+    /// decision says.
     Landed,
 }
 
@@ -91,10 +92,10 @@ pub enum Standing<W> {
 pub enum Settling {
     /// Spell it as an object.
     Spell,
-    /// Leave it: an object spells it and the box has not landed its copy, or the box refused it and
+    /// Leave it: an object spells it and the box has not taken it, or the box refused it and
     /// the row keeps its words until the person answers again.
     Wait,
-    /// Let the row go: the box holds it.
+    /// Let the row go: the box took it.
     Drop,
 }
 
@@ -127,8 +128,7 @@ pub fn reading<W: Clone>(tried: &Tried<W>, seen: &Seen, hold: Hold, now: i64) ->
             Writing::AwaitingTrust => (Standing::AwaitingTrust, Settling::Wait),
             Writing::Refused { why } => (Standing::Refused { why: why.clone() }, Settling::Wait),
         },
-        Seen::Taken => (Standing::Taken, Settling::Wait),
-        Seen::Landed => (Standing::Taken, Settling::Drop),
+        Seen::Taken | Seen::Landed => (Standing::Taken, Settling::Drop),
     };
     Reading { standing, settling }
 }

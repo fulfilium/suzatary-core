@@ -174,7 +174,7 @@ mod tests {
                     reason: reason.to_owned(),
                 }
             }),
-            Just(Answer::Taken),
+            (0..3u64).prop_map(|epoch| Answer::Taken { epoch }),
             Just(Answer::LetGo),
         ]
     }
@@ -270,7 +270,7 @@ mod tests {
                 r#"{{"literal":"Opened(… 2)","keys":{{}},"answer":{{"Refused":{{"kind":"Later","reason":"a rule"}}}}}},"#,
                 r#"{{"literal":"Opened(… 3)","keys":{{}},"answer":{{"Refused":{{"kind":"Final","reason":"never"}}}}}},"#,
                 r#"{{"literal":"Opened(… 4)","keys":{{}},"answer":{{"Refused":{{"kind":"Outdated","reason":"reload"}}}}}},"#,
-                r#"{{"literal":"Opened(… 5)","keys":{{}},"answer":"Taken"}},"#,
+                r#"{{"literal":"Opened(… 5)","keys":{{}},"answer":{{"TakenAt":{{"epoch":7}}}}}},"#,
                 r#"{{"literal":"Opened(… 6)","keys":{{}},"answer":"LetGo"}},"#,
                 r#"{{"literal":"Opened(… 7)","keys":{{}},"answer":"Unsent","asked":{{"line":"{{}}","at":"2026-01-01T00:00:00Z","actor":"phone"}}}}"#,
                 r#"]}}"#,
@@ -281,5 +281,13 @@ mod tests {
         let nothing = r#"{"records":[]}"#;
         assert_eq!(own_lines_join(&stored, nothing).ok(), Some(stored.clone()));
         assert_eq!(own_lines_join(nothing, &stored).ok(), Some(stored));
+        let answered = |answer: &str| {
+            format!(r#"{{"records":[{{"literal":"Opened(… 5)","keys":{{}},"answer":{answer}}}]}}"#)
+        };
+        assert_eq!(
+            own_lines_join(&answered(r#""Taken""#), nothing).ok(),
+            Some(answered(r#"{"TakenAt":{"epoch":0}}"#)),
+            "a write taken in an epoch no print named was taken before every epoch"
+        );
     }
 }

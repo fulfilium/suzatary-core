@@ -232,7 +232,7 @@ impl<E: Opened, N: Rows<E>, const SIGNATURES: bool> Store<E, N, SIGNATURES> {
         self.step(Objects::<N>::land)
     }
 
-    /// Every row reset; what the tab wrote stays.
+    /// Every row reset. What the tab wrote stays: what the box took until rows of a later epoch land.
     pub fn start_over(&mut self) -> Result<Step, JsError> {
         self.step(Objects::<N>::start_over)
     }
@@ -315,30 +315,30 @@ impl<E: Opened, N: Rows<E>, const SIGNATURES: bool> Store<E, N, SIGNATURES> {
         self.step(|r| r.answered(object_stores::answers(&receipt)))
     }
 
-    /// The name of each write of this device that still stands, read off no object: with none, no
+    /// The name of each write of this device a reading still reads, read off no object: with none, no
     /// question about its writes has anything to read.
     pub(crate) fn own_names(&self) -> impl Iterator<Item = String> {
-        self.replica
-            .own()
-            .filter(|o| o.answer != Answer::LetGo)
-            .map(|o| o.node.name().to_hex())
+        self.replica.wrote().map(|name| name.to_hex())
     }
 
-    /// The name of each change this device wrote and still stands whose event `keep` takes: what a page was told
-    /// it wrote.
-    pub fn own_changes(&self, keep: impl Fn(&E) -> bool) -> Vec<String> {
+    /// The name of each standing change this device wrote whose event `keep` takes: what a page was
+    /// told it wrote.
+    pub(crate) fn own_changes(&self, keep: impl Fn(&E) -> bool) -> Result<Vec<String>, Unread> {
         let schema = E::vocabulary();
-        self.replica
-            .own()
-            .filter(|o| o.answer != Answer::LetGo)
-            .filter(|o| {
-                matches!(
-                    parse_envelope::<E>(&schema, o.node.literal()),
-                    Ok(Envelope::Change(change)) if keep(change.event.as_ref())
-                )
-            })
-            .map(|o| o.node.name().to_hex())
-            .collect()
+        let own: std::collections::BTreeSet<&Hash> = self.replica.wrote().collect();
+        let kept = |text: &str| match parse_envelope::<E>(&schema, text) {
+            Ok(Envelope::Change(change)) => keep(change.event.as_ref()),
+            Ok(_) | Err(_) => false,
+        };
+        let mut names: Vec<String> = self
+            .standing_rows()?
+            .into_iter()
+            .filter(|(name, text, _)| own.contains(name) && kept(text))
+            .map(|(name, _, _)| name.to_hex())
+            .collect();
+        names.sort_unstable();
+        names.dedup();
+        Ok(names)
     }
 
     /// `[<name>, …]`: the tab's unsent changes no signature it wrote covers.
@@ -399,8 +399,6 @@ impl<E: Opened, N: Rows<E>, const SIGNATURES: bool> Store<E, N, SIGNATURES> {
         snapshot::snapshot(&self.replica).map_err(|e| refused(e.to_string()))
     }
 
-    /// The replica replaced by `bytes` and then `frames`: whether a reading moved. Refused,
-    /// holding what it held, where one does not read.
     /// What `bytes` and then `frames` hold joined into what this replica holds, so a move it made
     /// meanwhile stays: whether a reading moved. Refused, holding what it held, where one does not
     /// read.
@@ -670,7 +668,7 @@ impl<E: suzatary_stores::stores::Store + Opened> Store<E> {
         let m = self.moved(|r| r.refused(refused));
         match &m {
             Move::Own(owned) if owned.is_empty() => Ok(None),
-            Move::Own(_) | Move::Rows(_) | Move::Piece { .. } => {
+            Move::Own(_) | Move::Rows(_) | Move::Piece { .. } | Move::StartedOver { .. } => {
                 Ok(Some(Step::of(framed(&m)?, self.said().to_owned())))
             }
         }

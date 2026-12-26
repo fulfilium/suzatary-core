@@ -115,7 +115,7 @@ async function doneThenRefused(page: Page): Promise<string> {
   const id = await addedForDemo(page, "refused");
   await page.refuseObjects(["/objects"], "this device may not complete todos here");
   await doneOn(page, id);
-  await page.waitFor(`(document.getElementById("excluded")?.textContent ?? "").includes("was refused by the remote: this device may not complete todos here")`, { timeout: 15000 });
+  await page.waitFor(`(document.getElementById("excluded")?.textContent ?? "").includes("the box refused it: this device may not complete todos here")`, { timeout: 15000 });
   await page.waitFor(`document.querySelector('${row(id)} .rowrefused') !== null`, { timeout: 15000 });
   // The line's open state is kept across pages, so it is set, not toggled.
   await page.evaluate(`(() => { const d = document.querySelector("#excluded details"); if (!d.open) d.open = true; return true; })()`);
@@ -401,7 +401,7 @@ function sendInInbox(width: number): Shot {
 /**
  * A script that answers the worker's questions of the kinds `kinds` itself: held until `window.__release()` (then asked
  * of the real worker when `replay`), or answered with one failure in words. With `strand`, the unsent reading says two
- * unsent acts were written in a store the box no longer serves, as the box's skeleton cannot be made to say it here.
+ * unsent acts were made on what the box no longer holds, as the box's skeleton cannot be made to say it here.
  */
 const workerAnswers = (mode: "hold" | "refuse", kinds: readonly string[], replay: boolean, strand = false): string => `(() => {
   const orig = Worker.prototype.postMessage;
@@ -1623,6 +1623,25 @@ const SHOTS: readonly Shot[] = [
     base: WRITE_BASE,
     act: lastLine,
   },
+  // The same section on a device that leaves an object out, its closed list opened: the one place that names it.
+  {
+    name: "settings-device-leftout",
+    hash: "#/",
+    ready: `document.querySelectorAll(".tree .row").length > 0`,
+    base: WRITE_BASE,
+    act: async (page: Page): Promise<void> => {
+      await doneThenRefused(page);
+      await toastAway(page);
+      await page.evaluate(`location.hash = "#/settings?at=device"`);
+      await page.waitFor(`document.querySelector(".settingsleftout li") !== null`, { timeout: 15000 });
+      await page.evaluate(`(() => { const d = document.querySelector(".settingsleftout"); d.open = true; d.scrollIntoView({ block: "center" }); return true; })()`);
+    },
+    undo: async (page: Page): Promise<void> => {
+      await page.resumeRequests();
+      await page.click("#excluded .sincedismiss");
+      await page.waitFor(`document.getElementById("excluded").hidden === true`, { timeout: 15000 });
+    },
+  },
   // The same section where the box has a DNS name and no port, as a real box does: the pairing code is drawn.
   {
     name: "settings-paired",
@@ -1725,7 +1744,7 @@ const SHOTS: readonly Shot[] = [
       await page.waitFor(`document.querySelector('${copy}') === null`, { timeout: 15000 });
     },
   })),
-  // The reset on the todo page, where unsent acts were written in a store the box no longer serves: before, asked,
+  // The reset on the todo page, where unsent acts were made on what the box no longer holds: before, asked,
   // cancelled, running (the worker's answer held) and refused (the worker says it did not reset). The unsent reading is
   // given by the shot, and the reset is never run for real here.
   ...(["before", "asked", "cancelled", "running", "refused"] as const).map((state): Shot => ({
@@ -2640,7 +2659,7 @@ const SHOTS: readonly Shot[] = [
       const said = {
         "chain-getting": [".syncline", "Syncing My todos"],
         "chain-waiting": [".syncline", "Part of My todos is not on this device yet"],
-        "chain-damaged": ["#excluded", "needs you"],
+        "chain-damaged": ["#excluded", "needs a reset"],
       }[name];
       // Said, and still said a second on: a refused fetch is asked again at once by each reader, so the line turns at first.
       const says = `[...document.querySelectorAll("${said[0]}")].some((e) => e.textContent.includes("${said[1]}"))`;
