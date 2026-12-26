@@ -1,4 +1,4 @@
-//! The migration that removes the files of messages erased before an erasure removed files.
+//! The migration that removes the files of turns erased before an erasure removed files.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -22,8 +22,8 @@ pub enum Then {
     Keep,
 }
 
-/// Hand `name_them` every file whose every message was erased, then do as it answers. A file that
-/// no message ever named is not among them.
+/// Hand `name_them` every file whose every turn was erased, then do as it answers. A file that
+/// no turn ever named is not among them.
 ///
 /// A file sent before the box marked files has no mark. `Then::Remove` marks each that was last
 /// uploaded before a message with it was written and before the box answered that message, so a
@@ -69,7 +69,7 @@ pub fn run(
             for file in &sent {
                 conversations.uploads.sent(file)?;
             }
-            files.remove(&erased.gone, conversations.uploads)
+            SentFiles::remove(&erased.gone, conversations.uploads)
         }
         Then::Keep => Ok(()),
     }

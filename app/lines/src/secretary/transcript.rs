@@ -1409,7 +1409,7 @@ pub fn keys(conversations: Conversations<'_>) -> Result<Vec<ConversationId>, Sto
 /// opens supersedes, or that seals a reseal waiting outside the history whose slot the history
 /// reads without it, each once every holder of its words is emptied ([`Holder::ALL`]), and say how
 /// many. A key goes only where what it opens is held elsewhere or erased, checked. Then remove the
-/// files whose every message was erased: the lines still name them once the key is gone, so a file
+/// files whose every turn was erased: the lines still name them once the key is gone, so a file
 /// that stayed keeps no key and the next sweep finds it again. The sweep is monotone: running it
 /// twice, or on two replicas, destroys what running it once does. It takes the lines' hold, which
 /// its caller must not have: no file is uploaded or sent between the reading of the lines and the
@@ -1476,7 +1476,7 @@ pub(crate) fn sweep_knowing(
     );
     let removed = files
         .erased(&BTreeSet::new(), conversations.uploads)
-        .and_then(|erased| files.remove(&erased.gone, conversations.uploads));
+        .and_then(|erased| SentFiles::remove(&erased.gone, conversations.uploads));
     match (destroyed, removed) {
         (Ok(destroyed), Ok(())) => Ok(destroyed),
         (Err(kept), Ok(())) | (Ok(_), Err(kept)) => Err(kept),

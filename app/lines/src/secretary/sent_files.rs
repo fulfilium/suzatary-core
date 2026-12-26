@@ -33,12 +33,10 @@ pub struct ErasedFiles<'l> {
 /// The files a store's lines name, read from the lines' clear shapes alone.
 #[derive(Debug)]
 pub(crate) struct SentFiles<'l> {
-    /// Named by a turn that no erasure names, wherever the turn is held.
+    /// Named by a line that no erasure names, wherever the line is held.
     live: BTreeSet<&'l AttachmentId>,
-    /// Named by a turn that an erasure names.
+    /// Named by a line that an erasure names.
     erased: BTreeSet<&'l AttachmentId>,
-    /// Filed for the model by a verb that did not read it from the uploads.
-    filed: BTreeSet<&'l AttachmentId>,
     unread: &'l [Hash],
 }
 
@@ -52,7 +50,6 @@ impl<'l> SentFiles<'l> {
         let mut files = SentFiles {
             live: BTreeSet::new(),
             erased: BTreeSet::new(),
-            filed: BTreeSet::new(),
             unread: &left_out.unread,
         };
         for (_, line) in lines {
@@ -65,12 +62,10 @@ impl<'l> SentFiles<'l> {
             } else {
                 &mut files.live
             };
-            named.extend(sent_by(line));
-            files.filed.extend(filed_by(line));
+            named.extend(named_by(line));
         }
         for line in &left_out.lines {
-            files.live.extend(sent_by(line));
-            files.filed.extend(filed_by(line));
+            files.live.extend(named_by(line));
         }
         files
     }
@@ -89,7 +84,11 @@ impl<'l> SentFiles<'l> {
         let mut files = ErasedFiles::default();
         for id in self.erased.difference(&self.live) {
             match uploads.upload(id)? {
-                Upload::Absent => {}
+                Upload::Absent => {
+                    if uploads.copied(id)? {
+                        files.gone.insert(id);
+                    }
+                }
                 Upload::Unsent { .. } if !sent.contains(id) => {
                     files.waiting.insert(id);
                 }
@@ -107,20 +106,17 @@ impl<'l> SentFiles<'l> {
         }
     }
 
-    /// Remove each of `gone`, and the model's copy unless another verb filed the same bytes. The
-    /// copy goes first, so a file whose copy stayed is still found by the next sweep.
+    /// Remove each of `gone` and the model's copy of it. The copy goes first, so an upload and
+    /// its mark stay while the copy does.
     ///
     /// # Errors
     /// Names every file that may still be on disk; the others are gone.
     pub(crate) fn remove(
-        &self,
         gone: &BTreeSet<&AttachmentId>,
         uploads: &dyn UploadStore,
     ) -> Result<(), StoreError> {
         let removed = |id: &AttachmentId| {
-            if !self.filed.contains(id) {
-                uploads.remove_copy(id)?;
-            }
+            uploads.remove_copy(id)?;
             uploads.remove(id)
         };
         let kept: Vec<String> = gone
@@ -164,8 +160,9 @@ pub fn sent_by(line: &LineEvent) -> impl Iterator<Item = &AttachmentId> {
     sent.iter().map(|attachment| &attachment.id)
 }
 
-/// The files a verb other than `upload_read` handed the model.
-fn filed_by(line: &LineEvent) -> impl Iterator<Item = &AttachmentId> {
+/// The files a verb other than `upload_read` handed the model: made, or opened from where one can
+/// be made again. `upload_read` reads a file a message was sent with, which that message names.
+pub(crate) fn filed_by(line: &LineEvent) -> impl Iterator<Item = &AttachmentId> {
     let filed = match line.shape() {
         LineShape::Said {
             turn: TurnShape::Tool { verb, files, .. },
@@ -195,4 +192,9 @@ fn filed_by(line: &LineEvent) -> impl Iterator<Item = &AttachmentId> {
         | LineShape::Again { .. } => &[],
     };
     filed.iter().map(|file| &file.id)
+}
+
+/// The files a line names: each stays while a line that names it stands.
+pub fn named_by(line: &LineEvent) -> impl Iterator<Item = &AttachmentId> {
+    sent_by(line).chain(filed_by(line))
 }

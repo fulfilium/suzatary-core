@@ -1178,10 +1178,9 @@ enum Action {
         #[arg(long)]
         apply: bool,
     },
-    /// Remove the files sent with messages that were erased before an erasure removed files. Each
-    /// is named before any is removed, a file that another message holds and a file no message
-    /// ever named are kept, and a second run finds none. Without `--apply` it names them and
-    /// removes nothing.
+    /// Remove the files of turns that were erased before an erasure removed files. Each is named
+    /// before any is removed, a file that another turn names and a file no turn ever named are
+    /// kept, and a second run finds none. Without `--apply` it names them and removes nothing.
     MigrateFiles {
         /// Remove the files named.
         #[arg(long)]
@@ -1411,7 +1410,7 @@ fn name_files(
         Then::Keep => "--apply removes them",
     };
     let gone = erased.gone.len();
-    writeln!(out, "{gone} file(s) whose every message was erased; {next}")?;
+    writeln!(out, "{gone} file(s) whose every turn was erased; {next}")?;
     for id in &erased.gone {
         writeln!(out, "  {id}")?;
     }
