@@ -84,6 +84,6 @@ fn two_stores_read_as_their_union() {
         )],
     );
     let mut read = Calendar::of(&frontier(&one.nodes().expect("reads")));
-    read.join(Calendar::of(&frontier(&two.nodes().expect("reads"))));
+    read.append(Calendar::of(&frontier(&two.nodes().expect("reads"))));
     assert_eq!(read.len(), 2);
 }

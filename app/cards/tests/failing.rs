@@ -210,7 +210,7 @@ fn a_missing_link_is_asked_for_by_one_card_however_often_the_box_files() {
         for _ in 0..3 {
             let fold = inbox::fold(&inbox_store).expect("reads");
             let owed = suzatary_cards::secretary::fixes::owed(&world.settables, missing, &fold)
-                .join(world.owed(at(hour)));
+                .then(world.owed(at(hour)));
             let before = suzatary_store::store::Reads::objects(&inbox_store)
                 .expect("reads")
                 .len();
