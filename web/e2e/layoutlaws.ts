@@ -103,6 +103,21 @@ export namespace layoutlaws {
         bottom: r.bottom - px(cs.borderBottomWidth),
       };
     };
+    // What `clip-path: inset(…)` leaves of `e`, a side given in pixels or as a share of the box.
+    const inset = (e: Element, path: string): Box => {
+      const r = e.getBoundingClientRect();
+      const given = /^inset\(((?:-?[\d.]+(?:px|%) ?){1,4})\)$/.exec(path)?.[1]?.trim().split(" ");
+      const top = given?.[0];
+      if (given === undefined || top === undefined) throw new Error(`the layout laws cannot read the clip-path ${path} of ${nameOf(e)}`);
+      const right = given[1] ?? top;
+      const by = (side: string, whole: number): number => (side.endsWith("%") ? (parseFloat(side) / 100) * whole : parseFloat(side));
+      return {
+        left: r.left + by(given[3] ?? right, r.width),
+        top: r.top + by(top, r.height),
+        right: r.right - by(right, r.width),
+        bottom: r.bottom - by(given[2] ?? top, r.height),
+      };
+    };
     const narrow = (c: Clip, from: number, to: number, by: "Edge" | "Ellipsis"): Clip =>
       c.type === "Open" ? { type: "Clipped", from, to, by } : { type: "Clipped", from: Math.max(c.from, from), to: Math.min(c.to, to), by: to - from < c.to - c.from ? by : c.by };
     // The clips between a text and its row, the row's own included.
@@ -113,10 +128,9 @@ export namespace layoutlaws {
         const cs = getComputedStyle(e);
         const b = inner(e);
         if (cs.clipPath !== "none") {
-          if (cs.clipPath !== "inset(50%)") throw new Error(`the layout laws cannot read the clip-path ${cs.clipPath} of ${nameOf(e)}`);
-          const mid = { x: (b.left + b.right) / 2, y: (b.top + b.bottom) / 2 };
-          x = narrow(x, mid.x, mid.x, "Edge");
-          y = narrow(y, mid.y, mid.y, "Edge");
+          const c = inset(e, cs.clipPath);
+          x = narrow(x, c.left, c.right, "Edge");
+          y = narrow(y, c.top, c.bottom, "Edge");
         }
         if (cs.overflowX !== "visible") x = narrow(x, b.left, b.right, cs.textOverflow === "ellipsis" ? "Ellipsis" : "Edge");
         if (cs.overflowY !== "visible") y = narrow(y, b.top, b.bottom, "Edge");
