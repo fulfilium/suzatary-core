@@ -1,5 +1,5 @@
-//! The app's addresses as `route::Route` prints them, and the box's routes as `app/cli`
-//! answers them, each printed in one place.
+//! The app's addresses, which `route::Route` prints, and the box's routes as `app/cli` answers
+//! them.
 
 use suzatary_base::reference::Reference;
 use suzatary_base::topic_target::Target;
@@ -66,46 +66,61 @@ impl<'a> Place<'a> {
 
     #[must_use]
     pub(crate) fn href(self) -> String {
-        match self {
-            Place::Mail { query, account } => {
-                format!("#/mail{}", search(&[("q", query), ("account", account)]))
-            }
-            Place::Message(id) => format!("#/mail/{}", component(id)),
-            Place::Thread(id) => format!("#/mail/thread/{}", component(id)),
-            Place::Ask(reference) => format!("#/secretary{}", search(&[("ref", reference)])),
-            Place::Secretary(topics) => {
-                format!("#/secretary{}", search(&[("topics", &topics.join(","))]))
-            }
-            Place::Memory => "#/secretary/memory".to_owned(),
-            Place::Conversations => "#/conversations".to_owned(),
+        let route = match self {
+            Place::Mail { query, account } => Route::Mail {
+                query: query.to_owned(),
+                account: account.to_owned(),
+            },
+            Place::Message(id) => Route::Message { id: id.to_owned() },
+            Place::Thread(id) => Route::Thread { id: id.to_owned() },
+            Place::Ask(reference) => Route::Secretary {
+                refs: vec![reference.to_owned()],
+                topics: Vec::new(),
+                focus: false,
+            },
+            Place::Secretary(topics) => Route::Secretary {
+                refs: Vec::new(),
+                topics: topics.to_vec(),
+                focus: false,
+            },
+            Place::Memory => Route::Memory,
+            Place::Conversations => Route::Conversations,
             Place::Inbox(open) => Route::Inbox {
                 open: (!open.is_empty()).then(|| open.to_owned()),
+            },
+            Place::Settings(at) => Route::Settings { at },
+            Place::Todo(id) => Route::Todo { id: id.to_owned() },
+            Place::Todos => Route::Todos,
+            Place::Typst(open) => Route::Typst {
+                open: open.to_owned(),
+            },
+            Place::Attachment(id) => {
+                return format!("/api/secretary/attachments/{}", component(id));
             }
-            .href(),
-            Place::Settings(at) => Route::Settings { at }.href(),
-            Place::Todo(id) => format!("#/todo/{}", component(id)),
-            Place::Todos => "#/".to_owned(),
-            Place::Typst("") => "#/typst".to_owned(),
-            Place::Typst(open) => format!("#/typst/{}", component(open)),
-            Place::Attachment(id) => format!("/api/secretary/attachments/{}", component(id)),
             Place::Conversation {
                 id,
                 reference,
                 focus,
                 at,
-            } => {
-                let at = at.map(|t| t.to_string()).unwrap_or_default();
-                let focus = if focus { "1" } else { "" };
-                format!(
-                    "#/secretary/{}{}",
-                    component(id),
-                    search(&[("ref", reference), ("focus", focus), ("at", &at)])
-                )
-            }
-            Place::Briefings => "#/briefings".to_owned(),
-            Place::Briefing(day) => format!("#/briefings/{}", component(day)),
-            Place::Calendar(day) => format!("#/calendar/{}", component(day)),
-        }
+            } => Route::Conversation {
+                id: id.to_owned(),
+                refs: Some(reference)
+                    .filter(|r| !r.is_empty())
+                    .map(str::to_owned)
+                    .into_iter()
+                    .collect(),
+                focus,
+                at: at.map(u64::from),
+            },
+            Place::Briefings => Route::Briefings,
+            Place::Briefing(day) => Route::Briefing {
+                date: day.to_owned(),
+            },
+            Place::Calendar(day) => Route::Calendar {
+                date: day.to_owned(),
+            },
+        };
+        route.href()
     }
 }
 
