@@ -627,14 +627,6 @@ fn secret(name: &str) -> Need {
     Need::Secret(name.to_owned())
 }
 
-fn listed(items: &[&str]) -> String {
-    match items {
-        [] => String::new(),
-        [one] => (*one).to_owned(),
-        [init @ .., last] => format!("{} and {last}", init.join(", ")),
-    }
-}
-
 fn storage(
     declared: &Declared<'_>,
     observed: &Observed<'_>,
@@ -676,7 +668,7 @@ fn storage(
             Some(format!(
                 "Kept on this box{pushed}; it holds the {} {}.",
                 suzatary_base::spelling::plural(chains.len(), "chain", "chains"),
-                listed(&chains)
+                suzatary_base::spelling::listed(&chains)
             )),
             standing,
         ),
@@ -975,8 +967,7 @@ fn this_box(declared: &Declared<'_>) -> Overview {
 fn completed(titles: &[String]) -> String {
     match titles {
         [] => String::new(),
-        [one] => format!(" It completed {one}."),
-        [rest @ .., last] => format!(" It completed {} and {last}.", rest.join(", ")),
+        some => format!(" It completed {}.", suzatary_base::spelling::listed(some)),
     }
 }
 
