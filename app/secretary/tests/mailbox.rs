@@ -1,4 +1,4 @@
-//! A mailbox of one account, which holds what a test says the owner sent.
+//! A mailbox of one account, which holds what a test says it does.
 
 use suzatary_base::capability::{Datetime, Nothing};
 use suzatary_held::mail_error::MailError;
@@ -8,12 +8,18 @@ use suzatary_mail::mail::{AttachmentFile, AttachmentMeta, Disposed, MailMessage,
 /// The one account.
 pub const ACCOUNT: &str = "a@b.test";
 
-/// What a search of the mail finds.
+/// What the mail holds.
 pub enum Sent {
     /// The owner wrote to these addresses, and nothing else is held.
     To(&'static [&'static str]),
+    /// These messages, each read by its hash or by its thread.
+    Holding(Vec<MailMessage>),
     /// The mail index does not answer.
     Unreadable,
+}
+
+fn locked() -> MailError {
+    MailError::Unreachable("the index is locked".to_owned())
 }
 
 impl Mailbox for Sent {
@@ -38,8 +44,10 @@ impl Mailbox for Sent {
         _limit: usize,
         _before: Option<Datetime>,
     ) -> Result<Vec<MailRow>, MailError> {
-        let Self::To(written) = self else {
-            return Err(MailError::Unreachable("the index is locked".to_owned()));
+        let written = match self {
+            Self::To(written) => written,
+            Self::Holding(_) => return Ok(Vec::new()),
+            Self::Unreadable => return Err(locked()),
         };
         Ok(written
             .iter()
@@ -58,10 +66,29 @@ impl Mailbox for Sent {
             .collect())
     }
     fn message(&self, id: &str) -> Result<MailMessage, MailError> {
-        Nothing.message(id)
+        match self {
+            Self::To(_) => Nothing.message(id),
+            Self::Holding(held) => held
+                .iter()
+                .find(|message| message.row.hash.starts_with(id))
+                .cloned()
+                .ok_or_else(|| MailError::Absent {
+                    kind: "message",
+                    name: id.to_owned(),
+                }),
+            Self::Unreadable => Err(locked()),
+        }
     }
     fn thread(&self, thread: &str, limit: usize) -> Result<Vec<MailMessage>, MailError> {
-        Nothing.thread(thread, limit)
+        match self {
+            Self::To(_) => Nothing.thread(thread, limit),
+            Self::Holding(held) => Ok(held
+                .iter()
+                .filter(|message| message.thread == thread)
+                .cloned()
+                .collect()),
+            Self::Unreadable => Err(locked()),
+        }
     }
     fn rows_named(&self, names: &[Named]) -> Result<Vec<Option<MailRow>>, MailError> {
         Nothing.rows_named(names)

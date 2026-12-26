@@ -91,9 +91,9 @@ impl Verb for ProposePatch {
             patch,
             message,
         };
-        let index = args.filing.file(call, Proposal::Act(act), &reasons)?;
+        let carded = args.filing.file(call, Proposal::Act(act), &reasons)?;
         Ok(json!({
-            "proposed": index,
+            "proposed": carded.index,
             "repo": repo.to_string(),
             "visibility": visibility.sentence(),
             "base": base.as_str(),

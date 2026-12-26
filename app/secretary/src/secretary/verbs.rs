@@ -37,6 +37,7 @@ mod filing;
 mod forget;
 mod junk_digest;
 mod junk_show;
+mod last_word;
 mod mail_pdf;
 mod propose_act;
 mod propose_changes;

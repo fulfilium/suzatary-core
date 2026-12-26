@@ -114,11 +114,11 @@ impl Verb for ProposeAct {
             let reasons = args.filing.reasons()?;
             (other(call, &args, &reasons)?, reasons)
         };
-        let index = args
+        let carded = args
             .filing
             .file(call, Proposal::Act(act.clone()), &reasons)?;
         let mut answer = json!({
-            "proposed": index,
+            "proposed": carded.index,
             "why": reasons.why(),
             "sources": reasons.sources().iter().map(ToString::to_string).collect::<Vec<_>>(),
             "next": "The owner taps it, dismisses it, or leaves it standing; you will see which",

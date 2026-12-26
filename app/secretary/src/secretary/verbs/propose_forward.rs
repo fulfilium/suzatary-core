@@ -115,12 +115,11 @@ impl Verb for ProposeForward {
                     .map(suzatary_base::capability::Datetime::isoformat),
             },
         };
-        let index = args
+        let carded = args
             .filing
             .file(call, Proposal::Forward(forward.clone()), &reasons)?;
         let original = &forward.message;
-        Ok(json!({
-            "proposed": index,
+        Ok(carded.said(json!({
             "to": forward.to,
             "cc": forward.cc,
             "subject": forward.subject,
@@ -140,6 +139,6 @@ impl Verb for ProposeForward {
             "next": "The owner sees the forward with its recipients, the original it carries and \
                      every held value in its text, and taps it, dismisses it with a reason, or \
                      leaves it. You cannot send it and there is no verb that can; do not offer to.",
-        }))
+        })))
     }
 }
