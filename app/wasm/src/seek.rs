@@ -73,3 +73,26 @@ pub fn seek_pulled(holds: bool, refused: Option<String>, whole: bool) -> Result<
     };
     crate::json(&Look::of(holds, refused).step(Step::Say { said }))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A held conversation is read, whatever the box refused; a refused one is answered with its
+    /// reason and never asked for.
+    #[test]
+    fn what_the_device_knows_is_not_asked_of_the_box() {
+        let no = || Some("no".to_owned());
+        for refused in [None, no()] {
+            assert!(matches!(
+                Look::of(true, refused).step(Step::Pull),
+                Step::Read
+            ));
+        }
+        assert!(matches!(
+            Look::of(false, no()).step(Step::Pull),
+            Step::Say { said: Withheld::Refused { why } } if why == "no"
+        ));
+        assert!(matches!(Look::of(false, None).step(Step::Pull), Step::Pull));
+    }
+}
