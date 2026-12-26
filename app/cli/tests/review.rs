@@ -15,13 +15,15 @@ use suzatary_inbox::secretary::inbox;
 use suzatary_inbox::secretary::inbox_event::{InboxEvent, Said};
 use suzatary_inbox::secretary::proposal::{Proposal, Reasons};
 use suzatary_inbox::secretary::proposer::Proposer;
+use suzatary_inbox::secretary::revision::Revision;
 use suzatary_inbox::secretary::tap_answer::TapAnswer;
 use suzatary_lines::secretary::conversations;
+use suzatary_record::todo::{Patch, TodoPatch};
 use suzatary_secretary::secretary::Bound;
 use suzatary_secretary::secretary::daily::Run;
 use suzatary_secretary::secretary::review::{Noticed, Pass, Reviewed, pass, reviews};
 use suzatary_store::store::{Prodrome as _, Reads as _};
-use suzatary_topics::secretary::filed::{self, TriageCards};
+use suzatary_topics::secretary::filed::{self, Carded, Carding, TriageCards};
 
 /// A scripted model is under no limit, so the review always starts.
 fn review(
@@ -357,36 +359,13 @@ fn a_correction_reaches_only_what_a_waiting_triage_card_states() {
 /// that stood before.
 #[test]
 fn a_change_that_changes_nothing_goes_from_a_joined_card() {
-    use suzatary_inbox::secretary::revision::Revision;
-    use suzatary_record::todo::TodoPatch;
     let caps = Fakes::new("review-correct-idle");
-    let lines = caps.conversations.conversations();
-    let [_, _, completion] = cards_in(lines, &caps);
-    let joined = TriageCards::new(lines, &caps.inbox)
-        .file(
-            caps.clock.now(),
-            Changeset::new(
-                "life",
-                vec![Act::Update(Revision {
-                    todo: "file-permit".to_owned(),
-                    fields: TodoPatch {
-                        clear_waiting_on: true,
-                        ..TodoPatch::default()
-                    },
-                })],
-            )
-            .expect("one act"),
-            Reasons::new(
-                "nobody is waited for",
-                vec!["briefing:2026-09-03".parse().expect("a reference")],
-            )
-            .expect("reasons"),
-            None,
-            suzatary_base::zone::Zone::UTC,
-            &|_| Ok(()),
-        )
-        .expect("joined")
-        .card;
+    let [_, _, completion] = cards_in(caps.conversations.conversations(), &caps);
+    let patch = TodoPatch {
+        clear_waiting_on: true,
+        ..TodoPatch::default()
+    };
+    let joined = an_update(&caps, patch, "briefing:2026-09-03").card;
     assert!(!open(&caps, &completion) && open(&caps, &joined));
     let policy = common::chain();
     let caps = caps.model(FakeModel::saying_owned([
@@ -419,6 +398,94 @@ fn a_change_that_changes_nothing_goes_from_a_joined_card() {
         matches!(standing[..], [[Act::Complete { .. }]]),
         "{standing:?}"
     );
+}
+
+/// THE TRUST BOUNDARY: what a correction put right stays right for the mail it was read from, and a
+/// later mail that says the old thing again is on the card, last.
+#[test]
+fn a_corrected_act_comes_back_only_on_a_new_source() {
+    let caps = Fakes::new("review-correct-again");
+    let (first, later) = ("briefing:2026-09-02", "briefing:2026-09-04");
+    let fourth = || TodoPatch {
+        body: Patch::Set("File the permit by the 4th".to_owned()),
+        ..TodoPatch::default()
+    };
+    let wrong = an_update(&caps, fourth(), first).card;
+    let policy = common::chain();
+    let caps = caps.model(FakeModel::saying_owned([
+        correcting(&[(
+            &wrong,
+            r#""changes": [{"change": 1, "body": "File the permit by the 14th"}]"#,
+        )]),
+        r#"{"say": "I corrected the date."}"#.to_owned(),
+    ]));
+    let chains = [Bound {
+        name: "life",
+        caps: caps.secretary(),
+        policy: &policy,
+    }];
+    review(
+        &caps.secretary(),
+        &common::ada_deployment(),
+        &suzatary_connect::settings::Settables::default(),
+        &chains,
+        "a brief",
+    )
+    .expect("the review runs");
+
+    let same = an_update(&caps, fourth(), first);
+    assert!(matches!(same.how, Carding::Already), "nothing is filed");
+    assert!(!open(&caps, &wrong) && open(&caps, &same.card));
+
+    let moved = an_update(&caps, fourth(), later);
+    assert!(!open(&caps, &same.card) && open(&caps, &moved.card));
+    let fold = inbox::fold(&caps.inbox).expect("the inbox reads");
+    let (card, changeset) = filed::standing_card(&fold, &moved.card).expect("it waits");
+    let bodies: Vec<_> = changeset
+        .acts()
+        .iter()
+        .map(|act| match act {
+            Act::Update(Revision {
+                fields:
+                    TodoPatch {
+                        body: Patch::Set(body),
+                        ..
+                    },
+                ..
+            }) => body.as_str(),
+            other => panic!("an update of the body: {other:?}"),
+        })
+        .collect();
+    assert_eq!(
+        bodies,
+        ["File the permit by the 14th", "File the permit by the 4th"]
+    );
+    assert_eq!(
+        card.asked.reasons.sources(),
+        [first, later].map(|source| source.parse().expect("a reference"))
+    );
+}
+
+/// The triage agent asks to change `file-permit`, on this one source.
+fn an_update(caps: &Fakes, fields: TodoPatch, source: &str) -> Carded {
+    let act = Act::Update(Revision {
+        todo: "file-permit".to_owned(),
+        fields,
+    });
+    TriageCards::new(caps.conversations.conversations(), &caps.inbox)
+        .file(
+            caps.clock.now(),
+            Changeset::new("life", vec![act]).expect("one act"),
+            Reasons::new(
+                "the mail says so",
+                vec![source.parse().expect("a reference")],
+            )
+            .expect("reasons"),
+            None,
+            suzatary_base::zone::Zone::UTC,
+            &|_| Ok(()),
+        )
+        .expect("filed")
 }
 
 /// A reply that corrects each card in turn, with these fields.

@@ -270,8 +270,8 @@ impl<'a> TriageCards<'a> {
     }
 
     /// Keeping one card per subject: a failure the open card notes files nothing, nor does a
-    /// write it already asks for, and other acts on the same todo join it in a card that replaces
-    /// it. `check` refuses now a card the tap would refuse.
+    /// write with no act [`unasked`], and other acts on the same todo join the card in one that
+    /// replaces it. `check` refuses now a card the tap would refuse.
     ///
     /// # Errors
     /// [`Refusal::conflict`] for a failure the owner said no to, or a write an answered card
@@ -591,7 +591,7 @@ fn said<'f>(fold: &'f inbox::Fold, drawn: &[Asking], subject: &Subject<'_>) -> S
                     // Only the card itself, or its revision, takes another write to its todo.
                     Reached::Own(_) if open => {
                         (first_todo(card) == first_todo(changeset)).then(|| {
-                            if asks_for(card, changeset) {
+                            if unasked(fold, drawn, last, changeset, reasons).is_empty() {
                                 held
                             } else if last.unanswered() {
                                 Said::Joins(last)
@@ -600,12 +600,9 @@ fn said<'f>(fold: &'f inbox::Fold, drawn: &[Asking], subject: &Subject<'_>) -> S
                             }
                         })
                     }
-                    Reached::Own(_) | Reached::Replacement(_) => (asks_for(card, changeset)
-                        && reasons
-                            .sources()
-                            .iter()
-                            .all(|source| object.asked.reasons.sources().contains(source)))
-                    .then_some(held),
+                    Reached::Own(_) | Reached::Replacement(_) => {
+                        (asks_for(card, changeset) && rests_on(object, reasons)).then_some(held)
+                    }
                 }
             }),
         };
@@ -625,7 +622,7 @@ fn said<'f>(fold: &'f inbox::Fold, drawn: &[Asking], subject: &Subject<'_>) -> S
 /// The card whose reading answers for another.
 #[derive(Clone, Copy)]
 enum Reached<'f> {
-    /// The card itself, or the one that revised it and so holds its acts.
+    /// The card itself, or the one that revised it: its acts, or what a correction made of them.
     Own(&'f inbox::Object),
     /// A card the secretary put in its place, about whatever that one is about.
     Replacement(&'f inbox::Object),
@@ -711,8 +708,42 @@ fn asks_for(card: &Changeset, changeset: &Changeset) -> bool {
     card.chain() == changeset.chain() && changeset.acts().iter().all(|act| asked_by(card, act))
 }
 
-/// The open card `object`, which holds `standing`, with the acts of `changeset` that neither it nor
-/// a card it revises asked for: an act a correction put right is not asked again beside it.
+/// Whether `card` rested on every source of `reasons`.
+fn rests_on(card: &inbox::Object, reasons: &Reasons) -> bool {
+    let sources = card.asked.reasons.sources();
+    reasons
+        .sources()
+        .iter()
+        .all(|source| sources.contains(source))
+}
+
+/// The acts of `changeset` that are new to the open card `open`: it does not ask for them, and no
+/// card it revises asked for them on all of these sources. So an act that a correction put right
+/// comes back only on a source that the card which asked for it did not rest on.
+fn unasked<'c>(
+    fold: &inbox::Fold,
+    drawn: &[Asking],
+    open: &inbox::Object,
+    changeset: &'c Changeset,
+    reasons: &Reasons,
+) -> Vec<&'c TodoAct> {
+    let asked: Vec<&Changeset> = fold
+        .objects()
+        .filter(|card| card.id == open.id || rests_on(card, reasons))
+        .filter(|card| {
+            matches!(standing_for(fold, drawn, card), Some(Reached::Own(last)) if last.id == open.id)
+        })
+        .filter_map(triage_card)
+        .collect();
+    changeset
+        .acts()
+        .iter()
+        .filter(|act| !asked.iter().any(|card| asked_by(card, act)))
+        .collect()
+}
+
+/// The open card `object`, which holds `standing`, with the acts of `changeset` that are new to it
+/// after its own, so that they decide at the tap.
 fn joined(
     fold: &inbox::Fold,
     drawn: &[Asking],
@@ -721,22 +752,10 @@ fn joined(
     changeset: &Changeset,
     reasons: &Reasons,
 ) -> Result<(Changeset, Reasons), Refusal> {
-    let line: Vec<&Changeset> = fold
-        .objects()
-        .filter(|card| {
-            matches!(standing_for(fold, drawn, card), Some(Reached::Own(last)) if last.id == object.id)
-        })
-        .filter_map(triage_card)
-        .collect();
     let acts = standing
         .acts()
         .iter()
-        .chain(
-            changeset
-                .acts()
-                .iter()
-                .filter(|act| !line.iter().any(|card| asked_by(card, act))),
-        )
+        .chain(unasked(fold, drawn, object, changeset, reasons))
         .cloned()
         .collect();
     let joined = Changeset::new(standing.chain(), acts)
