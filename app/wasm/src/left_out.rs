@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 use wasm_bindgen::prelude::*;
 
 use suzatary_api::wire::StoreName;
+use suzatary_base::chains::spoken;
 use suzatary_base::spelling::plural;
 
 use crate::bars::label;
@@ -86,15 +87,11 @@ enum Cause {
     Stranded { chain: String, acts: usize },
 }
 
-fn todos(chain: &str) -> String {
-    format!("the “{chain}” todos")
-}
-
 /// A copy this device keeps (`store/inbox`, `store/chain/life`), as a sentence names it.
 fn copy_of(copy: &str) -> String {
     let name = copy.strip_prefix("store/").unwrap_or(copy);
     match name.strip_prefix("chain/") {
-        Some(chain) => todos(chain),
+        Some(chain) => spoken(chain).to_owned(),
         None => parsed_store(name).map_or_else(|| format!("“{name}”"), |s| label(s).to_owned()),
     }
 }
@@ -138,7 +135,7 @@ impl Cause {
             }
             Cause::Stranded { chain, acts } => {
                 let changes = plural(*acts, "change", "changes");
-                let of = todos(chain);
+                let of = spoken(chain);
                 Some(Notice::Told {
                     short: format!("{acts} {changes} to {of} cannot be sent"),
                     words: format!(
@@ -307,7 +304,7 @@ impl Left {
             })
         });
         let chains = self.chains.keys().map(|chain| {
-            let of = todos(chain);
+            let of = spoken(chain);
             Notice::Told {
                 short: format!("{of} cannot be read here"),
                 words: format!("This device cannot read {of} yet, so a todo that waits on one of them shows no price until it can."),
@@ -577,7 +574,7 @@ mod tests {
             line(
                 r#"{"objects":[{"name":"a1","why":"w","resting":[],"cure":"Reset"}],"chains":[{"chain":"life","why":"w"}],"rows":[{"type":"Unread","chain":"store/lines","why":"w"},{"type":"Stranded","chain":"life","acts":1}]}"#
             ),
-            "The box refused a change you made here; the “life” todos cannot be read here; 1 change to the “life” todos cannot be sent; this device's copy of conversations needs a reset"
+            "The box refused a change you made here; My todos cannot be read here; 1 change to My todos cannot be sent; this device's copy of conversations needs a reset"
         );
         assert_eq!(
             line(
