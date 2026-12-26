@@ -759,7 +759,7 @@ impl Program for Conversation {
             Stands::Panel(about) => {
                 let card = payload(m).and_then(|p| subject(m, p).map(|row| card(m, p, row)));
                 view! { Aside {Class => "panelbody", AriaLabel => "Secretary", Tabindex => "-1"} [
-                    view! { Div "panelheader" [
+                    view! { Div "panelheader" {Data("head") => "panel"} [
                         panel_header(m, about.as_ref()),
                         view! { Button {Type => "button", Class => "hidesecretary", AriaLabel => "Hide the secretary"} @click(Msg::Hide) ["Hide"] },
                     ] },

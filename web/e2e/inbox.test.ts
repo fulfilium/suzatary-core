@@ -430,7 +430,8 @@ app.scene("Reply on a card opens the talk about it in the Inbox tab, and Back re
   const reply = `.inboxpage .proposal[data-conversation="${id}"] .act-replyto`;
   await app.page.waitFor(`document.querySelector('${reply}') !== null`, { timeout: 10000 });
   await app.page.evaluate(`document.querySelector('${reply}').scrollIntoView({ block: "center" })`);
-  const scrolled = await app.page.evaluate<number>(`scrollY`);
+  const top = `(document.querySelector('${reply}')?.getBoundingClientRect().top ?? NaN)`;
+  const read = await app.page.evaluate<number>(top);
   const tab = `document.querySelector(".tabbar [aria-current='page']")?.textContent ?? ""`;
   const asked = (words: string): string =>
     `[...document.querySelectorAll(".panelbody .turn-person .turntext")].some((t) => t.textContent.includes(${JSON.stringify(words)}))`;
@@ -443,7 +444,7 @@ app.scene("Reply on a card opens the talk about it in the Inbox tab, and Back re
   await statePicture(app.page, "cardtalk", "inbox");
 
   await tapped(app.page, reply);
-  await app.page.waitFor(`document.querySelector(".panelcard .proposal .act-confirm, .panelcard .proposal button") !== null`, { timeout: 15000 });
+  await app.page.waitFor(`document.querySelector(".panelcard .proposal .act-confirm") !== null`, { timeout: 15000 });
   assert.match(await app.page.evaluate<string>(tab), /Inbox/, "the tab is the one the card was read in");
   assert.match(await app.page.evaluate<string>(`document.querySelector(".panelbody .frameheader").textContent`), /^About Proposed changes/);
   assert.equal(await app.page.evaluate<number>(`document.querySelectorAll(".panelbody .proposal").length`), 1, "the card is drawn once");
@@ -457,22 +458,25 @@ app.scene("Reply on a card opens the talk about it in the Inbox tab, and Back re
   await app.page.waitFor(`[...document.querySelectorAll(".panelbody .turn-model")].length > 1`, { timeout: 20000 });
   await statePicture(app.page, "cardtalk", "answered");
 
-  await app.page.network({ offline: true, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
+  await app.page.failRequests(["/api/", "/events"]);
   await ask("and the second one");
+  await app.page.waitFor(`[...document.querySelectorAll(".panelbody .turnwaits")].some((said) => /^Not sent: the box cannot be reached/.test(said.textContent))`, { timeout: 30000 });
   await statePicture(app.page, "cardtalk", "offline");
-  await app.page.network(null);
-
+  // The notice stands above the page and takes room there, so the page goes back to its place under it.
+  await app.page.network({ offline: true, latency: 0, downloadThroughput: 0, uploadThroughput: 0 });
+  await app.page.waitFor(`!document.getElementById("stale").hidden`, { timeout: 15000 });
   await app.page.evaluate(`history.back()`);
-  await app.page.waitFor(`document.querySelector('${reply}') !== null && Math.abs(scrollY - ${scrolled}) < 4`, { timeout: 15000 });
+  await app.page.waitFor(`Math.abs(${top} - ${String(read)}) < 4`, { timeout: 15000 });
   assert.match(await app.page.evaluate<string>(tab), /Inbox/);
+  await app.page.network(null);
+  await app.page.resumeRequests();
 
   await app.resize([1440, 900]);
   await app.page.evaluate(`document.querySelector('${reply}').scrollIntoView({ block: "center" })`);
-  const stood = await app.page.evaluate<number>(`document.querySelector('${reply}').getBoundingClientRect().top`);
+  const wide = await app.page.evaluate<number>(top);
   await tapped(app.page, reply);
-  await app.page.waitFor(`document.querySelector(".panelcard .proposal") !== null`, { timeout: 15000 });
-  const stands = await app.page.evaluate<number>(`document.querySelector('${reply}').getBoundingClientRect().top`);
-  assert.ok(Math.abs(stands - stood) < 80, `the card stays where it was read: ${String(stood)} then ${String(stands)}`);
+  await app.page.waitFor(`document.querySelectorAll(".panelbody .turn-model").length > 2`, { timeout: 30000 });
+  const beside = await app.page.evaluate<number>(top);
+  assert.ok(Math.abs(beside - wide) < 4, `the card stays where it was read: ${String(wide)}, then ${String(beside)}`);
   await statePicture(app.page, "cardtalk", "wide");
-  await app.resize(PHONE);
 });

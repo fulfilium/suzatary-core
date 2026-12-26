@@ -152,7 +152,7 @@ app.scene("a hash typed by hand is a place in the log, and an address with a par
   await app.page.navigate(`${BASE}/#/about`);
   await app.page.waitFor(`document.querySelector("#view .pagetitle") !== null`);
   await app.page.evaluate(`location.hash = "#/secretary?ref=todo:life/${todos.urgent.id}"`);
-  await app.page.waitFor(`document.querySelector("#compose") !== null && document.querySelector(".tabbar [aria-current='page']")?.textContent.includes("Secretary") === true`, { timeout: 15000 });
+  await app.page.waitFor(`document.querySelector("#view .pagetitle")?.textContent === "Secretary" && document.querySelector(".tabbar [aria-current='page']")?.textContent.includes("Secretary") === true`, { timeout: 15000 });
   await app.page.evaluate(`history.back()`);
   await app.page.waitFor(`location.hash === "#/about"`);
 });
