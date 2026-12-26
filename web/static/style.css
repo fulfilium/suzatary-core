@@ -3398,9 +3398,20 @@ h1[tabindex="-1"]:focus {
   margin: var(--s-near) 0 0;
 }
 
-.erasepart > ul {
-  margin: 0;
-  padding-left: var(--s-3);
+/* The items are plain lines under their head, not the cards of a list to press. */
+.erasepart > .prosopon-pile {
+  background: none;
+  color: inherit;
+}
+
+.erasepart > .prosopon-pile > * > * {
+  min-height: 0;
+  padding: 0 0 0 var(--s-3);
+  font: inherit;
+}
+
+.erasepart > .prosopon-pile > * + *::before {
+  content: none;
 }
 
 .turnerase > .act-erase:not(.confirming) {
