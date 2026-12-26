@@ -11,7 +11,6 @@ use crate::connect;
 
 pub use declaration::Declaration;
 pub use help::{Help, Page, Words};
-use suzatary_base::join::Join;
 use suzatary_services::plugin::Manifest;
 use suzatary_services::repos::Declared;
 
@@ -25,16 +24,18 @@ pub const DATA_PUSH_TOKEN: &str = "SUZATARY_DATA_PUSH_TOKEN";
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Settables(BTreeMap<String, BTreeSet<Declaration>>);
 
-impl Join for Settables {
-    fn join(self, other: Self) -> Self {
-        Self(self.0.join(other.0))
-    }
-}
-
 impl Settables {
     #[must_use]
     pub fn declared(name: &str, by: Declaration) -> Self {
         Self(BTreeMap::from([(name.to_owned(), BTreeSet::from([by]))]))
+    }
+
+    #[must_use]
+    pub fn join(mut self, other: Self) -> Self {
+        for (name, by) in other.0 {
+            self.0.entry(name).or_default().extend(by);
+        }
+        self
     }
 
     /// Every name a deployment may set; a server re-derives with this one function, so no name
@@ -415,6 +416,18 @@ mod tests {
                 a.restricted(k).join(b.restricted(k))
             );
             proptest::prop_assert_eq!(a.restricted(|_| true), a.clone());
+        }
+
+        /// The join is a semilattice with the empty list as its identity.
+        #[test]
+        fn the_join_is_a_semilattice(a in generated(), b in generated(), c in generated()) {
+            proptest::prop_assert_eq!(a.clone().join(b.clone()), b.clone().join(a.clone()));
+            proptest::prop_assert_eq!(
+                a.clone().join(b.clone()).join(c.clone()),
+                a.clone().join(b.clone().join(c))
+            );
+            proptest::prop_assert_eq!(a.clone().join(a.clone()), a.clone());
+            proptest::prop_assert_eq!(a.clone().join(Settables::default()), a);
         }
     }
 }

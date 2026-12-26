@@ -12,7 +12,6 @@ use wasm_bindgen::prelude::*;
 
 use crate::secretary::Recorded;
 use crate::{json, parsed, refused};
-use suzatary_base::join::Join;
 
 /// `memo::name` of the node's own bytes and its children's names in order; a child that is not
 /// 64 lowercase hex is refused.
@@ -39,7 +38,8 @@ enum Standing {
     Disputed,
 }
 
-impl Join for Standing {
+impl Standing {
+    /// The union of two caches' words at one key: commutative, associative and idempotent.
     fn join(self, other: Standing) -> Standing {
         match (self, other) {
             (Standing::Words(a), Standing::Words(b)) if a == b => Standing::Words(a),
@@ -463,7 +463,6 @@ impl Default for Blocks {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use suzatary_base::join::laws;
 
     use proptest::prelude::*;
 
@@ -491,7 +490,9 @@ mod tests {
         /// joins, and again changes nothing.
         #[test]
         fn a_standing_joins_as_a_semilattice(a in standing(), b in standing(), c in standing()) {
-            laws(&a, &b, &c);
+            prop_assert_eq!(a.clone().join(b.clone()), b.clone().join(a.clone()));
+            prop_assert_eq!(a.clone().join(b.clone()).join(c.clone()), a.clone().join(b.join(c)));
+            prop_assert_eq!(a.clone().join(a.clone()), a);
         }
     }
 

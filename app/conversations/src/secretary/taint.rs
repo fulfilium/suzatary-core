@@ -9,7 +9,6 @@ use crate::secretary::store::{Entry, Said, Stored};
 use crate::secretary::turn_shape::{TurnShape, shape};
 use crate::secretary::verb_name::VerbName;
 use suzatary_base::conversation_id::ConversationId;
-use suzatary_base::join::Join;
 use suzatary_inbox::secretary::stamp::Stamp;
 use suzatary_memory::secretary::memory::Origin;
 
@@ -25,14 +24,13 @@ pub enum Taint {
     Tainted,
 }
 
-impl Join for Taint {
-    fn join(self, other: Self) -> Self {
-        self.max(other)
-    }
-}
-
 impl Taint {
     pub const ALL: [Taint; 2] = [Taint::Clean, Taint::Tainted];
+
+    #[must_use]
+    pub fn join(self, other: Self) -> Self {
+        self.max(other)
+    }
 
     /// Its printed name, as a stored object spells it.
     #[must_use]
@@ -353,6 +351,14 @@ mod tests {
             standing: 1,
         };
         assert_eq!(line(&failed), Taint::Tainted);
+        for (one, two) in [
+            (Taint::Clean, Taint::Tainted),
+            (Taint::Tainted, Taint::Clean),
+        ] {
+            assert_eq!(one.join(two), Taint::Tainted);
+            assert_eq!(one.join(one), one);
+            assert_eq!(one.join(Taint::default()), one);
+        }
     }
 
     #[test]

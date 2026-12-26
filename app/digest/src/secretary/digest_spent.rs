@@ -18,7 +18,7 @@ impl Spent {
     }
 }
 
-/// Saturating, which keeps the sum associative over counts that never reach the bound.
+/// Saturating, and associative still.
 impl std::ops::Add for Spent {
     type Output = Self;
 
@@ -32,7 +32,7 @@ impl std::ops::Add for Spent {
 
 impl std::iter::Sum for Spent {
     fn sum<I: Iterator<Item = Self>>(spent: I) -> Self {
-        spent.fold(Self::default(), std::ops::Add::add)
+        spent.fold(Self::default(), |a, b| a + b)
     }
 }
 

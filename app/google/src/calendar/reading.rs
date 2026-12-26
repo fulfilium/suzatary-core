@@ -75,8 +75,7 @@ impl Calendar {
         read
     }
 
-    /// Adds the reading of another plugin's store, once each: `unread` is summed, and the
-    /// candidates of an id both hold keep their order.
+    /// Adds another plugin's store, once: `unread` is summed.
     pub fn append(&mut self, other: Calendar) {
         for (id, candidates) in other.occurrences {
             let held = self.occurrences.entry(id).or_default();

@@ -204,7 +204,7 @@ pub fn failing(observed: &Observed<'_>) -> Vec<Failing> {
 }
 
 /// The cards the connections' health owes; a secret or a sign-in another rule also asks for is
-/// one need, so placed after that rule's cards it is that rule's card ([`Owed::then`]).
+/// one need, so after that rule's cards it is that rule's ([`Owed::then`]).
 #[must_use]
 pub fn owed(observed: &Observed<'_>) -> Owed {
     let settables = observed.answering.settables;

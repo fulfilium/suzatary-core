@@ -13,7 +13,6 @@ use std::thread;
 use prodrome_data::schema::Schema as _;
 use prodrome_declared::{Declaration, Declared};
 use suzatary_base::capability::Secret;
-use suzatary_base::join::Join;
 use suzatary_cli::commands::plugin;
 use suzatary_google::calendar::{Calendar, Status};
 use suzatary_health::health::Reading;
@@ -947,7 +946,7 @@ fn a_grant_that_lapses_during_a_mail_sync_is_one_card_to_sign_in() {
         let start = chrono::Utc::now().naive_utc();
         let mut health = suzatary_health::health::Healths::default();
         let mut sync = |at| {
-            health = health.join(suzatary_health::health::Healths::of_sync(
+            health = health.join(&suzatary_health::health::Healths::of_sync(
                 &syncer.sync(chrono::Utc::now().date_naive()),
                 at,
             ));

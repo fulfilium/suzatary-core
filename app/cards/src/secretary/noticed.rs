@@ -42,7 +42,7 @@ pub struct Owed {
     stale: Stale,
 }
 
-/// What a filing does with a waiting card the set does not hold; the join takes the larger.
+/// What a filing does with a waiting card the set does not hold; [`Owed::then`] keeps the larger.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord)]
 enum Stale {
     #[default]
@@ -121,8 +121,7 @@ impl Owed {
         }
     }
 
-    /// This set's needs, then the other's; a shared need keeps this set's words, so the order
-    /// matters. It holds if either does.
+    /// This set's needs, then the other's new ones; it holds if either does.
     #[must_use]
     pub fn then(mut self, other: Self) -> Self {
         for noticed in other.owed {
@@ -317,7 +316,7 @@ pub fn due(seen: &Seen<'_>, inbox: &inbox::Fold) -> Owed {
                 })
             },
         ));
-    // Joined after, so a secret or sign-in already asked for keeps its card.
+    // After those, so a secret or sign-in already asked for keeps its card.
     let failing = match (seen.declared, seen.health) {
         (Some(declared), Some(health)) => parts::part("failing", || {
             super::failing::owed(&super::failing::Observed {

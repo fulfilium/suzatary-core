@@ -7,7 +7,6 @@
 
 use prodrome_digest::Measure;
 
-use suzatary_base::join::Join;
 use suzatary_conversations::secretary::model::Turn;
 use suzatary_conversations::secretary::store::Entry;
 use suzatary_conversations::secretary::taint::Taint;
@@ -153,7 +152,7 @@ impl Measure for Label {
     fn join(&self, other: &Self) -> Self {
         Self {
             taint: self.taint.join(other.taint),
-            kinds: self.kinds.join(other.kinds),
+            kinds: self.kinds.join(&other.kinds),
         }
     }
 }
@@ -163,7 +162,6 @@ mod tests {
     use proptest::prelude::*;
 
     use super::*;
-    use suzatary_base::join::laws;
 
     fn label() -> impl Strategy<Value = Label> {
         (any::<bool>(), any::<u32>()).prop_map(|(tainted, bits)| Label {
@@ -182,12 +180,17 @@ mod tests {
     }
 
     proptest! {
+        /// A semilattice with a unit: associative, commutative, idempotent, `empty` its unit.
         #[test]
-        fn a_labels_parts_join(a in label(), b in label(), c in label()) {
-            laws(&a.taint, &b.taint, &c.taint);
-            laws(&a.kinds, &b.kinds, &c.kinds);
+        fn labels_form_a_semilattice(a in label(), b in label(), c in label()) {
+            prop_assert_eq!(a.join(&b).join(&c), a.join(&b.join(&c)));
+            prop_assert_eq!(a.join(&b), b.join(&a));
+            prop_assert_eq!(a.join(&a), a);
+            prop_assert_eq!(a.join(&Label::empty()), a);
         }
+    }
 
+    proptest! {
         /// What a reader may read of a span is what it may read of each of its lines.
         #[test]
         fn a_span_reads_exactly_when_its_parts_do(a in label(), b in label()) {

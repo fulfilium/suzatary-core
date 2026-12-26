@@ -5,7 +5,6 @@ use serde::Serialize;
 use ts_rs::TS;
 
 use crate::secrets::SecretState;
-use suzatary_base::join::Join;
 use suzatary_health::health::{Instant, Reading};
 
 /// Where a line stands; the arms are ordered by how much they ask of the owner, which
@@ -55,23 +54,6 @@ pub enum Standing {
     },
 }
 
-/// The part that asks more of the owner; two missing parts merge and of two steps by hand the
-/// earlier wins.
-impl Join for Standing {
-    fn join(self, other: Self) -> Self {
-        match (self, other) {
-            (Self::Missing { what: mut mine }, Self::Missing { what: theirs }) => {
-                mine.extend(theirs);
-                mine.sort();
-                mine.dedup();
-                Self::Missing { what: mine }
-            }
-            (mine @ Self::ByHand { .. }, theirs @ Self::ByHand { .. }) => mine.min(theirs),
-            (mine, theirs) => mine.max(theirs),
-        }
-    }
-}
-
 impl Standing {
     #[must_use]
     pub fn asks(&self) -> bool {
@@ -86,6 +68,22 @@ impl Standing {
             | Standing::Failing { .. }
             | Standing::ByHand { .. }
             | Standing::Missing { .. } => true,
+        }
+    }
+
+    /// The part that asks more of the owner; two missing parts merge and of two steps by hand the
+    /// earlier wins: a join-semilattice whose identity is [`Standing::Kept`].
+    #[must_use]
+    pub fn join(self, other: Self) -> Self {
+        match (self, other) {
+            (Self::Missing { what: mut mine }, Self::Missing { what: theirs }) => {
+                mine.extend(theirs);
+                mine.sort();
+                mine.dedup();
+                Self::Missing { what: mine }
+            }
+            (mine @ Self::ByHand { .. }, theirs @ Self::ByHand { .. }) => mine.min(theirs),
+            (mine, theirs) => mine.max(theirs),
         }
     }
 

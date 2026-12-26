@@ -11,7 +11,6 @@ use suzatary_inbox::secretary::slot_consent::SlotConsent;
 use suzatary_mail::mail::address::EmailAddress;
 
 use crate::wire::cards as wire;
-use suzatary_base::join::Join;
 use suzatary_connect::connect::{self, Checked, Connection, Group, Key, Standing};
 use suzatary_connect::deployment::Deployment;
 use suzatary_connect::secrets::{MailCredential, MailGrants, SecretState};
@@ -381,25 +380,31 @@ struct Line {
     replaces: BTreeSet<(String, String)>,
 }
 
-impl Join for Line {
-    fn join(self, other: Self) -> Self {
-        self.max(other)
-    }
-}
-
 /// What is connected: the free join-semilattice on (group, line).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Overview(BTreeMap<(Group, Slot), Line>);
 
-impl Join for Overview {
-    fn join(self, other: Self) -> Self {
-        Self(self.0.join(other.0))
-    }
-}
-
 impl Overview {
     fn line(group: Group, slot: Slot, line: Line) -> Self {
         Self(BTreeMap::from([((group, slot), line)]))
+    }
+
+    /// The union, the greater of a shared line, so the join is commutative.
+    #[must_use]
+    pub fn join(mut self, other: Self) -> Self {
+        for (at, line) in other.0 {
+            match self.0.entry(at) {
+                std::collections::btree_map::Entry::Vacant(vacant) => {
+                    vacant.insert(line);
+                }
+                std::collections::btree_map::Entry::Occupied(mut held) => {
+                    if line > *held.get() {
+                        held.insert(line);
+                    }
+                }
+            }
+        }
+        self
     }
 
     /// One card per need, the earliest asked.
@@ -1016,7 +1021,6 @@ pub(crate) mod tests {
 
     use super::world::{World, account, roster};
     use super::*;
-    use suzatary_base::join::laws;
     use suzatary_services::plugin::World as Exports;
 
     fn manifest(name: &str, links: &[&str]) -> Manifest {
@@ -1148,7 +1152,7 @@ pub(crate) mod tests {
                     for (name, (links, store, said)) in plugins {
                         let (plugin, seen, fetched) = seen(name, &links, store, said);
                         world.seen.insert(plugin, seen);
-                        world.links = world.links.join(fetched);
+                        world.links = world.links.join(&fetched);
                     }
                     let emails: Vec<String> = accounts.keys().cloned().collect();
                     world.asking = asking(&cards, &names, &emails);
@@ -1217,7 +1221,7 @@ pub(crate) mod tests {
                 suzatary_health::health::plugin::CredentialName::parse(&plugin, &credential)
                     .expect("a name");
             fetched =
-                fetched.join(run.health(manifest(name, links).allowed(), &[(credential, answer)]));
+                fetched.join(&run.health(manifest(name, links).allowed(), &[(credential, answer)]));
         }
         let store = match store {
             0 => Store::Other,
@@ -1264,11 +1268,16 @@ pub(crate) mod tests {
     }
 
     proptest! {
-        /// A connection's fold over its parts starts from `Kept`, so `Kept` changes none of them.
+        /// A line's parts join as a semilattice whose identity is `Kept`.
         #[test]
         fn standing_joins_as_a_semilattice(a in standing(), b in standing(), c in standing()) {
-            laws(&a, &b, &c);
-            prop_assert_eq!(Standing::Kept.join(a.clone()), a);
+            prop_assert_eq!(a.clone().join(b.clone()), b.clone().join(a.clone()));
+            prop_assert_eq!(
+                a.clone().join(b.clone()).join(c.clone()),
+                a.clone().join(b.clone().join(c))
+            );
+            prop_assert_eq!(a.clone().join(a.clone()), a.clone());
+            prop_assert_eq!(a.clone().join(Standing::Kept), a);
         }
 
         /// The overview is a function of the set of declarations: writing the tables in another
@@ -1372,8 +1381,8 @@ pub(crate) mod tests {
             let mut world = world.clone();
             for (table, role) in &roles {
                 world.links = world.links
-                    .join(failed(SourceKey::Plugin(table.name().clone())))
-                    .join(failed(role.key(table.name())));
+                    .join(&failed(SourceKey::Plugin(table.name().clone())))
+                    .join(&failed(role.key(table.name())));
             }
             let (overview, _) = world.read();
             for (table, role) in roles.iter().filter(|(table, _)| table.allowed().credentials().next().is_none()) {

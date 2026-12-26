@@ -5,7 +5,6 @@ use super::{
     Unheld, Unplaced,
 };
 use suzatary_base::conversation_id::ConversationId;
-use suzatary_base::join::Join;
 use suzatary_inbox::secretary::proposal::Proposal;
 
 use crate::secretary::model::Turn;

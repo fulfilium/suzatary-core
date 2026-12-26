@@ -7,7 +7,6 @@ use super::{
     Asking, Build, Declared, ModelJob, Observed, Overview, Registers, Storage, Store, overview,
     wire,
 };
-use suzatary_base::join::Join;
 use suzatary_connect::deployment::Deployment;
 use suzatary_connect::secrets::{MailGrants, SecretState};
 use suzatary_connect::settings::remote::Pushed;
@@ -149,7 +148,7 @@ impl World {
             reach: &suzatary_connect::connect::PLAIN,
             release: &release,
         };
-        let health = self.mail().join(self.links.clone());
+        let health = self.mail().join(&self.links);
         let observed = Observed {
             secrets: &self.secrets,
             grants: &self.grants,

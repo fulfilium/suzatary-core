@@ -7,7 +7,6 @@ use serde::{Deserialize, Serialize};
 
 use super::{Group, Params, Seen, Standing, Step, Table, Template, TemplateId};
 use prodrome_data::literal::codec::{Constructor, Fields, Literal, record};
-use suzatary_base::join::Join;
 use suzatary_health::health::Refused;
 use suzatary_health::health::SourceKey;
 use suzatary_health::health::plugin::CredentialName;

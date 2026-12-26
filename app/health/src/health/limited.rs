@@ -7,7 +7,6 @@ use ts_rs::TS;
 
 use crate::health::Failure;
 use crate::health::{Health, Healths, Instant, Reading};
-use suzatary_base::join::Join;
 use suzatary_base::stamp::Stamp;
 
 /// The model health's entry for the subscription every model the box runs shares: a limit is the
@@ -95,8 +94,9 @@ pub fn reading_of(calls: &Healths<String>, model: &str) -> Option<Reading> {
     [model, SUBSCRIPTION]
         .into_iter()
         .filter_map(|entry| calls.health(entry))
-        .cloned()
-        .reduce(Health::join)
+        .fold(None, |sum: Option<Health>, health| {
+            Some(sum.map_or_else(|| health.clone(), |sum| sum.join(health)))
+        })
         .map(|health| health.reading())
 }
 
@@ -145,7 +145,7 @@ mod tests {
             results
                 .iter()
                 .map(|(entry, minute, outcome)| Healths::one(*entry, at(*minute), *outcome, "said"))
-                .fold(Healths::default(), Healths::join)
+                .fold(Healths::default(), |sum, one| sum.join(&one))
         };
         let s = SUBSCRIPTION;
         for (results, now, standing) in [
@@ -180,7 +180,7 @@ mod tests {
             "the limit shows on a's line"
         );
         assert!(!failing(before.reading("a")), "and is not a's own result");
-        let after = before.join(Healths::one("a", at(61), Outcome::Succeeded, ""));
+        let after = before.join(&Healths::one("a", at(61), Outcome::Succeeded, ""));
         assert!(
             !failing(reading_of(&after, "a")),
             "a later answer clears it"

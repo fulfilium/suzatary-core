@@ -14,7 +14,6 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::marker::PhantomData;
 
 use crate::secretary::salted_text::TextName;
-use suzatary_base::join::Join;
 
 /// Every text of words `T` some history names, each with whether any naming of it is live.
 pub struct Naming<T>(BTreeMap<TextName, Liveness>, PhantomData<fn() -> T>);
@@ -27,13 +26,12 @@ pub enum Liveness {
     Live,
 }
 
-impl<T> Join for Naming<T> {
-    fn join(self, other: Self) -> Self {
+impl<T> Naming<T> {
+    #[must_use]
+    pub fn join(self, other: Self) -> Self {
         self.0.into_iter().chain(other.0).collect()
     }
-}
 
-impl<T> Naming<T> {
     #[must_use]
     pub fn dead(&self) -> BTreeSet<TextName> {
         self.at(Liveness::Past)
@@ -112,7 +110,6 @@ mod tests {
     use proptest::prelude::*;
 
     use super::*;
-    use suzatary_base::join::laws;
 
     fn text(n: u8) -> TextName {
         TextName::new(format!("{n:064x}")).expect("a name")
@@ -131,10 +128,16 @@ mod tests {
 
     proptest! {
         #[test]
-        fn namings_join(
+        fn namings_form_a_semilattice_with_the_empty_naming_its_unit(
             a in naming(), b in naming(), c in naming(),
         ) {
-            laws(&a, &b, &c);
+            prop_assert_eq!(a.clone().join(b.clone()), b.clone().join(a.clone()));
+            prop_assert_eq!(
+                a.clone().join(b.clone()).join(c.clone()),
+                a.clone().join(b.clone().join(c))
+            );
+            prop_assert_eq!(a.clone().join(a.clone()), a.clone());
+            prop_assert_eq!(a.clone().join(Naming::default()), a);
         }
 
         /// A text is dead exactly when some history names it and none names it live.

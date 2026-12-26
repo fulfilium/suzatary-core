@@ -10,7 +10,6 @@ use std::collections::{BTreeSet, VecDeque};
 
 use proptest::prelude::*;
 use suzatary_base::conversation_id::ConversationId;
-use suzatary_base::join::Join;
 use suzatary_conversations::secretary::model::{ToolCall, Turn};
 use suzatary_conversations::secretary::queue;
 use suzatary_conversations::secretary::store::{Entry, Folded, Rewind, Scope, Stored};

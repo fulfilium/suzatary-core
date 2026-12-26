@@ -9,7 +9,6 @@ use wasm_bindgen::prelude::*;
 
 use suzatary_api::wire::WrittenName;
 use suzatary_base::chains::spoken;
-use suzatary_base::join::Join;
 use suzatary_base::spelling::plural;
 
 use crate::bars::label;
@@ -261,32 +260,37 @@ struct Printed {
     details: Vec<Detail>,
 }
 
-impl Join for Object {
-    fn join(self, other: Self) -> Self {
-        Self {
-            why: self.why.min(other.why),
-            resting: self.resting.join(other.resting),
-            copy: self.copy.into_iter().chain(other.copy).min(),
-        }
-    }
-}
-
-impl Join for Left {
-    fn join(mut self, other: Self) -> Self {
-        for (chain, why) in other.chains {
-            let held = self.chains.remove(&chain).into_iter();
-            let least = held.fold(why, String::min);
-            self.chains.insert(chain, least);
-        }
-        Self {
-            objects: self.objects.join(other.objects),
-            chains: self.chains,
-            rows: self.rows.join(other.rows),
-        }
+fn least(held: &mut String, why: String) {
+    if why < *held {
+        *held = why;
     }
 }
 
 impl Left {
+    fn join(&mut self, other: Left) {
+        for (name, o) in other.objects {
+            match self.objects.get_mut(&name) {
+                Some(held) => {
+                    least(&mut held.why, o.why);
+                    held.resting.extend(o.resting);
+                    held.copy = held.copy.take().into_iter().chain(o.copy).min();
+                }
+                None => {
+                    self.objects.insert(name, o);
+                }
+            }
+        }
+        for (chain, why) in other.chains {
+            match self.chains.get_mut(&chain) {
+                Some(held) => least(held, why),
+                None => {
+                    self.chains.insert(chain, why);
+                }
+            }
+        }
+        self.rows.extend(other.rows);
+    }
+
     fn notices(&self) -> Vec<Notice> {
         let refused = self.objects.iter().filter_map(|(name, o)| {
             let copy = o.copy.clone()?;
@@ -359,7 +363,7 @@ impl Left {
             ..Left::default()
         };
         for o in told.objects {
-            left = left.join(Left {
+            left.join(Left {
                 objects: BTreeMap::from([(
                     o.name,
                     Object {
@@ -372,7 +376,7 @@ impl Left {
             });
         }
         for c in told.chains {
-            left = left.join(Left {
+            left.join(Left {
                 chains: BTreeMap::from([(c.chain, c.why)]),
                 ..Left::default()
             });
@@ -445,14 +449,17 @@ impl LeftOut {
 
 impl LeftOut {
     fn all(&self) -> Left {
-        self.0.values().cloned().fold(Left::default(), Left::join)
+        let mut all = Left::default();
+        for left in self.0.values() {
+            all.join(left.clone());
+        }
+        all
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use suzatary_base::join::laws;
 
     use proptest::prelude::*;
 
@@ -504,6 +511,12 @@ mod tests {
         told().prop_map(|t| Left::of("r", t))
     }
 
+    fn joined(a: &Left, b: &Left) -> Left {
+        let mut j = a.clone();
+        j.join(b.clone());
+        j
+    }
+
     fn line(told: &str) -> String {
         let left = serde_json::from_str::<Told>(told).expect("a telling reads");
         Printed::from(Left::of("r", left)).said
@@ -513,7 +526,10 @@ mod tests {
         /// Two readers telling in either order, or one telling twice, leave the page one set.
         #[test]
         fn the_join_is_a_semilattice(a in left(), b in left(), c in left()) {
-            laws(&a, &b, &c);
+            prop_assert_eq!(joined(&a, &Left::default()), a.clone());
+            prop_assert_eq!(joined(&a, &a), a.clone());
+            prop_assert_eq!(joined(&a, &b), joined(&b, &a));
+            prop_assert_eq!(joined(&joined(&a, &b), &c), joined(&a, &joined(&b, &c)));
         }
 
         /// Whatever order readers tell in, the register answers the join of each reader's last
@@ -529,7 +545,7 @@ mod tests {
                 let text = serde_json::to_string(&t).expect("a telling prints");
                 let answered = register.told(&format!("reader/{reader}"), &text).ok().flatten();
                 last.insert(reader, Left::of(&format!("reader/{reader}"), t));
-                let whole = last.values().cloned().fold(Left::default(), Left::join);
+                let whole = last.values().fold(Left::default(), |a, b| joined(&a, b));
                 prop_assert_eq!(answered.is_some(), whole != shown);
                 if let Some(answered) = answered {
                     prop_assert_eq!(answered, serde_json::to_string(&whole).expect("a join prints"));

@@ -11,7 +11,6 @@ use prodrome_data::literal::Datetime;
 
 use suzatary_base::capability::Entropy as _;
 use suzatary_base::conversation_id::ConversationId;
-use suzatary_base::join::Join;
 use suzatary_conversations::secretary::model::Turn;
 use suzatary_conversations::secretary::store::{Entry, Kind, Said};
 use suzatary_conversations::secretary::taint::{self, Taint};

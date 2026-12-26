@@ -3,7 +3,6 @@
 
 use std::collections::BTreeSet;
 
-use suzatary_base::join::Join;
 use suzatary_base::reference::{ProposalRef, Reference};
 use suzatary_base::topic_target::Target;
 use suzatary_inbox::secretary::inbox::{Fold, Object};

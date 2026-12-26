@@ -5,7 +5,6 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use suzatary_base::join::Join;
 use suzatary_lines::secretary::own_line::OwnLine;
 use suzatary_memory::secretary::locked_text::KeyName;
 use suzatary_store::replica::held::Node as _;
@@ -57,19 +56,9 @@ struct Spelled {
 
 impl From<Spelled> for Row {
     fn from(spelled: Spelled) -> Self {
-        let one = |record: Record| {
-            let kept = Kept {
-                answer: record.answer,
-                keys: record.keys,
-                asked: record.asked,
-            };
-            Row(BTreeMap::from([(record.literal, kept)]))
-        };
-        spelled
-            .records
-            .into_iter()
-            .map(one)
-            .fold(Row::default(), Row::join)
+        let mut row = Row::default();
+        row.join(spelled.records);
+        row
     }
 }
 
@@ -89,24 +78,33 @@ impl From<Row> for Spelled {
     }
 }
 
-impl Join for Kept {
-    fn join(self, other: Self) -> Self {
-        let (answer, keys) = (self.answer, self.keys).max((other.answer, other.keys));
-        Self {
-            answer,
-            keys,
-            asked: self.asked.max(other.asked),
+impl Row {
+    fn join(&mut self, records: impl IntoIterator<Item = Record>) {
+        for record in records {
+            let kept = Kept {
+                answer: record.answer,
+                keys: record.keys,
+                asked: record.asked,
+            };
+            match self.0.get_mut(&record.literal) {
+                Some(held) => {
+                    let asked = std::cmp::max(held.asked.take(), kept.asked.clone());
+                    if (&kept.answer, &kept.keys) > (&held.answer, &held.keys) {
+                        *held = kept;
+                    }
+                    held.asked = asked;
+                }
+                None => {
+                    self.0.insert(record.literal, kept);
+                }
+            }
         }
     }
-}
 
-impl Join for Row {
-    fn join(self, other: Self) -> Self {
-        Self(self.0.join(other.0))
+    fn records(self) -> Vec<Record> {
+        Spelled::from(self).records
     }
-}
 
-impl Row {
     pub(crate) fn holds(&self, literal: &str) -> bool {
         self.0.contains_key(literal)
     }
@@ -120,7 +118,9 @@ impl Row {
 /// its records by print; refused where either does not read.
 #[wasm_bindgen]
 pub fn own_lines_join(a: &str, b: &str) -> Result<String, JsError> {
-    json(&Row::read(a)?.join(Row::read(b)?))
+    let mut joined = Row::read(a)?;
+    joined.join(Row::read(b)?.records());
+    json(&joined)
 }
 
 /// The row `lines` without the records of the prints `free` (`[<print>, …]`), in the same
@@ -160,7 +160,6 @@ pub fn own_lines_asked(row: &str, names: &str) -> Result<String, JsError> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use suzatary_base::join::laws;
 
     use proptest::prelude::*;
     use suzatary_store::replica::writes::{Answer, Refusal};
@@ -213,7 +212,17 @@ mod tests {
     }
 
     fn row() -> impl Strategy<Value = Row> {
-        prop::collection::vec(record(), 0..6).prop_map(|records| Row::from(Spelled { records }))
+        prop::collection::vec(record(), 0..6).prop_map(|records| {
+            let mut row = Row::default();
+            row.join(records);
+            row
+        })
+    }
+
+    fn joined(a: &Row, b: &Row) -> Row {
+        let mut row = a.clone();
+        row.join(b.clone().records());
+        row
     }
 
     proptest! {
@@ -221,13 +230,15 @@ mod tests {
         /// again moves nothing: a join of states, as `writes::Writes::apply` is of answers.
         #[test]
         fn the_join_is_commutative_associative_and_idempotent(a in row(), b in row(), c in row()) {
-            laws(&a, &b, &c);
+            prop_assert_eq!(joined(&a, &b), joined(&b, &a));
+            prop_assert_eq!(joined(&joined(&a, &b), &c), joined(&a, &joined(&b, &c)));
+            prop_assert_eq!(joined(&a, &a), a);
         }
 
         /// The join keeps, per print, the answer `Answer`'s order puts highest of the two rows'.
         #[test]
         fn the_join_keeps_the_furthest_answer(a in row(), b in row()) {
-            let row = a.clone().join(b.clone());
+            let row = joined(&a, &b);
             for (literal, kept) in &row.0 {
                 let furthest = [a.0.get(literal), b.0.get(literal)]
                     .into_iter()
@@ -242,7 +253,7 @@ mod tests {
         /// A record raised by a later answer keeps the ask a row held beside it.
         #[test]
         fn the_join_keeps_an_ask(a in row(), b in row()) {
-            let row = a.clone().join(b.clone());
+            let row = joined(&a, &b);
             for (literal, kept) in &row.0 {
                 let held = [a.0.get(literal), b.0.get(literal)].into_iter().flatten().any(|k| k.asked.is_some());
                 prop_assert_eq!(kept.asked.is_some(), held);

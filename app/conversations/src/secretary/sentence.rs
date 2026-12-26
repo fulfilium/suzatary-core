@@ -11,7 +11,6 @@ use super::taint::Taint;
 use super::tool_name::ToolName;
 use super::verb_name::VerbName;
 use suzatary_base::escape::escape_markup;
-use suzatary_base::join::Join;
 use suzatary_health::health::Limited;
 
 /// What a closing names as the last to answer.
