@@ -147,7 +147,7 @@ test("law: every act two tabs seal reaches the box once, through any acts, excha
     const sealed: number[] = []
     for (let step = 0; step < 10; step += 1) {
       const i = r.int(tabs.length)
-      const op = r.pick(["Act", "Act", "Exchange", "Offline", "Online", "Hide", "Reload"] as const)
+      const op = r.pick(["Act", "Act", "Exchange", "Read", "Offline", "Online", "Hide", "Reload"] as const)
       switch (op) {
         case "Act":
           n += 1
@@ -157,6 +157,14 @@ test("law: every act two tabs seal reaches the box once, through any acts, excha
         case "Exchange":
           await tabs[i]!.ask({ type: "Exchange", chain: "life" })
           break
+        case "Read": {
+          // A list asked while the other tab writes: with the box reached, it is never short of what the act added.
+          n += 1
+          const [, ...lists] = await Promise.all([act(tabs[1 - i]!, n), ...[1, 2, 3].map(() => read(tabs[i]!)), tabs[i]!.ask({ type: "Exchange", chain: "life" }).then(() => read(tabs[i]!))])
+          sealed.push(n)
+          if (!down) assert.ok(!lists.includes("unheld"))
+          break
+        }
         case "Offline":
           down = true
           break

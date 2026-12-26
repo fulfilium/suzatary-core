@@ -238,8 +238,15 @@ export namespace questions {
     const todosOf = chains.todos
     // A chain that still lacks objects is not read, only said to be unheld: the sync mark says what it waits for.
     const heldUnder = (c: chainsync.Chain): readonly string[] | null => (c.sync.sync.landed() && literals.lacking(c.store) === 0 ? (policyOf(c.store)?.untrusted ?? null) : null)
-    const tried = (name: string): Promise<chainsync.Chain> => chains.readable(name).catch(() => chains.ready(name))
-    const allReadable = (): Promise<readonly chainsync.Chain[]> => Promise.all(chains.held().map(c => tried(c.name)))
+    // Every held chain's objects fetched, then `read` in the turn that found none missing: an object another tab wrote can
+    // enter a store between two turns. A fetch that fails ends the wait, and the chain it failed for reads as unheld.
+    const readAll = async <A>(read: () => A | Promise<A>): Promise<A> => {
+      const lacks = (c: chainsync.Chain): boolean => c.sync.sync.landed() && literals.lacking(c.store) > 0
+      for (;;) {
+        const fetched = await Promise.all(chains.held().map(c => chains.readable(c.name).then(() => true, () => false)))
+        if (fetched.includes(false) || !chains.held().some(lacks)) return read()
+      }
+    }
     const setNow = (): string => {
       const held = chains.held()
       const { set: named, changed } = movedIn(session, held.map((c): readonly [string, number] => [c.name, c.store.version()]))
@@ -251,16 +258,16 @@ export namespace questions {
       return named
     }
     const FIRST_PULL_MS = 1500
-    const pulled = (): Promise<readonly chainsync.Chain[]> =>
+    const pulled = (): Promise<void> =>
       Promise.all(
         chains.held().map(c =>
           c.sync.sync.landed()
             ? Promise.resolve()
             : Promise.race([chains.exchange(c.name).then(() => undefined, () => undefined), new Promise<void>(done => setTimeout(done, FIRST_PULL_MS))]),
         ),
-      ).then(allReadable)
+      ).then(() => readAll(() => undefined))
     const heldNames = (): string[] => chains.held().flatMap(c => (heldUnder(c) === null ? [] : [c.name]))
-    const chain = (name: string): Promise<chainsync.Chain> => tried(name).then(c => allReadable().then(() => c))
+    const reading = <A>(name: string, read: (c: chainsync.Chain) => A): Promise<A> => chains.ready(name).then(c => readAll(() => read(c)))
 
     const held = new core.Lines()
     let admit: rendered.Admit | null = null
@@ -386,7 +393,7 @@ export namespace questions {
         case "Outstanding":
           return null
         case "List":
-          return chain(q.chain).then(c => listed(c, q.at))
+          return reading(q.chain, c => listed(c, q.at))
         case "Fold":
           return http.checked(primed.fold(q.chain), payload.FoldPayload, q.early)
         case "Unsent":
@@ -402,7 +409,7 @@ export namespace questions {
         case "Root":
           return chains.ready(q.chain).then(c => policyOf(c.store)?.root ?? null)
         case "Thirty":
-          return chain(q.chain).then(c => {
+          return reading(q.chain, c => {
             setNow()
             const untrusted = heldUnder(c)
             return untrusted === null ? text.printed<Days>({ stream: [], own: { type: "Unheld" }, goals: [] }) : thirtyOf(todosOf(c), set, untrusted, c.name, q.id, time.moment(q.ms))
