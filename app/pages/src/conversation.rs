@@ -184,12 +184,6 @@ pub enum Windowed {
     Refused { why: String },
 }
 
-/// Whether a window's `total` counts every turn, which only grows, and not the turns of the
-/// rounds about its reference, which a rewind can lessen.
-fn counts_every(at: &At, said: About) -> bool {
-    !matches!((said, about(at)), (About::Asked, Some(_)))
-}
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Landing {
     Thinking,
@@ -449,18 +443,6 @@ fn payload(m: &Model) -> Option<&ConversationPayload> {
             None
         }
     }
-}
-
-/// Whether \`read\` holds a refusal for good that the page does not hold yet: the turn it takes
-/// away makes the window count fewer turns than the page's.
-fn refuses_more(m: &Model, read: &ConversationPayload) -> bool {
-    read.waiting
-        .iter()
-        .any(|w| w.ruling.is_final() && !payload(m).is_some_and(|held| held.waiting.contains(w)))
-}
-
-fn total(m: &Model) -> usize {
-    payload(m).map_or(0, |p| p.total)
 }
 
 fn running(m: &Model) -> bool {
@@ -1213,16 +1195,6 @@ fn windowed(m: &mut Model, reading: Reading<Answer>) -> Vec<Effect> {
             payload: Worn(payload),
             about,
         } => {
-            // Turns are only appended, so a window over every turn counting fewer was read earlier,
-            // unless it brings a refusal that takes a turn of this device's away.
-            if let Held::Loaded { about: was, .. } = &m.held
-                && counts_every(&m.at, *was)
-                && counts_every(&m.at, about)
-                && total(m) > payload.payload.total
-                && !refuses_more(m, &payload.payload)
-            {
-                return Vec::new();
-            }
             let state = owed_by_the_box(&payload.payload);
             m.landing = std::mem::replace(&mut m.landing, Landing::Done).settle(state);
             if !matches!(m.landing, Landing::Streaming(..)) {
@@ -2692,18 +2664,14 @@ mod tests {
         assert_eq!(sealings(&again).len(), 1, "Erase can be pressed again");
     }
 
-    /// A refused Stop takes its turn away, so the window that says so counts fewer turns than the
-    /// page holds: it is the newer reading, and the page draws the refusal.
+    /// The box rewrites its lines, or refuses one of this device's: a turn goes, so the later
+    /// window counts fewer turns than the page holds, and the page draws it.
     #[test]
-    fn a_refused_stop_is_drawn_though_its_window_counts_fewer_turns() {
-        let declined = json!([{"line": format!("{:064x}", 1), "ruling": {"type": "Declined", "why": "no", "act": "stop", "own": format!("{:064x}", 9)}}]);
+    fn a_later_window_is_drawn_though_it_counts_fewer_turns() {
         let mut rt = page();
-        drawn_whole(&mut rt, window_in(2, &json!([]), "idle"));
-        let (refused, _) = drawn_whole(&mut rt, window_waiting(1, &declined));
-        assert!(
-            refused.contains("The box did not take your Stop: no."),
-            "{refused}"
-        );
+        drawn_whole(&mut rt, window(3));
+        drawn_whole(&mut rt, window(2));
+        assert_eq!(payload(rt.model()).map(|p| p.total), Some(2));
     }
 
     /// Each Stop is a line the box keeps for good, so a press while one waits seals none, and the

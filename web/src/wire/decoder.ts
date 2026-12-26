@@ -158,6 +158,13 @@ export namespace d {
       }
     }
 
+  // A text this build printed, read: one its own decoder refuses is a fault of the build, so it throws, naming `what`.
+  export const orThrow = <A>(what: string, text: string, a: Decoder<A>): A => {
+    const r = json(a)(text)
+    if (r.type === "Val") return r.v
+    throw new Error(`${what}: unexpected shape (${r.e})`)
+  }
+
   export const is =
     <A>(a: Decoder<A>) =>
     (u: unknown): u is A =>

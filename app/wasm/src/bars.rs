@@ -6,9 +6,10 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 use suzatary_api::wire::StoreName;
 use suzatary_base::chains;
+use ts_rs::TS;
 use wasm_bindgen::prelude::*;
 
-use crate::progress::{Bar, Event, IDLE, One, Progress};
+use crate::progress::{Bar, IDLE, One, Progress, SyncEvent};
 use crate::{json, parsed};
 
 /// What a store's name says in a sentence.
@@ -37,20 +38,22 @@ fn amount(Bar { done, needed }: Bar) -> String {
     }
 }
 
-#[derive(Deserialize)]
+/// What happened to a store's or a chain's sync.
+#[derive(Deserialize, TS)]
 #[serde(tag = "of", deny_unknown_fields)]
-enum Told {
+pub(crate) enum SyncTold {
     Store {
         name: StoreName,
-        event: Event,
+        event: SyncEvent,
     },
     Chain {
         name: String,
-        event: Event,
+        event: SyncEvent,
     },
     /// What the landed chain lacks once a fetch of it has ended, whole or not.
     Lacks {
         chain: String,
+        #[ts(type = "number")]
         objects: u64,
     },
     /// The chain is started over, by a reset or a new epoch.
@@ -73,12 +76,12 @@ enum Chain {
 }
 
 impl Chain {
-    fn fetched(self, event: Event) -> Chain {
+    fn fetched(self, event: SyncEvent) -> Chain {
         match self {
             Chain::First(one) => Chain::First(one.step(event)),
             Chain::Stalled(one) => {
                 let one = one.step(event);
-                if matches!(event, Event::Came { .. }) && one.bar().is_some() {
+                if matches!(event, SyncEvent::Came { .. }) && one.bar().is_some() {
                     Chain::First(one)
                 } else {
                     Chain::Stalled(one)
@@ -97,12 +100,15 @@ impl Chain {
     }
 }
 
-#[derive(Serialize, PartialEq)]
+/// A sync as the page draws it: bytes under way and their sentence, or what a chain waits for.
+#[derive(Serialize, PartialEq, TS)]
 #[serde(tag = "type")]
-enum Line {
+pub(crate) enum BarLine {
     Syncing {
         said: String,
+        #[ts(type = "number")]
         done: u64,
+        #[ts(type = "number")]
         needed: u64,
     },
     Waiting {
@@ -136,22 +142,22 @@ impl Bars {
         Bars::default()
     }
 
-    /// Moves a sync as `told`, a `Told`, says; answers the `Line`s to draw, the syncing before
+    /// Moves a sync as `told`, a `SyncTold`, says; answers the `BarLine`s to draw, the syncing before
     /// the waiting, or `undefined` when they did not move.
     pub fn told(&mut self, told: &str) -> Result<Option<String>, JsError> {
         let told = parsed("a sync's event", told)?;
         let was = self.lines();
         match told {
-            Told::Store { name, event } => self.0.stores.step(name, event),
-            Told::Chain { name, event } => {
+            SyncTold::Store { name, event } => self.0.stores.step(name, event),
+            SyncTold::Chain { name, event } => {
                 let chain = self.0.chain(name);
                 *chain = chain.fetched(event);
             }
-            Told::Lacks { chain, objects } => {
+            SyncTold::Lacks { chain, objects } => {
                 let chain = self.0.chain(chain);
                 *chain = chain.ended(objects);
             }
-            Told::Anew { chain } => {
+            SyncTold::Anew { chain } => {
                 self.0.chains.remove(&chain);
             }
         }
@@ -165,7 +171,7 @@ impl Bars {
 }
 
 impl Bars {
-    fn lines(&self) -> Vec<Line> {
+    fn lines(&self) -> Vec<BarLine> {
         let mut syncing: Vec<(&str, Bar)> = self
             .0
             .stores
@@ -178,7 +184,7 @@ impl Bars {
             let list = chains::spoken(name);
             match chain {
                 Chain::First(one) => syncing.extend(one.bar().map(|bar| (list, bar))),
-                Chain::Stalled(_) | Chain::Behind => waiting.push(Line::Waiting {
+                Chain::Stalled(_) | Chain::Behind => waiting.push(BarLine::Waiting {
                     said: format!("Part of {list} is not on this device yet"),
                 }),
                 Chain::Whole => {}
@@ -186,7 +192,7 @@ impl Bars {
         }
         syncing
             .into_iter()
-            .map(|(what, bar)| Line::Syncing {
+            .map(|(what, bar)| BarLine::Syncing {
                 said: format!("Syncing {what} · {}", amount(bar)),
                 done: bar.done,
                 needed: bar.needed,

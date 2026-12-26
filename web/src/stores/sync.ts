@@ -12,7 +12,7 @@ import primed from "../app/primed"
 import lease from "../app/lease"
 import { cacheKey, fits, parseFold, printFold } from "../app/cache"
 import app from "../app/app"
-import type { Standing } from "./core"
+import type { KeyStanding } from "../wire/generated/core"
 import remote from "./remote"
 import type questions from "./questions"
 import lanes from "../prodrome/lanes"
@@ -259,7 +259,7 @@ export async function signingHere(lane: lanes.Lane): Promise<device.Signing> {
   if (actor === null) return { type: "Reads" }
   const held = await signer.held()
   if (held.type !== "Held") return held
-  const standing: Standing = (await ask({ type: "Standing", chain, actor, key: held.key.public }, lane)) ?? "untrusted"
+  const standing: KeyStanding = (await ask({ type: "Standing", chain, actor, key: held.key.public }, lane)) ?? "untrusted"
   return { type: "Keyed", key: held.key.public, standing }
 }
 

@@ -11,6 +11,7 @@ use suzatary_record::record::todo_event;
 use suzatary_store::replica::held::Node as _;
 use suzatary_store::replica::objects::Object;
 use suzatary_store::replica::writes::{Answer, Refusal};
+use ts_rs::TS;
 use wasm_bindgen::prelude::*;
 
 use suzatary_signatures::signatures::KeyStanding;
@@ -153,9 +154,9 @@ enum Sealing {
 
 /// What the page does with a `Sealing`: seal the act, refuse it, or refuse it unless an exchange
 /// with the box first makes the key trusted.
-#[derive(Debug, PartialEq, Eq, serde::Serialize)]
+#[derive(Debug, PartialEq, Eq, serde::Serialize, TS)]
 #[serde(tag = "type")]
-enum Admission {
+pub(crate) enum Admission {
     Admitted,
     Pending { why: &'static str },
     Refused { why: &'static str },

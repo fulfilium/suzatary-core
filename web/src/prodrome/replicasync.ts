@@ -47,12 +47,9 @@ export namespace replicasync {
   export type Standing = { readonly type: "Sending" } | { readonly type: "AwaitingTrust" } | { readonly type: "Refused"; readonly why: string }
   export type Held = { readonly name: string; readonly standing: Standing }
   export const standing = d.sum<Standing, "type">("type", { Sending: {}, AwaitingTrust: {}, Refused: { why: d.str } })
-  const HELD = d.json(d.arr(d.obj<{ hash: string; standing: Standing }>({ hash: d.str, standing })))
-  export const held = (store: { readonly held_writes: () => string }): readonly Held[] => {
-    const read = HELD(store.held_writes())
-    if (read.type === "Error") throw new Error(`held writes: unexpected shape (${read.e})`)
-    return read.v.map(o => ({ name: o.hash, standing: o.standing }))
-  }
+  const HELD = d.arr(d.obj<{ hash: string; standing: Standing }>({ hash: d.str, standing }))
+  export const held = (store: { readonly held_writes: () => string }): readonly Held[] =>
+    d.orThrow("held writes", store.held_writes(), HELD).map(o => ({ name: o.hash, standing: o.standing }))
 
   // A pull's progress, by the bytes its pieces say.
   export type Pulled = { readonly type: "Piece"; readonly size: number; readonly weight: number } | { readonly type: "Pulled" }

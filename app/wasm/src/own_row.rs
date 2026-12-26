@@ -133,20 +133,25 @@ pub fn own_lines_let_go(lines: &str, free: &str) -> Result<String, JsError> {
     json(&row)
 }
 
-/// `[{name, line, at, actor}]`: the asks `row` keeps beside the lines `names` (`[<name>, …]`).
+/// `[{name, line, at, actor}]`: the asks `row` keeps beside the lines `names` (`[<name>, …]`), in
+/// the order of `names`.
 #[wasm_bindgen]
 pub fn own_lines_asked(row: &str, names: &str) -> Result<String, JsError> {
     let row = Row::read(row)?;
-    let names: BTreeSet<String> = parsed("the names of the lines", names)?;
-    let asked: Vec<serde_json::Value> = row
+    let names: Vec<String> = parsed("the names of the lines", names)?;
+    let kept: BTreeMap<String, Asked> = row
         .0
         .into_iter()
         .filter_map(|(literal, kept)| {
             let name = OwnLine::read(literal, &kept.keys).ok()?.name().to_hex();
-            let Asked { line, at, actor } = kept.asked?;
-            names.contains(&name).then(
-                || serde_json::json!({ "name": name, "line": line, "at": at, "actor": actor }),
-            )
+            Some((name, kept.asked?))
+        })
+        .collect();
+    let asked: Vec<serde_json::Value> = names
+        .iter()
+        .filter_map(|name| {
+            let Asked { line, at, actor } = kept.get(name)?;
+            Some(serde_json::json!({ "name": name, "line": line, "at": at, "actor": actor }))
         })
         .collect();
     json(&asked)

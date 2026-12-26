@@ -14,7 +14,7 @@ use prodrome_data::instant::{instant_of, iso};
 use suzatary_base::capability::{Datetime, Entropy};
 use suzatary_base::refusal::Refusal;
 use suzatary_cards::secretary::consent::{
-    self, Begun, Consents, Open, Outcome, Provider, Taken, Via,
+    self, Begun, Consents, Open, Outcome, Provider, Shut, Taken, Via,
 };
 use suzatary_connect::settings::Configuration;
 use suzatary_grant::{Callback, Code, State as Drawn, Verifier};
@@ -186,17 +186,16 @@ impl Entering {
 pub(crate) fn consent(call: &Call<Reader, Card, ()>) -> Result<Redirect, Refusal> {
     let by = actor_of(&call.state.deployment, &call.admitted)?;
     let card = &call.params;
+    let now = instant_of(call.state.first.caps.secretary.clock.now());
     let mut open = call.state.entering.open();
-    let Some(begun) = open.opened(&card.id, card.via) else {
-        return Err(Refusal::not_found(
-            "this card holds no sign-in open: tap its sign-in button to open one",
-        ));
-    };
-    if begun.by != by {
-        return Err(Refusal::forbidden(
-            "this sign-in was opened by someone else",
-        ));
-    }
+    let begun = open
+        .opened(&card.id, &by, card.via, now)
+        .map_err(|shut| match shut {
+            Shut::NotOpen => Refusal::not_found(
+                "this card holds no sign-in open: tap its sign-in button to open one",
+            ),
+            Shut::NotYours => Refusal::forbidden("this sign-in was opened by someone else"),
+        })?;
     tracing::info!(
         "sign-in: consent opened: card {}, actor {}, from the {}",
         begun.card.as_str(),

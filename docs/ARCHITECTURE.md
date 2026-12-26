@@ -295,7 +295,8 @@ wrong, not the mechanism.
   decoration's `every_row_renders_verified`.
 - The browser has three doors: the DOM (`web/src/view/dom.ts`), Typst's HTML through
   `web/src/rich.ts`, and the generated decoders. Held by `scripts/web-static.sh`.
-- Every wire type is declared once, in `app/api/src/wire.rs`; the TypeScript is generated.
+- Every wire type is declared once, in Rust: `app/api/src/wire.rs` names the routes' and
+  `app/wasm/src/surface.rs` the core's answers in the tab; the TypeScript is generated.
   `scripts/wire.sh` writes it into `web/src/wire/generated/`, which git ignores, and the type
   check reads the page against it.
 - Every identity number is redacted before a model sees it. Held by the redaction laws in

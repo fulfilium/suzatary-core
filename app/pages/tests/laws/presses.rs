@@ -27,6 +27,11 @@ const KNOWN: &[(&[&str], &[&str], &str)] = &[
         &["Todo", "Details"],
         "after the first change, the host's editor (a part) draws each keystroke; the page's tree has nothing more to show",
     ),
+    (
+        &["Settings"],
+        &["BCDF-GHJK"],
+        "a blank code pairs nothing, as the disabled button beside it says",
+    ),
 ];
 
 /// The page's name as the table spells it: the last type in `P`'s path.

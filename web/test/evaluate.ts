@@ -2,19 +2,13 @@
 // core for readings whole (`Readings`, `Todos.thirty`), so these calls are the tests' alone.
 
 import type { Chains, Core, Linker, Named, Todos } from "../src/stores/core"
-import { CoreError, objectsOf } from "../src/stores/core"
+import { objectsOf } from "../src/stores/core"
 import d from "../src/wire/decoder"
 import payload from "../src/wire/generated/payload"
 import type { SpecNode } from "../src/wire/generated/wire"
 
-const { str, num, bool, arr, rec, nullable, obj } = d
+const { str, num, bool, arr, rec, nullable, obj, orThrow } = d
 const strs = arr(str)
-
-const checked = <T>(what: string, text: string, decoder: d.Decoder<T>): T => {
-  const r = d.json(decoder)(text)
-  if (r.type === "Val") return r.v
-  throw new CoreError(`${what}: unexpected shape (${r.e})`)
-}
 
 /** The environment is one shape with `fold`'s `env`, so a fold's answer goes to `fulfillment` unrewritten. */
 export interface Binding {
@@ -99,7 +93,7 @@ const CoreFold = obj<CoreFold>({
 const CoreSeries = obj<CoreSeries>({ knots: arr(Knot), exact: bool });
 /** `untrusted` comes from `/api/chain`: guessing it would fold a different chain while claiming the same one. */
 export function foldOf(todos: Todos, at: string | null, untrusted: readonly string[]): CoreFold {
-  return checked("fold", todos.fold(at, JSON.stringify(untrusted)), CoreFold);
+  return orThrow("fold", todos.fold(at, JSON.stringify(untrusted)), CoreFold);
 }
 
 export function foldObjects(
@@ -114,7 +108,7 @@ export function foldObjects(
 /** A non-finite answer is the core misbehaving, and says so. */
 function valued(value: number | undefined): number | null {
   if (value === undefined) return null;
-  if (!Number.isFinite(value)) throw new CoreError(`fulfillment: the core answered ${String(value)}`);
+  if (!Number.isFinite(value)) throw new Error(`fulfillment: the core answered ${String(value)}`);
   return value;
 }
 
@@ -154,7 +148,7 @@ export function linkedKnots(
   to: string,
 ): (term: SpecNode) => CoreSeries {
   const steps = JSON.stringify(history);
-  return (term) => checked("series_knots", core.series_knots(link(term), from, to, steps), CoreSeries);
+  return (term) => orThrow("series_knots", core.series_knots(link(term), from, to, steps), CoreSeries);
 }
 
 
