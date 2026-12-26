@@ -73,7 +73,6 @@ use suzatary_held::file_read::FileRead;
 use suzatary_inbox::secretary::stamp::stamp;
 use suzatary_inbox::secretary::{inbox, inbox_event, inbox_reading, proposer};
 use suzatary_lines::secretary::{conversations, prune, rescrub};
-use suzatary_mail::mail::account;
 use suzatary_memory::secretary::salted_text;
 use suzatary_services::repos::Patch;
 use suzatary_services::web;
@@ -339,7 +338,7 @@ impl Acting {
                         return not_sent(format!("the instance file does not read: {failed}"));
                     }
                 };
-                match (declared.accounts.iter()).find(|held| held.email.is(account.as_str())) {
+                match declared.accounts.named(account.as_str()) {
                     Some(held) => calendar_sink::tapped(
                         (sinks.as_ref(), inserts),
                         (held, provider),
@@ -475,13 +474,8 @@ fn begin_real(
     (account, slot): (&EmailAddress, Slot),
     consent: Consent,
 ) -> Performed {
-    let accounts = match roster
-        .declared()
-        .map_err(|failed| failed.to_string())
-        .and_then(|declared| {
-            account::Roster::new(declared.accounts).map_err(|refused| refused.to_string())
-        }) {
-        Ok(accounts) => accounts,
+    let accounts = match roster.declared() {
+        Ok(declared) => declared.accounts,
         Err(failed) => {
             return Performed::Tried(Tried::NotSent {
                 reason: format!("the instance file's accounts did not read: {failed}"),

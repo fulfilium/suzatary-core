@@ -75,13 +75,13 @@ fn drawn(call: &Call<Reader, (), ()>) -> Result<Json<wire::Overview>, Refusal> {
     let stores = timed(part(Part::Plugins), || stores(state, &plugins));
     let pushes = timed(part(Part::Pushes), || pushes(state.data.as_path()));
     let asked = timed(part(Part::Secrets), || {
-        Asked::of(&state.secrets(caps), &settables, accounts.accounts())
+        Asked::of(&state.secrets(caps), &settables, &accounts)
     });
     let jobs = state.models.jobs();
     let declared = Declared {
         deployment: &state.deployment,
         settables: &settables,
-        accounts: accounts.accounts(),
+        accounts: &accounts,
         jobs: &jobs,
         plugins: &plugins,
         drive: &drive,

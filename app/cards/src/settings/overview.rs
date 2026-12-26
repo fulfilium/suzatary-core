@@ -22,7 +22,7 @@ use suzatary_health::health::plugin::PluginName;
 use suzatary_health::health::{Health, Healths};
 use suzatary_inbox::secretary::acts::Act;
 use suzatary_inbox::secretary::proposal::Proposal;
-use suzatary_mail::mail::account::MailAccount;
+use suzatary_mail::mail::account::Roster;
 use suzatary_mail::mail::slot::Slot as MailSlot;
 use suzatary_services::plugin::Release;
 use suzatary_services::plugin::{Manifest, Role};
@@ -173,7 +173,7 @@ pub struct Declared<'a> {
     /// The chains and `[coding]`.
     pub deployment: &'a Deployment,
     pub settables: &'a Settables,
-    pub accounts: &'a [MailAccount],
+    pub accounts: &'a Roster,
     /// Each model job, in page order.
     pub jobs: &'a [ModelJob],
     /// `[[plugins]]`.
@@ -250,7 +250,7 @@ impl Asked {
     pub fn of(
         secrets: &dyn suzatary_connect::secrets::Secrets,
         settables: &Settables,
-        accounts: &[MailAccount],
+        accounts: &Roster,
     ) -> Self {
         let snapshot = suzatary_connect::secrets::Snapshot::read(secrets, settables.iter());
         Self {
@@ -258,8 +258,7 @@ impl Asked {
                 .iter()
                 .map(|settable| (settable.name().to_owned(), snapshot.state(&settable)))
                 .collect(),
-            grants: accounts
-                .iter()
+            grants: (accounts.accounts().iter())
                 .map(|account| (account.email.to_string(), secrets.mail_grants(account)))
                 .collect(),
         }
@@ -526,7 +525,7 @@ impl Words {
 #[must_use]
 pub fn overview(declared: &Declared<'_>, observed: &Observed<'_>) -> Overview {
     let connections = connect::Declared {
-        accounts: declared.accounts.to_vec(),
+        accounts: declared.accounts.clone(),
         plugins: declared.plugins.to_vec(),
         drive: declared.drive.to_vec(),
         sender: declared.sender.cloned(),
@@ -697,9 +696,7 @@ fn storage(
 }
 
 fn mail(declared: &Declared<'_>, observed: &Observed<'_>, connected: &Connected<'_>) -> Overview {
-    declared
-        .accounts
-        .iter()
+    (declared.accounts.accounts().iter())
         .map(|account| {
             let detail = match MailCredential::of(account) {
                 MailCredential::Bridge => "Proton, through the local Bridge.".to_owned(),
@@ -1012,7 +1009,7 @@ pub(crate) mod tests {
 
     use proptest::prelude::*;
 
-    use super::world::{World, account};
+    use super::world::{World, account, roster};
     use super::*;
     use suzatary_services::plugin::World as Exports;
 
@@ -1084,10 +1081,9 @@ pub(crate) mod tests {
                         .collect();
                     let mut world = World {
                         jobs,
-                        accounts: accounts
-                            .iter()
-                            .map(|(email, kind)| account(email, *kind))
-                            .collect(),
+                        accounts: roster(
+                            (accounts.iter().map(|(email, kind)| account(email, *kind))).collect(),
+                        ),
                         plugins: manifests,
                         coding,
                         drive: if drive {
@@ -1104,8 +1100,8 @@ pub(crate) mod tests {
                         links: Healths::default(),
                         pushes: None,
                     };
-                    for by in world.accounts.iter().filter_map(MailAccount::plugin) {
-                        world.plugins.push(manifest(&by.plugin, &[]));
+                    for plugin in world.accounts.plugins() {
+                        world.plugins.push(manifest(plugin, &[]));
                     }
                     let names: Vec<String> = world
                         .settables()
@@ -1283,8 +1279,10 @@ pub(crate) mod tests {
             let turn = |n: usize| usize::try_from(seed % 7).unwrap_or(0) % n.max(1);
             let by = turn(shuffled.jobs.len());
             shuffled.jobs.rotate_left(by);
-            let by = turn(shuffled.accounts.len());
-            shuffled.accounts.rotate_left(by);
+            let mut accounts = Vec::from(world.accounts.clone());
+            let by = turn(accounts.len());
+            accounts.rotate_left(by);
+            shuffled.accounts = roster(accounts);
             shuffled.plugins.reverse();
             shuffled.asking.reverse();
             prop_assert_eq!(world.read().0, shuffled.read().0);
@@ -1296,9 +1294,9 @@ pub(crate) mod tests {
         fn reading_is_a_homomorphism_over_the_tables(world in world(), cut in 0usize..4) {
             let half = |keep: &dyn Fn(usize) -> bool| {
                 let mut half = world.clone();
-                half.accounts = world.accounts.iter().enumerate().filter(|(i, _)| keep(*i)).map(|(_, a)| a.clone()).collect();
+                half.accounts = roster(world.accounts.accounts().iter().enumerate().filter(|(i, _)| keep(*i)).map(|(_, a)| a.clone()).collect());
                 half.plugins = world.plugins.iter().enumerate().filter(|(i, table)| match Role::reading(table.name(), &world.accounts) {
-                    Some(Role::Reader(email)) => world.accounts.iter().position(|account| account.email == email).is_some_and(keep),
+                    Some(Role::Reader(email)) => world.accounts.accounts().iter().position(|account| account.email == email).is_some_and(keep),
                     _ => keep(*i),
                 }).map(|(_, p)| p.clone()).collect();
                 half
@@ -1314,7 +1312,7 @@ pub(crate) mod tests {
         fn a_group_with_nothing_connected_lists_nothing(world in world()) {
             let (page, _) = world.wire();
             let calendars = world.plugins.iter().filter(|m| world.seen.get(m.name()) == Some(&Store::Calendar)).count();
-            prop_assert_eq!(lines(&page, Group::Mail), world.accounts.len());
+            prop_assert_eq!(lines(&page, Group::Mail), world.accounts.accounts().len());
             prop_assert_eq!(lines(&page, Group::Models), world.jobs.len());
             prop_assert_eq!(lines(&page, Group::Coding) > 0, world.coding);
             prop_assert_eq!(lines(&page, Group::Drive) > 0, !world.drive.is_empty());
@@ -1345,7 +1343,7 @@ pub(crate) mod tests {
                 8,
             ),
         ) {
-            let readers: Vec<&str> = world.accounts.iter().filter_map(MailAccount::plugin).map(|by| by.plugin.as_str()).collect();
+            let readers: Vec<&str> = world.accounts.plugins().collect();
             let roles: Vec<(&Manifest, Role)> = world.plugins.iter().enumerate()
                 .map(|(i, table)| {
                     let role = Role::reading(table.name(), &world.accounts)

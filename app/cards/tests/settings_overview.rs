@@ -1,7 +1,7 @@
 //! The settings page's overview over an inbox held in core's memory.
 
 use proptest::prelude::*;
-use suzatary_cards::settings::overview::world::{World, account};
+use suzatary_cards::settings::overview::world::{World, account, roster};
 use suzatary_cards::settings::overview::*;
 use suzatary_connect::connect::Group;
 use suzatary_inbox::secretary::acts::Act;
@@ -39,7 +39,7 @@ proptest! {
             account: suzatary_mail::mail::address::EmailAddress::new(email).expect("an address"),
         })), sign_in);
         let mut world = World {
-            accounts: vec![account(email, kind)],
+            accounts: roster(vec![account(email, kind)]),
             ..World::empty()
         };
         world.asking = Asking::open(

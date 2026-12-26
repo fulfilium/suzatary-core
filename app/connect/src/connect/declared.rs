@@ -15,8 +15,8 @@ use suzatary_services::plugin::{Account, Manifest, Release};
 /// this value.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Declared {
-    /// `[[mail.accounts]]`, a roster by construction.
-    pub accounts: Vec<MailAccount>,
+    /// `[[mail.accounts]]`.
+    pub accounts: Roster,
     /// `[[plugins]]`, each name once.
     pub plugins: Vec<Manifest>,
     /// `[secretary] drive_allow`.
@@ -70,8 +70,12 @@ impl Declared {
             )
         }));
         connections.extend(
-            (self.accounts.iter().filter_map(super::proton_connection))
-                .map(|params| made(TemplateId::Proton.template(), params)),
+            (self
+                .accounts
+                .accounts()
+                .iter()
+                .filter_map(super::proton_connection))
+            .map(|params| made(TemplateId::Proton.template(), params)),
         );
         for manifest in &self.plugins {
             let bundle = TemplateId::Bundle(manifest.name().clone());
@@ -84,8 +88,7 @@ impl Declared {
             }
         }
         connections.extend(
-            self.accounts
-                .iter()
+            (self.accounts.accounts().iter())
                 .filter_map(|account| self.plugin_connection(account))
                 .map(|(template, params)| made(template, params)),
         );
@@ -159,13 +162,8 @@ impl Declared {
     /// The name of the table that reads the account `email`, if a plugin reads it.
     #[must_use]
     pub fn table_of(&self, email: &str) -> Option<&str> {
-        self.accounts
-            .iter()
-            .filter(|account| account.email.as_str() == email)
-            .find_map(|account| match &account.sync {
-                Sync::Plugin(by) => Some(by.plugin.as_str()),
-                Sync::Proton(_) => None,
-            })
+        let by = self.accounts.named(email)?.plugin()?;
+        Some(by.plugin.as_str())
     }
 
     /// The name of a new table of `bundle`: the bundle's own, else the bundle's followed by the
@@ -215,9 +213,7 @@ impl Declared {
                 next.add_plugin_account(connection, (fragment, setup), (email, None))?;
             }
             (Table::Proton, params) => {
-                next.accounts.push(super::proton_account(params)?);
-                Roster::new(next.accounts.clone())
-                    .map_err(|refused| Refused::Roster(refused.to_string()))?;
+                next.add_account(super::proton_account(params)?)?;
             }
             (Table::Folder, Params::Folder(folder)) => next.drive.push(folder.clone()),
             (Table::Sender, Params::Sender(sender)) => next.sender = Some(sender.clone()),
@@ -241,12 +237,15 @@ impl Declared {
             })?;
         self.plugins
             .push(fragment.account_manifest(&self.release, setup, (&table, choice))?);
-        self.accounts.push(super::Fragment::account_entry(
+        self.add_account(super::Fragment::account_entry(
             &table,
             email,
             setup.kept_for(choice),
-        ));
-        Roster::new(self.accounts.clone())
+        ))
+    }
+
+    fn add_account(&mut self, account: MailAccount) -> Result<(), Refused> {
+        self.accounts = (self.accounts.clone().with(account))
             .map_err(|refused| Refused::Roster(refused.to_string()))?;
         Ok(())
     }
@@ -269,13 +268,10 @@ impl Declared {
                     }
                 }
             }
-            Table::Proton => next
-                .accounts
-                .retain(|account| account.email.as_str() != key.name),
+            Table::Proton => next.accounts = next.accounts.without(&key.name),
             Table::Plugin(..) => {
                 let read_by = self.table_of(&key.name);
-                next.accounts
-                    .retain(|account| account.email.as_str() != key.name);
+                next.accounts = next.accounts.without(&key.name);
                 next.plugins
                     .retain(|held| Some(held.name().as_str()) != read_by);
             }

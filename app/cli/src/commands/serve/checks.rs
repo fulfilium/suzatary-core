@@ -58,7 +58,7 @@ impl Synced {
             }
         };
         let roots = roots(instance, &Bundles::default());
-        let accounts = instance.mail.accounts.accounts();
+        let accounts = &instance.mail.accounts;
         match place(manifest, accounts, (&host, &roots)) {
             Placed::Runs(loaded) => {
                 let health = instance.source_health();

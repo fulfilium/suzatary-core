@@ -11,6 +11,7 @@ use suzatary_connect::secrets::SecretState;
 use suzatary_connect::settings::{Page, Settable, Settables};
 use suzatary_health::health::Refused;
 use suzatary_health::health::{Health, Outcome};
+use suzatary_mail::mail::account::Roster;
 use suzatary_mail::mail::address::EmailAddress;
 use suzatary_services::plugin::{Manifest, Pin, Release, Whence};
 
@@ -103,7 +104,7 @@ fn flip<T: Clone>(list: &[T]) -> Vec<T> {
 
 fn reversed(declared: &Declared) -> Declared {
     Declared {
-        accounts: flip(&declared.accounts),
+        accounts: Roster::new(flip(declared.accounts.accounts())).expect("the same accounts"),
         plugins: flip(&declared.plugins),
         drive: flip(&declared.drive),
         sender: declared.sender.clone(),

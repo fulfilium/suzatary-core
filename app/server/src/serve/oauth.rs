@@ -23,7 +23,6 @@ use suzatary_inbox::secretary::inbox::ProposalId;
 use suzatary_inbox::secretary::responded::{Done, Performed, Tried};
 use suzatary_inbox::secretary::stamp::stamp;
 use suzatary_io_mail::tables::{CodeBegun, Tables};
-use suzatary_mail::mail::account::Sync as Strategy;
 use suzatary_mail::mail::address::EmailAddress;
 use suzatary_plugin::{CodeSignIn, Effects};
 
@@ -125,28 +124,29 @@ impl Entering {
         }
     }
 
-    /// The plugin tables as the instance file declares them now, and the roster's account `email`
-    /// when its table declares `grant`.
-    fn table_of(&self, grant: &str, email: &EmailAddress) -> Result<Tables, String> {
+    /// The plugin tables as the instance file declares them now, and the address the file writes
+    /// for the account `email`, when its table declares `grant`: the grant is kept under that one.
+    fn table_of(
+        &self,
+        grant: &str,
+        email: &EmailAddress,
+    ) -> Result<(Tables, EmailAddress), String> {
         let declared = self
             .configuration
             .declared()
             .map_err(|failed| format!("the instance file does not read: {failed}"))?;
-        let held = declared
-            .accounts
-            .iter()
-            .find(|held| held.email.is(email.as_str()))
+        let held = (declared.accounts.named(email.as_str()))
             .ok_or_else(|| format!("{email} is not an account the instance file declares"))?;
-        let reads = match &held.sync {
-            Strategy::Plugin(by) => (declared.plugins.iter())
-                .find(|manifest| manifest.name().as_str() == by.plugin)
-                .is_some_and(|manifest| manifest.allowed().granted(grant).is_some()),
-            Strategy::Proton(_) => false,
-        };
+        let reads = (held.plugin())
+            .and_then(|by| {
+                (declared.plugins.iter()).find(|manifest| manifest.name().as_str() == by.plugin)
+            })
+            .is_some_and(|manifest| manifest.allowed().granted(grant).is_some());
         if !reads {
             return Err(format!("{email}'s table declares no grant {grant}"));
         }
-        Ok(Tables::new(declared.plugins, self.effects.clone()))
+        let written = held.email.address().clone();
+        Ok((Tables::new(declared.plugins, self.effects.clone()), written))
     }
 
     /// Begins the consent of `grant` for `account`, which `card` opens for the actor `by`.
@@ -162,8 +162,8 @@ impl Entering {
             Ok(redirect) => redirect,
             Err(why) => return not_sent(why.clone()),
         };
-        let tables = match self.table_of(grant, account) {
-            Ok(tables) => tables,
+        let (tables, account) = match self.table_of(grant, account) {
+            Ok(found) => found,
             Err(why) => return not_sent(why),
         };
         let (state, verifier) = match (
@@ -175,7 +175,7 @@ impl Entering {
                 return not_sent(format!("no state could be drawn: {failed}"));
             }
         };
-        let consent = tables.begin_code_sign_in(grant, account, redirect, (&state, verifier));
+        let consent = tables.begin_code_sign_in(grant, &account, redirect, (&state, verifier));
         let (sign_in, link) = match consent {
             Ok(CodeBegun::Ask { sign_in, link }) => (*sign_in, link),
             Ok(CodeBegun::Held) => {

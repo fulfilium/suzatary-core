@@ -2231,7 +2231,7 @@ mod tests {
             let declared = suzatary_cards::settings::overview::Declared {
                 deployment: &self.deployment,
                 settables: &self.settables,
-                accounts: self.accounts.accounts(),
+                accounts: &self.accounts,
                 jobs: &self.jobs,
                 plugins: &self.plugins,
                 drive: &[],
@@ -2259,7 +2259,7 @@ mod tests {
                 &suzatary_cards::settings::overview::Asked::of(
                     secrets,
                     &self.settables,
-                    self.accounts.accounts(),
+                    &self.accounts,
                 ),
                 suzatary_cards::settings::overview::Registers {
                     health: &suzatary_health::health::Healths::default(),

@@ -17,7 +17,6 @@ use suzatary_inbox::secretary::proposer::Proposer;
 use suzatary_inbox::secretary::responded::{Done, Responded};
 use suzatary_inbox::secretary::slot_consent::SlotConsent;
 use suzatary_lines::secretary::conversations::Conversations;
-use suzatary_mail::mail::account::Sync;
 use suzatary_mail::mail::address::EmailAddress;
 use suzatary_mail::mail::slot::Slot;
 use suzatary_services::plugin::Release;
@@ -27,17 +26,11 @@ use suzatary_store::store::Prodrome;
 pub fn owed(declared: &Declared, secrets: &dyn Secrets, inbox: &inbox::Fold) -> Owed {
     let secret = |_: &str| SecretState::Set;
     let held = |slot: Slot, email: &EmailAddress| {
-        declared
-            .accounts
-            .iter()
-            .find(|account| account.email.as_str() == email.as_str())
+        (declared.accounts.named(email.as_str()))
             .is_some_and(|account| secrets.mail_grants(account).holds(slot))
     };
     let grants = |email: &EmailAddress| {
-        declared
-            .accounts
-            .iter()
-            .find(|account| account.email.as_str() == email.as_str())
+        (declared.accounts.named(email.as_str()))
             .map(|account| secrets.mail_grants(account))
             .unwrap_or_default()
     };
@@ -99,16 +92,12 @@ fn unmet(
 ) -> Option<Owed> {
     let asked = || Owed::one(proposal.clone(), reasons.why());
     match proposal {
-        Proposal::Act(Act::AuthCode { account, .. }) => declared
-            .accounts
-            .iter()
-            .find(|held| held.email.as_str() == account.as_str())
+        Proposal::Act(Act::AuthCode { account, .. }) => (declared.accounts)
+            .named(account.as_str())
             .is_some_and(|held| !secrets.mail_grants(held).account.held)
             .then(asked),
-        Proposal::Act(Act::Consent(SlotConsent { slot, account })) => declared
-            .accounts
-            .iter()
-            .find(|held| held.email.as_str() == account.as_str())
+        Proposal::Act(Act::Consent(SlotConsent { slot, account })) => (declared.accounts)
+            .named(account.as_str())
             .is_some_and(|held| !secrets.mail_grants(held).holds(*slot))
             .then(asked),
         Proposal::Act(Act::Disconnect { connection }) => {
@@ -217,13 +206,7 @@ pub(super) fn code_grant<'a>(
     &'a suzatary_services::plugin::Grant,
     &'a suzatary_grant::AuthCode,
 )> {
-    let held = declared
-        .accounts
-        .iter()
-        .find(|held| held.email.as_str() == email.as_str())?;
-    let Sync::Plugin(by) = &held.sync else {
-        return None;
-    };
+    let by = declared.accounts.named(email.as_str())?.plugin()?;
     (declared.plugins.iter())
         .find(|manifest| manifest.name().as_str() == by.plugin)?
         .allowed()
