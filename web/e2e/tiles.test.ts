@@ -901,18 +901,18 @@ app.scene("the secretary beside a todo talks about that todo, and after an open,
   await app.page.waitFor(`${todoDrawn} && ${offered}`, { timeout: 20000 });
   await panelOpen(true);
   const header = `(document.querySelector("#view > .prosopon-tile .panelbody .frameheader")?.textContent ?? "")`;
-  await app.page.waitFor(`${header}.includes("${todos.flat.id}")`, { timeout: 20000 });
+  await app.page.waitFor(`${header}.includes(${JSON.stringify(todos.flat.body)})`, { timeout: 20000 });
   const was = await app.page.evaluate<string>(`location.hash`);
   await openTodo(app.page, todos.agents.id);
   await app.page.waitFor(`location.hash !== ${JSON.stringify(was)} && document.querySelector(".prosopon-tile .todoview")?.textContent.includes("${todos.agents.id}") === true`, { timeout: 20000 });
   // Another page: its own press, none, and no talk about it, so the secretary is not drawn until it is shown there.
   await app.page.waitFor(`${offered} && !(${drawnAside})`, { timeout: 20000 });
   await panelOpen(true);
-  await app.page.waitFor(`${header}.includes("${todos.agents.id}")`, { timeout: 20000 });
+  await app.page.waitFor(`${header}.includes(${JSON.stringify(todos.agents.body.replaceAll("*", ""))})`, { timeout: 20000 });
   await app.page.screenshot(join(OUT, "secretary-1440-next.png"));
   await panelOpen(false);
   await app.page.evaluate(`history.back()`);
-  await app.page.waitFor(`location.hash === ${JSON.stringify(was)} && ${header}.includes("${todos.flat.id}")`, { timeout: 20000 });
+  await app.page.waitFor(`location.hash === ${JSON.stringify(was)} && ${header}.includes(${JSON.stringify(todos.flat.body)})`, { timeout: 20000 });
   await panelOpen(false);
   await app.resize(PHONE);
 });
@@ -1175,7 +1175,7 @@ app.scene("a show pressed during a move is the page's the move draws", async () 
   })()`);
   assert.equal(await app.page.evaluate<boolean>(`window.__late`), false, "the door was pressed during the move");
   const header = `(document.querySelector("#view > .prosopon-tile .panelbody .frameheader")?.textContent ?? "")`;
-  await app.page.waitFor(`location.hash === "#/todo/${todos.high.id}" && ${header}.includes("${todos.high.id}")`, { timeout: 20000 });
+  await app.page.waitFor(`location.hash === "#/todo/${todos.high.id}" && ${header}.includes(${JSON.stringify(todos.high.body)})`, { timeout: 20000 });
   await app.page.evaluate(`history.back()`);
   await app.page.waitFor(`location.hash === "#/todo/${todos.urgent.id}" && ${todoDrawn} && ${offered}`, { timeout: 20000 });
   await app.page.evaluate(`history.forward()`);
