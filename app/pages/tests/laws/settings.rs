@@ -1,5 +1,6 @@
 use crate::cards::*;
 use crate::common::*;
+use viewtree::program::{Covered, Hearing};
 
 fn overview() -> impl Strategy<Value = Value> {
     let line = |n: u8, standing: Value, cards: Value| {
@@ -397,6 +398,70 @@ fn a_value_typed_on_another_line_is_not_kept() {
     let recorded: Value = serde_json::from_str(&recorded).expect("the recording");
     let (_, sent) = value_sent(recorded["before"].as_array().expect("inputs"));
     assert_eq!(sent, [typed_field(None)]);
+}
+
+/// THE END OF WHAT THIS TAB BEGAN IS DRAWN AT ONCE: however a card the tab said yes to ends, the
+/// readings that say so wait behind no updates line: a failure in the card's rows, and a success in
+/// those rows and in the overview that drops the card from its line, in either order. A page that
+/// said no yes to it is moved by nothing until the person asks.
+#[test]
+fn what_this_tab_began_is_drawn_when_it_ends_and_nothing_else_is() {
+    let recorded: Value = serde_json::from_str(include_str!("allow.json")).expect("the recording");
+    let before = recorded["before"].as_array().expect("inputs");
+    let last = |ask: &str| {
+        let mut ones = before.iter();
+        ones.rfind(|one| one["ask"] == ask)
+            .expect("it was read")
+            .clone()
+    };
+    let mut running = last("rows:cards:setup");
+    let row = &mut running["reading"]["v"]["body"]["proposals"][0];
+    let tries = row["tries"].as_u64().unwrap_or_default();
+    row["state"] = "started".into();
+    row["tries"] = (tries + 1).into();
+    let mut done = running.clone();
+    let row = &mut done["reading"]["v"]["body"]["proposals"][0];
+    row["state"] = "acted".into();
+    row["card"]["answers"] = json!([]);
+    let mut failed = running.clone();
+    failed["reading"]["v"]["body"]["proposals"][0]["state"] = "failed".into();
+    let mut overview = last("overview");
+    let groups = overview["reading"]["v"]["body"]["groups"].as_array_mut();
+    for group in groups.expect("groups") {
+        for line in group["lines"].as_array_mut().expect("lines") {
+            let cards = line["cards"].as_array_mut().expect("cards");
+            cards.retain(|card| card != "proposal:setup/0");
+        }
+    }
+    for tapped in [true, false] {
+        for ends in [&[&done, &overview][..], &[&overview, &done], &[&failed]] {
+            let mut rt = if tapped {
+                value_sent(before).0
+            } else {
+                let (mut rt, _) = Runtime::<settings::Settings>::start(settings::Flags {
+                    context: context(true),
+                    at: settings::Section::Top,
+                });
+                for one in before {
+                    rt.step(scene_input(one));
+                }
+                rt
+            };
+            rt.step(scene_input(&running));
+            // A page with no row on the screen takes every reading, so report all of them.
+            rt.look(None, &(0..10_000).collect::<Vec<_>>());
+            for end in ends {
+                rt.hear(scene_input(end), Hearing::Reading, &Covered::default());
+            }
+            assert_eq!(
+                rt.waiting() == 0,
+                tapped,
+                "tapped: {tapped}, the {} read first of {}",
+                ends[0]["ask"],
+                ends.len()
+            );
+        }
+    }
 }
 
 proptest! {
