@@ -1448,8 +1448,14 @@ const SHOTS: readonly Shot[] = [
       // Other words, so that the row can only say them once the second post was answered.
       await page.refuseObjects(["/objects"], "this device still may not complete todos here");
       await giveAgain();
+      await page.waitFor(`(document.getElementById("excluded").textContent ?? "").includes("this device still may not complete todos here")`, { timeout: 15000 });
+      // The row left the list on the tap, so it comes back when the line's Show is pressed.
+      await toastAway(page);
+      await page.waitFor(toastSays("new"), { timeout: 15000 });
+      await page.clickText("#toast button", "Show");
       await page.waitFor(`(${refused}?.textContent ?? "").includes("this device still may not complete todos here")`, { timeout: 15000 });
       await toastAway(page);
+      await openInPlace(page, "jars");
       await page.refuseObjects(["/objects"], "this device may not complete todos here");
       await letGo();
       // The open row is held still under a finger: it takes its new words when the line's Show is pressed.
