@@ -11,13 +11,14 @@ use suzatary_conversations::secretary::model;
 use suzatary_conversations::secretary::store::{Outcome, Settle};
 use suzatary_inbox::secretary::changes::{Act, Changeset};
 use suzatary_inbox::secretary::inbox;
-use suzatary_inbox::secretary::proposal::Reasons;
+use suzatary_inbox::secretary::proposal::{Proposal, Reasons};
+use suzatary_inbox::secretary::proposer::Proposer;
 use suzatary_lines::secretary::conversations;
 use suzatary_secretary::secretary::Bound;
 use suzatary_secretary::secretary::daily::Run;
 use suzatary_secretary::secretary::review::{Noticed, Pass, Reviewed, pass, reviews};
 use suzatary_store::store::Reads as _;
-use suzatary_topics::secretary::filed::TriageCards;
+use suzatary_topics::secretary::filed::{self, TriageCards};
 
 /// A scripted model is under no limit, so the review always starts.
 fn review(
@@ -38,7 +39,11 @@ fn review(
 
 fn three_cards(caps: &Fakes) -> [ProposalRef; 3] {
     let lines = suzatary_stores::stores::conversations::InMemory::default();
-    let cards = TriageCards::new(lines.conversations(), &caps.inbox);
+    cards_in(lines.conversations(), caps)
+}
+
+fn cards_in(lines: conversations::Conversations<'_>, caps: &Fakes) -> [ProposalRef; 3] {
+    let cards = TriageCards::new(lines, &caps.inbox);
     let file = |act: Act| {
         cards
             .file(
@@ -152,13 +157,318 @@ fn a_review_withdraws_a_card_holds_the_rest_and_performs_none() {
     assert_eq!(held[0].why.get().map(String::as_str), Some(SAID));
 }
 
+/// THE TRUST BOUNDARY: a corrected card is again the agent's, about the same todo and with the same
+/// sources, and it waits for the tap, which works.
+#[test]
+fn a_review_corrects_one_card_and_leaves_another() {
+    let caps = Fakes::new("review-corrects");
+    let before = caps.chain.objects().expect("the chain reads").len();
+    let [wrong, right, completion] = cards_in(caps.conversations.conversations(), &caps);
+    let policy = common::chain();
+    let deployment = common::ada_deployment();
+    let caps = caps.model(FakeModel::saying_owned([
+        format!(
+            r#"{{"say": "The permit card names the wrong permit.", "calls": [
+                 {{"verb": "triage_correct", "args": {{
+                    "card": "{wrong}",
+                    "why": "The message is about the garden permit.",
+                    "changes": [{{"change": 1, "body": "Renew the garden permit"}}],
+                    "reason": "the garden permit ends this month"}}}}
+               ]}}"#
+        ),
+        r#"{"say": "I corrected which permit it is."}"#.to_owned(),
+    ]));
+    let chains = [Bound {
+        name: "life",
+        caps: caps.secretary(),
+        policy: &policy,
+    }];
+    let done = review(
+        &caps.secretary(),
+        &deployment,
+        &suzatary_connect::settings::Settables::default(),
+        &chains,
+        "a brief",
+    )
+    .expect("the review runs");
+
+    assert_eq!(
+        caps.chain.objects().expect("the chain reads").len(),
+        before,
+        "a correction appends nothing to the chain"
+    );
+    assert!(!open(&caps, &wrong) && open(&caps, &right) && open(&caps, &completion));
+    assert_eq!(done.standing, 3);
+    let fold = inbox::fold(&caps.inbox).expect("the inbox reads");
+    let of = |card: &ProposalRef| {
+        fold.objects()
+            .find(|object| object.asked.asked == *card)
+            .expect("the card")
+    };
+    let corrected = fold
+        .objects()
+        .find(|object| {
+            object.reading.performs() && ![&right, &completion].contains(&&object.asked.asked)
+        })
+        .expect("the corrected card waits");
+    assert_eq!(corrected.asked.proposer, Proposer::Triage);
+    assert_eq!(
+        corrected.asked.reasons.sources(),
+        of(&wrong).asked.reasons.sources()
+    );
+    assert_eq!(
+        corrected.asked.reasons.why(),
+        "the garden permit ends this month"
+    );
+    let Proposal::Changes(changeset) = &corrected.asked.proposal else {
+        panic!("a card of changes: {:?}", corrected.asked.proposal);
+    };
+    let Act::Add(mut meant) = an_add("parkingpermit") else {
+        unreachable!("an add")
+    };
+    meant.fields.body = "Renew the garden permit".to_owned();
+    assert_eq!(changeset.acts(), [Act::Add(meant)]);
+    suzatary_secretary::secretary::gate::apply(
+        &caps.secretary(),
+        &policy,
+        deployment.zone,
+        changeset,
+        suzatary_secretary::secretary::WRITES_AS,
+    )
+    .expect("the tap on the corrected card works");
+}
+
+/// THE TRUST BOUNDARY: what a correction cannot do, whatever a card's words ask of the model. Each
+/// row is a call's card and its fields, and words of its refusal.
+#[test]
+fn a_correction_reaches_only_what_a_waiting_triage_card_states() {
+    let caps = Fakes::new("review-correct-refused");
+    let [waiting, answered, twice] = cards_in(caps.conversations.conversations(), &caps);
+    withdraw(&caps, &answered);
+    let own = a_secretary_card(&caps);
+    let body = r#""changes": [{"change": 1, "body": "Renew it"}]"#;
+    // A card is named by what it asks for, so the same acts for another reason are the case to see.
+    let reason = r#""reason": "the office says it is done""#;
+    let again = ProposalRef {
+        index: twice.index + 1,
+        ..twice.clone()
+    };
+    let rows = [
+        (&answered, body, "nobody has answered"),
+        (&own, body, "is no card of the triage agent's"),
+        (
+            &waiting,
+            r#""changes": [{"change": 1, "todo": "elsewhere"}]"#,
+            "unknown field",
+        ),
+        (
+            &waiting,
+            r#""changes": [{"change": 2, "body": "Pay it"}]"#,
+            "has no change 2",
+        ),
+        (
+            &waiting,
+            r#""changes": [{"change": 1, "note": "Done."}]"#,
+            "states no note",
+        ),
+        (
+            &waiting,
+            r##""changes": [{"change": 1, "body": "#html.elem(\"a\")"}]"##,
+            "html",
+        ),
+        (&waiting, r#""drop": [1]"#, "stays on the card"),
+        (&waiting, r#""drop": []"#, "corrects nothing"),
+        (
+            &again,
+            r#""reason": "said again""#,
+            "is a correction already",
+        ),
+    ];
+    let mut replies = vec![correcting(&twice, reason)];
+    replies.extend(
+        rows.iter()
+            .map(|(card, fields, _)| correcting(card, fields)),
+    );
+    replies.push(r#"{"say": "Done."}"#.to_owned());
+    let policy = common::chain();
+    let caps = caps.model(FakeModel::saying_owned(replies));
+    let chains = [Bound {
+        name: "life",
+        caps: caps.secretary(),
+        policy: &policy,
+    }];
+    let done = review(
+        &caps.secretary(),
+        &common::ada_deployment(),
+        &suzatary_connect::settings::Settables::default(),
+        &chains,
+        "a brief",
+    )
+    .expect("the review runs");
+    let answers: Vec<_> = done
+        .stored
+        .turns
+        .iter()
+        .filter_map(|said| match &said.turn {
+            model::Turn::Tool {
+                verb,
+                answer,
+                outcome,
+                ..
+            } if verb.as_str() == "triage_correct" => Some((answer, outcome)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(answers.len(), rows.len() + 1, "{answers:?}");
+    for ((_, fields, says), (answer, outcome)) in rows.iter().zip(&answers[1..]) {
+        assert_eq!(
+            **outcome,
+            suzatary_conversations::secretary::outcome::Outcome::Refused,
+            "{fields}"
+        );
+        assert!(answer.contains(says), "{fields}: {answer}");
+    }
+    assert!(open(&caps, &waiting) && open(&caps, &own) && open(&caps, &again));
+    let cards = inbox::fold(&caps.inbox).expect("the inbox reads");
+    assert_eq!(cards.objects().count(), 5, "one correction was filed");
+}
+
+/// THE TRUST BOUNDARY: a change goes only where it changes nothing, also when what stays is a card
+/// that stood before.
+#[test]
+fn a_change_that_changes_nothing_goes_from_a_joined_card() {
+    use suzatary_inbox::secretary::revision::Revision;
+    use suzatary_record::todo::TodoPatch;
+    let caps = Fakes::new("review-correct-idle");
+    let lines = caps.conversations.conversations();
+    let [_, _, completion] = cards_in(lines, &caps);
+    let joined = TriageCards::new(lines, &caps.inbox)
+        .file(
+            caps.clock.now(),
+            Changeset::new(
+                "life",
+                vec![Act::Update(Revision {
+                    todo: "file-permit".to_owned(),
+                    fields: TodoPatch {
+                        clear_waiting_on: true,
+                        ..TodoPatch::default()
+                    },
+                })],
+            )
+            .expect("one act"),
+            Reasons::new(
+                "nobody is waited for",
+                vec!["briefing:2026-09-03".parse().expect("a reference")],
+            )
+            .expect("reasons"),
+            None,
+            suzatary_base::zone::Zone::UTC,
+            &|_| Ok(()),
+        )
+        .expect("joined")
+        .card;
+    assert!(!open(&caps, &completion) && open(&caps, &joined));
+    let policy = common::chain();
+    let caps = caps.model(FakeModel::saying_owned([
+        correcting(&joined, r#""drop": [1]"#),
+        correcting(&joined, r#""drop": [2]"#),
+        r#"{"say": "Done."}"#.to_owned(),
+    ]));
+    let chains = [Bound {
+        name: "life",
+        caps: caps.secretary(),
+        policy: &policy,
+    }];
+    review(
+        &caps.secretary(),
+        &common::ada_deployment(),
+        &suzatary_connect::settings::Settables::default(),
+        &chains,
+        "a brief",
+    )
+    .expect("the review runs");
+    let fold = inbox::fold(&caps.inbox).expect("the inbox reads");
+    let standing: Vec<_> = fold
+        .objects()
+        .filter(|object| object.reading.performs())
+        .filter_map(filed::triage_card)
+        .map(Changeset::acts)
+        .filter(|acts| acts[0].todo() == "file-permit")
+        .collect();
+    assert!(
+        matches!(standing[..], [[Act::Complete { .. }]]),
+        "{standing:?}"
+    );
+}
+
+fn correcting(card: &ProposalRef, fields: &str) -> String {
+    format!(
+        r#"{{"say": "Correcting.", "calls": [
+             {{"verb": "triage_correct", "args": {{"card": "{card}", "why": "wrong", {fields}}}}}
+           ]}}"#
+    )
+}
+
+fn withdraw(caps: &Fakes, card: &ProposalRef) {
+    let fold = inbox::fold(&caps.inbox).expect("the inbox reads");
+    let object = fold
+        .objects()
+        .find(|object| object.asked.asked == *card)
+        .expect("the card");
+    inbox::withdraw(
+        &caps.inbox,
+        &object.id,
+        &suzatary_lines::secretary::transcript::writer(),
+        caps.clock.now(),
+        suzatary_inbox::secretary::responded::Withdrawal::NoLongerNeeded {
+            why: "not wanted".to_owned(),
+        },
+    )
+    .expect("withdrawn");
+}
+
+fn a_secretary_card(caps: &Fakes) -> ProposalRef {
+    let lines = caps.conversations.conversations();
+    let conversation = suzatary_base::conversation_id::DEFAULT.clone();
+    conversations::read_or_open_default(
+        lines,
+        caps.secretary().model,
+        &conversation,
+        caps.clock.now(),
+    )
+    .expect("the conversation opens");
+    let (filed, _) = filed::file(
+        lines,
+        &caps.inbox,
+        &[],
+        caps.clock.now(),
+        filed::Filing {
+            conversation: &conversation,
+            proposer: Proposer::Secretary,
+            proposal: Proposal::Changes(
+                Changeset::new("life", vec![an_add("ownpermit")]).expect("one act"),
+            ),
+            reasons: Reasons::new(
+                "asked for",
+                vec!["briefing:2026-09-02".parse().expect("a reference")],
+            )
+            .expect("reasons"),
+            serves: None,
+            revises: None,
+        },
+    )
+    .expect("filed");
+    ProposalRef {
+        conversation,
+        index: filed.index(),
+    }
+}
+
 /// Law: each withdrawal comes back as a restore card whose tap applies its changes, none older than
 /// a day, and the withdrawn card itself never stands again.
 #[test]
 fn the_brief_offers_the_day_s_withdrawals_back_once() {
     use suzatary_inbox::secretary::acts::Act as BoxAct;
-    use suzatary_inbox::secretary::proposal::Proposal;
-    use suzatary_inbox::secretary::proposer::Proposer;
     let caps = Fakes::new("review-undo");
     let [_, duplicate, _] = three_cards(&caps);
     let policy = common::chain();
@@ -321,7 +631,10 @@ fn a_review_round_holds_no_write_verb() {
             "{verb}: {shown:?}"
         );
     }
-    assert!(shown[0].iter().any(|name| name == "triage_withdraw"));
+    for verb in ["triage_withdraw", "triage_correct"] {
+        assert!(shown[0].iter().any(|name| name == verb), "{verb}");
+    }
+    assert!(!shown[0].iter().any(|name| name == "card_settled"));
     let refused: Vec<&str> = done
         .stored
         .turns

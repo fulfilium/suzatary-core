@@ -226,7 +226,8 @@ pub(crate) const OFFERED: Constructor = (
     &["plugin", "act", "why", "sources", "asked", "serves", "spec"],
 );
 
-/// What a proposal's name hashes: its act, with the instant when the act recurs. Never stored.
+/// What a proposal's name hashes: its act, with the instant when the act recurs or the card takes
+/// another's place. Never stored.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Identity {
     Once(Proposal),
@@ -309,6 +310,13 @@ impl ProposalId {
     #[must_use]
     pub fn of(asked: &Asked, at: Datetime) -> Self {
         Self::named(&ContentId::of(&Identity::of(asked, at)))
+    }
+
+    fn replacing(asked: &Asked, at: Datetime) -> Self {
+        Self::named(&ContentId::of(&Identity::Recurring {
+            at,
+            proposal: asked.proposal.clone(),
+        }))
     }
 
     fn named(content: &ContentId<Identity>) -> Self {
@@ -834,6 +842,28 @@ pub fn ask_held<C: Prodrome<InboxEvent> + ?Sized>(
         return Ok(held.id.clone());
     }
     let id = ProposalId::of(&asked, at);
+    append_asked(caps, id, asked, by, at)
+}
+
+/// File `asked` as a card that takes another's place, under the inbox's lock, which the caller has
+/// taken. It is a card of its own even where a card before it asked for the same act: a reason
+/// said again asks for no other act. The caller ends the old card once the new one is drawn.
+pub fn ask_replacing_held<C: Prodrome<InboxEvent> + ?Sized>(
+    caps: &C,
+    asked: Asked,
+    by: &Actor,
+    at: Datetime,
+) -> Result<ProposalId, Refusal> {
+    append_asked(caps, ProposalId::replacing(&asked, at), asked, by, at)
+}
+
+fn append_asked<C: Prodrome<InboxEvent> + ?Sized>(
+    caps: &C,
+    id: ProposalId,
+    asked: Asked,
+    by: &Actor,
+    at: Datetime,
+) -> Result<ProposalId, Refusal> {
     caps.append(InboxEvent {
         proposal: id.clone(),
         at,

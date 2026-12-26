@@ -48,6 +48,7 @@ use suzatary_base::chains::ChainPolicy;
 use suzatary_base::conversation_id::ConversationId;
 use suzatary_base::reference::{ProposalRef, Reference, TodoRef};
 use suzatary_base::refusal::{Refusal, shown};
+use suzatary_base::zone::Moment;
 use suzatary_connect::deployment::Deployment;
 use suzatary_connect::settings::Settables;
 use suzatary_conversations::secretary::model::{Halt, Turn};
@@ -55,11 +56,13 @@ use suzatary_conversations::secretary::store::{Entry, Stored};
 use suzatary_conversations::secretary::taint::Taint;
 use suzatary_conversations::secretary::tool_name;
 use suzatary_digest::secretary::memories;
+use suzatary_inbox::secretary::changes::Building;
 use suzatary_inbox::secretary::proposal;
 use suzatary_inbox::secretary::{inbox, own_round};
 use suzatary_lines::secretary::conversations::{append, read};
 use suzatary_lines::secretary::transcript;
 use suzatary_lines::secretary::transcript::Retry;
+use suzatary_signatures::believed::Preview;
 use suzatary_topics::secretary::{build, readings};
 use verb_answer::VerbAnswer;
 
@@ -509,6 +512,21 @@ impl<'a> Bound<'a> {
     #[must_use]
     pub fn chain(&self) -> build::Chain<'a> {
         (self.policy, self.caps.chain)
+    }
+
+    /// The chain as it stands and how the tap builds a card on it at `now`.
+    pub(crate) fn building(&self, now: Moment) -> Result<(Preview, Building<'a>), Refusal> {
+        let chain = Preview::of(self.caps.chain.objects()?)
+            .map_err(|failed| Refusal::internal(failed.to_string()))?;
+        Ok((
+            chain,
+            Building {
+                now,
+                by: WRITES_AS,
+                untrusted: &self.policy.untrusted,
+                typeset: self.caps.render,
+            },
+        ))
     }
 }
 

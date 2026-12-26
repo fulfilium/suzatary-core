@@ -18,7 +18,8 @@ pub enum Effect {
     Proposes,
     /// Binds at once in a round holding the owner's words alone, and files a card elsewhere.
     Binds(Binding),
-    /// Withdraws one of the triage agent's cards; performing one is the owner's tap alone.
+    /// Withdraws or corrects one of the triage agent's cards; performing one is the owner's tap
+    /// alone.
     Settles,
     /// Starts the timer's own mail sync early; a rewind cannot take it back.
     Syncs,
@@ -134,6 +135,7 @@ verb_names! {
     DraftNote = "draft_note": Proposes;
     TriageCards = "triage_cards": Reads;
     TriageWithdraw = "triage_withdraw": Settles;
+    TriageCorrect = "triage_correct": Settles;
     CardSettled = "card_settled": Settles;
     // Write the box-local topic store, no chain and no proposal; a topic they may create was
     // written in a round with no words but the owner's, so their answers carry none but the owner's.

@@ -11,8 +11,8 @@ use super::verbs::{
     JunkShow, ListOpenTodos, MailPdf, ProposeAct, ProposeChanges, ProposeCodingSession,
     ProposeDecision, ProposeEmail, ProposeForward, ProposePatch, Recall, Record, Remember,
     RepoGrep, RepoRead, RepoTree, ReposList, ReviseTopics, Search, SearchOlder, Show, SyncMail,
-    TodoAdd, TodoShow, TodoUpdate, TriageCards, TriageWithdraw, UploadRead, WatchMail, Weather,
-    Web, WithdrawProposal, Zoom,
+    TodoAdd, TodoShow, TodoUpdate, TriageCards, TriageCorrect, TriageWithdraw, UploadRead,
+    WatchMail, Weather, Web, WithdrawProposal, Zoom,
 };
 use super::verbs::{IfCarded, check, propose};
 use crate::agent::Agent;
@@ -240,6 +240,7 @@ verbs! {
     DraftNote,
     TriageCards,
     TriageWithdraw,
+    TriageCorrect,
     CardSettled,
     AddTopics,
     ReviseTopics,
