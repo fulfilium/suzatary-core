@@ -13,7 +13,7 @@
     <string name="pairing_connect">Connect</string>
     <string name="pairing_asking">Asking %1$s…</string>
     <string name="pairing_not_a_name">That is not a box\'s name: type the name alone, with no https:// and no path.</string>
-    <string name="pairing_no_such_name">This phone cannot find %1$s. Open the Tailscale app and check that it is connected. Then check the name against your box\'s address in a browser, and tap Connect again.</string>
+    <string name="pairing_no_such_name">This phone cannot find %1$s.\n\n1. Open the Tailscale app. Check that it says Connected.\n2. Only if you chose apps there under App split tunneling: check that Suzatary may use Tailscale.\n3. Check the name against your box\'s address in a browser.\n\nThen tap Connect again.</string>
     <string name="pairing_no_answer">%1$s does not answer. Check that your box is on, that Suzatary runs on it, and that Tailscale is connected on the box and on this phone. Then tap Connect again.</string>
     <string name="pairing_not_admitted">%1$s does not let this phone in. Check the name against your box\'s address in a browser. In the Tailscale app, sign in with the account you use for your box. Then tap Connect again.</string>
     <string name="pairing_not_a_box">%1$s answers, but not as a Suzatary box. Check the name against your box\'s address in a browser, and tap Connect again.</string>
