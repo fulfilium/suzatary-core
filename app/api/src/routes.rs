@@ -1973,7 +1973,9 @@ pub fn overview(
     registers: overview::Registers<'_>,
     asking: &[overview::Asking],
 ) -> Overview {
-    overview::overview(declared, &asked.observed(registers)).wire(
+    let observed = asked.observed(registers);
+    let push = overview::push(declared, &observed);
+    overview::overview(declared, &observed).wire(
         &declared.settables.names(),
         declared.release,
         asking,
@@ -1986,6 +1988,7 @@ pub fn overview(
                 title: template.title.into_owned(),
             })
             .collect(),
+        push,
     )
 }
 
@@ -2255,6 +2258,7 @@ mod tests {
                     answered: &suzatary_health::health::Healths::default(),
                     plugins: &calendar,
                     pushes: None,
+                    phones: &[],
                 },
                 &[],
             )

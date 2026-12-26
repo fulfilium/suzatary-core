@@ -5354,7 +5354,16 @@
             "template": "google",
             "title": "a Google account (its mail and calendars)"
           }
-        ]
+        ],
+        "push": {
+          "phones": [
+            {
+              "key": "abababababababababababababababababababababababababababababababab",
+              "token": "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd"
+            }
+          ],
+          "type": "Sends"
+        }
       },
       "maps": []
     }

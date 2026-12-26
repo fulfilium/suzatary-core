@@ -37,6 +37,28 @@ pub struct Overview {
     pub ask: String,
     /// From the catalog, in the order Settings offers it.
     pub offers: Vec<Offer>,
+    pub push: Push,
+}
+
+/// How far the box's half of a push reaches.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, FromJson, TS)]
+#[serde(tag = "type")]
+pub enum Push {
+    NoPlugin,
+    NoSender,
+    /// The `fcm` plugin's credential does not resolve.
+    NoKey,
+    Sends {
+        phones: Vec<Phone>,
+    },
+}
+
+/// A token the box holds: the device key it was registered under, and the SHA-256 of the token in
+/// hex, so the token itself reaches no page.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, FromJson, TS)]
+pub struct Phone {
+    pub key: String,
+    pub token: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, FromJson, TS)]

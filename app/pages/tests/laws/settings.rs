@@ -27,10 +27,15 @@ fn overview() -> impl Strategy<Value = Value> {
             0..4,
         ),
         any::<bool>(),
+        prop::sample::select(vec![
+            json!({"type": "NoPlugin"}),
+            json!({"type": "NoSender"}),
+            json!({"type": "Sends", "phones": []}),
+        ]),
     )
-        .prop_map(move |(lines, offers)| {
+        .prop_map(move |(lines, offers, push)| {
             let lines: Vec<Value> = lines.into_iter().map(|(n, s, c)| line(n, s, c)).collect();
-            json!({"groups": [{"group": "models", "lines": lines}, {"group": "mail", "lines": []}],
+            json!({"push": push, "groups": [{"group": "models", "lines": lines}, {"group": "mail", "lines": []}],
                 "ask": "setup",
                 "offers": if offers { json!([{"template": "google", "group": "mail", "title": "a Google account"}]) } else { json!([]) }})
         })
@@ -456,7 +461,8 @@ proptest! {
             "groups": [{"group": "models", "lines": [{"key": "l0", "label": "Line 0", "detail": null,
                 "standing": {"kind": "missing", "what": ["a link"]}, "cards": ["proposal:setup/1"], "replaces": []}]}],
             "ask": "setup",
-            "offers": if offers { json!([{"template": "google", "group": "mail", "title": "a Google account"}]) } else { json!([]) }});
+            "offers": if offers { json!([{"template": "google", "group": "mail", "title": "a Google account"}]) } else { json!([]) },
+            "push": {"type": "NoPlugin"}});
         let rows = json!({"payload": {"at": "", "failed": [], "proposals": [{"id": "p1", "asked": "proposal:setup/1", "serves": null,
             "headline": "", "by": {"kind": "setup"}, "why": "", "state": {"kind": "open"}, "value": null, "at": "2026-11-10T04:00:00"}]}, "held": []});
         let body = json!({"id": "setup", "title": "Setup", "model": "", "opened": "", "turns": [], "proposals": [secret],

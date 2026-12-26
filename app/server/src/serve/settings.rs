@@ -6,19 +6,22 @@ use suzatary_os::present::Present as _;
 
 use axum::Json;
 use prodrome_store::store::Replica as _;
+use sha2::{Digest as _, Sha256};
 use suzatary_api::routes;
 use suzatary_base::refusal::Refusal;
 use suzatary_cards::settings::overview::{
     Asked, Asking, Build, Declared, Registers, Storage, Store,
 };
 use suzatary_cards::wire::cards as wire;
+use suzatary_cards::wire::cards::Phone;
 use suzatary_connect::settings::remote::{self, Pushed, Tip};
 use suzatary_google::calendar::Occurrence;
 use suzatary_health::health::plugin::PluginName;
 use suzatary_io_access::repository::{Checkout, GitDirs};
 use suzatary_io_chains::plugin_store::PluginStore;
 use suzatary_lines::timings::{Part, Phase, timed};
-use suzatary_store::store::{StoreError, Version};
+use suzatary_signatures::devices::{self, Device};
+use suzatary_store::store::{Log, StoreError, Version};
 
 use super::State;
 use super::call::Call;
@@ -74,6 +77,7 @@ fn drawn(call: &Call<Reader, (), ()>) -> Result<Json<wire::Overview>, Refusal> {
     })?;
     let stores = timed(part(Part::Plugins), || stores(state, &plugins));
     let pushes = timed(part(Part::Pushes), || pushes(state.data.as_path()));
+    let phones = phones(caps.devices)?;
     let asked = timed(part(Part::Secrets), || {
         Asked::of(&state.secrets(caps), &settables, accounts.accounts())
     });
@@ -100,10 +104,22 @@ fn drawn(call: &Call<Reader, (), ()>) -> Result<Json<wire::Overview>, Refusal> {
                 answered: &answered,
                 plugins: &stores,
                 pushes: pushes.as_ref(),
+                phones: &phones,
             },
             &asking,
         )
     })))
+}
+
+fn phones(devices: &dyn Log<String, Device>) -> Result<Vec<Phone>, StoreError> {
+    Ok(devices::everyone(devices)?
+        .into_values()
+        .flat_map(|phones| phones.0)
+        .map(|phone| Phone {
+            key: phone.key.as_str().to_owned(),
+            token: hex::encode(Sha256::digest(phone.token)),
+        })
+        .collect())
 }
 
 fn build(state: &State, now: suzatary_base::capability::Datetime) -> Result<Build, Refusal> {

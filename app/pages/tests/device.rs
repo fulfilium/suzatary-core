@@ -53,7 +53,7 @@ fn on(signing: &serde_json::Value) -> Model {
             actor: None,
         },
     });
-    let overview = serde_json::json!({ "groups": [], "ask": "default", "offers": [] });
+    let overview = serde_json::json!({ "groups": [], "ask": "default", "offers": [], "push": { "type": "NoPlugin" } });
     Settings::update(&mut model, held(Hold::Overview, &overview));
     Settings::update(&mut model, device_held(signing));
     model

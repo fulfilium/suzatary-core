@@ -68,6 +68,7 @@ const overview = (r: Rng, lines: ReadonlyMap<string, readonly OverviewLine[]>): 
   }),
   ask: "setup",
   offers: r.array(r.int(4), () => offer(r)),
+  push: r.pick([{ type: "NoPlugin" }, { type: "NoSender" }, { type: "Sends", phones: [] }] as const),
 });
 
 const context = (r: Rng): Context => {
