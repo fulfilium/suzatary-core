@@ -21,6 +21,7 @@ pub mod keep;
 #[cfg(any(test, feature = "nothing"))]
 pub mod live_shape;
 pub mod mail_health;
+pub mod mail_page;
 pub mod opening;
 pub mod ranking;
 pub mod read_holders;

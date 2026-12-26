@@ -21,6 +21,8 @@ prodrome_data.workspace = true
 prodrome_memo.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+# A PDF's bytes in the JSON a compile's child answers with.
+base64.workspace = true
 # Authored markup compiled in the closed world (`typeset`): Prosopon's typesetter.
 typeset.workspace = true
 # The faces a drawing is set in (`typeset::bundled_fonts`).

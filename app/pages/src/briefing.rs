@@ -119,7 +119,7 @@ impl Briefing {
                     at: None,
                 };
                 vec![
-                    crate::answer::blocks(blocks, names, Msg::Copy),
+                    crate::answer::blocks(blocks, names, crate::chrome::Chips::None, Msg::Copy),
                     crate::answer::more(
                         crate::answer::copies(
                             text,

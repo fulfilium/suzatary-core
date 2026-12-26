@@ -8,8 +8,13 @@ import type { ProseRun } from "../wire/generated/pages"
 export namespace heldvalue {
   export type Run = Extract<ProseRun, { type: "HeldNumber" | "HeldFile" }>
 
-  // What a tap read back; `Gone` when the box no longer holds it or answered a replay.
-  export type Opened = { type: "Shown"; value: string } | { type: "File"; name: string; media: string; bytes: string } | { type: "Gone" }
+  // What a tap read back; `Gone` when the box no longer holds it or answered a replay, `Refused` with
+  // the words of the box.
+  export type Opened =
+    | { type: "Shown"; value: string }
+    | { type: "File"; name: string; media: string; bytes: string }
+    | { type: "Gone" }
+    | { type: "Refused"; why: string }
 
   export type Reveal = (handle: string) => Promise<Opened>
 
@@ -86,10 +91,15 @@ export namespace heldvalue {
             case "Gone":
               label.textContent = `${dotted(r)} (no longer held; ${r.type === "HeldFile" ? "read the file" : "open the message"} again)`
               break
+            case "Refused":
+              box.classList.add("filed")
+              label.textContent = `${dotted(r)} (${opened.why})`
+              break
           }
           button.remove()
         },
         () => {
+          label.textContent = `${dotted(r)} (not opened; tap to try again)`
           button.disabled = false
         },
       )

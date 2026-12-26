@@ -2808,6 +2808,17 @@ h1[tabindex="-1"]:focus {
   margin-top: var(--s-3);
 }
 
+/* The held values that the block above names, each a chip. */
+.answerheld {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-with);
+}
+
+.answerblock + .answerheld {
+  margin-top: var(--s-with);
+}
+
 .answerblock.assource {
   white-space: pre-wrap;
   font: var(--t-code);
@@ -3329,7 +3340,7 @@ h1[tabindex="-1"]:focus {
   color: var(--note);
 }
 
-/* A revealed file: the button, and under it one line for what became of the save. */
+/* A file after its tap: the button, and under it one line for what became of the save; or the box's refusal. */
 .heldvalue.filed {
   border-radius: var(--r-control);
 }
@@ -3339,6 +3350,16 @@ h1[tabindex="-1"]:focus {
   flex-direction: column;
   align-items: flex-start;
   overflow-wrap: anywhere;
+}
+
+/* In a row of its own the button is as tall as a tap, and a name of two lines stands inside the corners. */
+.answerheld .heldvalue {
+  align-items: center;
+  border-radius: var(--r-control);
+}
+
+.answerheld .heldshow {
+  min-height: var(--tap);
 }
 
 /* The button is as tall as a tap, its words at the foot, beside the line under it. */

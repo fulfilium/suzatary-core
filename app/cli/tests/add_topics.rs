@@ -14,34 +14,7 @@ use suzatary_lines::secretary::transcript;
 use suzatary_topics::secretary::topics::topic::Topic;
 
 fn call(fakes: &Fakes, args: Value) -> Result<Value, suzatary_base::refusal::Refusal> {
-    call_in(fakes, &DEFAULT, "add_topics", args)
-}
-
-fn call_in(
-    fakes: &Fakes,
-    id: &ConversationId,
-    verb: &str,
-    args: Value,
-) -> Result<Value, suzatary_base::refusal::Refusal> {
-    let deployment = common::deployment([], []);
-    let policy = common::chain();
-    let chains = [suzatary_secretary::secretary::Bound {
-        name: "life",
-        caps: fakes.secretary(),
-        policy: &policy,
-    }];
-    let Value::Object(args) = args else {
-        panic!("arguments are an object: {args}");
-    };
-    suzatary_secretary::secretary::call(
-        &deployment,
-        &suzatary_connect::settings::Settables::default(),
-        &chains,
-        id,
-        verb,
-        &args,
-    )
-    .map(|answer| answer.value)
+    common::call_in(fakes, &DEFAULT, "add_topics", args)
 }
 
 fn say(fakes: &Fakes, turns: Vec<Turn>) {
@@ -196,7 +169,7 @@ fn a_card_asked_in_a_topic_cites_the_topics_round() {
     let fakes = Fakes::new("add-topics-card-round");
     let topic = ConversationId::new("2026-11-01-1").expect("a slug");
     say_in(&fakes, &topic, vec![asked("record the plugins decision")]);
-    let filed = call_in(
+    let filed = common::call_in(
         &fakes,
         &topic,
         "propose_decision",
@@ -255,7 +228,7 @@ fn the_secretary_revises_its_suggestions_and_never_the_owners_topics() {
     });
     owners(&|r| r.remove(&round, &Topic::new("bulbs").expect("a topic"), now, &owner));
 
-    let revise = |args: Value| call_in(&fakes, &DEFAULT, "revise_topics", args);
+    let revise = |args: Value| common::call_in(&fakes, &DEFAULT, "revise_topics", args);
     for (args, said) in [
         (
             json!({"drop": ["roses"]}),
