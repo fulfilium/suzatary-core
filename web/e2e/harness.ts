@@ -687,7 +687,8 @@ export async function answered(page: Page, what: string, press: () => Promise<vo
 }
 
 /** A press of one control that the page must answer: `answered` over a click of `selector`. */
-export const tapped = (page: Page, selector: string): Promise<void> => answered(page, selector, () => page.click(selector));
+export const tapped = (page: Page, selector: string, stays: "timed" | "settled" = "timed"): Promise<void> =>
+  answered(page, selector, () => page.click(selector), stays);
 
 /** Every line of the Todos page, wherever it stands: among the actions, or in what a search found. */
 export const ROWS = ":is(.todo-next, .found) .prosopon-unfolds";

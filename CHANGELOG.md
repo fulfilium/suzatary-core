@@ -8,6 +8,33 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.2.40] - 2026-12-26
+
+- Completes `notifysays`: Settings tells you whether this phone gets notifications
+- Completes `erasetakesmadefiles`: When you erase a message, the files made for it are gone too
+- Completes `erasequestion`: Erasing a message asks you one short question
+- Completes `seconddonesent`: A Done you give a second time after a refusal is sent
+- Completes `eraselistrows`: A change that was right alone doesn't break the others
+
+### Added
+- Settings on your phone says in one line whether this phone gets notifications, and if not, what to do. A button opens the phone's notification settings when the phone does not allow them, and another registers a phone the box lost.
+
+### Changed
+- A row of the Mail list and of the Briefings list is a title and one line of facts under it, in one block with the other rows.
+- "Load more", "Earlier", "Show older", "Retry", "Copy", "Dismiss" and the buttons under a held file look like the other quiet buttons of the app.
+- "Load more" and "Earlier" say that they are loading, and "Keep it private" says that it is keeping the file.
+- Erasing words asks one short question. Two lines say what is deleted now and that some copies stay for a time, and a tap opens the list of what goes and what stays. The erase card of the Inbox says the same two lines and opens the same list.
+
+### Fixed
+- The list of what an erasure deletes and what stays is drawn with the list every page shares. It still reads as short lines under each head.
+- A new Linux box can start: `scripts/followed.sh first` pins the app your lock names, which the first run of `suzatary-roots` refused to do without.
+- The install guide lets a Linux box other than NixOS download the app from the project's cache, and no longer stops at a secretspec prompt.
+- Erasing the secretary's answer, or the messages it answered, now also removes the files that the
+  secretary made or opened for it, such as an email saved as a PDF. A file that another message or
+  answer still names stays. The next cleanup also removes such files of messages and answers you
+  erased before this update.
+- A Done you give again after a refusal, on the refused row or after letting it go, is sent, instead of standing as done or let go with nothing leaving the device.
+
 ## [2.2.39] - 2026-12-26
 
 - Completes `signinshows`: An account you connect shows on the page by itself
