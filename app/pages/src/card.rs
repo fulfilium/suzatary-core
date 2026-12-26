@@ -704,7 +704,7 @@ fn yes(key: &Key, row: &ProposalRow, a: &CardAnswer, ui: &Ui) -> Wants {
             None,
             Secret::Field {
                 field: key.field("secret"),
-                keep: key.print(),
+                keep: None,
             },
         ),
         Asks::Confirm { .. } => Wants::Answer(tap(note, false), None, Secret::None),

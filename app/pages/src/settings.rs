@@ -271,6 +271,9 @@ pub struct Model {
     /// Each grant whose yes was taken, with its link: the link is sent again once the rows say
     /// the grant is performed, since a taken yes is a tap the box may not have performed yet.
     following: BTreeMap<card::Key, card::Key>,
+    /// The links whose typed value the tab keeps, so the grant a refused one waits for can send it
+    /// again: each until its card asks no more.
+    kept: BTreeSet<card::Key>,
     registers: Registers,
 }
 
@@ -314,6 +317,7 @@ impl Program for Settings {
             renewal: Pressing::Idle,
             beside: BTreeMap::new(),
             following: BTreeMap::new(),
+            kept: BTreeSet::new(),
             registers: Registers::Unheard,
         };
         (model, Vec::new())
@@ -384,7 +388,7 @@ impl Program for Settings {
                             m.rows.held(w, reading);
                             m.pair();
                             let mut effects = seen(m);
-                            effects.extend(out(performed(m)));
+                            effects.extend(followed(m));
                             if shown_cards(m) != was {
                                 effects.push(again());
                             }
@@ -445,7 +449,8 @@ impl Program for Settings {
                 match row_of(&rows, &key) {
                     Some(row) => {
                         let row = row.clone();
-                        out(m.cards.update(&key, &row, ev))
+                        let outs = m.cards.update(&key, &row, ev);
+                        out(keeping(&mut m.kept, &row, outs))
                     }
                     None => Vec::new(),
                 }
@@ -572,9 +577,8 @@ fn shown(m: &Model, o: &Overview) -> Node<Msg> {
 fn card_answered(m: &mut Model, asking: card::Asking, answer: Answer) -> Vec<Effect> {
     grant_taken(m, &asking, &answer);
     let readings = &m.rows;
-    let mut outs = m.cards.asked(asking, answer, |k| readings.card(k));
-    outs.extend(performed(m));
-    let mut effects = out(outs);
+    let mut effects = out(m.cards.asked(asking, answer, |k| readings.card(k)));
+    effects.extend(followed(m));
     effects.push(again());
     effects
 }
@@ -705,6 +709,42 @@ fn out(outs: Vec<card::Out>) -> Vec<Effect> {
     card::effects(outs, Ask::Card).0
 }
 
+/// A link's tap asks the tab to keep the value typed; every other tap's value goes once it is sent.
+fn keeping(
+    kept: &mut BTreeSet<card::Key>,
+    row: &ProposalRow,
+    outs: Vec<card::Out>,
+) -> Vec<card::Out> {
+    outs.into_iter()
+        .map(|o| match o {
+            card::Out::Act(key, act, runtime::Secret::Field { field, keep: None }, then)
+                if kind(row) == Kind::Link =>
+            {
+                let keep = Some(key.print());
+                kept.insert(key.clone());
+                card::Out::Act(key, act, runtime::Secret::Field { field, keep }, then)
+            }
+            other => other,
+        })
+        .collect()
+}
+
+/// What the rows let follow: a link sent again once its grant is performed, and the value of each
+/// link whose card asks no more forgotten.
+fn followed(m: &mut Model) -> Vec<Effect> {
+    let mut effects = out(performed(m));
+    let rows = &m.rows;
+    let over: Vec<card::Key> = m
+        .kept
+        .extract_if(.., |link| rows.card(link).is_some_and(|r| !r.state.asks()))
+        .collect();
+    effects.extend(
+        over.iter()
+            .map(|link| Effect::Other(AppEffect::ForgetSecret { kept: link.print() })),
+    );
+    effects
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Kind {
     SignIn,
@@ -787,6 +827,7 @@ fn performed(m: &mut Model) -> Vec<card::Out> {
         .filter_map(|grant| m.following.remove(&grant))
         .filter_map(|link| match m.rows.card(&link) {
             Some(asked) if kind(asked) == Kind::Link && asked.state.asks() => {
+                m.kept.remove(&link);
                 Some(Cards::resend(&link, asked))
             }
             Some(_) | None => None,

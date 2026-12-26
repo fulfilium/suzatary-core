@@ -306,6 +306,62 @@ fn a_grant_taken_after_its_line_moved_still_sends_its_link_once_performed() {
     }
 }
 
+/// A link's typed value is kept by the tab until the link's card asks no more: `allow.json`'s
+/// page, its link's yes pressed, then the rows as they read once the box stored it.
+#[test]
+fn a_links_value_is_kept_until_its_card_asks_no_more() {
+    let recorded: Value = serde_json::from_str(include_str!("allow.json")).expect("the recording");
+    let link = card::Key {
+        conversation: "setup".to_owned(),
+        index: 0,
+    };
+    let before = recorded["before"].as_array().expect("inputs");
+    let rows = before
+        .iter()
+        .rfind(|one| one["ask"] == "rows:cards:setup")
+        .expect("the rows were read");
+    let mut stored = rows.clone();
+    let row = &mut stored["reading"]["v"]["body"]["proposals"][0];
+    assert_eq!(row["act"]["kind"], "secret", "the link's own row");
+    row["state"] = "acted".into();
+    row["card"]["answers"] = json!([]);
+    let forgotten = |effects: &[Effect<settings::Ask>]| -> Vec<String> {
+        effects
+            .iter()
+            .filter_map(|e| match e {
+                Effect::Other(AppEffect::ForgetSecret { kept }) => Some(kept.clone()),
+                _ => None,
+            })
+            .collect()
+    };
+    let (mut rt, _) = Runtime::<settings::Settings>::start(settings::Flags {
+        context: context(true),
+        at: settings::Section::Top,
+    });
+    for one in before {
+        rt.step(scene_input(one));
+    }
+    let pressed = rt.step(settings::Msg::Card(link, card::Ev::Yes(0))).1;
+    let keeps: Vec<_> = pressed
+        .iter()
+        .filter_map(|e| match e {
+            Effect::Other(AppEffect::Act { secret, .. }) => serde_json::to_value(secret).ok(),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        keeps,
+        [json!({"type": "Field", "field": "secret/setup/0", "keep": "setup/0"})]
+    );
+    assert_eq!(
+        forgotten(&rt.step(scene_input(rows)).1),
+        [""; 0],
+        "it still asks"
+    );
+    assert_eq!(forgotten(&rt.step(scene_input(&stored)).1), ["setup/0"]);
+    assert_eq!(forgotten(&rt.step(scene_input(&stored)).1), [""; 0], "once");
+}
+
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(256))]
 
