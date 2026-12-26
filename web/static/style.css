@@ -2923,6 +2923,14 @@ h1[tabindex="-1"]:focus {
   cursor: pointer;
 }
 
+/* The answers to a question asked in place, apart enough that a tap meets one of them. */
+.answers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+  margin-top: var(--s-2);
+}
+
 /* The build this device moved to, or a newer one to load (web/src/app/newbuild.ts):
    the excluded bar's weight, its presses the stale bar's Retry. */
 .updatedbar {

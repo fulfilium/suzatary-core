@@ -48,9 +48,8 @@ export namespace leftout {
             el("div", { class: "proposalconfirm" }, `Reset this copy from the box? ${drops} will be lost.`),
             el(
               "div",
-              null,
+              { class: "answers" },
               el("button", { type: "button", class: "act act-erase confirming", onclick: () => reset(r.copy) }, "Reset this copy"),
-              " ",
               el("button", { type: "button", class: "act act-keep", onclick: () => stand(r.copy, null) }, "Keep this copy"),
             ),
           ]
