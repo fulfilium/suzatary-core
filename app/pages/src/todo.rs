@@ -319,8 +319,7 @@ impl Model {
     }
 
     /// The row of the box's page while its number is the todo's number now: the one "Why this
-    /// number" explains. None when the fold has an event the page lacks, or when a later fold gives
-    /// another number: a number moves with time and with the todos it is made of.
+    /// number" explains. None when the fold has an event the page lacks, or a later fold another number.
     fn explained(&self) -> Option<&Entry> {
         let page = self.payload()?;
         let Some((rows, held)) = self.rows().zip(self.folded()) else {

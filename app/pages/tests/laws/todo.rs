@@ -448,13 +448,15 @@ proptest! {
     #[test]
     fn the_number_at_the_top_is_the_one_explained(
         payload in todo_payload(),
-        explained in 20u32..980,
+        percent in 2u32..98,
+        // Never a half, which the float rounding may take either way.
+        fraction in -4i32..5,
         moved_by in -15i32..16,
         later: bool,
         rows_first: bool,
     ) {
-        let now = explained.saturating_add_signed(moved_by);
-        let whole = |thousandths: u32| (f64::from(thousandths) / 1000.0 * 100.0 + 0.5).floor() / 100.0;
+        let explained = (percent * 10).saturating_add_signed(fraction);
+        let now = (explained.saturating_add_signed(moved_by) + 5) / 10;
         let number = f64::from(explained) / 1000.0;
         let says = format!("{:.1}%", number * 100.0);
         let mut payload = payload;
@@ -464,7 +466,7 @@ proptest! {
         payload["links"] = json!({"out": [], "in": []});
         payload["why"] = json!({"type": "Priced", "heading": format!("Why this number, {says}"), "says": says, "parts": []});
         let mut entry = payload["entry"].clone();
-        entry["value"] = json!(whole(now));
+        entry["value"] = json!(f64::from(now) / 100.0);
         let at = if later { "2026-09-04T13:00:00" } else { "2026-09-04T11:00:00" };
         let rows = json!({"entries": [entry], "at": at});
 
@@ -487,7 +489,7 @@ proptest! {
         let seen = viewtree::dom::fresh(&<todo::Todo as viewtree::program::Program>::view(page.model()));
         let top = text_of(std::slice::from_ref(classed(&seen, "todopct").expect("a number")));
         let why = text_of(std::slice::from_ref(classed(&seen, "whytree").expect("its explanation")));
-        let moved = later && whole(now) != whole(explained);
+        let moved = later && now != percent;
         prop_assert_eq!(why.contains(&top), !moved, "{} over {}", top, why);
         prop_assert_eq!(why.contains("As of "), moved, "{} over {}", top, why);
         prop_assert_eq!(asked.iter().any(|e| matches!(e, Effect::Again { .. })), moved && !rows_first, "asked: {:?}", asked);

@@ -332,8 +332,7 @@ fn turned(order: Order) -> Order {
     }
 }
 
-/// `value` as the rows hold it: a number at its whole percent. Two prices are one number where
-/// this gives one value for both.
+/// Two prices are one number where this, the rows' whole percent, gives one value for both.
 pub(crate) fn at_rows(value: Option<Fulfillment>) -> Option<Fulfillment> {
     match value {
         Some(Fulfillment::Number(v)) => Some(Fulfillment::Number(
