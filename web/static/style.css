@@ -3278,11 +3278,6 @@ h1[tabindex="-1"]:focus {
   color: var(--note);
 }
 
-/* An erase card's question holds its list, a line each. */
-.proposalconfirm {
-  white-space: pre-line;
-}
-
 .proposaloutcome {
   margin-top: var(--s-with);
   font: var(--t-note);
@@ -3526,6 +3521,12 @@ h1[tabindex="-1"]:focus {
 
 .turnerase > .eraseask {
   font-weight: 600;
+}
+
+/* The open list takes the width it is given and asks for none: a turn's bubble would widen
+   to hold it, and move the buttons. */
+.eraselist > .prosopon-fold-body {
+  contain: inline-size;
 }
 
 .eraselist > .prosopon-fold {

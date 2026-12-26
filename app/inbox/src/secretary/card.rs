@@ -922,26 +922,15 @@ fn changeset(changes: &[crate::wire::inbox::ProposedObject], problem: &str) -> C
     }
 }
 
-/// A card's question is one string, so the whole list follows the short lines.
-fn erase_question(sentence: &str) -> String {
-    let list = ErasureList::of_all_holders();
-    let mut text = format!("{} {}", question(sentence), list.short());
-    for part in list.drawn() {
-        text.push('\n');
-        text.push_str(part.head);
-        for item in part.items {
-            text.push_str("\n• ");
-            text.push_str(&item);
-        }
-    }
-    text
-}
-
 fn erase(sentence: &str) -> Card {
     Card {
         answers: vec![CardAnswer {
             asks: Asks::Confirm {
-                question: erase_question(sentence),
+                question: format!(
+                    "{} {}",
+                    question(sentence),
+                    ErasureList::of_all_holders().short()
+                ),
                 yes: "Yes, erase them".to_owned(),
             },
             ..answer("erase", "Erase")

@@ -1,5 +1,6 @@
 //! One conversation, on its page or in the panel beside another page.
 
+use crate::erasure;
 use crate::part::Mark;
 use prodrome_json::FromJson;
 use prosopon::ToastKind;
@@ -1718,37 +1719,17 @@ fn refusals(m: &Model) -> Node<Msg> {
     refused::view(waiting, Msg::Copy, Msg::Dismissed)
 }
 
-fn erasure_parts(list: &ErasureList) -> Vec<Node<Msg>> {
-    (list.drawn().into_iter())
-        .map(|part| {
-            let items = part
-                .items
-                .into_iter()
-                .map(|i| view! { Li [i] })
-                .collect::<Vec<_>>();
-            view! { Div "erasepart" [ view! { P [part.head] }, view! { Ul [items] } ] }
-        })
-        .collect()
-}
-
 /// Erase on a turn, and its confirm. The turn is drawn erased as the tab's own line folds.
 fn erase(m: &Model, t: &TurnRow) -> Node<Msg> {
     let parts = if m.erasing == Some(t.index) {
-        let list = ErasureList::of_all_holders();
         let key = Folded::Erasing(t.index);
         let open = m.folds.of(&key, Fold::Shut);
-        // The list stands after the two buttons, so opening it moves neither.
         vec![
             view! { Span "eraseask" ["Erase these words for good?"] },
-            view! { Span "proposalconfirm" [list.short()] },
+            view! { Span "proposalconfirm" [ErasureList::of_all_holders().short()] },
             view! { Button "act act-erase confirming" {Type => "button"} @click(Msg::Erase(t.index)) ["Erase"] },
             view! { Button "act act-keep" {Type => "button"} @click(Msg::Erasing(None)) ["Keep"] },
-            Disclosure::new(
-                "What goes and what stays",
-                open,
-                format!("erase-{}", t.index),
-            )
-            .drawn("eraselist", Msg::Flip(key), || erasure_parts(&list)),
+            erasure::fold(open, format!("erase-{}", t.index), Msg::Flip(key)),
         ]
     } else {
         vec![
