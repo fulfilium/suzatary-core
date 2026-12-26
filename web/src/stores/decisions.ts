@@ -173,8 +173,8 @@ export namespace decisions {
     readonly letGoRow: (id: string) => Promise<void>
     // The decisions no object spells yet, for the mark: a kept one waits for the box, an unmade one says why.
     readonly held: () => Promise<readonly Held[]>
-    // The ids of the rows kept here whose objects the store does not hold yet: what this tab wrote and no reading has behind it.
-    readonly unspelled: () => readonly string[]
+    // The ids of the rows kept here that stand and are not refused: what this tab wrote and no reading has behind it.
+    readonly unsettled: () => readonly string[]
     // Every hold ended at once, as when the page is hidden.
     readonly release: () => Promise<void>
     // `f` is called when the earliest hold ends.
@@ -192,10 +192,11 @@ export namespace decisions {
   export const of = (core: Core, places: (at: Place) => Lends, now: () => number): T => {
     const j = journal.of<Place, Why>(DATABASE, Place, Why, now)
 
-    // The decisions made in this tab whose objects the store is not known to hold, by row.
-    const unspelled = new Map<string, Place>()
+    // The decisions made in this tab whose rows stand and are not refused. A reading shows what a row says until the row goes, so
+    // one made before that waits under the row's id, also once the store holds the objects.
+    const unsettled = new Map<string, Place>()
     // A name leaves after its row has: a reading made between the two still waits under it.
-    const drop = (id: string): Promise<void> => j.drop(id).then(() => void unspelled.delete(id))
+    const drop = (id: string): Promise<void> => j.drop(id).then(() => void unsettled.delete(id))
 
     // A store that started over is read again whole first: the objects the box holds are then seen, and no decision is spelled
     // a second time over the new heads. Asked inside the turn, since another tab may have started the store over.
@@ -284,15 +285,18 @@ export namespace decisions {
 
     // The objects that spell a row of this tab, said to be made here before the store holds them.
     const spelt = (e: journal.Entry<Place, Why>, names: readonly string[]): void => {
-      if (unspelled.has(e.id)) places(e.store).mine?.(names)
+      if (unsettled.has(e.id)) places(e.store).mine?.(names)
     }
+
+    const refusedWhole = (seen: readonly journal.Seen[]): boolean =>
+      seen.every(s => s.type !== "Nowhere") && seen.some(s => s.type === "Unsent" && s.standing.type === "Refused")
 
     // Another tab may have let go a row made here.
     const cleared = async (store: Place): Promise<void> => {
-      const here = [...unspelled].flatMap(([id, at]) => (data.same(at, store) ? [id] : []))
+      const here = [...unsettled].flatMap(([id, at]) => (data.same(at, store) ? [id] : []))
       if (here.length === 0) return
       const rows = new Set((await j.rows(store)).map(e => e.id))
-      for (const id of here) if (!rows.has(id)) unspelled.delete(id)
+      for (const id of here) if (!rows.has(id)) unsettled.delete(id)
     }
 
     const settle = async (store: Place): Promise<journal.Settled> => {
@@ -303,7 +307,7 @@ export namespace decisions {
           const seen = observe(e)
           if (e.spelled.length === 0) return seen
           spelt(e, e.spelled.map(s => s.name))
-          if (seen.type === "Seen" && seen.seen.every(s => s.type !== "Nowhere")) unspelled.delete(e.id)
+          if (seen.type === "Seen" && refusedWhole(seen.seen)) unsettled.delete(e.id)
           return seen
         },
         reading,
@@ -324,8 +328,6 @@ export namespace decisions {
               if (stands) spelt(e, names)
               return stands
             })
-            // Only now: a reading made while the objects are named and not yet held still waits under the row's id.
-            unspelled.delete(e.id)
             return { type: "Spelled" }
           } catch (x: unknown) {
             return { type: "Failed", why: { type: "Unreadable", error: lo.reason(x) } }
@@ -339,7 +341,7 @@ export namespace decisions {
     const kept = async (store: Place, decision: string, hold: journal.Hold): Promise<string> => {
       try {
         const id = await j.keep(store, decision, hold)
-        unspelled.set(id, store)
+        unsettled.set(id, store)
         return id
       } catch (x: unknown) {
         const [what, again] = store.type === "Inbox" || store.type === "Asks" ? ["answer", "Tap"] : ["change", "Save it"]
@@ -368,7 +370,7 @@ export namespace decisions {
     // the others kept and no settling is half way. Where that turn cannot be had the row stays, and is drawn as it stands.
     const letGo = async (e: journal.Entry<Place, Why>): Promise<void> => {
       if (!unsent(e)) return
-      if (await j.letGo(e.id)) return void unspelled.delete(e.id)
+      if (await j.letGo(e.id)) return void unsettled.delete(e.id)
       await turnOf(e.store)(async () => {
         for (const now of await j.rows(e.store)) if (now.id === e.id && unsent(now)) await drop(e.id)
       })
@@ -405,7 +407,7 @@ export namespace decisions {
         if (row === undefined) return []
         if (row.tried.type !== "Failed" || row.tried.why.type !== "Spelling") return row.spelled.map(s => s.name)
         if (!(await j.letGo(id).catch(() => false))) return []
-        unspelled.delete(id)
+        unsettled.delete(id)
         throw new Error(row.tried.why.why)
       },
       settle,
@@ -427,7 +429,7 @@ export namespace decisions {
       letGoRow: async id => {
         for (const e of await j.all()) if (e.id === id) await letGo(e)
       },
-      unspelled: () => [...unspelled.keys()],
+      unsettled: () => [...unsettled.keys()],
       held: async () =>
         (await j.all()).flatMap((e): readonly Held[] => {
           const s = standingOf(e)

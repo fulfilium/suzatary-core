@@ -237,8 +237,9 @@ export namespace chainsync {
           return writes.own(name, c.store, events, named, frame => c.sync.kept(frame))
         },
         mine: names => {
-          for (const n of names) c.made.add(n)
-          fx.said({ type: "Wrote", names })
+          const fresh = names.filter(n => !c.made.has(n))
+          for (const n of fresh) c.made.add(n)
+          if (fresh.length > 0) fx.said({ type: "Wrote", names: fresh })
         },
         planner: async decision => {
           whole.readsWhole()

@@ -290,7 +290,7 @@ test("law: a_decision_is_spelled_once_and_never_lost, through any keeps, settlin
       while (w.receipts.length > 0) w.receive()
     }
     lawful("at rest")
-    for (const t of tabs) assert.deepEqual(t.of.unspelled(), [], "at rest: a tab still waits for its decision to be spelled")
+    for (const t of tabs) assert.deepEqual(t.of.unsettled(), [], "at rest: a tab still waits for its decision to be settled")
     for (const e of w.rows()) assert.ok(denied(e.decision) && e.store.type === "Inbox", `at rest: still kept ${e.decision}`)
   })
 })
@@ -318,20 +318,29 @@ test("a settling that finds the lock taken asks to be tried again, and the next 
   assert.deepEqual(await t.of.settle(TOPIC), { spelled: 0, again: false })
 })
 
-test("a decision is told as waiting until the store holds its objects, also where the store did not keep them", async () => {
+test("a decision is told as waiting until its row goes, also where the store did not keep its objects or already holds them", async () => {
   const w = quiet(4)
   const t = new Tab(w)
   const id = await choose(t)
   const told: (readonly string[])[] = []
   w.between = () => {
-    told.push(t.of.unspelled())
+    told.push(t.of.unsettled())
     if (told.length === 1) throw new Error("the disk is full")
   }
   assert.deepEqual(await t.of.settle(TOPIC), { spelled: 0, again: true })
-  assert.deepEqual(t.of.unspelled(), [id])
+  assert.deepEqual(t.of.unsettled(), [id])
   assert.deepEqual(await t.of.settle(TOPIC), { spelled: 1, again: false })
   assert.deepEqual(told, [[id], [id]])
-  assert.deepEqual(t.of.unspelled(), [])
+  assert.deepEqual(t.of.unsettled(), [id])
+  t.post()
+  w.deliver()
+  w.receive()
+  w.pull()
+  assert.equal(w.rows().length, 1)
+  assert.deepEqual(t.of.unsettled(), [id])
+  assert.deepEqual(await t.of.settle(TOPIC), { spelled: 0, again: false })
+  assert.equal(w.rows().length, 0)
+  assert.deepEqual(t.of.unsettled(), [])
 })
 
 test("a form whose first settling fails is done, for its decision is kept, and a later settling spells it once", async () => {

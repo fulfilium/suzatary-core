@@ -381,7 +381,7 @@ export namespace questions {
       // until its answer.
       const open = stores.unanswered(time.moment())
       // A held tap has no object to let go of or to hand over, so its row in the journal is its name.
-      const waiting = [...held.filter(h => !over(h)).map(h => h.name), ...stores.decisions.unspelled(), ...open.filter(n => !refused.has(n))]
+      const waiting = [...held.filter(h => !over(h)).map(h => h.name), ...stores.decisions.unsettled(), ...open.filter(n => !refused.has(n))]
       return { waiting, refused: [...refused] }
     }
 
