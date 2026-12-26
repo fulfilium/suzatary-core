@@ -5,7 +5,7 @@
  */
 
 import assert from "node:assert/strict";
-import { ON_ITS_WAY, OPEN_PILE, PHONE, ROWS, SETTLED, WRITE_BASE, askAtTheTerminal, atTheTerminal, converse, doneFromList, fold, freshConversation, openInPlace, openInbox, piledSays, row, rowDone, stillAround, suite, tapped, untilReplica, updatesPicture } from "./harness";
+import { ON_ITS_WAY, OPEN_PILE, PHONE, PILE_STATE, ROWS, SETTLED, WRITE_BASE, askAtTheTerminal, atTheTerminal, converse, doneFromList, fold, freshConversation, openInPlace, openInbox, piledSays, row, rowDone, stillAround, suite, tapped, untilReplica, updatesPicture } from "./harness";
 import cast from "../test/cast";
 
 const { todos } = cast.world;
@@ -47,8 +47,11 @@ app.scene("Done moves its row into the pile at the tap, and a late answer moves 
   assert.ok(await gone(todos.high.id), "the row is out of the list in the first frames after the tap");
   await app.page.waitFor(`${piledSays(todos.high.id)} === "on its way"`, { timeout: 8000 });
   await scrolled();
-  await stillAround(app.page, release);
-  await app.page.waitFor(`(${OPEN_PILE}, document.querySelector('.settledbatch[data-pile="${todos.high.id}"] .settledwhen')?.textContent !== "on its way")`, { timeout: 15000 });
+  // It looks once the box's answer is drawn, so a button that the answer moves fails it every time.
+  await stillAround(app.page, async () => {
+    await release();
+    await app.page.waitFor(`(${OPEN_PILE}, document.querySelector('[data-pile="${todos.high.id}"] ${PILE_STATE}')?.textContent !== "on its way")`, { timeout: 15000 });
+  });
   assert.equal(await app.page.evaluate<number>(ON_ITS_WAY), 0, "the box took it");
   assert.equal((await fold(app.page)).find((e) => e.todo === todos.high.id)?.state, "completed");
 });
@@ -110,7 +113,7 @@ app.scene("a Done pressed after a refused Done goes to the pile and stays there,
   await app.page.waitFor(`${piledSays(todos.urgent.id)} !== "" && ${piledSays(todos.urgent.id)} !== "on its way"`, { timeout: 15000 });
   await new Promise((later) => setTimeout(later, 1000));
   assert.ok(await gone(todos.urgent.id), "the row stays out of the list");
-  assert.match(await app.page.evaluate<string>(piledSays(todos.urgent.id)), /^\d\d:\d\d$/, "the pile shows the time the box took it");
+  assert.match(await app.page.evaluate<string>(piledSays(todos.urgent.id)), /^Done \d\d:\d\d$/, "the pile shows the time the box took it");
   await letGoOfRefusals();
 });
 
@@ -118,7 +121,7 @@ app.scene("a Done pressed after a refused Done goes to the pile and stays there,
 const HOLD_MS = 5000;
 const card = (id: string): string => `.inboxpage .proposal[data-conversation="${id}"]`;
 const pileWhen = (said: string): string =>
-  `(${OPEN_PILE}, [...document.querySelectorAll(".settledtoday .settledbatch .settledwhen")].filter((w) => w.textContent === ${JSON.stringify(said)}).length)`;
+  `(${OPEN_PILE}, [...document.querySelectorAll(".settledtoday [data-pile] ${PILE_STATE}")].filter((w) => w.textContent === ${JSON.stringify(said)}).length)`;
 const HELD = "sends in a moment";
 
 async function cardProposed(said: string): Promise<string> {
@@ -139,7 +142,7 @@ async function confirmed(id: string): Promise<void> {
 const todoIn = async (todo: string): Promise<boolean> => (await fold(app.page)).some((e) => e.todo === todo);
 
 /** Where each item of the open pile stands and how tall it is. */
-const PILE_PLACES = `(${OPEN_PILE}, [...document.querySelectorAll(".settledtoday .settledbatch[data-pile]")].map((b) => { const r = b.getBoundingClientRect(); return [b.dataset.pile, Math.round(r.top), Math.round(r.height)]; }))`;
+const PILE_PLACES = `(${OPEN_PILE}, [...document.querySelectorAll(".settledtoday [data-pile]")].map((b) => { const r = b.getBoundingClientRect(); return [b.dataset.pile, Math.round(r.top), Math.round(r.height)]; }))`;
 
 app.scene("an Inbox answer leaves the list at the tap, is held, and a late answer moves nothing the reader can see", async () => {
   // An item the box has taken, to stand under the held one.
@@ -157,9 +160,10 @@ app.scene("an Inbox answer leaves the list at the tap, is held, and a late answe
   assert.ok(held.length > 1, "a settled item stands under the held one");
   await app.page.waitFor(`${pileWhen("on its way")} === 1`, { timeout: HOLD_MS + 8000 });
   assert.deepEqual(await app.page.evaluate(PILE_PLACES), held, "the end of the hold moves no item of the pile");
-  await stillAround(app.page, release);
-  await app.page.waitFor(`${pileWhen("on its way")} === 0`, { timeout: 15000 });
-  await app.page.evaluate(SETTLED);
+  await stillAround(app.page, async () => {
+    await release();
+    await app.page.waitFor(`${pileWhen("on its way")} === 0`, { timeout: 15000 });
+  });
   assert.deepEqual(await app.page.evaluate(PILE_PLACES), held, "the box's time moves no item of the pile");
   assert.equal(await todoIn("e2eholdlate"), true, "the box took it");
 });
@@ -178,7 +182,7 @@ app.scene("the foot notice ends with the hold", async () => {
   const id = await cardProposed("propose a held notice end");
   await confirmed(id);
   await app.page.waitFor(`document.querySelector("#toast button") !== null`, { timeout: 4000 });
-  await app.page.waitFor(`${pileWhen(HELD)} === 0 && document.querySelectorAll(".settledtoday .settledbatch").length > 0`, { timeout: HOLD_MS + 8000 });
+  await app.page.waitFor(`${pileWhen(HELD)} === 0 && document.querySelectorAll(".settledtoday [data-pile]").length > 0`, { timeout: HOLD_MS + 8000 });
   assert.equal(await app.page.evaluate<number>(`document.querySelectorAll("#toast:not([hidden]) button").length`), 0, "no Undo stands once the row has left the hold");
 });
 
@@ -188,7 +192,7 @@ app.scene("a held Inbox answer survives a reload and is sent at its end", async 
   await app.page.waitFor(`${pileWhen(HELD)} === 1`, { timeout: 4000 });
   await app.page.reload();
   await app.page.waitFor(`document.querySelector('.inboxpage') !== null && document.querySelector('${card(id)}') === null`, { timeout: 15000 });
-  await app.page.waitFor(`${pileWhen(HELD)} + ${pileWhen("on its way")} + document.querySelectorAll(".settledtoday .settledbatch").length > 0`, { timeout: 8000 });
+  await app.page.waitFor(`${pileWhen(HELD)} + ${pileWhen("on its way")} + document.querySelectorAll(".settledtoday [data-pile]").length > 0`, { timeout: 8000 });
   await app.page.waitFor(`fetch("/api/fold").then((r) => r.json()).then((b) => b.entries.some((e) => e.todo === "e2eholdreload"))`, { timeout: HOLD_MS + 15000 });
 });
 
@@ -196,7 +200,7 @@ app.scene("Undo inside the hold brings the card back and nothing reaches the box
   const id = await cardProposed("propose a held undo");
   await confirmed(id);
   await app.page.waitFor(`${pileWhen(HELD)} === 1`, { timeout: 4000 });
-  await app.page.evaluate(`(${OPEN_PILE}, [...document.querySelectorAll(".settledtoday .settledbatch")].find((b) => b.querySelector(".settledwhen").textContent === ${JSON.stringify(HELD)}).querySelector("button").click())`);
+  await app.page.evaluate(`(${OPEN_PILE}, [...document.querySelectorAll(".settledtoday [data-pile]")].find((b) => b.querySelector("${PILE_STATE}").textContent === ${JSON.stringify(HELD)}).querySelector("button").click())`);
   await app.page.waitFor(`document.querySelector('${card(id)} .act-confirm') !== null`, { timeout: 8000 });
   await new Promise((later) => setTimeout(later, HOLD_MS + 1500));
   assert.equal(await todoIn("e2eholdundo"), false, "the answer never reached the box");
@@ -430,7 +434,7 @@ app.scene("the updates control: after an act of this device, an outside write is
   // The end of the Undo window is the answer to the person's own ask, which draws what waits with it. Until the box
   // takes the act, a reading that holds it is the person's too, whatever else it holds.
   await app.page.waitFor(`!document.getElementById("toast").textContent.includes("Undo")`, { timeout: HOLD_MS + 8000 });
-  await app.page.waitFor(`/^\\d\\d:\\d\\d$/.test(${piledSays(todos.flat.id)})`, { timeout: 15000 });
+  await app.page.waitFor(`/^Done \\d\\d:\\d\\d$/.test(${piledSays(todos.flat.id)})`, { timeout: 15000 });
   // Chosen after the act: the group it left may have closed, and a change to a closed group's one line moves nothing.
   const [other, below] = await app.page.evaluate<string[]>(visibleRows);
   assert.ok(other !== undefined && below !== undefined, "the window holds another row, and one below it to be moved");

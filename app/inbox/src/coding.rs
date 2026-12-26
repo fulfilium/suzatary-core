@@ -186,9 +186,9 @@ parsed!(
                 .strip_prefix(BRANCH_PREFIX)
                 .is_some_and(|rest| !rest.is_empty())
             && !text.contains("..")
-            && text.split('/').all(|part| {
-                !part.is_empty() && !part.starts_with('.') && part.strip_suffix(".lock").is_none()
-            })
+            && text
+                .split('/')
+                .all(|part| !part.is_empty() && !part.starts_with('.') && part.strip_suffix(".lock").is_none())
             && text
                 .chars()
                 .all(|c| c.is_ascii_alphanumeric() || matches!(c, '/' | '_' | '-' | '.'))

@@ -121,7 +121,7 @@ The sheet is the one place where a person types what a todo does (`app/pages/src
 | just tapped | The row is gone, and the next action joins at the foot. "Settled today · 1" counts it. The notice reads "Done: Send the stall licence renewal… · Undo" for 8 s. |
 | on its way, or kept while the box is out of reach | Nothing more. After 5 s the shell's mark reads "1 not sent yet". |
 | refused | The row is back in its place with the box's reason. |
-| done | Nothing more. In the opened pile, the row has its time and Reopen. |
+| done | Nothing more. In the opened pile, the row has its time and Undo. |
 | undone | The row is back in its place, and the count falls. |
 
 | Just tapped | A row open | Past the deadline open |
