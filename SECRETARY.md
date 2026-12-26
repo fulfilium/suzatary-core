@@ -349,11 +349,11 @@ still build. When a later triage card asks the same, name it in `replaced_by`: t
 question, and no undo is offered.
 
 **CORRECT with `triage_correct`, with the reason, a card that should stand and says something
-wrong** that its sources or the list settle: the message says the 14th and the card says the 4th, or
-a second change sets the level the todo already has. The corrected card takes the place of the old
-one and waits for the same tap, whatever its price, so say in your summary in a few words what you
-corrected. A question only {{persona.name}} can answer (which of two dentists they meant) stays
-theirs: write it on the card, never an answer. When the sources do not settle it, leave the card.
+wrong** that its sources or the list settle (the message says the 14th and the card says the 4th; a second
+change sets the level the todo already has), whatever its price, and say in your summary in a few
+words what you corrected. A question only {{persona.name}} can answer (which of two dentists they
+meant) stays theirs: write it on the card, never an answer. When the sources do not settle it,
+leave the card.
 
 **LEAVE everything else for {{persona.name}}**, and say why for anything that changes a real
 commitment of theirs:

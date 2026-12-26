@@ -2,15 +2,15 @@ use schemars::JsonSchema;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
+use crate::secretary::review;
 use crate::secretary::{Call, SecretarySurface};
 use crate::verb::Verb;
 use suzatary_base::reference::ProposalRef;
 use suzatary_base::refusal::Refusal;
-use suzatary_conversations::secretary::store::{Decision, Entry, Settle};
+use suzatary_conversations::secretary::store::{Decision, Settle};
 use suzatary_inbox::secretary::inbox;
 use suzatary_inbox::secretary::proposer::Proposer;
 use suzatary_inbox::secretary::responded::Withdrawal;
-use suzatary_lines::secretary::transcript;
 use suzatary_topics::secretary::filed::standing_card;
 
 /// Withdraw one of the triage agent's cards, with the reason recorded.
@@ -82,26 +82,17 @@ impl Verb for TriageWithdraw {
         inbox::withdraw_unanswered(
             caps.inbox,
             &object.id,
-            &transcript::writer(),
+            &suzatary_lines::secretary::transcript::writer(),
             caps.clock.now(),
             withdrawal,
         )?;
         let reviewed = card.to_string();
-        transcript::push(
-            caps.conversations,
-            call.conversation,
-            &Entry::Reviewed {
-                at: caps.clock.now(),
-                chain: changeset.chain().to_owned(),
-                batch: reviewed.clone(),
-                decision: Decision::Settled {
-                    how: Settle::Rejected,
-                    objects: suzatary_conversations::nonempty::NonEmpty::of(vec![reviewed.clone()])
-                        .ok_or_else(|| Refusal::internal("one card"))?,
-                },
-                why: suzatary_memory::secretary::words::Words::kept(why.clone()),
-            },
-        )?;
+        let decision = Decision::Settled {
+            how: Settle::Rejected,
+            objects: suzatary_conversations::nonempty::NonEmpty::of(vec![reviewed.clone()])
+                .ok_or_else(|| Refusal::internal("one card"))?,
+        };
+        review::decided(caps, call.conversation, &card, changeset, decision, &why)?;
         Ok(json!({
             "withdrawn": reviewed,
             "why": why,

@@ -56,7 +56,8 @@ pub(crate) fn noticed<T>(caps: &Secretary<'_>, zone: Zone, run: impl FnOnce() ->
 pub struct Reviewed {
     pub stored: Stored,
     pub rounds: usize,
-    /// The lines this review wrote, in order: withdrawn and held, with the reason.
+    /// The lines this review wrote, in order, each with the reason: a card withdrawn, or a card
+    /// left standing, corrected or as it was.
     pub decided: Vec<Review>,
     pub standing: usize,
 }
@@ -282,27 +283,36 @@ fn hold_the_rest(
 ) -> Result<usize, Refusal> {
     let why = said(answered);
     let known = held(answered);
-    let at = caps.clock.now();
     let held = standing(caps.inbox)?;
     for (card, changeset) in &held {
-        let card = card.to_string();
-        if known.contains(&card) {
-            continue;
+        if !known.contains(&card.to_string()) {
+            decided(caps, id, card, changeset, Decision::Held, &why)?;
         }
-        transcript::push(
-            caps.conversations,
-            id,
-            &Entry::Reviewed {
-                at,
-                chain: changeset.chain().to_owned(),
-                batch: card,
-                // A hold names no object.
-                decision: Decision::Held,
-                why: Words::kept(why.clone()),
-            },
-        )?;
     }
     Ok(held.len())
+}
+
+/// Write down in the review `id` what it decided about `card`, and why.
+pub(crate) fn decided(
+    caps: &Secretary<'_>,
+    id: &ConversationId,
+    card: &ProposalRef,
+    changeset: &Changeset,
+    decision: Decision,
+    why: &str,
+) -> Result<(), Refusal> {
+    transcript::push(
+        caps.conversations,
+        id,
+        &Entry::Reviewed {
+            at: caps.clock.now(),
+            chain: changeset.chain().to_owned(),
+            batch: card.to_string(),
+            decision,
+            why: Words::kept(why.to_owned()),
+        },
+    )
+    .map_err(Refusal::from)
 }
 
 fn held(round: &Stored) -> std::collections::BTreeSet<String> {

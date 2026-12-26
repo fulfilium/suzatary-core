@@ -2,11 +2,13 @@ use schemars::JsonSchema;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
+use crate::secretary::review;
 use crate::secretary::{Call, SecretarySurface, bound_named};
 use crate::verb::Verb;
 use suzatary_base::reference::ProposalRef;
 use suzatary_base::refusal::{Refusal, shown};
 use suzatary_base::zone::Moment;
+use suzatary_conversations::secretary::store::Decision;
 use suzatary_inbox::secretary::correction::{Correction, Restated};
 use suzatary_inbox::secretary::inbox;
 use suzatary_topics::secretary::filed;
@@ -86,6 +88,14 @@ impl Verb for TriageCorrect {
             },
             &chain,
             &building,
+        )?;
+        review::decided(
+            caps,
+            call.conversation,
+            &corrected,
+            changeset,
+            Decision::Held,
+            why,
         )?;
         Ok(json!({
             "corrected": card.to_string(),
