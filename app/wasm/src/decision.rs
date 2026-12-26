@@ -139,11 +139,11 @@ pub fn decision_event(decision: &str) -> Result<String, JsError> {
 }
 
 /// Where a decision stands and what its store's next settling does with it, from the row's
-/// `tried`, its `hold` and what the store says (`Seen`), all as JSON, and the clock `now`; `why` of a failed try passes through.
+/// `tried`, its `hold` and what the store says of each of its objects (`[Seen]`), all as JSON, and the clock `now`; `why` of a failed try passes through.
 #[wasm_bindgen]
 pub fn decision_reading(tried: &str, seen: &str, hold: &str, now: f64) -> Result<String, JsError> {
     let tried: Tried<serde_json::Value> = parsed("tried", tried)?;
-    let seen: Seen = parsed("seen", seen)?;
+    let seen: Vec<Seen> = parsed("seen", seen)?;
     let hold: Hold = parsed("hold", hold)?;
     #[expect(
         clippy::cast_possible_truncation,

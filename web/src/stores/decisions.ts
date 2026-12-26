@@ -149,7 +149,7 @@ export namespace decisions {
     }
 
     const reading = (e: journal.Entry<Name, Why>, seen: journal.Seen): journal.Reading<Why> => {
-      const read = Reading(JSON.parse(core.decision_reading(JSON.stringify(e.tried), JSON.stringify(seen), JSON.stringify(e.hold), now())))
+      const read = Reading(JSON.parse(core.decision_reading(JSON.stringify(e.tried), JSON.stringify([seen]), JSON.stringify(e.hold), now())))
       if (read.type === "Error") throw new Error(`where a decision stands: unexpected shape (${read.e})`)
       return read.v.standing.type === "Refused" && (e.store === "asks" || cardEnded(e)) ? { ...read.v, settling: "Drop" } : read.v
     }
