@@ -8,6 +8,9 @@
  */
 package com.bmabsout.suzatary;
 
+import android.content.Context;
+import android.util.Log;
+
 import org.json.JSONException;
 import org.json.JSONObject;
 
@@ -42,8 +45,8 @@ final class Pairing {
 
     /**
      * The box at `host`, as it answered. HTTPS only, like every request this app makes. With
-     * Tailscale off, the phone's own DNS does not know a tailnet name, so that and a misspelt
-     * name are one failure here.
+     * Tailscale off, or with this app left out of it, the phone's own DNS does not know a
+     * tailnet name, so those and a misspelt name are one failure here.
      */
     static Box ask(String host) throws Refused {
         try {
@@ -54,6 +57,22 @@ final class Pairing {
             throw new Refused(R.string.pairing_not_a_box);
         } catch (IOException e) {
             throw new Refused(R.string.pairing_no_answer);
+        }
+    }
+
+    /**
+     * Ask the paired box again what sends its push, since that can change after the pairing. With no
+     * answer the last one holds. A profiled APK names its box and its sender itself.
+     */
+    static void again(Context context) {
+        Box box = Box.of(context);
+        if (box == null || box == Profile.BOX) {
+            return;
+        }
+        try {
+            Box.hear(context, ask(box.host));
+        } catch (Refused no) {
+            Log.i(Push.TAG, "the box did not say again what sends its push");
         }
     }
 
