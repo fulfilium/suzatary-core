@@ -403,36 +403,15 @@ impl HeldReplica {
     /// not among them: its post may be on its way, and the box may take it.
     #[must_use]
     pub fn stranded(&self) -> BTreeSet<Hash> {
+        let holding = self.kept.rows.holding();
+        let reading = holding.replica().read();
         let landed = self.kept.rows.landed().replica().epoch();
-        let lines = || {
-            self.own
-                .iter()
-                .filter(|own| matches!(own.node, OwnLine::Line { .. }))
-                .filter(|own| !own.answer.over(landed))
-        };
-        let known: BTreeSet<&Hash> = lines().map(|own| own.node.name()).collect();
-        let mine: BTreeMap<&Hash, &OwnLine> = lines()
-            .filter(|own| {
-                !matches!(own.answer, Answer::Taken { .. }) && !self.holds(own.node.name())
-            })
-            .map(|own| (own.node.name(), &own.node))
-            .collect();
-        let mut above: BTreeMap<&Hash, Vec<&Hash>> = BTreeMap::new();
-        for (name, own) in &mine {
-            for parent in own.rests_on() {
-                above.entry(parent).or_default().push(*name);
-            }
-        }
-        let adrift = |parent: &Hash| !(self.holds(parent) || known.contains(parent));
-        reach(
-            mine.iter()
-                .filter(|(_, own)| own.rests_on().iter().any(adrift))
-                .map(|(name, _)| *name),
-            |&name| above.get(name).into_iter().flatten().copied(),
-        )
-        .into_iter()
-        .copied()
-        .collect()
+        self.own
+            .stranded(|name| reading.holds(name), landed)
+            .into_iter()
+            .filter(|own| matches!(own, OwnLine::Line { .. }))
+            .map(|own| *own.name())
+            .collect()
     }
 
     /// Each own line of conversation `id` the box does not hold, with the box's last ruling on it.
@@ -1093,8 +1072,15 @@ impl HeldReplica {
         self.took(LinePulling::land)
     }
 
-    /// Every row reset, in the generation after both: a later epoch overtook what is held.
+    /// Every row reset, in the generation after both: a later epoch overtook what is held. An own
+    /// line the rows held was taken, and is known as taken before they go.
     pub fn start_over(&mut self) -> Took {
+        let holding = self.kept.rows.holding();
+        let reading = holding.replica().read();
+        let proven = self
+            .own
+            .proven(|name| reading.holds(name), holding.replica().epoch());
+        self.own.answered(proven);
         self.took(LinePulling::start_over)
     }
 

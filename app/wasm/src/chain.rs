@@ -540,6 +540,43 @@ mod tests {
         }
     }
 
+    /// An act never sent, made on an act the box took and a migration then rewrote. The box can never
+    /// take it, so the page is told of it once the new rows land, and not while the device waits for
+    /// them; it stays on the device.
+    #[test]
+    fn an_unsent_act_made_on_a_rewritten_one_is_told_and_kept() {
+        let mut chain = begun();
+        act(&mut chain, "alpha", "a");
+        let taken = named(&chain, "alpha");
+        let receipt = serde_json::json!({
+            "heads": [], "adopted": taken, "already": [], "refused": [], "since": "Known",
+            "frontier": { "digest": "9".repeat(64), "count": 2 }, "epoch": 1,
+        });
+        chain.answered(&receipt.to_string()).expect("answered");
+        act(&mut chain, "alpha", "b, made with no network");
+        assert_eq!(
+            reading(&chain)["stranded"],
+            0,
+            "the write it rests on stands"
+        );
+
+        let mut waiting = Chain::new();
+        waiting
+            .load(Some(chain.snapshot().expect("printed")), &[])
+            .expect("read");
+        waiting.0.start_over().expect("over");
+        assert_eq!(reading(&waiting)["stranded"], 0, "the rows have not landed");
+
+        let mut box_after = begun();
+        act(&mut box_after, "alpha", "a, as the release writes it");
+        let mut store = vec![genesis()];
+        store.extend(prints(&box_after));
+        lands(&mut chain, &store, 2);
+        let read = reading(&chain);
+        assert_eq!(read["stranded"], 1);
+        assert_eq!(read["losses"].as_array().map(Vec::len), Some(1));
+    }
+
     fn prints(chain: &Chain) -> Vec<String> {
         let own = chain.0.replica().own();
         own.map(|o| o.node.literal().to_owned()).collect()

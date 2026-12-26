@@ -17,6 +17,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use prodrome_data::event::Hash;
+use prodrome_data::topo::reach;
 use serde::{Deserialize, Serialize};
 
 use crate::replica::held::Node;
@@ -414,29 +415,54 @@ impl<N: Node> Writes<N> {
     /// The moves of [`Writes::let_go`], read, not taken.
     #[must_use]
     pub fn letting_go(&self, names: &BTreeSet<Hash>) -> Vec<Own<N>> {
-        let mut gone: BTreeSet<&Hash> = self
-            .untaken()
-            .map(|own| own.node.name())
-            .filter(|name| names.contains(*name))
-            .collect();
-        loop {
-            let more: Vec<&Hash> = self
-                .untaken()
-                .filter(|own| !gone.contains(own.node.name()))
-                .filter(|own| own.node.rests_on().iter().any(|p| gone.contains(p)))
-                .map(|own| own.node.name())
-                .collect();
-            if more.is_empty() {
-                break;
-            }
-            gone.extend(more);
-        }
-        self.untaken()
-            .filter(|own| gone.contains(own.node.name()))
+        self.untaken_over(|own| names.contains(own.node.name()))
+            .into_iter()
             .map(|own| Own {
                 node: own.node.clone(),
                 answer: Answer::LetGo,
             })
+            .collect()
+    }
+
+    /// The untaken writes that are `first`, and every untaken write resting on one.
+    fn untaken_over(&self, first: impl Fn(&Own<N>) -> bool) -> Vec<&Own<N>> {
+        let mut above: BTreeMap<&Hash, Vec<&Hash>> = BTreeMap::new();
+        for own in self.untaken() {
+            for parent in own.node.rests_on() {
+                above.entry(parent).or_default().push(own.node.name());
+            }
+        }
+        reach(
+            self.untaken()
+                .filter(|own| first(own))
+                .map(|own| own.node.name()),
+            |&name| above.get(name).into_iter().flatten().copied(),
+        )
+        .into_iter()
+        .filter_map(|name| self.get(name))
+        .collect()
+    }
+
+    /// The writes the box can never take as they are, beside rows that landed at the epoch `landed`
+    /// and hold what `held` says: each rests on a name that neither the rows nor a write standing
+    /// here supplies, or on such a write.
+    pub fn stranded(&self, held: impl Fn(&Hash) -> bool, landed: u64) -> Vec<&N> {
+        let supplied =
+            |name: &Hash| held(name) || self.get(name).is_some_and(|own| !own.answer.over(landed));
+        self.untaken_over(|own| !held(own.node.name()) && !own.node.rests_on().iter().all(supplied))
+            .into_iter()
+            .map(|own| &own.node)
+            .collect()
+    }
+
+    /// The answer of each untaken write that rows of the epoch `epoch` hold, as `held` says: the box
+    /// took it, though its receipt was lost.
+    #[must_use]
+    pub fn proven(&self, held: impl Fn(&Hash) -> bool, epoch: u64) -> Vec<(Hash, Answer)> {
+        self.untaken()
+            .map(|own| *own.node.name())
+            .filter(held)
+            .map(|name| (name, Answer::Taken { epoch }))
             .collect()
     }
 

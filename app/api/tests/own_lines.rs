@@ -540,6 +540,26 @@ fn an_own_line_the_box_took_and_holds_no_more_shows_no_words() {
     }
 }
 
+/// A line the box took and served back, whose receipt was lost, was taken: a device that starts over
+/// does not ask it again.
+#[test]
+fn a_line_the_rows_held_is_taken_when_the_device_starts_over() {
+    let lines = opened_box();
+    let mut tab = pulled(&lines);
+    let (owned, _) = sealed(&mut tab, say("Is the kiln free?"), 1, &fixed(23));
+    handed_over(&lines, &owned[0].node, &suzatary_testkit::world::ada());
+    take_piece(&mut tab, skeleton(&lines), 2);
+    let _ = tab.land();
+
+    let mut later = skeleton(&opened_box());
+    later.epoch += 1;
+    let _ = tab.start_over();
+    take_piece(&mut tab, later, 3);
+    let _ = tab.land();
+    assert!(tab.stranded().is_empty());
+    assert!(tab.held().is_empty());
+}
+
 /// Each ruling by the name of the own line it is of.
 fn names(
     rulings: Vec<(&OwnLine, suzatary_lines::secretary::held_replica::Ruling)>,

@@ -247,20 +247,15 @@ impl<N: Node> Objects<N> {
         Move::Rows(self.rows.land())
     }
 
-    /// What this replica wrote and the box never took stays.
+    /// What this replica wrote stays: a write the box took until rows of a later epoch land, and one
+    /// it never took for good.
     pub fn start_over(&mut self) -> Move<N> {
         let holding = self.rows.holding();
         let reading = holding.replica().read();
         let epoch = holding.replica().epoch();
-        let held: Vec<Hash> = self
-            .own
-            .untaken()
-            .map(|own| *own.node.name())
-            .filter(|name| reading.holds(name))
-            .collect();
         let taken = self
             .own
-            .answered(held.into_iter().map(|name| (name, Answer::Taken { epoch })));
+            .answered(self.own.proven(|name| reading.holds(name), epoch));
         Move::StartedOver {
             delta: self.rows.start_over(),
             taken,
@@ -365,15 +360,18 @@ impl<N: Node> Objects<N> {
         }
     }
 
+    /// [`Writes::stranded`] beside the landed rows; none before the box spoke of them, since a
+    /// replica that starts over holds nothing until its rows land whole.
     #[must_use]
     pub fn stranded(&self) -> Vec<&Object> {
-        let reading = self.rows.landed().replica().read();
-        let gone = reading.gone();
-        self.untaken()
-            .into_iter()
-            .map(|own| &own.node)
-            .filter(|o| o.prodrome.as_ref().is_some_and(|p| gone.contains(p)))
-            .collect()
+        let landed = self.rows.landed().replica();
+        let reading = landed.read();
+        match reading.word() {
+            None => Vec::new(),
+            Some(_) => self
+                .own
+                .stranded(|name| reading.holds(name), landed.epoch()),
+        }
     }
 
     /// What `other` holds joined in, so a write made meanwhile is never lost.
