@@ -187,7 +187,6 @@ begin_user_repository() {
   pass init "$fingerprint"
   mkdir "$user_repo"
   cd "$user_repo"
-  [ -z "${spec-}" ] || cp "$spec" .
   nix flake init -t "git+$upstream?ref=master&rev=$rev#user"
   chmod +x suzatary
   sed -i "s|https://example.invalid/suzatary-core|$upstream|" flake.nix
@@ -244,9 +243,6 @@ serves() {
   tailnet_stubs
   rev=$(held_commit)
   echo "box-checks: installing $rev of $upstream"
-  # TEMPORARY: the published app lacks this branch's init fix; reverted in the next commit.
-  nix profile install nixpkgs#secretspec
-  spec=$(nix flake metadata --json "git+$upstream?rev=$rev" | jq -r .path)/secretspec.toml
 
   interface=$(ip -o route show default | awk '{ print $5; exit }')
   local bytes=$(received) start=$SECONDS
