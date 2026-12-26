@@ -52,8 +52,8 @@ A mail says that a form is due on Friday. This is its way to the Todos page:
    message that `state.json` does not hold yet. The mail may be hostile, so the run gets the verbs
    of `suzatary mcp` and nothing else.
 3. **A card.** The agent asks for a new todo. Its verb writes a `Proposal::Changes` into the Inbox
-   store and no todo exists yet. The secretary may later withdraw the card as a duplicate, with a
-   reason.
+   store and no todo exists yet. The secretary may later withdraw the card as a duplicate, or put
+   a corrected card in its place, with a reason.
 4. **To the phone.** The tab pulls the objects it lacks. The core in its worker folds them, and the
    Inbox page draws the card.
 5. **The tap.** The owner taps the card. The tab signs a `Tapped` object that names the card, keeps it

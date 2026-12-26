@@ -15,6 +15,7 @@ pub mod secretary {
     pub mod card;
     pub mod card_key;
     pub mod changes;
+    pub mod correction;
     pub mod decide;
     pub mod diff;
     pub mod episode;

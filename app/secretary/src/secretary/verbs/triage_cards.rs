@@ -4,7 +4,7 @@ use crate::secretary::{Bound, Call, SecretarySurface, bound_named};
 use crate::verb::{NoArgs, Verb};
 use suzatary_base::refusal::Refusal;
 use suzatary_inbox::secretary::changes;
-use suzatary_inbox::secretary::changes::{Building, Changeset};
+use suzatary_inbox::secretary::changes::Changeset;
 use suzatary_inbox::secretary::inbox;
 use suzatary_inbox::secretary::inbox::Object;
 use suzatary_topics::secretary::filed::triage_card;
@@ -21,10 +21,11 @@ impl Verb for TriageCards {
         owner's Inbox draws it: the card's reference, the agent's `why` and `sources`, and \
         every change as a readable diff — what is being added, completed, cancelled, \
         repriced or reworded, and the before and after of each field.\n\n\
-        A card holds every act the agent asked for about ONE todo, in order. \
+        A card holds every act the agent asked for about ONE todo, in order: `acts` numbers \
+        them and gives what each states, as `triage_correct` names them. \
         `pending_todo` on a row means it records an outcome for a todo only ANOTHER card \
         would put on the chain. Only the owner's tap performs a card; you may withdraw one \
-        with `triage_withdraw`.";
+        with `triage_withdraw` and correct one with `triage_correct`.";
 
     fn run(call: &Call<'_>, _: NoArgs) -> Result<Value, Refusal> {
         Ok(answered(&listed(call.chains, call.deployment)?))
@@ -70,20 +71,8 @@ pub fn listed(
                     format!("this box serves no chain named {}", changeset.chain()),
                 ),
                 Some(bound) => {
-                    let preview =
-                        suzatary_signatures::believed::Preview::of(bound.caps.chain.objects()?)
-                            .map_err(|failed| Refusal::internal(failed.to_string()))?;
-                    changes::shown(
-                        changeset,
-                        &preview,
-                        &Building {
-                            now,
-                            by: crate::secretary::WRITES_AS,
-                            untrusted: &bound.policy.untrusted,
-                            typeset: bound.caps.render,
-                        },
-                    )
-                    .into_parts()
+                    let (preview, building) = bound.building(now)?;
+                    changes::shown(changeset, &preview, &building).into_parts()
                 }
             };
             Ok(json!({
@@ -96,6 +85,12 @@ pub fn listed(
                     .sources()
                     .iter()
                     .map(ToString::to_string)
+                    .collect::<Vec<_>>(),
+                "acts": changeset
+                    .acts()
+                    .iter()
+                    .zip(1..)
+                    .map(|(act, change)| json!({ "change": change, "states": act }))
                     .collect::<Vec<_>>(),
                 "changes": rows,
                 "problem": problem,
@@ -110,7 +105,8 @@ pub fn answered(listed: &[Value]) -> Value {
     json!({
         "cards": listed,
         "next": "Withdraw a duplicate or noise with triage_withdraw, naming the card and saying \
-                 WHY. Leave every other card for the owner's tap, and say in your answer which \
-                 ones you left and why. When in doubt, leave it.",
+                 WHY. Correct a mistake that the sources or the todos settle with \
+                 triage_correct. Leave every other card for the owner's tap, and say in your \
+                 answer which ones you left and why. When in doubt, leave it.",
     })
 }

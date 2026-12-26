@@ -290,8 +290,9 @@ Threat model: an injected email can at worst mis-triage or write bad todo text
   card, one per todo, and only the owner's tap performs it. It reads the chain
   and never writes it (→ `triagecards`).
 - **The secretary reviews the triage cards**: it withdraws duplicates and noise
-  with a REQUIRED `why`, leaves the rest for the owner, and never performs one;
-  the next brief offers each withdrawal back as a card the owner's tap applies
+  with a REQUIRED `why`, corrects what a card says where its sources show it
+  wrong, leaves the rest for the owner, and never performs one; the next brief
+  offers each withdrawal back as a card the owner's tap applies
   (`secretary::undo`; SECRETARY.md; → `secretaryreviews`).
 - ⚠️ **A request from this box is local wherever it dials**: the gate answers
   this box's own node as `Local`, which reads and never writes; a failed lookup

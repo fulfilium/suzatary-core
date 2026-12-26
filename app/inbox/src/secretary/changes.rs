@@ -24,7 +24,7 @@ use suzatary_base::zone::Moment;
 use suzatary_record::entries;
 use suzatary_record::level::Level;
 use suzatary_record::moves::{Moving, text};
-use suzatary_record::record::{ChainEvent, Node, Sides, TodoEvent};
+use suzatary_record::record::{ChainEvent, Node, Sides, TodoEvent, is_absent};
 use suzatary_record::todo::{Patch, Price, TodoFields, TodoPatch};
 use suzatary_signatures::believed::{Believed, Preview};
 use suzatary_todo::authoring::{self, NewTodo};
@@ -398,17 +398,7 @@ impl Act {
                 due,
                 why,
             } => {
-                let moving = Moving {
-                    todo: todo.clone(),
-                    edits: text::edits(moves).map_err(Refusal::bad_request)?,
-                    due: match due {
-                        Patch::Keep => Patch::Keep,
-                        Patch::Set(day) => {
-                            Patch::Set(text::due(day).map_err(Refusal::bad_request)?)
-                        }
-                    },
-                    why: why.clone(),
-                };
+                let moving = moving(todo, moves, due, why)?;
                 authoring::revise_effects(sides, &moving, now, by.actor(), untrusted)
                     .map(|event| vec![event])
             }
@@ -482,6 +472,18 @@ fn regrouped(
         at,
         building.by.actor(),
     )
+}
+
+fn moving(todo: &str, moves: &str, due: &Patch<String>, why: &str) -> Result<Moving, Refusal> {
+    Ok(Moving {
+        todo: todo.to_owned(),
+        edits: text::edits(moves).map_err(Refusal::bad_request)?,
+        due: match due {
+            Patch::Keep => Patch::Keep,
+            Patch::Set(day) => Patch::Set(text::due(day).map_err(Refusal::bad_request)?),
+        },
+        why: why.to_owned(),
+    })
 }
 
 /// `todo` with `patch` applied, judged against the waits of `sides`.
@@ -738,17 +740,107 @@ fn build(
     let mut preview = chain.clone();
     let mut built = Vec::with_capacity(changeset.acts().len());
     for (index, act) in changeset.acts().iter().enumerate() {
-        for event in act
+        let events = act
             .events(changeset.chain(), preview.sides(), building)
-            .map_err(|failed| (index, failed))?
-        {
-            preview
-                .ahead(event.clone())
-                .map_err(|failed| (index, Refusal::internal(failed.to_string())))?;
-            built.push(event);
-        }
+            .map_err(|failed| (index, failed))?;
+        ahead(&mut preview, &events).map_err(|failed| (index, failed))?;
+        built.extend(events);
     }
     Ok(built)
+}
+
+fn ahead(preview: &mut Preview, events: &[TodoEvent]) -> Result<(), Refusal> {
+    for event in events {
+        preview
+            .ahead(event.clone())
+            .map_err(|failed| Refusal::internal(failed.to_string()))?;
+    }
+    Ok(())
+}
+
+/// The places of the `acts` that change nothing when they are done in order on `chain`: after such
+/// an act its todo reads the same, the reason the act states aside.
+pub fn idle(
+    name: &str,
+    acts: &[Act],
+    chain: &Preview,
+    building: &Building<'_>,
+) -> Result<Vec<usize>, Refusal> {
+    let mut preview = chain.clone();
+    let mut idle = Vec::new();
+    for (index, act) in acts.iter().enumerate() {
+        match changed_by(name, act, &preview, building)
+            .map_err(|failed| named(index, act, &failed))?
+        {
+            None => idle.push(index),
+            Some(events) => ahead(&mut preview, &events)?,
+        }
+    }
+    Ok(idle)
+}
+
+/// The events of `act`, or `None` where they leave its todo as it is.
+fn changed_by(
+    name: &str,
+    act: &Act,
+    preview: &Preview,
+    building: &Building<'_>,
+) -> Result<Option<Vec<TodoEvent>>, Refusal> {
+    let sides = preview.sides();
+    match act {
+        Act::Update(_) => {
+            let events = act.events(name, sides, building)?;
+            let believed = Believed::of(sides, building.now.at, building.untrusted)
+                .map_err(|failed| Refusal::internal(failed.to_string()))?;
+            let same = events.iter().all(|event| rewrites(event, &believed));
+            Ok((!same).then_some(events))
+        }
+        Act::Moves {
+            todo,
+            moves,
+            due,
+            why,
+        } => Ok(authoring::effects_after(
+            sides,
+            &moving(todo, moves, due, why)?,
+            building.now,
+            building.by.actor(),
+            building.untrusted,
+        )?
+        .map(|event| vec![event])),
+        Act::Add(_)
+        | Act::Complete { .. }
+        | Act::Cancel { .. }
+        | Act::Reopen { .. }
+        | Act::Tend { .. }
+        | Act::Reprice { .. }
+        | Act::Situation { .. }
+        | Act::Members { .. }
+        | Act::Note(_) => act.events(name, sides, building).map(Some),
+    }
+}
+
+/// Whether `event` writes what its todo reads already, its rationale aside. A write settles a
+/// conflict, so it says something new of a todo with two candidates; a spec `Absent` leaves the
+/// spec in force alone.
+fn rewrites(event: &TodoEvent, believed: &Believed) -> bool {
+    let TodoEvent::Authored(after) = event else {
+        return false;
+    };
+    let id = &after.todo;
+    let Some([before]) = believed.content.get(id).map(Vec::as_slice) else {
+        return false;
+    };
+    let spec = &after.payload.spec;
+    let priced = is_absent(spec)
+        || believed
+            .specs
+            .get(id)
+            .is_some_and(|held| held[..] == [spec.clone()]);
+    let mut content = after.payload.clone();
+    content.spec.clone_from(&before.payload.spec);
+    content.rationale.clone_from(&before.payload.rationale);
+    priced && content == before.payload
 }
 
 fn named(index: usize, act: &Act, failed: &Refusal) -> Refusal {
