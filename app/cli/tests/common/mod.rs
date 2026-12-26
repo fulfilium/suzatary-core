@@ -2690,6 +2690,7 @@ impl Fakes {
             upload_index: &self.upload_index,
             kept: &self.files,
             pdf: &self.pdf,
+            print: &suzatary_io_typeset::typeset::InProcess,
             tapped: &self.tapped,
             configuration: self.configuration.as_ref(),
             watches: &self.watches,
@@ -4924,4 +4925,32 @@ fn asks_begun(
     let asks = suzatary_io_chains::objects::Objects::open(root.join("secretary-asks"));
     asks.begin().expect("the scene begins its asks");
     Arc::new(asks)
+}
+
+/// What a verb of the secretary answers, asked from conversation `id`.
+pub fn call_in(
+    fakes: &Fakes,
+    id: &suzatary_base::conversation_id::ConversationId,
+    verb: &str,
+    args: serde_json::Value,
+) -> Result<serde_json::Value, suzatary_base::refusal::Refusal> {
+    let deployment = deployment([], []);
+    let policy = chain();
+    let chains = [suzatary_secretary::secretary::Bound {
+        name: "life",
+        caps: fakes.secretary(),
+        policy: &policy,
+    }];
+    let serde_json::Value::Object(args) = args else {
+        panic!("arguments are an object: {args}");
+    };
+    suzatary_secretary::secretary::call(
+        &deployment,
+        &suzatary_connect::settings::Settables::default(),
+        &chains,
+        id,
+        verb,
+        &args,
+    )
+    .map(|answer| answer.value)
 }

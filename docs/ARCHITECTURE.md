@@ -233,7 +233,7 @@ again by a sync).
 | plugin | what a plugin learned, at the schema it declares | cache |
 | triage (`state.json`) | which messages were decided, by keyed name | pushed |
 | requests | each signed request the box performed | pushed |
-| local, uploads, kept | the box's own files, the owner's uploads, the files a verb kept for the model | local |
+| local, uploads, kept | the box's own files, the owner's uploads, the files a verb kept, for the model or for the owner to open | local |
 
 A device holds the skeleton of a store and some of its content. A reading over them gives what the
 box would give at the same skeleton, or names the content it waits for; it never gives a partial

@@ -9,16 +9,20 @@ use suzatary_conversations::secretary::model::Turn;
 use suzatary_conversations::secretary::store::Stored;
 use suzatary_conversations::secretary::tool_name::ToolName;
 use suzatary_conversations::secretary::verb_name::VerbName;
+use suzatary_held::attachment::AttachmentId;
+use suzatary_held::enclosed::Enclosed;
 use suzatary_held::held_value::{Handle, HeldFile, Holder};
 use suzatary_held::secretary::attachment_source::AttachmentSource;
 
 /// The notmuch ids of every message a `show`, a `search` or a reference the person pointed at
 /// answered in a conversation, by the answers' `id` fields, and the source of every file a
-/// file reader answered, by the `source` field the reader writes.
+/// file reader answered, by the `source` field the reader writes. The files its turns keep are
+/// `copies`.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ReadHolders {
     messages: BTreeSet<String>,
     files: Vec<HeldFile>,
+    copies: Vec<Enclosed>,
 }
 
 impl ReadHolders {
@@ -27,7 +31,15 @@ impl ReadHolders {
         let mut read = Self::default();
         for said in &stored.turns {
             let (verb, answer) = match &said.turn {
-                Turn::Tool { verb, answer, .. } => (verb, answer),
+                Turn::Tool {
+                    verb,
+                    answer,
+                    files,
+                    ..
+                } => {
+                    read.copies.extend(files.iter().cloned());
+                    (verb, answer)
+                }
                 Turn::Person { .. }
                 | Turn::Model { .. }
                 | Turn::Act { .. }
@@ -73,7 +85,18 @@ impl ReadHolders {
 
     #[must_use]
     pub(crate) fn reads_file(&self, file: &HeldFile) -> bool {
-        self.files.contains(file)
+        match file {
+            HeldFile::Kept { id } => self.copy(id).is_some(),
+            HeldFile::Mail { .. } | HeldFile::Drive { .. } | HeldFile::Upload { .. } => {
+                self.files.contains(file)
+            }
+        }
+    }
+
+    /// The file `id` as a turn of the conversation keeps it.
+    #[must_use]
+    pub(crate) fn copy(&self, id: &AttachmentId) -> Option<&Enclosed> {
+        self.copies.iter().find(|copy| copy.id == *id)
     }
 
     /// Whether the message `message`, a notmuch id, was read.

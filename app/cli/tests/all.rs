@@ -77,6 +77,8 @@ mod junk;
 mod live_blocks;
 #[path = "mail.rs"]
 mod mail;
+#[path = "mail_pdf.rs"]
+mod mail_pdf;
 #[path = "markup.rs"]
 mod markup;
 #[path = "mcp.rs"]

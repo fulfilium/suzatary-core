@@ -318,6 +318,18 @@ pub(crate) enum Chips<'a> {
     Conversation(&'a str),
 }
 
+impl Chips<'_> {
+    /// The placeholders in `text` that these draw as chips.
+    pub(crate) fn held(self, text: &str) -> Vec<&str> {
+        match self {
+            Chips::None => Vec::new(),
+            Chips::Mail | Chips::Conversation(_) => suzatary_held::held_value::spellings(text)
+                .map(|(place, _)| &text[place])
+                .collect(),
+        }
+    }
+}
+
 /// `who` says whose words these are, and so that their references are linked, reading as what
 /// `names` holds of them.
 #[must_use]

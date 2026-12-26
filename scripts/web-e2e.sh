@@ -356,6 +356,14 @@ cat > "$script" <<'SCRIPT'
     "reply": "{\"say\": \"Here is the reply.\", \"calls\": [{\"verb\": \"propose_email\", \"args\": {\"account\": \"her@example.invalid\", \"to\": \"counsel@example.test\", \"subject\": \"The reply whose answer is lost\", \"body\": \"This one goes, and the page never hears back.\", \"why\": \"Testing that a card asks the box what a lost tap did.\", \"sources\": \"todo:life/file-permit\"}}]}"
   },
   {
+    "when": "answer with held files",
+    "reply": "{\"say\": \"Here is the email from the registry, on one page.\\n\\n[file Your approval notice.pdf, 14.5 KB · tap to show · held:file:HELD_HANDLE.file]\\n\\n- *The letter:* [file Permit_letter_2.pdf, 9.1 KB · tap to show · held:file:HELD_HANDLE.file], two pages\\n- *The fee:* paid in May\"}"
+  },
+  {
+    "when": "answer with a held file in its sentence",
+    "reply": "{\"say\": \"Here is the email from the registry, on one page.\\n[file Your approval notice.pdf, 14.5 KB · tap to show · held:file:HELD_HANDLE.file]\"}"
+  },
+  {
     "when": "propose_email",
     "reply": "{\"say\": \"Proposed. Tap it when you are happy with the wording.\"}"
   },
@@ -513,6 +521,9 @@ SCRIPT
 # A "take your time" round waits for this file, which a scene writes; a Stop ends the wait too.
 release="$work/model-release"
 sed -i "s|MODEL_RELEASE|$release|" "$script"
+# A held file's handle is its source in URL-safe base64.
+handle=$(printf '%s' "FromMail(message='fixture-approval-notice@example.test', name='approval-notice.pdf')" | base64 -w0 | tr '+/' '-_' | tr -d '=')
+sed -i "s|HELD_HANDLE|$handle|g" "$script"
 # The fixture box's executor reads this file at each pass: empty answers, `hold` leaves asks waiting, `refuse <words>` declines.
 asks_switch="$work/asks-switch"
 : >"$asks_switch"

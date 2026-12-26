@@ -79,6 +79,7 @@ mod tests {
             upload_index: _,
             kept: _,
             pdf: _,
+            print: _,
             tapped: _,
             configuration: _,
             watches: _,

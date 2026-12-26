@@ -1,5 +1,5 @@
-//! A file the box holds back (`crate::held_value`): one of the three sources a reader hands a
-//! model a withheld file from.
+//! A file the box holds back (`crate::held_value`): a withheld file, by the source a
+//! reader read it from, or a file a conversation keeps.
 
 use prodrome_data::literal::codec::Literal as _;
 use prodrome_data::literal::{Table, parse_literal, print_literal};
@@ -24,9 +24,14 @@ pub enum HeldFile {
         /// Its name in the upload store.
         id: AttachmentId,
     },
+    /// A file a conversation keeps: one read into it, or one the secretary made there.
+    Kept {
+        /// Its SHA-256, the id its turn names.
+        id: AttachmentId,
+    },
 }
 
-/// A source no reader withholds a file from.
+/// A source no held file is read from.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[error("{0} is not a file the box holds back")]
 pub struct NotHeld(pub String);
@@ -42,6 +47,7 @@ impl HeldFile {
             },
             Self::Drive { path } => AttachmentSource::Drive { path: path.clone() },
             Self::Upload { id } => AttachmentSource::Upload { id: id.clone() },
+            Self::Kept { id } => AttachmentSource::Kept { id: id.clone() },
         }
     }
 
@@ -69,9 +75,8 @@ impl TryFrom<AttachmentSource> for HeldFile {
             AttachmentSource::Mail { message, name } => Ok(Self::Mail { message, name }),
             AttachmentSource::Drive { path } => Ok(Self::Drive { path }),
             AttachmentSource::Upload { id } => Ok(Self::Upload { id }),
-            source @ (AttachmentSource::Kept { .. } | AttachmentSource::Repo { .. }) => {
-                Err(NotHeld(source.describe()))
-            }
+            AttachmentSource::Kept { id } => Ok(Self::Kept { id }),
+            source @ AttachmentSource::Repo { .. } => Err(NotHeld(source.describe())),
         }
     }
 }
@@ -103,12 +108,15 @@ mod tests {
                 HeldFile::Upload { id: id.clone() },
                 format!("FromUpload(id='{id}')"),
             ),
+            (
+                HeldFile::Kept { id: id.clone() },
+                format!("FromKept(id='{id}')"),
+            ),
         ] {
             assert_eq!(file.print(), printed);
             assert_eq!(HeldFile::parse(&printed), Ok(file));
         }
         for never in [
-            format!("FromKept(id='{id}')"),
             format!(
                 "FromRepo(repo='a/b', path='w2.pdf', at='{}')",
                 "0".repeat(40)

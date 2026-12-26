@@ -68,7 +68,10 @@ pub fn open(
                 ))
             })?;
             Ok(Opened {
-                name: format!("file-{}", &id.as_str()[..12]),
+                name: read.copy(id).map_or_else(
+                    || format!("file-{}", &id.as_str()[..12]),
+                    |copy| copy.name.clone(),
+                ),
                 media: Enclosure::sniff(&bytes)
                     .map_or("application/octet-stream", Enclosure::as_str)
                     .to_owned(),

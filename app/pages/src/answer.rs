@@ -10,8 +10,9 @@ use ts_rs::TS;
 use viewtree::Attr::{Class, Title, Type};
 use viewtree::{Node, view};
 
+use crate::chrome::{Chips, prose};
 use crate::named::Names;
-use crate::part::{Part, part};
+use crate::part::{Part, Tag, part};
 use crate::worded::Worded;
 
 /// The HTML a block is drawn as, if it has any.
@@ -40,14 +41,27 @@ fn worded(b: &BlockRow, names: Names<'_>) -> Worded {
     }
 }
 
+/// A block, then a chip for each held value it names; a block that is nothing else is its chips.
+fn chipped<M>(b: &BlockRow, names: Names<'_>, chips: Chips<'_>) -> Vec<Node<M>> {
+    let held = chips.held(&b.source);
+    let rest = held
+        .iter()
+        .fold(b.source.clone(), |rest, chip| rest.replacen(chip, "", 1));
+    let drawn = (held.is_empty() || !rest.trim().is_empty()).then(|| block(worded(b, names)));
+    let chips =
+        (!held.is_empty()).then(|| prose(Tag::Div, "answerheld", &held.join(" "), None, chips));
+    drawn.into_iter().chain(chips).collect()
+}
+
 pub(crate) fn blocks<M: Clone>(
     blocks: &[BlockRow],
     names: Names<'_>,
+    chips: Chips<'_>,
     copied: impl Fn(String) -> M,
 ) -> Node<M> {
     view! { Div "turnanswer" [
         blocks.iter().map(|b| view! { Div "answerblockwrap" [
-            block(worded(b, names)),
+            chipped(b, names, chips),
             (b.drawing == BlockDrawing::Refused).then(|| view! { P "answerrefused" ["This block could not be drawn."] }),
             copy("Copy", "copyblock", copied(b.plain.clone())),
         ] }).collect::<Vec<_>>(),

@@ -51,7 +51,7 @@ fn serving(tag: &str, login: &str, acts: bool) -> common::Running {
         .start()
 }
 
-fn revealing(url: &str, body: &serde_json::Value) -> String {
+pub(crate) fn revealing(url: &str, body: &serde_json::Value) -> String {
     let escaped = |text: &str| -> String {
         text.bytes()
             .map(|byte| match byte {
@@ -70,7 +70,7 @@ fn revealing(url: &str, body: &serde_json::Value) -> String {
     }
 }
 
-fn answered(response: ureq::http::Response<ureq::Body>) -> (u16, String) {
+pub(crate) fn answered(response: ureq::http::Response<ureq::Body>) -> (u16, String) {
     let status = common::status(&response);
     let mut response = response;
     let text = response.body_mut().read_to_string().expect("a body");
@@ -461,7 +461,7 @@ fn a_trusted_device_opens_a_held_file_its_conversation_read_and_the_box_keeps_no
     );
 
     // A handle a model could forge: a file the conversation never read, the right file in a
-    // conversation that never read it, a source no reader withholds, and a file's handle with
+    // conversation that never read it, a kept file no turn of it holds, and a file's handle with
     // no conversation.
     let other = conversation(&running.base, "hello");
     let kept = format!(
@@ -480,7 +480,7 @@ fn a_trusted_device_opens_a_held_file_its_conversation_read_and_the_box_keeps_no
         ),
         (
             serde_json::json!({ "handle": kept, "conversation": id }),
-            400,
+            403,
         ),
         (asking(&Handle::File(attached(W2_MESSAGE)), None), 400),
     ] {

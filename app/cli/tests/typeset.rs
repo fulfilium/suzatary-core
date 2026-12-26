@@ -77,6 +77,18 @@ impl Drop for Load {
     }
 }
 
+/// A file differs from run to run in nothing, so the child's is the one made in process.
+#[test]
+fn the_child_prints_the_file_the_compile_prints_in_process() {
+    use suzatary_todo::printing::Print as _;
+    let job = suzatary_todo::template::Job::text("Renew *passport* 日");
+    let printed = closed().print(&job);
+    assert_eq!(printed, suzatary_io_typeset::typeset::print(&job));
+    let printed = printed.expect("a file");
+    assert!(printed.pdf.starts_with(b"%PDF-"));
+    assert_eq!(printed.undrawn, ["日".to_owned()].into());
+}
+
 /// A busy box slows a compile down without adding to its CPU time, so a short text compiles.
 #[test]
 fn a_short_text_compiles_while_the_box_is_busy() {

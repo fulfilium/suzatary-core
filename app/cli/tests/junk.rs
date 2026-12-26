@@ -45,25 +45,7 @@ fn fakes(tag: &str) -> Fakes {
 }
 
 fn call(fakes: &Fakes, verb: &str, args: Value) -> Result<Value, suzatary_base::refusal::Refusal> {
-    let deployment = common::deployment([], []);
-    let policy = common::chain();
-    let chains = [suzatary_secretary::secretary::Bound {
-        name: "life",
-        caps: fakes.secretary(),
-        policy: &policy,
-    }];
-    let Value::Object(args) = args else {
-        panic!("arguments are an object: {args}");
-    };
-    suzatary_secretary::secretary::call(
-        &deployment,
-        &suzatary_connect::settings::Settables::default(),
-        &chains,
-        &suzatary_base::conversation_id::DEFAULT.clone(),
-        verb,
-        &args,
-    )
-    .map(|answer| answer.value)
+    common::call_in(fakes, &suzatary_base::conversation_id::DEFAULT, verb, args)
 }
 
 #[test]

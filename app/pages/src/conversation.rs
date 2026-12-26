@@ -11,6 +11,7 @@ use suzatary_base::opaque::Opaque;
 use suzatary_api::wire::Frame;
 use suzatary_base::reference::{Reference, mentions};
 use suzatary_conversations::secretary::store::ConversationState;
+use suzatary_held::held_value::described;
 use suzatary_lines::secretary::skew::Skew;
 use suzatary_memory::secretary::erasure::Erasure;
 use suzatary_topics::secretary::rounds::{About, Above, Grouped, Round};
@@ -1773,7 +1774,9 @@ fn turn_body(
         (Some(g), _) => {
             view! { Div "turntext turngone" {Data("gone") => gone_why(g)} [t.text.as_str()] }
         }
-        (None, Some(blocks)) => answer::blocks(blocks, names, Msg::Copy),
+        (None, Some(blocks)) => {
+            answer::blocks(blocks, names, Chips::Conversation(&m.id), Msg::Copy)
+        }
         (None, None) => prose(
             crate::part::Tag::Div,
             "turntext",
@@ -1894,7 +1897,7 @@ fn turn(
 
 fn family(verb: &str) -> &str {
     match verb {
-        "search" | "show" | "thread" => "mail",
+        "search" | "show" | "thread" | "mail_pdf" => "mail",
         "todo_show" | "list_open_todos" | "todo_add" | "todo_update" => "todos",
         "context" | "briefing" | "briefing_delta" => "notes",
         v if v.starts_with("propose_") => "proposals",
@@ -2149,7 +2152,7 @@ fn place(m: &Model) -> Node<Msg> {
                         Some(Reading::Loading | Reading::Error { .. }) | None => Worded::source(source, names),
                     })
                 }).collect::<Vec<_>>(),
-                (!tail.is_empty()).then(|| view! { Div "answertail" [tail.as_str()] }),
+                (!tail.is_empty()).then(|| view! { Div "answertail" [described(tail)] }),
             ] },
         ],
         Landing::Done => vec![view! { Div "answerdone" }],
