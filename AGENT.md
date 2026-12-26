@@ -95,7 +95,7 @@ take some effort: there is no shortcut for them today.
    $ sudo systemctl try-restart nix-daemon.service
    ```
    The cache holds the app for arm64 boxes (`uname -m` prints `aarch64`), so these download
-   it. An `x86_64` box builds it from source.
+   it once the commit they lock is published. An `x86_64` box builds it from source.
 3. **A Tailscale account, with the box and their phone on it.**
    1. Sign up at <https://login.tailscale.com/start>.
    2. Install Tailscale on the box. On NixOS, add `services.tailscale.enable = true;` and
@@ -506,10 +506,11 @@ run it again.
 
 A new box follows no revision yet, and it runs only one that a person or a deploy
 pinned on it. So the person pins the revision that their committed lock names, once, with
-the script in the checkout from §4.1:
+the script in the checkout from §4.1, naming the address and branch of the app. A lock that
+names another is refused.
 
 ```console
-$ bash ~/src/suzatary/scripts/followed.sh first /home/ada/secretary
+$ bash ~/src/suzatary/scripts/followed.sh first /home/ada/secretary <upstream> master
 ```
 
 It prints the branch and the revision. After this, `scripts/deploy.sh` moves the pin, and

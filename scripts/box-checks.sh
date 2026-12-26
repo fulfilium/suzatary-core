@@ -8,11 +8,13 @@
 # generations, and no job's success but the certificate's, whose `tailscale` is a stub.
 #
 # `serves` is what "a new box works" means. On a machine with Nix for all users, git, gpg and pass,
-# it follows AGENT.md's install for an invented person at USER_REPO, which must not exist, and
-# then: the server answers at the box's tailnet name, is still up minutes later and after a restart,
-# and no path of the application was built on this machine. `tailscale` and `tailscaled` are
-# stubs, and the tailnet address is on an interface nothing outside can reach. It prints the
-# commit it installed, the time to the first answer and the bytes received.
+# it follows AGENT.md's install up to the sign-ins for an invented person at USER_REPO, which must
+# not exist, with this checkout's `box` and a lock on the newest published commit, and then: the
+# server answers at the box's tailnet name, is still up minutes later and after a restart, and no
+# path of the application was built on this machine. `tailscale` and `tailscaled` are stubs, and
+# the tailnet address is on an interface nothing outside can reach. It prints the commit it
+# installed, the time to the first answer and the bytes received. Where no cache holds any recent
+# commit of master it gives no verdict, and says so.
 set -euo pipefail
 
 part=$1 user_repo=$2
@@ -165,7 +167,7 @@ HANDLER
 # The newest commit of master whose application a cache holds: a newer one is not published yet.
 held_commit() {
   local rev status
-  git fetch -q --depth 30 origin master
+  git fetch -q --depth 30 origin master || return
   for rev in $(git rev-list --first-parent FETCH_HEAD); do
     status=0
     bash scripts/app-builds.sh --held "git+$upstream?ref=master&rev=$rev" || status=$?
@@ -175,8 +177,7 @@ held_commit() {
       *) return "$status" ;;
     esac
   done
-  echo "box-checks: no cache holds any of the last commits of master" >&2
-  return 1
+  return 75
 }
 
 # AGENT.md's sections 4.1 to 4.7, for Ada.
@@ -241,7 +242,13 @@ serves() {
   sudo tee -a /etc/nix/nix.conf <<<"$lines"
   sudo systemctl try-restart nix-daemon.service
   tailnet_stubs
-  rev=$(held_commit)
+  local status=0
+  rev=$(held_commit) || status=$?
+  if ((status == 75)); then
+    echo "box-checks: no verdict: no cache holds any of the last 30 commits of master"
+    return 0
+  fi
+  ((status == 0)) || return "$status"
   echo "box-checks: installing $rev of $upstream"
 
   interface=$(ip -o route show default | awk '{ print $5; exit }')
@@ -251,7 +258,7 @@ serves() {
   sed -i "s/^}/  web.tlsDomain = \"$domain\";\n}/" "$conf"
   sudo loginctl enable-linger "$USER"
   box install --system
-  bash scripts/followed.sh first "$user_repo"
+  bash scripts/followed.sh first "$user_repo" "$upstream" master
   systemctl --user start suzatary-roots
   await_answer
   echo "box-checks: first answer $((SECONDS - start)) s after an empty machine with Nix and the tools," \

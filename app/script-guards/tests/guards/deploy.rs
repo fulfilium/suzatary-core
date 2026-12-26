@@ -2006,16 +2006,18 @@ fn a_new_box_pins_what_its_committed_lock_names_once() {
     let path = std::env::var_os("PATH").unwrap_or_default();
     let path = std::env::join_paths(std::iter::once(bin).chain(std::env::split_paths(&path)))
         .expect("a PATH");
-    let pin_first = |rev: &str| {
+    let pin_from = |rev: &str, remote: &str, branch: &str| {
         isolated(Command::new(repo().join("scripts").join("followed.sh")))
             .arg("first")
             .arg(&user)
+            .args([remote, branch])
             .env("PATH", &path)
             .env("REMOTE", &f.remote)
             .env("REV", rev)
             .output()
             .expect("runs")
     };
+    let pin_first = |rev: &str| pin_from(rev, &f.remote, "master");
     let refused = |rev: &str, why: &str| {
         let out = pin_first(rev);
         assert!(!out.status.success(), "{why}");
@@ -2025,6 +2027,15 @@ fn a_new_box_pins_what_its_committed_lock_names_once() {
     run_git(&user, &["add", "-A"]);
     run_git(&user, &["commit", "-q", "-m", "Begin"]);
     refused(&f.side, "is not a commit of the first-parent chain");
+    for (remote, branch) in [("elsewhere", "master"), (f.remote.as_str(), "other")] {
+        let out = pin_from(&f.first, remote, branch);
+        assert!(!out.status.success(), "{remote} {branch}");
+        assert!(
+            text(&out.stderr).contains("the lock names"),
+            "{}",
+            text(&out.stderr)
+        );
+    }
     let pinned = pin_first(&f.first);
     assert!(pinned.status.success(), "{}", text(&pinned.stderr));
     let admitted = isolated(Command::new(repo().join("scripts").join("followed.sh")))

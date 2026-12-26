@@ -7,8 +7,9 @@
 #   followed.sh check <mirror> <remote> <branch> <rev>    <rev> is on <branch>'s first-parent chain
 #   followed.sh pin <mirror> <rev> <branch>               record the pin; the last pin becomes `previous`
 #   followed.sh admit <mirror> <remote> <branch> <rev>    <rev> was pinned here (or is `previous`) and checks
-#   followed.sh first <user_repo>                         a box that follows nothing yet: pin what the
-#                                                         committed lock names, run by a person
+#   followed.sh first <user_repo> <remote> <branch>       a box that follows nothing yet: pin what the
+#                                                         committed lock names on <branch> of
+#                                                         <remote>, both named by the person
 #
 # Only the first-parent chain went through a gate. The mirror lives in this box's .git, so a lock
 # moved by a push (a leaked token, anyone) names a revision no deploy here pinned and is refused;
@@ -100,8 +101,8 @@ case "$verb" in
     on_chain "$mirror" "$remote" "$branch" "$rev"
     ;;
   first)
-    [ "$#" -eq 2 ] || die "usage: followed.sh first <user_repo>"
-    user="$2"
+    [ "$#" -eq 4 ] || die "usage: followed.sh first <user_repo> <remote> <branch>"
+    user="$2" remote="$3" branch="$4"
     lock="$user/flake.lock"
     mirror="$(git -C "$user" rev-parse --absolute-git-dir)/suzatary-followed.git" \
       || die "$user is not a git repository"
@@ -113,8 +114,11 @@ case "$verb" in
     locked() {
       nix eval --raw --file "$(dirname "${BASH_SOURCE[0]}")/../nix/app-input.nix" --argstr lock "$lock" "$1"
     }
-    remote="$(locked lockedUrl)"
-    branch="$(locked lockedRef)"
+    # A push can write the lock, so it may not choose what this box follows.
+    url="$(locked lockedUrl)"
+    ref="$(locked lockedRef)"
+    [ "$url" = "$remote" ] && [ "$ref" = "$branch" ] \
+      || die "the lock names $ref of $url, not $branch of $remote"
     rev="$(locked revision)"
     fetch "$mirror" "$remote" "$branch"
     on_chain "$mirror" "$remote" "$branch" "$rev"
