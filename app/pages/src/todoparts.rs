@@ -488,9 +488,9 @@ pub(crate) enum Goes {
 impl Acting {
     pub(crate) const fn goes(self) -> Goes {
         match self {
-            Acting::Verb(Verb::Done) => Goes::Pile { said: "done" },
-            Acting::Verb(Verb::Tend) => Goes::Pile { said: "did it" },
-            Acting::Verb(Verb::Cancel) => Goes::Pile { said: "cancelled" },
+            Acting::Verb(Verb::Done) => Goes::Pile { said: "Done" },
+            Acting::Verb(Verb::Tend) => Goes::Pile { said: "Did it" },
+            Acting::Verb(Verb::Cancel) => Goes::Pile { said: "Cancelled" },
             Acting::Verb(Verb::Reopen) | Acting::Undo(Verb::Done | Verb::Cancel) => Goes::List,
             Acting::Verb(Verb::Confirm)
             | Acting::Undo(Verb::Tend | Verb::Reopen | Verb::Confirm)
