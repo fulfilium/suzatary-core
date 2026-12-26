@@ -2595,8 +2595,8 @@ const SHOTS: readonly Shot[] = [
         await page.evaluate(`[...document.querySelectorAll("[data-pile] ${PILE_STATE}")].find((w) => w.textContent === ${JSON.stringify(said)}).scrollIntoView({ block: "center" })`);
       }
       if (name === "card-undone") {
-        await page.waitFor(`document.querySelector("#toast button") !== null`, { timeout: 4000 });
-        await tapped(page, "#toast button");
+        await page.waitFor(`document.querySelector("#toast:not([hidden]) button") !== null`, { timeout: 4000 });
+        await tapped(page, "#toast:not([hidden]) button");
         await page.waitFor(`document.querySelector('${card} .act-confirm') !== null && document.getElementById("toast")?.hidden !== false`, { timeout: 4000 });
         await page.evaluate(`document.querySelector('${card}').scrollIntoView({ block: "center" })`);
       }
