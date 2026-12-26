@@ -369,10 +369,10 @@ proptest! {
                 })),
                 Standing::Ui(ev) => inbox::Msg::Card(key.clone(), ev),
                 Standing::Answer(answer) => inbox::Msg::Host(Box::new(Input::Answered {
-                    ask: card::Asking::Act {
+                    ask: inbox::Ask::Card(card::Asking::Act {
                         key: key.clone(),
                         then: card::Then { yes: true },
-                    },
+                    }),
                     answer: match answer {
                         Some(true) => Answer::Done { body: Text::printed(&json!({})) },
                         Some(false) => Answer::Refused { status: 409, words: "refused".to_owned() },
