@@ -388,11 +388,6 @@ impl Model {
         self.tiles = settled(self.tiles.clone(), &self.dock);
     }
 
-    #[must_use]
-    pub fn workspace(&self) -> String {
-        self.tiles.workspace().href()
-    }
-
     /// The tree's print, `#` first, without the secretary beside the pages unless it has the
     /// focus.
     #[must_use]
