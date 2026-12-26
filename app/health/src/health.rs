@@ -278,6 +278,14 @@ impl<K: Ord + Clone> Healths<K> {
         Self(joined)
     }
 
+    /// The register of the sources `keep` holds. A reader of what is declared now reads this;
+    /// the whole register forgets nothing, so it also holds sources that are gone.
+    #[must_use]
+    pub fn only(mut self, keep: impl Fn(&K) -> bool) -> Self {
+        self.0.retain(|source, _| keep(source));
+        self
+    }
+
     /// One source's reading, `None` for a source nothing has reported.
     #[must_use]
     pub fn reading<Q: Ord + ?Sized>(&self, source: &Q) -> Option<Reading>
@@ -504,6 +512,18 @@ mod tests {
     }
 
     proptest! {
+        /// Results of a source that is not kept change no reading of the restricted register.
+        #[test]
+        fn results_outside_the_kept_sources_change_nothing(
+            results in proptest::collection::vec(result(), 0..24),
+            others in proptest::collection::vec(result(), 0..24),
+        ) {
+            let kept = |source: &String| source.as_str() == "a0@example.test";
+            let outside: Vec<_> = others.into_iter().filter(|(account, ..)| *account != 0).collect();
+            let with = healths(&results).join(&healths(&outside));
+            prop_assert_eq!(with.only(kept), healths(&results).only(kept));
+        }
+
         /// The register reads as its meaning, over any set of results in any order.
         #[test]
         fn the_reading_is_the_latest_result_and_how_long_it_has_held(
