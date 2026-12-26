@@ -24,6 +24,7 @@ mod secretary;
 mod settings;
 mod shell;
 mod thread;
+mod today;
 mod todo;
 mod todos;
 mod typstlist;

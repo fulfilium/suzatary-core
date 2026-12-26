@@ -12,9 +12,9 @@ use suzatary_base::refusal::{Refusal, shown};
 use suzatary_base::zone::{Moment, Zone};
 use suzatary_inbox::situations;
 use suzatary_record::level::Level;
-use suzatary_record::moves::{self, MoveEdit, Moving};
+use suzatary_record::moves::{Due, MoveEdit, Moving};
 use suzatary_record::record::{Sides, TodoEvent};
-use suzatary_record::todo::Patch;
+use suzatary_record::todo::{Cycle, Patch, Price, TodoPatch};
 use suzatary_signatures::believed::Believed;
 use suzatary_todo::authoring;
 use suzatary_todo::held::Held;
@@ -22,7 +22,9 @@ use suzatary_todo::members;
 use suzatary_todo::waits::Waits;
 
 use crate::routes::todo_id;
-use crate::wire::{Attachment, Gives, Levelled, Membership, Moved, NewTodo, Spelled, UpdateTodo};
+use crate::wire::{
+    Attachment, Edited, Gives, Grouped, Levelled, NewTodo, Spelled, Timing, UpdateTodo,
+};
 
 /// What a write is judged against besides the chain's own events.
 #[derive(Clone, Copy)]
@@ -315,33 +317,92 @@ pub fn level(
     set_level(sides, &new, at, actor, writing)
 }
 
-/// A todo's moves as a person edited them, through the function `todo update --moves` runs.
+/// One Save of the Edit sheet: an event for each part of the todo that changes, then one for each
+/// group.
 ///
 /// # Errors
-/// A situation, a level or the day is refused, or `revise_moves` refuses the moves.
-pub fn moves(
+/// A part is refused, in the words a person reads, or nothing changes.
+pub fn edit(
     sides: &Sides,
-    moved: &Moved,
+    edited: &Edited,
     at: Datetime,
     actor: &str,
     writing: Writing<'_>,
+    typeset: &dyn Typeset,
 ) -> Result<Written, Refusal> {
-    let Moved { todo, edits, due } = moved;
-    let edits = edits
-        .iter()
-        .map(move_edit)
-        .collect::<Result<_, Refusal>>()?;
-    let due = match due {
+    let Edited {
+        todo,
+        body,
+        detail,
+        waiting_on,
+        timing,
+        goals,
+        groups,
+    } = edited;
+    let now = Moment {
+        at,
+        zone: writing.zone,
+    };
+    let patch = TodoPatch {
+        body: body.clone().into(),
+        detail: detail.clone().into(),
+        clear_waiting_on: waiting_on.as_deref() == Some(""),
+        waiting_on: waiting_on.clone().into(),
+        price: match timing {
+            Some(Timing::Every { days }) => Patch::Set(Price::Recur(Cycle::every(*days))),
+            Some(Timing::Due { .. } | Timing::Never) | None => Patch::Keep,
+        },
+        rationale: match timing {
+            Some(Timing::Every { .. }) => Patch::Set(APP_RATIONALE.to_owned()),
+            Some(Timing::Due { .. } | Timing::Never) | None => Patch::Keep,
+        },
+        ..TodoPatch::default()
+    };
+    let mut events = Vec::new();
+    if !patch.is_empty() {
+        let update = UpdateTodo {
+            todo: todo.clone(),
+            patch,
+            note: String::new(),
+        };
+        events.push(self::update(sides, &update, at, actor, writing, typeset)?.event);
+    }
+    let due = match timing {
         None => Patch::Keep,
-        Some(day) => Patch::Set(moves::text::due(day).map_err(Refusal::bad_request)?),
+        Some(Timing::Due { day }) => Patch::Set(Due::Day(*day)),
+        Some(Timing::Every { .. } | Timing::Never) => Patch::Set(Due::Never),
     };
-    let moving = Moving {
+    match timing {
+        Some(Timing::Due { .. } | Timing::Never) => {
+            let held = Held::read(sides, todo_id(todo)?, at, writing.untrusted)?;
+            events.extend(authoring::stop_repeating(&held, now, actor)?);
+        }
+        Some(Timing::Every { .. }) | None => {}
+    }
+    if timing.is_some() || !goals.is_empty() {
+        let moving = Moving {
+            todo: todo.clone(),
+            edits: goals
+                .iter()
+                .map(move_edit)
+                .collect::<Result<_, Refusal>>()?,
+            due,
+            why: String::new(),
+        };
+        let revised = authoring::effects_after(sides, &moving, now, actor, writing.untrusted)?;
+        events.extend(revised);
+    }
+    for Grouped { group, how } in groups {
+        events.push(regroup(sides, group, todo, *how, at, actor, writing)?);
+    }
+    let mut events = events.into_iter();
+    Ok(Written {
+        event: events
+            .next()
+            .ok_or_else(|| Refusal::bad_request("Nothing is changed yet."))?,
         todo: todo.clone(),
-        edits,
-        due,
-        why: String::new(),
-    };
-    revise_moves(sides, &moving, at, actor, writing)
+        follows: events.collect(),
+    })
 }
 
 fn move_edit(said: &Gives) -> Result<MoveEdit, Refusal> {
@@ -441,31 +502,22 @@ pub fn update(
     })
 }
 
-/// One todo attached to a group or detached from it, through the function `todo update
-/// --members` runs. The group's id is the written todo.
-///
-/// # Errors
-/// The group is not on the chain, or the revision is refused, in the words a person reads.
-pub fn regroup(
+/// `member` attached to `group` or detached from it, as a revision of the group.
+fn regroup(
     sides: &Sides,
-    request: &Membership,
+    group: &str,
+    member: &str,
+    how: Attachment,
     at: Datetime,
     actor: &str,
     writing: Writing<'_>,
-) -> Result<Written, Refusal> {
-    let Membership { group, member, how } = request;
-    let group = todo_id(group)?.to_owned();
+) -> Result<TodoEvent, Refusal> {
     let member = TodoId::new(todo_id(member)?).map_err(|e| Refusal::bad_request(e.to_string()))?;
     let (add, remove) = match how {
         Attachment::Attach => (vec![Edge::to(member)], Vec::new()),
         Attachment::Detach => (Vec::new(), vec![Referent::Here(member)]),
     };
-    let event = recomposed(sides, &group, &add, &remove, at, actor, writing)?;
-    Ok(Written {
-        todo: group,
-        event,
-        follows: Vec::new(),
-    })
+    recomposed(sides, todo_id(group)?, &add, &remove, at, actor, writing)
 }
 
 /// `group` with `add` attached and `remove` detached, through the function `todo update

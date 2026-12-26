@@ -12,7 +12,7 @@ use crate::chrome::{self, Chrome, Masthead, Shape, Status, told};
 use crate::needsyou::Route;
 use crate::places::Place;
 use crate::runtime::{self, Context, Effect, Listening, Local};
-use crate::zone;
+use crate::zone::Today;
 use prosopon::{Slot, read, watch};
 
 #[derive(Debug, Clone, FromJson, TS)]
@@ -34,13 +34,19 @@ pub enum Hold {
 
 viewtree::kinded!(Hold: Chats, Found, Route);
 
-pub type Ask = chats::Asking;
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Ask {
+    Search(chats::Asking),
+    Day,
+}
+
+viewtree::kinded!(Ask: Search, Day);
 pub type Input = runtime::Input<Hold, Ask>;
 
 #[derive(Debug, Clone)]
 pub struct Model {
     context: Context,
-    now: i64,
+    today: Today,
     chats: chats::List,
     search: Searching,
     /// The conversation the address has open.
@@ -68,7 +74,7 @@ impl Program for Conversations {
     fn init(f: Flags) -> (Model, Vec<Self::Effect>) {
         let m = Model {
             context: f.context,
-            now: f.now,
+            today: Today::at(f.now),
             chats: chats::List::default(),
             search: Searching::default(),
             current: None,
@@ -83,6 +89,7 @@ impl Program for Conversations {
             Some(watch(Hold::Chats, Local::Conversations)),
             Some(watch(Hold::Route, Local::Route)),
             m.search.listening(Hold::Found),
+            Some(m.today.ends(&m.context.offsets, Ask::Day)),
         ]
         .into_iter()
         .flatten()
@@ -115,9 +122,13 @@ impl Program for Conversations {
                     }
                 }
                 Input::Answered {
-                    ask: chats::Asking::Rested(n),
+                    ask: Ask::Search(chats::Asking::Rested(n)),
                     ..
                 } => m.search.rested(n),
+                Input::Answered {
+                    ask: Ask::Day,
+                    answer,
+                } => m.today.heard(answer),
                 Input::Moved { .. } | Input::Kept { .. } => {}
                 Input::Changed { ask, .. }
                 | Input::Heard { ask, .. }
@@ -125,13 +136,13 @@ impl Program for Conversations {
                 | Input::Lost { ask } => match ask {},
             },
             Msg::Chats(ev) => m.chats.update(ev),
-            Msg::Searched(words) => return m.search.typed(words, |a| a),
+            Msg::Searched(words) => return m.search.typed(words, Ask::Search),
         }
         Vec::new()
     }
 
     fn view(m: &Model) -> Node<Msg> {
-        let today = zone::day_ms(&m.context.offsets, m.now);
+        let today = m.today.day(&m.context.offsets);
         let c = Chrome {
             class: "chats conversations",
             width: chrome::Width::Column,

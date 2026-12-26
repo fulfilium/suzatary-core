@@ -36,11 +36,6 @@ pub(crate) struct TodoAt {
     at: Datetime,
 }
 
-pub(crate) struct Treeing {
-    at: Datetime,
-    by: wire::TreeBy,
-}
-
 pub(crate) struct Since(prodrome_store::store::frontier::Since);
 
 pub(crate) struct Wanted(query::Hashes);
@@ -100,15 +95,6 @@ impl Params for TodoRef {
             chain: chain.policy.name.clone(),
             id: TodoId::new(text)
                 .map_err(|_| Refusal::not_found(format!("{text:?} is not a todo id")))?,
-        })
-    }
-}
-
-impl Params for Treeing {
-    fn parse(asked: &Asked, chain: &Chained) -> Result<Self, Refusal> {
-        Ok(Self {
-            at: moment(asked, chain)?,
-            by: query::tree_by(asked.query("by"))?,
         })
     }
 }
@@ -225,16 +211,6 @@ pub(crate) fn todo(call: &Call<Reader, TodoAt, ()>) -> Result<Json<wire::TodoPay
         &call.state.chains_read().set(call.params.at),
         &call.params.id,
         builder,
-    )
-    .map(Json)
-}
-
-/// `GET …/tree`: the open list as a tree.
-pub(crate) fn tree(call: &Call<Reader, Treeing, ()>) -> Result<Json<wire::TreePayload>, Refusal> {
-    routes::tree(
-        &call.chain.policy,
-        &call.state.chains_read().set(call.params.at),
-        call.params.by,
     )
     .map(Json)
 }

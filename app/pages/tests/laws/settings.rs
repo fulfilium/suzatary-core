@@ -39,11 +39,11 @@ fn overview() -> impl Strategy<Value = Value> {
 fn device() -> impl Strategy<Value = Value> {
     prop::sample::select(vec![
         json!(null),
-        json!({"persist": {"type": "Granted"}, "usage": {"bytes": 1024.0, "count": 1}, "budget": 1e6, "host": "box.example.ts.net",
+        json!({"persist": {"type": "Granted"}, "usage": {"bytes": 1024.0, "count": 1}, "budget": 1e6, "host": "box.example.ts.net", "left_out": [],
             "signing": {"type": "Keyed", "key": "ab".repeat(32), "standing": "untrusted"}}),
-        json!({"persist": {"type": "Granted"}, "usage": {"bytes": 1024.0, "count": 1}, "budget": 1e6, "host": "box.example.ts.net",
+        json!({"persist": {"type": "Granted"}, "usage": {"bytes": 1024.0, "count": 1}, "budget": 1e6, "host": "box.example.ts.net", "left_out": [],
             "signing": {"type": "Keyed", "key": "ab".repeat(32), "standing": "trusted"}}),
-        json!({"persist": {"type": "Denied"}, "usage": {"bytes": 0.0, "count": 0}, "budget": 1e6, "host": "box.example.ts.net",
+        json!({"persist": {"type": "Denied"}, "usage": {"bytes": 0.0, "count": 0}, "budget": 1e6, "host": "box.example.ts.net", "left_out": [],
             "signing": {"type": "Unreadable", "e": "it does not read"}}),
     ])
 }
@@ -522,4 +522,45 @@ fn a_moved_register_digest_asks_the_overview_again() {
     assert!(!again(&rt.step(heard("a")).1), "the opening word");
     assert!(!again(&rt.step(heard("a")).1), "the same digest");
     assert!(again(&rt.step(heard("b")).1), "a moved digest");
+}
+
+/// Enter in the code field and the button beside it agree: a blank code pairs nothing, and a
+/// typed one asks the box.
+#[test]
+fn a_blank_code_pairs_nothing() {
+    let silent = |typed: &str| {
+        let (mut rt, _) = Runtime::<settings::Settings>::start(settings::Flags {
+            context: context(false),
+            at: settings::Section::Top,
+        });
+        let device = json!({"persist": {"type": "Granted"}, "usage": {"bytes": 1024.0, "count": 1}, "budget": 1e6,
+            "host": "box.example.ts.net", "left_out": [],
+            "signing": {"type": "Keyed", "key": "ab".repeat(32), "standing": "untrusted"}});
+        let overview = json!({"groups": [], "ask": "setup", "offers": []});
+        for (ask, body) in [
+            (settings::Hold::Overview, &overview),
+            (settings::Hold::Device, &device),
+        ] {
+            rt.step(settings::Msg::Host(Box::new(Input::Held {
+                whose: viewtree::Whose::Outside,
+                at: None,
+                ask,
+                reading: Reading::Val {
+                    v: Answer::Done {
+                        body: Text::printed(body),
+                    },
+                },
+                behind: None,
+            })));
+        }
+        rt.step(settings::Msg::Pairing(settings::Pairing::Open {
+            code: typed.to_owned(),
+            said: suzatary_pages::form::Refusal::default(),
+        }));
+        viewtree::silent_presses::<settings::Settings>([("settings", rt.model().clone())])
+            .iter()
+            .any(|s| s.label == "BCDF-GHJK")
+    };
+    assert!(silent("  "));
+    assert!(!silent("BCDF-GHJK"));
 }

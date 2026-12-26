@@ -43,7 +43,6 @@ export interface Core {
   Chain: new () => ChainStore;
   TopicReading: new (memberships: ObjectStore, aliases: ObjectStore) => TopicReading;
   Chains: new () => Chains;
-  Readings: new () => Readings;
   Fetches: new () => Fetches;
   LeftOut: new () => LeftOut;
   Bars: new () => Bars;
@@ -124,12 +123,10 @@ export interface Todos {
   /** A `Spelled` of a new todo (a `NewTodo`) or of a change (an `UpdateTodo`). */
   add: (add: string, setting: string, at: string, actor: string, untrusted: string) => string;
   update: (update: string, setting: string, at: string, actor: string, untrusted: string) => string;
-  /** A `Spelled` of a `Membership`: the revision of its group. */
-  regroup: (membership: string, setting: string, at: string, actor: string, untrusted: string) => string;
+  /** A `Spelled` of an `Edited`: an event for each part of the todo that changes. */
+  edit: (edited: string, setting: string, at: string, actor: string, untrusted: string) => string;
   /** A `Spelled` of a `Levelled`: the situation's new level and its reason. */
   level: (levelled: string, setting: string, at: string, actor: string, untrusted: string) => string;
-  /** A `Spelled` of a `Moved`: one revision of the todo's effects. */
-  moves: (moved: string, setting: string, at: string, actor: string, untrusted: string) => string;
   /** A `Spelled` of a completion: the completion, then the levels its moves write. */
   complete: (todo: string, note: string, setting: string, at: string, actor: string, untrusted: string) => string;
   /** A `Spelled` of a cancellation: it and the levels a missed deadline leaves. */
@@ -273,15 +270,6 @@ export interface Chains {
 /** The set at one instant, read once: a term linked through it binds as the box binds a row. */
 export interface Linker {
   link: (term: string) => string;
-  free: () => void;
-}
-
-/** The readings a page prices its list through, kept while their name stands (`app/wasm/src/readings.rs`). */
-export interface Readings {
-  /** `{type: "Read", reading, at, specs, functions}` of `todos`, the chain `chain` at version `set` of `chains`. */
-  read: (todos: Todos, chains: Chains, chain: string, set: string, at: string, untrusted: string) => string;
-  /** The list's tree of `members` grouped `by`, each node priced through `basis`. */
-  tree: (basis: string, members: string, by: string) => string;
   free: () => void;
 }
 
@@ -551,7 +539,7 @@ export interface Setting {
 
 /** The acts the core spells from the replica. */
 export type Spellable =
-  | Extract<Act, { readonly type: "Add" | "Update" | "Membership" | "Level" | "Moves" }>
+  | Extract<Act, { readonly type: "Add" | "Update" | "Edit" | "Level" }>
   | { readonly type: "Complete" | "Cancel"; readonly todo: string; readonly note: string }
 
 const spell = (todos: Todos, write: Spellable, where: string, at: string, actor: string, trusting: string): string => {
@@ -560,12 +548,10 @@ const spell = (todos: Todos, write: Spellable, where: string, at: string, actor:
       return todos.add(JSON.stringify(write.todo), where, at, actor, trusting)
     case "Update":
       return todos.update(JSON.stringify(write.update), where, at, actor, trusting)
-    case "Membership":
-      return todos.regroup(JSON.stringify(write.membership), where, at, actor, trusting)
+    case "Edit":
+      return todos.edit(JSON.stringify(write.edited), where, at, actor, trusting)
     case "Level":
       return todos.level(JSON.stringify(write.level), where, at, actor, trusting)
-    case "Moves":
-      return todos.moves(JSON.stringify(write.moves), where, at, actor, trusting)
     case "Complete":
       return todos.complete(write.todo, write.note, where, at, actor, trusting)
     case "Cancel":

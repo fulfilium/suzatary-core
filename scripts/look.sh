@@ -38,7 +38,7 @@ fi
 fixture_bin="$(scripts/app-build.sh --fixture 2>>"$log")" || { tail -n 40 "$log" >&2; exit 1; }
 
 if ! SUZATARY_FIXTURE_BIN="$fixture_bin" SUZATARY_SHOTS="$out" SUZATARY_SHOTS_ONLY="$page" \
-  SUZATARY_E2E_SCENES="^shots: $width( cards)?, $theme(, small fixes)?\$" SUZATARY_E2E_SHARDS=1 SUZATARY_E2E_FIXTURES="read proposed planned unrooted split weighted apart" scripts/web-e2e.sh shots >>"$log" 2>&1; then
+  SUZATARY_E2E_SCENES="^shots: $width( cards)?, $theme(, small fixes)?\$" SUZATARY_E2E_SHARDS=1 SUZATARY_E2E_FIXTURES="read proposed planned unrooted split weighted apart stall" scripts/web-e2e.sh shots >>"$log" 2>&1; then
   sed -n '/^✖ failing tests/,/^==> the fixture servers, as this run/p' "$log" >&2
   echo "look.sh: the whole log is $log" >&2
   exit 1

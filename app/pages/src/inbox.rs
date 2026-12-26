@@ -22,7 +22,7 @@ use crate::restore::{self, Ends, Restore, Restoring};
 use crate::runtime::{self, Context, Listening};
 use crate::settings::Section;
 use crate::waiting::{CHAINS, Readings, Reply, Row, Waiting, Watched, unheld};
-use crate::zone;
+use crate::zone::{self, Today};
 use components::{Disclosure, Fold, Folds};
 use prosopon::{Slot, read, watch};
 use std::fmt;
@@ -49,7 +49,13 @@ pub enum Hold {
 
 viewtree::kinded!(Hold: Rows, Card, Titles, Subject, Shelf, Rested);
 
-pub type Ask = card::Asking;
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Ask {
+    Card(card::Asking),
+    Day,
+}
+
+viewtree::kinded!(Ask: Card, Day);
 pub(crate) type Effect = runtime::Effect<Ask>;
 pub(crate) type Input = runtime::Input<Hold, Ask>;
 
@@ -76,7 +82,7 @@ pub struct Model {
     readings: Readings,
     cards: Cards,
     known: Known,
-    today: chrono::NaiveDate,
+    today: Today,
     folds: Folds<Group, 2>,
     opening: Opening,
     restore: Restore,
@@ -129,13 +135,12 @@ impl Program for Inbox {
 
     fn init(flags: Flags) -> (Model, Vec<Effect>) {
         let readings = Readings::of(&CHAINS);
-        let today = zone::day_ms(&flags.context.offsets, flags.now);
         let model = Model {
             context: flags.context,
             readings,
             cards: Cards::default(),
             known: Known::default(),
-            today,
+            today: Today::at(flags.now),
             folds: Folds::new(),
             opening: if flags.open.is_empty() {
                 Opening::None
@@ -167,7 +172,11 @@ impl Program for Inbox {
             .listening(Hold::Rows)
             .chain(cards)
             .chain(Known::listening(&sources, Hold::Titles, Hold::Subject))
-            .chain([watch(Hold::Shelf, places), watch(Hold::Rested, resting)])
+            .chain([
+                watch(Hold::Shelf, places),
+                watch(Hold::Rested, resting),
+                m.today.ends(&m.context.offsets, Ask::Day),
+            ])
             .collect()
     }
 
@@ -205,7 +214,17 @@ impl Program for Inbox {
                     }
                     Hold::Rested => m.restore.rested(reading),
                 },
-                Input::Answered { ask, answer } => {
+                Input::Answered {
+                    ask: Ask::Day,
+                    answer,
+                } => {
+                    m.today.heard(answer);
+                    Vec::new()
+                }
+                Input::Answered {
+                    ask: Ask::Card(ask),
+                    answer,
+                } => {
                     let readings = &m.readings;
                     let outs = m.cards.asked(ask, answer, |k| readings.card(k));
                     out(outs)
@@ -298,7 +317,8 @@ fn answered(m: &Model, rows: &[Row<'_>], whole: bool) -> (String, Vec<(String, N
     let unplaced = m.readings.unplaced();
     let owed = rows.len() + unplaced.len();
     let all = m.readings.all();
-    let settled = crate::waiting::settled_on(&all, m.today, &m.context.offsets);
+    let settled =
+        crate::waiting::settled_on(&all, m.today.day(&m.context.offsets), &m.context.offsets);
     let unreadable: Vec<Waiting<'_>> = all
         .iter()
         .copied()
@@ -348,7 +368,7 @@ fn seen(m: &mut Model) -> Vec<Effect> {
         .key()
         .and_then(|k| rows.iter().find(|r| r.waiting().key() == k))
         .map(|r| (r.setup(), field(*r)));
-    let mut effects = card::effects(outs, |a| a).0;
+    let mut effects = card::effects(outs, Ask::Card).0;
     match (&m.opening, opened) {
         (Opening::Pending(k), Some((setup, field))) => {
             if setup {
@@ -408,7 +428,7 @@ fn field(r: Row<'_>) -> String {
 }
 
 fn out(outs: Vec<card::Out>) -> Vec<Effect> {
-    let (mut effects, replies) = card::effects(outs, |a| a);
+    let (mut effects, replies) = card::effects(outs, Ask::Card);
     effects.extend(replies.into_iter().map(|k| {
         Effect::Go {
             href: Place::Conversation {

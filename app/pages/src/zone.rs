@@ -1,9 +1,13 @@
 //! A page's readings of the owner's clock, over the offsets `suzatary_base::offsets` reads.
 
-use chrono::{DateTime, Duration, NaiveDate, NaiveDateTime};
+use chrono::{DateTime, Duration, NaiveDate, NaiveDateTime, NaiveTime};
 use prodrome_json::FromJson;
+use prosopon::{Slot, answered};
 pub use suzatary_base::offsets::Offset;
 use suzatary_base::offsets::{minutes_at as offset_at, parsed, wall};
+
+use crate::runtime::Sub;
+use viewtree::Answer;
 
 /// `2026-09-04 11:32`; `""` for `""`, and one that does not parse as written
 /// (`web/src/view/format.ts`'s `whenOf`).
@@ -85,8 +89,13 @@ pub(crate) fn ms(at: &str) -> Option<i64> {
 
 #[must_use]
 pub(crate) fn day_ms(offsets: &[Offset], ms: i64) -> NaiveDate {
-    let t = DateTime::from_timestamp_millis(ms).map_or(NaiveDateTime::MIN, |t| t.naive_utc());
-    wall(offsets, t).date()
+    wall(offsets, utc_ms(ms)).date()
+}
+
+/// The first instant there is, for a time no calendar holds.
+#[must_use]
+pub(crate) fn utc_ms(ms: i64) -> NaiveDateTime {
+    DateTime::from_timestamp_millis(ms).map_or(NaiveDateTime::MIN, |t| t.naive_utc())
 }
 
 pub(crate) use suzatary_base::offsets::day;
@@ -105,6 +114,45 @@ pub(crate) fn next_day_ms(offsets: &[Offset], now: i64) -> i64 {
         .map(|k| guess - 12 * 3_600_000 + k * 60_000)
         .find(|&t| t > now && day_ms(offsets, t) > today)
         .unwrap_or(guess)
+}
+
+/// What an open page calls today: the owner's day at the last instant the page heard, which its
+/// timer moves on at each midnight.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Today {
+    now: i64,
+}
+
+impl Today {
+    pub(crate) fn at(now: i64) -> Today {
+        Today { now }
+    }
+
+    pub(crate) fn day(self, offsets: &[Offset]) -> NaiveDate {
+        day_ms(offsets, self.now)
+    }
+
+    /// The timer of the day's end, asked as `ask`, whose answer `heard` takes.
+    pub(crate) fn ends<H, A, S>(self, offsets: &[Offset], ask: A) -> (Slot<H, A, S>, Sub) {
+        prosopon::at(ask, next_day_ms(offsets, self.now))
+    }
+
+    /// The answer is the instant the timer fired.
+    pub(crate) fn heard(&mut self, answer: Answer) {
+        if let Ok(now) = answered::<i64>(answer) {
+            self.now = now;
+        }
+    }
+}
+
+/// Noon of the owner's `day`: an instant of that day whatever its offset changes to overnight.
+#[must_use]
+pub(crate) fn noon(offsets: &[Offset], day: NaiveDate) -> String {
+    let noon = day.and_time(NaiveTime::MIN) + Duration::hours(12);
+    let minutes = offset_at(offsets, noon.and_utc().timestamp_millis());
+    (noon - Duration::minutes(i64::from(minutes)))
+        .format("%Y-%m-%dT%H:%M:%S")
+        .to_string()
 }
 
 /// Its minute today, `yesterday`, or its day; `""` for `""`, and one that does not parse as

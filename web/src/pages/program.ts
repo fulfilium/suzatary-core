@@ -150,12 +150,8 @@ export namespace program {
     switch (q.type) {
       case "Fold":
         return local.foldAsked(refetchFold).then(() => text.printed({}))
-      case "Reading":
-        return chains.ask({ type: "Reading", chain: q.chain, at: q.at }, lane)
       case "Thirty":
         return chains.ask({ type: "Thirty", chain: q.chain, id: q.id, ms: q.ms }, lane)
-      case "Tree":
-        return chains.ask({ type: "Tree", basis: q.basis, members: q.members, by: q.by }, lane)
       case "Line":
         return storesync.seal(q.line, time.moment()).then(sealed => text.printed(sealed))
       case "Acted":
@@ -349,7 +345,7 @@ export namespace program {
         return () => ((keys.held = keys.held === target ? null : keys.held), clearKeyTarget(target))
       }
       case "At":
-        return sources.at((instant, k) => clock.wake(clock.at(instant), k), ask, source.instant, send)
+        return sources.at((instant, k) => clock.seen(clock.at(instant), k), ask, source.instant, send)
       case "Frames":
         return sources.frames(ask, send)
       // No page asks for the library's own store: `Hold` and `Watch` above are where the readings of this app come from.
@@ -377,6 +373,11 @@ export namespace program {
         const member: unknown = Reflect.get(target, name)
         if (typeof member !== "function") return member
         if (name === "free") return () => (letGo(), target.free())
+        // What fills a page in as it opens is not new to the person, so each such row counts as told.
+        if (name === "news") return () => {
+          while (!touched && target.next_new() !== undefined);
+          return target.news()
+        }
         if (name === "look") return (anchor: number | undefined, ids: Uint32Array<ArrayBuffer>) => ((seen = { anchor, ids }), touched ? target.look(anchor, ids) : target.look(undefined, new Uint32Array()))
         return member.bind(target)
       },

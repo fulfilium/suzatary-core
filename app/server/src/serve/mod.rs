@@ -973,7 +973,7 @@ fn logged(from: &live::Live, to: &live::Live, who: &str) {
 
 const NOT_BUILT: &str = "suzatary serve — the API is up, the frontend is not built.
 
-The JSON API is live at /api/chain, /api/fold, /api/todo/<id>, /api/tree,
+The JSON API is live at /api/chain, /api/fold, /api/todo/<id>,
 /api/mail/inbox, /api/mail/search, /api/mail/message/<id>,
 /api/mail/thread/<id>, /api/briefings, /api/briefings/<date> and /events.
 

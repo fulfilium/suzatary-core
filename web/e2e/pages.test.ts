@@ -57,13 +57,13 @@ const STATES: readonly State[] = LIVE
     ? [{ name: "the large store", base: required("E2E_BASE_LINES"), claim: null, log: TRACED ? required("E2E_LINES_LOG") : undefined }]
     : [
         { name: "the cast", base: BASE, claim: null, log: undefined },
-        { name: "nothing needing attention", base: required("E2E_BASE_CALM"), claim: `document.querySelector("#view .needs").textContent.startsWith("Nothing needs attention")`, log: undefined },
-        { name: "one group", base: required("E2E_BASE_LONE"), claim: `document.querySelectorAll(".tree section.group").length === 1`, log: undefined },
-        { name: "no open todo", base: required("E2E_BASE_SETTLED"), claim: `document.querySelector("#view .empty").textContent.startsWith("Nothing is open")`, log: undefined },
+        { name: "nothing needing attention", base: required("E2E_BASE_CALM"), claim: `document.querySelector(".pastline, .todo-next .rowdue") === null`, log: undefined },
+        { name: "one todo", base: required("E2E_BASE_LONE"), claim: `document.querySelectorAll(".todo-next .prosopon-unfolds").length === 1`, log: undefined },
+        { name: "no open todo", base: required("E2E_BASE_SETTLED"), claim: `document.querySelector(".nothingnow") !== null`, log: undefined },
       ];
 
 /** The Todos page has read once it shows a todo or says it holds none. */
-const READ = `document.querySelector(".tree [data-todo]") !== null || document.querySelector("#view .empty") !== null`;
+const READ = `document.querySelector(".todospane [data-todo], .nothingnow") !== null || document.querySelector("#view .empty") !== null`;
 
 /** How long a page's blocks may take to arrive, from the navigation. */
 const BLOCKS_MS = 120000;
@@ -261,7 +261,7 @@ async function pagesOver(state: State): Promise<void> {
   await app.page.navigate(`${state.base}/#/`);
   await app.page.waitFor(READ, { timeout: 60000 });
   if (state.claim !== null) assert.equal(await app.page.evaluate<boolean>(state.claim), true, `the fixture is not ${state.name}`);
-  const todo = await app.page.evaluate<string | null>(`document.querySelector(".tree [data-todo]")?.dataset.todo ?? null`);
+  const todo = await app.page.evaluate<string | null>(`document.querySelector(".todospane [data-todo]")?.dataset.todo ?? null`);
   if (todo === null) {
     console.log(`pages: over ${state.name} there is no todo to open, so no todo page was opened; the other ${PAGES.length} pages were checked`);
   } else {
@@ -273,30 +273,30 @@ async function pagesOver(state: State): Promise<void> {
 
 /**
  * A row of a store that prices, at phone width: its title takes the whole row and wraps to two lines, uncut, and what it
- * moves stands under it, each situation's title on a line of its own. The owner saw the title cut to three words by a
+ * does stands under it, each goal on a line of its own. The owner saw the title cut to three words by a
  * label of ids beside it.
  */
-app.scene("a priced row's title wraps uncut at phone width, and its moves stand under it by title", async () => {
+app.scene("a priced row's title wraps uncut at phone width, and each goal it serves stands under it", async () => {
   if (LIVE || LARGE) return;
   await app.page.navigate(`${required("E2E_BASE_PLANNED")}/#/`);
-  await app.page.waitFor(`document.querySelector('${row("roof")} .rowmoves') !== null`, { timeout: 60000 });
   await reveal(app.page, "roof");
+  await app.page.waitFor(`document.querySelector('${row("roof")} .goalline') !== null`, { timeout: 60000 });
   const drawn = await app.page.evaluate<{ lines: number; cut: boolean; under: boolean; moves: string[]; apart: boolean }>(`(() => {
     const line = document.querySelector('${row("roof")}')
     const title = line.querySelector(".rowtitle")
-    const moves = line.querySelector(".rowmoves")
+    const goals = [...line.querySelectorAll(".goalline")]
     const high = parseFloat(getComputedStyle(title).lineHeight)
     return {
       lines: Math.round(title.getBoundingClientRect().height / high),
       cut: title.scrollHeight > title.clientHeight + 1,
-      under: moves.getBoundingClientRect().top >= title.getBoundingClientRect().bottom - 1,
-      moves: [...moves.querySelectorAll(".rowmove")].map((m) => m.textContent),
-      apart: (([a, b]) => b.getBoundingClientRect().top >= a.getBoundingClientRect().bottom - 1)([...moves.querySelectorAll(".rowmove")]),
+      under: goals[0].getBoundingClientRect().top >= title.getBoundingClientRect().bottom - 1,
+      moves: goals.map((g) => g.querySelector(".goalname").textContent),
+      apart: (([a, b]) => b.getBoundingClientRect().top >= a.getBoundingClientRect().bottom - 1)(goals),
     }
   })()`);
   assert.equal(drawn.lines, 2, "the title wraps to two lines");
   assert.equal(drawn.cut, false, "the title is not cut");
-  assert.equal(drawn.under, true, "what it moves stands under the title");
-  assert.deepEqual(drawn.moves, ["The garden is ready for spring", "The house keeps out the weather"]);
-  assert.equal(drawn.apart, true, "each situation's title stands on a line of its own");
+  assert.equal(drawn.under, true, "what it does stands under the title");
+  assert.deepEqual(drawn.moves, ["The house keeps out the weather", "The garden is ready for spring"]);
+  assert.equal(drawn.apart, true, "each goal stands on a line of its own");
 });

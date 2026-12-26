@@ -1,37 +1,41 @@
 use crate::common::*;
+use suzatary_pages::todo::EditMsg;
+use suzatary_pages::todoparts::Acting;
 
-/// The worker's tree, answering one of the page's first asks: the generated fold's todos under
-/// their groups, each node with one of the generated prices.
-fn list_prices() -> impl Strategy<Value = Input<todos::Hold, todos::Ask, todos::Listen>> {
-    (
-        proptest::collection::vec(
-            prop_oneof![
-                Just(json!({"type": "Value", "v": 0.4})),
-                Just(json!({"type": "Value", "v": null})),
-                Just(json!({"type": "Refused", "why": "no"}))
-            ],
-            6,
-        ),
-        1u32..4,
-    )
-        .prop_map(|(p, n)| {
-            let node = |place: Value, priced: &Value, children: Vec<Value>| {
-                json!({"place": place, "term": {"kind": "ref", "todo": "a"}, "rule": [], "priced": priced, "children": children})
-            };
-            let todo = |t: &str, i: usize| node(json!({"type": "Todo", "v": t}), &p[i], Vec::new());
-            let home = node(
-                json!({"type": "Unattached"}),
-                &p[1],
-                vec![todo("a", 2), node(json!({"type": "Todo", "v": "b"}), &p[3], vec![todo("a", 4)])],
-            );
-            let work = node(json!({"type": "Unattached"}), &p[5], vec![todo("c", 0)]);
-            Input::Answered {
-                ask: todos::Ask::Tree { n },
-                answer: Answer::Done {
-                    body: Text::printed(&node(json!({"type": "All"}), &p[0], vec![home, work])),
-                },
-            }
-        })
+type In = Input<todos::Hold, todos::Ask, todos::Listen>;
+
+fn host(input: In) -> todos::Msg {
+    todos::Msg::Host(Box::new(input))
+}
+
+fn done(body: &Value) -> Answer {
+    Answer::Done {
+        body: Text::printed(body),
+    }
+}
+
+fn heard(ask: todos::Hold, body: &Value) -> todos::Msg {
+    host(Input::Held {
+        whose: viewtree::Whose::Outside,
+        at: None,
+        ask,
+        reading: Reading::Val { v: done(body) },
+        behind: None,
+    })
+}
+
+fn started(writes: bool) -> Runtime<todos::Todos> {
+    let (page, _) = Runtime::<todos::Todos>::start(flags(context(writes)));
+    page
+}
+
+fn flags(context: Context) -> todos::Flags {
+    todos::Flags {
+        context,
+        chain: "life".to_owned(),
+        served: Vec::new(),
+        now: 1_788_000_000_000,
+    }
 }
 
 /// What the tab has not handed the box: nothing, or one act on `a`.
@@ -49,37 +53,46 @@ fn list_unsent() -> impl Strategy<Value = Value> {
     })
 }
 
+/// The box's prices and lifts of the generated fold's todos.
+fn list_prices() -> impl Strategy<Value = Value> {
+    let due = prop::sample::select(vec![Value::Null, json!("2026-08-01"), json!("2026-12-01")]);
+    (due, 0.0..1.0f64).prop_map(|(due, now)| {
+        let goal =
+            json!({"goal": "b", "now": now, "done": 1.0, "missed": due.as_str().map(|_| 0.1), "left": due.as_str().map(|_| 0.1)});
+        json!({"at": "2026-09-04T12:00:00", "read": {},
+            "prices": [{"todo": "a", "price": {"type": "Open", "price": now}, "moves": ["b"]}],
+            "works": [{"todo": "a", "works": [{"due": due, "goals": [goal]}]}]})
+    })
+}
+
+/// The answer to an act that the device kept.
+fn taken() -> Answer {
+    done(&json!({}))
+}
+
+fn refused() -> Answer {
+    Answer::Refused {
+        status: 400,
+        words: "the box says no".to_owned(),
+    }
+}
+
 fn list_host() -> impl Strategy<Value = todos::Msg> {
-    use suzatary_pages::todoparts::Acting;
-    use todos::{Ask, Hold, Kept, Listen, Msg};
-    type In = Input<Hold, Ask, Listen>;
-    let host = |i: In| Msg::Host(Box::new(i));
-    let done = |ask: Ask, body: Value| Input::Answered {
-        ask,
-        answer: Answer::Done {
-            body: Text::printed(&body),
-        },
-    };
+    use todos::{Ask, Hold, Kept, Listen};
+    let answered = |ask: Ask, answer: Answer| host(Input::Answered { ask, answer });
     let route = (prop::sample::select(vec!["", "a", "b"]), prop::sample::select(vec!["", "Shared words"]))
         .prop_map(|(selected, shared)| json!({"page": "todos", "conversation": null, "selected": selected, "shared": shared}));
     let kept = prop_oneof![
-        Just((Kept::Filter, json!({"state": "all", "query": "do"}))),
-        Just((Kept::Filter, json!("{not json"))),
-        Just((Kept::By, json!("urgency"))),
-        Just((Kept::By, json!("flat"))),
-        Just((Kept::Folds, json!({"unattached": false, "t:b": true}))),
+        Just((Kept::Folds, json!({"moreactions": true, "t:b": true}))),
+        Just((Kept::Folds, json!("{not json"))),
         Just((Kept::Opened, json!("a"))),
+        Just((
+            Kept::Opened,
+            json!(json!({"place": "next", "todo": "a"}).to_string())
+        )),
         Just((Kept::Sheet, json!(true))),
         Just((Kept::Group, json!("work"))),
     ];
-    let read = prop_oneof![
-        Just(json!({"held": ["life"], "read": {"type": "Unheld"}})),
-        Just(
-            json!({"held": ["life"], "read": {"type": "Read", "reading": {"chain": "life", "set": "s", "at": "2026-09-04T12:00:00"},
-            "at": "2026-09-04T12:00:00", "specs": {"b": [{"kind": "ref", "todo": "a"}]}, "functions": {"a": {"kind": "flat", "value": 0.4}}}})
-        ),
-    ];
-
     let keys = prop_oneof![
         (-2i32..3).prop_map(|by| json!({"type": "Move", "by": by})),
         Just(json!({"type": "Open"})),
@@ -89,68 +102,68 @@ fn list_host() -> impl Strategy<Value = todos::Msg> {
         Just(json!({"type": "Add"})),
         Just(json!({"type": "Escape"})),
     ];
+    let act = Ask::Act(suzatary_pages::todoparts::Asked::Act {
+        todo: "a".to_owned(),
+        acting: Acting::Verb(Verb::Done),
+        title: String::new(),
+    });
+    let about = |of: fn(String) -> Ask| of("a".to_owned());
+    let asks = vec![
+        act,
+        about(Ask::Level),
+        about(Ask::NewDate),
+        about(Ask::Edited),
+    ];
     prop_oneof![
         held::<Hold, Ask, Listen>(Hold::Fold, list_fold()).prop_map(host),
+        held::<Hold, Ask, Listen>(Hold::Prices, list_prices()).prop_map(host),
         held::<Hold, Ask, Listen>(Hold::Unsent, list_unsent()).prop_map(host),
         held::<Hold, Ask, Listen>(Hold::Route, route).prop_map(host),
-        kept.prop_map(move |(k, v)| host(Input::Held {
-            whose: viewtree::Whose::Outside,
-            at: None,
-            ask: Hold::Kept(k),
-            reading: Reading::Val {
-                v: Answer::Done {
-                    body: Text::printed(&v)
-                }
-            },
-            behind: None
-        })),
-        read.prop_map(move |r| host(done(
-            Ask::Reading {
-                at: "2026-09-04T12:00:00".to_owned()
-            },
-            r
-        ))),
-        list_prices().prop_map(host),
-        Just(host(done(Ask::Added, json!({"todo": "x"})))),
-        Just(host(done(
-            Ask::Act(suzatary_pages::todoparts::Asked::Act {
-                todo: "a".to_owned(),
-                acting: Acting::Verb(Verb::Done),
-                title: String::new()
-            }),
-            json!({"type": "Answered", "answer": {"type": "Taken"}, "held": false})
-        ))),
-        keys.prop_map(move |k| host(Input::Heard {
+        kept.prop_map(|(k, v)| heard(Hold::Kept(k), &v)),
+        Just(answered(Ask::Added, done(&json!({"todo": "x"})))),
+        (
+            prop::sample::select(asks),
+            prop::sample::select(vec![taken(), refused()])
+        )
+            .prop_map(move |(ask, answer)| answered(ask, answer)),
+        keys.prop_map(|k| host(Input::Heard {
             whose: viewtree::Whose::Person,
             at: None,
             id: String::new(),
             ask: Listen::Keys,
             frame: k.to_string()
         })),
-        any::<bool>().prop_map(move |w| host(Input::Context(context(w)))),
+        any::<bool>().prop_map(|w| host(Input::Context(context(w)))),
     ]
 }
 
 fn list_person() -> impl Strategy<Value = todos::Msg> {
-    use todos::{Choice, Grouping, Msg, Narrow, SheetMsg, States};
+    use todos::{Closing, LateMsg, Msg, SheetMsg, Spot};
     prop_oneof![
         (
-            prop::sample::select(vec!["unattached", "t:b", "all"]),
+            prop::sample::select(vec!["past", "moreactions", "waiting", "pile", "t:/b"]),
             prop::sample::select(vec![components::Fold::Shut, components::Fold::Open])
         )
             .prop_map(|(k, o)| Msg::Fold(k.to_owned(), o)),
-        prop::sample::select(vec!["a", "b"])
-            .prop_map(|t| Msg::Tap(t.to_owned(), format!("unattached/t:{t}"))),
+        (
+            prop::sample::select(vec!["next", "past", "search", "t:/b"]),
+            prop::sample::select(vec!["a", "b"])
+        )
+            .prop_map(|(place, todo)| Msg::Tap(Spot::new(place, todo))),
         Just(Msg::Find),
-        prop::sample::select(vec![Grouping::Groups, Grouping::Urgency, Grouping::Flat])
-            .prop_map(Msg::By),
-        words().prop_map(|q| Msg::Narrow(Narrow::Query(q))),
-        prop::sample::select(vec![States::Open, States::Done, States::All])
-            .prop_map(|s| Msg::Narrow(Narrow::States(s))),
-        Just(Msg::Narrow(Narrow::Attention)),
-        Just(Msg::Narrow(Narrow::Section(Choice::Is("work".to_owned())))),
-        Just(Msg::Narrow(Narrow::Section(Choice::Any))),
+        words().prop_map(Msg::Words),
         Just(Msg::Act("a".to_owned(), Verb::Done)),
+        Just(Msg::Undo("a".to_owned(), Verb::Done)),
+        prop::sample::select(vec![Closing::Done, Closing::NewDate]).prop_map(|what| {
+            Msg::Late(LateMsg::Ask {
+                todo: "a".to_owned(),
+                what,
+                day: "2026-08-01".to_owned(),
+            })
+        }),
+        prop::sample::select(vec!["", "2026-08-10", "2027-01-01"])
+            .prop_map(|day| Msg::Late(LateMsg::Day(day.to_owned()))),
+        Just(Msg::Late(LateMsg::Save)),
         Just(Msg::Under("b".to_owned())),
         Just(Msg::Sheet(SheetMsg::Handle)),
         words().prop_map(|w| Msg::Sheet(SheetMsg::Body(w))),
@@ -160,8 +173,30 @@ fn list_person() -> impl Strategy<Value = todos::Msg> {
     ]
 }
 
+/// What a person does in the Edit sheet and in the form of a goal's level.
+fn list_forms() -> impl Strategy<Value = todos::Msg> {
+    use suzatary_pages::todo::LevelMsg;
+    use todos::Msg;
+    prop_oneof![
+        prop::sample::select(vec!["a", "b"]).prop_map(|todo| Msg::OpenEdit(todo.to_owned())),
+        words().prop_map(|w| Msg::Edit(EditMsg::Body(w))),
+        words().prop_map(|w| Msg::Edit(EditMsg::When(w))),
+        Just(Msg::Edit(EditMsg::Save)),
+        Just(Msg::Edit(EditMsg::Shut)),
+        prop::sample::select(vec!["a", "b"]).prop_map(|goal| {
+            Msg::Level(LevelMsg::Open {
+                goal: goal.to_owned(),
+                now: "40".to_owned(),
+            })
+        }),
+        words().prop_map(|w| Msg::Level(LevelMsg::Why(w))),
+        Just(Msg::Level(LevelMsg::Send)),
+        Just(Msg::Level(LevelMsg::Shut)),
+    ]
+}
+
 fn list_msg() -> impl Strategy<Value = todos::Msg> {
-    prop_oneof![list_host(), list_person()]
+    prop_oneof![list_host(), list_person(), list_forms()]
 }
 
 proptest! {
@@ -170,72 +205,7 @@ proptest! {
     #[test]
     fn list_laws(writes: bool, beside: bool, msgs in proptest::collection::vec(list_msg(), 0..24)) {
         let opens = if beside { suzatary_pages::runtime::Opens::Beside } else { suzatary_pages::runtime::Opens::Over };
-        page_laws::<todos::Todos>(|| todos::Flags {
-            context: Context { opens, ..context(writes) },
-            chain: "life".to_owned(),
-            served: Vec::new(),
-            now: 1_788_000_000_000,
-        }, &msgs);
-    }
-}
-
-proptest! {
-    /// Law: the cursor is focus, so no answer that only adds a line above the list may draw the
-    /// list again. A briefing for today, or setup's notice, answers after the list is drawn and a
-    /// key has moved the cursor; the step that draws it removes nothing and makes no row anew.
-    #[test]
-    fn a_notice_above_the_list_never_draws_the_list_again(entry in list_entry("c", &[])) {
-        let held = |ask: todos::Hold, v: Value| todos::Msg::Host(Box::new(Input::Held { whose: viewtree::Whose::Outside,
-            at: None,
-            ask,
-            reading: Reading::Val { v: Answer::Done { body: Text::printed(&v) } },
-            behind: None,
-        }));
-        let (mut page, _) = Runtime::<todos::Todos>::start(todos::Flags {
-            context: context(true),
-            chain: "life".to_owned(),
-            served: Vec::new(),
-            now: 1_788_000_000_000,
-        });
-        let (_, asked) = page.step(held(todos::Hold::Fold, json!({"entries": [entry], "at": "2026-08-29T10:00:00"})));
-        let n = asked
-            .iter()
-            .find_map(|e| match e {
-                Effect::Other(AppEffect::Core { ask: todos::Ask::Tree { n }, .. }) => Some(*n),
-                _ => None,
-            })
-            .expect("the page asks for its tree");
-        let node = |place: Value, children: Vec<Value>| {
-            json!({"place": place, "term": {"kind": "ref", "todo": "c"}, "rule": [], "priced": {"type": "Value", "v": 0.4}, "children": children})
-        };
-        let tree = node(json!({"type": "All"}), vec![node(
-            json!({"type": "Unattached"}),
-            vec![node(json!({"type": "Todo", "v": "c"}), Vec::new())],
-        )]);
-        page.step(todos::Msg::Host(Box::new(Input::Answered {
-            ask: todos::Ask::Tree { n },
-            answer: Answer::Done { body: Text::printed(&tree) },
-        })));
-        let (_, moved) = page.step(todos::Msg::Host(Box::new(Input::Heard { whose: viewtree::Whose::Person, at: None, id: String::new(),
-            ask: todos::Listen::Keys,
-            frame: json!({"type": "Move", "by": 1}).to_string(),
-        })));
-        let field = moved
-            .iter()
-            .find_map(|e| match e {
-                Effect::Focus { field } => Some(field.clone()),
-                _ => None,
-            })
-            .expect("j moves the cursor");
-        let days: Vec<Value> = ["2026-08-28", "2026-08-29", "2026-08-30"]
-            .map(|date| json!({"date": date, "title": "Today", "words": 10}))
-            .into();
-        let briefed = json!({"briefings": days, "briefs": []});
-        let (patches, _) = page.step(held(todos::Hold::Briefings, briefed));
-        let drawn = format!("{patches:?}");
-        prop_assert!(drawn.contains("todaybriefing"), "the notice is drawn: {drawn}");
-        prop_assert!(!drawn.contains("Remove"), "nothing is removed: {drawn}");
-        prop_assert!(!drawn.contains(&format!("{field:?}")), "the cursor's row is not made anew: {drawn}");
+        page_laws::<todos::Todos>(|| flags(Context { opens, ..context(writes) }), &msgs);
     }
 }
 
@@ -258,378 +228,238 @@ fn the_keys_are_a_source_that_moves_with_the_cursor() {
     };
     assert!(!has_escape(&page), "nothing to close");
     assert!(first.subs.iter().any(|s| matches!(s, viewtree::SubPatch::Start { slot, source: Sub::Keys { .. } } if *slot == keys)));
-    let tapped = page.send(todos::Msg::Tap("a".to_owned(), "a".to_owned()));
+    let tapped = page.send(todos::Msg::Tap(todos::Spot::new("next", "a")));
     assert!(has_escape(&page), "a todo is open, so Escape closes it");
     assert_eq!(tapped.subs.len(), 1, "only the keys moved");
     let again = page.send(todos::Msg::Fold(
-        "urgent".to_owned(),
+        "waiting".to_owned(),
         components::Fold::Open,
     ));
     assert_eq!(again.subs, Vec::new(), "keys the same restart nothing");
-    page.send(todos::Msg::Tap("a".to_owned(), String::new()));
-    assert!(!has_escape(&page), "closed again");
-}
-
-/// A node of the worker's tree, standing for `c`.
-fn tree_node(place: &Value, priced: &Value, children: &[Value]) -> Value {
-    json!({"place": place, "term": {"kind": "ref", "todo": "c"}, "rule": [], "priced": priced, "children": children})
-}
-
-/// The list drawn for one open, unconfirmed todo `c` that the worker priced at `priced` and
-/// placed at `place`, as the DOM shows it.
-fn drawn_row(entry: Value, priced: &Value, place: &Value) -> Vec<viewtree::dom::Seen> {
-    drawn_tree(entry, priced, &[tree_node(place, priced, &[])])
-}
-
-/// The list drawn for `c` as above, the worker's tree holding `tops` under the todos that no
-/// situation is moved by.
-fn drawn_tree(mut entry: Value, priced: &Value, tops: &[Value]) -> Vec<viewtree::dom::Seen> {
-    entry["state"] = json!("open");
-    entry["states"] = json!(["open"]);
-    // Shown as source, so the line's title is its text.
-    entry["unconfirmed"] = json!(true);
-    // A todo has a price where the box says what it moves; its own term orders nothing.
-    let sent = match (priced["v"].as_f64(), entry["loop"].is_null()) {
-        (Some(price), true) => {
-            vec![json!({"todo": "c", "price": {"type": "Open", "price": price}, "moves": ["calm"]})]
-        }
-        (Some(_) | None, _) => Vec::new(),
-    };
-    drawn_list(&[entry], &sent, priced, tops)
-}
-
-/// The list drawn for `entries`, the box's prices `sent` for them, and the worker's tree holding
-/// `tops` under the todos that no situation is moved by, each group node at `priced`.
-fn drawn_list(
-    entries: &[Value],
-    sent: &[Value],
-    priced: &Value,
-    tops: &[Value],
-) -> Vec<viewtree::dom::Seen> {
-    let (mut page, _) = Runtime::<todos::Todos>::start(todos::Flags {
-        context: context(true),
-        chain: "life".to_owned(),
-        served: Vec::new(),
-        now: 1_788_000_000_000,
-    });
-    if !sent.is_empty() {
-        page.step(todos::Msg::Host(Box::new(Input::Held { whose: viewtree::Whose::Outside,
+    for left in ["the row closes", "the cursor leaves"] {
+        assert!(has_escape(&page), "{left}");
+        page.send(host(Input::Heard {
+            whose: viewtree::Whose::Person,
             at: None,
-            ask: todos::Hold::Prices,
-            reading: Reading::Val {
-                v: Answer::Done {
-                    body: Text::printed(
-                        &json!({"at": "2026-08-29T10:00:00", "read": {}, "prices": sent, "works": []}),
-                    ),
-                },
-            },
-            behind: None,
-        })));
+            id: String::new(),
+            ask: todos::Listen::Keys,
+            frame: json!({"type": "Escape"}).to_string(),
+        }));
     }
-    let (_, asked) = page.step(todos::Msg::Host(Box::new(Input::Held {
-        whose: viewtree::Whose::Outside,
-        at: None,
-        ask: todos::Hold::Fold,
-        reading: Reading::Val {
-            v: Answer::Done {
-                body: Text::printed(&json!({"entries": entries, "at": "2026-08-29T10:00:00"})),
-            },
-        },
-        behind: None,
-    })));
-    let n = asked
+    assert!(!has_escape(&page), "nothing to close again");
+}
+
+/// One action of a generated store: what `todos open` orders it by, its last day, and the action
+/// before it that it waits on.
+#[derive(Debug, Clone)]
+struct Made {
+    price: Option<u32>,
+    due: Option<&'static str>,
+    waits: bool,
+}
+
+fn made() -> impl Strategy<Value = Vec<Made>> {
+    let one = (
+        proptest::option::weighted(0.8, 9500u32..10000),
+        prop::sample::select(vec![None, Some("2026-08-01"), Some("2026-12-01")]),
+        proptest::bool::weighted(0.3),
+    )
+        .prop_map(|(price, due, waits)| Made { price, due, waits });
+    proptest::collection::vec(one, 1..12)
+}
+
+fn price(made: &Made) -> Option<f64> {
+    made.price.map(|p| f64::from(p) / 10000.0)
+}
+
+/// The page over a store of `made`, with every line open.
+fn listing(made: &[Made]) -> Runtime<todos::Todos> {
+    let id = |at: usize| format!("t{at:02}");
+    let entries: Vec<Value> = made
         .iter()
-        .find_map(|e| match e {
-            Effect::Other(AppEffect::Core {
-                ask: todos::Ask::Tree { n },
-                ..
-            }) => Some(*n),
-            _ => None,
+        .enumerate()
+        .map(|(at, m)| {
+            let mut entry = action(&id(at));
+            if let Some(before) = at.checked_sub(1).filter(|_| m.waits) {
+                entry["authored"]["waiting_on"] = json!(format!("todo:life/{}", id(before)));
+            }
+            entry
         })
-        .expect("the page asks for its tree");
-    let tree = tree_node(
-        &json!({"type": "All"}),
-        priced,
-        &[tree_node(&json!({"type": "Unattached"}), priced, tops)],
-    );
-    page.step(todos::Msg::Host(Box::new(Input::Answered {
-        ask: todos::Ask::Tree { n },
-        answer: Answer::Done {
-            body: Text::printed(&tree),
-        },
-    })));
-    // A folded card shows only its most urgent line's pie and title: open it for the row.
-    page.step(todos::Msg::Fold(
-        "unattached".to_owned(),
-        components::Fold::Open,
+        .collect();
+    let of = |f: &dyn Fn(usize, &Made) -> Option<Value>| -> Vec<Value> {
+        made.iter()
+            .enumerate()
+            .filter_map(|(at, m)| f(at, m))
+            .collect()
+    };
+    let prices = of(&|at, m| {
+        Some(
+            json!({"todo": id(at), "price": {"type": "Open", "price": price(m)?}, "moves": ["calm"]}),
+        )
+    });
+    let works = of(&|at, m| Some(json!({"todo": id(at), "works": [{"due": m.due?, "goals": []}]})));
+    let mut page = started(true);
+    page.step(heard(
+        todos::Hold::Prices,
+        &json!({"at": "2026-08-29T10:00:00", "read": {}, "prices": prices, "works": works}),
     ));
-    viewtree::dom::fresh(&<todos::Todos as viewtree::program::Program>::view(
-        page.model(),
-    ))
+    page.step(heard(
+        todos::Hold::Fold,
+        &json!({"entries": entries, "at": "2026-08-29T10:00:00"}),
+    ));
+    for line in ["past", "moreactions", "waiting", "pile"] {
+        page.step(todos::Msg::Fold(line.to_owned(), components::Fold::Open));
+    }
+    page
 }
 
-proptest! {
-    /// Law: a todo on a loop draws its line with the loop's mark, which carries the Prodrome's
-    /// sentence byte for byte, and no number, whatever the worker priced its `Ref(todo)` at.
-    #[test]
-    fn a_line_on_a_loop_shows_the_loop_and_no_number(
-        on_loop in crate::common::a_loop(),
-        entry in list_entry("c", &[]),
-        priced in prop::sample::select(vec![json!({"type": "Value", "v": 0.4}), json!({"type": "Value", "v": null})]),
-    ) {
-        let mut entry = entry;
-        entry["value"] = json!("absent");
-        entry["loop"] = printed(&on_loop);
-        let seen = drawn_row(entry, &priced, &json!({"type": "Todo", "v": "c"}));
-        let line = line_of(&seen, "on a loopDo c").expect("the line is drawn");
-        let marks = marks(std::slice::from_ref(line));
-        prop_assert!(marks.iter().any(|(class, title)| class.contains("onloop") && title.as_deref() == Some(on_loop.text.as_str())), "{:?}", marks);
-        prop_assert!(!marks.iter().any(|(class, _)| class.split(' ').any(|w| w == "pie")), "{:?}", marks);
-    }
-
-    /// Law: a priced todo draws its line with the gain of doing it in thousandths, not a pie and a
-    /// percent, since a number kept in a hover title never reaches a phone.
-    #[test]
-    fn a_priced_line_draws_its_gain(entry in list_entry("c", &[]), percent in 0u32..=100) {
-        let share = f64::from(percent) / 100.0;
-        let mut entry = entry;
-        entry["value"] = json!(share);
-        entry["loop"] = Value::Null;
-        entry["unlinked"] = json!("");
-        let seen = drawn_row(entry, &json!({"type": "Value", "v": share}), &json!({"type": "Todo", "v": "c"}));
-        prop_assert!(line_of(&seen, &format!("{}Do c", suzatary_todo::shown::gain(share))).is_some(), "{:?}", text_of(&seen));
-    }
-
-    /// Law: a todo that moves two situations is drawn under each, in the last section, which says
-    /// it moves no situation. A situation under Fine is folded, so the levels stay below it.
-    #[test]
-    fn a_todo_is_drawn_under_each_situation_it_moves(entry in list_entry("c", &[]), percent in 0u32..70) {
-        let share = f64::from(percent) / 100.0;
-        let mut entry = entry;
-        entry["loop"] = Value::Null;
-        let priced = json!({"type": "Value", "v": share});
-        let under = |situation: &str| tree_node(
-            &json!({"type": "Situation", "v": situation}),
-            &priced,
-            &[tree_node(&json!({"type": "Todo", "v": "c"}), &priced, &[])],
-        );
-        let seen = drawn_tree(entry, &priced, &[under("calm"), under("quiet")]);
-        prop_assert_eq!(rows_of(&seen, "c"), 2, "{:?}", text_of(&seen));
-        prop_assert!(line_of(&seen, "Moves no situation").is_some(), "{:?}", text_of(&seen));
-    }
-
-    /// Law: the page asks the worker to stand a todo under each situation its record moves, whether
-    /// or not the box priced it, so a todo with a move and no price is never put under "Moves no
-    /// situation".
-    #[test]
-    fn a_move_without_a_price_still_places_the_todo(
-        entry in list_entry("c", &[]),
-        moves in prop::sample::subsequence(vec!["calm", "quiet"], 1..=2),
-    ) {
-        let mut entry = entry;
-        entry["state"] = json!("open");
-        entry["states"] = json!(["open"]);
-        entry["moves"] = json!(moves);
-        let (mut page, _) = Runtime::<todos::Todos>::start(todos::Flags {
-            context: context(true),
-            chain: "life".to_owned(),
-            served: Vec::new(),
-            now: 1_788_000_000_000,
-        });
-        let (_, asked) = page.step(todos::Msg::Host(Box::new(Input::Held { whose: viewtree::Whose::Outside,
-            at: None,
-            ask: todos::Hold::Fold,
-            reading: Reading::Val {
-                v: Answer::Done {
-                    body: Text::printed(&json!({"entries": [entry], "at": "2026-08-29T10:00:00"})),
-                },
-            },
-            behind: None,
-        })));
-        let question = asked.iter().find_map(|e| match e {
-            Effect::Other(AppEffect::Core { ask: todos::Ask::Tree { .. }, .. }) => Some(format!("{e:?}")),
-            _ => None,
-        }).expect("the page asks for its tree");
-        prop_assert!(question.contains(&format!("moves: {moves:?}")), "{question}");
-    }
-
-    /// Law: a situation draws its level as its pie and whole percent, with the mark "situation",
-    /// and never a chip that says a price moved it.
-    #[test]
-    fn a_situation_is_never_a_priced_row(entry in list_entry("c", &[]), percent in 0u32..=100) {
-        let share = f64::from(percent) / 100.0;
-        let mut entry = entry;
-        entry["value"] = json!(share);
-        entry["loop"] = Value::Null;
-        entry["unlinked"] = json!("");
-        let seen = drawn_row(entry, &json!({"type": "Value", "v": share}), &json!({"type": "Situation", "v": "c"}));
-        prop_assert!(line_of(&seen, &format!("{percent}%Do csituation")).is_some(), "{:?}", text_of(&seen));
-        prop_assert!(!marks(&seen).iter().any(|(class, _)| class.split(' ').any(|w| w == "raised")));
-    }
-}
-
-/// An open action `id` at the own fulfillment `value`, shown as its source.
-fn action(id: &str, value: f64) -> Value {
+/// An open action `id`, shown as its source.
+fn action(id: &str) -> Value {
     json!({
-        "todo": id, "state": "open", "states": ["open"], "at": "", "claimed": "", "value": value,
-        "loop": Value::Null, "unlinked": "", "moves": [], "recurring": false, "noted": [], "unconfirmed": true, "conflicts": {},
+        "todo": id, "state": "open", "states": ["open"], "at": "", "claimed": "", "value": 0.5,
+        "loop": Value::Null, "unlinked": "", "moves": [], "recurring": false, "noted": [], "unconfirmed": false, "conflicts": {},
         "authored": {
             "rich": {"body": {"kind": "source"}, "detail": {"kind": "source"}, "rationale": {"kind": "source"}, "waiting_on": {"kind": "source"}},
             "block": {"kind": "todo", "name": "todo"}, "created": "2026-08-01", "body": format!("Do {id}"), "text": format!("Do {id}"),
-            "detail": "", "waiting_on": "", "rationale": [], "spec": {"kind": "flat", "value": value},
+            "detail": "", "waiting_on": "", "rationale": [], "spec": {"kind": "flat", "value": 0.5},
             "actor": "ada", "at": "2026-08-01T09:00:00", "source": Value::Null, "subtodos": [],
         },
         "candidates": [], "stream": [],
     })
 }
 
-/// The todos of the list's rows, in the order they are drawn.
-fn row_order(seen: &[viewtree::dom::Seen]) -> Vec<String> {
+fn seen(page: &Runtime<todos::Todos>) -> Vec<viewtree::dom::Seen> {
+    viewtree::dom::fresh(&<todos::Todos as viewtree::program::Program>::view(
+        page.model(),
+    ))
+}
+
+/// Every value of the attribute `name` beneath `seen`, in the order drawn.
+fn attrs(seen: &[viewtree::dom::Seen], name: &str) -> Vec<String> {
     seen.iter()
         .flat_map(|node| match node {
-            viewtree::dom::Seen::Element { attrs, kids, .. } => {
-                let is_row = attrs
-                    .get("class")
-                    .is_some_and(|c| c.split(' ').any(|w| w == "row"));
-                attrs
-                    .get("data-todo")
-                    .filter(|_| is_row)
-                    .cloned()
-                    .into_iter()
-                    .chain(row_order(kids))
-                    .collect()
-            }
+            viewtree::dom::Seen::Element {
+                attrs: own, kids, ..
+            } => own
+                .get(name)
+                .cloned()
+                .into_iter()
+                .chain(attrs(kids, name))
+                .collect(),
             _ => Vec::new(),
         })
         .collect()
 }
 
+/// The todos whose rows stand at `place`, in the order drawn.
+fn rows_at(seen: &[viewtree::dom::Seen], place: &str) -> Vec<String> {
+    attrs(seen, "data-key")
+        .iter()
+        .filter_map(|key| key.strip_prefix(&format!("{place}|")))
+        .map(str::to_owned)
+        .collect()
+}
+
+fn is_subsequence(part: &[String], whole: &[String]) -> bool {
+    let mut whole = whole.iter();
+    part.iter().all(|one| whole.any(|other| other == one))
+}
+
 proptest! {
-    /// Law (the owner's list on the phone rests on it): in a store that prices, the page draws its
-    /// rows in the order of `todos open`, `suzatary_plan::listed::by_number` over each row's price:
-    /// two prices one whole percent cannot tell apart stand in price order, and an action that moves
-    /// no situation stands below every price whatever its own fulfillment.
+    /// Law: the page's lists are the order of `todos open`, filtered. Each list is a subsequence of
+    /// `suzatary_plan::listed::by_number` over the prices, every open action stands in exactly one
+    /// of them, and one tap completes an action of every list but the past one.
     #[test]
-    fn a_priced_list_stands_in_the_order_of_todos_open(
-        prices in proptest::collection::btree_set(9500u32..10000, 2..7),
-        own in 0u32..100,
-        reversed in any::<bool>(),
-    ) {
-        let priced: Vec<(String, Option<f64>)> = prices
+    fn the_lists_are_the_order_of_todos_open_filtered(made in made()) {
+        let mut order: Vec<(String, Option<f64>)> = made
             .iter()
             .enumerate()
-            .map(|(at, p)| (format!("t{at}"), Some(f64::from(*p) / 10000.0)))
-            .chain([("n".to_owned(), None)])
+            .map(|(at, m)| (format!("t{at:02}"), price(m)))
             .collect();
-        let entries: Vec<Value> = priced
-            .iter()
-            .map(|(id, _)| action(id, f64::from(own) / 100.0))
-            .collect();
-        let wire: Vec<Value> = priced
-            .iter()
-            .filter_map(|(id, price)| Some(json!({"todo": id, "price": {"type": "Open", "price": (*price)?}, "moves": ["calm"]})))
-            .collect();
-        let mut tops: Vec<Value> = priced
-            .iter()
-            .map(|(id, _)| tree_node(&json!({"type": "Todo", "v": id}), &json!({"type": "Value", "v": 0.5}), &[]))
-            .collect();
-        if reversed {
-            tops.reverse();
+        // A todo that is waited on is listed at the price of the most urgent todo that waits on it.
+        for at in (1..made.len()).rev().filter(|at| made[*at].waits) {
+            if suzatary_plan::listed::by_number(order[at].1, order[at - 1].1).is_lt() {
+                order[at - 1].1 = order[at].1;
+            }
         }
-        let seen = drawn_list(&entries, &wire, &json!({"type": "Value", "v": null}), &tops);
-        let mut want = priced.clone();
-        want.sort_by(|(_, a), (_, b)| suzatary_plan::listed::by_number(*a, *b));
-        let want: Vec<String> = want.into_iter().map(|(id, _)| id).collect();
-        prop_assert_eq!(row_order(&seen), want);
+        order.sort_by(|(a, x), (b, y)| suzatary_plan::listed::by_number(*x, *y).then_with(|| a.cmp(b)));
+        let order: Vec<String> = order.into_iter().map(|(id, _)| id).collect();
+        let seen = seen(&listing(&made));
+        let [past, next, waiting] = ["past", "next", "waiting"].map(|place| rows_at(&seen, place));
+        for list in [&past, &next, &waiting] {
+            prop_assert!(is_subsequence(list, &order), "{list:?} of {order:?}");
+        }
+        let mut all = [past.clone(), next, waiting].concat();
+        all.sort();
+        let mut every = order;
+        every.sort();
+        prop_assert_eq!(all, every);
+        let labels = attrs(&seen, "aria-label");
+        for todo in &past {
+            prop_assert!(!labels.contains(&format!("Done: Do {todo}")), "{todo} is past its deadline");
+        }
     }
-}
 
-/// The smallest element whose text holds `title`, depth first.
-fn line_of<'s>(seen: &'s [viewtree::dom::Seen], title: &str) -> Option<&'s viewtree::dom::Seen> {
-    seen.iter().find_map(|node| match node {
-        viewtree::dom::Seen::Element { kids, .. } => line_of(kids, title).or_else(|| {
-            text_of(std::slice::from_ref(node))
-                .contains(title)
-                .then_some(node)
-        }),
-        _ => None,
-    })
-}
-
-/// Every element's class and title beneath `seen`.
-fn marks(seen: &[viewtree::dom::Seen]) -> Vec<(String, Option<String>)> {
-    seen.iter()
-        .flat_map(|node| match node {
-            viewtree::dom::Seen::Element { attrs, kids, .. } => {
-                let mut out = vec![(
-                    attrs.get("class").cloned().unwrap_or_default(),
-                    attrs.get("title").cloned(),
-                )];
-                out.extend(marks(kids));
-                out
-            }
-            _ => Vec::new(),
-        })
-        .collect()
-}
-
-proptest! {
-    /// Law: the Flat grouping draws every open todo as a row and no group head or peek.
+    /// Law: after any act on it, a todo stands in exactly one of the lists and the pile.
     #[test]
-    fn flat_draws_every_open_todo_as_a_row_and_no_group_head(
-        a in list_entry("a", &[]),
-        c in list_entry("c", &[]),
+    fn an_act_leaves_the_todo_in_one_place(
+        made in made(),
+        acts in proptest::collection::vec((any::<prop::sample::Index>(), any::<bool>()), 1..12),
     ) {
-        let open = |mut e: Value| {
-            e["state"] = json!("open");
-            e["states"] = json!(["open"]);
-            e["unconfirmed"] = json!(true);
-            e
-        };
-        let (mut page, _) = Runtime::<todos::Todos>::start(todos::Flags {
-            context: context(true),
-            chain: "life".to_owned(),
-            served: Vec::new(),
-            now: 1_788_000_000_000,
-        });
-        page.step(todos::Msg::Host(Box::new(Input::Held { whose: viewtree::Whose::Outside,
-            at: None,
-            ask: todos::Hold::Fold,
-            reading: Reading::Val { v: Answer::Done { body: Text::printed(&json!({"entries": [open(a), open(c)], "at": "2026-08-29T10:00:00"})) } },
-            behind: None,
-        })));
-        let (_, asked) = page.step(todos::Msg::By(todos::Grouping::Flat));
-        let n = asked
-            .iter()
-            .find_map(|e| match e {
-                Effect::Other(AppEffect::Core { ask: todos::Ask::Tree { n }, .. }) => Some(*n),
-                _ => None,
-            })
-            .expect("the page asks for its tree");
-        let node = |place: Value, children: Vec<Value>| {
-            json!({"place": place, "term": {"kind": "ref", "todo": "a"}, "rule": [], "priced": {"type": "Value", "v": 0.4}, "children": children})
-        };
-        let todo = |t: &str| node(json!({"type": "Todo", "v": t}), Vec::new());
-        page.step(todos::Msg::Host(Box::new(Input::Answered {
-            ask: todos::Ask::Tree { n },
-            answer: Answer::Done { body: Text::printed(&node(json!({"type": "All"}), vec![todo("a"), todo("c")])) },
-        })));
-        let seen = viewtree::dom::fresh(&<todos::Todos as viewtree::program::Program>::view(page.model()));
-        prop_assert!(line_of(&seen, "Do a").is_some() && line_of(&seen, "Do c").is_some());
-        prop_assert!(!marks(&seen).iter().any(|(class, _)| class.split(' ').any(|w| w == "groupfold" || w == "peek")));
+        let mut page = listing(&made);
+        for (at, undone) in acts {
+            let todo = format!("t{:02}", at.index(made.len()));
+            page.step(if undone {
+                todos::Msg::Undo(todo, Verb::Done)
+            } else {
+                todos::Msg::Act(todo, Verb::Done)
+            });
+            let seen = seen(&page);
+            let listed = ["past", "next", "waiting"].map(|place| rows_at(&seen, place)).concat();
+            let settled = crate::todo::classed(&seen, "settledbody")
+                .map(|pile| text_of(std::slice::from_ref(pile)))
+                .unwrap_or_default();
+            for at in 0..made.len() {
+                let todo = format!("t{at:02}");
+                let stands = listed.iter().filter(|one| **one == todo).count()
+                    + settled.matches(&format!("Do {todo}")).count();
+                prop_assert_eq!(stands, 1, "{} in {:?} and {}", todo, listed, settled);
+            }
+        }
     }
 }
 
-/// How many rows of the list stand for `todo`.
-fn rows_of(seen: &[viewtree::dom::Seen], todo: &str) -> usize {
-    seen.iter()
-        .map(|node| match node {
-            viewtree::dom::Seen::Element { attrs, kids, .. } => {
-                usize::from(attrs.get("data-todo").is_some_and(|t| t == todo)) + rows_of(kids, todo)
-            }
-            _ => 0,
+/// The setup line that this device last saw stands from the first drawing, so the box's later answer
+/// moves no row; the answer still replaces it.
+#[test]
+fn the_setup_line_stands_before_the_box_answers() {
+    let line = |page: &Runtime<todos::Todos>| {
+        crate::todo::classed(&seen(page), "setupunfinished")
+            .map(|line| text_of(std::slice::from_ref(line)))
+    };
+    let overview = |standing: Value| {
+        let line = |key: &str, standing: Value| json!({"key": key, "label": key, "detail": null, "standing": standing, "cards": [], "replaces": []});
+        heard(
+            todos::Hold::Overview,
+            &json!({"groups": [{"group": "models", "lines": [line("a", json!({"kind": "kept"})), line("b", standing)]}],
+                "ask": "setup", "offers": []}),
+        )
+    };
+    let mut first = started(true);
+    assert_eq!(line(&first), None);
+    let (_, effects) = first.step(overview(json!({"kind": "missing", "what": ["a key"]})));
+    let kept = effects
+        .iter()
+        .find_map(|e| match e {
+            Effect::Other(AppEffect::SetRegister { value, .. }) => Some(value),
+            _ => None,
         })
-        .sum()
+        .expect("the device keeps the line");
+    let mut second = started(true);
+    second.step(heard(todos::Hold::Kept(todos::Kept::Setup), kept));
+    assert_eq!(line(&second), line(&first));
+    second.step(overview(json!({"kind": "kept"})));
+    assert_eq!(line(&second), None);
 }
 
 /// Another device's reading is not the answer to this device's act. The act's change is pending; a prices
@@ -688,4 +518,120 @@ fn another_devices_prices_are_not_the_answer_to_an_act() {
         page.pending(prices_source.as_ref()).next().is_none(),
         "the state that holds my write ends it"
     );
+}
+
+/// The page with a sheet for `todo` that holds `words`, after a press on Save, and how many acts that press sent.
+fn save(page: &mut Runtime<todos::Todos>, todo: &str, words: &str) -> usize {
+    page.step(todos::Msg::OpenEdit(todo.to_owned()));
+    page.step(todos::Msg::Edit(EditMsg::Body(words.to_owned())));
+    press_save(page)
+}
+
+fn press_save(page: &mut Runtime<todos::Todos>) -> usize {
+    let out = page.step(todos::Msg::Edit(EditMsg::Save));
+    out.1
+        .iter()
+        .filter(|effect| {
+            matches!(
+                effect,
+                Effect::Other(suzatary_pages::runtime::AppEffect::Act { .. })
+            )
+        })
+        .count()
+}
+
+/// Everything the page draws, with the words that a Typst editor opens on.
+fn drawn(page: &Runtime<todos::Todos>) -> String {
+    format!("{:?}", seen(page))
+}
+
+const TWO: [Made; 2] = [
+    Made {
+        price: Some(9600),
+        due: None,
+        waits: false,
+    },
+    Made {
+        price: Some(9700),
+        due: None,
+        waits: false,
+    },
+];
+
+/// The answer to an edit reaches the todo that the edit was about. The sheet of another todo that the person opened
+/// meanwhile stays, and the refused words stand in the refused todo's sheet when it opens again.
+#[test]
+fn a_refused_edit_keeps_its_words_and_leaves_the_open_sheet() {
+    let mut page = listing(&TWO);
+    assert_eq!(save(&mut page, "t00", "first words"), 1);
+    page.step(todos::Msg::OpenEdit("t01".to_owned()));
+    page.step(todos::Msg::Edit(EditMsg::Body("second words".to_owned())));
+    page.step(host(Input::Answered {
+        ask: todos::Ask::Edited("t00".to_owned()),
+        answer: refused(),
+    }));
+    assert!(!drawn(&page).contains("the box says no"));
+    page.step(todos::Msg::OpenEdit("t00".to_owned()));
+    let first = drawn(&page);
+    assert!(first.contains("first words") && first.contains("the box says no"));
+    page.step(todos::Msg::OpenEdit("t01".to_owned()));
+    assert!(drawn(&page).contains("second words"));
+}
+
+/// A change that is on its way to the box is sent once: the sheet does not open again before the answer.
+#[test]
+fn an_edit_on_its_way_is_not_sent_again() {
+    let mut page = listing(&TWO);
+    assert_eq!(save(&mut page, "t00", "first words"), 1);
+    assert_eq!(press_save(&mut page), 0);
+    assert_eq!(save(&mut page, "t00", "first words"), 0);
+}
+
+/// Another device changed the words that the person is typing over: the first Save says so and sends nothing, and the
+/// second one puts the typed words over that change.
+#[test]
+fn an_edit_over_another_devices_change_is_sent_at_the_second_save() {
+    let mut page = listing(&TWO);
+    page.step(todos::Msg::OpenEdit("t00".to_owned()));
+    page.step(todos::Msg::Edit(EditMsg::Body("my words".to_owned())));
+    let mut theirs = action("t00");
+    theirs["authored"]["body"] = json!("their words");
+    page.step(heard(
+        todos::Hold::Fold,
+        &json!({"entries": [theirs, action("t01")], "at": "2026-08-29T10:01:00"}),
+    ));
+    assert_eq!(press_save(&mut page), 0);
+    assert!(drawn(&page).contains("Save again to put your words over that change."));
+    assert_eq!(press_save(&mut page), 1);
+}
+
+/// The question of a past action says where its goal stands: the level of the action done by its
+/// deadline, or the level now for a later day. Neither is the lone todo's own `missed`.
+#[test]
+fn a_late_day_says_the_level_where_the_goal_stands_now() {
+    use todos::{Closing, LateMsg, Msg};
+    let mut page = started(true);
+    page.step(heard(
+        todos::Hold::Prices,
+        &json!({"at": "2026-08-29T10:00:00", "read": {}, "prices": [], "works": [{"todo": "a", "works": [
+            {"due": "2026-08-20", "goals": [{"goal": "b", "now": 0.45, "done": 0.67, "missed": 0.6, "left": null}]},
+        ]}]}),
+    ));
+    page.step(heard(
+        todos::Hold::Fold,
+        &json!({"entries": [action("a")], "at": "2026-08-29T10:00:00"}),
+    ));
+    page.step(Msg::Fold("past".to_owned(), components::Fold::Open));
+    page.step(Msg::Late(LateMsg::Ask {
+        todo: "a".to_owned(),
+        what: Closing::Done,
+        day: "2026-08-20".to_owned(),
+    }));
+    let mut line = |day: &str| {
+        page.step(Msg::Late(LateMsg::Day(day.to_owned())));
+        crate::todo::classed(&seen(&page), "latelevel")
+            .map(|line| text_of(std::slice::from_ref(line)))
+    };
+    assert_eq!(line("2026-08-20").as_deref(), Some("b: 67%"));
+    assert_eq!(line("2026-08-21").as_deref(), Some("b: 45%, it was late"));
 }

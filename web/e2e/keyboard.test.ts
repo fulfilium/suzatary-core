@@ -7,7 +7,7 @@
 
 import assert from "node:assert/strict";
 
-import { BASE, freshConversation, SETTLED, suite, WRITE_BASE } from "./harness";
+import { BASE, IN_PRICE_ORDER, freshConversation, SETTLED, suite, WRITE_BASE, ROWS, ADD_HANDLE, ADD_SHEET } from "./harness";
 import cast from "../test/cast";
 
 const { todos, mail, counsel } = cast.world;
@@ -34,19 +34,24 @@ const focusReaches = async (step: string, holds: string): Promise<void> => {
 const arrives = (step: string, key: string): Promise<void> =>
   focusReaches(step, `a?.getAttribute("data-key") === ${JSON.stringify(key)}`);
 
-app.scene("j and k move the cursor down and up the list, group heads and lines alike", async () => {
+/** The keys of the first two actions of the page. */
+const actions = async (): Promise<[string, string]> =>
+  app.page.evaluate(`[...document.querySelectorAll(".todo-next .prosopon-unfolds-title")].slice(0, 2).map((title) => title.dataset.key)`);
+
+app.scene("j and k move the cursor down and up the actions", async () => {
   await app.open(BASE);
+  await app.page.waitFor(IN_PRICE_ORDER);
+  const [first, second] = await actions();
   await app.page.press("j");
-  // From nowhere, the first group's head.
-  await arrives("j from nowhere", "t:home");
+  await arrives("j from nowhere", first);
   await app.page.press("j");
-  await arrives("j down to the first line", `t:home/t:${todos.flat.id}`);
+  await arrives("j down to the second action", second);
   await app.page.press("k");
-  await arrives("k back to the head", "t:home");
+  await arrives("k back to the first", first);
   await app.page.press("k");
   // A wrap would land a task after the press, so the page is let go still before the cursor is read.
   await app.page.evaluate(SETTLED);
-  assert.equal(await cursor(), "t:home", `k at the top stays at the top rather than wrapping; the focus stood on ${await seen()}`);
+  assert.equal(await cursor(), first, `k at the top stays at the top rather than wrapping; the focus stood on ${await seen()}`);
 });
 
 // `a` opens the secretary from Todos, and only a writer's page draws a compose box to land in, so its case is
@@ -68,7 +73,7 @@ app.scene("slash puts the caret in the search field, and the field then owns the
       field.value = "";
       field.dispatchEvent(new Event("input", { bubbles: true }));
     })()`);
-    await app.page.waitFor(`document.querySelectorAll(".tree .row").length > 0`);
+    await app.page.waitFor(`document.querySelector("${ROWS}") !== null`);
   }
 });
 
@@ -87,8 +92,8 @@ app.scene("a key pressed in a field of any page is the field's, never the desk's
     await app.page.evaluate(SETTLED);
     // The add sheet's fields stand in the window's layer once it is up.
     if (hash === "#/") {
-      await app.page.click(".picker .pickerhandle");
-      await app.page.waitFor(`document.querySelector(".addsheet.open") !== null`);
+      await app.page.click(ADD_HANDLE);
+      await app.page.waitFor(`document.querySelector("${ADD_SHEET}") !== null`);
     }
     const count = await app.page.evaluate<number>(`${FIELDS}.length`);
     for (let i = 0; i < count; i += 1) {
@@ -106,7 +111,7 @@ app.scene("a key pressed in a field of any page is the field's, never the desk's
     }
     if (hash === "#/") {
       await app.page.evaluate(`document.querySelector(".prosopon-scrim").click()`);
-      await app.page.waitFor(`document.querySelector(".addsheet.open") === null`);
+      await app.page.waitFor(`document.querySelector("${ADD_SHEET}") === null`);
     }
   }
   assert.ok(fields >= 4, `the pages drew ${fields} fields`);
@@ -162,7 +167,7 @@ app.scene("Escape lets the palette go and the list below holds its keys again", 
   await app.page.press("Escape");
   await app.page.waitFor(`document.querySelectorAll('[data-layer="find"]').length === 0`);
   await app.page.press("j");
-  await arrives("j after the sheet", "t:home");
+  await arrives("j after the sheet", (await actions())[0]);
 });
 
 // The fixture's own notmuch database holds two synthetic messages, the first about the same deed as the agent's todo,
@@ -253,8 +258,8 @@ const reached = (selector: string, scroll: boolean): string => `(() => {
 app.scene("with the keyboard up on a phone, Add todo and a new conversation's Send answer a tap", async () => {
   await app.resize([390, 844]);
   await app.open(WRITE_BASE);
-  await app.page.click(".picker .pickerhandle");
-  await app.page.waitFor(`document.querySelector(".addsheet.open") !== null && document.getAnimations().length === 0`);
+  await app.page.click(ADD_HANDLE);
+  await app.page.waitFor(`document.querySelector("${ADD_SHEET}") !== null && document.getAnimations().length === 0`);
   await app.page.waitFor(`document.querySelector(".prosopon-sourcefield-text") !== null`);
   await app.page.type(".prosopon-sourcefield-text", "one\ntwo\nthree\nfour\n*five*");
   await app.page.waitFor(`document.querySelector(".prosopon-sourcefield-preview strong")?.textContent === "five"`, { timeout: 20000 });
@@ -266,7 +271,7 @@ app.scene("with the keyboard up on a phone, Add todo and a new conversation's Se
   const add = await app.page.evaluate<{ button: boolean; inWindow: boolean; covered: string }>(reached(".addbtn", false));
   assert.ok(add.button && add.inWindow, `Add todo at 400 px tall: ${JSON.stringify(add)}`);
   await app.page.evaluate(`document.querySelector(".prosopon-scrim").click()`);
-  await app.page.waitFor(`document.querySelector(".addsheet.open") === null`);
+  await app.page.waitFor(`document.querySelector("${ADD_SHEET}") === null`);
 
   await app.resize([360, 330]);
   const id = await freshConversation(app.page, WRITE_BASE, "Keyboard");

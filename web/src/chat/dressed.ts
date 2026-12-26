@@ -5,6 +5,7 @@ import type { MemoryPayload, ProposalRow } from "../wire/generated/wire"
 import type { Dressed, Streamed, Windowed } from "../wire/generated/pages"
 import { blockBySource, drawnProposals, getMemory } from "../wire/api"
 import box from "../app/asked"
+import once from "../algebra/once"
 import remote from "../stores/remote"
 import rendered from "../app/rendered"
 import storesync from "../stores/storesync"
@@ -92,14 +93,13 @@ export namespace dressed {
   }
 
   // The memory as the box holds it, asked again after each move of the box (a forget, a remember or a tap), not of the replicas.
-  let memory: Promise<MemoryPayload | null> | null = null
-  const forget = (): void => void (memory = null)
-  box.hearMoves(forget)
-  storesync.watchBox(forget)
-  address.read.subscribe(forget)
+  const memory = once.of(getMemory)
+  box.hearMoves(memory.forget)
+  storesync.watchBox(memory.forget)
+  address.read.subscribe(memory.forget)
 
   // null where the box did not answer: a receipt then reads unread, and the next ask is made afresh.
-  export const asked = (): Promise<MemoryPayload | null> => (memory ??= getMemory().catch(() => (forget(), null)))
+  export const asked = (): Promise<MemoryPayload | null> => memory.get().catch(() => null)
 
   // Nothing waits on the network before the pricing, so `held` is what was priced.
   export const inbox = (at: string, memory: MemoryPayload | null, lane: lanes.Lane): Promise<remote.Stood<text.Text<storesync.Proposals>>> => storesync.proposals(at, memory, lane)

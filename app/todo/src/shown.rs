@@ -71,15 +71,6 @@ pub fn percent(value: f64) -> String {
     format!("{:.2}%", value * 100.0)
 }
 
-/// A price as a row prints it: what doing the todo gains, in thousandths of the root's value
-/// after it, `"+195‰"`. A price is the root's value now over its value after the todo, so the
-/// gain is one minus the price, and a price above 1 is a loss.
-#[must_use]
-pub fn gain(price: f64) -> String {
-    // `+ 0.0` turns a rounded -0 into 0, which prints without a sign of loss.
-    format!("{:+.0}‰", ((1.0 - price) * 1000.0).round() + 0.0)
-}
-
 /// Every open todo with content beside its record, ascending in fulfillment (low is urgent), ties
 /// by id, then every row with no number; the Inbox's held-batch decisions are left out, as the web
 /// app leaves them out.

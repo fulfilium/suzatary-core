@@ -10,3 +10,5 @@ cc 2f025465786584f7723f79415adbf6d38d2b486f752bdbedead1ce1a643cefa6 # the page i
 cc faebb4651f46724a4af3792c8c281caef89249f1adc39649e2eb97a8cb5d0597 # an unpriced todo, whose page dates no explanation of a number
 cc d59a891fe4f60ef50552a4a5abb93303adae8e6acd881cf9e324335a37459005 # a box under no number: the page is read, then a fold that does not hold the todo
 cc cba0e86c9f8cd6c6146acf1ea2cfb6f0dd03e1dbc66a6242e938dcc8b50b851a # a drawn curve went: a commit came while the fold was read again
+cc a1bc45762465fa17bdabc958816080fc171713ad62b04d893545a1dab8cbce04 # an open edit, and the page read again under it
+cc 20db54cc115851dc7f3472248a73530620b56c9c81569f98c94cdd7d3f8dcf94 # Save pressed twice in the Edit sheet

@@ -1517,14 +1517,13 @@ pub fn dismiss(
     if !chain.policy.roster.contains(&who) {
         anyhow::bail!("{actor} is not on {}'s roster", chain.policy.name.as_str());
     }
-    let opened = Opened::of(instance, DECLARED);
-    let held = suzatary_lines::secretary::transcript::keys(
-        opened.remembering.conversations.conversations(),
-    )?;
+    let remembering = crate::wiring::Remembering::reader(instance);
+    let held =
+        suzatary_lines::secretary::transcript::keys(remembering.conversations.conversations())?;
     let id = ConversationId::among(conversation, &held)?;
     let stored = secretary::dismiss(
-        opened.remembering.conversations.conversations(),
-        opened.memories(),
+        remembering.conversations.conversations(),
+        remembering.memories(),
         &SystemClock,
         &who,
         &ProposalRef {
@@ -1580,15 +1579,16 @@ struct Wired {
 fn wired(instance: &Instance, first: Option<&str>) -> anyhow::Result<Wired> {
     let named = instance.chain(first)?;
     let signers = instance.signers();
-    let rest = instance
+    let first = Stores::of(named, &signers);
+    let rest: Vec<Stores> = instance
         .chains
         .iter()
         .filter(|chain| chain.policy.name != named.policy.name)
         .map(|chain| Stores::of(chain, &signers))
         .collect();
     Ok(Wired {
-        opened: Opened::of(instance, DECLARED),
-        first: Stores::of(named, &signers),
+        opened: Opened::of(instance, DECLARED, std::iter::once(&first).chain(&rest)),
+        first,
         rest,
         brain: crate::interpreters::brain(instance, instance.model_health()),
     })

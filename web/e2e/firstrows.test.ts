@@ -6,24 +6,20 @@
 
 import assert from "node:assert/strict";
 
-import { BASE, chainKept, shownTodos, suite } from "./harness";
+import { BASE, IN_PRICE_ORDER, chainKept, shownTodos, suite, ROWS, chainLanded } from "./harness";
 
 const app = await suite("firstrows");
 
 app.scene("Todos draws its rows from the box's fold before the local fold, and the fold keeps their keys and order", async () => {
   const release = await app.page.holdRequests(["/skeleton"]);
   await app.page.navigate(`${BASE}/#/`);
-  await app.page.waitFor(`document.querySelectorAll(".tree .row").length > 0`);
-  assert.equal(
-    await app.page.evaluate<string>(`document.querySelector(".tree").getAttribute("data-at")`),
-    "",
-    "no reading yet: these rows are the box's",
-  );
-  const keys = `[...document.querySelectorAll(".tree [data-key]")].map((n) => n.getAttribute("data-key"))`;
+  await app.page.waitFor(`document.querySelector("${ROWS}") !== null`);
+  await app.page.waitFor(IN_PRICE_ORDER);
+  const keys = `[...document.querySelectorAll("${ROWS} [data-key]")].map((n) => n.getAttribute("data-key"))`;
   const before = await app.page.evaluate<string[]>(keys);
   const todos = await shownTodos(app.page);
   await release();
-  await app.page.waitFor(`(document.querySelector(".tree")?.getAttribute("data-at") ?? "") !== ""`);
+  await app.page.waitFor(chainLanded("life"), { timeout: 20000 });
   assert.deepEqual(await shownTodos(app.page), todos, "the same todos, in the same order");
   assert.deepEqual(await app.page.evaluate<string[]>(keys), before, "and every line keeps its key");
 });

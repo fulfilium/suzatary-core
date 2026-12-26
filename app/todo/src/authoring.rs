@@ -34,7 +34,7 @@ use suzatary_base::escape::escape_string;
 use suzatary_base::reference::Reference;
 use suzatary_base::refusal::{Refusal, shown};
 use suzatary_base::zone::Moment;
-use suzatary_record::todo::{Patch, TodoFields, TodoPatch};
+use suzatary_record::todo::{Cycle, Patch, TodoFields, TodoPatch};
 use suzatary_signatures::believed::Believed;
 
 use crate::held::Held;
@@ -95,42 +95,83 @@ use suzatary_record::decoration::KINDS;
 /// What an edit that changes nothing is told.
 const UNCHANGED: &str = "nothing to save, this is what the todo already says";
 
-/// The recurrence in force in `term` at `now`, in words ("every 60 days after a pass, from
-/// 100% to 30%"); `None` where nothing recurs or the body is not a ramp `Cycle::ramp` wrote.
-#[must_use]
-pub fn recurrence_words(term: &Term, now: fpl::Instant) -> Option<String> {
-    match term.out() {
-        TermF::Kernel(KernelF::Recur { term: body, .. }) => {
-            ramp_words(body).map(|(days, ends)| format!("every {days} days after a pass, {ends}"))
+/// A cycle in force in a term, by what starts each round.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Recurrence {
+    /// Each pass starts it again.
+    AfterAPass(Cycle),
+    OnTheCalendar(Cycle),
+}
+
+impl Recurrence {
+    /// The first in `term` at `now`; `None` where nothing recurs or the body is not a ramp
+    /// `Cycle::ramp` wrote.
+    #[must_use]
+    pub fn in_force(term: &Term, now: fpl::Instant) -> Option<Recurrence> {
+        match term.out() {
+            TermF::Kernel(KernelF::Recur { term: body, .. }) => {
+                ramp_of(body).map(Recurrence::AfterAPass)
+            }
+            TermF::Kernel(KernelF::Periodic {
+                period, term: body, ..
+            }) => ramp_of(body)
+                .filter(|cycle| Duration::days(cycle.days.into()) == *period)
+                .map(Recurrence::OnTheCalendar),
+            TermF::Kernel(KernelF::Piecewise(schedule)) => {
+                Recurrence::in_force(schedule.at(now), now)
+            }
+            other => other
+                .children()
+                .into_iter()
+                .find_map(|child| Recurrence::in_force(child, now)),
         }
-        TermF::Kernel(KernelF::Periodic {
-            period, term: body, ..
-        }) => ramp_words(body)
-            .filter(|(days, _)| Duration::days(*days) == *period)
-            .map(|(days, ends)| format!("every {days} days on the calendar, {ends}")),
-        TermF::Kernel(KernelF::Piecewise(schedule)) => recurrence_words(schedule.at(now), now),
-        other => other
-            .children()
-            .into_iter()
-            .find_map(|child| recurrence_words(child, now)),
+    }
+
+    /// Every how many days it is due.
+    #[must_use]
+    pub fn days(self) -> u32 {
+        match self {
+            Recurrence::AfterAPass(cycle) => cycle.every_days().unwrap_or(cycle.days),
+            Recurrence::OnTheCalendar(cycle) => cycle.days,
+        }
+    }
+
+    /// "every 60 days after a pass, from 100% to 30%".
+    #[must_use]
+    pub fn words(self) -> String {
+        let days = self.days();
+        match self {
+            Recurrence::AfterAPass(cycle) if cycle.every_days().is_some() => {
+                format!("every {days} days after a pass")
+            }
+            Recurrence::AfterAPass(cycle) => {
+                format!("every {days} days after a pass, {}", ends(cycle))
+            }
+            Recurrence::OnTheCalendar(cycle) => {
+                format!("every {days} days on the calendar, {}", ends(cycle))
+            }
+        }
     }
 }
 
-fn ramp_words(body: &Term) -> Option<(i64, String)> {
+fn ends(cycle: Cycle) -> String {
+    format!("from {}% to {}%", cycle.from_percent, cycle.to_percent)
+}
+
+/// The cycle whose ramp `body` is.
+fn ramp_of(body: &Term) -> Option<Cycle> {
     let TermF::Kernel(KernelF::Curve { points }) = body.out() else {
         return None;
     };
     let [start, end] = points.as_slice() else {
         return None;
     };
-    Some((
-        (end.at - start.at).num_days(),
-        format!(
-            "from {:.0}% to {:.0}%",
-            start.value * 100.0,
-            end.value * 100.0
-        ),
-    ))
+    let percent = |value: f64| format!("{:.0}", value * 100.0).parse().ok();
+    Some(Cycle {
+        days: u32::try_from((end.at - start.at).num_days()).ok()?,
+        from_percent: percent(start.value)?,
+        to_percent: percent(end.value)?,
+    })
 }
 
 #[derive(Debug, Clone)]
@@ -682,11 +723,32 @@ pub fn respecified(
     .map_err(|e| Refusal::bad_request(e.to_string()))
 }
 
+/// The event that takes its repeat from a todo, and keeps the members beside it; `None` for a todo
+/// that does not repeat.
+///
+/// # Errors
+/// The todo holds two specs written apart.
+pub fn stop_repeating(held: &Held, now: Moment, actor: &str) -> Result<Option<TodoEvent>, Refusal> {
+    let at = instant_of(now.at);
+    let repeats = |spec: &Term| {
+        Parent::of(spec)
+            .own()
+            .is_some_and(|own| Recurrence::in_force(own, at).is_some())
+    };
+    if !held.specs().iter().any(repeats) {
+        return Ok(None);
+    }
+    let todo = held.record().todo.as_str();
+    let spec = held.respec(|spec| Parent::of(spec).priced(todo, fpl::mk_absent()))?;
+    mk_spec_revised(todo, now.at, actor, spec, "")
+        .map(Some)
+        .map_err(|e| Refusal::bad_request(e.to_string()))
+}
+
 /// The event that gives a todo its whole effects after the edit `moving`.
 ///
 /// # Errors
-/// What [`Refused`] says of a link, a goal that is set twice or both set and dropped, a dropped
-/// goal that the todo does not move, and an edit that changes nothing.
+/// What [`effects_after`] refuses, and an edit that changes nothing.
 pub fn revise_effects(
     sides: &Sides,
     moving: &Moving,
@@ -694,6 +756,23 @@ pub fn revise_effects(
     actor: &str,
     untrusted: &Untrusted,
 ) -> Result<TodoEvent, Refusal> {
+    effects_after(sides, moving, now, actor, untrusted)?
+        .ok_or_else(|| Refusal::bad_request("these moves change nothing in this store"))
+}
+
+/// The event that gives a todo its whole effects after the edit `moving`; `None` where they are
+/// what the todo has.
+///
+/// # Errors
+/// What [`Refused`] says of a link, a goal that is set twice or both set and dropped, and a dropped
+/// goal that the todo does not move.
+pub fn effects_after(
+    sides: &Sides,
+    moving: &Moving,
+    now: Moment,
+    actor: &str,
+    untrusted: &Untrusted,
+) -> Result<Option<TodoEvent>, Refusal> {
     let todo = TodoId::new(&moving.todo).map_err(|e| Refusal::bad_request(e.to_string()))?;
     let read = prodrome_reading::view::read_with(
         &sides.0,
@@ -747,8 +826,8 @@ pub fn revise_effects(
         (Patch::Set(Due::Never), None) => (kept.without_deadline(), None),
         (Patch::Set(Due::Never), Some(_)) => {
             return Err(Refusal::bad_request(format!(
-                "the spec of {} holds a deadline too, and an edit of its moves writes no spec: \
-                 state the day with --due, then a percent with --percent, and then --due none",
+                "the deadline of {} is part of its spec, which this edit does not write: choose \
+                 another day, or remove it at a terminal with --due, then --percent, then --due none",
                 shown(todo.as_str())
             )));
         }
@@ -769,7 +848,7 @@ pub fn revise_effects(
         .and_then(|links| linked(&todo, kept, deadline, links))
         .map_err(link_refusal)?;
     if after == *held {
-        return Err(Refusal::bad_request(UNCHANGED));
+        return Ok(None);
     }
     match &after {
         Effects::Due { deadline, .. } if *deadline < now.at => {
@@ -778,6 +857,7 @@ pub fn revise_effects(
         Effects::Due { .. } | Effects::Open { .. } => {}
     }
     mk_effects_revised(todo.as_str(), now.at, actor, after, &moves_note(moving))
+        .map(Some)
         .map_err(|e| Refusal::bad_request(e.to_string()))
 }
 

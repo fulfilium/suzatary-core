@@ -12,7 +12,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { linesHeld } from "./heldlines";
-import { BASE, chainKept, chainLanded, converse, fold, freshConversation, rerunTriage, shownTodos, suite, tapped, WRITE_BASE } from "./harness";
+import { BASE, chainKept, chainLanded, converse, everyTodo, fold, freshConversation, rerunTriage, shownTodos, suite, tapped, WRITE_BASE, ROWS } from "./harness";
 
 const app = await suite("offline");
 
@@ -51,13 +51,13 @@ app.scene("a warm tab whose own fold is fresh before the list mounts still keeps
   // The replica restored and folded by the tab's own core, about now.
   await sleep(4000);
   await release();
-  await app.page.waitFor(`document.querySelectorAll(".tree .row").length > 0`, { timeout: 30000 });
+  await app.page.waitFor(`document.querySelector("${ROWS}") !== null`, { timeout: 30000 });
   await app.page.waitFor(`window.localStorage.getItem("suzatary.fold.life") !== null`, { timeout: 20000 });
 });
 
 app.scene("a reload with no backend draws the cached fold under a dated banner", async () => {
   await app.open(BASE);
-  const before = await shownTodos(app.page);
+  const before = await everyTodo(app.page);
   await app.page.waitFor(`window.localStorage.getItem("suzatary.fold.life") !== null`);
   // Emptied after the caching has finished, for a browser with the fold and not the objects; the worker's core lets the
   // database go when it is deleted.
@@ -75,15 +75,13 @@ app.scene("a reload with no backend draws the cached fold under a dated banner",
   await app.page.failRequests(["/api/", "/events"]);
   await app.page.reload();
 
-  await app.page.waitFor(`document.querySelectorAll(".tree .row").length > 0`, { timeout: 15000 });
+  await app.page.waitFor(`document.querySelector("${ROWS}") !== null`, { timeout: 15000 });
   // With no objects each todo is its row's value, and a group is the core's conjunction of them, never an average.
   assert.deepEqual(
-    [...(await shownTodos(app.page))].sort(),
+    [...(await everyTodo(app.page))].sort(),
     [...before].sort(),
     "the cached fold should draw exactly the todos last seen",
   );
-  // Priced once the core in the worker answers, which reads the device's chains first.
-  await app.page.waitFor(`document.querySelectorAll(".tree .group .mark.unlinked").length === 0`, { timeout: 15000 });
 
   await app.page.waitFor(`document.getElementById("stale").hidden === false`, { timeout: 15000 });
   const said = await app.page.evaluate<string>(`document.querySelector(".stalewhat").textContent`);
@@ -101,6 +99,9 @@ app.scene("a reload with no backend draws the cached fold under a dated banner",
   });
 });
 
+/** How many goals say their level: a goal over a todo with no fulfillment has none to say. */
+const levels = `[...document.querySelectorAll(".stand .rowlevels")].filter((level) => /\\d%/.test(level.textContent)).length`;
+
 app.scene("holding the objects, the same reload folds them here instead", async () => {
   await app.open(BASE);
   await app.page.evaluate(
@@ -109,15 +110,17 @@ app.scene("holding the objects, the same reload folds them here instead", async 
   // A real reload: the page left above has an EventSource that gave up, and the tip it never heard tells `keepObjects`
   // which chain to hold.
   await app.page.reload();
-  await app.page.waitFor(`document.querySelectorAll(".tree .row").length > 0`, { timeout: 15000 });
+  await app.page.waitFor(`document.querySelector("${ROWS}") !== null`, { timeout: 15000 });
   await untilHeld();
   // Whole, read back through the core: heard from the box, with every object its landing names and the text of each, which
   // the core needs to fold with no box.
   await app.page.waitFor(chainLanded("life"), { timeout: 20000 });
 
+  const online = await app.page.evaluate<number>(levels);
+  assert.ok(online > 0, "the box's prices drew no level");
   await app.page.failRequests(["/api/", "/events"]);
   await app.page.reload();
-  await app.page.waitFor(`document.querySelectorAll(".tree .row").length > 0`, { timeout: 20000 });
+  await app.page.waitFor(`document.querySelector("${ROWS}") !== null`, { timeout: 20000 });
   await app.page.waitFor(`document.getElementById("stale").hidden === false`, { timeout: 20000 });
 
   // Waited for, since the banner says "stale" until the core is fetched and the objects folded; it names no object,
@@ -129,15 +132,13 @@ app.scene("holding the objects, the same reload folds them here instead", async 
 
   const lines = await shownTodos(app.page);
   assert.ok(lines.length > 0, "the local fold drew no lines");
-  // And holding the functions, the tab composes every group: no group is left without a value.
-  await app.page.waitFor(`document.querySelectorAll(".tree .group .mark.unlinked").length === 0`, { timeout: 15000 });
-  const priced = await app.page.evaluate<number>(`document.querySelectorAll(".tree .row svg.pie").length`);
-  assert.ok(priced > 0, "the local fold priced nothing");
+  // And holding the functions, the tab prices every goal the box priced.
+  await app.page.waitFor(`${levels} === ${online}`, { timeout: 15000 });
 });
 
 app.scene("a todo page this tab fetched keeps its page; one it never fetched is plain text", async () => {
   await app.open(BASE);
-  await app.page.waitFor(`document.querySelectorAll(".tree .row").length > 1`, { timeout: 15000 });
+  await app.page.waitFor(`document.querySelectorAll("${ROWS}").length > 1`, { timeout: 15000 });
   const [fetched, never] = await shownTodos(app.page);
   assert.ok(fetched !== undefined && never !== undefined, "two todos to open");
 
@@ -149,7 +150,7 @@ app.scene("a todo page this tab fetched keeps its page; one it never fetched is 
   // The box stops answering for todo pages; the list stays where it is.
   await app.page.failRequests(["/api/life/todo/", "/api/todo/"]);
   await app.page.evaluate(`location.hash = "#/"`);
-  await app.page.waitFor(`document.querySelectorAll(".tree .row").length > 0`, { timeout: 15000 });
+  await app.page.waitFor(`document.querySelector("${ROWS}") !== null`, { timeout: 15000 });
 
   await app.page.evaluate(`location.hash = "#/todo/${fetched}"`);
   await app.page.waitFor(`document.querySelector(".todoview .offlinenote") !== null`, { timeout: 15000 });

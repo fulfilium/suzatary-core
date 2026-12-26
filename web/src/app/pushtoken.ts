@@ -1,5 +1,6 @@
 // The Android portal's push token: its native code holds no key, so it hands the token to this page, which asks the box to keep it, signed.
 
+import clock from "../algebra/clock"
 import kv from "./kv"
 import portal from "./portal"
 
@@ -23,7 +24,7 @@ export namespace pushtoken {
   }
 
   export const due = (kept: Kept, token: string, now: number): boolean =>
-    kept.type === "None" || kept.token !== token || now < kept.at || now - kept.at >= FRESH_MS
+    kept.type === "None" || kept.token !== token || clock.due(kept.at, now, FRESH_MS)
 
   export const read = (raw: string | null): Kept => {
     const v = portal.json(raw)

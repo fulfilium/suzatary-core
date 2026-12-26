@@ -1,9 +1,14 @@
 // The app's sheets, as the framework's one stack of layers (`components::stack`) names them.
 
-use components::layers::LayerId;
+use components::layers::{LayerId, Opener};
+use components::sheet::Sheet as Panel;
 use components::stack::{Named, Stack};
+use components::{Fold, Inset};
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
+use viewtree::Attr::{Class, Id};
+use viewtree::node::slot;
+use viewtree::{Node, view};
 
 /// The sheets of the app. A layer that is not one of these cannot be pushed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -11,6 +16,8 @@ use ts_rs::TS;
 pub(crate) enum Sheeted {
     /// The add sheet of the Todos page.
     Add,
+    /// The Edit sheet of a todo, on the Todos page and on the todo's own.
+    Edit,
     /// The palette and the shortcuts.
     Find,
     /// The secretary's topic sheet.
@@ -20,11 +27,18 @@ pub(crate) enum Sheeted {
 }
 
 impl Named for Sheeted {
-    const ALL: &'static [Sheeted] = &[Sheeted::Add, Sheeted::Find, Sheeted::Topic, Sheeted::More];
+    const ALL: &'static [Sheeted] = &[
+        Sheeted::Add,
+        Sheeted::Edit,
+        Sheeted::Find,
+        Sheeted::Topic,
+        Sheeted::More,
+    ];
 
     fn id(self) -> LayerId {
         LayerId(match self {
             Sheeted::Add => "add",
+            Sheeted::Edit => "edit",
             Sheeted::Find => "find",
             Sheeted::Topic => "topic",
             Sheeted::More => "more",
@@ -32,4 +46,29 @@ impl Named for Sheeted {
     }
 }
 
-pub(crate) type Sheets = Stack<Sheeted, 4>;
+pub(crate) type Sheets = Stack<Sheeted, 5>;
+
+/// A sheet that holds a form, in the window's layer, which stands above the page's header and tab bar.
+pub(crate) fn raised<M: Clone + 'static>(
+    sheet: Sheeted,
+    title: &str,
+    fold: Fold,
+    inset: Inset,
+    opener: Opener,
+    flip: M,
+    body: impl FnOnce() -> Node<M>,
+) -> Node<M> {
+    let open = fold == Fold::Open;
+    let name = format!("{}sheet", sheet.id().0);
+    let panel = Panel::new(
+        sheet.id(),
+        title,
+        fold,
+        format!("{name}body"),
+        inset,
+        opener,
+    );
+    view! { Div {Class => if open { "raised open" } else { "raised" }, Id => name} [
+        slot(panel.drawn(flip, body)),
+    ] }
+}

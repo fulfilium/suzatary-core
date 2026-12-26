@@ -36,7 +36,8 @@ export namespace wipe {
     readonly marked: () => Mark
     readonly reload: () => void
     readonly signing: () => signer.Here
-    readonly kept: () => Promise<signer.Kept>
+    // The public half of the key this device keeps now, or null.
+    readonly kept: () => Promise<string | null>
     // A finished wipe that failed again: this page stays sealed, and says it could not delete what it holds.
     readonly stuck: () => void
   }
@@ -100,13 +101,12 @@ export namespace wipe {
     marked: () => markOf(kv.local.get(MARK)),
     reload: () => window.location.reload(),
     signing: signer.signing,
-    kept: signer.kept,
+    kept: async () => (await signer.existing())?.public ?? null,
   }
 
   // Whether the key this page signs with is no longer this device's: a wipe ended and a new device began while the
   // page was cached. A page that holds no key yet has signed nothing to compare.
-  export const replaced = (here: signer.Here, kept: signer.Kept): boolean =>
-    here.type === "Held" && (kept.type === "Absent" || kept.key !== here.key)
+  export const replaced = (here: signer.Here, kept: string | null): boolean => here.type === "Held" && kept !== here.key
 
   // What a page does about wipes, at most once: the first wipe reloads it or leaves it sealed, and every word after
   // that is moot.

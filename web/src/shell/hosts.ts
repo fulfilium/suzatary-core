@@ -14,8 +14,11 @@ export namespace hosts {
       layers.install(new glue.Stacking(), { claims: event => event.key === "Escape" && document.querySelector(names.at(".sourcefield-menu:not([hidden])")) !== null }),
     )
 
-  // A press on a row's button that closes the list up over the row moves what stands below it.
-  export const stayOn = (): void =>
-    stay.install({ controls: "button, a[href], [data-intent]", marks: control => (control.classList.contains("act") ? control.closest(".rowopen") : null) })
+  // A row that unfolds is the library's part; the pile of settled items is this application's.
+  const TAKEN = `${names.at(".unfolds")}, .settledbatch`
+  const TAKES = `${names.at(".unfolds .checkbox, .unfolds .button")}, .settledbatch ${names.at(".button")}`
+
+  // A checkbox, and a button of an open row or of the pile, can take its item away, and what stands below moves up.
+  export const stayOn = (): void => stay.install({ controls: "button, a[href], [data-intent]", marks: control => (control.matches(TAKES) ? control.closest(TAKEN) : null) })
 }
 export default hosts

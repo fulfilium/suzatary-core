@@ -89,22 +89,22 @@ fn todo_heard() -> impl Strategy<Value = todo::Msg> {
 }
 
 fn todo_msg() -> impl Strategy<Value = todo::Msg> {
-    use todo::{DeferMsg, EditMsg, Msg};
+    use todo::{DeferMsg, EditMsg, Msg, WhenKind};
     prop_oneof![
         4 => todo_heard(),
         1 => any::<bool>().prop_map(|w| Msg::Host(Box::new(Input::Context(context(w))))),
         1 => prop::sample::select(vec![Verb::Done, Verb::Cancel, Verb::Reopen, Verb::Confirm])
             .prop_map(Msg::Run),
         1 => words().prop_map(Msg::Note),
-        1 => any::<bool>().prop_map(|o| Msg::Edit(EditMsg::Toggle(o))),
+        1 => Just(Msg::OpenEdit),
         1 => words().prop_map(|w| Msg::Edit(EditMsg::Body(w))),
         1 => words().prop_map(|w| Msg::Edit(EditMsg::Waiting(w))),
-        1 => Just(Msg::Edit(EditMsg::Reprice)),
-        1 => Just(Msg::Edit(EditMsg::Price(
-            suzatary_pages::form::PriceMsg::Kind(suzatary_pages::form::Kind::Periodic)
-        ))),
+        1 => Just(Msg::Edit(EditMsg::Shut)),
+        1 => prop::sample::select(vec![WhenKind::Deadline, WhenKind::Repeats, WhenKind::Neither])
+            .prop_map(|kind| Msg::Edit(EditMsg::Kind(kind))),
+        1 => prop::sample::select(vec!["2026-10-01", "7", "not a day"])
+            .prop_map(|when| Msg::Edit(EditMsg::When(when.to_owned()))),
         1 => Just(Msg::Edit(EditMsg::Save)),
-        1 => Just(Msg::Edit(EditMsg::Cancel)),
         1 => any::<bool>().prop_map(|o| Msg::Defer(DeferMsg::Toggle(o))),
         1 => prop::sample::select(vec!["2026-10-01", "not a day"])
             .prop_map(|d| Msg::Defer(DeferMsg::Day(d.to_owned()))),
@@ -238,7 +238,10 @@ fn a_goals_lines_stand_only_beside_numbers_of_the_same_events() {
 }
 
 /// The first element of `seen` whose class holds `class`, depth first.
-fn classed<'s>(seen: &'s [viewtree::dom::Seen], class: &str) -> Option<&'s viewtree::dom::Seen> {
+pub(crate) fn classed<'s>(
+    seen: &'s [viewtree::dom::Seen],
+    class: &str,
+) -> Option<&'s viewtree::dom::Seen> {
     seen.iter().find_map(|node| match node {
         viewtree::dom::Seen::Element { attrs, kids, .. } => attrs
             .get("class")
@@ -556,8 +559,8 @@ proptest! {
 }
 
 proptest! {
-    /// Law: an edit with text typed in it keeps what was typed when the box's page is read again with
-    /// Typst's HTML for the same words, and loses it when a word changed under it.
+    /// Law: an open edit keeps what was typed when the box's page is read again, whether or not
+    /// another device changed the todo under it: a save sends only what was typed.
     #[test]
     fn a_reread_with_only_new_html_keeps_the_typed_edit(payload in todo_payload(), moved: bool) {
         let mut payload = payload;
@@ -578,7 +581,7 @@ proptest! {
             })));
         };
         read(&mut page, &payload);
-        page.step(todo::Msg::Edit(todo::EditMsg::Toggle(true)));
+        page.step(todo::Msg::OpenEdit);
         page.step(todo::Msg::Edit(todo::EditMsg::Body("typed".to_owned())));
         let mut later = payload.clone();
         later["entry"]["authored"]["rich"]["body"] = json!({"kind": "drawn", "name": "k-body", "html": "<p>drawn later</p>"});
@@ -587,37 +590,6 @@ proptest! {
         }
         read(&mut page, &later);
         let seen = viewtree::dom::fresh(&<todo::Todo as viewtree::program::Program>::view(page.model()));
-        prop_assert_eq!(classed(&seen, "changed").is_some(), !moved);
-    }
-}
-
-proptest! {
-    /// Law: "Set the level…" opens with the level the page shows, whatever level the goal's own
-    /// record states.
-    #[test]
-    fn the_level_opens_at_the_level_the_page_shows(payload in todo_payload(), shown in 0u32..=100, judged in 0u32..=100) {
-        let mut payload = payload;
-        payload["entry"]["state"] = json!("open");
-        payload["entry"]["value"] = json!(f64::from(shown) / 100.0);
-        payload["entry"]["loop"] = Value::Null;
-        payload["entry"]["unlinked"] = json!("");
-        payload["entry"]["authored"]["block"]["name"] = json!("situation");
-        payload["entry"]["authored"]["spec"]["term"] = json!({"kind": "flat", "value": f64::from(judged) / 100.0});
-        let (mut page, _) = Runtime::<todo::Todo>::start(todo::Flags {
-            context: context(true),
-            chain: "life".to_owned(),
-            id: "renewcard".to_owned(),
-            now: 1_788_000_000_000,
-        });
-        page.step(todo::Msg::Host(Box::new(Input::Held { whose: viewtree::Whose::Outside,
-            at: None,
-            ask: todo::Hold::Page,
-            reading: Reading::Val { v: Answer::Done { body: Text::printed(&payload) } },
-            behind: None,
-        })));
-        page.step(todo::Msg::Level(todo::LevelMsg::Toggle(true)));
-        let seen = viewtree::dom::fresh(&<todo::Todo as viewtree::program::Program>::view(page.model()));
-        let field = format!("{:?}", classed(&seen, "levelbox").expect("the page draws the level box"));
-        prop_assert!(field.contains(&format!("\"{shown}\"")), "drawn: {}", field);
+        prop_assert!(classed(&seen, "changed").is_some());
     }
 }

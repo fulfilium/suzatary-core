@@ -163,13 +163,12 @@ impl Act {
                     code: code.clone(),
                 })),
             ),
-            Act::Replace { handle } => Effect::Other(AppEffect::Act {
-                act: runtime::Act::Replace {
+            Act::Replace { handle } => runtime::act(
+                Ask::Run(self.clone()),
+                runtime::Act::Replace {
                     handle: handle.clone(),
                 },
-                ask: Ask::Run(self.clone()),
-                secret: runtime::Secret::None,
-            }),
+            ),
         }
     }
 }
@@ -1168,6 +1167,15 @@ fn code(code: String) -> Msg {
     })
 }
 
+/// The act a typed code is good for: none while nothing is typed.
+fn trusts(typed: &str) -> Option<Msg> {
+    (!typed.trim().is_empty()).then(|| {
+        Msg::Run(Act::Pair {
+            code: typed.to_owned(),
+        })
+    })
+}
+
 fn pairing(m: &Model) -> Node<Msg> {
     match &m.pairing {
         Pairing::Closed => {
@@ -1181,9 +1189,9 @@ fn pairing(m: &Model) -> Node<Msg> {
                     .said(said.said()),
                 typed,
                 code,
-                Some(Msg::Run(Act::Pair { code: typed.clone() })),
+                trusts(typed),
             ),
-            view! { Button "act act-paircode" {Type => "button", Disabled => typed.trim().is_empty()} @click(Msg::Run(Act::Pair { code: typed.clone() })) ["Trust this device"] },
+            view! { Button "act act-paircode" {Type => "button", Disabled => trusts(typed).is_none()} @click(Msg::Run(Act::Pair { code: typed.clone() })) ["Trust this device"] },
             button("act act-cancelpair", "Cancel", Msg::Pairing(Pairing::Closed)),
         ] },
         Pairing::Asked { trust, reply } => {

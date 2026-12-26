@@ -33,6 +33,10 @@ export namespace clock {
     pace: heldBack(n, p) ? Math.min(2 * p.pace, LONGEST_PACE_MS) : FIRST_PACE_MS,
   })
 
+  // Whether something done at `then` is to be done again, `every` ms on: also when the clock now reads before it, since
+  // a clock moved back would otherwise put it off by as much.
+  export const due = (then: number, now: number, every: number): boolean => now < then || now - then >= every
+
   export type Timers = {
     readonly now: () => number
     readonly set: (k: () => void, ms: number) => number
@@ -44,7 +48,7 @@ export namespace clock {
   // One timer reaches no further than 2³¹ − 1 ms; a wake beyond it re-arms from there.
   const FURTHEST = 2 ** 31 - 1
 
-  // Returns the disarm; a timer counts only the time this device is awake, so a caller arms again after sleep.
+  // Returns the disarm; a timer counts only the time this device is awake, so a caller arms again after sleep (`seen`).
   export const wake = (n: Next, k: () => void, fx: Timers = browser): (() => void) => {
     let h: number | null = null
     const arm = (ms: number): void => {
@@ -56,6 +60,19 @@ export namespace clock {
       if (h !== null) fx.clear(h)
       h = null
     }
+  }
+
+  // A `wake` armed again each time the page is shown, until it fires.
+  export const seen = (n: Next, k: () => void, page: EventTarget = document, fx: Timers = browser): (() => void) => {
+    let disarm = (): void => {}
+    const arm = (): void => {
+      disarm()
+      disarm = wake(n, () => (off(), k()), fx)
+    }
+    const off = (): void => (disarm(), page.removeEventListener("visibilitychange", arm))
+    page.addEventListener("visibilitychange", arm)
+    arm()
+    return off
   }
 
   // Arming disarms the last wake; only the wakes that fired move the pace.

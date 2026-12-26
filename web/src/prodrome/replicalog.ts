@@ -23,6 +23,7 @@
 import idb from "../app/idb"
 import data from "../algebra/data"
 import lo from "../algebra/lo"
+import { hex } from "./hash"
 import d from "../wire/decoder"
 
 export namespace replicalog {
@@ -142,7 +143,7 @@ export namespace replicalog {
   // The floor and the identity: the last place a drop or a reset kept, and the log's name since its last reset.
   type Floor = { readonly at: number; readonly id: string | null }
   const FloorRow = d.obj<{ at: number; id: string }>({ at: d.num, id: d.str })
-  const fresh = (): string => Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, "0")).join("")
+  const fresh = (): string => hex(crypto.getRandomValues(new Uint8Array(16)))
 
   // The logs `prepare` made, each handed to the first `of` of its store.
   const prepared = new Map<string, T>()
@@ -166,8 +167,7 @@ export namespace replicalog {
   const make = (store: string, device: Device, holds: Holds): T => {
     const { log: REPLICA, prints, beside } = device
     const NAME = `replica/${store}`
-    // A device that keeps nothing has no log to wake a tab for.
-    const channel = typeof BroadcastChannel === "undefined" || !idb.available() ? null : new BroadcastChannel(NAME)
+    const channel = idb.tabs(NAME)()
     // `work` alone among every tab's compactions and resets of this store, where the browser keeps locks.
     const alone = <A>(work: () => Promise<A>): Promise<A> => {
       const locks = typeof navigator === "undefined" ? undefined : navigator.locks
