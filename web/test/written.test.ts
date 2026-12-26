@@ -39,7 +39,7 @@ const fake = (refusals: unknown[] = [], pieces = 1, waiting: unknown[] = []): Fa
   const calls: string[] = []
   const store = {
     unsigned: () => "[]",
-    unsent: () => JSON.stringify(Array.from({ length: pieces }, (_, k) => [{ hash: String(k).repeat(64), literal: "Change(…)", keys: [], uploads: [] }])),
+    unsent: () => JSON.stringify(Array.from({ length: pieces }, (_, k) => [{ hash: String(k).repeat(64), turn: 0, literal: "Change(…)", keys: [], uploads: [] }])),
     since: () => "",
     answered: () => (calls.push("answered"), undefined),
     refuse: (_: string, why: string) => (calls.push(`refuse:${why}`), undefined),
@@ -428,11 +428,11 @@ test("a line naming files reaches the box only after their puts, and a withheld 
     const done = new Set<string>()
     const store = {
       unsigned: () => "[]",
-      unsent: () => JSON.stringify(lines.filter(l => !done.has(l.hash)).map(l => [{ hash: l.hash, literal: `Change(${l.hash.slice(0, 1)})`, keys: [], uploads: l.names }])),
+      unsent: () => JSON.stringify(lines.filter(l => !done.has(l.hash)).map(l => [{ hash: l.hash, turn: 0, literal: `Change(${l.hash.slice(0, 1)})`, keys: [], uploads: l.names }])),
       since: () => "",
       answered: () => undefined,
-      refuse: (names: string) => {
-        for (const n of JSON.parse(names) as string[]) (refused.push(n), done.add(n))
+      refuse: (posted: string) => {
+        for (const [n] of JSON.parse(posted) as [string, number][]) (refused.push(n), done.add(n))
       },
       refusals: () => "[]",
       waiting: () => "[]",

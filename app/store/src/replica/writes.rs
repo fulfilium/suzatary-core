@@ -1,5 +1,6 @@
-//! What a replica wrote, each node with the box's answer. Every move is a join (an answer only
-//! climbs), so two tabs' moves in any order hold the same writes.
+//! What a replica wrote, each node with the box's answer. Every move is a join, so two tabs' moves
+//! in any order hold the same writes. A write climbs from one turn to the next: a node the owner let
+//! go and then wrote again is unsent in the next turn, above every answer of the turn before.
 //!
 //! THE ROLLBACK LAW (`app/store/tests/writes.rs`): with any set F of the writes refused for good,
 //! what is believed is what would stand had the replica never written F or anything resting on F,
@@ -45,9 +46,9 @@ impl Refusal {
 }
 
 /// How the box answered a node this replica wrote, or that the owner let it go. The order is the
-/// join's, and an answer only climbs: a refusal stands over the post it answered, letting a write go
-/// over every refusal, and the box taking it over everything, since a write the box holds must never
-/// be hidden.
+/// join's within one turn: a refusal stands over the post it answered, letting a write go over every
+/// refusal, and the box taking it over everything, in every turn, since a write the box holds must
+/// never be hidden.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(try_from = "AnswerForm", into = "AnswerForm")]
 pub enum Answer {
@@ -63,7 +64,8 @@ pub enum Answer {
         epoch: u64,
     },
     /// The owner let it go after being shown it, while the box had not taken it: it stands nowhere
-    /// and is never posted, and what rests on it is held back with it, named.
+    /// and is not posted, and what rests on it is held back with it, named. Writing the node again
+    /// starts its next turn.
     LetGo,
 }
 
@@ -87,6 +89,12 @@ pub(crate) enum AnswerForm {
     Over {
         epoch: u64,
     },
+    /// `answer` in a turn after the first: the node was let go and written again. The first turn
+    /// prints its answer alone.
+    Again {
+        turn: u32,
+        answer: Box<AnswerForm>,
+    },
 }
 
 impl From<Answer> for AnswerForm {
@@ -97,6 +105,59 @@ impl From<Answer> for AnswerForm {
             Answer::Taken { epoch } => AnswerForm::TakenAt { epoch },
             Answer::LetGo => AnswerForm::LetGo,
         }
+    }
+}
+
+/// An answer beside the turn of the writing it answers: what a device keeps of a write, ordered as
+/// the join orders it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(try_from = "AnswerForm", into = "AnswerForm")]
+pub struct Turned {
+    pub turn: u32,
+    pub answer: Answer,
+}
+
+impl Ord for Turned {
+    fn cmp(&self, other: &Self) -> std::cmp::Ordering {
+        place(self.turn, &self.answer).cmp(&place(other.turn, &other.answer))
+    }
+}
+
+impl PartialOrd for Turned {
+    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl From<Turned> for AnswerForm {
+    fn from(Turned { turn, answer }: Turned) -> Self {
+        match turn {
+            0 => answer.into(),
+            turn => AnswerForm::Again {
+                turn,
+                answer: Box::new(answer.into()),
+            },
+        }
+    }
+}
+
+impl TryFrom<AnswerForm> for Turned {
+    type Error = &'static str;
+
+    fn try_from(form: AnswerForm) -> Result<Self, Self::Error> {
+        let (turn, form) = match form {
+            AnswerForm::Again { turn, answer } => (turn, *answer),
+            form @ (AnswerForm::Unsent
+            | AnswerForm::Refused { .. }
+            | AnswerForm::Taken
+            | AnswerForm::LetGo
+            | AnswerForm::TakenAt { .. }
+            | AnswerForm::Over { .. }) => (0, form),
+        };
+        Ok(Turned {
+            turn,
+            answer: form.try_into()?,
+        })
     }
 }
 
@@ -111,6 +172,7 @@ impl TryFrom<AnswerForm> for Answer {
             AnswerForm::LetGo => Ok(Answer::LetGo),
             AnswerForm::TakenAt { epoch } => Ok(Answer::Taken { epoch }),
             AnswerForm::Over { .. } => Err("a write that is over holds no words to answer"),
+            AnswerForm::Again { .. } => Err("an answer names no turn"),
         }
     }
 }
@@ -208,6 +270,8 @@ pub fn due(dated: impl IntoIterator<Item = i64>, ahead: i64, now: i64) -> Option
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Own<N> {
     pub node: N,
+    /// How many times the node was written again after it was let go.
+    pub turn: u32,
     pub answer: Answer,
 }
 
@@ -227,20 +291,34 @@ impl<N: Node> Kept<N> {
         }
     }
 
-    /// The join's order: by the answer, and at one epoch the write that is over stands above the
-    /// one still taken.
-    fn above(&self, held: &Self) -> bool {
-        match (self, held) {
-            (Kept::Whole(new), Kept::Whole(held)) => new.answer > held.answer,
-            (Kept::Whole(new), Kept::Over { epoch, .. }) => {
-                new.answer > Answer::Taken { epoch: *epoch }
-            }
-            (Kept::Over { epoch, .. }, Kept::Whole(held)) => {
-                Answer::Taken { epoch: *epoch } >= held.answer
-            }
-            (Kept::Over { epoch, .. }, Kept::Over { epoch: held, .. }) => epoch > held,
+    fn place(&self) -> Place<'_> {
+        match self {
+            Kept::Whole(own) => place(own.turn, &own.answer),
+            Kept::Over { epoch, .. } => Place::Taken(*epoch, Words::Gone),
         }
     }
+}
+
+fn place(turn: u32, answer: &Answer) -> Place<'_> {
+    match answer {
+        Answer::Taken { epoch } => Place::Taken(*epoch, Words::Here(turn)),
+        Answer::Unsent | Answer::Refused { .. } | Answer::LetGo => Place::Untaken(turn, answer),
+    }
+}
+
+/// The join's order of what is kept of one write: the box's taking over every turn, then the later
+/// turn, then the answer.
+#[derive(PartialEq, Eq, PartialOrd, Ord)]
+enum Place<'a> {
+    Untaken(u32, &'a Answer),
+    Taken(u64, Words),
+}
+
+/// At one epoch the write that is over stands above the one still taken.
+#[derive(PartialEq, Eq, PartialOrd, Ord)]
+enum Words {
+    Here(u32),
+    Gone,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -347,7 +425,9 @@ impl<N: Node> Writes<N> {
     }
 
     fn lacks(&self, kept: &Kept<N>) -> bool {
-        self.0.get(kept.name()).is_none_or(|held| kept.above(held))
+        self.0
+            .get(kept.name())
+            .is_none_or(|held| kept.place() > held.place())
     }
 
     fn take(&mut self, kept: Kept<N>) {
@@ -357,24 +437,52 @@ impl<N: Node> Writes<N> {
     }
 
     pub fn write(&mut self, nodes: Vec<N>) -> Vec<Own<N>> {
-        let owned = Self::writing(nodes);
+        let owned = self.writing(nodes);
         self.apply(&owned);
         owned
     }
 
-    /// An answer for a node not written here is passed over.
+    /// The box's word on each write held, in the turn it is in. An answer for a node not written
+    /// here is passed over.
     pub fn answered(&mut self, answers: impl IntoIterator<Item = (Hash, Answer)>) -> Vec<Own<N>> {
+        self.answered_in(answers, |own| Some(own.turn))
+    }
+
+    /// The box's answers to a post that carried each node of `posted` in the turn named there, so
+    /// one that comes after its node was written again stays with the turn it answers. An answer for
+    /// a node not posted is passed over.
+    pub fn answered_post(
+        &mut self,
+        posted: &BTreeMap<Hash, u32>,
+        answers: impl IntoIterator<Item = (Hash, Answer)>,
+    ) -> Vec<Own<N>> {
+        self.answered_in(answers, |own| posted.get(own.node.name()).copied())
+    }
+
+    fn answered_in(
+        &mut self,
+        answers: impl IntoIterator<Item = (Hash, Answer)>,
+        turn: impl Fn(&Own<N>) -> Option<u32>,
+    ) -> Vec<Own<N>> {
         let owned: Vec<Own<N>> = answers
             .into_iter()
             .filter_map(|(name, answer)| {
-                self.get(&name).map(|own| Own {
+                let own = self.get(&name)?;
+                Some(Own {
                     node: own.node.clone(),
+                    turn: turn(own)?,
                     answer,
                 })
             })
             .collect();
         self.apply(&owned);
         owned
+    }
+
+    /// The turn `name` is held in: the first for one not held.
+    #[must_use]
+    pub fn turn(&self, name: &Hash) -> u32 {
+        self.get(name).map_or(0, |own| own.turn)
     }
 
     pub fn refused(
@@ -392,14 +500,23 @@ impl<N: Node> Writes<N> {
         self.answered(answers)
     }
 
-    /// The moves of writing `nodes`, read, not taken: what [`Writes::write`] applies.
+    /// The moves of writing `nodes`, read, not taken: what [`Writes::write`] applies. A node held
+    /// let go is unsent in its next turn; any other keeps its turn, where a write of it again moves
+    /// nothing.
     #[must_use]
-    pub fn writing(nodes: Vec<N>) -> Vec<Own<N>> {
+    pub fn writing(&self, nodes: Vec<N>) -> Vec<Own<N>> {
         nodes
             .into_iter()
-            .map(|node| Own {
-                node,
-                answer: Answer::Unsent,
+            .map(|node| {
+                let turn = self.get(node.name()).map_or(0, |own| match own.answer {
+                    Answer::LetGo => own.turn.saturating_add(1),
+                    Answer::Unsent | Answer::Refused { .. } | Answer::Taken { .. } => own.turn,
+                });
+                Own {
+                    node,
+                    turn,
+                    answer: Answer::Unsent,
+                }
             })
             .collect()
     }
@@ -419,6 +536,7 @@ impl<N: Node> Writes<N> {
             .into_iter()
             .map(|own| Own {
                 node: own.node.clone(),
+                turn: own.turn,
                 answer: Answer::LetGo,
             })
             .collect()

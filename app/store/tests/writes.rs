@@ -5,7 +5,8 @@
 //! holds no write of a gone prodrome, nor one resting on it; and the refusals name F exactly. A
 //! set the owner let go is taken back the same way, and names no refusal. Two replicas that write,
 //! hear answers and let go in any order converge when joined, no write is held back unsaid, and a
-//! write is held back exactly while something under it is refused for good or let go.
+//! write is held back exactly while something under it is refused for good or let go. A node written
+//! again after it was let go may be posted, and no late answer of the post before takes that back.
 //!
 //! THE BRIDGE LAW: a write the box took in an epoch stands beside rows that landed at that epoch or an
 //! earlier one and do not hold it, and is over beside rows of a later one; a write never taken is
@@ -197,6 +198,61 @@ proptest! {
         prop_assert_eq!(names(let_go.unsent(in_rows)), names(never.unsent(in_rows)));
         prop_assert!(let_go.refusals().is_empty());
         prop_assert_eq!(names(let_go.untaken().map(|o| &o.node)), names(never.untaken().map(|o| &o.node)));
+    }
+
+    /// A write given again after it was let go may be posted, and is believed: the person wrote
+    /// it after letting it go. One still let go holds back what rests on it, as before.
+    #[test]
+    fn law_a_write_given_again_after_it_was_let_go_may_be_posted(
+        parents in prop::collection::vec(prop::collection::vec(any::<bool>(), 10), 1..10),
+        letting in prop::collection::vec(any::<bool>(), 10),
+        giving in prop::collection::vec(any::<bool>(), 10),
+    ) {
+        let all = dag(&parents);
+        let picked = |picks: &[bool]| -> BTreeSet<Hash> {
+            all.iter().zip(picks).filter(|(_, p)| **p).map(|(n, _)| n.name).collect()
+        };
+        let mut writes = Writes::default();
+        writes.write(all.clone());
+        writes.let_go(&picked(&letting));
+        let again = picked(&giving);
+        writes.write(all.iter().filter(|n| again.contains(&n.name)).cloned().collect());
+
+        let lost: BTreeSet<Hash> = resting_on(&all, &picked(&letting)).difference(&again).copied().collect();
+        let may: BTreeSet<Hash> = names(&all).difference(&resting_on(&all, &lost)).copied().collect();
+        prop_assert_eq!(names(writes.unsent(|_| false)), may.clone());
+        prop_assert_eq!(names(writes.believed(|_| false, 0, &BTreeSet::new())), may);
+    }
+
+    /// An answer to a post of the writing before the letting go does not move the writing given
+    /// after it, except the box's taking, since a write the box holds must never be hidden.
+    #[test]
+    fn law_a_late_answer_stays_with_the_writing_it_answers(
+        parents in prop::collection::vec(prop::collection::vec(any::<bool>(), 10), 1..10),
+        letting in prop::collection::vec(any::<bool>(), 10),
+        giving in prop::collection::vec(any::<bool>(), 10),
+        answers in prop::collection::vec(any::<u8>(), 10),
+    ) {
+        let all = dag(&parents);
+        let mut writes = Writes::default();
+        writes.write(all.clone());
+        let posted: BTreeMap<Hash, u32> = writes.iter().map(|o| (o.node.name, o.turn)).collect();
+        writes.let_go(&all.iter().zip(&letting).filter(|(_, l)| **l).map(|(n, _)| n.name).collect());
+        writes.write(all.iter().zip(&giving).filter(|(_, g)| **g).map(|(n, _)| n.clone()).collect());
+        let before: BTreeMap<Hash, Own<Bare>> = writes.iter().map(|o| (o.node.name, o.clone())).collect();
+        let late: BTreeMap<Hash, Answer> = all.iter().zip(&answers).map(|(n, a)| (n.name, answer(*a))).collect();
+        writes.answered_post(&posted, late.clone());
+        for (name, held) in &before {
+            let after = writes.iter().find(|o| o.node.name == *name).expect("held");
+            let said = &late[name];
+            if matches!(said, Answer::Taken { .. }) {
+                prop_assert_eq!(&after.answer, said);
+            } else if held.turn > 0 {
+                prop_assert_eq!(after, held);
+            } else {
+                prop_assert_eq!(&after.answer, &held.answer.clone().max(said.clone()));
+            }
+        }
     }
 
     /// Moves taken in any order and any number of times hold the same writes, and a move taken

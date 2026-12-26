@@ -28,7 +28,8 @@ const datetime = (n: number): string => {
   const d = new Date(Date.UTC(2026, 10, 14, 8, 0, 0) + n * 1000)
   return `datetime(${d.getUTCFullYear()}, ${d.getUTCMonth() + 1}, ${d.getUTCDate()}, ${d.getUTCHours()}, ${d.getUTCMinutes()}, ${d.getUTCSeconds()})`
 }
-const unsentOf = (s: ObjectStore): StoredObject[] => (JSON.parse(s.unsent()) as StoredObject[][]).flat()
+type Unsent = StoredObject & { readonly turn: number }
+const unsentOf = (s: ObjectStore): Unsent[] => (JSON.parse(s.unsent()) as Unsent[][]).flat()
 // The changes `e` makes in `s`, made and not taken.
 const changesOf = (s: ObjectStore, e: string): StoredObject[] => JSON.parse(s.append(JSON.stringify([e]))) as StoredObject[]
 // The frame writing `literals` and `signatures` in `s` as one move; none for a twin.
@@ -140,7 +141,10 @@ test("law: for every store of objects, an append extends the kept reading to the
           }
         } else {
           const own = unsentOf(s)
-          if (own.length > 0) s.refuse(JSON.stringify([r.pick(own).hash]), "refused").free()
+          if (own.length > 0) {
+            const { hash, turn } = r.pick(own)
+            s.refuse(JSON.stringify([[hash, turn]]), "refused").free()
+          }
         }
         const fresh = afresh(s, kind.make)
         assert.equal(read(s, kind.registers), read(fresh, kind.registers), `${kind.name} seed ${seed}, move ${n}: the kept reading is the fresh one`)
