@@ -220,7 +220,7 @@ impl Program for Inbox {
                 let rows = m.readings.rows();
                 match row_of(&rows, &key).cloned() {
                     Some(row) => {
-                        let outs = m.cards.update(&key, &row, ev);
+                        let outs = m.cards.update(&key, &row, ev, card::Value::Once);
                         let mut effects = out(outs);
                         effects.extend(folded(m));
                         effects

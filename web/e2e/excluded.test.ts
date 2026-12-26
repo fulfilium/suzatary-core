@@ -1,7 +1,7 @@
 /**
  * A reading is total over what this device holds (Prodrome SPEC law 44): a print this device cannot parse, put into the
- * inbox it keeps as the frames a pull would leave, is left out, the page draws what it could read, and the shell's one
- * line names it and why. Copies an earlier build left that do not read are named with the reset that writes over them.
+ * inbox it keeps as the frames a pull would leave, is left out, and the page draws what it could read and says nothing:
+ * Settings names it and why, in a closed list. Copies an earlier build left that do not read are named with the reset that writes over them.
  */
 
 import assert from "node:assert/strict";
@@ -109,7 +109,7 @@ const HELD = `new Promise((resolve) => {
   };
 })`;
 
-app.scene("a print this device cannot read is left out, the page draws, and one line says so", async () => {
+app.scene("a print this device cannot read is left out, the page draws and says nothing, and Settings names it", async () => {
   await app.open(WRITE_BASE);
   await app.page.evaluate(`location.hash = "#/secretary"`);
   await app.page.waitFor(`document.querySelector(".column.secretarystream:not(.pagewaiting) .streamrounds") !== null`, { timeout: 15000 });
@@ -122,20 +122,18 @@ app.scene("a print this device cannot read is left out, the page draws, and one 
   const name = await hold(UNREAD);
   await app.page.navigate(`${WRITE_BASE}/#/secretary`);
   await app.page.waitFor(`document.querySelector(".column.secretarystream:not(.pagewaiting) .streamrounds") !== null`, { timeout: 15000 });
-  await app.page.waitFor(`document.getElementById("excluded").hidden === false`, { timeout: 15000 });
-  assert.equal(
-    await app.page.evaluate<string>(`document.querySelector("#excluded summary").textContent`),
-    "1 object on this device was left out (0 resting on it).",
-  );
-  await app.page.click("#excluded summary");
-  const opened = await app.page.evaluate<string>(`document.querySelector("#excluded li").textContent`);
-  assert.ok(opened.startsWith(name), `the line opens to the name, got ${opened}`);
-  assert.match(opened, /failed to parse: Asked\.act: Remember\(\.\.\.\) is missing text/);
   assert.equal(
     await app.page.evaluate<number>(`document.querySelectorAll(".secretarystream .problem").length`),
     0,
     "the page drew what it could read",
   );
+  await app.page.evaluate(`location.hash = "#/settings?at=device"`);
+  await app.page.waitFor(`document.querySelector(".settingsleftout li") !== null`, { timeout: 15000 });
+  assert.equal(await app.page.evaluate<boolean>(`document.querySelector(".settingsleftout").open`), false, "the names wait for who asks");
+  const named = await app.page.evaluate<string>(`document.querySelector(".settingsleftout li").textContent`);
+  assert.ok(named.startsWith(name), `Settings names it, got ${named}`);
+  assert.match(named, /failed to parse: Asked\.act: Remember\(\.\.\.\) is missing text/);
+  assert.equal(await app.page.evaluate<boolean>(`document.getElementById("excluded").hidden`), true, "no page says it");
 }, HELD);
 
 const row = (copy: string): string => `#excluded li[data-row="store/chain/${copy}"]`;
@@ -159,7 +157,7 @@ app.scene("the line stays open while a reset moves it; a log that does not read 
   ]);
   await app.page.navigate(`${WRITE_BASE}/#/`);
   await app.page.waitFor(`document.querySelector('${row("life")}') !== null && document.querySelector('${row("suzatary")}') !== null`, { timeout: 15000 });
-  await app.page.waitFor(`[...document.querySelectorAll('${row("life")}')].some((li) => /kept aside/.test(li.textContent))`, { timeout: 15000 });
+  await app.page.waitFor(`[...document.querySelectorAll('${row("life")}')].some((li) => /set aside/.test(li.textContent))`, { timeout: 15000 });
   await untilInbox();
   // The line opens as the reader left it in the scene before, so it is opened only where it stands shut.
   await app.page.evaluate(`(() => { const d = document.querySelector("#excluded details"); if (!d.open) d.querySelector("summary").click(); })()`);

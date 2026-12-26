@@ -81,6 +81,15 @@ pub struct ThisDevice {
     pub(crate) budget: f64,
     pub(crate) host: String,
     pub(crate) signing: Signing,
+    pub(crate) left_out: Vec<LeftOut>,
+}
+
+/// What a reading of this device left out, or a word on a copy it keeps, by its own name.
+#[derive(Debug, Clone, FromJson, TS)]
+pub(crate) struct LeftOut {
+    pub(crate) name: String,
+    pub(crate) why: String,
+    pub(crate) resting: Vec<String>,
 }
 
 #[derive(Debug, Clone, Copy, FromJson, TS)]
@@ -271,6 +280,9 @@ pub struct Model {
     /// Each grant whose yes was taken, with its link: the link is sent again once the rows say
     /// the grant is performed, since a taken yes is a tap the box may not have performed yet.
     following: BTreeMap<card::Key, card::Key>,
+    /// The cards whose typed value the tab keeps, so that the grant a refused link waits for can
+    /// send it again: each until its card asks no more.
+    kept: BTreeSet<card::Key>,
     registers: Registers,
 }
 
@@ -314,6 +326,7 @@ impl Program for Settings {
             renewal: Pressing::Idle,
             beside: BTreeMap::new(),
             following: BTreeMap::new(),
+            kept: BTreeSet::new(),
             registers: Registers::Unheard,
         };
         (model, Vec::new())
@@ -384,7 +397,7 @@ impl Program for Settings {
                             m.rows.held(w, reading);
                             m.pair();
                             let mut effects = seen(m);
-                            effects.extend(out(performed(m)));
+                            effects.extend(followed(m));
                             if shown_cards(m) != was {
                                 effects.push(again());
                             }
@@ -440,16 +453,7 @@ impl Program for Settings {
                 Vec::new()
             }
             Msg::Retry => vec![again()],
-            Msg::Card(key, ev) => {
-                let rows = m.rows.rows();
-                match row_of(&rows, &key) {
-                    Some(row) => {
-                        let row = row.clone();
-                        out(m.cards.update(&key, &row, ev))
-                    }
-                    None => Vec::new(),
-                }
-            }
+            Msg::Card(key, ev) => card_acted(m, &key, ev),
         }
     }
 
@@ -565,6 +569,18 @@ fn shown(m: &Model, o: &Overview) -> Node<Msg> {
     ] }
 }
 
+/// What a person did on a card, where the card is still among the rows.
+fn card_acted(m: &mut Model, key: &card::Key, ev: card::Ev) -> Vec<Effect> {
+    let Some(row) = row_of(&m.rows.rows(), key).cloned() else {
+        return Vec::new();
+    };
+    let value = m.value_of(key);
+    let outs = m.cards.update(key, &row, ev, value);
+    m.kept
+        .extend(outs.iter().filter_map(card::Out::kept).cloned());
+    out(outs)
+}
+
 /// A refusal is said in its words, a conversation begun is gone to, and the overview is asked
 /// again after the acts that move it. An ask to trust this device that got no answer is left
 /// standing to be asked again; one the box took waits for the chain to say the key is trusted.
@@ -572,9 +588,8 @@ fn shown(m: &Model, o: &Overview) -> Node<Msg> {
 fn card_answered(m: &mut Model, asking: card::Asking, answer: Answer) -> Vec<Effect> {
     grant_taken(m, &asking, &answer);
     let readings = &m.rows;
-    let mut outs = m.cards.asked(asking, answer, |k| readings.card(k));
-    outs.extend(performed(m));
-    let mut effects = out(outs);
+    let mut effects = out(m.cards.asked(asking, answer, |k| readings.card(k)));
+    effects.extend(followed(m));
     effects.push(again());
     effects
 }
@@ -705,6 +720,22 @@ fn out(outs: Vec<card::Out>) -> Vec<Effect> {
     card::effects(outs, Ask::Card).0
 }
 
+/// What the rows let follow: a link sent again once its grant is performed, and the value of each
+/// link whose card asks no more, or is no longer among its conversation's, forgotten.
+fn followed(m: &mut Model) -> Vec<Effect> {
+    let mut effects = out(performed(m));
+    let rows = &m.rows;
+    let over: Vec<card::Key> = m
+        .kept
+        .extract_if(.., |link| rows.asks(link) == Some(false))
+        .collect();
+    effects.extend(
+        over.iter()
+            .map(|link| Effect::Other(AppEffect::ForgetSecret { kept: link.print() })),
+    );
+    effects
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Kind {
     SignIn,
@@ -787,6 +818,7 @@ fn performed(m: &mut Model) -> Vec<card::Out> {
         .filter_map(|grant| m.following.remove(&grant))
         .filter_map(|link| match m.rows.card(&link) {
             Some(asked) if kind(asked) == Kind::Link && asked.state.asks() => {
+                m.kept.remove(&link);
                 Some(Cards::resend(&link, asked))
             }
             Some(_) | None => None,
@@ -808,6 +840,24 @@ impl Model {
                 })
             }
         )
+    }
+
+    /// A plugin's credential may be refused until its address is allowed, and is then sent again;
+    /// every other value is sent once.
+    fn value_of(&self, card: &card::Key) -> card::Value {
+        let Reading::Val { v } = &self.overview.reading else {
+            return card::Value::Once;
+        };
+        let asked = card.reference();
+        if v.groups
+            .iter()
+            .flat_map(|g| &g.lines)
+            .any(|l| l.is_credential() && l.cards.contains(&asked))
+        {
+            card::Value::Again
+        } else {
+            card::Value::Once
+        }
     }
 
     fn pair(&mut self) {
@@ -1191,6 +1241,23 @@ fn renewal(m: &Model, first: bool, label: &str) -> Node<Msg> {
     }
 }
 
+fn left_out(all: &[LeftOut]) -> Node<Msg> {
+    let line = |l: &LeftOut| {
+        let resting = (!l.resting.is_empty()).then(|| {
+            format!(
+                " Resting on it, and left out too: {}.",
+                l.resting.join(", ")
+            )
+        });
+        view! { Li [view! { Code [l.name.as_str()] }, format!(" {}.", l.why.trim_end_matches('.')), resting] }
+    };
+    disclosure(
+        "settingsleftout",
+        format!("For a developer: what this device left out ({})", all.len()),
+        view! { Ul "settingsmeta" => all.iter().map(|l| (format!("{}:{}", l.name, l.why), line(l))) },
+    )
+}
+
 fn device(m: &Model, d: &ThisDevice) -> Node<Msg> {
     let mb = |bytes: f64| format!("{:.1} MB", bytes / (1024.0 * 1024.0));
     let pieces = suzatary_base::spelling::plural(d.usage.count, "piece", "pieces");
@@ -1265,6 +1332,7 @@ fn device(m: &Model, d: &ThisDevice) -> Node<Msg> {
             "key",
             view! { P "settingsmeta settingskey" {Data("key") => key} [said(&d.signing)] },
         )),
+        (!d.left_out.is_empty()).then(|| ("leftout", left_out(&d.left_out))),
     ];
     view! { Section "settingsdevice" => head.into_iter().flatten().chain(acts).map(|(k, n)| (k.to_owned(), n)) }
 }

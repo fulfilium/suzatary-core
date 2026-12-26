@@ -21,6 +21,7 @@ pub enum Kind {
     Put,
     Hold,
     LetGo,
+    ForgetSecret,
     Core,
     Reset,
     Undoable,
@@ -47,7 +48,7 @@ const fn gone(hidden: viewtree::Verdict) -> Verdicts {
 }
 
 impl Kind {
-    const OWN: [Kind; 14] = [
+    const OWN: [Kind; 15] = [
         Kind::AgainWindow,
         Kind::NewKey,
         Kind::SetRegister,
@@ -57,6 +58,7 @@ impl Kind {
         Kind::Put,
         Kind::Hold,
         Kind::LetGo,
+        Kind::ForgetSecret,
         Kind::Core,
         Kind::Reset,
         Kind::Undoable,
@@ -81,7 +83,7 @@ impl Kind {
             Kind::NewKey | Kind::Act | Kind::Endorse | Kind::Put | Kind::Undoable => {
                 kept(Performs, Owing::Answer)
             }
-            Kind::Hold | Kind::LetGo => kept(Performs, Owing::Nothing),
+            Kind::Hold | Kind::LetGo | Kind::ForgetSecret => kept(Performs, Owing::Nothing),
             Kind::AgainWindow | Kind::SetRegister | Kind::Sync | Kind::Core | Kind::Reset => {
                 gone(Performs)
             }
@@ -113,6 +115,7 @@ impl Kind {
             Case::Application(AppEffect::Put { .. }) => Kind::Put,
             Case::Application(AppEffect::Hold { .. }) => Kind::Hold,
             Case::Application(AppEffect::LetGo { .. }) => Kind::LetGo,
+            Case::Application(AppEffect::ForgetSecret { .. }) => Kind::ForgetSecret,
             Case::Application(AppEffect::Core { .. }) => Kind::Core,
             Case::Application(AppEffect::Reset { .. }) => Kind::Reset,
             Case::Application(AppEffect::Undoable { .. }) => Kind::Undoable,
@@ -184,8 +187,19 @@ mod tests {
         assert_eq!(
             named(|x| x.leaving == Verdict::Performs),
             [
-                "Act", "Announce", "Endorse", "Forget", "Hold", "Keep", "LetGo", "NewKey", "Post",
-                "Put", "Toast", "Undoable"
+                "Act",
+                "Announce",
+                "Endorse",
+                "Forget",
+                "ForgetSecret",
+                "Hold",
+                "Keep",
+                "LetGo",
+                "NewKey",
+                "Post",
+                "Put",
+                "Toast",
+                "Undoable"
             ]
         );
         assert_eq!(
