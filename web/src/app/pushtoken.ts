@@ -53,8 +53,14 @@ export namespace pushtoken {
   }
 
   // By itself the page reports only a token other than the one it last reported, since each report stays in the asks
-  // store for ever. It remembers a token once the report is kept.
-  export const install = (report: (token: string) => Promise<unknown>, store: kv.Kv = kv.local, held: kv.Kv = session): void => {
+  // store for ever. It remembers a token once the report is kept. A report asks as the tab's writer, which the tab may
+  // learn after the app has told the token, so it looks again when the actor moves.
+  export const install = (
+    report: (token: string) => Promise<unknown>,
+    actorMoves: (heard: () => void) => unknown,
+    store: kv.Kv = kv.local,
+    held: kv.Kv = session,
+  ): void => {
     let reported = store.get(KEY)
     send = async token => {
       reported = token
@@ -72,6 +78,7 @@ export namespace pushtoken {
       if (token !== null && token !== reported) void send(token).catch(() => {})
     }
     take(heard(held.get(HELD), true))
+    actorMoves(() => take(told.state()))
     window.addEventListener("message", (e: MessageEvent) => take(heard(e.data, portal.fromApp(e.source, e.origin))))
   }
 }
