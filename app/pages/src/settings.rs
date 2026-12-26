@@ -304,6 +304,20 @@ pub enum Msg {
 #[derive(Debug)]
 pub enum Settings {}
 
+/// A name for each card this tab said yes to that a line still draws. The overview lists open cards
+/// alone, and only the message that answers is drawn, so it answers by dropping the card.
+fn off_lines(m: &Model) -> impl Iterator<Item = ObjectKey> {
+    let groups = match &m.overview.reading {
+        Reading::Val { v } => v.groups.as_slice(),
+        Reading::Loading | Reading::Error { .. } => &[],
+    };
+    let listed = groups.iter().flat_map(|g| &g.lines).flat_map(|l| &l.cards);
+    let listed: BTreeSet<&String> = listed.collect();
+    let tapped = m.cards.tapped().map(card::Key::reference);
+    let tapped = tapped.filter(move |card| listed.contains(card));
+    tapped.map(|card| ObjectKey(format!("line:{card}")))
+}
+
 impl Program for Settings {
     type Model = Model;
     type Msg = Msg;
@@ -344,18 +358,7 @@ impl Program for Settings {
             Pairing::Closed | Pairing::Open { .. } => None,
         };
         let running = m.cards.running(|k| m.rows.card(k));
-        // The overview lists open cards alone, and only the message that answers is drawn, so
-        // the overview answers by dropping the card from its line.
-        let lines = match &m.overview.reading {
-            Reading::Val { v } => Some(v.groups.iter().flat_map(|g| &g.lines)),
-            Reading::Loading | Reading::Error { .. } => None,
-        };
-        let listed: BTreeSet<&String> =
-            lines.into_iter().flatten().flat_map(|l| &l.cards).collect();
-        let lined = m.cards.tapped().map(card::Key::reference);
-        let lined = lined.filter(|card| listed.contains(card));
-        let lined = lined.map(|card| ObjectKey(format!("line:{card}")));
-        running.chain(lined).chain(pairing).collect()
+        running.chain(off_lines(m)).chain(pairing).collect()
     }
 
     fn subscriptions(m: &Model) -> Listening<Hold, Ask, Stream> {
