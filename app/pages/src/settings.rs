@@ -317,6 +317,20 @@ pub enum Msg {
 #[derive(Debug)]
 pub enum Settings {}
 
+/// A name for each card this tab said yes to that a line still draws. The overview lists open cards
+/// alone and is read apart from the card's row, so the reading that drops the card is an answer too.
+fn off_lines(m: &Model) -> impl Iterator<Item = ObjectKey> {
+    let groups = match &m.overview.reading {
+        Reading::Val { v } => v.groups.as_slice(),
+        Reading::Loading | Reading::Error { .. } => &[],
+    };
+    let listed = groups.iter().flat_map(|g| &g.lines).flat_map(|l| &l.cards);
+    let listed: BTreeSet<&String> = listed.collect();
+    let tapped = m.cards.tapped().map(card::Key::reference);
+    let tapped = tapped.filter(move |card| listed.contains(card));
+    tapped.map(|card| ObjectKey(format!("line:{card}")))
+}
+
 impl Program for Settings {
     type Model = Model;
     type Msg = Msg;
@@ -347,15 +361,18 @@ impl Program for Settings {
 
     crate::runtime::holds_input!();
 
-    /// The reading that says the chain trusts this key answers the person's own ask, so it does not wait.
+    /// The reading that says the chain trusts this key answers the person's own ask, and so does one
+    /// that ends a try of a card this tab said yes to, or drops that card from its line.
     fn unanswered(m: &Model) -> BTreeSet<ObjectKey> {
-        match &m.pairing {
+        let pairing = match &m.pairing {
             Pairing::Asked {
                 trust: Trust::Code(name) | Trust::Key(name),
                 ..
-            } => BTreeSet::from([ObjectKey(name.clone())]),
-            Pairing::Closed | Pairing::Open { .. } => BTreeSet::new(),
-        }
+            } => Some(ObjectKey(name.clone())),
+            Pairing::Closed | Pairing::Open { .. } => None,
+        };
+        let unended = m.cards.unended(|k| m.rows.card(k));
+        unended.chain(off_lines(m)).chain(pairing).collect()
     }
 
     fn subscriptions(m: &Model) -> Listening<Hold, Ask, Stream> {
