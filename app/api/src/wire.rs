@@ -1129,10 +1129,9 @@ pub fn core(answers: &Names, said: Declarations) -> Result<Core, shape::ShapeErr
     let mut types = String::from(
         "// GENERATED FROM app/wasm/src BY `cargo test -p suzatary-wasm`. DO NOT EDIT.\n",
     );
-    types.push_str(&format!(
-        "import type {{ {} }} from \"./wire\"\n",
-        shared.join(", ")
-    ));
+    types.push_str("import type { ");
+    types.push_str(&shared.join(", "));
+    types.push_str(" } from \"./wire\"\n");
     exported(&mut types, own.iter().cloned());
     let decoded = named(&payload.out)?;
     let decoders = shape::decoders(
