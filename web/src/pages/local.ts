@@ -89,10 +89,18 @@ export namespace local {
   // A window is asked in the lane of the page that watches it, which for the window pinned to its first turn is the
   // newest window's, the one the page named.
   type Asking = { readonly w: Window; readonly lane: lanes.Lane }
-  const windows = asked.family(
-    ({ w }: Asking) => JSON.stringify([w.id, w.window]),
-    ({ w, lane }: Asking) => dressed.window(w.id, w.window, rehearsal.offsetsOf(app.now().zone), lane),
-  )
+  const windowsKept = (kept: number): ((a: Asking) => Windowed) =>
+    asked.family(
+      ({ w }: Asking) => JSON.stringify([w.id, w.window]),
+      ({ w, lane }: Asking) => dressed.window(w.id, w.window, rehearsal.offsetsOf(app.now().zone), lane),
+      undefined,
+      kept,
+    )
+  // A page opens on a window as it was last read, and every later one it asks for is asked afresh: it follows one the page
+  // holds, and must not be older than that.
+  const opening = windowsKept(asked.KEPT)
+  const following = windowsKept(0)
+  const windows = (a: Asking): Windowed => (a.w.window.from === undefined && a.w.window.limit === undefined ? opening : following)(a)
 
   type Windowed = reading.Reading<remote.Stood<text.Text<Answer<"Window">>>>
   const key = (l: Window): string => JSON.stringify([l.id, l.window])
