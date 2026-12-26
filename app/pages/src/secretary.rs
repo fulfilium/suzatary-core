@@ -980,7 +980,7 @@ fn round(
     let writes = *writes;
     let meta = |class: &'static str, name: &str| {
         view! { P {Class => class} [
-            view! { A {Href => Place::Conversation { id: &r.conversation, reference: "", focus: false, at: u32::try_from(r.turn).ok() }.href()} [name] },
+            view! { A {Href => Place::Conversation { id: &r.conversation, focus: false, at: u32::try_from(r.turn).ok() }.href()} [name] },
             view! { Span "streamwhen" [when.clone()] },
         ] }
     };

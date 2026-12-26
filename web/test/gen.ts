@@ -135,22 +135,6 @@ export function reshuffled(r: Rng, from: readonly string[]): string[] {
   return [...kept.slice(0, at), ...fresh, ...kept.slice(at)];
 }
 
-/** A reference's text form, in one of the five spellings. */
-export function referenceText(r: Rng): string {
-  switch (r.int(5)) {
-    case 0:
-      return `todo:${r.pick(["life", "suzatary"])}/${r.string(SLUG, 1 + r.int(12))}`;
-    case 1:
-      return `mail:${r.string("0123456789abcdef", 8 + r.int(8))}`;
-    case 2:
-      return `thread:${r.string(SLUG, 4 + r.int(10))}`;
-    case 3:
-      return `briefing:2026-09-${String(1 + r.int(28)).padStart(2, "0")}`;
-    default:
-      return `proposal:default/${r.int(20)}`;
-  }
-}
-
 /** An ISO date, September 2026. */
 export function day(r: Rng): string {
   return `2026-09-${String(1 + r.int(30)).padStart(2, "0")}`;
@@ -169,7 +153,6 @@ export function address(r: Rng): string {
 
 export function route(r: Rng): Route {
   const id = (): string => r.string(SLUG, 1 + r.int(16));
-  const refs = (): string[] => r.array(r.int(3), () => referenceText(r));
   const topics = (): string[] => r.array(r.int(3), () => r.pick(["garden", "invoices", "trip", "trip-plan", "سفر"]));
   switch (r.int(20)) {
     case 0:
@@ -208,11 +191,11 @@ export function route(r: Rng): Route {
     case 16:
       return { type: "briefing", date: day(r) };
     case 17:
-      return { type: "secretary", refs: refs(), topics: topics(), focus: r.bool() };
+      return { type: "secretary", topics: topics() };
     case 18:
       return { type: "typst", open: r.bool() ? "" : id() };
     default: {
-      return { type: "conversation", id: r.pick(["default", id()]), refs: refs(), focus: r.bool(), at: r.bool() ? r.int(400) : null };
+      return { type: "conversation", id: r.pick(["default", id()]), focus: r.bool(), at: r.bool() ? r.int(400) : null };
     }
   }
 }

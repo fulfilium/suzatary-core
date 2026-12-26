@@ -239,7 +239,7 @@ fn found_rows<M>(hits: &[Hit], offsets: &[Offset], today: NaiveDate) -> Vec<Node
                         Side::Person => "You",
                         Side::Answer => "Secretary",
                     };
-                    view! { A "chatrow chathit" {Href => Place::Conversation { id: h.conversation.as_str(), reference: "", focus: false, at: u32::try_from(h.turn).ok() }.href()} [
+                    view! { A "chatrow chathit" {Href => Place::Conversation { id: h.conversation.as_str(), focus: false, at: u32::try_from(h.turn).ok() }.href()} [
                         view! { Span "chattitle" [named(&h.title)] },
                         view! { Span "chatwhen" [recent(offsets, &h.at, today)] },
                         view! { Span "chatlast" [format!("{who}: {}", h.excerpt)] },

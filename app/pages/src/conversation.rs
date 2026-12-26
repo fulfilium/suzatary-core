@@ -56,7 +56,6 @@ const WINDOW: u32 = 60;
 pub enum At {
     Page {
         id: String,
-        refs: Vec<String>,
         focus: bool,
         /// A search hit's turn, where the first window ends.
         at: Option<u32>,
@@ -485,12 +484,7 @@ impl Program for Conversation {
 
     fn init(flags: Flags) -> (Model, Vec<Effect>) {
         let (id, refs, focus, first) = match &flags.at {
-            At::Page {
-                id,
-                refs,
-                focus,
-                at,
-            } => (id.clone(), refs.clone(), *focus, *at),
+            At::Page { id, focus, at } => (id.clone(), Vec::new(), *focus, *at),
             At::Panel { about } => (
                 "default".to_owned(),
                 if about.is_empty() {
@@ -2873,7 +2867,6 @@ mod tests {
         };
         let at = At::Page {
             id: "c".to_owned(),
-            refs: Vec::new(),
             focus: false,
             at: None,
         };

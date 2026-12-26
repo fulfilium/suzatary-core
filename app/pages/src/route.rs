@@ -55,22 +55,19 @@ pub enum Route {
         date: String,
     },
     Secretary {
-        refs: Vec<String>,
         topics: Vec<String>,
-        focus: bool,
     },
     Memory,
     /// The conversations, as a list.
     Conversations,
     Conversation {
         id: String,
-        refs: Vec<String>,
         focus: bool,
         #[ts(type = "number | null")]
         at: Option<u64>,
     },
-    /// The secretary beside the pages of the focused workspace: the default conversation's talk
-    /// about `about`, a reference's text, or the whole conversation for `""`.
+    /// The secretary beside the pages of the focused workspace: the talk about `about`, a
+    /// reference's text, or the default conversation whole for `""`.
     Aside {
         about: String,
     },
@@ -186,14 +183,11 @@ impl Route {
             },
             "secretary" => match rest {
                 "" => Some(Route::Secretary {
-                    refs: list(q.get("ref")),
                     topics: list(q.get("topics")),
-                    focus,
                 }),
                 "memory" => Some(Route::Memory),
                 _ => id(rest).map(|id| Route::Conversation {
                     id,
-                    refs: list(q.get("ref")),
                     focus,
                     at: q
                         .get("at")
@@ -238,30 +232,15 @@ impl Route {
             }
             Route::Message { id } => format!("#/mail/{}", component(id)),
             Route::Thread { id } => format!("#/mail/thread/{}", component(id)),
-            Route::Secretary {
-                refs,
-                topics,
-                focus,
-            } => format!(
-                "#/secretary{}",
-                search(&[
-                    ("ref", &refs.join(",")),
-                    ("topics", &topics.join(",")),
-                    ("focus", if *focus { "1" } else { "" }),
-                ])
-            ),
+            Route::Secretary { topics } => {
+                format!("#/secretary{}", search(&[("topics", &topics.join(","))]))
+            }
             Route::Memory => "#/secretary/memory".to_owned(),
             Route::Conversations => "#/conversations".to_owned(),
-            Route::Conversation {
-                id,
-                refs,
-                focus,
-                at,
-            } => format!(
+            Route::Conversation { id, focus, at } => format!(
                 "#/secretary/{}{}",
                 component(id),
                 search(&[
-                    ("ref", &refs.join(",")),
                     ("focus", if *focus { "1" } else { "" }),
                     ("at", &at.map(|a| a.to_string()).unwrap_or_default()),
                 ])
@@ -276,22 +255,6 @@ impl Route {
             Route::Calendar { date } => format!("#/calendar/{}", component(date)),
             Route::Unknown { hash } => format!("#{hash}"),
         }
-    }
-
-    /// "Ask the secretary" with something to ask is the default conversation.
-    #[must_use]
-    pub fn forwarded(self) -> Route {
-        if let Route::Secretary { refs, focus, .. } = &self
-            && (!refs.is_empty() || *focus)
-        {
-            return Route::Conversation {
-                id: "default".to_owned(),
-                refs: refs.clone(),
-                focus: *focus,
-                at: None,
-            };
-        }
-        self
     }
 
     /// The root's children, in the bar's order.
