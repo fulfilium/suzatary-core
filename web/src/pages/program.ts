@@ -2,7 +2,7 @@
 // (`app/pages/src/runtime.rs`), registered by name with the host (`prosopon/host.ts`), and the turning of a source into a
 // listener. The same for each page; nothing here knows a page.
 
-import type { ActName, Offered, Sub, BriefingAt, CalendarAt, Context, ConversationFlags, ConversationsFlags, Core, Effect, InboxFlags, Input, MailFlags, MessageAt, Navigate, NeedsYouFlags, Secret, SecretaryFlags, SettingsFlags, ThreadAt, TodoFlags, TodosFlags, TypstFlags, UnknownAt, Keyed, SheetFlags } from "../wire/generated/pages"
+import type { ActName, Offered, Sub, BriefingAt, CalendarAt, Context, ConversationFlags, ConversationsFlags, Core, Effect, InboxFlags, Input, MailFlags, MessageAt, Navigate, NeedsYouFlags, SecretaryFlags, SettingsFlags, ThreadAt, TodoFlags, TodosFlags, TypstFlags, UnknownAt, Keyed, SheetFlags } from "../wire/generated/pages"
 import type { Nothing } from "../wire/generated/prosopon"
 import type { Opens } from "../wire/generated/tileshost"
 import type { Answer, At, Fetching, Handle, SubPatch } from "../wire/generated/viewtree"
@@ -43,6 +43,7 @@ import type { KeyTarget } from "../shell/keyboard"
 import { clearKeyTarget, keysFree, pass, setKeyTarget } from "../shell/keyboard"
 import local from "./local"
 import rested from "./rested"
+import typed from "./typed"
 import rehearsal from "./rehearsal"
 import text from "../wire/text"
 
@@ -145,26 +146,6 @@ export namespace program {
       data.same(next.answer, was.answer) && next.holds.every(name => was.holds.includes(name)) && was.waiting.every(name => next.waiting.includes(name)),
   )
 
-  // Kept in this tab's memory only (no register, replica or storage) so a later act resends it; the page never holds it.
-  const secrets = new Map<string, string>()
-  const secretOf = (field: (name: string) => Element | null, s: Secret): { readonly value: string | undefined } | null => {
-    switch (s.type) {
-      case "None":
-        return { value: undefined }
-      case "Field": {
-        const at = field(s.field)
-        const value = at instanceof HTMLInputElement ? at.value : ""
-        secrets.set(s.keep, value)
-        return { value }
-      }
-      case "Kept": {
-        const value = secrets.get(s.kept)
-        secrets.delete(s.kept)
-        return value === undefined ? null : { value }
-      }
-    }
-  }
-
   const core = (q: Core, lane: lanes.Lane): Promise<text.Text<unknown>> => {
     switch (q.type) {
       case "Fold":
@@ -213,9 +194,9 @@ export namespace program {
   export type Around = { readonly box?: () => Element; readonly lane?: lanes.Lane; readonly placed: Placed; readonly layer?: HTMLElement }
   const page_ = (): Element => document.scrollingElement ?? document.documentElement
 
-  // What each mount keeps for its handlers: where the page scrolls, the lane behind it, its place in the application, and
-  // the keys it holds, installed again when it is drawn again.
-  type Held = { readonly box: () => Element; readonly lane: lanes.Lane; readonly placed: Placed; readonly keys: { held: KeyTarget | null } }
+  // What each mount keeps for its handlers: where the page scrolls, the lane behind it, its place in the application, the
+  // keys it holds, installed again when it is drawn again, and the typed values it sends once more.
+  type Held = { readonly box: () => Element; readonly lane: lanes.Lane; readonly placed: Placed; readonly keys: { held: KeyTarget | null }; readonly typed: typed.T }
 
   const { answered } = effects
 
@@ -234,6 +215,11 @@ export namespace program {
   const unasked = (e: Out, at: host.At<In, Held>): void =>
     void effects.notice(ports.toast, `This page has no ${e.type}.`, "Assertive", undefined, at.root)
 
+  const fieldValue = (at: host.At<In, Held>) => (name: string): string => {
+    const field = at.field(name)
+    return field instanceof HTMLInputElement ? field.value : ""
+  }
+
   const handlers: host.Handlers<In, Out, Held> = {
     Keep: unasked,
     Forget: unasked,
@@ -245,11 +231,12 @@ export namespace program {
     Rendered: e => void blocks.store.join(rendered.unslotted(e.pairs)).catch(() => []),
     NewKey: (e, at) => void settled(signer.renew().then(() => text.printed(null))).then(answered(at, e.ask)),
     Act: (e, at) => {
-      const secret = secretOf(at.field, e.secret)
+      const secret = at.around.typed.sent(e.secret, fieldValue(at))
       if (secret === null) return answered(at, e.ask)(refusedHere("The value you typed is not kept on this page any more; type it again."))
       const kept = acts.keep(e.act, secret.value).then(k => text.printed(k.todo === undefined ? {} : { todo: k.todo }))
       return void settled(kept).then(answered(at, e.ask))
     },
+    ForgetSecret: (e, at) => at.around.typed.forget(e.kept),
     Endorse: (e, at) => void settled(vouch.endorsement(e.actor, e.key).then(text.printed)).then(answered(at, e.ask)),
     // The put follows at once so a file the box withholds is said while the person is still choosing; where it cannot, the
     // exchange puts it before the line that names it.
@@ -408,7 +395,7 @@ export namespace program {
     const glue = await module()
     return root => {
       const box = around.box ?? page_
-      const mine: Held = { box, lane: around.lane ?? lanes.FIRST, placed, keys: { held: null } }
+      const mine: Held = { box, lane: around.lane ?? lanes.FIRST, placed, keys: { held: null }, typed: typed.create() }
       const keeps = (e: Out): boolean => e.type === "Scroll" && e.to.type === "Keep"
       const painted = (input: In | null, patched: readonly SubPatch<Handle, Source>[]): void =>
         (input === null ? !patched.some(p => p.type === "Start") : input.type === "Stored" || input.type === "Refused" || input.type === "Unreached" || input.type === "Held" && input.reading.type !== "Loading") ? drew() : undefined
@@ -428,7 +415,10 @@ export namespace program {
           keeps,
           listen,
           ...(reads ? {} : { surroundings: { input: (): In => ({ type: "Context", ...context(placed) }), hear: [f => app.hear(whoOf, f, same), f => http.heardClock(f)] } }),
-          hid: x => (x.keys.held === null ? undefined : clearKeyTarget(x.keys.held)),
+          hid: x => {
+            if (x.keys.held !== null) clearKeyTarget(x.keys.held)
+            x.typed.clear()
+          },
           // Its keys only where no page on screen holds them.
           showed: x => (x.keys.held !== null && keysFree() ? setKeyTarget(x.keys.held) : undefined),
           painted,

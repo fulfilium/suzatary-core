@@ -641,7 +641,7 @@ impl Program for Conversation {
                 let Some(row) = row(m, &key).cloned() else {
                     return Vec::new();
                 };
-                let outs = m.cards.update(&key, &row, ev);
+                let outs = m.cards.update(&key, &row, ev, card::Value::Once);
                 carded(m, outs)
             }
             Msg::Quote(text) => {

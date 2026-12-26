@@ -9,7 +9,7 @@ pub(crate) use suzatary_base::answer::Kind as BlockKind;
 pub(crate) use suzatary_memory::secretary::memory::{FactId, Kind};
 pub(crate) use suzatary_pages::reading::One;
 pub(crate) use suzatary_pages::runtime::{
-    AppEffect, Context, Effect, Gate, Input, Opened, Reach, Sub, Untrusted,
+    AppEffect, Context, Effect, Gate, Input, Opened, Reach, Secret, Sub, Untrusted,
 };
 pub(crate) use suzatary_pages::todoparts::Verb;
 pub(crate) use suzatary_pages::waiting::Watched;

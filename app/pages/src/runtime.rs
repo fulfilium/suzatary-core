@@ -134,6 +134,8 @@ pub enum AppEffect<A> {
         /// The page never holds the value a typed answer carries.
         secret: Secret,
     },
+    /// Forget the value kept under `kept`: nothing sends it again.
+    ForgetSecret { kept: String },
     /// This device's signature of the registration of `key` for `actor`.
     Endorse { ask: A, actor: String, key: String },
     /// A picked file's bytes kept on the device under their hash, until the box has them.
@@ -188,6 +190,7 @@ impl<A, B> prosopon::Asks<A, B> for AppEffect<A> {
                 act,
                 secret,
             },
+            AppEffect::ForgetSecret { kept } => AppEffect::ForgetSecret { kept },
             AppEffect::Endorse { ask, actor, key } => AppEffect::Endorse {
                 ask: f(ask),
                 actor,
@@ -756,14 +759,15 @@ pub enum TopicWrite {
 /// The value a typed answer carries, which the page never holds.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 #[serde(tag = "type")]
-pub(crate) enum Secret {
+pub enum Secret {
     None,
-    /// The field marked `data-field`, read at the act and kept by the tab under `keep`.
+    /// The field marked `data-field`, read at the act. The tab forgets the value once it is
+    /// sent, or keeps it under `keep` until it is sent again, forgotten, or the page is left.
     Field {
         field: String,
-        keep: String,
+        keep: Option<String>,
     },
-    /// The value kept under `kept`, sent once more and let go.
+    /// The value kept under `kept`, sent once more and forgotten.
     Kept {
         kept: String,
     },

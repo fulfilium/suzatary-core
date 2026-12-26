@@ -170,6 +170,14 @@ pub struct Then {
     pub yes: bool,
 }
 
+/// What becomes of a value typed on a card once its tap sent it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Value {
+    Once,
+    /// The tab keeps it, since [`Cards::resend`] may send it again.
+    Again,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Out {
     Keep(Register, serde_json::Value),
@@ -183,6 +191,24 @@ pub(crate) enum Out {
     Toast(ToastKind, String),
     Offer(String, Key, u64),
     Go(String),
+}
+
+impl Out {
+    /// The card whose typed value this asks the tab to keep.
+    pub(crate) fn kept(&self) -> Option<&Key> {
+        match self {
+            Self::Act(key, _, Secret::Field { keep: Some(_), .. }, _) => Some(key),
+            Self::Act(..)
+            | Self::Keep(..)
+            | Self::Endorse(..)
+            | Self::Reply(_)
+            | Self::Focus(_)
+            | Self::Reveal(_)
+            | Self::Toast(..)
+            | Self::Offer(..)
+            | Self::Go(_) => None,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Default)]
@@ -435,7 +461,13 @@ impl Cards {
             .insert(key, opaque::typed::<Ui>(v).unwrap_or_default());
     }
 
-    pub(crate) fn update(&mut self, key: &Key, row: &ProposalRow, ev: Ev) -> Vec<Out> {
+    pub(crate) fn update(
+        &mut self,
+        key: &Key,
+        row: &ProposalRow,
+        ev: Ev,
+        value: Value,
+    ) -> Vec<Out> {
         match &ev {
             Ev::Details(to) => {
                 self.details.set(Details(key.clone()), *to).ok();
@@ -456,7 +488,7 @@ impl Cards {
         }
         let was = self.ui(key);
         let rest = Ui::default();
-        let (ui, out) = match wants(key, row, &was, ev) {
+        let (ui, out) = match wants(key, row, &was, ev, value) {
             Wants::Ui(ui) => (ui, Vec::new()),
             Wants::Out(o) => (was.clone(), o),
             Wants::Answer(answer, go, secret) => {
@@ -632,7 +664,7 @@ enum Wants {
 /// What a dismissal or a drop with no reason says: it is not sent, and the field asks for one.
 const WHY_FIRST: &str = "Say why first: the reason goes with your answer.";
 
-fn wants(key: &Key, row: &ProposalRow, ui: &Ui, ev: Ev) -> Wants {
+fn wants(key: &Key, row: &ProposalRow, ui: &Ui, ev: Ev, value: Value) -> Wants {
     let performing: &[CardAnswer] = if row.card.problem.is_empty() {
         &row.card.answers
     } else {
@@ -659,7 +691,7 @@ fn wants(key: &Key, row: &ProposalRow, ui: &Ui, ev: Ev) -> Wants {
         Ev::Close => Wants::Ui(Ui::default()),
         Ev::Details(_) | Ev::Entered(_) => Wants::Ui(ui.clone()),
         Ev::Yes(n) => match performing.get(n) {
-            Some(a) => yes(key, row, a, ui),
+            Some(a) => yes(key, row, a, ui, value),
             None => Wants::Ui(ui.clone()),
         },
         Ev::Dismiss => reason(|reason| Answering::Dismiss { reason }),
@@ -695,7 +727,7 @@ fn asks_value(row: &ProposalRow, n: usize) -> bool {
         )
 }
 
-fn yes(key: &Key, row: &ProposalRow, a: &CardAnswer, ui: &Ui) -> Wants {
+fn yes(key: &Key, row: &ProposalRow, a: &CardAnswer, ui: &Ui, value: Value) -> Wants {
     let note = ui.text.trim().to_owned();
     match &a.asks {
         Asks::Now => Wants::Answer(tap(String::new(), false), None, Secret::None),
@@ -704,7 +736,10 @@ fn yes(key: &Key, row: &ProposalRow, a: &CardAnswer, ui: &Ui) -> Wants {
             None,
             Secret::Field {
                 field: key.field("secret"),
-                keep: key.print(),
+                keep: match value {
+                    Value::Once => None,
+                    Value::Again => Some(key.print()),
+                },
             },
         ),
         Asks::Confirm { .. } => Wants::Answer(tap(note, false), None, Secret::None),
