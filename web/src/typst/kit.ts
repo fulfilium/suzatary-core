@@ -3,6 +3,7 @@
 import { PACKAGES, TYPST } from "../app/site"
 import d from "../wire/decoder"
 import lo from "../algebra/lo"
+import once from "../algebra/once"
 import type memo from "../algebra/memo"
 import type compiler from "./compiler"
 
@@ -29,16 +30,9 @@ export namespace kit {
       ),
     ]).then((fs): compiler.Files => Object.assign({}, ...fs))
 
-  const loaded = new Map<View, Promise<Module>>()
+  const files = once.of(library)
 
-  export const load = (view: View): Promise<Module> => {
-    const known = loaded.get(view)
-    if (known !== undefined) return known
-    const asked = library().then(files => ({ main: `/${view}`, files }))
-    asked.catch(() => loaded.delete(view))
-    loaded.set(view, asked)
-    return asked
-  }
+  export const load = (view: View): Promise<Module> => files.get().then(files => ({ main: `/${view}`, files }))
 
   // The module's name: its main and every file's key and text, so a cache entry drawn by one kit is never read by another.
   export const name = (m: Module, named: memo.Namer): memo.Name =>

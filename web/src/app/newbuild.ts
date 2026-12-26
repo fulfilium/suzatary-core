@@ -4,6 +4,7 @@
 import http from "../wire/http"
 import type d from "../wire/decoder"
 import { el } from "../view/dom"
+import data from "../algebra/data"
 import lo from "../algebra/lo"
 import register from "../algebra/register"
 import serial from "../algebra/serial"
@@ -115,7 +116,7 @@ export namespace newbuild {
       if (next === s) return
       const said = line(s)
       s = next
-      if (JSON.stringify(line(s)) !== JSON.stringify(said)) fx.said(line(s))
+      if (!data.same(line(s), said)) fx.said(line(s))
     }
     // The build this page started on is said once per device, when the box names it too and so its version.
     const started = (a: About): void => {

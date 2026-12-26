@@ -3,6 +3,7 @@
 // build; the box's build as last heard; never the API. It keeps no record of who runs what: a page asks for its own
 // build's files by name, and a cache goes once no open page answers that it runs that build.
 
+import { sha256Hex } from "../prodrome/hash"
 import shell from "./shell"
 
 export namespace worker {
@@ -39,7 +40,7 @@ export namespace worker {
     const other = async (): Promise<Downloaded> => ({ type: "Other", status: r.status, statusText: r.statusText, headers: [...r.headers], body: r.body === null ? null : await r.arrayBuffer() })
     if (r.status !== 200 || r.headers.get("content-type")?.split(";")[0]?.trim() !== type) return other()
     const bytes = await r.arrayBuffer()
-    if (!shell.promised(n, await crypto.subtle.digest("SHA-256", bytes))) return { type: "Other", status: 502, statusText: "Not the bytes its name promises", headers: [], body: null }
+    if ((await sha256Hex(bytes)) !== n.digest) return { type: "Other", status: 502, statusText: "Not the bytes its name promises", headers: [], body: null }
     await store.put(key, new Response(bytes, { headers: { "content-type": type } })).catch(() => {})
     return { type: "File", bytes }
   }

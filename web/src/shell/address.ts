@@ -3,6 +3,7 @@
 // puts its print in place of any other spelling. A link followed or an open asked outside every tile is the application's request.
 
 import app from "../app/app"
+import data from "../algebra/data"
 import routelog from "./routelog"
 import source from "../algebra/source"
 import desk from "./desk"
@@ -10,7 +11,7 @@ import type { Navigate, Route } from "../wire/generated/pages"
 
 export namespace address {
   // The page the desk read the address as, none before its first reading.
-  export const read = source.create<Route | null, Route>(null, (was, r) => (JSON.stringify(was) === JSON.stringify(r) ? was : r))
+  export const read = source.create<Route | null, Route>(null, (was, r) => (data.same(was, r) ? was : r))
   export const here = (): Route | null => read.state()
 
   const markOf = (state: unknown): number | null => {
