@@ -61,6 +61,7 @@ impl Secretary<'static> {
             upload_index: &Nothing,
             kept: &Nothing,
             pdf: &Nothing,
+            print: &Nothing,
             tapped: &Nothing,
             configuration: &Nothing,
             watches: &Nothing,

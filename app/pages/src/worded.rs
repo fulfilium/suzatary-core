@@ -6,6 +6,7 @@ use std::ops::Range;
 use serde::Serialize;
 use suzatary_base::reference::{Reference, mentions, word};
 use suzatary_base::wording;
+use suzatary_held::held_value::described;
 use ts_rs::TS;
 
 use crate::named::Names;
@@ -42,10 +43,11 @@ impl Worded {
         Worded::Drawn(Holed::of(html, &in_words(source, html), names))
     }
 
-    /// A block that has no HTML.
+    /// A block that has no HTML, with each held value's placeholder described.
     #[must_use]
     pub(crate) fn source(source: &str, names: Names<'_>) -> Worded {
-        Worded::Source(Holed::of(source, &wording::mentioned(source), names))
+        let source = described(source);
+        Worded::Source(Holed::of(&source, &wording::mentioned(&source), names))
     }
 }
 

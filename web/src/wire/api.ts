@@ -58,4 +58,7 @@ export const revealHeld = (conversation: string | null): heldvalue.Reveal => (ha
       case "NotKept":
         return { type: "Gone" };
     }
+  }).catch((e: unknown): heldvalue.Opened => {
+    if (e instanceof http.ApiError && e.status === 403) return { type: "Refused", why: e.message };
+    throw e;
   });

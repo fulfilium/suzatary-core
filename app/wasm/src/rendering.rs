@@ -1,6 +1,6 @@
 //! The keys the box keeps rendered blocks under, named by the same core the box runs.
 
-use suzatary_base::answer::Renderable;
+use suzatary_held::held_value::drawable;
 use suzatary_todo::rendering::ANSWER;
 use wasm_bindgen::prelude::*;
 
@@ -8,6 +8,6 @@ use wasm_bindgen::prelude::*;
 #[wasm_bindgen]
 pub fn answer_key(source: &str) -> Result<String, JsError> {
     ANSWER
-        .key(&Renderable::of(source))
+        .key(&drawable(source))
         .map_err(|e| JsError::new(&e.to_string()))
 }

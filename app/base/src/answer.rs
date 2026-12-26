@@ -244,11 +244,17 @@ impl Renderable {
     /// escaped, so the page shows them instead of a refusal.
     #[must_use]
     pub fn of(source: &str) -> Self {
-        let (errors, _) = typst_syntax::parse(source).errors_and_warnings();
+        Self::or_words(source, source)
+    }
+
+    /// `markup`, or `words` escaped where typst's parser rejects it.
+    #[must_use]
+    pub fn or_words(markup: &str, words: &str) -> Self {
+        let (errors, _) = typst_syntax::parse(markup).errors_and_warnings();
         let source = if errors.is_empty() {
-            source.to_owned()
+            markup.to_owned()
         } else {
-            crate::escape::escape_markup(source).as_str().to_owned()
+            crate::escape::escape_markup(words).as_str().to_owned()
         };
         Self { source }
     }
