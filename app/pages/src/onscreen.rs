@@ -7,7 +7,6 @@ use ts_rs::TS;
 use viewtree::machine::Machine;
 
 use crate::link::Link;
-use crate::todos::whole;
 use crate::zone::{Offset, ms, next_day_ms};
 
 mod stale;
@@ -333,15 +332,23 @@ fn turned(order: Order) -> Order {
     }
 }
 
+/// `value` as the rows hold it: a number at its whole percent. Two prices are one number where
+/// this gives one value for both.
+pub(crate) fn at_rows(value: Option<Fulfillment>) -> Option<Fulfillment> {
+    match value {
+        Some(Fulfillment::Number(v)) => Some(Fulfillment::Number(
+            (v.clamp(0.0, 1.0) * 100.0 + 0.5).floor() / 100.0,
+        )),
+        Some(Fulfillment::Absent(_)) | None => value,
+    }
+}
+
 fn shown(entries: Vec<Entry>, at: String, by: By) -> Fold {
     let entries = entries
         .into_iter()
-        .map(|e| match e.value {
-            Some(Fulfillment::Number(v)) => Entry {
-                value: Some(Fulfillment::Number(whole(v))),
-                ..e
-            },
-            Some(Fulfillment::Absent(_)) | None => e,
+        .map(|e| Entry {
+            value: at_rows(e.value),
+            ..e
         })
         .collect();
     Fold::Shown { entries, at, by }
