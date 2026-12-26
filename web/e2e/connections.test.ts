@@ -130,13 +130,15 @@ const reply = async (text: string): Promise<void> => {
 const PHONE_TOKEN = "e2e-phone-token-4f7a";
 
 /** The app's object and what it told the page, and the box's `push` put in the overview's answer. */
-const asPhone = (told: object, push: object): string => `
+const asPhone = (told: object, push: object, reads = false): string => `
   window.SuzataryShell = { forget() {}, notificationSettings() { window.__opened = true; } };
   sessionStorage.setItem("suzatary.pushtoken.held", ${JSON.stringify(JSON.stringify(told))});
   const real = window.fetch.bind(window);
   window.fetch = async (input, init) => {
     const answer = await real(input, init);
-    if (!answer.ok || !String(input instanceof Request ? input.url : input).includes("/api/overview")) return answer;
+    const url = String(input instanceof Request ? input.url : input);
+    if (${reads} && answer.ok && url.endsWith("/api/me")) return new Response(JSON.stringify({ ...(await answer.json()), actor: null }), { status: answer.status, headers: answer.headers });
+    if (!answer.ok || !url.includes("/api/overview")) return answer;
     return new Response(JSON.stringify({ ...(await answer.json()), push: ${JSON.stringify(push)} }), { status: answer.status, headers: answer.headers });
   };
 `;
@@ -151,37 +153,48 @@ app.scene("Settings says in one line whether this phone gets notifications, and 
     ["gets", allowed, sends, "This phone gets notifications."],
     ["noplugin", allowed, { type: "NoPlugin" }, "declare the fcm plugin on the box"],
     ["nosender", allowed, { type: "NoSender" }, "the box has no Firebase sender"],
-    ["nokey", allowed, { type: "NoKey" }, "set the Firebase key on the box"],
+    ["nokey", allowed, { type: "NoKey" }, "cannot read the Firebase key"],
     ["outdated", { pushToken: PHONE_TOKEN }, sends, "Update the app to see"],
     ["refused", { allowed: false }, sends, "allow them in the phone's settings"],
     ["reopen", { allowed: true }, sends, "close the app and open it again"],
+    ["register", allowed, { type: "Sends", phones: [] }, "register it"],
+    ["reads", allowed, sends, "this login only reads"],
     ["untrusted", { allowed: true }, sends, "until the box trusts this device"],
+    ["cannotsign", { allowed: true }, sends, "this device cannot sign"],
   ];
+  const shootBoth = async (state: string): Promise<void> => {
+    for (const theme of ["light", "dark"] as const) {
+      await app.page.colorScheme(theme);
+      await shoot(`phone-${theme}-notify-${state}.png`);
+    }
+    await app.page.colorScheme("light");
+  };
   for (const [state, told, push, words] of states) {
-    // The last state: a key the box does not know, which the next scene's trust takes up.
-    if (state === "untrusted") {
+    // The last two states: a key the box does not know, which the next scene's trust takes up, and then none.
+    if (state === "untrusted" || state === "cannotsign") {
       await app.page.navigate(`${CONNECT}/manifest.webmanifest`);
       await app.page.evaluate(`new Promise((done) => { indexedDB.deleteDatabase("suzatary-keys").onsuccess = done; })`);
     }
-    const stop = await app.page.beforeEveryDocument(asPhone(told, push));
+    const noKeys = state === "cannotsign" ? `crypto.subtle.generateKey = () => Promise.reject(new Error("no Ed25519"));` : "";
+    const stop = await app.page.beforeEveryDocument(asPhone(told, push, state === "reads") + noKeys);
     await app.page.navigate(`${CONNECT}/#/settings`);
     await app.page.reload();
     await app.page.waitFor(`${NOTIFICATIONS}?.textContent.includes(${JSON.stringify(words)})`, { timeout: 20000 });
     assert.equal(await app.page.evaluate<boolean>(`document.body.textContent.includes("${PHONE_TOKEN}")`), false, "the page never says the token");
-    for (const theme of ["light", "dark"] as const) {
-      await app.page.colorScheme(theme);
-      await app.page.evaluate(`${NOTIFICATIONS}.scrollIntoView({ block: "center" })`);
-      await shoot(`phone-${theme}-notify-${state}.png`);
-    }
+    await app.page.evaluate(`${NOTIFICATIONS}.scrollIntoView({ block: "center" })`);
+    await shootBoth(state);
     if (state === "refused") {
-      await app.page.colorScheme("light");
       await app.page.click(".act-phonesettings");
       await app.page.waitFor(`window.__opened === true`, { timeout: 5000 });
-      await shoot("phone-light-notify-tapped.png");
+      await shootBoth("tapped");
       // The person allows them and comes back: the app tells the page again.
       await app.page.evaluate(`window.dispatchEvent(new MessageEvent("message", { data: ${JSON.stringify(JSON.stringify(allowed))} }))`);
       await app.page.waitFor(`${NOTIFICATIONS}.textContent.includes("This phone gets notifications.")`, { timeout: 10000 });
-      await shoot("phone-light-notify-back.png");
+      await shootBoth("back");
+    }
+    if (state === "register") {
+      await app.page.click(".act-register");
+      await shootBoth("registering");
     }
     await stop();
   }

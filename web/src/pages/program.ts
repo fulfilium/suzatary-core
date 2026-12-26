@@ -24,6 +24,7 @@ import type run from "../prosopon/run"
 import { VERDICTS } from "../wire/generated/pages"
 import address from "../shell/address"
 import portal from "../app/portal"
+import pushtoken from "../app/pushtoken"
 import effects from "../prosopon/effects"
 import sources from "../prosopon/sources"
 import blocks from "../app/blocks"
@@ -223,6 +224,7 @@ export namespace program {
     SetRegister: e => local.keep(e.register, e.value),
     Sync: () => void storesync.sync(),
     PhoneSettings: () => portal.openNotificationSettings(window),
+    RegisterPhone: () => pushtoken.again(),
     // The re-read comes back through the page's own source, so the ask is answered at once with nothing.
     Again: (e, at) => (held(e.path).again(), answered(at, e.ask)(effects.done({}))),
     AgainWindow: e => local.againWindow(e.id, e.window),

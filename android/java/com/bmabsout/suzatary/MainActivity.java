@@ -10,6 +10,7 @@
 package com.bmabsout.suzatary;
 
 import android.app.Activity;
+import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.content.ActivityNotFoundException;
 import android.content.ClipData;
@@ -206,7 +207,7 @@ public final class MainActivity extends Activity {
         String token = Push.token(this);
         try {
             JSONObject held = new JSONObject();
-            held.put("allowed", getSystemService(NotificationManager.class).areNotificationsEnabled());
+            held.put("allowed", allowed());
             if (token != null) {
                 held.put("pushToken", token);
             }
@@ -216,11 +217,34 @@ public final class MainActivity extends Activity {
         }
     }
 
+    /** The app's notifications are on, and so is the one channel they are posted to. */
+    private boolean allowed() {
+        NotificationManager manager = getSystemService(NotificationManager.class);
+        NotificationChannel channel = manager.getNotificationChannel(PushReceiver.CHANNEL);
+        return manager.areNotificationsEnabled()
+                && (channel == null || channel.getImportance() != NotificationManager.IMPORTANCE_NONE);
+    }
+
     /** The permission dialog and the phone's settings both end here, so the page hears what was chosen. */
     @Override
     protected void onResume() {
         super.onResume();
         tell();
+        register();
+    }
+
+    /**
+     * Push is an errand, not a service: its sender and token are refreshed each time the app is opened, off the main
+     * thread, so that opening it again registers.
+     */
+    private void register() {
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                Pairing.again(getApplicationContext());
+                Push.ensure(getApplicationContext());
+            }
+        }, "suzatary-register").start();
     }
 
     private void post(JSONObject said) {
@@ -263,14 +287,6 @@ public final class MainActivity extends Activity {
             }
         });
 
-        // Push is a startup errand, not a service: its sender and token are refreshed at launch, off the main thread.
-        new Thread(new Runnable() {
-            @Override
-            public void run() {
-                Pairing.again(getApplicationContext());
-                Push.ensure(getApplicationContext());
-            }
-        }, "suzatary-register").start();
         askToNotify();
     }
 

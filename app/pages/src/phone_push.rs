@@ -37,6 +37,7 @@ pub(crate) enum Notice {
     Reads,
     CannotSign,
     Reopen,
+    Register,
 }
 
 impl Notice {
@@ -67,7 +68,7 @@ impl Notice {
             ) => Some(Self::NoKey),
             (PhoneApp::Outdated, Push::Sends { .. }) => Some(Self::Update),
             (PhoneApp::Refused, Push::Sends { .. }) => Some(Self::Refused),
-            (PhoneApp::Tokenless, Push::Sends { .. }) => Self::unregistered(signing),
+            (PhoneApp::Tokenless, Push::Sends { .. }) => Self::unregistered(signing, Self::Reopen),
             (PhoneApp::Holding { digest }, Push::Sends { phones }) => match signing {
                 Signing::Keyed { key, .. }
                     if phones.iter().any(|p| p.key == *key && p.token == *digest) =>
@@ -78,19 +79,19 @@ impl Notice {
                 | Signing::Reads
                 | Signing::Unsupported { .. }
                 | Signing::Unreadable { .. }
-                | Signing::Keyed { .. } => Self::unregistered(signing),
+                | Signing::Keyed { .. } => Self::unregistered(signing, Self::Register),
             },
         }
     }
 
-    /// Why the box holds no token of this phone.
-    fn unregistered(signing: &Signing) -> Option<Self> {
+    /// Why the box holds no token of this phone; `mend` where the device could give it one.
+    fn unregistered(signing: &Signing, mend: Self) -> Option<Self> {
         match signing {
             Signing::Unheard => None,
             Signing::Reads => Some(Self::Reads),
             Signing::Unsupported { .. } | Signing::Unreadable { .. } => Some(Self::CannotSign),
             Signing::Keyed { standing, .. } => Some(match standing {
-                KeyStanding::Trusted => Self::Reopen,
+                KeyStanding::Trusted => mend,
                 KeyStanding::Untrusted | KeyStanding::Revoked => Self::Untrusted,
             }),
         }
@@ -104,7 +105,8 @@ impl Notice {
             }
             Self::NoSender => "This phone gets no notifications: the box has no Firebase sender.",
             Self::NoKey => {
-                "This phone gets no notifications: set the Firebase key on the box, under Plugins."
+                "This phone gets no notifications: the box cannot read the Firebase key, see Other \
+                 connections."
             }
             Self::Update => "Update the app to see whether this phone gets notifications.",
             Self::Refused => {
@@ -117,6 +119,7 @@ impl Notice {
                 "This phone gets no notifications yet: close the app and open it again so that it \
                  registers."
             }
+            Self::Register => "This phone gets no notifications yet: register it.",
         }
     }
 }
@@ -161,7 +164,7 @@ mod tests {
                 Some(Refused),
                 Some(Reopen),
                 Some(Gets),
-                Some(Reopen)
+                Some(Register)
             ]
         );
         for app in [PhoneApp::Browser, PhoneApp::Unheard] {

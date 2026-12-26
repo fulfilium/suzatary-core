@@ -1,6 +1,7 @@
 // What the Android app says of this phone: whether it allows notifications, and its push token. The app holds no device
 // key, so the page hands the token to the box, signed.
 
+import { sha256Hex } from "../prodrome/hash"
 import type { PhoneApp } from "../wire/generated/pages"
 import kv from "./kv"
 import portal from "./portal"
@@ -22,17 +23,12 @@ export namespace pushtoken {
     return typeof v.allowed === "boolean" ? { type: v.allowed ? "Allowed" : "Refused", token } : null
   }
 
-  const digest = async (token: string): Promise<string> => {
-    const hashed = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token.trim()))
-    return Array.from(new Uint8Array(hashed), b => b.toString(16).padStart(2, "0")).join("")
-  }
-
   // What the page's reading takes: the token only as its digest, which is what the box's overview holds.
   export const app = async (told: Told | null, shell: portal.Shell): Promise<PhoneApp> => {
     if (shell !== "App") return { type: shell }
     if (told === null) return { type: "Unheard" }
     if (told.type !== "Allowed") return { type: told.type }
-    return told.token === null ? { type: "Tokenless" } : { type: "Holding", digest: await digest(told.token) }
+    return told.token === null ? { type: "Tokenless" } : { type: "Holding", digest: await sha256Hex(told.token.trim()) }
   }
 
   let last: Told | null = null
@@ -52,19 +48,27 @@ export namespace pushtoken {
       if (typeof e.data === "string" && heard(e.data, portal.fromApp(e.source, e.origin)) !== null) held.set(HELD, e.data)
     })
 
-  // The token is reported once in each load of the page, and again after a report that failed.
+  let send: (token: string) => void = () => {}
+
+  // The person's tap: the token the app last told is reported again.
+  export const again = (): void => {
+    if (last !== null && last.token !== null) send(last.token)
+  }
+
+  // The token is reported once in each load of the page, again after a report that failed, and on a tap.
   export const install = (report: (token: string) => Promise<unknown>, held: kv.Kv = session): void => {
     let reported: string | null = null
-    const take = (next: Told | null): void => {
-      if (next === null) return
-      last = next
-      watchers.forEach(changed => changed())
-      const token = next.token
-      if (token === null || token === reported) return
+    send = token => {
       reported = token
       void report(token).catch(() => {
         reported = null
       })
+    }
+    const take = (next: Told | null): void => {
+      if (next === null) return
+      last = next
+      watchers.forEach(changed => changed())
+      if (next.token !== null && next.token !== reported) send(next.token)
     }
     take(heard(held.get(HELD), true))
     window.addEventListener("message", (e: MessageEvent) => take(heard(e.data, portal.fromApp(e.source, e.origin))))

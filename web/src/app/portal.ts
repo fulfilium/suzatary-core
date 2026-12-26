@@ -22,12 +22,14 @@ export namespace portal {
   }
 
   // A shell built before the method binds no such name.
-  export const forget = (page: object = window): void => {
+  const call = (page: object, name: string): void => {
     const bridge = bound(page)
     if (bridge === null) return
-    const f: unknown = Reflect.get(bridge, "forget")
+    const f: unknown = Reflect.get(bridge, name)
     if (typeof f === "function") Reflect.apply(f, bridge, [])
   }
+
+  export const forget = (page: object = window): void => call(page, "forget")
 
   export const json = (raw: string | null): unknown => {
     try {
@@ -58,12 +60,7 @@ export namespace portal {
     bound(page) !== null ? "App" : agent.split(" ").includes(AGENT) ? "Outdated" : "Browser"
 
   // Only an app that says whether it may notify draws the button, and each such app binds this method.
-  export const openNotificationSettings = (page: object = window): void => {
-    const bridge = bound(page)
-    if (bridge === null) return
-    const f: unknown = Reflect.get(bridge, "notificationSettings")
-    if (typeof f === "function") Reflect.apply(f, bridge, [])
-  }
+  export const openNotificationSettings = (page: object = window): void => call(page, "notificationSettings")
 
   export const saver = (page: EventTarget = window, agent: string = navigator.userAgent): Saver => {
     const bridge = bound(page)

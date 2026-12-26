@@ -301,6 +301,7 @@ pub enum Msg {
     Renewal(Pressing),
     Retry,
     PhoneSettings,
+    RegisterPhone,
     Card(card::Key, card::Ev),
 }
 
@@ -456,6 +457,7 @@ impl Program for Settings {
             }
             Msg::Retry => vec![again()],
             Msg::PhoneSettings => vec![Effect::Other(AppEffect::PhoneSettings)],
+            Msg::RegisterPhone => vec![Effect::Other(AppEffect::RegisterPhone)],
             Msg::Card(key, ev) => card_acted(m, &key, ev),
         }
     }
@@ -1094,13 +1096,19 @@ fn phone_line(m: &Model, o: &Overview, notice: Notice) -> Node<Msg> {
         | Notice::Untrusted
         | Notice::Reads
         | Notice::CannotSign
-        | Notice::Reopen => "settingshealth settingshealth-failing",
+        | Notice::Reopen
+        | Notice::Register => "settingshealth settingshealth-failing",
     };
     let tap = match notice {
         Notice::Refused => Some(button(
             "act act-phonesettings",
             "Open phone settings",
             Msg::PhoneSettings,
+        )),
+        Notice::Register => Some(button(
+            "act act-register",
+            "Register this phone",
+            Msg::RegisterPhone,
         )),
         Notice::NoSender => match m.context.gate {
             Gate::Writes => o
