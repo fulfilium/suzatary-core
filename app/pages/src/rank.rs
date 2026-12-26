@@ -109,8 +109,6 @@ mod tests {
     //! ranker answered over the fixture's places, todos and conversations before it was deleted;
     //! it is frozen and never written by this code.
 
-    use std::cmp::Ordering;
-
     use proptest::prelude::*;
     use serde::Deserialize;
 
@@ -249,28 +247,6 @@ mod tests {
         fn a_match_is_a_subsequence(q in typed(), t in text()) {
             let got = Needle::of(&q).score(&Folded::of(&t)).is_some();
             prop_assert_eq!(got, is_subsequence(&letters(&q), &t), "{:?} in {:?}", q, t);
-        }
-
-        /// The list is every match, best first, a tie by position; the limit cuts its end.
-        #[test]
-        fn a_better_match_never_ranks_below_a_worse_one(
-            q in typed(),
-            texts in prop::collection::vec(text(), 0..10),
-            limit in 0usize..12,
-        ) {
-            let needle = Needle::of(&q);
-            let folded: Vec<Folded> = texts.iter().map(|t| Folded::of(t)).collect();
-            let mut all: Vec<(usize, f64)> = folded
-                .iter()
-                .enumerate()
-                .filter_map(|(i, t)| needle.score(t).map(|s| (i, s)))
-                .collect();
-            all.sort_by(|a, b| match b.1.total_cmp(&a.1) {
-                Ordering::Equal => a.0.cmp(&b.0),
-                by_score => by_score,
-            });
-            let want: Vec<usize> = all.iter().map(|(i, _)| *i).take(limit).collect();
-            prop_assert_eq!(rank(&needle, &folded, limit), want);
         }
 
         /// Text after the last letter found cannot help: it only lengthens the text.

@@ -27,7 +27,6 @@ export namespace reading {
     return a => (seen !== null && Object.is(seen.a, a) ? seen.b : (seen = { a, b: f(a) }).b)
   }
 
-
   export const held = <V>(now: () => V, hear: (moved: () => void) => () => void): Reading<V> => {
     const val = last((v: V) => lo.val(v))
     return { now: () => val(now()), hear, again: nothing, behind: none }
@@ -88,16 +87,6 @@ export namespace reading {
     }
   }
 
-  // The same reading, handing back the value it handed before while what it reads now is `same` as that.
-  export const settled = <V>(r: Reading<V>, same: (a: V, b: V) => boolean): Reading<V> => {
-    let was: lo.T<V> | null = null
-    const now = (): lo.T<V> => {
-      const l = r.now()
-      return (was = was !== null && was.type === "Val" && l.type === "Val" && same(was.v, l.v) ? was : l)
-    }
-    return { ...r, now }
-  }
-
   // A functor: `map(r, x => x)` reads as `r`, and maps compose.
   export const map = <A, B>(r: Reading<A>, f: (a: A) => B): Reading<B> => {
     const read = last((l: lo.T<A>) => lo.map(l, f))
@@ -110,14 +99,7 @@ export namespace reading {
     return { now: () => read(r.now()), hear: r.hear, again: r.again, behind: r.behind }
   }
 
-  // The same reading never waited on, its value where it stands (on its way, failed or here): a page reading it
-  // beside another draws once the other arrives, and this part fills in later.
-  export const unwaited = <V>(r: Reading<V>): Reading<lo.T<V>> => {
-    const read = last((l: lo.T<V>): lo.T<lo.T<V>> => lo.val(l))
-    return { now: () => read(r.now()), hear: r.hear, again: r.again, behind: r.behind }
-  }
-
-  // An applicative on two readings, of `lo.combine`'s monoid: the first failure, else a wait, else both.
+  // An applicative on two readings: the first failure, else a wait, else both.
   export const both = <A, B>(a: Reading<A>, b: Reading<B>): Reading<readonly [A, B]> => {
     const pair = (x: lo.T<A>, y: lo.T<B>): lo.T<readonly [A, B]> =>
       x.type === "Error" ? x : y.type === "Error" ? y : x.type === "Loading" ? x : lo.map(y, (w): readonly [A, B] => [x.v, w])

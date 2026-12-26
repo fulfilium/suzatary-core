@@ -6,7 +6,7 @@ import { ask } from "./sync"
 import signer from "./signer"
 
 export namespace vouch {
-  export type Endorsement = { readonly key: string; readonly signature: string }
+  type Endorsement = { readonly key: string; readonly signature: string }
 
   export const endorsement = async (actor: string, key: string): Promise<Endorsement> => {
     const first = app.now().served[0]

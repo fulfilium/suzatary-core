@@ -38,7 +38,6 @@ test("a read sends the tag it holds, a 304 is the same answer, and a moved answe
   assert.notEqual(tags[1], null)
   assert.equal(tags[2], tags[1], "the first answer's tag, until a new answer came")
   assert.notEqual(tags[3], tags[2], "the moved answer's tag is sent after it")
-  assert.equal(tags[3], http.held("/api/a"))
 })
 
 test("two decodings of one held answer share nothing a caller could change", async () => {
@@ -53,11 +52,10 @@ test("two decodings of one held answer share nothing a caller could change", asy
 test("only the most recently asked paths are held, and a path let go is asked with no tag", async () => {
   const b = box()
   for (let i = 0; i <= http.KEPT; i++) await http.get(`/api/p${i}`, d.unknown)
-  assert.equal(http.held("/api/p0"), null)
-  assert.notEqual(http.held(`/api/p${http.KEPT}`), null)
   b.sent.splice(0)
+  await http.get(`/api/p${http.KEPT}`, d.unknown)
   await http.get("/api/p0", d.unknown)
-  assert.deepEqual(b.sent, [["/api/p0", null]])
+  assert.deepEqual(b.sent.map(([path, tag]) => [path, tag !== null]), [[`/api/p${http.KEPT}`, true], ["/api/p0", false]])
 })
 
 const text = (t: { readonly bytes: Uint8Array }): string => new TextDecoder().decode(t.bytes)

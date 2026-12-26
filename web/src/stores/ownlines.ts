@@ -14,10 +14,10 @@ export namespace ownlines {
   // The core's record of one own line or signature (`own_row::Record`).
   export type Kept = { readonly literal: string; readonly keys: Readonly<Record<string, string>>; readonly answer: unknown; readonly asked?: Asked | null }
   // What the page asked the tab to seal (the line's JSON, the instant, the actor), kept beside the first line it sealed.
-  export type Asked = { readonly line: string; readonly at: string; readonly actor: string }
+  type Asked = { readonly line: string; readonly at: string; readonly actor: string }
   // An ask the row keeps, named by the line it sealed.
-  export type Ask = Asked & { readonly name: string }
-  export type Row = { readonly records: readonly Kept[] }
+  type Ask = Asked & { readonly name: string }
+  type Row = { readonly records: readonly Kept[] }
   // A row that is a set of texts (`literals::Literals`).
   type Texts = { readonly literals: readonly string[] }
 
@@ -96,7 +96,7 @@ export namespace ownlines {
 
   // How long a tab waits for the device's lock before it goes on alone: a holder frozen (a tab put to sleep mid-seal)
   // never lets it go, and a Send must not wait for it.
-  export const LOCK_MS = 2000
+  const LOCK_MS = 2000
 
   // `f` under the device's lock `name` where the browser has Web Locks (they reach workers). Where it has none, or the
   // lock is not granted within `ms`, `f` runs alone, and what it orders is this tab's alone: two tabs may seal two lines
@@ -122,7 +122,7 @@ export namespace ownlines {
   // What a tab's core is to the row: it takes the records and the acts the row holds, in that order and in one turn,
   // answering what to publish (`R`), and it alone says which records may go (`Lines.releasable`), since it alone knows
   // what rests on what: their prints, and the names of the refused ones among them, joined to the acted ones.
-  export type Released = { readonly free: ReadonlySet<string>; readonly refused: readonly string[] }
+  type Released = { readonly free: ReadonlySet<string>; readonly refused: readonly string[] }
   export type Core<R> = {
     readonly take: (records: readonly Kept[], acted: ReadonlySet<string>) => R
     readonly releasable: (told: ReadonlySet<string>) => Released
@@ -150,7 +150,7 @@ export namespace ownlines {
 
   // A settle: its reading, published whatever the cleanup did, and why the cleanup failed, if it did; what it did not let
   // go is let go at the next settle.
-  export type Settling<R> = { readonly reading: lo.Settled<Reading<R>>; readonly cleanup: string | null }
+  type Settling<R> = { readonly reading: lo.Settled<Reading<R>>; readonly cleanup: string | null }
 
   // SETTLING, whole under the device's lock: the row read into `core`, then the cleanup: `before` (the taken lines'
   // prints kept for reading), the refused names it lets go joined to the acted ones, and the records the core names let go. A

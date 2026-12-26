@@ -6,18 +6,13 @@ import type {
   InboxProposalsPayload,
   MemoryPayload,
   Order,
-  Phase,
-  ProvenanceRow,
   SearchPayload,
   SkeletonNode,
   SkeletonScope,
   Spelled,
   StreamPayload,
   TopicsPayload,
-  SpecNode,
-  VerifiedPayload,
 } from "../wire/generated/wire";
-import register from "../algebra/register";
 import d from "../wire/decoder";
 import payload from "../wire/generated/payload";
 import answers from "../wire/generated/answers";
@@ -109,8 +104,6 @@ export interface Core {
   /** `prodrome::memo::name`: a node's content name. */
   memo_name: (own: string, children: string[]) => string;
   answer_key: (source: string) => string;
-  /** `Erasure::for_good`'s sentence. */
-  erase_warning: () => string;
   /** The decision of answering the card `proposal` with `tap` (a `storeset.Tap`, a typed value naming the key `to` it is sealed to
    * with the 32 bytes `entropy` drew), as its print. */
   decide_answer: (proposal: string, at: string, actor: string, tap: string, entropy: Uint8Array) => string;
@@ -122,8 +115,6 @@ export interface Core {
   decision_reading: (tried: string, seen: string, hold: string, now: number) => string;
   /** `{hash, text}`: the `Signed`, refused unless `signature` verifies. */
   signed: (object: string, key: string, signature: string) => string;
-  /** Why a text is no topic (`Topic::new`'s refusal), or `undefined` for a topic. */
-  topic_refusal: (text: string) => string | undefined;
 }
 
 export interface Todos {
@@ -159,7 +150,7 @@ export interface Todos {
 }
 
 /** What a hand-over says and does; each answer JSON. A `told` is the device's told set, `[<key>]`. */
-export interface Telling {
+interface Telling {
   /** `{type: "Stop", said}` or `{type: "Refuse"}` after a post that failed with HTTP `status` (`undefined`: none). */
   failed: (noun: string, status: number | undefined, why: string) => string;
   /** `{said, seen}` after a move, given the store's `refusals()` before and after it and its `waiting()`; `told`
@@ -170,7 +161,7 @@ export interface Telling {
 }
 
 /** What a store of objects answers a hand-over (`written`), the box's alone as a tab's. */
-export interface Posted {
+interface Posted {
   since: () => string;
   /** `[[{hash, literal, keys}]]`: what the tab wrote and may post, in posts the box takes whole; `keys` each slot's. */
   unsent: () => string;
@@ -186,7 +177,7 @@ export interface Posted {
 }
 
 /** A store whose writes the asks may refuse. */
-export interface Refusable {
+interface Refusable {
   /** The asks' refusals of this store's writes, held as refused; none where nothing moved. */
   refused_in: (asks: ObjectStore) => Stepped | undefined;
 }
@@ -209,7 +200,7 @@ export interface Written extends Posted {
 }
 
 /** A store of objects the core holds (`object_rows::Store`); each move answers its frame. */
-export interface Replicated extends Posted, Pulls {
+interface Replicated extends Posted, Pulls {
   heads: () => string;
   behind: (heads: string) => boolean;
   piece: (answer: string, fetchedAt: number) => Uint8Array;
@@ -309,7 +300,7 @@ export function holdIn(chains: Chains, name: string, chain: ChainStore): exclude
 }
 
 /** What the box said a chain is read under, none before it spoke. */
-export type Policy = { readonly untrusted: readonly string[]; readonly root: string | null };
+type Policy = { readonly untrusted: readonly string[]; readonly root: string | null };
 const PolicyOf = d.nullable(d.obj<Policy>({ untrusted: d.arr(d.str), root: d.nullable(d.str) }));
 export const policyOf = (chain: ChainStore): Policy | null => orThrow("policy", chain.policy(), PolicyOf);
 
@@ -339,7 +330,7 @@ export interface Sealed extends Stepped {
 }
 
 /** Nothing sealed, for a cause a pull may cure, in that cause's sentence. */
-export interface Unheld {
+interface Unheld {
   readonly type: "Unheld";
   readonly why: string;
   free: () => void;
@@ -379,9 +370,6 @@ export interface Lines extends Written, Refusable, Pulls {
   /** A skeleton answer kept as a piece: its frame. */
   piece: (answer: string, keys: string, fetchedAt: number) => Uint8Array;
   land: () => Stepped;
-  start_over: () => Stepped;
-  /** Whether the landed row holds all it says it holds. */
-  closed: () => boolean;
   /** The keys let go from every row, each line whose every key is gone kept as its husk. */
   forget: (gone: string) => Stepped;
   /** `[{hash, husk}]`: husks answered for prints, kept where no held key opens them. */
@@ -439,7 +427,7 @@ export type AskStore = ObjectStore & Written & Refusable & {
 };
 
 /** A reading printed whole for a page, and beside it the little the worker reads of it (`said`, JSON). */
-export interface Printed {
+interface Printed {
   readonly text: Uint8Array;
   readonly said: string;
   free: () => void;
@@ -478,17 +466,7 @@ export const instantiate = async (module: Promise<WebAssembly.Module>): Promise<
 export const unansweredOf = (core: Core, asks: AskStore, proposals: Proposals, lines: Lines, at: string): readonly string[] =>
   orThrow("unanswered", core.unanswered(asks, proposals, lines, at), d.arr(d.str));
 
-export type CoreVerdict = VerifiedPayload;
-
-const { str, arr, nullable, obj, orThrow } = d;
-const Appended = d.map(
-  obj<{ hash: string; objects: { hash: string; text: string }[] }>({
-    hash: str,
-    objects: arr(obj<{ hash: string; text: string }>({ hash: str, text: str })),
-  }),
-  (a): Appended => ({ hash: a.hash, objects: a.objects.map((o) => ({ hash: o.hash, literal: o.text })) }),
-);
-
+const { str, arr, obj, orThrow } = d;
 export interface Named {
   hash: string;
   literal: string;
@@ -498,31 +476,7 @@ export function objectsOf(links: readonly Named[]): string {
   return JSON.stringify(links.map((link) => ({ hash: link.hash, text: link.literal })));
 }
 
-/** The objects cross into the module once per question, and its memory is freed however the question ends. */
-function asked<T>(core: Core, links: readonly Named[], ask: (todos: Todos) => T): T {
-  const read = core.Todos.fromKeeper(objectsOf(links));
-  try {
-    return ask(read);
-  } finally {
-    read.free();
-  }
-}
-
-/** A reading and what it left out (Prodrome SPEC law 44): a function of the objects, asked once per holding. */
-export type Read<A> = A & { readonly excluded: excluded.T };
-
 const Tipped = obj<{ excluded: excluded.T }>({ excluded: excluded.decoder });
-
-export function verifyObjects(core: Core, links: readonly Named[]): CoreVerdict {
-  return orThrow("verify", asked(core, links, (t) => t.verify_history()), payload.VerifiedPayload);
-}
-
-// The Wasm's `registers` is not wrapped: `entries` carries each row's conflicts.
-
-/** A stored print read back as JSON by the core; a parser here would be a second grammar. */
-export function termJson(core: Core, literal: string): SpecNode {
-  return orThrow("term_json", core.term_json(literal), payload.SpecNode);
-}
 
 /** Todo `id`'s thirty days at `at`, to the millisecond, priced through `chains` as a row of `chain`. */
 export const thirtyOf = (todos: Todos, chains: Chains, untrusted: readonly string[], chain: string, id: string, at: string): text.Text<Days> =>
@@ -579,7 +533,7 @@ export function listOf(todos: Todos, at: string | null, untrusted: readonly stri
 }
 
 /** `Tended` is a pass at a recurring todo; a completion and a cancellation are spelled by `Spellable`. */
-export type Lifecycle = "Completed" | "Cancelled" | "Reopened" | "Tended";
+type Lifecycle = "Completed" | "Cancelled" | "Reopened" | "Tended";
 
 /** The core builds and prints the event; `at` is this browser's claim, which nothing clamps (`verify` reports it). */
 export function lifecycleEvent(
@@ -593,77 +547,13 @@ export function lifecycleEvent(
   return core.lifecycle(kind, todo, at, actor, note);
 }
 
-/** The act's name and new object, or nothing for a twin. */
-export interface Appended {
-  hash: string;
-  objects: Named[];
-}
-
-/** `event` as a `Change` over its todo's heads in `todos`. */
-export function appendTo(todos: Todos, event: string): Appended {
-  return orThrow("append", todos.append(event, null), Appended);
-}
-
-export type Provenance = ProvenanceRow;
-
 /** The `Signed` the core printed for a signature this browser made, after checking it verifies. */
 export function signedObject(core: Core, object: string, key: string, signature: string): Named {
   return orThrow("signed", core.signed(object, key, signature), d.map(payload.SignedObject, (o) => ({ hash: o.hash, literal: o.text })));
 }
 
-export function keyAdded(core: Core, links: readonly Named[], actor: string, key: string): string {
-  return asked(core, links, (t) => t.key_added(actor, key));
-}
-
 export function standingIn(todos: Todos, root: string | null, actor: string, key: string): KeyStanding {
   return orThrow("standing", JSON.stringify(todos.standing(root, actor, key)), answers.KeyStanding);
-}
-
-export function standingOf(core: Core, links: readonly Named[], root: string | null, actor: string, key: string): KeyStanding {
-  return asked(core, links, (t) => standingIn(t, root, actor, key));
-}
-
-export function provenanceOf(core: Core, links: readonly Named[], root: string | null): Provenance[] {
-  return orThrow("provenance", asked(core, links, (t) => t.provenance(root)), d.arr(payload.ProvenanceRow));
-}
-
-/** What was asked; the rest of its literal is the box's to read. */
-export interface Asked {
-  kind: "Asked" | "Offered" | "Noticed";
-  proposal: string;
-  at: string;
-  actor: string;
-}
-
-/** A register's maximal writes, each named by its object: one is a value, more a conflict, none unwritten. */
-export interface Write<V> {
-  hash: string;
-  value: V;
-}
-
-export const readingOf = <V>(ws: readonly Write<V>[]): register.Reading<V> => register.of(ws.map((w) => w.value));
-
-export interface ProposalReading {
-  genesis: string | null;
-  proposal: string;
-  registers: { content: Write<Asked>[]; state: Write<Phase>[] };
-}
-
-const Asked = obj<Asked>({ kind: d.oneOf({ Asked: null, Offered: null, Noticed: null }), proposal: str, at: str, actor: str });
-const written = <V>(value: d.Decoder<V>): d.Decoder<Write<V>[]> => arr(obj<Write<V>>({ hash: str, value }));
-const ProposalReadings = obj<Read<{ readings: ProposalReading[] }>>({
-  excluded: excluded.decoder,
-  readings: arr(
-    obj<ProposalReading>({
-      genesis: nullable(str),
-      proposal: str,
-      registers: obj<ProposalReading["registers"]>({ content: written(Asked), state: written(payload.Phase) }),
-    }),
-  ),
-});
-
-export function proposalReadings(proposals: Proposals, at: string | null, untrusted: readonly string[]): Read<{ readings: ProposalReading[] }> {
-  return orThrow("readings", proposals.readings(at, JSON.stringify(untrusted)), ProposalReadings);
 }
 
 export interface Window {
@@ -678,7 +568,7 @@ export const excludedOf = (s: { tips: () => string }): excluded.T => orThrow("ti
 export const linesLeft = (lines: Lines): excluded.T => orThrow("excluded", lines.excluded(), Tipped).excluded;
 
 /** What every reader left out once `reader` told `left`, or `null` when that did not move (`app/wasm/src/left_out.rs`). */
-export interface LeftOut {
+interface LeftOut {
   told: (reader: string, left: string) => string | undefined;
   free: () => void;
 }
@@ -707,7 +597,7 @@ export const sweptBy = (b: Blocks, held: readonly string[], kept: readonly strin
   orThrow("blocks swept", b.swept(JSON.stringify(held), JSON.stringify(kept)), arr(str));
 
 /** `told`: the lines to draw once a sync's event moved them, `undefined` when they did not (`app/wasm/src/bars.rs`). */
-export interface Bars {
+interface Bars {
   told: (told: string) => string | undefined;
   free: () => void;
 }
@@ -717,7 +607,7 @@ export const barsToldIn = (b: Bars, told: SyncTold): readonly BarLine[] | null =
 };
 
 /** The reading set's name and the chains whose version moved since it was last named (`app/wasm/src/session.rs`). */
-export interface Session {
+interface Session {
   moved: (held: string) => string;
   kept: (name: string, version: number) => void;
   drawn: () => string;
@@ -729,7 +619,7 @@ export const movedIn = (s: Session, held: readonly (readonly [string, number])[]
 export const drawnIn = (s: Session): readonly string[] => orThrow("drawn", s.drawn(), arr(str));
 
 /** A conversations list asked for: what to do after each read of it and each fetch (`app/wasm/src/relist.rs`). */
-export interface Relist {
+interface Relist {
   listed: (need: string) => string;
   fetched: (came: boolean) => void;
   free: () => void;

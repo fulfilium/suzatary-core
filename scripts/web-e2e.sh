@@ -791,7 +791,8 @@ begin read && start read --login e2e-reader@example.invalid --settings
 begin proposed && start proposed --login e2e-reader@example.invalid --propose --reviewed
 # Its model's last call failed, so the box files the card that connects a model.
 begin bootstrap && start bootstrap --settings --model unanswered
-begin connect && start connect --settings --connected calendar
+# A sign-in there is answered from `token.json`, which the scene writes.
+begin connect && start connect --settings --connected calendar,gmail -- --token-fixture "$work/connect/token.json"
 # web/e2e/links.test.ts: an unstored calendar link.
 begin links && start links --settings
 begin epoch && start epoch
@@ -872,4 +873,5 @@ for name in "${fixtures[@]:1}"; do
   e2e_env+=("E2E_BASE_${name^^}=$(base "$name")" "E2E_${name^^}_INSTANCE=$work/$name/instance.toml" "E2E_${name^^}_LOG=$work/$name.log")
 done
 for name in connect links; do e2e_env+=("E2E_${name^^}_STORE=$work/$name/secrets-store.env"); done
+e2e_env+=("E2E_CONNECT_TOKEN=$work/connect/token.json")
 run_scenes

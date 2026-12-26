@@ -31,7 +31,7 @@ export const drawnProposals = (id: string, indices: readonly number[]): Promise<
   http.get(conversationPath(id, `/drawn?indices=${indices.join(",")}`), payload.DrawnPayload);
 
 /** Named by its sha, never by its text, so the box renders only what the model wrote. */
-export const block = (id: string, sha: string): Promise<BlockRender> =>
+const block = (id: string, sha: string): Promise<BlockRender> =>
   http.get(conversationPath(id, `/blocks/${encodeURIComponent(sha)}`), payload.BlockRender);
 
 export const blockBySource = async (id: string, source: string): Promise<BlockRender> =>

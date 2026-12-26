@@ -6,18 +6,13 @@
  */
 
 import assert from "node:assert/strict"
-import { createHash } from "node:crypto"
 
 import type { Landed } from "./harness"
-import { LANDED_ROW, PHONE, suite, trustThisDevice, withCore, converse } from "./harness"
+import { LANDED_ROW, PHONE, suite, trustThisDevice, withCore, converse, required } from "./harness"
+import { sha256 } from "../test/print"
 
 const app = await suite("epoch")
 
-const required = (name: string): string => {
-  const value = process.env[name]
-  if (value === undefined || value === "") throw new Error(`${name} is unset — scripts/web-e2e.sh starts the epoch's server`)
-  return value
-}
 const EPOCH_BASE = required("E2E_BASE_EPOCH")
 const EPOCH_INSTANCE = required("E2E_EPOCH_INSTANCE")
 
@@ -36,7 +31,7 @@ app.scene("a device holding a line the box rewrote drops its copy at the later e
   // What a device that heard the box before a migration holds: the line the box rewrote, a head beside its image as the
   // box now holds it, at the epoch before; and a piece of a pull from before it, kept and not landed.
   const tip = [...box.nodes].reverse().find((o) => o.header.node === "line" && (o.header.keys ?? []).length > 0)!
-  const old = { ...tip, hash: createHash("sha256").update(`${tip.hash} rewritten`, "utf8").digest("hex") }
+  const old = { ...tip, hash: sha256(`${tip.hash} rewritten`) }
   assert.ok(!box.nodes.some((o) => o.hash === old.hash), "the rewritten line is no object the box holds")
   // The device is written from a page of the same origin that runs no app: an app tab still open would sync over it.
   await app.page.navigate(`${EPOCH_BASE}/api/about`)

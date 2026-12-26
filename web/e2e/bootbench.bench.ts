@@ -8,15 +8,13 @@
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 
-import { PHONE, suite, ROWS } from "./harness";
+import { FAST_4G, PHONE, suite, ROWS, median } from "./harness";
 
 const SHELL = process.env["E2E_BASE_SHELL"] ?? "";
 const app = await suite("bootbench", PHONE);
 
 const RATE = 4;
 const RUNS = Number(process.env["SUZATARY_BOOTBENCH_RUNS"] ?? "3");
-// DevTools' Fast 4G as its network panel applies it: 9 Mbps down, 1.5 up, 60 ms scaled by its 2.75 for the radio.
-const FAST_4G = { offline: false, latency: 60 * 2.75, downloadThroughput: (9_000_000 / 8) * 0.9, uploadThroughput: (1_500_000 / 8) * 0.9 };
 
 // Written into every document before its scripts: the instants the app said it started and the list drew a row.
 const WATCH = `(() => {
@@ -44,15 +42,11 @@ const once = async (): Promise<Start> => {
   return app.page.evaluate<Start>(START);
 };
 
-const median = (xs: readonly number[]): number => {
-  const s = [...xs].sort((a, b) => a - b);
-  return Math.round(s[Math.floor((s.length - 1) / 2)] ?? NaN);
-};
 const summary = (runs: readonly Start[]) => ({
-  firstApi: median(runs.map((r) => r.api)),
-  appArrived: median(runs.map((r) => r.app)),
-  appStarted: median(runs.map((r) => r.started)),
-  firstRow: median(runs.map((r) => r.row)),
+  firstApi: Math.round(median(runs.map((r) => r.api))),
+  appArrived: Math.round(median(runs.map((r) => r.app))),
+  appStarted: Math.round(median(runs.map((r) => r.started))),
+  firstRow: Math.round(median(runs.map((r) => r.row))),
 });
 
 app.scene("measured: a first visit and a start under the worker, at throttling 4 over Fast 4G", async () => {

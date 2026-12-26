@@ -8,6 +8,103 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.2.38] - 2026-12-26
+
+- Completes `conversationaway`: A conversation that isn't on your device says so when you're offline
+- Completes `livescenenonumber`: The check before a release opens any todo, also one with no number
+
+### Changed
+- The pages and the worker in the tab read each form of an answer, a time or a list of names in one place.
+- "Tomorrow" on a todo's page is the day after today, also when the page stayed open past midnight.
+
+### Fixed
+- A conversation that this device does not hold now says so while the box is out of reach, in place of a loading picture that never ends. An open conversation that lacks the words of a line asks for them when the box is back.
+- The browser tests of a deploy pass on a todo with no number, and against a previous release that draws the list as this one does.
+
+## [2.2.37] - 2026-12-26
+
+- Completes `askedbefore`: Triage doesn't ask again about something you already answered
+- Completes `filesavesonphone`: You can save a file from a conversation on your phone
+- Completes `redbuildnotkept`: A broken build is never reused by the tests
+- Completes `noanswerisnotno`: A card that got no answer asks again when the box is back
+- Completes `phonefindsbox`: The app tells you why your phone can't find your box
+- Completes `failingsourcedeclared`: The box warns about a source only while you still have it
+- Completes `todosfirst`: The Todos page starts with what to do next
+- Completes `emailaspdf`: The secretary gives you an email as a page you can print
+- Completes `questionafterrewrite`: A question you asked offline is still sent after the box rewrote its store
+- Completes `onenumberstays`: A goal keeps one number while you read it
+- Completes `pilebuttonwidth`: What you settled today reads like the rest of the list, and its button stays still
+
+### Added
+- The daily sweep puts away a card that a later mail says is over: a cancelled plan, a moved
+  appointment, a call that already happened. Only a mail in the card's own thread,
+  or from someone it wrote to, copied or invited, counts. The card says which mail closed it and
+  keeps its text.
+- The secretary can give you an email as a PDF on Letter paper. The conversation holds the file, and
+  you open it with a tap to save or print it.
+
+### Changed
+- Triage does not offer to ignore a sender you have written to, and does not ask again about a sender you said no to.
+- Triage asks about a repeated failure once for each run of failing: after a no, it asks again only when the thing was mended and fails again.
+- The note on CI says how the public Android app is built and signed.
+- A sign-in card, a mail connection and `suzatary plugin compare` find an account by its address in any letter case.
+- The tests of the cards compile again.
+- The note on the daily sweep says that it may end a standing card when a later mail says the thing is over, and what a card it files rests on.
+- The app is built on Prosopon 05a68c83. Its colours, typefaces, corners and spacing come from the
+  library's look, which the app writes once.
+- A page tells a refused write from an answer that did not come, and says which it was.
+- The More sheet slides away when it closes.
+- Enter in a date field no longer sends the date: the button beside it does.
+- A page that opens on the copy the device kept no longer says "N new" when its first current list lands.
+- A key press shows what the key does at once, and lets in no change made elsewhere that waits.
+- The types and the decoders of what the core answers in the tab are printed from their Rust declarations, as the routes' already were. No page changes.
+- The web app writes eight of its small rules once each: bytes as hex, a digest, the device's key, when to ask again, whether two values are equal, a read kept until it fails, the channel between tabs, and a burst told once. No page changes.
+- "Settled today" reads like the other lists, on Todos and the Inbox: the title first, then when it was done, with Undo at the end of the row where there is a way back.
+- Todos shows what to do next. Its actions stand in one list, the most urgent first, and each says
+  what it does for the goal it serves: "The kitchen works 55 → 80%". The checkbox at the left
+  completes it.
+- An action past its deadline stands in its own list above the others. It has no checkbox: open it
+  and say what happened, with Done and its day, Not done, or New date.
+- An action that waits on another open todo stands under "Waiting", and the todo it waits on says
+  "Lets you: …".
+- "How things stand", under the actions, shows each group, its situations and their level. You set a
+  goal's own level there.
+- The Edit sheet asks what a todo does for its goals: each goal's level once it is done and, with a
+  deadline, its level if it is missed. The todo's own percent and the two sliders of a repeating todo
+  are gone.
+- Search on Todos opens from the magnifier and covers every todo. The groupings and the filter chips
+  are gone.
+
+### Fixed
+- A reference in the secretary's answer is a link that reads as the name of the card, the todo or the mail, in the sentence itself. A todo or a mail that the device does not hold keeps its text form, still a link. The list of links under an answer is gone.
+- The Android app asks your box at each launch which Firebase project sends its notifications. It asked only when it was paired, so a phone paired before `[notify] fcm_sender` was set got no notifications until it was paired again.
+- An opened todo keeps every part as you folded it. The page kept three of them, and a fourth did not move.
+- The Inbox, the conversations and an opened todo move to the next day at midnight. A page that stayed open kept yesterday's "today". A phone that slept over midnight moves as you open it again.
+- The Mail page offers "Load more" only where there is older mail to ask for. After a mail without a date it loaded the newest mail again. A refusal stays drawn when the newest mail is read again.
+- Enter in an empty pairing code does nothing, like the button beside it.
+- A sign-in link that is past its time does not open. Another person who opens it does not change where your sign-in ends.
+- After the box's store was rewritten, a device opens nothing with the keys of a line the box no longer holds, and shows none of its words.
+- After the box's store was rewritten, a device no longer keeps the old form of what you wrote on it and the box took, nor says it was left out.
+- The line above a page speaks only of what you can act on or must know, in plain words. The names of what a device left out are in Settings, under "This device".
+- A file or a number that the secretary's answer names now opens with a tap. Before, the answer
+  showed its raw name, and Copy gave it.
+- A tap on a file that the box refuses to open now says why. Before, nothing happened.
+- The warning about sources that keep failing, the rows kept for them and the settings page speak only of what the instance declares now. A removed account or a revoked device closes its row.
+- In the Android app, a file from a conversation can be saved: the app opens the save dialog of the phone, and the page says "Saved." only after the app has written the file. An app installed before this needs an update, and the page says so. In a browser the page says that the file was handed to the browser.
+- A goal keeps one number on its page while its whole percent holds: the top and "Why this number" agree, and the explanation is no longer called old because the list rounds.
+- When the Android app cannot find your box, it now also says to check that Tailscale lets the app through, for a phone where only chosen apps use Tailscale.
+- A question asked while the box was out of reach is sent and answered when the box comes back with its stores rewritten, instead of sometimes standing as "Not taken yet".
+- A card dismissed just as the box's rewritten stores arrive is sent, instead of standing as "waiting for the box" for good.
+- A conversation shows the newest answer after a rewrite, also when the box now counts fewer turns than the page did.
+- A password, key or link typed into a card is forgotten by the tab once it is sent. Before, the tab kept it in memory until it was closed. The one value still kept is a plugin's, such as a calendar's link in Settings, while its card is open, so that allowing its address sends it again; it is forgotten when the card asks no more, or when the page goes off screen or is closed.
+- That button no longer moves or changes its word when the box takes what you did. On the Inbox, a card that can no longer be taken back keeps the button's place empty.
+- What you write in Setup reaches the secretary and is answered. Before, the box refused it once it had written many notes of its own there. If yours was refused, its words are back in the box you write in, or beside a Copy button when that box already holds something: send them again.
+- When sixteen of your lines already wait for an answer in one conversation, the next one stays on your device and is sent by itself after they are answered. Before, it was refused for good.
+- The secretary reads the newest of the box's notes before your question, and not every note ever written in the conversation.
+- A device that is still getting its data no longer says that a list could not be read. The sync mark says what is still to come.
+- On a phone a todo opens alone, never in half the screen under the list.
+- A second press on Save in the Edit sheet no longer sends the change twice.
+
 ## [2.2.36] - 2026-12-25
 
 - Completes `draftkeeps`: A new draft keeps what you asked for in the first message

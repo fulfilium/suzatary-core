@@ -5,25 +5,18 @@
 
 import { test } from "node:test"
 import assert from "node:assert/strict"
-import { createRequire } from "node:module"
 import { readFileSync } from "node:fs"
 
-import type { Core, Named } from "../src/stores/core"
-import { verifyObjects } from "../src/stores/core"
+import type { Named } from "../src/stores/core"
 import type { ChainSkeleton, StoredObject } from "../src/wire/generated/wire"
+import { causal, core } from "./core"
 import { forAllAsync } from "./gen"
 import { chainSkeletonOf, headsOf, restsOn } from "./held"
 import d from "../src/wire/decoder"
 
-const built = process.env["SUZATARY_PRODROME_WASM"]
-if (built === undefined || built === "") throw new Error("SUZATARY_PRODROME_WASM is unset — run scripts/web-test.sh")
-const core = createRequire(import.meta.url)(`${built}/nodejs/prodrome.js`) as Core
 const chain = JSON.parse(readFileSync("app/api/tests/web/chain.json", "utf8")) as { links: Named[] }
 // The box's objects parents first, as the box serves them.
-const all: StoredObject[] = (() => {
-  const by = new Map(chain.links.map(l => [l.hash, l]))
-  return verifyObjects(core, chain.links).linearisation.flatMap(h => by.get(h) ?? [])
-})()
+const all: readonly StoredObject[] = causal(chain.links)
 
 // Everything `since` rests on, itself included, by one pass back over the box's parents-first order.
 const closure = (since: readonly string[]): Set<string> => {

@@ -10,10 +10,10 @@ import d from "../wire/decoder"
 
 export namespace journal {
   // `since` is the first failure since the last success, in epoch milliseconds.
-  export type Tried<W> = { readonly type: "Untried" } | { readonly type: "Failed"; readonly why: W; readonly since: number; readonly tries: number }
+  type Tried<W> = { readonly type: "Untried" } | { readonly type: "Failed"; readonly why: W; readonly since: number; readonly tries: number }
   // A hold keeps a decision from being spelled until `at`, in epoch milliseconds: the person may still let it go.
   export type Hold = { readonly type: "Free" } | { readonly type: "Until"; readonly at: number }
-  export type Row<S extends string, W> = { readonly store: S; readonly decision: string; readonly tried: Tried<W>; readonly hold: Hold }
+  type Row<S extends string, W> = { readonly store: S; readonly decision: string; readonly tried: Tried<W>; readonly hold: Hold }
   // `id` is the hash of the decision's print, so a decision kept twice is kept once.
   export type Entry<S extends string, W> = Row<S, W> & { readonly id: string }
 
@@ -31,12 +31,12 @@ export namespace journal {
     | { readonly type: "AwaitingTrust" }
     | { readonly type: "Refused"; readonly why: string }
     | { readonly type: "Taken" }
-  export type Settling = "Spell" | "Wait" | "Drop"
+  type Settling = "Spell" | "Wait" | "Drop"
   export type Reading<W> = { readonly standing: Standing<W>; readonly settling: Settling }
 
-  export const hold: d.Decoder<Hold> = d.sum<Hold, "type">("type", { Free: {}, Until: { at: d.num } })
+  const hold: d.Decoder<Hold> = d.sum<Hold, "type">("type", { Free: {}, Until: { at: d.num } })
 
-  export const tried = <W>(why: d.Decoder<W>): d.Decoder<Tried<W>> =>
+  const tried = <W>(why: d.Decoder<W>): d.Decoder<Tried<W>> =>
     d.sum<Tried<W>, "type">("type", { Untried: {}, Failed: { why, since: d.num, tries: d.num } })
 
   export const reading = <W>(why: d.Decoder<W>): d.Decoder<Reading<W>> =>
@@ -56,7 +56,7 @@ export namespace journal {
   export const seen = (standing: d.Decoder<replicasync.Standing>): d.Decoder<Seen> =>
     d.sum<Seen, "type">("type", { Nowhere: {}, Unsent: { standing }, Taken: {}, Landed: {} })
 
-  export type T<S extends string, W> = {
+  type T<S extends string, W> = {
     // The decision kept for `store`, once: answers its row's id when the device holds it, throws where it could not keep it.
     readonly keep: (store: S, decision: string, hold: Hold) => Promise<string>
     // Every row for `store`, in the order of their keys.
@@ -161,11 +161,11 @@ export namespace journal {
   }
 
   // What spelling a decision into its store came to: it is spelled, or why it could not be.
-  export type Spelling<W> = { readonly type: "Spelled" } | { readonly type: "Failed"; readonly why: W }
+  type Spelling<W> = { readonly type: "Spelled" } | { readonly type: "Failed"; readonly why: W }
   export type Observed<W> = { readonly type: "Seen"; readonly seen: Seen } | { readonly type: "Failed"; readonly why: W }
 
   // What a store lends its settling.
-  export type Effects<S extends string, W> = {
+  type Effects<S extends string, W> = {
     // `f` alone among the store's steps, so the reading it plans from is the one written over; none where the store has
     // not heard the box since it started over, which a settling waits for.
     readonly turn: <R>(f: () => Promise<R>) => Promise<R | null>

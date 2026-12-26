@@ -11,7 +11,7 @@ export namespace lanes {
   type Each<V> = { readonly [L in Lane]: V }
 
   // What waits in each lane, in the order it came, and how many of each lane's questions have started and not ended.
-  export type Queue<A> = { readonly waiting: Each<readonly A[]>; readonly running: Each<number> }
+  type Queue<A> = { readonly waiting: Each<readonly A[]>; readonly running: Each<number> }
 
   export const empty = <A>(): Queue<A> => ({ waiting: { Page: [], Shell: [] }, running: { Page: 0, Shell: 0 } })
 
@@ -29,7 +29,7 @@ export namespace lanes {
   }
 
   // What to serve now, its lane, and the queue without it; or nothing, while what waits waits on an earlier lane.
-  export type Next<A> = { readonly type: "Serve"; readonly a: A; readonly lane: Lane; readonly q: Queue<A> } | { readonly type: "Wait" }
+  type Next<A> = { readonly type: "Serve"; readonly a: A; readonly lane: Lane; readonly q: Queue<A> } | { readonly type: "Wait" }
 
   // A reading is asked in the earliest lane of the programs watching it now (the page on screen's, then a program's
   // behind it, as the Inbox's badge), the last while none does.

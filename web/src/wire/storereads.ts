@@ -12,7 +12,7 @@ export namespace storereads {
   // than `wait.MS` to pull.
   const BOUND: http.Bound = { type: "Silence", ms: wait.MS }
   // `path` asked from the frontier token `since` the box named; none asks for all.
-  export const sinceIn = (path: string, since: string): string => (since === "" ? path : `${path}?since=${encodeURIComponent(since)}`)
+  const sinceIn = (path: string, since: string): string => (since === "" ? path : `${path}?since=${encodeURIComponent(since)}`)
 
   // A piece of what a replica of the topics or the asks holding `since` lacks, the keys of the words it sends, and how
   // much is left, as its text, which the core reads whole.

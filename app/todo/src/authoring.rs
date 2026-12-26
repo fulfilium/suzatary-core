@@ -5,7 +5,6 @@
 //! them; a blocker stays a string, escaped as data. Callers differ in the actor only, so a
 //! refusal has one spelling.
 
-use std::collections::BTreeSet;
 use std::sync::LazyLock;
 
 use chrono::{Duration, NaiveDate};
@@ -26,12 +25,11 @@ use prodrome_todo::group::Edge;
 use prodrome_todo::payload::Payload as _;
 use regex::Regex;
 use suzatary_record::record::{
-    Authored, MarkupSource, Record, Sides, Source, SubTodo, TodoEvent, mk_authored, mk_source,
+    Authored, MarkupSource, Record, Sides, Source, SubTodo, TodoEvent, mk_authored,
 };
 
 use suzatary_base::capability::{Datetime, Typeset};
 use suzatary_base::escape::escape_string;
-use suzatary_base::reference::Reference;
 use suzatary_base::refusal::{Refusal, shown};
 use suzatary_base::zone::Moment;
 use suzatary_record::todo::{Cycle, Patch, TodoFields, TodoPatch};
@@ -300,76 +298,6 @@ pub fn build_todo(
         "",
     )
     .map_err(|e| Refusal::bad_request(e.to_string()))
-}
-
-/// What a held batch supplies to author the decision it asks for.
-#[derive(Debug, Clone)]
-pub struct NewDecision {
-    pub body: String,
-    /// What performs it, printed on `detail`'s first line so [`decision_reference`] can read it
-    /// back: a `batch:` or a `proposal:`, never a todo.
-    pub performs: Reference,
-    /// Prose after the reference line.
-    pub detail: String,
-    /// The message it came from; "" is absent.
-    pub source: String,
-}
-
-/// A decision record from fields: escaped, unpriced, its id from [`slug`] and [`fresh_id`], and
-/// no `waiting_on`, since only the tap unblocks one.
-pub fn build_decision(
-    new: &NewDecision,
-    now: Moment,
-    actor: &str,
-    known: &BTreeSet<String>,
-) -> Result<TodoEvent, Refusal> {
-    if new.body.trim().is_empty() {
-        return Err(Refusal::bad_request(
-            "body is the one sentence a person decides on and cannot be empty",
-        ));
-    }
-    if new.detail.trim().is_empty() {
-        return Err(Refusal::bad_request(
-            "detail is what a person reads before deciding and cannot be empty",
-        ));
-    }
-    let created = created_on(now)?;
-    let id = fresh_id(&slug(&new.body)?, known)?;
-    let body = MarkupSource::escaped(&new.body);
-    // The reference is the first line: its text form holds no special character, so escaping
-    // the block leaves it byte-identical and `decision_reference` reads it off the markup.
-    let whole = format!("{}\n\n{}", new.performs, new.detail);
-    let detail = MarkupSource::escaped(&whole);
-    let source = if new.source.is_empty() {
-        None
-    } else {
-        // Only the hash is known, so `date` is the decision's own `created`, not an invented one.
-        Some(mk_source("", "", created, &new.source, "", ""))
-    };
-    mk_authored(
-        &id,
-        now.at,
-        actor,
-        "decision",
-        created,
-        body,
-        fpl::mk_absent(),
-        Vec::new(),
-        "",
-        detail,
-        source,
-        Vec::new(),
-        Vec::new(),
-        "",
-    )
-    .map_err(|e| Refusal::bad_request(e.to_string()))
-}
-
-/// What a decision performs, parsed off [`Record::detail`]'s first line and never trusted: an
-/// unparseable line is `None`, drawn as text with no controls.
-#[must_use]
-pub fn decision_reference(record: &Record) -> Option<Reference> {
-    record.detail.as_str().lines().next()?.parse().ok()
 }
 
 /// The owner's day, stored as that day's midnight: `created` is a day.
@@ -1876,36 +1804,6 @@ mod tests {
         assert_eq!(reparsed, deferred);
     }
 
-    fn performs() -> Reference {
-        Reference::Proposal(suzatary_base::reference::ProposalRef {
-            conversation: suzatary_base::conversation_id::ConversationId::new("2026-09-17-1")
-                .expect("a slug"),
-            index: 3,
-        })
-    }
-
-    fn a_decision() -> NewDecision {
-        NewDecision {
-            body: "Send Re: the deed to Harrow".to_owned(),
-            performs: performs(),
-            detail: "To: counsel@example.test\n\nHere is where things stand.".to_owned(),
-            source: String::new(),
-        }
-    }
-
-    fn record_of(event: TodoEvent) -> Record {
-        authored_of(event).payload
-    }
-
-    /// The reference round-trips off `detail`'s first line.
-    #[test]
-    fn the_reference_round_trips_off_the_first_line() {
-        let record = record_of(
-            build_decision(&a_decision(), moment(17), "assistant", &BTreeSet::new())
-                .expect("a record"),
-        );
-        assert_eq!(decision_reference(&record), Some(performs()));
-    }
     fn child(id: &str) -> NewTodo {
         let mut child = a_todo();
         id.clone_into(&mut child.todo);

@@ -509,7 +509,7 @@ tab.install();
 for (const gone of ["todos.by", "todos.filter"]) tab.cell(registers.kept, gone).set(null);
 // The first route may pin another chain than the remembered one the replica was loaded with.
 const loaded = app.now();
-app.dispatch({ type: "Replace", to: address.install(host.request, views) });
+app.dispatch({ type: "Replace", to: address.install(host.request) });
 address.settle();
 if (app.now().chain !== loaded.chain) forgetChainReplica();
 // Before the first route, so the first paint is the last fold seen, in the right colours.

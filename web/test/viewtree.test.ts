@@ -3,18 +3,14 @@
 
 import { test } from "node:test"
 import assert from "node:assert/strict"
-import { createRequire } from "node:module"
 
-import type { Core } from "../src/stores/core"
 import memo from "../src/algebra/memo"
 import type { TypstOpened, TypstRow, TypstState, TypstText } from "../src/wire/generated/pages"
 import viewtree from "../src/typst/tree"
+import { core } from "./core"
 import type { Rng } from "./gen"
 import { forAll } from "./gen"
 
-const built = process.env["SUZATARY_PRODROME_WASM"]
-if (built === undefined || built === "") throw new Error("SUZATARY_PRODROME_WASM is unset — run scripts/web-test.sh")
-const core = createRequire(import.meta.url)(`${built}/nodejs/prodrome.js`) as Core
 const named: memo.Namer = (own, kids) => core.memo_name(own, kids)
 
 const prose = (text: string): TypstText => ({ type: "Prose", text })

@@ -2,9 +2,6 @@
 //! writing offline writes what the box would write holding the same objects.
 
 use prodrome_data::event::{Actor, canonical};
-use prodrome_data::instant::datetime_of;
-use prodrome_data::literal::Datetime;
-use prodrome_wasm_exports::wire::parse_instant;
 use suzatary_base::topic_target::Target;
 use suzatary_topics::secretary::topics::provenance::Owner;
 use suzatary_topics::secretary::topics::reading::AliasEvent;
@@ -14,6 +11,7 @@ use suzatary_topics::secretary::topics::topic::Topic;
 use suzatary_topics::secretary::topics::write::{Planned, Write};
 use wasm_bindgen::prelude::*;
 
+use crate::lifecycle::instant;
 use crate::{json, parsed, refused};
 
 crate::object_rows::objects_store!(Memberships = MembershipEvent, written);
@@ -43,7 +41,7 @@ impl TopicReading {
     /// already does.
     pub fn plan(&self, write: &str, at: &str, actor: &str) -> Result<String, JsError> {
         let write = write_of(write)?;
-        let (at, actor) = (at_of(at)?, owner_of(actor)?);
+        let (at, actor) = (instant(at)?, owner_of(actor)?);
         match write.plan(&self.0, at, &actor) {
             Planned::Memberships(events) => json(&events.iter().map(canonical).collect::<Vec<_>>()),
             Planned::Aliases(events) => json(&events.iter().map(canonical).collect::<Vec<_>>()),
@@ -77,13 +75,6 @@ fn write_of(text: &str) -> Result<Write, JsError> {
     })
 }
 
-/// Why `text` is not a topic, in the rule it breaks, or `undefined` for a topic.
-#[wasm_bindgen]
-#[must_use]
-pub fn topic_refusal(text: &str) -> Option<String> {
-    Topic::new(text).err().map(|e| e.to_string())
-}
-
 /// `text`, a JSON array of topics, each through [`Topic::new`].
 pub(crate) fn topics_of(text: &str) -> Result<std::collections::BTreeSet<Topic>, JsError> {
     let named: Vec<String> = parsed("topics", text)?;
@@ -97,11 +88,6 @@ fn target_of(text: &str) -> Result<Target, JsError> {
 
 fn topic_of(text: &str) -> Result<Topic, JsError> {
     Topic::new(text).map_err(|e| refused(e.to_string()))
-}
-
-fn at_of(text: &str) -> Result<Datetime, JsError> {
-    let at = parse_instant("at", text).map_err(refused)?;
-    datetime_of(at).map_err(|e| refused(format!("at: {e}")))
 }
 
 fn owner_of(text: &str) -> Result<Owner, JsError> {

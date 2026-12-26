@@ -29,8 +29,8 @@ export namespace content {
 
   // The box's answer to an ask: one object per name asked, in the order asked, its literal or, for an object no key the
   // reader holds opens, its husk.
-  export type Object = { readonly held: "literal"; readonly hash: string; readonly literal: string } | { readonly held: "husk"; readonly hash: string; readonly husk: string }
-  export type Answered = { readonly objects: readonly Object[] }
+  type Object = { readonly held: "literal"; readonly hash: string; readonly literal: string } | { readonly held: "husk"; readonly hash: string; readonly husk: string }
+  type Answered = { readonly objects: readonly Object[] }
 
   // What the fetch reads of a node: its name and the size the box answers it in.
   export type Named = { readonly hash: string; readonly size: number }
@@ -62,9 +62,9 @@ export namespace content {
     readonly shown: (on: boolean) => void
   }
 
-  export type Row = { readonly hash: string; readonly literal: string }
+  type Row = { readonly hash: string; readonly literal: string }
   // Not checked against its name, which it does not hash to: the reader checks it against the line's node.
-  export type Husk = { readonly hash: string; readonly husk: string }
+  type Husk = { readonly hash: string; readonly husk: string }
 
   // A literal known to hash to its name: `admit` checked it, or the device's store held it, which keeps only what `admit`
   // took. Only this module holds the symbol, so nothing else makes one, and a reader may hold it without hashing again.
@@ -75,7 +75,7 @@ export namespace content {
 
   // An answer's objects, each for the name asked for in the same place: a literal checked against it, a husk left to the
   // reader; one that is not refuses the answer.
-  export type Answer = { readonly literals: readonly Admitted[]; readonly husks: readonly Husk[] }
+  type Answer = { readonly literals: readonly Admitted[]; readonly husks: readonly Husk[] }
   export const admit = async (asked: readonly string[], answer: Answered): Promise<lo.Settled<Answer>> => {
     if (answer.objects.length !== asked.length) return lo.error(`the box answered ${answer.objects.length} objects for ${asked.length} names`)
     const hashed = await Promise.all(answer.objects.map(o => (o.held === "literal" ? sha256Hex(o.literal) : Promise.resolve(o.hash))))
@@ -283,7 +283,7 @@ export namespace content {
   }
 
   // The nodes a reading lacks, each lane's own: what a fetch asks for.
-  export type Lacks<N extends Named> = readonly (readonly [Lane, readonly N[]])[]
+  type Lacks<N extends Named> = readonly (readonly [Lane, readonly N[]])[]
 
   // `then` run once `lacking` names nothing, in the same turn as the check that found it so. Until then each round
   // fetches what it names, every lane at once, and asks again. Rejects as a fetch does: the caller says what it lacks.
