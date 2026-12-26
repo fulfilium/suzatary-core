@@ -853,8 +853,8 @@ if begin shell; then
   cp -r web/dist "$shell_dist"
   start shell -- --build-fixture "$shell_build" --dist "$shell_dist"
 fi
-# Journey 6 (web/e2e/journeys.test.ts): a page loaded from the newest release's bundle
-# ($SUZATARY_E2E_BEFORE, else scripts/before-web.sh builds it), then this tree's deployed under it.
+# Journey 6 (web/e2e/journeys.test.ts): a page loaded from the bundle of a release before
+# ($SUZATARY_E2E_BEFORE, else the newest tag's, which scripts/before-web.sh builds), then this tree's deployed under it.
 # Its build is read from a file per request, as the shell server's.
 before_build="$work/before-build"
 before_dist="$work/before-dist"

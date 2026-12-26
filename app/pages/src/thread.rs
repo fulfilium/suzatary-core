@@ -109,7 +109,8 @@ impl View for Thread {
 fn block(offsets: &[Offset], p: &MailPage, open: Fold) -> Node<Msg> {
     let row = &p.message.row;
     let cut = p.message.truncated.then(|| told("", "Cut at 200 KB."));
-    let who = format!("{} · {}", sender(row), arrived(offsets, row));
+    let who = [sender(row), arrived(offsets, row)];
+    let who = who.into_iter().flatten().collect::<Vec<_>>().join(" · ");
     view! { Div "why threadmsg" [
         Disclosure::new(who, open, format!("thread-{}", row.id)).drawn("", Msg::Fold(Folded::Message(row.id.clone()), open.flip()), || vec![view! { Div "threadbody" [
             view! { Div "mailchips" [

@@ -56,6 +56,7 @@ const device = (r: Rng): ThisDevice => ({
     { type: "Keyed", key: "ab".repeat(32), standing: r.pick(["trusted", "untrusted", "revoked"] as const) },
   ] as const),
   left_out: Array.from({ length: r.int(3) }, (_, i) => ({ name: `${i}`.repeat(8), why: "not held", resting: r.bool(0.5) ? [] : ["ab"] })),
+  app: r.pick([{ type: "Browser" }, { type: "Unheard" }, { type: "Refused" }, { type: "Tokenless" }] as const),
 });
 
 const offer = (r: Rng): Offer => ({ template: r.pick(["google", "imap", "anthropic"]), group: r.pick(GROUPS), title: r.pick(["a mail account", "a model"]) });
@@ -68,6 +69,7 @@ const overview = (r: Rng, lines: ReadonlyMap<string, readonly OverviewLine[]>): 
   }),
   ask: "setup",
   offers: r.array(r.int(4), () => offer(r)),
+  push: r.pick([{ type: "NoPlugin" }, { type: "NoSender" }, { type: "Sends", phones: [] }] as const),
 });
 
 const context = (r: Rng): Context => {

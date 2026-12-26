@@ -1,21 +1,22 @@
 //! Mail by date or any notmuch query, and the owner's watches on mail. Triage's reading is a
-//! badge, never a filter, so what it dismissed stays visible. Every string from mail is text.
+//! word on its row, never a filter, so what it dismissed stays visible. Every string from mail is text.
 
-use components::{Chosen, Go, choice};
+use components::{Chosen, Go, Title, button, button_unavailable, choice, item, rows};
 use prodrome_json::FromJson;
 use prosopon::ToastKind;
 use suzatary_api::wire::InboxPayload;
 use suzatary_base::capability::Datetime;
-use suzatary_mail::mail::MailRow;
+use suzatary_mail::mail::{Disposed, MailRow};
 use suzatary_triage::wire::triage::{MailWatch, WatchOn, WatchesPayload};
 use ts_rs::TS;
-use viewtree::Attr::{AriaLabel, Data, Disabled, Href, Title, Type};
+use viewtree::Attr::{AriaLabel, Data, Type};
+use viewtree::gap::Mark;
 use viewtree::kit::Reading;
 use viewtree::{Node, Program, view};
 
-use crate::chrome::{self, Chrome, Masthead, Shape, mark, para, told};
+use crate::chrome::{self, Chrome, Masthead, Shape, para, told};
 use crate::form;
-use crate::mailrow::{account, arrived, decided, folder, held, remembered, sender, subject, todo};
+use crate::mailrow::{arrived, badge, held, remembered, sender, subject};
 use crate::pending::{Asks, Heard};
 use crate::places::{PAGE, Place, Question};
 use crate::runtime::{self, Context, Effect, Gate, Input, Kept, Listening, Local};
@@ -400,16 +401,22 @@ fn watch_row(m: &Model, w: &MailWatch) -> Node<Msg> {
     ] }
 }
 
-// An honest `<a>`: unlike a card, a row holds no buttons.
 fn row(m: &Model, r: &MailRow) -> Node<Msg> {
-    view! { A "mailrow" {Href => Place::Message(&r.id).href()} [
-        view! { Div "mailmeta" [
-            view! { Span "mailsender" {Title => &r.sender} [sender(r)] },
-            view! { Span "mailwhen" [arrived(&m.flags.context.offsets, r)] },
-        ] },
-        view! { Div "mailsubject" [subject(r)] },
-        view! { Div "mailchips" [account(r), (r.container != "inbox").then(|| folder(r)), decided(r), todo(r), held(r)] },
-    ] }
+    let own = |words: &str| Some(words.to_owned());
+    let facts = [
+        sender(r),
+        arrived(&m.flags.context.offsets, r),
+        (!r.account.is_empty()).then(|| r.account.clone()),
+        (r.container != "inbox").then(|| r.container.clone()),
+        badge(&r.disposition).and_then(|(words, _)| own(words)),
+        match &r.disposition {
+            Disposed::Todo { todo } => own(todo.as_str()),
+            Disposed::Undecided | Disposed::Noise | Disposed::Skip | Disposed::Unkeyed => None,
+        },
+    ];
+    item(Title::new(subject(r)).facts(facts.into_iter().flatten().chain(held(r))))
+        .opens(Go::Link(Place::Message(&r.id).href()))
+        .draw(Mark::Quiet)
 }
 
 // From the box's roster, so a filter can find what is not shown.
@@ -440,25 +447,29 @@ fn listing(m: &Model, first: &InboxPayload, watches: &[MailWatch]) -> Vec<Node<M
     let count = view! { P "count" [
         view! { Strong [shown.len().to_string()] },
         format!(" {noun} {what}"),
-        view! { Span "countnote" ["newest first; the badge is what triage made of it"] },
+        view! { Span "countnote" ["newest first, with what triage made of each"] },
     ] };
     let list = if shown.is_empty() {
-        view! { Div "maillist" [para("empty", if m.flags.query.is_empty() {
+        view! { Div "maillist" [chrome::empty(if m.flags.query.is_empty() {
             "Nothing in the inbox for this account."
         } else {
             "No message in the local corpus matches that query."
         })] }
     } else {
-        view! { Div "maillist" => shown.iter().map(|r| (key(r), row(m, r))) }
+        view! { Div "maillist" [rows(shown.iter().map(|r| (key(r), row(m, r))))] }
+    };
+    let more = match &m.more {
+        More::Ended => None,
+        More::Asking { .. } => Some(button_unavailable("Load more", "Loading…")),
+        More::Open { .. } | More::Failed { .. } => Some(button("Load more", Go::Act(Msg::More))),
     };
     let failed = match &m.more {
         More::Failed { why, .. } => Some(para("problem", why.as_str())),
         More::Open { .. } | More::Asking { .. } | More::Ended => None,
     };
-    let foot = (!shown.is_empty() && m.more != More::Ended).then(|| view! { Div "mailfoot" [
-        view! { Button "morebtn" {Type => "button", Disabled => matches!(m.more, More::Asking { .. })} @click(Msg::More) ["Load more", mark(crate::part::Mark::Chevron)] },
-        failed,
-    ] });
+    let foot = more
+        .filter(|_| !shown.is_empty())
+        .map(|more| view! { Div "mailfoot" [more, failed] });
     let watches = (!watches.is_empty()).then(|| {
         view! { Ul "watchlist" {AriaLabel => "Watches on expected mail"} => watches.iter().map(|w| (w.id.clone(), watch_row(m, w))) }
     });

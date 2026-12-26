@@ -8,12 +8,13 @@ use components::sheet::Sheet as Panel;
 use components::stack::Named as _;
 use components::{
     Body, Count, Disclosure, Field, Fold, Folds, Go, Heard, Inset, Label, Role as ToggleRole,
-    Switch, Typed, toggle,
+    Switch, Typed, button, button_unavailable, toggle,
 };
 use prodrome_json::FromJson;
 use prosopon::ToastKind;
 use suzatary_base::conversation_id::DEFAULT;
 use suzatary_base::reference::{Reference, mentions};
+use suzatary_base::spelling::{listed, plural};
 use suzatary_topics::secretary::topics::provenance::Provenance;
 use suzatary_topics::secretary::topics::topic::Topic;
 use suzatary_topics::wire::topics::Speaker;
@@ -22,7 +23,7 @@ use suzatary_topics::wire::topics::{
     TopicsPayload, TurnRow, Waiting,
 };
 use ts_rs::TS;
-use viewtree::Attr::{AriaLabel, Class, Data, Disabled, Href, Title, Type};
+use viewtree::Attr::{AriaLabel, Class, Data, Href, Title, Type};
 use viewtree::kit::Reading;
 use viewtree::node::{lazy, slot};
 use viewtree::{Node, Printed, Program, view};
@@ -275,15 +276,6 @@ fn filter(topics: Vec<String>) -> Vec<String> {
     t.sort();
     t.dedup();
     t
-}
-
-/// The names in words: "a", "a and b", "a, b and c".
-fn and(names: &[String]) -> String {
-    match names {
-        [] => String::new(),
-        [one] => one.clone(),
-        [rest @ .., last] => format!("{} and {last}", rest.join(", ")),
-    }
 }
 
 fn toggled(chosen: &[String], topic: &str) -> Vec<String> {
@@ -870,7 +862,7 @@ fn stream(m: &Model) -> Vec<Node<Msg>> {
     let nothing = if m.chosen.is_empty() {
         "Nothing asked yet.".to_owned()
     } else {
-        format!("No round carries {}.", and(&m.chosen))
+        format!("No round carries {}.", listed(&m.chosen))
     };
     vec![
         Some(topic_bar(bar, &m.chosen, writes(m))),
@@ -933,13 +925,13 @@ fn topic_bar(topics: &[TopicInUse], chosen: &[String], writes: bool) -> Node<Msg
                 Switch::from(on),
                 Go::Link(Place::Secretary(&toggled(chosen, &t.topic)).href()),
             ),
-            disputed.then(|| view! { Span "topicdisputed" {Title => format!("Renamed apart, also called {}: rename it to settle", and(&t.disputed))} ["≠"] }),
+            disputed.then(|| view! { Span "topicdisputed" {Title => format!("Renamed apart, also called {}: rename it to settle", listed(&t.disputed))} ["≠"] }),
             (writes && (on || disputed)).then(|| view! { Button "topicrename" {Type => "button", AriaLabel => format!("Rename {}", t.topic), Data("field") => format!("topicrename:{}", t.topic)} @click(Msg::Rename(t.topic.clone())) ["Rename"] }),
         ] }
     }).collect::<Vec<_>>()] }
 }
 
-/// Earlier is shown while some rounds are not drawn, and is dimmed while the device reads them.
+/// Earlier is shown while some rounds are not drawn.
 fn said(s: &Stream, chosen: &[String], asking: bool) -> Option<Node<Msg>> {
     let shown = s.rounds.len();
     let more = shown < s.total;
@@ -963,14 +955,14 @@ fn said(s: &Stream, chosen: &[String], asking: bool) -> Option<Node<Msg>> {
                 String::new()
             },
             s.total,
-            suzatary_base::spelling::plural(s.total, "", "s"),
-            and(chosen)
+            plural(s.total, "", "s"),
+            listed(chosen)
         )
     };
     Some(view! { Div "streamsaid" [
         more.then(|| vec![view! { Span {Title => format!("{shown} of {} rounds shown", s.total)} [pie(share, PieKind::Neutral, PieMotion::Follows)] }, viewtree::node::text(" ")]),
         components::sentence(components::Telling::Note, words),
-        more.then(|| vec![viewtree::node::text(" "), view! { Button "act act-earlier" {Type => "button", Disabled => asking} @click(Msg::Earlier) ["Earlier"] }]),
+        more.then(|| vec![viewtree::node::text(" "), if asking { button_unavailable("Earlier", "Loading…") } else { button("Earlier", Go::Act(Msg::Earlier)) }]),
         (!chosen.is_empty()).then(|| vec![viewtree::node::text(" "), link("streamall", Place::Secretary(&[]), "All rounds")]),
     ] })
 }

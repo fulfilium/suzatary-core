@@ -2585,6 +2585,12 @@ fn the_answers_vector_holds_every_answer() {
                 group: Group::Mail,
                 title: "a Google account (its mail and calendars)".to_owned(),
             }],
+            push: cards_wire::Push::Sends {
+                phones: vec![cards_wire::Phone {
+                    key: "ab".repeat(32),
+                    token: "cd".repeat(32),
+                }],
+            },
         }]);
     }
     {

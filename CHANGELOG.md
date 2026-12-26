@@ -8,6 +8,17 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.2.39] - 2026-12-26
+
+- Completes `signinshows`: An account you connect shows on the page by itself
+- Completes `livejourneysix`: A new version goes live also when the one before it never did
+
+### Fixed
+- When a card you said yes to ends, such as a sign-in waiting for its provider, the page shows the result without your pressing "Show". This holds while the page you tapped it on stays open.
+- `./suzatary init` on a new box finds the app's own `secretspec.toml` and `secretspec`; it stopped with "the secret store has no spec file".
+- A deploy from 2.2.36 no longer goes back at journey 6, which now drives the old Todos list as well as the new one.
+- **A notice fades with its words in it.** When a notice ended, or the line "N new" went, its box was emptied at once and the empty outline faded alone.
+
 ## [2.2.38] - 2026-12-26
 
 - Completes `conversationaway`: A conversation that isn't on your device says so when you're offline

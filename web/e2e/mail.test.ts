@@ -5,8 +5,11 @@
  */
 
 import assert from "node:assert/strict";
+import { mkdirSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
-import { BASE, suite } from "./harness";
+import { BASE, PHONE, suite } from "./harness";
 import cast from "../test/cast";
 
 const { mail } = cast.world;
@@ -14,8 +17,12 @@ const [, ferret] = mail;
 
 const app = await suite("mail");
 
+/** Where the gallery's pictures go: the gate uploads `phone-*.png` from here. */
+const SHOTS = process.env["SUZATARY_SHOTS"] ?? join(tmpdir(), "suzatary-shots");
+mkdirSync(SHOTS, { recursive: true });
+
 const subjects = (): Promise<string[]> =>
-  app.page.evaluate<string[]>(`[...document.querySelectorAll(".mailpage .maillist .mailsubject")].map((n) => n.textContent)`);
+  app.page.evaluate<string[]>(`[...document.querySelectorAll(".mailpage .maillist .prosopon-item-title")].map((n) => n.textContent)`);
 
 app.scene("Mail is a search away: the query goes to its own address, and the list holds what matches", async () => {
   await app.open(BASE);
@@ -32,17 +39,22 @@ app.scene("Mail is a search away: the query goes to its own address, and the lis
   await app.page.press("Enter");
   await app.page.waitFor(`location.hash === "#/mail?q=ferret"`);
   await app.page.waitFor(`document.querySelector(".mailpage h1.pagetitle")?.textContent === "Mail search"`, { timeout: 15000 });
-  await app.page.waitFor(`document.querySelectorAll(".mailpage .maillist .mailrow").length === 1`, { timeout: 15000 });
+  await app.page.waitFor(`document.querySelectorAll(".mailpage .maillist .prosopon-item").length === 1`, { timeout: 15000 });
   assert.deepEqual(await subjects(), [ferret.subject]);
   assert.equal(await app.page.evaluate<string>(`document.querySelector("#mailsearch").value`), "ferret", "the field holds the query");
   assert.match(await app.page.evaluate<string>(`document.querySelector(".mailpage .count").textContent`), /^1 message matching/);
+
+  await app.resize(PHONE);
+  await app.page.evaluate(`location.hash = "#/mail?q=*"`);
+  await app.page.waitFor(`document.querySelectorAll(".mailpage .maillist .prosopon-item").length > 1`, { timeout: 15000 });
+  await app.page.screenshot(join(SHOTS, "phone-light-mail.png"));
 });
 
 app.scene("a row opens its message, whose body is text, and Back returns to the list", async () => {
   await app.open(BASE);
   await app.page.evaluate(`location.hash = "#/mail?q=ferret"`);
-  await app.page.waitFor(`document.querySelectorAll(".mailpage .maillist .mailrow").length === 1`, { timeout: 15000 });
-  await app.page.click(".mailpage .mailrow");
+  await app.page.waitFor(`document.querySelectorAll(".mailpage .maillist .prosopon-item").length === 1`, { timeout: 15000 });
+  await app.page.click(".mailpage .maillist .prosopon-item-open");
   await app.page.waitFor(`location.hash.startsWith("#/mail/")`);
   await app.page.waitFor(`document.querySelector(".mailmessage .mailbody") !== null`, { timeout: 15000 });
   assert.equal(await app.page.evaluate<string>(`document.querySelector(".mailmessage h1.pagetitle").textContent`), ferret.subject);
@@ -56,15 +68,15 @@ app.scene("a row opens its message, whose body is text, and Back returns to the 
 
   await app.page.click(".mailmessage button.back");
   await app.page.waitFor(`location.hash === "#/mail?q=ferret"`);
-  await app.page.waitFor(`document.querySelectorAll(".mailpage .maillist .mailrow").length === 1`, { timeout: 15000 });
+  await app.page.waitFor(`document.querySelectorAll(".mailpage .maillist .prosopon-item").length === 1`, { timeout: 15000 });
 });
 
 app.scene("a message draws the todos it is the source of, each opening its todo, with no act for a viewer", async () => {
   const { agents } = cast.world.todos;
   await app.open(BASE);
   await app.page.evaluate(`location.hash = "#/mail?q=harrow"`);
-  await app.page.waitFor(`document.querySelectorAll(".mailpage .maillist .mailrow").length === 1`, { timeout: 15000 });
-  await app.page.click(".mailpage .mailrow");
+  await app.page.waitFor(`document.querySelectorAll(".mailpage .maillist .prosopon-item").length === 1`, { timeout: 15000 });
+  await app.page.click(".mailpage .maillist .prosopon-item-open");
   const card = `document.querySelector('.mailmessage .cards article.card[data-todo="${agents.id}"]')`;
   await app.page.waitFor(`${card} !== null`, { timeout: 15000 });
   assert.deepEqual(

@@ -5768,6 +5768,7 @@ dependencies = [
 name = "suzatary-wasm"
 version = "0.0.0"
 dependencies = [
+ "hex",
  "prodrome-dag",
  "prodrome-data",
  "prodrome-fpl",
@@ -5779,6 +5780,7 @@ dependencies = [
  "proptest",
  "serde",
  "serde_json",
+ "sha2",
  "suzatary-api",
  "suzatary-base",
  "suzatary-connect",

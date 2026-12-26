@@ -54,6 +54,7 @@ impl Act {
             | runtime::Act::CancelWatch { .. }
             | runtime::Act::Build { .. }
             | runtime::Act::Replace { .. }
+            | runtime::Act::Register { .. }
             | runtime::Act::Add { .. }
             | runtime::Act::Update { .. }
             | runtime::Act::Edit { .. }

@@ -40,20 +40,21 @@ pub(crate) fn remembered(row: &MailRow) -> Option<(Reference, String)> {
     (!words.is_empty()).then(|| (Reference::Mail { hash }, words.to_owned()))
 }
 
-/// The whole address stays on the row's `title`.
+/// The part of an address before its `@`; the message's own page holds the whole address.
+/// None when the message names no sender.
 #[must_use]
-pub(crate) fn sender(row: &MailRow) -> &str {
-    match row.sender.find('@') {
+pub(crate) fn sender(row: &MailRow) -> Option<String> {
+    let name = match row.sender.find('@') {
         Some(at) if at > 0 => &row.sender[..at],
         Some(_) | None => &row.sender,
-    }
+    };
+    (!name.is_empty()).then(|| name.to_owned())
 }
 
-/// On the owner's clock; `""` when its Date would not parse.
+/// On the owner's clock; none when its Date would not parse.
 #[must_use]
-pub(crate) fn arrived(offsets: &[Offset], row: &MailRow) -> String {
-    row.date
-        .map_or_else(String::new, |d| minute(offsets, &d.isoformat()))
+pub(crate) fn arrived(offsets: &[Offset], row: &MailRow) -> Option<String> {
+    row.date.map(|d| minute(offsets, &d.isoformat()))
 }
 
 #[must_use]
@@ -103,9 +104,9 @@ pub(crate) fn onward<M>(class: &str, place: Place<'_>, words: &str) -> Node<M> {
 
 /// One phrase per kind of held value a message names, never a value.
 #[must_use]
-pub(crate) fn held<M>(row: &MailRow) -> Vec<Node<M>> {
+pub(crate) fn held(row: &MailRow) -> Vec<String> {
     row.held
         .iter()
-        .map(|k| chip(&format!("names a held {}", k.name()), "kind"))
+        .map(|k| format!("names a held {}", k.name()))
         .collect()
 }
