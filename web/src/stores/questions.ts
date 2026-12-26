@@ -14,7 +14,8 @@ import type {
 } from "../wire/generated/wire"
 import type { BlockDrawing } from "../wire/generated/wire"
 import type { Dressed, Held, Offset, Revision, Streamed, Days, Talk, UnsentRead, Windowed as PageWindow } from "../wire/generated/pages"
-import type { AnsweredBlock, AskedWindow, ChainStore, Chains, Core, Drawing, Beside, Setting, Standing, Window, Withheld, Spellable, SyncTold } from "./core"
+import type { ChainStore, Chains, Core, Beside, Setting, Window, Spellable } from "./core"
+import type { AnsweredBlock, AskedWindow, Drawing, KeyStanding, SyncTold, Withheld } from "../wire/generated/core"
 import { TITLES_SCOPE, WHOLE_SCOPE, barsToldIn, conversationScope } from "./core"
 import replicasync from "../prodrome/replicasync"
 import {
@@ -139,7 +140,7 @@ export namespace questions {
     KeyAdded: { q: { readonly chain: string; readonly actor: string; readonly key: string }; a: string }
     Thirty: { q: { readonly chain: string; readonly id: string; readonly ms: number }; a: text.Text<Days> }
     // None where the box names no root.
-    Standing: { q: { readonly chain: string; readonly actor: string; readonly key: string }; a: Standing | null }
+    Standing: { q: { readonly chain: string; readonly actor: string; readonly key: string }; a: KeyStanding | null }
     // Pulls every store now and after every word of the box's stream; true when every pull ended whole.
     Pull: { q: Record<never, never>; a: boolean }
     // The box's stream of the stores' heads opened or closed; each word is said as `Heard`, each open pulls what a reading asked for.

@@ -228,6 +228,7 @@ pub struct Opened {
     pub(crate) upload_index: suzatary_io_local::upload_index::UploadIndexFiles,
     pub(crate) kept: suzatary_io_local::blobs::Blobs,
     pub(crate) pdf: Pdftotext,
+    pub(crate) print: Closed,
     pub(crate) tapped: suzatary_io_local::docs::Docs<
         suzatary_held::held_value::HeldFile,
         suzatary_held::secretary::attached::Attached,
@@ -271,6 +272,7 @@ impl Opened {
             upload_index: chosen::upload_index(instance),
             kept: chosen::file_store(instance),
             pdf: Pdftotext::new(instance.code()),
+            print: Closed::this_binary(),
             tapped: suzatary_io_local::tapped::beside(&chosen::file_store(instance)),
             configuration: InstanceEdits::of(instance),
             watches: Watches::open(instance.local.watches()),
@@ -324,6 +326,7 @@ impl Opened {
             upload_index: &self.upload_index,
             kept: &self.kept,
             pdf: &self.pdf,
+            print: &self.print,
             tapped: &self.tapped,
             configuration: &self.configuration,
             watches: &self.watches,

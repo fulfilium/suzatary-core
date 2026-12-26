@@ -7,8 +7,10 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use prodrome_data::event::Hash;
 use serde::{Deserialize, Serialize};
+use ts_rs::TS;
 use wasm_bindgen::prelude::*;
 
+use crate::secretary::Recorded;
 use crate::{json, parsed, refused};
 
 /// `memo::name` of the node's own bytes and its children's names in order; a child that is not
@@ -142,11 +144,13 @@ impl Table {
 }
 
 /// A device's row without its words.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, TS)]
 #[serde(deny_unknown_fields)]
-struct Meta {
+pub(crate) struct Meta {
     key: String,
+    #[ts(type = "number")]
     bytes: u64,
+    #[ts(type = "number")]
     used: u64,
     seals: Vec<String>,
 }
@@ -171,42 +175,38 @@ fn evicted(mut kept: Vec<Meta>, budget: u64) -> Vec<String> {
         .collect()
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, TS)]
 #[serde(deny_unknown_fields)]
-struct Words {
+pub(crate) struct Words {
     key: String,
     html: String,
 }
 
-/// A block's record: the keys whose words it copies (`Lines::copies`).
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Recorded {
-    key: String,
-    seals: Vec<String>,
-}
-
 /// What a join of the box's answers into the device's rows reads.
-#[derive(Deserialize)]
+#[derive(Deserialize, TS)]
 #[serde(deny_unknown_fields)]
-struct Answered {
+pub(crate) struct Answered {
     answers: Vec<Words>,
     recorded: Vec<Recorded>,
     rows: Vec<Meta>,
     /// The words of the rows the answers name.
     stored: Vec<Words>,
+    #[ts(type = "number")]
     now: u64,
+    #[ts(type = "number")]
     budget: u64,
 }
 
 /// What the host does to a row.
-#[derive(Debug, PartialEq, Eq, Serialize)]
+#[derive(Debug, PartialEq, Eq, Serialize, TS)]
 #[serde(tag = "type")]
-enum Do {
+pub(crate) enum Do {
     Put {
         key: String,
         html: String,
+        #[ts(type = "number")]
         bytes: u64,
+        #[ts(type = "number")]
         used: u64,
         seals: Vec<String>,
     },
@@ -216,8 +216,8 @@ enum Do {
 }
 
 /// The keys to tell the box of, and the rows to write and delete, in order.
-#[derive(Debug, Serialize)]
-struct Plan {
+#[derive(Debug, Serialize, TS)]
+pub(crate) struct Plan {
     found: Vec<String>,
     does: Vec<Do>,
 }
@@ -365,9 +365,9 @@ impl Blocks {
 }
 
 /// What the table answers a key.
-#[derive(Serialize)]
+#[derive(Serialize, TS)]
 #[serde(tag = "type")]
-enum Asked<'a> {
+pub(crate) enum OnTable<'a> {
     Held {
         html: &'a str,
     },
@@ -392,13 +392,13 @@ impl Blocks {
     pub fn ask(&mut self, keys: &str) -> Result<String, JsError> {
         let keys: Vec<String> = parsed("the keys", keys)?;
         let standings: Vec<Option<Standing>> = keys.iter().map(|k| self.table.get(k)).collect();
-        let asked: Vec<Asked<'_>> = keys
+        let asked: Vec<OnTable<'_>> = keys
             .iter()
             .zip(&standings)
             .map(|(key, s)| match s {
-                Some(Standing::Words(html)) => Asked::Held { html },
-                Some(Standing::Disputed) => Asked::Disputed,
-                None => Asked::Gap { key },
+                Some(Standing::Words(html)) => OnTable::Held { html },
+                Some(Standing::Disputed) => OnTable::Disputed,
+                None => OnTable::Gap { key },
             })
             .collect();
         json(&asked)

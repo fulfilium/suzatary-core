@@ -3,6 +3,7 @@
 //! is here.
 
 use serde::Serialize;
+use ts_rs::TS;
 use wasm_bindgen::prelude::*;
 
 /// What the device knows of one conversation. A held one is never read as refused.
@@ -24,9 +25,9 @@ impl Look {
 
 /// Why a conversation is not read: the box refused its topic in `why`; a whole pull found the box
 /// holds none of it; or no whole pull has ended yet, so the box may.
-#[derive(Serialize)]
+#[derive(Serialize, TS)]
 #[serde(tag = "type")]
-enum Unheld {
+pub(crate) enum Withheld {
     Absent,
     Unheard,
     Refused { why: String },
@@ -34,12 +35,12 @@ enum Unheld {
 
 /// What the worker does next: read the conversation, ask the box for its lines and look again, or
 /// answer that it is not read.
-#[derive(Serialize)]
+#[derive(Serialize, TS)]
 #[serde(tag = "type")]
-enum Step {
+pub(crate) enum Step {
     Read,
     Pull,
-    Say { said: Unheld },
+    Say { said: Withheld },
 }
 
 impl Look {
@@ -48,7 +49,7 @@ impl Look {
         match self {
             Look::Held => Step::Read,
             Look::Refused(why) => Step::Say {
-                said: Unheld::Refused { why },
+                said: Withheld::Refused { why },
             },
             Look::Elsewhere => elsewhere,
         }
@@ -66,9 +67,9 @@ pub fn seek_first(holds: bool, refused: Option<String>) -> Result<String, JsErro
 #[wasm_bindgen]
 pub fn seek_pulled(holds: bool, refused: Option<String>, whole: bool) -> Result<String, JsError> {
     let said = if whole {
-        Unheld::Absent
+        Withheld::Absent
     } else {
-        Unheld::Unheard
+        Withheld::Unheard
     };
     crate::json(&Look::of(holds, refused).step(Step::Say { said }))
 }
@@ -93,13 +94,13 @@ mod tests {
             Step::Read => ("Read", None),
             Step::Pull => unreachable!("a pull ended"),
             Step::Say {
-                said: Unheld::Absent,
+                said: Withheld::Absent,
             } => ("Absent", None),
             Step::Say {
-                said: Unheld::Unheard,
+                said: Withheld::Unheard,
             } => ("Unheard", None),
             Step::Say {
-                said: Unheld::Refused { why },
+                said: Withheld::Refused { why },
             } => ("Refused", Some(why.clone())),
         }
     }
@@ -115,9 +116,9 @@ mod tests {
                     let asks = !holds && refused.is_none();
                     assert_eq!(matches!(first, Step::Pull), asks);
                     let said_after = if whole {
-                        Unheld::Absent
+                        Withheld::Absent
                     } else {
-                        Unheld::Unheard
+                        Withheld::Unheard
                     };
                     let after =
                         Look::of(holds, refused.clone()).step(Step::Say { said: said_after });

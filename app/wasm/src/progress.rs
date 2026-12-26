@@ -6,6 +6,7 @@ use std::collections::BTreeMap;
 use std::num::NonZeroU64;
 
 use serde::Deserialize;
+use ts_rs::TS;
 
 /// A pull: nothing lacking, or the bytes it brings and those still lacking after its latest
 /// piece. A pull with nothing lacking is `Idle`, whatever it brought.
@@ -74,19 +75,33 @@ impl Fetch {
 }
 
 /// What happened to a store's sync, as the pull machine and the content fetch say it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, TS)]
 #[serde(tag = "type", deny_unknown_fields)]
-pub(crate) enum Event {
+pub(crate) enum SyncEvent {
     /// A piece came: `size` bytes were lacking when it was asked for, and it brought `weight`.
-    Piece { size: u64, weight: u64 },
+    Piece {
+        #[ts(type = "number")]
+        size: u64,
+        #[ts(type = "number")]
+        weight: u64,
+    },
     /// The pull ended, whole or not.
     Pulled,
     /// A fetch will ask for `bytes`.
-    Asked { bytes: u64 },
+    Asked {
+        #[ts(type = "number")]
+        bytes: u64,
+    },
     /// A batch of `bytes` came.
-    Came { bytes: u64 },
+    Came {
+        #[ts(type = "number")]
+        bytes: u64,
+    },
     /// A batch of `bytes` was lost.
-    Lost { bytes: u64 },
+    Lost {
+        #[ts(type = "number")]
+        bytes: u64,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -109,25 +124,25 @@ pub(crate) struct Bar {
 }
 
 impl One {
-    pub(crate) fn step(self, event: Event) -> One {
+    pub(crate) fn step(self, event: SyncEvent) -> One {
         match event {
-            Event::Piece { size, weight } => One {
+            SyncEvent::Piece { size, weight } => One {
                 pull: self.pull.piece(size, weight),
                 ..self
             },
-            Event::Pulled => One {
+            SyncEvent::Pulled => One {
                 pull: Pull::Idle,
                 ..self
             },
-            Event::Asked { bytes } => One {
+            SyncEvent::Asked { bytes } => One {
                 fetch: self.fetch.asked(bytes),
                 ..self
             },
-            Event::Came { bytes } => One {
+            SyncEvent::Came { bytes } => One {
                 fetch: self.fetch.came(bytes),
                 ..self
             },
-            Event::Lost { bytes } => One {
+            SyncEvent::Lost { bytes } => One {
                 fetch: self.fetch.lost(bytes),
                 ..self
             },
@@ -161,7 +176,7 @@ impl<K: Ord + Clone> Default for Progress<K> {
 }
 
 impl<K: Ord + Clone> Progress<K> {
-    pub(crate) fn step(&mut self, store: K, event: Event) {
+    pub(crate) fn step(&mut self, store: K, event: SyncEvent) {
         let one = self.0.get(&store).copied().unwrap_or(IDLE).step(event);
         if one == IDLE {
             self.0.remove(&store);
@@ -186,14 +201,15 @@ mod tests {
 
     use proptest::prelude::*;
 
-    fn event() -> impl Strategy<Value = Event> {
+    fn event() -> impl Strategy<Value = SyncEvent> {
         let bytes = 0..5_000u64;
         prop_oneof![
-            (bytes.clone(), bytes.clone()).prop_map(|(size, weight)| Event::Piece { size, weight }),
-            Just(Event::Pulled),
-            bytes.clone().prop_map(|bytes| Event::Asked { bytes }),
-            bytes.clone().prop_map(|bytes| Event::Came { bytes }),
-            bytes.prop_map(|bytes| Event::Lost { bytes }),
+            (bytes.clone(), bytes.clone())
+                .prop_map(|(size, weight)| SyncEvent::Piece { size, weight }),
+            Just(SyncEvent::Pulled),
+            bytes.clone().prop_map(|bytes| SyncEvent::Asked { bytes }),
+            bytes.clone().prop_map(|bytes| SyncEvent::Came { bytes }),
+            bytes.prop_map(|bytes| SyncEvent::Lost { bytes }),
         ]
     }
 
@@ -204,7 +220,7 @@ mod tests {
             .map(|(_, bar)| bar)
     }
 
-    fn script() -> impl Strategy<Value = Vec<(u8, Event)>> {
+    fn script() -> impl Strategy<Value = Vec<(u8, SyncEvent)>> {
         prop::collection::vec((0..3u8, event()), 0..40)
     }
 
@@ -222,7 +238,7 @@ mod tests {
         fn a_pull_brings_at_least_what_came(script in script()) {
             let mut pull = Pull::Idle;
             for (size, weight) in script.into_iter().filter_map(|(_, e)| match e {
-                Event::Piece { size, weight } => Some((size, weight)),
+                SyncEvent::Piece { size, weight } => Some((size, weight)),
                 _ => None,
             }) {
                 let was = match pull {
@@ -278,12 +294,12 @@ mod tests {
                 let was = one;
                 one = one.step(event);
                 match event {
-                    Event::Piece { .. } | Event::Pulled => prop_assert_eq!(one.fetch, was.fetch),
-                    Event::Asked { .. } | Event::Came { .. } | Event::Lost { .. } => {
+                    SyncEvent::Piece { .. } | SyncEvent::Pulled => prop_assert_eq!(one.fetch, was.fetch),
+                    SyncEvent::Asked { .. } | SyncEvent::Came { .. } | SyncEvent::Lost { .. } => {
                         prop_assert_eq!(one.pull, was.pull);
                     }
                 }
-                if event == Event::Pulled {
+                if event == SyncEvent::Pulled {
                     prop_assert_eq!(pulling(one), None);
                 }
             }
@@ -297,14 +313,14 @@ mod tests {
         ) {
             let asked: u64 = batches.iter().map(|(bytes, _)| bytes).sum();
             let mut all = Progress::<u8>::default();
-            all.step(0, Event::Asked { bytes: asked });
+            all.step(0, SyncEvent::Asked { bytes: asked });
             let (mut needed, mut came) = (asked, 0);
             for (bytes, lost) in &batches {
                 if *lost {
-                    all.step(0, Event::Lost { bytes: *bytes });
+                    all.step(0, SyncEvent::Lost { bytes: *bytes });
                     needed -= bytes;
                 } else {
-                    all.step(0, Event::Came { bytes: *bytes });
+                    all.step(0, SyncEvent::Came { bytes: *bytes });
                     came += bytes;
                 }
                 let want = (came < needed).then_some(Bar { done: came, needed });
@@ -318,7 +334,7 @@ mod tests {
         let mut all = Progress::<u8>::default();
         all.step(
             1,
-            Event::Piece {
+            SyncEvent::Piece {
                 size: 900,
                 weight: 300,
             },
@@ -332,7 +348,7 @@ mod tests {
         );
         all.step(
             1,
-            Event::Piece {
+            SyncEvent::Piece {
                 size: 600,
                 weight: 300,
             },
@@ -346,7 +362,7 @@ mod tests {
         );
         all.step(
             1,
-            Event::Piece {
+            SyncEvent::Piece {
                 size: 300,
                 weight: 300,
             },

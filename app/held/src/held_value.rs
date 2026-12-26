@@ -8,6 +8,8 @@ use std::ops::Range;
 
 use base64::Engine as _;
 use serde_json::Value;
+use suzatary_base::answer::Renderable;
+use suzatary_base::escape::escape_markup;
 
 pub use crate::held_file::HeldFile;
 use crate::mail_error::MailError;
@@ -713,6 +715,34 @@ pub fn withheld(text: &str) -> String {
     })
 }
 
+/// `text` with each placeholder written as its description, "[SSN ending 3456]": words for a
+/// person, where nothing opens a placeholder.
+#[must_use]
+pub fn described(text: &str) -> String {
+    describing(text, |words| words)
+}
+
+/// An answer's block as it is drawn: each placeholder is its description, whose words are no
+/// markup, so that no handle stands in the page's text.
+#[must_use]
+pub fn drawable(block: &str) -> Renderable {
+    let markup = describing(block, |words| escape_markup(&words).as_str().to_owned());
+    Renderable::or_words(&markup, &described(block))
+}
+
+fn describing(text: &str, worded: impl Fn(String) -> String) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut at = 0;
+    for (place, spelling) in spellings(text) {
+        out.push_str(&text[at..place.start]);
+        out.push('[');
+        out.push_str(&worded(spelling.hint.withheld().described()));
+        out.push(']');
+        at = place.end;
+    }
+    out + &text[at..]
+}
+
 fn replaced(text: &str, placeholder: impl Fn(Kind, &str) -> String) -> String {
     let mut out = String::with_capacity(text.len());
     let mut at = 0;
@@ -1107,6 +1137,22 @@ mod tests {
     }
 
     #[test]
+    fn a_drawn_block_names_its_file_and_never_the_handle() {
+        let handle = Handle::File(notice()).print();
+        let block =
+            format!("- *The letter:* [file Permit_letter_2.pdf, 9.1 KB · tap to show · {handle}]");
+        let drawn = drawable(&block);
+        assert_eq!(
+            drawn,
+            Renderable::of(r"- *The letter:* [file Permit\_letter\_2.pdf, 9.1 KB]")
+        );
+        assert_eq!(
+            suzatary_base::answer::prose(drawn.as_str()),
+            "• The letter: [file Permit_letter_2.pdf, 9.1 KB]"
+        );
+    }
+
+    #[test]
     fn every_spelling_of_one_a_number_is_one_value() {
         let text = format!(
             "A-Number A012345678. A-No. 012345678. Alien number A12345678. SSN {SSN}. A-number: \
@@ -1446,7 +1492,7 @@ mod tests {
 
     fn source(at: usize, name: &str) -> HeldFile {
         let id = crate::attachment::AttachmentId::of(name.as_bytes());
-        match at % 3 {
+        match at % 4 {
             0 => HeldFile::Mail {
                 message: format!("{name}@example.test"),
                 name: name.to_owned(),
@@ -1456,7 +1502,8 @@ mod tests {
                     .parse()
                     .expect("a path"),
             },
-            _ => HeldFile::Upload { id },
+            2 => HeldFile::Upload { id },
+            _ => HeldFile::Kept { id },
         }
     }
 
@@ -1508,7 +1555,7 @@ mod tests {
             message in "[ -~]{1,200}",
             name in "[ -~]{1,40}",
             ordinal in any::<u16>(),
-            at in 0usize..3,
+            at in 0usize..4,
         ) {
             for handle in [
                 Handle::new(&message, ordinal).expect("a handle"),

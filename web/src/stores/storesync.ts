@@ -1,7 +1,8 @@
 // The page's side of the stores the core's worker holds (`storeset`): readings asked of the worker, the box's stream
 // passed on, and what the worker says heard. The page holds no store.
 
-import type { AskedWindow, BarLine, Window } from "./core"
+import type { Window } from "./core"
+import type { AskedWindow, BarLine } from "../wire/generated/core"
 import { CoreError } from "./core"
 import remote from "./remote"
 import type questions from "./questions"

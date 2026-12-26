@@ -33,14 +33,8 @@ export namespace ownlines {
   const TEXTS: Pick<Rows<Texts>, "parse" | "print"> = { parse: d.obj<Texts>({ literals: d.arr(d.str) }), print: r => r }
 
   // The core's `f` of a row and an argument, read back as a row.
-  const through = <A>(rows: Pick<Rows<A>, "parse">, f: Rule) => {
-    const answer = d.json(rows.parse)
-    return (a: A, b: unknown): A => {
-      const read = answer(f(JSON.stringify(a), JSON.stringify(b)))
-      if (read.type === "Error") throw new Error(`the core's answer of an own row: unexpected shape (${read.e})`)
-      return read.v
-    }
-  }
+  const through = <A>(rows: Pick<Rows<A>, "parse">, f: Rule) => (a: A, b: unknown): A =>
+    d.orThrow("the core's answer of an own row", f(JSON.stringify(a), JSON.stringify(b)), rows.parse)
   const joined = <A>(rows: Pick<Rows<A>, "parse" | "print">, join: Rule, nothing: A): Rows<A> => ({ ...rows, join: through(rows, join), nothing })
 
   const NOTHING: Row = { records: [] }
@@ -194,13 +188,11 @@ export namespace ownlines {
     return trimmed
   }
 
+  const ASKS = d.arr(d.obj<Ask>({ name: d.str, line: d.str, at: d.str, actor: d.str }))
   // The asks the row keeps beside the lines `names`: each ask whose first line is one of them, read by the core, which
   // alone reads a record's print into its name.
-  export const askedOf = (rules: Rules, records: readonly Kept[], names: readonly string[]): readonly Ask[] => {
-    const read = d.json(d.arr(d.obj<Ask>({ name: d.str, line: d.str, at: d.str, actor: d.str })))(rules.own_lines_asked(JSON.stringify({ records }), JSON.stringify(names)))
-    if (read.type === "Error") throw new Error(`the core's answer of the asks of an own row: unexpected shape (${read.e})`)
-    return read.v
-  }
+  export const askedOf = (rules: Rules, records: readonly Kept[], names: readonly string[]): readonly Ask[] =>
+    d.orThrow("the core's answer of the asks of an own row", rules.own_lines_asked(JSON.stringify({ records }), JSON.stringify(names)), ASKS)
 
   // The records a move of the own lines answered (its `delta`, UTF-8 JSON).
   const Moved = d.json(d.arr(RecordOf))
