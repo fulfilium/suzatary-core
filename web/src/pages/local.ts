@@ -34,6 +34,8 @@ import text from "../wire/text"
 import share from "../todo/share"
 import lo from "../algebra/lo"
 import address from "../shell/address"
+import portal from "../app/portal"
+import pushtoken from "../app/pushtoken"
 import width from "../shell/width"
 
 export namespace local {
@@ -55,7 +57,12 @@ export namespace local {
     return () => unhear.forEach(u => u())
   })
 
-  const here = reading.map(reading.both(reading.both(kept, signing), reading.held(readings.left, readings.watch)), ([[k, s], left]) => (k === null ? null : { ...k, signing: s, left_out: left.details }))
+  const phone = reading.againOn(asked.question(() => pushtoken.app(pushtoken.told(), portal.shell())), pushtoken.watch)
+
+  const here = reading.map(
+    reading.both(reading.both(kept, signing), reading.both(reading.held(readings.left, readings.watch), phone)),
+    ([[k, s], [left, app]]) => (k === null ? null : { ...k, signing: s, app, left_out: left.details }),
+  )
 
   // The worker says what it was priced without as the inbox's reader.
   const proposals = reading.againOn(

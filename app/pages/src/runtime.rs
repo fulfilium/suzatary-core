@@ -136,6 +136,8 @@ pub enum AppEffect<A> {
     },
     /// Pull every store now.
     Sync,
+    /// The phone's own notification settings for this app, asked of the app that holds the page.
+    PhoneSettings,
     /// A write kept in the tab's replica of its store, answered once with `Kept`.
     Act {
         ask: A,
@@ -194,6 +196,7 @@ impl<A, B> prosopon::Asks<A, B> for AppEffect<A> {
                 AppEffect::SetRegister { register, value }
             }
             AppEffect::Sync => AppEffect::Sync,
+            AppEffect::PhoneSettings => AppEffect::PhoneSettings,
             AppEffect::Act { ask, act, secret } => AppEffect::Act {
                 ask: f(ask),
                 act,

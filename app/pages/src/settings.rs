@@ -22,6 +22,7 @@ use crate::chrome::{self, Chrome, Masthead, Pressing, Shape, para};
 use crate::form::{self, Refusal};
 use crate::pairlink::PairLink;
 use crate::part::part;
+use crate::phone_push::{Notice, PhoneApp};
 use crate::places::{Place, Question};
 use crate::runtime::{self, AppEffect, Body, Context, Gate, Listening, Local};
 use crate::waiting::{Readings, Row, Watched};
@@ -82,6 +83,7 @@ pub struct ThisDevice {
     pub(crate) host: String,
     pub(crate) signing: Signing,
     pub(crate) left_out: Vec<LeftOut>,
+    pub(crate) app: PhoneApp,
 }
 
 /// What a reading of this device left out, or a word on a copy it keeps, by its own name.
@@ -298,6 +300,7 @@ pub enum Msg {
     Pairing(Pairing),
     Renewal(Pressing),
     Retry,
+    PhoneSettings,
     Card(card::Key, card::Ev),
 }
 
@@ -452,6 +455,7 @@ impl Program for Settings {
                 Vec::new()
             }
             Msg::Retry => vec![again()],
+            Msg::PhoneSettings => vec![Effect::Other(AppEffect::PhoneSettings)],
             Msg::Card(key, ev) => card_acted(m, &key, ev),
         }
     }
@@ -552,7 +556,11 @@ fn shown(m: &Model, o: &Overview) -> Node<Msg> {
         ),
         Gate::Views => None,
     };
-    let groups = o.groups.iter().filter(|g| !g.lines.is_empty());
+    let phone = device.and_then(|d| Notice::of(&o.push, &d.app, &d.signing));
+    let groups = o
+        .groups
+        .iter()
+        .filter(|g| !g.lines.is_empty() || (g.group == Group::Notifications && phone.is_some()));
     // The parts above the body keep their slots, so the cards in it are never drawn anew.
     view! { Div "settingsview" [
         slot(before),
@@ -563,7 +571,10 @@ fn shown(m: &Model, o: &Overview) -> Node<Msg> {
             Reading::Loading | Reading::Val { .. } => None,
         }),
         slot(offered(m, o)),
-        view! { Div "settingsbody" => groups.map(|g| (key(g.group).to_owned(), group(m, g))) },
+        view! { Div "settingsbody" => groups.map(|g| {
+            let phone = phone.filter(|_| g.group == Group::Notifications);
+            (key(g.group).to_owned(), group(m, g, phone.map(|n| phone_line(m, o, n))))
+        }) },
         after,
     ] }
 }
@@ -1071,7 +1082,56 @@ fn line(m: &Model, g: Group, l: &OverviewLine) -> Node<Msg> {
     view! { Section {Class => line, Data("group") => key(g), Data("line") => &l.key, Data("key") => &l.key} => parts }
 }
 
-fn group(m: &Model, g: &OverviewGroup) -> Node<Msg> {
+/// Whether this phone gets notifications, with the one tap that mends it where a tap does.
+fn phone_line(m: &Model, o: &Overview, notice: Notice) -> Node<Msg> {
+    let health = match notice {
+        Notice::Gets => "settingshealth",
+        Notice::NoPlugin
+        | Notice::NoSender
+        | Notice::NoKey
+        | Notice::Update
+        | Notice::Refused
+        | Notice::Untrusted
+        | Notice::Reads
+        | Notice::CannotSign
+        | Notice::Reopen => "settingshealth settingshealth-failing",
+    };
+    let tap = match notice {
+        Notice::Refused => Some(button(
+            "act act-phonesettings",
+            "Open phone settings",
+            Msg::PhoneSettings,
+        )),
+        Notice::NoSender => match m.context.gate {
+            Gate::Writes => o
+                .offers
+                .iter()
+                .find(|x| x.group == Group::Notifications)
+                .map(|x| {
+                    let act = Act::Begin {
+                        template: x.template.clone(),
+                        title: x.title.clone(),
+                    };
+                    button("act act-sender", "Add the sender", Msg::Run(act))
+                }),
+            Gate::Reads | Gate::Views => None,
+        },
+        Notice::Gets
+        | Notice::NoPlugin
+        | Notice::NoKey
+        | Notice::Update
+        | Notice::Untrusted
+        | Notice::Reads
+        | Notice::CannotSign
+        | Notice::Reopen => None,
+    };
+    view! { Section "settingsline" {Data("line") => "thisphone"} [
+        view! { P {Class => health} [notice.sentence()] },
+        slot(tap),
+    ] }
+}
+
+fn group(m: &Model, g: &OverviewGroup, phone: Option<Node<Msg>>) -> Node<Msg> {
     let signs_in = g.group == Group::Models
         && g.lines
             .iter()
@@ -1090,7 +1150,8 @@ fn group(m: &Model, g: &OverviewGroup) -> Node<Msg> {
         .lines
         .iter()
         .map(|l| (format!("line:{}", l.key), line(m, g.group, l)));
-    view! { Section "settingsgroup" {Data("group") => key(g.group)} => head.into_iter().flatten().map(|(k, n)| (k.to_owned(), n)).chain(lines) }
+    let phone = phone.map(|n| ("thisphone".to_owned(), n));
+    view! { Section "settingsgroup" {Data("group") => key(g.group)} => head.into_iter().flatten().map(|(k, n)| (k.to_owned(), n)).chain(lines).chain(phone) }
 }
 
 fn offer(m: &Model, x: &Offer) -> Node<Msg> {

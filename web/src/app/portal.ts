@@ -52,9 +52,22 @@ export namespace portal {
     return v.answer === "saved" || v.answer === "dismissed" || v.answer === "failed" ? v.answer : null
   }
 
+  // What holds this page. An app too old to bind anything says so by its user agent alone.
+  export type Shell = "Browser" | "Outdated" | "App"
+  export const shell = (page: object = window, agent: string = navigator.userAgent): Shell =>
+    bound(page) !== null ? "App" : agent.split(" ").includes(AGENT) ? "Outdated" : "Browser"
+
+  // Only an app that says whether it may notify draws the button, and each such app binds this method.
+  export const openNotificationSettings = (page: object = window): void => {
+    const bridge = bound(page)
+    if (bridge === null) return
+    const f: unknown = Reflect.get(bridge, "notificationSettings")
+    if (typeof f === "function") Reflect.apply(f, bridge, [])
+  }
+
   export const saver = (page: EventTarget = window, agent: string = navigator.userAgent): Saver => {
     const bridge = bound(page)
-    if (bridge === null) return { type: agent.split(" ").includes(AGENT) ? "Outdated" : "Browser" }
+    if (bridge === null) return { type: shell(page, agent) === "Browser" ? "Browser" : "Outdated" }
     const f: unknown = Reflect.get(bridge, "save")
     if (typeof f !== "function") return { type: "Outdated" }
     return {
