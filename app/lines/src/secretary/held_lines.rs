@@ -611,6 +611,17 @@ impl<F: Folds> HeldLines<F> {
         self.prints.contains_key(name)
     }
 
+    /// The line the print named `name` carries, husked or whole, and the names it rests on;
+    /// `Some(None)` for a print that carries no line, and `None` where none is held and read.
+    #[must_use]
+    pub(crate) fn line(&self, name: &Hash) -> Option<Option<(&LineEvent, &[Hash])>> {
+        match self.prints.get(name)? {
+            Print::Line { line, parents } => Some(Some((line, parents))),
+            Print::Structure { .. } => Some(None),
+            Print::Unread(_) => None,
+        }
+    }
+
     pub fn names(&self) -> impl Iterator<Item = &Hash> {
         self.prints.keys()
     }
