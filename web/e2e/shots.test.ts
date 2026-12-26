@@ -401,7 +401,7 @@ function sendInInbox(width: number): Shot {
 /**
  * A script that answers the worker's questions of the kinds `kinds` itself: held until `window.__release()` (then asked
  * of the real worker when `replay`), or answered with one failure in words. With `strand`, the unsent reading says two
- * unsent acts were written in a store the box no longer serves, as the box's skeleton cannot be made to say it here.
+ * unsent acts were made on what the box no longer holds, as the box's skeleton cannot be made to say it here.
  */
 const workerAnswers = (mode: "hold" | "refuse", kinds: readonly string[], replay: boolean, strand = false): string => `(() => {
   const orig = Worker.prototype.postMessage;
@@ -1744,7 +1744,7 @@ const SHOTS: readonly Shot[] = [
       await page.waitFor(`document.querySelector('${copy}') === null`, { timeout: 15000 });
     },
   })),
-  // The reset on the todo page, where unsent acts were written in a store the box no longer serves: before, asked,
+  // The reset on the todo page, where unsent acts were made on what the box no longer holds: before, asked,
   // cancelled, running (the worker's answer held) and refused (the worker says it did not reset). The unsent reading is
   // given by the shot, and the reset is never run for real here.
   ...(["before", "asked", "cancelled", "running", "refused"] as const).map((state): Shot => ({

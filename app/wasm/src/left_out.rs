@@ -82,7 +82,7 @@ enum Cause {
     Unread { chain: String, why: String },
     /// A part of it (`what`) did not read and is kept aside.
     Aside { chain: String, what: String },
-    /// This many acts were written in a store of this todo chain that the box no longer serves.
+    /// This many acts on this todo chain were made on what the box no longer holds.
     Stranded { chain: String, acts: usize },
 }
 
@@ -142,9 +142,11 @@ impl Cause {
                 Some(Notice::Told {
                     short: format!("{acts} {changes} to {of} cannot be sent"),
                     words: format!(
-                        "{acts} {changes} made here to {of} cannot be sent: the box now has a different store. This device keeps {} and sends {} if the box has the old store again.",
+                        "{acts} {changes} made here to {of} cannot be sent: the box has replaced what {} made on. Open the todo and make {} again if you still want {}; the reset there drops {}.",
+                        plural(*acts, "it was", "they were"),
                         plural(*acts, "it", "them"),
-                        plural(*acts, "it", "them")
+                        plural(*acts, "it", "them"),
+                        plural(*acts, "the old one", "the old ones")
                     ),
                 })
             }
@@ -161,7 +163,7 @@ impl Cause {
             Cause::Aside { chain, what } => (chain, format!("kept aside: {what}")),
             Cause::Stranded { chain, acts } => (
                 chain,
-                format!("{acts} unsent, written in a store the box no longer serves"),
+                format!("{acts} unsent, made on what the box no longer holds"),
             ),
         };
         Detail {
