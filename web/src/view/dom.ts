@@ -53,10 +53,6 @@ export function svg<K extends keyof SVGElementTagNameMap>(
   return fill(document.createElementNS(SVG_NS, tag), attrs, children);
 }
 
-export function clear(node: Element): void {
-  node.replaceChildren();
-}
-
 /** `document.getElementById`, with a miss reported rather than a `null` three frames later. */
 export function byId(id: string): HTMLElement {
   const found = document.getElementById(id);

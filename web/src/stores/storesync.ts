@@ -1,7 +1,6 @@
 // The page's side of the stores the core's worker holds (`storeset`): readings asked of the worker, the box's stream
 // passed on, and what the worker says heard. The page holds no store.
 
-import type { Window } from "./core"
 import type { AskedWindow, BarLine } from "../wire/generated/core"
 import { CoreError } from "./core"
 import remote from "./remote"
@@ -46,9 +45,6 @@ export namespace storesync {
   const all = (): Promise<boolean> => (void showing.get(), remote.ask({ type: "Pull" }, "Page"))
 
   export const sync = (): Promise<void> => all().then(() => undefined)
-
-  // A sync that must have reached the box, or says it did not.
-  export const asked = (): Promise<void> => all().then(ok => (ok ? undefined : Promise.reject(new Error("the box did not answer"))))
 
   // The Inbox's rows at `at` and the chains they were priced through, read from the inbox alone: it never pulls the lines.
   export type Proposals = { readonly payload: InboxProposalsPayload; readonly held: readonly string[] }
@@ -142,12 +138,6 @@ export namespace storesync {
   // The person acted on the refusals of the own lines named `lines`, by the worker, which lets their words go.
   export const acted = (lines: readonly string[]): Promise<void> => inflight.held(remote.ask({ type: "Acted", lines }, "Page")).then(() => undefined)
 
-
-  // One conversation over its own lines, read as the whole store reads it; absent where they hold none of it.
-  export type One = questions.One
-
-  export const conversation = (id: string, window: Window, memory: MemoryPayload | null, lane: lanes.Lane = lanes.FIRST): Promise<One> =>
-    over({ type: "Conversation", id, window, memory }, false, lane).then(s => s.v)
 
   // What the lines of the conversation `id` on this device say of `about`; nothing is fetched for it.
   export const talk = (id: string, about: string, lane: lanes.Lane): Promise<questions.Talked> => over({ type: "Talk", id, about }, false, lane).then(s => s.v)

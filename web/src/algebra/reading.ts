@@ -88,16 +88,6 @@ export namespace reading {
     }
   }
 
-  // The same reading, handing back the value it handed before while what it reads now is `same` as that.
-  export const settled = <V>(r: Reading<V>, same: (a: V, b: V) => boolean): Reading<V> => {
-    let was: lo.T<V> | null = null
-    const now = (): lo.T<V> => {
-      const l = r.now()
-      return (was = was !== null && was.type === "Val" && l.type === "Val" && same(was.v, l.v) ? was : l)
-    }
-    return { ...r, now }
-  }
-
   // A functor: `map(r, x => x)` reads as `r`, and maps compose.
   export const map = <A, B>(r: Reading<A>, f: (a: A) => B): Reading<B> => {
     const read = last((l: lo.T<A>) => lo.map(l, f))

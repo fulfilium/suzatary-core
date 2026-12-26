@@ -16,9 +16,6 @@ pub use crate::dock::Press as Pressed;
 #[serde(tag = "type")]
 #[ts(rename = "ShellAsk")]
 pub enum Ask {
-    Href {
-        route: Route,
-    },
     Key {
         press: Press,
     },
@@ -47,7 +44,6 @@ pub enum Ask {
 #[serde(untagged)]
 #[ts(rename = "ShellAnswer")]
 pub enum Answered {
-    Text(String),
     Header(Header),
     Outbox(Stepped),
     Login(Login),
@@ -60,7 +56,6 @@ pub enum Answered {
 #[must_use]
 pub fn answer(a: Ask) -> Answered {
     match a {
-        Ask::Href { route } => Answered::Text(route.href()),
         Ask::Key { press } => Answered::Key(keys::action(&press)),
         Ask::Shortcuts => Answered::Shortcuts(keys::shortcuts()),
         Ask::Header(asked) => Answered::Header(header::of(asked)),

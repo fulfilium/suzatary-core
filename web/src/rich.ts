@@ -61,11 +61,6 @@ export function checked(document: string, tripwire: Tripwire): Checked {
   return reason === undefined ? { type: "Elements", elements: [...parse(bodyOf(document)).children] } : { type: "Refused", reason };
 }
 
-/** A page typst rendered whole, as its top-level elements, so the caller can place each one. */
-export function elements(html: string): Element[] {
-  return [...parse(html).children];
-}
-
 /** typst's HTML as the strings around its holes, each hole filled with a node. The strings are parsed as one, so a hole
  * may stand inside an element; the tripwire admits no `slot`, so every one found here is a hole. */
 export function richAround(words: readonly string[], fills: readonly Node[], attrs: Record<string, string>): HTMLElement {
