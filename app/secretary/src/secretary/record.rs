@@ -109,6 +109,8 @@ pub struct Secretary<'a> {
     pub kept: &'a dyn suzatary_store::store::Doc<AttachmentId, Vec<u8>>,
     /// A PDF's text layer, which a held file's numbers are read back from.
     pub pdf: &'a dyn suzatary_held::pdf_text::PdfText,
+    /// A page as a PDF file.
+    pub print: &'a dyn suzatary_todo::printing::Print,
     /// The files the owner tapped Read on outside the allowed folders, as each tap read it.
     pub tapped: &'a dyn Gets<suzatary_held::held_value::HeldFile, suzatary_held::secretary::attached::Attached>,
     /// The tables the instance file declares, read-only: what a Connect card is checked against.

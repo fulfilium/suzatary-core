@@ -22,7 +22,7 @@ use super::reply::Untagged;
 pub(crate) enum Revealing {
     /// A number in the owner's own mail, which a mail page shows.
     InMail(Place),
-    /// A file, or a number in one, revealed only in a conversation that read the file: a
+    /// A file, or a number in one, revealed only in a conversation that holds the file: a
     /// handle carries a file's source, so a model could write one naming any file.
     Read {
         handle: Handle,
@@ -48,7 +48,7 @@ impl Params for Revealing {
                     .map_err(|refused| Refusal::bad_request(refused.to_string()))?,
             }),
             (_, None) => Err(Refusal::bad_request(
-                "a file's handle is revealed only in the conversation that read the file; name it",
+                "a file's handle is revealed only in the conversation that holds the file; name it",
             )),
         }
     }
@@ -80,7 +80,7 @@ fn revealed(call: &Call<Signed, Revealing, ()>) -> Result<RevealPayload, Refusal
             )?);
             if !read.holds(handle) {
                 return Err(Refusal::forbidden(
-                    "that conversation never read the file this handle names, so it is not shown",
+                    "that conversation does not hold the file this handle names, so it is not shown",
                 ));
             }
             (handle.clone(), read)

@@ -30,8 +30,8 @@ pub enum AttachmentSource {
         /// Its name in the upload store.
         id: AttachmentId,
     },
-    /// A file the owner let the secretary read in this conversation (Allow once), as the box
-    /// kept it then.
+    /// A file this conversation keeps, as the box kept it then: one the owner let the secretary
+    /// read (Allow once), or one the secretary made.
     #[literal(rename = "FromKept")]
     Kept {
         /// Its SHA-256, the id its turn names.

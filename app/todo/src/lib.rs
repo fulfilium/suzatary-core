@@ -10,6 +10,7 @@ pub mod held;
 pub mod members;
 pub mod one_store;
 pub mod pages;
+pub mod printing;
 pub mod reading;
 pub mod render;
 pub mod rendering;

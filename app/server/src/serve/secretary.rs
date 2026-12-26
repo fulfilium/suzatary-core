@@ -215,7 +215,7 @@ pub(crate) fn block(call: &Call<Reader, Block, ()>) -> Result<Json<BlockRender>,
             shown(sha)
         )));
     };
-    let block = suzatary_base::answer::Renderable::of(&source);
+    let block = suzatary_held::held_value::drawable(&source);
     let key = suzatary_todo::rendering::ANSWER
         .key(&block)
         .map_err(|e| Refusal::internal(e.to_string()))?;

@@ -282,6 +282,11 @@ they say. Which model each job runs is set in the instance file (`[secretary] mo
   `upload_read`.
 - **Attachments** arrive as themselves through `attachments`: use them to read a salary, a date
   or a receipt number without asking {{persona.name}} to open the file.
+- **An email to print or keep.** When they want a message as a file, find it and call `mail_pdf`
+  once, then copy its `held` placeholder whole on a line of its own: they open and save the PDF
+  from there. Say in one clause what the answer names in `undrawn` or `numbers`. When the thing
+  to print is an attachment (a shipping label, a form), give that attachment's placeholder and
+  not a page of the email around it. When two messages fit, make the later one and say which.
 - **Junk.** Once a month (when `junksweep` is due, or they ask) call `junk_digest`, and
   `junk_show` anything that looks human or transactional; real misfiled mail is mostly from new
   senders. For each real one, propose a todo with `propose_changes`, `sources`

@@ -11,6 +11,7 @@ pub mod closed;
 pub use closed::Closed;
 
 use suzatary_base::capability::{Diagnostic, Rejected, Typeset};
+use suzatary_todo::printing::{Print, Printed};
 use suzatary_todo::template::{Job, Library};
 
 /// Compiling a job: a template called with a value, or a lone text.
@@ -33,6 +34,12 @@ impl Typeset for InProcess {
     }
 }
 
+impl Print for InProcess {
+    fn print(&self, job: &Job) -> Result<Printed, Rejected> {
+        print(job)
+    }
+}
+
 /// The job as HTML, in a world with no font.
 pub fn compile(job: &Job) -> Result<String, Rejected> {
     compile_with(job, &[])
@@ -44,6 +51,26 @@ pub fn draw(job: &Job) -> Result<String, Rejected> {
 }
 
 fn compile_with(job: &Job, faces: &[&[u8]]) -> Result<String, Rejected> {
+    match world(job, faces)?.compile_html(&job.main) {
+        Ok(compiled) => Ok(compiled.html),
+        Err(said) => Err(refusal(job, said)),
+    }
+}
+
+/// One job as a PDF, set in the bundled faces.
+pub fn print(job: &Job) -> Result<Printed, Rejected> {
+    let faces = typst_assets::fonts().collect::<Vec<_>>();
+    match world(job, &faces)?.compile_pdf(&job.main) {
+        Ok(compiled) => Ok(Printed {
+            pdf: compiled.bytes,
+            pages: compiled.pages,
+            undrawn: compiled.undrawn,
+        }),
+        Err(said) => Err(refusal(job, said)),
+    }
+}
+
+fn world(job: &Job, faces: &[&[u8]]) -> Result<::typeset::Typesetter, Rejected> {
     let mut typesetter = ::typeset::Typesetter::new(match job.library {
         Library::Closed => ::typeset::Library::Closed,
         Library::Open => ::typeset::Library::Open,
@@ -57,15 +84,16 @@ fn compile_with(job: &Job, faces: &[&[u8]]) -> Result<String, Rejected> {
     typesetter
         .set_file("/state.json", &job.state)
         .map_err(Rejected::whole)?;
-    match typesetter.compile_html(&job.main) {
-        Ok(compiled) => Ok(compiled.html),
-        Err(said) => Err(Rejected {
-            diagnostics: said
-                .into_iter()
-                .filter(|d| d.severity == ::typeset::Severity::Error)
-                .map(|d| located(job, d))
-                .collect(),
-        }),
+    Ok(typesetter)
+}
+
+fn refusal(job: &Job, said: Vec<::typeset::Diagnostic>) -> Rejected {
+    Rejected {
+        diagnostics: said
+            .into_iter()
+            .filter(|d| d.severity == ::typeset::Severity::Error)
+            .map(|d| located(job, d))
+            .collect(),
     }
 }
 
