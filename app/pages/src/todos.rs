@@ -144,11 +144,6 @@ const WAITING: &str = "waiting";
 const FOUND: &str = "search";
 const PILE: &str = "pile";
 
-/// `v` in whole percents, as a number.
-pub(crate) fn whole(v: f64) -> f64 {
-    (v.clamp(0.0, 1.0) * 100.0 + 0.5).floor() / 100.0
-}
-
 fn measured_chip<M>(e: &Entry) -> Option<Node<M>> {
     let level = (e.authored.as_ref()).filter(|a| a.actor == suzatary_plan::measured::ACTOR)?;
     let title = format!("{} ({})", level.rationale.join(" "), level.at);
