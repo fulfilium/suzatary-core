@@ -6,6 +6,7 @@
  */
 
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -114,10 +115,10 @@ const SENDER = "100000000000";
 
 /** A phone-width picture of one state of connecting the Firebase sender, taken for the gallery (`phone-*` is uploaded). */
 const SHOTS = process.env["SUZATARY_SHOTS"] ?? join(tmpdir(), "suzatary-shots");
-const shoot = async (state: string): Promise<void> => {
+const shoot = async (name: string): Promise<void> => {
   mkdirSync(SHOTS, { recursive: true });
   await app.page.evaluate(`new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(done, 400))))`);
-  await app.page.screenshot(join(SHOTS, `phone-light-sender-${state}.png`));
+  await app.page.screenshot(join(SHOTS, name));
 };
 
 /** A reply typed in the open conversation and sent. */
@@ -125,6 +126,85 @@ const reply = async (text: string): Promise<void> => {
   await app.page.type("#compose", text);
   await app.page.click(".composesend");
 };
+
+const PHONE_TOKEN = "e2e-phone-token-4f7a";
+
+/** The app's object and what it told the page, and the box's `push` put in the overview's answer. */
+const asPhone = (told: object, push: object): string => `
+  window.SuzataryShell = { forget() {}, notificationSettings() { window.__opened = true; } };
+  sessionStorage.setItem("suzatary.pushtoken.held", ${JSON.stringify(JSON.stringify(told))});
+  const real = window.fetch.bind(window);
+  window.fetch = async (input, init) => {
+    const answer = await real(input, init);
+    if (!answer.ok || !String(input instanceof Request ? input.url : input).includes("/api/overview")) return answer;
+    return new Response(JSON.stringify({ ...(await answer.json()), push: ${JSON.stringify(push)} }), { status: answer.status, headers: answer.headers });
+  };
+`;
+
+const NOTIFICATIONS = `document.querySelector('.settingsgroup[data-group="notifications"]')`;
+
+app.scene("Settings says in one line whether this phone gets notifications, and the one thing to do", async () => {
+  const key = await trustThisDevice(app.page, CONNECT, INSTANCE);
+  const sends = { type: "Sends", phones: [{ key, token: createHash("sha256").update(PHONE_TOKEN, "utf8").digest("hex") }] };
+  const allowed = { allowed: true, pushToken: PHONE_TOKEN };
+  const states: readonly (readonly [string, object, object, string])[] = [
+    ["gets", allowed, sends, "This phone gets notifications."],
+    ["noplugin", allowed, { type: "NoPlugin" }, "declare the fcm plugin on the box"],
+    ["nosender", allowed, { type: "NoSender" }, "the box has no Firebase sender"],
+    ["nokey", allowed, { type: "NoKey" }, "set the Firebase key on the box"],
+    ["outdated", { pushToken: PHONE_TOKEN }, sends, "Update the app to see"],
+    ["refused", { allowed: false }, sends, "allow them in the phone's settings"],
+    ["reopen", { allowed: true }, sends, "close the app and open it again"],
+    ["untrusted", { allowed: true }, sends, "until the box trusts this device"],
+  ];
+  for (const [state, told, push, words] of states) {
+    // The last state: a key the box does not know, which the next scene's trust takes up.
+    if (state === "untrusted") {
+      await app.page.navigate(`${CONNECT}/manifest.webmanifest`);
+      await app.page.evaluate(`new Promise((done) => { indexedDB.deleteDatabase("suzatary-keys").onsuccess = done; })`);
+    }
+    const stop = await app.page.beforeEveryDocument(asPhone(told, push));
+    await app.page.navigate(`${CONNECT}/#/settings`);
+    await app.page.reload();
+    await app.page.waitFor(`${NOTIFICATIONS}?.textContent.includes(${JSON.stringify(words)})`, { timeout: 20000 });
+    assert.equal(await app.page.evaluate<boolean>(`document.body.textContent.includes("${PHONE_TOKEN}")`), false, "the page never says the token");
+    for (const theme of ["light", "dark"] as const) {
+      await app.page.colorScheme(theme);
+      await app.page.evaluate(`${NOTIFICATIONS}.scrollIntoView({ block: "center" })`);
+      await shoot(`phone-${theme}-notify-${state}.png`);
+    }
+    if (state === "refused") {
+      await app.page.colorScheme("light");
+      await app.page.click(".act-phonesettings");
+      await app.page.waitFor(`window.__opened === true`, { timeout: 5000 });
+      await shoot("phone-light-notify-tapped.png");
+      // The person allows them and comes back: the app tells the page again.
+      await app.page.evaluate(`window.dispatchEvent(new MessageEvent("message", { data: ${JSON.stringify(JSON.stringify(allowed))} }))`);
+      await app.page.waitFor(`${NOTIFICATIONS}.textContent.includes("This phone gets notifications.")`, { timeout: 10000 });
+      await shoot("phone-light-notify-back.png");
+    }
+    await stop();
+  }
+  await app.page.colorScheme("light");
+  // A browser is no phone: the group draws no line about one. Then the app on a wide screen.
+  await trustThisDevice(app.page, CONNECT, INSTANCE);
+  const atNotifications = `new Promise((done) => setTimeout(() => done((${NOTIFICATIONS} ?? document.querySelector(".settingsgroup:last-of-type")).scrollIntoView({ block: "center" })), 1000))`;
+  await app.page.evaluate(`sessionStorage.clear()`);
+  await app.page.navigate(`${CONNECT}/#/settings`);
+  await app.page.reload();
+  await app.page.waitFor(`document.querySelector(".settingsgroup") !== null`, { timeout: 20000 });
+  await app.page.evaluate(atNotifications);
+  assert.equal(await app.page.evaluate<boolean>(`document.body.textContent.includes("This phone")`), false, "a browser says nothing");
+  await shoot("phone-light-notify-browser.png");
+  const stop = await app.page.beforeEveryDocument(asPhone({ allowed: false }, sends));
+  await app.page.viewport(1280, 800);
+  await app.page.reload();
+  await app.page.waitFor(`${NOTIFICATIONS}?.textContent.includes("allow them in the phone's settings")`, { timeout: 20000 });
+  await app.page.evaluate(atNotifications);
+  await shoot("wide-light-notify-refused.png");
+  await stop();
+  await app.page.viewport(390, 844);
+});
 
 // The tap on the offer asks for the number in a conversation, a reply that is no number is refused in words, and a
 // number files a Connect card whose tap writes `[notify] fcm_sender`; Settings then draws the sender.
@@ -140,18 +220,18 @@ app.scene("the Firebase sender is asked for, refused when it is no number, conne
   await app.page.waitFor(`document.body.textContent.includes(${JSON.stringify(opening)})`, { timeout: 15000 });
   await app.page.waitFor(`document.querySelector("#compose") !== null`, { timeout: 8000 });
   const id = await app.page.evaluate<string>(`location.hash.slice("#/secretary/".length).split("?")[0]`);
-  await shoot("asked");
+  await shoot("phone-light-sender-asked.png");
 
   await reply("the Firebase number is 12a");
   await app.page.waitFor(`document.body.textContent.includes("That is not a Firebase project number")`, { timeout: 20000 });
   assert.equal(instance().includes("fcm_sender"), false, "a refused number writes nothing");
-  await shoot("refused");
+  await shoot("phone-light-sender-refused.png");
 
   await reply(`the Firebase number is ${SENDER}`);
   const card = `.proposal.proposal-act-connect[data-conversation="${id}"]`;
   await app.page.waitFor(`document.querySelector('${card} .act-connect') !== null`, { timeout: 20000 });
   assert.equal(instance().includes("fcm_sender"), false, "nothing is written before the tap");
-  await shoot("card");
+  await shoot("phone-light-sender-card.png");
 
   await app.page.click(`${card} .act-connect`);
   await app.page.click(`${card} .act-connect.confirming`);
@@ -163,7 +243,7 @@ app.scene("the Firebase sender is asked for, refused when it is no number, conne
   const line = `[...document.querySelectorAll('.settingsgroup[data-group="notifications"] .settingsline')].some((l) => l.textContent.includes("${SENDER}"))`;
   await app.page.waitFor(line, { timeout: 20000 });
   await app.page.evaluate(`document.querySelector('.settingsgroup[data-group="notifications"]').scrollIntoView({ block: "start" })`);
-  await shoot("done");
+  await shoot("phone-light-sender-done.png");
   assert.equal(
     await app.page.evaluate<boolean>(`!!document.querySelector('.settingsoffers[data-group="notifications"]')`),
     false,
