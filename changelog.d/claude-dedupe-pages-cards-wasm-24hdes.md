@@ -1,3 +1,3 @@
 ### Changed
 
-- An account is found by its address in one way everywhere, whatever the letter case the address is written in.
+- A sign-in card, a mail connection and `suzatary plugin compare` find an account by its address in any letter case.

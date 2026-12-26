@@ -352,8 +352,7 @@ impl Roster {
         self
     }
 
-    /// A filter naming an absent account is a refusal, not an empty page: the two look identical
-    /// and mean opposite things.
+    /// The account at `email`, in any letter case.
     #[must_use]
     pub fn named(&self, email: &str) -> Option<&MailAccount> {
         self.0.iter().find(|account| account.email.is(email))
