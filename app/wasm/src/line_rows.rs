@@ -21,12 +21,12 @@ use suzatary_store::replica::row::Row;
 use suzatary_store::snapshot;
 use wasm_bindgen::prelude::*;
 
-use suzatary_lines::wire::lines::Heads;
 use suzatary_store::replica::pull::{Settles, Shape};
-use suzatary_store::replica::pulled::{Piece, Pulled, Since};
+use suzatary_store::replica::pulled::{Pulled, Since};
 use suzatary_store::replica::pulling::Lands;
 
 use crate::pulls::{Puller, Stepped};
+use crate::rows::skeleton_piece;
 use crate::secretary::Lines;
 
 /// The lines land each piece as it comes, after their purge of erased keys.
@@ -69,7 +69,7 @@ impl Lines {
     /// The pull's effects for the event `kind` with `arg` (`pulls`), the box's skeleton in `text`.
     pub fn pull(&mut self, kind: &str, arg: &str, text: &str, at: f64) -> Result<String, JsError> {
         let mut puller = std::mem::replace(&mut self.1, Puller::new(SHAPE));
-        let stepped = crate::pulls::step(&mut puller, self, (kind, arg, text), at, answer_of);
+        let stepped = crate::pulls::step(&mut puller, self, (kind, arg, text), at, skeleton_piece);
         self.1 = puller;
         stepped
     }
@@ -252,27 +252,6 @@ impl Lines {
             "landings": rows.landings(),
         }))
     }
-}
-
-fn answer_of(text: &str) -> Result<Piece<SkeletonPayload>, String> {
-    let a: SkeletonPayload = serde_json::from_str(text).map_err(|e| e.to_string())?;
-    let heads = match &a.heads {
-        // The heads the asker names: no move of the box's to compare a refusal against.
-        Heads::Held => BTreeSet::new(),
-        Heads::These { heads } => heads
-            .iter()
-            .map(|h| Hash::new(h.clone()).map_err(|e| e.to_string()))
-            .collect::<Result<_, _>>()?,
-    };
-    Ok(Piece {
-        epoch: a.epoch,
-        since: a.since,
-        rest: a.rest as u64,
-        size: a.size as u64,
-        weight: a.weight as u64,
-        heads,
-        answer: a,
-    })
 }
 
 impl Pulled for Lines {

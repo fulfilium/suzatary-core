@@ -97,6 +97,25 @@ pub struct Answer<H> {
     pub frontier: Frontier,
 }
 
+impl Heads {
+    /// The heads named; `held` where the answer names none.
+    ///
+    /// # Errors
+    /// [`NotAnAnswer`] for a name that is no name.
+    pub fn read(
+        &self,
+        held: impl FnOnce() -> BTreeSet<Hash>,
+    ) -> Result<BTreeSet<Hash>, NotAnAnswer> {
+        match self {
+            Heads::Held => Ok(held()),
+            Heads::These { heads } => heads
+                .iter()
+                .map(|h| Hash::new(h.clone()).map_err(|_| NotAnAnswer(h.clone())))
+                .collect(),
+        }
+    }
+}
+
 /// What `answer` says, its names read once. `held` is the heads of the replica it is asked of,
 /// which an answer that names none (`Heads::Held`) means.
 ///
@@ -115,12 +134,8 @@ pub fn said<H: Header>(
         since,
         frontier,
     } = answer;
-    let heads: BTreeSet<Hash> = match heads {
-        Heads::Held => held(),
-        Heads::These { heads } => heads.into_iter().map(name).collect::<Result<_, _>>()?,
-    };
     Ok(Said {
-        heads,
+        heads: heads.read(held)?,
         geneses: geneses.into_iter().map(name).collect::<Result<_, _>>()?,
         epoch,
         nodes: nodes
