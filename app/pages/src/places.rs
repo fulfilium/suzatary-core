@@ -104,7 +104,11 @@ impl<'a> Place<'a> {
                 at,
             } => Route::Conversation {
                 id: id.to_owned(),
-                refs: vec![reference.to_owned()],
+                refs: Some(reference)
+                    .filter(|r| !r.is_empty())
+                    .map(str::to_owned)
+                    .into_iter()
+                    .collect(),
                 focus,
                 at: at.map(u64::from),
             },
