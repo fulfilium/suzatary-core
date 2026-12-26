@@ -63,7 +63,7 @@ impl Holder {
             Holder::Opened => "the words in memory",
             Holder::Renders => "the pages drawn from them",
             Holder::Keys => "the keys that open them",
-            Holder::Uploads => "the files sent with them (as soon as it can)",
+            Holder::Uploads => "the files sent with them or made for them (as soon as it can)",
             Holder::HeldFiles => {
                 "a file that another message or an earlier attempt also holds, that you picked again, \
                  or that the box cannot show was sent"
