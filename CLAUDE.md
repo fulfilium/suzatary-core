@@ -201,11 +201,13 @@ confirm. Everything below derives from this.
 - Read full bodies (`suzatary show` strips HTML); never truncate. Never read
   suppressed stderr as a negative result.
 - **The open list is swept, by proposal**, once a day after `review`: the
-  round reads the whole open list, and its only write is a card that closes one
-  todo or reprices one situation, with a `why` and the evidence it rests on: a
+  round reads the whole open list and files cards that close one todo or
+  reprice one situation, each with a `why` and the evidence it rests on: a
   later `mail:`, another open todo that asks for the same, or the todo itself
-  when the day it names is past. Age is not evidence, and an answered question
-  is not put again until a todo it names says something new (→ `opensweep`).
+  when the day it names is past. Its one other write ends a standing card that
+  a later mail, shown for that card, says is over. Age is not evidence, and an
+  answered question is not put again until a todo it names says something new
+  (→ `opensweep`).
 - `state.json` (root) is the sole dedup authority; notmuch tags aren't truth.
   It holds only an HMAC per message; the rest is box-local `local/mail.json`
   (→ `dedupkey`).

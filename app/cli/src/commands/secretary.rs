@@ -2128,6 +2128,8 @@ fn sweep_dry_run(instance: &Instance, first: Option<&str>, json: bool) -> anyhow
                 "on_mail": report.on_mail,
                 "on_twin": report.on_twin,
                 "on_over": report.on_over,
+                "standing": report.standing,
+                "ended": report.ended,
             })
         );
         return Ok(());
@@ -2135,7 +2137,8 @@ fn sweep_dry_run(instance: &Instance, first: Option<&str>, json: bool) -> anyhow
     println!(
         "secretary: sweep --dry-run: {} open todo(s), {} todo(s) or situation(s) with later mail, \
          {} of them in this round with {} candidate(s), a {}-character user turn. It would file \
-         {} card(s): {} on mail, {} on another todo, {} on a day that is past",
+         {} card(s): {} on mail, {} on another todo, {} on a day that is past, and put away {} of \
+         {} standing card(s) with later mail",
         report.open,
         report.considered,
         report.in_round,
@@ -2144,7 +2147,9 @@ fn sweep_dry_run(instance: &Instance, first: Option<&str>, json: bool) -> anyhow
         report.cards,
         report.on_mail,
         report.on_twin,
-        report.on_over
+        report.on_over,
+        report.ended,
+        report.standing
     );
     Ok(())
 }
@@ -2191,6 +2196,7 @@ fn sweep(instance: &Instance, first: Option<&str>, json: bool) -> anyhow::Result
             "{}",
             serde_json::json!({
                 "proposed": swept.proposed.len(),
+                "ended": swept.ended.len(),
                 "failed": false,
                 "reason": "",
             })
@@ -2200,6 +2206,9 @@ fn sweep(instance: &Instance, first: Option<&str>, json: bool) -> anyhow::Result
     if swept.rounds == 0 {
         println!("secretary: the open list holds nothing to ask about, nothing to sweep");
         return Ok(());
+    }
+    for card in &swept.ended {
+        println!("secretary: put away as settled — {card}");
     }
     if swept.proposed.is_empty() {
         println!(
