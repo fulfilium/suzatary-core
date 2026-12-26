@@ -166,7 +166,7 @@ impl Instance {
     #[must_use]
     pub fn declared(&self) -> connect::Declared {
         connect::Declared {
-            accounts: self.mail.accounts.accounts().to_vec(),
+            accounts: self.mail.accounts.clone(),
             plugins: self.plugins.manifests.clone(),
             drive: self.secretary.drive_allow.clone(),
             sender: self.sender.clone(),
