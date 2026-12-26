@@ -5,12 +5,13 @@ use suzatary_api::wire::{Core, Declarations, Names, core};
 use suzatary_signatures::signatures::KeyStanding;
 use ts_rs::TypeVisitor;
 
-use crate::{bars, memo, object_rows, relist, secretary, seek, session};
+use crate::{bars, chain, memo, object_rows, relist, secretary, seek, session, telling};
 
 /// What the core says to the tab as JSON, each with a decoder.
 fn answers(visit: &mut impl TypeVisitor) {
     visit.visit::<KeyStanding>();
     visit.visit::<bars::BarLine>();
+    visit.visit::<chain::Admission>();
     visit.visit::<memo::Do>();
     visit.visit::<memo::OnTable<'static>>();
     visit.visit::<memo::Plan>();
@@ -27,6 +28,8 @@ fn answers(visit: &mut impl TypeVisitor) {
     visit.visit::<seek::Step>();
     visit.visit::<seek::Withheld>();
     visit.visit::<session::Moved>();
+    visit.visit::<telling::PostFailed>();
+    visit.visit::<telling::ToTell>();
 }
 
 /// What the tab tells the core as JSON; the core reads it, so nothing here has a decoder.
