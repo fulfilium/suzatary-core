@@ -444,20 +444,7 @@ impl Program for Settings {
                 Vec::new()
             }
             Msg::Retry => vec![again()],
-            Msg::Card(key, ev) => {
-                let rows = m.rows.rows();
-                match row_of(&rows, &key) {
-                    Some(row) => {
-                        let row = row.clone();
-                        let value = m.value_of(&key);
-                        let outs = m.cards.update(&key, &row, ev, value);
-                        m.kept
-                            .extend(outs.iter().filter_map(card::Out::kept).cloned());
-                        out(outs)
-                    }
-                    None => Vec::new(),
-                }
-            }
+            Msg::Card(key, ev) => card_acted(m, &key, ev),
         }
     }
 
@@ -571,6 +558,18 @@ fn shown(m: &Model, o: &Overview) -> Node<Msg> {
         view! { Div "settingsbody" => groups.map(|g| (key(g.group).to_owned(), group(m, g))) },
         after,
     ] }
+}
+
+/// What a person did on a card, where the card is still among the rows.
+fn card_acted(m: &mut Model, key: &card::Key, ev: card::Ev) -> Vec<Effect> {
+    let Some(row) = row_of(&m.rows.rows(), key).cloned() else {
+        return Vec::new();
+    };
+    let value = m.value_of(key);
+    let outs = m.cards.update(key, &row, ev, value);
+    m.kept
+        .extend(outs.iter().filter_map(card::Out::kept).cloned());
+    out(outs)
 }
 
 /// A refusal is said in its words, a conversation begun is gone to, and the overview is asked
