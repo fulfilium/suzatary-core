@@ -560,8 +560,8 @@ fn written(n: usize) -> Vec<Object> {
 }
 
 /// Of two writes the box has not taken, a later epoch strands the one over the object it dropped
-/// and leaves the other, which is why only a stranded write is let go: one let go is never sent
-/// again under its name.
+/// and leaves the other, which is why only a stranded write is let go: one let go is sent again only
+/// when it is written again.
 #[test]
 fn a_later_epoch_strands_only_the_writes_over_what_it_dropped() {
     let store = written(6);
@@ -578,7 +578,8 @@ fn a_later_epoch_strands_only_the_writes_over_what_it_dropped() {
         1,
     );
     tab.land();
-    tab.apply(&Objects::writing(own.clone()));
+    let written = tab.writing(own.clone());
+    tab.apply(&written);
     assert_eq!(
         tab.stranded(),
         Vec::<&Object>::new(),
@@ -598,7 +599,6 @@ fn a_later_epoch_strands_only_the_writes_over_what_it_dropped() {
     assert_eq!(stranded, over);
 
     tab.apply(&tab.letting_go(&stranded));
-    tab.apply(&Objects::writing(own.clone()));
     let unsent: BTreeSet<Hash> = tab.unsent().into_iter().map(|o| *o.name()).collect();
     let rest: BTreeSet<Hash> = own
         .iter()
@@ -606,6 +606,11 @@ fn a_later_epoch_strands_only_the_writes_over_what_it_dropped() {
         .filter(|n| !over.contains(n))
         .collect();
     assert_eq!(unsent, rest);
+
+    let written = tab.writing(own.clone());
+    tab.apply(&written);
+    let again: BTreeSet<Hash> = tab.unsent().into_iter().map(|o| *o.name()).collect();
+    assert_eq!(again, own.iter().map(|o| *o.name()).collect());
 }
 
 /// `refused` and everything among `own` resting on one of them.

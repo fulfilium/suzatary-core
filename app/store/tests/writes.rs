@@ -5,7 +5,8 @@
 //! holds no write of a gone prodrome, nor one resting on it; and the refusals name F exactly. A
 //! set the owner let go is taken back the same way, and names no refusal. Two replicas that write,
 //! hear answers and let go in any order converge when joined, no write is held back unsaid, and a
-//! write is held back exactly while something under it is refused for good or let go.
+//! write is held back exactly while something under it is refused for good or let go. A node written
+//! again after it was let go may be posted, and no late answer of the post before takes that back.
 //!
 //! THE BRIDGE LAW: a write the box took in an epoch stands beside rows that landed at that epoch or an
 //! earlier one and do not hold it, and is over beside rows of a later one; a write never taken is
@@ -80,6 +81,33 @@ fn resting_on(own: &[Bare], refused: &BTreeSet<Hash>) -> BTreeSet<Hash> {
 
 fn names<'a>(nodes: impl IntoIterator<Item = &'a Bare>) -> BTreeSet<Hash> {
     nodes.into_iter().map(|n| n.name).collect()
+}
+
+/// Ends the first writing of each node as `ends` picks it: 1 is let go, with what rests on it; 2
+/// and 3 are refused for good. Returns the names held ended.
+fn end(writes: &mut Writes<Bare>, all: &[Bare], ends: &[u8]) -> BTreeSet<Hash> {
+    let picked = |of: &[u8]| -> BTreeSet<Hash> {
+        all.iter()
+            .zip(ends)
+            .filter(|(_, e)| of.contains(e))
+            .map(|(n, _)| n.name)
+            .collect()
+    };
+    let refused = picked(&[2, 3]);
+    writes.answered(all.iter().zip(ends).filter_map(|(n, e)| {
+        let kind = match e {
+            2 => Refusal::Final,
+            3 => Refusal::Outdated,
+            _ => return None,
+        };
+        let reason = "refused".to_owned();
+        Some((n.name, Answer::Refused { kind, reason }))
+    }));
+    writes.let_go(&picked(&[1]));
+    refused
+        .union(&resting_on(all, &picked(&[1])))
+        .copied()
+        .collect()
 }
 
 fn answer(n: u8) -> Answer {
@@ -197,6 +225,63 @@ proptest! {
         prop_assert_eq!(names(let_go.unsent(in_rows)), names(never.unsent(in_rows)));
         prop_assert!(let_go.refusals().is_empty());
         prop_assert_eq!(names(let_go.untaken().map(|o| &o.node)), names(never.untaken().map(|o| &o.node)));
+    }
+
+    /// A write given again after its writing ended, let go or refused for good, may be posted,
+    /// and is believed: the person wrote it after that. One still ended holds back what rests on
+    /// it, as before.
+    #[test]
+    fn law_a_write_given_again_after_its_writing_ended_may_be_posted(
+        parents in prop::collection::vec(prop::collection::vec(any::<bool>(), 10), 1..10),
+        ends in prop::collection::vec(0u8..4, 10),
+        giving in prop::collection::vec(any::<bool>(), 10),
+    ) {
+        let all = dag(&parents);
+        let mut writes = Writes::default();
+        writes.write(all.clone());
+        let ended = end(&mut writes, &all, &ends);
+        let again: BTreeSet<Hash> = all.iter().zip(&giving).filter(|(_, g)| **g).map(|(n, _)| n.name).collect();
+        writes.write(all.iter().filter(|n| again.contains(&n.name)).cloned().collect());
+
+        let lost: BTreeSet<Hash> = ended.difference(&again).copied().collect();
+        let may: BTreeSet<Hash> = names(&all).difference(&resting_on(&all, &lost)).copied().collect();
+        prop_assert_eq!(names(writes.unsent(|_| false)), may.clone());
+        prop_assert_eq!(names(writes.believed(|_| false, 0, &BTreeSet::new())), may);
+    }
+
+    /// An answer to a post of a writing that ended does not move the writing given after it,
+    /// except the box's taking, since a write the box holds must never be hidden.
+    #[test]
+    fn law_a_late_answer_stays_with_the_writing_it_answers(
+        parents in prop::collection::vec(prop::collection::vec(any::<bool>(), 10), 1..10),
+        ends in prop::collection::vec(0u8..4, 10),
+        giving in prop::collection::vec(any::<bool>(), 10),
+        answers in prop::collection::vec(any::<u8>(), 10),
+    ) {
+        let all = dag(&parents);
+        let mut writes = Writes::default();
+        writes.write(all.clone());
+        let posted: BTreeMap<Hash, u32> = writes.iter().map(|o| (o.node.name, o.turn)).collect();
+        end(&mut writes, &all, &ends);
+        writes.write(all.iter().zip(&giving).filter(|(_, g)| **g).map(|(n, _)| n.clone()).collect());
+        let before: BTreeMap<Hash, Own<Bare>> = writes.iter().map(|o| (o.node.name, o.clone())).collect();
+        let late: BTreeMap<Hash, Answer> = all.iter().zip(&answers).map(|(n, a)| (n.name, answer(*a))).collect();
+        writes.answered_post(&posted, late.clone());
+        for (name, held) in &before {
+            let after = writes.iter().find(|o| o.node.name == *name).expect("held");
+            let said = &late[name];
+            if matches!(said, Answer::Taken { .. }) {
+                prop_assert_eq!(&after.answer, said);
+            } else if held.turn > 0 {
+                prop_assert_eq!(after, held);
+            } else {
+                prop_assert_eq!(&after.answer, &held.answer.clone().max(said.clone()));
+            }
+        }
+        // Nor does the box's record of a refusal, which cannot say which writing it refused.
+        let before: Vec<Own<Bare>> = writes.iter().filter(|o| o.turn > 0).cloned().collect();
+        writes.refused(all.iter().map(|n| (n.name, (Grounds::Final, "refused".to_owned()))).collect());
+        prop_assert_eq!(writes.iter().filter(|o| o.turn > 0).cloned().collect::<Vec<_>>(), before);
     }
 
     /// Moves taken in any order and any number of times hold the same writes, and a move taken

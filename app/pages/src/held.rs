@@ -142,6 +142,8 @@ pub(crate) struct Own {
 pub(crate) struct Refused {
     /// Its object's name, read by the shell's left-out line.
     pub(crate) name: String,
+    /// The writing of that object the box refused: the same act given again has the same name.
+    pub(crate) turn: u32,
     /// What the person did, read by the shell's left-out line.
     #[allow(dead_code)]
     pub(crate) words: String,
@@ -149,6 +151,13 @@ pub(crate) struct Refused {
     pub(crate) todo: String,
     /// The box's reason.
     pub(crate) why: String,
+}
+
+impl Refused {
+    /// Which writing of which object was refused.
+    pub(crate) fn writing(&self) -> (String, u32) {
+        (self.name.clone(), self.turn)
+    }
 }
 
 /// Where a todo's last act this tab holds stands, when the box has not taken it.

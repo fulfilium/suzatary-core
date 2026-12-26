@@ -163,11 +163,12 @@ interface Telling {
 /** What a store of objects answers a hand-over (`written`), the box's alone as a tab's. */
 interface Posted {
   since: () => string;
-  /** `[[{hash, literal, keys}]]`: what the tab wrote and may post, in posts the box takes whole; `keys` each slot's. */
+  /** `[[{hash, turn, literal, keys}]]`: what the tab wrote and may post, in posts the box takes whole; `keys` each slot's. */
   unsent: () => string;
-  answered: (receipt: string) => Stepped;
-  /** `names` refused for good in the box's words. */
-  refuse: (names: string, reason: string) => Stepped;
+  /** The box's answer to the post of `posted`, `[[hash, turn]]`: it stays with the writing posted. */
+  answered: (receipt: string, posted: string) => Stepped;
+  /** `posted`, as for `answered`, refused for good in the box's words. */
+  refuse: (posted: string, reason: string) => Stepped;
   /** `[{hash, reason}]`: what the box refused for good. */
   refusals: () => string;
   /** `[<name>, …]`: the unsent changes no signature covers. */
@@ -312,7 +313,7 @@ const UnsentAct = d.oneOf<Unsent>({ Sending: null, AwaitingTrust: null });
 const UnsentOf = d.obj<UnsentRead>({
   todos: d.rec(UnsentAct),
   acts: d.arr(d.obj<UnsentRead["acts"][number]>({ todo: d.str, name: d.str, at: d.str })),
-  refused: d.arr(d.obj<UnsentRead["refused"][number]>({ name: d.str, words: d.str, todo: d.str, why: d.str })),
+  refused: d.arr(d.obj<UnsentRead["refused"][number]>({ name: d.str, turn: d.num, words: d.str, todo: d.str, why: d.str })),
   stranded: d.num,
   losses: d.arr(d.str),
   waiting: d.num,

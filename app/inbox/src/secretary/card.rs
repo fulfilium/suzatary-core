@@ -11,6 +11,7 @@ use crate::wire::inbox::{
 use suzatary_connect::connect::RoutineId;
 use suzatary_connect::settings::Help;
 use suzatary_mail::mail::slot::Slot;
+use suzatary_memory::secretary::erasure::ErasureList;
 use suzatary_memory::secretary::memory;
 use suzatary_services::plugin::Release;
 use suzatary_services::repos::Visibility;
@@ -927,8 +928,8 @@ fn erase(sentence: &str) -> Card {
             asks: Asks::Confirm {
                 question: format!(
                     "{} {}",
-                    question(sentence),
-                    suzatary_memory::secretary::erasure::Erasure::for_good()
+                    ErasureList::QUESTION,
+                    ErasureList::of_all_holders().short()
                 ),
                 yes: "Yes, erase them".to_owned(),
             },
