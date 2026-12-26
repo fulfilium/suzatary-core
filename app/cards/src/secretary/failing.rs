@@ -204,7 +204,7 @@ pub fn failing(observed: &Observed<'_>) -> Vec<Failing> {
 }
 
 /// The cards the connections' health owes; a secret or a sign-in another rule also asks for is
-/// one need, so joined after that rule's cards it is that rule's card ([`Owed::join`]).
+/// one need, so placed after that rule's cards it is that rule's card ([`Owed::then`]).
 #[must_use]
 pub fn owed(observed: &Observed<'_>) -> Owed {
     let settables = observed.answering.settables;
@@ -212,8 +212,8 @@ pub fn owed(observed: &Observed<'_>) -> Owed {
     let fixes = failing
         .iter()
         .filter_map(|failing| failing.fix((settables, observed.declared)))
-        .fold(Owed::default(), Owed::join);
-    fixes.join(unused(observed, &failing))
+        .fold(Owed::default(), Owed::then);
+    fixes.then(unused(observed, &failing))
 }
 
 /// The removals an unused connection is offered: an account whose mail has failed for
@@ -264,9 +264,9 @@ fn unused(observed: &Observed<'_>, failing: &[Failing]) -> Owed {
             .connections()
             .values()
             .filter_map(|connection| quiet_calendar(observed, heard, connection))
-            .fold(Owed::default(), Owed::join),
+            .fold(Owed::default(), Owed::then),
     };
-    accounts.fold(Owed::default(), Owed::join).join(calendars)
+    accounts.fold(Owed::default(), Owed::then).then(calendars)
 }
 
 /// The removal a calendar is offered when its link syncs, one that does not fail, and its store

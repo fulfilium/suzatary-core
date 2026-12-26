@@ -272,7 +272,8 @@ contain the implementations of the effects. The binary in `app/cli` connects the
 
 Write a function once over a type parameter, not once for each type. Express an aggregate as a
 monoid with an identity, or as a semilattice with a join. Then every caller uses the same
-`combine` or `join`.
+`combine` or `join`. A semilattice is an instance of `suzatary_base::join::Join`, whose `laws` its
+test runs; an operation that lacks one of those laws has another name.
 
 When you see that two things are instances of one higher-level structure, move the code to that
 structure. Do it in your change if the move is small. If it is not small, name the stage that

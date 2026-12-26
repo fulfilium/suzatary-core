@@ -73,10 +73,10 @@ impl Budget {
         let hour = chrono::Duration::hours(1);
         let day = chrono::Duration::days(1);
         let calls = freed(attempts, now, hour, |spent| {
-            u64::from(spent.join(next).calls) > u64::from(self.calls_per_hour)
+            u64::from((spent + next).calls) > u64::from(self.calls_per_hour)
         });
         let bytes = freed(attempts, now, day, |spent| {
-            spent.join(next).sent > self.bytes_per_day
+            (spent + next).sent > self.bytes_per_day
         });
         calls
             .map(|(spent, until)| Hold::Calls {
@@ -174,8 +174,8 @@ mod tests {
                     .sum()
             };
             let next = Spent::call(next);
-            let fits = within(60).join(next).calls <= BUDGET.calls_per_hour
-                && within(24 * 60).join(next).sent <= BUDGET.bytes_per_day;
+            let fits = (within(60) + next).calls <= BUDGET.calls_per_hour
+                && (within(24 * 60) + next).sent <= BUDGET.bytes_per_day;
             prop_assert_eq!(BUDGET.hold(&attempts, next, at(now)).is_none(), fits);
         }
 
