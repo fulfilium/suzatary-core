@@ -133,7 +133,9 @@ impl Slot {
         match self {
             Self::Repository => "repository".to_owned(),
             Self::Account(email) => format!("account:{email}"),
-            Self::Credential(plugin, label) => format!("credential:{plugin}/{label}"),
+            Self::Credential(plugin, label) => {
+                format!("{}{plugin}/{label}", wire::OverviewLine::CREDENTIAL)
+            }
             Self::Plugin(plugin) => format!("plugin:{plugin}"),
             Self::Drive => "drive".to_owned(),
             Self::Search => "search".to_owned(),
