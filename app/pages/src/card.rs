@@ -490,9 +490,6 @@ impl Cards {
             }
             _ => {}
         }
-        if matches!(ev, Ev::LetGo) {
-            self.said_yes.remove(key);
-        }
         let was = self.ui(key);
         let rest = Ui::default();
         let (ui, out) = match wants(key, row, &was, ev, value) {
@@ -1581,10 +1578,7 @@ impl Cards {
                 at,
             } => self.endorsed(&key, (at, note, then), a),
             Asking::LetGo { key } => pressed(&a)
-                .then(|| {
-                    self.said_yes.remove(&key);
-                    row(&key)
-                })
+                .then(|| row(&key))
                 .flatten()
                 .map(|row| {
                     let at = asked(&key, row);
