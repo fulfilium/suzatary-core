@@ -143,7 +143,8 @@ tailnet_stubs() {
   sudo ip link add suzatary0 type dummy
   sudo ip addr add "$address/32" dev suzatary0
   sudo ip link set suzatary0 up
-  tailscale_stub "$address" 'umask 077; openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj "/CN=$6" -addext "subjectAltName=DNS:$6" -keyout "$5" -out "$3"; chmod 644 "$3"'
+  # By its path: the certificate unit's own PATH has no openssl.
+  tailscale_stub "$address" 'umask 077; /usr/bin/openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj "/CN=$6" -addext "subjectAltName=DNS:$6" -keyout "$5" -out "$3"; chmod 644 "$3"'
   cat >"$work/tailscaled" <<HANDLER
 #!/usr/bin/env bash
 read -r _ path _
@@ -232,7 +233,7 @@ serves() {
   # A prompt the guide did not tell a person about ends the check instead of waiting.
   exec </dev/null
   # `systemctl start` waits for the roots run, so the units' journal is printed as it is written.
-  journalctl --user -f -n 0 -u suzatary-roots -u suzatary-web &
+  sudo journalctl -f -n 0 -u suzatary-tls --user-unit suzatary-roots --user-unit suzatary-web &
   trap "kill $!" EXIT
 
   # The guide's own lines that let Nix download the application.
