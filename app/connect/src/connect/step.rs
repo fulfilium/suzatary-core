@@ -169,12 +169,15 @@ impl Step {
             (Step::Secret { name, help }, _) => {
                 Standing::of_secret(help.called(name), (seen.secret)(name))
             }
-            (Step::Consent { slot, account }, _) if (seen.held)(*slot, account) => Standing::Kept,
-            (Step::Consent { slot, .. }, _) => Standing::missing(slot.missing()),
-            (Step::Client { account, help }, _) => {
-                Standing::of_secret(help.label.to_string(), (seen.client)(account))
+            (Step::Consent { slot, account }, _) if (seen.grants)(account).holds(*slot) => {
+                Standing::Kept
             }
-            (Step::Grant { account }, _) if (seen.granted)(account) => Standing::Kept,
+            (Step::Consent { slot, .. }, _) => Standing::missing(slot.missing()),
+            (Step::Client { account, help }, _) => Standing::of_secret(
+                help.label.to_string(),
+                (seen.grants)(account).account.client,
+            ),
+            (Step::Grant { account }, _) if (seen.grants)(account).account.held => Standing::Kept,
             (Step::Grant { .. }, _) => Standing::missing("its sign-in"),
             (Step::SignIn | Step::Terminal { .. }, Checked::Once) => Standing::Kept,
             (Step::SignIn, Checked::Never) => Standing::missing("the model's sign-in"),

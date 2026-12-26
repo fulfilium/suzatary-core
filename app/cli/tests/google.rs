@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use common::{CheckRecorder, EditsRecorder, SecretRecorder, SettingsFixture};
 use serde_json::{Value, json};
-use suzatary_mail::mail::account::{MailAccount, Sync};
+use suzatary_mail::mail::account::{MailAccount, Roster, Sync};
 
 const ADA: &str = "ada@example.test";
 
@@ -44,14 +44,13 @@ fn scripted(tag: &str, sync: Sync, model: common::FakeModel) -> Live {
 fn serving_as(tag: &str, sync: Sync, vary: impl FnOnce(World) -> World) -> Live {
     let secrets = Arc::new(SecretRecorder::new());
     let declared = suzatary_connect::connect::Declared {
-        accounts: vec![account(sync)],
+        accounts: Roster::new(vec![account(sync)]).expect("one account is a roster"),
         ..suzatary_connect::connect::Declared::default()
     };
     let settables =
         suzatary_connect::settings::Settables::derive(suzatary_io_model::model::TOKEN, None, &[]);
     let empty = SettingsFixture::empty();
-    let accounts = suzatary_mail::mail::account::Roster::new(declared.accounts.clone())
-        .expect("one account is a roster");
+    let accounts = declared.accounts.clone();
     let edits = Arc::new(EditsRecorder::declaring(declared));
     let checks = Arc::new(CheckRecorder::default());
     let settings = SettingsFixture {

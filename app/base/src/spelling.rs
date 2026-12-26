@@ -31,6 +31,17 @@ pub fn plural<'a, N: Copy + PartialEq + From<u8>>(n: N, one: &'a str, many: &'a 
     if n == N::from(1) { one } else { many }
 }
 
+/// The items as a sentence names them: "a", "a and b", "a, b and c".
+#[must_use]
+pub fn listed<S: AsRef<str>>(items: &[S]) -> String {
+    let items: Vec<&str> = items.iter().map(AsRef::as_ref).collect();
+    match items.as_slice() {
+        [] => String::new(),
+        [one] => (*one).to_owned(),
+        [init @ .., last] => format!("{} and {last}", init.join(", ")),
+    }
+}
+
 /// `noun` with its indefinite article: "an act", "a line".
 #[must_use]
 pub fn with_article(noun: &str) -> String {

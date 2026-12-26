@@ -25,7 +25,7 @@ use suzatary_io_access::http::Ureq;
 use suzatary_io_chains::objects::Objects;
 use suzatary_io_chains::plugin_store::{How, PluginStore};
 use suzatary_io_local::clock::SystemClock;
-use suzatary_mail::mail::account::MailAccount;
+use suzatary_mail::mail::account::Roster;
 use suzatary_os::durable;
 use suzatary_os::present::Present as _;
 use suzatary_plugin::{Budget, Effects, Fetch, Host, Hosted, Run, Source, Wall};
@@ -137,7 +137,7 @@ pub(crate) enum Placed {
 /// `manifest` in the role the accounts and its bundle's world give it; a reader is not loaded.
 pub(crate) fn place(
     manifest: &Manifest,
-    accounts: &[MailAccount],
+    accounts: &Roster,
     (host, roots): (&Host, &Roots),
 ) -> Placed {
     if let Some(reader) = Role::reading(manifest.name(), accounts) {
@@ -171,7 +171,7 @@ fn sync_all(path: &Path, args: &SyncArgs) -> anyhow::Result<()> {
     };
     let roots = roots(&instance, &args.bundles);
     let host = Host::new(Budget::default()).context("starting the plugin host")?;
-    let accounts = instance.mail.accounts.accounts();
+    let accounts = &instance.mail.accounts;
     let mut chosen: Vec<(&Manifest, Result<Source, String>)> = Vec::new();
     let mut refused: Vec<String> = Vec::new();
     for manifest in asked {
