@@ -5,9 +5,9 @@ import once from "../algebra/once"
 
 export namespace compiler {
   // `fetch` ends at the response's headers; `instantiate` is the body's download and its compile, which overlap.
-  export type Phases = { readonly fetch: number; readonly instantiate: number; readonly bytes: number }
+  type Phases = { readonly fetch: number; readonly instantiate: number; readonly bytes: number }
 
-  export type Compiled =
+  type Compiled =
     | { readonly type: "Html"; readonly html: string }
     | { readonly type: "Failed"; readonly errors: readonly string[] }
 
@@ -18,7 +18,7 @@ export namespace compiler {
   // at `/state.json`.
   export type World = { readonly compile: (main: string, state: string) => Compiled }
 
-  export type Typst = {
+  type Typst = {
     readonly world: (files: Files) => World
     readonly phases: Phases
   }
@@ -35,7 +35,7 @@ export namespace compiler {
   )
 
   // The module's answer, read into a value; a warning is not a failure (html export always warns that it is new).
-  export const read = (text: string): Compiled => {
+  const read = (text: string): Compiled => {
     const r = answer(text)
     if (r.type === "Error") return { type: "Failed", errors: [`the typesetter answered an unexpected shape: ${r.e}`] }
     const errors = r.v.diagnostics.filter(x => x.severity === "error").map(x => x.message)

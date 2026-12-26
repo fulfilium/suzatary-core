@@ -8,7 +8,7 @@
 import assert from "node:assert/strict";
 import { cpSync, rmSync, writeFileSync } from "node:fs";
 
-import { CHAIN_LITERALS, PHONE, WRITE_BASE, answered, atTheTerminal, converse, everyTodo, fold, freshConversation, openInbox, required, rerunTriage, rerunTriageAt, reveal, row, suite, trustThisDevice, untilReplica, rowDone, rowTitle, ADD_HANDLE, ROWS, rowActs, openEditSheet, EDIT_SAVE, EDIT_SHEET, letIn, piledSays, shownTodos } from "./harness";
+import { CHAIN_LITERALS, PHONE, WRITE_BASE, answered, atTheTerminal, converse, everyTodo, fold, freshConversation, openInbox, required, rerunTriage, rerunTriageAt, reveal, row, suite, trustThisDevice, untilReplica, rowDone, rowTitle, ADD_HANDLE, ROWS, rowActs, openEditSheet, EDIT_SAVE, EDIT_SHEET, letIn, piledSays, shownTodos, doneFromList } from "./harness";
 import cast from "../test/cast";
 
 const { todos, owner } = cast.world;
@@ -440,29 +440,15 @@ app.scene("journey 9: a goal is picked on a todo's page, its level typed and sav
  * copies this tree's over it and names the new build in its build file. */
 const BEFORE = required("E2E_BASE_BEFORE");
 
-/** The page of the release before draws the markup that release drew: a line in `.tree`, or a peek of its folded group, and
- * Done in what the line opens. Once a release holds the rows of `ROWS`, these two go and the scene uses `openLine` and `rowDone`. */
-const listed = (todo: string): string => `document.querySelector('.tree :is(.row, .peek)[data-todo="${todo}"]') !== null`;
-const doneBefore = async (todo: string): Promise<void> => {
-  const line = `.tree .row[data-todo="${todo}"]`;
-  if (await page.evaluate<boolean>(`document.querySelector('${line}') === null`)) {
-    await answered(page, `the group folding ${todo}`, () =>
-      page.clickNode(`document.querySelector('.tree .peek[data-todo="${todo}"]').closest("section.group").querySelector(".groupfold > .prosopon-fold")`));
-  }
-  await answered(page, `the line of ${todo}`, () => page.click(`${line} .rowmain`));
-  const button = `.rowopen[data-todo="${todo}"] .act-done`;
-  await page.waitFor(`document.querySelector('${button}') !== null`);
-  await answered(page, "Done on a page of the release before", () => page.click(button));
-};
-
 app.scene("journey 6: a page of the release before, under a deploy of this build, takes a tap, reloads itself and says so, or keeps the tap until its Reload", async () => {
   const done = laps(6);
   await trustThisDevice(page, BEFORE, required("E2E_BEFORE_INSTANCE"));
   const id = todos.high.id;
   await page.viewport(PHONE[0], PHONE[1], "Finger");
   await page.navigate(`${BEFORE}/#/`);
-  await page.waitFor(listed(id));
+  await page.waitFor(`document.querySelector("${ROWS}") !== null`);
   await untilReplica(page);
+  await reveal(page, id);
   done("the release before loads cold");
   assert.deepEqual(
     await page.evaluate<string[]>(`performance.getEntriesByType("resource").map((e) => new URL(e.name).pathname).filter((p) => p.endsWith("/app.js"))`),
@@ -475,7 +461,7 @@ app.scene("journey 6: a page of the release before, under a deploy of this build
   cpSync("web/dist", dist, { recursive: true });
   writeFileSync(required("E2E_BEFORE_BUILD"), "e2e-now\n");
 
-  await doneBefore(id);
+  await doneFromList(page, id);
   // A box of a newer contract refuses the old page's act; the page keeps it and offers the new build.
   const landed = `fetch("/api/fold").then((r) => r.json()).then((b) => b.entries.some((e) => e.todo === "${id}" && e.state === "completed"))`;
   const offered = `document.querySelector(".updatedreload") !== null`;
@@ -513,7 +499,7 @@ app.scene("journey 10: the most urgent action stands on the first screen, Done p
   await page.waitFor(`document.querySelector('${row(urgent)}') === null && ${piledSays(urgent)} !== ""`);
   await page.waitFor(`${state}.then((s) => s === "completed")`);
   done("it is done, in the pile and on the chain");
-  await answered(page, "Undo", () => page.click("#toast .prosopon-toastact"));
+  await answered(page, "Undo", () => page.click("#toast:not([hidden]) .prosopon-toastact"));
   await page.waitFor(`document.querySelector('${row(urgent)}') !== null`);
   await page.waitFor(`${state}.then((s) => s === "open")`);
   assert.deepEqual(await shownTodos(page), listed, "every line stands where it stood");

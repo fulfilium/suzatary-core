@@ -4,7 +4,7 @@ import { el } from "./dom"
 import { chevronIcon } from "./icons"
 import address from "../shell/address"
 
-export interface Mounted {
+interface Mounted {
   readonly destroy: () => void
 }
 

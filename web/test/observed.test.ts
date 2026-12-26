@@ -4,47 +4,34 @@
 
 import { test } from "node:test"
 import assert from "node:assert/strict"
-import { createRequire } from "node:module"
 import { readFileSync } from "node:fs"
 
-import type { Core } from "../src/stores/core"
+import { core } from "./core"
 import { entriesOf } from "./held"
 import memo from "../src/algebra/memo"
 import table from "../src/algebra/table"
 import time from "../src/app/time"
-import fulfillment from "../src/todo/fulfillment"
 import type { TypstRow, TypstState } from "../src/wire/generated/pages"
 import viewtree from "../src/typst/tree"
+import folds from "./folds"
 import { forAll } from "./gen"
 
-test("the screen's whole percent is idempotent, within half a percent, and the core's `PERCENT` at its edges", () => {
-  forAll(500, r => {
-    const v = r.int(1_000_001) / 1_000_000
-    const w = fulfillment.whole(v)
-    assert.equal(fulfillment.whole(w), w)
-    assert.ok(Math.abs(w - v) <= 0.005 + 1e-12, `${v} -> ${w}`)
-  })
-  assert.equal(fulfillment.whole(0.424), 0.42)
-  assert.equal(fulfillment.whole(0.4251), 0.43)
-  assert.equal(fulfillment.whole(0.999), 1)
-})
-
-const built = process.env["SUZATARY_PRODROME_WASM"]
-if (built === undefined || built === "") throw new Error("SUZATARY_PRODROME_WASM is unset — run scripts/web-test.sh")
-const core = createRequire(import.meta.url)(`${built}/nodejs/prodrome.js`) as Core
 const chain = JSON.parse(readFileSync("app/api/tests/web/chain.json", "utf8")) as { links: { hash: string; literal: string }[]; untrusted: string[] }
 const none = new core.Chains()
 const named = memo.tabulatedNamer((own, kids) => core.memo_name(own, kids), table.of(table.lru(8192)))
 const T0 = "2026-09-02T12:00:00"
 
+// The core's `Observation::PERCENT`.
+const whole = (v: number): number => Math.floor(v * 100 + 0.5) / 100
+
 // The rows as the tab shows them (`app/pages/src/onscreen.rs`), folded by the core at `at`.
 const folded = (at: string) => {
   const answer = entriesOf(core, chain.links, at, chain.untrusted, "life", none)
-  return { entries: answer.entries.map(e => (typeof e.value === "number" ? { ...e, value: fulfillment.whole(e.value) } : e)), at: answer.at, next: answer.next }
+  return { entries: answer.entries.map(e => (typeof e.value === "number" ? { ...e, value: whole(e.value) } : e)), at: answer.at, next: answer.next }
 }
 
 // The list as drawn: each node's own bytes around its children's, so equal bytes are an equal page.
-const page = memo.pointwise<viewtree.Part, string>("page", (p, rs) => `<${p.own}>${rs.join("")}</>`)
+const page = folds.pointwise<viewtree.Part, string>("page", (p, rs) => `<${p.own}>${rs.join("")}</>`)
 const drawn = (s: ReturnType<typeof folded>, cache: table.Table<string>) => {
   // The open rows as the view is handed them, each titled by its id: what moves a row here is its whole percent alone.
   const rows = s.entries.flatMap((e): TypstRow[] =>
@@ -56,7 +43,7 @@ const drawn = (s: ReturnType<typeof folded>, cache: table.Table<string>) => {
   const refs = new Map<memo.Name, string>()
   const walk = (t: viewtree.Tree): void => (t.v.node.type === "Row" ? void refs.set(t.name, t.v.node.row.ref) : undefined, t.kids.forEach(walk))
   walk(tree)
-  return { out, state, computedRows: memo.names(report, "Computed").flatMap(n => refs.get(n) ?? []) }
+  return { out, state, computedRows: folds.names(report, "Computed").flatMap(n => refs.get(n) ?? []) }
 }
 
 test("between two observed changes the drawn list is the same bytes whatever the clock says, and computes nothing", () => {

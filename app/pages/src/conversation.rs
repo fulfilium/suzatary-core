@@ -24,6 +24,7 @@ use ts_rs::TS;
 use viewtree::Attr::{AriaLabel, Class, Data, Disabled, Hidden, Href, Tabindex, Title, Type};
 use viewtree::kit::Reading;
 use viewtree::node::el;
+use viewtree::state::ObjectKey;
 use viewtree::{Node, Program, Tag, view};
 
 use crate::answer::{self, Dressable, Dressed, Worn};
@@ -557,6 +558,10 @@ impl Program for Conversation {
     }
 
     crate::runtime::holds_input!();
+
+    fn unanswered(m: &Model) -> BTreeSet<ObjectKey> {
+        m.cards.unended(|k| row(m, k)).collect()
+    }
 
     fn subscriptions(m: &Model) -> Listening<Hold, Ask, Stream> {
         let [places, resting] = Restore::watching();

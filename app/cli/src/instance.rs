@@ -240,6 +240,24 @@ impl Instance {
         Self::beside(file, data)
     }
 
+    /// The secret store `init` asks before the instance file exists, declared as [`Instance::of`]
+    /// declares it, since the code root may be read-only.
+    pub(crate) fn store_before(
+        file: &Path,
+        repo: &Path,
+        data: &Path,
+        env: &Env,
+    ) -> suzatary_io_access::secrets::Secretspec {
+        let code = Self::code_root_in(Self::repo_beside(file, repo), env.code());
+        let data = DataRoot(Self::data_beside(file, data));
+        Declarations::new(
+            code.join("secretspec.toml"),
+            Paths::of(&data, None, env).secretspec,
+            Settables::default(),
+        )
+        .store()
+    }
+
     /// `requests/` in the data tree, pushed.
     #[must_use]
     pub fn requests(&self) -> PathBuf {

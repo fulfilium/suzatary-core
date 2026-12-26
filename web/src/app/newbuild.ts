@@ -15,7 +15,7 @@ import site from "./site"
 import tab from "./tab"
 
 export namespace newbuild {
-  export type About = { readonly version: string; readonly build: string }
+  type About = { readonly version: string; readonly build: string }
 
   // `/api/about` read as the worker reads it: two strings, a missing one blank. It is what this page asks when an
   // answer is misread, so it is never misread itself, and one misread is one more ask, never a loop.
@@ -27,7 +27,7 @@ export namespace newbuild {
     return lo.val({ version: field("version"), build: field("build") })
   }
 
-  export type State =
+  type State =
     | { readonly type: "None" }
     | { readonly type: "Updated"; readonly version: string; readonly revision: string }
     | { readonly type: "Offered"; readonly to: string; readonly version: string }
@@ -35,17 +35,17 @@ export namespace newbuild {
     | { readonly type: "Leaving"; readonly version: string }
   // The box named the build it serves; this page started on a build this device has not announced; the reader
   // dismissed the line, or pressed Reload.
-  export type Event =
+  type Event =
     | { readonly type: "Served"; readonly about: About }
     | { readonly type: "Started"; readonly version: string; readonly revision: string }
     | { readonly type: "Dismiss" }
     | { readonly type: "Reload" }
 
-  export const NONE: State = { type: "None" }
+  const NONE: State = { type: "None" }
 
   // `own` is this page's build. No build named is no answer; a build taken back is no longer offered; a dismissed one
   // stays dismissed until a newer one; nothing calls a pressed Reload back.
-  export const step = (own: string, s: State, e: Event): State => {
+  const step = (own: string, s: State, e: Event): State => {
     if (s.type === "Leaving") return s
     switch (e.type) {
       case "Served": {
@@ -69,16 +69,16 @@ export namespace newbuild {
 
   // A page whose build's code would not load moves to the box's build, at its address, when the box serves another;
   // otherwise it stays, so it never reloads in a loop.
-  export type Lost = { readonly type: "Moved" } | { readonly type: "Unloaded" }
+  type Lost = { readonly type: "Moved" } | { readonly type: "Unloaded" }
   export const lost = (own: string, served: string): Lost => (served !== "" && served !== own ? { type: "Moved" } : { type: "Unloaded" })
 
-  export const line = (s: State): shell.Line =>
+  const line = (s: State): shell.Line =>
     s.type === "Updated" ? { type: "Updated", version: s.version, revision: s.revision }
     : s.type === "Offered" ? { type: "Ready", version: s.version }
     : s.type === "Leaving" ? { type: "Leaving", version: s.version }
     : { type: "None" }
 
-  export type Acts = { readonly reload: () => void; readonly dismiss: () => void }
+  type Acts = { readonly reload: () => void; readonly dismiss: () => void }
 
   export const view = (l: shell.Line, acts: Acts): Node[] => {
     const button = (label: string, cls: string, run: () => void) => el("button", { type: "button", class: cls, onclick: run }, label)
@@ -106,7 +106,7 @@ export namespace newbuild {
 
   // `check` whenever the page may have missed a deploy (a start, a reconnect, a 426, an answer it cannot read); `lost`
   // when a page's code would not load; and the line's two presses.
-  export type Builds = { readonly check: () => Promise<void>; readonly lost: () => Promise<Lost>; readonly acts: Acts }
+  type Builds = { readonly check: () => Promise<void>; readonly lost: () => Promise<Lost>; readonly acts: Acts }
 
   export const machine = (own: shell.Build, fx: Effects): Builds => {
     const name = shell.named(own)

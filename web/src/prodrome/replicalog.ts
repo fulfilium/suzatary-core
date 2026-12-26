@@ -45,20 +45,20 @@ export namespace replicalog {
   }
 
   // One frame, by the place it was appended at.
-  export type Frame = { readonly at: number; readonly bytes: Uint8Array }
+  type Frame = { readonly at: number; readonly bytes: Uint8Array }
 
   type Snapshot = { readonly through: number; readonly bytes: Uint8Array }
   const Snapshot = d.obj<Snapshot>({ through: d.num, bytes: d.bytes })
 
   // A row that is no frame, with the value read at its place.
-  export type Stray = { readonly at: number; readonly value: unknown }
+  type Stray = { readonly at: number; readonly value: unknown }
 
   // The snapshot row: none, a snapshot, or a row that is no snapshot, with the value read.
   type SnapshotRow = { readonly type: "None" } | { readonly type: "Read"; readonly snapshot: Snapshot } | { readonly type: "Stray"; readonly value: unknown }
 
   // What this tab reads of the log: the whole of it, its snapshot if any and every frame after it, which the tab loads;
   // or the frames another tab appended after this tab's place, in order.
-  export type Kept =
+  type Kept =
     | { readonly from: "Start"; readonly snapshot: SnapshotRow; readonly frames: readonly Frame[]; readonly strays: readonly Stray[] }
     | { readonly from: "After"; readonly frames: readonly Frame[]; readonly strays: readonly Stray[] }
 
@@ -85,13 +85,13 @@ export namespace replicalog {
   export type Taken = { readonly taken: boolean; readonly unread: string | null }
   // What a load read again of the parts earlier loads set aside as unread: those that read, folded into the core, and how
   // many of an earlier form were dropped.
-  export type Reread = { readonly folded: readonly Part[]; readonly dropped: number }
+  type Reread = { readonly folded: readonly Part[]; readonly dropped: number }
 
   // How an append ended: the log goes on from what this tab read, or it began again and is to be read whole.
-  export type Appended = "Kept" | "BeganAgain"
+  type Appended = "Kept" | "BeganAgain"
 
   // How a compaction or a reset ended: done, or this tab is behind another's writes and reads them first.
-  export type Folded = "Done" | "Behind"
+  type Folded = "Done" | "Behind"
 
   export type T = {
     // The snapshot and every frame after it, in one transaction: this tab's place is where they end. The read `ahead`

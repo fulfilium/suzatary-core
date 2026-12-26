@@ -15,7 +15,7 @@ import { atTheTerminal, pairAtTheBox, PHONE, SIGNED_POST, suite, unfolded, WRITE
 
 const app = await suite("pairing", PHONE);
 
-const toast = `document.querySelector("#toast")?.textContent ?? ""`;
+const toast = `document.querySelector("#toast:not([hidden])")?.textContent ?? ""`;
 const keyLine = `document.querySelector(".settingskey")?.textContent ?? ""`;
 
 // A key nobody trusted in this browser's place, as "Use a new key on this device" makes one: its public half.

@@ -17,9 +17,9 @@ export namespace shell {
     | { type: "Takeover" }
     | { type: "Kept"; kept: Kept }
     | { type: "Pass" }
-  export type Cache = { type: "Build"; id: string } | { type: "Content" } | { type: "Heard" } | { type: "Foreign" }
+  type Cache = { type: "Build"; id: string } | { type: "Content" } | { type: "Heard" } | { type: "Foreign" }
   // What a page running a build says of it, by the builds this device last ran: nothing on its first, once on a new one.
-  export type News = { type: "Known" } | { type: "First"; id: string } | { type: "New"; id: string }
+  type News = { type: "Known" } | { type: "First"; id: string } | { type: "New"; id: string }
   // The line across the top: the build this page started on, said once per device, a served build the reader may load, or
   // the one they pressed Reload for.
   export type Line =
@@ -51,7 +51,7 @@ export namespace shell {
   export const build = (id: string): Build => (id === "" || id === DEV ? { type: "Dev" } : { type: "Stamped", id })
   // The name a build's files are loaded under, `dev` for a dev binary, as the box serves them.
   export const named = (b: Build): string => (b.type === "Stamped" ? b.id : DEV)
-  export const BUILT = "b/"
+  const BUILT = "b/"
   // Where the box names the build it serves, beside the files (`serve::versioned`).
   export const CURRENT = "b/current"
   // Where a hidden frame navigates so that the browser tries a waiting worker's takeover again; the worker answers it with

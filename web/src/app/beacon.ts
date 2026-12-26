@@ -10,10 +10,10 @@ import type { Route } from "../wire/generated/pages"
 export namespace beacon {
   export type Kind = "error" | "rejection" | "core" | "finding"
   // The page is the route's kind, "" before the desk has read the address: its address can hold a todo's text or a mail search.
-  export type Page = Route["type"] | ""
+  type Page = Route["type"] | ""
   export type Report = { kind: Kind; build: string; agent: string; page: Page; message: string; stack: string }
   export type Where = { build: string; agent: string; page: Page }
-  export type Sent = { count: number; seen: ReadonlySet<string> }
+  type Sent = { count: number; seen: ReadonlySet<string> }
 
   export const MOST = 10
   const MESSAGE_CHARS = 500
@@ -39,7 +39,7 @@ export namespace beacon {
   export const step = (s: Sent, r: Report): Sent =>
     s.count >= MOST || s.seen.has(key(r)) ? s : { count: s.count + 1, seen: new Set([...s.seen, key(r)]) }
 
-  export type Effects = { post: (r: Report) => Promise<unknown>; build: () => Promise<string>; where: () => Omit<Where, "build"> }
+  type Effects = { post: (r: Report) => Promise<unknown>; build: () => Promise<string>; where: () => Omit<Where, "build"> }
 
   const reports = source.create<Sent, Report>(none, step)
   let effects: Effects | null = null
@@ -53,7 +53,7 @@ export namespace beacon {
       .then(build => reports.dispatch(of(kind, thrown, { build, ...fx.where() })))
   }
 
-  export const post = (r: Report): Promise<unknown> => fetch("/api/client-errors", http.actRequest(r satisfies ClientReport))
+  const post = (r: Report): Promise<unknown> => fetch("/api/client-errors", http.actRequest(r satisfies ClientReport))
 
   export const install = (fx: Effects = live()): void => {
     if (effects !== null) return

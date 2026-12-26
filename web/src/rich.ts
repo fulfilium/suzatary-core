@@ -41,7 +41,7 @@ function parse(html: string): DocumentFragment {
 }
 
 /** The box's tripwire, handed in from the core: one implementation, never a copy here. */
-export type Tripwire = (html: string) => string | undefined;
+type Tripwire = (html: string) => string | undefined;
 
 /** A page the tab compiled: its body's elements, or the tripwire's reason. Refused whole, never edited. */
 export type Checked =
@@ -59,11 +59,6 @@ function bodyOf(document: string): string {
 export function checked(document: string, tripwire: Tripwire): Checked {
   const reason = tripwire(document);
   return reason === undefined ? { type: "Elements", elements: [...parse(bodyOf(document)).children] } : { type: "Refused", reason };
-}
-
-/** A page typst rendered whole, as its top-level elements, so the caller can place each one. */
-export function elements(html: string): Element[] {
-  return [...parse(html).children];
 }
 
 /** typst's HTML as the strings around its holes, each hole filled with a node. The strings are parsed as one, so a hole

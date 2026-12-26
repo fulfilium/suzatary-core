@@ -1,5 +1,6 @@
 use crate::cards::*;
 use crate::common::*;
+use viewtree::program::{Covered, Hearing};
 
 fn overview() -> impl Strategy<Value = Value> {
     let line = |n: u8, standing: Value, cards: Value| {
@@ -397,6 +398,96 @@ fn a_value_typed_on_another_line_is_not_kept() {
     let recorded: Value = serde_json::from_str(&recorded).expect("the recording");
     let (_, sent) = value_sent(recorded["before"].as_array().expect("inputs"));
     assert_eq!(sent, [typed_field(None)]);
+}
+
+/// THE END OF WHAT THIS TAB BEGAN IS DRAWN AT ONCE: whether or not the page heard the box was at it,
+/// a failure in the card's rows, and a success in those rows and in the overview that drops the card
+/// from its line, in either order, wait behind no updates line. They do wait on a page that said no
+/// yes to the card, and on one whose device did not keep the yes.
+#[test]
+fn what_this_tab_began_is_drawn_when_it_ends() {
+    let recorded: Value = serde_json::from_str(include_str!("allow.json")).expect("the recording");
+    let before = recorded["before"].as_array().expect("inputs");
+    let last = |ask: &str| {
+        let mut ones = before.iter();
+        ones.rfind(|one| one["ask"] == ask)
+            .expect("it was read")
+            .clone()
+    };
+    let mut running = last("rows:cards:setup");
+    let row = &mut running["reading"]["v"]["body"]["proposals"][0];
+    let tries = row["tries"].as_u64().unwrap_or_default();
+    row["state"] = "started".into();
+    row["tries"] = (tries + 1).into();
+    let mut done = running.clone();
+    let row = &mut done["reading"]["v"]["body"]["proposals"][0];
+    row["state"] = "acted".into();
+    row["card"]["answers"] = json!([]);
+    let mut failed = running.clone();
+    failed["reading"]["v"]["body"]["proposals"][0]["state"] = "failed".into();
+    let mut overview = last("overview");
+    let groups = overview["reading"]["v"]["body"]["groups"].as_array_mut();
+    for group in groups.expect("groups") {
+        for line in group["lines"].as_array_mut().expect("lines") {
+            let cards = line["cards"].as_array_mut().expect("cards");
+            cards.retain(|card| card != "proposal:setup/0");
+        }
+    }
+    let refused = settings::Msg::Host(Box::new(Input::Answered {
+        ask: settings::Ask::Card(card::Asking::Act {
+            key: card::Key {
+                conversation: "setup".to_owned(),
+                index: 0,
+            },
+            then: card::Then { yes: true },
+        }),
+        answer: Answer::Refused {
+            status: 403,
+            words: "this device only reads".to_owned(),
+        },
+    }));
+    // What the page made of its yes, and whether that makes the end its own.
+    let yeses = [
+        (None, false),
+        (Some(None), true),
+        (Some(Some(refused)), false),
+    ];
+    for (yes, own) in &yeses {
+        for heard in [true, false] {
+            for ends in [&[&done, &overview][..], &[&overview, &done], &[&failed]] {
+                let mut rt = if let Some(answer) = yes {
+                    let mut rt = value_sent(before).0;
+                    answer.clone().map(|answer| rt.step(answer));
+                    rt
+                } else {
+                    let (mut rt, _) = Runtime::<settings::Settings>::start(settings::Flags {
+                        context: context(true),
+                        at: settings::Section::Top,
+                    });
+                    for one in before {
+                        rt.step(scene_input(one));
+                    }
+                    rt
+                };
+                if heard {
+                    rt.step(scene_input(&running));
+                }
+                // A page with no row on the screen takes every reading, so report all of them.
+                rt.look(None, &(0..10_000).collect::<Vec<_>>());
+                for end in ends {
+                    rt.hear(scene_input(end), Hearing::Reading, &Covered::default());
+                }
+                assert_eq!(
+                    rt.waiting() == 0,
+                    *own,
+                    "yes: {}, own: {own}, heard: {heard}, the {} read first of {}",
+                    yes.is_some(),
+                    ends[0]["ask"],
+                    ends.len()
+                );
+            }
+        }
+    }
 }
 
 proptest! {

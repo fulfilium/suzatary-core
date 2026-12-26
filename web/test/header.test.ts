@@ -4,24 +4,27 @@
 
 import { test } from "node:test"
 import assert from "node:assert/strict"
-import { createRequire } from "node:module"
 
 import rehearsal from "../src/pages/rehearsal"
 import time from "../src/app/time"
-import { when } from "../src/view/format"
 import type { Bar, Held, NavView, OnscreenEvent, OnscreenFold, OutboxStepped, ShellAsk, StaleBanner, StreamLink, Tab, UnsentOutbox } from "../src/wire/generated/pages"
+import { required } from "./built"
 import { forAll, type Rng } from "./gen"
+import { minute } from "./zones"
 
 type Views = { readonly ask: (json: string) => string; readonly Onscreen: new () => { step: (e: string) => string | undefined; ask: (q: string) => string } }
-const built = process.env["SUZATARY_VIEWS_WASM"]
-if (built === undefined || built === "") throw new Error("SUZATARY_VIEWS_WASM is unset — run scripts/web-test.sh")
-const views = createRequire(import.meta.url)(`${built}/nodejs/views.js`) as Views
+const views = required("SUZATARY_VIEWS_WASM", "views") as Views
 const ask = <A>(q: ShellAsk): A => JSON.parse(views.ask(JSON.stringify(q)))
 
 // ---- the rules as they stood in `shell/stale.ts`, `shell/outbox.ts` and `shell/chrome.ts`, frozen ----
 
 type Live = "unknown" | "on" | "off"
 type Why = { type: "Offline" } | { type: "Unheard"; since: number } | { type: "Old"; since: number }
+const when = (ms: number, zone: time.Zone): string => {
+  if (ms === 0) return "an unknown time"
+  const [d, hm] = minute(zone, ms).split(" ")
+  return `${hm ?? ""} on ${d ?? ""}`
+}
 const HIDDEN: StaleBanner = { type: "Hidden" }
 const wasLive = (l: StreamLink): Live => (l.type === "Quiet" ? "unknown" : l.type === "Off" ? "off" : "on")
 const wasWhy = (live: Live, f: OnscreenFold): Why | null =>

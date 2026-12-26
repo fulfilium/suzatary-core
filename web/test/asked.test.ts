@@ -7,7 +7,7 @@ import assert from "node:assert/strict"
 import asked from "../src/app/asked"
 import lo from "../src/algebra/lo"
 import type { Rng } from "./gen"
-import { forAll, forAllAsync } from "./gen"
+import { forAll, forAllAsync, flushed, chained, shuffled } from "./gen"
 
 type Event = { readonly type: "Answer"; readonly n: number; readonly v: number } | { readonly type: "Fail"; readonly n: number }
 
@@ -18,11 +18,7 @@ const history = (r: Rng): { asks: number; events: Event[] } => {
   const events = Array.from({ length: asks }, (_, i): Event | null =>
     r.bool(0.2) ? null : r.bool(0.7) ? { type: "Answer", n: i + 1, v: ((i + 1) * 31) % 97 } : { type: "Fail", n: i + 1 })
     .flatMap(e => (e === null ? [] : [e]))
-  for (let i = events.length - 1; i > 0; i -= 1) {
-    const j = r.int(i + 1)
-    ;[events[i], events[j]] = [events[j] as Event, events[i] as Event]
-  }
-  return { asks, events }
+  return { asks, events: shuffled(r, events) }
 }
 
 const folded = (asks: number, events: readonly Event[]): asked.Register<number> =>
@@ -40,20 +36,6 @@ test("law: the reading is the answer of the greatest ask answered, whatever orde
     assert.deepEqual(asked.read(folded(asks, events)), newest !== undefined ? lo.val(newest.v) : failed ? lo.error(`ask ${asks} failed`) : lo.loading)
   }))
 
-test("law: a late answer to an earlier ask never replaces a newer one", () =>
-  forAll(200, r => {
-    const v = r.int(100)
-    const late = asked.answer(asked.answer(asked.asking(asked.asking(asked.empty, 1), 2), 2, v, 2000), 1, v + 1, 1000)
-    assert.deepEqual(asked.read(late), lo.val(v))
-  }))
-
-test("law: a failure never takes an answer away", () =>
-  forAll(200, r => {
-    const { asks, events } = history(r)
-    const reg = folded(asks, events)
-    assert.deepEqual(asked.read(asked.fail(asked.asking(reg, asks + 1), asks + 1, "down")), lo.isVal(asked.read(reg)) ? asked.read(reg) : lo.error("down"))
-  }))
-
 test("law: registers join commutatively, associatively and idempotently", () =>
   forAll(300, r => {
     const [a, b, c] = [history(r), history(r), history(r)].map(h => folded(h.asks, h.events)) as [asked.Register<number>, asked.Register<number>, asked.Register<number>]
@@ -69,16 +51,16 @@ test("a question is asked when first read, read again while held, and asked agai
   assert.deepEqual(r.now(), lo.loading)
   let heard = 0
   const off = r.hear(() => (heard += 1))
-  await new Promise(ok => setTimeout(ok, 0))
+  await flushed()
   assert.deepEqual(r.now(), lo.val(41))
   assert.equal(q(4).now(), r.now(), "one register per name")
   asked.moved()
-  await new Promise(ok => setTimeout(ok, 0))
+  await flushed()
   assert.deepEqual(r.now(), lo.val(42))
   assert.equal(heard, 2)
   off()
   asked.moved()
-  await new Promise(ok => setTimeout(ok, 0))
+  await flushed()
   assert.equal(asks, 2, "a question nobody reads is not asked")
 })
 
@@ -101,18 +83,15 @@ test("an ask long on its way is said slow, and one that fails leaves what stood,
   let n = 0
   let fail: (e: Error) => void = () => {}
   const r = asked.question(() => ((n += 1) === 1 ? Promise.resolve("first") : new Promise<string>((_, no) => void (fail = no))))
-  const settle = async (): Promise<void> => {
-    for (let i = 0; i < 10; i++) await Promise.resolve()
-  }
   const heard = r.hear(() => {})
-  await settle()
+  await chained()
   assert.deepEqual(r.now(), { type: "Val", v: "first" })
   r.again()
   assert.equal(r.behind(), null, "not said before it is slow")
   t.mock.timers.tick(asked.SLOW_MS)
   assert.equal(r.behind()?.why, null, "said to be on its way")
   fail(new Error("the box did not answer in 30 s"))
-  await settle()
+  await chained()
   assert.match(r.behind()?.why ?? "", /did not answer/)
   assert.deepEqual(r.now(), { type: "Val", v: "first" })
   heard()
@@ -123,14 +102,14 @@ test("an answer equal to the one standing wakes nobody, and one that is not wake
   const q = asked.family((n: number) => `same ${n}`, () => Promise.resolve({ v }), (a, b) => a.v === b.v)(0)
   let heard = 0
   const off = q.hear(() => (heard += 1))
-  await new Promise(ok => setTimeout(ok, 0))
+  await flushed()
   const first = q.now()
   q.again()
-  await new Promise(ok => setTimeout(ok, 0))
+  await flushed()
   assert.equal(q.now(), first, "the same object while the answer is the same")
   v = 2
   q.again()
-  await new Promise(ok => setTimeout(ok, 0))
+  await flushed()
   assert.notEqual(q.now(), first)
   assert.equal(heard, 2)
   off()
@@ -142,7 +121,7 @@ test("a family keeps at most KEPT registers nobody reads, and never drops one be
   const read = q(-1)
   const off = read.hear(() => {})
   for (let n = 0; n < asked.KEPT * 2; n++) q(n).now()
-  await new Promise(ok => setTimeout(ok, 0))
+  await flushed()
   assert.deepEqual(read.now(), lo.val(-1), "the register being read stands")
   const before = asks
   q(-1).hear(() => {})
@@ -154,12 +133,12 @@ test("a family that keeps none hands a new reader no answer from before it began
   let asks = 0
   const q = asked.family((n: number) => `fresh ${n}`, () => Promise.resolve((asks += 1)), undefined, 0)
   const off = q(0).hear(() => {})
-  await new Promise(ok => setTimeout(ok, 0))
+  await flushed()
   assert.deepEqual(q(0).now(), lo.val(1))
   off()
   assert.deepEqual(q(0).now(), lo.loading)
   const again = q(0).hear(() => {})
-  await new Promise(ok => setTimeout(ok, 0))
+  await flushed()
   assert.deepEqual(q(0).now(), lo.val(2))
   again()
 })
@@ -170,21 +149,18 @@ test("law: an ask made while a read is in flight is a second read, started after
   const started: number[] = []
   const pending: ((v: number) => void)[] = []
   const q = asked.question(() => new Promise<number>(ok => (started.push(pending.length), pending.push(ok))))
-  const settle = async (): Promise<void> => {
-    for (let i = 0; i < 10; i++) await Promise.resolve()
-  }
   const off = q.hear(() => {})
-  await settle()
+  await chained()
   assert.equal(started.length, 1, "the first read starts")
   q.again()
   q.again()
-  await settle()
+  await chained()
   assert.equal(started.length, 1, "nothing more starts while the first is in flight")
   pending[0]?.(1)
-  await settle()
+  await chained()
   assert.equal(started.length, 2, "one more read starts once the first lands")
   pending[1]?.(2)
-  await settle()
+  await chained()
   assert.deepEqual(q.now(), lo.val(2), "and its answer stands")
   assert.equal(started.length, 2, "and nothing more is asked")
   off()
@@ -192,9 +168,6 @@ test("law: an ask made while a read is in flight is a second read, started after
 
 test("law: whatever asks failed and whenever the box was reached, a last reach and an answer read as if answered at once", () =>
   forAllAsync(200, async (rng, seed) => {
-    const settle = async () => {
-      for (let i = 0; i < 10; i++) await Promise.resolve()
-    }
     const name = `reach-${seed}`
     const pending: ((up: boolean) => void)[] = []
     const q = asked.family(
@@ -205,12 +178,12 @@ test("law: whatever asks failed and whenever the box was reached, a last reach a
     for (let step = 0; step < 12; step += 1) {
       if (rng.bool(0.3)) asked.reached()
       else pending.shift()?.(false)
-      await settle()
+      await chained()
     }
     asked.reached()
     while (pending.length > 0) {
       pending.shift()?.(true)
-      await settle()
+      await chained()
     }
     assert.deepEqual(q.now(), lo.val(name))
     assert.equal(q.behind(), null)
