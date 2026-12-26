@@ -37,7 +37,6 @@ use prodrome_store::store::frontier;
 use suzatary_base::capability::{Clock, Datetime, Rejected, RenderError, Typeset};
 use suzatary_base::chains::{ChainName, ChainPolicy};
 use suzatary_base::refusal::{Answered, Refusal, shown};
-use suzatary_base::tree::{By, Classifier, Monoid, without};
 use suzatary_base::zone::{Moment, Zone};
 use suzatary_cards::settings::overview;
 use suzatary_cards::wire::cards::{AboutPayload, HeldTodo, Offer, Overview, Shipped};
@@ -308,49 +307,6 @@ pub fn todo(
             inward: neighbours(back.get(id)),
         },
         builder: builder.map(ToString::to_string),
-    })
-}
-
-/// The open todos as one tree of terms, each node valued at `t`.
-pub fn tree(
-    chain: &ChainPolicy,
-    set: &ChainSet<'_>,
-    by: wire::TreeBy,
-) -> Answered<wire::TreePayload> {
-    let (at, untrusted) = (set.at(), &chain.untrusted);
-    let (by_hash, sides, rows) = rows(set, &chain.name)?;
-    let members = match by {
-        wire::TreeBy::Flat => without(
-            view::members(&rows, &by_hash),
-            &view::not_actions(&rows, &by_hash),
-        ),
-        wire::TreeBy::Groups | wire::TreeBy::Urgency => view::members(&rows, &by_hash),
-    };
-    let env = Believed::of(sides, at, untrusted)
-        .map_err(|e| Refusal::internal(e.to_string()))?
-        .env;
-    let classifier = match by {
-        wire::TreeBy::Groups => Classifier::by(By::Attachment(view::sections(&rows, &by_hash))),
-        wire::TreeBy::Urgency => Classifier::by(By::Urgency),
-        wire::TreeBy::Flat => Classifier::empty(),
-    }
-    .combine(Classifier::by(By::Ancestry));
-    let prices: BTreeMap<TodoId, f64> =
-        priced::prices(&priced::Rows::new(&rows, &env), set.instant())
-            .into_iter()
-            .filter_map(|(todo, priced)| match priced.price {
-                priced::Price::Open(price) => Some((todo, price)),
-                priced::Price::Missed => None,
-            })
-            .collect();
-    Ok(wire::TreePayload {
-        at: fpl::iso(fpl::instant_of(at)),
-        by,
-        root: view::tree_node(
-            view::tree(&rows, &members, &classifier, &prices, at, &env),
-            &members,
-            &rows.levels.home,
-        ),
     })
 }
 

@@ -260,9 +260,6 @@ pub(crate) fn value<M>(s: Standing<'_>, kind: PieKind) -> Node<M> {
             view! { Span "mark" [pie(v, kind, PieMotion::Settles), view! { Span "markpct" [percent(v)] }] }
         }
         Standing::Absent => view! { Span "mark" [chip("unpriced", "")] },
-        Standing::NotYet(chain) => {
-            view! { Span "mark" {Title => format!("it refers into {}, which this device does not hold yet", crate::listname::said(chain))} [chip("not yet priced", "")] }
-        }
         Standing::OnLoop(text) => {
             view! { Span "mark onloop" {Title => text} [chip("on a loop", "")] }
         }

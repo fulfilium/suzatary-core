@@ -38,7 +38,6 @@ pub mod table;
 pub mod term_json;
 pub mod thirty;
 pub mod topic_target;
-pub mod tree;
 pub mod tripwire;
 pub mod wire {
     //! The web's payloads that every crate names.

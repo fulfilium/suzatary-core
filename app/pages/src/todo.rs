@@ -5,15 +5,15 @@ use crate::part::{Mark, PieKind};
 use prosopon::ToastKind;
 
 use chrono::{Datelike as _, NaiveDate};
-use components::{Disclosure, Fold, Folds, Go, Role as ToggleRole, Switch, Tick, checkbox, toggle};
+use components::layers::Opener;
+use components::{Disclosure, Fold, Folds, Go, Inset, Switch, Tick, button, checkbox};
 use prodrome_json::FromJson;
-use std::collections::{BTreeMap, BTreeSet};
-use std::iter::once;
-use suzatary_api::wire::{Attachment, Levelled, Membership, TodoPayload, UpdateTodo};
-use suzatary_base::escape::{Escaped, unescape_markup};
+use std::collections::BTreeMap;
+use suzatary_api::wire::{TodoPayload, UpdateTodo};
 use suzatary_base::reference::TodoRef;
 use suzatary_base::thirty::{Days, Fork, Thirty as Sampled};
-use suzatary_record::todo::{Cycle, Patch, TodoPatch};
+use suzatary_record::role::SITUATION;
+use suzatary_record::todo::{Patch, TodoPatch};
 use suzatary_record::wire::record::SubTodo;
 use suzatary_record::wire::{Does, Work};
 use suzatary_todo::wire::todo::{
@@ -23,7 +23,7 @@ use suzatary_todo::wire::todo::{
 use suzatary_topics::secretary::build;
 use suzatary_topics::wire::topics::InboxState;
 use ts_rs::TS;
-use viewtree::Attr::{AriaLabel, Class, Data, Disabled, Href, Role, Title, Type};
+use viewtree::Attr::{Class, Data, Disabled, Href, Role, Title, Type};
 use viewtree::kit::Reading;
 use viewtree::node::text;
 use viewtree::{Node, Program, view};
@@ -33,23 +33,26 @@ use crate::chrome::{
     placeholder, state, told, value,
 };
 
-use crate::form::{self, Kind, Markup, PriceMsg, Pricing, Refusal};
-use crate::groups::Chip;
+use crate::editing::{self, Editable, Editing, Stored};
+pub use crate::editing::{EditMsg, WhenKind};
+use crate::form::{self, Refusal};
 use crate::held::{Folded, Prices, Unsents};
+use crate::layers::{Sheeted, raised};
+pub use crate::level::LevelMsg;
+use crate::level::{self, Levelling};
 use crate::pending::{Asks, Heard, Pending};
 use crate::places::{Place, Question};
 use crate::restore::{self, Ends, Restore, Restoring};
 use crate::runtime::{
-    self, Act, AppEffect, Context, Core, Effect, Gate, Input, Kept, Listening, Local, Secret,
-    alert, pressed,
+    self, Act, AppEffect, Context, Core, Effect, Gate, Input, Kept, Listening, Local, When, alert,
+    pressed,
 };
-use crate::serves::{ServesMsg, Serving};
 use crate::todoparts::{
-    Acting, HELPS, NEEDED_FIRST, Read, Standing, Verb, acts, begin, chips, conflicts, event_word,
-    field_word, gained, headline, is_open, kind, markup, moving, naming, said, worded,
+    Acting, NEEDED_FIRST, Read, Standing, Verb, acts, begin, chips, conflicts, event_word,
+    field_word, headline, is_open, kind, markup, said, worded,
 };
 use crate::waiting::InboxRead;
-use crate::zone::{Offset, day_ms, minute, next_day_ms};
+use crate::zone::{Offset, day_ms, minute, next_day_ms, utc_ms};
 use prosopon::{Held, Slot, answered, hold, read, watch};
 use viewtree::Answer;
 
@@ -75,9 +78,10 @@ pub enum Hold {
     Prices,
     Shelf,
     Rested,
+    Inset,
 }
 
-viewtree::kinded!(Hold: Page, Fold, Unsent, Proposals, Asks, Prices, Shelf, Rested);
+viewtree::kinded!(Hold: Page, Fold, Unsent, Proposals, Asks, Prices, Shelf, Rested, Inset);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Write {
@@ -85,9 +89,7 @@ pub enum Write {
     Save,
     Defer,
     Tick { line: usize },
-    Regroup,
     Level,
-    Moves,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -158,53 +160,10 @@ impl Part {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Reprice {
-    Kept,
-    Moved,
-}
-
-#[derive(Debug, Clone)]
-struct Edit {
-    of: Authored,
-    opening: (String, String),
-    was_prose: bool,
-    body: Markup,
-    detail: Markup,
-    waiting: String,
-    reprice: Reprice,
-    price: Pricing,
-    rationale: String,
-    note: String,
-    said: Refusal,
-}
-
-#[derive(Debug, Clone)]
-enum Editing {
-    Shut,
-    Open(Box<Edit>),
-}
-
 #[derive(Debug, Clone)]
 enum Deferring {
     Shut,
     Open { day: String, said: Refusal },
-}
-
-#[derive(Debug, Clone)]
-enum Moving {
-    Shut,
-    Open(Serving),
-}
-
-#[derive(Debug, Clone)]
-enum Levelling {
-    Shut,
-    Open {
-        percent: String,
-        why: String,
-        said: Refusal,
-    },
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -234,28 +193,14 @@ pub struct Model {
     filing: bool,
     thirty: Thirty,
     note: String,
-    edit: Editing,
+    editing: Editing,
+    inset: Inset,
     defer: Deferring,
     level: Levelling,
-    moving: Moving,
     folds: Folds<Part, 3>,
     owed: Owed,
     ticking: BTreeMap<usize, bool>,
     restore: Restore,
-}
-
-#[derive(Debug, Clone)]
-pub enum EditMsg {
-    Toggle(bool),
-    Body(String),
-    Detail(String),
-    Waiting(String),
-    Reprice,
-    Price(PriceMsg),
-    Rationale(String),
-    Note(String),
-    Cancel,
-    Save,
 }
 
 #[derive(Debug, Clone)]
@@ -266,26 +211,17 @@ pub enum DeferMsg {
 }
 
 #[derive(Debug, Clone)]
-pub enum LevelMsg {
-    Toggle(bool),
-    Percent(String),
-    Why(String),
-    Send,
-}
-
-#[derive(Debug, Clone)]
 pub enum Msg {
     Host(Box<Input<Hold, Ask>>),
     Retry,
     Run(Verb),
     Note(String),
     Build,
+    OpenEdit,
     Edit(EditMsg),
     Defer(DeferMsg),
     Level(LevelMsg),
-    Serves(ServesMsg),
     Tick(usize),
-    Regroup(String, Attachment),
     Flip(Part),
     Reset,
     Resetting(Pressing),
@@ -315,10 +251,10 @@ impl Model {
             filing: false,
             thirty: Thirty::Unasked,
             note: String::new(),
-            edit: Editing::Shut,
+            editing: Editing::default(),
+            inset: Inset::NONE,
             defer: Deferring::Shut,
-            level: Levelling::Shut,
-            moving: Moving::Shut,
+            level: Levelling::default(),
             folds: Folds::new(),
             owed: Owed::Nothing,
             ticking: BTreeMap::new(),
@@ -337,6 +273,7 @@ impl Model {
             hold(Hold::Prices, Question::Prices { chain: &self.chain }.path()),
             watch(Hold::Shelf, places),
             watch(Hold::Rested, resting),
+            watch(Hold::Inset, Local::Inset),
         ]
         .into_iter()
         .collect()
@@ -397,8 +334,8 @@ impl Model {
     /// How the page says `e` stands: at the number the box explains, where it explains the one now.
     fn standing<'a>(&'a self, e: &'a Entry) -> Option<Standing<'a>> {
         let prices = match (self.rows(), &self.prices) {
-            (Some(_), Prices::Sent(_)) => Read::Done,
-            (None, Prices::Sent(_)) | (Some(_) | None, Prices::Awaited) => Read::NotYet,
+            (Some(_), Prices::Sent { .. }) => Read::Done,
+            (None, Prices::Sent { .. }) | (Some(_) | None, Prices::Awaited) => Read::NotYet,
         };
         Standing::of_entry(self.explained().unwrap_or(e)).said(e.state, prices)
     }
@@ -503,7 +440,7 @@ impl Model {
             .into_iter()
             .filter(|p| self.fold(*p) == Fold::Open)
             .map(Part::name);
-        let edit = matches!(self.edit, Editing::Open(_)).then_some(EDIT);
+        let edit = (self.editing.fold() == Fold::Open).then_some(EDIT);
         let defer = matches!(self.defer, Deferring::Open { .. }).then_some(DEFER);
         parts.chain(edit).chain(defer).map(str::to_owned).collect()
     }
@@ -523,7 +460,7 @@ impl Model {
         }
         let mut effects = Vec::new();
         if was(EDIT) {
-            effects.extend(self.update(Msg::Edit(EditMsg::Toggle(true))));
+            effects.extend(self.update(Msg::OpenEdit));
         }
         if was(DEFER) {
             effects.extend(self.update(Msg::Defer(DeferMsg::Toggle(true))));
@@ -549,18 +486,33 @@ impl Model {
                     return Vec::new();
                 }
                 self.filing = true;
-                vec![Effect::Other(AppEffect::Act {
-                    act: self.build(),
-                    ask: Ask::Built,
-                    secret: Secret::None,
-                })]
+                vec![runtime::act(Ask::Built, self.build())]
             }
-            Msg::Edit(m) => self.edited(m),
+            Msg::OpenEdit => {
+                let mut editing = std::mem::take(&mut self.editing);
+                let out = self
+                    .stored()
+                    .map_or_else(Vec::new, |stored| editing.open_sheet(&stored));
+                self.editing = editing;
+                out
+            }
+            Msg::Edit(m) => {
+                let mut editing = std::mem::take(&mut self.editing);
+                let out = editing.update(
+                    &self.chain,
+                    self.rows(),
+                    m,
+                    |_| self.stored(),
+                    |_| Ask::Written { write: Write::Save },
+                );
+                self.editing = editing;
+                out
+            }
             Msg::Defer(m) => self.deferred(m),
-            Msg::Level(m) => self.levelled(m),
-            Msg::Serves(m) => self.served(m),
+            Msg::Level(m) => self.level.update(&self.chain, m, |_| Ask::Written {
+                write: Write::Level,
+            }),
             Msg::Tick(line) => self.tick(line),
-            Msg::Regroup(group, how) => self.regroup(group, how),
             Msg::Flip(part) => {
                 self.folds.set(part, self.fold(part).flip()).ok();
                 Vec::new()
@@ -583,35 +535,34 @@ impl Model {
         }
     }
 
+    fn stored(&self) -> Option<Stored<'_>> {
+        let entry = self.entry()?;
+        let page = match &self.page.reading {
+            Reading::Val { v } => v,
+            Reading::Loading | Reading::Error { .. } => return None,
+        };
+        Some(Stored {
+            entry,
+            of: entry.authored.as_ref()?,
+            // A todo whose fulfillment its members make has no goals of its own.
+            does: if page.parts.is_empty() {
+                Editable::of(entry, &page.moves)
+            } else {
+                Editable::Holds
+            },
+            now: utc_ms(self.page_now()),
+        })
+    }
+
     fn write(&mut self, w: Write, update: UpdateTodo) -> Vec<Fx> {
+        if !self.writes() {
+            return Vec::new();
+        }
         let act = Act::Update {
             chain: self.chain.clone(),
             update: Box::new(update),
         };
-        self.keep(w, act)
-    }
-
-    fn keep(&mut self, w: Write, act: Act) -> Vec<Fx> {
-        if !self.writes() {
-            return Vec::new();
-        }
-        vec![Effect::Other(AppEffect::Act {
-            ask: Ask::Written { write: w },
-            act,
-            secret: Secret::None,
-        })]
-    }
-
-    fn regroup(&mut self, group: String, how: Attachment) -> Vec<Fx> {
-        let act = Act::Membership {
-            chain: self.chain.clone(),
-            membership: Box::new(Membership {
-                group,
-                member: self.id.clone(),
-                how,
-            }),
-        };
-        self.keep(Write::Regroup, act)
+        vec![runtime::act(Ask::Written { write: w }, act)]
     }
 
     fn run(&mut self, acting: Acting) -> Vec<Fx> {
@@ -624,6 +575,7 @@ impl Model {
             &self.chain,
             &self.id,
             acting,
+            When::Now,
             note,
             Ask::Written { write },
         )]
@@ -683,38 +635,6 @@ impl Model {
             .collect()
     }
 
-    fn edited(&mut self, m: EditMsg) -> Vec<Fx> {
-        match (m, &mut self.edit) {
-            (EditMsg::Toggle(true), Editing::Shut) => {
-                if let Some(a) = self.entry().and_then(|e| e.authored.clone()) {
-                    self.edit = Editing::Open(Box::new(Edit::of(a)));
-                }
-                Vec::new()
-            }
-            (EditMsg::Toggle(false) | EditMsg::Cancel, Editing::Open(_)) => {
-                self.edit = Editing::Shut;
-                Vec::new()
-            }
-            (EditMsg::Save, Editing::Open(e)) => match e.read() {
-                Err(why) => {
-                    e.said.say(&why);
-                    vec![alert(why)]
-                }
-                Ok(update) => {
-                    e.said.edited();
-                    let note = e.note.trim().to_owned();
-                    self.update_todo(Write::Save, update, note)
-                }
-            },
-            (m, Editing::Open(e)) => {
-                e.said.edited();
-                e.typed(m);
-                Vec::new()
-            }
-            (_, Editing::Shut) => Vec::new(),
-        }
-    }
-
     fn tomorrow(&self) -> String {
         day_ms(
             &self.context.offsets,
@@ -769,119 +689,12 @@ impl Model {
         }
     }
 
-    fn level_now(&self) -> String {
-        self.explained()
-            .or(self.entry())
-            .and_then(|e| e.value?.number())
-            .map_or_else(String::new, form::as_percent)
-    }
-
-    fn levelled(&mut self, m: LevelMsg) -> Vec<Fx> {
-        if let (LevelMsg::Toggle(true), Levelling::Shut) = (&m, &self.level) {
-            self.level = Levelling::Open {
-                percent: self.level_now(),
-                why: String::new(),
-                said: Refusal::default(),
-            };
-            return Vec::new();
-        }
-        let Levelling::Open { percent, why, said } = &mut self.level else {
-            return Vec::new();
-        };
-        match m {
-            LevelMsg::Toggle(true) => Vec::new(),
-            LevelMsg::Toggle(false) => {
-                self.level = Levelling::Shut;
-                Vec::new()
-            }
-            LevelMsg::Percent(p) => {
-                said.edited();
-                *percent = p;
-                Vec::new()
-            }
-            LevelMsg::Why(w) => {
-                said.edited();
-                *why = w;
-                Vec::new()
-            }
-            LevelMsg::Send => match form::percent(percent) {
-                Err(words) => {
-                    said.say(words);
-                    vec![alert(words.to_owned())]
-                }
-                Ok(percent) => {
-                    said.edited();
-                    let act = Act::Level {
-                        chain: self.chain.clone(),
-                        level: Box::new(Levelled {
-                            situation: self.id.clone(),
-                            percent,
-                            why: why.trim().to_owned(),
-                        }),
-                    };
-                    self.keep(Write::Level, act)
-                }
-            },
-        }
-    }
-
-    fn served(&mut self, m: ServesMsg) -> Vec<Fx> {
-        let Moving::Open(form) = &mut self.moving else {
-            if let (ServesMsg::Toggle(true), Some(p)) = (m, self.payload()) {
-                self.moving = Moving::Open(Serving::of(p.moves.first()));
-            }
-            return Vec::new();
-        };
-        match m {
-            ServesMsg::Toggle(true) => {}
-            ServesMsg::Toggle(false) => self.moving = Moving::Shut,
-            ServesMsg::Due(day) => form.due(day),
-            ServesMsg::Typed { goal, level, words } => form.typed(goal, level, words),
-            ServesMsg::Find(words) => form.find(words),
-            ServesMsg::Add(goal) => {
-                return form
-                    .add(goal)
-                    .map(|field| Effect::Focus { field })
-                    .into_iter()
-                    .collect();
-            }
-            ServesMsg::TakeOff(goal) => form.take_off(goal),
-            ServesMsg::Send => {
-                let rows = match &self.fold {
-                    Reading::Val { v } => v.as_ref(),
-                    Reading::Loading | Reading::Error { .. } => None,
-                };
-                return match form.read(&self.id, rows) {
-                    Err(words) => {
-                        let field = form.asked().map(|field| Effect::Focus { field });
-                        once(alert(words)).chain(field).collect()
-                    }
-                    Ok(moved) => {
-                        let act = Act::Moves {
-                            chain: self.chain.clone(),
-                            moves: Box::new(moved),
-                        };
-                        self.keep(Write::Moves, act)
-                    }
-                };
-            }
-        }
-        Vec::new()
-    }
-
     fn page_now(&self) -> i64 {
         self.instant().unwrap_or_else(|| {
             self.today
                 .and_hms_opt(12, 0, 0)
                 .map_or(0, |t| t.and_utc().timestamp_millis())
         })
-    }
-
-    fn group_chips(&self) -> Vec<Chip> {
-        match &self.fold {
-            Reading::Val { v: Some(f) } => f.groups().chips(&self.id),
-            Reading::Val { v: None } | Reading::Loading | Reading::Error { .. } => Vec::new(),
-        }
     }
 
     fn reread(&mut self) {
@@ -892,25 +705,6 @@ impl Model {
             .unwrap_or_default();
         self.ticking
             .retain(|&line, done| held.get(line) != Some(&*done));
-        let now = self.payload().and_then(|p| p.entry.authored.clone());
-        if let (Editing::Open(e), Some(now)) = (&mut self.edit, now) {
-            // Only a change to what the edit reads starts it afresh: Typst's HTML arriving, or a
-            // field it never reads moving, does not.
-            let read = |a: &Authored| {
-                (
-                    a.body.clone(),
-                    a.detail.clone(),
-                    a.waiting_on.clone(),
-                    a.rationale.clone(),
-                    a.spec.clone(),
-                )
-            };
-            if read(&now) == read(&e.of) {
-                e.of = now;
-            } else {
-                **e = Edit::of(now);
-            }
-        }
     }
 
     fn proposals(&self, reading: Reading<Answer>) -> usize {
@@ -1035,6 +829,16 @@ impl Model {
                 self.proposed = self.proposals(reading);
                 Vec::new()
             }
+            Input::Held {
+                ask: Hold::Inset,
+                reading,
+                ..
+            } => {
+                if let Reading::Val { v } = read::<f64>(reading) {
+                    self.inset = Inset::clamped(v);
+                }
+                Vec::new()
+            }
             Input::Answered { ask, answer } => self.answered(ask, answer),
             Input::Moved { .. } | Input::Kept { .. } => Vec::new(),
         }
@@ -1075,28 +879,14 @@ impl Model {
         if let Write::Tick { line } = write {
             self.ticking.remove(&line);
         }
-        let form = match (write, &mut self.edit, &mut self.level) {
-            (Write::Save, Editing::Open(e), _) => Some(&mut e.said),
-            (Write::Defer, _, _) => match &mut self.defer {
+        let form = match write {
+            Write::Save => return self.editing.refused(&self.id, words),
+            Write::Level => return self.level.refused(&self.id, words),
+            Write::Defer => match &mut self.defer {
                 Deferring::Open { said, .. } => Some(said),
                 Deferring::Shut => None,
             },
-            (Write::Level, _, Levelling::Open { said, .. }) => Some(said),
-            (Write::Moves, _, _) => {
-                if let Moving::Open(form) = &mut self.moving {
-                    form.refuse(&words);
-                    return vec![alert(words)];
-                }
-                None
-            }
-            (
-                Write::Act { .. }
-                | Write::Save
-                | Write::Tick { .. }
-                | Write::Regroup
-                | Write::Level,
-                ..,
-            ) => None,
+            Write::Act { .. } | Write::Tick { .. } => None,
         };
         match form {
             Some(said) => {
@@ -1174,11 +964,8 @@ impl Model {
                 said(acting, &title, |of| Ask::Undo { of })
             }
             Write::Save => {
-                self.edit = Editing::Shut;
-                vec![Effect::Toast {
-                    words: "Saved.".to_owned(),
-                    kind: ToastKind::Info,
-                }]
+                self.editing.saved(&self.id);
+                vec![editing::saved()]
             }
             Write::Defer => {
                 let day = match &self.defer {
@@ -1192,19 +979,8 @@ impl Model {
                 }]
             }
             Write::Tick { .. } => Vec::new(),
-            Write::Regroup => vec![Effect::Toast {
-                words: "Its groups are saved.".to_owned(),
-                kind: ToastKind::Info,
-            }],
-            Write::Moves => {
-                self.moving = Moving::Shut;
-                vec![Effect::Toast {
-                    words: "Saved what it does for its goals.".to_owned(),
-                    kind: ToastKind::Info,
-                }]
-            }
             Write::Level => {
-                self.level = Levelling::Shut;
+                self.level.saved(&self.id);
                 vec![Effect::Toast {
                     words: "The level is set.".to_owned(),
                     kind: ToastKind::Info,
@@ -1298,65 +1074,24 @@ impl Model {
         (!held.is_empty()).then(|| view! { Div "cardmeta" [held] })
     }
 
-    fn fulfil(&self, e: &Entry) -> Node<Msg> {
+    fn fulfil(&self, e: &Entry) -> Option<Node<Msg>> {
         let needs = match &self.fold {
             Reading::Val { v: Some(f) } => Some(f.needs(&self.chain)),
             Reading::Val { v: None } | Reading::Loading | Reading::Error { .. } => None,
         };
         let own = self.standing(e).map(worded);
         let waiting = needs
-            .is_some_and(|n| n.waits(&e.todo))
+            .is_some_and(|n| !n.on(&e.todo).is_empty())
             .then(|| chip("waiting", ""));
         let titled = |todo: &str| self.titled(todo);
-        match needs.and_then(|n| n.listed(&e.todo)) {
-            None => {
-                view! { Div "todofulfil" [own.map(|own| view! { Span "todopct" [own] }), waiting] }
-            }
-            Some(listed) => view! { Div "todofulfil" [
-                view! { Span "todopct" {Title => gained(listed).1} [gained(listed).0] },
-                match listed {
-                    Listed::Raised { by, .. } => Some(view! { Span "todoraised" [NEEDED_FIRST, view! { A {Href => Place::Todo(by).href()} [titled(by)] }, own.map(|own| format!(", {own} on its own"))] }),
-                    Listed::Priced { moves, .. } | Listed::Missed { moves } if !moves.is_empty() => self.helps(moves).map(|goals| view! { Span "todoraised" [goals] }),
-                    Listed::Priced { .. } | Listed::Missed { .. } | Listed::Unpriced => Some(view! { Span "todoraised" [moving(listed, &titled)] }),
-                },
-                waiting,
-            ] },
-        }
-    }
-
-    /// The goals of `moves` that nothing else on the page names as this todo's, once the page has
-    /// said which it names.
-    fn helps(&self, moves: &[String]) -> Option<Node<Msg>> {
-        let page = match &self.page.reading {
-            Reading::Loading => return None,
-            Reading::Val { v } => Some(v),
-            Reading::Error { .. } => None,
+        let said = match needs.and_then(|n| n.listed(&e.todo)) {
+            None => own.map(|own| view! { Span "todopct" [own] }),
+            Some(Listed::Raised { by, .. }) => Some(
+                view! { Span "todoraised" [NEEDED_FIRST, view! { A {Href => Place::Todo(by).href()} [titled(by)] }] },
+            ),
+            Some(Listed::Priced { .. } | Listed::Missed { .. } | Listed::Unpriced) => None,
         };
-        let worked = page
-            .into_iter()
-            .flat_map(|p| &p.moves)
-            .flat_map(|work| &work.goals)
-            .map(|does| does.goal.as_str());
-        let held = match &self.fold {
-            Reading::Val { v: Some(f) } => Some(f.groups()),
-            Reading::Val { v: None } | Reading::Loading | Reading::Error { .. } => None,
-        };
-        let named: BTreeSet<&str> = held
-            .iter()
-            .flat_map(|groups| groups.holding(&self.id))
-            .chain(worked)
-            .collect();
-        let rest: Vec<String> = moves
-            .iter()
-            .filter(|goal| !named.contains(goal.as_str()))
-            .cloned()
-            .collect();
-        let said = if rest.len() == moves.len() {
-            HELPS
-        } else {
-            "also helps: "
-        };
-        (!rest.is_empty()).then(|| naming(said, &rest, &|todo| self.titled(todo)))
+        (said.is_some() || waiting.is_some()).then(|| view! { Div "todofulfil" [said, waiting] })
     }
 
     fn body(&self, e: &Entry) -> Vec<Node<Msg>> {
@@ -1409,15 +1144,16 @@ impl Model {
 
     fn edit_panel(&self, e: &Entry) -> Option<Node<Msg>> {
         e.authored.as_ref().filter(|_| self.writes())?;
-        let edit = match &self.edit {
-            Editing::Shut => view! { Div "pickerhead draftform" },
-            Editing::Open(f) => f.view(e.unconfirmed, &self.group_chips()),
-        };
-        let open = matches!(self.edit, Editing::Open(_));
-        let editbox = view! { Div "why editbox" [
-            Disclosure::new("Edit", Fold::of_open(open), "editbody")
-                .drawn("", Msg::Edit(EditMsg::Toggle(!open)), || vec![edit]),
-        ] };
+        let form = self.editing.view(self.rows(), self.today).map(Msg::Edit);
+        let sheet = raised(
+            Sheeted::Edit,
+            "Edit",
+            self.editing.fold(),
+            self.inset,
+            Opener::Page,
+            Msg::Edit(EditMsg::Shut),
+            || form,
+        );
         let defer = is_open(e).then(|| {
             let tomorrow = self.tomorrow();
             let quiet = Refusal::default();
@@ -1427,7 +1163,7 @@ impl Model {
             };
             let inner = vec![
                 view! { Div "draftrow" [
-                    form::day("defer-day", "Defer to this date", Some(self.today), day, said, |d| Msg::Defer(DeferMsg::Day(d))),
+                    form::day("defer-day", "Defer to this date", form::since(self.today), day, said, |d| Msg::Defer(DeferMsg::Day(d))),
                     view! { Button "addbtn" {Type => "button"} @click(Msg::Defer(DeferMsg::Send)) ["Defer"] },
                 ] },
             ];
@@ -1436,49 +1172,16 @@ impl Model {
                     .drawn("", Msg::Defer(DeferMsg::Toggle(!open)), || vec![view! { Div "pickerhead draftform" [inner] }]),
             ] }
         });
-        Some(view! { Div "editpanels" [editbox, self.moves_box(e), defer, self.level_box(e)] })
-    }
-
-    fn moves_box(&self, e: &Entry) -> Option<Node<Msg>> {
-        let payload = self
-            .payload()
-            .filter(|p| is_open(e) && p.parts.is_empty())?;
-        // A store can hold a link from a goal; only this form takes it off.
-        let linked = payload.moves.iter().any(|work| !work.goals.is_empty());
-        (linked || !is_goal(e)).then_some(())?;
-        let (open, form) = match &self.moving {
-            Moving::Shut => (false, None),
-            Moving::Open(form) => (true, Some(form)),
-        };
-        let form = form.map(|form| {
-            form.view(&self.id, self.rows(), self.today)
-                .map(Msg::Serves)
-        });
-        Some(view! { Div "why editbox movesbox" [
-            Disclosure::new("What it does for goals…", Fold::of_open(open), "movesbody")
-                .drawn("", Msg::Serves(ServesMsg::Toggle(!open)), || form.into_iter().collect()),
-        ] })
+        Some(
+            view! { Div "editpanels" [button("Edit", Go::Act(Msg::OpenEdit)), defer, self.level_box(e), sheet] },
+        )
     }
 
     fn level_box(&self, e: &Entry) -> Option<Node<Msg>> {
         is_goal(e).then_some(())?;
-        let quiet = Refusal::default();
-        let (open, percent, why, said) = match &self.level {
-            Levelling::Shut => (false, "", "", &quiet),
-            Levelling::Open { percent, why, said } => (true, percent.as_str(), why.as_str(), said),
-        };
-        let inner = vec![
-            view! { Div "draftrow" [
-                form::compact("level-percent", "Level, a whole percent", "level, 0 to 100", percent, |p| Msg::Level(LevelMsg::Percent(p)), Some(Msg::Level(LevelMsg::Send))),
-                form::compact("level-why", "Why this level", "why this level", why, |w| Msg::Level(LevelMsg::Why(w)), Some(Msg::Level(LevelMsg::Send))),
-                view! { Button "addbtn" {Type => "button"} @click(Msg::Level(LevelMsg::Send)) ["Set level"] },
-            ] },
-            said.view(),
-        ];
-        Some(view! { Div "why editbox levelbox" [
-            Disclosure::new("Set the level…", Fold::of_open(open), "levelbody")
-                .drawn("", Msg::Level(LevelMsg::Toggle(!open)), || vec![view! { Div "pickerhead draftform" [inner] }]),
-        ] })
+        Some(
+            view! { Div "why editbox levelbox" [self.level.view(&e.todo, level::now_of(self.explained().unwrap_or(e))).map(Msg::Level)] },
+        )
     }
 
     fn reading(&self, e: &Entry) -> Node<Msg> {
@@ -1496,18 +1199,15 @@ impl Model {
         let parts = self.payload().and_then(|p| parts(&p.parts));
         let why = match self.standing(e) {
             None | Some(Standing::Absent) => None,
-            Some(
-                Standing::Value(_)
-                | Standing::NotYet(_)
-                | Standing::OnLoop(_)
-                | Standing::Unlinked(_),
-            ) => self.payload().map(|p| {
-                let dated = match self.explained() {
-                    Some(_) => None,
-                    None => Some(as_of(&crate::zone::when(&self.context.offsets, &p.at))),
-                };
-                why(&p.why, dated)
-            }),
+            Some(Standing::Value(_) | Standing::OnLoop(_) | Standing::Unlinked(_)) => {
+                self.payload().map(|p| {
+                    let dated = match self.explained() {
+                        Some(_) => None,
+                        None => Some(as_of(&crate::zone::when(&self.context.offsets, &p.at))),
+                    };
+                    why(&p.why, dated)
+                })
+            }
         };
         view! { Div "reading" [detail, parts, why] }
     }
@@ -1736,13 +1436,9 @@ impl Model {
     fn curve(&self, e: &Entry) -> Option<Node<Msg>> {
         match self.standing(e) {
             Some(Standing::Value(_)) => {}
-            None
-            | Some(
-                Standing::Absent
-                | Standing::NotYet(_)
-                | Standing::OnLoop(_)
-                | Standing::Unlinked(_),
-            ) => return None,
+            None | Some(Standing::Absent | Standing::OnLoop(_) | Standing::Unlinked(_)) => {
+                return None;
+            }
         }
         let inside = match &self.thirty {
             Thirty::Unasked => return None,
@@ -1942,7 +1638,7 @@ fn short(hash: &str) -> Node<Msg> {
 }
 
 fn is_goal(e: &Entry) -> bool {
-    e.authored.as_ref().is_some_and(|a| kind(a) == "situation")
+    e.authored.as_ref().is_some_and(|a| kind(a) == SITUATION)
 }
 
 fn conflicts_block(e: &Entry) -> Option<Node<Msg>> {
@@ -1986,9 +1682,9 @@ fn conflicts_block(e: &Entry) -> Option<Node<Msg>> {
         view! { Li [parts] }
     }).collect::<Vec<_>>()] };
     let number = if is_goal(e) {
-        "a new level under “Set the level…”"
+        "a new level under “Set the level”"
     } else {
-        "a new time “On the calendar”"
+        "a new deadline or repeat"
     };
     Some(view! { Section "conflictbox" {Role => "status"} [
         view! { H2 ["Changed in two places"] },
@@ -2081,173 +1777,6 @@ fn event(
         diff(changes),
         view! { Div "hashes" ["hash ", short(&l.hash)] },
     ] }
-}
-
-impl Edit {
-    fn of(a: Authored) -> Edit {
-        let opened = |stored: &str| match unescape_markup(&Escaped::from_chain(stored.to_owned())) {
-            Ok(p) if p != stored => (p, true),
-            Ok(_) | Err(_) => (stored.to_owned(), false),
-        };
-        let (body, was_body) = opened(&a.body);
-        let (detail, was_detail) = opened(&a.detail);
-        let price = Pricing::of(a.spec.as_deref().and_then(cycle_of));
-        Edit {
-            opening: (body.clone(), detail.clone()),
-            was_prose: was_body || was_detail,
-            body: Markup::of(body),
-            detail: Markup::of(detail),
-            waiting: a.waiting_on.clone(),
-            reprice: Reprice::Kept,
-            price,
-            rationale: String::new(),
-            note: String::new(),
-            said: Refusal::default(),
-            of: a,
-        }
-    }
-
-    fn typed(&mut self, m: EditMsg) {
-        match m {
-            EditMsg::Body(t) => self.body.text = t,
-            EditMsg::Detail(t) => self.detail.text = t,
-            EditMsg::Waiting(w) => self.waiting = w,
-            EditMsg::Reprice => {
-                self.reprice = match self.reprice {
-                    Reprice::Kept => Reprice::Moved,
-                    Reprice::Moved => Reprice::Kept,
-                };
-            }
-            EditMsg::Price(p) => self.price.update(p),
-            EditMsg::Rationale(r) => self.rationale = r,
-            EditMsg::Note(n) => self.note = n,
-            EditMsg::Toggle(_) | EditMsg::Cancel | EditMsg::Save => {}
-        }
-    }
-
-    fn read(&self) -> Result<TodoPatch, String> {
-        let a = &self.of;
-        let (body, detail, waiting) = (
-            self.body.text.trim(),
-            self.detail.text.trim(),
-            self.waiting.trim(),
-        );
-        if body != self.opening.0 && body.is_empty() {
-            return Err("The action line cannot be empty.".to_owned());
-        }
-        let set = |now: &str, was: &str| {
-            if now == was.trim() {
-                Patch::Keep
-            } else {
-                Patch::Set(now.to_owned())
-            }
-        };
-        let mut patch = TodoPatch {
-            body: set(body, &self.opening.0),
-            detail: set(detail, &self.opening.1),
-            waiting_on: if waiting == a.waiting_on || waiting.is_empty() {
-                Patch::Keep
-            } else {
-                Patch::Set(waiting.to_owned())
-            },
-            clear_waiting_on: waiting.is_empty() && !a.waiting_on.is_empty(),
-            ..TodoPatch::default()
-        };
-        if self.reprice == Reprice::Moved {
-            let Some(price) = self.price.read().map_err(str::to_owned)? else {
-                return Err("Pick a cycle, or leave the cycle alone.".to_owned());
-            };
-            let rationale = self.rationale.trim();
-            if rationale.is_empty() {
-                return Err("Say why the cycle is changing.".to_owned());
-            }
-            patch.price = Patch::Set(price);
-            patch.rationale = Patch::Set(rationale.to_owned());
-        }
-        Ok(patch)
-    }
-
-    fn view(&self, unconfirmed: bool, groups: &[Chip]) -> Node<Msg> {
-        let e = |m: EditMsg| Msg::Edit(m);
-        view! { Div "pickerhead draftform" [
-            unconfirmed.then(|| para("meta editprov", "Written by triage and not yet confirmed: saving an edit makes it yours, like confirming it.")),
-            self.was_prose.then(|| para("meta", "Saved in plain text before, so it opens the way you would type it; characters like $ # @ * now read in Typst, which the preview shows.")),
-            self.body.view("body", "what there is to do", |t| Msg::Edit(EditMsg::Body(t))),
-            para("meta", "Typst markup: *bold*, _emphasis_, - lists, #link(\"https://…\")[text]. The preview is what the list shows."),
-            self.detail.view("detail", "what it means, leave it empty to clear it", |t| Msg::Edit(EditMsg::Detail(t))),
-            groups_row(groups),
-            form::compact("edit-waiting", "What it is blocked on", "what it waits for, leave it empty to clear it", &self.waiting, |w| Msg::Edit(EditMsg::Waiting(w)), Some(Msg::Edit(EditMsg::Save))),
-            checkbox("change the cycle", Tick::from(Switch::from(self.reprice == Reprice::Moved)), e(EditMsg::Reprice)),
-            (self.reprice == Reprice::Moved).then(|| view! { Div "editprice" [
-                self.price.view().map(|p| Msg::Edit(EditMsg::Price(p))),
-                form::compact("edit-why", "Why the new cycle", "why this cycle", &self.rationale, |r| Msg::Edit(EditMsg::Rationale(r)), Some(Msg::Edit(EditMsg::Save))),
-            ] }),
-            view! { Div "editactions" [
-                view! { Button "cancelbtn" {Type => "button"} @click(e(EditMsg::Cancel)) ["Cancel"] },
-                view! { Button "addbtn" {Type => "button"} @click(e(EditMsg::Save)) ["Save changes"] },
-                form::compact("edit-note", "Why, or what next", "Why, or what next", &self.note, |n| Msg::Edit(EditMsg::Note(n)), Some(Msg::Edit(EditMsg::Save))),
-            ] },
-            self.said.view(),
-        ] }
-    }
-}
-
-fn groups_row(groups: &[Chip]) -> Option<Node<Msg>> {
-    let chip = |c: &Chip| {
-        let (group, tap) = (c.group.clone(), c.tap);
-        let on = Switch::from(tap == Attachment::Detach);
-        toggle(
-            ToggleRole::Switch,
-            c.group.as_str(),
-            on,
-            Go::Act(Msg::Regroup(group, tap)),
-        )
-    };
-    (!groups.is_empty()).then(|| view! { Div "chipfield" [
-        para("chipprompt", "Groups"),
-        view! { Div "chiprow" {Role => "group", AriaLabel => "Groups"} [groups.iter().map(chip).collect::<Vec<_>>()] },
-    ] })
-}
-
-fn cycle_of(spec: &serde_json::Value) -> Option<(Kind, Cycle)> {
-    let own = |t: &serde_json::Value| -> Option<(Kind, Cycle)> {
-        let kind = match t.get("kind")?.as_str()? {
-            "recur" => Kind::Recur,
-            "periodic" => Kind::Periodic,
-            _ => return None,
-        };
-        let points = t.get("term")?.get("points")?.as_array()?;
-        let [a, b] = points.as_slice() else {
-            return None;
-        };
-        let at = |p: &serde_json::Value| crate::zone::ms(p.get("at")?.as_str()?);
-        let percent = |p: &serde_json::Value| -> Option<u32> {
-            // A ratio in [0, 1], so its percent fits.
-            #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-            let p = (p.get("value")?.as_f64()? * 100.0).round() as u32;
-            Some(p)
-        };
-        let days = u32::try_from((at(b)? - at(a)? + 43_200_000) / 86_400_000).ok()?;
-        Some((
-            kind,
-            Cycle {
-                days,
-                from_percent: percent(a)?,
-                to_percent: percent(b)?,
-            },
-        ))
-    };
-    own(spec).or_else(|| match spec {
-        serde_json::Value::Object(o) => o
-            .iter()
-            .filter(|(k, _)| k.as_str() != "kind")
-            .find_map(|(_, v)| cycle_of(v)),
-        serde_json::Value::Array(xs) => xs.iter().find_map(cycle_of),
-        serde_json::Value::Null
-        | serde_json::Value::Bool(_)
-        | serde_json::Value::Number(_)
-        | serde_json::Value::String(_) => None,
-    })
 }
 
 impl Program for Todo {

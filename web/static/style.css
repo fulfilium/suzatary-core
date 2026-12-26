@@ -33,9 +33,6 @@
   --tabbar: max(var(--tap), 3.5rem);
   /* The secretary's toggle at the header's end, one width for both its words. */
   --secretary-door: 7rem;
-  /* A tree row's fold column, and what each level of depth adds. */
-  --fold: 20px;
-  --indent: 12px;
 
   /* Where a bar pinned under the header sits: a hair under the header's own
      height, so the pinned row tucks beneath it. */
@@ -302,8 +299,7 @@ header::before {
 }
 
 /* A card: opaque, no border, no shadow. */
-.pagehead,
-.group {
+.pagehead {
   background: var(--raised);
   border-radius: var(--r-control);
 }
@@ -373,6 +369,7 @@ header::before {
 /* THE BAR at a phone's foot (web/src/shell/nav.ts). */
 .tabbar {
   display: flex;
+  border-top: 1px solid var(--rule);
   background: var(--raised);
 }
 
@@ -575,8 +572,7 @@ pre,
 .tdetail,
 .twhy,
 .tcreated,
-.watchwhat,
-.rowrule {
+.watchwhat {
   overflow-wrap: anywhere;
   min-width: 0;
 }
@@ -759,12 +755,6 @@ a {
   color: var(--act);
 }
 
-/* The box refused an act on this todo: said under its title, where the person acted. */
-.rowrefused {
-  color: var(--act);
-  font: var(--t-note);
-}
-
 .chip.ok {
   color: var(--note);
 }
@@ -842,9 +832,7 @@ a {
   padding: var(--s-3) var(--s-3) 0;
 }
 
-/* A todo's page shows its number in ink; its thirty-day line is in the price box below. */
-/* At most two fifths of the head, so the situations it moves shorten on their lines and the title
-   keeps the rest whole. */
+/* A situation's number in ink, or the todo that raises this one. At most two fifths of the head, so the title keeps the rest. */
 .todofulfil {
   float: right;
   max-width: 40%;
@@ -1033,16 +1021,7 @@ button {
   display: none;
 }
 
-/* A choice's chips, and while none is lit, what they ask for, in place, before anything is sent. */
-.chipprompt {
-  margin: 0;
-  font: var(--t-note);
-  font-weight: 600;
-  line-height: 1.3;
-  color: var(--act);
-}
-
-.chipfield.unchosen .chipbtn {
+.chipbtn {
   border-style: dashed;
 }
 
@@ -1059,13 +1038,6 @@ button {
   border-radius: var(--r-round);
   font: var(--t-note);
   white-space: nowrap;
-}
-
-.chipbtn.on {
-  background: var(--main);
-  border-color: var(--main);
-  color: var(--on-main);
-  font-weight: 600;
 }
 
 /* --- the todo page -------------------------------------------------------- */
@@ -1172,39 +1144,6 @@ button {
 .checklist li.done {
   color: var(--note);
   text-decoration: line-through;
-}
-
-/* The edit disclosure reuses .why's
-   border and summary chevron, and .draftform/.draftfield/.addbtn for the
-   fields themselves — the same form conventions addsheet.ts uses. */
-.editprice {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-with);
-  padding-top: var(--s-1h);
-}
-
-.editactions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--s-with);
-}
-
-.editactions .addbtn,
-.editactions .cancelbtn {
-  flex: 1 1 0;
-}
-
-.cancelbtn {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-height: var(--tap);
-  border: 2px solid var(--edge);
-  border-radius: var(--r-round);
-  background: transparent;
-  color: var(--act);
-  font: var(--t-strong);
 }
 
 .why {
@@ -1407,42 +1346,6 @@ dl.facts dd {
   flex: none;
 }
 
-.picker {
-  border: 2px solid var(--rule);
-  border-radius: var(--r-control);
-  background: var(--raised);
-}
-
-.pickerhandle {
-  display: flex;
-  align-items: center;
-  gap: var(--s-with);
-  width: 100%;
-  min-height: 3.25rem;
-  padding: 0 var(--s-3h);
-  border: 0;
-  border-radius: var(--r-control) var(--r-control) 0 0;
-  background: transparent;
-  color: var(--ink);
-  font: var(--t-control);
-  text-align: left;
-}
-
-/* The add sheet is the picker, with a form in it. The leading icon has to opt
-   out of `.pickerhandle svg`, which is written for the trailing chevron. */
-.addicon {
-  display: inline-flex;
-  color: var(--act);
-}
-
-.addicon svg {
-  width: 1.15rem;
-  height: 1.15rem;
-  margin-left: 0;
-  transform: none;
-  color: var(--act);
-}
-
 .draftform {
   display: flex;
   flex-direction: column;
@@ -1475,29 +1378,6 @@ dl.facts dd {
   flex: 1 1 8rem;
 }
 
-.draftrange {
-  flex: 1 1 auto;
-  min-width: 0;
-  height: 2.5rem;
-  accent-color: var(--main);
-}
-
-.draftpct {
-  display: inline-flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: var(--s-near);
-  min-width: 4.6rem;
-  text-align: right;
-  font-variant-numeric: tabular-nums;
-  font-weight: 600;
-}
-
-.draftdays {
-  width: 5rem;
-  flex: none;
-}
-
 /* A field in a row takes the width the row gives it, whatever its refusal says, so the words wrap under it and the
    button beside it stays where it is. */
 .draftrow > .prosopon-field {
@@ -1523,65 +1403,109 @@ dl.facts dd {
   font: var(--t-strong);
 }
 
-/* The goals of the form are chosen and let go with quiet buttons, so Save is the one filled button of the box. */
-.movesbox .servespicks .prosopon-button,
-.movesbox .serveshead .prosopon-button {
-  border-color: var(--rule);
-  background: none;
+/* The Edit sheet: the todo's words, when it is due, then one part for each goal, each closed by a hairline. */
+.editform {
+  gap: var(--s-3);
+}
+
+.editlabel {
+  margin: 0;
+  font: var(--t-note);
+  font-weight: 600;
+}
+
+.editwhen:empty {
+  display: none;
+}
+
+.editdays .meta {
+  margin: var(--s-near) 0 0;
+  font: var(--t-note);
+}
+
+.edithead {
+  margin: var(--s-3) 0 0;
   color: var(--ink);
-  font-weight: 500;
+  font: var(--t-item);
+  letter-spacing: 0;
+  text-transform: none;
 }
 
-.movesbox .servespicks {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--s-with);
-}
-
-.movesbox .servespicks .prosopon-button {
-  flex: 0 1 auto;
-  padding-block: var(--s-with);
-  line-height: 1.3;
-  text-align: left;
-  white-space: normal;
-}
-
-.movesbox .servesgoal {
+.servesgoal {
   display: flex;
   flex-direction: column;
   gap: var(--s-with);
   padding-block: var(--s-3);
-  border-top: 2px solid var(--rule);
+  border-bottom: 1px solid var(--rule);
 }
 
-/* The two levels of a goal share a line on a phone. */
-.movesbox .draftrow {
-  align-items: flex-start;
-}
-
-.movesbox .draftrow > .prosopon-field {
-  flex-basis: 7rem;
-}
-
-.movesbox .serveshead {
+.serveshead {
   display: flex;
-  align-items: flex-start;
+  align-items: baseline;
   justify-content: space-between;
   gap: var(--s-3);
 }
 
-.movesbox .servestitle {
+.servestitle {
   min-width: 0;
-  font-weight: 600;
+  font: var(--t-read);
   overflow-wrap: anywhere;
 }
 
-.movesbox .servesadd {
+.servesnow {
+  flex: none;
+  color: var(--note);
+  font: var(--t-note);
+}
+
+/* The two levels of a goal share a line on a phone, and Remove stands at its end. */
+.serveslevels {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s-3);
+}
+
+/* A refusal grows its own field, so Remove stays beside the boxes: it stands one label lower than the fields. */
+.serveslevels > .prosopon-button {
+  margin-top: var(--s-6);
+}
+
+.editmore .prosopon-fold {
+  padding-inline: 0;
+}
+
+.serveslevels > .prosopon-field {
+  flex: 1 1 6rem;
+  min-width: 0;
+}
+
+/* Goals are chosen and let go with quiet buttons, so Save is the one filled button of the sheet. */
+.serves .prosopon-button {
+  border-color: transparent;
+  background: none;
+  color: var(--note);
+  font-weight: 500;
+}
+
+.servesadd {
   display: flex;
   flex-direction: column;
   gap: var(--s-with);
   padding-block: var(--s-3);
-  border-top: 2px solid var(--rule);
+}
+
+.servespicks {
+  display: flex;
+  flex-direction: column;
+}
+
+.servespicks .prosopon-button {
+  justify-content: flex-start;
+  padding-inline: 0;
+  color: var(--ink);
+  line-height: 1.3;
+  text-align: left;
+  white-space: normal;
 }
 
 .addbtn svg {
@@ -1591,15 +1515,6 @@ dl.facts dd {
 
 .addbtn[disabled] {
   opacity: 0.6;
-}
-
-.pickerhandle svg {
-  width: 1rem;
-  height: 1rem;
-  margin-left: auto;
-  color: var(--note);
-  transform: rotate(-90deg);
-  transition: transform var(--m-enter) ease;
 }
 
 .pickerhead {
@@ -1636,8 +1551,8 @@ dl.facts dd {
    the composer has the focus, and while the modal add sheet is open. Send keeps the focus in the composer when pressed
    (`main.ts`), so the press never brings the bar back and moves the composer. */
 @media (max-width: 61.99rem) and (max-height: 36rem) {
-  html:has(textarea:focus, [contenteditable="true"]:focus, input:focus:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="button"], [type="submit"]), .compose:focus-within, .addsheet.open) {
-    :is(.tabbar, .picker) {
+  html:has(textarea:focus, [contenteditable="true"]:focus, input:focus:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="button"], [type="submit"]), .compose:focus-within, .raised.open) {
+    .tabbar {
       display: none;
     }
   }
@@ -1649,41 +1564,10 @@ dl.facts dd {
     scroll-margin-bottom: calc(var(--floor, 0px) + var(--s-with));
   }
 
-  /* The add sheet's handle docks at the foot, so adding a todo never pushes the list off the screen. */
-  .picker {
-    border-radius: var(--r-control) var(--r-control) 0 0;
-    /* Docked over the list, so opaque. */
-    background: var(--ground);
-  }
-
   /* Tiles reach the window's foot, where each keeps its own room for what stands over it. */
   body:has(#view.prosopon-tiled) {
     padding-bottom: 0;
   }
-}
-
-@media (min-width: 62rem) {
-  /* The handle is a bar under the list, in the same reading column the cards use. */
-  .picker {
-    max-width: 42rem;
-    margin: var(--s-apart) auto var(--s-section);
-  }
-}
-
-.controls {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--s-with);
-  margin: var(--s-2h) 0;
-}
-
-.controls label {
-  display: flex;
-  align-items: center;
-  gap: var(--s-near);
-  font: var(--t-note);
-  color: var(--note);
 }
 
 table {
@@ -2556,10 +2440,7 @@ h1[tabindex="-1"]:focus {
 
 /* --- briefings -------------------------------------------------------------- */
 
-/* The one-line links on the todo list: to Settings while setup is unfinished, and to today's briefing when one
-   exists. */
-.todaybriefing,
-.setupunfinished,
+/* The link above the todo list, to Settings while setup is unfinished. */
 .unranked {
   margin: 0 0 var(--s-2h);
 }
@@ -2568,18 +2449,21 @@ h1[tabindex="-1"]:focus {
   color: var(--problem);
 }
 
-.setupunfinished a,
-.todaybriefing a {
+.setupunfinished {
+  margin: 0;
+}
+
+.setupunfinished a {
   display: inline-flex;
   align-items: center;
+  min-height: var(--tap);
   gap: var(--s-near);
   color: var(--act);
   font: var(--t-read);
   text-decoration: none;
 }
 
-.setupunfinished svg,
-.todaybriefing svg {
+.setupunfinished svg {
   width: 1rem;
   height: 1rem;
 }
@@ -4032,38 +3916,6 @@ h1[tabindex="-1"]:focus {
   }
 }
 
-/* --- the filter row ------------------------------------------------------- */
-/* One bordered strip: the search, open or done, needs a person, which part of life. */
-.filterbar {
-  margin: var(--s-with) 0 var(--s-3);
-  padding: var(--s-with);
-  border: 2px solid var(--edge);
-  border-radius: var(--r-control);
-  background: var(--raised);
-}
-
-.filterbar .searchbox {
-  margin: 0 0 var(--s-with);
-}
-
-.filterline {
-  display: flex;
-  align-items: center;
-  gap: var(--s-with);
-}
-
-.filterline .prosopon-choice {
-  flex: 1 1 auto;
-}
-
-.filterbar .facets {
-  margin-top: var(--s-near);
-}
-
-.filterbar .chiprow:empty {
-  display: none;
-}
-
 /* THE COUNT, and the sentence that keeps LOW = URGENT on screen. It is not
    decoration: this is the one number whose direction people get wrong, and it
    costs one line to say it where the ordering is. */
@@ -4452,9 +4304,294 @@ h1[tabindex="-1"]:focus {
 .readspage h2 { margin: var(--s-6) 0 var(--s-1h); font: var(--t-strong); }
 .aboutprose { font: var(--t-read);  margin: var(--s-1h) 0; }
 
-/* --- the Todos list: one tree of terms --- */
-/* A group is a card, a todo one line: pie and number, title, the count below a
-   parent. Opening a line shows its text and the acts in place. */
+/* --- the Todos page --------------------------------------------------------- */
+.headtap {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: var(--tap);
+  height: var(--tap);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--act);
+  cursor: pointer;
+}
+
+.headtap svg {
+  width: 22px;
+  height: 22px;
+}
+
+.todosparts,
+.todo-next,
+.stand,
+.found {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.found {
+  margin-top: var(--s-3);
+}
+
+/* The actions and the lines that hold the rest are one card, parted by hairlines. */
+.todo-next,
+.standlines,
+.found {
+  --group-inset: var(--s-3); /* the app's rows stand on the ground; these stand on a card, so they need its room */
+  --rule-drawn: linear-gradient(var(--rule), var(--rule));
+  --rule-repeat: auto;
+  --rule-height: 1px;
+  --rule-past: var(--group-inset);
+  border-radius: var(--r-control);
+  background: var(--raised);
+  overflow: clip;
+}
+
+/* The card has the round corners; the list inside it meets the lines above and below. */
+.todo-next .prosopon-pile,
+.standlines .prosopon-pile,
+.found .prosopon-pile {
+  border-radius: 0;
+}
+
+.todo-next > * + *,
+.todo-next .prosopon-fold-body,
+.standlines > * + * {
+  border-top: 1px solid var(--rule);
+}
+
+/* The page's own heading stands on the ground: the first action comes that much sooner. */
+.todospane > .pagehead {
+  margin: 0;
+  padding: 0;
+  background: none;
+}
+
+.todospane > .pagehead > .rule {
+  display: none;
+}
+
+.todosparts {
+  gap: var(--s-6);
+}
+
+.todospane .prosopon-unfolds-title {
+  font: var(--t-read);
+}
+
+/* What it lets happen or waits on is one line until the row is open. */
+.prosopon-unfolds-title[aria-expanded="false"] ~ .prosopon-unfolds-fact > .rownamed {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The row cuts its title itself, at three lines, and an open row shows the whole. */
+.prosopon-unfolds-words > .rowtitle {
+  display: inline;
+  overflow: visible;
+}
+
+/* A line that counts what is under it stands as far from the card's edge as a row. */
+.listline > .prosopon-fold,
+.goal > .prosopon-fold,
+.todo-next > .settledtoday .prosopon-fold {
+  min-height: var(--tap);
+  padding-inline: var(--group-inset);
+}
+
+.listline > .prosopon-fold {
+  color: var(--ink);
+  font-weight: 400;
+}
+
+.todospane .prosopon-fold > .prosopon-count {
+  margin: 0 0 0 auto;
+  font: var(--t-note);
+}
+
+.pastline > .prosopon-fold {
+  color: var(--act);
+  font-weight: 600;
+}
+
+/* The pile is one more line of the card here. */
+.todo-next > .settledtoday {
+  border: 0;
+  border-top: 1px solid var(--rule);
+  border-radius: 0;
+  background: none;
+  padding: 0;
+}
+
+.todo-next > .settledtoday .prosopon-fold {
+  color: var(--ink);
+  font: var(--t-control);
+}
+
+.todo-next > .settledtoday .settledbody {
+  padding: 0 var(--s-3);
+}
+
+.pastline > .prosopon-fold .prosopon-count {
+  color: inherit;
+}
+
+.rowdue {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.rowdue.missed,
+.rowrefused {
+  color: var(--act);
+}
+
+/* A goal's name gives way and its levels never do. */
+.goalline {
+  display: flex;
+  gap: var(--s-near);
+}
+
+.goalname {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rowlevels {
+  flex: none;
+  max-width: 100%;
+  font-variant-numeric: tabular-nums;
+}
+
+.rowdetail {
+  padding-bottom: var(--s-with);
+  font: var(--t-note);
+}
+
+.rowacts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-near);
+  margin-inline: calc(-1 * var(--s-with));
+}
+
+.lateanswers[data-asked="done"] > .prosopon-button:first-child,
+.lateanswers[data-asked="date"] > .prosopon-button:last-child {
+  background: var(--main);
+  color: var(--on-main);
+}
+
+.lateanswers {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--s-with);
+}
+
+.lateanswers > .prosopon-button {
+  padding-inline: var(--s-near);
+}
+
+.latequestion {
+  padding-top: var(--s-with);
+}
+
+.lateday {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--s-with);
+}
+
+.lateday > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+
+.latelevel,
+.nothingplanned {
+  margin: 0;
+  color: var(--note);
+  font: var(--t-note);
+}
+
+.latelevel {
+  padding-top: var(--s-with);
+}
+
+.nothingplanned {
+  padding: var(--s-with) var(--s-3);
+}
+
+.nothingnow {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--s-3);
+  padding: var(--s-apart) var(--s-3);
+}
+
+/* A button's words stand its padding in from its edge; here they line up with the words above. */
+.nothingnow > .prosopon-button {
+  margin-inline: calc(-1 * var(--s-with));
+}
+
+.nothingnow .empty {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  text-align: start;
+}
+
+.standhead {
+  display: flex;
+  justify-content: space-between;
+  margin: 0;
+  padding: 0 var(--s-3) var(--s-with);
+  color: var(--ink);
+  font: var(--t-item);
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+.goal > .prosopon-fold {
+  justify-content: flex-start;
+  color: var(--ink);
+  font: var(--t-read);
+}
+
+.goal > .prosopon-fold > .prosopon-chevron {
+  margin-inline-start: 0;
+}
+
+.goal > .prosopon-fold > .goalname {
+  flex: 1;
+  text-align: start;
+}
+
+.goalpie {
+  flex: none;
+  display: grid;
+  width: 18px;
+}
+
+.goal .standlines {
+  padding-inline-start: var(--s-apart);
+}
+
+@container prosopon-tile (min-width: 62rem) {
+  .todosparts {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: start;
+    gap: var(--s-section);
+  }
+}
 
 .todospane .pagetitle {
   margin-bottom: var(--s-near);
@@ -4470,124 +4607,6 @@ h1[tabindex="-1"]:focus {
 .titlerow > .pagetitle {
   flex: 1 1 auto;
   min-width: 0;
-}
-
-.findbtn {
-  display: inline-flex;
-  flex: 0 1 auto;
-  align-items: center;
-  gap: var(--s-near);
-  min-width: var(--tap);
-  min-height: var(--tap);
-  max-width: 60%;
-  padding: 0 var(--s-with);
-  border: 0;
-  border-radius: var(--r-round);
-  background: transparent;
-  color: var(--act);
-  font: var(--t-note);
-  font-weight: 600;
-  line-height: 1.2;
-  cursor: pointer;
-}
-
-.findbtn[aria-expanded="true"] {
-  background: var(--chosen);
-}
-
-.findbtn > svg {
-  flex: none;
-}
-
-.findsaid {
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
-.findsaid:empty {
-  display: none;
-}
-
-.finder {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-with);
-  margin-top: var(--s-with);
-}
-
-/* Under the title the controls wrap rather than run off the card: the states take a line, the chips the rest. */
-.finder .filterline,
-.finder .chiprow {
-  flex-wrap: wrap;
-  overflow-x: visible;
-}
-
-.finder .filterline .prosopon-choice {
-  flex: 1 1 100%;
-}
-
-.needs {
-  margin: 0;
-  font: var(--t-read);
-  font-style: italic;
-  color: var(--note);
-}
-
-.groupby {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--s-1h);
-}
-
-.groupbylabel {
-  margin-right: 0;
-  font: var(--t-heading);
-  letter-spacing: var(--t-heading-tracking);
-  text-transform: var(--t-heading-case);
-  color: var(--note);
-}
-
-/* Inside the finder the filter is no box of its own. */
-.todospane .filterbar {
-  margin: 0;
-  padding: 0;
-  border: 0;
-  background: none;
-}
-
-/* A group is a sheet (the material is above, with the page head's): its
-   header row, the capsule rule, then its rows or, folded, only the padding. */
-.tree {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-apart);
-}
-
-.group {
-  gap: 0;
-  padding: 0 var(--s-3) var(--s-3);
-}
-
-.group .rule {
-  margin: 0;
-}
-
-.groupfold > .prosopon-fold {
-  display: flex;
-  align-items: center;
-  justify-content: flex-start;
-  gap: var(--s-with);
-  width: 100%;
-  height: 44px;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--ink);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
 }
 
 .grouplabel {
@@ -4609,177 +4628,6 @@ h1[tabindex="-1"]:focus {
   font-variant-numeric: tabular-nums;
 }
 
-.rowfold svg {
-  flex: none;
-  width: 14px;
-  height: 14px;
-  color: var(--note);
-  transition: transform var(--m-leave) ease;
-}
-
-.rowfold[aria-expanded="true"] svg {
-  transform: rotate(90deg);
-}
-
-/* The disclosure's chevron leads the line, as the group's own did. */
-.groupfold > .prosopon-fold > .prosopon-chevron {
-  order: -1;
-  color: var(--note);
-}
-
-.grouprows {
-  display: flex;
-  flex-direction: column;
-  padding: var(--s-near) 0 0;
-}
-
-.grouprows:empty {
-  display: none;
-}
-
-/* A folded group's one line under its rule: its most urgent todo, so nothing hides. */
-.peek {
-  display: flex;
-  align-items: center;
-  gap: var(--s-with);
-  min-width: 0;
-  padding-top: var(--s-near);
-  font: var(--t-note);
-  font-style: italic;
-  color: var(--note);
-}
-
-.grouplabel .rowtitle,
-.peek .rowtitle {
-  font: inherit;
-}
-
-.peek .rowtitle {
-  padding: 0;
-  -webkit-line-clamp: 1;
-}
-
-/* A line's depth in the tree, which the list names as data; no style is set from a page. */
-[data-depth="0"] { --depth: 0; }
-[data-depth="1"] { --depth: 1; }
-[data-depth="2"] { --depth: 2; }
-[data-depth="3"] { --depth: 3; }
-[data-depth="4"] { --depth: 4; }
-[data-depth="5"] { --depth: 5; }
-[data-depth="6"] { --depth: 6; }
-[data-depth="7"] { --depth: 7; }
-[data-depth="8"] { --depth: 8; }
-[data-depth="9"] { --depth: 9; }
-[data-depth="10"] { --depth: 10; }
-[data-depth="11"] { --depth: 11; }
-[data-depth="12"] { --depth: 12; }
-
-.row {
-  display: flex;
-  align-items: center;
-  min-height: var(--tap);
-  padding-left: calc(var(--depth) * var(--indent));
-  border-radius: var(--r-control);
-}
-
-.row.selected,
-.row.inplace,
-.rowopen {
-  background: var(--chosen);
-}
-
-.row.inplace {
-  border-radius: var(--r-control) var(--r-control) 0 0;
-}
-
-.rowfold,
-.rowgap {
-  flex: none;
-  width: var(--fold);
-  height: var(--tap);
-}
-
-.rowfold {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  cursor: pointer;
-}
-
-.rowmain {
-  display: flex;
-  flex: 1 1 auto;
-  align-items: center;
-  gap: var(--s-2h);
-  min-width: 0;
-  min-height: var(--tap);
-  padding: 0 var(--s-with) 0 0;
-  border: 0;
-  background: transparent;
-  color: var(--ink);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-
-/* A line's words: the title over the whole width, and under it what the line moves and its chips. The
-   padding is here, not on the title: `overflow: hidden` clips at the PADDING edge, so a padding on the
-   clamped title would let its third line show through it. */
-.rowtext {
-  display: flex;
-  flex: 1 1 auto;
-  flex-direction: column;
-  gap: var(--s-0h);
-  min-width: 0;
-  padding: var(--s-near) 0;
-}
-
-.rowsub {
-  display: flex;
-  align-items: center;
-  gap: var(--s-with);
-  min-width: 0;
-}
-
-/* "moves" and beside it each situation's title on a line of its own, so two titles that begin
-   alike are told apart. */
-.rowmoves {
-  display: flex;
-  flex: 0 1 auto;
-  align-items: baseline;
-  min-width: 0;
-  font: var(--t-note);
-  line-height: 1.3;
-  color: var(--note);
-}
-
-.rowsaid {
-  flex: none;
-  white-space: pre;
-}
-
-.rowmovelist {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-}
-
-/* One line, clamped rather than cut with text-overflow: a clamp breaks the line at a word, where
-   the space before the ellipsis falls away, and a word longer than the line breaks anywhere. No
-   vertical padding: the clip is at the padding edge. */
-.rowmove {
-  display: -webkit-box;
-  min-width: 0;
-  overflow: hidden;
-  overflow-wrap: anywhere;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 1;
-  line-clamp: 1;
-}
-
 /* Two lines before the cut, and the whole of it on a line opened in place. */
 .rowtitle {
   display: -webkit-box;
@@ -4792,39 +4640,10 @@ h1[tabindex="-1"]:focus {
   -webkit-line-clamp: 2;
 }
 
-.row.inplace .rowtitle {
-  -webkit-line-clamp: unset;
-}
-
 /* typst's HTML is blocks; a line holds it inline so the ellipsis can cut it. */
 .rowtitle * {
   display: inline;
   margin: 0;
-}
-
-/* The held reason runs on from its label: typst's paragraph, held inline. */
-
-.row.parent .rowtitle {
-  font-weight: 600;
-}
-
-.rowmain .chip {
-  flex: none;
-}
-
-.rowcount {
-  flex: none;
-  padding: 1px var(--s-with); /* a hairline: the badge stays one line high */
-  border-radius: var(--r-round);
-  background: var(--mark);
-  color: var(--heading);
-  font: var(--t-note);
-  font-weight: 600;
-}
-
-.row.inplace .rowcount,
-.row.selected .rowcount {
-  background: var(--raised);
 }
 
 /* A node the tab cannot price: a group it cannot compose. A dashed circle the pie's size. */
@@ -4836,29 +4655,7 @@ h1[tabindex="-1"]:focus {
   border-radius: var(--r-round);
 }
 
-.rowopen {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-2h);
-  margin-bottom: var(--s-0h);
-  padding: var(--s-0h) var(--s-3) var(--s-3h) calc(var(--depth) * var(--indent) + var(--fold));
-  border-radius: 0 0 var(--r-control) var(--r-control);
-}
-
-.rowopen .waiting {
-  margin: 0;
-  font: var(--t-note);
-  color: var(--note);
-}
-
-.rowacts {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--s-with);
-}
-
-.capsule,
-.rowacts .act {
+.capsule {
   display: inline-flex;
   align-items: center;
   min-height: var(--tap);
@@ -4881,11 +4678,6 @@ h1[tabindex="-1"]:focus {
   border-color: var(--main);
   background: var(--main);
   color: var(--on-main);
-}
-
-.rowacts .act svg {
-  width: 0.85rem;
-  height: 0.85rem;
 }
 
 /* The add sheet, when it adds under a parent. */
@@ -5615,11 +5407,6 @@ h1[tabindex="-1"]:focus {
   white-space: normal;
 }
 
-/* A price's controls sit in the form's own column. */
-.pricefields {
-  display: contents;
-}
-
 /* A refusal stays beside the button that met it until the next submit. */
 .formrefusal {
   margin: 0;
@@ -5837,6 +5624,20 @@ h1[tabindex="-1"]:focus {
   display: none;
 }
 
+.prosopon-sourcefield-preview > :first-child {
+  margin-block-start: 0;
+}
+
+.prosopon-sourcefield-preview > :last-child {
+  margin-block-end: 0;
+}
+
+.prosopon-sourcefield-text {
+  field-sizing: content;
+  min-height: calc(2lh + 2 * var(--s-apart));
+  max-height: calc(12lh + 2 * var(--s-apart));
+}
+
 /* WHO ASKED, a tag on the head line: the box's own cards say Setup and a plugin's its name; the
    secretary's cards carry none. */
 .proposaltag {
@@ -5853,11 +5654,6 @@ h1[tabindex="-1"]:focus {
   border-radius: var(--r-control);
   background: var(--raised);
   padding: 0 var(--s-3);
-}
-
-.setuplabel {
-  font-weight: 600;
-  color: var(--act);
 }
 
 .setupsettings {
@@ -5921,16 +5717,6 @@ h1[tabindex="-1"]:focus {
   visibility: hidden;
 }
 
-.rowrule {
-  padding: 0 var(--s-3) var(--s-with) calc(var(--depth) * var(--indent) + var(--fold));
-  color: var(--note);
-  font: var(--t-note);
-}
-
-.rowrule p {
-  margin: 0;
-}
-
 /* THE PAIRING CODE (web/src/view/qr.ts): dark modules on a light ground whatever the theme, since a camera reads
    contrast, and a quiet zone of four modules round it. */
 .settingspair {
@@ -5964,6 +5750,7 @@ h1[tabindex="-1"]:focus {
 
 /* A Typst field whose text differs from what it opened on is marked by the colour of a border it always has, so the text does not move. */
 .markupfield {
+  margin-inline-start: calc(-3px - var(--s-with));
   border-inline-start: 3px solid transparent;
   padding-inline-start: var(--s-with);
 }

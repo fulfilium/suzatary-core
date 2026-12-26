@@ -16,7 +16,7 @@ use prodrome_fpl::plan::{HORIZON, PLAN_EXPONENT};
 use prodrome_reading::groups::{Located, located};
 use prodrome_term::fpl;
 use prodrome_term::term::Term;
-use prodrome_todo::event::{Effects, mk_completed, mk_effects_revised};
+use prodrome_todo::event::{Effects, mk_cancelled, mk_completed, mk_effects_revised};
 use prodrome_todo::group::{Edge, Group};
 use suzatary_base::chains::ChainName;
 use suzatary_base::zone::{Moment, Zone};
@@ -25,6 +25,7 @@ use suzatary_plan::priced::{self, Objective, Price};
 use suzatary_plan::wait::Kept;
 use suzatary_record::moves;
 use suzatary_record::record::{Envelope, MarkupSource, Record, TodoEvent, mk_authored, stored};
+use suzatary_record::wire::Does;
 use suzatary_signatures::believed::Preview;
 use suzatary_signatures::chain_set::Read;
 
@@ -394,4 +395,89 @@ fn a_group_emptied_and_dropped_is_an_action_to_the_list_and_the_plan() {
         .find(|row| row.row.id == "a")
         .expect("a row");
     assert_ne!(a.reading, Urgency::Unpriced);
+}
+
+/// The goal `shelves` at 0.5, and two todos past their deadline that it still lacks: `jars`, due on
+/// day 7, leaves it at most 0.6, and `labels`, due on day 4, at most 0.45.
+fn two_past(then: Option<TodoEvent>) -> Vec<(Hash, Envelope)> {
+    let begun = Envelope::Genesis(mk_genesis("todos", &format!("{:032x}", 9)).expect("a genesis"));
+    let mut preview = Preview::of(vec![(seal_hash(&begun), begun)]).expect("a history");
+    let due = |todo: &str, day: u32, missed: f64| {
+        let moves = mk_outcome(gain(0.4), level(missed)).expect("an outcome");
+        effects(
+            todo,
+            Effects::Due {
+                deadline: at(day),
+                moves: BTreeMap::from([(id("shelves"), moves)]),
+            },
+        )
+    };
+    let events = [
+        situation("shelves", 0.5),
+        record("todo", "jars", fpl::mk_absent()),
+        record("todo", "labels", fpl::mk_absent()),
+        due("jars", 7, 0.6),
+        due("labels", 4, 0.45),
+    ];
+    for event in events.into_iter().chain(then) {
+        preview.ahead(event).expect("written ahead");
+    }
+    preview.objects().to_vec()
+}
+
+/// Where `shelves` stands on day 9 in "How things stand", and what each open past todo says of it.
+fn standing(objects: Vec<(Hash, Envelope)>) -> (Option<f64>, Vec<Does>) {
+    let chain = chain();
+    let read = Read::of_objects([(chain.clone(), Untrusted::none(), objects)]);
+    let set = read.set(at(9));
+    let rows = set.entries(&chain).expect("it reads");
+    let goal = rows.iter().find(|row| row.key == id("shelves"));
+    let levels = set.levels(&chain, &rows).expect("it reads");
+    let stands = goal.and_then(|goal| levels.value(goal).expect("it is linked"));
+    let stores = set.stores_of_rows(&chain, &rows).expect("it reads");
+    let moment = Moment {
+        at: at(9),
+        zone: Zone::UTC,
+    };
+    let does = ["jars", "labels"].iter().flat_map(|todo| {
+        moves::shown_of(&rows, &id(todo), moment, &stores)
+            .expect("reads")
+            .into_iter()
+            .flat_map(|work| work.goals)
+    });
+    (stands, does.collect())
+}
+
+/// The level that a past row prints after "if not" is the goal's own, with every other todo counted:
+/// the number beside the goal in "How things stand", whichever todo set the lower ceiling.
+#[test]
+fn a_past_row_says_if_not_with_the_level_where_its_goal_stands() {
+    let (stands, does) = standing(two_past(None));
+    let stands = stands.expect("the goal has a level");
+    assert_eq!(does.len(), 2);
+    for does in does {
+        let said = does.looking_back();
+        let level = format!("{:.0}% if not", stands * 100.0);
+        assert!(
+            said.ends_with(&level),
+            "{said}, and the goal stands at {level}"
+        );
+    }
+}
+
+/// A past todo that is done late, or cancelled, leaves its goal where it stands: an action done
+/// after its deadline is not done for any reading.
+#[test]
+fn a_past_todo_done_late_or_cancelled_leaves_its_goal_where_it_stands() {
+    let (stands, _) = standing(two_past(None));
+    for todo in ["jars", "labels"] {
+        let done = mk_completed::<Record>(todo, at(8), "ada", "").expect("a completion");
+        assert_eq!(standing(two_past(Some(done))).0, stands, "{todo} done late");
+        let cancelled = mk_cancelled::<Record>(todo, at(8), "ada", "").expect("a cancel");
+        assert_eq!(
+            standing(two_past(Some(cancelled))).0,
+            stands,
+            "{todo} cancelled"
+        );
+    }
 }

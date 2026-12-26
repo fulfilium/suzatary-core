@@ -19,7 +19,7 @@ import type { Recorded } from "./harness"
 import type { TraceEvent } from "./cdp"
 import { BULK, OBSERVE, placed, settle } from "./longtasks"
 import { TASKS, heaviestOf, layoutsOf, measured, pageThread, tasksOf, threadKey, workerThread } from "./trace"
-import { PHONE, REPLICA_ROWS, STEP_MS, WORKER_MARKS, WORKER_QUESTIONS, askAtTheTerminal, snapshotKept, suite, trustThisDevice } from "./harness"
+import { PHONE, REPLICA_ROWS, STEP_MS, WORKER_MARKS, WORKER_QUESTIONS, askAtTheTerminal, snapshotKept, suite, trustThisDevice, ROWS } from "./harness"
 
 type Shape = { readonly lines: number; readonly conversations: number; readonly reseals: number; readonly proposals: number; readonly topics: number; readonly todos: number }
 // The stores' shape as `scripts/web-e2e.sh` hands it to the fixture.
@@ -121,7 +121,7 @@ const phase = async (act: () => unknown, until: string, from: "now" | "document"
 
 // A load of the app on the todo list, then the stream of conversations and the largest conversation as pages it moves to.
 const visit = async (load: string): Promise<{ readonly boot: Phase; readonly stream: Phase; readonly opened: Phase }> => {
-  const boot = await phase(() => app.page.navigate(`${LINES_BASE}/?${load}#/`), `document.querySelectorAll(".tree .row").length > 0`, "document")
+  const boot = await phase(() => app.page.navigate(`${LINES_BASE}/?${load}#/`), `document.querySelector("${ROWS}") !== null`, "document")
   const stream = await phase(() => app.page.evaluate(`void (location.hash = "#/secretary")`), BULK, "now")
   const was = await app.page.evaluate<number>(placed)
   const opened = await phase(() => app.page.evaluate(`void (location.hash = "#/secretary/bulk-0")`), `document.querySelectorAll(".turns .turn").length > 0 && ${placed} > ${was}`, "now")
@@ -187,7 +187,7 @@ app.scene("a frame of the stream lays out one slice, and the rehearsal compiled 
   try {
     const stop = await app.page.trace(["devtools.timeline", "disabled-by-default-devtools.timeline", "v8.wasm", "blink.user_timing"])
     await app.page.navigate(`${LINES_BASE}/?traced#/`)
-    await settle(app.page, `document.querySelectorAll(".tree .row").length > 0`, STEP_MS)
+    await settle(app.page, `document.querySelector("${ROWS}") !== null`, STEP_MS)
     await app.page.evaluate(`void (location.hash = "#/secretary")`)
     await settle(app.page, BULK, STEP_MS)
     const events = await stop()
@@ -235,7 +235,7 @@ const FOLDS = `(() => {
 app.scene("a conversation's closed folds hold no layout box once it is opened", async () => {
   await trustThisDevice(app.page, LINES_BASE, LINES_INSTANCE)
   await app.page.navigate(`${LINES_BASE}/?folds#/`)
-  await app.page.waitFor(`document.querySelectorAll(".tree .row").length > 0`, { timeout: STEP_MS })
+  await app.page.waitFor(`document.querySelector("${ROWS}") !== null`, { timeout: STEP_MS })
   await app.page.evaluate(`void (location.hash = "#/secretary")`)
   await app.page.waitFor(BULK, { timeout: STEP_MS })
   const was = await app.page.evaluate<number>(placed)

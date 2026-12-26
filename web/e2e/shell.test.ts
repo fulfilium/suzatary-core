@@ -4,7 +4,7 @@
 import assert from "node:assert/strict"
 import { copyFileSync, existsSync, readFileSync, readdirSync, renameSync, writeFileSync } from "node:fs"
 
-import { DESKTOP, PHONE, TYPST_MODULE, WRITE_BASE, suite, trustThisDevice, updatesPicture } from "./harness"
+import { DESKTOP, PHONE, TYPST_MODULE, WRITE_BASE, suite, trustThisDevice, updatesPicture, ROWS } from "./harness"
 import shell from "../src/app/shell"
 import site, { ITALIC } from "../src/app/site"
 
@@ -88,7 +88,7 @@ scene("today's list fetches no Typst; the first Typst view keeps the module in t
   await app.page.waitFor(inContent(TYPST_MODULE), { timeout: 20000 })
   assert.deepEqual((await kept("suzatary-shell-e2e-1")).filter(p => p.includes("typeset_bg")), [], "the build's cache holds no module")
   await app.page.navigate(`${SHELL}/#/`)
-  await app.page.waitFor(`document.querySelectorAll(".tree .row").length > 0`)
+  await app.page.waitFor(`document.querySelector("${ROWS}") !== null`)
 })
 
 scene("a second visit takes the core and the typesetter from the worker's caches, not the box", async () => {
@@ -105,7 +105,7 @@ scene("a second visit takes the core and the typesetter from the worker's caches
     ["/b/e2e-1/prodrome_bg.wasm cache-storage", `/b/e2e-1/${TYPST_MODULE} cache-storage`],
   )
   await app.page.navigate(`${SHELL}/#/`)
-  await app.page.waitFor(`document.querySelectorAll(".tree .row").length > 0`)
+  await app.page.waitFor(`document.querySelector("${ROWS}") !== null`)
 })
 
 // The box serves no file of a build it moved from, so every file an open tab of the old build loads after the deploy is
@@ -126,7 +126,7 @@ scene("a tab of an old build loads its Rust pages' module from its build's cache
     writeFileSync(BUILD, "e2e-1\n")
   }
   await app.page.navigate(`${SHELL}/#/`)
-  await app.page.waitFor(`${controlledBy("e2e-1")} && document.querySelectorAll(".tree .row").length > 0`, { timeout: 20000 })
+  await app.page.waitFor(`${controlledBy("e2e-1")} && document.querySelector("${ROWS}") !== null`, { timeout: 20000 })
 })
 
 scene("a page whose code will not load says so in words and offers to load it again, never the error", async () => {
@@ -152,7 +152,7 @@ scene("a page whose code will not load says so in words and offers to load it ag
   await app.page.evaluate(`(document.querySelector("#view .problem .retry").click(), true)`)
   await app.page.waitFor(`location.hash === "#/secretary" && document.querySelector("#view .secretarystream") !== null`, { timeout: 30000 })
   await app.page.navigate(`${SHELL}/#/`)
-  await app.page.waitFor(`${controlledBy("e2e-1")} && document.querySelectorAll(".tree .row").length > 0`, { timeout: 30000 })
+  await app.page.waitFor(`${controlledBy("e2e-1")} && document.querySelector("${ROWS}") !== null`, { timeout: 30000 })
 })
 
 // A page that has not reloaded still holds this mark; a reload, of any kind, drops it.
@@ -207,7 +207,7 @@ scene("a running page hears a new build on a reconnect and as it comes back, and
   await coldOn("e2e-1")
   await app.page.beforeEveryDocument(STREAMS)
   await app.page.reload()
-  await app.page.waitFor(`${controlledBy("e2e-1")} && document.querySelectorAll(".tree .row").length > 0`, { timeout: 20000 })
+  await app.page.waitFor(`${controlledBy("e2e-1")} && document.querySelector("${ROWS}") !== null`, { timeout: 20000 })
   await app.page.evaluate(MARK)
   deploy("e2e-2")
   await reconnect()
@@ -241,7 +241,7 @@ scene("a running page hears a new build on a reconnect and as it comes back, and
   await app.page.click(".updateddismiss")
   assert.equal(await app.page.evaluate<boolean>(`${line}.hidden`), true)
   await app.page.reload()
-  await app.page.waitFor(`${controlledBy("e2e-3")} && document.querySelectorAll(".tree .row").length > 0`, { timeout: 20000 })
+  await app.page.waitFor(`${controlledBy("e2e-3")} && document.querySelector("${ROWS}") !== null`, { timeout: 20000 })
   await app.page.waitFor(`fetch("/api/about").then(() => ${settle})`)
   assert.equal(await lineSays(), "", "said once: a plain reload says nothing")
 })
@@ -304,7 +304,7 @@ scene("the line sits across the top at phone and desktop width", async () => {
   for (const [name, size] of [["phone", PHONE], ["desktop", DESKTOP]] as const) {
     await app.page.viewport(size[0], size[1])
     await app.page.navigate(`${SHELL}/#/`)
-    await app.page.waitFor(`document.querySelectorAll(".tree .row").length > 0`, { timeout: 20000 })
+    await app.page.waitFor(`document.querySelector("${ROWS}") !== null`, { timeout: 20000 })
     const box = await app.page.evaluate<{ left: number; right: number; top: number; view: number; header: number }>(`(() => {
       const bar = ${line}
       bar.hidden = false
@@ -324,7 +324,7 @@ scene("the line sits across the top at phone and desktop width", async () => {
 
 scene("a tab on an old build loads only that build's files, though the box moved and its worker was stopped before its first Typst view", async () => {
   await coldOn("e2e-5")
-  await app.page.waitFor(`${controlledBy("e2e-5")} && document.querySelectorAll(".tree .row").length > 0`, { timeout: 20000 })
+  await app.page.waitFor(`${controlledBy("e2e-5")} && document.querySelector("${ROWS}") !== null`, { timeout: 20000 })
   assert.ok(!(await kept("suzatary-shell-e2e-5")).includes("/b/e2e-5/typeset.js"), "this build never drew a Typst view")
   await app.page.evaluate(MARK)
   deploy("e2e-6")
@@ -353,7 +353,7 @@ const startOn = async (id: string): Promise<void> => {
   for (let k = 0; k < 3; k++) {
     await app.page.navigate("about:blank")
     await app.page.navigate(`${SHELL}/#/`)
-    await app.page.waitFor(`document.documentElement.dataset["started"] === "app" && document.querySelectorAll(".tree .row").length > 0`, { timeout: 30000 })
+    await app.page.waitFor(`document.documentElement.dataset["started"] === "app" && document.querySelector("${ROWS}") !== null`, { timeout: 30000 })
     await app.page.waitFor(`fetch("/api/about").then(() => ${settle})`)
     if (await app.page.evaluate<boolean>(controlledBy(id))) return
   }
@@ -502,7 +502,7 @@ scene("a cold start runs a new build that draws a host the old page lacks, under
     assert.equal(await app.page.evaluate<boolean>(`document.querySelector('meta[name="e2e-page"]') === null`), true, "the old build's worker served its own page")
     const files = await app.page.evaluate<string[]>(`performance.getEntriesByType("resource").map((e) => new URL(e.name).pathname).filter((p) => p.endsWith("/app.js") || p.endsWith(".css"))`)
     assert.deepEqual(files.sort(), ["/b/e2e-7/app.js", "/b/e2e-7/style.css", "/b/e2e-7/tokens.css"])
-    await app.page.waitFor(`document.querySelectorAll(".tree .row").length > 0`, { timeout: 20000 })
+    await app.page.waitFor(`document.querySelector("${ROWS}") !== null`, { timeout: 20000 })
   } finally {
     undo()
   }

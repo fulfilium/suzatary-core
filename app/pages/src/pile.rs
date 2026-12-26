@@ -3,7 +3,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use components::{Disclosure, Fold};
+use components::{Count, Disclosure, Fold, Label};
 use suzatary_todo::wire::todo::Entry;
 use viewtree::Attr::{Class, Data};
 use viewtree::kit::button;
@@ -138,9 +138,12 @@ pub(crate) fn drawn<M: Clone + 'static>(
     flip: M,
 ) -> Option<Node<M>> {
     (!items.is_empty()).then(|| {
-        let label = format!(
-            "Settled today: {}",
-            chrome::counted(items.len(), noun.0, noun.1)
+        let label = Label::counted(
+            "Settled today",
+            Count {
+                shown: items.len().to_string(),
+                said: chrome::counted(items.len(), noun.0, noun.1),
+            },
         );
         let body = || {
             vec![view! { Div "settledbody" [

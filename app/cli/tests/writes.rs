@@ -24,7 +24,6 @@ fn nothing_but_the_named_writes_answers_a_post() {
         "/api/chain",
         "/api/fold",
         "/api/tip",
-        "/api/tree",
         "/api/me",
         "/api/about",
         "/api/briefings",
@@ -400,6 +399,7 @@ fn stored_markup_is_minted_only_where_it_is_read() {
         production_callers(&needle),
         vec![
             "cli/tests/support/fixture.rs",
+            "cli/tests/support/fixture_plan.rs",
             "record/src/record.rs",
             "todo/src/decisions/event.rs",
         ]

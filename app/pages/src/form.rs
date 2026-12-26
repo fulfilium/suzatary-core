@@ -2,15 +2,10 @@
 
 use chrono::NaiveDate;
 use components::{
-    Case, Chosen, Date, Days, Field, Go, Heard, Keyed, Said, Typed, Unkeyed, choice,
-    field as field_node,
+    Case, Date, Days, Field, Heard, Keyed, Said, Typed, Unkeyed, field as field_node,
 };
-use suzatary_record::todo::{Cycle, Price};
-use viewtree::Attr::{AriaLabel, AriaPressed, Class, Hidden, Max, Min, Role, Step, Type, Value};
+use viewtree::Attr::{AriaLabel, Class, Hidden, Role};
 use viewtree::{Node, view};
-
-use crate::chrome::{pct, pie};
-use crate::part::{PieKind, PieMotion};
 
 pub(crate) const LINE: Keyed = Keyed::Line { most: None };
 
@@ -63,45 +58,49 @@ pub(crate) fn compact<M: Clone + 'static>(
     view! { Div "textline" [submits(&Field::new(id, label, LINE, v).prompt(prompt), v, typed, enter)] }
 }
 
-/// A day's field, named `id`, no earlier than `min` where one is given.
+/// The field of a search, named `id`.
+pub(crate) fn search<M: Clone + 'static>(
+    id: &str,
+    label: &str,
+    v: &str,
+    typed: fn(String) -> M,
+) -> Node<M> {
+    submits(
+        &Field::new(id, label, SEARCH, v).prompt(label),
+        v,
+        typed,
+        None,
+    )
+}
+
+/// `day` as the library's fields name it. Every day of ours is one of theirs, so the bound is never lost.
+fn bound(day: NaiveDate, days: fn(Date) -> Days) -> Days {
+    Date::parse(&day.to_string()).map_or(Days::ANY, days)
+}
+
+/// `first` and every day after it.
+pub(crate) fn since(first: NaiveDate) -> Days {
+    bound(first, Days::since)
+}
+
+/// `last` and every day before it.
+pub(crate) fn until(last: NaiveDate) -> Days {
+    bound(last, Days::until)
+}
+
+/// A field for one of `days`, named `id`.
 pub(crate) fn day<M: Clone + 'static>(
     id: &str,
     label: &str,
-    min: Option<NaiveDate>,
+    days: Days,
     v: &str,
     said: &Refusal,
     typed: fn(String) -> M,
 ) -> Node<M> {
-    let days = min
-        .and_then(|d| Date::parse(&d.to_string()))
-        .map_or(Days::ANY, Days::since);
     field_node(
         &Field::new(id, label, Unkeyed::Day(days), v).said(said.said()),
         move |Typed(words)| typed(words),
     )
-}
-
-/// A choice among chips: tapping the lit one clears it.
-pub(crate) fn chips<M: Clone>(
-    prompt: &str,
-    options: &[String],
-    v: &str,
-    chose: impl Fn(String) -> M,
-) -> Node<M> {
-    let class = if v.is_empty() {
-        "chipfield unchosen"
-    } else {
-        "chipfield"
-    };
-    let chip = |o: &String| {
-        let on = o == v;
-        let next = if on { String::new() } else { o.clone() };
-        view! { Button {Type => "button", Class => if on { "chipbtn on" } else { "chipbtn" }, AriaPressed => if on { "true" } else { "false" }} @click(chose(next)) [o.as_str()] }
-    };
-    view! { Div {Class => class} [
-        view! { P "chipprompt" {Hidden => !v.is_empty()} [prompt] },
-        view! { Div "chiprow" {Role => "group", AriaLabel => prompt.to_owned()} [options.iter().map(chip).collect::<Vec<_>>()] },
-    ] }
 }
 
 /// A field of Typst source, drawn by the host's editor; a new opening is a new editor.
@@ -130,6 +129,11 @@ impl Markup {
         self.openings += 1;
     }
 
+    /// The field opened again on what was typed: a host's editor taken off the page lost its words.
+    pub(crate) fn reopen(&mut self) {
+        self.reset(self.text.clone());
+    }
+
     /// The field, `name` naming it among the page's.
     pub(crate) fn view<M: 'static>(
         &self,
@@ -151,63 +155,17 @@ impl Markup {
     }
 }
 
-/// A todo's cycle as typed: only its own kind's fields, read when the form is sent.
-#[derive(Debug, Clone, PartialEq, Default)]
-pub(crate) enum Pricing {
-    /// No cycle: the situations the todo moves price it.
-    #[default]
-    Absent,
-    /// A cycle restarting at each pass.
-    Recur(Cycling),
-    /// A cycle on the calendar.
-    Periodic(Cycling),
-}
+/// The longest repeat a person types, in days: the box keeps twice as many, and takes ten years.
+const LONGEST: u32 = 1825;
 
-/// A cycle as typed: how many days it runs, and its two ends as ratios.
-#[derive(Debug, Clone, PartialEq)]
-pub(crate) struct Cycling {
-    pub(crate) days: String,
-    /// Just after a pass.
-    pub(crate) from: f64,
-    /// Where it settles.
-    pub(crate) to: f64,
-}
-
-#[derive(Debug, Clone)]
-pub enum PriceMsg {
-    Kind(Kind),
-    Days(String),
-    From(String),
-    To(String),
-}
-
-/// The kinds of cycle, as the picker names them.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Kind {
-    Absent,
-    Recur,
-    Periodic,
-}
-
-const KINDS: [(Kind, &str); 3] = [
-    (Kind::Absent, "None"),
-    (Kind::Recur, "After a pass"),
-    (Kind::Periodic, "On the calendar"),
-];
-
-fn default_cycle() -> Cycling {
-    Cycling {
-        days: "30".to_owned(),
-        from: 0.7,
-        to: 0.3,
-    }
-}
-
-fn ratio(typed: &str) -> Option<f64> {
-    typed
-        .parse::<f64>()
+/// The days of a repeat as a person types them.
+pub(crate) fn days(words: &str) -> Result<u32, &'static str> {
+    words
+        .trim()
+        .parse()
         .ok()
-        .map(|p| (p / 100.0).clamp(0.0, 1.0))
+        .filter(|days| (1..=LONGEST).contains(days))
+        .ok_or("Give the days, from 1 to 1825.")
 }
 
 /// A ratio as the whole percent the box takes.
@@ -216,125 +174,6 @@ fn whole(r: f64) -> u32 {
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     let p = (r.clamp(0.0, 1.0) * 100.0).round() as u32;
     p
-}
-
-impl Pricing {
-    /// A todo with a cycle opens with it.
-    #[must_use]
-    pub(crate) fn of(cycle: Option<(Kind, Cycle)>) -> Pricing {
-        let typed = |c: Cycle| Cycling {
-            days: c.days.to_string(),
-            from: f64::from(c.from_percent) / 100.0,
-            to: f64::from(c.to_percent) / 100.0,
-        };
-        match cycle {
-            Some((Kind::Recur, c)) => Pricing::Recur(typed(c)),
-            Some((Kind::Periodic, c)) => Pricing::Periodic(typed(c)),
-            Some((Kind::Absent, _)) | None => Pricing::Absent,
-        }
-    }
-
-    fn kind(&self) -> Kind {
-        match self {
-            Pricing::Absent => Kind::Absent,
-            Pricing::Recur(_) => Kind::Recur,
-            Pricing::Periodic(_) => Kind::Periodic,
-        }
-    }
-
-    fn cycle(&self) -> Cycling {
-        match self {
-            Pricing::Recur(c) | Pricing::Periodic(c) => c.clone(),
-            Pricing::Absent => default_cycle(),
-        }
-    }
-
-    pub(crate) fn update(&mut self, m: PriceMsg) {
-        let cycled = |p: &Pricing, f: &dyn Fn(&mut Cycling)| {
-            let mut c = p.cycle();
-            f(&mut c);
-            match p {
-                Pricing::Periodic(_) => Pricing::Periodic(c),
-                Pricing::Recur(_) | Pricing::Absent => Pricing::Recur(c),
-            }
-        };
-        let next = match (m, &*self) {
-            (PriceMsg::Kind(k), p) if k == p.kind() => return,
-            // The two cycling kinds share a cycle.
-            (PriceMsg::Kind(Kind::Absent), _) => Pricing::Absent,
-            (PriceMsg::Kind(Kind::Recur), p) => Pricing::Recur(p.cycle()),
-            (PriceMsg::Kind(Kind::Periodic), p) => Pricing::Periodic(p.cycle()),
-            (PriceMsg::Days(days), p @ (Pricing::Recur(_) | Pricing::Periodic(_))) => {
-                cycled(p, &|c| c.days.clone_from(&days))
-            }
-            (PriceMsg::From(v), p @ (Pricing::Recur(_) | Pricing::Periodic(_))) => {
-                cycled(p, &|c| c.from = ratio(&v).unwrap_or(c.from))
-            }
-            (PriceMsg::To(v), p @ (Pricing::Recur(_) | Pricing::Periodic(_))) => {
-                cycled(p, &|c| c.to = ratio(&v).unwrap_or(c.to))
-            }
-            // A field of a kind not shown moves nothing.
-            (PriceMsg::Days(_) | PriceMsg::From(_) | PriceMsg::To(_), Pricing::Absent) => return,
-        };
-        *self = next;
-    }
-
-    /// The cycle the box takes, none where there is none, or what to say about it.
-    ///
-    /// # Errors
-    /// A cycle's days out of range.
-    pub(crate) fn read(&self) -> Result<Option<Price>, &'static str> {
-        match self {
-            Pricing::Absent => Ok(None),
-            Pricing::Recur(c) | Pricing::Periodic(c) => {
-                let days = c
-                    .days
-                    .parse::<u32>()
-                    .ok()
-                    .filter(|d| (1..=3650).contains(d))
-                    .ok_or("The cycle runs 1 to 3650 days.")?;
-                let cycle = Cycle {
-                    days,
-                    from_percent: whole(c.from),
-                    to_percent: whole(c.to),
-                };
-                Ok(Some(match self {
-                    Pricing::Periodic(_) => Price::Periodic(cycle),
-                    Pricing::Recur(_) | Pricing::Absent => Price::Recur(cycle),
-                }))
-            }
-        }
-    }
-
-    #[must_use]
-    pub(crate) fn view(&self) -> Node<PriceMsg> {
-        let kinds = choice(
-            "how this todo cycles",
-            &Chosen::Required(self.kind()),
-            KINDS.map(|(k, label)| (k, label.into())),
-            |k| Go::Act(PriceMsg::Kind(*k)),
-        );
-        let range = |label: &str, v: f64, f: fn(String) -> PriceMsg| {
-            view! { Input {Type => "range", Class => "draftrange", Min => "0", Max => "100", Step => "1", AriaLabel => label.to_owned(), Value => whole(v).to_string()} @input(f, |f, words| f(words)) }
-        };
-        let share = |v: f64| view! { Span "draftpct" [pie(v, PieKind::Judgement, PieMotion::Follows), pct(v)] };
-        let meta = |s: &str| view! { Span "meta" [s] };
-        let days = |label: &str, max: &str, v: &str, f: fn(String) -> PriceMsg| {
-            view! { Input {Type => "number", Class => "draftfield draftdays", Min => "1", Max => max.to_owned(), Step => "1", AriaLabel => label.to_owned(), Value => v.to_owned()} @input(f, |f, words| f(words)) }
-        };
-        let rows = match self {
-            Pricing::Absent => None,
-            Pricing::Recur(c) | Pricing::Periodic(c) => Some(view! { Div "cyclefields" [
-                view! { Div "draftrow" [days("how many days the cycle runs", "3650", &c.days, PriceMsg::Days), meta("days")] },
-                view! { Div "draftrow" [range("fulfillment just after a pass", c.from, PriceMsg::From), share(c.from), meta("just after a pass")] },
-                view! { Div "draftrow" [range("fulfillment the cycle settles at", c.to, PriceMsg::To), share(c.to), meta("where it settles")] },
-            ] }),
-        };
-        view! { Div "pricefields" [
-            kinds,
-            rows,
-        ] }
-    }
 }
 
 /// A level as a person types it, a whole percent.

@@ -39,9 +39,7 @@ use crate::named::Known;
 use crate::part::Who;
 use crate::places::Place;
 use crate::refused;
-use crate::runtime::{
-    self, Act, AppEffect, Context, Kept, Listening, Local, Reach, Secret, TopicWrite,
-};
+use crate::runtime::{self, Act, AppEffect, Context, Kept, Listening, Local, Reach, TopicWrite};
 use crate::slices::Slices;
 use crate::zone::{self, recent};
 use prosopon::{Slot, answered, at, frames, read, watch};
@@ -302,11 +300,7 @@ fn toggled(chosen: &[String], topic: &str) -> Vec<String> {
 }
 
 fn wrote(write: TopicWrite, follows: Wrote) -> Vec<Effect> {
-    vec![Effect::Other(AppEffect::Act {
-        ask: Ask::Topic(follows),
-        act: Act::Topic { write },
-        secret: Secret::None,
-    })]
+    vec![runtime::act(Ask::Topic(follows), Act::Topic { write })]
 }
 
 impl Program for Secretary {

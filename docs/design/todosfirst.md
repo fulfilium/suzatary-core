@@ -1,7 +1,8 @@
 # The Todos page answers "what do I do next?"
 
-Task `todosfirst`. This design guides the page, the wire and the Edit sheet. The pictures are
-drawings of an invented store, 390 × 844 unless the name says wide.
+Task `todosfirst`. The page and the Edit sheet are built from this design. The pictures are drawings of
+an invented store, 390 × 844 unless the name says wide. "Where the page differs", at the end, names
+each place where the built page is not the drawing.
 
 ## The page
 
@@ -61,9 +62,9 @@ one tap cannot say which of two things happened. It gives both levels ("The shel
 in time, 60% if not") and has three buttons:
 
 - **Done** asks for the day, up to today, with the deadline's day filled in. The goal's level under
-  the field changes with the day. The completion carries that day, so a thing done late is done and
-  its goal reads the `missed` level.
-- **Not done** cancels the todo. The goal stays at its `missed` level.
+  the field changes with the day. The completion carries that day. An action done after its
+  deadline is not done for any reading, so its goal stays where it stands now.
+- **Not done** cancels the todo. The goal stays where it stands now too.
 - **New date** opens the date field, and the row goes back among the actions.
 
 ## Where the numbers come from
@@ -77,6 +78,10 @@ pub enum Then {
     Due { done: Level, missed: Level },
 }
 ```
+
+The `missed` level is what one todo states: the most that it leaves the goal. Another missed todo can
+hold the goal lower, so only the Edit sheet prints it. A past row's "if not" is `now`, the number
+beside the goal in "How things stand".
 
 A todo with no deadline has no `missed`, so no page can print one. The page computes none of the
 numbers. The first number of a pair is the number that stands beside the goal in "How things stand".
@@ -96,8 +101,9 @@ File the annual return    due 27 Dec    The household papers are filed 45 → 10
 
 ## The Edit sheet
 
-The form of a todo's goals and deadline is built (`app/pages/src/serves.rs`). The rest of the sheet
-is open.
+The sheet is the one place where a person types what a todo does (`app/pages/src/editing.rs`, and
+`serves.rs` for its goals). The list and the todo's own page open the same sheet. The drawing says
+"With this done" where the sheet says "Once done".
 
 <img src="todosfirst/a-edit.svg" width="260" alt="The Edit sheet: the todo's words, its deadline, and two goals with a level done and a level if missed">
 
@@ -126,20 +132,20 @@ The levels in "How things stand" move with the tap, because the tab's own fold h
 checkbox's target is the whole column at the left edge, away from the title, which opens the row.
 "Add a todo" is a plus beside the magnifier, and the fixed bar goes.
 
-## What goes
+## Where the page differs
 
-In `app/pages/src/todos.rs`: `Grouping`, `Band`, `Worth`, the sections, the chips, the head column,
-the rule lines, the wide pane and the picker bar. In the Edit sheet: the two percents of a cycle, in
-`form.rs`. Then `gained` in `todoparts.rs`, `gain` in `app/todo/src/shown.rs` and the register
-`todos.by`. The raw buttons `rowfold`, `rowmain`, `chipbtn`, `findbtn` and `pickerhandle` become the
-library's parts.
-
-## The order of work
-
-The Prodrome's `Plan::moved_with` exists, and `suzatary_record::moves::shown` reads it for one todo's
-page. Three steps are open.
-
-1. The wire: each row of the list carries its lifts. The terminal prints them, and `gain` goes.
-2. The page and the Edit sheet, with everything they replace deleted in the same change.
-3. The journey: open the page, find the most urgent action on the first screen, complete it, find it
-   in the pile, undo.
+- **Every goal's line opens**, also a goal with nothing planned, because "Set the level" is inside it.
+  The drawing gives such a goal no arrow.
+- **A goal that no group counts** has a line of its own under "How things stand", and the heading then
+  has no number.
+- **The Edit sheet has one header, "Edit" with a cross, and "Save" at its foot.** The drawing has Close,
+  Edit and Save in one row at the top. The foot stays above the keyboard, near the thumb.
+- **A closed line on the sheet reads "groups"** where the drawing reads "section".
+- **"Repeats every N days" is stored as the cycle that the store already has**: full at once, and empty
+  after twice the days. No stored kind changes.
+- **The notice is light**, as every notice of the app is. The drawing has a dark one.
+- **Two todos that wait on each other** both stand under "Waiting", because neither can be done next.
+- **The todo's own page stays.** The opened row links to it, for its history and its conflicts.
+- **Done, Not done and New date are words without an outline**, as every small button of the library is.
+- **"Nothing to do now" is plain words in the card.** The drawing puts a dashed box around it.
+- **The wide list shows five actions, and then "More actions"**, as the phone does.

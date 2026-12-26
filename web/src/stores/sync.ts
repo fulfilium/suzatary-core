@@ -201,12 +201,12 @@ export async function reviseAct(todo: string, how: Revision): Promise<void> {
 }
 
 /** The core spells `write` from the replica and the worker seals it; the todo it is about. */
-export async function writeAct(write: questions.Writing): Promise<{ readonly todo: string }> {
+export async function writeAct(write: questions.Writing, at: string = time.moment()): Promise<{ readonly todo: string }> {
   const actor = app.actor(app.now())
   if (actor === null) throw new Error("this device only reads, so it acts on nothing")
   const { chain, zone } = app.now()
   const setting = { chain, zone: zone.name }
-  const done = await ask({ type: "Write", chain, write, setting, at: time.moment(), actor }, "Page")
+  const done = await ask({ type: "Write", chain, write, setting, at, actor }, "Page")
   await shown(done, chain)
   return { todo: done.todo }
 }

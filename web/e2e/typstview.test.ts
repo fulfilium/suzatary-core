@@ -10,7 +10,7 @@ import { mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { BASE, DESKTOP, PHONE, TYPST_MODULE, WRITE_BASE, row, suite, untilReplica } from "./harness";
+import { BASE, DESKTOP, PHONE, TYPST_MODULE, WRITE_BASE, reveal, suite, untilReplica, ROWS, ADD_HANDLE, ADD_SHEET } from "./harness";
 import type { Computed, Redraw } from "./typstdraw";
 import { bench, entries, fixtureState, redraw, retitled, sized } from "./typstdraw";
 
@@ -43,12 +43,12 @@ async function typst(hash = "#/typst"): Promise<void> {
 async function add(title: string, id: string): Promise<void> {
   await app.open(WRITE_BASE);
   await untilReplica(app.page);
-  await app.page.click(".picker .pickerhandle");
-  await app.page.waitFor(`document.querySelector(".addsheet.open") !== null`);
+  await app.page.click(ADD_HANDLE);
+  await app.page.waitFor(`document.querySelector("${ADD_SHEET}") !== null`);
   await app.page.waitFor(`document.activeElement?.className.includes("sourcefield-text") === true`);
   await app.page.type(".prosopon-sourcefield-text", typed(title));
   await app.page.click(".addbtn");
-  await app.page.waitFor(`document.querySelector('${row(id)}') !== null`, { timeout: 8000 });
+  await reveal(app.page, id);
 }
 
 const trow = (id: string): string =>
@@ -151,7 +151,7 @@ app.scene("no page overflows sideways at 390 or 1280; at 1280 the open todo stan
     assert.ok(scroll <= client, `${size[0]} px: scrollWidth ${scroll} > clientWidth ${client}`);
     await app.page.screenshot(join(OUT, `typst-list-${size[0]}.png`));
     await app.page.navigate(`${WRITE_BASE}/${size === PHONE ? "#/" : `#/todo/${ID}`}`);
-    await app.page.waitFor(`document.querySelectorAll(".tree .row").length > 0`);
+    await app.page.waitFor(`document.querySelector("${ROWS}") !== null`);
     await app.page.screenshot(join(OUT, `today-list-${size[0]}.png`));
   }
   await app.resize(PHONE);

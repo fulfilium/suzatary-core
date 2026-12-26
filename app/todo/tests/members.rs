@@ -7,12 +7,13 @@ use prodrome_data::literal::Datetime;
 use prodrome_data::policy::Untrusted;
 use prodrome_fpl::fpl;
 use prodrome_reading::view::Standing;
+use prodrome_term::fpl::PRIORITY_POWER;
 use prodrome_term::term::Term;
 use prodrome_todo::group::{ALL_OF, Edge, Group, Referent};
 use proptest::prelude::*;
 use suzatary_base::capability::Parses;
-use suzatary_base::tree::refs;
 use suzatary_base::zone::{Moment, Zone};
+use suzatary_record::level::refs;
 use suzatary_record::record::{Authored, MarkupSource, TodoEvent, mk_authored};
 use suzatary_record::todo::{Cycle, Patch, Price, TodoFields, TodoPatch};
 use suzatary_signatures::believed::Preview;
@@ -31,12 +32,16 @@ fn flat(value: f64) -> Term {
 }
 
 fn authored(id: &str, spec: Term) -> Authored {
+    authored_at(id, spec, at(1))
+}
+
+fn authored_at(id: &str, spec: Term, moment: Datetime) -> Authored {
     let TodoEvent::Authored(record) = mk_authored(
         id,
-        at(1),
+        moment,
         "ada",
         "todo",
-        at(1),
+        moment,
         MarkupSource::escaped(&format!("Do {id}")),
         spec,
         vec!["why".to_owned()],
@@ -89,6 +94,10 @@ fn grouped(group: &Authored, edges: &[Edge]) -> Authored {
 
 /// The value the core reads for `id`, over a chain of `records`.
 fn value_of(records: &[&Authored], id: &str) -> f64 {
+    value_at(records, id, at(20))
+}
+
+fn value_at(records: &[&Authored], id: &str, now: Datetime) -> f64 {
     let events: Vec<TodoEvent> = records
         .iter()
         .map(|record| TodoEvent::Authored(Box::new((*record).clone())))
@@ -96,7 +105,7 @@ fn value_of(records: &[&Authored], id: &str) -> f64 {
     let preview = Preview::chain(&events);
     let (nodes, bodies) = preview.sides();
     let entries =
-        prodrome_reading::view::entries(nodes, bodies, at(20), &Untrusted::none()).expect("a fold");
+        prodrome_reading::view::entries(nodes, bodies, now, &Untrusted::none()).expect("a fold");
     let entry = entries
         .iter()
         .find(|entry| entry.key.as_str() == id)
@@ -307,4 +316,31 @@ fn a_price_never_takes_the_members_of_a_group() {
         "{}",
         refused.message()
     );
+}
+
+/// A shift of the grammar's longest span, either way, and a window of it, read at an instant beside
+/// each end of the axis: every reading is a number, where the evaluator once panicked on a sum that
+/// left the calendar.
+#[test]
+fn a_shift_of_the_longest_span_prices_beside_both_ends_of_the_axis() {
+    let longest = chrono::Duration::microseconds(i64::MAX);
+    let ends = [
+        Datetime::new(1, 1, 2, 12, 0, 0, 0).expect("the start of the axis"),
+        Datetime::new(9999, 12, 30, 12, 0, 0, 0).expect("the end of the axis"),
+    ];
+    let terms = [
+        fpl::mk_shift(longest, flat(0.5)).expect("a shift forward"),
+        fpl::mk_shift(-longest, flat(0.5)).expect("a shift back"),
+        fpl::mk_within(longest, PRIORITY_POWER, flat(0.5)).expect("a window"),
+    ];
+    for term in terms {
+        for end in &ends {
+            let far = authored_at("far", term.clone(), *end);
+            let read = value_at(&[&far], "far", *end);
+            assert!(
+                (read - 0.5).abs() < f64::EPSILON,
+                "{term:?} at {end:?}: {read}"
+            );
+        }
+    }
 }

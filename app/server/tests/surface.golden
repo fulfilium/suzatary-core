@@ -46,7 +46,6 @@ GET /api/stores/{store}/objects read -
 POST /api/stores/{store}/objects act -
 GET /api/tip read -
 GET /api/todo/{id} read -
-GET /api/tree read -
 PUT /api/uploads/{id} write signed
 GET /api/waiting read -
 GET /api/{chain}/chain read -
@@ -59,5 +58,4 @@ GET /api/{chain}/prices read -
 GET /api/{chain}/skeleton read -
 GET /api/{chain}/tip read -
 GET /api/{chain}/todo/{id} read -
-GET /api/{chain}/tree read -
 GET /events read -

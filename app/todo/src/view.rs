@@ -2,13 +2,12 @@
 //!
 //! `rich` travels beside the source, never instead, and is `null` when uncompiled or untrusted.
 
-use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet};
 
 use chrono::Duration;
 use prodrome_dag::policy::Policy as _;
 use prodrome_dag::registers::Genesis;
-use prodrome_data::event::{Hash, TodoId, parents_of};
+use prodrome_data::event::{Hash, parents_of};
 use prodrome_data::literal::{Value, print_literal};
 use prodrome_data::policy::Untrusted;
 use prodrome_data::topo::reach;
@@ -22,16 +21,11 @@ use regex::Regex;
 use suzatary_record::record::{Authored, Entry, Envelope, Node, TodoEvent, todo_event};
 
 use crate::calibration::{self, Change};
-use crate::one_store;
 use crate::render::{Cached, Render};
 use crate::wire::todo as wire;
-use prodrome_todo::event::Effects;
 use suzatary_base::capability::Datetime;
 use suzatary_base::escape::{Escaped, escape_markup};
 use suzatary_base::opaque::Opaque;
-use suzatary_base::tree::{
-    self, Above, Classifier, Kind, Member, Members, Place, Sections, Segment, Tree,
-};
 use suzatary_record::context::Reaching;
 use suzatary_record::moves::moves_of;
 use suzatary_signatures::believed::one_outcome;
@@ -803,72 +797,6 @@ pub fn explain(entry: &Entry, now: Datetime, env: &Env) -> Option<fpl::Explanati
     }
 }
 
-#[derive(Debug, Clone, PartialEq)]
-pub struct Row {
-    pub place: Place,
-    /// Its term: `Ref(todo)`, or the `Mean` of its children.
-    pub term: Term,
-    /// A todo's own standing; a group's term linked as no todo's function, which is on no loop.
-    pub worth: Standing,
-}
-
-/// The open todos with content that are no decision, with that content.
-fn listed<'a>(
-    entries: &'a [Entry],
-    by_hash: &'a BTreeMap<Hash, &'a Envelope>,
-) -> Vec<(&'a Entry, &'a Authored)> {
-    entries
-        .iter()
-        .filter(|entry| one_outcome(entry.outcome()).is_none())
-        .filter_map(|entry| Some((entry, content_of(entry, by_hash)?)))
-        .filter(|(_, record)| !record.payload.is_decision())
-        .collect()
-}
-
-/// The sections of the listed groups.
-#[must_use]
-pub fn sections(entries: &[Entry], by_hash: &BTreeMap<Hash, &Envelope>) -> Sections {
-    let terms = listed(entries, by_hash)
-        .into_iter()
-        .map(|(entry, _)| (entry.key.clone(), one_store::in_force(entry)));
-    one_store::sections(&one_store::groups(terms))
-}
-
-/// The todos the list shows (open, with content, not a decision) as the classifiers read them.
-#[must_use]
-pub fn members(entries: &[Entry], by_hash: &BTreeMap<Hash, &Envelope>) -> Members {
-    let listed = listed(entries, by_hash);
-    let situations = situations(entries, by_hash);
-    let mut parents = tree::parents(listed.iter().map(|(entry, _)| {
-        Above {
-            todo: &entry.key,
-            specs: vec![one_store::in_force(entry)],
-            moves: entry
-                .reading
-                .effects
-                .iter()
-                .flat_map(Effects::situations)
-                .collect(),
-        }
-    }));
-    listed
-        .into_iter()
-        .map(|(entry, record)| {
-            let member = Member {
-                title: suzatary_base::escape::markup_text(record.payload.body.as_str()),
-                band: band(entry.price.standing()),
-                kind: if situations.contains(&entry.key) {
-                    Kind::Situation
-                } else {
-                    Kind::Todo
-                },
-                parents: parents.remove(&entry.key).unwrap_or_default(),
-            };
-            (entry.key.clone(), member)
-        })
-        .collect()
-}
-
 /// The title of each row that has words, closed or not; any other id names itself.
 pub fn titled(entries: &[Entry], by_hash: &BTreeMap<Hash, &Envelope>) -> impl Fn(&str) -> String {
     let titles: BTreeMap<String, String> = entries
@@ -880,177 +808,6 @@ pub fn titled(entries: &[Entry], by_hash: &BTreeMap<Hash, &Envelope>) -> impl Fn
         })
         .collect();
     move |id| titles.get(id).cloned().unwrap_or_else(|| id.to_owned())
-}
-
-/// The todos the list shows that are situations.
-fn situations(entries: &[Entry], by_hash: &BTreeMap<Hash, &Envelope>) -> BTreeSet<TodoId> {
-    listed(entries, by_hash)
-        .into_iter()
-        .filter(|(_, record)| record.payload.is_situation())
-        .map(|(entry, _)| entry.key.clone())
-        .collect()
-}
-
-/// The todos of `entries` that are no action, a group or a situation: the ones a flat list leaves out.
-#[must_use]
-pub fn not_actions(entries: &[Entry], by_hash: &BTreeMap<Hash, &Envelope>) -> BTreeSet<TodoId> {
-    let mut out = situations(entries, by_hash);
-    out.extend(
-        entries
-            .iter()
-            .filter(|entry| Group::of_term(one_store::in_force(entry)).is_some())
-            .map(|entry| entry.key.clone()),
-    );
-    out
-}
-
-/// A standing's band: one on a loop or that does not link is a problem to fix.
-#[must_use]
-pub(crate) fn band(standing: &Standing) -> tree::Band {
-    match standing {
-        Standing::Value(value) => tree::Band::of(*value),
-        Standing::OnLoop(_) | Standing::Unknown(_) => tree::Band::Problem,
-    }
-}
-
-/// The list as one tree of terms, each priced by the core. A todo in `prices` stands at that
-/// price, the price of doing it, and not at its own fulfillment.
-#[must_use]
-pub fn tree(
-    entries: &[Entry],
-    members: &Members,
-    classifier: &Classifier,
-    prices: &BTreeMap<TodoId, f64>,
-    now: Datetime,
-    env: &fpl::Env,
-) -> Tree<Row> {
-    const HOME: fpl::Prodrome = fpl::Prodrome::Legacy;
-    let stores = fpl::Stores::new().with(
-        HOME,
-        fpl::Member {
-            specs: entries
-                .iter()
-                .map(|entry| (entry.key.as_str().to_owned(), entry.spec().clone()))
-                .collect(),
-            env: env.clone(),
-        },
-    );
-    let standings: BTreeMap<&str, &Standing> = entries
-        .iter()
-        .map(|entry| (entry.key.as_str(), entry.price.standing()))
-        .collect();
-    let now = fpl::instant_of(now);
-    classifier
-        .grow(members)
-        .scan(&mut tree::term)
-        .map(&mut |(place, term)| Row {
-            worth: match &place {
-                Place::At(Segment::Todo(todo) | Segment::Situation(todo)) | Place::Root(todo) => {
-                    prices.get(todo).map_or_else(
-                        || standings[todo.as_str()].clone(),
-                        |price| Standing::Value(Some(*price)),
-                    )
-                }
-                Place::All
-                | Place::Sections
-                | Place::At(Segment::Band(_) | Segment::Unattached) => {
-                    match fpl::link_term(&term, &HOME, &stores).at(now) {
-                        fpl::Standing::Term(closed) => {
-                            Standing::Value(fpl::fulfillment(closed, now, env))
-                        }
-                        fpl::Standing::OnLoop => Standing::Value(None),
-                        fpl::Standing::Unknown(nodes) => Standing::Unknown(nodes.clone()),
-                    }
-                }
-            },
-            place,
-            term,
-        })
-        .cata(&mut |row, mut children: Vec<Tree<Row>>| {
-            if !matches!(row.place, Place::Root(_) | Place::Sections) {
-                children.sort_by(|a, b| urgency(&a.node.worth, &b.node.worth));
-            }
-            Tree {
-                node: row,
-                children,
-            }
-        })
-}
-
-#[must_use]
-pub fn tree_node(tree: Tree<Row>, members: &Members, home: &Genesis) -> wire::TreeNode {
-    use wire::{GroupBy, TreeNode};
-    tree.cata(&mut |row: Row, children| {
-        let (worth, term) = (worth(&row.worth, home), fpl::print_term(&row.term));
-        match row.place {
-            Place::All | Place::Sections => TreeNode::Group {
-                by: GroupBy::All,
-                label: String::new(),
-                worth,
-                term,
-                children,
-            },
-            Place::Root(root) => TreeNode::Group {
-                by: GroupBy::Root,
-                label: root.as_str().to_owned(),
-                worth,
-                term,
-                children,
-            },
-            Place::At(Segment::Unattached) => TreeNode::Group {
-                by: GroupBy::Unattached,
-                label: "unattached".to_owned(),
-                worth,
-                term,
-                children,
-            },
-            Place::At(Segment::Band(band)) => TreeNode::Group {
-                by: GroupBy::Urgency,
-                label: band.label().to_owned(),
-                worth,
-                term,
-                children,
-            },
-            Place::At(Segment::Situation(todo)) => TreeNode::Situation {
-                title: members[&todo].title.clone(),
-                todo: todo.as_str().to_owned(),
-                worth,
-                term,
-                children,
-            },
-            Place::At(Segment::Todo(todo)) => TreeNode::Todo {
-                title: members[&todo].title.clone(),
-                todo: todo.as_str().to_owned(),
-                worth,
-                term,
-                children,
-            },
-        }
-    })
-}
-
-fn worth(worth: &Standing, home: &Genesis) -> wire::Worth {
-    match worth {
-        Standing::Value(Some(value)) => wire::Worth::Value(*value),
-        Standing::Value(None) => wire::Worth::Absent,
-        Standing::OnLoop(path) => wire::Worth::OnLoop(wire::Loop::of(reading::Loop { path, home })),
-        Standing::Unknown(nodes) => {
-            wire::Worth::Unknown(suzatary_signatures::believed::unlinked(nodes, home))
-        }
-    }
-}
-
-/// Sibling order: on a loop or unlinkable first, then ascending in value, then `∅`.
-fn urgency(left: &Standing, right: &Standing) -> Ordering {
-    let rank = |worth: &Standing| match worth {
-        Standing::OnLoop(_) | Standing::Unknown(_) => (0, 0.0),
-        Standing::Value(Some(value)) => (1, *value),
-        Standing::Value(None) => (2, 0.0),
-    };
-    let (left, right) = (rank(left), rank(right));
-    left.0
-        .cmp(&right.0)
-        .then_with(|| left.1.total_cmp(&right.1))
 }
 
 #[must_use]

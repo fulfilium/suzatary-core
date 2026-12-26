@@ -298,7 +298,6 @@ make it smaller by removing a capability that someone uses.
 - TypeScript: `lo.combine` is a monoid whose identity is `val([])`. `lo.map`, `lo.bind` and
   `lo.fold` serve every loading state in the app. A caller uses these functions and does not
   `switch` on the tag of `lo.T`.
-- Rust: `Tree::cata` (`app/base/src/tree.rs`) folds any tree.
 
 ### 8. State each law as a test, and name the test
 

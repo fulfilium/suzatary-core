@@ -78,6 +78,11 @@ impl Groups {
             .collect()
     }
 
+    /// What a group counts, in its own order; nothing where `group` is none.
+    pub(crate) fn members(&self, group: &str) -> &[String] {
+        self.members.get(group).map_or(&[], Vec::as_slice)
+    }
+
     pub(crate) fn holds(&self, todo: &str) -> bool {
         self.members.contains_key(todo)
     }

@@ -6,7 +6,7 @@
 
 import assert from "node:assert/strict";
 
-import { BASE, fold, openInPlace, openTodo, shownTodos, suite } from "./harness";
+import { BASE, fold, openInPlace, openTodo, reveal, everyTodo, suite, ROWS } from "./harness";
 import cast from "../test/cast";
 
 const { todos } = cast.world;
@@ -15,7 +15,9 @@ const app = await suite("refused");
 
 app.scene("a read-only login gets no act controls at all", async () => {
   await app.open(BASE);
-  const before = await shownTodos(app.page);
+  await reveal(app.page, todos.high.id);
+  // Its line can move past the first five when the prices land, so the read opens every list.
+  const before = await everyTodo(app.page);
   assert.ok(before.includes(todos.high.id), "the list still reads fine without a writer");
 
   const who = await app.page.evaluate<string>(
@@ -25,7 +27,7 @@ app.scene("a read-only login gets no act controls at all", async () => {
 
   await openInPlace(app.page, todos.high.id);
   assert.equal(
-    await app.page.evaluate<number>(`document.querySelectorAll(".rowopen .act-done, .rowopen .addsub").length`),
+    await app.page.evaluate<number>(`document.querySelectorAll("${ROWS} .prosopon-checkbox, [data-field=addhandle]").length`),
     0,
     "a login that cannot seal is not offered a button that seals",
   );

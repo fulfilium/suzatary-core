@@ -9,7 +9,7 @@ import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { DESKTOP, PHONE, PROPOSED_BASE, askAtTheTerminal, suite, topicRounds, unfolded, WRITE_BASE, converse, freshConversation, opened } from "./harness";
+import { DESKTOP, PHONE, PROPOSED_BASE, askAtTheTerminal, suite, topicRounds, unfolded, WRITE_BASE, converse, freshConversation, opened, ROWS } from "./harness";
 import cast from "../test/cast";
 
 const { owner, counsel } = cast.world;
@@ -898,7 +898,7 @@ app.scene("a PDF naming an SSN waits for the owner, then goes to the Drive", asy
 
 app.scene("a new request pops up in an open app and Open lands on its row", async () => {
   await app.page.navigate(`${WRITE_BASE}/#/`);
-  await app.page.waitFor(`document.querySelector(".tree .row, .todospane .empty:not([hidden])") !== null`, { timeout: 15000 });
+  await app.page.waitFor(`document.querySelector("${ROWS}, .nothingnow") !== null`, { timeout: 15000 });
   const deposit = await app.page.evaluate<string>(opened("The deposit page"));
   void askAtTheTerminal(deposit, "look up the deposit page").catch(() => undefined);
   await app.page.waitFor(`document.querySelector(".needsyou") !== null`, { timeout: 30000 });

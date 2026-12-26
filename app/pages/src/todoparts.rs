@@ -2,18 +2,17 @@
 
 use components::{Disclosure, Fold};
 use prosopon::ToastKind;
+use suzatary_base::spelling::clip;
 use suzatary_record::context::{EntryStanding, Kind as EntryKind, Reaching};
 use suzatary_todo::wire::todo::{Authored, Block, Entry, EntryState, Fulfillment, Loop, Neighbour};
-use viewtree::Attr::{Class, Href, Title};
+use viewtree::Attr::{Class, Href};
 use viewtree::kit::button;
 use viewtree::{Node, view};
 
 use crate::chrome::{chip, pct};
-use crate::needs::Listed;
 use crate::places::Place;
-use crate::runtime::{AppEffect, Effect, Gate, Kept, Lifecycle, pressed};
+use crate::runtime::{AppEffect, Effect, Gate, Kept, Lifecycle, When, pressed};
 use prosopon::answered;
-use suzatary_todo::shown::gain;
 
 /// An act on a todo: a lifecycle event this tab's core spells, or a confirmation the box prints.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -194,6 +193,7 @@ pub(crate) fn press<A>(
             chain,
             &e.todo,
             Acting::Verb(verb),
+            When::Now,
             headline(e),
             wrap,
         )];
@@ -300,8 +300,6 @@ pub(crate) fn conflicts(e: &Entry) -> Vec<(&str, &[String])> {
 pub(crate) enum Standing<'a> {
     Value(f64),
     Absent,
-    /// A todo of a chain this device does not hold yet: the chain's name.
-    NotYet(&'a str),
     /// On a loop: the Prodrome's sentence, which names the path and the revise that ends it.
     OnLoop(&'a str),
     /// Does not link: the Prodrome's sentence, which names each todo the set does not hold, each
@@ -349,9 +347,7 @@ impl<'a> Standing<'a> {
             | (Standing::Absent, EntryState::Open, Read::NotYet) => None,
             (Standing::Value(_), EntryState::Open, _)
             | (Standing::Absent, EntryState::Open, Read::Done)
-            | (Standing::NotYet(_) | Standing::OnLoop(_) | Standing::Unlinked(_), _, _) => {
-                Some(self)
-            }
+            | (Standing::OnLoop(_) | Standing::Unlinked(_), _, _) => Some(self),
         }
     }
 }
@@ -370,7 +366,6 @@ pub(crate) fn worded(s: Standing<'_>) -> String {
     match s {
         Standing::Value(v) => pct(v),
         Standing::Absent => "unpriced".to_owned(),
-        Standing::NotYet(_) => "not yet priced".to_owned(),
         Standing::OnLoop(text) => text.to_owned(),
         Standing::Unlinked(why) => why.to_owned(),
     }
@@ -405,48 +400,8 @@ pub(crate) fn chips<M>(e: &Entry) -> Node<M> {
     ] }
 }
 
-/// A listed action's number as the list prints it, the gain of doing it, and what it means.
-pub(crate) fn gained(listed: &Listed) -> (String, &'static str) {
-    match listed {
-        Listed::Priced { price, .. } | Listed::Raised { price, .. } => {
-            (gain(*price), "What doing it gains.")
-        }
-        Listed::Missed { .. } => ("missed".to_owned(), "Its deadline has passed."),
-        Listed::Unpriced => ("—".to_owned(), "No gain: it moves no situation."),
-    }
-}
-
 /// What stands before the todo that waits on this one and gives it its place in the list.
 pub(crate) const NEEDED_FIRST: &str = "needed first for: ";
-
-/// What stands before the goals a todo helps.
-pub(crate) const HELPS: &str = "helps: ";
-
-/// `said`, then each todo of `ids` by its title. Each title stands on a line of its own, so two
-/// titles that begin alike are told apart, and the layout shortens each one on its line.
-pub(crate) fn naming<M>(said: &str, ids: &[String], titled: &dyn Fn(&str) -> String) -> Node<M> {
-    let lines: Vec<Node<M>> = ids
-        .iter()
-        .map(|id| view! { Span "rowmove" {Title => titled(id)} [titled(id)] })
-        .collect();
-    view! { Span "rowmoves" [
-        view! { Span "rowsaid" [said.to_owned()] },
-        (!lines.is_empty()).then(|| view! { Span "rowmovelist" [lines] }),
-    ] }
-}
-
-/// What doing a listed action helps, said by the titles `titled` gives the todos it names: the
-/// goals it helps, the todo whose price it takes, or that it helps none.
-pub(crate) fn moving<M>(listed: &Listed, titled: &dyn Fn(&str) -> String) -> Node<M> {
-    match listed {
-        Listed::Priced { moves, .. } | Listed::Missed { moves } => match moves.as_slice() {
-            [] => moving(&Listed::Unpriced, titled),
-            moved => naming(HELPS, moved, titled),
-        },
-        Listed::Raised { by, .. } => naming(NEEDED_FIRST, std::slice::from_ref(by), titled),
-        Listed::Unpriced => naming("helps no goal yet", &[], titled),
-    }
-}
 
 /// Its title: the box's block once the row carries the HTML, so one reading draws one list; else
 /// its words, or the id with no record.
@@ -479,7 +434,14 @@ pub enum Acting {
 }
 
 /// An act on `todo`, answered as `ask`.
-pub(crate) fn begin<A>(chain: &str, todo: &str, acting: Acting, note: String, ask: A) -> Effect<A> {
+pub(crate) fn begin<A>(
+    chain: &str,
+    todo: &str,
+    acting: Acting,
+    when: When,
+    note: String,
+    ask: A,
+) -> Effect<A> {
     use crate::runtime::{Act, Revision};
     let chain = chain.to_owned();
     let todo = todo.to_owned();
@@ -490,6 +452,7 @@ pub(crate) fn begin<A>(chain: &str, todo: &str, acting: Acting, note: String, as
                 todo,
                 kind,
                 note,
+                when,
             },
             Spelled::Confirm => Act::Revise {
                 chain,
@@ -508,11 +471,7 @@ pub(crate) fn begin<A>(chain: &str, todo: &str, acting: Acting, note: String, as
             how: Revision::Redo,
         },
     };
-    Effect::Other(AppEffect::Act {
-        ask,
-        act,
-        secret: crate::runtime::Secret::None,
-    })
+    crate::runtime::act(ask, act)
 }
 
 /// Where an act puts its todo at the tap, before the box answers.
@@ -563,6 +522,7 @@ impl Asked {
         chain: &str,
         todo: &str,
         acting: Acting,
+        when: When,
         title: String,
         wrap: impl FnOnce(Asked) -> A,
     ) -> Effect<A> {
@@ -571,7 +531,7 @@ impl Asked {
             acting,
             title,
         };
-        begin(chain, todo, acting, String::new(), wrap(asked))
+        begin(chain, todo, acting, when, String::new(), wrap(asked))
     }
 
     /// What follows the box's `answer` to this ask.
@@ -583,7 +543,14 @@ impl Asked {
     ) -> Vec<Effect<A>> {
         match self {
             Asked::Undo { todo, of, title } if pressed(&answer) => {
-                vec![Asked::begin(chain, &todo, Acting::Undo(of), title, wrap)]
+                vec![Asked::begin(
+                    chain,
+                    &todo,
+                    Acting::Undo(of),
+                    When::Now,
+                    title,
+                    wrap,
+                )]
             }
             Asked::Undo { .. } => Vec::new(),
             Asked::Act {
@@ -610,9 +577,15 @@ impl Asked {
 /// How long an act that can be undone offers its Undo.
 const UNDO_WINDOW_MS: u64 = 8000;
 
+/// The characters of a title that a notice shows, so that it stays a line or two and covers little of the list.
+const TITLE_SHOWN: usize = 40;
+
 /// The notice of an act: what was done to which todo, with an Undo where one works.
 pub(crate) fn said<A>(acting: Acting, title: &str, undo: impl FnOnce(Verb) -> A) -> Vec<Effect<A>> {
-    let words = |said: &str| format!("{said}: {title}");
+    let words = |said: &str| match clip(title, TITLE_SHOWN) {
+        (cut, true) => format!("{said}: {}…", cut.trim_end()),
+        (whole, false) => format!("{said}: {whole}"),
+    };
     match acting {
         Acting::Verb(v) if v.undoable() => vec![Effect::Other(AppEffect::Undoable {
             words: words(v.past()),
@@ -640,19 +613,6 @@ pub(crate) fn said<A>(acting: Acting, title: &str, undo: impl FnOnce(Verb) -> A)
 
 /// How many entries stand in view before the rest fold into a disclosure.
 const IN_VIEW: usize = 3;
-
-/// The entries a group's heading on the list draws: [`reaching_from`] over the ones `todo` holds
-/// itself, so no line names another holder.
-#[must_use]
-pub(crate) fn reaching<M: Clone + 'static>(
-    held: &[Reaching],
-    todo: &str,
-    rest: Fold,
-    id: &str,
-    flip: M,
-) -> Option<Node<M>> {
-    reaching_from(held, todo, &str::to_owned, rest, id, flip)
-}
 
 /// The entries that reach `todo`, nearest first: each one's kind, the group or situation that
 /// holds it by the title `titled` gives it (left out where `todo` holds it), a mark for each
