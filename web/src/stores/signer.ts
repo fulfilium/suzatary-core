@@ -44,21 +44,13 @@ export namespace signer {
     : row.type === "Unreadable" ? { type: "Unreadable", e: `the key kept here does not read (${row.why})` }
     : Promise.reject(new Error(`this browser does not open its storage (${row.why})`))
 
-  // The key this page signs with, once it has read or minted one, and the key this device keeps now, read afresh and
-  // never minted: another tab's wipe and the new device after it put another there, or none.
+  // The key this page signs with, once it has read or minted one.
   export type Here = { type: "None" } | { type: "Held"; key: string }
-  export type Kept = { type: "Absent" } | { type: "Kept"; key: string }
   let here: Here = { type: "None" }
   export const signing = (): Here => here
 
-  export const kept = async (): Promise<Kept> => {
-    if (!idb.available()) return { type: "Absent" }
-    const row = await idb.read(keys, DEVICE, parse)
-    return row.type === "Held" ? { type: "Kept", key: row.v.public } : { type: "Absent" }
-  }
-
-  // The key this device keeps now, read and never minted: what the core's worker signs with, so it never races the page
-  // to mint one.
+  // The key this device keeps now, read afresh and never minted: the core's worker signs with it, so it never races the
+  // page to mint one, and another tab's wipe and the new device after it may have put another there, or none.
   export const existing = async (): Promise<Key | null> => {
     if (!idb.available()) return null
     const row = await idb.read(keys, DEVICE, parse)
