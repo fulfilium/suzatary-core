@@ -1,5 +1,6 @@
 // A device that has not heard the box for `DAYS` deletes what it holds, as a revoked one does, once its page runs.
 
+import clock from "../algebra/clock"
 import kv from "./kv"
 
 export namespace lease {
@@ -21,7 +22,7 @@ export namespace lease {
   // the wipe waits until the box takes every one.
   export const wipes = (heard: Heard, now: number, owed: number): boolean => owed === 0 && lapsed(heard, now)
 
-  export const due = (heard: Heard, now: number): boolean => heard.type === "Never" || now < heard.at || now - heard.at >= EVERY_MS
+  export const due = (heard: Heard, now: number): boolean => heard.type === "Never" || clock.due(heard.at, now, EVERY_MS)
 
   export const heard = (store: kv.Kv = kv.local, now: number = Date.now()): void => {
     if (due(read(store.get(KEY)), now)) store.set(KEY, String(now))

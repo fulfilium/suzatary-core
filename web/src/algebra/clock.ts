@@ -33,6 +33,10 @@ export namespace clock {
     pace: heldBack(n, p) ? Math.min(2 * p.pace, LONGEST_PACE_MS) : FIRST_PACE_MS,
   })
 
+  // Whether something done at `then` is to be done again, `every` ms on: also when the clock now reads before it, since
+  // a clock moved back would otherwise put it off by as much.
+  export const due = (then: number, now: number, every: number): boolean => now < then || now - then >= every
+
   export type Timers = {
     readonly now: () => number
     readonly set: (k: () => void, ms: number) => number
