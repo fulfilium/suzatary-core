@@ -127,13 +127,10 @@ fn a_failed_ask_keeps_the_cards_that_stood() {
         )
     };
     let cards = |reading: Reading<Answer>| {
-        inbox::Msg::Host(Box::new(Input::Held {
-            whose: viewtree::Whose::Outside,
-            at: None,
-            ask: inbox::Hold::Rows(Watched::Cards("a".to_owned())),
+        inbox::Msg::Host(Box::new(held_as(
+            inbox::Hold::Rows(Watched::Cards("a".to_owned())),
             reading,
-            behind: None,
-        }))
+        )))
     };
     let row = proposal(2)
         .new_tree(&mut proptest::test_runner::TestRunner::deterministic())
@@ -361,12 +358,7 @@ proptest! {
                 Standing::Msg(msg) => msg,
                 Standing::Rows(others, at) => rows(&others, at),
                 Standing::Body(Some(state)) => answered(inbox::Hold::Rows(Watched::Cards("s".to_owned())), &json!({"title": "s", "proposals": [secret_card(state)]})),
-                Standing::Body(None) => inbox::Msg::Host(Box::new(Input::Held { whose: viewtree::Whose::Outside,
-            at: None,
-                    ask: inbox::Hold::Rows(Watched::Cards("s".to_owned())),
-                    reading: Reading::Error { e: "the box did not answer".to_owned() },
-                    behind: None,
-                })),
+                Standing::Body(None) => inbox::Msg::Host(Box::new(held_as(inbox::Hold::Rows(Watched::Cards("s".to_owned())), Reading::Error { e: "the box did not answer".to_owned() }))),
                 Standing::Ui(ev) => inbox::Msg::Card(key.clone(), ev),
                 Standing::Answer(answer) => inbox::Msg::Host(Box::new(Input::Answered {
                     ask: inbox::Ask::Card(card::Asking::Act {
@@ -410,13 +402,7 @@ fn answered(ask: inbox::Hold, body: &Value) -> inbox::Msg {
     let v = Answer::Done {
         body: Text::printed(body),
     };
-    inbox::Msg::Host(Box::new(Input::Held {
-        whose: viewtree::Whose::Outside,
-        at: None,
-        ask,
-        reading: Reading::Val { v },
-        behind: None,
-    }))
+    inbox::Msg::Host(Box::new(held_as(ask, Reading::Val { v })))
 }
 
 /// The Inbox's rows: one secretary proposal per (conversation, index, state).

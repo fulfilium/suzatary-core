@@ -314,8 +314,8 @@ const READINGS: readonly Reading[] = [
     name: "the mail list",
     open: async () => {
       await app.page.navigate(`${WRITE_BASE}/#/mail?q=*`);
-      await app.page.waitFor(`document.querySelectorAll(".mailpage .mailrow").length > 0`, { timeout: 15000 });
-      return { row: ".mailpage .mailrow", words: ".mailpage" };
+      await app.page.waitFor(`document.querySelectorAll(".mailpage .maillist .prosopon-item").length > 0`, { timeout: 15000 });
+      return { row: ".mailpage .maillist .prosopon-item", words: ".mailpage" };
     },
     outside: null,
     arrives: "",
