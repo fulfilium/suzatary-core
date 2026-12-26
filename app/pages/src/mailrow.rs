@@ -41,12 +41,14 @@ pub(crate) fn remembered(row: &MailRow) -> Option<(Reference, String)> {
 }
 
 /// The part of an address before its `@`; the message's own page holds the whole address.
+/// None when the message names no sender.
 #[must_use]
-pub(crate) fn sender(row: &MailRow) -> &str {
-    match row.sender.find('@') {
+pub(crate) fn sender(row: &MailRow) -> Option<String> {
+    let name = match row.sender.find('@') {
         Some(at) if at > 0 => &row.sender[..at],
         Some(_) | None => &row.sender,
-    }
+    };
+    (!name.is_empty()).then(|| name.to_owned())
 }
 
 /// On the owner's clock; none when its Date would not parse.

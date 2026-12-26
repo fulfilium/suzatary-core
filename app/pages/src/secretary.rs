@@ -931,7 +931,7 @@ fn topic_bar(topics: &[TopicInUse], chosen: &[String], writes: bool) -> Node<Msg
     }).collect::<Vec<_>>()] }
 }
 
-/// Earlier is shown while some rounds are not drawn, and is dimmed while the device reads them.
+/// Earlier is shown while some rounds are not drawn.
 fn said(s: &Stream, chosen: &[String], asking: bool) -> Option<Node<Msg>> {
     let shown = s.rounds.len();
     let more = shown < s.total;

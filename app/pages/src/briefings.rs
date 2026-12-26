@@ -16,11 +16,10 @@ use viewtree::gap::Mark;
 #[derive(Debug, Clone)]
 pub enum Briefings {}
 
-fn row(date: &str, words: u32, title: &str) -> (String, Node<Msg>) {
-    let row = item(Title::new(title).facts([date.to_owned(), format!("{words} words")]))
+fn row(date: &str, words: u32, title: &str) -> Node<Msg> {
+    item(Title::new(title).facts([date.to_owned(), format!("{words} words")]))
         .opens(Go::Link(Place::Briefing(date).href()))
-        .draw(Mark::Quiet);
-    (date.to_owned(), row)
+        .draw(Mark::Quiet)
 }
 
 impl View for Briefings {
@@ -55,13 +54,22 @@ impl View for Briefings {
         let briefs = if p.briefs.is_empty() {
             empty("No morning brief has been written yet.")
         } else {
-            rows(p.briefs.iter().map(|b| row(&b.date, b.words, &b.title))).into()
+            rows(p.briefs.iter().map(|b| {
+                let key = format!("{}/{}", b.conversation, b.turn);
+                (key, row(&b.date, b.words, &b.title))
+            }))
+            .into()
         };
         let mut out = vec![briefs];
         if !p.briefings.is_empty() {
             out.extend([
                 view! { H2 ["Saved before 11 September 2026"] },
-                rows(p.briefings.iter().map(|b| row(&b.date, b.words, &b.title))).into(),
+                rows(
+                    p.briefings
+                        .iter()
+                        .map(|b| (b.date.as_str(), row(&b.date, b.words, &b.title))),
+                )
+                .into(),
             ]);
         }
         out

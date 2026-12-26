@@ -404,7 +404,7 @@ fn watch_row(m: &Model, w: &MailWatch) -> Node<Msg> {
 fn row(m: &Model, r: &MailRow) -> Node<Msg> {
     let own = |words: &str| Some(words.to_owned());
     let facts = [
-        own(sender(r)),
+        sender(r),
         arrived(&m.flags.context.offsets, r),
         (!r.account.is_empty()).then(|| r.account.clone()),
         (r.container != "inbox").then(|| r.container.clone()),
@@ -450,7 +450,7 @@ fn listing(m: &Model, first: &InboxPayload, watches: &[MailWatch]) -> Vec<Node<M
         view! { Span "countnote" ["newest first, with what triage made of each"] },
     ] };
     let list = if shown.is_empty() {
-        view! { Div "maillist" [para("empty", if m.flags.query.is_empty() {
+        view! { Div "maillist" [chrome::empty(if m.flags.query.is_empty() {
             "Nothing in the inbox for this account."
         } else {
             "No message in the local corpus matches that query."
