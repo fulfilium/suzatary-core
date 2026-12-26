@@ -3,13 +3,13 @@
  * a run's words are a text child, and never decide where its link goes.
  */
 
-import type { ProseRun } from "../wire/generated/pages";
+import type { ProseRun, ReferenceRun } from "../wire/generated/pages";
 import { el } from "../view/dom";
 
 /** A todo's page, as `Route::href` prints it. */
 export const todoHref = (id: string): string => `#/todo/${encodeURIComponent(id)}`;
 
-export function referenceRun(run: Extract<ProseRun, { type: "Reference" }>): HTMLElement {
+export function referenceRun(run: ReferenceRun): HTMLElement {
   const inner = [el("span", { class: "reflabel" }, run.words), ...(run.state === null ? [] : [el("span", { class: "refstate" }, run.state)])];
   return run.href === null ? el("span", { class: run.class }, ...inner) : el("a", { class: run.class, href: run.href }, ...inner);
 }

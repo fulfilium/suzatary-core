@@ -1033,7 +1033,7 @@ fn round(
     };
     let answer = r.answer.as_ref().map(|a| match &a.who {
         Speaker::Model { blocks } if !blocks.is_empty() => {
-            answer::blocks(&a.text, blocks, known.names(None), Msg::Copy)
+            answer::blocks(blocks, known.names(None), Msg::Copy)
         }
         Speaker::Model { .. }
         | Speaker::Person { .. }
