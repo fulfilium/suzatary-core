@@ -5,7 +5,7 @@
 use prodrome_data::event::{Actor, canonical};
 use prodrome_data::sign::Signature;
 use std::collections::BTreeMap;
-use suzatary_api::wire::TodoWrite;
+use suzatary_api::wire::{Revision, TodoWrite};
 use suzatary_inbox::secretary::inbox::ProposalId;
 use suzatary_inbox::secretary::inbox_event::{InboxEvent, Said};
 use suzatary_inbox::secretary::sealed_value::CardPublic;
@@ -219,6 +219,118 @@ pub fn decision_subject(decision: &str) -> Result<String, JsError> {
     }
 }
 
+/// What a decision is about, as the mark names it.
+#[derive(Debug, PartialEq, serde::Serialize, ts_rs::TS)]
+#[serde(tag = "type")]
+pub(crate) enum About {
+    Todo {
+        todo: String,
+    },
+    NewTodo {
+        body: String,
+    },
+    /// The store alone says what kind of thing it is.
+    Store,
+}
+
+/// A decision in the words of the person who made it.
+#[derive(Debug, PartialEq, serde::Serialize, ts_rs::TS)]
+pub(crate) struct Worded {
+    about: About,
+    /// Every text the person typed, none empty.
+    typed: Vec<String>,
+}
+
+impl Worded {
+    fn of(chose: Chose) -> Worded {
+        let todo = |todo: String, typed: Vec<Option<String>>| (About::Todo { todo }, typed);
+        let (about, typed) = match chose {
+            Chose::Answer { answer, .. } => (
+                About::Store,
+                match answer {
+                    TapAnswer::Perform { note, .. }
+                    | TapAnswer::Value { note, .. }
+                    | TapAnswer::Endorse { note, .. } => vec![Some(note)],
+                    TapAnswer::Dismiss { reason } | TapAnswer::Drop { reason } => {
+                        vec![Some(reason)]
+                    }
+                    TapAnswer::Check | TapAnswer::Fix => Vec::new(),
+                },
+            ),
+            Chose::Vouch { note, .. } => (About::Store, vec![Some(note)]),
+            Chose::Ask { .. } => (About::Store, Vec::new()),
+            Chose::Topic { write } => (
+                About::Store,
+                match write {
+                    TopicWrite::Add { topic, .. } | TopicWrite::Remove { topic, .. } => {
+                        vec![Some(topic)]
+                    }
+                    TopicWrite::Rename { to, .. } => vec![Some(to)],
+                },
+            ),
+            Chose::Write { write, .. } => match write {
+                TodoWrite::Add { todo } => {
+                    let fields = todo.fields;
+                    (
+                        About::NewTodo {
+                            body: fields.body.clone(),
+                        },
+                        vec![
+                            Some(fields.body),
+                            Some(fields.detail),
+                            Some(fields.rationale),
+                            Some(fields.waiting_on),
+                        ],
+                    )
+                }
+                TodoWrite::Update { update } => {
+                    let patch = update.patch;
+                    todo(
+                        update.todo,
+                        vec![
+                            patch.body.set().cloned(),
+                            patch.detail.set().cloned(),
+                            patch.detail_append.set().cloned(),
+                            patch.rationale.set().cloned(),
+                            patch.waiting_on.set().cloned(),
+                            Some(update.note),
+                        ],
+                    )
+                }
+                TodoWrite::Edit { edited } => todo(
+                    edited.todo,
+                    vec![edited.body, edited.detail, edited.waiting_on],
+                ),
+                TodoWrite::Level { level } => todo(level.situation, vec![Some(level.why)]),
+                TodoWrite::Lifecycle { todo: id, note, .. } => todo(id, vec![Some(note)]),
+                TodoWrite::Revise { todo: id, how } => todo(
+                    id,
+                    match how {
+                        Revision::Confirm { note } => vec![Some(note)],
+                        Revision::Undo | Revision::Redo => Vec::new(),
+                    },
+                ),
+            },
+        };
+        Worded {
+            about,
+            typed: typed
+                .into_iter()
+                .flatten()
+                .filter(|text| !text.trim().is_empty())
+                .collect(),
+        }
+    }
+}
+
+/// What `decision` is about and the words typed for it ([`Worded`], as JSON).
+#[wasm_bindgen]
+pub fn decision_worded(decision: &str) -> Result<String, JsError> {
+    json(&Worded::of(
+        parsed::<Decision>("a decision", decision)?.chose,
+    ))
+}
+
 /// The event of the vouch `decision`, with `signature` by the trusted `key` of the name
 /// [`Todos::vouching`] gave.
 #[wasm_bindgen]
@@ -299,8 +411,8 @@ impl Proposals {
 }
 
 /// Why a decision could not be made into an object, as the page's journal keeps it. A store that does
-/// not read is a delay; a decision the core will not spell is a loss. The core's own words of either name
-/// objects by hash and stay in the journal and the device's report.
+/// not read is a delay; a decision the core will not spell is a loss. A page's mark says why of
+/// a loss alone: the words of a delay name objects by hash and stay in the device's report.
 #[derive(serde::Deserialize)]
 #[serde(tag = "type")]
 pub(crate) enum Why {
@@ -365,6 +477,41 @@ mod tests {
                 parsed("a decision", &read.printed().expect("printed")).expect("reads");
             assert_eq!(again.event().expect("an event"), event);
         }
+    }
+
+    /// The mark of a row its store does not take is the one place left with what was typed.
+    #[test]
+    fn a_row_gives_back_every_word_typed_for_it() {
+        let worded = |write: serde_json::Value| {
+            let chosen = serde_json::json!({
+                "type": "Write", "to": { "chain": "life", "zone": "UTC" }, "write": write,
+            });
+            let row = decide(&chosen.to_string(), AT, "ada").expect("a decision");
+            Worded::of(parsed::<Decision>("a decision", &row).expect("reads").chose)
+        };
+        let typed = |words: &[&str]| words.iter().map(|w| (*w).to_owned()).collect();
+        assert_eq!(
+            worded(serde_json::json!({ "type": "Add", "todo": {
+                "body": "Pack the bags", "rationale": "", "category": "", "detail": "The blue one",
+            } })),
+            Worded {
+                about: About::NewTodo {
+                    body: "Pack the bags".to_owned()
+                },
+                typed: typed(&["Pack the bags", "The blue one"]),
+            }
+        );
+        assert_eq!(
+            worded(serde_json::json!({ "type": "Update", "update": {
+                "todo": "packbags", "detail_append": "Two of them", "note": "asked twice",
+            } })),
+            Worded {
+                about: About::Todo {
+                    todo: "packbags".to_owned()
+                },
+                typed: typed(&["Two of them", "asked twice"]),
+            }
+        );
     }
 
     /// The vouch a row keeps signs the registration its card asks for, and is the tap of that card.

@@ -36,6 +36,7 @@ import type {
   SyncTold,
   WindowSaid,
   Words,
+  Worded,
 } from "../wire/generated/core";
 import text from "../wire/text";
 import content from "../prodrome/content";
@@ -113,6 +114,8 @@ export interface Core {
   decision_event: (decision: string) => string;
   /** What a decision is about: a todo, a card, an ask, a topic's target. */
   decision_subject: (decision: string) => string;
+  /** A `Worded`, as JSON: what a decision is about and the words the person typed for it. */
+  decision_worded: (decision: string) => string;
   /** `{standing, settling}` of a journal row's `tried` and what its store says (`Seen`), as JSON. */
   decision_reading: (tried: string, seen: string, hold: string, now: number) => string;
   /** `{hash, text}`: the `Signed`, refused unless `signature` verifies. */
@@ -487,6 +490,9 @@ export function signedObject(core: Core, object: string, key: string, signature:
 export function standingIn(todos: Todos, root: string | null, actor: string, key: string): KeyStanding {
   return orThrow("standing", JSON.stringify(todos.standing(root, actor, key)), answers.KeyStanding);
 }
+
+/** What a decision is about and the words typed for it. */
+export const wordedOf = (core: Core, decision: string): Worded => orThrow("worded", core.decision_worded(decision), answers.Worded);
 
 export interface Window {
   before?: number;

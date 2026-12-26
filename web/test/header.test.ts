@@ -90,8 +90,9 @@ const stepped = (events: readonly OnscreenEvent[]): { readonly machine: Instance
 }
 
 const NAMES = ["a", "b", "c"]
-const STANDINGS: readonly Held["standing"][] = [{ type: "Sending" }, { type: "AwaitingTrust" }, { type: "Refused", why: "no" }]
-const heldOf = (r: Rng): Held[] => NAMES.filter(() => r.bool(0.7)).map((name): Held => ({ store: r.pick<Held["store"]>([{ type: "Lines" }, { type: "Inbox" }, { type: "Chain", todo: "x" }]), name, standing: r.pick(STANDINGS) }))
+const STANDINGS: readonly Held["standing"][] = [{ type: "Sending" }, { type: "AwaitingTrust" }, { type: "Refused", why: "no" }, { type: "Kept" }, { type: "AwaitingCopy" }, { type: "Unmade" }, { type: "Unwritable", why: "no", typed: ["w"] }]
+const going = (h: Held): boolean => h.standing.type === "Sending" || h.standing.type === "Kept" || h.standing.type === "AwaitingCopy"
+const heldOf = (r: Rng): Held[] => NAMES.filter(() => r.bool(0.7)).map((name): Held => ({ store: r.pick<Held["store"]>([{ type: "Lines" }, { type: "Inbox" }, { type: "Chain", todo: "x" }, { type: "NewTodo", body: "x" }]), name, standing: r.pick(STANDINGS) }))
 const askOutbox = (outbox: UnsentOutbox, held: Held[], now: number): OutboxStepped => ask({ type: "Outbox", outbox, held, now })
 const EMPTY: UnsentOutbox = { since: {} }
 
@@ -117,19 +118,20 @@ test("law: the outbox marks a write on its way once it is late and any other at 
     for (let now = 0; now < 40; now += 1 + r.int(3)) {
       const held = heldOf(r)
       const at = now * 1000 + r.int(1000)
-      for (const k of [...first.keys()]) if (!held.some(h => h.name === k && h.standing.type === "Sending")) first.delete(k)
-      for (const h of held) if (h.standing.type === "Sending" && !first.has(h.name)) first.set(h.name, at)
+      for (const k of [...first.keys()]) if (!held.some(h => h.name === k && going(h))) first.delete(k)
+      for (const h of held) if (going(h) && !first.has(h.name)) first.set(h.name, at)
       const out = askOutbox(state, held, at)
       const marked = held.filter(h => !(h.store.type === "Chain" && h.standing.type === "Refused"))
-      const shown = marked.filter(h => h.standing.type !== "Sending" || at - (first.get(h.name) ?? at) >= LATE_MS)
+      const shown = marked.filter(h => !going(h) || at - (first.get(h.name) ?? at) >= LATE_MS)
       assert.equal(out.mark.type === "Clear", shown.length === 0, `mark at ${at}`)
       if (out.mark.type === "Held") {
         const refused = shown.filter(h => h.standing.type === "Refused").length
-        const said = [[shown.length - refused, "not sent yet"], [refused, "refused"]].filter(([n]) => n !== 0).map(([n, w]) => `${n} ${w}`).join(", ")
+        const unwritten = shown.filter(h => h.standing.type === "Unwritable").length
+        const said = [[shown.length - refused - unwritten, "not sent yet"], [unwritten, "could not be written"], [refused, "refused"]].filter(([n]) => n !== 0).map(([n, w]) => `${n} ${w}`).join(", ")
         assert.equal(out.mark.said, said)
         assert.equal(out.mark.entries.length, shown.length)
       }
-      assert.deepEqual(out.late, shown.filter(h => h.standing.type === "Sending").map(h => h.name))
+      assert.deepEqual(out.late, shown.filter(going).map(h => h.name))
       state = out.outbox
     }
   })
@@ -149,9 +151,25 @@ test("a write on its way is marked only once it is late, and one the box takes b
 test("a refused write is marked at once as refused, in the box's words; a refused todo act is left to the left-out panel", () => {
   const refused: Held[] = [{ store: { type: "Inbox" }, name: "a", standing: { type: "Refused", why: "no" } }]
   const out = askOutbox(EMPTY, refused, 0)
-  assert.deepEqual(out.mark, { type: "Held", said: "1 refused", entries: [{ words: "Your answer to a card: the box refused it: no.", href: "#/inbox", let_go: null }] })
+  assert.deepEqual(out.mark, { type: "Held", said: "1 refused", entries: [{ words: "Your answer to a card: the box refused it: no.", href: "#/inbox", typed: [], let_go: null }] })
   const act: Held[] = [{ store: { type: "Chain", todo: "pack-bags" }, name: "b", standing: { type: "Refused", why: "no" } }]
   assert.deepEqual(askOutbox(EMPTY, act, 0).mark, { type: "Clear" })
+})
+
+test("a change that waits for its list's first copy says so, and only once it has waited", () => {
+  const held: Held[] = [{ store: { type: "Chain", todo: "packbags" }, name: "a", standing: { type: "AwaitingCopy" } }]
+  assert.deepEqual(askOutbox(EMPTY, held, 0).mark, { type: "Clear" })
+  const late = askOutbox({ since: { a: 0 } }, held, 1e9).mark
+  assert.match(late.type === "Held" ? late.entries[0]!.words : "", /waits for the first copy from the box\.$/)
+})
+
+test("a change its list does not take is marked at once with why, the words typed for it and a way to let it go", () => {
+  const held: Held[] = [{ store: { type: "NewTodo", body: "Pack" }, name: "a", standing: { type: "Unwritable", why: "too long", typed: ["Pack", "The blue one"] } }]
+  assert.deepEqual(askOutbox(EMPTY, held, 0).mark, {
+    type: "Held",
+    said: "1 could not be written",
+    entries: [{ words: "A new todo “Pack”: this device could not write it: too long.", href: "#/", typed: ["Pack", "The blue one"], let_go: "a" }],
+  })
 })
 
 test("law: the live line says what it said, and the heads it names are the sentence's", () => {

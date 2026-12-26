@@ -443,6 +443,36 @@ test("an act whose object the device cannot keep stays kept as decided, and is p
   await settled()
 })
 
+test("acts made before the first copy are held as waiting for it; then one lands once and the one the list refuses gives back its words", async () => {
+  fakeIndexedDB()
+  held = [...start]
+  down = true
+  const t = await tab()
+  await act(t, 9500)
+  await t.ask({
+    type: "Decide",
+    chosen: { type: "Write", to: { chain: "life", zone: "UTC" }, write: { type: "Update", update: { todo: "nosuchtodo", detail_append: "Two of them" } } },
+    at: AT,
+    actor: "owner",
+  })
+  const standings = async (o: Tab): Promise<readonly unknown[]> => (await o.ask({ type: "Held" })).map(h => ({ store: h.store, standing: h.standing }))
+  const [done, missing] = [0, 1].map(k => ({ type: "Chain", todo: k === 0 ? TODOS[9500 % TODOS.length]! : "nosuchtodo" }))
+  const waits = { type: "AwaitingCopy" }
+  assert.deepEqual(await standings(t), [{ store: done, standing: waits }, { store: missing, standing: waits }])
+  const reloaded = await tab()
+  assert.deepEqual(await standings(reloaded), [{ store: done, standing: waits }, { store: missing, standing: waits }], "a reload keeps both")
+  down = false
+  await reloaded.ask({ type: "Exchange", chain: "life" })
+  await reloaded.ask({ type: "Exchange", chain: "life" })
+  assert.equal(sealings(9500), 1, "posted once")
+  const left = await reloaded.ask({ type: "Held" })
+  assert.deepEqual(
+    left.map(h => [h.store, h.standing.type, h.standing.type === "Unwritable" ? h.standing.typed : []]),
+    [[missing, "Unwritable", ["Two of them"]]],
+  )
+  await settled()
+})
+
 test("a chain the box has not yet said whom it believes is not held and names no failure; once it has, it is read under that", async () => {
   fakeIndexedDB()
   held = [...start]

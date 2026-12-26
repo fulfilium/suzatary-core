@@ -2,7 +2,8 @@
 // store is read and spelled into its store by `settle`: the core makes the decision, and each store lends its turn, its word
 // and its append.
 
-import type { Core, Setting } from "./core"
+import { type Core, type Setting, wordedOf } from "./core"
+import type { Worded } from "../wire/generated/core"
 import type { Holding, UnmadeEntry } from "../wire/generated/wire"
 import type { Held, HeldStore, TodoWrite, TopicWrite } from "../wire/generated/pages"
 import type acts from "./acts"
@@ -239,12 +240,26 @@ export namespace decisions {
       }
     }
 
-    // A change of a todo names it; a new todo that asks for no id is named by its words.
-    const Named = d.json(d.alt(d.str, d.map(d.obj<{ body: string }>({ body: d.str }), t => t.body)))
-    const heldIn = (e: journal.Entry<Place, Why>): HeldStore => {
-      if (e.store.type !== "Chain") return e.store
-      const named = Named(subject(e))
-      return { type: "Chain", todo: named.type === "Val" ? named.v : e.id }
+    const worded = (e: journal.Entry<Place, Why>): Worded => {
+      try {
+        return wordedOf(core, e.decision)
+      } catch {
+        return { about: { type: "Store" }, typed: [] }
+      }
+    }
+    const heldIn = (e: journal.Entry<Place, Why>, { about }: Worded): HeldStore => {
+      switch (about.type) {
+        case "Todo":
+          return { type: "Chain", todo: about.todo }
+        case "NewTodo":
+          return about
+        case "Store":
+          return e.store.type === "Chain" ? { type: "Chain", todo: e.id } : e.store
+      }
+    }
+    const heldAs = (e: journal.Entry<Place, Why>, standing: (words: Worded) => Held["standing"]): readonly Held[] => {
+      const words = worded(e)
+      return [{ store: heldIn(e, words), name: e.id, standing: standing(words) }]
     }
 
     // A row of this tab that `names` spell: they are said to be made here before its id leaves.
@@ -382,9 +397,9 @@ export namespace decisions {
             case "Held":
               return []
             case "Kept":
-              return [{ store: heldIn(e), name: e.id, standing: { type: "Kept" } }]
+              return heldAs(e, () => ({ type: places(e.store).landed() ? "Kept" : "AwaitingCopy" }))
             case "Unmade":
-              return [{ store: heldIn(e), name: e.id, standing: { type: "Unmade" } }]
+              return heldAs(e, ({ typed }) => (s.why.type === "Spelling" ? { type: "Unwritable", why: s.why.why, typed } : { type: "Unmade" }))
             case "Sending":
             case "AwaitingTrust":
             case "Refused":
