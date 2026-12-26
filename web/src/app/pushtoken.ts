@@ -1,6 +1,7 @@
 // What the Android app says of this phone: whether it allows notifications, and its push token. The app holds no device
 // key, so the page hands the token to the box, signed.
 
+import source from "../algebra/source"
 import { sha256Hex } from "../prodrome/hash"
 import type { PhoneApp } from "../wire/generated/pages"
 import kv from "./kv"
@@ -32,14 +33,8 @@ export namespace pushtoken {
     return told.token === null ? { type: "Tokenless" } : { type: "Holding", digest: await sha256Hex(told.token.trim()) }
   }
 
-  let last: Told | null = null
-  const watchers = new Set<() => void>()
-
-  export const told = (): Told | null => last
-  export const watch = (changed: () => void): (() => void) => {
-    watchers.add(changed)
-    return () => void watchers.delete(changed)
-  }
+  // What the app last said; a message that says nothing of the phone leaves it.
+  export const told = source.create<Told | null, Told | null>(null, (last, next) => next ?? last)
 
   export const session: kv.Kv = kv.over(() => window.sessionStorage)
 
@@ -52,7 +47,10 @@ export namespace pushtoken {
   let send: (token: string) => Promise<void> = () => Promise.resolve()
 
   // The person's tap: the token the app last told is reported again.
-  export const again = (): Promise<void> => (last === null || last.token === null ? Promise.resolve() : send(last.token))
+  export const again = (): Promise<void> => {
+    const token = told.state()?.token ?? null
+    return token === null ? Promise.resolve() : send(token)
+  }
 
   // By itself the page reports only a token other than the one it last reported, since each report stays in the asks
   // store for ever. It remembers a token once the report is kept.
@@ -69,10 +67,9 @@ export namespace pushtoken {
       store.set(KEY, token)
     }
     const take = (next: Told | null): void => {
-      if (next === null) return
-      last = next
-      watchers.forEach(changed => changed())
-      if (next.token !== null && next.token !== reported) void send(next.token).catch(() => {})
+      told.dispatch(next)
+      const token = next?.token ?? null
+      if (token !== null && token !== reported) void send(token).catch(() => {})
     }
     take(heard(held.get(HELD), true))
     window.addEventListener("message", (e: MessageEvent) => take(heard(e.data, portal.fromApp(e.source, e.origin))))

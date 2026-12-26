@@ -57,7 +57,7 @@ export namespace local {
     return () => unhear.forEach(u => u())
   })
 
-  const phone = reading.againOn(asked.question(() => pushtoken.app(pushtoken.told(), portal.shell())), pushtoken.watch)
+  const phone = reading.againOn(asked.question(() => pushtoken.app(pushtoken.told.state(), portal.shell())), pushtoken.told.subscribe)
 
   const here = reading.map(
     reading.both(reading.both(kept, signing), reading.both(reading.held(readings.left, readings.watch), phone)),
