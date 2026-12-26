@@ -96,8 +96,9 @@ fi
 # shard reads what another writes; the run fails if any shard does.
 #
 # What is dealt is a file and a slice of its scenes, `<name>:<k>/<n>`: every file whole (1/1), but the
-# gallery's part is one file, so each of its shards takes a slice of it, and it has no more shards
-# than it has scenes to deal.
+# gallery's part, one file, and a timed part, whose one long file would hold one shard while the rest
+# stood idle, give each shard a slice of every file. The gallery has no more shards than it has scenes
+# to deal.
 # Files are dealt longest first to the least-loaded shard, by each file's last time in $durations
 # (by size until every file has one).
 durations="${SUZATARY_E2E_DURATIONS:-$(git rev-parse --path-format=absolute --git-common-dir)/gate/durations/e2e}"
@@ -111,15 +112,16 @@ alone=() shared=()
 for name in "${names[@]}"; do
   if grep -qE '"longtask"|from "\./longtasks"' "web/e2e/$name.test.ts"; then alone+=("$name"); else shared+=("$name"); fi
 done
-gallery=0
+gallery=0 sliced=0
 [[ "${SUZATARY_E2E_PART:-}" != gallery:* ]] || gallery=1
+[[ "${SUZATARY_E2E_PART:-}" != @(gallery|timed):* ]] || sliced=1
 if ((gallery && shards > 1)); then
   scenes="$(esbuild web/e2e/shots.count.ts --bundle --platform=node --format=esm --log-level=warning | node --input-type=module)"
   ((shards <= scenes)) || shards=$scenes
 fi
 if ((shards > 1 && ${#shared[@]} > 0 && (${#names[@]} > 1 || gallery))); then
   cuts=1
-  if ((gallery)); then cuts=$shards; else ((shards <= ${#shared[@]})) || shards=${#shared[@]}; fi
+  if ((sliced)); then cuts=$shards; else ((shards <= ${#shared[@]})) || shards=${#shared[@]}; fi
   dealt="$(mktemp -d)"
   weights() {
     local timed
@@ -155,7 +157,8 @@ if ((shards > 1 && ${#shared[@]} > 0 && (${#names[@]} > 1 || gallery))); then
   trap 'stop_shards; rm -rf "$dealt"; exit 143' TERM
   for ((i = 0; i < shards; i++)); do
     mapfile -t mine <"$dealt/$i.units"
-    # A shard's files are all whole, or it holds the one slice it was dealt.
+    # A shard's files are all whole, or it was dealt the same slice of each: the cuts of one file
+    # weigh the same and come together, so they leave the loads as equal as they found them.
     SUZATARY_E2E_SLICE="${SUZATARY_E2E_SLICE:-} ${mine[0]#*:}" SUZATARY_E2E_SHARDS=1 SUZATARY_E2E_PART="" \
       SUZATARY_FIXTURE_BIN="$fixture_bin" "$0" "${mine[@]%:*}" >"$dealt/$i.log" 2>&1 &
     pids[i]=$!
