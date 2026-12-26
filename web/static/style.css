@@ -3278,6 +3278,11 @@ h1[tabindex="-1"]:focus {
   color: var(--note);
 }
 
+/* An erase card's question holds its list, a line each. */
+.proposalconfirm {
+  white-space: pre-line;
+}
+
 .proposaloutcome {
   margin-top: var(--s-with);
   font: var(--t-note);
