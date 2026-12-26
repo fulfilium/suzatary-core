@@ -55,6 +55,7 @@ const device = (r: Rng): ThisDevice => ({
     { type: "Unreadable", e: "it is not a key this browser made" },
     { type: "Keyed", key: "ab".repeat(32), standing: r.pick(["trusted", "untrusted", "revoked"] as const) },
   ] as const),
+  left_out: Array.from({ length: r.int(3) }, (_, i) => ({ name: `${i}`.repeat(8), why: "not held", resting: r.bool(0.5) ? [] : ["ab"] })),
 });
 
 const offer = (r: Rng): Offer => ({ template: r.pick(["google", "imap", "anthropic"]), group: r.pick(GROUPS), title: r.pick(["a mail account", "a model"]) });

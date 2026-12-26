@@ -81,6 +81,7 @@ Object.assign(globalThis, {
         refused: refused.map(l => ({ hash: hashOf(l), reason: "not this one", kind: "final" as const })),
         since: "Known",
         frontier: frontier(),
+        epoch: 1,
       } satisfies ReceiptPayload)
     }
     const since = url.searchParams.get("since")
@@ -435,14 +436,14 @@ test("a chain the box has not yet said whom it believes is not held and names no
   fakeIndexedDB()
   held = [...start]
   down = false
-  const said: { type: string; left?: { chains: unknown[] } }[] = []
+  const said: { type: string; left?: { notices: unknown[] } }[] = []
   const serve = questions.serve(core, s => said.push(s as never))
   const ask = <K extends questions.Kind>(q: questions.Of<K>): Promise<questions.Answer<K>> => serve(q, () => Promise.resolve()) as never
   await ask({ type: "Served", chains: ["life"] })
   assert.equal((await ask({ type: "List", chain: "life", at: null })).type, "Unheld", "not read before the box speaks")
   await ask({ type: "Exchange", chain: "life" })
   assert.equal((await ask({ type: "List", chain: "life", at: null })).type, "Read")
-  assert.deepEqual(said.filter(s => s.type === "Left" && (s.left?.chains.length ?? 0) > 0), [], "no chain is said not to read")
+  assert.deepEqual(said.filter(s => s.type === "Left" && (s.left?.notices.length ?? 0) > 0), [], "no chain is said not to read")
   await ask({ type: "Shown", on: false })
 })
 
@@ -459,7 +460,7 @@ test("a box whose own copy is not closed is held as it came, said once, and neve
     let was = false
     return s => {
       if (s.type !== "Left") return
-      const has = s.left.rows.some(r => r.chain === "store/chain/life")
+      const has = s.left.details.some(r => r.name === "store/chain/life")
       if (has && !was) told.push(s.type)
       was = has
     }

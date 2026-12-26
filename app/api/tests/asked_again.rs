@@ -500,7 +500,7 @@ fn asked(steps: &[Step]) -> Result<Took, proptest::test_runner::TestCaseError> {
         for (own, (_, answer)) in posted.iter().zip(&answers) {
             // An `Again` is drawn on the question it names; any other line on itself.
             let again = own.drawn_on() != own.name();
-            if again && *answer == Answer::Taken {
+            if again && matches!(answer, Answer::Taken { .. }) {
                 took.agains += 1;
                 if !regenerates.contains(own.name()) {
                     took.edits.insert(*own.name(), *own.drawn_on());
@@ -563,7 +563,9 @@ fn asked(steps: &[Step]) -> Result<Took, proptest::test_runner::TestCaseError> {
         let asked_again: BTreeSet<&Hash> = posted
             .iter()
             .zip(&answers)
-            .filter(|(own, (_, answer))| own.drawn_on() != own.name() && *answer == Answer::Taken)
+            .filter(|(own, (_, answer))| {
+                own.drawn_on() != own.name() && matches!(answer, Answer::Taken { .. })
+            })
             .map(|(own, _)| own.drawn_on())
             .collect();
         let after = the_box.read();
@@ -577,7 +579,7 @@ fn asked(steps: &[Step]) -> Result<Took, proptest::test_runner::TestCaseError> {
         // A question the person did not send as an edit sets nothing aside: a turn live before the
         // post and set aside after it is set aside by a regenerate or an edit's own question.
         let asks_again = posted.iter().zip(&answers).any(|(own, (_, answer))| {
-            *answer == Answer::Taken
+            matches!(answer, Answer::Taken { .. })
                 && (edits.contains(own.name()) || regenerates.contains(own.name()))
         });
         let live_after: BTreeSet<Hash> = after
@@ -724,7 +726,9 @@ fn asked(steps: &[Step]) -> Result<Took, proptest::test_runner::TestCaseError> {
                 )?;
                 took.crafted
                     .extend(answers.iter().map(|(_, answer)| (craft, answer.clone())));
-                let taken = answers.iter().all(|(_, answer)| *answer == Answer::Taken);
+                let taken = answers
+                    .iter()
+                    .all(|(_, answer)| matches!(answer, Answer::Taken { .. }));
                 // As the box's fold reads it: the edit's question leaves the live turns exactly
                 // when its writer's own `Edited` is taken.
                 proptest::prop_assert_eq!(
@@ -958,11 +962,11 @@ fn a_line_at_a_dangling_edit_s_instant_is_judged_by_its_kind() {
                 );
             }
             Craft::Stop | Craft::Question => {
-                assert_eq!(*answer, Answer::Taken);
+                assert!(matches!(answer, Answer::Taken { .. }));
                 assert!(question_live(read, edit), "a {posted:?} took the edit up");
             }
             Craft::Edited => {
-                assert_eq!(*answer, Answer::Taken);
+                assert!(matches!(answer, Answer::Taken { .. }));
                 assert!(
                     !question_live(read, edit),
                     "the edit's own question took it up"
@@ -1001,7 +1005,10 @@ fn an_edit_s_question_after_a_stop_ended_its_round_is_taken() {
     let [(edited, answer)] = &took.split[..] else {
         panic!("one split edit's question: {:?}", took.split);
     };
-    assert_eq!(*answer, suzatary_store::replica::writes::Answer::Taken);
+    assert!(matches!(
+        answer,
+        suzatary_store::replica::writes::Answer::Taken { .. }
+    ));
     let [question] = &took.edits.values().collect::<Vec<_>>()[..] else {
         panic!("one edit taken: {:?}", took.edits);
     };
@@ -1118,7 +1125,11 @@ fn a_refused_edit_of_a_question_whose_row_has_not_landed_comes_back_as_an_edit()
     let asked = first_question(&mut tab);
     // The box takes the question; its answer has not reached the tab, which has landed nothing.
     let first = handed(&lines, &unsent_lines(&tab), &ada);
-    assert!(first.iter().all(|(_, answer)| *answer == Answer::Taken));
+    assert!(
+        first
+            .iter()
+            .all(|(_, answer)| matches!(answer, Answer::Taken { .. }))
+    );
     // A round covers the question.
     let held = lines.runs.begin().expect("a run");
     let claimed = transcript::claim(
@@ -1162,7 +1173,7 @@ fn a_refused_edit_of_a_question_set_aside_since_comes_back_plain() {
     assert!(
         hand_over(&lines, &mut other, &ada)
             .iter()
-            .any(|(name, answer)| *name == theirs && *answer == Answer::Taken)
+            .any(|(name, answer)| *name == theirs && matches!(answer, Answer::Taken { .. }))
     );
     let mine = edit(&mut tab, 3, 41);
     every_edit_refused(&hand_over(&lines, &mut tab, &ada));

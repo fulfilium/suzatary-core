@@ -1609,7 +1609,7 @@ impl Model {
         }
     }
 
-    /// What this tab wrote in a store the box no longer serves, and what waits for this device's
+    /// What this tab wrote on what the box no longer holds, and what waits for this device's
     /// trust. A refusal is named on the left-out line, not here.
     fn news(&self) -> Option<Node<Msg>> {
         let Reading::Val { v: u } = &self.unsent else {
@@ -1617,7 +1617,7 @@ impl Model {
         };
         let refusal = (u.stranded > 0).then(|| {
             view! { Div "sincebox refusedbox" {Role => "alert"} [
-                view! { P "sincewhat" [format!("{} of this browser's unsent {} written in a store the box no longer serves.", u.stranded, suzatary_base::spelling::plural(u.stranded, "acts was", "acts were"))] },
+                view! { P "sincewhat" [format!("{} of this browser's unsent acts cannot be sent: the box has replaced what {} made on.", u.stranded, suzatary_base::spelling::plural(u.stranded, "it was", "they were"))] },
                 view! { P "sincewhat losses" [format!("A reset drops every change this browser holds that has not reached the box: {} in all.", u.losses.len())] },
                 self.reset(u.losses.len()),
             ] }
