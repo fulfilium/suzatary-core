@@ -3,7 +3,9 @@
 
 use proptest::prelude::*;
 use suzatary_pages::desk::{Desk, Dock, Model, Msg, Origin, Said};
-use tiles::{Px, Share, Viewport};
+use suzatary_pages::route::Route;
+use tiles::{Share, Viewport};
+use tileshost::Dressed;
 use viewtree::{Navigate, Program, Requested};
 
 use super::route::{hash, link, viewport};
@@ -107,9 +109,7 @@ fn step() -> impl Strategy<Value = Step> {
 }
 
 /// The pages of each workspace, in order.
-fn workspaces(
-    t: &tiles::Tiles<suzatary_pages::route::Route>,
-) -> Vec<Vec<suzatary_pages::route::Route>> {
+fn workspaces(t: &tiles::Tiles<Route>) -> Vec<Vec<Route>> {
     t.root()
         .parts()
         .map(|p| {
@@ -184,22 +184,97 @@ proptest! {
     }
 }
 
-#[test]
-fn a_switch_of_workspace_leaves_what_was_opened_there_open() {
-    let mut desk = Model::new().expect("the destinations are a home");
-    desk.room(Viewport {
-        w: Px(1440),
-        h: Px(900),
-    });
-    desk.go("#/todo/a");
-    let opened = workspaces(desk.tiles());
-    assert_eq!(opened[0].len(), 2, "the list and the todo");
-    let mut at = desk.address();
-    for to in ["#/inbox", "#/"] {
-        let moved = Desk::update(&mut desk, push(Origin::Outside, to));
-        assert!(matches!(moved[..], [Navigate::Push { .. }]), "{to}");
-        performed(&mut desk, &mut at, moved);
-        assert_eq!(workspaces(desk.tiles()), opened, "{to}");
+/// What the person has open in each tab: `workspaces` without the secretary beside a page, which
+/// follows the tab in focus.
+fn paths(desk: &Model) -> Vec<Vec<Route>> {
+    let mut paths = workspaces(desk.tiles());
+    for path in &mut paths {
+        path.retain(|p| !matches!(p, Route::Aside { .. }));
     }
-    assert_eq!(desk.address(), "#/todo/a");
+    paths
+}
+
+/// The address the desk stands at once `to` was pressed.
+fn pressed(desk: &mut Model, from: Origin, to: &str) -> String {
+    let mut at = desk.address();
+    let moved = Desk::update(desk, push(from, to));
+    performed(desk, &mut at, moved);
+    at
+}
+
+/// A person's move: a link followed in a drawn tile or from the palette, or a press on a tab, which
+/// is what a tab's own page is from the palette too, or a press on a crumb.
+#[derive(Debug, Clone)]
+enum Press {
+    Link(Option<prop::sample::Index>, String),
+    Crumb(prop::sample::Index),
+    Tab(prop::sample::Index),
+}
+
+fn press() -> impl Strategy<Value = Press> {
+    prop_oneof![
+        3 => (proptest::option::of(any::<prop::sample::Index>()), link())
+            .prop_filter("a link names a page, no tree and no tab from outside", |(at, to)| {
+                !to.contains('~') && (at.is_some() || !Route::destinations().contains(&Route::parse(to)))
+            })
+            .prop_map(|(at, to)| Press::Link(at, to)),
+        1 => any::<prop::sample::Index>().prop_map(Press::Tab),
+        1 => any::<prop::sample::Index>().prop_map(Press::Crumb),
+    ]
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(64))]
+
+    /// The tabs are the destinations in every state, one of them lit. A link lights no other tab and
+    /// moves no other tab's path; a crumb moves no path at all. A press on another tab lights it and moves no path, and the press
+    /// back is the state before both; a press on the lit tab leaves its own page there alone.
+    #[test]
+    fn a_link_stays_in_its_tab_and_a_tab_keeps_its_path(steps in prop::collection::vec(press(), 1..8), room in viewport()) {
+        let tabs = Route::destinations();
+        let mut desk = Model::new().expect("the destinations are a home");
+        desk.room(room);
+        for s in steps {
+            let (was, before, lit) = (desk.address(), paths(&desk), desk.tiles().root().index());
+            let mut expected = before.clone();
+            let stands = match s {
+                Press::Link(tile, to) => {
+                    let from = tile.map_or(Origin::Outside, |i| {
+                        let tiles = desk.drawing(room).drawing.tiles;
+                        Origin::Tile { key: tiles[i.index(tiles.len())].key }
+                    });
+                    pressed(&mut desk, from, &to);
+                    prop_assert_eq!(desk.tiles().focused().page(), &Route::parse(&to).forwarded());
+                    expected[lit] = paths(&desk).swap_remove(lit);
+                    lit
+                }
+                Press::Crumb(i) => {
+                    let rows = desk.drawing(room).drawing.rows;
+                    let crumbs: Vec<_> = rows.into_iter().flat_map(|r| r.crumbs).collect();
+                    if !crumbs.is_empty() {
+                        let crumb = &crumbs[i.index(crumbs.len())];
+                        pressed(&mut desk, Origin::Outside, &crumb.to);
+                        prop_assert_eq!(&desk.tiles().focused().page().leaf(), &crumb.leaf);
+                    }
+                    lit
+                }
+                Press::Tab(i) => {
+                    let i = i.index(tabs.len());
+                    let there = pressed(&mut desk, Origin::Outside, &tabs[i].href());
+                    if i == lit {
+                        expected[lit] = vec![tabs[lit].clone()];
+                    } else {
+                        prop_assert_eq!(pressed(&mut desk, Origin::Outside, &tabs[lit].href()), was);
+                        prop_assert_eq!(pressed(&mut desk, Origin::Outside, &tabs[i].href()), there);
+                    }
+                    i
+                }
+            };
+            prop_assert_eq!(paths(&desk), expected);
+            let bar = &serde_json::to_value(desk.drawing(room)).expect("a drawing is JSON")["bar"];
+            let drawn: Vec<_> = ["shown", "more"].iter().flat_map(|k| bar[k].as_array().expect("tabs")).map(|t| (t["href"].clone(), t["active"].clone())).collect();
+            let named: Vec<_> = tabs.iter().enumerate().map(|(i, r)| (r.href().into(), (i == stands).into())).collect();
+            prop_assert_eq!(drawn, named);
+        }
+    }
 }

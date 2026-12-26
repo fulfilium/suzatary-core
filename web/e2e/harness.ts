@@ -440,17 +440,20 @@ export function pairAtTheBox(): string {
  * skips for a file against a server whose writer is nobody (the live smoke), where trusting would fail. */
 export type Reach = "Reads" | "Writes"
 
-/** One state of the updates line's scenes, light and dark, into the gallery the gate uploads. */
-export async function updatesPicture(page: Page, what: string, state: string): Promise<void> {
+/** One state of a scene, light and dark, into the gallery the gate uploads. */
+export async function statePicture(page: Page, what: string, state: string): Promise<void> {
   const out = process.env["SUZATARY_SHOTS"] ?? join(tmpdir(), "suzatary-shots");
   mkdirSync(out, { recursive: true });
   await new Promise((later) => setTimeout(later, 300));
   for (const theme of ["light", "dark"] as const) {
     await page.colorScheme(theme);
-    await page.screenshot(join(out, `phone-${theme}-updates-${what.replace(/[^a-z]+/gi, "-")}-${state}.png`));
+    await page.screenshot(join(out, `phone-${theme}-${what.replace(/[^a-z]+/gi, "-")}-${state}.png`));
   }
   await page.colorScheme(null);
 }
+
+/** One state of the updates line's scenes. */
+export const updatesPicture = (page: Page, what: string, state: string): Promise<void> => statePicture(page, `updates-${what}`, state);
 
 /** Two frames and a task: the tiles' host arranges a resized room in the frame after it hears it (`prosopon/tiles.ts`). */
 export const SETTLED = `new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(done, 0))))`;

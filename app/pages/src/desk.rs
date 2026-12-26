@@ -6,8 +6,8 @@
 use prodrome_json::FromJson;
 use serde::{Deserialize, Serialize};
 use tiles::{
-    Act, Axis, Entry, Fit, Home, Id, Leaf, Measures, Node, Page, Part, Pin, Policy, Px, RootRow,
-    Share, Tiles, Tree, Unfit, Viewport,
+    Act, Axis, Entry, Fit, Measures, Node, Part, Policy, Px, RootRow, Share, Tiles, Tree, Unfit,
+    Viewport,
 };
 use tileshost::{Dressed, Painted, Shares, Way};
 use ts_rs::TS;
@@ -27,8 +27,8 @@ pub struct Model {
     shares: Shares<Kind>,
     dock: Dock,
     room: Viewport,
-    /// The focused page of the history's entry before the reader's, where it has one.
-    behind: Option<Route>,
+    /// The tree of the history's entry before the reader's, where it has one.
+    behind: Option<Tiles<Route>>,
 }
 
 #[derive(Debug, Clone)]
@@ -145,7 +145,7 @@ impl Program for Desk {
                 Vec::new()
             }
             Msg::Said(Said::Behind { address }) => {
-                m.behind = address.map(|a| m.read(&a).focused().page().clone());
+                m.behind = address.map(|a| m.read(&a));
                 Vec::new()
             }
         }
@@ -338,38 +338,33 @@ impl Model {
         let tiles = if url == self.address() {
             self.tiles.clone()
         } else {
-            tiles::parse(url.strip_prefix('#').unwrap_or(&url), &self.tiles)
+            tiles::parse(bare(&url), &self.tiles)
         };
         settled(tiles, &self.dock)
     }
 
-    /// The address a request names: a page opened from its drawn tile by the layout's one rule. A
-    /// workspace's home is that workspace, and so is a page opened from a tile no longer drawn and
-    /// the secretary, which stands beside its page and no other. A request to push is a new entry
-    /// where something new comes into view (`tiles::entry`), and the reader's entry again where it
-    /// does not.
+    /// The address a request names. A link in a drawn tile opens its page from that tile, in the
+    /// tab the tile stands in. A press outside every tile (the bar, a crumb, the palette, a key) is
+    /// the layout's to read (`tiles::go`). A request to push is a new entry where something new comes
+    /// into view (`tiles::entry`), and the reader's entry again where it does not.
     fn requested(&self, r: Requested<String, Origin>) -> Navigate<String> {
         let Requested { from, to } = r;
         let (push, href) = match to {
-            Navigate::Push { url } => (true, url),
-            Navigate::Replace { url } => (false, url),
+            Navigate::Push { url } => (true, forwarded(&url)),
+            Navigate::Replace { url } => (false, forwarded(&url)),
         };
-        let page = Route::parse(&href).forwarded();
         let leaf = match from {
             Origin::Tile { key } => self.tiles.by_key(key),
             Origin::Outside => None,
         };
-        let target = match (from, leaf, self.left(&page)) {
-            (_, _, Some(id)) => settled(tiles::act(self.tiles.clone(), Act::Focus(id)), &self.dock),
-            (Origin::Tile { .. }, Some(id), None)
-                if page.home() != page && page.kind() != Kind::Aside =>
-            {
-                let focused = tiles::act(self.tiles.clone(), Act::Focus(id));
-                settled(tiles::follow(focused, page), &self.dock)
+        let target = match leaf {
+            Some(id) => {
+                let from = tiles::act(self.tiles.clone(), Act::Focus(id));
+                tiles::follow(from, Route::parse(&href))
             }
-            (Origin::Tile { .. }, Some(_) | None, None) => self.read(&page.href()),
-            (Origin::Outside, _, None) => self.read(&href),
+            None => tiles::go(bare(&href), &self.tiles),
         };
+        let target = settled(target, &self.dock);
         let url = address(&target);
         let m = measures();
         match (
@@ -389,42 +384,8 @@ impl Model {
         }
     }
 
-    /// The leaf that focuses the workspace `page` is the home of, where that workspace is not the
-    /// focused one: a switch to it leaves what was opened there open. A workspace is the one its
-    /// person's page stands in, so the secretary beside that page never changes which it is.
-    fn left(&self, page: &Route) -> Option<Id> {
-        let d = destination::of(page);
-        let place = |l: &Leaf<Route>| destination::of(self.persons(l).page()).route;
-        if d.route != *page || d.route == place(self.tiles.focused()) {
-            return None;
-        }
-        self.tiles
-            .root()
-            .parts()
-            .map(|p| self.persons(p.tree.focused()))
-            .find(|l| destination::of(l.page()).route == d.route)
-            .map(|l| l.id())
-    }
-
-    /// The leaf a person stands on where `leaf` is its workspace's focused one: itself, or, for
-    /// the secretary, the page before it.
-    fn persons(&self, leaf: &Leaf<Route>) -> Leaf<Route> {
-        match leaf.page().pin() {
-            Pin::Free => leaf.clone(),
-            Pin::Pinned => {
-                let on = tiles::act(self.tiles.clone(), Act::Focus(leaf.id()));
-                tiles::act(on, Act::Close).focused().clone()
-            }
-        }
-    }
-
     fn settle(&mut self) {
         self.tiles = settled(self.tiles.clone(), &self.dock);
-    }
-
-    #[must_use]
-    pub fn workspace(&self) -> String {
-        self.tiles.workspace().href()
     }
 
     /// The tree's print, `#` first, without the secretary beside the pages unless it has the
@@ -469,6 +430,11 @@ impl Model {
             here: Face::of(self.tiles.focused().page()),
         }
     }
+}
+
+/// An address without its `#`, as the layout reads it.
+fn bare(url: &str) -> &str {
+    url.strip_prefix('#').unwrap_or(url)
 }
 
 /// `url` with its head forwarded (`Route::forwarded`): the head is the text before the last `~`

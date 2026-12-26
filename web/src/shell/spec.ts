@@ -18,15 +18,15 @@ export namespace spec {
     readonly release: (key: number) => void
   }
 
-  // A row's crumbs: Back where the desk says Back lands on its page; any other before, and one after, is a link to its page,
-  // so a crumb goes where it says; one after goes to the tree focused there, which keeps the pages beside it.
+  // A row's crumbs: Back where the desk says Back lands on its page, and a link where it does not. Each goes to the tree
+  // focused on its page, so it stays in its tab.
   const crumbs = (row: { readonly crumbs: readonly { readonly leaf: DeskLeaf; readonly to: string; readonly at: string }[] }): HTMLElement[] =>
     row.crumbs.flatMap(c => {
       switch (c.at) {
         case "Back":
-          return [backButton(c.leaf.label, c.leaf.href)]
+          return [backButton(c.leaf.label, c.to)]
         case "Before":
-          return [el("a", { class: "back", href: c.leaf.href }, chevronIcon(), c.leaf.label)]
+          return [el("a", { class: "back", href: c.to }, chevronIcon(), c.leaf.label)]
         case "After":
           return [el("a", { class: "crumbafter", href: c.to }, c.leaf.label, chevronIcon())]
         default:

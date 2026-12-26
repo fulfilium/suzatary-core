@@ -111,11 +111,10 @@ pub(crate) struct Tab {
     pub(crate) active: bool,
 }
 
-/// The destination whose workspace `page` stands in, as the bar draws it: lit where the workspace
-/// is drawn.
+/// The workspace whose declared home is `home`, as the bar draws it.
 #[must_use]
-pub(crate) fn tab(page: &Route, active: bool) -> Tab {
-    let d = of(page);
+pub(crate) fn tab(home: &Route, active: bool) -> Tab {
+    let d = of(home);
     Tab {
         label: d.label.to_owned(),
         href: d.route.href(),
@@ -152,8 +151,8 @@ pub(crate) fn word(route: &Route) -> &'static str {
     }
 }
 
-/// The destination whose workspace a route stands in: the secretary beside a page stands in that
-/// page's, or the list's where it is about no page.
+/// The destination an address belongs to where no path says which: that of the page the secretary
+/// is about for the secretary beside a page, the list's where it is about no page.
 #[must_use]
 pub(crate) fn of(route: &Route) -> Destination {
     let [
@@ -181,14 +180,9 @@ pub(crate) fn of(route: &Route) -> Destination {
 
 #[cfg(test)]
 mod tests {
-    // The one list of places: every destination is a route that parses back to itself, and the
-    // bar lights exactly the workspace an address stands in, for every link that exists.
+    // The one list of places: every destination is a route that parses back to itself.
 
-    use tiles::{Px, Viewport};
-    use viewtree::{Navigate, Program};
-
-    use super::{Part, all, of};
-    use crate::desk::{Desk, Model, Msg};
+    use super::{Part, all};
     use crate::route::Route;
 
     #[test]
@@ -202,41 +196,5 @@ mod tests {
         };
         let parts: Vec<u8> = all().iter().map(|d| rank(&d.part)).collect();
         assert!(parts.is_sorted(), "the places first, then the app's");
-    }
-
-    #[derive(serde::Deserialize)]
-    struct Link {
-        link: String,
-    }
-
-    #[test]
-    fn the_bar_lights_the_workspace_alone() {
-        let links: Vec<Link> =
-            serde_json::from_str(include_str!("../tests/links.json")).expect("a list of links");
-        for Link { link } in links {
-            let mut desk = Model::new().expect("the destinations are a home");
-            let mut moves = Desk::update(&mut desk, Msg::Changed(link.clone()));
-            while let Some(m) = moves.pop() {
-                let (Navigate::Push { url } | Navigate::Replace { url }) = m;
-                moves.extend(Desk::update(&mut desk, Msg::Changed(url)));
-            }
-            for w in [412, 1200] {
-                let bar = desk
-                    .drawing(Viewport {
-                        w: Px(w),
-                        h: Px(800),
-                    })
-                    .bar;
-                let all_tabs: Vec<_> = bar.shown.into_iter().chain(bar.more).collect();
-                let routes: Vec<Route> = all_tabs.iter().map(|t| t.route.clone()).collect();
-                assert_eq!(routes, Route::destinations().to_vec(), "{link} at {w}");
-                let lit: Vec<Route> = all_tabs
-                    .into_iter()
-                    .filter(|t| t.active)
-                    .map(|t| t.route)
-                    .collect();
-                assert_eq!(lit, vec![of(desk.tiles().focused().page()).route], "{link}");
-            }
-        }
     }
 }
