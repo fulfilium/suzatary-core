@@ -21,6 +21,7 @@ use std::num::NonZeroU8;
 
 use crate::chats::readonly;
 use crate::chrome::{mark, told};
+use crate::named::Names;
 use crate::places::Place;
 use crate::runtime::{AppEffect, Keys, Local, Reach, Register};
 use prosopon::{answered, read};
@@ -175,6 +176,8 @@ pub(crate) enum Out {
 pub(crate) struct Composer {
     draft: String,
     text: String,
+    /// What every question asked here is about, beside what its chips name: the page's subject.
+    about: Option<String>,
     references: Vec<String>,
     files: Vec<AttachmentRow>,
     /// Each file as a turn holds it, by its id ([`Sent::attachments`]), built on the device from its bytes.
@@ -206,21 +209,16 @@ fn register(draft: &str) -> Register {
 
 impl Composer {
     #[must_use]
-    pub(crate) fn of(draft: &str, seeded: &[String]) -> Composer {
-        let mut references: Vec<String> = Vec::new();
-        for r in seeded {
-            // A todo named by its genesis is no thing the secretary reads: it reads a chain's.
-            let seeds = r
-                .parse::<Reference>()
-                .is_ok_and(|r| !matches!(r, Reference::Global(_)));
-            if seeds && !references.contains(r) {
-                references.push(r.clone());
-            }
-        }
+    pub(crate) fn of(draft: &str, about: Option<&Reference>) -> Composer {
+        // A todo named by its genesis is no thing the secretary reads: it reads a chain's.
+        let about = about
+            .filter(|r| !matches!(r, Reference::Global(_)))
+            .map(ToString::to_string);
         Composer {
             draft: draft.to_owned(),
             text: String::new(),
-            references,
+            about,
+            references: Vec::new(),
             files: Vec::new(),
             kept: BTreeMap::new(),
             mode: Mode::Asking,
@@ -230,6 +228,11 @@ impl Composer {
             sealing: None,
             drafted: Drafted::Unread,
         }
+    }
+
+    /// What the chips name, each drawn as its title once a page hears it.
+    pub(crate) fn mentions(&self) -> impl Iterator<Item = Reference> {
+        self.references.iter().filter_map(|r| r.parse().ok())
     }
 
     #[must_use]
@@ -282,7 +285,7 @@ impl Composer {
             return None;
         }
         Some(self.tracked(|c| {
-            c.references.clone_from(&sent.references);
+            c.references = c.chips(sent.references.clone());
             c.files.clone_from(&sent.files);
             c.kept = by_id(&sent.attachments);
             c.mode = sent.mode.clone();
@@ -341,17 +344,7 @@ impl Composer {
         match read::<Read>(r) {
             viewtree::kit::Reading::Val { v } => {
                 if v.draft != self.question() {
-                    // The chips a page seeded stand beside the draft's when it is first read.
-                    let seeded = match self.drafted {
-                        Drafted::Unread => std::mem::take(&mut self.references),
-                        Drafted::Read => Vec::new(),
-                    };
                     self.adopt(v.draft);
-                    for r in seeded {
-                        if !self.references.contains(&r) {
-                            self.references.push(r);
-                        }
-                    }
                 }
                 self.others = v.others;
                 self.drafted = Drafted::Read;
@@ -361,10 +354,16 @@ impl Composer {
         }
     }
 
-    /// Attaching the same reference twice is one chip.
+    /// The chips of a question that names `references`: all but what every question here is about.
+    fn chips(&self, mut references: Vec<String>) -> Vec<String> {
+        references.retain(|r| Some(r) != self.about.as_ref());
+        references
+    }
+
+    /// Attaching the same reference twice is one chip, and the page's subject is none.
     pub(crate) fn attach(&mut self, reference: String) -> Vec<Out> {
         self.tracked(|c| {
-            if !c.references.contains(&reference) {
+            if Some(&reference) != c.about.as_ref() && !c.references.contains(&reference) {
                 c.references.push(reference);
             }
             vec![focus()]
@@ -403,7 +402,7 @@ impl Composer {
         };
         self.tracked(|c| {
             c.mode = Mode::Editing { question: line };
-            c.references = references.iter().map(ToString::to_string).collect();
+            c.references = c.chips(references.iter().map(ToString::to_string).collect());
             c.files.clone_from(attachments);
             c.text.clone_from(&question.text);
             vec![focus()]
@@ -429,7 +428,7 @@ impl Composer {
             return Vec::new();
         }
         self.tracked(|c| {
-            c.references = sent.references;
+            c.references = c.chips(sent.references);
             c.kept = by_id(&sent.attachments);
             c.files = sent.files;
             c.mode = sent.mode;
@@ -571,7 +570,16 @@ impl Composer {
         }
         let sent = Sent {
             text: self.text.trim().to_owned(),
-            references: self.references.clone(),
+            references: self
+                .about
+                .iter()
+                .chain(
+                    self.references
+                        .iter()
+                        .filter(|r| Some(*r) != self.about.as_ref()),
+                )
+                .cloned()
+                .collect(),
             files: self.files.clone(),
             attachments: self
                 .files
@@ -710,7 +718,13 @@ fn key(
     }
 }
 
-pub(crate) fn view(c: &Composer, reach: &Reach, keys: Keys, affords: Affords) -> Node<Ev> {
+pub(crate) fn view(
+    c: &Composer,
+    names: Names<'_>,
+    reach: &Reach,
+    keys: Keys,
+    affords: Affords,
+) -> Node<Ev> {
     match reach {
         Reach::Writes => {}
         Reach::Waits => return view! { Div "compose" },
@@ -751,8 +765,11 @@ pub(crate) fn view(c: &Composer, reach: &Reach, keys: Keys, affords: Affords) ->
         .references
         .iter()
         .map(|r| {
-            let kind = r.split(':').next().unwrap_or("");
-            view! { Span {Class => format!("composechip ref-{kind}")} [r.as_str(), view! { Button "chipdrop" {Type => "button", Title => "Remove"} @click(Ev::Detached(r.clone())) ["×"] }] }
+            let (kind, words) = match r.parse::<Reference>() {
+                Ok(thing) => (thing.scheme(), crate::named::words(&thing, names)),
+                Err(_) => ("text", r.clone()),
+            };
+            view! { Span {Class => format!("composechip ref-{kind}")} [view! { Span "chipwords" [words] }, view! { Button "chipdrop" {Type => "button", Title => "Remove"} @click(Ev::Detached(r.clone())) ["×"] }] }
         })
         .collect();
     let elsewhere = (!c.others.is_empty()).then(|| {
@@ -800,23 +817,43 @@ pub(crate) fn view(c: &Composer, reach: &Reach, keys: Keys, affords: Affords) ->
 mod tests {
     use super::*;
 
-    /// The composer is seeded with the references the secretary reads, never a todo named by
-    /// its genesis, nor a string that is no reference.
+    /// Every question asked on a page about a thing names it once, the second as the first, and
+    /// one placed back; a todo named by its genesis is no reference the secretary reads.
     #[test]
-    fn a_seed_by_genesis_is_not_taken() {
-        let seeds = [
-            "todo:life/x".to_owned(),
-            "todo:+3f2a9c1b2d4e/x".to_owned(),
-            "not a reference".to_owned(),
-        ];
-        let composer = Composer::of("d", &seeds);
-        assert_eq!(composer.references, vec!["todo:life/x".to_owned()]);
+    fn every_question_names_what_the_page_is_about() {
+        let asks = |c: &mut Composer| {
+            c.update(Ev::Typed("why?".to_owned()));
+            let sent = c
+                .update(Ev::Send)
+                .into_iter()
+                .find_map(|o| if let Out::Send(s) = o { Some(s) } else { None });
+            c.sealed();
+            sent.expect("a written box sends")
+        };
+        let on = |about: &str| {
+            let about: Reference = about.parse().expect("a reference");
+            Composer::of("d", Some(&about))
+        };
+        let mut c = on("proposal:default/1");
+        let first = asks(&mut c);
+        assert_eq!(first.references, ["proposal:default/1"]);
+        assert_eq!(asks(&mut c).references, first.references);
+        c.attach("proposal:default/1".to_owned());
+        c.attach("todo:life/x".to_owned());
+        assert_eq!(
+            asks(&mut c).references,
+            ["proposal:default/1", "todo:life/x"]
+        );
+        c.failed(first.clone());
+        assert_eq!(c.text, first.text, "a refused question comes back");
+        assert_eq!(asks(&mut c).references, first.references);
+        assert!(asks(&mut on("todo:+3f2a9c1b2d4e/x")).references.is_empty());
     }
 
     /// Typing after a send is the next draft; a failed send comes back only into an empty box.
     #[test]
     fn a_failed_send_comes_back_only_into_an_empty_box() {
-        let mut c = Composer::of("c", &[]);
+        let mut c = Composer::of("c", None);
         c.update(Ev::Typed("first".to_owned()));
         let sent = c
             .update(Ev::Send)
@@ -842,7 +879,7 @@ mod tests {
     #[test]
     fn a_question_stays_in_the_box_until_it_is_kept() {
         let sends = |outs: Vec<Out>| outs.iter().filter(|o| matches!(o, Out::Send(_))).count();
-        let mut c = Composer::of("c", &[]);
+        let mut c = Composer::of("c", None);
         c.update(Ev::Typed("first".to_owned()));
         assert_eq!(sends(c.update(Ev::Send)), 1);
         assert_eq!(c.text, "first", "not kept yet");

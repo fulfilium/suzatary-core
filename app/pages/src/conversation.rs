@@ -7,6 +7,7 @@ use prosopon::ToastKind;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::str::FromStr;
+use suzatary_base::conversation_id::DEFAULT;
 use suzatary_base::opaque::Opaque;
 
 use suzatary_api::wire::Frame;
@@ -60,8 +61,17 @@ pub enum At {
         /// A search hit's turn, where the first window ends.
         at: Option<u32>,
     },
-    /// Beside another page: the default conversation's rounds about that page's reference.
+    /// The secretary about the thing `about` names, or about nothing named where it is empty.
     Panel { about: String },
+}
+
+/// Where the conversation is drawn.
+#[derive(Debug, Clone)]
+enum Stands {
+    Page,
+    /// The secretary about one thing. About a card it is the card's own conversation, and the card
+    /// stands above the talk about it.
+    Panel(Option<Reference>),
 }
 
 #[derive(Debug, Clone, FromJson, TS)]
@@ -291,7 +301,7 @@ enum Held {
 pub struct Model {
     context: Context,
     id: String,
-    at: At,
+    stands: Stands,
     held: Held,
     asked: Window,
     keep: bool,
@@ -391,10 +401,28 @@ pub enum Msg {
 #[derive(Debug)]
 pub enum Conversation {}
 
-fn about(at: &At) -> Option<&str> {
-    match at {
-        At::Panel { about } if !about.is_empty() => Some(about),
-        At::Panel { .. } | At::Page { .. } => None,
+fn about(m: &Model) -> Option<&Reference> {
+    match &m.stands {
+        Stands::Panel(about) => about.as_ref(),
+        Stands::Page => None,
+    }
+}
+
+/// The card the page is about, where the window holds it.
+fn subject<'a>(m: &Model, p: &'a ConversationPayload) -> Option<&'a ProposalRow> {
+    if let Some(Reference::Proposal(card)) = about(m) {
+        p.proposals.iter().find(|row| row.index == card.index)
+    } else {
+        None
+    }
+}
+
+/// The conversation that holds the talk about a thing: a card's is the one it was made in.
+fn talked_in(about: Option<&Reference>) -> String {
+    if let Some(Reference::Proposal(card)) = about {
+        card.conversation.to_string()
+    } else {
+        DEFAULT.as_str().to_owned()
     }
 }
 
@@ -407,7 +435,7 @@ fn again_window(m: &Model) -> Effect {
 
 /// The newest window holding every turn the page holds, or `older` turns further back too.
 fn asking(m: &Model, older: u32) -> Window {
-    let about = about(&m.at).map(str::to_owned);
+    let about = about(m).map(ToString::to_string);
     let Held::Loaded { grouped, .. } = &m.held else {
         return Window {
             limit: None,
@@ -483,27 +511,25 @@ impl Program for Conversation {
     type Sub = runtime::Sub;
 
     fn init(flags: Flags) -> (Model, Vec<Effect>) {
-        let (id, refs, focus, first) = match &flags.at {
-            At::Page { id, focus, at } => (id.clone(), Vec::new(), *focus, *at),
-            At::Panel { about } => (
-                "default".to_owned(),
-                if about.is_empty() {
-                    Vec::new()
-                } else {
-                    vec![about.clone()]
-                },
-                false,
-                None,
-            ),
+        let (route, id, stands, focus, first) = match flags.at {
+            At::Page { id, focus, at } => {
+                (format!("conversation/{id}"), id, Stands::Page, focus, at)
+            }
+            At::Panel { about } => {
+                let route = format!("panel/{about}");
+                let about = about.parse().ok();
+                let id = talked_in(about.as_ref());
+                (route, id, Stands::Panel(about), false, None)
+            }
         };
-        let composer = Composer::of(&id, &refs);
-        let route = match &flags.at {
-            At::Page { id, .. } => format!("conversation/{id}"),
-            At::Panel { about } => format!("panel/{about}"),
+        let subject = match &stands {
+            Stands::Panel(about) => about.as_ref(),
+            Stands::Page => None,
         };
+        let composer = Composer::of(&id, subject);
         let mut m = Model {
             context: flags.context,
-            at: flags.at,
+            stands,
             held: Held::Loading,
             asked: Window {
                 limit: None,
@@ -720,6 +746,7 @@ impl Program for Conversation {
         let transcript = transcript(m);
         let compose = composer::view(
             &m.composer,
+            names(m),
             &m.context.reach,
             m.context.keys,
             composer::Affords {
@@ -728,18 +755,20 @@ impl Program for Conversation {
             },
         )
         .map(Msg::Composer);
-        match &m.at {
-            At::Panel { about } => {
+        match &m.stands {
+            Stands::Panel(about) => {
+                let card = payload(m).and_then(|p| subject(m, p).map(|row| card(m, p, row)));
                 view! { Aside {Class => "panelbody", AriaLabel => "Secretary", Tabindex => "-1"} [
                     view! { Div "panelheader" [
-                        panel_header(m, about),
+                        panel_header(m, about.as_ref()),
                         view! { Button {Type => "button", Class => "hidesecretary", AriaLabel => "Hide the secretary"} @click(Msg::Hide) ["Hide"] },
                     ] },
+                    view! { Div "panelcard" [card] },
                     transcript,
                     compose,
                 ] }
             }
-            At::Page { .. } => {
+            Stands::Page => {
                 let chrome = Chrome {
                     class: "conversation",
                     title: title(m),
@@ -1262,8 +1291,8 @@ fn windowed(m: &mut Model, reading: Reading<Answer>) -> Vec<Effect> {
     effects
 }
 
-/// The references the window's turns name in words and in their lists, and the landing answer's
-/// blocks in words, each once.
+/// The references the window's turns name in words and in their lists, the landing answer's blocks
+/// in words, and what the panel and the composer's chips are about, each once.
 fn mentioned(m: &Model) -> Vec<Reference> {
     let turns = payload(m).into_iter().flat_map(|p| &p.turns).flat_map(|t| {
         let listed: &[Reference] = match &t.who {
@@ -1275,13 +1304,22 @@ fn mentioned(m: &Model) -> Vec<Reference> {
         mentions(&t.text).into_iter().chain(listed.iter().cloned())
     });
     crate::named::once(
-        turns.chain(
-            m.landing
-                .blocks()
-                .iter()
-                .flat_map(|(_, source)| mentions(source)),
-        ),
+        turns
+            .chain(
+                m.landing
+                    .blocks()
+                    .iter()
+                    .flat_map(|(_, source)| mentions(source)),
+            )
+            .chain(about(m).cloned())
+            .chain(m.composer.mentions()),
     )
+}
+
+/// What the page's references read as: its own cards, and what it has heard of the rest.
+fn names(m: &Model) -> crate::named::Names<'_> {
+    m.known
+        .names(payload(m).map(|p| (p.id.as_str(), p.proposals.as_slice())))
 }
 
 fn rounds_held(m: &Model) -> usize {
@@ -1507,27 +1545,29 @@ fn head(m: &Model) -> Node<Msg> {
     view! { Div "convhead" [heading, view! { Span "convwrites" [rename] }] }
 }
 
-fn panel_header(m: &Model, about: &str) -> Node<Msg> {
-    let (said, whole) = match &m.held {
-        Held::Loaded { about: said, .. } => match said {
-            About::Asked if about.is_empty() => (String::new(), "Whole conversation →"),
-            About::Asked => (format!("About {about} · "), "Whole conversation →"),
+fn panel_header(m: &Model, about: Option<&Reference>) -> Node<Msg> {
+    let title = about.map(|r| crate::named::words(r, names(m)));
+    let (said, whole) = match (&m.held, title) {
+        (Held::Loaded { .. }, None) => (String::new(), "Whole conversation →"),
+        (Held::Loaded { about: said, .. }, Some(title)) => match said {
+            About::Asked => (format!("About {title} · "), "Whole conversation →"),
             About::Quiet => (
-                format!("Nothing about {about} yet · "),
+                format!("Nothing about {title} yet · "),
                 "whole conversation →",
             ),
             About::Unheard => (
-                format!("Talk about {about} may not be on this device yet · "),
+                format!("Talk about {title} may not be on this device yet · "),
                 "whole conversation →",
             ),
         },
-        Held::Loading | Held::Failed(_) | Held::NotHere(..) | Held::Unheard | Held::Refused(_) => {
-            return view! { Div "frameheader" [] };
-        }
+        (
+            Held::Loading | Held::Failed(_) | Held::NotHere(..) | Held::Unheard | Held::Refused(_),
+            _,
+        ) => return view! { Div "frameheader" [] },
     };
     view! { Div "frameheader" [
         view! { Span [said] },
-        view! { A {Href => "#/secretary/default"} [whole] },
+        link("", Place::conversation(&m.id), whole),
     ] }
 }
 
@@ -1984,9 +2024,22 @@ fn receipt(m: &Model, r: &Receipt) -> Node<Msg> {
     view! { P "receipt" {Data("fact") => fact.to_string(), Data("state") => state} [link("", Place::Memory, "Remembered"), ": ", words, tail] }
 }
 
+fn card(m: &Model, p: &ConversationPayload, row: &ProposalRow) -> Node<Msg> {
+    let d = Drawn {
+        conversation: &p.id,
+        row,
+        placed: Placed::Conversation,
+        reach: &m.context.reach,
+        offsets: &m.context.offsets,
+        names: names(m),
+        opened: false,
+    };
+    m.cards.view(d, None, Vec::new(), Msg::Card)
+}
+
 /// Each part by its own key, so an answer's HTML arriving keeps the cards beneath it.
 fn round_parts(m: &Model, p: &ConversationPayload, s: &Round) -> Vec<(String, Node<Msg>)> {
-    let names = m.known.names(Some((&p.id, &p.proposals)));
+    let names = names(m);
     let at = |i: usize| p.turns.iter().find(|t| t.index == i);
     let reply = writes(m);
     let opening = s.opening.and_then(at);
@@ -2037,21 +2090,10 @@ fn round_parts(m: &Model, p: &ConversationPayload, s: &Round) -> Vec<(String, No
     if let Some(a) = answer.filter(|t| !silent(t)) {
         parts.push(("answer".to_owned(), turn(m, names, a, reply, tucked)));
     }
-    for index in &s.proposals {
+    let above = subject(m, p).map(|row| row.index);
+    for index in s.proposals.iter().filter(|i| Some(**i) != above) {
         if let Some(row) = p.proposals.iter().find(|c| c.index == *index) {
-            let d = Drawn {
-                conversation: &p.id,
-                row,
-                placed: Placed::Conversation,
-                reach: &m.context.reach,
-                offsets: &m.context.offsets,
-                names,
-                opened: false,
-            };
-            parts.push((
-                format!("p{index}"),
-                m.cards.view(d, None, Vec::new(), Msg::Card),
-            ));
+            parts.push((format!("p{index}"), card(m, p, row)));
         }
     }
     parts
@@ -2128,9 +2170,7 @@ fn asked_at(m: &Model) -> Option<i64> {
 }
 
 fn place(m: &Model) -> Node<Msg> {
-    let names = m
-        .known
-        .names(payload(m).map(|p| (p.id.as_str(), p.proposals.as_slice())));
+    let names = names(m);
     let writes = writes(m);
     let stop = writes && running(m) && (m.pressed.stopping == Stopping::Sealed || !unsent(m));
     let offered = editable(m);

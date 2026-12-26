@@ -311,7 +311,7 @@ impl Program for Secretary {
             sheet: Sheet::Closed,
             inset: Inset::NONE,
             search: Searching::default(),
-            composer: Composer::of(DEFAULT.as_str(), &[]),
+            composer: Composer::of(DEFAULT.as_str(), None),
             tagging: Vec::new(),
             known: Known::default(),
             folds: Folds::new(),
@@ -462,6 +462,7 @@ impl Program for Secretary {
                 body.push(
                     composer::view(
                         &m.composer,
+                        m.known.names(None),
                         &m.context.reach,
                         m.context.keys,
                         composer::Affords::default(),
@@ -752,16 +753,17 @@ fn streamed(m: &mut Model, reading: Reading<Answer>) -> Vec<Effect> {
     effects
 }
 
-/// What the rounds drawn name, each reference once.
+/// What the rounds drawn and the composer's chips name, each reference once.
 fn shown_mentions(m: &Model) -> Vec<Reference> {
-    let Reading::Val { v } = &m.stream else {
-        return Vec::new();
+    let rounds = match &m.stream {
+        Reading::Val { v } => v.stream.rounds.as_slice(),
+        Reading::Loading | Reading::Error { .. } => &[],
     };
-    let rounds = &v.stream.rounds;
     crate::named::once(
         rounds[rounds.len().saturating_sub(m.shown.shown())..]
             .iter()
-            .flat_map(|r| r.names.iter().cloned()),
+            .flat_map(|r| r.names.iter().cloned())
+            .chain(m.composer.mentions()),
     )
 }
 

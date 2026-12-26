@@ -5,10 +5,7 @@
 
 import assert from "node:assert/strict";
 
-import { WRITE_BASE, suite } from "./harness";
-import cast from "../test/cast";
-
-const { todos } = cast.world;
+import { WRITE_BASE, converse, suite, tapped } from "./harness";
 
 const app = await suite("draftrestore");
 
@@ -17,14 +14,16 @@ const PDF = "%PDF-1.4\n1 0 obj\n<<>>\nendobj\ntrailer\n<<>>\n%%EOF\n";
 
 const COMPOSED = `JSON.stringify({
   text: document.querySelector("#compose").value,
-  chips: [...document.querySelectorAll(".composechip")].map((c) => c.firstChild.textContent),
+  chips: [...document.querySelectorAll(".chipwords")].map((c) => c.textContent),
   files: [...document.querySelectorAll(".composethumbs .filename")].map((n) => n.textContent),
 })`;
 type Composed = { text: string; chips: string[]; files: string[] };
 
 app.scene("a question written with a chip and a file is whole in the box after a reload", async () => {
-  await app.page.navigate(`${WRITE_BASE}/#/secretary?ref=todo:life/${todos.urgent.id}`);
-  await app.page.waitFor(`document.querySelector("#compose") !== null && document.querySelector(".composechip") !== null`, { timeout: 15000 });
+  await converse(app.page, WRITE_BASE, "propose a summary changeset");
+  await app.page.waitFor(`document.querySelector(".act-replyto") !== null`, { timeout: 20000 });
+  await tapped(app.page, ".act-replyto");
+  await app.page.waitFor(`document.querySelector(".chipwords")?.textContent === "Proposed changes"`);
   await app.page.evaluate(`(() => {
     const files = new DataTransfer();
     files.items.add(new File([${JSON.stringify(PDF)}], "notice.pdf", { type: "application/pdf" }));
@@ -35,13 +34,10 @@ app.scene("a question written with a chip and a file is whole in the box after a
   await app.page.waitFor(`document.querySelector(".composethumbs .filename") !== null`);
   await app.page.type("#compose", "what is due?");
   const written = JSON.parse(await app.page.evaluate<string>(COMPOSED)) as Composed;
-  assert.deepEqual(written, { text: "what is due?", chips: [`todo:life/${todos.urgent.id}`], files: ["notice.pdf"] });
+  assert.deepEqual(written, { text: "what is due?", chips: ["Proposed changes"], files: ["notice.pdf"] });
 
-  // The address no longer seeds the chip, so the box can hold it only from its draft.
-  await app.page.evaluate(`location.hash = "#/secretary/default"`);
-  assert.equal(await app.page.evaluate<string>(`location.hash`), "#/secretary/default");
   await app.page.reload();
   await app.page.waitFor(`document.querySelector("#compose")?.value === "what is due?"`, { timeout: 15000 });
-  await app.page.waitFor(`document.querySelector(".composechip") !== null && document.querySelector(".composethumbs .filename") !== null`);
+  await app.page.waitFor(`document.querySelector(".chipwords")?.textContent === "Proposed changes" && document.querySelector(".composethumbs .filename") !== null`);
   assert.deepEqual(JSON.parse(await app.page.evaluate<string>(COMPOSED)) as Composed, written);
 });

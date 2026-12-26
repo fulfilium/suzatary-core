@@ -311,7 +311,8 @@ impl Route {
             | Route::Todo { .. }
             | Route::Typst { .. }
             | Route::Message { .. }
-            | Route::Conversation { .. } => Fold::Shown,
+            | Route::Conversation { .. }
+            | Route::Aside { .. } => Fold::Shown,
             Route::Mail { .. }
             | Route::Thread { .. }
             | Route::About
@@ -322,7 +323,6 @@ impl Route {
             | Route::Calendar { .. }
             | Route::Secretary { .. }
             | Route::Conversations
-            | Route::Aside { .. }
             | Route::Unknown { .. } => Fold::Unshown,
         }
     }
