@@ -222,7 +222,7 @@ impl<E: Opened, N: Rows<E>, const SIGNATURES: bool> Store<E, N, SIGNATURES> {
         self.step(Objects::<N>::land)
     }
 
-    /// Every row reset. What the tab wrote and the box has not taken stays.
+    /// Every row reset. What the tab wrote stays: what the box took until rows of a later epoch land.
     pub fn start_over(&mut self) -> Result<Step, JsError> {
         self.step(Objects::<N>::start_over)
     }

@@ -280,7 +280,7 @@ export namespace storeset {
     // A hand-over that failed is said, and the next sync tries it again.
     const failed = (name: stores.Written) => (e: unknown): void =>
       say({ type: "Refused", why: `This tab's ${name === "lines" ? LINE : name === "inbox" ? TAP : name === "asks" ? ASK : NOUNS[name]} writes were not handed over (${lo.reason(e)}); the next sync tries again.` })
-    // A store that heard the box settles its kept decisions: those whose box copy landed are let go, and those a reset undid
+    // A store that heard the box settles its kept decisions: those the box took are let go, and those a reset undid
     // are spelled again and handed over.
     const settling = (name: decisions.Name): void =>
       void decided.settle(name).then(s => (s.spelled > 0 ? void writes.handOver(name).catch(() => {}) : undefined)).catch(failed(name))

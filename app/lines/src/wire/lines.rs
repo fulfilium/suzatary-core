@@ -22,7 +22,7 @@ pub struct ObjectsPayload {
     pub heads: Vec<String>,
     /// Sorted: a replica drops any other store it holds.
     pub geneses: Vec<String>,
-    /// Bumped whenever `geneses` changes and by nothing else (`suzatary_signatures::epoch`).
+    /// Bumped when the box no longer holds all it held (`suzatary_signatures::epoch`).
     #[ts(type = "number")]
     pub epoch: u64,
     /// Parents first.
