@@ -113,7 +113,7 @@ fn the_look_has_its_stylesheet_and_its_typefaces() {
     panic!("web/static/look.css was stale and is rewritten; commit it");
 }
 
-/// A browser drops a rule over a `var(…)` that nothing defines, and says nothing.
+/// A browser ignores a declaration that reads a `var(…)` nothing defines, and says nothing.
 #[test]
 fn every_style_name_a_sheet_reads_is_defined() {
     /// The mark's colour, which `web/typst/kit.typ` sets on the element.

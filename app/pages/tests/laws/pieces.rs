@@ -1,4 +1,4 @@
-//! A page draws a button or a text field with the `components` piece, never as a raw element.
+//! A page draws a button, a text field or a list with the `components` piece, never as a raw element.
 //! Read from the source: a drawn tree carries no mark of who built a node, and a raw head is
 //! written exactly where it is drawn. `KNOWN` is what still stands; it may only shrink.
 
@@ -10,17 +10,25 @@ use std::path::{Path, PathBuf};
 const KNOWN: &[(&str, &str, usize)] = &[
     ("answer", "Button", 1),
     ("card", "Button", 5),
+    ("card", "Ul", 2),
     ("chrome", "Button", 1),
     ("composer", "Button", 4),
     ("conversation", "Button", 14),
     ("mail", "Button", 1),
+    ("mail", "Ul", 1),
     ("memory", "Button", 1),
+    ("memory", "Ul", 1),
+    ("message", "Ul", 1),
     ("needsyou", "Button", 1),
     ("palette", "Button", 1),
     ("palette", "Input", 1),
+    ("releases", "Ul", 1),
     ("secretary", "Button", 5),
     ("settings", "Button", 4),
+    ("settings", "Ul", 1),
     ("todo", "Button", 6),
+    ("todo", "Ul", 8),
+    ("todoparts", "Ul", 1),
     ("todos", "Button", 4),
 ];
 
@@ -43,6 +51,7 @@ fn heads(line: &str) -> Vec<&'static str> {
             let element = match name.as_str() {
                 "Button" => "Button",
                 "Textarea" => "Textarea",
+                "Ul" => "Ul",
                 "Input"
                     if !OTHER_INPUTS
                         .iter()
