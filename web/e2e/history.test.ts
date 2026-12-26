@@ -96,7 +96,7 @@ app.scene("at 150 percent text, Back from a row far down the list puts the list 
 });
 
 app.scene("a link in the Inbox opens inside its tab, and Back is the Inbox where it was left", async () => {
-  await app.page.viewport(PHONE[0], 520);
+  await app.page.viewport(412, 520);
   await openInbox(app.page, WRITE_BASE);
   const link = `.inboxpage .proposal a[href="#/secretary/undo"]`;
   await app.page.waitFor(`document.querySelector('${link}') !== null && document.querySelector(".tabbar .tabbadge") !== null`);
@@ -119,6 +119,11 @@ app.scene("a link in the Inbox opens inside its tab, and Back is the Inbox where
   assert.deepEqual(await app.page.evaluate(bar), before);
   assert.equal(await app.page.evaluate(`Math.round(window.scrollY)`), scroll, "the Inbox stands where it stood");
   await statePicture(app.page, "tab", "3-back");
+
+  await app.page.viewport(1200, 800);
+  await app.page.click(link);
+  await app.page.waitFor(`document.querySelector(".transcriptcontent") !== null`, { timeout: 20000 });
+  await statePicture(app.page, "tab", "4-opened-at-1200");
   await app.page.viewport(PHONE[0], PHONE[1]);
 });
 
