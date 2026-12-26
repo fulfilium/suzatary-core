@@ -1924,7 +1924,7 @@ fn deploy_refuses_a_cold_cache_no_publication_run_filled() {
 /// A remote's master with a first-parent chain `zero`, `first`, `merged` (the merge of a series
 /// holding `side`), a branch `elsewhere` holding `unfetched`, and a mirror nothing fetched yet.
 struct Followed {
-    _scratch: Scratch,
+    scratch: Scratch,
     mirror: PathBuf,
     remote: String,
     zero: String,
@@ -1959,7 +1959,7 @@ impl Followed {
         Self {
             mirror: s.join("user.git").join("suzatary-followed.git"),
             remote: format!("file://{}", app.display()),
-            _scratch: scratch,
+            scratch,
             zero,
             first,
             side,
@@ -1982,6 +1982,70 @@ impl Followed {
         let fetched = self.run("fetch", &[&self.remote, branch]);
         assert!(fetched.status.success(), "{}", text(&fetched.stderr));
     }
+}
+
+/// A box that follows nothing builds nothing, so a person pins its first revision
+/// (`followed.sh first`): the one the committed lock names, on the followed chain, and only while
+/// nothing was pinned.
+#[test]
+fn a_new_box_pins_what_its_committed_lock_names_once() {
+    let f = Followed::new("first");
+    let user = f.scratch.join("user");
+    let mirror = user.join(".git").join("suzatary-followed.git");
+    run_git(&f.scratch, &["init", "-q", "-b", "master", "user"]);
+    write(&user, "flake.lock", "a lock");
+    let bin = f.scratch.join("bin");
+    // `nix/app-input.nix` over a lock that names `REV` of the remote's master.
+    let _ = suzatary_testkit::fake_program(
+        &bin,
+        "nix",
+        "#!/usr/bin/env bash\ncase \"${@: -1}\" in\n\
+         lockedUrl) printf %s \"$REMOTE\" ;;\nlockedRef) printf master ;;\n\
+         revision) printf %s \"$REV\" ;;\n*) exit 64 ;;\nesac\n",
+    );
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    let path = std::env::join_paths(std::iter::once(bin).chain(std::env::split_paths(&path)))
+        .expect("a PATH");
+    let pin_from = |rev: &str, remote: &str, branch: &str| {
+        isolated(Command::new(repo().join("scripts").join("followed.sh")))
+            .arg("first")
+            .arg(&user)
+            .args([remote, branch])
+            .env("PATH", &path)
+            .env("REMOTE", &f.remote)
+            .env("REV", rev)
+            .output()
+            .expect("runs")
+    };
+    let pin_first = |rev: &str| pin_from(rev, &f.remote, "master");
+    let refused = |rev: &str, why: &str| {
+        let out = pin_first(rev);
+        assert!(!out.status.success(), "{why}");
+        assert!(text(&out.stderr).contains(why), "{}", text(&out.stderr));
+    };
+    refused(&f.merged, "is not the committed lock");
+    run_git(&user, &["add", "-A"]);
+    run_git(&user, &["commit", "-q", "-m", "Begin"]);
+    refused(&f.side, "is not a commit of the first-parent chain");
+    for (remote, branch) in [("elsewhere", "master"), (f.remote.as_str(), "other")] {
+        let out = pin_from(&f.first, remote, branch);
+        assert!(!out.status.success(), "{remote} {branch}");
+        assert!(
+            text(&out.stderr).contains("the lock names"),
+            "{}",
+            text(&out.stderr)
+        );
+    }
+    let pinned = pin_first(&f.first);
+    assert!(pinned.status.success(), "{}", text(&pinned.stderr));
+    let admitted = isolated(Command::new(repo().join("scripts").join("followed.sh")))
+        .arg("admit")
+        .arg(&mirror)
+        .args([&f.remote, "master", &f.first])
+        .output()
+        .expect("runs");
+    assert!(admitted.status.success(), "{}", text(&admitted.stderr));
+    refused(&f.merged, "already follows master");
 }
 
 /// The one check the deploy and the roots run make (`scripts/followed.sh check`): a revision of

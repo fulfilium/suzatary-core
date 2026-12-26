@@ -157,6 +157,12 @@ profile gives yours a name of its own there.
   them, and `install --system` the root parts, the certificate's renewal among
   them ([`AGENT.md`](AGENT.md) section 4.8); this is tested on Ubuntu,
   Debian 13 and Fedora 45.
+- **Only an arm64 box downloads the app.** The project's public cache holds the arm64
+  builds, so a box whose `uname -m` prints `aarch64` fetches the app once its Nix names that
+  cache (AGENT.md section 1; the NixOS lines are there too) and the commit it locks is
+  published. On GitHub's arm runner, with Nix
+  and the tools installed, the server answered after a little over a minute and 1.7 GiB.
+  An `x86_64` box builds it from source: about 45 minutes on a 4-core machine.
 - **One person per deployment**, reached only over a tailnet. There is no
   login page by design, and no public endpoint.
 - **Push on the phone** needs a Firebase project of your own, which your box names to the app.

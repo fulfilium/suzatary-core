@@ -32,7 +32,7 @@ pub struct Conversations<'a> {
     /// What the box keeps of the HTML the words were rendered to, emptied of a slot's copies
     /// before its key is destroyed.
     pub renders: &'a dyn RenderCache,
-    /// The files sent with the words, removed with the last message that holds each.
+    /// The files sent with the words or made for them, removed with the last turn that names each.
     pub uploads: &'a dyn UploadStore,
     /// The lines' fold, holding the words opened so far, forgotten before their key is destroyed.
     pub opened: &'a Opened,
