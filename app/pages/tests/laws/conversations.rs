@@ -8,7 +8,7 @@ fn conversations_msg() -> impl Strategy<Value = conversations::Msg> {
         held(Hold::Route, prop::sample::select(vec![json!({"page": "conversation", "conversation": "talk", "selected": "", "shared": ""}), json!({"page": "conversations", "conversation": null, "selected": "", "shared": ""})])).prop_map(host),
         held(Hold::Found, Just(json!({"hits": []}))).prop_map(host),
         prop::sample::select(vec!["", "zephyr"]).prop_map(|t| Msg::Searched(t.to_owned())),
-        (1u32..3).prop_map(move |n| host(Input::Answered { ask: chats::Asking::Rested(n), answer: Answer::Done { body: Text::printed(&json!(null)) } })),
+        (1u32..3).prop_map(move |n| host(Input::Answered { ask: conversations::Ask::Search(chats::Asking::Rested(n)), answer: Answer::Done { body: Text::printed(&json!(null)) } })),
         any::<bool>().prop_map(move |w| host(Input::Context(context(w)))),
     ]
 }
@@ -34,7 +34,7 @@ fn a_search_is_listened_to_between_its_rest_and_its_end() {
     let found = Slot::Held(Hold::Found);
     let rested = |n| {
         Msg::Host(Box::new(Input::Answered {
-            ask: chats::Asking::Rested(n),
+            ask: conversations::Ask::Search(chats::Asking::Rested(n)),
             answer: Answer::Done {
                 body: Text::printed(&json!(null)),
             },

@@ -2,13 +2,20 @@
 //! time and address space before it reads the text, since a parent's `pre_exec` is `unsafe` and
 //! every crate here forbids it.
 
+use std::borrow::Cow;
+use std::collections::BTreeSet;
 use std::os::unix::process::ExitStatusExt as _;
 use std::path::PathBuf;
 use std::process::ExitStatus;
 use std::time::Duration;
 
+use base64::Engine as _;
+use base64::engine::general_purpose::STANDARD;
 use rustix::process::Signal;
+use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
 use suzatary_base::capability::{Rejected, Typeset};
+use suzatary_todo::printing::{Print, Printed};
 use suzatary_todo::template::Job;
 
 use super::Compiler;
@@ -58,11 +65,23 @@ impl Typeset for Closed {
 
 impl Compiler for Closed {
     fn compile(&self, job: &Job) -> Result<String, Rejected> {
-        let job = serde_json::to_vec(job)
+        self.ask(&Ask::Html(Cow::Borrowed(job)))
+    }
+}
+
+impl Print for Closed {
+    fn print(&self, job: &Job) -> Result<Printed, Rejected> {
+        self.ask::<Sent>(&Ask::Pdf(Cow::Borrowed(job)))?.received()
+    }
+}
+
+impl Closed {
+    fn ask<T: DeserializeOwned>(&self, ask: &Ask<'_>) -> Result<T, Rejected> {
+        let ask = serde_json::to_vec(ask)
             .map_err(|e| Rejected::whole(format!("the job does not print as JSON: {e}")))?;
         let cmd = Cmd::new(&self.exe)
             .arg("typeset")
-            .stdin(job)
+            .stdin(ask)
             .timeout(self.backstop)
             .max_stdout(MAX_ANSWER);
         match succeed(&cmd) {
@@ -89,20 +108,63 @@ fn out_of_cpu(status: ExitStatus) -> bool {
         .is_some_and(|signal| signal == Signal::XCPU.as_raw() || signal == Signal::KILL.as_raw())
 }
 
-/// What the child prints: the compile's answer as JSON, on one line.
+/// What the child reads: one job, by the form the box wants of it.
+#[derive(Serialize, Deserialize)]
+enum Ask<'a> {
+    Html(Cow<'a, Job>),
+    Pdf(Cow<'a, Job>),
+}
+
+/// A [`Printed`] between the child and the box, its bytes in base64.
+#[derive(Serialize, Deserialize)]
+struct Sent {
+    pdf: String,
+    pages: usize,
+    undrawn: BTreeSet<String>,
+}
+
+impl Sent {
+    fn of(printed: Printed) -> Self {
+        Self {
+            pdf: STANDARD.encode(printed.pdf),
+            pages: printed.pages,
+            undrawn: printed.undrawn,
+        }
+    }
+
+    fn received(self) -> Result<Printed, Rejected> {
+        Ok(Printed {
+            pdf: STANDARD.decode(self.pdf).map_err(|e| unexpected(&e))?,
+            pages: self.pages,
+            undrawn: self.undrawn,
+        })
+    }
+}
+
+/// The child's whole work: what the box asked on stdin, answered as one line of JSON.
 #[must_use]
-pub fn print(answer: &Result<String, Rejected>) -> String {
+pub fn answer(asked: &str) -> String {
+    match serde_json::from_str(asked) {
+        Ok(Ask::Html(job)) => line(&super::compile(&job)),
+        Ok(Ask::Pdf(job)) => line(&super::print(&job).map(Sent::of)),
+        Err(e) => line::<String>(&Err(Rejected::whole(format!(
+            "the job does not parse: {e}"
+        )))),
+    }
+}
+
+fn line<T: Serialize>(answer: &Result<T, Rejected>) -> String {
     serde_json::to_string(answer)
         .unwrap_or_else(|e| format!(r#"{{"Err":{{"diagnostics":[{{"message":"{e}"}}]}}}}"#))
 }
 
 /// The child's answer read back; anything else is a refusal.
-pub fn read(printed: &str) -> Result<String, Rejected> {
-    serde_json::from_str::<Result<String, Rejected>>(printed).unwrap_or_else(|e| {
-        Err(Rejected::whole(format!(
-            "the compile answered an unexpected shape: {e}"
-        )))
-    })
+fn read<T: DeserializeOwned>(printed: &str) -> Result<T, Rejected> {
+    serde_json::from_str::<Result<T, Rejected>>(printed).unwrap_or_else(|e| Err(unexpected(&e)))
+}
+
+fn unexpected(said: &dyn std::error::Error) -> Rejected {
+    Rejected::whole(format!("the compile answered an unexpected shape: {said}"))
 }
 
 #[cfg(test)]

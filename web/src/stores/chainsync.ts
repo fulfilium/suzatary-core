@@ -5,7 +5,9 @@
 // once the core holds each literal: what it lacks is fetched, the registers' frontiers first. The page holds none of it
 // and asks.
 
-import type { ChainStore, Core, Standing, SyncTold, Todos } from "./core"
+import type { ChainStore, Core, Todos } from "./core"
+import type { Admission, KeyStanding, SyncTold } from "../wire/generated/core"
+import answers from "../wire/generated/answers"
 import { boxHeadsIn, policyOf, standingIn } from "./core"
 import content from "../prodrome/content"
 import literals from "./literals"
@@ -71,7 +73,7 @@ export namespace chainsync {
     // it, so a question that reads it twice in one mark builds it once.
     readonly todos: (c: Chain) => Todos
     // What `key` is to `actor` in `name`, read from what stands; none where the box names no root.
-    readonly standing: (name: string, actor: string, key: string) => Promise<Standing | null>
+    readonly standing: (name: string, actor: string, key: string) => Promise<KeyStanding | null>
     // `name`'s unsent writes `shown` let go and the chain taken again from the box; what the reset could not do. Refused
     // while it holds an unsent write the reader was not shown.
     readonly reset: (name: string, shown: ReadonlySet<string>) => Promise<readonly string[]>
@@ -95,10 +97,6 @@ export namespace chainsync {
     const unsigned = Names(store.unsigned())
     return new Set([...unsentOf(store).map(o => o.hash), ...(unsigned.type === "Val" ? unsigned.v : [])])
   }
-  type Admission = { readonly type: "Admitted" } | { readonly type: "Pending"; readonly why: string } | { readonly type: "Refused"; readonly why: string }
-  const Admitted = d.json(
-    d.sum<Admission, "type">("type", { Admitted: {}, Pending: { why: d.str }, Refused: { why: d.str } }),
-  )
   // A signature is this tab's when the change it signs is, as the core reads what signs what.
   const signaturesMade = (c: Chain): void => {
     const through = Names(c.store.made_through(JSON.stringify([...c.made])))
@@ -218,13 +216,13 @@ export namespace chainsync {
       return memo(c.store.version(), () => c.store.todos())
     }
 
-    const standing = async (name: string, actor: string, key: string): Promise<Standing | null> => {
+    const standing = async (name: string, actor: string, key: string): Promise<KeyStanding | null> => {
       const c = await readable(name)
       const root = policyOf(c.store)?.root ?? null
       return root === null ? null : standingIn(todos(c), root, actor, key)
     }
 
-    const admission = async (name: string, actor: string, key: string | undefined): Promise<lo.Settled<Admission>> => Admitted((await readable(name)).store.admission(actor, key))
+    const admission = async (name: string, actor: string, key: string | undefined): Promise<lo.Settled<Admission>> => d.json(answers.Admission)((await readable(name)).store.admission(actor, key))
     const trusted = async (name: string, actor: string): Promise<void> => {
       const key = (await signer.existing())?.public
       const now = await admission(name, actor, key)

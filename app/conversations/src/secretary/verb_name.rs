@@ -98,6 +98,7 @@ verb_names! {
     Search = "search": Reads;
     Show = "show": Reads;
     Attachments = "attachments": Reads;
+    MailPdf = "mail_pdf": Reads;
     UploadRead = "upload_read": Reads;
     SyncMail = "sync_mail": Syncs;
     SearchOlder = "search_older": Pulls;

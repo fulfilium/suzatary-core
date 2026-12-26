@@ -173,7 +173,7 @@ ts-rs = "11"
 # TYPST'S OWN PARSER, pinned to `.#triage`'s `typst`: one reading of the language.
 typst-syntax = "=0.15.1"
 # THE TYPESETTER, Prosopon's `typeset` crate: authored markup compiles in its closed library, a view in its open one.
-typeset = { git = "https://github.com/fulfilium/prosopon", rev = "05a68c830df01c8287e2d5ddcf4e27ca5e6237cd", features = ["html"] }
+typeset = { git = "https://github.com/fulfilium/prosopon", rev = "05a68c830df01c8287e2d5ddcf4e27ca5e6237cd", features = ["html", "pdf"] }
 # THE FACES A DRAWING IS SET IN (`prodrome draw`): typst's own, at the typst this lock links, in
 # the binary, so no font the machine holds reaches a picture.
 typst-assets = { version = "=0.15.1", features = ["fonts"] }

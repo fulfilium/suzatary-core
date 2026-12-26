@@ -2,8 +2,12 @@
 
 use chrono::{DateTime, Duration, NaiveDate, NaiveDateTime, NaiveTime};
 use prodrome_json::FromJson;
+use prosopon::{Slot, answered};
 pub use suzatary_base::offsets::Offset;
 use suzatary_base::offsets::{minutes_at as offset_at, parsed, wall};
+
+use crate::runtime::Sub;
+use viewtree::Answer;
 
 /// `2026-09-04 11:32`; `""` for `""`, and one that does not parse as written
 /// (`web/src/view/format.ts`'s `whenOf`).
@@ -110,6 +114,35 @@ pub(crate) fn next_day_ms(offsets: &[Offset], now: i64) -> i64 {
         .map(|k| guess - 12 * 3_600_000 + k * 60_000)
         .find(|&t| t > now && day_ms(offsets, t) > today)
         .unwrap_or(guess)
+}
+
+/// What an open page calls today: the owner's day at the last instant the page heard, which its
+/// timer moves on at each midnight.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Today {
+    now: i64,
+}
+
+impl Today {
+    pub(crate) fn at(now: i64) -> Today {
+        Today { now }
+    }
+
+    pub(crate) fn day(self, offsets: &[Offset]) -> NaiveDate {
+        day_ms(offsets, self.now)
+    }
+
+    /// The timer of the day's end, asked as `ask`, whose answer `heard` takes.
+    pub(crate) fn ends<H, A, S>(self, offsets: &[Offset], ask: A) -> (Slot<H, A, S>, Sub) {
+        prosopon::at(ask, next_day_ms(offsets, self.now))
+    }
+
+    /// The answer is the instant the timer fired.
+    pub(crate) fn heard(&mut self, answer: Answer) {
+        if let Ok(now) = answered::<i64>(answer) {
+            self.now = now;
+        }
+    }
 }
 
 /// Noon of the owner's `day`: an instant of that day whatever its offset changes to overnight.

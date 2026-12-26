@@ -1,7 +1,6 @@
 // A topic write a page asks for, and the events the core's reading plans for it, for the store it goes to.
 
 import type { TopicReading } from "./core"
-import { CoreError } from "./core"
 import type stores from "./stores"
 import d from "../wire/decoder"
 
@@ -15,14 +14,7 @@ export namespace topics {
 
   export const store = (w: Write): Store => (w.type === "Rename" ? "topic-aliases" : "topics")
 
-  const prints = d.json(d.arr(d.str))
-  const each = (text: string): readonly string[] => {
-    const read = prints(text)
-    if (read.type === "Val") return read.v
-    throw new CoreError(`a topic plan: unexpected shape (${read.e})`)
-  }
-
   // Each event's print, none where the reading already holds what `w` asks.
-  export const plan = (r: TopicReading, w: Write, at: string, actor: string): readonly string[] => each(r.plan(JSON.stringify(w), at, actor))
+  export const plan = (r: TopicReading, w: Write, at: string, actor: string): readonly string[] => d.orThrow("a topic plan", r.plan(JSON.stringify(w), at, actor), d.arr(d.str))
 }
 export default topics
