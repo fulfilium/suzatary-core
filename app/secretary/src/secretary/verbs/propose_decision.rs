@@ -49,9 +49,9 @@ impl Verb for ProposeDecision {
         .map_err(|refused| Refusal::bad_request(refused.to_string()))?;
         call.caps.decisions.admits(&draft, call.caps.render)?;
         let sentence = suzatary_inbox::secretary::decide::sentence(&draft);
-        let index = args.filing.file(call, Proposal::Decide(draft), &reasons)?;
+        let carded = args.filing.file(call, Proposal::Decide(draft), &reasons)?;
         Ok(json!({
-            "proposed": index,
+            "proposed": carded.index,
             "sentence": sentence,
             "next": "The owner reads the whole decision on a card; their tap records it. You \
                      cannot record one and there is no verb that can.",

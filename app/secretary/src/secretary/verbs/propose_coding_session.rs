@@ -70,11 +70,11 @@ impl Verb for ProposeCodingSession {
         let task =
             Task::try_from(args.task).map_err(|failed| Refusal::bad_request(failed.to_string()))?;
         let act = Act::CodingSession { task };
-        let index = args
+        let carded = args
             .filing
             .file(call, Proposal::Act(act.clone()), &reasons)?;
         Ok(json!({
-            "proposed": index,
+            "proposed": carded.index,
             "sentence": act.sentence(suzatary_services::plugin::Release::none()),
             "next": "The owner reads the whole task on a card. Their tap starts the session; its \
                      branch and report come back to this conversation as a card of their own. \
