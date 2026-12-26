@@ -1152,6 +1152,7 @@ button {
 }
 
 .why .prosopon-fold {
+  --prosopon-pull: 0px;
   min-height: var(--tap);
   padding: 0 var(--s-3h);
 }
@@ -1468,10 +1469,6 @@ dl.facts dd {
   margin-top: var(--s-6);
 }
 
-.editmore .prosopon-fold {
-  padding-inline: 0;
-}
-
 .serveslevels > .prosopon-field {
   flex: 1 1 6rem;
   min-width: 0;
@@ -1557,11 +1554,6 @@ dl.facts dd {
 }
 
 @media (max-width: 61.99rem) {
-  /* Scrolled into sight, an opened row's acts stop above the foot. */
-  .rowacts {
-    scroll-margin-bottom: calc(var(--floor, 0px) + var(--s-with));
-  }
-
   /* Tiles reach the window's foot, where each keeps its own room for what stands over it. */
   body:has(#view.prosopon-tiled) {
     padding-bottom: 0;
@@ -2804,7 +2796,6 @@ h1[tabindex="-1"]:focus {
 .streamprompt .prosopon-fold {
   width: auto;
   margin-top: var(--s-with);
-  padding: 0;
   font: var(--t-note);
   line-height: 1;
   color: var(--note);
@@ -2836,7 +2827,6 @@ h1[tabindex="-1"]:focus {
 
 .roundfold .prosopon-fold {
   min-height: 0;
-  padding: 0;
   font: var(--t-note);
   color: var(--note);
 }
@@ -3057,7 +3047,6 @@ h1[tabindex="-1"]:focus {
 .setupgroup .prosopon-fold,
 .settledtoday .prosopon-fold {
   min-height: var(--tap);
-  padding: 0;
   font: var(--t-note);
   line-height: 1;
   color: var(--note);
@@ -3320,6 +3309,7 @@ h1[tabindex="-1"]:focus {
 }
 
 .turnmore > .prosopon-fold {
+  --prosopon-pull: 0px;
   display: inline-flex;
   width: auto;
   align-items: center;
@@ -3714,7 +3704,6 @@ h1[tabindex="-1"]:focus {
 .provline .prosopon-fold,
 .history .prosopon-fold {
   min-height: var(--tap);
-  padding: 0;
 }
 
 .provline .prosopon-fold-body > p {
@@ -3758,10 +3747,6 @@ h1[tabindex="-1"]:focus {
   border-bottom: 0;
   border-radius: 0;
   background: none;
-}
-
-.pricebox .why .prosopon-fold {
-  padding: 0;
 }
 
 .pricebox .why .prosopon-fold-body {
@@ -4052,11 +4037,6 @@ h1[tabindex="-1"]:focus {
   color: var(--note);
 }
 
-/* A way back that has closed keeps its button's place. */
-[data-pile][data-closed] > .prosopon-item-press {
-  visibility: hidden;
-}
-
 .settledwhy {
   margin: var(--s-near) 0 0;
   font: var(--t-note);
@@ -4272,8 +4252,10 @@ h1[tabindex="-1"]:focus {
 .listline > .prosopon-fold,
 .goal > .prosopon-fold,
 .todo-next > .settledtoday .prosopon-fold {
+  --prosopon-pull: 0px;
   min-height: var(--tap);
   padding-inline: var(--group-inset);
+  outline-offset: -3px; /* the card cuts what is outside it */
 }
 
 .listline > .prosopon-fold {
@@ -4281,7 +4263,8 @@ h1[tabindex="-1"]:focus {
   font-weight: 400;
 }
 
-.todospane .prosopon-fold > .prosopon-count {
+.todospane .prosopon-fold > .prosopon-count,
+.settledtoday .prosopon-fold > .prosopon-count {
   margin: 0 0 0 auto;
   font: var(--t-note);
 }
