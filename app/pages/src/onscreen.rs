@@ -1,5 +1,6 @@
 use std::collections::BTreeSet;
 
+use prodrome_fpl::observe::Observation;
 use serde::{Deserialize, Serialize};
 use suzatary_api::wire::{FoldPayload, NextChange, Order};
 use suzatary_todo::wire::todo::{Entry, Fulfillment};
@@ -7,7 +8,6 @@ use ts_rs::TS;
 use viewtree::machine::Machine;
 
 use crate::link::Link;
-use crate::todos::whole;
 use crate::zone::{Offset, ms, next_day_ms};
 
 mod stale;
@@ -333,15 +333,22 @@ fn turned(order: Order) -> Order {
     }
 }
 
+/// Two prices are one number where this, the rows' whole percent, gives one value for both.
+pub(crate) fn at_rows(value: Option<Fulfillment>) -> Option<Fulfillment> {
+    match value {
+        Some(Fulfillment::Number(v)) => Observation::PERCENT
+            .observe(Some(v))
+            .map(|step| Fulfillment::Number(f64::from(step) / 100.0)),
+        Some(Fulfillment::Absent(_)) | None => value,
+    }
+}
+
 fn shown(entries: Vec<Entry>, at: String, by: By) -> Fold {
     let entries = entries
         .into_iter()
-        .map(|e| match e.value {
-            Some(Fulfillment::Number(v)) => Entry {
-                value: Some(Fulfillment::Number(whole(v))),
-                ..e
-            },
-            Some(Fulfillment::Absent(_)) | None => e,
+        .map(|e| Entry {
+            value: at_rows(e.value),
+            ..e
         })
         .collect();
     Fold::Shown { entries, at, by }

@@ -50,7 +50,7 @@ app.scene("a list left open stays open on this device", async () => {
 app.scene("a trusted body is rendered by typst", async () => {
   await app.page.navigate(`${BASE}/#/todo/${todos.urgent.id}`);
   // The body is its source until its block's HTML is held, then that HTML in its place.
-  await app.page.waitFor(`document.querySelector(".todobody .rich") !== null`);
+  await app.page.waitFor(`document.querySelector(".todolead .todobody .rich strong") !== null`);
   const strong = await app.page.evaluate<string | null>(
     `document.querySelector(".todobody .rich strong")?.textContent ?? null`,
   );

@@ -35,6 +35,7 @@ suzatary-inbox.workspace = true
 suzatary-api.workspace = true
 qrcode.workspace = true
 prodrome_data.workspace = true
+prodrome_fpl.workspace = true
 prodrome_json.workspace = true
 prodrome_todo.workspace = true
 viewtree = { workspace = true, features = ["host"] }
@@ -55,7 +56,6 @@ wasm-bindgen = "=0.2.127"
 proptest.workspace = true
 suzatary-base = { workspace = true, features = ["arbitrary"] }
 # A loop as the Prodrome prints it, for the laws of a todo on one.
-prodrome_fpl.workspace = true
 prodrome_reading.workspace = true
 prodrome_term.workspace = true
 

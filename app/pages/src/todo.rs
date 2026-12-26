@@ -1,6 +1,7 @@
 //! One todo as a page: a tile beside the list it is opened from, or over it on a phone.
 
 use crate::needs::Listed;
+use crate::onscreen;
 use crate::part::{Mark, PieKind};
 use prosopon::ToastKind;
 
@@ -320,16 +321,20 @@ impl Model {
     }
 
     /// The row of the box's page while its number is the todo's number now: the one "Why this
-    /// number" explains. None when the fold has an event the page lacks, or when a later fold gives
-    /// another number: a number moves with time and with the todos it is made of.
+    /// number" explains. None when the fold has an event the page lacks, or a later fold another number.
     fn explained(&self) -> Option<&Entry> {
         let page = self.payload()?;
         let Some((rows, held)) = self.rows().zip(self.folded()) else {
             return Some(&page.entry);
         };
         let later = crate::zone::ms(&rows.at) > crate::zone::ms(&page.at);
-        let same_number =
-            worded(Standing::of_entry(held)) == worded(Standing::of_entry(&page.entry));
+        let priced = &page.entry;
+        let same_number = Standing::of_entry(held)
+            == Standing::of(
+                onscreen::at_rows(priced.value),
+                priced.on_loop.as_ref(),
+                &priced.unlinked,
+            );
         (held.stream == page.entry.stream && (!later || same_number)).then_some(&page.entry)
     }
 
