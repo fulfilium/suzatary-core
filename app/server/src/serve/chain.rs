@@ -258,7 +258,10 @@ pub(crate) fn take_objects(
         caps.secretary.render,
         &call.chain.policy,
         &call.body.posted(),
-        &call.state.frontiers,
+        (
+            call.state.books(),
+            call.state.first.caps.secretary.clock.now(),
+        ),
         &poster,
     )?;
     if !heard.is_empty() {

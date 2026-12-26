@@ -58,13 +58,12 @@ final class Box {
 
     /** Keep `box`, once it answered Pairing; commit, since the app opens it right after. */
     static void keep(Context context, Box box) {
-        SharedPreferences.Editor edit = prefs(context).edit().putString(KEY_HOST, box.host);
-        if (box.sender == null) {
-            edit.remove(KEY_SENDER);
-        } else {
-            edit.putString(KEY_SENDER, box.sender);
-        }
-        edit.commit();
+        prefs(context).edit().putString(KEY_HOST, box.host).putString(KEY_SENDER, box.sender).commit();
+    }
+
+    /** Keep what the box now says of its push. The host is not written, so an answer after a wipe brings no box back. */
+    static void hear(Context context, Box answered) {
+        prefs(context).edit().putString(KEY_SENDER, answered.sender).commit();
     }
 
     /** The box a `suzatary://box/<host>` link names, or null for any other link or a host that is no DNS name. */

@@ -306,6 +306,99 @@ fn a_grant_taken_after_its_line_moved_still_sends_its_link_once_performed() {
     }
 }
 
+/// The recorded page of `allow.json`, its secret card's value typed and sent, and the secret each act
+/// of that press carried.
+fn value_sent(before: &[Value]) -> (Runtime<settings::Settings>, Vec<Secret>) {
+    let card = card::Key {
+        conversation: "setup".to_owned(),
+        index: 0,
+    };
+    let (mut rt, _) = Runtime::<settings::Settings>::start(settings::Flags {
+        context: context(true),
+        at: settings::Section::Top,
+    });
+    for one in before {
+        rt.step(scene_input(one));
+    }
+    rt.step(settings::Msg::Card(
+        card.clone(),
+        card::Ev::Entered(card::Entry::Filled),
+    ));
+    let secrets = rt
+        .step(settings::Msg::Card(card, card::Ev::Yes(0)))
+        .1
+        .into_iter()
+        .filter_map(|e| {
+            if let Effect::Other(AppEffect::Act { secret, .. }) = e {
+                Some(secret)
+            } else {
+                None
+            }
+        })
+        .collect();
+    (rt, secrets)
+}
+
+fn typed_field(keep: Option<&str>) -> Secret {
+    Secret::Field {
+        field: "secret/setup/0".to_owned(),
+        keep: keep.map(str::to_owned),
+    }
+}
+
+/// A plugin's link may be sent again once its address is allowed, so the tab keeps its value until its
+/// card asks no more, or is gone from its conversation.
+#[test]
+fn a_links_value_is_kept_until_its_card_asks_no_more() {
+    let recorded: Value = serde_json::from_str(include_str!("allow.json")).expect("the recording");
+    let before = recorded["before"].as_array().expect("inputs");
+    let rows = before
+        .iter()
+        .rfind(|one| one["ask"] == "rows:cards:setup")
+        .expect("the rows were read");
+    let mut stored = rows.clone();
+    let row = &mut stored["reading"]["v"]["body"]["proposals"][0];
+    assert_eq!(row["act"]["kind"], "secret", "the link's own row");
+    row["state"] = "acted".into();
+    row["card"]["answers"] = json!([]);
+    let mut gone = rows.clone();
+    gone["reading"]["v"]["body"]["proposals"] = json!([]);
+    let forgotten = |effects: &[Effect<settings::Ask>]| -> Vec<String> {
+        effects
+            .iter()
+            .filter_map(|e| {
+                if let Effect::Other(AppEffect::ForgetSecret { kept }) = e {
+                    Some(kept.clone())
+                } else {
+                    None
+                }
+            })
+            .collect()
+    };
+    for over in [&stored, &gone] {
+        let (mut rt, sent) = value_sent(before);
+        assert_eq!(sent, [typed_field(Some("setup/0"))]);
+        assert_eq!(
+            forgotten(&rt.step(scene_input(rows)).1),
+            [""; 0],
+            "it still asks"
+        );
+        assert_eq!(forgotten(&rt.step(scene_input(over)).1), ["setup/0"]);
+        assert_eq!(forgotten(&rt.step(scene_input(over)).1), [""; 0], "once");
+    }
+}
+
+/// No grant follows a key or a password, so the tab is asked to keep none: `allow.json`'s page with
+/// its secret card on an account's line.
+#[test]
+fn a_value_typed_on_another_line_is_not_kept() {
+    let recorded =
+        include_str!("allow.json").replace("credential:ics/work", "account:ada@example.test");
+    let recorded: Value = serde_json::from_str(&recorded).expect("the recording");
+    let (_, sent) = value_sent(recorded["before"].as_array().expect("inputs"));
+    assert_eq!(sent, [typed_field(None)]);
+}
+
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(256))]
 

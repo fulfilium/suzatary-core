@@ -119,9 +119,9 @@ const readUnsent = serial.of(async (): Promise<void> => {
     type: "Told",
     reader: `stranded/${chain}`,
     left: excluded.told(excluded.NONE, [], u.stranded === 0 ? [] : [{
-      type: "Word",
+      type: "Stranded",
       chain,
-      why: `${u.stranded} unsent ${u.stranded === 1 ? "act was" : "acts were"} written in a store the box no longer serves; kept on this device, and sent if it serves it again, unless this replica is reset`,
+      acts: u.stranded,
     }]),
   }, "Shell")
 })

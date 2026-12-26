@@ -252,10 +252,11 @@ public final class MainActivity extends Activity {
             }
         });
 
-        // Push is a startup errand, not a service: the token is refreshed at launch, off the main thread.
+        // Push is a startup errand, not a service: its sender and token are refreshed at launch, off the main thread.
         new Thread(new Runnable() {
             @Override
             public void run() {
+                Pairing.again(getApplicationContext());
                 Push.ensure(getApplicationContext());
             }
         }, "suzatary-register").start();

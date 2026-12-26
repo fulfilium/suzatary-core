@@ -12,7 +12,7 @@ use crate::progress::{Bar, Event, IDLE, One, Progress};
 use crate::{json, parsed};
 
 /// What a store's name says in a sentence.
-const fn label(store: StoreName) -> &'static str {
+pub(crate) const fn label(store: StoreName) -> &'static str {
     match store {
         StoreName::Inbox => "the inbox",
         StoreName::Lines => "conversations",

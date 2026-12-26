@@ -31,7 +31,7 @@ use suzatary_stores::stores::conversations::InMemory;
 use crate::kit::{Given, ON_A_DEVICE, at, fixed};
 use crate::scene::{
     handed_with_keys, land, land_keyless, opened_box, pulled, question, say, sealed,
-    secretary_opening, signed_objects, skeleton,
+    secretary_opening, signed_objects, skeleton, take_piece, taken,
 };
 
 /// `own` handed over as a tab posts it and taken by the lines' rule as the route takes it: the
@@ -39,7 +39,9 @@ use crate::scene::{
 fn handed_over(lines: &InMemory, own: &OwnLine, ada: &Actor) -> SlotKeys {
     let (answers, keys) = handed_with_keys(lines, std::slice::from_ref(own), ada);
     assert!(
-        answers.iter().all(|(_, answer)| *answer == Answer::Taken),
+        answers
+            .iter()
+            .all(|(_, answer)| matches!(answer, Answer::Taken { .. })),
         "{answers:?}"
     );
     keys
@@ -216,7 +218,10 @@ fn through_the_route(
             keep: &keep,
             world: &ON_A_DEVICE as &dyn suzatary_lines::secretary::lines_rule::World,
         },
-        &Frontiers::remembered(KEPT),
+        routes::Books {
+            epochs: &suzatary_signatures::epoch::Epochs::remembered(),
+            frontiers: &Frontiers::remembered(KEPT),
+        },
         routes::Writer {
             actor: ada,
             chains: &suzatary_signatures::signatures::Keeping::stores(&[&chain]),
@@ -422,7 +427,6 @@ fn an_own_turn_reads_its_words_after_the_skeleton_names_it() {
 /// the box's skeleton hands a line's keys beside its node, so a pull that lands the line frees it.
 #[test]
 fn a_taken_own_line_is_free_once_its_keys_land() {
-    use suzatary_store::replica::writes::Answer;
     let lines = opened_box();
     let mut tab = pulled(&lines);
     let ada = suzatary_testkit::world::ada();
@@ -433,7 +437,7 @@ fn a_taken_own_line_is_free_once_its_keys_land() {
         &fixed(17),
     );
     handed_over(&lines, &owned[0].node, &ada);
-    let _ = tab.answered(vec![(name, Answer::Taken)]);
+    let _ = tab.answered(vec![(name, taken(&lines))]);
     let free = |tab: &HeldReplica| -> Vec<bool> {
         tab.own_taken()
             .into_iter()
@@ -452,7 +456,6 @@ fn a_taken_own_line_is_free_once_its_keys_land() {
 /// holds the line's key no longer, and may let its own record go.
 #[test]
 fn an_own_line_erased_elsewhere_lets_its_key_go() {
-    use suzatary_store::replica::writes::Answer;
     let lines = opened_box();
     let mut tab = pulled(&lines);
     let ada = suzatary_testkit::world::ada();
@@ -464,7 +467,7 @@ fn an_own_line_erased_elsewhere_lets_its_key_go() {
     );
     let key_names: std::collections::BTreeSet<_> = owned[0].node.keys().into_keys().collect();
     handed_over(&lines, &owned[0].node, &ada);
-    let _ = tab.answered(vec![(name, Answer::Taken)]);
+    let _ = tab.answered(vec![(name, taken(&lines))]);
 
     transcript::erase(
         lines.conversations(),
@@ -491,6 +494,70 @@ fn an_own_line_erased_elsewhere_lets_its_key_go() {
         .map(|(_, free)| free)
         .collect();
     assert_eq!(free, [true], "an erased line's record may go");
+}
+
+/// A question the box took, then erased and rewrote away in a later epoch, shows its words on no
+/// device: neither one that slept through it, nor one opened after, which reads the old record
+/// back beside rows that know nothing of the line.
+#[test]
+fn an_own_line_the_box_took_and_holds_no_more_shows_no_words() {
+    let lines = opened_box();
+    let mut tab = pulled(&lines);
+    let ada = suzatary_testkit::world::ada();
+    let (owned, name) = sealed(
+        &mut tab,
+        say("Is the zephyr permit due this week?"),
+        1,
+        &fixed(23),
+    );
+    handed_over(&lines, &owned[0].node, &ada);
+    let taking = taken(&lines);
+    let _ = tab.answered(vec![(name, taking)]);
+    let record: Vec<_> = tab.own().iter().cloned().collect();
+
+    let mut later = skeleton(&opened_box());
+    later.epoch += 1;
+    let _ = tab.start_over();
+    take_piece(&mut tab, later.clone(), 2);
+    let _ = tab.land();
+    let mut opened = HeldReplica::default();
+    take_piece(&mut opened, later, 1);
+    let _ = opened.land();
+    let _ = opened.take_own(&record);
+
+    for (which, device) in [("asleep", &mut tab), ("opened after", &mut opened)] {
+        if let Some(read) = device.transcript(&DEFAULT) {
+            let shown = format!("{read:?}");
+            assert!(!shown.contains("zephyr"), "{which}: {shown}");
+        }
+        let (_, read) = device.reading();
+        for key in owned[0].node.keys().into_keys() {
+            assert!(!read.key_ring().holds(&key), "{which}: {key} still opens");
+        }
+        assert!(device.stranded().is_empty(), "{which}: nothing is stranded");
+        let free: Vec<bool> = device.own_taken().iter().map(|(_, free)| *free).collect();
+        assert_eq!(free, [true], "{which}: the record may go");
+    }
+}
+
+/// A line the box took and served back, whose receipt was lost, was taken: a device that starts over
+/// does not ask it again.
+#[test]
+fn a_line_the_rows_held_is_taken_when_the_device_starts_over() {
+    let lines = opened_box();
+    let mut tab = pulled(&lines);
+    let (owned, _) = sealed(&mut tab, say("Is the kiln free?"), 1, &fixed(23));
+    handed_over(&lines, &owned[0].node, &suzatary_testkit::world::ada());
+    take_piece(&mut tab, skeleton(&lines), 2);
+    let _ = tab.land();
+
+    let mut later = skeleton(&opened_box());
+    later.epoch += 1;
+    let _ = tab.start_over();
+    take_piece(&mut tab, later, 3);
+    let _ = tab.land();
+    assert!(tab.stranded().is_empty());
+    assert!(tab.held().is_empty());
 }
 
 /// Each ruling by the name of the own line it is of.
@@ -1148,7 +1215,7 @@ fn two_tabs(
                     // The box answers as its door does: a line it holds is taken already, and a
                     // taken line has no ruling to act on.
                     if held().contains(line.name()) {
-                        let (moved, _) = tabs[t].answered(vec![(*line.name(), Answer::Taken)]);
+                        let (moved, _) = tabs[t].answered(vec![(*line.name(), taken(&lines))]);
                         row.apply(&moved);
                         continue;
                     }
@@ -1186,7 +1253,9 @@ fn two_tabs(
                     // The door's answer: taken (and that answer lost, or not), or refused by the
                     // rule, as a regenerate of a question with no answer is.
                     let answers = crate::scene::handed(&lines, std::slice::from_ref(&line), &ada);
-                    let taken = answers.iter().all(|(_, answer)| *answer == Answer::Taken);
+                    let taken = answers
+                        .iter()
+                        .all(|(_, answer)| matches!(answer, Answer::Taken { .. }));
                     if !taken {
                         told.insert(line.print().to_owned());
                     }

@@ -461,13 +461,14 @@ impl Lines {
     /// rows hold.
     pub fn answer(&self, name: &str) -> Result<String, JsError> {
         let name = Hash::new(name).map_err(|e| refused(e.to_string()))?;
-        let answer = self
-            .0
-            .own()
-            .iter()
-            .find(|own| *own.node.name() == name)
-            .map_or(Answer::Taken, |own| own.answer.clone());
-        json(&answer)
+        let own = self.0.own();
+        match own.iter().find(|own| *own.node.name() == name) {
+            None => json(&"Taken"),
+            Some(own) => match &own.answer {
+                Answer::Taken { .. } => json(&"Taken"),
+                answer @ (Answer::Unsent | Answer::Refused { .. } | Answer::LetGo) => json(answer),
+            },
+        }
     }
 
     /// `[{hash, kind, reason, literal, words, signature}]`: every own write a refusal for good

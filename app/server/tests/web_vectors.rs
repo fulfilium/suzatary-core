@@ -1934,6 +1934,7 @@ fn the_answers_vector_holds_every_answer() {
             digest: "f".repeat(64),
             count: heads.len(),
         },
+        epoch: 1,
         refused: vec![
             lines::RefusedObject {
                 hash: String::new(),

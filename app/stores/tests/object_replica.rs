@@ -128,14 +128,15 @@ fn op(objects: usize) -> impl Strategy<Value = Op> {
         3 => Just(Op::Land),
         1 => Just(Op::StartOver),
         2 => (0..objects).prop_map(Op::Write),
-        2 => (0..objects, 0u8..3).prop_map(|(i, a)| Op::Answer(i, a)),
+        2 => (0..objects, 0u8..4).prop_map(|(i, a)| Op::Answer(i, a)),
         1 => (0..objects).prop_map(Op::LetGo),
     ]
 }
 
 fn answer(n: u8) -> Answer {
     match n {
-        0 => Answer::Taken,
+        0 => Answer::Taken { epoch: 1 },
+        3 => Answer::Taken { epoch: 2 },
         1 => Answer::Refused {
             kind: Refusal::Trust,
             reason: "untrusted".to_owned(),
@@ -211,17 +212,20 @@ proptest! {
         prop_assert_eq!(other.policy(), replica.policy());
 
         let back: Objects = from_snapshot(&snapshot(&replica).expect("prints")).expect("reads");
-        prop_assert_eq!(&back, &replica);
+        prop_assert_eq!(back.rows(), replica.rows());
+        prop_assert_eq!(back.policy(), replica.policy());
         prop_assert_eq!(back.standing(), replica.standing());
+        prop_assert_eq!(back.unsent(), replica.unsent());
+        prop_assert_eq!(snapshot(&back).expect("prints"), snapshot(&replica).expect("prints"));
     }
 
     /// Two tabs from one start, each pulling under policies whose root and untrusted actors change,
     /// writing, hearing answers, letting go and starting over in its own order, hold one replica once
     /// each has the other's frames, and so does a load that joins one into the other; in it a write
-    /// the box took stands, nobody whom an answer at the latest frontier heard refused is believed,
+    /// the box took stands until rows of a later epoch have landed, nobody whom an answer at the latest frontier heard refused is believed,
     /// and the next answer's policy is held as it was said.
     #[test]
-    fn law_two_replicas_that_diverge_join_and_a_taken_write_is_never_hidden(
+    fn law_two_replicas_that_diverge_join_and_a_taken_write_stands_until_the_box_has_spoken_past_it(
         start in prop::collection::vec(op(6), 0..8),
         a in prop::collection::vec(op(6), 0..12),
         b in prop::collection::vec(op(6), 0..12),
@@ -254,7 +258,7 @@ proptest! {
                 .flatten()
                 .filter_map(|m| match m {
                     Move::Piece { heard, .. } => Some(heard),
-                    Move::Rows(_) | Move::Own(_) => None,
+                    Move::Rows(_) | Move::StartedOver { .. } | Move::Own(_) => None,
                 })
                 .collect();
             let latest = heard.iter().map(|h| (h.generation, &h.frontier)).max();
@@ -267,12 +271,21 @@ proptest! {
         }
         step(&mut right, &all, &next);
         let standing: BTreeSet<Hash> = left.standing().iter().map(|o| *o.name()).collect();
-        let reading = left.rows().landed().replica().read();
+        let landed = left.rows().landed().replica();
+        let reading = landed.read();
         for own in left.untaken() {
-            prop_assert!(!matches!(own.answer, Answer::Taken | Answer::LetGo));
+            let settled = matches!(own.answer, Answer::Taken { .. } | Answer::LetGo);
+            prop_assert!(!settled, "{} is untaken and answered {:?}", own.node.name(), own.answer);
         }
         for o in &all {
-            let taken = [&from_left, &from_right, &common].iter().any(|ms| ms.iter().any(|m| matches!(m, Move::Own(owned) if owned.iter().any(|w| w.node.name() == o.name() && w.answer == Answer::Taken))));
+            let taken = [&from_left, &from_right, &common]
+                .into_iter()
+                .flatten()
+                .filter_map(|m| match m {
+                    Move::Own(owned) => owned.iter().find(|w| w.node.name() == o.name()),
+                    Move::Rows(_) | Move::StartedOver { .. } | Move::Piece { .. } => None,
+                })
+                .any(|own| matches!(own.answer, Answer::Taken { .. }) && !own.answer.over(landed.epoch()));
             let gone = o.prodrome().is_some_and(|p| reading.gone().contains(p));
             if taken && !gone {
                 prop_assert!(standing.contains(o.name()), "{} was taken and is hidden", o.name());
@@ -302,12 +315,14 @@ fn law_what_a_replica_wrote_stands_until_the_box_answers() {
     assert_eq!(count(replica.standing()), 2);
     replica.start_over();
     assert_eq!(
-        count(replica.unsent()),
-        2,
-        "the rows reset, the writes stay"
+        replica.unsent(),
+        [&added],
+        "the rows held the genesis, so the box took it; the other it never took"
     );
     assert_eq!(count(replica.standing()), 2);
 
+    let mut replica = Objects::default();
+    replica.write(vec![genesis.clone(), added.clone()]);
     replica.answered([(*genesis.name(), answer(1))]);
     assert_eq!(
         count(replica.unsent()),
@@ -326,7 +341,7 @@ fn law_what_a_replica_wrote_stands_until_the_box_answers() {
 
     let mut taken = Objects::default();
     taken.write(vec![genesis.clone()]);
-    taken.answered([(*genesis.name(), Answer::Taken)]);
+    taken.answered([(*genesis.name(), Answer::Taken { epoch: 1 })]);
     assert!(taken.unsent().is_empty());
     assert_eq!(count(taken.standing()), 1);
     assert!(matches!(

@@ -176,7 +176,7 @@ export namespace journal {
     readonly now: () => number
   }
 
-  // Each decision kept for `store` read in the store's turn: one whose box copy landed is
+  // Each decision kept for `store` read in the store's turn: one the box took is
   // let go, one no object spells is spelled, and a try that failed is marked so and tried again at the next settling.
   // Answers how many it spelled and how many still could not be made. Idempotent: an object that spells a decision is never
   // spelled again.
