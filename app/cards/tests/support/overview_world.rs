@@ -157,6 +157,7 @@ impl World {
                 answered: &Healths::default(),
                 plugins: &self.seen,
                 pushes: self.pushes.as_ref(),
+                phones: &[],
             },
         };
         let names = settables.names().into_iter().map(str::to_owned).collect();
@@ -174,6 +175,7 @@ impl World {
                 &self.asking,
                 "setup".to_owned(),
                 Vec::new(),
+                wire::Push::NoPlugin,
             ),
             names,
         )

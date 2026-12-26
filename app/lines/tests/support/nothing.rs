@@ -46,6 +46,10 @@ impl UploadStore for Nothing {
         Ok(())
     }
 
+    fn copied(&self, _: &AttachmentId) -> Result<bool, StoreError> {
+        Ok(false)
+    }
+
     fn remove_copy(&self, _: &AttachmentId) -> Result<(), StoreError> {
         Ok(())
     }

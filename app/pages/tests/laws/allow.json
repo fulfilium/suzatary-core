@@ -311,6 +311,9 @@
         ]
        }
       ],
+      "push": {
+        "type": "NoPlugin"
+      },
       "offers": [
        {
         "group": "mail",
@@ -769,6 +772,9 @@
        ]
       }
      ],
+     "push": {
+       "type": "NoPlugin"
+     },
      "offers": [
       {
        "group": "mail",

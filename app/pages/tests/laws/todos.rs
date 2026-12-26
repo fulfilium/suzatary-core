@@ -442,7 +442,7 @@ fn the_setup_line_stands_before_the_box_answers() {
         heard(
             todos::Hold::Overview,
             &json!({"groups": [{"group": "models", "lines": [line("a", json!({"kind": "kept"})), line("b", standing)]}],
-                "ask": "setup", "offers": []}),
+                "ask": "setup", "offers": [], "push": {"type": "NoPlugin"}}),
         )
     };
     let mut first = started(true);
@@ -576,6 +576,27 @@ fn a_refused_edit_keeps_its_words_and_leaves_the_open_sheet() {
     assert!(first.contains("first words") && first.contains("the box says no"));
     page.step(todos::Msg::OpenEdit("t01".to_owned()));
     assert!(drawn(&page).contains("second words"));
+}
+
+/// Done again on a refused row is a later writing of the same object, so the box's refusal of it
+/// stands as the first one did.
+#[test]
+fn done_again_on_a_refused_row_is_refused_again_on_the_row() {
+    let why = "this device may not complete todos here";
+    let refusal = |turn: u32| {
+        let refused = json!([{"name": "n", "turn": turn, "words": "", "todo": "t00", "why": why}]);
+        heard(
+            todos::Hold::Unsent,
+            &json!({"todos": {}, "acts": [], "refused": refused, "stranded": 0, "losses": [], "waiting": 0}),
+        )
+    };
+    let mut page = listing(&TWO);
+    for turn in 0..2 {
+        page.step(todos::Msg::Act("t00".to_owned(), Verb::Done));
+        assert!(!drawn(&page).contains(why), "the tap settles the row");
+        page.step(refusal(turn));
+        assert!(drawn(&page).contains(why), "writing {turn} came back");
+    }
 }
 
 /// A change that is on its way to the box is sent once: the sheet does not open again before the answer.

@@ -1,59 +1,84 @@
-// The Android portal's push token: its native code holds no key, so it hands the token to this page, which asks the box to keep it, signed.
+// What the Android app says of this phone: whether it allows notifications, and its push token. The app holds no device
+// key, so the page hands the token to the box, signed.
 
-import clock from "../algebra/clock"
+import source from "../algebra/source"
+import { sha256Hex } from "../prodrome/hash"
+import type { PhoneApp } from "../wire/generated/pages"
 import kv from "./kv"
 import portal from "./portal"
 
 export namespace pushtoken {
-  export type Kept = { type: "None" } | { type: "Reported"; token: string; at: number }
-
-  export const FRESH_MS = 7 * 24 * 60 * 60 * 1000
-  // Named for the box's device log that keeps each token beside the key that registered it, so a page that reported
-  // under the old name reports again.
   export const KEY = "suzatary.pushtoken.keyed"
   export const HELD = "suzatary.pushtoken.held"
   export const MOST = 4096
 
-  export const none: Kept = { type: "None" }
+  // An app built before it said `allowed` is `Outdated`.
+  export type Told = { readonly type: "Outdated" | "Refused" | "Allowed"; readonly token: string | null }
 
-  // The token a message from the app carries, or null.
-  export const heard = (data: unknown, app: boolean): string | null => {
+  // The app posts its answers to a save too, which say nothing of the phone.
+  export const heard = (data: unknown, app: boolean): Told | null => {
     const v = portal.said(data, app)
-    const token = v !== null && "pushToken" in v ? v.pushToken : null
-    return typeof token === "string" && token.length > 0 && token.length <= MOST ? token : null
+    if (v === null || "save" in v) return null
+    const held = "pushToken" in v ? v.pushToken : null
+    const token = typeof held === "string" && held.length > 0 && held.length <= MOST ? held : null
+    if (!("allowed" in v)) return { type: "Outdated", token }
+    return typeof v.allowed === "boolean" ? { type: v.allowed ? "Allowed" : "Refused", token } : null
   }
 
-  export const due = (kept: Kept, token: string, now: number): boolean =>
-    kept.type === "None" || kept.token !== token || clock.due(kept.at, now, FRESH_MS)
-
-  export const read = (raw: string | null): Kept => {
-    const v = portal.json(raw)
-    return typeof v === "object" && v !== null && "token" in v && "at" in v && typeof v.token === "string" && typeof v.at === "number"
-      ? { type: "Reported", token: v.token, at: v.at }
-      : none
+  // What the page's reading takes: the token only as its digest, which is what the box's overview holds.
+  export const app = async (told: Told | null, shell: portal.Shell): Promise<PhoneApp> => {
+    if (shell !== "App") return { type: shell }
+    if (told === null) return { type: "Unheard" }
+    if (told.type !== "Allowed") return { type: told.type }
+    return told.token === null ? { type: "Tokenless" } : { type: "Holding", digest: await sha256Hex(told.token.trim()) }
   }
 
-  export const print = (token: string, at: number): string => JSON.stringify({ token, at })
+  // What the app last said; a message that says nothing of the phone leaves it.
+  export const told = source.create<Told | null, Told | null>(null, (last, next) => next ?? last)
 
   export const session: kv.Kv = kv.over(() => window.sessionStorage)
 
-  // In the boot script: the app hands the token when the page loads, which can be before the app's module is imported.
+  // In the boot script: the app speaks when the page loads, which can be before the app's module is imported.
   export const hold = (held: kv.Kv = session): void =>
     window.addEventListener("message", (e: MessageEvent) => {
-      // The app posts other answers too, and only the token waits for the module.
       if (typeof e.data === "string" && heard(e.data, portal.fromApp(e.source, e.origin)) !== null) held.set(HELD, e.data)
     })
 
-  export const install = (report: (token: string) => Promise<unknown>, store: kv.Kv = kv.local, held: kv.Kv = session, now: () => number = Date.now): void => {
-    const take = (token: string | null): void => {
-      if (token === null || !due(read(store.get(KEY)), token, now())) return
-      void report(token).then(
-        () => store.set(KEY, print(token, now())),
-        () => undefined,
-      )
+  let send: (token: string) => Promise<void> = () => Promise.resolve()
+
+  // The person's tap: the token the app last told is reported again.
+  export const again = (): Promise<void> => {
+    const token = told.state()?.token ?? null
+    return token === null ? Promise.resolve() : send(token)
+  }
+
+  // By itself the page reports only a token other than the one it last reported, since each report stays in the asks
+  // store for ever. It remembers a token once the report is kept. A report asks as the tab's writer, which the tab may
+  // learn after the app has told the token, so it looks again when the actor moves.
+  export const install = (
+    report: (token: string) => Promise<unknown>,
+    actorMoves: (heard: () => void) => unknown,
+    store: kv.Kv = kv.local,
+    held: kv.Kv = session,
+  ): void => {
+    let reported = store.get(KEY)
+    send = async token => {
+      reported = token
+      try {
+        await report(token)
+      } catch (e) {
+        reported = null
+        throw e
+      }
+      store.set(KEY, token)
     }
-    const waiting = held.get(HELD)
-    take(heard(waiting, true))
+    const take = (next: Told | null): void => {
+      told.dispatch(next)
+      const token = next?.token ?? null
+      if (token !== null && token !== reported) void send(token).catch(() => {})
+    }
+    take(heard(held.get(HELD), true))
+    actorMoves(() => take(told.state()))
     window.addEventListener("message", (e: MessageEvent) => take(heard(e.data, portal.fromApp(e.source, e.origin))))
   }
 }

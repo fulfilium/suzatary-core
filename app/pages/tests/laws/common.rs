@@ -138,6 +138,29 @@ pub(crate) fn reading(
     ]
 }
 
+/// What the host holds for an ask, read from outside this tab with nothing newer behind it.
+pub(crate) fn held_as<H, A, S>(ask: H, reading: Reading<Answer>) -> Input<H, A, S> {
+    Input::Held {
+        whose: viewtree::Whose::Outside,
+        at: None,
+        ask,
+        reading,
+        behind: None,
+    }
+}
+
+/// [`held_as`] with the body the box sent.
+pub(crate) fn settled<H, A, S>(ask: H, body: &Value) -> Input<H, A, S> {
+    held_as(
+        ask,
+        Reading::Val {
+            v: Answer::Done {
+                body: Text::printed(body),
+            },
+        },
+    )
+}
+
 pub(crate) fn held<H: Clone + std::fmt::Debug + 'static, A: std::fmt::Debug, S: std::fmt::Debug>(
     ask: H,
     answer: impl Strategy<Value = Value>,

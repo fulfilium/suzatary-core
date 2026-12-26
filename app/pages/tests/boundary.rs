@@ -1,3 +1,5 @@
+use std::collections::BTreeSet;
+
 use suzatary_api::wire::{Declarations, exported};
 use ts_rs::TypeVisitor;
 use viewtree::Runtime;
@@ -109,6 +111,34 @@ fn the_look_has_its_stylesheet_and_its_typefaces() {
     }
     std::fs::write(&path, &current).expect("look.css is writable");
     panic!("web/static/look.css was stale and is rewritten; commit it");
+}
+
+/// A browser ignores a declaration that reads a `var(…)` nothing defines, and says nothing.
+#[test]
+fn every_style_name_a_sheet_reads_is_defined() {
+    /// The mark's colour, which `web/typst/kit.typ` sets on the element.
+    const OF_A_MARK: &str = "c";
+    let web = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../web/static");
+    let sheets = ["look.css", "tokens.css", "style.css"]
+        .map(|name| std::fs::read_to_string(web.join(name)).expect("a sheet reads"))
+        .concat();
+    let rules: String = sheets
+        .split("*/")
+        .filter_map(|part| part.split("/*").next())
+        .collect();
+    let undefined: BTreeSet<&str> = rules
+        .split("var(--")
+        .skip(1)
+        .filter_map(|after| {
+            let (name, rest) = after.split_at(after.find([')', ','])?);
+            rest.starts_with(')').then_some(name)
+        })
+        .filter(|name| *name != OF_A_MARK && !rules.contains(&format!("--{name}:")))
+        .collect();
+    assert!(
+        undefined.is_empty(),
+        "read and never defined: {undefined:?}"
+    );
 }
 
 /// An act the box refused says so in the box's words and may be tapped again.

@@ -1409,7 +1409,7 @@ pub fn keys(conversations: Conversations<'_>) -> Result<Vec<ConversationId>, Sto
 /// opens supersedes, or that seals a reseal waiting outside the history whose slot the history
 /// reads without it, each once every holder of its words is emptied ([`Holder::ALL`]), and say how
 /// many. A key goes only where what it opens is held elsewhere or erased, checked. Then remove the
-/// files whose every message was erased: the lines still name them once the key is gone, so a file
+/// files whose every turn was erased: the lines still name them once the key is gone, so a file
 /// that stayed keeps no key and the next sweep finds it again. The sweep is monotone: running it
 /// twice, or on two replicas, destroys what running it once does. It takes the lines' hold, which
 /// its caller must not have: no file is uploaded or sent between the reading of the lines and the
@@ -1448,7 +1448,7 @@ pub(crate) fn sweep_knowing(
     let _held = conversations.lines.locked()?;
     let graph = conversations.lines.graph()?;
     let left_out = left_out(conversations.lines)?;
-    let files = SentFiles::of(lines_of(graph.objects()), &left_out);
+    let files = SentFiles::of(graph.objects(), &left_out);
     // A key neither holds has nothing left to empty; an unreadable store is asked, and refuses.
     let held = |name: &KeyName| {
         conversations.opened.holds(name) || !matches!(conversations.keys.get(name), Ok(None))
@@ -1476,7 +1476,7 @@ pub(crate) fn sweep_knowing(
     );
     let removed = files
         .erased(&BTreeSet::new(), conversations.uploads)
-        .and_then(|erased| files.remove(&erased.gone, conversations.uploads));
+        .and_then(|erased| SentFiles::remove(&erased.gone, conversations.uploads));
     match (destroyed, removed) {
         (Ok(destroyed), Ok(())) => Ok(destroyed),
         (Err(kept), Ok(())) | (Ok(_), Err(kept)) => Err(kept),
@@ -1615,7 +1615,7 @@ fn destroy<'l>(
             Holder::Renders => conversations.renders.forget(slot_of(line, name)),
             // The keys are destroyed below, together, once every other holder of each is
             // emptied, and the files by the caller; the rest are out of the box's reach, and the
-            // erase question names them.
+            // erase list names them.
             Holder::Keys
             | Holder::Uploads
             | Holder::HeldFiles

@@ -29,6 +29,10 @@ impl UploadStore for Uploads {
         self.sent.remove(id)
     }
 
+    fn copied(&self, id: &AttachmentId) -> Result<bool, StoreError> {
+        Ok(self.copies.written(id)?.is_some())
+    }
+
     fn remove_copy(&self, id: &AttachmentId) -> Result<(), StoreError> {
         self.copies.remove(id)
     }

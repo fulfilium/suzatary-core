@@ -1,4 +1,4 @@
-//! The files a person sent to the secretary, as a post and an erasure reach them.
+//! The files the lines name, as a post and an erasure reach them.
 
 use suzatary_base::capability::Datetime;
 use suzatary_held::attachment::AttachmentId;
@@ -34,7 +34,14 @@ pub trait UploadStore: Sync {
     /// Some of it may still be on disk.
     fn remove(&self, id: &AttachmentId) -> Result<(), StoreError>;
 
-    /// Remove the copy `upload_read` made for the model; an absent copy is removed already.
+    /// Whether the box holds the model's copy: of an upload read to it, or of a file a verb made
+    /// or opened.
+    ///
+    /// # Errors
+    /// The store cannot be read.
+    fn copied(&self, id: &AttachmentId) -> Result<bool, StoreError>;
+
+    /// Remove the model's copy; an absent copy is removed already.
     ///
     /// # Errors
     /// The copy may still be on disk.

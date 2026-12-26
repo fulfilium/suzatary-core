@@ -2,6 +2,7 @@
 //! answers its frame; a reading is made once per move, and an append extends it in place.
 
 use std::cell::OnceCell;
+use std::collections::BTreeMap;
 
 use prodrome_data::event::{Envelope, Hash, event_id, parse_envelope};
 use prodrome_data::schema::Schema;
@@ -186,19 +187,16 @@ impl<E: Opened, N: Rows<E>, const SIGNATURES: bool> Store<E, N, SIGNATURES> {
     }
 
     /// The frame of `literals`, a JSON array, written as the tab's own, made and not taken, as
-    /// [`Store::let_go`]'s is: what [`Store::append`] made beside its signatures. What this replica already wrote
-    /// is written once: its answer stands.
+    /// [`Store::let_go`]'s is: what [`Store::append`] made beside its signatures. A write that was let go or refused for good is
+    /// written again, in its next turn; any other this replica already holds keeps its answer.
     pub fn writing(&self, literals: &str) -> Result<Vec<u8>, JsError> {
         let literals: Vec<String> = parsed("literals", literals)?;
         let schema = E::vocabulary();
-        let own: std::collections::BTreeSet<&Hash> =
-            self.replica.own().map(|o| o.node.name()).collect();
         let objects = literals
             .into_iter()
             .map(|l| Object::read::<E>(&schema, l))
-            .filter(|o| !own.contains(o.name()))
             .collect();
-        framed(&Objects::<N>::writing(objects))
+        framed(&self.replica.writing(objects))
     }
 
     /// Whether the landed rows hold all they say they hold: a log that lost its early frames does
@@ -250,10 +248,12 @@ impl<E: Opened, N: Rows<E>, const SIGNATURES: bool> Store<E, N, SIGNATURES> {
     }
 
     /// `[{hash, literal}]`: `events`, a JSON array of prints, each sealed as a `Change` over the
-    /// kept reading and the changes before it, made and not taken; none for a twin. The replica
-    /// takes them only through [`Store::writing`] and [`Store::apply`], once the caller kept the
-    /// frame, so a move the device could not keep is not held either. A failed append leaves no
-    /// reading kept, so the next question makes one afresh.
+    /// kept reading and the changes before it, made and not taken; none for a twin, unless the
+    /// twin is held refused for good: that object is handed back, so that [`Store::writing`]
+    /// starts its next turn. The replica takes them only through [`Store::writing`] and
+    /// [`Store::apply`], once the caller kept the frame, so a move the device could not keep is
+    /// not held either. A failed append leaves no reading kept, so the next question makes one
+    /// afresh.
     pub fn append(&mut self, events: &str) -> Result<String, JsError> {
         let events: Vec<String> = parsed("events", events)?;
         let mut read = match self.read.take() {
@@ -266,6 +266,16 @@ impl<E: Opened, N: Rows<E>, const SIGNATURES: bool> Store<E, N, SIGNATURES> {
                 prodrome_wasm_exports::append(&mut read, event, None).map_err(refused)?;
             let appended: Appended = parsed("append", &appended)?;
             changes.extend(appended.objects);
+            changes.extend(
+                self.replica
+                    .refusals()
+                    .into_iter()
+                    .filter(|(o, ..)| o.name().to_hex() == appended.hash)
+                    .map(|(o, ..)| Text {
+                        hash: appended.hash.clone(),
+                        text: o.literal().to_owned(),
+                    }),
+            );
         }
         if changes.is_empty() {
             self.read = OnceCell::from(Ok(read));
@@ -278,7 +288,7 @@ impl<E: Opened, N: Rows<E>, const SIGNATURES: bool> Store<E, N, SIGNATURES> {
         )
     }
 
-    /// `[[{hash, literal, keys, uploads}]]`: the unsent, in posts the box takes whole; an object of a store
+    /// `[[{hash, turn, literal, keys, uploads}]]`: the unsent, in posts the box takes whole; an object of a store
     /// that locks no words travels with no keys, and only a line names uploads.
     pub fn unsent(&self) -> Result<String, JsError> {
         json(
@@ -291,7 +301,10 @@ impl<E: Opened, N: Rows<E>, const SIGNATURES: bool> Store<E, N, SIGNATURES> {
                 .map(|piece| {
                     piece
                         .iter()
-                        .map(|o| serde_json::json!({ "hash": o.name().to_hex(), "literal": o.literal(), "keys": [], "uploads": [] }))
+                        .map(|o| {
+                            let turn = self.replica.turn(o.name());
+                            serde_json::json!({ "hash": o.name().to_hex(), "turn": turn, "literal": o.literal(), "keys": [], "uploads": [] })
+                        })
                         .collect::<Vec<_>>()
                 })
                 .collect::<Vec<_>>(),
@@ -322,9 +335,11 @@ impl<E: Opened, N: Rows<E>, const SIGNATURES: bool> Store<E, N, SIGNATURES> {
         json(&spelled.map_or(Seen::Nowhere, |o| self.replica.seen(o.node.name())))
     }
 
-    pub fn answered(&mut self, receipt: &str) -> Result<Step, JsError> {
+    /// The box's answer to the post of `posted`, `[[<name>, <turn>], …]`.
+    pub fn answered(&mut self, receipt: &str, posted: &str) -> Result<Step, JsError> {
         let receipt: ReceiptPayload = parsed("receipt", receipt)?;
-        self.step(|r| r.answered(object_stores::answers(&receipt)))
+        let posted = turns(posted)?;
+        self.step(|r| r.answered_post(&posted, object_stores::answers(&receipt)))
     }
 
     /// The name of each write of this device a reading still reads, read off no object: with none, no
@@ -384,20 +399,10 @@ impl<E: Opened, N: Rows<E>, const SIGNATURES: bool> Store<E, N, SIGNATURES> {
         self.step(|r| r.write(vec![signature]))
     }
 
-    /// The objects `names` refused for good in the box's words `reason`.
-    pub fn refuse(&mut self, names: &str, reason: &str) -> Result<Step, JsError> {
-        let names = hashes(names, "names")?;
-        self.step(|r| {
-            r.answered(names.into_iter().map(|n| {
-                (
-                    n,
-                    Answer::Refused {
-                        kind: Refusal::Final,
-                        reason: reason.to_owned(),
-                    },
-                )
-            }))
-        })
+    /// The objects `posted` refused for good in the box's words `reason`.
+    pub fn refuse(&mut self, posted: &str, reason: &str) -> Result<Step, JsError> {
+        let posted = turns(posted)?;
+        self.step(|r| r.answered_post(&posted, refusals_of(&posted, reason)))
     }
 
     /// A frame another tab appended taken: whether a reading moved.
@@ -696,6 +701,29 @@ impl<E: Opened, N: Rows<E>, const SIGNATURES: bool> Store<E, N, SIGNATURES> {
     }
 }
 
+/// `[[<name>, <turn>], …]`: the writes of one post, each in the turn it was posted.
+pub(crate) fn turns(posted: &str) -> Result<BTreeMap<Hash, u32>, JsError> {
+    parsed::<Vec<(String, u32)>>("posted", posted)?
+        .into_iter()
+        .map(|(name, turn)| {
+            let name = Hash::new(&name).map_err(|e| refused(format!("posted: {e}")))?;
+            Ok((name, turn))
+        })
+        .collect()
+}
+
+/// The box's words `reason` refusing each write of `posted` for good.
+pub(crate) fn refusals_of(posted: &BTreeMap<Hash, u32>, reason: &str) -> Vec<(Hash, Answer)> {
+    let refusal = |name: &Hash| {
+        let answer = Answer::Refused {
+            kind: Refusal::Final,
+            reason: reason.to_owned(),
+        };
+        (*name, answer)
+    };
+    posted.keys().map(refusal).collect()
+}
+
 pub(crate) fn framed<N: Printed>(m: &Move<N>) -> Result<Vec<u8>, JsError> {
     objects::frame(m).map_err(|e| refused(e.to_string()))
 }
@@ -717,6 +745,7 @@ pub(crate) struct Lacking {
 /// What the Prodrome's `append` answers.
 #[derive(serde::Deserialize)]
 struct Appended {
+    hash: String,
     objects: Vec<Text>,
 }
 
@@ -954,15 +983,16 @@ macro_rules! objects_store {
             pub fn answered(
                 &mut self,
                 receipt: &str,
+                posted: &str,
             ) -> Result<$crate::line_rows::Step, wasm_bindgen::JsError> {
-                self.0.answered(receipt)
+                self.0.answered(receipt, posted)
             }
             pub fn refuse(
                 &mut self,
-                names: &str,
+                posted: &str,
                 reason: &str,
             ) -> Result<$crate::line_rows::Step, wasm_bindgen::JsError> {
-                self.0.refuse(names, reason)
+                self.0.refuse(posted, reason)
             }
             pub fn apply(&mut self, frame: &[u8]) -> Result<String, wasm_bindgen::JsError> {
                 self.0.apply(frame)

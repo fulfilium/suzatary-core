@@ -13,11 +13,14 @@ use suzatary_conversations::secretary::model::Turn;
 use suzatary_conversations::secretary::store::{Covered, Entry, Kind, Namer, Rewind, RunId, Title};
 use suzatary_conversations::secretary::taint::Taint;
 use suzatary_inbox::secretary::stamp::{Speaker, Stamp};
+use suzatary_lines::secretary::held_replica::{HeldReplica, Moved};
+use suzatary_lines::secretary::own_line::OwnLine;
 use suzatary_lines::secretary::spoken::Spoken;
 use suzatary_memory::secretary::erasure::Erasure;
 use suzatary_memory::secretary::locked_text::KeyName;
 use suzatary_memory::secretary::words::Words;
 use suzatary_signatures::chain_set::Read;
+use suzatary_store::replica::writes::{Answer, Own};
 use suzatary_todo::render::{Cached, Html, Render};
 use suzatary_todo::template::Called;
 
@@ -34,6 +37,13 @@ pub fn minute(minute: u32) -> Datetime {
 /// The device a tab posts from.
 pub fn ada() -> Actor {
     Actor::new("device0").expect("an actor")
+}
+
+/// The box's `answers` to a post `tab` has just made, each write in the turn `tab` holds it in.
+pub fn heard(tab: &mut HeldReplica, answers: Vec<(Hash, Answer)>) -> (Vec<Own<OwnLine>>, Moved) {
+    let turn = |name: &Hash| (*name, tab.own().turn(name));
+    let posted = answers.iter().map(|(name, _)| turn(name)).collect();
+    tab.answered(&posted, answers)
 }
 
 /// The same bytes every time they are asked: two sealers drawing from equal ones draw one key.

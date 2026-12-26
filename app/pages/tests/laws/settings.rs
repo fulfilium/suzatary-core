@@ -28,10 +28,15 @@ fn overview() -> impl Strategy<Value = Value> {
             0..4,
         ),
         any::<bool>(),
+        prop::sample::select(vec![
+            json!({"type": "NoPlugin"}),
+            json!({"type": "NoSender"}),
+            json!({"type": "Sends", "phones": []}),
+        ]),
     )
-        .prop_map(move |(lines, offers)| {
+        .prop_map(move |(lines, offers, push)| {
             let lines: Vec<Value> = lines.into_iter().map(|(n, s, c)| line(n, s, c)).collect();
-            json!({"groups": [{"group": "models", "lines": lines}, {"group": "mail", "lines": []}],
+            json!({"push": push, "groups": [{"group": "models", "lines": lines}, {"group": "mail", "lines": []}],
                 "ask": "setup",
                 "offers": if offers { json!([{"template": "google", "group": "mail", "title": "a Google account"}]) } else { json!([]) }})
         })
@@ -41,11 +46,14 @@ fn device() -> impl Strategy<Value = Value> {
     prop::sample::select(vec![
         json!(null),
         json!({"persist": {"type": "Granted"}, "usage": {"bytes": 1024.0, "count": 1}, "budget": 1e6, "host": "box.example.ts.net", "left_out": [],
-            "signing": {"type": "Keyed", "key": "ab".repeat(32), "standing": "untrusted"}}),
+            "signing": {"type": "Keyed", "key": "ab".repeat(32), "standing": "untrusted"},
+            "app": {"type": "Refused"}}),
         json!({"persist": {"type": "Granted"}, "usage": {"bytes": 1024.0, "count": 1}, "budget": 1e6, "host": "box.example.ts.net", "left_out": [],
-            "signing": {"type": "Keyed", "key": "ab".repeat(32), "standing": "trusted"}}),
+            "signing": {"type": "Keyed", "key": "ab".repeat(32), "standing": "trusted"},
+            "app": {"type": "Tokenless"}}),
         json!({"persist": {"type": "Denied"}, "usage": {"bytes": 0.0, "count": 0}, "budget": 1e6, "host": "box.example.ts.net", "left_out": [],
-            "signing": {"type": "Unreadable", "e": "it does not read"}}),
+            "signing": {"type": "Unreadable", "e": "it does not read"},
+            "app": {"type": "Browser"}}),
     ])
 }
 
@@ -547,7 +555,8 @@ proptest! {
             "groups": [{"group": "models", "lines": [{"key": "l0", "label": "Line 0", "detail": null,
                 "standing": {"kind": "missing", "what": ["a link"]}, "cards": ["proposal:setup/1"], "replaces": []}]}],
             "ask": "setup",
-            "offers": if offers { json!([{"template": "google", "group": "mail", "title": "a Google account"}]) } else { json!([]) }});
+            "offers": if offers { json!([{"template": "google", "group": "mail", "title": "a Google account"}]) } else { json!([]) },
+            "push": {"type": "NoPlugin"}});
         let rows = json!({"payload": {"at": "", "failed": [], "proposals": [{"id": "p1", "asked": "proposal:setup/1", "serves": null,
             "headline": "", "by": {"kind": "setup"}, "why": "", "state": {"kind": "open"}, "value": null, "at": "2026-11-10T04:00:00"}]}, "held": []});
         let body = json!({"id": "setup", "title": "Setup", "model": "", "opened": "", "turns": [], "proposals": [secret],
@@ -626,8 +635,9 @@ fn a_blank_code_pairs_nothing() {
         });
         let device = json!({"persist": {"type": "Granted"}, "usage": {"bytes": 1024.0, "count": 1}, "budget": 1e6,
             "host": "box.example.ts.net", "left_out": [],
-            "signing": {"type": "Keyed", "key": "ab".repeat(32), "standing": "untrusted"}});
-        let overview = json!({"groups": [], "ask": "setup", "offers": []});
+            "signing": {"type": "Keyed", "key": "ab".repeat(32), "standing": "untrusted"}, "app": {"type": "Browser"}});
+        let overview =
+            json!({"groups": [], "ask": "setup", "offers": [], "push": {"type": "NoPlugin"}});
         for (ask, body) in [
             (settings::Hold::Overview, &overview),
             (settings::Hold::Device, &device),

@@ -176,12 +176,7 @@ proptest! {
         let open = json!({"payload": {"at": "", "proposals": [{"id": "ps", "asked": "proposal:s/0", "serves": null,
             "headline": "", "by": {"kind": "secretary"}, "why": "", "state": {"kind": "open"}, "value": null,
             "at": "2026-10-05T04:00:00"}], "failed": []}, "held": []});
-        let held = |ask, body: &Value| inbox::Msg::Host(Box::new(Input::Held { whose: viewtree::Whose::Outside,
-            at: None,
-            ask,
-            reading: Reading::Val { v: Answer::Done { body: Text::printed(body) } },
-            behind: None,
-        }));
+        let held = |ask, body: &Value| inbox::Msg::Host(Box::new(settled(ask, body)));
         let (mut m, _) = inbox::Inbox::init(inbox::Flags { context: context(true), open: String::new(), now: 1_790_000_000_000 });
         crate::inbox::read_chains(&mut m);
         inbox::Inbox::update(&mut m, held(inbox::Hold::Rows(Watched::Proposals), &open));

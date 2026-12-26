@@ -66,17 +66,7 @@ fn mail_msg() -> impl Strategy<Value = mail::Msg> {
                     })
                 })
                 .collect();
-            host(Input::Held {
-                whose: viewtree::Whose::Outside,
-                at: None,
-                ask: mail::Hold::Asks,
-                reading: Reading::Val {
-                    v: Answer::Done {
-                        body: Text::printed(&json!({ "asked": asked })),
-                    },
-                },
-                behind: None,
-            })
+            host(settled(mail::Hold::Asks, &json!({ "asked": asked })))
         }),
         (0u8..3, reading(watches())).prop_map(move |(n, r)| host(Input::Answered {
             ask: mail::Ask::Cancel {
@@ -101,17 +91,7 @@ fn mail_msg() -> impl Strategy<Value = mail::Msg> {
 }
 
 fn held(ask: mail::Hold, v: &Value) -> mail::Msg {
-    mail::Msg::Host(Box::new(Input::Held {
-        whose: viewtree::Whose::Outside,
-        at: None,
-        ask,
-        reading: Reading::Val {
-            v: Answer::Done {
-                body: Text::printed(v),
-            },
-        },
-        behind: None,
-    }))
+    mail::Msg::Host(Box::new(settled(ask, v)))
 }
 
 fn drawn(rt: &Runtime<mail::Mail>) -> String {

@@ -1,6 +1,6 @@
 //! The device's row of own lines, `{records: [{literal, keys, answer}]}`, which every tab of the
 //! device keeps until the box serves its lines back. The row is a join of what each
-//! tab kept: per print, the record of the furthest answer by `writes::Answer`'s order, so two tabs
+//! tab kept: per print, the record of the furthest answer by `writes::Turned`'s order, so two tabs
 //! keeping their moves in any order keep the same row.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -8,7 +8,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use suzatary_lines::secretary::own_line::OwnLine;
 use suzatary_memory::secretary::locked_text::KeyName;
 use suzatary_store::replica::held::Node as _;
-use suzatary_store::replica::writes::Answer;
+use suzatary_store::replica::writes::Turned;
 use wasm_bindgen::prelude::*;
 
 use crate::{json, parsed};
@@ -30,7 +30,7 @@ pub(crate) struct Asked {
 pub(crate) struct Record {
     pub(crate) literal: String,
     pub(crate) keys: BTreeMap<KeyName, String>,
-    pub(crate) answer: Answer,
+    pub(crate) answer: Turned,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) asked: Option<Asked>,
 }
@@ -40,7 +40,7 @@ pub(crate) struct Record {
 /// a record never drops the ask beside it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Kept {
-    answer: Answer,
+    answer: Turned,
     keys: BTreeMap<KeyName, String>,
     asked: Option<Asked>,
 }
@@ -162,7 +162,7 @@ mod tests {
     use super::*;
 
     use proptest::prelude::*;
-    use suzatary_store::replica::writes::Refusal;
+    use suzatary_store::replica::writes::{Answer, Refusal};
 
     fn answer() -> impl Strategy<Value = Answer> {
         let kind = prop_oneof![
@@ -193,16 +193,16 @@ mod tests {
         (
             0..3u8,
             prop::option::of(0..2u8),
-            answer(),
+            (0..3u32, answer()),
             prop::option::of(0..2u8),
         )
-            .prop_map(|(print, key, answer, asked)| Record {
+            .prop_map(|(print, key, (turn, answer), asked)| Record {
                 literal: format!("Titled(… {print})"),
                 keys: key
                     .into_iter()
                     .map(|k| (key_name(char::from(b'1' + k)), "7".repeat(64)))
                     .collect(),
-                answer,
+                answer: Turned { turn, answer },
                 asked: asked.map(|n| Asked {
                     line: format!(r#"{{"type":"Stop","conversation":"c{n}"}}"#),
                     at: "2026-01-01T00:00:00Z".to_owned(),
@@ -278,6 +278,7 @@ mod tests {
                 r#"{{"literal":"Opened(… 5)","keys":{{}},"answer":{{"TakenAt":{{"epoch":7}}}}}},"#,
                 r#"{{"literal":"Opened(… 6)","keys":{{}},"answer":"LetGo"}},"#,
                 r#"{{"literal":"Opened(… 7)","keys":{{}},"answer":"Unsent","asked":{{"line":"{{}}","at":"2026-01-01T00:00:00Z","actor":"phone"}}}}"#,
+                r#",{{"literal":"Opened(… 8)","keys":{{}},"answer":{{"Again":{{"turn":1,"answer":"Unsent"}}}}}}"#,
                 r#"]}}"#,
             ),
             k = key,

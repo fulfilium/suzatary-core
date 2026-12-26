@@ -24,6 +24,7 @@ use suzatary_inbox::secretary::acts::Act;
 use suzatary_inbox::secretary::proposal::Proposal;
 use suzatary_mail::mail::account::Roster;
 use suzatary_mail::mail::slot::Slot as MailSlot;
+use suzatary_services::plugin::FCM;
 use suzatary_services::plugin::Release;
 use suzatary_services::plugin::{Manifest, Role};
 
@@ -324,6 +325,8 @@ pub struct Registers<'a> {
     pub plugins: &'a BTreeMap<PluginName, Store>,
     /// The data repository's pushes, if it has an upstream.
     pub pushes: Option<&'a suzatary_health::health::Health>,
+    /// Every registered phone.
+    pub phones: &'a [wire::Phone],
 }
 
 /// The tables' connections, as observed.
@@ -428,6 +431,7 @@ impl Overview {
         asking: &[Asking],
         ask: String,
         offers: Vec<wire::Offer>,
+        push: wire::Push,
     ) -> wire::Overview {
         let worded = Words::of(names, release);
         let mut cards = Self::drawn(asking);
@@ -453,6 +457,7 @@ impl Overview {
                 .collect(),
             ask,
             offers,
+            push,
         }
     }
 }
@@ -839,6 +844,31 @@ fn drive(declared: &Declared<'_>, observed: &Observed<'_>, connected: &Connected
             standing,
         ),
     )
+}
+
+/// The `fcm` plugin, the sender and the plugin's key, in the order a person sets them up.
+#[must_use]
+pub fn push(declared: &Declared<'_>, observed: &Observed<'_>) -> wire::Push {
+    let Some(fcm) = declared
+        .plugins
+        .iter()
+        .find(|manifest| manifest.name().as_str() == FCM)
+    else {
+        return wire::Push::NoPlugin;
+    };
+    if declared.sender.is_none() {
+        return wire::Push::NoSender;
+    }
+    let keyed = fcm
+        .allowed()
+        .credentials()
+        .all(|key| observed.secrets.get(key.as_str()) == Some(&SecretState::Set));
+    if !keyed {
+        return wire::Push::NoKey;
+    }
+    wire::Push::Sends {
+        phones: observed.registers.phones.to_vec(),
+    }
 }
 
 /// The Firebase sender's line. Nothing is read from it, so it stands as kept.

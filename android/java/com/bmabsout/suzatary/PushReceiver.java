@@ -33,7 +33,7 @@ public final class PushReceiver extends BroadcastReceiver {
      * interrupting. The owner can raise or silence it in Settings, and that choice
      * outlives every update because the id never changes.
      */
-    private static final String CHANNEL = "suzatary";
+    static final String CHANNEL = "suzatary";
 
     /** Remote text. Capped so a malformed payload cannot make a wall of one. */
     private static final int MAX_TEXT = 240;

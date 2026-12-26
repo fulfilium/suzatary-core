@@ -108,12 +108,9 @@ async function doneThenRefused(page: Page): Promise<string> {
   return id;
 }
 
-/**
- * A row past its deadline, opened, with Done tapped so it asks for the day. Each theme has its own row: a Done for a day is
- * the same object each time, and one the device left out is never sent again.
- */
+/** A row past its deadline, opened, with Done tapped so it asks for the day. */
 async function lateAsked(page: Page): Promise<string> {
-  const id = (await page.evaluate<boolean>(`matchMedia("(prefers-color-scheme: dark)").matches`)) ? "labels" : "jars";
+  const id = "jars";
   // Only a device the box trusts is asked for the answer.
   await trustThisDevice(page, STALL, required("E2E_STALL_INSTANCE"));
   await page.navigate(`${STALL}/#/`);
@@ -1340,7 +1337,7 @@ const SHOTS: readonly Shot[] = [
       await foldRefused(page);
       // Held in place of the refusal with no gap between: a page the box answers again asks for itself, and the line would be gone.
       held = await page.holdRequests(["/api/"]);
-      await page.click("#view .problem .retry");
+      await page.click("#view .problem .prosopon-tap");
       await page.untilHeld();
       // The busy mark dims the control only after 300 ms.
       await new Promise((done) => setTimeout(done, 700));
@@ -1355,7 +1352,7 @@ const SHOTS: readonly Shot[] = [
     phoneOnly: true,
     act: async (page: Page): Promise<void> => {
       await foldRefused(page);
-      await page.click("#view .problem .retry");
+      await page.click("#view .problem .prosopon-tap");
       await page.untilFailed();
       await refusedShown(page);
     },
@@ -1371,7 +1368,7 @@ const SHOTS: readonly Shot[] = [
       await foldRefused(page);
       // Held while Retry is pressed and let through after, for the same reason: no moment when the box answers and the line is not there.
       const release = await page.holdRequests(["/api/"]);
-      await page.click("#view .problem .retry");
+      await page.click("#view .problem .prosopon-tap");
       await release();
       // Polled inside the page: `waitFor` stops a page that says "Could not load", which this one does until the box answers.
       await page.evaluate(`new Promise((done) => { const t = setInterval(() => { if (document.querySelector("${ROWS}") !== null && document.querySelector("#view .problem") === null) { clearInterval(t); done(true); } }, 50); })`);
@@ -1420,7 +1417,9 @@ const SHOTS: readonly Shot[] = [
     phoneOnly: true,
     act: async (page: Page): Promise<void> => void (await lateAsked(page)),
   },
-  // The same row after the box refused that Done for good: open again, with the refusal named on it.
+  // The same row after the box refused that Done for good: open again, with the refusal named on it. Undone, the same Done
+  // is given again on the refused row, and once more after the refusal is let go: each time it is posted, and the page says
+  // what the box answered.
   {
     name: "todos-late-refused",
     hash: "#/",
@@ -1436,10 +1435,37 @@ const SHOTS: readonly Shot[] = [
       await page.evaluate(`(() => { document.querySelector('${row(id)}').scrollIntoView({ block: "center" }); return true; })()`);
     },
     undo: async (page: Page): Promise<void> => {
+      const refused = `document.querySelector('${row("jars")} .rowrefused')`;
+      const letGo = async (): Promise<void> => {
+        await page.evaluate(`(() => { document.querySelector("#excluded details").open = true; return true; })()`);
+        await page.click("#excluded .sincedismiss");
+        await page.waitFor(`document.getElementById("excluded").hidden === true`, { timeout: 15000 });
+      };
+      const giveAgain = async (): Promise<void> => {
+        await page.clickText(`${row("jars")} .lateanswers .prosopon-button`, "Done");
+        await page.clickText(`${row("jars")} .latequestion .prosopon-button`, "Save");
+      };
+      // Other words, so that the row can only say them once the second post was answered.
+      await page.refuseObjects(["/objects"], "this device still may not complete todos here");
+      await giveAgain();
+      await page.waitFor(`(document.getElementById("excluded").textContent ?? "").includes("this device still may not complete todos here")`, { timeout: 15000 });
+      // The row left the list on the tap, so it comes back when the line's Show is pressed.
+      await toastAway(page);
+      await page.waitFor(toastSays("new"), { timeout: 15000 });
+      await page.clickText("#toast button", "Show");
+      await page.waitFor(`(${refused}?.textContent ?? "").includes("this device still may not complete todos here")`, { timeout: 15000 });
+      await toastAway(page);
+      await openInPlace(page, "jars");
+      await page.refuseObjects(["/objects"], "this device may not complete todos here");
+      await letGo();
+      // The open row is held still under a finger: it takes its new words when the line's Show is pressed.
+      await page.waitFor(toastSays("update"), { timeout: 15000 });
+      await page.clickText("#toast button", "Show");
+      await page.waitFor(`${refused} === null`, { timeout: 15000 });
+      await giveAgain();
+      await page.waitFor(`(document.getElementById("excluded").textContent ?? "").includes("the box refused it: this device may not complete todos here")`, { timeout: 15000 });
       await page.resumeRequests();
-      await page.evaluate(`(() => { document.querySelector("#excluded details").open = true; return true; })()`);
-      await page.click("#excluded .sincedismiss");
-      await page.waitFor(`document.getElementById("excluded").hidden === true`, { timeout: 15000 });
+      await letGo();
     },
   },
   // A card answer the box takes but refuses, as the shell's one mark names it: "1 refused", then the list with the box's words
@@ -2231,8 +2257,8 @@ const SHOTS: readonly Shot[] = [
       releaseOffline = async () => {};
     },
   })),
-  // Erase asked of an answer, the answer while the box has not heard (its words are gone from this device), and erased.
-  ...(["confirm", "held", "done"] as const).map((state): Shot => ({
+  // Erase asked of an answer, the list of what goes and stays opened (its top, then its end), the answer while the box has not heard (its words are gone from this device), and erased.
+  ...(["confirm", "list", "list-end", "held", "done"] as const).map((state): Shot => ({
     name: `conversation-erase-${state}`,
     hash: "#/secretary/default",
     ready: `document.querySelector("#view .pagetitle") !== null`,
@@ -2245,6 +2271,13 @@ const SHOTS: readonly Shot[] = [
       await page.waitFor(`document.querySelector(".turn-model .turnerase .act-erase.confirming") !== null`, { timeout: 4000 });
       if (state === "confirm") {
         await page.evaluate(`(() => { document.querySelector(".turn-model .turnerase .act-keep").scrollIntoView({ block: "center" }); return true; })()`);
+        return;
+      }
+      if (state === "list" || state === "list-end") {
+        await page.click(".turn-model .eraselist > .prosopon-fold");
+        await page.waitFor(`document.querySelector(".turn-model .eraselist .erasepart") !== null`, { timeout: 4000 });
+        const [at, block] = state === "list" ? [".turnerase .eraseask", "start"] : [".eraselist .erasepart:last-child", "center"];
+        await page.evaluate(`(() => { document.querySelector(".turn-model ${at}").scrollIntoView({ block: "${block}" }); return true; })()`);
         return;
       }
       if (state === "held") releaseOffline = await page.holdRequests(["/api/stores/lines/objects"]);
@@ -2305,7 +2338,7 @@ const SHOTS: readonly Shot[] = [
     },
     undo: async (page: Page): Promise<void> => {
       await page.resumeRequests();
-      await click(page, ".ownrefusal .act");
+      await click(page, ".ownrefusal .prosopon-tap");
       await page.waitFor(`document.querySelector(".ownrefusal") === null`, { timeout: 8000 });
       if (act === "stop") {
         // A Stop that reaches the box ends the held answer: a release file would stay for the next slow answer.
@@ -2734,7 +2767,7 @@ const SHOTS: readonly Shot[] = [
 /** What a waiting shot holds at the box, let through by its `undo` once the picture is taken. */
 let held: () => Promise<void> = async () => {};
 /** The Todos list's own refusal line, with its Retry. */
-const FOLD_REFUSED = `document.querySelector("#view .problem .retry") !== null`;
+const FOLD_REFUSED = `document.querySelector("#view .problem .prosopon-tap") !== null`;
 
 /** A device that holds nothing, opening the list while the box refuses the fold: the page is reloaded cold. */
 async function foldRefused(page: Page): Promise<void> {
