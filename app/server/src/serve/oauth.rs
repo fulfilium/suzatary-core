@@ -9,13 +9,12 @@
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use axum::response::Redirect;
-use chrono::NaiveDateTime;
 use prodrome_data::event::Actor;
 use prodrome_data::instant::{instant_of, iso};
 use suzatary_base::capability::{Datetime, Entropy};
 use suzatary_base::refusal::Refusal;
 use suzatary_cards::secretary::consent::{
-    self, Consents, Open, Outcome, Pending, Provider, Taken, Via,
+    self, Begun, Consents, Open, Outcome, Provider, Taken, Via,
 };
 use suzatary_connect::settings::Configuration;
 use suzatary_grant::{Callback, Code, State as Drawn, Verifier};
@@ -44,72 +43,13 @@ const NOT_OPEN: &str = "this sign-in is not open: it was finished already, it wa
                         this box, or the box restarted since. Tap the account's sign-in card to \
                         begin again.";
 
-/// One consent of a table's grant, held in memory alone so that no verifier is ever written down.
-#[derive(Clone, PartialEq, Eq)]
-pub(crate) struct Entered {
-    card: ProposalId,
-    by: Actor,
-    sign_in: CodeSignIn,
-    link: String,
-    until: NaiveDateTime,
-    via: Via,
-}
-
-// The link carries the state, and the sign-in the verifier, so neither is printed.
-impl std::fmt::Debug for Entered {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Entered")
-            .field("card", &self.card)
-            .field("by", &self.by)
-            .field("account", self.sign_in.account())
-            .field("until", &self.until)
-            .field("via", &self.via)
-            .finish_non_exhaustive()
-    }
-}
-
-impl Pending for Entered {
-    fn card(&self) -> &ProposalId {
-        &self.card
-    }
-
-    fn by(&self) -> &Actor {
-        &self.by
-    }
-
-    fn until(&self) -> NaiveDateTime {
-        self.until
-    }
-
-    fn names(&self, card: &ProposalId) -> bool {
-        self.card == *card
-    }
-
-    fn opened_from(&mut self, via: Via) {
-        self.via = via;
-    }
-
-    fn via(&self) -> Via {
-        self.via
-    }
-
-    fn link(&self) -> &str {
-        &self.link
-    }
-}
-
 /// The consents of table grants this server holds open.
 pub struct Entering {
-    open: Mutex<Open<Entered>>,
+    open: Mutex<Open<CodeSignIn>>,
     configuration: Arc<dyn Configuration>,
     effects: Effects,
     redirect: Result<suzatary_grant::Redirect, String>,
     entropy: Arc<dyn Entropy + Send + Sync>,
-}
-
-/// A held table, tolerating a thread that panicked while it held one.
-pub(crate) fn locked<B>(table: &Mutex<Open<B>>) -> MutexGuard<'_, Open<B>> {
-    table.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 impl Entering {
@@ -147,6 +87,11 @@ impl Entering {
         }
         let written = held.email.address().clone();
         Ok((Tables::new(declared.plugins, self.effects.clone()), written))
+    }
+
+    /// The consents held open, tolerating a thread that panicked while it held them.
+    fn open(&self) -> MutexGuard<'_, Open<CodeSignIn>> {
+        self.open.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     /// Begins the consent of `grant` for `account`, which `card` opens for the actor `by`.
@@ -187,11 +132,11 @@ impl Entering {
         };
         let began = instant_of(now);
         let until = began + consent::lasts();
-        let mut open = locked(&self.open);
+        let mut open = self.open();
         open.lapse(began);
         open.open(
             state,
-            Entered {
+            Begun {
                 card: card.clone(),
                 by: by.clone(),
                 sign_in,
@@ -207,7 +152,7 @@ impl Entering {
     }
 
     /// Trades `code` for the grant of `entered` and keeps it under the grant's name.
-    fn exchanged(&self, entered: &Entered, code: &Code) -> Performed {
+    fn exchanged(&self, entered: &Begun<CodeSignIn>, code: &Code) -> Performed {
         let not_sent = |reason: String| Performed::Tried(Tried::NotSent { reason });
         let account = entered.sign_in.account().clone();
         match entered.sign_in.clone().finish(code, &self.effects) {
@@ -232,44 +177,33 @@ impl Entering {
     }
 }
 
-/// Sends the actor who tapped `card` on to the provider's page of the consent it holds open.
+/// `GET /api/oauth/consent/{card}`: sends the actor who tapped the card on to the provider's
+/// page of the consent it holds open.
 ///
 /// # Errors
 /// [`Refusal::forbidden`] for another actor than the one who tapped, and [`Refusal::not_found`]
 /// when the card holds no consent open.
-pub(crate) fn opened_link<B: Pending>(
-    table: &Mutex<Open<B>>,
-    card: &Card,
-    by: &Actor,
-    said: &str,
-) -> Result<Redirect, Refusal> {
-    let mut open = locked(table);
+pub(crate) fn consent(call: &Call<Reader, Card, ()>) -> Result<Redirect, Refusal> {
+    let by = actor_of(&call.state.deployment, &call.admitted)?;
+    let card = &call.params;
+    let mut open = call.state.entering.open();
     let Some(begun) = open.opened(&card.id, card.via) else {
-        return Err(Refusal::not_found(format!(
-            "this card holds no {said} open: tap its sign-in button to open one"
-        )));
+        return Err(Refusal::not_found(
+            "this card holds no sign-in open: tap its sign-in button to open one",
+        ));
     };
-    if begun.by() != by {
-        return Err(Refusal::forbidden(format!(
-            "this {said} was opened by someone else"
-        )));
+    if begun.by != by {
+        return Err(Refusal::forbidden(
+            "this sign-in was opened by someone else",
+        ));
     }
     tracing::info!(
-        "{said}: consent opened: card {}, actor {}, from the {}",
-        begun.card().as_str(),
+        "sign-in: consent opened: card {}, actor {}, from the {}",
+        begun.card.as_str(),
         by.as_str(),
         card.via.kind()
     );
-    Ok(Redirect::to(begun.link()))
-}
-
-/// `GET /api/oauth/consent/{card}`: redirects the tapping actor to the provider's consent page.
-///
-/// # Errors
-/// See [`opened_link`].
-pub(crate) fn consent(call: &Call<Reader, Card, ()>) -> Result<Redirect, Refusal> {
-    let by = actor_of(&call.state.deployment, &call.admitted)?;
-    opened_link(&call.state.entering.open, &call.params, &by, "sign-in")
+    Ok(Redirect::to(&begun.link))
 }
 
 /// `GET /api/oauth/callback`: trades the provider's code for the grant and ends the card.
@@ -282,7 +216,9 @@ pub(crate) fn callback(call: &Call<Reader, Callback, ()>) -> Result<Redirect, Re
     let by = actor_of(&state.deployment, &call.admitted)?;
     let entering = &state.entering;
     let now = state.first.caps.secretary.clock.now();
-    let taken = locked(&entering.open).take(call.params.state(), &by, instant_of(now));
+    let taken = entering
+        .open()
+        .take(call.params.state(), &by, instant_of(now));
     let error = match &call.params {
         Callback::Refused { error, .. } => Some(error.as_str()),
         Callback::Code { .. } => None,
@@ -297,7 +233,7 @@ pub(crate) fn callback(call: &Call<Reader, Callback, ()>) -> Result<Redirect, Re
         }
     };
     ended(state, &card, now, performed.clone())?;
-    let back = match taken.begun().map(Pending::via) {
+    let back = match taken.begun().map(|begun| begun.via) {
         Some(Via::App) => consent::app_link(&card, Outcome::of(&taken, &performed)),
         Some(Via::Browser) | None => BACK.to_owned(),
     };
