@@ -6,7 +6,7 @@
 
 import assert from "node:assert/strict";
 
-import { BASE, DESKTOP, PHONE, SETTLED, everyTodo, openInPlace, openTodo, reveal, suite, ROWS, rowTitle, rowActs } from "./harness";
+import { BASE, DESKTOP, PHONE, SETTLED, WRITE_BASE, everyTodo, openInPlace, openInbox, openTodo, reveal, suite, ROWS, rowTitle, rowActs } from "./harness";
 import cast from "../test/cast";
 
 const { todos } = cast.world;
@@ -93,6 +93,30 @@ app.scene("at 150 percent text, Back from a row far down the list puts the list 
     await app.page.textSize(16);
     await app.page.viewport(PHONE[0], PHONE[1]);
   }
+});
+
+app.scene("a link in the Inbox opens inside its tab, and Back is the Inbox where it was left", async () => {
+  await app.page.viewport(PHONE[0], 520);
+  await openInbox(app.page, WRITE_BASE);
+  const link = `.inboxpage .proposal a[href^="#/todo/"]`;
+  await app.page.waitFor(`document.querySelector('${link}') !== null && document.querySelector(".tabbar .tabbadge") !== null`);
+  await app.page.evaluate(`document.querySelector('${link}').scrollIntoView({ block: "center" })`);
+  await app.page.evaluate(SETTLED);
+  const bar = `[...document.querySelectorAll(".tabbar > .tab")].map((tab) => [tab.textContent.trim(), tab.getAttribute("href"), tab.classList.contains("active")])`;
+  const before = await app.page.evaluate<unknown[][]>(bar);
+  const scroll = await app.page.evaluate<number>(`Math.round(window.scrollY)`);
+  assert.ok(scroll > 0, "the Inbox is scrolled");
+  assert.deepEqual(before.filter(([, , lit]) => lit).map(([, href]) => href), ["#/inbox"]);
+
+  await app.page.click(link);
+  await app.page.waitFor(`document.querySelector(".todoview") !== null`, { timeout: 20000 });
+  assert.deepEqual(await app.page.evaluate(bar), before, "the bar is the Inbox's, its count too");
+  await app.page.evaluate(`history.back()`);
+  await app.page.waitFor(`location.hash === "#/inbox" && document.querySelector('${link}') !== null`);
+  await app.page.evaluate(SETTLED);
+  assert.deepEqual(await app.page.evaluate(bar), before);
+  assert.equal(await app.page.evaluate(`Math.round(window.scrollY)`), scroll, "the Inbox stands where it stood");
+  await app.page.viewport(PHONE[0], PHONE[1]);
 });
 
 app.scene("a deep link is a route printed, and its back is the fallback in its place", async () => {
