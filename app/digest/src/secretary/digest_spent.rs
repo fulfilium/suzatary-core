@@ -16,10 +16,13 @@ impl Spent {
     pub fn call(sent: u64) -> Self {
         Self { calls: 1, sent }
     }
+}
 
-    /// Saturating, which keeps the sum associative over counts that never reach the bound.
-    #[must_use]
-    pub fn join(self, other: Self) -> Self {
+/// Saturating, and associative still.
+impl std::ops::Add for Spent {
+    type Output = Self;
+
+    fn add(self, other: Self) -> Self {
         Self {
             calls: self.calls.saturating_add(other.calls),
             sent: self.sent.saturating_add(other.sent),
@@ -29,7 +32,7 @@ impl Spent {
 
 impl std::iter::Sum for Spent {
     fn sum<I: Iterator<Item = Self>>(spent: I) -> Self {
-        spent.fold(Self::default(), Self::join)
+        spent.fold(Self::default(), |a, b| a + b)
     }
 }
 
@@ -47,9 +50,9 @@ mod tests {
         /// A commutative monoid: associative, commutative, the default its unit.
         #[test]
         fn spending_is_a_commutative_monoid(a in spent(), b in spent(), c in spent()) {
-            prop_assert_eq!(a.join(b).join(c), a.join(b.join(c)));
-            prop_assert_eq!(a.join(b), b.join(a));
-            prop_assert_eq!(a.join(Spent::default()), a);
+            prop_assert_eq!((a + b) + c, a + (b + c));
+            prop_assert_eq!(a + b, b + a);
+            prop_assert_eq!(a + Spent::default(), a);
         }
     }
 }

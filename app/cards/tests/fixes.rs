@@ -185,7 +185,7 @@ fn a_replace_card_stands_until_it_is_answered() {
             |name| !world.stored.contains(name.name()),
             &world.fold(),
         )
-        .join(replacing(&settables, &world.fold()))
+        .then(replacing(&settables, &world.fold()))
         .file(
             world.conversations.conversations(),
             &world.inbox,
