@@ -173,7 +173,7 @@ export namespace decisions {
     readonly letGoRow: (id: string) => Promise<void>
     // The decisions no object spells yet, for the mark: a kept one waits for the box, an unmade one says why.
     readonly held: () => Promise<readonly Held[]>
-    // The ids of the rows kept here that no object spells yet: what this tab wrote and no reading has behind it.
+    // The ids of the rows kept here whose objects the store does not hold yet: what this tab wrote and no reading has behind it.
     readonly unspelled: () => readonly string[]
     // Every hold ended at once, as when the page is hidden.
     readonly release: () => Promise<void>
@@ -192,7 +192,7 @@ export namespace decisions {
   export const of = (core: Core, places: (at: Place) => Lends, now: () => number): T => {
     const j = journal.of<Place, Why>(DATABASE, Place, Why, now)
 
-    // The decisions made in this tab that no object is known to spell, by row.
+    // The decisions made in this tab whose objects the store is not known to hold, by row.
     const unspelled = new Map<string, Place>()
     // A name leaves after its row has: a reading made between the two still waits under it.
     const drop = (id: string): Promise<void> => j.drop(id).then(() => void unspelled.delete(id))
@@ -282,10 +282,9 @@ export namespace decisions {
       return [{ store: heldIn(e, words), name: e.id, standing: standing(words) }]
     }
 
-    // A row of this tab that `names` spell: they are said to be made here before its id leaves.
+    // The objects that spell a row of this tab, said to be made here before the store holds them.
     const spelt = (e: journal.Entry<Place, Why>, names: readonly string[]): void => {
       if (unspelled.has(e.id)) places(e.store).mine?.(names)
-      unspelled.delete(e.id)
     }
 
     // Another tab may have let go a row made here.
@@ -301,8 +300,11 @@ export namespace decisions {
       return journal.settle({ ...j, drop }, store, {
         turn: turnOf(store),
         observe: e => {
-          if (e.spelled.length > 0) spelt(e, e.spelled.map(s => s.name))
-          return observe(e)
+          const seen = observe(e)
+          if (e.spelled.length === 0) return seen
+          spelt(e, e.spelled.map(s => s.name))
+          if (seen.type === "Seen" && seen.seen.every(s => s.type !== "Nowhere")) unspelled.delete(e.id)
+          return seen
         },
         reading,
         subject,
@@ -322,6 +324,8 @@ export namespace decisions {
               if (stands) spelt(e, names)
               return stands
             })
+            // Only now: a reading made while the objects are named and not yet held still waits under the row's id.
+            unspelled.delete(e.id)
             return { type: "Spelled" }
           } catch (x: unknown) {
             return { type: "Failed", why: { type: "Unreadable", error: lo.reason(x) } }

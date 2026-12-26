@@ -42,6 +42,8 @@ class World {
   frozen = false
   // Whether the device's log fails to read.
   unread = false
+  // Runs once the objects of a decision are named, before the store holds them.
+  between = (): void => {}
   // Whether this run still draws faults.
   faults = true
   readonly fake = fakeIndexedDB()
@@ -137,6 +139,7 @@ class Tab {
         for (const m of made) w.made.set(m.name, m.event)
         if (w.chance(0.1)) return died()
         if (!(await named(made.map(m => m.name)))) return { type: "Signed", made: [] }
+        w.between()
         if (w.chance(0.1)) return died()
         if (w.chance(0.1)) throw new Error("the disk is full")
         const own = new Map(w.log.own)
@@ -313,6 +316,22 @@ test("a settling that finds the lock taken asks to be tried again, and the next 
   w.frozen = false
   assert.deepEqual(await t.of.settle(TOPIC), { spelled: 1, again: false })
   assert.deepEqual(await t.of.settle(TOPIC), { spelled: 0, again: false })
+})
+
+test("a decision is told as waiting until the store holds its objects, also where the store did not keep them", async () => {
+  const w = quiet(4)
+  const t = new Tab(w)
+  const id = await choose(t)
+  const told: (readonly string[])[] = []
+  w.between = () => {
+    told.push(t.of.unspelled())
+    if (told.length === 1) throw new Error("the disk is full")
+  }
+  assert.deepEqual(await t.of.settle(TOPIC), { spelled: 0, again: true })
+  assert.deepEqual(t.of.unspelled(), [id])
+  assert.deepEqual(await t.of.settle(TOPIC), { spelled: 1, again: false })
+  assert.deepEqual(told, [[id], [id]])
+  assert.deepEqual(t.of.unspelled(), [])
 })
 
 test("a form whose first settling fails is done, for its decision is kept, and a later settling spells it once", async () => {
