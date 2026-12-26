@@ -44,10 +44,11 @@ fourth:
    handler or executable URL. The page never sends text to be rendered: it
    asks for an answer block by its sha, a reading page by todo id and a
    briefing by date.
-3. **The generated decoders** (`web/src/wire/generated/payload.ts`, and
-   `answers.ts` for the core's), through `http.get`, `d.json` or `d.orThrow`:
-   the only way wire bytes, and the wasm's
-   answers, become a typed value.
+3. **The decoders**, through `http.get`, `d.json` or `d.orThrow`: the only way
+   wire bytes, and the wasm's answers, become a typed value. Those of the wire
+   are generated (`web/src/wire/generated/payload.ts`), and so are most of the
+   core's (`answers.ts`); the others are written with `wire/decoder.ts` beside
+   the module that reads the answer.
 
 ## 3. The laws no test checks
 

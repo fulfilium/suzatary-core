@@ -1283,6 +1283,20 @@ mod tests {
     use super::*;
     use suzatary_todo::wire::todo::{Block, Fulfillment};
 
+    /// A type of the core's under a name of `wire.ts` is refused unless it is that type.
+    #[test]
+    fn the_core_takes_no_name_of_another_wire_type() {
+        let printed = |decl: String| {
+            let said = Declarations {
+                out: vec![decl],
+                ..Declarations::default()
+            };
+            core(&Names::default(), said)
+        };
+        assert!(printed(Block::decl()).is_ok());
+        assert!(printed("type Block = { other: string, };".to_owned()).is_err());
+    }
+
     #[test]
     fn a_block_is_a_decision_or_a_named_todo() {
         assert_eq!(Block::of("decision"), Block::Decision);

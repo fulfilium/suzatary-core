@@ -924,7 +924,14 @@ fn merge_gate_web_and_public_builds_read_no_skipped_path() {
     let checks = [
         (
             "web-inputs",
-            ["suzatary-wasm", "suzatary-wire-ts", "suzatary-vector-json"].as_slice(),
+            [
+                "suzatary-wasm",
+                "suzatary-wire-ts",
+                "suzatary-pages-ts",
+                "suzatary-wasm-ts",
+                "suzatary-vector-json",
+            ]
+            .as_slice(),
         ),
         ("nix-web", ["suzatary-web"].as_slice()),
         (

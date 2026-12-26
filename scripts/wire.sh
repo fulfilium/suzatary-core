@@ -20,11 +20,11 @@ if [[ -n "${SUZATARY_WIRE_TS:-}" ]]; then
 else
   wire_dir="$(mktemp -d)"
   trap 'rm -rf "$wire_dir"' EXIT
-  echo "==> generating the wire's TypeScript (cargo test -p suzatary-api; no .#suzatary-web-ts supplied)"
+  echo "==> generating the wire's TypeScript (cargo test -p suzatary-api, suzatary-pages and suzatary-wasm; no .#suzatary-web-ts supplied)"
   if ! ( cd app && TS_RS_EXPORT_DIR="$wire_dir" cargo test -p suzatary-api --lib -- wire::tests::generates &&
     TS_RS_EXPORT_DIR="$wire_dir" cargo test -p suzatary-pages --test boundary -- generates &&
     TS_RS_EXPORT_DIR="$wire_dir" cargo test -p suzatary-wasm --lib -- surface::generates ) >&2; then
-    echo "wire.sh: generating wire.ts failed — run inside 'nix develop .#triage', or set SUZATARY_WIRE_TS" >&2
+    echo "wire.sh: generating the TypeScript failed — run inside 'nix develop .#triage', or set SUZATARY_WIRE_TS" >&2
     exit 1
   fi
   cp -t "$wire_dir" "$(nix build "$root#suzatary-framework-ts" --no-link --print-out-paths)"/{viewtree,prosopon,components,sourcefield,tileshost}.ts
