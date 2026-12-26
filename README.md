@@ -56,8 +56,8 @@ flowchart LR
    that permits only Suzatary's own verbs, and it has no way to send, sign in
    or reach the network.
 3. **The secretary** reviews the agent's cards: it withdraws duplicates and
-   noise and leaves the rest for you, with its reasons. It is also the
-   conversation you have in the app.
+   noise, corrects a card that says something wrong and leaves the rest for
+   you, with its reasons. It is also the conversation you have in the app.
 4. **The app** reads the store. It is a web app you open on your phone or
    desktop over your tailnet, with an optional [Android app](#on-your-phone). Your writes are
    sealed on the device and synced; the box verifies every object it adopts.
