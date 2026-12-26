@@ -445,7 +445,7 @@ impl Readings {
             Where::Unresolved(problem) => problem,
             Where::Batch(chain, head) => format!(
                 "batch {head} on {} is not a card yet",
-                crate::listname::said(&chain)
+                suzatary_base::chains::spoken(&chain)
             ),
             Where::Proposal(c, index) => match (self.cards.get(&c), self.refused.get(&c)) {
                 (Some(Reading::Error { e }), _) | (Some(Reading::Val { .. }), Some(e)) => e.clone(),
@@ -487,7 +487,7 @@ impl Readings {
             if let Reading::Error { e } = f {
                 said.push(format!(
                     "The {} chain did not answer: {e}",
-                    crate::listname::said(chain)
+                    suzatary_base::chains::spoken(chain)
                 ));
             }
         }
