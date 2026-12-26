@@ -8,6 +8,17 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.2.42] - 2026-12-26
+
+- Completes `whereyouare`: A link opens inside the tab you're in, and Back takes you to where you were
+
+### Changed
+- The box refuses a letter whose sources name a mail thread and not the newest message of it. The refusal names that message.
+
+### Fixed
+- A link opens inside the tab you are in. The bar keeps its tabs, their words and the Inbox's count, and lights the tab you started from, whether you open a todo from the Inbox, a message from a todo or the secretary from a card.
+- A press on another tab shows what you left open there, and a press on the lit tab shows that tab's own page and leaves the other tabs as they were.
+
 ## [2.2.41] - 2026-12-26
 
 - Completes `onejoin`: Values that can be joined all join the same way
