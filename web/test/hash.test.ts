@@ -21,6 +21,10 @@ test("a literal hashes to the name the store filed it under", async () => {
   assert.equal(await sha256Hex(SECOND_LITERAL), SECOND_HASH);
 });
 
+test("bytes and the text they spell hash to one name", async () => {
+  assert.equal(await sha256Hex(new TextEncoder().encode(GENESIS_LITERAL).buffer), GENESIS_HASH);
+});
+
 test("sha256 is over UTF-8 bytes with no trailing newline", async () => {
   assert.notEqual(await sha256Hex(GENESIS_LITERAL + "\n"), GENESIS_HASH);
   assert.equal(await sha256Hex(""), "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855");

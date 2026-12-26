@@ -4,6 +4,7 @@
 import idb from "../app/idb"
 import lo from "../algebra/lo"
 import once from "../algebra/once"
+import { hex } from "../prodrome/hash"
 
 export namespace signer {
   export type Key = { readonly public: string; readonly key: CryptoKey }
@@ -15,8 +16,6 @@ export namespace signer {
   const DEVICE = "device"
   const ED25519 = { name: "Ed25519" }
   const keys: idb.Db = { name: DB, version: 1, store: STORE, upgrade: db => void db.createObjectStore(STORE) }
-
-  const hex = (bytes: ArrayBuffer): string => Array.from(new Uint8Array(bytes), b => b.toString(16).padStart(2, "0")).join("")
 
   // What a signature of an object signs, the Prodrome's own prefix before the name.
   export const message = (name: string): Uint8Array<ArrayBuffer> => new TextEncoder().encode(`prodrome object ${name}`)

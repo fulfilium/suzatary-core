@@ -70,8 +70,6 @@ export namespace shell {
   export const chunk = (file: string): boolean => /^[a-z][a-z0-9_]*-[A-Z0-9]{8}\.js$/.test(file)
 
   export const contentKey = (file: string): string => `c/${file}`
-  export const promised = (n: ContentNamed, digest: ArrayBuffer): boolean =>
-    [...new Uint8Array(digest)].map(b => b.toString(16).padStart(2, "0")).join("") === n.digest
 
   export const script = (id: string) => `./sw.js?build=${encodeURIComponent(id)}`
   export const buildOf = (scriptUrl: string): Build => build(new URL(scriptUrl).searchParams.get("build") ?? "")
