@@ -815,6 +815,7 @@ export class Page {
       refused: printsIn(JSON.parse(body)).map((print) => ({ hash: createHash("sha256").update(print, "utf8").digest("hex"), reason: this.refusal, kind: this.refusalKind })),
       since: "Known",
       frontier: { digest: "9".repeat(64), count: 1 },
+      epoch: 1,
     };
     await this.command("Fetch.fulfillRequest", {
       requestId: id,

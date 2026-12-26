@@ -80,8 +80,8 @@ export namespace decisions {
     readonly answer: (proposal: string, tap: storeset.Tap, at: string, actor: string, holdMs: number) => Promise<string | null>
     // The ask `ask` (a page's act of the box, as JSON), kept the same way.
     readonly ask: (ask: string, at: string, actor: string) => Promise<string>
-    // Each kept decision for `name` that no object spells, spelled; how many were, and how many could not be made. Rows whose
-    // box copy landed are let go; one the box refused stays, with the box's words, until the card is answered again.
+    // Each kept decision for `name` that no object spells, spelled; how many were, and how many could not be made. Rows
+    // the box took are let go; one the box refused stays, with the box's words, until the card is answered again.
     readonly settle: (name: Name) => Promise<journal.Settled>
     // How many decisions stand in each place now, and the oldest that could not be made.
     readonly counts: () => Promise<Holding>

@@ -34,7 +34,8 @@ fn device_held(signing: &serde_json::Value) -> Msg {
             "usage": { "bytes": 0.0, "count": 0 },
             "budget": 1.0,
             "host": "box.example.ts.net",
-            "signing": signing
+            "signing": signing,
+            "left_out": [{"name": "ab12", "why": "not held", "resting": []}]
         }),
     )
 }

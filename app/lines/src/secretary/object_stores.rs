@@ -52,7 +52,10 @@ pub fn answers(receipt: &ReceiptPayload) -> Vec<(Hash, Answer)> {
         .iter()
         .chain(&receipt.already)
         .filter_map(|n| Hash::new(n.clone()).ok())
-        .map(|n| (n, Answer::Taken));
+        .map(|n| {
+            let epoch = receipt.epoch;
+            (n, Answer::Taken { epoch })
+        });
     let refused = receipt.refused.iter().filter_map(|r| {
         Hash::new(r.hash.clone()).ok().map(|n| {
             let kind = match r.kind {

@@ -147,7 +147,7 @@ pub(crate) struct Unsents {
     pub(crate) acts: Vec<Own>,
     /// Each act the box refused for good, which the reading leaves out of `todos` and `acts`.
     pub(crate) refused: Vec<Refused>,
-    /// How many unsent acts were written in a store the box no longer serves.
+    /// How many unsent acts were made on what the box no longer holds.
     pub(crate) stranded: u32,
     /// Every unsent object a reset would drop, by name.
     pub(crate) losses: Vec<String>,

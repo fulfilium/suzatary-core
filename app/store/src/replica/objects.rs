@@ -17,7 +17,7 @@ use crate::replica::held::{Node, Said};
 use crate::replica::journal::Seen;
 use crate::replica::pulling::{Delta, Lands, Pulling};
 use crate::replica::row::{Keys, Row};
-use crate::replica::writes::{Answer, Own, Role, Standing, Writes};
+use crate::replica::writes::{Answer, AnswerForm, Kept, Own, Role, Standing, Writes};
 use crate::snapshot::{self, NotASnapshot, Unprinted};
 use crate::wire::store::SinceRead;
 
@@ -200,6 +200,12 @@ impl<N: Node> Default for Objects<N> {
 #[derive(Debug, Clone, PartialEq)]
 pub enum Move<N = Object> {
     Rows(ObjectDelta<N>),
+    /// Every row let go, and each write of this replica they held, taken by the box: an answer that
+    /// was lost is learnt here, before the rows that prove it go.
+    StartedOver {
+        delta: ObjectDelta<N>,
+        taken: Vec<Own<Object>>,
+    },
     /// A piece the box answered, with the policy it was read under.
     Piece {
         delta: ObjectDelta<N>,
@@ -241,9 +247,19 @@ impl<N: Node> Objects<N> {
         Move::Rows(self.rows.land())
     }
 
-    /// What this replica wrote stays.
+    /// What this replica wrote stays: a write the box took until rows of a later epoch land, and one
+    /// it never took for good.
     pub fn start_over(&mut self) -> Move<N> {
-        Move::Rows(self.rows.start_over())
+        let holding = self.rows.holding();
+        let reading = holding.replica().read();
+        let epoch = holding.replica().epoch();
+        let taken = self
+            .own
+            .answered(self.own.proven(|name| reading.holds(name), epoch));
+        Move::StartedOver {
+            delta: self.rows.start_over(),
+            taken,
+        }
     }
 
     pub fn write(&mut self, objects: Vec<Object>) -> Move<N> {
@@ -265,9 +281,17 @@ impl<N: Node> Objects<N> {
         Move::Own(self.own.let_go(names))
     }
 
-    /// Every write this replica made, with the box's answer.
+    /// Every write this replica made and holds the words of, with the box's answer.
     pub fn own(&self) -> impl Iterator<Item = &Own<Object>> {
         self.own.iter()
+    }
+
+    /// The name of each write this replica made that a reading of it still reads.
+    pub fn wrote(&self) -> impl Iterator<Item = &Hash> {
+        let landed = self.rows.landed().replica();
+        let reading = landed.read();
+        self.own
+            .names(move |name| reading.holds(name), landed.epoch())
     }
 
     /// The move of [`Objects::write`], made and not taken.
@@ -314,10 +338,13 @@ impl<N: Node> Objects<N> {
     }
 
     /// What this replica says of the object `name`, the one that spells a decision's event: held
-    /// back from the box, taken by it, or landed with the box's rows.
+    /// back from the box, taken by it, or landed: the box's rows hold it, or are the box's later word
+    /// on it.
     #[must_use]
     pub fn seen(&self, name: &Hash) -> Seen {
-        if self.rows.landed().replica().read().holds(name) {
+        let landed = self.rows.landed().replica();
+        let over = |own: &Own<Object>| own.node.name() == name && own.answer.over(landed.epoch());
+        if landed.read().holds(name) || self.own.forgot(name) || self.own().any(over) {
             return Seen::Landed;
         }
         if let Some((_, standing)) = self.held().into_iter().find(|(o, _)| o.name() == name) {
@@ -333,22 +360,24 @@ impl<N: Node> Objects<N> {
         }
     }
 
+    /// [`Writes::stranded`] beside the landed rows; none before the box spoke of them, since a
+    /// replica that starts over holds nothing until its rows land whole.
     #[must_use]
     pub fn stranded(&self) -> Vec<&Object> {
-        let reading = self.rows.landed().replica().read();
-        let gone = reading.gone();
-        self.untaken()
-            .into_iter()
-            .map(|own| &own.node)
-            .filter(|o| o.prodrome.as_ref().is_some_and(|p| gone.contains(p)))
-            .collect()
+        let landed = self.rows.landed().replica();
+        let reading = landed.read();
+        match reading.word() {
+            None => Vec::new(),
+            Some(_) => self
+                .own
+                .stranded(|name| reading.holds(name), landed.epoch()),
+        }
     }
 
     /// What `other` holds joined in, so a write made meanwhile is never lost.
     pub fn join(&mut self, other: &Objects<N>) {
         self.rows.join(&other.rows);
-        self.own
-            .apply(&other.own.iter().cloned().collect::<Vec<_>>());
+        self.own.join(&other.own);
         if let Some(h) = &other.heard {
             self.hear(h);
         }
@@ -363,6 +392,10 @@ impl<N: Node> Objects<N> {
     pub fn apply(&mut self, m: &Move<N>) {
         match m {
             Move::Rows(delta) => self.rows.apply(delta),
+            Move::StartedOver { delta, taken } => {
+                self.rows.apply(delta);
+                self.own.apply(taken);
+            }
             Move::Piece { delta, heard } => {
                 self.rows.apply(delta);
                 self.hear(heard);
@@ -373,9 +406,10 @@ impl<N: Node> Objects<N> {
 
     #[must_use]
     pub fn standing_own(&self) -> Vec<&Own<Object>> {
-        let reading = self.rows.landed().replica().read();
+        let landed = self.rows.landed().replica();
+        let reading = landed.read();
         self.own
-            .standing(|name| reading.holds(name), reading.gone())
+            .standing(|name| reading.holds(name), landed.epoch(), reading.gone())
     }
 
     #[must_use]
@@ -440,10 +474,11 @@ pub struct ObjectForm {
 
 type RowFormOf<N> = RowForm<<N as Printed>::Form, ()>;
 
+/// A write that is over prints its object as its name alone.
 #[derive(Serialize, Deserialize)]
 struct OwnForm {
     object: ObjectForm,
-    answer: Answer,
+    answer: AnswerForm,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -472,12 +507,13 @@ enum MoveForm<N: Printed> {
     Rows(DeltaForm<RowFormOf<N>, ()>),
     Piece(DeltaForm<RowFormOf<N>, ()>, HeardForm),
     Own(Vec<OwnForm>),
+    StartedOver(DeltaForm<RowFormOf<N>, ()>, Vec<OwnForm>),
 }
 
 impl<N: Printed> snapshot::Held for Objects<N> {
     type Given = Given<N>;
-    /// The landed and pending rows, the own objects, every name as its 32 bytes, and the policy
-    /// heard; the form is the node's.
+    /// The landed and pending rows, the own objects (one the landed rows are the box's word on by its
+    /// name alone), every name as its 32 bytes, and the policy heard; the form is the node's.
     const FORM: u32 = N::FORM;
 
     fn given(&self) -> Given<N> {
@@ -485,7 +521,11 @@ impl<N: Printed> snapshot::Held for Objects<N> {
             landed: row_form(self.rows.landed()),
             landings: self.rows.landings(),
             pending: row_form(self.rows.pending()),
-            own: self.own.iter().map(own_form).collect(),
+            own: self
+                .own
+                .kept(self.rows.landed().replica().epoch())
+                .map(kept_form)
+                .collect(),
             heard: self.heard.as_ref().map(heard_form),
         }
     }
@@ -497,7 +537,11 @@ impl<N: Printed> snapshot::Held for Objects<N> {
                 given.landings,
                 row_of(given.pending)?,
             ),
-            own: Writes::of(&given.own.into_iter().map(own_of).collect::<Vec<_>>()),
+            own: given
+                .own
+                .into_iter()
+                .map(kept_of)
+                .collect::<Result<_, _>>()?,
             heard: given.heard.map(heard_of),
         })
     }
@@ -510,6 +554,9 @@ pub fn frame<N: Printed>(m: &Move<N>) -> Result<Vec<u8>, Unprinted> {
         Move::Rows(d) => MoveForm::Rows(delta(d)),
         Move::Piece { delta: d, heard } => MoveForm::Piece(delta(d), heard_form(heard)),
         Move::Own(owned) => MoveForm::Own(owned.iter().map(own_form).collect()),
+        Move::StartedOver { delta: d, taken } => {
+            MoveForm::StartedOver(delta(d), taken.iter().map(own_form).collect())
+        }
     };
     snapshot::print(N::FORM, &form)
 }
@@ -523,13 +570,21 @@ pub fn unframe<N: Printed>(bytes: &[u8]) -> Result<Move<N>, NotASnapshot> {
         })
         .map_err(NotASnapshot::Refused)
     };
+    let owned = |forms: Vec<OwnForm>| {
+        let owned: Result<_, _> = forms.into_iter().map(own_of).collect();
+        owned.map_err(NotASnapshot::Refused)
+    };
     let m = match form {
         MoveForm::Rows(d) => Move::Rows(delta(d)?),
         MoveForm::Piece(d, heard) => Move::Piece {
             delta: delta(d)?,
             heard: heard_of(heard),
         },
-        MoveForm::Own(owned) => Move::Own(owned.into_iter().map(own_of).collect()),
+        MoveForm::Own(forms) => Move::Own(owned(forms)?),
+        MoveForm::StartedOver(d, forms) => Move::StartedOver {
+            delta: delta(d)?,
+            taken: owned(forms)?,
+        },
     };
     Ok(m)
 }
@@ -608,13 +663,42 @@ fn object_of(form: ObjectForm) -> Object {
 fn own_form(own: &Own<Object>) -> OwnForm {
     OwnForm {
         object: object_form(&own.node),
-        answer: own.answer.clone(),
+        answer: own.answer.clone().into(),
     }
 }
 
-fn own_of(form: OwnForm) -> Own<Object> {
-    Own {
+fn own_of(form: OwnForm) -> Result<Own<Object>, String> {
+    Ok(Own {
         node: object_of(form.object),
-        answer: form.answer,
+        answer: Answer::try_from(form.answer)?,
+    })
+}
+
+fn kept_form(kept: Kept<Object>) -> OwnForm {
+    match kept {
+        Kept::Whole(own) => own_form(&own),
+        Kept::Over { name, epoch } => OwnForm {
+            object: ObjectForm {
+                name: name.to_digest(),
+                rests_on: Vec::new(),
+                prodrome: None,
+                literal: String::new(),
+            },
+            answer: AnswerForm::Over { epoch },
+        },
+    }
+}
+
+fn kept_of(form: OwnForm) -> Result<Kept<Object>, String> {
+    match form.answer {
+        AnswerForm::Over { epoch } => Ok(Kept::Over {
+            name: hash(&form.object.name),
+            epoch,
+        }),
+        AnswerForm::Unsent
+        | AnswerForm::Refused { .. }
+        | AnswerForm::Taken
+        | AnswerForm::LetGo
+        | AnswerForm::TakenAt { .. } => own_of(form).map(Kept::Whole),
     }
 }

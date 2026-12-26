@@ -192,7 +192,7 @@ pub(crate) fn take(
     let caps = call.state.first.caps;
     let topics = caps.secretary.topics;
     let chains = call.state.keeping();
-    let (posted, frontiers) = (&call.body.posted(), &call.state.frontiers);
+    let (posted, books) = (&call.body.posted(), call.state.books());
     let writer = routes::Writer {
         actor: &call.guard.0,
         chains: &chains,
@@ -212,12 +212,11 @@ pub(crate) fn take(
                 world: &call.chain.policy.root,
             };
             let inbox = caps.secretary.inbox;
-            let receipt =
-                routes::receive_changes(inbox, posted, &seats, frontiers, writer, recording)?;
+            let receipt = routes::receive_changes(inbox, posted, &seats, books, writer, recording)?;
             call.state.tapped();
             Ok(receipt)
         }
-        WrittenName::Lines => take_lines(call, frontiers, writer, recording),
+        WrittenName::Lines => take_lines(call, books, writer, recording),
         WrittenName::Topics => {
             let shared = routes::Beside {
                 posted: &keyless()?,
@@ -225,7 +224,7 @@ pub(crate) fn take(
                 world: &(),
             };
             let memberships = topics.memberships;
-            routes::receive_changes(memberships, posted, &shared, frontiers, writer, recording)
+            routes::receive_changes(memberships, posted, &shared, books, writer, recording)
         }
         WrittenName::TopicAliases => {
             let shared = routes::Beside {
@@ -234,7 +233,7 @@ pub(crate) fn take(
                 world: &(),
             };
             let aliases = topics.aliases;
-            routes::receive_changes(aliases, posted, &shared, frontiers, writer, recording)
+            routes::receive_changes(aliases, posted, &shared, books, writer, recording)
         }
         WrittenName::Asks => {
             let seats = routes::Beside {
@@ -246,7 +245,7 @@ pub(crate) fn take(
                 &*call.state.asks,
                 posted,
                 &seats,
-                frontiers,
+                books,
                 writer,
                 recording,
             )?;
@@ -261,7 +260,7 @@ pub(crate) fn take(
 /// lines taken alone, and what a taken erasure or question starts is started.
 fn take_lines(
     call: &Call<Poster, Written, Literals>,
-    frontiers: &prodrome_store::store::frontier::Frontiers,
+    books: routes::Books<'_>,
     writer: routes::Writer<'_>,
     recording: routes::Recording<'_>,
 ) -> Result<ReceiptPayload, Refusal> {
@@ -305,7 +304,7 @@ fn take_lines(
         lines,
         &call.body.posted(),
         &beside,
-        frontiers,
+        books,
         writer,
         recording,
     )?;
