@@ -52,7 +52,7 @@ use crate::todoparts::{
     field_word, headline, is_open, kind, markup, said, worded,
 };
 use crate::waiting::InboxRead;
-use crate::zone::{Offset, day_ms, minute, next_day_ms, utc_ms};
+use crate::zone::{Offset, Today, day_ms, minute, next_day_ms, utc_ms};
 use prosopon::{Held, Slot, answered, hold, read, watch};
 use viewtree::Answer;
 
@@ -99,9 +99,10 @@ pub enum Ask {
     Built,
     Thirty,
     Reread,
+    Day,
 }
 
-viewtree::kinded!(Ask: Written, Undo, Built, Thirty, Reread);
+viewtree::kinded!(Ask: Written, Undo, Built, Thirty, Reread, Day);
 
 /// Whether the page must be fetched from the box again: because of a write to this todo that the
 /// page may lack, or because the fold gives another number than the page explains. The fetch waits
@@ -182,7 +183,7 @@ pub struct Model {
     context: Context,
     chain: String,
     id: String,
-    today: NaiveDate,
+    today: Today,
     page: Held<TodoPayload>,
     fold: Reading<Option<Folded>>,
     prices: Prices,
@@ -197,7 +198,7 @@ pub struct Model {
     inset: Inset,
     defer: Deferring,
     level: Levelling,
-    folds: Folds<Part, 3>,
+    folds: Folds<Part, { Part::ALL.len() }>,
     owed: Owed,
     ticking: BTreeMap<usize, bool>,
     restore: Restore,
@@ -237,7 +238,7 @@ impl Model {
     pub(crate) fn open(f: Flags) -> Model {
         let restore = Restore::new(format!("todo/{}/{}", f.chain, f.id), Ends::Top);
         Model {
-            today: day_ms(&f.context.offsets, f.now),
+            today: Today::at(f.now),
             context: f.context,
             chain: f.chain,
             id: f.id,
@@ -274,6 +275,7 @@ impl Model {
             watch(Hold::Shelf, places),
             watch(Hold::Rested, resting),
             watch(Hold::Inset, Local::Inset),
+            self.today.ends(&self.context.offsets, Ask::Day),
         ]
         .into_iter()
         .collect()
@@ -689,9 +691,13 @@ impl Model {
         }
     }
 
+    fn today(&self) -> NaiveDate {
+        self.today.day(&self.context.offsets)
+    }
+
     fn page_now(&self) -> i64 {
         self.instant().unwrap_or_else(|| {
-            self.today
+            self.today()
                 .and_hms_opt(12, 0, 0)
                 .map_or(0, |t| t.and_utc().timestamp_millis())
         })
@@ -868,6 +874,10 @@ impl Model {
             },
             Ask::Undo { of } if pressed(&answer) => self.run(Acting::Undo(of)),
             Ask::Reread | Ask::Undo { .. } => Vec::new(),
+            Ask::Day => {
+                self.today.heard(answer);
+                Vec::new()
+            }
             Ask::Written { write } => match answered::<Kept>(answer) {
                 Ok(Kept {}) => self.done(write),
                 Err(words) => self.refused(write, words),
@@ -1144,7 +1154,7 @@ impl Model {
 
     fn edit_panel(&self, e: &Entry) -> Option<Node<Msg>> {
         e.authored.as_ref().filter(|_| self.writes())?;
-        let form = self.editing.view(self.rows(), self.today).map(Msg::Edit);
+        let form = self.editing.view(self.rows(), self.today()).map(Msg::Edit);
         let sheet = raised(
             Sheeted::Edit,
             "Edit",
@@ -1163,7 +1173,7 @@ impl Model {
             };
             let inner = vec![
                 view! { Div "draftrow" [
-                    form::day("defer-day", "Defer to this date", form::since(self.today), day, said, |d| Msg::Defer(DeferMsg::Day(d))),
+                    form::day("defer-day", "Defer to this date", form::since(self.today()), day, said, |d| Msg::Defer(DeferMsg::Day(d))),
                     view! { Button "addbtn" {Type => "button"} @click(Msg::Defer(DeferMsg::Send)) ["Defer"] },
                 ] },
             ];
@@ -1426,7 +1436,7 @@ impl Model {
         day.parse::<NaiveDate>().map_or_else(
             |_| day.to_owned(),
             |day| {
-                let year = day.year() == self.today.year();
+                let year = day.year() == self.today().year();
                 day.format(if year { "%-d %B" } else { "%-d %B %Y" })
                     .to_string()
             },
@@ -1829,6 +1839,18 @@ mod tests {
             id: "renewcard".to_owned(),
             now: 1_788_000_000_000,
         })
+    }
+
+    /// Every part of the page keeps the fold the person gave it, all of them at once.
+    #[test]
+    fn every_part_stands_as_the_person_folded_it() {
+        let mut m = opened();
+        for part in Part::ALL {
+            Todo::update(&mut m, Msg::Flip(part));
+        }
+        for part in Part::ALL {
+            assert_ne!(m.fold(part), part.unset(), "{part:?}");
+        }
     }
 
     #[derive(Debug, Clone, Copy, PartialEq, Eq)]

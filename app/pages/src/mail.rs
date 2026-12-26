@@ -5,6 +5,7 @@ use components::{Chosen, Go, choice};
 use prodrome_json::FromJson;
 use prosopon::ToastKind;
 use suzatary_api::wire::InboxPayload;
+use suzatary_base::capability::Datetime;
 use suzatary_mail::mail::MailRow;
 use suzatary_triage::wire::triage::{MailWatch, WatchOn, WatchesPayload};
 use ts_rs::TS;
@@ -54,18 +55,23 @@ pub enum Ask {
 
 viewtree::kinded!(Ask: More, Cancel, Reread);
 
-/// `Ended`: the last page came back short.
+/// What Load more asks: the mail before the date of the last row shown.
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum More {
-    Open,
-    Asking,
-    Failed(String),
+    Open { before: Datetime },
+    Asking { before: Datetime },
+    Failed { before: Datetime, why: String },
     Ended,
 }
 
 impl More {
-    fn after(n: usize) -> More {
-        if n < PAGE { More::Ended } else { More::Open }
+    /// The box lists mail without a date last and pages by date, so nothing can be asked after such
+    /// a row, nor after a page that came back short.
+    fn after(page: &[MailRow]) -> More {
+        match page.last().and_then(|r| r.date) {
+            Some(before) if page.len() >= PAGE => More::Open { before },
+            Some(_) | None => More::Ended,
+        }
     }
 }
 
@@ -161,7 +167,7 @@ impl Program for Mail {
             first: Held::loading(),
             watches: Held::loading(),
             after: Vec::new(),
-            more: More::Open,
+            more: More::Ended,
             asks: Heard::default(),
         };
         (model, Vec::new())
@@ -193,21 +199,16 @@ impl Program for Mail {
                 }
                 .href(),
             }],
-            Msg::More if matches!(m.more, More::Asking | More::Ended) => Vec::new(),
-            Msg::More => {
-                m.more = More::Asking;
-                let before = m
-                    .shown()
-                    .last()
-                    .map(|r| r.date)
-                    .map_or_else(String::new, |d| {
-                        d.map_or_else(String::new, suzatary_base::capability::Datetime::isoformat)
-                    });
-                vec![Effect::Get {
-                    ask: Ask::More { after: m.last() },
-                    path: question(&m.flags, &before).path(),
-                }]
-            }
+            Msg::More => match m.more {
+                More::Asking { .. } | More::Ended => Vec::new(),
+                More::Open { before } | More::Failed { before, .. } => {
+                    m.more = More::Asking { before };
+                    vec![Effect::Get {
+                        ask: Ask::More { after: m.last() },
+                        path: question(&m.flags, &before.isoformat()).path(),
+                    }]
+                }
+            },
             Msg::Cancel(id) => {
                 let act = runtime::Act::CancelWatch { watch: id.clone() };
                 vec![runtime::act(Ask::Cancel { id }, act)]
@@ -282,12 +283,12 @@ fn answer(m: &mut Model, input: Input<Hold, Ask>) -> Vec<Effect<Ask>> {
         } => {
             let first = Held::<InboxPayload>::of(reading, behind);
             if let Reading::Val { v } = &first.reading {
-                let older = m.older_than(&v.messages);
-                // Pages the person loaded stay unless the new first page left them nothing to follow.
-                if older.is_empty() {
-                    m.more = More::after(v.messages.len());
+                let was = m.last();
+                m.after = m.older_than(&v.messages);
+                // What was asked after the last row, or refused, stands while that row is the last.
+                if m.after.is_empty() && v.messages.last().map(key).unwrap_or_default() != was {
+                    m.more = More::after(&v.messages);
                 }
-                m.after = older;
                 keeps = kept(&v.messages);
             }
             m.first = first;
@@ -317,14 +318,18 @@ fn answer(m: &mut Model, input: Input<Hold, Ask>) -> Vec<Effect<Ask>> {
             answer,
         } => match answered::<InboxPayload>(answer) {
             Ok(page) => {
-                m.more = More::after(page.messages.len());
+                m.more = More::after(&page.messages);
                 keeps = kept(&page.messages);
                 m.after.extend(page.messages);
                 if let Reading::Val { v } = &mut m.first.reading {
                     v.accounts = page.accounts;
                 }
             }
-            Err(e) => m.more = More::Failed(e),
+            Err(why) => {
+                if let More::Asking { before } = m.more {
+                    m.more = More::Failed { before, why };
+                }
+            }
         },
         Input::Held {
             ask: Hold::Asks,
@@ -447,11 +452,11 @@ fn listing(m: &Model, first: &InboxPayload, watches: &[MailWatch]) -> Vec<Node<M
         view! { Div "maillist" => shown.iter().map(|r| (key(r), row(m, r))) }
     };
     let failed = match &m.more {
-        More::Failed(e) => Some(para("problem", e.as_str())),
-        More::Open | More::Asking | More::Ended => None,
+        More::Failed { why, .. } => Some(para("problem", why.as_str())),
+        More::Open { .. } | More::Asking { .. } | More::Ended => None,
     };
     let foot = (!shown.is_empty() && m.more != More::Ended).then(|| view! { Div "mailfoot" [
-        view! { Button "morebtn" {Type => "button", Disabled => m.more == More::Asking} @click(Msg::More) ["Load more", mark(crate::part::Mark::Chevron)] },
+        view! { Button "morebtn" {Type => "button", Disabled => matches!(m.more, More::Asking { .. })} @click(Msg::More) ["Load more", mark(crate::part::Mark::Chevron)] },
         failed,
     ] });
     let watches = (!watches.is_empty()).then(|| {
