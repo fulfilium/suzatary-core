@@ -100,8 +100,7 @@ pub fn run_keyed(
     let onboarding = gather(args, std::io::stdin().is_terminal())?;
     // Every deployment signs: the box's keys are kept or minted into the secret store the code
     // root declares before the file naming their root is written.
-    let code = Instance::code_root_in(Instance::repo_beside(path, onboarding.repo()), env.code());
-    let secrets = suzatary_io_access::secrets::Secretspec::new(code.join("secretspec.toml"));
+    let secrets = Instance::store_before(path, onboarding.repo(), onboarding.data(), env);
     let keys = keys(&secrets)?;
     let written = written(path, &onboarding, &keys.root().public(), env)?;
     println!("wrote {}", path.display());
