@@ -757,6 +757,7 @@ if [[ -n "${SUZATARY_E2E_LIVE:-}" ]]; then
 fi
 
 echo "==> fixture servers"
+servers_began=$SECONDS
 # Each speaks https, and so `h2`, as the deployment always does: over plain http a browser holds
 # six connections to a host across every tab, and two live tabs' streams take all six. The pair is
 # minted for this run and dies with it: a CA, and a certificate for 127.0.0.1 it signs, served as
@@ -869,6 +870,7 @@ begin copy && start_copy
 for name in "${fixtures[@]}"; do
   if [[ "$name" == copy ]]; then up copy tip; else up "$name" warm; fi
 done
+echo "==> fixture servers (${fixtures[*]}): up in $((SECONDS - servers_began)) s"
 echo "    reads    $(base read) (a viewer, never an actor — its chain cannot move)"
 ! begin proposed || echo "    proposed $(base proposed) (the same viewer, with a card waiting)"
 ! begin shell || echo "    shell    $(base shell) (a writer, its build read from $shell_build)"
