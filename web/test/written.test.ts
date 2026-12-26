@@ -510,3 +510,22 @@ test("a hand-over the box did not answer is posted again by itself, for every st
     Object.assign(globalThis, { fetch: real })
   }
 })
+
+test("a line the box refused for now is posted again when the box's side moves, and only then", async () => {
+  let posts = 0
+  let since = "one"
+  let unsent = true
+  Object.assign(globalThis, { fetch: async () => (posts++, new Response(JSON.stringify({ error: "not yet" }), { status: 409 })) })
+  const store = { ...fake().store, since: () => since, unsent: () => (unsent ? fake().store.unsent() : "[]") } as Written
+  const writes = inert(core, lines({ noun: "line", store, stepped: async () => {} }), () => {})
+  // What a landing starts has ended once a macrotask has run.
+  const heard = async (): Promise<number> => (writes.heard("lines"), await new Promise(done => setTimeout(done, 5)), posts)
+  await writes.handOver("lines")
+  assert.equal(await heard(), 1, "the box said nothing new")
+  since = "two"
+  assert.equal(await heard(), 2, "the box answered something")
+  assert.equal(await heard(), 2, "once for each move")
+  since = "three"
+  unsent = false
+  assert.equal(await heard(), 2, "nothing waits")
+})

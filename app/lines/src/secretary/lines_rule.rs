@@ -185,7 +185,6 @@ impl Held<'_> {
     }
 }
 
-/// What the lines' rule reads beyond the lines.
 pub trait World {
     fn now(&self) -> Datetime;
 
@@ -200,7 +199,6 @@ pub trait World {
     fn release(&self) -> &suzatary_services::plugin::Release;
 }
 
-/// An upload as a person's turn holds it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Upload {
     /// On the box: a turn names it under a name of the tab's.
@@ -386,7 +384,6 @@ fn begins(line: &LineEvent, held: &Held<'_>) -> Result<(), Inadmissible> {
     }
 }
 
-/// Whether a line other than an opening rests on its conversation's opening.
 fn opened(change: &Change<LineEvent>, held: &Held<'_>) -> Result<(), Inadmissible> {
     let line = &change.event;
     let conversation = line.conversation();
@@ -601,8 +598,9 @@ fn said(
     Ok(())
 }
 
-/// Whether the conversation has room for what `change` makes owed: a line that leaves more turns
-/// owed than before is taken only while the owed stay within [`queue::MAX_PENDING`].
+/// Whether the conversation has room for the request `change` makes: a line that leaves more
+/// requests waiting than before is taken only while they stay within [`queue::MAX_PENDING`]. The
+/// answers make room, so the refusal is one the device posts again by itself.
 fn room(change: &Change<LineEvent>, post: &Post<'_, '_, LinesRule>) -> Result<(), Inadmissible> {
     if !matches!(
         change.event.shape(),
@@ -620,8 +618,8 @@ fn room(change: &Change<LineEvent>, post: &Post<'_, '_, LinesRule>) -> Result<()
         .after(post.name, change)
         .map_or(owed, |read| read.owed().len());
     if after > owed && after > queue::MAX_PENDING {
-        return Err(Inadmissible::finally(format!(
-            "{owed} lines already wait for the secretary; say it after they are answered"
+        return Err(Inadmissible::later(format!(
+            "{owed} lines already wait for the secretary; this one goes by itself once they are answered"
         )));
     }
     Ok(())
@@ -649,7 +647,7 @@ fn held_upload(posted: &Attachment, world: &dyn World) -> Result<(), Inadmissibl
     }
 }
 
-/// Whether a stop stops something: a turn beneath it that is owed or a running round covers.
+/// Whether a stop stops something: a turn beneath it that no round covers yet or a running one does.
 fn stops(change: &Change<LineEvent>, held: &Held<'_>) -> Result<(), Inadmissible> {
     if !matches!(change.event.shape(), LineShape::Stopped { .. }) {
         return Ok(());

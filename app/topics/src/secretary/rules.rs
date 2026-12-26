@@ -45,10 +45,7 @@ impl Rule for Conversational {
     fn holds(&self, reading: &Transcript) -> bool {
         match self {
             Conversational::Opening => crate::secretary::set_up::owed(reading).is_some(),
-            Conversational::Answer => reading
-                .owed()
-                .iter()
-                .any(|(_, said)| suzatary_conversations::secretary::queue::wakes(said)),
+            Conversational::Answer => reading.owes_a_round(),
             Conversational::Title => crate::secretary::title::owed(reading.stored()),
         }
     }

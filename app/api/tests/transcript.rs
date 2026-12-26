@@ -1,9 +1,9 @@
 //! The conversations' laws, over conversations generated as the box writes them: the
 //! transcript reads as `Stored::of` over the same lines through the redaction door, the owed
-//! register is `queue::delta`, the standing register is the open proposals, none of them depends
-//! on the order the objects are handed over in, every line prints and parses back, the Prodrome's
-//! own store reads as the one in memory, and two replicas that wrote without seeing each other
-//! read the same once each holds the other's objects.
+//! register is the requests `queue::delta` would send, the standing register is the open
+//! proposals, none of them depends on the order the objects are handed over in, every line prints
+//! and parses back, the Prodrome's own store reads as the one in memory, and two replicas that
+//! wrote without seeing each other read the same once each holds the other's objects.
 
 use std::collections::BTreeMap;
 
@@ -22,16 +22,17 @@ use suzatary_conversations::secretary::model::{ToolCall, Turn};
 use suzatary_conversations::secretary::outcome;
 use suzatary_conversations::secretary::queue;
 use suzatary_conversations::secretary::store::{
-    Decision, Entry, Line, Namer, Rewind, Stored, Title, Unheld,
+    Decision, Entry, Line, Namer, Rewind, Said, Stored, Title, Unheld,
 };
 use suzatary_conversations::secretary::taint::Taint;
 use suzatary_inbox::coding;
 use suzatary_inbox::secretary::inbox;
 use suzatary_inbox::secretary::inbox::ProposalId;
-use suzatary_inbox::secretary::inbox_event::{InboxEvent, Said};
+use suzatary_inbox::secretary::inbox_event;
+use suzatary_inbox::secretary::inbox_event::InboxEvent;
 use suzatary_inbox::secretary::proposal::{Draft, Proposal, Reasons};
 use suzatary_inbox::secretary::responded::{Done, Responded, Tried};
-use suzatary_inbox::secretary::stamp::stamp;
+use suzatary_inbox::secretary::stamp::{Stamp, stamp};
 use suzatary_lines::nothing::Counting;
 use suzatary_lines::secretary::answer::{Answer, BoxLine};
 use suzatary_lines::secretary::line_event::{LineEvent, LineVocabulary};
@@ -59,6 +60,18 @@ fn key(name: &KeyName) -> Words<suzatary_memory::secretary::locked_text::TextKey
         || suzatary_memory::secretary::words::Gone::Missing.into(),
         Words::kept,
     )
+}
+
+/// The conversation as the lines' rule reads it: no key held, so every turn's words are locked.
+fn keyless(memory: &Memory) -> Transcript {
+    let locked = |_: &KeyName| -> Words<suzatary_memory::secretary::locked_text::TextKey> {
+        suzatary_memory::secretary::words::Gone::Missing.into()
+    };
+    let nodes = memory.conversations().lines.nodes().expect("the lines");
+    transcript::transcripts(&nodes, &locked)
+        .expect("folds")
+        .remove(&id())
+        .expect("the conversation")
 }
 
 fn by() -> Actor {
@@ -394,7 +407,7 @@ fn inbox_of(proposals: usize, answers: &[u8], dropped: &[bool]) -> inbox::Fold {
             proposal: object(n),
             at,
             actor: Actor::new("assistant").expect("an actor"),
-            said: Said::Asked(Box::new(asked)),
+            said: inbox_event::Said::Asked(Box::new(asked)),
         };
         let response = match answers.get(n).copied().unwrap_or(0) % 5 {
             0 => None,
@@ -422,7 +435,7 @@ fn inbox_of(proposals: usize, answers: &[u8], dropped: &[bool]) -> inbox::Fold {
                 proposal: object(n),
                 at,
                 actor: owner.clone(),
-                said: Said::Responded(response),
+                said: inbox_event::Said::Responded(response),
             }))
     });
     inbox::Fold::of_chain(&events.collect::<Vec<_>>())
@@ -515,6 +528,8 @@ enum RoundStep {
     Answer,
     /// The owner's stop.
     Stop,
+    /// The answer a tapped read brings back: a request of its own, or the open round's.
+    Look,
 }
 
 fn rounds() -> impl Strategy<Value = Vec<RoundStep>> {
@@ -527,6 +542,7 @@ fn rounds() -> impl Strategy<Value = Vec<RoundStep>> {
             2 => Just(RoundStep::Call),
             3 => Just(RoundStep::Answer),
             1 => Just(RoundStep::Stop),
+            2 => Just(RoundStep::Look),
         ],
         0..40,
     )
@@ -538,8 +554,10 @@ fn rounds() -> impl Strategy<Value = Vec<RoundStep>> {
 struct Rounds {
     /// Each request no round covers yet, and whether it wakes a model.
     queued: Vec<(usize, bool)>,
-    /// What the open round covers and the answers it wrote, if one is open.
-    open: Option<Vec<usize>>,
+    /// The requests the open round covers, and whether each wakes a model, if one is open.
+    open: Option<Vec<(usize, bool)>>,
+    /// The answers of tapped reads: owed like a request, and never shown as queued words.
+    looks: std::collections::BTreeSet<usize>,
 }
 
 impl Rounds {
@@ -557,7 +575,7 @@ impl Rounds {
 
 /// An act line at `second`: the owner's, stamped by the gate, or the box's.
 fn act(second: u32, owners: bool) -> Entry {
-    use suzatary_inbox::secretary::stamp::{Speaker, Stamp};
+    use suzatary_inbox::secretary::stamp::Speaker;
     Entry::Said {
         at: at(second),
         turn: Turn::Act {
@@ -570,6 +588,15 @@ fn act(second: u32, owners: bool) -> Entry {
                 suzatary_signatures::signatures::Seat::Operator,
             ))
         }),
+    }
+}
+
+fn looked() -> Turn {
+    Turn::Tool {
+        verb: "drive_read".into(),
+        answer: "the page".to_owned(),
+        outcome: outcome::Outcome::Answered,
+        files: Vec::new(),
     }
 }
 
@@ -594,7 +621,7 @@ fn answer(second: u32, calling: bool) -> BoxLine {
 
 /// Every step of `script` written as the box writes it, through the claim, the join and the
 /// pushes of an open round, and the model of the rounds it comes to.
-fn answered_by_rounds(script: &[RoundStep]) -> (std::sync::Arc<Transcript>, Rounds) {
+fn answered_by_rounds(script: &[RoundStep]) -> (Memory, Rounds) {
     use suzatary_lines::secretary::run::Runs as _;
     let memory = Memory::default();
     let store = memory.conversations();
@@ -643,7 +670,7 @@ fn answered_by_rounds(script: &[RoundStep]) -> (std::sync::Arc<Transcript>, Roun
                     "a claim begins a round exactly when a request that wakes a model is queued"
                 );
                 if wakes {
-                    model.open = Some(model.queued.drain(..).map(|(turn, _)| turn).collect());
+                    model.open = Some(std::mem::take(&mut model.queued));
                     run = Some(fresh);
                 }
             }
@@ -652,10 +679,10 @@ fn answered_by_rounds(script: &[RoundStep]) -> (std::sync::Arc<Transcript>, Roun
                     continue;
                 };
                 transcript::join(store, &id(), run, now, &|_| true).expect("joins");
-                open.extend(model.queued.drain(..).map(|(turn, _)| turn));
+                open.append(&mut model.queued);
             }
             RoundStep::Call | RoundStep::Answer => {
-                let (Some(open), Some(running)) = (&mut model.open, &run) else {
+                let (Some(_), Some(running)) = (&model.open, &run) else {
                     continue;
                 };
                 let calling = matches!(step, RoundStep::Call);
@@ -666,8 +693,6 @@ fn answered_by_rounds(script: &[RoundStep]) -> (std::sync::Arc<Transcript>, Roun
                 if matches!(step, RoundStep::Answer) {
                     model.open = None;
                     run = None;
-                } else {
-                    open.push(turns);
                 }
                 turns += 1;
             }
@@ -681,9 +706,37 @@ fn answered_by_rounds(script: &[RoundStep]) -> (std::sync::Arc<Transcript>, Roun
                 run = None;
                 turns += 1;
             }
+            RoundStep::Look => {
+                transcript::push_older(store, &id(), &said(second, looked())).expect("pushed");
+                if model.open.is_none() {
+                    model.queued.push((turns, true));
+                    model.looks.insert(turns);
+                }
+                turns += 1;
+            }
         }
     }
-    (transcript::read(store, &id()).expect("read"), model)
+    (memory, model)
+}
+
+/// What a tapped read brings back is owed until a round answers it: no question waits beside it,
+/// so nothing else would wake the secretary. A call's answer inside a round is that round's.
+#[test]
+fn a_tapped_read_s_answer_begins_a_round() {
+    use RoundStep::{Answer, Ask, Claim, Look};
+    let owed = |script: &[RoundStep]| {
+        let (memory, _) = answered_by_rounds(script);
+        transcript::read(memory.conversations(), &id())
+            .expect("read")
+            .owed()
+            .into_iter()
+            .map(|(turn, _)| turn)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(owed(&[Ask, Claim, Answer, Look]), [2]);
+    assert_eq!(owed(&[Ask, Claim, Answer, Look, Claim]), [2]);
+    assert!(owed(&[Ask, Claim, Answer, Look, Claim, Answer]).is_empty());
+    assert_eq!(owed(&[Ask, Claim, Look]), [0]);
 }
 
 proptest! {
@@ -739,7 +792,7 @@ proptest! {
         for entry in weighed {
             let turns = folded.turns.len();
             let weight = suzatary_conversations::secretary::store::Folded::bare(entry).weight;
-            let said = suzatary_conversations::secretary::store::Said::of(entry).is_some();
+            let said = Said::of(entry).is_some();
             let weight = if said {
                 weights.get(turn).copied().unwrap_or(weight)
             } else {
@@ -856,35 +909,39 @@ proptest! {
 
     /// THE OWED LAW OVER ROUNDS: in a conversation the box answers through claims (a claim, its
     /// joins, its answers pushed while it is open, a person's and the owner's turns between them,
-    /// a stop), the owed register is what this script left unanswered, read by a model of the
-    /// rounds that knows nothing of position: a request is owed until a round that covered it
-    /// closes or a stop rests on it, and a round's own answers until it closes. So a question said
-    /// after a round's last join and before its closing reply stays owed, and the state reads it.
+    /// a stop), the owed are the requests this script left unanswered, read by a model of the
+    /// rounds that knows nothing of position: a request that wakes a model is owed until a round
+    /// that covered it closes or a stop rests on it, and nothing else is. So a question said after
+    /// a round's last join and before its closing reply stays owed, and the state reads it. The
+    /// rule reads the same lines without their words, and counts the same requests.
     #[test]
     fn owed_is_the_queue(script in rounds()) {
-        let (read, model) = answered_by_rounds(&script);
+        let (memory, model) = answered_by_rounds(&script);
+        let read = transcript::read(memory.conversations(), &id()).expect("read");
         let owed: Vec<usize> = read.owed().into_iter().map(|(turn, _)| turn).collect();
-        let mut expected: Vec<usize> = model.queued.iter().map(|(turn, _)| *turn).chain(model.open.iter().flatten().copied()).collect();
+        let mut expected: Vec<usize> = model.queued.iter().chain(model.open.iter().flatten()).filter(|(_, wakes)| *wakes).map(|(turn, _)| *turn).collect();
         expected.sort_unstable();
-        prop_assert_eq!(owed, expected, "{:?}", script);
+        prop_assert_eq!(&owed, &expected, "{:?}", script);
+        let locked: Vec<usize> = keyless(&memory).owed().into_iter().map(|(turn, _)| turn).collect();
+        prop_assert_eq!(locked, expected, "without the words: {:?}", script);
         let queued: Vec<usize> = read.queued().into_iter().collect();
-        prop_assert_eq!(queued, model.queued.iter().map(|(turn, _)| *turn).collect::<Vec<_>>());
+        prop_assert_eq!(queued, model.queued.iter().map(|(turn, _)| *turn).filter(|turn| !model.looks.contains(turn)).collect::<Vec<_>>());
         prop_assert_eq!(read.state(), model.state());
     }
 
     /// With no claim written, every close settles everything beneath it, as before claims: the
-    /// owed register is then every turn `queue::delta` would send, and nothing else.
+    /// owed are then the requests among the turns `queue::delta` would send, and nothing else.
     #[test]
     fn without_claims_owed_is_the_positional_queue(script in steps()) {
         let lines = conversation(&script);
         let (_, read) = written(&lines);
         let file = Stored::of(&id(), &through_the_door(&lines)).expect("folds");
         let owed: Vec<_> = read.owed().into_iter().map(|(turn, said)| (turn, said.clone())).collect();
-        let queued: Vec<_> = queue::delta(&file).into_iter().map(|(turn, said)| (turn, said.clone())).collect();
+        let queued: Vec<_> = queue::delta(&file).into_iter().filter(|(_, said)| queue::wakes(said)).map(|(turn, said)| (turn, said.clone())).collect();
         prop_assert_eq!(owed, queued);
     }
 
-    /// THE OWED LAW, by descent: a live turn is owed exactly while no live answer with no calls
+    /// THE OWED LAW, by descent: a live request is owed exactly while no live answer with no calls
     /// and no live stop rests on it or is it. So a stop closes its question in its own one write,
     /// and no reading after that write can call the question owed again.
     #[test]
@@ -915,6 +972,7 @@ proptest! {
         let expected: Vec<usize> = stored
             .live()
             .into_iter()
+            .filter(|(_, said)| queue::wakes(said))
             .map(|(turn, _)| turn)
             .filter(|&turn| !(0..stored.turns.len()).any(|c| closing(c) && rests_on(c, turn)))
             .collect();

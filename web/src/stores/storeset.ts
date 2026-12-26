@@ -132,7 +132,6 @@ export namespace storeset {
   // Every topic store is in the list: a name left out fails to compile here.
   const everyWritten: [Exclude<topics.Store, (typeof WRITTEN)[number]>] extends [never] ? true : never = true
   void everyWritten
-  // Every store this tab writes, and the kind of write each holds for the shell's list of what is not sent yet.
   const PLACE: { readonly [N in stores.Written]: HeldStore } = {
     topics: { type: "Topics" },
     "topic-aliases": { type: "TopicAliases" },
@@ -190,7 +189,7 @@ export namespace storeset {
       {
         told,
         bars,
-        moved: conversations => say({ type: "Moved", conversations }),
+        moved: conversations => (say({ type: "Moved", conversations }), writes.heard("lines")),
         came: (conversations, whole) => say({ type: "Came", conversations, whole }),
         replaced: replaced("lines"),
         firstWhole: () => void reseal(() => Promise.resolve()).catch(failed("lines")),
@@ -450,7 +449,6 @@ export namespace storeset {
     // `text` is a line's JSON as the device's row keeps it; a setup is answered once the box holds it.
     const sealAsked = async (text: string, setUp: boolean, at: string, actor: string): Promise<Told> => {
       const start = performance.now()
-      // Each part of a seal timed on its own (`seal:*`), so a slow Send says which part it waited on.
       const part = async <A>(name: string, f: () => Promise<A>): Promise<A> => {
         const begun = performance.now()
         const a = await f()
@@ -541,7 +539,6 @@ export namespace storeset {
       return asks.store.asked()
     }
 
-    // The acts kept on the device, a write it could not keep said as a keep's is, and heard at once in this tab.
     const acted = async (names: readonly string[]): Promise<void> => {
       const kept = await ownlines.acted(core, names)
       if (kept.type === "Error") say({ type: "Refused", why: `What you did with a refused ${LINE} was not kept on this device (${kept.e}); a reload shows it again.` })
