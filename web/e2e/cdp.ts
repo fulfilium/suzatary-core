@@ -287,7 +287,7 @@ const QUIET = `new Promise((done) => {
   window.__removed ??= (() => {
     let at = -1e9;
     new MutationObserver((records) => { if (records.some((r) => [...r.removedNodes].some((n) => n instanceof Element))) at = performance.now(); }).observe(document.body, { childList: true, subtree: true });
-    document.addEventListener("click", (e) => { if (e.target instanceof Element && e.target.closest(".prosopon-unfolds .prosopon-checkbox, .rowacts .prosopon-button")) at = performance.now(); }, { capture: true });
+    document.addEventListener("click", (e) => { if (e.target instanceof Element && e.target.closest(".prosopon-unfolds :is(.prosopon-checkbox, .prosopon-button), .settledbatch .prosopon-button")) at = performance.now(); }, { capture: true });
     return () => at;
   })();
   const wait = () => { const left = 520 - (performance.now() - window.__removed()); if (left <= 0) done(true); else setTimeout(wait, left); };
