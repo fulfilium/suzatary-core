@@ -63,12 +63,10 @@ impl Persona {
             .replace("{{persona.anchors_table}}", &self.anchors_table())
     }
 
-    /// `["a"]` → `"a"`; `["a", "b"]` → `"a and b"`; `["a", "b", "c"]` → `"a, b and c"`.
     fn english_list(items: &[String]) -> String {
         match items {
             [] => "nothing".to_owned(),
-            [only] => only.clone(),
-            [rest @ .., last] => format!("{} and {last}", rest.join(", ")),
+            some => crate::spelling::listed(some),
         }
     }
 

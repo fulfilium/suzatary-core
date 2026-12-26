@@ -1,19 +1,14 @@
 //! What the box has observed of one connection: the facts its steps are met by.
 
-use crate::secrets::SecretState;
+use crate::secrets::{MailGrants, SecretState};
 use suzatary_health::health::Health;
 use suzatary_mail::mail::address::EmailAddress;
-use suzatary_mail::mail::slot::Slot;
 
 /// The observations a connection's steps read.
 pub struct Seen<'a> {
     pub secret: &'a dyn Fn(&str) -> SecretState,
-    /// Whether the account holds a slot's device-code consent, each a grant of its own.
-    pub held: &'a dyn Fn(Slot, &EmailAddress) -> bool,
-    /// Whether the account holds its authorization-code grant.
-    pub granted: &'a dyn Fn(&EmailAddress) -> bool,
-    /// Where the client of the account's authorization-code grant stands.
-    pub client: &'a dyn Fn(&EmailAddress) -> SecretState,
+    /// The grants the account holds.
+    pub grants: &'a dyn Fn(&EmailAddress) -> MailGrants,
     pub checked: Checked,
     pub reach: &'a super::Reach,
 }

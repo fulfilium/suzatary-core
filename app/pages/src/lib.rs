@@ -78,6 +78,7 @@ pub mod typstlist;
 pub mod unknown;
 pub mod verdict;
 pub mod waiting;
+mod worded;
 pub mod zone;
 
 /// Each page's `Hosted`, with the rehearsal file under `tests/rehearsal/` its first readings' code runs

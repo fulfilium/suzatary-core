@@ -333,19 +333,29 @@ impl Roster {
 
     /// The `[[plugins]]` tables that read accounts: mailboxes, which the mail sync runs.
     pub fn plugins(&self) -> impl Iterator<Item = &str> {
-        self.0.iter().filter_map(|account| match &account.sync {
-            Sync::Plugin(by) => Some(by.plugin.as_str()),
-            Sync::Proton(_) => None,
-        })
+        (self.0.iter().filter_map(MailAccount::plugin)).map(|by| by.plugin.as_str())
     }
 
-    /// A filter naming an absent account is a refusal, not an empty page: the two look identical
-    /// and mean opposite things.
+    /// This roster with one account more, at its end.
+    ///
+    /// # Errors
+    /// What [`Self::new`] refuses of the longer list.
+    pub fn with(mut self, account: MailAccount) -> Result<Self, RosterError> {
+        self.0.push(account);
+        Self::new(self.0)
+    }
+
+    /// This roster without the account at `email`: every rule of [`Self::new`] holds of a part.
+    #[must_use]
+    pub fn without(mut self, email: &str) -> Self {
+        self.0.retain(|account| !account.email.is(email));
+        self
+    }
+
+    /// The account at `email`, in any letter case.
     #[must_use]
     pub fn named(&self, email: &str) -> Option<&MailAccount> {
-        self.0
-            .iter()
-            .find(|account| account.email.as_str() == email)
+        self.0.iter().find(|account| account.email.is(email))
     }
 
     /// Which transport may send as `address`, or `None` when nothing may; the
@@ -365,19 +375,11 @@ impl Roster {
                 });
             }
         }
-        for account in &self.0 {
-            if !account.email.is(address) {
-                continue;
-            }
-            return match &account.sync {
-                Sync::Plugin(by) => Some(Sender::Plugin {
-                    plugin: by.plugin.clone(),
-                    from: account.email.to_string(),
-                }),
-                Sync::Proton(_) => None,
-            };
-        }
-        None
+        let account = self.named(address)?;
+        Some(Sender::Plugin {
+            plugin: account.plugin()?.plugin.clone(),
+            from: account.email.to_string(),
+        })
     }
 
     /// Every address this roster can send from, sorted, so a refusal can name

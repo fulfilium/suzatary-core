@@ -124,7 +124,9 @@ impl Span<'_> {
         let words = text[place].to_owned();
         match self {
             Span::Text => ProseRun::Text { text: words },
-            Span::Reference(reference, names) => crate::named::run(&reference, names),
+            Span::Reference(reference, names) => {
+                ProseRun::Reference(crate::named::run(&reference, names))
+            }
             Span::Url => ProseRun::Url { url: words },
             Span::Held(hint, reach) => {
                 let reach = match reach {

@@ -14,7 +14,7 @@ use suzatary_health::health::plugin::PluginName;
 use suzatary_health::health::{Healths, SourceKey};
 use suzatary_services::plugin::Manifest;
 
-use suzatary_mail::mail::account::{ByPlugin, MailAccount, Proton, Sync};
+use suzatary_mail::mail::account::{ByPlugin, MailAccount, Proton, Roster, Sync};
 use suzatary_mail::mail::sync_report::{AccountSync, SyncReport};
 
 /// One generated deployment and what its stores observed, every name it may hold drawn from
@@ -22,7 +22,7 @@ use suzatary_mail::mail::sync_report::{AccountSync, SyncReport};
 #[derive(Debug, Clone)]
 pub struct World {
     pub jobs: Vec<ModelJob>,
-    pub accounts: Vec<MailAccount>,
+    pub accounts: Roster,
     pub plugins: Vec<Manifest>,
     pub coding: bool,
     pub drive: Vec<suzatary_base::drive_path::DrivePath>,
@@ -42,7 +42,7 @@ impl World {
     pub fn empty() -> Self {
         Self {
             jobs: Vec::new(),
-            accounts: Vec::new(),
+            accounts: Roster::default(),
             plugins: Vec::new(),
             coding: false,
             drive: Vec::new(),
@@ -180,6 +180,12 @@ impl World {
             names,
         )
     }
+}
+
+/// `accounts` as the instance file would declare them.
+#[must_use]
+pub fn roster(accounts: Vec<MailAccount>) -> Roster {
+    Roster::new(accounts).expect("distinct accounts")
 }
 
 /// An account of address `email` and kind `kind`: a plugin account for 1, else Proton.

@@ -79,13 +79,13 @@ fn drawn(call: &Call<Reader, (), ()>) -> Result<Json<wire::Overview>, Refusal> {
     let pushes = timed(part(Part::Pushes), || pushes(state.data.as_path()));
     let phones = phones(caps.devices)?;
     let asked = timed(part(Part::Secrets), || {
-        Asked::of(&state.secrets(caps), &settables, accounts.accounts())
+        Asked::of(&state.secrets(caps), &settables, &accounts)
     });
     let jobs = state.models.jobs();
     let declared = Declared {
         deployment: &state.deployment,
         settables: &settables,
-        accounts: accounts.accounts(),
+        accounts: &accounts,
         jobs: &jobs,
         plugins: &plugins,
         drive: &drive,
@@ -190,11 +190,10 @@ fn stores(
                 .map(|manifest| {
                     let name = manifest.name();
                     let store = match PluginStore::at(plugins.store(name)).read() {
-                        Ok(None) => Store::NotBegun,
                         Ok(Some(store)) if Occurrence::reads(store.inner().schema()) => {
                             Store::Calendar
                         }
-                        Ok(Some(_)) => Store::Other,
+                        Ok(None | Some(_)) => Store::Other,
                         Err(failed) => Store::Unreadable(failed.to_string()),
                     };
                     (name.clone(), store)
