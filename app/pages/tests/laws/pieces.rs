@@ -4,6 +4,7 @@
 
 use std::collections::BTreeMap;
 use std::fs;
+use std::path::{Path, PathBuf};
 
 /// (page, element, raw heads still written there).
 const KNOWN: &[(&str, &str, usize)] = &[
@@ -57,17 +58,28 @@ fn heads(line: &str) -> Vec<&'static str> {
     found
 }
 
+fn sources(dir: &Path) -> Vec<PathBuf> {
+    fs::read_dir(dir)
+        .expect("a directory of the pages' source")
+        .flat_map(|entry| {
+            let path = entry.expect("a directory entry").path();
+            match path.extension() {
+                Some(e) if e == "rs" => vec![path],
+                _ if path.is_dir() => sources(&path),
+                _ => Vec::new(),
+            }
+        })
+        .collect()
+}
+
 fn raw_heads() -> BTreeMap<(String, &'static str), usize> {
-    let src = concat!(env!("CARGO_MANIFEST_DIR"), "/src");
+    let src = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/src"));
     let mut counts = BTreeMap::new();
-    for entry in fs::read_dir(src).expect("the pages' source directory") {
-        let path = entry.expect("a directory entry").path();
-        if path.extension().is_none_or(|e| e != "rs") {
-            continue;
-        }
+    for path in sources(src) {
         let page = path
-            .file_stem()
-            .expect("a file name")
+            .strip_prefix(src)
+            .expect("a file of the pages")
+            .with_extension("")
             .to_string_lossy()
             .into_owned();
         let text = fs::read_to_string(&path).expect("a page's source");
