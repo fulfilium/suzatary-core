@@ -1,8 +1,7 @@
 //! A todo spelled in the tab by `suzatary_api::authored`, over the replica's nodes. The tab holds
 //! no compiler, so markup passes typst's parser here and the chain's door compiles it.
 
-use prodrome_data::instant::datetime_of;
-use prodrome_wasm_exports::wire::{parse_instant, parse_untrusted};
+use prodrome_wasm_exports::wire::parse_untrusted;
 use serde::Deserialize;
 use suzatary_api::authored::{self, Close, Ending, Writing};
 use suzatary_api::wire::{Edited, Levelled, NewTodo, UpdateTodo};
@@ -10,6 +9,7 @@ use suzatary_base::capability::{Datetime, Rejected, Typeset};
 use suzatary_base::zone::Zone;
 use wasm_bindgen::prelude::*;
 
+use crate::lifecycle::instant;
 use crate::{Todos, json, parsed, refused};
 
 #[derive(Deserialize)]
@@ -132,8 +132,7 @@ impl Todos {
         ) -> Result<authored::Written, suzatary_base::refusal::Refusal>,
     ) -> Result<String, JsError> {
         let setting: Setting = parsed("the setting", setting)?;
-        let at = parse_instant("at", at).map_err(refused)?;
-        let at = datetime_of(at).map_err(|e| refused(format!("at: {e}")))?;
+        let at = instant(at)?;
         let untrusted = parse_untrusted(untrusted).map_err(refused)?;
         let (_, sides) = self.0.read().map_err(refused)?;
         let written = write(
@@ -153,7 +152,9 @@ impl Todos {
 #[cfg(test)]
 mod tests {
     use prodrome_data::event::canonical_envelope;
+    use prodrome_data::instant::datetime_of;
     use prodrome_data::policy::Untrusted;
+    use prodrome_wasm_exports::wire::parse_instant;
     use proptest::prelude::*;
     use suzatary_api::wire::{Attachment, Gives, Grouped, Timing};
     use suzatary_base::capability::Parses;

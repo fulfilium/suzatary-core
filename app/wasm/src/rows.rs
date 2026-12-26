@@ -12,8 +12,8 @@ use suzatary_lines::secretary::object_stores;
 use suzatary_lines::wire::lines::ObjectsPayload;
 use suzatary_signatures::chain_skeleton::{self, ChainHeader, ChainSkeleton};
 use suzatary_skeleton::prints::Prints;
-use suzatary_skeleton::replica::{self, Skeletal};
-use suzatary_skeleton::wire::Heads;
+use suzatary_skeleton::reading::Standing;
+use suzatary_skeleton::replica::{self, NotAnAnswer, Skeletal};
 use suzatary_store::replica::held::{Node as _, Said};
 use suzatary_store::replica::objects::{Object, Policy, Printed};
 use suzatary_store::replica::pull::Settles;
@@ -78,13 +78,6 @@ struct Behind {
     weight: u64,
 }
 
-fn names(heads: &[String]) -> Result<BTreeSet<Hash>, String> {
-    heads
-        .iter()
-        .map(|h| Hash::new(h.clone()).map_err(|e| e.to_string()))
-        .collect()
-}
-
 impl<E: Opened> Rows<E> for Object {
     type Answer = ObjectsPayload;
 
@@ -97,7 +90,13 @@ impl<E: Opened> Rows<E> for Object {
             rest: behind.rest,
             size: behind.size,
             weight: behind.weight,
-            heads: names(&objects.heads)?,
+            heads: objects
+                .heads
+                .iter()
+                .cloned()
+                .map(replica::name)
+                .collect::<Result<_, _>>()
+                .map_err(|e| e.to_string())?,
             answer: objects,
         })
     }
@@ -128,25 +127,38 @@ impl<E: Opened> Rows<E> for Object {
     }
 }
 
+/// The skeleton answer in `text`, as its pull reads it.
+pub(crate) fn skeleton_piece<A>(text: &str) -> Result<Piece<A>, String>
+where
+    A: DeserializeOwned,
+    Piece<A>: TryFrom<A, Error = NotAnAnswer>,
+{
+    let answer: A = serde_json::from_str(text).map_err(|e| e.to_string())?;
+    Piece::try_from(answer).map_err(|e| e.to_string())
+}
+
+fn literals<H>(standing: Standing<'_, H>) -> Literals<'_, Skeletal<H>> {
+    match standing {
+        Standing::Whole(literals) => Ok(literals),
+        Standing::Fetching(lacking) => Err(lacking),
+    }
+}
+
+fn lacks<H: Clone>(nodes: Vec<&Skeletal<H>>) -> Vec<Lack<'_>> {
+    nodes
+        .into_iter()
+        .map(|node| Lack {
+            hash: node.name(),
+            size: node.size(),
+        })
+        .collect()
+}
+
 impl Rows<Event> for Skeletal<ChainHeader> {
     type Answer = ChainSkeleton;
 
     fn piece(text: &str) -> Result<Piece<ChainSkeleton>, String> {
-        let a: ChainSkeleton = serde_json::from_str(text).map_err(|e| e.to_string())?;
-        let heads = match &a.heads {
-            // The heads the asker names: no move of the box's to compare a refusal against.
-            Heads::Held => BTreeSet::new(),
-            Heads::These { heads } => names(heads)?,
-        };
-        Ok(Piece {
-            epoch: a.epoch,
-            since: a.since,
-            rest: a.rest as u64,
-            size: a.size as u64,
-            weight: a.weight as u64,
-            heads,
-            answer: a,
-        })
+        skeleton_piece(text)
     }
 
     fn said(
@@ -168,24 +180,12 @@ impl Rows<Event> for Skeletal<ChainHeader> {
     }
 
     fn reading<'r>(rows: Vec<&'r Self>, prints: &'r Prints, _: bool) -> Literals<'r, Self> {
-        match chain_skeleton::standing(&rows, prints) {
-            suzatary_skeleton::reading::Standing::Whole(literals) => Ok(literals),
-            suzatary_skeleton::reading::Standing::Fetching(lacking) => Err(lacking),
-        }
+        literals(chain_skeleton::standing(&rows, prints))
     }
 
     fn lacking<'r>(rows: Vec<&'r Self>, prints: &'r Prints) -> (Vec<Lack<'r>>, Vec<Lack<'r>>) {
-        let named = |nodes: Vec<&'r Self>| {
-            nodes
-                .into_iter()
-                .map(|node| Lack {
-                    hash: node.name(),
-                    size: node.size(),
-                })
-                .collect()
-        };
         let (first, rest) = chain_skeleton::lacking_first(&rows, prints);
-        (named(first), named(rest))
+        (lacks(first), lacks(rest))
     }
 }
 
@@ -197,20 +197,7 @@ impl Rows<InboxEvent> for Skeletal<InboxHeader> {
     const SETTLES: Settles = Settles::Around;
 
     fn piece(text: &str) -> Result<Piece<InboxSkeleton>, String> {
-        let a: InboxSkeleton = serde_json::from_str(text).map_err(|e| e.to_string())?;
-        let heads = match &a.heads {
-            Heads::Held => BTreeSet::new(),
-            Heads::These { heads } => names(heads)?,
-        };
-        Ok(Piece {
-            epoch: a.epoch,
-            since: a.since,
-            rest: a.rest as u64,
-            size: a.size as u64,
-            weight: a.weight as u64,
-            heads,
-            answer: a,
-        })
+        skeleton_piece(text)
     }
 
     fn said(
@@ -227,23 +214,11 @@ impl Rows<InboxEvent> for Skeletal<InboxHeader> {
     }
 
     fn reading<'r>(rows: Vec<&'r Self>, prints: &'r Prints, _: bool) -> Literals<'r, Self> {
-        match inbox_replica::standing(&rows, prints) {
-            suzatary_skeleton::reading::Standing::Whole(literals) => Ok(literals),
-            suzatary_skeleton::reading::Standing::Fetching(lacking) => Err(lacking),
-        }
+        literals(inbox_replica::standing(&rows, prints))
     }
 
     fn lacking<'r>(rows: Vec<&'r Self>, prints: &'r Prints) -> (Vec<Lack<'r>>, Vec<Lack<'r>>) {
-        let named = |nodes: Vec<&'r Self>| {
-            nodes
-                .into_iter()
-                .map(|node| Lack {
-                    hash: node.name(),
-                    size: node.size(),
-                })
-                .collect()
-        };
         let (first, rest) = inbox_replica::lacking_first(&rows, prints);
-        (named(first), named(rest))
+        (lacks(first), lacks(rest))
     }
 }

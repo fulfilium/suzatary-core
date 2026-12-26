@@ -26,11 +26,11 @@ use prodrome_data::instant::{Instant, datetime_of};
 use prodrome_data::policy::Untrusted;
 use prodrome_term::term::Term;
 use prodrome_wasm_exports::wire::History;
-use prodrome_wasm_exports::wire::parse_instant;
 use suzatary_base::capability::Datetime;
 use suzatary_base::thirty::{self, Thirty};
 use suzatary_todo::authoring;
 
+use crate::lifecycle::instant;
 use crate::unrendered::Unrendered;
 use crate::{Chains, Todos, printed, refused};
 
@@ -169,9 +169,7 @@ impl Todos {
 }
 
 fn revising(at: &str, untrusted: &str) -> Result<(Datetime, Untrusted), JsError> {
-    let at = parse_instant("at", at).map_err(refused)?;
-    let at = datetime_of(at).map_err(|e| refused(format!("at: {e}")))?;
-    Ok((at, parse_untrusted(untrusted).map_err(refused)?))
+    Ok((instant(at)?, parse_untrusted(untrusted).map_err(refused)?))
 }
 
 /// A fold's parts, before they are printed.

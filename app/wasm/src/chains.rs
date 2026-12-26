@@ -7,13 +7,12 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use prodrome_data::event::Actor;
-use prodrome_data::instant::datetime_of;
 use prodrome_data::literal::Datetime;
 use prodrome_data::policy::Untrusted;
 use prodrome_fpl::fpl::{self, Stores, link_term};
 use prodrome_term::term::Term;
 use prodrome_wasm_exports::linked::linked_json;
-use prodrome_wasm_exports::wire::{parse_instant, parse_specs, parse_term};
+use prodrome_wasm_exports::wire::{parse_specs, parse_term};
 use prodrome_wasm_exports::{Replica, SideReplica};
 use suzatary_base::chains::ChainName;
 use suzatary_signatures::chain_set::{ChainSet, Content, Readings};
@@ -21,6 +20,7 @@ use suzatary_signatures::wire::signatures::FailedChain;
 use wasm_bindgen::prelude::*;
 
 use crate::left_out::{self, Marks};
+use crate::lifecycle::instant;
 use crate::object_rows::Unread;
 use crate::{Event, json, printed, refused};
 
@@ -81,8 +81,7 @@ impl Chains {
     /// whose functions are `specs` (`{todo: term}`). The caller frees it.
     pub fn linker(&self, specs: &str, at: &str) -> Result<Linker, JsError> {
         let specs = parse_specs(specs).map_err(refused)?;
-        let at = datetime_of(parse_instant("at", at).map_err(refused)?)
-            .map_err(|e| refused(format!("at: {e}")))?;
+        let at = instant(at)?;
         Ok(self.linker_of(specs, at))
     }
 }
