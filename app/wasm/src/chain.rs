@@ -110,7 +110,7 @@ impl Chain {
                         todo_event(&e)
                             .map(|event| (event.todo().as_str().to_owned(), act_words(event)))
                     })?;
-                Some(serde_json::json!({ "name": own.node.name().to_hex(), "words": words, "todo": todo, "why": why }))
+                Some(serde_json::json!({ "name": own.node.name().to_hex(), "turn": own.turn, "words": words, "todo": todo, "why": why }))
             })
             .collect();
         json(&serde_json::json!({
@@ -412,6 +412,45 @@ mod tests {
             .expect("kept");
     }
 
+    #[test]
+    fn a_refused_act_done_again_is_handed_to_the_box_again() {
+        let mut chain = begun();
+        act(&mut chain, "alpha", "first");
+        let first = named(&chain, "alpha");
+        chain.refuse(&posted(&first), "no").expect("refused");
+        act(&mut chain, "alpha", "first");
+        let read = reading(&chain);
+        assert_eq!(read["todos"], serde_json::json!({ "alpha": "Sending" }));
+        let rows: Vec<Vec<serde_json::Value>> =
+            serde_json::from_str(&chain.0.unsent().expect("unsent")).expect("json");
+        let sent: Vec<_> = rows
+            .iter()
+            .flatten()
+            .map(|r| (&r["hash"], &r["turn"]))
+            .collect();
+        assert_eq!(serde_json::json!(sent), serde_json::json!([[first[0], 1]]));
+    }
+
+    /// The post of `names`, each in its first turn.
+    fn posted(names: &[String]) -> String {
+        let turns: Vec<_> = names.iter().map(|name| (name, 0)).collect();
+        serde_json::json!(turns).to_string()
+    }
+
+    /// The box's `receipt` for a post of what `chain` has to send.
+    fn answered(chain: &mut Chain, receipt: &serde_json::Value) {
+        let rows: Vec<Vec<serde_json::Value>> =
+            serde_json::from_str(&chain.0.unsent().expect("unsent")).expect("json");
+        let sent: Vec<_> = rows
+            .iter()
+            .flatten()
+            .map(|r| (&r["hash"], &r["turn"]))
+            .collect();
+        chain
+            .answered(&receipt.to_string(), &serde_json::json!(sent).to_string())
+            .expect("answered");
+    }
+
     fn reading(chain: &Chain) -> serde_json::Value {
         serde_json::from_str(&chain.unsent_reading().expect("read")).expect("json")
     }
@@ -447,15 +486,13 @@ mod tests {
             "since": "Known", "frontier": { "digest": "9".repeat(64), "count": 1 },
             "epoch": 1,
         });
-        chain.answered(&receipt.to_string()).expect("answered");
+        answered(&mut chain, &receipt);
         let frame = chain
             .let_go(&serde_json::json!(named(&chain, "delta")).to_string())
             .expect("planned");
         chain.apply(&frame).expect("kept");
         let gamma = named(&chain, "gamma");
-        chain
-            .refuse(&serde_json::json!(first).to_string(), "no")
-            .expect("refused");
+        chain.refuse(&posted(&first), "no").expect("refused");
         let read = reading(&chain);
         assert_eq!(
             read["todos"],
@@ -497,9 +534,7 @@ mod tests {
             serde_json::from_str(&chain.0.tips().expect("tips")).expect("json")
         };
         assert_eq!(read(&chain)["excluded"], serde_json::json!([]));
-        chain
-            .refuse(&serde_json::json!(sent).to_string(), "no")
-            .expect("refused");
+        chain.refuse(&posted(&sent), "no").expect("refused");
         let rows: Vec<serde_json::Value> =
             serde_json::from_str(&chain.0.standing().expect("rows")).expect("json");
         let marked: Vec<&serde_json::Value> =
@@ -532,7 +567,7 @@ mod tests {
             "heads": [], "adopted": taken, "already": [], "refused": [], "since": "Known",
             "frontier": { "digest": "9".repeat(64), "count": 2 }, "epoch": 1,
         });
-        chain.answered(&receipt.to_string()).expect("answered");
+        answered(&mut chain, &receipt);
 
         let mut box_after = begun();
         act(&mut box_after, "alpha", "a, as the release writes it");
@@ -575,7 +610,7 @@ mod tests {
             "heads": [], "adopted": taken, "already": [], "refused": [], "since": "Known",
             "frontier": { "digest": "9".repeat(64), "count": 2 }, "epoch": 1,
         });
-        chain.answered(&receipt.to_string()).expect("answered");
+        answered(&mut chain, &receipt);
         act(&mut chain, "alpha", "b, made with no network");
         assert_eq!(
             reading(&chain)["stranded"],

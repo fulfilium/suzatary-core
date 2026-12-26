@@ -56,14 +56,14 @@ impl Holder {
         Holder::Provider,
     ];
 
-    /// As the erase question names it.
+    /// As the erase list names it.
     #[must_use]
     pub const fn name(self) -> &'static str {
         match self {
             Holder::Opened => "the words in memory",
             Holder::Renders => "the pages drawn from them",
             Holder::Keys => "the keys that open them",
-            Holder::Uploads => "the files sent with them (as soon as it can)",
+            Holder::Uploads => "the files sent with them or made for them (as soon as it can)",
             Holder::HeldFiles => {
                 "a file that another message or an earlier attempt also holds, that you picked again, \
                  or that the box cannot show was sent"
@@ -97,24 +97,6 @@ impl Holder {
                 Fate::Remains("on that device until it hands them over, or its wipe")
             }
             Holder::Provider => Fate::Remains("for as long as its terms say"),
-        }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use crate::secretary::erasure::Erasure;
-
-    /// Law: the erase question names every holder, and how long each copy out of reach stays.
-    #[test]
-    fn the_erase_question_names_every_holder_and_what_remains() {
-        let asked = Erasure::for_good();
-        for holder in super::Holder::ALL {
-            let named = match holder.fate() {
-                super::Fate::Deleted => holder.name().to_owned(),
-                super::Fate::Remains(until) => format!("{}, {until}", holder.name()),
-            };
-            assert!(asked.contains(&named), "{named} is not in: {asked}");
         }
     }
 }

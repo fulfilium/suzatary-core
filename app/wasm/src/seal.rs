@@ -9,7 +9,7 @@
 use std::collections::BTreeMap;
 use std::sync::Mutex;
 
-use prodrome_data::event::{Actor, Hash};
+use prodrome_data::event::Actor;
 use suzatary_base::capability::Entropy;
 use suzatary_base::conversation_id::ConversationId;
 use suzatary_conversations::nonempty::NonEmpty;
@@ -20,11 +20,12 @@ use suzatary_lines::secretary::object_stores;
 use suzatary_lines::secretary::own_line::OwnLine;
 use suzatary_lines::wire::lines::{NodeHeader, ReceiptPayload};
 use suzatary_store::replica::held::Node as _;
-use suzatary_store::replica::writes::{Answer, Own, Refusal};
+use suzatary_store::replica::writes::{Answer, Own, Turned};
 use wasm_bindgen::prelude::*;
 
 use crate::lifecycle::instant;
 use crate::line_rows::{Step, hashes, name, named};
+use crate::object_rows::{refusals_of, turns};
 use crate::own_row::{Asked as Origin, Record};
 use crate::secretary::Lines;
 use crate::told::Told;
@@ -336,7 +337,8 @@ impl Lines {
                 .and_then(|r| {
                     OwnLine::read(r.literal, &r.keys).map(|node| Own {
                         node,
-                        answer: r.answer,
+                        turn: r.answer.turn,
+                        answer: r.answer.answer,
                     })
                 });
             match read {
@@ -379,11 +381,30 @@ impl Lines {
         json(
             &self
                 .0
-                .unsent(POST_FITS, |own| posted(own).to_string().len() + 1)
+                .unsent(POST_FITS, |own| self.posted(own).to_string().len() + 1)
                 .iter()
-                .map(|piece| piece.iter().map(|own| posted(own)).collect::<Vec<_>>())
+                .map(|piece| piece.iter().map(|own| self.posted(own)).collect::<Vec<_>>())
                 .collect::<Vec<_>>(),
         )
+    }
+
+    fn posted(&self, own: &OwnLine) -> serde_json::Value {
+        let keys = own.keys();
+        let in_order: Vec<&String> = match own {
+            OwnLine::Line { node, .. } => match &node.given().header {
+                NodeHeader::Line { keys: names, .. } => names
+                    .iter()
+                    .filter_map(|name| {
+                        keys.iter()
+                            .find(|(k, _)| k.as_str() == name)
+                            .map(|(_, v)| v)
+                    })
+                    .collect(),
+                NodeHeader::Structure { .. } => Vec::new(),
+            },
+            OwnLine::Signature { .. } => Vec::new(),
+        };
+        serde_json::json!({ "hash": own.name().to_hex(), "turn": self.0.own().turn(own.name()), "literal": own.print(), "keys": in_order, "uploads": own.uploads(), "line": matches!(own, OwnLine::Line { .. }) })
     }
 
     /// `[{hash, standing}]`: each own line the box has not taken or has refused, a signature counted
@@ -421,26 +442,18 @@ impl Lines {
         own_step(&owned, &moved)
     }
 
-    pub fn answered(&mut self, receipt: &str) -> Result<Step, JsError> {
+    /// The box's answer to the post of `posted`, `[[<name>, <turn>], …]`.
+    pub fn answered(&mut self, receipt: &str, posted: &str) -> Result<Step, JsError> {
         let receipt: ReceiptPayload = parsed("receipt", receipt)?;
-        let (owned, moved) = self.0.answered(object_stores::answers(&receipt));
+        let posted = turns(posted)?;
+        let (owned, moved) = self.0.answered(&posted, object_stores::answers(&receipt));
         own_step(&owned, &moved)
     }
 
-    /// The own writes `names` refused for good in the box's words `reason`.
-    pub fn refuse(&mut self, names: &str, reason: &str) -> Result<Step, JsError> {
-        let names = hashes(names, "names")?;
-        let answers: Vec<(Hash, Answer)> = names
-            .into_iter()
-            .map(|name| {
-                let answer = Answer::Refused {
-                    kind: Refusal::Final,
-                    reason: reason.to_owned(),
-                };
-                (name, answer)
-            })
-            .collect();
-        let (owned, moved) = self.0.answered(answers);
+    /// The own writes `posted` refused for good in the box's words `reason`.
+    pub fn refuse(&mut self, posted: &str, reason: &str) -> Result<Step, JsError> {
+        let posted = turns(posted)?;
+        let (owned, moved) = self.0.answered(&posted, refusals_of(&posted, reason));
         own_step(&owned, &moved)
     }
 
@@ -584,25 +597,6 @@ impl Lines {
     }
 }
 
-fn posted(own: &OwnLine) -> serde_json::Value {
-    let keys = own.keys();
-    let in_order: Vec<&String> = match own {
-        OwnLine::Line { node, .. } => match &node.given().header {
-            NodeHeader::Line { keys: names, .. } => names
-                .iter()
-                .filter_map(|name| {
-                    keys.iter()
-                        .find(|(k, _)| k.as_str() == name)
-                        .map(|(_, v)| v)
-                })
-                .collect(),
-            NodeHeader::Structure { .. } => Vec::new(),
-        },
-        OwnLine::Signature { .. } => Vec::new(),
-    };
-    serde_json::json!({ "hash": own.name().to_hex(), "literal": own.print(), "keys": in_order, "uploads": own.uploads(), "line": matches!(own, OwnLine::Line { .. }) })
-}
-
 /// What one post of a tab's writes may carry: the route's count, and its body's bytes less room
 /// for what a post holds beside its objects (its `since`, its brackets, each key's name).
 pub(crate) const POST_FITS: suzatary_store::replica::writes::Fit =
@@ -625,7 +619,10 @@ fn records(
         .map(|own| Record {
             literal: own.node.print().to_owned(),
             keys: own.node.keys(),
-            answer: own.answer.clone(),
+            answer: Turned {
+                turn: own.turn,
+                answer: own.answer.clone(),
+            },
             asked: asked(own),
         })
         .collect();

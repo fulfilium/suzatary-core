@@ -104,7 +104,7 @@ of what the box lacks:
 index and from its disk, with the copy that `upload_read` made for the model. A file that another
 turn still holds goes with the last of them.
 
-This remains when a turn is erased, and the card that asks "Erase these words for good?" names each
+This remains when a turn is erased, and the list under "Erase these words for good?" names each
 place that the box cannot empty (`app/memory/src/secretary/holder.rs`):
 
 - **the assistant's answer**, which is another turn and can quote the page. "Erase" names one turn.

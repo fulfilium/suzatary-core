@@ -165,14 +165,15 @@ pub(crate) struct Tap {
     pub(crate) goes: Goes,
     pub(crate) title: String,
     pub(crate) at: i64,
-    /// The refusals of this todo that stood when the tap was made: only a later one is the tap's.
-    refused: BTreeSet<String>,
+    /// The refusals of this todo that stood when the tap was made, each by object and writing:
+    /// only a later one is the tap's.
+    refused: BTreeSet<(String, u32)>,
 }
 
 impl Tap {
     /// The box's refusal of an act made after this tap was, if any: an older one is of another act.
     fn fresh_refusal<'u>(&self, unsent: &'u Unsents, todo: &'u str) -> Option<&'u Refused> {
-        refusals(unsent, todo).find(|r| !self.refused.contains(&r.name))
+        refusals(unsent, todo).find(|r| !self.refused.contains(&r.writing()))
     }
 
     /// Whether a reading's row for the todo already shows the act's effect. A tending changes no
@@ -209,7 +210,7 @@ impl Taps {
                         goes,
                         title: title.to_owned(),
                         at,
-                        refused: refusals(unsent, todo).map(|r| r.name.clone()).collect(),
+                        refused: refusals(unsent, todo).map(Refused::writing).collect(),
                     },
                 );
             }

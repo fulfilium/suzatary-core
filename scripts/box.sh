@@ -197,7 +197,8 @@ case "$verb $#" in
     else
       printf 'box: installed. So that the units run with nobody logged in:\n  sudo loginctl enable-linger %q\n' "$(id -un)"
       echo 'box: what only root may set (port 443, the certificate): run install --system'
-      echo 'box: then build the app: systemctl --user start suzatary-roots'
+      echo 'box: then pin the app your lock names (AGENT.md 4.8, scripts/followed.sh first), and:'
+      echo 'box:   systemctl --user start suzatary-roots'
     fi
     ;;
   "rollback 0")

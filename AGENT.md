@@ -26,7 +26,7 @@ other step, and say each one before you run it. The times are rough guides.
 | 2 | Put the box and the phone on Tailscale, and turn on MagicDNS and HTTPS certificates (§1) | the Tailscale admin console and the phone | 15 minutes |
 | 3 | Answer `init`'s questions: name, time zone, logins, the box's name, the first mail address ([§4.4](#44-init)) | the box's terminal | 5 minutes |
 | 4 | Sign in to the mail account, and to the model or skip it for the app's card ([§4.5](#45-the-persons-own-steps)) | the box's terminal, or later the phone | 10 minutes |
-| 5 | Install the units: rebuild on NixOS, or run the commands that need `sudo` on another Linux ([§4.8](#48-the-units)) | the box's terminal | 10 minutes, then the first build |
+| 5 | Install the units: rebuild on NixOS, or run the commands that need `sudo` on another Linux ([§4.8](#48-the-units)) | the box's terminal | 10 minutes, then the first download, or a long build |
 | 6 | Trust the phone: run `./suzatary device pair` in their own terminal and type its code on the phone ([§4.10](#410-the-phone)) | the box's terminal, then the phone | 2 minutes |
 
 The rest of this file is the long form: what is needed and why, the rules, the choices,
@@ -48,6 +48,8 @@ take some effort: there is no shortcut for them today.
    On NixOS, add this to the system configuration and run `sudo nixos-rebuild switch`:
    ```nix
    nix.settings.experimental-features = [ "nix-command" "flakes" ];
+   nix.settings.extra-substituters = [ "https://bmabsout.cachix.org" ];
+   nix.settings.extra-trusted-public-keys = [ "bmabsout.cachix.org-1:/GhCEayGQ3NHMIlJiUelQrLtHHXVdGjHtyDz32xNAo4=" ];
    environment.systemPackages = with pkgs; [ git jq pass gnupg ];
    ```
    On Ubuntu, install the tools, then Nix
@@ -83,6 +85,17 @@ take some effort: there is no shortcut for them today.
    Then log out and in again.
    - Check: `nix config show experimental-features` lists `flakes` and `nix-command` (with
      flakes off it fails), and `pass version` prints a version.
+
+   On another Linux than NixOS, then let Nix download the app from the project's public
+   cache instead of building it. Say what this means first: the box runs whatever that
+   cache's key has signed, as it runs what it builds from the repository.
+   ```console
+   $ echo 'extra-substituters = https://bmabsout.cachix.org' | sudo tee -a /etc/nix/nix.conf
+   $ echo 'extra-trusted-public-keys = bmabsout.cachix.org-1:/GhCEayGQ3NHMIlJiUelQrLtHHXVdGjHtyDz32xNAo4=' | sudo tee -a /etc/nix/nix.conf
+   $ sudo systemctl try-restart nix-daemon.service
+   ```
+   The cache holds the app for arm64 boxes (`uname -m` prints `aarch64`), so these download
+   it once the commit they lock is published. An `x86_64` box builds it from source.
 3. **A Tailscale account, with the box and their phone on it.**
    1. Sign up at <https://login.tailscale.com/start>.
    2. Install Tailscale on the box. On NixOS, add `services.tailscale.enable = true;` and
@@ -306,10 +319,8 @@ this before you continue.
 ```console
 $ gpg --batch --passphrase '' --quick-gen-key "Ada's box <box@example.invalid>" default default never
 $ pass init "$(gpg --list-secret-keys --with-colons | awk -F: '/^fpr/ {print $10; exit}')"
-$ ./suzatary tool secretspec config global init
+$ ./suzatary tool secretspec config global init --provider pass --profile default
 ```
-
-At secretspec's prompt, choose `pass`.
 
 - Check: `pass ls` prints `Password Store`, and `./suzatary tool secretspec config
   global show` names `pass`.
@@ -493,11 +504,25 @@ run it again.
 
 #### Start, on both
 
+A new box follows no revision yet, and it runs only one that a person or a deploy
+pinned on it. So the person pins the revision that their committed lock names, once, with
+the script in the checkout from §4.1, naming the address and branch of the app. A lock that
+names another is refused.
+
+```console
+$ bash ~/src/suzatary/scripts/followed.sh first /home/ada/secretary <upstream> master
+```
+
+It prints the branch and the revision. After this, `scripts/deploy.sh` moves the pin, and
+this command refuses. Then start it:
+
 ```console
 $ systemctl --user start suzatary-roots
 ```
 
-The first run builds the app and its tools from source, which takes a long time.
+The first run fetches the app and its tools. An arm64 box whose lock names a commit that
+the project's cache holds downloads them, in a minute or two on a fast line; any other box
+builds them from source, which took about 45 minutes on a 4-core x86_64 machine.
 
 - Check: `systemctl --user show -p Result suzatary-roots` prints `Result=success`, and
   `systemctl --user is-active suzatary-web` prints `active`. From the phone, with

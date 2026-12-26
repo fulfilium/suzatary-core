@@ -9,3 +9,4 @@ cc 7f29f01483c19c692c56e918ec01e95c31d2afdf7847be1cf97e89f6ee3bb2e5 # shrinks to
 cc ece33cbd2efdf9d6d114ed27082121af84ffa9c2a004fd2139918a28034cafd9 # shrinks to before = [Upload(2)], after = [Send { to: 0, files: {2} }, Erase { message: 0, disk: HidesALine }]
 cc addf560a2893d751bb7ad0b4d3265822d049032318d2f0386eb3028e8daa38e1 # shrinks to before = [Upload(1), Send { to: 0, files: {1} }], after = [Upload(2), Upload(0), Send { to: 0, files: {1} }, Send { to: 0, files: {0} }, Erase { message: 2, disk: HidesALine }]
 cc 47c6c987faf3c5b4d47cbb016cd0fe977c52e45aa779ee5f43c5795c6ee3be81 # shrinks to before = [Upload(0), Send { to: 0, files: {0}, ahead: 2, answered: true }, Upload(0)], after = [Erase { message: 0, disk: Works }]
+cc 053aeb8caf65f13d229bd09cdebd6f503d9751b8432afaf53be9684427d214c3 # a message that joins after a file was made does not bring the file back

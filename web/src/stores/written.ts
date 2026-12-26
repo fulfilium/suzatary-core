@@ -67,9 +67,11 @@ export namespace written {
   export type Signed<A> = { readonly type: "Signed"; readonly made: readonly A[] } | { readonly type: "Partly"; readonly made: readonly A[]; readonly why: string }
 
   // In posts the box takes whole, each change beside its signatures, and each line beside its slots' keys, which
-  // travel beside the objects and never in one. `uploads` are the files a line names, which the box holds before it takes it.
-  type Posted = { hash: string; literal: string; keys: readonly string[]; uploads: readonly string[] }
-  const Unsent = d.arr(d.arr(d.obj<Posted>({ hash: d.str, literal: d.str, keys: d.arr(d.str), uploads: d.arr(d.str) })))
+  // travel beside the objects and never in one. `turn` is the writing posted (`Writes`), and `uploads` are the files a line names, which the box holds before it takes it.
+  type Posted = { hash: string; turn: number; literal: string; keys: readonly string[]; uploads: readonly string[] }
+  const Unsent = d.arr(d.arr(d.obj<Posted>({ hash: d.str, turn: d.num, literal: d.str, keys: d.arr(d.str), uploads: d.arr(d.str) })))
+  // The writes of a post as its answer names them: `[[name, turn]]`.
+  const postOf = (posting: readonly Posted[]): string => JSON.stringify(posting.map(o => [o.hash, o.turn]))
   const READY: uploads.Ready = { type: "Ready" }
   const Changes = d.arr(d.obj<{ hash: string; literal: string }>({ hash: d.str, literal: d.str }))
   // The worker has no window: its own timers.
@@ -181,7 +183,7 @@ export namespace written {
           const ready = (await e.ready?.(posting.flatMap(o => o.uploads))) ?? READY
           if (ready.type === "Withheld") {
             const why = `a file this line names is withheld: ${ready.why}`
-            await e.exclusive(() => settled(e, () => e.store.refuse(JSON.stringify(posting.map(o => o.hash)), why)))
+            await e.exclusive(() => settled(e, () => e.store.refuse(postOf(posting), why)))
             continue
           }
           const keys = Object.fromEntries(posting.filter(o => o.keys.length > 0).map(o => [o.hash, o.keys]))
@@ -190,7 +192,7 @@ export namespace written {
             e.store.since(),
             keys,
           )
-          await e.exclusive(() => settled(e, () => e.store.answered(JSON.stringify(receipt))))
+          await e.exclusive(() => settled(e, () => e.store.answered(JSON.stringify(receipt), postOf(posting))))
         } catch (x: unknown) {
           const why = lo.reason(x)
           const then = d.orThrow("failed", telling.failed(e.noun, x instanceof http.ApiError ? x.status : undefined, why), answers.PostFailed)
@@ -199,7 +201,7 @@ export namespace written {
               for (const sentence of then.said) say(sentence)
               return "Stopped"
             case "Refuse":
-              await e.exclusive(() => settled(e, () => e.store.refuse(JSON.stringify(posting.map(o => o.hash)), why)))
+              await e.exclusive(() => settled(e, () => e.store.refuse(postOf(posting), why)))
               break
           }
         }

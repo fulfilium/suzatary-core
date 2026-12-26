@@ -26,7 +26,7 @@ use suzatary_store::store::Reads as _;
 use suzatary_stores::stores::conversations::InMemory;
 use suzatary_testkit::world::Counting;
 
-use crate::kit::at;
+use crate::kit::{at, heard};
 use crate::scene::{handed, land_and_read, opened_box, pulled, question, sealed, unsent_lines};
 
 /// How a tab asks again: as it was, in new words, or in words the rule refuses (none), so the
@@ -626,7 +626,7 @@ fn asked(steps: &[Step]) -> Result<Took, proptest::test_runner::TestCaseError> {
                 .collect()
         };
         let answers = post_lines(the_box, posted, took, sets, &ada)?;
-        let _ = tab.answered(answers);
+        let _ = heard(tab, answers);
         Ok(())
     };
     for (n, step) in steps.iter().enumerate() {
@@ -1034,7 +1034,7 @@ fn an_edit_s_question_after_a_stop_ended_its_round_is_taken() {
 /// What `tab` holds unsent, handed over in one post and answered.
 fn hand_over(lines: &InMemory, tab: &mut HeldReplica, ada: &Actor) -> Vec<(Hash, Answer)> {
     let answers = handed(lines, &unsent_lines(tab), ada);
-    let _ = tab.answered(answers.clone());
+    let _ = heard(tab, answers.clone());
     answers
 }
 
@@ -1145,7 +1145,7 @@ fn a_refused_edit_of_a_question_whose_row_has_not_landed_comes_back_as_an_edit()
     assert_eq!(claimed, transcript::Claimed::Began);
     // The page drew the question as the tab sealed it, and the person edits it.
     let edited = edit_of(&mut tab, asked, vec![asked], 3, 41);
-    let _ = tab.answered(first);
+    let _ = heard(&mut tab, first);
     let answers = hand_over(&lines, &mut tab, &ada);
     assert!(!tab.holds(&asked), "the question's row has not landed");
     every_edit_refused(&answers);
