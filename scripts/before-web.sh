@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
-# The newest release's web bundle: the build a page still runs when the next deploy lands under it.
-# It is `.#suzatary-web` at the newest `v<version>` tag on origin, built by Nix and kept as a root
-# in the git directory, so a second ask builds nothing. Journey 6 of web/e2e/journeys.test.ts
-# loads it, and gate-store.yml keeps a copy for the journeys lane.
+# The newest release's web bundle: `.#suzatary-web` at the newest `v<version>` tag on origin,
+# built by Nix and kept as a root in the git directory, so a second ask builds nothing. Journey 6 of
+# web/e2e/journeys.test.ts loads it where `SUZATARY_E2E_BEFORE` names no bundle, and gate-store.yml
+# keeps a copy for the journeys lane. A deploy names the bundle the box served until the move, which
+# can be of an older release than the newest tag.
 #
 #   scripts/before-web.sh          the bundle's store path
 #   scripts/before-web.sh --tag    the tag alone

@@ -779,7 +779,7 @@ spki="$(openssl x509 -in "$tls/leaf.pem" -pubkey -noout | openssl pkey -pubin -o
 # `read` always starts: it is E2E_BASE.
 wanted() { [[ -z "${SUZATARY_E2E_FIXTURES:-}" || "$1" == read || " $SUZATARY_E2E_FIXTURES " == *" $1 "* ]]; }
 fixtures=(read proposed bootstrap connect links epoch lines rescrub wide calm lone settled planned unrooted split weighted apart stall shell)
-# Journey 6's server needs the newest release's bundle, so only a run of web/e2e/journeys.test.ts starts it.
+# Journey 6's server needs the bundle of a release before, so only a run of web/e2e/journeys.test.ts starts it.
 if [[ ${#names_given[@]} -eq 0 || " ${names_given[*]} " == *" journeys "* ]]; then fixtures+=(before); fi
 # Journey 8 (web/e2e/journeys.test.ts) runs over the deploy's copy; the tree half sets none.
 if [[ -n "${SUZATARY_E2E_COPY:-}" ]] && [[ ${#names_given[@]} -eq 0 || " ${names_given[*]} " == *" journeys "* ]]; then fixtures+=(copy); fi
@@ -837,8 +837,8 @@ if begin shell; then
   cp -r web/dist "$shell_dist"
   start shell -- --build-fixture "$shell_build" --dist "$shell_dist"
 fi
-# Journey 6 (web/e2e/journeys.test.ts): a page loaded from the newest release's bundle
-# ($SUZATARY_E2E_BEFORE, else scripts/before-web.sh builds it), then this tree's deployed under it.
+# Journey 6 (web/e2e/journeys.test.ts): a page loaded from the bundle of a release before
+# ($SUZATARY_E2E_BEFORE, else the newest tag's, which scripts/before-web.sh builds), then this tree's deployed under it.
 # Its build is read from a file per request, as the shell server's.
 before_build="$work/before-build"
 before_dist="$work/before-dist"
