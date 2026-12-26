@@ -1094,6 +1094,24 @@ const IN_THE_WINDOW = `(() => {
   return Object.fromEntries([...seen, ...buttons]);
 })()`;
 
+/** Keeps what stands above the Inbox's pile at each frame that changes it, and each card that comes or goes, for a failed `stillAround` to print. */
+export const RECORD = `(() => {
+  window.__frames = [];
+  const note = (why, what) => window.__frames.push(Math.round(performance.now()) + " " + why + " " + what);
+  const stands = () => {
+    const box = (e) => { const r = e.getBoundingClientRect(); return [e.dataset.conversation ?? e.dataset.field ?? e.className, Math.round(r.top), Math.round(r.height)]; };
+    return JSON.stringify({ y: Math.round(scrollY), h: document.documentElement.scrollHeight, above: [...document.querySelectorAll("header, .legend, .proposals > *, .setupgroup, .proposal[data-conversation]")].map(box) });
+  };
+  let last = "";
+  window.__frame = (why) => { const now = stands(); if (why || now !== last) note(why ?? "frame", now); last = now; };
+  const loop = () => { window.__frame(); requestAnimationFrame(loop); };
+  window.__frame("installed");
+  loop();
+  const cards = (n) => n instanceof Element ? [n, ...n.querySelectorAll("*")].filter((e) => e.matches(".proposal[data-conversation], .proposals, .setupgroup, .inboxpage")).map((e) => e.dataset.conversation ?? e.className) : [];
+  new MutationObserver((ms) => { for (const m of ms) { for (const n of m.removedNodes) for (const c of cards(n)) note("removed", c); for (const n of m.addedNodes) for (const c of cards(n)) note("added", c); } }).observe(document.body, { childList: true, subtree: true });
+  return true;
+})()`;
+
 /**
  * Runs `act` and fails if anything the reader could see moved because of it: each named element in the window keeps its
  * top to the pixel (a pile button also its left and width), except those in `gone`, which the scene's own tap removed, and no layout shift lacks an input.
@@ -1102,9 +1120,10 @@ export async function stillAround(page: Page, act: () => Promise<void>, gone: re
   await page.evaluate(`(() => {
     window.__shifter?.disconnect();
     window.__shifts = [];
+    window.__frame?.("start");
     const where = (r) => [r.left, r.top, r.width, r.height].map(Math.round).join(",");
     const named = (n) => n instanceof Element ? n.tagName.toLowerCase() + [...n.classList].map((c) => "." + c).join("") : String(n);
-    window.__shifter = new PerformanceObserver((l) => window.__shifts.push(...l.getEntries().filter((e) => !e.hadRecentInput && e.value > 0).map((e) => e.value + " " + e.sources.map((s) => named(s.node) + " from " + where(s.previousRect) + " to " + where(s.currentRect)).join("; "))));
+    window.__shifter = new PerformanceObserver((l) => (window.__frame?.("shift"), window.__shifts.push(...l.getEntries().filter((e) => !e.hadRecentInput && e.value > 0).map((e) => e.value + " " + e.sources.map((s) => named(s.node) + " from " + where(s.previousRect) + " to " + where(s.currentRect)).join("; ") + " @" + Math.round(e.startTime)))));
     window.__shifter.observe({ type: "layout-shift" });
     return true;
   })()`);
@@ -1112,8 +1131,10 @@ export async function stillAround(page: Page, act: () => Promise<void>, gone: re
   await act();
   await page.evaluate(SETTLED);
   const later = await page.evaluate<Record<string, number>>(IN_THE_WINDOW);
+  const shifts = await page.evaluate<string[]>(`window.__shifts`);
+  if (shifts.length > 0) console.log((await page.evaluate<string[]>(`window.__frames ?? []`)).join("\n"));
   for (const [name, top] of Object.entries(before)) if (!gone.includes(name)) assert.equal(later[name], top, `${name} was at ${top} and is now at ${later[name]}`);
-  assert.deepEqual(await page.evaluate<string[]>(`window.__shifts`), [], "a layout shift with no input of the reader's");
+  assert.deepEqual(shifts, [], "a layout shift with no input of the reader's");
 }
 
 // Presses Show while the condition is not yet true. For a wait on another writer's reading alone: the person's own act is

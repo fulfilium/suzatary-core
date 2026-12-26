@@ -5,7 +5,7 @@
  */
 
 import assert from "node:assert/strict";
-import { ON_ITS_WAY, OPEN_PILE, PHONE, PILE_STATE, ROWS, SETTLED, WRITE_BASE, askAtTheTerminal, atTheTerminal, converse, doneFromList, fold, freshConversation, openInPlace, openInbox, piledSays, row, rowDone, stillAround, suite, tapped, untilReplica, updatesPicture } from "./harness";
+import { ON_ITS_WAY, OPEN_PILE, PHONE, PILE_STATE, RECORD, ROWS, SETTLED, WRITE_BASE, askAtTheTerminal, atTheTerminal, converse, doneFromList, fold, freshConversation, openInPlace, openInbox, piledSays, row, rowDone, stillAround, suite, tapped, untilReplica, updatesPicture } from "./harness";
 import cast from "../test/cast";
 
 const { todos } = cast.world;
@@ -150,6 +150,7 @@ app.scene("an Inbox answer leaves the list at the tap, is held, and a late answe
   await app.page.waitFor(`fetch("/api/fold").then((r) => r.json()).then((b) => b.entries.some((e) => e.todo === "e2eholdfirst"))`, { timeout: HOLD_MS + 15000 });
   await app.page.waitFor(`${pileWhen(HELD)} + ${pileWhen("on its way")} === 0`, { timeout: 15000 });
   const id = await cardProposed("propose a held late answer");
+  await app.page.evaluate(RECORD);
   await confirmed(id);
   await app.page.evaluate(SETTLED);
   assert.equal(await app.page.evaluate<number>(`document.querySelector('${card(id)}') === null ? 1 : 0`), 1, "the card is out of the list");
