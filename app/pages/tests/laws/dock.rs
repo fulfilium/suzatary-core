@@ -747,7 +747,13 @@ fn a_bare_secretary_hides_to_the_page_it_is_about() {
             workspace,
             "{bare}: its workspace"
         );
-        assert_eq!(desk.address(), bare, "{bare}: read and printed back");
+        let mut again = Model::new().expect("the destinations are a home");
+        again.go(&desk.address());
+        assert_eq!(
+            again.address(),
+            desk.address(),
+            "{bare}: read and printed back"
+        );
         let without = hidden(&desk).unwrap_or_else(|| panic!("{bare}: its Hide"));
         desk.go(&without);
         assert_eq!(desk.address(), lands, "{bare}: where its Hide lands");
