@@ -775,14 +775,26 @@ mkdir -p "$tls"
   cat leaf.pem ca.pem >cert.pem
 )
 spki="$(openssl x509 -in "$tls/leaf.pem" -pubkey -noout | openssl pkey -pubin -outform der | openssl dgst -sha256 -binary | base64)"
-# $SUZATARY_E2E_FIXTURES names the servers a run starts (scripts/look.sh needs eight); empty, all.
-# `read` always starts: it is E2E_BASE.
-wanted() { [[ -z "${SUZATARY_E2E_FIXTURES:-}" || "$1" == read || " $SUZATARY_E2E_FIXTURES " == *" $1 "* ]]; }
-fixtures=(read proposed bootstrap connect links epoch lines rescrub wide calm lone settled planned unrooted split weighted apart stall shell)
-# Journey 6's server needs the newest release's bundle, so only a run of web/e2e/journeys.test.ts starts it.
-if [[ ${#names_given[@]} -eq 0 || " ${names_given[*]} " == *" journeys "* ]]; then fixtures+=(before); fi
+# A run starts the servers its files name (`E2E_BASE_<NAME>`, `E2E_<NAME>_…`), themselves or through the
+# helpers they import; $SUZATARY_E2E_FIXTURES names them instead (scripts/look.sh). `read` always
+# starts: it is E2E_BASE. A server not started is a scene's failure, never a skip (`required`).
+sources=()
+for file in web/e2e/*.ts; do [[ "$file" == *.test.ts || "$file" == *.bench.ts ]] || sources+=("$file"); done
+for name in "${names_given[@]}"; do
+  if [[ -f "web/e2e/$name.bench.ts" ]]; then sources+=("web/e2e/$name.bench.ts"); else sources+=("web/e2e/$name.test.ts"); fi
+done
+((${#names_given[@]})) || sources+=(web/e2e/*.test.ts)
+wanted() {
+  [[ "$1" != read ]] || return 0
+  if [[ -n "${SUZATARY_E2E_FIXTURES:-}" ]]; then
+    [[ " $SUZATARY_E2E_FIXTURES " == *" $1 "* ]]
+  else
+    grep -qE "E2E_(BASE_${1^^}\b|${1^^}_)" "${sources[@]}"
+  fi
+}
+fixtures=(read proposed bootstrap connect links epoch lines rescrub wide calm lone settled planned unrooted split weighted apart stall shell before)
 # Journey 8 (web/e2e/journeys.test.ts) runs over the deploy's copy; the tree half sets none.
-if [[ -n "${SUZATARY_E2E_COPY:-}" ]] && [[ ${#names_given[@]} -eq 0 || " ${names_given[*]} " == *" journeys "* ]]; then fixtures+=(copy); fi
+[[ -z "${SUZATARY_E2E_COPY:-}" ]] || fixtures+=(copy)
 chosen=()
 for name in "${fixtures[@]}"; do if wanted "$name"; then chosen+=("$name"); fi; done
 fixtures=("${chosen[@]}")
