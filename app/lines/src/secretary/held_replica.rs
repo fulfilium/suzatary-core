@@ -16,7 +16,6 @@ use crate::secretary::outline::Rounds;
 use crate::secretary::outlines::{Frontier, Nodes, NotANode, Outlines, Parsed, Scope};
 use crate::secretary::own_line::OwnLine;
 use crate::secretary::row::{self, Row};
-use crate::secretary::sent_files::filed_by;
 use crate::secretary::spoken::Plain;
 use crate::secretary::spoken::Spoken;
 use crate::secretary::step::Step;
@@ -692,7 +691,7 @@ impl HeldReplica {
                 conversation,
                 Entry::Erased {
                     at,
-                    keys: self.slots_of(&self.with_what_was_made(lines.as_slice())?)?,
+                    keys: self.slots_of(lines.as_slice())?,
                     erasure: Erasure::Asked { by: actor.clone() },
                 },
             )?],
@@ -726,40 +725,6 @@ impl HeldReplica {
         owned.extend(self.rested_on(&owned));
         let moved = self.moving(|_| ()).1;
         Ok((owned, name, moved))
-    }
-
-    /// `named`, and beside each answer among them the lookups that made or opened files for it,
-    /// back to where the box began it: a file goes with the last turn that names it, and the
-    /// lookup's turn is not one a person thinks to erase.
-    fn with_what_was_made(&self, named: &[Hash]) -> Result<Vec<Hash>, NotSealed> {
-        let held = |name: &Hash| self.lines.line(name).ok_or(NotSealed::Unseen(*name));
-        let mut all = named.to_vec();
-        for answer in named {
-            let Some((line, parents)) = held(answer)? else {
-                continue;
-            };
-            if Step::of(line.shape()) != Step::Answers {
-                continue;
-            }
-            let mut back = parents.to_vec();
-            let mut seen = BTreeSet::new();
-            while let Some(name) = back.pop() {
-                if !seen.insert(name) {
-                    continue;
-                }
-                let Some((line, parents)) = held(&name)? else {
-                    continue;
-                };
-                if Step::of(line.shape()).bounds_an_answer() {
-                    continue;
-                }
-                if filed_by(line).next().is_some() {
-                    all.push(name);
-                }
-                back.extend(parents);
-            }
-        }
-        Ok(all)
     }
 
     /// The key of every slot the lines `named` hold, each by the key it was first sealed under: what

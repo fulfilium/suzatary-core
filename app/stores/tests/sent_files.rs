@@ -237,8 +237,10 @@ struct Said {
 enum By {
     /// A message a person sent with its files.
     Person { when: u32, answered: bool },
-    /// A verb's answer that made its file.
-    Verb,
+    /// A verb's answer that made its file, with the answer it was made for once the box gave one.
+    Verb { answer: Option<usize> },
+    /// The box's answer to a message.
+    Answer,
 }
 
 impl Said {
@@ -265,13 +267,23 @@ impl Told {
             .filter(move |turn| turn.files.contains(id));
         holding.filter_map(|turn| match turn.by {
             By::Person { when, answered } => Some((when, answered)),
-            By::Verb => None,
+            By::Verb { .. } | By::Answer => None,
         })
+    }
+
+    /// Whether `turn` still names its files: a lookup made for an answer goes with the answer.
+    fn stands(&self, turn: &Said) -> bool {
+        let answer = match turn.by {
+            By::Verb { answer } => answer,
+            By::Person { .. } | By::Answer => None,
+        };
+        !turn.erased && !answer.is_some_and(|answer| self.turns[answer].erased)
     }
 
     /// The files of the turns that stand and that `by` picks.
     fn standing(&self, by: impl Fn(By) -> bool) -> BTreeSet<AttachmentId> {
-        let standing = self.turns.iter().filter(|turn| !turn.erased && by(turn.by));
+        let picked = self.turns.iter().filter(|turn| by(turn.by));
+        let standing = picked.filter(|turn| self.stands(turn));
         standing.flat_map(|turn| turn.files.clone()).collect()
     }
 
@@ -382,8 +394,8 @@ impl World {
     /// The files owed that are not where they are opened from: a message's among the uploads, a
     /// verb's among the model's.
     fn lost(&self) -> BTreeSet<AttachmentId> {
-        let sent = self.told.standing(|by| by != By::Verb);
-        let made = self.told.standing(|by| by == By::Verb);
+        let sent = self.told.standing(|by| matches!(by, By::Person { .. }));
+        let made = self.told.standing(|by| matches!(by, By::Verb { .. }));
         let mut lost: BTreeSet<AttachmentId> = &self.told.owed() - &self.on_the_box();
         lost.extend(&sent - &self.uploads.files());
         lost.extend(&made - &self.uploads.held().copies);
@@ -468,7 +480,7 @@ impl World {
         }
     }
 
-    fn answer(&self, when: u32, to: usize) {
+    fn answer(&mut self, when: u32, to: usize) {
         let answered = Entry::Said {
             at: at(when),
             turn: Turn::Model {
@@ -478,6 +490,16 @@ impl World {
             by: None,
         };
         push_older(self.conversations(), &conversation(to), &answered).expect("answered");
+        let place = self.told.turns.len();
+        for turn in self.told.turns.iter_mut().filter(|turn| turn.to == to) {
+            if let By::Verb {
+                answer: answer @ None,
+            } = &mut turn.by
+            {
+                *answer = Some(place);
+            }
+        }
+        self.told_of(to, By::Answer, BTreeSet::new());
     }
 
     /// A verb of the box makes a file and files it with its answer.
@@ -501,7 +523,7 @@ impl World {
             by: None,
         };
         push_older(self.conversations(), &conversation(to), &looked_up).expect("looked up");
-        self.told_of(to, By::Verb, BTreeSet::from([id]));
+        self.told_of(to, By::Verb { answer: None }, BTreeSet::from([id]));
     }
 
     /// The turn just said, as told.

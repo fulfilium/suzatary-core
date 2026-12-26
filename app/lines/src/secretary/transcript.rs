@@ -1448,7 +1448,7 @@ pub(crate) fn sweep_knowing(
     let _held = conversations.lines.locked()?;
     let graph = conversations.lines.graph()?;
     let left_out = left_out(conversations.lines)?;
-    let files = SentFiles::of(lines_of(graph.objects()), &left_out);
+    let files = SentFiles::of(graph.objects(), &left_out);
     // A key neither holds has nothing left to empty; an unreadable store is asked, and refuses.
     let held = |name: &KeyName| {
         conversations.opened.holds(name) || !matches!(conversations.keys.get(name), Ok(None))

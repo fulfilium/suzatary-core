@@ -10,13 +10,7 @@ use prodrome_data::event::{Actor, Envelope, canonical_envelope};
 use prodrome_store::store::frontier::{Frontiers, KEPT, Since};
 use suzatary_api::routes;
 use suzatary_base::conversation_id::{ConversationId, DEFAULT};
-use suzatary_conversations::secretary::model::Turn;
-use suzatary_conversations::secretary::outcome::Outcome;
 use suzatary_conversations::secretary::store::{Entry, Namer, Title};
-use suzatary_conversations::secretary::tool_name::ToolName;
-use suzatary_conversations::secretary::verb_name::VerbName;
-use suzatary_held::attachment::AttachmentId;
-use suzatary_held::enclosed::{Enclosed, Enclosure};
 use suzatary_lines::secretary::conversations;
 use suzatary_lines::secretary::held_replica::{
     AskedAgain, HeldReplica, NotAnAnswer, Sealing, Seeking,
@@ -149,82 +143,6 @@ fn a_tab_erases_the_words_it_wrote() {
         read.title.get().is_none(),
         "and are erased once the box holds the line"
     );
-}
-
-/// An erasure of an answer names, beside it, the lookups that filed a file for it, back to where
-/// the box began it. A message sent among the lookups hides none; the question and the lookups of
-/// an earlier answer stay.
-#[test]
-fn erasing_an_answer_names_the_lookups_that_filed_for_it() {
-    let lines = opened_box();
-    let asked = || Turn::Person {
-        text: "Send me the letter".to_owned(),
-        references: Vec::new(),
-        attachments: Vec::new(),
-    };
-    let looked = |files: Vec<Enclosed>| Turn::Tool {
-        verb: ToolName::Verb(VerbName::MailPdf),
-        answer: "The letter.".to_owned(),
-        outcome: Outcome::Answered,
-        files,
-    };
-    let letter = || {
-        vec![Enclosed {
-            id: AttachmentId::of(b"%PDF-1.7 letter"),
-            name: "letter.pdf".to_owned(),
-            media: Enclosure::Pdf,
-            size: 15,
-            text: String::new(),
-        }]
-    };
-    let answered = || Turn::Model {
-        text: "Here it is.".to_owned(),
-        calls: Vec::new(),
-    };
-    let turns = [
-        asked(),
-        looked(letter()),
-        answered(),
-        asked(),
-        looked(letter()),
-        asked(),
-        looked(Vec::new()),
-        answered(),
-    ];
-    for (second, turn) in (1..).zip(turns) {
-        let said = Entry::Said {
-            at: at(second),
-            turn,
-            by: None,
-        };
-        transcript::push_older(lines.conversations(), &DEFAULT, &said).expect("said");
-    }
-    let read = || conversations::read(lines.conversations(), &DEFAULT).expect("read");
-    let answer = transcript::read(lines.conversations(), &DEFAULT)
-        .expect("read")
-        .lines()
-        .last()
-        .expect("the answer")
-        .name;
-
-    let mut tab = pulled(&lines);
-    let (erased, _) = sealed(
-        &mut tab,
-        Sealing::Erase {
-            conversation: DEFAULT.clone(),
-            lines: suzatary_conversations::nonempty::NonEmpty::new(answer, Vec::new()),
-        },
-        20,
-        &fixed(10),
-    );
-    let _ = handed_over(&lines, &erased[0].node, &suzatary_testkit::world::ada());
-
-    let gone: Vec<bool> = read()
-        .turns
-        .iter()
-        .map(|said| matches!(said.turn, Turn::Erased { .. }))
-        .collect();
-    assert_eq!(gone, [false, false, false, false, true, false, false, true]);
 }
 
 /// What `keys` open: each slot under its key, any other gone.
