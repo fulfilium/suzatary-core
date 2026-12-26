@@ -223,7 +223,10 @@ fn app_builds_held_says_whether_a_cache_holds_the_app() {
         let scratch = Scratch::new("app-builds-held");
         let out = Command::new("bash")
             .arg(repo().join("scripts/app-builds.sh"))
-            .args(["--held", "git+https://example.invalid/app"])
+            .args([
+                "--held",
+                "git+https://example.invalid/app?ref=master&rev=abc",
+            ])
             .env("PATH", stand_ins(&scratch))
             .env("NIX_CALLS", scratch.join("calls"))
             .env("HELD", held)
@@ -236,5 +239,7 @@ fn app_builds_held_says_whether_a_cache_holds_the_app() {
             String::from_utf8_lossy(&out.stderr)
         );
         assert!(nix_builds(&scratch).is_empty(), "it built");
+        let calls = std::fs::read_to_string(scratch.join("calls")).unwrap_or_default();
+        assert!(calls.contains("?ref=master&rev=abc#suzatary "), "{calls}");
     }
 }

@@ -21,7 +21,8 @@ outputs=(suzatary:bin suzatary-tooling:train suzatary-web:dist suzatary-plugins:
 
 if [[ "${1:-}" == --held && "$#" -eq 2 ]]; then
   names=("${outputs[@]%:*}")
-  said="$(nix build "${names[@]/#/$2#}" --dry-run 2>&1)" || { echo "$said" >&2; exit 1; }
+  # Quoted: bash 5.2 reads an unquoted `&` in a replacement as the matched text.
+  said="$(nix build "${names[@]/#/"$2#"}" --dry-run 2>&1)" || { echo "$said" >&2; exit 1; }
   [[ "$said" != *'will be built'* ]] || exit 75
   exit 0
 fi
