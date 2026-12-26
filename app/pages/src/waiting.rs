@@ -409,6 +409,16 @@ impl Readings {
         }
     }
 
+    /// Whether the card still asks, `None` until its conversation's cards are read. A card that is
+    /// no longer among them asks nothing.
+    #[must_use]
+    pub(crate) fn asks(&self, key: &crate::card::Key) -> Option<bool> {
+        match self.cards.get(&key.conversation)? {
+            Reading::Val { .. } => Some(self.card(key).is_some_and(|r| r.state.asks())),
+            Reading::Loading | Reading::Error { .. } => None,
+        }
+    }
+
     /// A row whose conversation's cards are on their way is not drawn until they are.
     #[must_use]
     pub(crate) fn rows(&self) -> Vec<Row<'_>> {

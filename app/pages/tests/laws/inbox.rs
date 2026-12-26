@@ -283,9 +283,12 @@ fn a_value_typed_on_the_inbox_is_not_kept() {
     );
     let sent: Vec<_> = inbox::Inbox::update(&mut m, inbox::Msg::Card(key, card::Ev::Yes(0)))
         .into_iter()
-        .filter_map(|e| match e {
-            Effect::Other(AppEffect::Act { secret, .. }) => Some(secret.clone()),
-            _ => None,
+        .filter_map(|e| {
+            if let Effect::Other(AppEffect::Act { secret, .. }) = e {
+                Some(secret)
+            } else {
+                None
+            }
         })
         .collect();
     assert_eq!(

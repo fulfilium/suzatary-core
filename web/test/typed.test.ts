@@ -26,11 +26,11 @@ test("a kept value is sent once more, and is then gone", () => {
   assert.equal(t.sent(again, () => ""), null)
 })
 
-test("a kept value is gone once it is forgotten, or the page is left", () => {
+test("a kept value is gone once it is forgotten, or the page goes off screen", () => {
   const forgotten = holding()
   forgotten.forget("setup/0")
   assert.equal(forgotten.sent(again, () => ""), null)
-  const left = holding()
-  left.clear()
-  assert.equal(left.sent(again, () => ""), null)
+  const hidden = holding()
+  hidden.clear()
+  assert.equal(hidden.sent(again, () => ""), null)
 })
