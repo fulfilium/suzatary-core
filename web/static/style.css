@@ -4136,58 +4136,15 @@ h1[tabindex="-1"]:focus {
   color: var(--note);
 }
 
-.settledbatch {
-  padding: var(--s-with) 0 var(--s-0h);
-  border-bottom: 1px solid var(--rule);
-}
-
-.settledbatch:last-of-type {
-  border-bottom: 0;
-}
-
-/* A head line is as tall as a control whether or not it holds one, and its words stand on two lines
-   beside it in every state: the box's answer changes no item's height. */
-.settledbatch[data-pile] {
-  padding-block: var(--s-0h);
-}
-
-.settledhead {
-  display: flex;
-  align-items: center;
-  gap: var(--s-3);
-  min-height: var(--tap);
-  font: var(--t-note);
-}
-
-.settledsaid {
-  flex: 1;
-  min-width: 0;
-  margin: 0;
-}
-
-/* The line is taller than the ring of an item on its way, so the ring comes and goes inside it. */
-.settledline {
-  display: flex;
-  align-items: center;
-  gap: var(--s-with);
-  height: 1.35rem;
-}
-
-.settledwhat {
-  font-weight: 600;
-  color: var(--ink);
-  text-transform: uppercase;
-  letter-spacing: 0.02em;
+/* A way back that has closed keeps its button's place. */
+[data-pile][data-closed] > .prosopon-item-press {
+  visibility: hidden;
 }
 
 .settledwhy {
   margin: var(--s-near) 0 0;
   font: var(--t-note);
   color: var(--ink);
-}
-
-.settledbatch[data-pile] .settledwhy {
-  margin-top: 0;
 }
 
 .proposedobject {
@@ -4430,10 +4387,6 @@ h1[tabindex="-1"]:focus {
 .todo-next > .settledtoday .prosopon-fold {
   color: var(--ink);
   font: var(--t-control);
-}
-
-.todo-next > .settledtoday .settledbody {
-  padding: 0 var(--s-3);
 }
 
 .pastline > .prosopon-fold .prosopon-count {
