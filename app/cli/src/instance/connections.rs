@@ -593,6 +593,7 @@ steps = [
             declared(&path(), &removed, &release())
                 .expect("it reads")
                 .accounts
+                .accounts()
                 .is_empty()
         );
     }

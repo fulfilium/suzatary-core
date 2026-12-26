@@ -2,7 +2,7 @@
 
 use suzatary_health::health::SourceKey;
 use suzatary_health::health::plugin::PluginName;
-use suzatary_mail::mail::account::MailAccount;
+use suzatary_mail::mail::account::Roster;
 use suzatary_mail::mail::account_email::AccountEmail;
 
 /// The world a component implements, by the function it exports.
@@ -32,8 +32,8 @@ pub enum Role {
 impl Role {
     /// The reader role of `table`, when an account names it.
     #[must_use]
-    pub fn reading(table: &PluginName, accounts: &[MailAccount]) -> Option<Self> {
-        accounts.iter().find_map(|account| {
+    pub fn reading(table: &PluginName, accounts: &Roster) -> Option<Self> {
+        accounts.accounts().iter().find_map(|account| {
             let by = account.plugin()?;
             (by.plugin == table.as_str()).then(|| Self::Reader(account.email.clone()))
         })

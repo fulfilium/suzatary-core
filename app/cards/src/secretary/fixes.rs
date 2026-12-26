@@ -45,11 +45,7 @@ impl Fix {
     /// Its act, in its episode.
     #[must_use]
     pub fn owed(&self) -> Owed {
-        let owed = Owed::one(Proposal::Act(self.act()), MISSING);
-        match self.since {
-            Some(since) => owed.since(since),
-            None => owed,
-        }
+        Owed::one(Proposal::Act(self.act()), MISSING).since(self.since)
     }
 }
 

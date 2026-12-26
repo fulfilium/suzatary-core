@@ -289,10 +289,7 @@ fn default_provider(account: &EmailAddress, call: &Call<'_>) -> Result<Provider,
         .configuration
         .declared()
         .map_err(|failed| Refusal::internal(failed.to_string()))?;
-    let held = declared
-        .accounts
-        .iter()
-        .find(|held| held.email.is(account.as_str()))
+    let held = (declared.accounts.named(account.as_str()))
         .ok_or_else(|| Refusal::bad_request("account is no account the instance file declares"))?;
     Ok(Provider::home(&held.sync, &declared.plugins))
 }

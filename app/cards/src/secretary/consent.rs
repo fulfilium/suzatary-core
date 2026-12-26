@@ -22,7 +22,7 @@ pub fn lasts() -> chrono::Duration {
     chrono::Duration::minutes(LASTS_MINUTES)
 }
 
-pub(crate) const LASTS_MINUTES: i64 = 30;
+const LASTS_MINUTES: i64 = 30;
 
 /// The client a consent was opened from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -66,7 +66,7 @@ pub enum Outcome {
 
 impl Outcome {
     #[must_use]
-    pub fn of<B>(taken: &Taken<B>, performed: &Performed) -> Self {
+    pub fn of<S>(taken: &Taken<S>, performed: &Performed) -> Self {
         match (taken, performed) {
             (Taken::Lapsed(_), _) => Outcome::NotOpen,
             (_, Performed::Done(_)) => Outcome::Done,
@@ -90,50 +90,60 @@ pub fn app_link(card: &ProposalId, outcome: Outcome) -> String {
     format!("suzatary://google/{}/{}", card.as_str(), outcome.word())
 }
 
-/// What a consent that is open tells the table which holds it.
-pub trait Pending {
-    fn card(&self) -> &ProposalId;
+/// A consent the box holds open, and the `S` that a callback finishes it with.
+#[derive(Clone, PartialEq, Eq)]
+pub struct Begun<S> {
+    pub card: ProposalId,
     /// Only a callback from this actor is read.
-    fn by(&self) -> &Actor;
+    pub by: Actor,
     /// When it lapses, UTC.
-    fn until(&self) -> NaiveDateTime;
-    /// Whether `card` is its sign-in card or the card it performs again.
-    fn names(&self, card: &ProposalId) -> bool;
-    /// Records where the consent was last opened from.
-    fn opened_from(&mut self, via: Via);
-    /// Where the consent was last opened from.
-    fn via(&self) -> Via;
+    pub until: NaiveDateTime,
+    /// Where it was last opened from.
+    pub via: Via,
     /// The provider's consent page, which carries the state in the clear.
-    fn link(&self) -> &str;
+    pub link: String,
+    pub sign_in: S,
+}
+
+// The link carries the state, and the sign-in the verifier, so neither is printed.
+impl<S> std::fmt::Debug for Begun<S> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Begun")
+            .field("card", &self.card)
+            .field("by", &self.by)
+            .field("until", &self.until)
+            .field("via", &self.via)
+            .finish_non_exhaustive()
+    }
 }
 
 /// What a callback's state found.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Taken<B> {
+pub enum Taken<S> {
     /// Never drawn here, already used, or closed by a restart.
     Unknown,
     /// A consent past its time.
-    Lapsed(B),
+    Lapsed(Begun<S>),
     /// A consent another actor began.
-    NotYours(B),
+    NotYours(Begun<S>),
     /// The consent the callback finishes.
-    Yours(Box<B>),
+    Yours(Box<Begun<S>>),
 }
 
-/// The consents of one kind that the box holds open, by their state.
+/// The consents that the box holds open, by their state.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Open<B>(BTreeMap<State, B>);
+pub struct Open<S>(BTreeMap<State, Begun<S>>);
 
-impl<B> Default for Open<B> {
+impl<S> Default for Open<S> {
     fn default() -> Self {
         Self(BTreeMap::new())
     }
 }
 
-impl<B> Taken<B> {
+impl<S> Taken<S> {
     /// The consent the callback found, whoever it belonged to.
     #[must_use]
-    pub fn begun(&self) -> Option<&B> {
+    pub fn begun(&self) -> Option<&Begun<S>> {
         match self {
             Taken::Unknown => None,
             Taken::Lapsed(begun) | Taken::NotYours(begun) => Some(begun),
@@ -142,46 +152,33 @@ impl<B> Taken<B> {
     }
 }
 
-impl<B: Pending> Open<B> {
+impl<S> Open<S> {
     /// Closes any consent the same card held, so the earlier link opens nothing.
-    pub fn open(&mut self, state: State, begun: B) {
-        self.0.retain(|_, held| held.card() != begun.card());
+    pub fn open(&mut self, state: State, begun: Begun<S>) {
+        self.0.retain(|_, held| held.card != begun.card);
         self.0.insert(state, begun);
     }
 
     /// Marks the consent `card` began as opened from `via`, and returns it.
-    pub fn opened(&mut self, card: &ProposalId, via: Via) -> Option<&B> {
-        let begun = self.0.values_mut().find(|begun| begun.names(card))?;
-        begun.opened_from(via);
+    pub fn opened(&mut self, card: &ProposalId, via: Via) -> Option<&Begun<S>> {
+        let begun = self.0.values_mut().find(|begun| begun.card == *card)?;
+        begun.via = via;
         Some(begun)
     }
 
-    /// The consent `card` began or is retried by, held past its lapse until read.
-    #[must_use]
-    pub fn begun(&self, card: &ProposalId) -> Option<&B> {
-        self.0.values().find(|begun| begun.names(card))
-    }
-
     /// The state is closed whatever it finds, so a replayed code finds nothing.
-    pub fn take(&mut self, state: &State, by: &Actor, now: NaiveDateTime) -> Taken<B> {
+    pub fn take(&mut self, state: &State, by: &Actor, now: NaiveDateTime) -> Taken<S> {
         match self.0.remove(state) {
             None => Taken::Unknown,
-            Some(begun) if begun.by() != by => Taken::NotYours(begun),
-            Some(begun) if now >= begun.until() => Taken::Lapsed(begun),
+            Some(begun) if begun.by != *by => Taken::NotYours(begun),
+            Some(begun) if now >= begun.until => Taken::Lapsed(begun),
             Some(begun) => Taken::Yours(Box::new(begun)),
         }
     }
 
-    /// Closes every lapsed consent, returning its card.
-    pub fn lapse(&mut self, now: NaiveDateTime) -> Vec<ProposalId> {
-        let (lapsed, open): (BTreeMap<_, _>, BTreeMap<_, _>) = std::mem::take(&mut self.0)
-            .into_iter()
-            .partition(|(_, begun)| now >= begun.until());
-        self.0 = open;
-        lapsed
-            .into_values()
-            .map(|begun| begun.card().clone())
-            .collect()
+    /// Closes every lapsed consent.
+    pub fn lapse(&mut self, now: NaiveDateTime) {
+        self.0.retain(|_, begun| now < begun.until);
     }
 }
 
@@ -210,15 +207,15 @@ pub struct Provider<'a> {
 
 /// How a callback that finished no consent ends the card it found.
 #[must_use]
-pub fn refused<B: Pending>(
-    taken: &Taken<B>,
+pub fn refused<S>(
+    taken: &Taken<S>,
     error: Option<&str>,
     provider: Provider<'_>,
 ) -> Option<(ProposalId, Performed)> {
     let Provider { name, again } = provider;
-    let ended = |begun: &B, why: String| {
+    let ended = |begun: &Begun<S>, why: String| {
         Some((
-            begun.card().clone(),
+            begun.card.clone(),
             Performed::Tried(Tried::NotSent {
                 reason: format!("{why}; {again}"),
             }),
@@ -299,61 +296,22 @@ mod tests {
         ProposalId::new(format!("p{n:032x}")).expect("a proposal id")
     }
 
-    /// An open consent as the table sees it, with nothing the provider's page holds beyond its link.
-    #[derive(Debug, Clone, PartialEq, Eq)]
-    struct Held {
-        card: ProposalId,
-        by: Actor,
-        until: NaiveDateTime,
-        via: Via,
-        link: String,
-    }
-
-    impl Pending for Held {
-        fn card(&self) -> &ProposalId {
-            &self.card
-        }
-
-        fn by(&self) -> &Actor {
-            &self.by
-        }
-
-        fn until(&self) -> NaiveDateTime {
-            self.until
-        }
-
-        fn names(&self, card: &ProposalId) -> bool {
-            self.card == *card
-        }
-
-        fn opened_from(&mut self, via: Via) {
-            self.via = via;
-        }
-
-        fn via(&self) -> Via {
-            self.via
-        }
-
-        fn link(&self) -> &str {
-            &self.link
-        }
-    }
-
     const PROVIDER: Provider<'static> = Provider {
         name: "The provider",
         again: "tap the card to ask again",
     };
 
-    fn begun(card_n: u8, by: &str) -> (State, Held) {
+    fn begun(card_n: u8, by: &str) -> (State, Begun<()>) {
         let state = State::draw(&Fixed(card_n)).expect("a state");
         (
             state,
-            Held {
+            Begun {
                 card: card(card_n),
                 by: Actor::new(by).expect("an actor"),
                 until: at(10),
                 via: Via::Browser,
                 link: format!("https://provider.example.test/consent?card={card_n}"),
+                sign_in: (),
             },
         )
     }
@@ -385,9 +343,10 @@ mod tests {
         let (_, begun_three) = begun(3, "ada");
         let (state, _) = begun(4, "ada");
         open.open(state, begun_three);
-        assert!(open.begun(&card(3)).is_some());
-        assert_eq!(open.lapse(at(11)), vec![card(3)]);
-        assert_eq!(open.begun(&card(3)), None);
+        open.lapse(at(9));
+        assert!(open.opened(&card(3), Via::Browser).is_some());
+        open.lapse(at(11));
+        assert_eq!(open.opened(&card(3), Via::Browser), None);
     }
 
     /// A callback naming a state the box never drew, or one already taken, ends no card and
@@ -425,7 +384,7 @@ mod tests {
     fn a_consent_outlasts_a_slow_answer_and_a_slow_reader() {
         let tapped = at(0);
         let (state, begun) = begun(1, "ada");
-        let begun = Held {
+        let begun = Begun {
             until: tapped + lasts(),
             ..begun
         };
@@ -463,7 +422,6 @@ mod tests {
             Some(Via::App)
         );
         assert_eq!(open.opened(&card(2), Via::App), None);
-        assert_eq!(open.begun(&card(1)).map(|begun| begun.via), Some(Via::App));
     }
 
     /// A card tapped again holds one consent: the earlier state finds nothing.
