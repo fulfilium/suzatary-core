@@ -7,6 +7,7 @@ import kv from "./kv"
 import portal from "./portal"
 
 export namespace pushtoken {
+  export const KEY = "suzatary.pushtoken.keyed"
   export const HELD = "suzatary.pushtoken.held"
   export const MOST = 4096
 
@@ -48,27 +49,30 @@ export namespace pushtoken {
       if (typeof e.data === "string" && heard(e.data, portal.fromApp(e.source, e.origin)) !== null) held.set(HELD, e.data)
     })
 
-  let send: (token: string) => void = () => {}
+  let send: (token: string) => Promise<void> = () => Promise.resolve()
 
   // The person's tap: the token the app last told is reported again.
-  export const again = (): void => {
-    if (last !== null && last.token !== null) send(last.token)
-  }
+  export const again = (): Promise<void> => (last === null || last.token === null ? Promise.resolve() : send(last.token))
 
-  // The token is reported once in each load of the page, again after a report that failed, and on a tap.
-  export const install = (report: (token: string) => Promise<unknown>, held: kv.Kv = session): void => {
-    let reported: string | null = null
-    send = token => {
+  // By itself the page reports only a token other than the one it last reported, since each report stays in the asks
+  // store for ever. It remembers a token once the report is kept.
+  export const install = (report: (token: string) => Promise<unknown>, store: kv.Kv = kv.local, held: kv.Kv = session): void => {
+    let reported = store.get(KEY)
+    send = async token => {
       reported = token
-      void report(token).catch(() => {
+      try {
+        await report(token)
+      } catch (e) {
         reported = null
-      })
+        throw e
+      }
+      store.set(KEY, token)
     }
     const take = (next: Told | null): void => {
       if (next === null) return
       last = next
       watchers.forEach(changed => changed())
-      if (next.token !== null && next.token !== reported) send(next.token)
+      if (next.token !== null && next.token !== reported) void send(next.token).catch(() => {})
     }
     take(heard(held.get(HELD), true))
     window.addEventListener("message", (e: MessageEvent) => take(heard(e.data, portal.fromApp(e.source, e.origin))))

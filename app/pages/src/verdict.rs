@@ -17,7 +17,6 @@ pub enum Kind {
     SetRegister,
     Sync,
     PhoneSettings,
-    RegisterPhone,
     Act,
     Endorse,
     Put,
@@ -50,13 +49,12 @@ const fn gone(hidden: viewtree::Verdict) -> Verdicts {
 }
 
 impl Kind {
-    const OWN: [Kind; 17] = [
+    const OWN: [Kind; 16] = [
         Kind::AgainWindow,
         Kind::NewKey,
         Kind::SetRegister,
         Kind::Sync,
         Kind::PhoneSettings,
-        Kind::RegisterPhone,
         Kind::Act,
         Kind::Endorse,
         Kind::Put,
@@ -92,7 +90,6 @@ impl Kind {
             | Kind::SetRegister
             | Kind::Sync
             | Kind::PhoneSettings
-            | Kind::RegisterPhone
             | Kind::Core
             | Kind::Reset => gone(Performs),
             Kind::Press => gone(Drops),
@@ -119,7 +116,6 @@ impl Kind {
             Case::Application(AppEffect::SetRegister { .. }) => Kind::SetRegister,
             Case::Application(AppEffect::Sync) => Kind::Sync,
             Case::Application(AppEffect::PhoneSettings) => Kind::PhoneSettings,
-            Case::Application(AppEffect::RegisterPhone) => Kind::RegisterPhone,
             Case::Application(AppEffect::Act { .. }) => Kind::Act,
             Case::Application(AppEffect::Endorse { .. }) => Kind::Endorse,
             Case::Application(AppEffect::Put { .. }) => Kind::Put,

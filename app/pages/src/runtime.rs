@@ -126,14 +126,9 @@ pub(crate) type Listens<H, A, S = Never> = (Slot<H, A, S>, Sub);
 #[serde(tag = "type")]
 pub enum AppEffect<A> {
     /// The window read again, as a reader that has just come reads it.
-    AgainWindow {
-        id: String,
-        window: Window,
-    },
+    AgainWindow { id: String, window: Window },
     /// Put a new key in this device's place, answered with `null`.
-    NewKey {
-        ask: A,
-    },
+    NewKey { ask: A },
     SetRegister {
         register: Register,
         #[ts(type = "unknown")]
@@ -143,7 +138,6 @@ pub enum AppEffect<A> {
     Sync,
     /// The phone's own notification settings for this app, asked of the app that holds the page.
     PhoneSettings,
-    RegisterPhone,
     /// A write kept in the tab's replica of its store, answered once with `Kept`.
     Act {
         ask: A,
@@ -152,15 +146,9 @@ pub enum AppEffect<A> {
         secret: Secret,
     },
     /// Forget the value kept under `kept`: nothing sends it again.
-    ForgetSecret {
-        kept: String,
-    },
+    ForgetSecret { kept: String },
     /// This device's signature of the registration of `key` for `actor`.
-    Endorse {
-        ask: A,
-        actor: String,
-        key: String,
-    },
+    Endorse { ask: A, actor: String, key: String },
     /// A picked file's bytes kept on the device under their hash, until the box has them.
     Hold {
         #[ts(type = "string")]
@@ -182,14 +170,9 @@ pub enum AppEffect<A> {
         name: String,
     },
     /// A question for the core in the tab's worker, answered once as [`Input::Answered`].
-    Core {
-        ask: A,
-        question: Core,
-    },
+    Core { ask: A, question: Core },
     /// Write the open chain's replica over from the box, dropping exactly the unsent objects named.
-    Reset {
-        losses: Vec<String>,
-    },
+    Reset { losses: Vec<String> },
     /// Say `words` with an Undo for `lasts_ms`, answered once as [`Input::Answered`] with an [`Offered`].
     Undoable {
         ask: A,
@@ -197,13 +180,9 @@ pub enum AppEffect<A> {
         lasts_ms: u64,
     },
     /// Let this page go, then give the page below it this key.
-    Press {
-        key: Keyed,
-    },
+    Press { key: Keyed },
     /// Put the box where its page was kept.
-    Restore {
-        lands: Lands,
-    },
+    Restore { lands: Lands },
 }
 
 impl<A, B> prosopon::Asks<A, B> for AppEffect<A> {
@@ -218,7 +197,6 @@ impl<A, B> prosopon::Asks<A, B> for AppEffect<A> {
             }
             AppEffect::Sync => AppEffect::Sync,
             AppEffect::PhoneSettings => AppEffect::PhoneSettings,
-            AppEffect::RegisterPhone => AppEffect::RegisterPhone,
             AppEffect::Act { ask, act, secret } => AppEffect::Act {
                 ask: f(ask),
                 act,
@@ -636,6 +614,9 @@ pub(crate) enum Act {
     Build { todo: String },
     /// A stored secret, by its handle, for which the box files the card asking for a new value.
     Replace { handle: String },
+    /// This phone's push token, which the box keeps beside this device's key. The page holds its
+    /// SHA-256 alone; the shell holds the token.
+    Register { digest: String },
     /// One Save of the Edit sheet, spelled and sealed likewise.
     Edit {
         chain: String,

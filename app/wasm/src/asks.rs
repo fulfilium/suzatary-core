@@ -2,6 +2,7 @@
 
 use prodrome_data::event::Hash;
 use prodrome_data::schema::Schema as _;
+use sha2::{Digest as _, Sha256};
 use suzatary_memory::secretary::memory::FactId;
 use suzatary_signatures::devices::PushToken;
 use suzatary_stores::asks::{Answer, Ask, AskEvent, SecretHandle, Standing, latest, read};
@@ -37,7 +38,8 @@ pub(crate) enum Spelled {
     },
 }
 
-/// An ask a page draws, as the web spells it: a push token is the shell's, no page's.
+/// An ask a page draws, as the web spells it. A push token is the shell's, no page's, so a page
+/// reads its SHA-256 alone, in hex.
 #[derive(serde::Serialize)]
 #[serde(tag = "type")]
 enum Drawing {
@@ -45,6 +47,7 @@ enum Drawing {
     Retract { node: String },
     CancelWatch { watch: String },
     Build { todo: String },
+    Register { digest: String },
 }
 
 impl Drawing {
@@ -60,7 +63,10 @@ impl Drawing {
             Ask::Build { todo } => Some(Drawing::Build {
                 todo: todo.to_string(),
             }),
-            Ask::Register { .. } | Ask::Replace { .. } => None,
+            Ask::Register { token, .. } => Some(Drawing::Register {
+                digest: hex::encode(Sha256::digest(token.as_str())),
+            }),
+            Ask::Replace { .. } => None,
         }
     }
 }

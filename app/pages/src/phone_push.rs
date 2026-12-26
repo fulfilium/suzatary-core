@@ -26,7 +26,7 @@ pub(crate) enum PhoneApp {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Notice {
+pub(crate) enum Notice<'a> {
     Gets,
     NoPlugin,
     NoSender,
@@ -37,12 +37,13 @@ pub(crate) enum Notice {
     Reads,
     CannotSign,
     Reopen,
-    Register,
+    /// The box holds no token of this phone, and this device can hand it the one of this digest.
+    Register(&'a str),
 }
 
-impl Notice {
+impl<'a> Notice<'a> {
     /// Nothing where there is no phone to speak of, or not enough is known yet.
-    pub(crate) fn of(push: &Push, app: &PhoneApp, signing: &Signing) -> Option<Self> {
+    pub(crate) fn of(push: &Push, app: &'a PhoneApp, signing: &Signing) -> Option<Self> {
         match (app, push) {
             (PhoneApp::Browser | PhoneApp::Unheard, _) => None,
             (
@@ -79,7 +80,7 @@ impl Notice {
                 | Signing::Reads
                 | Signing::Unsupported { .. }
                 | Signing::Unreadable { .. }
-                | Signing::Keyed { .. } => Self::unregistered(signing, Self::Register),
+                | Signing::Keyed { .. } => Self::unregistered(signing, Self::Register(digest)),
             },
         }
     }
@@ -119,7 +120,7 @@ impl Notice {
                 "This phone gets no notifications yet: close the app and open it again so that it \
                  registers."
             }
-            Self::Register => "This phone gets no notifications yet: register it.",
+            Self::Register(_) => "This phone gets no notifications yet: register it.",
         }
     }
 }
@@ -164,7 +165,7 @@ mod tests {
                 Some(Refused),
                 Some(Reopen),
                 Some(Gets),
-                Some(Register)
+                Some(Register("new"))
             ]
         );
         for app in [PhoneApp::Browser, PhoneApp::Unheard] {

@@ -365,6 +365,7 @@ public final class MainActivity extends Activity {
         pairing = null;
         web.setVisibility(View.VISIBLE);
         begin(null);
+        register();
         if (foreground) {
             route.open();
         }

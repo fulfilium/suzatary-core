@@ -11,6 +11,7 @@ import { lifecycleEvent } from "./core"
 import remote from "./remote"
 import time from "../app/time"
 import app from "../app/app"
+import pushtoken from "../app/pushtoken"
 
 const momentOf = (w: When): string => (w.type === "At" ? w.at : time.moment())
 
@@ -94,6 +95,10 @@ export namespace acts {
       case "Build":
       case "Replace":
         await storesync.ask(a, time.moment())
+        return {}
+      // The page names the token by its digest; the shell holds the one the app last told.
+      case "Register":
+        await pushtoken.again()
         return {}
     }
   }

@@ -7,7 +7,7 @@
 
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -157,7 +157,8 @@ app.scene("Settings says in one line whether this phone gets notifications, and 
     ["outdated", { pushToken: PHONE_TOKEN }, sends, "Update the app to see"],
     ["refused", { allowed: false }, sends, "allow them in the phone's settings"],
     ["reopen", { allowed: true }, sends, "close the app and open it again"],
-    ["register", allowed, { type: "Sends", phones: [] }, "register it"],
+    // A token the page has not reported, which the box is told to leave waiting.
+    ["register", { allowed: true, pushToken: `${PHONE_TOKEN}-new` }, { type: "Sends", phones: [] }, "Registering this phone."],
     ["reads", allowed, sends, "this login only reads"],
     ["untrusted", { allowed: true }, sends, "until the box trusts this device"],
     ["cannotsign", { allowed: true }, sends, "this device cannot sign"],
@@ -169,6 +170,11 @@ app.scene("Settings says in one line whether this phone gets notifications, and 
     }
     await app.page.colorScheme("light");
   };
+  const asksSwitch = process.env["E2E_ASKS_SWITCH"] ?? "";
+  const box = (setting: string): void => writeFileSync(asksSwitch, setting);
+  // The tab pulls the box's answer when it hears the network is back.
+  const answered = (words: string): Promise<unknown> =>
+    app.page.waitFor(`(window.dispatchEvent(new Event("online")), ${NOTIFICATIONS}?.textContent.includes(${JSON.stringify(words)}))`, { timeout: 60000 });
   for (const [state, told, push, words] of states) {
     // The last two states: a key the box does not know, which the next scene's trust takes up, and then none.
     if (state === "untrusted" || state === "cannotsign") {
@@ -176,6 +182,7 @@ app.scene("Settings says in one line whether this phone gets notifications, and 
       await app.page.evaluate(`new Promise((done) => { indexedDB.deleteDatabase("suzatary-keys").onsuccess = done; })`);
     }
     const noKeys = state === "cannotsign" ? `crypto.subtle.generateKey = () => Promise.reject(new Error("no Ed25519"));` : "";
+    box(state === "register" ? "hold" : "");
     const stop = await app.page.beforeEveryDocument(asPhone(told, push, state === "reads") + noKeys);
     await app.page.navigate(`${CONNECT}/#/settings`);
     await app.page.reload();
@@ -193,8 +200,17 @@ app.scene("Settings says in one line whether this phone gets notifications, and 
       await shootBoth("back");
     }
     if (state === "register") {
+      box("refuse The box could not keep this phone's token.");
+      await answered("could not keep this phone's token");
+      await shootBoth("register-refused");
+      box("hold");
       await app.page.click(".act-register");
-      await shootBoth("registering");
+      await app.page.waitFor(`${NOTIFICATIONS}.textContent.includes("Registering this phone.") && document.querySelector(".act-register") === null`, { timeout: 5000 });
+      await shootBoth("register-tapped");
+      // The box answers, and this scene's box still says it holds no token.
+      box("");
+      await answered("register it");
+      await shootBoth("register-unheld");
     }
     await stop();
   }
