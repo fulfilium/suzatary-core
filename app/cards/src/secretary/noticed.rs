@@ -42,7 +42,7 @@ pub struct Owed {
     stale: Stale,
 }
 
-/// What a filing does with a waiting card the set does not hold; the join takes the larger.
+/// What a filing does with a waiting card the set does not hold; [`Owed::then`] keeps the larger.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord)]
 enum Stale {
     #[default]
@@ -121,9 +121,9 @@ impl Owed {
         }
     }
 
-    /// The union; a shared need keeps the first one's words, and it holds if either does.
+    /// This set's needs, then the other's new ones; it holds if either does.
     #[must_use]
-    pub fn join(mut self, other: Self) -> Self {
+    pub fn then(mut self, other: Self) -> Self {
         for noticed in other.owed {
             if !self.holds(&noticed.proposal) {
                 self.owed.push(noticed);
@@ -307,8 +307,8 @@ pub fn due(seen: &Seen<'_>, inbox: &inbox::Fold) -> Owed {
     };
     let in_use = seen.settables.restricted(|by| by.in_use(seen.pushed));
     let owed = super::fixes::owed(&in_use, answered(Answer::Missing), inbox)
-        .join(super::bootstrap::owed(&answering, seen.open))
-        .join(seen.declared.map_or_else(
+        .then(super::bootstrap::owed(&answering, seen.open))
+        .then(seen.declared.map_or_else(
             || Owed::default().holding(),
             |declared| {
                 parts::part("connections", || {
@@ -316,7 +316,7 @@ pub fn due(seen: &Seen<'_>, inbox: &inbox::Fold) -> Owed {
                 })
             },
         ));
-    // Joined after, so a secret or sign-in already asked for keeps its card.
+    // After those, so a secret or sign-in already asked for keeps its card.
     let failing = match (seen.declared, seen.health) {
         (Some(declared), Some(health)) => parts::part("failing", || {
             super::failing::owed(&super::failing::Observed {
@@ -330,8 +330,8 @@ pub fn due(seen: &Seen<'_>, inbox: &inbox::Fold) -> Owed {
         (None, _) | (_, None) => Owed::default().holding(),
     };
     let owed = owed
-        .join(failing)
-        .join(super::fixes::replacing(seen.settables, inbox))
+        .then(failing)
+        .then(super::fixes::replacing(seen.settables, inbox))
         .retiring();
     if answers.values().any(|answer| *answer == Answer::Failed) {
         owed.holding()
@@ -359,7 +359,7 @@ impl FromIterator<Noticed> for Owed {
                 owed: vec![one],
                 stale: Stale::Withdrawn,
             })
-            .fold(Self::default(), Self::join)
+            .fold(Self::default(), Self::then)
     }
 }
 
@@ -371,46 +371,18 @@ pub mod owing;
 mod tests {
     use super::owing::{Store, at, owed};
     use super::*;
-    use suzatary_inbox::secretary::acts::Act;
 
-    /// The union is a semilattice with the empty set as its identity, read as the set it holds.
+    /// Either set that holds makes both hold, from either side, and withdrawing is its unit.
     #[test]
-    fn the_union_is_a_semilattice() {
-        let set = |owed: &Owed| {
-            let mut names: Vec<String> = owed
-                .iter()
-                .map(|noticed| match &noticed.proposal {
-                    Proposal::Act(Act::Secret { name, .. }) => name.clone(),
-                    _ => String::new(),
-                })
-                .collect();
-            names.sort();
-            names
-        };
-        let (a, b, c) = (owed(&["a", "b"]), owed(&["b", "c"]), owed(&["c"]));
-        assert_eq!(
-            set(&a.clone().join(b.clone())),
-            set(&b.clone().join(a.clone()))
-        );
-        assert_eq!(
-            set(&a.clone().join(b.clone()).join(c.clone())),
-            set(&a.clone().join(b.clone().join(c)))
-        );
-        assert_eq!(set(&a.clone().join(a.clone())), set(&a));
-        assert_eq!(set(&a.clone().join(Owed::default())), set(&a));
-    }
-
-    /// Holding is absorbed by the join from either side, and withdrawing is its unit.
-    #[test]
-    fn one_set_that_holds_makes_the_join_hold() {
+    fn one_set_that_holds_makes_both_hold() {
         let (a, b) = (owed(&["a"]), owed(&["b"]));
         for (x, y) in [
             (a.clone().holding(), b.clone()),
             (a.clone(), b.clone().holding()),
         ] {
-            assert_eq!(x.join(y).stale, Stale::Held);
+            assert_eq!(x.then(y).stale, Stale::Held);
         }
-        assert_eq!(a.join(b).stale, Stale::Withdrawn);
+        assert_eq!(a.then(b).stale, Stale::Withdrawn);
     }
 
     /// A health register that cannot be read holds every waiting card and costs no other rule

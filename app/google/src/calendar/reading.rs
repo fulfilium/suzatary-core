@@ -75,8 +75,8 @@ impl Calendar {
         read
     }
 
-    /// Both readings at once: the calendars of two stores, each a plugin's own namespace.
-    pub fn join(&mut self, other: Calendar) {
+    /// Adds another plugin's store, once: `unread` is summed.
+    pub fn append(&mut self, other: Calendar) {
         for (id, candidates) in other.occurrences {
             let held = self.occurrences.entry(id).or_default();
             for content in candidates {

@@ -36,7 +36,7 @@ impl suzatary_google::calendar::effect::Calendar for Clocked {
                 continue;
             };
             if Occurrence::reads(store.inner().schema()) {
-                read.join(Reading::of(&frontier(&store.nodes()?)));
+                read.append(Reading::of(&frontier(&store.nodes()?)));
             }
         }
         Ok(read.days(first, count, &|utc| self.zone.wall(utc)))
