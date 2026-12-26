@@ -206,11 +206,7 @@ pub(super) fn code_grant<'a>(
 }
 
 fn signing_in(inbox: &inbox::Fold, act: Act, account: &EmailAddress, why: String) -> Owed {
-    let owed = Owed::one(Proposal::Act(act), why);
-    match connected(inbox, account) {
-        Some(at) => owed.since(at),
-        None => owed,
-    }
+    Owed::one(Proposal::Act(act), why).since(connected(inbox, account))
 }
 
 /// When `account` was last connected from a card.
