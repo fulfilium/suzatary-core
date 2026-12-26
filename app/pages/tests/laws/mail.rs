@@ -216,3 +216,45 @@ proptest! {
         );
     }
 }
+
+/// How many rows the box answers for one page of mail.
+const PAGE: usize = 50;
+
+/// The box lists mail without a date last and pages by date, so a full page that ends in such a
+/// row has no next page to ask for: an empty date would read the first page again.
+#[test]
+fn a_page_that_ends_in_mail_without_a_date_offers_no_more() {
+    let page = |last: Value| {
+        let messages: Vec<Value> = (0..PAGE)
+            .map(|n| {
+                json!({"hash": format!("h{n}"), "id": format!("m{n}@example.test"), "sender": "Ada", "subject": "hello",
+                    "date": "2026-10-01T00:00:00", "container": "INBOX", "account": "work", "disposition": {"kind": "undecided"}, "held": []})
+            })
+            .map(|mut row| {
+                if row["hash"] == format!("h{}", PAGE - 1) {
+                    row["date"] = last.clone();
+                }
+                row
+            })
+            .collect();
+        let (mut rt, _) = Runtime::<mail::Mail>::start(mail::Flags {
+            context: context(true),
+            query: String::new(),
+            account: String::new(),
+        });
+        rt.step(mail::Msg::Host(Box::new(Input::Held {
+            whose: viewtree::Whose::Outside,
+            at: None,
+            ask: mail::Hold::First,
+            reading: Reading::Val {
+                v: Answer::Done {
+                    body: Text::printed(&json!({"q": "", "accounts": [], "messages": messages})),
+                },
+            },
+            behind: None,
+        })));
+        rt.step(mail::Msg::More).1.len()
+    };
+    assert_eq!(page(json!("2026-09-01T00:00:00")), 1);
+    assert_eq!(page(json!("")), 0);
+}
