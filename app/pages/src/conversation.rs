@@ -1079,10 +1079,19 @@ fn hear_late(m: &mut Model, reading: Reading<Answer>) -> Vec<Effect> {
 fn connected(m: &mut Model, now: Connection) -> Vec<Effect> {
     let was = std::mem::replace(&mut m.connection, now);
     let mut effects = match (now, &m.held) {
-        (Connection::Reaching, Held::NotHere(..) | Held::Unheard | Held::Refused(_)) => {
-            vec![again_window(m)]
-        }
-        (Connection::Reaching, Held::Loading | Held::Failed(_) | Held::Loaded { .. })
+        (
+            Connection::Reaching,
+            Held::NotHere(..)
+            | Held::Unheard
+            | Held::Refused(_)
+            | Held::Loaded {
+                problem: Some(_), ..
+            },
+        ) => vec![again_window(m)],
+        (
+            Connection::Reaching,
+            Held::Loading | Held::Failed(_) | Held::Loaded { problem: None, .. },
+        )
         | (Connection::Lost, _) => Vec::new(),
     };
     if (was, now) == (Connection::Lost, Connection::Reaching) {
@@ -1455,6 +1464,8 @@ fn asked(m: &mut Model, ask: Ask, a: Answer) -> Vec<Effect> {
         }
     }
 }
+
+const AWAY: &str = "This conversation is not on this device. It comes when the box is back.";
 
 fn not_here(lines: u32, why: &str) -> String {
     format!(
@@ -2190,6 +2201,9 @@ fn transcript(m: &Model) -> Node<Msg> {
         Option<Node<Msg>>,
     );
     let (problem, nothere, unplaced, earlier, rounds_node): Parts = match &m.held {
+        Held::Unheard if m.connection == Connection::Lost && m.sent.is_none() => {
+            (None, Some(AWAY.to_owned()), Vec::new(), false, None)
+        }
         Held::Loading | Held::Unheard => (
             None,
             None,
@@ -2238,8 +2252,10 @@ fn transcript(m: &Model) -> Node<Msg> {
             )
         }
     };
-    let coming = (matches!(m.held, Held::Loading | Held::Unheard) && m.sent.is_none())
-        .then(|| chrome::placeholder(Shape::Turns));
+    // A conversation that is not coming, which `nothere` then says, draws no loading picture.
+    let coming =
+        (matches!(m.held, Held::Loading | Held::Unheard) && m.sent.is_none() && nothere.is_none())
+            .then(|| chrome::placeholder(Shape::Turns));
     let held = matches!(m.anchor, Anchor::Question(_));
     view! { Div "transcriptcontent" [
         coming,
@@ -2434,6 +2450,34 @@ mod tests {
                 _ => None,
             })
             .collect()
+    }
+
+    /// Only the window knows which words an open conversation lacks, so the box's return asks
+    /// for it, moved or not.
+    #[test]
+    fn back_in_reach_the_page_asks_for_the_words_it_lacks() {
+        let mut rt = page();
+        drawn_whole(&mut rt, window(1));
+        let lacking = Msg::Host(Box::new(Input::Held {
+            whose: viewtree::Whose::Outside,
+            at: None,
+            ask: Hold::Window,
+            reading: Reading::Val {
+                v: Answer::Done {
+                    body: Text::printed(&json!({"type": "NotHere", "lines": 1, "why": "no reach"})),
+                },
+            },
+            behind: None,
+        }));
+        drawn_whole(&mut rt, lacking);
+        let ask = Stream::Conversation;
+        stepped(&mut rt, Msg::Host(Box::new(Input::Lost { ask })));
+        let back = stepped(&mut rt, Msg::Host(Box::new(Input::Opened { ask })));
+        assert!(
+            back.iter()
+                .any(|e| matches!(e, Effect::Other(AppEffect::AgainWindow { .. }))),
+            "{back:?}"
+        );
     }
 
     /// An own line's words are a function of the box's last ruling on it and of whether the box
