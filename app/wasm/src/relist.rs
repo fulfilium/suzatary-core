@@ -117,26 +117,9 @@ mod tests {
     use super::*;
     use proptest::prelude::*;
 
-    /// The loop the worker ran before this machine: `reads[i]` is what the (i+1)th read of the
-    /// list lacked and `came[i]` how the ith fetch ended. Answers the fetches asked and the
-    /// read that was answered.
-    fn old(reads: &[Vec<String>], came: &[bool]) -> (Vec<Vec<String>>, usize) {
-        let mut fetched = Vec::new();
-        let mut at = 0;
-        let mut asked = String::new();
-        while !reads[at].is_empty() && reads[at].join(",") != asked {
-            asked = reads[at].join(",");
-            fetched.push(reads[at].clone());
-            let ok = came[fetched.len() - 1];
-            at += 1;
-            if !ok {
-                break;
-            }
-        }
-        (fetched, at)
-    }
-
-    fn new(reads: &[Vec<String>], came: &[bool]) -> (Vec<Vec<String>>, usize) {
+    /// `reads[i]` is what the (i+1)th read of the list lacked and `came[i]` how the ith fetch
+    /// ended. Answers the fetches asked and the read that was answered.
+    fn run(reads: &[Vec<String>], came: &[bool]) -> (Vec<Vec<String>>, usize) {
         let mut state = State::Reading { asked: Vec::new() };
         let mut fetched = Vec::new();
         for (at, need) in reads.iter().enumerate() {
@@ -166,11 +149,16 @@ mod tests {
     }
 
     proptest! {
-        /// A list asked while its lines come in: the fetches asked and the read answered are the
-        /// old loop's, over any run of reads and fetch outcomes.
+        /// A list is answered by a read that lacks nothing, lacks what was just fetched, or
+        /// follows a failed fetch, and by no earlier read: no read asks for ever.
         #[test]
-        fn agrees_with_the_loop_it_replaced((reads, came) in script()) {
-            prop_assert_eq!(new(&reads, &came), old(&reads, &came));
+        fn a_list_is_answered_by_the_first_read_a_fetch_cannot_better((reads, came) in script()) {
+            let (fetched, answered) = run(&reads, &came);
+            prop_assert_eq!(&fetched[..], &reads[..answered]);
+            let ends = |at: usize| {
+                reads[at].is_empty() || at > 0 && (!came[at - 1] || reads[at] == reads[at - 1])
+            };
+            prop_assert_eq!((0..reads.len()).find(|at| ends(*at)), Some(answered));
         }
     }
 }
