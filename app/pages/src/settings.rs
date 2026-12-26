@@ -163,13 +163,12 @@ impl Act {
                     code: code.clone(),
                 })),
             ),
-            Act::Replace { handle } => Effect::Other(AppEffect::Act {
-                act: runtime::Act::Replace {
+            Act::Replace { handle } => runtime::act(
+                Ask::Run(self.clone()),
+                runtime::Act::Replace {
                     handle: handle.clone(),
                 },
-                ask: Ask::Run(self.clone()),
-                secret: runtime::Secret::None,
-            }),
+            ),
         }
     }
 }

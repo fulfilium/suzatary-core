@@ -13,9 +13,7 @@ use crate::chrome::{self, Chrome, Masthead, Shape, callout, counted, empty, link
 use crate::pending::{Asks, Heard};
 use crate::places::{Place, Question};
 use crate::runtime::Opened;
-use crate::runtime::{
-    self, AppEffect, Context, Effect, Gate, Input, Kept, Listening, Local, Secret,
-};
+use crate::runtime::{self, Context, Effect, Gate, Input, Kept, Listening, Local};
 use prosopon::Nothing;
 use prosopon::{Held, Slot, answered, hold, read, watch};
 
@@ -58,9 +56,8 @@ impl Act {
             | runtime::Act::Replace { .. }
             | runtime::Act::Add { .. }
             | runtime::Act::Update { .. }
-            | runtime::Act::Membership { .. }
+            | runtime::Act::Edit { .. }
             | runtime::Act::Level { .. }
-            | runtime::Act::Moves { .. }
             | runtime::Act::Lifecycle { .. }
             | runtime::Act::Revise { .. }
             | runtime::Act::Topic { .. } => None,
@@ -206,11 +203,8 @@ impl Program for Memory {
                     .into();
             }
             Msg::Run(act) => {
-                return vec![Effect::Other(AppEffect::Act {
-                    act: act.asked(),
-                    ask: Ask::Run(act),
-                    secret: Secret::None,
-                })];
+                let asked = act.asked();
+                return vec![runtime::act(Ask::Run(act), asked)];
             }
         }
         Vec::new()

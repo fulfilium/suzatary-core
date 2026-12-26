@@ -505,6 +505,8 @@ pushtoken.install(token => storesync.ask({ type: "Register", platform: "android"
 installKeyboard(address.here, views, sheets);
 hosts.layersOn();
 tab.install();
+// The grouping and the filter the Todos page once kept on this device: nothing reads them, so their keys go.
+for (const gone of ["todos.by", "todos.filter"]) tab.cell(registers.kept, gone).set(null);
 // The first route may pin another chain than the remembered one the replica was loaded with.
 const loaded = app.now();
 app.dispatch({ type: "Replace", to: address.install(host.request, views) });

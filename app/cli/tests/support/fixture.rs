@@ -28,6 +28,10 @@ use suzatary_digest::model_name::ModelName;
 use suzatary_mail::mail::account::{MailAccount, Proton, Roster, Sync};
 use suzatary_mail::mail::account_email::AccountEmail;
 
+#[path = "fixture_plan.rs"]
+mod plan;
+
+use self::plan::Plan;
 use crate::instance::{Chain, File, Mail, Secretary, Serving, Web};
 use suzatary_conversations::secretary::model::pulled;
 use suzatary_inbox::secretary::inbox;
@@ -1330,8 +1334,8 @@ fn build_chain(root: &Path, stock: Stock) -> anyhow::Result<Option<Hash>> {
         Ok(())
     };
 
-    if stock.plans() {
-        write_plan(&write, stock, now, born_at, made_at)?;
+    if let Some(plan) = stock.plan() {
+        plan.write(&write, now, born_at, made_at)?;
     }
     for todo in stock.kept(todos) {
         write(mk_created(todo.id, born_at, owner, todo.created, "")?)?;
@@ -1426,211 +1430,6 @@ fn changed_apart(
         0.65,
     )?;
     store.adopt(&replica, &theirs, prodrome_data::husk::Sender::Stranger)?;
-    Ok(())
-}
-
-/// A situation of the planned stock: its id, its title and its level now.
-const SITUATIONS: [(&str, &str, f64); 3] = [
-    ("home", "The house keeps out the weather", 0.5),
-    ("garden", "The garden is ready for spring", 0.6),
-    ("papers", "The household papers are filed", 0.45),
-];
-
-/// An action of the planned stock: its id, its title, and each situation it moves with the level
-/// doing it reaches. `due` is set for the one with a deadline, in days from now, which misses at
-/// 0.2; `novel` moves nothing, and its own fulfillment is high.
-struct Action {
-    id: &'static str,
-    title: &'static str,
-    moves: &'static [(&'static str, f64)],
-    due: Option<i64>,
-}
-
-const ACTIONS: [Action; 9] = [
-    Action {
-        id: "roof",
-        title: "Ask two roofers for a quote before the autumn rains",
-        moves: &[("home", 0.9), ("garden", 0.7)],
-        due: None,
-    },
-    Action {
-        id: "gutters",
-        title: "Clear the gutters",
-        moves: &[("home", 0.7)],
-        due: None,
-    },
-    Action {
-        id: "seeds",
-        title: "Order the seeds for the vegetable beds",
-        moves: &[("garden", 0.8)],
-        due: None,
-    },
-    Action {
-        id: "fence",
-        title: "Paint the garden fence",
-        moves: &[("garden", 0.75)],
-        due: None,
-    },
-    Action {
-        id: "boiler",
-        title: "Book the boiler service",
-        moves: &[("home", 0.65)],
-        due: None,
-    },
-    Action {
-        id: "annual",
-        title: "File the annual return",
-        moves: &[("papers", 1.0)],
-        due: Some(5),
-    },
-    Action {
-        id: "receipts",
-        title: "Sort last year's receipts into the folder",
-        moves: &[("papers", 0.6)],
-        due: None,
-    },
-    Action {
-        id: "insurance",
-        title: "Renew the house insurance and send the new certificate to the lender",
-        moves: &[("home", 0.6), ("papers", 0.55)],
-        due: None,
-    },
-    Action {
-        id: "novel",
-        title: "Read the novel for the book club",
-        moves: &[],
-        due: None,
-    },
-];
-
-/// The link that moves `situation` of the stock from its own level to `level`.
-fn reach(situation: &str, level: f64) -> anyhow::Result<prodrome_data::moves::Move> {
-    use prodrome_data::level::{Likelihood, Share};
-    use prodrome_data::moves::{Bound, Move};
-    let (.., now) = SITUATIONS
-        .iter()
-        .find(|(id, ..)| *id == situation)
-        .context("a situation of the stock")?;
-    Ok(Move {
-        bound: Bound::Closes {
-            share: Share::new((level - now) / (1.0 - now))?,
-        },
-        likelihood: Likelihood::CERTAIN,
-    })
-}
-
-/// The groups over the situations of `stock`'s plan: the id, the title and the members of each.
-fn components(stock: Stock) -> anyhow::Result<Vec<(&'static str, &'static str, Vec<Edge>)>> {
-    let to = |id: &str| -> anyhow::Result<Edge> { Ok(Edge::to(TodoId::new(id)?)) };
-    Ok(match stock {
-        Stock::Planned => vec![
-            (
-                "household",
-                "The household",
-                vec![to("home")?, to("garden")?],
-            ),
-            ("records", "The records", vec![to("papers")?]),
-            ("plan", "The plan", vec![to("household")?, to("records")?]),
-        ],
-        Stock::Split => vec![
-            (
-                "household",
-                "The household",
-                vec![to("home")?, to("garden")?],
-            ),
-            ("records", "The records", vec![to("papers")?]),
-        ],
-        Stock::Unrooted
-        | Stock::Cast
-        | Stock::Weighted
-        | Stock::Calm
-        | Stock::Settled
-        | Stock::Lone
-        | Stock::Apart => Vec::new(),
-    })
-}
-
-/// The planned stock's store: three situations under two components and one root, so the box
-/// prices each action by the situations it moves, and nine actions.
-fn write_plan<E: std::error::Error + Send + std::marker::Sync + 'static>(
-    write: &impl Fn(suzatary_record::record::TodoEvent) -> Result<Hash, E>,
-    stock: Stock,
-    now: fpl::Instant,
-    born_at: prodrome_data::literal::Datetime,
-    made_at: prodrome_data::literal::Datetime,
-) -> anyhow::Result<()> {
-    use prodrome_data::level::Level;
-    use prodrome_data::moves::mk_outcome;
-    use prodrome_todo::event::{Effects, mk_effects_revised};
-    use suzatary_record::record::{MarkupSource, Record};
-    let owner = CAST.owner.actor;
-    let record = |id: &str, kind: &str, title: &str, spec| -> anyhow::Result<()> {
-        write(mk_created(id, born_at, owner, "", "")?)?;
-        write(mk_authored(
-            id,
-            made_at,
-            owner,
-            kind,
-            made_at,
-            MarkupSource::from_chain(title),
-            spec,
-            vec!["a todo of the planned stock".to_owned()],
-            "",
-            MarkupSource::empty(),
-            None,
-            Vec::new(),
-            Vec::new(),
-            "",
-        )?)?;
-        Ok(())
-    };
-    for (id, title, level) in SITUATIONS {
-        record(id, suzatary_record::role::SITUATION, title, mk_flat(level)?)?;
-    }
-    for (id, title, members) in components(stock)? {
-        record(
-            id,
-            "todo",
-            title,
-            Group::new(PRIORITY_POWER, members)?.term().clone(),
-        )?;
-    }
-    for action in ACTIONS {
-        let spec = if action.moves.is_empty() {
-            mk_flat(0.9)?
-        } else {
-            fpl::mk_absent()
-        };
-        record(action.id, "todo", action.title, spec)?;
-        if action.moves.is_empty() {
-            continue;
-        }
-        let effects = match action.due {
-            None => Effects::Open {
-                moves: action
-                    .moves
-                    .iter()
-                    .map(|(s, level)| Ok((TodoId::new(*s)?, reach(s, *level)?)))
-                    .collect::<anyhow::Result<_>>()?,
-            },
-            Some(days) => Effects::Due {
-                deadline: fpl::datetime_of(now + Duration::days(days))?,
-                moves: action
-                    .moves
-                    .iter()
-                    .map(|(s, level)| {
-                        Ok((
-                            TodoId::new(*s)?,
-                            mk_outcome(reach(s, *level)?, Level::new(0.2)?)?,
-                        ))
-                    })
-                    .collect::<anyhow::Result<_>>()?,
-            },
-        };
-        write(mk_effects_revised::<Record>(
-            action.id, made_at, owner, effects, "",
-        )?)?;
-    }
     Ok(())
 }
 
@@ -2559,6 +2358,9 @@ pub enum Stock {
     Planned,
     /// The planned stock's situations and actions under no group, so no root and no price.
     Unrooted,
+    /// A plan of sixty actions with long titles: deadlines ahead and missed, actions that wait on
+    /// others, and one that serves two situations.
+    Stall,
     /// The planned stock without its top group, so two groups stand at the top and no root.
     Split,
     /// Every todo of the cast, the first member of the first group counting little to it, so the
@@ -2578,26 +2380,37 @@ impl Stock {
             Stock::Calm => vec![&todos.flat, &todos.checklist, &todos.high],
             Stock::Settled => vec![&todos.resolved],
             Stock::Lone | Stock::Apart => vec![&todos.flat],
-            Stock::Planned | Stock::Unrooted | Stock::Split => Vec::new(),
+            Stock::Planned | Stock::Unrooted | Stock::Split | Stock::Stall => Vec::new(),
         }
     }
 
-    /// Whether it writes the situations and actions of the plan.
-    fn plans(self) -> bool {
-        matches!(self, Stock::Planned | Stock::Unrooted | Stock::Split)
+    /// The plan it writes: situations, the groups over them and the actions that move them.
+    fn plan(self) -> Option<Plan> {
+        match self {
+            Stock::Planned => Some(plan::planned()),
+            Stock::Unrooted => Some(plan::unrooted()),
+            Stock::Split => Some(plan::split()),
+            Stock::Stall => Some(plan::stall()),
+            Stock::Cast
+            | Stock::Calm
+            | Stock::Settled
+            | Stock::Lone
+            | Stock::Weighted
+            | Stock::Apart => None,
+        }
     }
 }
 
 impl Stock {
     /// The ids of the todos this stock leaves open, and of those it leaves done.
-    fn stands(self) -> (Vec<&'static str>, Vec<&'static str>) {
-        if self.plans() {
-            return (ACTIONS.iter().map(|action| action.id).collect(), Vec::new());
+    fn stands(self) -> (Vec<String>, Vec<String>) {
+        if let Some(plan) = self.plan() {
+            return (plan.actions(), Vec::new());
         }
         let (done, open) = self
             .kept(&CAST.todos)
             .iter()
-            .map(|todo| todo.id)
+            .map(|todo| todo.id.to_owned())
             .partition(|id| *id == CAST.todos.resolved.id);
         (open, done)
     }

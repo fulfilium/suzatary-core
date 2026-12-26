@@ -21,8 +21,8 @@ test("stored junk is nothing written: a theme, and a page's register of any valu
   assert.equal(tab.cell(registers.theme).get(), "auto")
   m.setItem("suzatary.ui.theme/", JSON.stringify(register.write(register.EMPTY, "tab", "sepia")))
   assert.equal(tab.cell(registers.theme).get(), "auto")
-  m.setItem("suzatary.ui.kept/todos.filter", "{not json")
-  assert.equal(tab.cell(registers.kept, "todos.filter").get(), null)
+  m.setItem("suzatary.ui.kept/todos.folds/life", "{not json")
+  assert.equal(tab.cell(registers.kept, "todos.folds/life").get(), null)
 })
 
 test("a Tab register never reaches storage; a Device one does, under its own name", () => {
@@ -42,8 +42,8 @@ test("law: every register's name holds no slash, so a stored key names its regis
   const m = memoryStore()
   const [one, two] = [ui.over(PREFIX, kv.over(() => m), "one"), ui.over(PREFIX, kv.over(() => m), "two")]
   let heard = 0
-  two.cell(registers.kept, "todos.filter").hear(() => (heard += 1))
-  one.cell(registers.kept, "todos.filter").set("x")
-  two.heard("suzatary.ui.kept/todos.filter")
+  two.cell(registers.kept, "todos.folds/life").hear(() => (heard += 1))
+  one.cell(registers.kept, "todos.folds/life").set("x")
+  two.heard("suzatary.ui.kept/todos.folds/life")
   assert.equal(heard, 1)
 })

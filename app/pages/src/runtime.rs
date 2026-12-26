@@ -75,6 +75,15 @@ pub enum Untrusted {
 
 pub type Effect<A> = prosopon::Effect<A, Body, AppEffect<A>>;
 
+/// An act that carries no secret.
+pub(crate) fn act<A>(ask: A, act: Act) -> Effect<A> {
+    Effect::Other(AppEffect::Act {
+        ask,
+        act,
+        secret: Secret::None,
+    })
+}
+
 /// A refusal drawn under its field, said to a screen reader at once: the field's own words are not a live region.
 pub(crate) fn alert<A>(words: String) -> Effect<A> {
     Effect::Announce {
@@ -243,14 +252,6 @@ pub(crate) fn pressed(answer: &viewtree::Answer) -> bool {
 pub(crate) enum Core {
     /// The chain's fold, as the page asks it on opening.
     Fold,
-    /// A chain's reading at an instant (`Read`).
-    Reading { chain: String, at: String },
-    /// The list's tree of `members`, grouped `by` (`groups`, `urgency` or `flat`).
-    Tree {
-        basis: Basis,
-        members: Vec<Placed>,
-        by: String,
-    },
     /// A line sealed as this tab's and handed to the box (`Line`): answered `{name, conversation}`
     /// once the box holds a line that begins a conversation alone, and at once for every other.
     Line { line: Sealing },
@@ -360,47 +361,6 @@ impl Asking {
 #[derive(Debug, FromJson)]
 pub(crate) struct Sealed {
     pub(crate) conversation: String,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, TS)]
-pub(crate) struct Placed {
-    pub(crate) todo: String,
-    pub(crate) title: String,
-    /// The constructor that draws it: with its spec, what it is.
-    pub(crate) kind: String,
-    pub(crate) worth: PlacedWorth,
-    /// Its candidate specs, as the wire prints a term.
-    #[ts(type = "Array<unknown>")]
-    pub(crate) specs: Vec<serde_json::Value>,
-    /// The situations it moves, which the tree stands it under.
-    pub(crate) moves: Vec<String>,
-}
-
-/// A placed todo's own standing: a number or `∅` (`None`), on a loop, or a function that does
-/// not link.
-#[derive(Debug, Clone, PartialEq, Serialize, TS)]
-#[serde(tag = "type")]
-pub(crate) enum PlacedWorth {
-    Value { v: Option<f64> },
-    OnLoop,
-    Unlinked,
-}
-
-/// What prices a term: a reading the worker keeps, or the box's rows.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
-#[serde(tag = "type")]
-pub(crate) enum Basis {
-    /// A reading, by the name the worker answered it under.
-    Fold {
-        #[ts(type = "unknown")]
-        reading: serde_json::Value,
-    },
-    /// The rows: each todo a flat term of its row's value, or `absent`.
-    Rows {
-        at: String,
-        #[ts(type = "Record<string, unknown>")]
-        functions: std::collections::BTreeMap<String, serde_json::Value>,
-    },
 }
 
 /// A key the shell's keyboard hands a page (`web/src/shell/keyboard.ts`'s `KeyTarget`).
@@ -651,20 +611,15 @@ pub(crate) enum Act {
     Build { todo: String },
     /// A stored secret, by its handle, for which the box files the card asking for a new value.
     Replace { handle: String },
-    /// A todo attached to a group or detached from it, spelled and sealed likewise.
-    Membership {
+    /// One Save of the Edit sheet, spelled and sealed likewise.
+    Edit {
         chain: String,
-        membership: Box<suzatary_api::wire::Membership>,
+        edited: Box<suzatary_api::wire::Edited>,
     },
     /// A situation's level, spelled and sealed likewise.
     Level {
         chain: String,
         level: Box<suzatary_api::wire::Levelled>,
-    },
-    /// A todo's moves, spelled and sealed likewise.
-    Moves {
-        chain: String,
-        moves: Box<suzatary_api::wire::Moved>,
     },
     /// A todo's lifecycle event, spelled by the tab's core and sealed onto the chain's replica.
     Lifecycle {
@@ -672,6 +627,7 @@ pub(crate) enum Act {
         todo: String,
         kind: Lifecycle,
         note: String,
+        when: When,
     },
     /// A new todo, spelled by the tab's core from the replica and sealed onto it; answered as
     /// [`Added`].
@@ -711,6 +667,17 @@ pub(crate) enum Lifecycle {
     Tended,
     Cancelled,
     Reopened,
+}
+
+/// The moment an act is said to have happened.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, FromJson, TS)]
+#[serde(tag = "type")]
+pub(crate) enum When {
+    /// The moment it is sealed.
+    Now,
+    At {
+        at: String,
+    },
 }
 
 /// A proposal as its card saw it.

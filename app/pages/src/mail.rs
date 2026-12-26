@@ -17,9 +17,7 @@ use crate::form;
 use crate::mailrow::{account, arrived, decided, folder, held, remembered, sender, subject, todo};
 use crate::pending::{Asks, Heard};
 use crate::places::{PAGE, Place, Question};
-use crate::runtime::{
-    self, AppEffect, Context, Effect, Gate, Input, Kept, Listening, Local, Secret,
-};
+use crate::runtime::{self, Context, Effect, Gate, Input, Kept, Listening, Local};
 use crate::zone::when;
 use prosopon::{Held, Slot, answered, hold, read, watch};
 
@@ -210,11 +208,10 @@ impl Program for Mail {
                     path: question(&m.flags, &before).path(),
                 }]
             }
-            Msg::Cancel(id) => vec![Effect::Other(AppEffect::Act {
-                act: runtime::Act::CancelWatch { watch: id.clone() },
-                ask: Ask::Cancel { id },
-                secret: Secret::None,
-            })],
+            Msg::Cancel(id) => {
+                let act = runtime::Act::CancelWatch { watch: id.clone() };
+                vec![runtime::act(Ask::Cancel { id }, act)]
+            }
             Msg::Retry => vec![
                 Effect::Again {
                     ask: Ask::Reread,

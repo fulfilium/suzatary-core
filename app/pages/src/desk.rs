@@ -283,13 +283,13 @@ pub struct Shown {
 pub fn measures() -> Measures {
     // `crumb` bounds the destinations the bar shows; a row below the root is drawn whole. The bar's
     // band stands at the top on every viewport and is cut off before the host sees a rectangle.
-    // Pages that have no room side by side stand one over the other where each gets `tall`, and
-    // the focused one is drawn alone where they do not.
+    // Where pages have no room side by side the focused one is drawn alone: no height is enough
+    // for a stack, so a phone shows one page.
     Measures {
         divider: Px(measure::DIVIDER),
         row: Px(measure::TAP),
         crumb: Px(measure::CRUMB),
-        tall: Px(320),
+        tall: Px(u32::MAX),
         root_row: RootRow::Top,
     }
 }

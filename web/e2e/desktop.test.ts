@@ -6,7 +6,7 @@
 
 import assert from "node:assert/strict";
 
-import { BASE, DESKTOP, MIDDLE, SETTLED, suite, WIDE, WRITE_BASE } from "./harness";
+import { BASE, DESKTOP, MIDDLE, SETTLED, suite, WIDE, WRITE_BASE, ROWS } from "./harness";
 import cast from "../test/cast";
 
 const { todos } = cast.world;
@@ -73,7 +73,7 @@ app.scene("at 1440 px the header holds still across pages, the todo read is the 
   await app.resize(WIDE);
   const brands: Box[] = [];
   for (const [hash, ready] of [
-    ["#/", `document.querySelectorAll(".tree .row").length > 0`],
+    ["#/", `document.querySelector("${ROWS}") !== null`],
     ["#/inbox", `document.querySelector("#view h1") !== null`],
     ["#/secretary/default", `document.querySelector("#view .pagetitle") !== null`],
     ["#/about", `document.querySelector(".aboutversion") !== null`],

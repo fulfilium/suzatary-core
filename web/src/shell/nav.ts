@@ -1,4 +1,5 @@
 import app from "../app/app";
+import data from "../algebra/data";
 import { byId, el } from "../view/dom";
 import marks from "../view/marks";
 import leaving from "../prosopon/leaving";
@@ -90,7 +91,7 @@ export namespace nav {
     );
 
   const sameBut = (was: NavView, now: NavView) =>
-    JSON.stringify({ ...was, more: { ...was.more, open: now.more.open } }) === JSON.stringify(now);
+    data.same({ ...was, more: { ...was.more, open: now.more.open } }, now);
 
   const moreRows = (now: NavView, dispatch: (e: app.Event) => void, sheets: Sheets): readonly (HTMLElement | null)[] => [
     chainRow(now.more.picks, dispatch),

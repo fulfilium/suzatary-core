@@ -5,7 +5,7 @@
 
 import assert from "node:assert/strict";
 
-import { BASE, converse, longDigestCard, PHONE, PROPOSED_BASE, required, suite, tapped, topicRounds, WRITE_BASE } from "./harness";
+import { BASE, converse, longDigestCard, PHONE, PROPOSED_BASE, required, suite, tapped, topicRounds, WRITE_BASE, ROWS } from "./harness";
 import type { Page } from "./cdp";
 import layoutlaws from "./layoutlaws";
 
@@ -22,8 +22,8 @@ interface ListPage {
 const asIs = async (): Promise<void> => {};
 
 const PAGES: readonly ListPage[] = [
-  { name: "Todos", base: BASE, hash: "#/", rows: ".tree .row", title: ".rowtitle", world: asIs },
-  { name: "Todos of a store that prices", base: required("E2E_BASE_PLANNED"), hash: "#/", rows: ".tree .row", title: ".rowtitle", world: asIs },
+  { name: "Todos", base: BASE, hash: "#/", rows: ROWS, title: ".rowtitle", world: asIs },
+  { name: "Todos of a store that prices", base: required("E2E_BASE_PLANNED"), hash: "#/", rows: ROWS, title: ".rowtitle", world: asIs },
   { name: "Inbox", base: PROPOSED_BASE, hash: "#/inbox", rows: ".proposal", title: ".proposalact", world: asIs },
   { name: "Inbox of a writer", base: WRITE_BASE, hash: "#/inbox", rows: ".proposal", title: ".proposalact", world: asIs },
   { name: "Secretary", base: PROPOSED_BASE, hash: "#/secretary", rows: ".streamround", title: ".streammeta a, .streamtitle a", world: asIs },

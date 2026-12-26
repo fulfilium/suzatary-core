@@ -1,7 +1,7 @@
 // Every write a page asks the tab to keep: sealed into the tab's replica of the store it goes to, which hands it to the
 // box. What the box did with it is read from the replicas, never from here.
 
-import type { Act, Answering } from "../wire/generated/pages"
+import type { Act, Answering, When } from "../wire/generated/pages"
 import type { ProposalRow } from "../wire/generated/wire"
 import type storeset from "./storeset"
 import storesync from "./storesync"
@@ -11,6 +11,8 @@ import { lifecycleEvent } from "./core"
 import remote from "./remote"
 import time from "../app/time"
 import app from "../app/app"
+
+const momentOf = (w: When): string => (w.type === "At" ? w.at : time.moment())
 
 export namespace acts {
   // What the box performs, which it answers in the asks store; a push token is the shell's, no page's.
@@ -62,16 +64,15 @@ export namespace acts {
     switch (a.type) {
       case "Add":
       case "Update":
-      case "Membership":
-      case "Level":
-      case "Moves": {
+      case "Edit":
+      case "Level": {
         const { todo } = await writeAct(a)
         return a.type === "Add" ? { todo } : {}
       }
       case "Lifecycle":
         return a.kind === "Completed" || a.kind === "Cancelled"
-          ? writeAct({ type: a.kind === "Completed" ? "Complete" : "Cancel", todo: a.todo, note: a.note }).then(() => ({}))
-          : appendAct(lifecycleEvent(await remote.core(), a.kind, a.todo, time.moment(), app.actor(app.now()) ?? "", a.note)).then(() => ({}))
+          ? writeAct({ type: a.kind === "Completed" ? "Complete" : "Cancel", todo: a.todo, note: a.note }, momentOf(a.when)).then(() => ({}))
+          : appendAct(lifecycleEvent(await remote.core(), a.kind, a.todo, momentOf(a.when), app.actor(app.now()) ?? "", a.note)).then(() => ({}))
       case "Revise":
         await reviseAct(a.todo, a.how)
         return {}

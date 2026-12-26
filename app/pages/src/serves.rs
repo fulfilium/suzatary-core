@@ -1,12 +1,11 @@
-//! What a todo does for its goals, as the form on its page edits it: an edit over the links that stand.
+//! What a todo does for its goals, as the Edit sheet edits it: an edit over the links that stand.
 
 use std::collections::BTreeMap;
 
-use chrono::NaiveDate;
 use components::{Field, Go, Heard, Typed, button};
-use suzatary_api::wire::{Gives, Moved};
-use suzatary_base::day::parse_day;
-use suzatary_record::wire::{Does, Work};
+use suzatary_api::wire::Gives;
+use suzatary_record::role::SITUATION;
+use suzatary_record::wire::Does;
 use suzatary_todo::wire::todo::{Entry, Fulfillment};
 use viewtree::{Node, view};
 
@@ -15,8 +14,15 @@ use crate::form::{self, LINE, Refusal, SEARCH};
 use crate::held::Folded;
 use crate::todoparts::{headline, is_open, kind};
 
-/// How many goals the form offers before a person types to find one.
+/// How many of the goals that match what is typed the form offers.
 const OFFERED: usize = 6;
+
+/// The levels each goal is asked for: a todo with a deadline can also be missed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Asked {
+    Done,
+    DoneAndMissed,
+}
 
 /// The levels of one goal as typed, in whole percents.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -34,8 +40,6 @@ enum Change {
 /// The part of the form that a refusal is about.
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Spot {
-    Form,
-    Due,
     Done(String),
     Missed(String),
 }
@@ -48,8 +52,6 @@ pub enum Level {
 
 #[derive(Debug, Clone)]
 pub enum ServesMsg {
-    Toggle(bool),
-    Due(String),
     Typed {
         goal: String,
         level: Level,
@@ -66,12 +68,9 @@ pub enum ServesMsg {
 #[derive(Debug, Clone)]
 pub(crate) struct Serving {
     served: Vec<Does>,
-    was_due: String,
-    due: String,
     changes: BTreeMap<String, Change>,
     find: String,
-    spot: Spot,
-    said: Refusal,
+    said: Option<(Spot, Refusal)>,
 }
 
 fn percent_of(e: &Entry) -> Option<f64> {
@@ -79,34 +78,30 @@ fn percent_of(e: &Entry) -> Option<f64> {
 }
 
 impl Serving {
-    pub(crate) fn of(work: Option<&Work>) -> Serving {
-        let due = work.and_then(|work| work.due.clone()).unwrap_or_default();
+    pub(crate) fn of(served: &[Does]) -> Serving {
         Serving {
-            served: work.map(|work| work.goals.clone()).unwrap_or_default(),
-            was_due: due.clone(),
-            due,
+            served: served.to_vec(),
             changes: BTreeMap::new(),
             find: String::new(),
-            spot: Spot::Form,
-            said: Refusal::default(),
+            said: None,
         }
     }
 
-    pub(crate) fn refuse(&mut self, words: &str) {
-        self.refuse_at(Spot::Form, words);
+    /// The same changes over the links that stand in `now`.
+    pub(crate) fn rebase(&mut self, now: Serving) {
+        self.served = now.served;
     }
 
-    fn refuse_at(&mut self, spot: Spot, words: &str) {
-        self.spot = spot;
-        self.said.say(words);
+    pub(crate) fn edited(&mut self) {
+        self.said = None;
     }
 
     fn said_at(&self, spot: &Spot) -> Refusal {
-        if self.spot == *spot {
-            self.said.clone()
-        } else {
-            Refusal::default()
-        }
+        self.said
+            .as_ref()
+            .filter(|(at, _)| at == spot)
+            .map(|(_, said)| said.clone())
+            .unwrap_or_default()
     }
 
     fn stands(&self, goal: &str) -> Option<Levels> {
@@ -119,17 +114,12 @@ impl Serving {
             })
     }
 
-    pub(crate) fn due(&mut self, words: String) {
-        self.said.edited();
-        self.due = words;
-    }
-
     pub(crate) fn find(&mut self, words: String) {
         self.find = words;
     }
 
     pub(crate) fn typed(&mut self, goal: String, level: Level, words: String) {
-        self.said.edited();
+        self.edited();
         let stands = self.stands(&goal);
         let mut levels = match self.changes.remove(&goal) {
             Some(Change::Set(levels)) => levels,
@@ -146,7 +136,7 @@ impl Serving {
 
     /// The field that takes the goal's level, where the goal is new to the todo.
     pub(crate) fn add(&mut self, goal: String) -> Option<String> {
-        self.said.edited();
+        self.edited();
         self.find.clear();
         if self.stands(&goal).is_some() {
             self.changes.remove(&goal);
@@ -158,7 +148,7 @@ impl Serving {
     }
 
     pub(crate) fn take_off(&mut self, goal: String) {
-        self.said.edited();
+        self.edited();
         if self.stands(&goal).is_some() {
             self.changes.insert(goal, Change::Drop);
         } else {
@@ -166,57 +156,40 @@ impl Serving {
         }
     }
 
-    /// The edit as the box takes it, or the words that say why it is not one yet.
-    pub(crate) fn read(&mut self, todo: &str, rows: Option<&Folded>) -> Result<Moved, String> {
-        self.said.edited();
-        self.parsed(todo, rows).map_err(|(spot, words)| {
-            self.refuse_at(spot, &words);
-            words
+    /// The changed goals as the box takes them, or the words that say why they are not yet, with the field they are
+    /// about.
+    pub(crate) fn read(
+        &mut self,
+        asked: Asked,
+        rows: Option<&Folded>,
+    ) -> Result<Vec<Gives>, (String, String)> {
+        self.edited();
+        self.parsed(asked, rows).map_err(|(spot, words)| {
+            let field = match &spot {
+                Spot::Done(goal) => field_id(Level::Done, goal),
+                Spot::Missed(goal) => field_id(Level::Missed, goal),
+            };
+            let mut said = Refusal::default();
+            said.say(&words);
+            self.said = Some((spot, said));
+            (field, words)
         })
     }
 
-    /// The field the refusal is about.
-    pub(crate) fn asked(&self) -> Option<String> {
-        match &self.spot {
-            Spot::Form => None,
-            Spot::Due => Some("serves-due".to_owned()),
-            Spot::Done(goal) => Some(field_id(Level::Done, goal)),
-            Spot::Missed(goal) => Some(field_id(Level::Missed, goal)),
-        }
-    }
-
-    fn parsed(&self, todo: &str, rows: Option<&Folded>) -> Result<Moved, (Spot, String)> {
-        let due = if self.due == self.was_due {
-            None
-        } else if self.due.is_empty() {
-            Some("none".to_owned())
-        } else {
-            let day = parse_day(&self.due)
-                .map_err(|_| (Spot::Due, "Give the date as a day.".to_owned()))?;
-            Some(day.to_string())
-        };
-        if !self.due.is_empty()
+    fn parsed(&self, asked: Asked, rows: Option<&Folded>) -> Result<Vec<Gives>, (Spot, String)> {
+        if asked == Asked::DoneAndMissed
             && let Some(goal) = self.unsaid()
         {
             let words = "With a date, give the level if it is missed.";
             return Err((Spot::Missed(goal), words.to_owned()));
         }
-        let edits = self
-            .changes
+        self.changes
             .iter()
             .map(|(goal, change)| match change {
                 Change::Drop => Ok(Gives::Drop { goal: goal.clone() }),
-                Change::Set(levels) => self.set(goal, levels, rows),
+                Change::Set(levels) => self.set(goal, levels, asked, rows),
             })
-            .collect::<Result<Vec<_>, _>>()?;
-        if edits.is_empty() && due.is_none() {
-            return Err((Spot::Form, "Nothing is changed yet.".to_owned()));
-        }
-        Ok(Moved {
-            todo: todo.to_owned(),
-            edits,
-            due,
-        })
+            .collect()
     }
 
     /// The first goal in the form with no level if missed.
@@ -245,6 +218,7 @@ impl Serving {
         &self,
         goal: &str,
         levels: &Levels,
+        asked: Asked,
         rows: Option<&Folded>,
     ) -> Result<Gives, (Spot, String)> {
         let at_done = |words: String| (Spot::Done(goal.to_owned()), words);
@@ -258,10 +232,9 @@ impl Serving {
                 "At {now}% now, so once done it must be above {now}%."
             )));
         }
-        let missed = if self.due.is_empty() {
-            None
-        } else {
-            Some(form::percent(&levels.missed).map_err(at_missed)?)
+        let missed = match asked {
+            Asked::Done => None,
+            Asked::DoneAndMissed => Some(form::percent(&levels.missed).map_err(at_missed)?),
         };
         if missed.is_some_and(|missed| missed > done) {
             return Err(at_missed("If missed cannot be above once done."));
@@ -285,8 +258,9 @@ impl Serving {
         let sought = self.find.trim().to_lowercase();
         rows.entries
             .iter()
+            .filter(|_| !sought.is_empty())
             .filter(|e| is_open(e) && e.todo != todo)
-            .filter(|e| e.authored.as_ref().is_some_and(|a| kind(a) == "situation"))
+            .filter(|e| e.authored.as_ref().is_some_and(|a| kind(a) == SITUATION))
             .filter(|e| percent_of(e).is_some_and(|now| (now * 100.0).round() < 100.0))
             .filter(|e| !rows.groups().holds(&e.todo))
             .filter(|e| self.stands(&e.todo).is_none() && !self.changes.contains_key(&e.todo))
@@ -294,24 +268,15 @@ impl Serving {
             .collect()
     }
 
-    pub(crate) fn view(
-        &self,
-        todo: &str,
-        rows: Option<&Folded>,
-        today: NaiveDate,
-    ) -> Node<ServesMsg> {
-        let goals: Vec<Node<ServesMsg>> = self.goals().map(|goal| self.goal(goal, rows)).collect();
-        view! { Div "pickerhead draftform" [
-            form::day("serves-due", "Due", Some(today), &self.due, &self.said_at(&Spot::Due), ServesMsg::Due),
-            goals.is_empty().then(|| para("meta", "It helps no goal yet.")),
-            goals,
-            rows.map(|rows| self.adding(todo, rows)),
-            view! { Div "servessave" [button("Save", Go::Act(ServesMsg::Send))] },
-            self.said_at(&Spot::Form).view(),
-        ] }
+    pub(crate) fn view(&self, todo: &str, asked: Asked, rows: Option<&Folded>) -> Node<ServesMsg> {
+        let goals: Vec<Node<ServesMsg>> = self
+            .goals()
+            .map(|goal| self.goal(goal, asked, rows))
+            .collect();
+        view! { Div "serves" [goals, rows.map(|rows| self.adding(todo, rows))] }
     }
 
-    fn goal(&self, goal: &str, rows: Option<&Folded>) -> Node<ServesMsg> {
+    fn goal(&self, goal: &str, asked: Asked, rows: Option<&Folded>) -> Node<ServesMsg> {
         let title = rows
             .and_then(|rows| rows.entry(goal))
             .map_or_else(|| goal.to_owned(), headline);
@@ -319,7 +284,8 @@ impl Serving {
             Some(Change::Drop) => {
                 return view! { Div "servesgoal" [
                     view! { Div "serveshead" [
-                        view! { Div "servestitle" [title, para("meta", "Leaves when you save.")] },
+                        view! { Span "servestitle" [title] },
+                        view! { Span "servesnow" ["Leaves when you save"] },
                         button("Keep", Go::Act(ServesMsg::Add(goal.to_owned()))),
                     ] },
                 ] };
@@ -331,19 +297,20 @@ impl Serving {
             || "no level".to_owned(),
             |now| format!("{}% now", form::as_percent(now)),
         );
-        let missed = (!self.due.is_empty()).then(|| {
+        let missed = (asked == Asked::DoneAndMissed).then(|| {
             let said = self.said_at(&Spot::Missed(goal.to_owned()));
-            level("If missed, %", Level::Missed, goal, &levels.missed, &said)
+            level("If missed", Level::Missed, goal, &levels.missed, &said)
         });
         let said = self.said_at(&Spot::Done(goal.to_owned()));
         view! { Div "servesgoal" [
             view! { Div "serveshead" [
-                view! { Div "servestitle" [title, para("meta", now)] },
-                button("Take off", Go::Act(ServesMsg::TakeOff(goal.to_owned()))),
+                view! { Span "servestitle" [title] },
+                view! { Span "servesnow" [now] },
             ] },
-            view! { Div "draftrow" [
-                level("Once done, %", Level::Done, goal, &levels.done, &said),
+            view! { Div "serveslevels" [
+                level("Once done", Level::Done, goal, &levels.done, &said),
                 missed,
+                button("Remove", Go::Act(ServesMsg::TakeOff(goal.to_owned()))),
             ] },
         ] }
     }
@@ -356,12 +323,12 @@ impl Serving {
             .take(OFFERED)
             .map(|e| button(headline(e), Go::Act(ServesMsg::Add(e.todo.clone()))))
             .collect();
-        let none = picks.is_empty();
+        let none = picks.is_empty() && !self.find.trim().is_empty();
         view! { Div "servesadd" [
             form::field(&Field::new("serves-find", "Add a goal", SEARCH, self.find.as_str()).prompt("Find a goal"), &self.find, ServesMsg::Find),
-            none.then(|| para("meta", "There is no other goal to add.")),
+            none.then(|| para("meta", "No goal by that name.")),
             view! { Div "servespicks" [picks] },
-            (more > 0).then(|| para("meta", format!("{more} more. Type to find one."))),
+            (more > 0).then(|| para("meta", format!("and {more} more"))),
         ] }
     }
 }

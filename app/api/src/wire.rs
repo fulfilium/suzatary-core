@@ -31,7 +31,7 @@ use suzatary_record::context::Reaching;
 use suzatary_record::wire::Work;
 use suzatary_signatures::wire::signatures::FailedChain;
 use suzatary_stores::stores;
-use suzatary_todo::wire::todo::{Calibrated, Entry, FieldChange, Link, Neighbour, TreeNode};
+use suzatary_todo::wire::todo::{Calibrated, Entry, FieldChange, Link, Neighbour};
 use suzatary_topics::wire::topics::{
     AttachmentRow, BlockRow, ConversationPayload, ConversationsPayload, InboxProposalsPayload,
     MemoryPayload, ProposalRow, SearchPayload, StreamPayload, TopicsPayload, UnplacedProposal,
@@ -145,26 +145,6 @@ pub struct TodoPayload {
     pub links: TodoLinks,
     /// The routine "Build it" fires; `null` on a chain no `Completes:` closes.
     pub builder: Option<String>,
-}
-
-/// How `GET /api/tree` groups; ancestry nests under each.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
-#[serde(rename_all = "lowercase")]
-pub enum TreeBy {
-    /// The store's sections, the root's members, and the todos no section reaches.
-    Groups,
-    /// Problem, Watch and Fine, by the root's value.
-    Urgency,
-    Flat,
-}
-
-/// `GET /api/<chain>/tree`: the open todos as one tree of terms.
-#[derive(Debug, Clone, PartialEq, Serialize, TS)]
-pub struct TreePayload {
-    /// ISO 8601.
-    pub at: String,
-    pub by: TreeBy,
-    pub root: TreeNode,
 }
 
 /// `GET /api/<chain>/prices`: the price of each open todo that moves an objective.
@@ -434,19 +414,13 @@ impl FromJson for UpdateTodo {
     }
 }
 
-impl FromJson for Membership {
-    fn read(at: prodrome_json::At<'_>) -> Result<Self, prodrome_json::Refused> {
-        through_serde(at)
-    }
-}
-
 impl FromJson for Levelled {
     fn read(at: prodrome_json::At<'_>) -> Result<Self, prodrome_json::Refused> {
         through_serde(at)
     }
 }
 
-impl FromJson for Moved {
+impl FromJson for Edited {
     fn read(at: prodrome_json::At<'_>) -> Result<Self, prodrome_json::Refused> {
         through_serde(at)
     }
@@ -465,15 +439,6 @@ fn through_serde<T: serde::de::DeserializeOwned>(
 pub enum Attachment {
     Attach,
     Detach,
-}
-
-/// As `todo update <group> --members` writes it.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(deny_unknown_fields)]
-pub struct Membership {
-    pub group: String,
-    pub member: String,
-    pub how: Attachment,
 }
 
 /// A situation's level as a person sets it, with the reason: `situation set <id> <level> --why`
@@ -503,16 +468,50 @@ pub enum Gives {
     },
 }
 
-/// A todo's moves as a person edits them: `todo update <id> --moves --due`. A goal that no edit names keeps its link.
+/// When a todo is due, as a person chose it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(tag = "when", rename_all = "lowercase", deny_unknown_fields)]
+pub enum Timing {
+    Due {
+        #[ts(type = "string")]
+        day: chrono::NaiveDate,
+    },
+    /// Again so many days after each pass.
+    Every {
+        days: u32,
+    },
+    Never,
+}
+
+/// A group the todo joins or leaves.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(deny_unknown_fields)]
-pub struct Moved {
+pub struct Grouped {
+    pub group: String,
+    pub how: Attachment,
+}
+
+/// One Save of the Edit sheet, taken or refused whole. What is absent, and a goal or a group that is
+/// not named, is kept.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(deny_unknown_fields)]
+pub struct Edited {
     pub todo: String,
-    pub edits: Vec<Gives>,
-    /// A day, or `none` for no date; absent keeps the todo's date.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
-    pub due: Option<String>,
+    pub body: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub detail: Option<String>,
+    /// `""` for nothing.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub waiting_on: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub timing: Option<Timing>,
+    pub goals: Vec<Gives>,
+    pub groups: Vec<Grouped>,
 }
 
 /// A change to a todo as a person typed it.
@@ -1112,7 +1111,6 @@ fn answers(visit: &mut impl TypeVisitor) {
     visit.visit::<TodoPayload>();
     // Named only inside `TodoPayload::diffs`'s `#[ts(type)]`.
     visit.visit::<FieldChange>();
-    visit.visit::<TreePayload>();
     visit.visit::<TipPayload>();
     visit.visit::<TipFrame>();
     visit.visit::<StoreFrame>();

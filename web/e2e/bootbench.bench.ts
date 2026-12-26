@@ -8,7 +8,7 @@
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 
-import { PHONE, suite } from "./harness";
+import { PHONE, suite, ROWS } from "./harness";
 
 const SHELL = process.env["E2E_BASE_SHELL"] ?? "";
 const app = await suite("bootbench", PHONE);
@@ -24,7 +24,7 @@ const WATCH = `(() => {
   new MutationObserver(() => {
     const b = window.e2eBoot;
     if (b.started === null && document.documentElement.dataset.started === "app") b.started = performance.now();
-    if (b.row === null && document.querySelector(".tree .row") !== null) b.row = performance.now();
+    if (b.row === null && document.querySelector(".todo-next .prosopon-unfolds") !== null) b.row = performance.now();
   }).observe(document, { subtree: true, childList: true, attributes: true });
 })()`;
 
@@ -58,7 +58,7 @@ const summary = (runs: readonly Start[]) => ({
 app.scene("measured: a first visit and a start under the worker, at throttling 4 over Fast 4G", async () => {
   assert.notEqual(SHELL, "", "E2E_BASE_SHELL is unset — scripts/web-e2e.sh sets it");
   await app.page.navigate(`${SHELL}/#/`);
-  await app.page.waitFor(`navigator.serviceWorker.controller !== null && document.querySelectorAll(".tree .row").length > 0`, { timeout: 60000 });
+  await app.page.waitFor(`navigator.serviceWorker.controller !== null && document.querySelector("${ROWS}") !== null`, { timeout: 60000 });
   await app.page.beforeEveryDocument(WATCH);
   await app.page.throttle(RATE);
   await app.page.network(FAST_4G);

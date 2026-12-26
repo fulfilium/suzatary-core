@@ -22,6 +22,24 @@ pub struct Cycle {
 }
 
 impl Cycle {
+    /// The course of a todo that repeats every `days`: 100% just after a pass, half on the day it
+    /// is due again, and 0 one cycle late. The ramp holds both, so it runs for two cycles.
+    #[must_use]
+    pub fn every(days: u32) -> Cycle {
+        Cycle {
+            days: days.saturating_mul(2),
+            from_percent: 100,
+            to_percent: 0,
+        }
+    }
+
+    /// The days of [`Cycle::every`]; `None` for another ramp.
+    #[must_use]
+    pub fn every_days(self) -> Option<u32> {
+        let days = self.days / 2;
+        (self == Cycle::every(days)).then_some(days)
+    }
+
     /// A two-point `Curve` from `anchor`.
     ///
     /// A curve and not a decay, though a decay is the same line: every reader that finds a

@@ -15,13 +15,13 @@ export namespace storeevents {
 
   // A frame this build cannot read is none.
   export const reader = (): ((data: string) => Frame | null) => {
-    const said = new Map<stores.Name, string>()
+    const said = new Map<stores.Name, heads.Heads>()
     return data => {
       const f = frame(data)
       if (f.type !== "Val") return null
-      const [was, now] = [said.get(f.v.store), JSON.stringify(f.v.heads)]
+      const [was, now] = [said.get(f.v.store), heads.of(f.v.heads)]
       said.set(f.v.store, now)
-      return { store: f.v.store, heads: heads.of(f.v.heads), box: was !== undefined && was !== now ? "Moved" : "Same" }
+      return { store: f.v.store, heads: now, box: was !== undefined && !heads.same(was, now) ? "Moved" : "Same" }
     }
   }
 }
