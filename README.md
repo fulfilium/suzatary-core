@@ -159,8 +159,9 @@ profile gives yours a name of its own there.
   Debian 13 and Fedora 45.
 - **Only an arm64 box downloads the app.** The project's public cache holds the arm64
   builds, so a box whose `uname -m` prints `aarch64` fetches the app once its Nix names that
-  cache (AGENT.md section 1; the NixOS lines are there too). An `x86_64` box builds it from
-  source, which takes a long time.
+  cache (AGENT.md section 1; the NixOS lines are there too). On GitHub's arm runner, with Nix
+  and the tools installed, the server answered after about a minute and a half and 1.8 GiB.
+  An `x86_64` box builds it from source: about 45 minutes on a 4-core machine.
 - **One person per deployment**, reached only over a tailnet. There is no
   login page by design, and no public endpoint.
 - **Push on the phone** needs a Firebase project of your own, which your box names to the app.

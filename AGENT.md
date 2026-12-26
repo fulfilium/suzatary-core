@@ -520,8 +520,8 @@ $ systemctl --user start suzatary-roots
 ```
 
 The first run fetches the app and its tools. An arm64 box whose lock names a commit that
-the project's cache holds downloads them; any other box builds them from source, which
-takes a long time.
+the project's cache holds downloads them, in a minute or two on a fast line; any other box
+builds them from source, which took about 45 minutes on a 4-core x86_64 machine.
 
 - Check: `systemctl --user show -p Result suzatary-roots` prints `Result=success`, and
   `systemctl --user is-active suzatary-web` prints `active`. From the phone, with
