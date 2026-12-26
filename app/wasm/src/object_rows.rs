@@ -26,7 +26,7 @@ use suzatary_store::replica::pull::Shape;
 use suzatary_store::replica::pulled::{Pulled, Since};
 use suzatary_store::replica::pulling::Lands;
 
-use crate::line_rows::{Step, hashes, whole};
+use crate::line_rows::{Step, hashes, prints, whole};
 use crate::pulls::{Puller, Stepped};
 use crate::rows::{Lack, Rows};
 use crate::{json, parsed, refused};
@@ -540,20 +540,7 @@ impl<E: Opened, N: Rows<E>, const SIGNATURES: bool> Store<E, N, SIGNATURES> {
 
     /// `add` (`[{hash, text}]`, each admitted against its name) held, `drop` let go: whether a reading moved.
     pub fn hold(&mut self, add: &str, drop: &str) -> Result<String, JsError> {
-        #[derive(serde::Deserialize)]
-        struct Row {
-            hash: String,
-            text: String,
-        }
-        let add: Vec<Row> = parsed("add", add)?;
-        let add = add
-            .into_iter()
-            .map(|r| {
-                Hash::new(r.hash.clone())
-                    .map(|name| (name, r.text))
-                    .map_err(|_| refused(format!("add: {} is no name", r.hash)))
-            })
-            .collect::<Result<Vec<_>, _>>()?;
+        let add = prints(add, "add")?;
         let drop = hashes(drop, "drop")?;
         let was = self.prints.moves();
         self.prints.hold(add, &drop);

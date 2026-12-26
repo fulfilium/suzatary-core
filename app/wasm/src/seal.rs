@@ -9,9 +9,7 @@
 use std::collections::BTreeMap;
 use std::sync::Mutex;
 
-use prodrome_data::event::{Actor, Hash};
-use prodrome_data::instant::datetime_of;
-use prodrome_wasm_exports::wire::parse_instant;
+use prodrome_data::event::Actor;
 use suzatary_base::capability::Entropy;
 use suzatary_base::conversation_id::ConversationId;
 use suzatary_conversations::nonempty::NonEmpty;
@@ -25,7 +23,8 @@ use suzatary_store::replica::held::Node as _;
 use suzatary_store::replica::writes::{Answer, Own, Turned};
 use wasm_bindgen::prelude::*;
 
-use crate::line_rows::Step;
+use crate::lifecycle::instant;
+use crate::line_rows::{Step, hashes, name, named};
 use crate::object_rows::{refusals_of, turns};
 use crate::own_row::{Asked as Origin, Record};
 use crate::secretary::Lines;
@@ -257,13 +256,8 @@ impl Lines {
             } => Sealing::Erase {
                 conversation: ConversationId::new(conversation)
                     .map_err(|e| refused(e.to_string()))?,
-                lines: NonEmpty::of(
-                    lines
-                        .into_iter()
-                        .map(|line| Hash::new(line).map_err(|e| refused(format!("a line: {e}"))))
-                        .collect::<Result<_, _>>()?,
-                )
-                .ok_or_else(|| refused("an erasure names a line"))?,
+                lines: NonEmpty::of(named(lines, "a line")?)
+                    .ok_or_else(|| refused("an erasure names a line"))?,
             },
             Asked::Again {
                 conversation,
@@ -277,8 +271,7 @@ impl Lines {
             at: at.to_owned(),
             actor: actor.to_owned(),
         };
-        let at = datetime_of(parse_instant("at", at).map_err(refused)?)
-            .map_err(|e| refused(format!("at: {e}")))?;
+        let at = instant(at)?;
         let actor = Actor::new(actor).map_err(|e| refused(format!("actor: {e}")))?;
         let drawn = Drawn(Mutex::new(entropy.to_vec()));
         let (owned, name, moved) = match self.0.seal(sealing, at, &actor, &drawn) {
@@ -328,12 +321,7 @@ impl Lines {
 
     /// The person acted on the refusals of the own lines `names` (`[<name>, …]`).
     pub fn acted(&mut self, names: &str) -> Result<String, JsError> {
-        let names: Vec<String> = parsed("acted", names)?;
-        let names = names
-            .into_iter()
-            .map(|name| Hash::new(name).map_err(|e| refused(format!("acted: {e}"))))
-            .collect::<Result<_, _>>()?;
-        said(&self.0.acted(&names))
+        said(&self.0.acted(&hashes(names, "acted")?))
     }
 
     /// The device's record of own writes, `[{literal, keys, answer}]`, taken. A record that does
@@ -473,7 +461,7 @@ impl Lines {
     /// `"Taken"`; `"Taken"` too for one this tab no longer holds as its own, which only the box's
     /// rows hold.
     pub fn answer(&self, name: &str) -> Result<String, JsError> {
-        let name = Hash::new(name).map_err(|e| refused(e.to_string()))?;
+        let name = crate::line_rows::name(name.to_owned(), "name")?;
         let own = self.0.own();
         match own.iter().find(|own| *own.node.name() == name) {
             None => json(&"Taken"),
@@ -575,7 +563,7 @@ impl Lines {
         seen: Vec<String>,
     ) -> Result<Sealing, JsError> {
         let conversation = ConversationId::new(conversation).map_err(|e| refused(e.to_string()))?;
-        let question = Hash::new(question).map_err(|e| refused(format!("question: {e}")))?;
+        let question = name(question.to_owned(), "question")?;
         let how = match how {
             How::Regenerate => AskedAgain::Regenerate,
             How::Edit { say, keeps } => {
@@ -604,10 +592,7 @@ impl Lines {
             conversation,
             question,
             how,
-            seen: seen
-                .into_iter()
-                .map(|name| Hash::new(name).map_err(|e| refused(format!("seen: {e}"))))
-                .collect::<Result<_, _>>()?,
+            seen: named(seen, "seen")?,
         })
     }
 }

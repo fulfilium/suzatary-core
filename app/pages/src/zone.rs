@@ -128,6 +128,10 @@ impl Today {
         Today { now }
     }
 
+    pub(crate) fn now(self) -> i64 {
+        self.now
+    }
+
     pub(crate) fn day(self, offsets: &[Offset]) -> NaiveDate {
         day_ms(offsets, self.now)
     }

@@ -3,7 +3,6 @@
 use crate::layers::Sheeted;
 use crate::part::Tag;
 use crate::part::{Mark, PieKind, PieMotion};
-use chrono::NaiveDate;
 use components::layers::Opener;
 use components::sheet::Sheet as Panel;
 use components::stack::Named as _;
@@ -41,8 +40,8 @@ use crate::places::Place;
 use crate::refused;
 use crate::runtime::{self, Act, AppEffect, Context, Kept, Listening, Local, Reach, TopicWrite};
 use crate::slices::Slices;
-use crate::zone::{self, recent};
-use prosopon::{Slot, answered, at, frames, read, watch};
+use crate::zone::{Today, recent};
+use prosopon::{Slot, answered, frames, read, watch};
 use viewtree::{Answer, Scroll};
 
 #[derive(Debug, Clone, FromJson, TS)]
@@ -238,7 +237,7 @@ pub struct Model {
     known: Known,
     /// The rounds whose prompt the reader opened or shut, by the round's target.
     folds: Folds<String, 64>,
-    now: i64,
+    today: Today,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -276,10 +275,6 @@ fn filter(topics: Vec<String>) -> Vec<String> {
     t.sort();
     t.dedup();
     t
-}
-
-fn today(m: &Model) -> NaiveDate {
-    zone::day_ms(&m.context.offsets, m.now)
 }
 
 /// The names in words: "a", "a and b", "a, b and c".
@@ -328,7 +323,7 @@ impl Program for Secretary {
             tagging: Vec::new(),
             known: Known::default(),
             folds: Folds::new(),
-            now: flags.now,
+            today: Today::at(flags.now),
         };
         (m, Vec::new())
     }
@@ -359,7 +354,7 @@ impl Program for Secretary {
             Some(watch(Hold::Scroll, Local::Scroll)),
             Some(watch(Hold::Inset, Local::Inset)),
             Some(watch(Hold::Draft, m.composer.watching())),
-            Some(at(Ask::Day, zone::next_day_ms(&m.context.offsets, m.now))),
+            Some(m.today.ends(&m.context.offsets, Ask::Day)),
             placed,
             slices,
             m.search.listening(Hold::Found),
@@ -466,7 +461,7 @@ impl Program for Secretary {
         let body = match &m.search.search {
             Search::On { q, found, .. } => {
                 vec![
-                    view! { Div "chatbody" [chats::hits(q, found.reading(), &m.context.offsets, today(m))] },
+                    view! { Div "chatbody" [chats::hits(q, found.reading(), &m.context.offsets, m.today.day(&m.context.offsets))] },
                 ]
             }
             Search::Off => {
@@ -686,7 +681,10 @@ fn answered_ask(m: &mut Model, ask: Ask, answer: Answer) -> Vec<Effect> {
             m.shown.more(rounds(m), |i| round_words(&m.stream, i));
             drawn(m)
         }
-        Ask::Day => day(m, answer),
+        Ask::Day => {
+            m.today.heard(answer);
+            Vec::new()
+        }
         Ask::Composer(c) => {
             let outs = m.composer.answered(&c, answer);
             composed(m, outs)
@@ -724,14 +722,6 @@ fn insetted(m: &mut Model, reading: Reading<Answer>) -> Vec<Effect> {
 fn scrolled(m: &mut Model, reading: Reading<Answer>) -> Vec<Effect> {
     if let Reading::Val { v } = read::<runtime::Scrolled>(reading) {
         m.at_end = v.at == runtime::Place::Bottom;
-    }
-    Vec::new()
-}
-
-/// The instant the day timer fired.
-fn day(m: &mut Model, answer: Answer) -> Vec<Effect> {
-    if let Ok(now) = answered::<i64>(answer) {
-        m.now = now;
     }
     Vec::new()
 }
@@ -875,7 +865,7 @@ fn stream(m: &Model) -> Vec<Node<Msg>> {
         }
         Reading::Val { v } => (&v.stream, &v.bar.topics),
     };
-    let today = today(m);
+    let today = m.today.day(&m.context.offsets);
     let from = s.rounds.len().saturating_sub(m.shown.shown());
     let nothing = if m.chosen.is_empty() {
         "Nothing asked yet.".to_owned()

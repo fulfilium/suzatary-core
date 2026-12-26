@@ -96,46 +96,33 @@ impl Default for Session {
 mod tests {
     use super::*;
     use proptest::prelude::*;
-    use std::collections::HashMap;
 
-    /// The worker's rule before this one: a map of versions in a closure, told chain by chain.
-    fn old(held: &[(String, u32)], in_set: &mut HashMap<String, u32>) -> (String, Vec<String>) {
-        let mut changed = Vec::new();
-        for (name, version) in held {
-            if in_set.get(name) == Some(version) {
-                continue;
-            }
-            changed.push(name.clone());
-            in_set.insert(name.clone(), *version);
-        }
-        let mut set: Vec<String> = held.iter().map(|(n, v)| format!("{n}:{v}")).collect();
-        set.sort();
-        (set.join(";"), changed)
-    }
-
-    fn held() -> impl Strategy<Value = Vec<Vec<(String, u32)>>> {
-        let names = ["life", "life-x", "upkeep", "a"];
-        let one = prop::collection::btree_map(prop::sample::select(names.to_vec()), 0u32..4, 0..4)
-            .prop_map(|m| m.into_iter().map(|(n, v)| (n.to_owned(), v)).collect());
-        prop::collection::vec(one, 1..12)
+    fn held() -> impl Strategy<Value = BTreeMap<String, u32>> {
+        let names = ["life", "life-x", "upkeep", "a"].map(str::to_owned);
+        prop::collection::btree_map(prop::sample::select(names.to_vec()), 0u32..4, 0..4)
     }
 
     proptest! {
-        /// Over any run of held chains, each told and then kept, the set's name and the chains
-        /// said to have moved are the closure's.
+        /// A chain is said to have moved exactly when its version is not the one last kept.
         #[test]
-        fn agrees_with_the_closure_it_replaced(run in held()) {
-            let mut was = HashMap::new();
-            let mut versions = Versions::default();
-            for held in run {
-                let Moved { set, changed } = versions.moved(
-                    &held.iter().map(|(n, v)| Version(n.clone(), *v)).collect::<Vec<_>>(),
-                );
-                prop_assert_eq!((set, changed), old(&held, &mut was));
-                for (name, version) in &held {
-                    versions.0.insert(name.clone(), *version);
-                }
+        fn a_chain_moved_when_its_version_is_not_the_one_kept(kept in held(), now in held()) {
+            let given: Vec<Version> = now.iter().map(|(n, v)| Version(n.clone(), *v)).collect();
+            let moved = Versions(kept.clone()).moved(&given);
+            for (name, version) in &now {
+                prop_assert_eq!(moved.changed.contains(name), kept.get(name) != Some(version));
             }
+            prop_assert!(moved.changed.iter().all(|name| now.contains_key(name)));
+        }
+
+        /// Two sets of chains have one name exactly when they hold the same versions, in any order.
+        #[test]
+        fn the_name_of_a_set_is_its_versions(a in held(), b in held()) {
+            let name = |held: &mut dyn Iterator<Item = (&String, &u32)>| {
+                let given: Vec<Version> = held.map(|(n, v)| Version(n.clone(), *v)).collect();
+                Versions::default().moved(&given).set
+            };
+            prop_assert_eq!(name(&mut a.iter()), name(&mut a.iter().rev()));
+            prop_assert_eq!(name(&mut a.iter()) == name(&mut b.iter()), a == b);
         }
     }
 }

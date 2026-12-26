@@ -29,6 +29,14 @@ pub trait Header: Clone + Serialize + DeserializeOwned {
 #[error("{0} is no name")]
 pub struct NotAnAnswer(String);
 
+/// The object that `text`, a name in an answer, names.
+///
+/// # Errors
+/// [`NotAnAnswer`] for a text that is no name.
+pub fn name(text: String) -> Result<Hash, NotAnAnswer> {
+    Hash::new(text.clone()).map_err(|_| NotAnAnswer(text))
+}
+
 /// An object without its literal.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Skeletal<H> {
@@ -43,15 +51,15 @@ impl<H: Header> Skeletal<H> {
     /// # Errors
     /// [`NotAnAnswer`] for a name or a parent that is no name.
     pub fn read(parts: Parts<H>) -> Result<Self, NotAnAnswer> {
-        let name = Hash::new(parts.hash.clone()).map_err(|_| NotAnAnswer(parts.hash))?;
+        let itself = name(parts.hash)?;
         let rests_on = parts
             .parents
             .into_iter()
-            .map(|p| Hash::new(p.clone()).map_err(|_| NotAnAnswer(p)))
+            .map(name)
             .collect::<Result<_, _>>()?;
         Ok(Skeletal {
-            prodrome: parts.header.genesis().then_some(name),
-            name,
+            prodrome: parts.header.genesis().then_some(itself),
+            name: itself,
             rests_on,
             size: parts.size,
             header: parts.header,
@@ -97,6 +105,22 @@ pub struct Answer<H> {
     pub frontier: Frontier,
 }
 
+impl Heads {
+    /// The heads named; `held` where the answer names none.
+    ///
+    /// # Errors
+    /// [`NotAnAnswer`] for a name that is no name.
+    pub fn read(
+        &self,
+        held: impl FnOnce() -> BTreeSet<Hash>,
+    ) -> Result<BTreeSet<Hash>, NotAnAnswer> {
+        match self {
+            Heads::Held => Ok(held()),
+            Heads::These { heads } => heads.iter().cloned().map(name).collect(),
+        }
+    }
+}
+
 /// What `answer` says, its names read once. `held` is the heads of the replica it is asked of,
 /// which an answer that names none (`Heads::Held`) means.
 ///
@@ -106,7 +130,6 @@ pub fn said<H: Header>(
     answer: Answer<H>,
     held: impl FnOnce() -> BTreeSet<Hash>,
 ) -> Result<Said<Skeletal<H>>, NotAnAnswer> {
-    let name = |text: String| Hash::new(text.clone()).map_err(|_| NotAnAnswer(text));
     let Answer {
         heads,
         geneses,
@@ -115,12 +138,8 @@ pub fn said<H: Header>(
         since,
         frontier,
     } = answer;
-    let heads: BTreeSet<Hash> = match heads {
-        Heads::Held => held(),
-        Heads::These { heads } => heads.into_iter().map(name).collect::<Result<_, _>>()?,
-    };
     Ok(Said {
-        heads,
+        heads: heads.read(held)?,
         geneses: geneses.into_iter().map(name).collect::<Result<_, _>>()?,
         epoch,
         nodes: nodes
