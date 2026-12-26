@@ -158,7 +158,6 @@ export namespace storeset {
       const written = WRITTEN.find(w => w === name)
       if (written !== undefined) void rebase(written).catch(failed(written))
       if (name === "inbox" || name === "asks") void restart(name).catch(failed(name))
-      if (name === "lines") void reseal(() => readies.All.get()).catch(failed(name))
     }
     const objectStore = <S extends ObjectStore>(name: Exclude<stores.Name, "lines">, store: S, after: () => void = () => {}): { readonly store: S; readonly sync: replicasync.T } => ({
       store,
@@ -189,10 +188,13 @@ export namespace storeset {
       {
         told,
         bars,
-        moved: conversations => (say({ type: "Moved", conversations }), writes.heard("lines")),
+        moved: conversations => {
+          say({ type: "Moved", conversations })
+          writes.heard("lines")
+          void reseal().catch(failed("lines"))
+        },
         came: (conversations, whole) => say({ type: "Came", conversations, whole }),
         replaced: replaced("lines"),
-        firstWhole: () => void reseal(() => Promise.resolve()).catch(failed("lines")),
         sweep,
       },
       blocks,
@@ -396,24 +398,29 @@ export namespace storeset {
     // records. A later epoch of the lines holds none of what they rest on, so each stranded one is let go, as a line the box
     // refused for good is, and sealed again over the new reading, in order. Only a line that rests on a line the box no
     // longer holds is sealed again: one whose parents stayed may be on its way, and no question is asked twice.
+    // Read from the state at every move of the lines, so it holds whichever of the epoch and the device's records comes last.
     const Stranded = d.json(d.arr(d.str))
-    // `ready` settles once the new epoch is whole: a pull that has just ended whole is that already, and asking readiness of
-    // it would start another pull of every store.
-    const reseal = async (ready: () => Promise<void>): Promise<void> => {
-      await ready()
+    const strandedNow = (): readonly string[] => {
       const stranded = Stranded(held.stranded())
       if (stranded.type === "Error") throw new CoreError(`the stranded own lines: unexpected shape (${stranded.e})`)
-      // Claimed under the device's lock: a second tab of the device that meets the new epoch finds the asks acted on.
+      return stranded.v
+    }
+    const reseal = async (): Promise<void> => {
+      if (strandedNow().length === 0) return
+      await readies.All.get()
+      // Claimed under the device's lock, over the row as it stands: an ask another tab claimed is let go here already.
       const live = await ownlines.device(ownlines.LOCK, async () => {
-        const [records, done] = await Promise.all([ownlines.kept(), ownlines.actedOn()])
+        await lines.ownNow()
+        const records = await ownlines.kept()
         if (records.type === "Error") throw new CoreError(`the device's own lines do not read: ${records.e}`)
-        const live = ownlines.askedOf(core, records.v, stranded.v.filter(n => !done.has(n)))
+        const live = ownlines.askedOf(core, records.v, strandedNow())
+        if (live.length === 0) return live
         const claimed = await ownlines.acted(core, live.map(k => k.name))
         if (claimed.type === "Error") throw new CoreError(`the stranded asks were not marked acted on: ${claimed.e}`)
+        await lines.ownNow()
         return live
       })
       if (live.length === 0) return
-      await acted(live.map(k => k.name))
       await lines.ownHeard()
       for (const k of live) await sealAsked(k.line, false, k.at, k.actor)
     }
