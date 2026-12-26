@@ -24,7 +24,7 @@ use suzatary_base::zone::Moment;
 use suzatary_record::entries;
 use suzatary_record::level::Level;
 use suzatary_record::moves::{Moving, text};
-use suzatary_record::record::{ChainEvent, Node, Sides, TodoEvent};
+use suzatary_record::record::{ChainEvent, Node, Sides, TodoEvent, is_absent};
 use suzatary_record::todo::{Patch, Price, TodoFields, TodoPatch};
 use suzatary_signatures::believed::{Believed, Preview};
 use suzatary_todo::authoring::{self, NewTodo};
@@ -740,17 +740,22 @@ fn build(
     let mut preview = chain.clone();
     let mut built = Vec::with_capacity(changeset.acts().len());
     for (index, act) in changeset.acts().iter().enumerate() {
-        for event in act
+        let events = act
             .events(changeset.chain(), preview.sides(), building)
-            .map_err(|failed| (index, failed))?
-        {
-            preview
-                .ahead(event.clone())
-                .map_err(|failed| (index, Refusal::internal(failed.to_string())))?;
-            built.push(event);
-        }
+            .map_err(|failed| (index, failed))?;
+        ahead(&mut preview, &events).map_err(|failed| (index, failed))?;
+        built.extend(events);
     }
     Ok(built)
+}
+
+fn ahead(preview: &mut Preview, events: &[TodoEvent]) -> Result<(), Refusal> {
+    for event in events {
+        preview
+            .ahead(event.clone())
+            .map_err(|failed| Refusal::internal(failed.to_string()))?;
+    }
+    Ok(())
 }
 
 /// The places of the `acts` that change nothing when they are done in order on `chain`: after such
@@ -768,13 +773,7 @@ pub fn idle(
             .map_err(|failed| named(index, act, &failed))?
         {
             None => idle.push(index),
-            Some(events) => {
-                for event in events {
-                    preview
-                        .ahead(event)
-                        .map_err(|failed| Refusal::internal(failed.to_string()))?;
-                }
-            }
+            Some(events) => ahead(&mut preview, &events)?,
         }
     }
     Ok(idle)
@@ -789,18 +788,11 @@ fn changed_by(
 ) -> Result<Option<Vec<TodoEvent>>, Refusal> {
     let sides = preview.sides();
     match act {
-        Act::Update(Revision { todo, .. }) => {
-            let held = Held::read(sides, todo, building.now.at, building.untrusted)?;
+        Act::Update(_) => {
             let events = act.events(name, sides, building)?;
-            let before = &held.record().payload;
-            let same = events.iter().all(|event| {
-                let TodoEvent::Authored(after) = event else {
-                    return false;
-                };
-                let mut after = after.payload.clone();
-                after.rationale.clone_from(&before.rationale);
-                after == *before
-            });
+            let believed = Believed::of(sides, building.now.at, building.untrusted)
+                .map_err(|failed| Refusal::internal(failed.to_string()))?;
+            let same = events.iter().all(|event| rewrites(event, &believed));
             Ok((!same).then_some(events))
         }
         Act::Moves {
@@ -826,6 +818,29 @@ fn changed_by(
         | Act::Members { .. }
         | Act::Note(_) => act.events(name, sides, building).map(Some),
     }
+}
+
+/// Whether `event` writes what its todo reads already, its rationale aside. A write settles a
+/// conflict, so it says something new of a todo with two candidates; a spec `Absent` leaves the
+/// spec in force alone.
+fn rewrites(event: &TodoEvent, believed: &Believed) -> bool {
+    let TodoEvent::Authored(after) = event else {
+        return false;
+    };
+    let id = &after.todo;
+    let Some([before]) = believed.content.get(id).map(Vec::as_slice) else {
+        return false;
+    };
+    let spec = &after.payload.spec;
+    let priced = is_absent(spec)
+        || believed
+            .specs
+            .get(id)
+            .is_some_and(|held| held[..] == [spec.clone()]);
+    let mut content = after.payload.clone();
+    content.spec.clone_from(&before.payload.spec);
+    content.rationale.clone_from(&before.payload.rationale);
+    priced && content == before.payload
 }
 
 fn named(index: usize, act: &Act, failed: &Refusal) -> Refusal {
