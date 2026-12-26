@@ -5,7 +5,7 @@ use crate::onscreen;
 use crate::part::{Mark, PieKind};
 use prosopon::ToastKind;
 
-use chrono::{Datelike as _, NaiveDate};
+use chrono::{Datelike as _, Duration, NaiveDate};
 use components::layers::Opener;
 use components::{Disclosure, Fold, Folds, Go, Inset, Switch, Tick, button, checkbox};
 use prodrome_json::FromJson;
@@ -53,7 +53,7 @@ use crate::todoparts::{
     field_word, headline, is_open, kind, markup, said, worded,
 };
 use crate::waiting::InboxRead;
-use crate::zone::{Offset, Today, day_ms, minute, next_day_ms, utc_ms};
+use crate::zone::{Offset, Today, minute, utc_ms};
 use prosopon::{Held, Slot, answered, hold, read, watch};
 use viewtree::Answer;
 
@@ -557,7 +557,7 @@ impl Model {
             } else {
                 Editable::Holds
             },
-            now: utc_ms(self.page_now()),
+            now: utc_ms(self.instant().unwrap_or(self.today.now())),
         })
     }
 
@@ -643,11 +643,7 @@ impl Model {
     }
 
     fn tomorrow(&self) -> String {
-        day_ms(
-            &self.context.offsets,
-            next_day_ms(&self.context.offsets, self.page_now()),
-        )
-        .to_string()
+        (self.today() + Duration::days(1)).to_string()
     }
 
     fn deferred(&mut self, m: DeferMsg) -> Vec<Fx> {
@@ -698,14 +694,6 @@ impl Model {
 
     fn today(&self) -> NaiveDate {
         self.today.day(&self.context.offsets)
-    }
-
-    fn page_now(&self) -> i64 {
-        self.instant().unwrap_or_else(|| {
-            self.today()
-                .and_hms_opt(12, 0, 0)
-                .map_or(0, |t| t.and_utc().timestamp_millis())
-        })
     }
 
     fn reread(&mut self) {
