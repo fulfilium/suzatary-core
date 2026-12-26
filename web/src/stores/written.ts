@@ -51,7 +51,7 @@ export namespace written {
     // `events` written into `name` as this tab's own and kept in one frame with their signatures, so no reading holds
     // them unsigned; throws, nothing held, where the frame was not kept. `named` hears the name of each event's object, a
     // twin's too, before the frame is kept, and nothing is held where it answers no.
-    readonly own: (name: N, store: Appends, events: readonly string[], named: (names: readonly string[]) => Promise<boolean>, kept: (frame: Uint8Array) => Promise<void>) => Promise<Signed<string> & { readonly changes: readonly string[] }>
+    readonly own: (name: N, store: Appends, events: readonly string[], named: (names: readonly string[]) => Promise<boolean>, kept: (frame: Uint8Array) => Promise<void>) => Promise<Signed<string>>
     // The objects `name` holds that the box has not taken, by name.
     readonly held: (name: N) => readonly string[]
     // What `name` holds unsent, signed and posted; an answer kept, a refusal said.
@@ -139,12 +139,12 @@ export namespace written {
       for (const step of signed.made) await entry(name).stepped(step)
       if (signed.type === "Partly") throw new Error(signed.why)
     }
-    const own = async (name: N, store: Appends, events: readonly string[], named: (names: readonly string[]) => Promise<boolean>, kept: (frame: Uint8Array) => Promise<void>): Promise<Signed<string> & { readonly changes: readonly string[] }> => {
+    const own = async (name: N, store: Appends, events: readonly string[], named: (names: readonly string[]) => Promise<boolean>, kept: (frame: Uint8Array) => Promise<void>): Promise<Signed<string>> => {
       const sealed = d.orThrow("changes", store.append(JSON.stringify(events)), Appended)
       const signed: Signed<string> = sealed.made.length === 0 ? { type: "Signed", made: [] } : await signing(name, () => sealed.made.map(c => c.hash), literal => literal)
-      if (!(await named(sealed.names)) || sealed.made.length === 0) return { type: "Signed", made: [], changes: [] }
+      if (!(await named(sealed.names)) || sealed.made.length === 0) return { type: "Signed", made: [] }
       await kept(store.writing(JSON.stringify([...sealed.made.map(c => c.literal), ...signed.made])))
-      return { ...signed, changes: sealed.made.map(c => c.hash) }
+      return signed
     }
 
     // NO TURN IS HELD ACROSS A REQUEST: each post goes outside every turn and each answer settles in a turn of its own.

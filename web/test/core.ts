@@ -20,6 +20,10 @@ const asked = <T>(links: readonly Named[], ask: (todos: Todos) => T): T => {
   }
 }
 
+/** `links` and what each of `writes` makes over them in turn. */
+export const wrote = (links: readonly Named[], writes: readonly TodoWrite[], at: string, actor: string): readonly Named[] =>
+  writes.reduce((held, w) => [...held, ...asked(held, t => appended(t, spelled(t, w, at, actor).event))], links)
+
 export const verified = (links: readonly Named[]): VerifiedPayload =>
   d.orThrow("verify", asked(links, t => t.verify_history()), payload.VerifiedPayload)
 

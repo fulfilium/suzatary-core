@@ -53,6 +53,8 @@ export namespace chainsync {
     readonly sweep: () => Promise<lo.Settled<null>>
     // The device's kept decisions for `chain`, spelled into it (`decisions.settle`).
     readonly settle: (chain: string) => Promise<journal.Settled>
+    // Those that an object of `names` spells let go (`decisions.forgo`).
+    readonly forgo: (chain: string, names: readonly string[]) => Promise<void>
   }
 
   type T = {
@@ -133,7 +135,7 @@ export namespace chainsync {
       const store = new core.Chain()
       const said = (): void => {
         fx.said({ type: "Chain", chain: name, box: boxHeadsIn(store) })
-        // A kept decision the box took is let go, and one a reset undid is spelled again.
+        // A kept decision the box took is let go, and one whose objects a store started over lost is spelled again.
         void fx.settle(name).then(s => (s.spelled > 0 ? writes.handOver(name) : undefined)).catch(() => {})
       }
       const moved = (type: "Asked" | "Came" | "Lost") => (bytes: number): void => fx.synced({ of: "Chain", name, event: { type, bytes } })
@@ -234,13 +236,11 @@ export namespace chainsync {
         seen: names => c.store.seen(names),
         own: async (events, named) => {
           readsWhole()
-          const signed = await writes.own(name, c.store, events, async names => {
-            const kept = await named(names)
-            if (kept) fx.said({ type: "Wrote", names })
-            return kept
-          }, frame => c.sync.kept(frame))
-          for (const n of signed.changes) c.made.add(n)
-          return signed
+          return writes.own(name, c.store, events, named, frame => c.sync.kept(frame))
+        },
+        mine: names => {
+          for (const n of names) c.made.add(n)
+          fx.said({ type: "Wrote", names })
         },
         planner: async decision => {
           readsWhole()
@@ -270,6 +270,9 @@ export namespace chainsync {
         const losses = read.v.losses
         const unshown = losses.filter(l => !shown.has(l)).length
         if (unshown > 0) return [`this browser kept ${unshown} more unsent ${unshown === 1 ? "act" : "acts"} since the reset was offered, so nothing was reset: look again at what it loses`]
+        // The decision goes before its objects, or the next settling would spell it again. One that no object spells yet
+        // is not lost: it is spelled onto the chain the reset starts.
+        await fx.forgo(name, losses)
         if (losses.length > 0) await c.sync.kept(c.store.let_go(JSON.stringify(losses)))
         return []
       })

@@ -319,8 +319,8 @@ export namespace storeset {
     const failed = (what: string) => (e: unknown): void => say({ type: "Refused", why: `This tab's ${what} writes were not handed over (${lo.reason(e)}); the next sync tries again.` })
     const WHAT: { readonly [N in stores.Written]: string } = { lines: LINE, inbox: TAP, asks: ASK, ...NOUNS }
     const handOver = (at: decisions.Place): Promise<void> => (at.type === "Chain" ? chains.handOver(at.chain) : writes.handOver(decisions.NAME[at.type]))
-    // A store that heard the box settles its kept decisions: those the box took are let go, and those a reset undid
-    // are spelled again and handed over.
+    // A store that heard the box settles its kept decisions: those the box took are let go, and those
+    // whose objects a store started over lost are spelled again and handed over.
     const settling = (at: decisions.Place): void => {
       void decided.settle(at).then(s => (s.spelled > 0 ? void handOver(at).catch(() => {}) : undefined)).catch(failed(at.type === "Chain" ? "todo" : WHAT[decisions.NAME[at.type]]))
     }
@@ -545,7 +545,7 @@ export namespace storeset {
     const decide = async (chosen: decisions.Chosen, at: string, actor: string): Promise<string | null> => {
       let todo: string | null = null
       if (chosen.type === "Ask") hearsAsks()
-      else void readies.All.get().catch(() => {})
+      else if (chosen.type !== "Write") void readies.All.get().catch(() => {})
       const begun = performance.now()
       const { place, id } = await decided.decide(chosen, at, actor)
       const store = place.type === "Chain" ? place.chain : decisions.NAME[place.type]

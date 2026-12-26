@@ -82,6 +82,9 @@ class World {
 // One tab: its memory of the store, and the real decisions over it.
 class Tab {
   memory: Copy = EMPTY
+  // The objects said to spell what this tab decided.
+  readonly mine = new Set<string>()
+  readonly decided = new Set<string>()
   // A tab that dies inside its turn: the lock goes with it, and nothing after that point runs.
   die = (): void => {}
   readonly of: decisions.T
@@ -137,6 +140,7 @@ class Tab {
         if (w.chance(0.1)) return died()
         return { type: "Signed", made: events }
       },
+      mine: names => names.forEach(name => this.mine.add(name)),
       ...(at.type === "Inbox" ? { ended: (decision: string) => w.ended.has(core.decision_subject(decision)) } : {}),
     }
   }
@@ -161,10 +165,12 @@ test("law: a_decision_is_spelled_once_and_never_lost, through any keeps, settlin
     const gone = new Set<string>()
     let n = 0
     // The rows the journal gained since `before`, which a keep added.
-    const learned = async (f: () => Promise<unknown>): Promise<void> => {
+    const learned = async (t: Tab, f: () => Promise<unknown>): Promise<void> => {
       const before = new Set(w.rows().map(e => e.decision))
       await f()
-      kept.push(...w.rows().flatMap(e => (before.has(e.decision) ? [] : [e.decision])))
+      const added = w.rows().flatMap(e => (before.has(e.decision) ? [] : [e.decision]))
+      kept.push(...added)
+      for (const d of added) t.decided.add(d)
     }
     // The rows a person let go of, which are gone after it.
     const lets = async (f: () => Promise<unknown>, of: (e: Row) => boolean): Promise<void> => {
@@ -185,6 +191,8 @@ test("law: a_decision_is_spelled_once_and_never_lost, through any keeps, settlin
         }
         if (gone.has(d)) assert.ok(!whole(d), `${step}: ${d} was let go, and the box holds it`)
       }
+      for (const t of tabs)
+        for (const name of t.mine) assert.ok([...t.decided].some(d => eventsOf(d).includes(w.made.get(name) ?? "")), `${step}: a tab takes ${name} for its own`)
       for (const e of w.rows()) if (e.hold.type === "Until" && e.hold.at > w.now) assert.deepEqual(e.spelled, [], `${step}: spelled inside its hold`)
       // First spelled in the order kept, of each subject: an earlier row that names nothing has nothing of its subject after it.
       const rows = [...w.rows()].sort((a, b) => a.serial - b.serial)
@@ -201,13 +209,13 @@ test("law: a_decision_is_spelled_once_and_never_lost, through any keeps, settlin
       const step = r.pick(["Topic", "Ask", "Answer", "Settle", "Settle", "Settle", "Settle", "Post", "Post", "Deliver", "Deliver", "Receive", "Pull", "Pull", "Pull", "Reset", "Reset", "LetGo", "LetGoRow", "Reload", "Wait", "Release", "Freeze", "End"] as const)
       switch (step) {
         case "Topic":
-          await learned(() => t.of.decide({ type: "Topic", write: { type: r.pick(["Add", "Remove"] as const), target: r.pick(TARGETS), topic: `t${(n += 1)}` } }, at, "owner"))
+          await learned(t, () => t.of.decide({ type: "Topic", write: { type: r.pick(["Add", "Remove"] as const), target: r.pick(TARGETS), topic: `t${(n += 1)}` } }, at, "owner"))
           break
         case "Ask":
-          await learned(() => t.of.decide({ type: "Ask", ask: { type: "Register", platform: "ios", token: `k${(n += 1)}` } }, at, "owner"))
+          await learned(t, () => t.of.decide({ type: "Ask", ask: { type: "Register", platform: "ios", token: `k${(n += 1)}` } }, at, "owner"))
           break
         case "Answer":
-          await learned(() => t.of.answer(r.pick(CARDS), { type: "Dismiss", reason: `r${(n += 1)}` }, at, "owner", r.pick([0, 5])))
+          await learned(t, () => t.of.answer(r.pick(CARDS), { type: "Dismiss", reason: `r${(n += 1)}` }, at, "owner", r.pick([0, 5])))
           break
         case "Settle":
           await t.settle()
@@ -273,6 +281,7 @@ test("law: a_decision_is_spelled_once_and_never_lost, through any keeps, settlin
       while (w.receipts.length > 0) w.receive()
     }
     lawful("at rest")
+    for (const t of tabs) assert.deepEqual(t.of.unspelled(), [], "at rest: a tab still waits for its decision to be spelled")
     for (const e of w.rows()) assert.ok(denied(e.decision) && e.store.type === "Inbox", `at rest: still kept ${e.decision}`)
   })
 })

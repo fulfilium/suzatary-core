@@ -12,7 +12,7 @@ import { objectsOf } from "../src/stores/core"
 import questions from "../src/stores/questions"
 import type { PostedObjects, ReceiptPayload, StoredObject } from "../src/wire/generated/wire"
 import type { TodoWrite } from "../src/wire/generated/pages"
-import { core, spelled } from "./core"
+import { core, spelled, wrote } from "./core"
 import { fakeIndexedDB } from "./fakeidb"
 import { forAllAsync } from "./gen"
 import toast from "../src/prosopon/toast"
@@ -21,11 +21,16 @@ import { chainContentOf, chainSkeletonOf, entriesOf, headsOf, heldChain, holdAll
 import { named, sha256 } from "./print"
 
 const chain = { untrusted: ["triage"] }
-// The box's chain begins as a store does: its genesis.
+// The box's chain holds its genesis and the todos the acts are of.
 const genesis = `Genesis(label='life', nonce='${"0".repeat(32)}')`
-const start: StoredObject[] = [named(genesis)]
-const TODOS = ["book-flight", "email-harrow", "file-permit", "pack-bags", "renew-card", "water-plants"]
+const TODOS = ["bookflight", "emailharrow", "filepermit", "packbags", "renewcard", "waterplants"]
 const AT = "2026-11-20T09:00:00"
+const start: readonly StoredObject[] = wrote(
+  [named(genesis)],
+  TODOS.map(id => ({ type: "Add", todo: { id, body: id, category: "", rationale: "" } })),
+  "2026-11-01T09:00:00",
+  "owner",
+)
 
 const json = (v: unknown): Response => new Response(JSON.stringify(v), { status: 200, headers: { "content-type": "application/json" } })
 
@@ -277,6 +282,7 @@ test("a reset lets go only what the reader was shown: an act sealed since stops 
   const shown = (await other.ask({ type: "Unsent", chain: "life" })).losses
   assert.equal(shown.length, 1, "the other tab's act is shown")
   await act(one, 9_002)
+  await one.ask({ type: "Exchange", chain: "life" })
   const refused = await other.ask({ type: "ResetChain", chain: "life", shown })
   assert.equal(refused.length, 1, "refused, saying why")
   // Shown both, the other tab lets them go: the tab that sealed them reads that before it posts anything.
@@ -345,7 +351,9 @@ test("an act is sealed, kept and drawn while a post is held open at the box", as
     new Promise<string>(go => setTimeout(() => go("waited on the post"), 2000)),
   ])
   assert.equal(second, "answered", "the second act is answered while the first post is open")
-  assert.equal((await t.ask({ type: "Unsent", chain: "life" })).losses.length, 2, "both acts are kept, unsent")
+  const unsent = async (): Promise<number> => (await t.ask({ type: "Unsent", chain: "life" })).losses.length
+  for (let waited = 0; waited < 100 && (await unsent()) < 2; waited += 1) await new Promise(go => setTimeout(go, 20))
+  assert.equal(await unsent(), 2, "both acts are kept, unsent")
   open()
   postGate = Promise.resolve()
   await t.ask({ type: "Exchange", chain: "life" })
@@ -407,21 +415,23 @@ test("a device whose log was emptied under a running tab reads the box whole aga
   await settled()
 })
 
-test("an act the device cannot keep is refused in words, and nothing of it is recorded or posted", async () => {
+test("an act whose object the device cannot keep stays kept as decided, and is posted once when it can", async () => {
   const device = fakeIndexedDB()
   held = [...start]
   down = false
   const t = await tab()
   await t.ask({ type: "Exchange", chain: "life" })
   device.failing = key => key.startsWith("chain/life/")
-  await assert.rejects(act(t, 9400), /could not keep the act .* nothing was recorded/)
+  await act(t, 9400)
+  await t.ask({ type: "Exchange", chain: "life" })
+  assert.equal(sealings(9400), 0, "not posted while no object of it is kept")
   device.failing = () => false
   await t.ask({ type: "Exchange", chain: "life" })
   const reloaded = await tab()
   await reloaded.ask({ type: "Exchange", chain: "life" })
-  assert.equal(sealings(9400), 0, "never posted")
-  assert.deepEqual((await reloaded.ask({ type: "Unsent", chain: "life" })).losses, [], "and kept nowhere")
-  assert.equal(await read(t), cold(), "the tab reads the box, not the act it could not keep")
+  assert.equal(sealings(9400), 1, "posted once")
+  assert.deepEqual((await reloaded.ask({ type: "Unsent", chain: "life" })).losses, [], "and nothing waits")
+  assert.equal(await read(t), cold(), "the tab reads the box, which holds the act")
   await settled()
 })
 

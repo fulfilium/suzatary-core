@@ -230,6 +230,7 @@ export namespace questions {
       synced,
       sweep: () => stores.sweep(),
       settle: chain => stores.decisions.settle({ type: "Chain", chain }),
+      forgo: (chain, names) => stores.decisions.forgo({ type: "Chain", chain }, names),
     })
     const set: Chains = new core.Chains()
     const session = new core.Session()
