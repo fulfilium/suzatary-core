@@ -635,17 +635,17 @@ fn spot(state: ProposalState, stance: &card::Stance<'_>) -> Spot {
 }
 
 fn kept_item(w: Waiting<'_>, key: card::Key, way: pile::Way) -> Item<Msg> {
-    let act = match way {
-        pile::Way::Held { .. } => Some(("Undo", Msg::Card(key, card::Ev::LetGo))),
-        pile::Way::Going | pile::Way::Done { .. } => None,
+    let undo = match way {
+        pile::Way::Held { .. } => pile::Undo::Sends(Msg::Card(key, card::Ev::LetGo)),
+        pile::Way::Going | pile::Way::Done { .. } => pile::Undo::Closed,
     };
     Item {
         key: w.key().to_owned(),
         title: w.asked(),
-        said: "answered",
+        said: "Answered",
         source: Some(w.source()),
         way,
-        act,
+        undo,
     }
 }
 
@@ -662,7 +662,8 @@ fn settled_section(
             said: how,
             source: Some(w.source()),
             way: pile::Way::Done { at: zone::ms(at)? },
-            act: None,
+            // A card answered here comes to stand among these.
+            undo: pile::Undo::Closed,
         })
     });
     let mut items: Vec<Item<Msg>> = kept.into_iter().chain(taken).collect();

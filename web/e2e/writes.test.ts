@@ -152,7 +152,7 @@ app.scene("a recurring todo is ticked as Did it, and stays open once tended", as
   // It stays open, and its row is out of the list for the day: the pile holds it, and offers no Undo of a pass.
   assert.equal(await app.page.evaluate<boolean>(`document.querySelector('${row(id)}') === null`), true, "the row went to the pile");
   await app.page.waitFor(`${piledSays(id)} !== ""`, { timeout: 8000 });
-  assert.equal(await app.page.evaluate<boolean>(`document.querySelector('.settledbatch[data-pile="${id}"] .capsule') === null`), true, "a pass offers no Undo");
+  assert.equal(await app.page.evaluate<boolean>(`document.querySelector('[data-pile="${id}"] button') === null`), true, "a pass offers no Undo");
 });
 
 // The subtodo scene takes `pack-bags`, the one fixture todo with a checklist: `authoring::update_todo` edits content,
