@@ -4,6 +4,7 @@
 //! two lists asked at once do not share a step.
 
 use serde::Serialize;
+use ts_rs::TS;
 use wasm_bindgen::prelude::*;
 
 use crate::{json, parsed, refused};
@@ -22,9 +23,9 @@ enum State {
 }
 
 /// What the worker does next.
-#[derive(Debug, PartialEq, Eq, Serialize)]
+#[derive(Debug, PartialEq, Eq, Serialize, TS)]
 #[serde(tag = "type")]
-enum Effect {
+pub(crate) enum Relisting {
     /// Fetch these title lines, then say how it ended.
     Fetch { need: Vec<String> },
     /// Answer with the list just read.
@@ -40,15 +41,15 @@ enum Misordered {
 
 impl State {
     /// The list was read, lacking the title lines `need`.
-    fn listed(self, need: Vec<String>) -> Result<(State, Effect), Misordered> {
+    fn listed(self, need: Vec<String>) -> Result<(State, Relisting), Misordered> {
         match self {
             State::Reading { asked } if !need.is_empty() && need != asked => Ok((
                 State::Fetching {
                     asked: need.clone(),
                 },
-                Effect::Fetch { need },
+                Relisting::Fetch { need },
             )),
-            State::Reading { .. } | State::Failed => Ok((State::Failed, Effect::Answer)),
+            State::Reading { .. } | State::Failed => Ok((State::Failed, Relisting::Answer)),
             State::Fetching { .. } => Err(Misordered::ReadWhileFetching),
         }
     }
@@ -142,8 +143,8 @@ mod tests {
         for (at, need) in reads.iter().enumerate() {
             let (next, effect) = state.listed(need.clone()).expect("ordered");
             match effect {
-                Effect::Answer => return (fetched, at),
-                Effect::Fetch { need } => {
+                Relisting::Answer => return (fetched, at),
+                Relisting::Fetch { need } => {
                     state = next.fetched(came[fetched.len()]).expect("ordered");
                     fetched.push(need);
                 }

@@ -33,6 +33,8 @@ mod seek;
 mod session;
 mod signatures;
 mod spelled;
+#[cfg(test)]
+mod surface;
 mod telling;
 mod todos;
 mod told;

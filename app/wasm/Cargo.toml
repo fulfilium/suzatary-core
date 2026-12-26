@@ -46,6 +46,7 @@ wasm-bindgen = "=0.2.127"
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
+ts-rs.workspace = true
 
 [dev-dependencies]
 proptest.workspace = true
