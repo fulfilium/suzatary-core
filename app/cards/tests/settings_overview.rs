@@ -14,23 +14,13 @@ proptest! {
     #[test]
     fn a_waiting_draft_never_hides_the_accounts_sign_in(draft_first in any::<bool>(), kind in 0u8..2) {
         use suzatary_inbox::secretary::inbox;
-        use suzatary_base::conversation_id::ConversationId;
-        use suzatary_inbox::secretary::proposal::{Draft, Reasons};
+        use suzatary_cards::secretary::noticed::owing::{at, filed};
+        use suzatary_inbox::secretary::proposal::Draft;
+        use suzatary_inbox::secretary::proposer::Proposer;
         let email = "ada@example.test";
         let store = suzatary_stores::stores::InMemory::<suzatary_inbox::secretary::inbox_event::InboxEvent>::default();
         let ask = |index: usize, proposal: Proposal, minute: u32| {
-            let asked = inbox::Asked {
-                proposer: suzatary_inbox::secretary::proposer::Proposer::Secretary,
-                proposal,
-                reasons: Reasons::new("asked", vec!["briefing:2026-10-07".parse().expect("a reference")]).expect("reasons"),
-                asked: suzatary_base::reference::ProposalRef {
-                    conversation: ConversationId::new("setup").expect("a slug"),
-                    index,
-                },
-                price: inbox::Price::unpriced(),
-            };
-            let at = suzatary_base::capability::Datetime::new(2026, 10, 7, 9, minute, 0, 0).expect("an instant");
-            inbox::ask(&store, asked, &suzatary_lines::secretary::transcript::writer(), at).expect("filed");
+            filed(&store, Proposer::Secretary, ("setup", index), proposal, "briefing:2026-10-07", at(minute));
         };
         let (draft, sign_in) = if draft_first { (0, 1) } else { (1, 0) };
         ask(0, Proposal::Email(Draft { account: email.to_owned(), ..Draft::default() }), draft);
