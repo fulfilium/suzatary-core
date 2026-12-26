@@ -348,24 +348,12 @@ impl Connected<'_> {
                 .copied()
                 .unwrap_or(SecretState::Missing)
         };
-        let held = |slot: MailSlot, email: &EmailAddress| {
-            self.observed
-                .grants
-                .get(email.as_str())
-                .is_some_and(|grants| grants.holds(slot))
-        };
-        let granted = |email: &EmailAddress| {
-            (self.observed.grants.get(email.as_str())).is_some_and(|grants| grants.account.held)
-        };
-        let client = |email: &EmailAddress| {
-            (self.observed.grants.get(email.as_str()))
-                .map_or(SecretState::Missing, |g| g.account.client)
+        let grants = |email: &EmailAddress| {
+            (self.observed.grants.get(email.as_str()).cloned()).unwrap_or_default()
         };
         connection.standing(&connect::Seen {
             secret: &secret,
-            held: &held,
-            granted: &granted,
-            client: &client,
+            grants: &grants,
             checked,
             reach: self.reach,
         })

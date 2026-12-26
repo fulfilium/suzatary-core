@@ -25,26 +25,18 @@ use suzatary_store::store::Prodrome;
 #[must_use]
 pub fn owed(declared: &Declared, secrets: &dyn Secrets, inbox: &inbox::Fold) -> Owed {
     let secret = |_: &str| SecretState::Set;
-    let held = |slot: Slot, email: &EmailAddress| {
-        (declared.accounts.named(email.as_str()))
-            .is_some_and(|account| secrets.mail_grants(account).holds(slot))
-    };
     let grants = |email: &EmailAddress| {
         (declared.accounts.named(email.as_str()))
             .map(|account| secrets.mail_grants(account))
             .unwrap_or_default()
     };
-    let granted = |email: &EmailAddress| grants(email).account.held;
-    let client = |email: &EmailAddress| grants(email).account.client;
     let signins = declared
         .connections()
         .into_values()
         .flat_map(|connection| {
             let unmet = connection.unmet(&Seen {
                 secret: &secret,
-                held: &held,
-                granted: &granted,
-                client: &client,
+                grants: &grants,
                 checked: Checked::Never,
                 reach: &suzatary_connect::connect::PLAIN,
             });

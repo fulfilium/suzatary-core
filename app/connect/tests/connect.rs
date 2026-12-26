@@ -7,12 +7,13 @@ use suzatary_connect::connect::{
     CATALOG, Checked, Connection, Declared, PLAIN, Params, Seen, StepShape, Table, Template,
     TemplateId,
 };
-use suzatary_connect::secrets::SecretState;
+use suzatary_connect::secrets::{CodeGrant, MailGrants, SecretState};
 use suzatary_connect::settings::{Page, Settable, Settables};
 use suzatary_health::health::Refused;
 use suzatary_health::health::{Health, Outcome};
 use suzatary_mail::mail::account::Roster;
 use suzatary_mail::mail::address::EmailAddress;
+use suzatary_mail::mail::slot::Slot;
 use suzatary_services::plugin::{Manifest, Pin, Release, Whence};
 
 /// The ICS bundle's manifest, whose `[setup]` is the calendar's template.
@@ -230,13 +231,17 @@ proptest! {
             let secret = |name: &str| {
                 if set.iter().any(|held| held == name) { SecretState::Set } else { SecretState::Missing }
             };
+            let grants = if signed_in {
+                MailGrants {
+                    slots: Slot::ALL.into_iter().collect(),
+                    account: CodeGrant { held: true, client: SecretState::Set },
+                }
+            } else {
+                MailGrants::default()
+            };
             connection.standing(&Seen {
                 secret: &secret,
-                held: &|_, _: &EmailAddress| signed_in,
-                granted: &|_: &EmailAddress| signed_in,
-                client: &|_: &EmailAddress| {
-                    if signed_in { SecretState::Set } else { SecretState::Missing }
-                },
+                grants: &|_: &EmailAddress| grants.clone(),
                 checked: Checked::of(health),
                 reach: &PLAIN,
             })
