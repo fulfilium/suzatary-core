@@ -6,6 +6,7 @@
 import type table from "../algebra/table"
 import idb from "./idb"
 import http from "../wire/http"
+import d from "../wire/decoder"
 import { BLOCKS, REPLICA } from "../stores/objects"
 import type { Core } from "../stores/core"
 import { answeredBy, askedOf, heldBy, loadedInto, sweptBy } from "../stores/core"
@@ -116,28 +117,11 @@ export namespace rendered {
   export const DB = "suzatary-rendered"
 
   // A stored row, read once here. A row that does not read, one without `seals` among them, is a miss.
-  const rowOf = (v: unknown): Row | null =>
-    typeof v === "object" &&
-    v !== null &&
-    "key" in v &&
-    "html" in v &&
-    "bytes" in v &&
-    "used" in v &&
-    typeof v.key === "string" &&
-    typeof v.html === "string" &&
-    typeof v.bytes === "number" &&
-    typeof v.used === "number" &&
-    "seals" in v &&
-    Array.isArray(v.seals) &&
-    v.seals.every((x): x is string => typeof x === "string")
-      ? {
-          key: v.key,
-          html: v.html,
-          bytes: v.bytes,
-          used: v.used,
-          seals: v.seals,
-        }
-      : null
+  const RowOf = d.obj<Row>({ key: d.str, html: d.str, bytes: d.num, used: d.num, seals: d.arr(d.str) })
+  const rowOf = (v: unknown): Row | null => {
+    const read = RowOf(v)
+    return read.type === "Val" ? read.v : null
+  }
 
   // Any failure (no IndexedDB, a private window, an evicted store) is a miss.
   const within = <T>(mode: IDBTransactionMode, work: (s: IDBObjectStore) => Promise<T>, miss: T): Promise<T> =>

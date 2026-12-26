@@ -303,16 +303,16 @@ const Held = (chain: string): d.Decoder<excluded.Told> =>
   );
 
 export function holdIn(chains: Chains, name: string, chain: ChainStore): excluded.Told {
-  return checked("hold", chains.hold_chain(name, chain), Held(name));
+  return orThrow("hold", chains.hold_chain(name, chain), Held(name));
 }
 
 /** What the box said a chain is read under, none before it spoke. */
 export type Policy = { readonly untrusted: readonly string[]; readonly root: string | null };
 const PolicyOf = d.nullable(d.obj<Policy>({ untrusted: d.arr(d.str), root: d.nullable(d.str) }));
-export const policyOf = (chain: ChainStore): Policy | null => checked("policy", chain.policy(), PolicyOf);
+export const policyOf = (chain: ChainStore): Policy | null => orThrow("policy", chain.policy(), PolicyOf);
 
 /** The heads the box last said of a chain, none before it spoke. */
-export const boxHeadsIn = (chain: ChainStore): readonly string[] | null => checked("box_heads", chain.box_heads(), d.nullable(d.arr(d.str)));
+export const boxHeadsIn = (chain: ChainStore): readonly string[] | null => orThrow("box_heads", chain.box_heads(), d.nullable(d.arr(d.str)));
 
 /** What the tab wrote that the box has not taken, as the page draws it. */
 const UnsentAct = d.oneOf<Unsent>({ Sending: null, AwaitingTrust: null });
@@ -324,10 +324,10 @@ const UnsentOf = d.obj<UnsentRead>({
   losses: d.arr(d.str),
   waiting: d.num,
 });
-export const unsentIn = (chain: ChainStore): UnsentRead => checked("unsent", chain.unsent_reading(), UnsentOf);
+export const unsentIn = (chain: ChainStore): UnsentRead => orThrow("unsent", chain.unsent_reading(), UnsentOf);
 
 export const orderIn = (chain: ChainStore, a: readonly string[], b: readonly string[]): Order =>
-  checked("order", chain.order(JSON.stringify(a), JSON.stringify(b)), payload.Order);
+  orThrow("order", chain.order(JSON.stringify(a), JSON.stringify(b)), payload.Order);
 
 /** A line this tab sealed: the move of its own lines (as a `Stepped` reads), its name and its conversation. */
 export interface Sealed extends Stepped {
@@ -474,17 +474,11 @@ export const instantiate = async (module: Promise<WebAssembly.Module>): Promise<
 };
 
 export const unansweredOf = (core: Core, asks: AskStore, proposals: Proposals, lines: Lines, at: string): readonly string[] =>
-  checked("unanswered", core.unanswered(asks, proposals, lines, at), d.arr(d.str));
-
-function checked<T>(what: string, text: string, decoder: d.Decoder<T>): T {
-  const r = d.json(decoder)(text);
-  if (r.type === "Val") return r.v;
-  throw new CoreError(`${what}: unexpected shape (${r.e})`);
-}
+  orThrow("unanswered", core.unanswered(asks, proposals, lines, at), d.arr(d.str));
 
 export type CoreVerdict = VerifiedPayload;
 
-const { str, arr, nullable, obj } = d;
+const { str, arr, nullable, obj, orThrow } = d;
 const Appended = d.map(
   obj<{ hash: string; objects: { hash: string; text: string }[] }>({
     hash: str,
@@ -518,14 +512,14 @@ export type Read<A> = A & { readonly excluded: excluded.T };
 const Tipped = obj<{ excluded: excluded.T }>({ excluded: excluded.decoder });
 
 export function verifyObjects(core: Core, links: readonly Named[]): CoreVerdict {
-  return checked("verify", asked(core, links, (t) => t.verify_history()), payload.VerifiedPayload);
+  return orThrow("verify", asked(core, links, (t) => t.verify_history()), payload.VerifiedPayload);
 }
 
 // The Wasm's `registers` is not wrapped: `entries` carries each row's conflicts.
 
 /** A stored print read back as JSON by the core; a parser here would be a second grammar. */
 export function termJson(core: Core, literal: string): SpecNode {
-  return checked("term_json", core.term_json(literal), payload.SpecNode);
+  return orThrow("term_json", core.term_json(literal), payload.SpecNode);
 }
 
 /** Todo `id`'s thirty days at `at`, to the millisecond, priced through `chains` as a row of `chain`. */
@@ -574,12 +568,12 @@ const spell = (todos: Todos, write: Spellable, where: string, at: string, actor:
 
 export const spelledOf = (todos: Todos, write: Spellable, setting: Setting, at: string, actor: string, untrusted: readonly string[]): Spelled => {
   const [trusting, where] = [JSON.stringify(untrusted), JSON.stringify(setting)]
-  return checked("spell", spell(todos, write, where, at, actor, trusting), payload.Spelled)
+  return orThrow("spell", spell(todos, write, where, at, actor, trusting), payload.Spelled)
 }
 
 /** The box's own `GET …/fold`, from these objects. */
 export function listOf(todos: Todos, at: string | null, untrusted: readonly string[], chain: string, others: Chains): FoldPayload {
-  return checked("list", todos.list(at, JSON.stringify(untrusted), chain, others), payload.FoldPayload);
+  return orThrow("list", todos.list(at, JSON.stringify(untrusted), chain, others), payload.FoldPayload);
 }
 
 /** `Tended` is a pass at a recurring todo; a completion and a cancellation are spelled by `Spellable`. */
@@ -605,14 +599,14 @@ export interface Appended {
 
 /** `event` as a `Change` over its todo's heads in `todos`. */
 export function appendTo(todos: Todos, event: string): Appended {
-  return checked("append", todos.append(event, null), Appended);
+  return orThrow("append", todos.append(event, null), Appended);
 }
 
 export type Provenance = ProvenanceRow;
 
 /** The `Signed` the core printed for a signature this browser made, after checking it verifies. */
 export function signedObject(core: Core, object: string, key: string, signature: string): Named {
-  return checked("signed", core.signed(object, key, signature), d.map(payload.SignedObject, (o) => ({ hash: o.hash, literal: o.text })));
+  return orThrow("signed", core.signed(object, key, signature), d.map(payload.SignedObject, (o) => ({ hash: o.hash, literal: o.text })));
 }
 
 export function keyAdded(core: Core, links: readonly Named[], actor: string, key: string): string {
@@ -620,7 +614,7 @@ export function keyAdded(core: Core, links: readonly Named[], actor: string, key
 }
 
 export function standingIn(todos: Todos, root: string | null, actor: string, key: string): KeyStanding {
-  return checked("standing", JSON.stringify(todos.standing(root, actor, key)), answers.KeyStanding);
+  return orThrow("standing", JSON.stringify(todos.standing(root, actor, key)), answers.KeyStanding);
 }
 
 export function standingOf(core: Core, links: readonly Named[], root: string | null, actor: string, key: string): KeyStanding {
@@ -628,7 +622,7 @@ export function standingOf(core: Core, links: readonly Named[], root: string | n
 }
 
 export function provenanceOf(core: Core, links: readonly Named[], root: string | null): Provenance[] {
-  return checked("provenance", asked(core, links, (t) => t.provenance(root)), d.arr(payload.ProvenanceRow));
+  return orThrow("provenance", asked(core, links, (t) => t.provenance(root)), d.arr(payload.ProvenanceRow));
 }
 
 /** What was asked; the rest of its literal is the box's to read. */
@@ -667,7 +661,7 @@ const ProposalReadings = obj<Read<{ readings: ProposalReading[] }>>({
 });
 
 export function proposalReadings(proposals: Proposals, at: string | null, untrusted: readonly string[]): Read<{ readings: ProposalReading[] }> {
-  return checked("readings", proposals.readings(at, JSON.stringify(untrusted)), ProposalReadings);
+  return orThrow("readings", proposals.readings(at, JSON.stringify(untrusted)), ProposalReadings);
 }
 
 export interface Window {
@@ -678,8 +672,8 @@ export interface Window {
 
 const shown = (n: number | undefined): string | undefined => (n === undefined ? undefined : String(n));
 
-export const excludedOf = (s: { tips: () => string }): excluded.T => checked("tips", s.tips(), Tipped).excluded;
-export const linesLeft = (lines: Lines): excluded.T => checked("excluded", lines.excluded(), Tipped).excluded;
+export const excludedOf = (s: { tips: () => string }): excluded.T => orThrow("tips", s.tips(), Tipped).excluded;
+export const linesLeft = (lines: Lines): excluded.T => orThrow("excluded", lines.excluded(), Tipped).excluded;
 
 /** What every reader left out once `reader` told `left`, or `null` when that did not move (`app/wasm/src/left_out.rs`). */
 export interface LeftOut {
@@ -688,7 +682,7 @@ export interface LeftOut {
 }
 export const toldIn = (l: LeftOut, reader: string, left: excluded.Told): excluded.Left | null => {
   const all = l.told(reader, JSON.stringify(left));
-  return all === undefined ? null : checked("left out", all, excluded.leftDecoder);
+  return all === undefined ? null : orThrow("left out", all, excluded.leftDecoder);
 };
 
 /** The worker's table of rendered blocks, and the rules over the device's rows (`app/wasm/src/memo.rs`). */
@@ -701,14 +695,14 @@ export interface Blocks {
   free: () => void;
 }
 
-export const askedOf = (b: Blocks, keys: readonly string[]): readonly OnTable[] => checked("blocks asked", b.ask(JSON.stringify(keys)), arr(answers.OnTable));
+export const askedOf = (b: Blocks, keys: readonly string[]): readonly OnTable[] => orThrow("blocks asked", b.ask(JSON.stringify(keys)), arr(answers.OnTable));
 
 export const loadedInto = (b: Blocks, rows: readonly Words[]): void => b.loaded(JSON.stringify(rows));
 
-export const answeredBy = (b: Blocks, joined: Answered): Plan => checked("blocks answered", b.answered(JSON.stringify(joined)), answers.Plan);
-export const heldBy = (b: Blocks, words: readonly Words[]): string[] => checked("blocks held", b.held(JSON.stringify(words)), arr(str));
+export const answeredBy = (b: Blocks, joined: Answered): Plan => orThrow("blocks answered", b.answered(JSON.stringify(joined)), answers.Plan);
+export const heldBy = (b: Blocks, words: readonly Words[]): string[] => orThrow("blocks held", b.held(JSON.stringify(words)), arr(str));
 export const sweptBy = (b: Blocks, held: readonly string[], kept: readonly string[]): string[] =>
-  checked("blocks swept", b.swept(JSON.stringify(held), JSON.stringify(kept)), arr(str));
+  orThrow("blocks swept", b.swept(JSON.stringify(held), JSON.stringify(kept)), arr(str));
 
 /** `told`: the lines to draw once a sync's event moved them, `undefined` when they did not (`app/wasm/src/bars.rs`). */
 export interface Bars {
@@ -717,7 +711,7 @@ export interface Bars {
 }
 export const barsToldIn = (b: Bars, told: SyncTold): readonly BarLine[] | null => {
   const all = b.told(JSON.stringify(told));
-  return all === undefined ? null : checked("sync bars", all, arr(answers.BarLine));
+  return all === undefined ? null : orThrow("sync bars", all, arr(answers.BarLine));
 };
 
 /** The reading set's name and the chains whose version moved since it was last named (`app/wasm/src/session.rs`). */
@@ -729,8 +723,8 @@ export interface Session {
   free: () => void;
 }
 export const movedIn = (s: Session, held: readonly (readonly [string, number])[]): Moved =>
-  checked("moved", s.moved(JSON.stringify(held)), answers.Moved);
-export const drawnIn = (s: Session): readonly string[] => checked("drawn", s.drawn(), arr(str));
+  orThrow("moved", s.moved(JSON.stringify(held)), answers.Moved);
+export const drawnIn = (s: Session): readonly string[] => orThrow("drawn", s.drawn(), arr(str));
 
 /** A conversations list asked for: what to do after each read of it and each fetch (`app/wasm/src/relist.rs`). */
 export interface Relist {
@@ -738,11 +732,11 @@ export interface Relist {
   fetched: (came: boolean) => void;
   free: () => void;
 }
-export const listedIn = (r: Relist, need: readonly string[]): Relisting => checked("relist", r.listed(JSON.stringify(need)), answers.Relisting);
+export const listedIn = (r: Relist, need: readonly string[]): Relisting => orThrow("relist", r.listed(JSON.stringify(need)), answers.Relisting);
 
-export const seekFirst = (core: Core, holds: boolean, refused: string | undefined): Step => checked("seek", core.seek_first(holds, refused), answers.Step);
+export const seekFirst = (core: Core, holds: boolean, refused: string | undefined): Step => orThrow("seek", core.seek_first(holds, refused), answers.Step);
 export const seekPulled = (core: Core, holds: boolean, refused: string | undefined, whole: boolean): Step =>
-  checked("seek", core.seek_pulled(holds, refused, whole), answers.Step);
+  orThrow("seek", core.seek_pulled(holds, refused, whole), answers.Step);
 
 const memoryOf = (memory: MemoryPayload | null): string | undefined => (memory === null ? undefined : JSON.stringify(memory));
 
@@ -751,7 +745,7 @@ export type Beside<T, S> = { readonly text: text.Text<T>; readonly said: S };
 
 function said<T, S>(what: string, read: Printed, decoder: d.Decoder<S>): Beside<T, S> {
   try {
-    return { text: text.of(read.text), said: checked(what, read.said, decoder) };
+    return { text: text.of(read.text), said: orThrow(what, read.said, decoder) };
   } finally {
     read.free();
   }
@@ -763,10 +757,10 @@ export const inboxOf = (proposals: Proposals, at: string, memory: MemoryPayload 
 
 /** The list, the title lines the rows a list last drew with words (`drawn`) lack now, and the rows it draws with words. */
 export const listingOf = (lines: Lines, inbox: Proposals, drawn: readonly string[]): Listing =>
-  checked("listing", lines.listing(inbox, JSON.stringify(drawn)), answers.Listing);
+  orThrow("listing", lines.listing(inbox, JSON.stringify(drawn)), answers.Listing);
 
 export const conversationOf = (lines: Lines, inbox: Proposals, id: string, window: Window, memory: MemoryPayload | null): ConversationPayload =>
-  checked("conversation", lines.conversation(id, inbox, shown(window.before), shown(window.limit), window.about, memoryOf(memory)), payload.ConversationPayload);
+  orThrow("conversation", lines.conversation(id, inbox, shown(window.before), shown(window.limit), window.about, memoryOf(memory)), payload.ConversationPayload);
 
 /** The window grouped into rounds on the days `offsets` read; said beside it, what the worker dresses it with. `whole`: a
  * pull has ended whole, so a reference no round touches is quiet. */
@@ -786,31 +780,31 @@ export const windowOf = (
 /** Whether conversation `id` holds a round about `about`: one boolean crosses, whatever the conversation holds. */
 export const talksOf = (lines: Lines, id: string, about: string): boolean => lines.talks(id, about);
 
-export const searchOf = (lines: Lines, q: string, whole: boolean): SearchPayload => checked("search", lines.search(q, whole), payload.SearchPayload);
+export const searchOf = (lines: Lines, q: string, whole: boolean): SearchPayload => orThrow("search", lines.search(q, whole), payload.SearchPayload);
 
 export const WHOLE_SCOPE: SkeletonScope = { type: "Whole" };
 export const TITLES_SCOPE: SkeletonScope = { type: "Titles" };
 export const conversationScope = (id: string): SkeletonScope => ({ type: "Conversations", ids: [id] });
 
 export const lackingIn = (held: Lines, scope: SkeletonScope): readonly SkeletonNode[] =>
-  checked("lacking", held.lacking(JSON.stringify(scope)), arr(payload.SkeletonNode));
+  orThrow("lacking", held.lacking(JSON.stringify(scope)), arr(payload.SkeletonNode));
 
 /** When a node's object was written: a line's instant, or null for structure, which a whole fetch takes first. */
 export const writtenAt = (n: SkeletonNode): string | null => (n.header.node === "line" ? n.header.at : null);
 
 export const lacksIn = (held: Lines, scope: SkeletonScope): Lacks =>
-  checked("lacks", held.lacks(JSON.stringify(scope)), answers.Lacks);
+  orThrow("lacks", held.lacks(JSON.stringify(scope)), answers.Lacks);
 
 /** Every dead key held: what a purge forgets. */
-export const owedOf = (lines: Lines, told: readonly string[]): readonly string[] => checked("owed", lines.owed(JSON.stringify(told)), arr(str));
+export const owedOf = (lines: Lines, told: readonly string[]): readonly string[] => orThrow("owed", lines.owed(JSON.stringify(told)), arr(str));
 
-export const movedOf = (said: string): "All" | readonly string[] => checked("moved", said, d.alt(d.lit("All"), arr(str)));
+export const movedOf = (said: string): "All" | readonly string[] => orThrow("moved", said, d.alt(d.lit("All"), arr(str)));
 
 export const planOf = (lines: Lines, quota: number | undefined): Ahead =>
-  checked("plan", lines.plan(quota), answers.Ahead);
+  orThrow("plan", lines.plan(quota), answers.Ahead);
 
 export const chosenOf = (lines: Lines, topics: TopicReading, chosen: readonly string[], pages: number): readonly SkeletonNode[] =>
-  checked("chosen", lines.chosen(topics, JSON.stringify(chosen), pages), arr(payload.SkeletonNode));
+  orThrow("chosen", lines.chosen(topics, JSON.stringify(chosen), pages), arr(payload.SkeletonNode));
 
 /** Said beside it: every block of its rounds' answers. Null while the lines held are too few to say any round. */
 export const streamOf = (lines: Lines, topics: TopicReading, chosen: readonly string[], pages: number): Beside<StreamPayload, readonly AnsweredBlock[]> | null => {
@@ -820,14 +814,14 @@ export const streamOf = (lines: Lines, topics: TopicReading, chosen: readonly st
 
 export const barOf = (topics: TopicReading): text.Text<TopicsPayload> => text.said(topics.bar());
 
-export const heldOf = (lines: Lines): readonly string[] => checked("held", lines.held(), arr(str));
+export const heldOf = (lines: Lines): readonly string[] => orThrow("held", lines.held(), arr(str));
 
 export const copiesOf = (lines: Lines, asked: readonly AskedCopy[]): Recorded[] =>
-  checked("copies", lines.copies(JSON.stringify(asked)), arr(answers.Recorded));
+  orThrow("copies", lines.copies(JSON.stringify(asked)), arr(answers.Recorded));
 
-export const keptOf = (lines: Lines, rows: readonly Recorded[]): readonly string[] => checked("kept", lines.kept(JSON.stringify(rows)), arr(str));
+export const keptOf = (lines: Lines, rows: readonly Recorded[]): readonly string[] => orThrow("kept", lines.kept(JSON.stringify(rows)), arr(str));
 
-export const husksOf = (lines: Lines): readonly string[] => checked("husks", lines.husks(), arr(str));
+export const husksOf = (lines: Lines): readonly string[] => orThrow("husks", lines.husks(), arr(str));
 
 // The names a core holds prints of, a view of the core's answer read again whenever its moves move.
 const views = new WeakMap<Lines, { readonly version: number; readonly names: ReadonlySet<string> }>();
@@ -842,12 +836,12 @@ export function lackingOf(lines: Lines, names: readonly string[]): ReadonlySet<s
 }
 
 /** Of the conversations `ids`, those the core holds whole: every line and every node they rest on. */
-export const wholeOf = (lines: Lines, ids: readonly string[]): readonly string[] => checked("whole", lines.whole_of(JSON.stringify(ids)), arr(str));
+export const wholeOf = (lines: Lines, ids: readonly string[]): readonly string[] => orThrow("whole", lines.whole_of(JSON.stringify(ids)), arr(str));
 
 /** Literals the content's admission checked, held without hashing them again: the one caller of `hold_admitted`
  * (`scripts/web-static.sh`), so only an admitted row reaches the path that does not hash. */
 export const holdAdmitted = (lines: Lines, rows: readonly content.Admitted[]): readonly string[] =>
-  checked("held", lines.hold_admitted(objectsOf(rows.map(content.rowOf)), "[]"), arr(str));
+  orThrow("held", lines.hold_admitted(objectsOf(rows.map(content.rowOf)), "[]"), arr(str));
 
 /** Literals the content's admission checked, held by a store of skeleton nodes: the one caller of its `hold`. What it moved. */
 export const holdLiterals = (store: Literals, rows: readonly content.Admitted[]): "All" | readonly string[] =>
@@ -856,9 +850,9 @@ export const holdLiterals = (store: Literals, rows: readonly content.Admitted[])
 /** The literals a store's core holds of `names` let go. */
 export const letGoLiterals = (store: Literals, names: readonly string[]): void => void store.hold("[]", JSON.stringify(names));
 
-export const heldLiterals = (store: Literals): readonly string[] => checked("held", store.held(), arr(str));
-export const namedLiterals = (store: Literals): readonly string[] => checked("named", store.named(), arr(str));
+export const heldLiterals = (store: Literals): readonly string[] => orThrow("held", store.held(), arr(str));
+export const namedLiterals = (store: Literals): readonly string[] => orThrow("named", store.named(), arr(str));
 
 /** The objects a reading reads that the core does not hold the literal of: those it reads first, then the rest. */
 export const lackingLiterals = (store: Literals): Lacking =>
-  checked("lacking", store.lacking(), answers.Lacking);
+  orThrow("lacking", store.lacking(), answers.Lacking);
