@@ -5,7 +5,6 @@ use std::collections::BTreeMap;
 
 use components::{Disclosure, Fold, Shows};
 use prodrome_json::{At, Claimed, FromJson, Refused, Unknown, View};
-use suzatary_base::answer::Kind;
 use suzatary_topics::wire::topics::{BlockDrawing, BlockRow, ProposalRow, Speaker, TurnRow};
 use ts_rs::TS;
 use viewtree::Attr::{Class, Title, Type};
@@ -33,18 +32,11 @@ pub(crate) fn block<M>(words: Worded) -> Node<M> {
     part("answerblock", &Part::Answer { words })
 }
 
-/// The words of a block the box has answered for. A name in code or in an equation would misquote
-/// it, so without its HTML such a block is its source as written.
+/// The words of a block the box has answered for.
 fn worded(b: &BlockRow, names: Names<'_>) -> Worded {
-    match (&b.drawing, b.kind) {
-        (BlockDrawing::Html { html }, _) => Worded::drawn(html, names),
-        (BlockDrawing::Source | BlockDrawing::Refused, Kind::Code | Kind::Equation) => {
-            Worded::verbatim(&b.source)
-        }
-        (
-            BlockDrawing::Source | BlockDrawing::Refused,
-            Kind::Prose | Kind::Heading | Kind::List,
-        ) => Worded::source(&b.source, names),
+    match html_of(&b.drawing) {
+        Some(html) => Worded::drawn(&b.source, html, names),
+        None => Worded::source(&b.source, names),
     }
 }
 

@@ -1278,10 +1278,7 @@ fn windowed(m: &mut Model, reading: Reading<Answer>) -> Vec<Effect> {
 /// The references the window's turns name in words and in their lists, and the landing answer's
 /// blocks in words, each once.
 fn mentioned(m: &Model) -> Vec<Reference> {
-    let Held::Loaded { grouped, .. } = &m.held else {
-        return Vec::new();
-    };
-    let turns = grouped.payload.turns.iter().flat_map(|t| {
+    let turns = payload(m).into_iter().flat_map(|p| &p.turns).flat_map(|t| {
         let listed: &[Reference] = match &t.who {
             Speaker::Person { references, .. }
             | Speaker::Act { references, .. }
@@ -2146,7 +2143,7 @@ fn place(m: &Model) -> Node<Msg> {
             view! { Div "turnanswer streaming" [
                 blocks.iter().map(|(sha, source)| {
                     answer::block(match m.blocks.get(sha) {
-                        Some(Reading::Val { v }) => Worded::drawn(v, names),
+                        Some(Reading::Val { v }) => Worded::drawn(source, v, names),
                         Some(Reading::Loading | Reading::Error { .. }) | None => Worded::source(source, names),
                     })
                 }).collect::<Vec<_>>(),

@@ -4,7 +4,8 @@
 use std::ops::Range;
 
 use serde::Serialize;
-use suzatary_base::reference::{Reference, mentioned};
+use suzatary_base::answer;
+use suzatary_base::reference::{Reference, mentions, word};
 use ts_rs::TS;
 
 use crate::named::Names;
@@ -20,8 +21,8 @@ pub(crate) enum Worded {
     Source(Holed),
 }
 
-/// `start`, then each link with what stands after it. A name is only ever a link's, so it never
-/// reaches the string the host parses.
+/// `start`, then each link with what stands after it. The name a page holds is in the link alone,
+/// so it never reaches the string the host parses.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 pub(crate) struct Holed {
     start: String,
@@ -35,23 +36,16 @@ pub(crate) struct Linked {
 }
 
 impl Worded {
+    /// `source`'s block, as typst drew it.
     #[must_use]
-    pub(crate) fn drawn(html: &str, names: Names<'_>) -> Worded {
-        Worded::Drawn(Holed::of(html, &in_words(html), names))
+    pub(crate) fn drawn(source: &str, html: &str, names: Names<'_>) -> Worded {
+        Worded::Drawn(Holed::of(html, &in_words(source, html), names))
     }
 
+    /// A block that has no HTML.
     #[must_use]
-    pub(crate) fn source(text: &str, names: Names<'_>) -> Worded {
-        Worded::Source(Holed::of(text, &mentioned(text), names))
-    }
-
-    /// A source that quotes code or an equation, where a link would misquote it.
-    #[must_use]
-    pub(crate) fn verbatim(text: &str) -> Worded {
-        Worded::Source(Holed {
-            start: text.to_owned(),
-            links: Vec::new(),
-        })
+    pub(crate) fn source(source: &str, names: Names<'_>) -> Worded {
+        Worded::Source(Holed::of(source, &answer::mentioned(source), names))
     }
 }
 
@@ -68,16 +62,15 @@ impl Holed {
                 .iter()
                 .zip(ends)
                 .map(|((place, reference), end)| {
-                    let then = &text[place.end..end];
                     let mut reference = crate::named::run(reference, names);
                     if let Some(state) = &mut reference.state
-                        && goes_on(then)
+                        && goes_on(&text[place.end..])
                     {
                         state.push(',');
                     }
                     Linked {
                         reference,
-                        then: then.to_owned(),
+                        then: text[place.end..end].to_owned(),
                     }
                 })
                 .collect(),
@@ -85,52 +78,82 @@ impl Holed {
     }
 }
 
-/// Whether the sentence goes on with a word, so that a state set in it (", done") closes with a
-/// comma.
-fn goes_on(then: &str) -> bool {
-    then.starts_with(char::is_whitespace) && then.trim_start().starts_with(char::is_alphanumeric)
+/// The elements a sentence runs through.
+const INLINE: [&str; 5] = ["a", "code", "em", "span", "strong"];
+
+/// Whether the sentence goes on with a word after a space, through emphasis in either form, so
+/// that a state set in it (", done") closes with a comma.
+fn goes_on(mut rest: &str) -> bool {
+    let mut spaced = false;
+    loop {
+        let words = rest.trim_start();
+        spaced |= words.len() < rest.len();
+        let mark = match words.chars().next() {
+            Some('<') if INLINE.contains(&element(tag(words))) => tag(words).len(),
+            Some('*' | '_') => 1,
+            next => return spaced && next.is_some_and(char::is_alphanumeric),
+        };
+        rest = &words[mark..];
+    }
 }
 
 /// The elements whose words stay as written: a link in a link is no link, and one in code or an
 /// equation misquotes it.
 const OPAQUE: [&str; 6] = ["a", "code", "math", "pre", "style", "svg"];
 
-/// The references in the words of typst's `html`: none in a tag or in an `OPAQUE` element.
-fn in_words(html: &str) -> Vec<(Range<usize>, Reference)> {
+/// The references of `source` in the words of its `html`: none in a tag or in an `OPAQUE` element.
+/// Each is looked for as typst draws it, because the drawn words of `todo:life/a--b` alone would
+/// read as `todo:life/a`.
+fn in_words(source: &str, html: &str) -> Vec<(Range<usize>, Reference)> {
+    let named: Vec<(String, Reference)> = mentions(source)
+        .into_iter()
+        .map(|reference| (answer::drawn(&reference.to_string()), reference))
+        .collect();
     let mut found = Vec::new();
-    let mut opaque = 0_usize;
+    let mut opaque = 0_i32;
     let mut at = 0;
     while at < html.len() {
-        let words = html[at..]
-            .find('<')
-            .map_or(&html[at..], |n| &html[at..at + n]);
+        let end = html[at..].find('<').map_or(html.len(), |n| at + n);
         if opaque == 0 {
             found.extend(
-                mentioned(words)
-                    .into_iter()
-                    .map(|(place, reference)| (at + place.start..at + place.end, reference)),
+                spelled(&html[at..end], &named)
+                    .map(|(place, r)| (at + place.start..at + place.end, r.clone())),
             );
         }
-        at += words.len();
-        let tag = tag(&html[at..]);
-        at += tag.len();
-        let (closes, name) = match tag.strip_prefix("</") {
-            Some(name) => (true, name),
-            None => (false, tag.strip_prefix('<').unwrap_or(tag)),
-        };
-        let name = name
-            .split(|c: char| !c.is_ascii_alphanumeric())
-            .next()
-            .unwrap_or(name);
-        if OPAQUE.contains(&name) {
-            opaque = if closes {
-                opaque.saturating_sub(1)
-            } else {
-                opaque + 1
-            };
+        let tag = tag(&html[end..]);
+        at = end + tag.len();
+        if OPAQUE.contains(&element(tag)) {
+            opaque += if tag.starts_with("</") { -1 } else { 1 };
         }
     }
     found
+}
+
+/// Where `words` spell one of `named`, the longest where several begin.
+fn spelled<'a>(
+    words: &'a str,
+    named: &'a [(String, Reference)],
+) -> impl Iterator<Item = (Range<usize>, &'a Reference)> {
+    let mut free = 0;
+    words.char_indices().filter_map(move |(at, _)| {
+        if at < free || words[..at].bytes().next_back().is_some_and(word) {
+            return None;
+        }
+        let (text, reference) = named
+            .iter()
+            .filter(|(text, _)| words[at..].starts_with(text))
+            .max_by_key(|(text, _)| text.len())?;
+        free = at + text.len();
+        Some((at..free, reference))
+    })
+}
+
+/// The name of the element that `tag` opens or closes.
+fn element(tag: &str) -> &str {
+    let name = tag.trim_start_matches(['<', '/']);
+    &name[..name
+        .find(|c: char| !c.is_ascii_alphanumeric())
+        .unwrap_or(name.len())]
 }
 
 /// The tag `html` begins with, up to the `>` outside its attributes' quotes.
@@ -160,7 +183,10 @@ mod tests {
 
     use proptest::prelude::*;
 
-    use crate::named::Known;
+    use suzatary_base::arbitrary::reference_in_prose;
+    use suzatary_todo::wire::todo::EntryState;
+
+    use crate::named::{Titled, Titles};
 
     /// A piece of typst's HTML.
     #[derive(Debug, Clone)]
@@ -170,14 +196,6 @@ mod tests {
         /// A reference that is all of its element.
         Alone(&'static str, &'static str, Reference),
         Element(&'static str, &'static str, Vec<Piece>),
-    }
-
-    fn reference() -> impl Strategy<Value = Reference> {
-        // A thread id may begin or end with a dot, which prose reads as punctuation.
-        suzatary_base::arbitrary::reference().prop_filter("a dot at an end", |r| {
-            !matches!(r, Reference::Thread { id }
-                if id.as_str().starts_with('.') || id.as_str().ends_with('.'))
-        })
     }
 
     fn name() -> impl Strategy<Value = &'static str> {
@@ -202,11 +220,11 @@ mod tests {
                 .prop_map(Piece::Words),
             (
                 prop::sample::select(vec![" ", "(", "&lt;", "&#39;"]),
-                reference(),
+                reference_in_prose(),
                 prop::sample::select(vec!["", " ", ". ", ")", ", and", "&#39;"]),
             )
                 .prop_map(|(before, r, after)| Piece::Named(before, r, after)),
-            (name(), attribute(), reference()).prop_map(|(n, a, r)| Piece::Alone(n, a, r)),
+            (name(), attribute(), reference_in_prose()).prop_map(|(n, a, r)| Piece::Alone(n, a, r)),
         ];
         leaf.prop_recursive(4, 24, 4, |inner| {
             (name(), attribute(), prop::collection::vec(inner, 0..4))
@@ -214,51 +232,87 @@ mod tests {
         })
     }
 
-    /// Prints `pieces` into `html`, and into `named` each reference that no opaque element holds.
-    fn print(pieces: &[Piece], open: bool, html: &mut String, named: &mut Vec<Reference>) {
+    /// What `print` writes: the drawn block, its source's references, and those of them that no
+    /// opaque element holds.
+    #[derive(Default)]
+    struct Printed {
+        html: String,
+        source: String,
+        named: Vec<Reference>,
+    }
+
+    impl Printed {
+        fn reference(&mut self, r: &Reference, open: bool) {
+            self.html.push_str(&answer::drawn(&r.to_string()));
+            write!(self.source, "{r} ").expect("a string takes words");
+            self.named.extend(open.then(|| r.clone()));
+        }
+    }
+
+    fn print(pieces: &[Piece], open: bool, out: &mut Printed) {
         for piece in pieces {
             match piece {
-                Piece::Words(words) => html.push_str(words),
+                Piece::Words(words) => out.html.push_str(words),
                 Piece::Named(before, r, after) => {
-                    write!(html, "{before}{r}{after}").expect("a string takes words");
-                    named.extend(open.then(|| r.clone()));
+                    out.html.push_str(before);
+                    out.reference(r, open);
+                    out.html.push_str(after);
                 }
                 Piece::Alone(name, attribute, r) => {
-                    write!(html, "<{name}{attribute}>{r}</{name}>").expect("a string takes words");
-                    named.extend((open && !OPAQUE.contains(name)).then(|| r.clone()));
+                    write!(out.html, "<{name}{attribute}>").expect("a string takes words");
+                    out.reference(r, open && !OPAQUE.contains(name));
+                    write!(out.html, "</{name}>").expect("a string takes words");
                 }
                 Piece::Element(name, attribute, inner) => {
-                    write!(html, "<{name}{attribute}>").expect("a string takes words");
-                    print(inner, open && !OPAQUE.contains(name), html, named);
-                    write!(html, "</{name}>").expect("a string takes words");
+                    write!(out.html, "<{name}{attribute}>").expect("a string takes words");
+                    print(inner, open && !OPAQUE.contains(name), out);
+                    write!(out.html, "</{name}>").expect("a string takes words");
                 }
             }
         }
     }
 
     proptest! {
-        /// The links of a block are its references outside code, equations and links, in order;
-        /// and the block with each link taken back to its text form is the block as typst wrote it.
+        /// The links of a block are its references outside code, equations and links, in order,
+        /// each with the name the page holds; and the block with each link taken back to its text
+        /// form is the block as typst drew it.
         #[test]
         fn a_block_with_its_links_taken_back_is_the_block(
             pieces in prop::collection::vec(piece(), 0..6),
+            state in prop::sample::select(vec![EntryState::Open, EntryState::Completed]),
         ) {
-            let mut html = String::new();
-            let mut named = Vec::new();
-            print(&pieces, true, &mut html, &mut named);
-            let known = Known::default();
-            let names = known.names(None);
+            let mut printed = Printed::default();
+            print(&pieces, true, &mut printed);
+            let Printed { html, source, named } = printed;
+            let titles: Titles = named
+                .iter()
+                .filter_map(|r| match r {
+                    Reference::Todo(todo) => {
+                        let title = "<b>todo:life/y</b>".to_owned();
+                        Some((todo.id.as_str().to_owned(), Titled { title, state }))
+                    }
+                    _ => None,
+                })
+                .collect();
+            let names = Names::of(&titles, None);
 
-            let Worded::Drawn(holed) = Worded::drawn(&html, names) else {
+            let Worded::Drawn(holed) = Worded::drawn(&source, &html, names) else {
                 panic!("typst's HTML is drawn as HTML");
             };
 
             let runs: Vec<_> = named.iter().map(|r| crate::named::run(r, names)).collect();
-            let links: Vec<_> = holed.links.iter().map(|l| l.reference.clone()).collect();
+            let links: Vec<_> = holed
+                .links
+                .iter()
+                .map(|l| ReferenceRun {
+                    state: l.reference.state.as_ref().map(|s| s.trim_end_matches(',').to_owned()),
+                    ..l.reference.clone()
+                })
+                .collect();
             prop_assert_eq!(links, runs, "{}", &html);
             let back = named.iter().zip(&holed.links).fold(
                 holed.start.clone(),
-                |back, (r, link)| format!("{back}{r}{}", link.then),
+                |back, (r, link)| back + &answer::drawn(&r.to_string()) + &link.then,
             );
             prop_assert_eq!(back, html);
         }
