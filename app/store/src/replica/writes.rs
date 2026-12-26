@@ -485,13 +485,18 @@ impl<N: Node> Writes<N> {
         self.get(name).map_or(0, |own| own.turn)
     }
 
+    /// What the box's record of refusals says of the writes held. It names a write by its bytes
+    /// alone, so it speaks of the first writing; a later one hears from its own post.
     pub fn refused(
         &mut self,
         refused: BTreeMap<Hash, (crate::receipt::Grounds, String)>,
     ) -> Vec<Own<N>> {
         let answers: Vec<(Hash, Answer)> = refused
             .into_iter()
-            .filter(|(name, _)| self.get(name).is_some_and(|own| !own.answer.is_final()))
+            .filter(|(name, _)| {
+                self.get(name)
+                    .is_some_and(|own| own.turn == 0 && !own.answer.is_final())
+            })
             .map(|(name, (grounds, reason))| {
                 let kind = grounds.kind();
                 (name, Answer::Refused { kind, reason })

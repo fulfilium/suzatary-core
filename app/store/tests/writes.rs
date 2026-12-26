@@ -253,6 +253,10 @@ proptest! {
                 prop_assert_eq!(&after.answer, &held.answer.clone().max(said.clone()));
             }
         }
+        // Nor does the box's record of a refusal, which cannot say which writing it refused.
+        let before: Vec<Own<Bare>> = writes.iter().filter(|o| o.turn > 0).cloned().collect();
+        writes.refused(all.iter().map(|n| (n.name, (Grounds::Final, "refused".to_owned()))).collect());
+        prop_assert_eq!(writes.iter().filter(|o| o.turn > 0).cloned().collect::<Vec<_>>(), before);
     }
 
     /// Moves taken in any order and any number of times hold the same writes, and a move taken
