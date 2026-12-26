@@ -9,7 +9,7 @@ export namespace page {
 
   // The sticky header, which covers the top of the page's own scroll box.
   let made: HTMLElement | undefined
-  export const header = (): HTMLElement =>
+  const header = (): HTMLElement =>
     (made ??= el(
       "header",
       null,

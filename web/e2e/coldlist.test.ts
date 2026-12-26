@@ -8,14 +8,8 @@
 
 import assert from "node:assert/strict"
 
-import { FAST_4G, PHONE, STEP_MS, suite, trustThisDevice } from "./harness"
+import { FAST_4G, PHONE, STEP_MS, suite, trustThisDevice, required } from "./harness"
 import { placed } from "./longtasks"
-
-const required = (name: string): string => {
-  const v = process.env[name]
-  if (v === undefined || v === "") throw new Error(`${name} is unset — run scripts/web-e2e.sh`)
-  return v
-}
 
 const LINES_BASE = required("E2E_BASE_LINES")
 const LINES_INSTANCE = required("E2E_LINES_INSTANCE")

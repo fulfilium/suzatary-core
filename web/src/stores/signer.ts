@@ -9,7 +9,7 @@ import { hex } from "../prodrome/hash"
 export namespace signer {
   export type Key = { readonly public: string; readonly key: CryptoKey }
   // A key this browser cannot keep, one kept here that does not read (only a new key writes over it), or the key.
-  export type Held = { type: "Unsupported"; e: string } | { type: "Unreadable"; e: string } | { type: "Held"; key: Key }
+  type Held = { type: "Unsupported"; e: string } | { type: "Unreadable"; e: string } | { type: "Held"; key: Key }
 
   export const DB = "suzatary-keys"
   export const STORE = "keys"
@@ -18,7 +18,7 @@ export namespace signer {
   const keys: idb.Db = { name: DB, version: 1, store: STORE, upgrade: db => void db.createObjectStore(STORE) }
 
   // What a signature of an object signs, the Prodrome's own prefix before the name.
-  export const message = (name: string): Uint8Array<ArrayBuffer> => new TextEncoder().encode(`prodrome object ${name}`)
+  const message = (name: string): Uint8Array<ArrayBuffer> => new TextEncoder().encode(`prodrome object ${name}`)
 
   export const sign = async (k: Key, name: string): Promise<string> => hex(await crypto.subtle.sign(ED25519, k.key, message(name)))
 

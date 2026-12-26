@@ -2,7 +2,7 @@
 
 export namespace tokens {
   export type Oklch = { readonly l: number; readonly c: number; readonly h: number }
-  export type Stop = { readonly at: number; readonly colour: Oklch }
+  type Stop = { readonly at: number; readonly colour: Oklch }
   // The fulfillment scale's stops, at increasing positions from 0 to 1, the same in both themes.
   export const fulfillment: readonly [Stop, ...Stop[]] = [
     { at: 0, colour: { l: 44, c: 0.16, h: 14 } },

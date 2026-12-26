@@ -2,6 +2,7 @@
 // change is a write resting on that, so a question written elsewhere meanwhile stands beside this one as a conflict; a
 // reading of one value is the draft now, so the box takes it and has seen it, whether or not its question moved.
 
+import data from "../algebra/data"
 import register from "../algebra/register"
 import type drafts from "./drafts"
 import question from "./question"
@@ -20,7 +21,7 @@ export namespace draftbox {
     if (g.type === "Conflict") return b
     const v = register.one(g, question.empty)
     // Words of spaces are written as none, so a box of spaces reading back as the empty words keeps its spaces.
-    return { draft: question.same(v, question.kept(b.draft)) ? b.draft : v, basis: d.seen() }
+    return { draft: data.same(v, question.kept(b.draft)) ? b.draft : v, basis: d.seen() }
   }
 
   // Keeping the box or taking another question is a write that saw every side.

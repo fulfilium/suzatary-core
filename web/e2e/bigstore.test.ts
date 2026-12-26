@@ -19,7 +19,7 @@ import type { Recorded } from "./harness"
 import type { TraceEvent } from "./cdp"
 import { BULK, OBSERVE, placed, settle } from "./longtasks"
 import { TASKS, heaviestOf, layoutsOf, measured, pageThread, tasksOf, threadKey, workerThread } from "./trace"
-import { PHONE, REPLICA_ROWS, STEP_MS, WORKER_MARKS, WORKER_QUESTIONS, askAtTheTerminal, snapshotKept, suite, trustThisDevice, ROWS } from "./harness"
+import { PHONE, REPLICA_ROWS, STEP_MS, WORKER_MARKS, WORKER_QUESTIONS, askAtTheTerminal, snapshotKept, suite, trustThisDevice, ROWS, required } from "./harness"
 
 type Shape = { readonly lines: number; readonly conversations: number; readonly reseals: number; readonly proposals: number; readonly topics: number; readonly todos: number }
 // The stores' shape as `scripts/web-e2e.sh` hands it to the fixture.
@@ -30,12 +30,6 @@ const SHAPE: Shape = {
   proposals: Number(process.env["SUZATARY_E2E_PROPOSALS"] ?? "400"),
   topics: Number(process.env["SUZATARY_E2E_TOPICS"] ?? "900"),
   todos: Number(process.env["SUZATARY_E2E_TODOS"] ?? "600"),
-}
-
-const required = (name: string): string => {
-  const v = process.env[name]
-  if (v === undefined || v === "") throw new Error(`${name} is unset — run scripts/web-e2e.sh`)
-  return v
 }
 
 const LINES_BASE = required("E2E_BASE_LINES")

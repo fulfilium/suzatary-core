@@ -4,6 +4,7 @@
 // disk does.
 
 import idb from "../src/app/idb"
+import { hex } from "../src/prodrome/hash"
 
 type Req = {
   result: unknown
@@ -38,7 +39,7 @@ export type Fake = {
 }
 
 // Bytes printed as hex, so a row holding a key's bytes, as the core's frames and snapshots do, is found by them.
-const hexed = (_: string, v: unknown): unknown => (v instanceof Uint8Array ? [...v].map(b => b.toString(16).padStart(2, "0")).join("") : v)
+const hexed = (_: string, v: unknown): unknown => (v instanceof Uint8Array ? hex(v) : v)
 
 // A device holding nothing, set as the global `indexedDB`; `failing` refuses nothing until a test sets it.
 export const fakeIndexedDB = (): Fake => {

@@ -15,7 +15,7 @@ type Pair = readonly [table.Key, number]
 const pairs = (r: Rng): Pair[] => r.array(r.int(24), () => [table.key(r.pick(["f", "g"]), r.string("abc", 1)), r.int(3)] as const)
 
 const filled = (ps: readonly Pair[]): table.Table<number> => {
-  const t = table.of<number>(table.keep())
+  const t = table.of<number>(table.lru(Infinity))
   t.join(ps)
   return t
 }
@@ -42,7 +42,7 @@ test("law: a key reads as the values it holds, one as a hit and two or more as a
       const vs = [...new Set(ps.filter(p => p[0] === k).map(p => p[1]))]
       const l = t.get(k)
       assert.deepEqual(
-        table.fold<number, number[]>(l, { miss: () => [], hit: v => [v], finding: ws => [...ws] }).sort(),
+        (l.type === "Hit" ? [l.v] : l.type === "Finding" ? [...l.vs] : []).sort(),
         vs.sort(),
       )
       assert.equal(l.type, vs.length === 1 ? "Hit" : "Finding")
@@ -58,7 +58,7 @@ test("law: a finding is reported exactly where it is made, by an insert or by a 
     const before = new Set(t.findings())
     const made = t.join(b)
     assert.deepEqual(made.sort(), t.findings().filter(k => !before.has(k)).sort())
-    const u = table.of<number>(table.keep())
+    const u = table.of<number>(table.lru(Infinity))
     for (const [k, v] of [...a, ...b]) {
       const was = u.get(k).type
       const found = u.insert(k, v)

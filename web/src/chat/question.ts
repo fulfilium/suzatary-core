@@ -15,7 +15,5 @@ export namespace question {
 
   // Words of spaces are nothing typed: a question of nothing else is the empty one, and the draft is not kept.
   export const kept = (q: T): T => (q.text.trim() === "" ? { ...q, text: "" } : q)
-
-  export const same = (a: T, b: T): boolean => JSON.stringify(a) === JSON.stringify(b)
 }
 export default question

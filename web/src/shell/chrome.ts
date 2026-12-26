@@ -16,8 +16,8 @@ export namespace chrome {
     build: shell.Line
   }
   // What the page says of this browser's key: nothing, or why it only reads.
-  export type Signing = { said: string | null }
-  export type Paint = { [K in keyof Chrome]: (now: Chrome[K], was: Chrome[K] | null) => void }
+  type Signing = { said: string | null }
+  type Paint = { [K in keyof Chrome]: (now: Chrome[K], was: Chrome[K] | null) => void }
 
   // A part is painted only when its value moved, so a tip heard never rebuilds the nav under a finger.
   export const painter = (paint: Paint): ((c: Chrome) => void) => {

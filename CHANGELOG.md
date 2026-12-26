@@ -8,6 +8,19 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.2.38] - 2026-12-26
+
+- Completes `conversationaway`: A conversation that isn't on your device says so when you're offline
+- Completes `livescenenonumber`: The check before a release opens any todo, also one with no number
+
+### Changed
+- The pages and the worker in the tab read each form of an answer, a time or a list of names in one place.
+- "Tomorrow" on a todo's page is the day after today, also when the page stayed open past midnight.
+
+### Fixed
+- A conversation that this device does not hold now says so while the box is out of reach, in place of a loading picture that never ends. An open conversation that lacks the words of a line asks for them when the box is back.
+- The browser tests of a deploy pass on a todo with no number, and against a previous release that draws the list as this one does.
+
 ## [2.2.37] - 2026-12-26
 
 - Completes `askedbefore`: Triage doesn't ask again about something you already answered

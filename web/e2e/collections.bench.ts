@@ -12,7 +12,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 
 import type { HeapNode } from "./cdp"
-import { PHONE, REPLICA_ROWS, STEP_MS, snapshotKept, suite, trustThisDevice, ROWS } from "./harness"
+import { PHONE, REPLICA_ROWS, STEP_MS, snapshotKept, suite, trustThisDevice, ROWS, required } from "./harness"
 import { BULK, OBSERVE, settle } from "./longtasks"
 import { mapped } from "./sourcemap"
 
@@ -22,11 +22,6 @@ process.env["SUZATARY_E2E_BROWSER_LOG"] = LOG
 if (!ALLOCATIONS) process.env["SUZATARY_E2E_JS_FLAGS"] = `--trace-gc ${process.env["SUZATARY_E2E_JS_FLAGS"] ?? ""}`.trim()
 writeFileSync(LOG, "")
 
-const required = (name: string): string => {
-  const v = process.env[name]
-  if (v === undefined || v === "") throw new Error(`${name} is unset — run scripts/web-e2e.sh`)
-  return v
-}
 const BASE = required("E2E_BASE_LINES")
 const INSTANCE = required("E2E_LINES_INSTANCE")
 const RATE = Number(process.env["SUZATARY_LINES_RATE"] ?? "3")

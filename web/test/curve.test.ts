@@ -8,35 +8,11 @@ import fulfillment from "../src/todo/fulfillment"
 import { forAll } from "./gen"
 import time from "../src/app/time"
 import type { Rng } from "./gen"
+import { all, FakeElement } from "./fakedom"
 
 const NOW = 1_790_000_000
 const H = 3600
 
-class FakeNode {}
-class FakeElement extends FakeNode {
-  readonly attrs = new Map<string, string>()
-  readonly kids: FakeNode[] = []
-  constructor(readonly tag: string) {
-    super()
-  }
-  setAttribute(k: string, v: string) {
-    this.attrs.set(k, v)
-  }
-  appendChild(k: FakeNode) {
-    this.kids.push(k)
-  }
-  addEventListener() {}
-}
-Object.assign(globalThis, {
-  Node: FakeNode,
-  document: {
-    createElement: (tag: string) => new FakeElement(tag),
-    createElementNS: (_: string, tag: string) => new FakeElement(tag),
-    createTextNode: () => new FakeNode(),
-  },
-})
-
-const all = (e: FakeElement): FakeElement[] => [e, ...e.kids.flatMap(k => (k instanceof FakeElement ? all(k) : []))]
 
 // Values that land on the thresholds and times that repeat (a jump) as often as anything else.
 const genValue = (r: Rng): number => (r.bool(0.2) ? r.pick([0.5, 0.7, 0, 1]) : r.int(1001) / 1000)

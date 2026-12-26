@@ -85,8 +85,5 @@ export namespace time {
 
   /** The owner's day at `t`, `YYYY-MM-DD`: what a date input's `min` and a deadline compare against. */
   export const date = (z: Zone, t: number = now()): string => naive(wall(z, t)).slice(0, 10)
-
-  /** `t` on the owner's clock, to the minute: `2026-09-04 11:32`. */
-  export const minute = (z: Zone, t: number): string => naive(wall(z, t)).slice(0, 16).replace("T", " ")
 }
 export default time
