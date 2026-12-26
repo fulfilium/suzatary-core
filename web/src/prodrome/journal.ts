@@ -13,7 +13,8 @@ export namespace journal {
   type Tried<W> = { readonly type: "Untried" } | { readonly type: "Failed"; readonly why: W; readonly since: number; readonly tries: number }
   // A hold keeps a decision from being spelled until `at`, in epoch milliseconds: the person may still let it go.
   export type Hold = { readonly type: "Free" } | { readonly type: "Until"; readonly at: number }
-  type Row<S extends string, W> = { readonly store: S; readonly decision: string; readonly tried: Tried<W>; readonly hold: Hold }
+  // `serial` orders the rows as they were kept.
+  type Row<S extends string, W> = { readonly serial: number; readonly store: S; readonly decision: string; readonly tried: Tried<W>; readonly hold: Hold }
   // `id` is the hash of the decision's print, so a decision kept twice is kept once.
   export type Entry<S extends string, W> = Row<S, W> & { readonly id: string }
 
@@ -59,7 +60,7 @@ export namespace journal {
   type T<S extends string, W> = {
     // The decision kept for `store`, once: answers its row's id when the device holds it, throws where it could not keep it.
     readonly keep: (store: S, decision: string, hold: Hold) => Promise<string>
-    // Every row for `store`, in the order of their keys.
+    // Every row for `store`, in the order they were kept.
     readonly rows: (store: S) => Promise<readonly Entry<S, W>[]>
     readonly all: () => Promise<readonly Entry<S, W>[]>
     // Every hold ended at once, as when the page is hidden: what was held is spelled at the next settling.
@@ -77,7 +78,8 @@ export namespace journal {
     readonly notify: () => void
   }
 
-  const Row = <S extends string, W>(store: d.Decoder<S>, why: d.Decoder<W>): d.Decoder<Row<S, W>> => d.obj<Row<S, W>>({ store, decision: d.str, tried: tried(why), hold })
+  const Row = <S extends string, W>(store: d.Decoder<S>, why: d.Decoder<W>): d.Decoder<Row<S, W>> =>
+    d.obj<Row<S, W>>({ serial: d.num, store, decision: d.str, tried: tried(why), hold })
 
   // Read whole or not at all: a row that does not read is said, never dropped here.
   const readRows = async <S extends string, W>(db: idb.Db, store: d.Decoder<S>, why: d.Decoder<W>, only: S | null): Promise<readonly Entry<S, W>[]> =>
@@ -87,7 +89,9 @@ export namespace journal {
       const decoded = values.map((v, i) => ({ id: String(keys[i]), row: Row(store, why)(v) }))
       const bad = decoded.find(r => r.row.type === "Error")
       if (bad !== undefined && bad.row.type === "Error") throw new Error(`the journal of decisions has a row that does not read (${bad.row.e})`)
-      return decoded.flatMap(r => (r.row.type === "Val" && (only === null || r.row.v.store === only) ? [{ id: r.id, ...r.row.v }] : []))
+      return decoded
+        .flatMap(r => (r.row.type === "Val" && (only === null || r.row.v.store === only) ? [{ id: r.id, ...r.row.v }] : []))
+        .sort((a, b) => a.serial - b.serial)
     })
 
   // The journal in the database `db`, one object store of rows keyed by the hash of the decision's print.
@@ -112,10 +116,15 @@ export namespace journal {
     return {
       keep: async (name, decision, hold) => {
         const id = await sha256Hex(decision)
-        const row: Row<S, W> = { store: name, decision, tried: { type: "Untried" }, hold }
-        // Added only where absent: a decision kept twice keeps its first try's failure.
+        // Added only where absent: a decision kept twice keeps its first place and its first try's failure.
         await idb.within(db, "readwrite", async s => {
-          if ((await idb.done(s.count(id))) === 0) await idb.done(s.put(row, id))
+          if ((await idb.done(s.count(id))) > 0) return
+          const last = (await idb.done(s.getAll())).reduce((most: number, v: unknown) => {
+            const row = Row(store, why)(v)
+            return row.type === "Val" ? Math.max(most, row.v.serial) : most
+          }, 0)
+          const row: Row<S, W> = { serial: last + 1, store: name, decision, tried: { type: "Untried" }, hold }
+          await idb.done(s.put(row, id))
         })
         notify()
         return id

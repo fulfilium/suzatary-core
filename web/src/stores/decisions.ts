@@ -26,19 +26,22 @@ export namespace decisions {
   // The device's journal of decisions, a database of its own beside the keys: no replica's reset touches it.
   export const DB = "suzatary-decisions"
   export const STORE = "decisions"
-  // Version 2 gave each row a hold: a row an earlier build kept was kept free.
+  // Version 2 gave each row a hold, and a row kept before it was kept free. Version 3 gave each row its serial: the rows
+  // kept before it are of different cards and asks, so any order of them is right.
   export const DATABASE: idb.Db = {
     name: DB,
-    version: 2,
+    version: 3,
     store: STORE,
     upgrade: (s, tx, from) => {
       if (from === 0) return void s.createObjectStore(STORE)
       const rows = tx.objectStore(STORE)
       const cursor = rows.openCursor()
+      let serial = 0
       cursor.onsuccess = () => {
         const at = cursor.result
         if (at === null) return
-        rows.put({ ...at.value, hold: { type: "Free" } }, at.key)
+        serial += 1
+        rows.put({ hold: { type: "Free" }, ...at.value, serial }, at.key)
         at.continue()
       }
     },
