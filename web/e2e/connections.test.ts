@@ -184,7 +184,7 @@ const signsIn = (): void => {
 
 /** What the provider answers the token request with once the person has said yes there. */
 const providerSaysYes = (): void => {
-  const claims = Buffer.from(JSON.stringify({ email: MAIL, email_verified: true })).toString("base64url");
+  const claims = btoa(JSON.stringify({ email: MAIL, email_verified: true })).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
   writeFileSync(TOKEN, JSON.stringify({ access_token: "ya29.e2e", refresh_token: "1//e2e", scope: "https://api.example.test/mail", id_token: `x.${claims}.x` }));
 };
 
