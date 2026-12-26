@@ -49,14 +49,7 @@ export namespace ownlines {
 
   // Every other tab of the device is told the row moved, never what moved: it reads the row itself, so a line sealed in a
   // tab closed before its hand-over is still handed over by another. A device that keeps nothing has no row to wake for.
-  let made: BroadcastChannel | null | undefined
-  const channel = (): BroadcastChannel | null => {
-    if (made !== undefined) return made
-    made = typeof BroadcastChannel === "undefined" || !idb.available() ? null : new BroadcastChannel(`rows/${NAME}`)
-    // Node keeps a process alive while a channel is open; a page has no such thing to release.
-    if (made !== null && "unref" in made && typeof made.unref === "function") made.unref()
-    return made
-  }
+  const channel = idb.tabs(`rows/${NAME}`)
 
   // The records joined in, and the other tabs woken where the join moved the row: a record kept
   // again as it stood wakes nobody, so two tabs never wake each other over one line for ever.

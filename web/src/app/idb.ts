@@ -20,6 +20,19 @@ export namespace idb {
 
   export const available = (): boolean => typeof indexedDB !== "undefined"
 
+  // The channel `name` between the device's tabs, opened at its first use: it says that rows moved and never what they
+  // hold. null where the browser has none or the device keeps no row to tell of.
+  export const tabs = (name: string): (() => BroadcastChannel | null) => {
+    let made: BroadcastChannel | null | undefined
+    return () => {
+      if (made !== undefined) return made
+      made = typeof BroadcastChannel === "undefined" || !available() ? null : new BroadcastChannel(name)
+      // Node keeps a process alive while a channel is open; a page has no such thing to release.
+      if (made !== null && "unref" in made && typeof made.unref === "function") made.unref()
+      return made
+    }
+  }
+
   export const done = <T>(r: IDBRequest<T>): Promise<T> =>
     new Promise((ok, no) => {
       r.onsuccess = () => ok(r.result)

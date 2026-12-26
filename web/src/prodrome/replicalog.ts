@@ -167,8 +167,7 @@ export namespace replicalog {
   const make = (store: string, device: Device, holds: Holds): T => {
     const { log: REPLICA, prints, beside } = device
     const NAME = `replica/${store}`
-    // A device that keeps nothing has no log to wake a tab for.
-    const channel = typeof BroadcastChannel === "undefined" || !idb.available() ? null : new BroadcastChannel(NAME)
+    const channel = idb.tabs(NAME)()
     // `work` alone among every tab's compactions and resets of this store, where the browser keeps locks.
     const alone = <A>(work: () => Promise<A>): Promise<A> => {
       const locks = typeof navigator === "undefined" ? undefined : navigator.locks
