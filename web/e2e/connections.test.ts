@@ -137,7 +137,7 @@ const asPhone = (told: object, push: object, reads = false): string => `
   window.fetch = async (input, init) => {
     const answer = await real(input, init);
     const url = String(input instanceof Request ? input.url : input);
-    if (${reads} && answer.ok && url.endsWith("/api/me")) return new Response(JSON.stringify({ ...(await answer.json()), actor: null }), { status: answer.status, headers: answer.headers });
+    if (${reads} && answer.ok && url.split("?")[0].endsWith("/me")) return new Response(JSON.stringify({ ...(await answer.json()), actor: null }), { status: answer.status, headers: answer.headers });
     if (!answer.ok || !url.includes("/api/overview")) return answer;
     return new Response(JSON.stringify({ ...(await answer.json()), push: ${JSON.stringify(push)} }), { status: answer.status, headers: answer.headers });
   };
