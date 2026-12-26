@@ -370,7 +370,7 @@ export namespace storeset {
     }
 
     // The writes that wait on what the box no longer holds, read from the store as it stands. A write that is only unsent is
-    // left alone: spelled again over the same heads it has the same name, which a store never sends once it is let go.
+    // left alone: once let go it is sent only if it is written again.
     const Stranded = d.json(d.arr(d.str))
     const strandedIn = (store: { readonly stranded: () => string }): readonly string[] => {
       const stranded = Stranded(store.stranded())

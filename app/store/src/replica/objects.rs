@@ -17,7 +17,7 @@ use crate::replica::held::{Node, Said};
 use crate::replica::journal::Seen;
 use crate::replica::pulling::{Delta, Lands, Pulling};
 use crate::replica::row::{Keys, Row};
-use crate::replica::writes::{Answer, AnswerForm, Kept, Own, Role, Standing, Writes};
+use crate::replica::writes::{Answer, AnswerForm, Kept, Own, Role, Standing, Turned, Writes};
 use crate::snapshot::{self, NotASnapshot, Unprinted};
 use crate::wire::store::SinceRead;
 
@@ -270,6 +270,21 @@ impl<N: Node> Objects<N> {
         Move::Own(self.own.answered(answers))
     }
 
+    /// [`Writes::answered_post`].
+    pub fn answered_post(
+        &mut self,
+        posted: &BTreeMap<Hash, u32>,
+        answers: impl IntoIterator<Item = (Hash, Answer)>,
+    ) -> Move<N> {
+        Move::Own(self.own.answered_post(posted, answers))
+    }
+
+    /// [`Writes::turn`].
+    #[must_use]
+    pub fn turn(&self, name: &Hash) -> u32 {
+        self.own.turn(name)
+    }
+
     pub fn refused(
         &mut self,
         refused: BTreeMap<Hash, (crate::receipt::Grounds, String)>,
@@ -296,8 +311,8 @@ impl<N: Node> Objects<N> {
 
     /// The move of [`Objects::write`], made and not taken.
     #[must_use]
-    pub fn writing(objects: Vec<Object>) -> Move<N> {
-        Move::Own(Writes::writing(objects))
+    pub fn writing(&self, objects: Vec<Object>) -> Move<N> {
+        Move::Own(self.own.writing(objects))
     }
 
     #[must_use]
@@ -663,14 +678,20 @@ fn object_of(form: ObjectForm) -> Object {
 fn own_form(own: &Own<Object>) -> OwnForm {
     OwnForm {
         object: object_form(&own.node),
-        answer: own.answer.clone().into(),
+        answer: Turned {
+            turn: own.turn,
+            answer: own.answer.clone(),
+        }
+        .into(),
     }
 }
 
 fn own_of(form: OwnForm) -> Result<Own<Object>, String> {
+    let Turned { turn, answer } = form.answer.try_into()?;
     Ok(Own {
         node: object_of(form.object),
-        answer: Answer::try_from(form.answer)?,
+        turn,
+        answer,
     })
 }
 
@@ -699,6 +720,7 @@ fn kept_of(form: OwnForm) -> Result<Kept<Object>, String> {
         | AnswerForm::Refused { .. }
         | AnswerForm::Taken
         | AnswerForm::LetGo
-        | AnswerForm::TakenAt { .. } => own_of(form).map(Kept::Whole),
+        | AnswerForm::TakenAt { .. }
+        | AnswerForm::Again { .. } => own_of(form).map(Kept::Whole),
     }
 }

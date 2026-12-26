@@ -1019,9 +1019,13 @@ impl HeldReplica {
         self.own.unsigned(|name| reading.holds(name), OwnLine::role)
     }
 
-    /// The box's answers to the own writes.
-    pub fn answered(&mut self, answers: Vec<(Hash, Answer)>) -> (Vec<Own<OwnLine>>, Moved) {
-        self.answer_own(|own| own.answered(answers))
+    /// The box's answers to the post of the own writes `posted` ([`Writes::answered_post`]).
+    pub fn answered(
+        &mut self,
+        posted: &BTreeMap<Hash, u32>,
+        answers: Vec<(Hash, Answer)>,
+    ) -> (Vec<Own<OwnLine>>, Moved) {
+        self.answer_own(|own| own.answered_post(posted, answers))
     }
 
     /// The piece the box answered, `answer` heard at `fetched_at` with the keys `keys`, kept
