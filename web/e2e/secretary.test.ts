@@ -868,6 +868,8 @@ app.scene("a PDF picked in the composer is sent and named on its turn", async ()
 
 /** A PDF naming an SSN is kept private only on the owner's say, and its sent turn has no link, since the box has nothing to show. */
 app.scene("a PDF naming an SSN waits for the owner, then goes to the Drive", async () => {
+  await app.resize(PHONE);
+  await app.page.colorScheme("light");
   await app.page.navigate(`${WRITE_BASE}/#/`);
   const conversation = await app.page.evaluate<string>(`(async () => {
     const opened = { id: await ${opened("Taxes")} };
@@ -881,19 +883,19 @@ app.scene("a PDF naming an SSN waits for the owner, then goes to the Drive", asy
     await app.page.evaluate<string>(`document.querySelector(".composeheld").textContent`),
     /w2\.pdf: its text names an identity number.*\/my-files\/Suzatary\/Private/,
   );
-  await photographed("chat-private-asked");
+  await photographed("phone-light-chat-private-asked");
   await app.page.evaluate(`document.querySelector(".composeheldacts .prosopon-tap").click()`);
   await app.page.waitFor(
     `document.querySelector(".composeheld") === null && document.querySelector(".composethumb .filechip") !== null`,
     { timeout: 20000 },
   );
-  await photographed("chat-private-kept");
+  await photographed("phone-light-chat-private-kept");
   await app.page.evaluate(`document.querySelector(".composesend").click()`);
   await app.page.waitFor(
     `[...document.querySelectorAll(".turnphotos .filechip")].some((chip) => chip.title.startsWith("Kept private in your Drive at /my-files/Suzatary/Private/"))`,
     { timeout: 20000 },
   );
-  await photographed("chat-private-sent");
+  await photographed("phone-light-chat-private-sent");
 });
 
 app.scene("a new request pops up in an open app and Open lands on its row", async () => {

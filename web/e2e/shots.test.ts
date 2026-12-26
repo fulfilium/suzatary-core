@@ -1641,7 +1641,7 @@ const SHOTS: readonly Shot[] = [
       app.page.endWaitsWhen(COULD_NOT_LOAD);
     },
   },
-  { name: "briefings", hash: "#/briefings", ready: `document.querySelector("#view .pagetitle")?.textContent === "Briefings"` },
+  { name: "briefings", hash: "#/briefings", base: PROPOSED_BASE, ready: `document.querySelector(".briefingspage .prosopon-item") !== null` },
   // An answer whose sentences name todos and a card: two in one sentence, one not held, one whose name wraps.
   {
     name: "briefing-today",

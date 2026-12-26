@@ -109,7 +109,7 @@ pub(crate) struct Item<M> {
 }
 
 impl<M: Clone + 'static> Item<M> {
-    fn drawn(&self, offsets: &[Offset], unsent: &M) -> Node<M> {
+    fn drawn(&self, offsets: &[Offset]) -> Node<M> {
         let way = match self.way {
             Way::Held { .. } => "sends in a moment".to_owned(),
             Way::Going => "on its way".to_owned(),
@@ -118,19 +118,14 @@ impl<M: Clone + 'static> Item<M> {
         // The fact that changes stands last, so nothing moves along the line after it.
         let facts = self.source.iter().cloned().chain([way]);
         let row = item(Title::new(self.title.clone()).facts(facts));
-        let (row, closed) = match &self.undo {
-            Undo::Sends(undo) => (row.press("Undo", undo.clone()), None),
-            // An unseen button takes no tap and no focus, so `unsent` is never sent.
-            Undo::Closed => (
-                row.press("Undo", unsent.clone()),
-                Some((Data("closed"), String::new())),
-            ),
-            Undo::Never => (row, None),
+        let row = match &self.undo {
+            Undo::Sends(undo) => row.press("Undo", undo.clone()),
+            Undo::Closed => row.spent("Undo"),
+            Undo::Never => row,
         };
         let mut drawn = row.draw(Mark::Quiet);
         if let Node::Element(row) = &mut drawn {
             row.attrs.push((Data("pile"), self.key.clone()));
-            row.attrs.extend(closed);
         }
         drawn
     }
@@ -154,11 +149,8 @@ pub(crate) fn drawn<M: Clone + 'static>(
                 said: chrome::counted(items.len(), noun.0, noun.1),
             },
         );
-        let unsent = flip.clone();
         let body = || {
-            let drawn = items
-                .iter()
-                .map(|i| (i.key.clone(), i.drawn(offsets, &unsent)));
+            let drawn = items.iter().map(|i| (i.key.clone(), i.drawn(offsets)));
             vec![view! { Div "settledbody" [rows(drawn)] }]
         };
         let group = Disclosure::new(label, fold, "settledbody").drawn("", flip, body);
