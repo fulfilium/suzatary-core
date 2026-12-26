@@ -6,7 +6,7 @@
 
 import assert from "node:assert/strict";
 
-import { BASE, DESKTOP, PHONE, SETTLED, WRITE_BASE, everyTodo, openInPlace, openInbox, openTodo, reveal, suite, ROWS, rowTitle, rowActs } from "./harness";
+import { BASE, DESKTOP, PHONE, SETTLED, WRITE_BASE, everyTodo, openInPlace, openInbox, openTodo, reveal, statePicture, suite, ROWS, rowTitle, rowActs } from "./harness";
 import cast from "../test/cast";
 
 const { todos } = cast.world;
@@ -107,15 +107,18 @@ app.scene("a link in the Inbox opens inside its tab, and Back is the Inbox where
   const scroll = await app.page.evaluate<number>(`Math.round(window.scrollY)`);
   assert.ok(scroll > 0, "the Inbox is scrolled");
   assert.deepEqual(before.filter(([, , lit]) => lit).map(([, href]) => href), ["#/inbox"]);
+  await statePicture(app.page, "tab", "1-inbox");
 
   await app.page.click(link);
   await app.page.waitFor(`document.querySelector(".transcriptcontent") !== null`, { timeout: 20000 });
   assert.deepEqual(await app.page.evaluate(bar), before, "the bar is the Inbox's, its count too");
+  await statePicture(app.page, "tab", "2-opened");
   await app.page.evaluate(`history.back()`);
   await app.page.waitFor(`location.hash === "#/inbox" && document.querySelector('${link}') !== null`);
   await app.page.evaluate(SETTLED);
   assert.deepEqual(await app.page.evaluate(bar), before);
   assert.equal(await app.page.evaluate(`Math.round(window.scrollY)`), scroll, "the Inbox stands where it stood");
+  await statePicture(app.page, "tab", "3-back");
   await app.page.viewport(PHONE[0], PHONE[1]);
 });
 
