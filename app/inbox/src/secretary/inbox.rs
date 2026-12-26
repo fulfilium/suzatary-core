@@ -312,9 +312,11 @@ impl ProposalId {
         Self::named(&ContentId::of(&Identity::of(asked, at)))
     }
 
-    fn replacing(asked: &Asked, at: Datetime) -> Self {
+    /// The name of the card that takes `old`'s place: by the old card's instant, so the same
+    /// replacement tried again is the same card.
+    fn replacing(old: &Object, asked: &Asked) -> Self {
         Self::named(&ContentId::of(&Identity::Recurring {
-            at,
+            at: old.at,
             proposal: asked.proposal.clone(),
         }))
     }
@@ -370,6 +372,12 @@ impl Object {
     #[must_use]
     pub fn untapped(&self) -> bool {
         self.reading.performs() && self.taps.is_empty()
+    }
+
+    /// Whether nobody has answered it, with a response or with a tap the executor has yet to perform.
+    #[must_use]
+    pub fn unanswered(&self) -> bool {
+        matches!(self.reading, Reading::Standing) && self.taps.is_empty()
     }
 
     /// How many times a tap performed it; a flow and the response that ended it count once.
@@ -845,16 +853,21 @@ pub fn ask_held<C: Prodrome<InboxEvent> + ?Sized>(
     append_asked(caps, id, asked, by, at)
 }
 
-/// File `asked` as a card that takes another's place, under the inbox's lock, which the caller has
-/// taken. It is a card of its own even where a card before it asked for the same act: a reason
-/// said again asks for no other act. The caller ends the old card once the new one is drawn.
+/// File `asked` as the card that takes `old`'s place, under the inbox's lock, which the caller has
+/// taken. It is another card than `old` even where both ask for the same act: a reason said again
+/// asks for no other act. The caller ends the old card once the new one is drawn.
 pub fn ask_replacing_held<C: Prodrome<InboxEvent> + ?Sized>(
     caps: &C,
+    old: &Object,
     asked: Asked,
     by: &Actor,
     at: Datetime,
 ) -> Result<ProposalId, Refusal> {
-    append_asked(caps, ProposalId::replacing(&asked, at), asked, by, at)
+    let id = ProposalId::replacing(old, &asked);
+    if fold(caps)?.get(&id).is_some() {
+        return Ok(id);
+    }
+    append_asked(caps, id, asked, by, at)
 }
 
 fn append_asked<C: Prodrome<InboxEvent> + ?Sized>(
@@ -923,9 +936,10 @@ pub fn withdraw_unanswered<C: Prodrome<InboxEvent> + ?Sized>(
     at: Datetime,
     withdrawal: Withdrawal,
 ) -> Result<Response, Refusal> {
-    transition(caps, id, by, at, |object| match object.reading {
-        Reading::Standing => withdrawing(object, withdrawal),
-        Reading::One(_) | Reading::Conflict(_) | Reading::Unreadable(_) => {
+    transition(caps, id, by, at, |object| {
+        if object.unanswered() {
+            withdrawing(object, withdrawal)
+        } else {
             Err(Refusal::conflict(format!(
                 "proposal {} has been answered, so it is the owner's to settle",
                 object.id
