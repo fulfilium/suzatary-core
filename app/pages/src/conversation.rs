@@ -572,7 +572,7 @@ impl Program for Conversation {
     crate::runtime::holds_input!();
 
     fn unanswered(m: &Model) -> BTreeSet<ObjectKey> {
-        m.cards.running(|k| row(m, k)).collect()
+        m.cards.unended(|k| row(m, k)).collect()
     }
 
     fn subscriptions(m: &Model) -> Listening<Hold, Ask, Stream> {

@@ -400,12 +400,12 @@ fn a_value_typed_on_another_line_is_not_kept() {
     assert_eq!(sent, [typed_field(None)]);
 }
 
-/// THE END OF WHAT THIS TAB BEGAN IS DRAWN AT ONCE: however a card the tab said yes to ends, the
-/// readings that say so wait behind no updates line: a failure in the card's rows, and a success in
-/// those rows and in the overview that drops the card from its line, in either order. A page that
-/// said no yes to it is moved by nothing until the person asks.
+/// THE END OF WHAT THIS TAB BEGAN IS DRAWN AT ONCE: whether or not the page heard the box was at it,
+/// a failure in the card's rows, and a success in those rows and in the overview that drops the card
+/// from its line, in either order, wait behind no updates line. They do wait on a page that said no
+/// yes to the card, and on one whose device did not keep the yes.
 #[test]
-fn what_this_tab_began_is_drawn_when_it_ends_and_nothing_else_is() {
+fn what_this_tab_began_is_drawn_when_it_ends() {
     let recorded: Value = serde_json::from_str(include_str!("allow.json")).expect("the recording");
     let before = recorded["before"].as_array().expect("inputs");
     let last = |ask: &str| {
@@ -433,33 +433,59 @@ fn what_this_tab_began_is_drawn_when_it_ends_and_nothing_else_is() {
             cards.retain(|card| card != "proposal:setup/0");
         }
     }
-    for tapped in [true, false] {
-        for ends in [&[&done, &overview][..], &[&overview, &done], &[&failed]] {
-            let mut rt = if tapped {
-                value_sent(before).0
-            } else {
-                let (mut rt, _) = Runtime::<settings::Settings>::start(settings::Flags {
-                    context: context(true),
-                    at: settings::Section::Top,
-                });
-                for one in before {
-                    rt.step(scene_input(one));
+    let refused = settings::Msg::Host(Box::new(Input::Answered {
+        ask: settings::Ask::Card(card::Asking::Act {
+            key: card::Key {
+                conversation: "setup".to_owned(),
+                index: 0,
+            },
+            then: card::Then { yes: true },
+        }),
+        answer: Answer::Refused {
+            status: 403,
+            words: "this device only reads".to_owned(),
+        },
+    }));
+    // What the page made of its yes, and whether that makes the end its own.
+    let yeses = [
+        (None, false),
+        (Some(None), true),
+        (Some(Some(refused)), false),
+    ];
+    for (yes, own) in &yeses {
+        for heard in [true, false] {
+            for ends in [&[&done, &overview][..], &[&overview, &done], &[&failed]] {
+                let mut rt = if let Some(answer) = yes {
+                    let mut rt = value_sent(before).0;
+                    answer.clone().map(|answer| rt.step(answer));
+                    rt
+                } else {
+                    let (mut rt, _) = Runtime::<settings::Settings>::start(settings::Flags {
+                        context: context(true),
+                        at: settings::Section::Top,
+                    });
+                    for one in before {
+                        rt.step(scene_input(one));
+                    }
+                    rt
+                };
+                if heard {
+                    rt.step(scene_input(&running));
                 }
-                rt
-            };
-            rt.step(scene_input(&running));
-            // A page with no row on the screen takes every reading, so report all of them.
-            rt.look(None, &(0..10_000).collect::<Vec<_>>());
-            for end in ends {
-                rt.hear(scene_input(end), Hearing::Reading, &Covered::default());
+                // A page with no row on the screen takes every reading, so report all of them.
+                rt.look(None, &(0..10_000).collect::<Vec<_>>());
+                for end in ends {
+                    rt.hear(scene_input(end), Hearing::Reading, &Covered::default());
+                }
+                assert_eq!(
+                    rt.waiting() == 0,
+                    *own,
+                    "yes: {}, own: {own}, heard: {heard}, the {} read first of {}",
+                    yes.is_some(),
+                    ends[0]["ask"],
+                    ends.len()
+                );
             }
-            assert_eq!(
-                rt.waiting() == 0,
-                tapped,
-                "tapped: {tapped}, the {} read first of {}",
-                ends[0]["ask"],
-                ends.len()
-            );
         }
     }
 }

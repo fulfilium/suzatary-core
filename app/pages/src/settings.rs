@@ -305,7 +305,7 @@ pub enum Msg {
 pub enum Settings {}
 
 /// A name for each card this tab said yes to that a line still draws. The overview lists open cards
-/// alone, and only the message that answers is drawn, so it answers by dropping the card.
+/// alone and is read apart from the card's row, so the reading that drops the card is an answer too.
 fn off_lines(m: &Model) -> impl Iterator<Item = ObjectKey> {
     let groups = match &m.overview.reading {
         Reading::Val { v } => v.groups.as_slice(),
@@ -347,8 +347,8 @@ impl Program for Settings {
 
     crate::runtime::holds_input!();
 
-    /// The reading that says the chain trusts this key answers the person's own ask, and so do
-    /// those that end a sign-in they began, so none of them waits.
+    /// The reading that says the chain trusts this key answers the person's own ask, and so does one
+    /// that ends a try of a card this tab said yes to, or drops that card from its line.
     fn unanswered(m: &Model) -> BTreeSet<ObjectKey> {
         let pairing = match &m.pairing {
             Pairing::Asked {
@@ -357,8 +357,8 @@ impl Program for Settings {
             } => Some(ObjectKey(name.clone())),
             Pairing::Closed | Pairing::Open { .. } => None,
         };
-        let running = m.cards.running(|k| m.rows.card(k));
-        running.chain(off_lines(m)).chain(pairing).collect()
+        let unended = m.cards.unended(|k| m.rows.card(k));
+        unended.chain(off_lines(m)).chain(pairing).collect()
     }
 
     fn subscriptions(m: &Model) -> Listening<Hold, Ask, Stream> {

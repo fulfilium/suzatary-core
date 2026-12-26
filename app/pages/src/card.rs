@@ -225,8 +225,9 @@ pub(crate) struct Cards {
     following: BTreeMap<Key, Follow>,
     /// The answers the page sent that its row does not show a standing for yet.
     made: BTreeMap<Key, Made>,
-    /// The cards this tab said yes to, each with its row's `tries` at the tap.
-    said_yes: BTreeMap<Key, u32>,
+    /// The cards this tab said yes to, each with its row's `tries` and state at the tap. A yes the
+    /// device did not keep is taken out again.
+    said_yes: BTreeMap<Key, (u32, ProposalState)>,
 }
 
 /// A fix, with the card's signature when it was tapped.
@@ -501,7 +502,7 @@ impl Cards {
                 self.entries.remove(key);
                 let yes = matches!(answer, Answering::Tap { .. });
                 if yes {
-                    self.said_yes.insert(key.clone(), row.tries);
+                    self.said_yes.insert(key.clone(), (row.tries, row.state));
                 }
                 let at = asked(key, row);
                 let hold_ms = millis(hold(&row.act, &answer));
@@ -550,7 +551,10 @@ impl Cards {
                     .collect(),
                 )
             }
-            Wants::Endorse(o) => (rest, vec![o]),
+            Wants::Endorse(o) => {
+                self.said_yes.insert(key.clone(), (row.tries, row.state));
+                (rest, vec![o])
+            }
         };
         let mut out = out;
         if was.step != ui.step {
@@ -594,6 +598,7 @@ impl Cards {
                 then,
             )],
             Err(e) => {
+                self.said_yes.remove(key);
                 self.made.insert(key.clone(), Made::Unkept(e));
                 Vec::new()
             }
@@ -618,6 +623,7 @@ impl Cards {
             }
             Err(e) => {
                 self.following.remove(key);
+                self.said_yes.remove(key);
                 if row(key).is_some_and(|r| matches!(r.decided, Decided::Undecided {})) {
                     self.made.insert(key.clone(), Made::Unkept(e));
                     Vec::new()
@@ -1593,17 +1599,21 @@ impl Cards {
         }
     }
 
-    /// What this tab began and has not seen end, such as a sign-in waiting for its provider. A page
-    /// counts these among its unanswered writes, so the reading that ends one is drawn at once.
-    pub(crate) fn running<'a>(
+    /// The cards this tab said yes to whose try has not ended: the row is as it was at the tap, or
+    /// the box is at it, as with a sign-in waiting for its provider. A page counts these among its
+    /// unanswered writes, so the reading that ends one is drawn at once.
+    pub(crate) fn unended<'a>(
         &self,
         row: impl Fn(&Key) -> Option<&'a ProposalRow>,
     ) -> impl Iterator<Item = ObjectKey> {
-        self.said_yes.iter().filter_map(move |(key, tries)| {
-            let r = row(key)?;
-            (r.state == ProposalState::Started && r.tries == tries + 1)
-                .then(|| ObjectKey(key.reference()))
-        })
+        self.said_yes
+            .iter()
+            .filter_map(move |(key, &(tries, stood))| {
+                let r = row(key)?;
+                let untried = r.tries == tries && r.state == stood;
+                let at_it = r.tries == tries + 1 && r.state == ProposalState::Started;
+                (untried || at_it).then(|| ObjectKey(key.reference()))
+            })
     }
 
     /// The cards this tab said yes to.
