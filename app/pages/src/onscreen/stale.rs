@@ -5,15 +5,6 @@ use super::{By, Fold, Freshness, Now, Reader};
 use crate::link::Live;
 use crate::zone::{Offset, when_ms};
 
-enum Why {
-    /// This browser folded the rows itself while the stream is down.
-    Offline,
-    /// A fresh fold that nobody can confirm, because the stream is down.
-    Unheard { since: i64 },
-    /// An old fold: the box's last, or a fetch that failed.
-    Old { since: i64 },
-}
-
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 #[serde(tag = "type")]
 #[ts(rename = "StaleBanner")]
@@ -29,29 +20,33 @@ impl Fold {
         let Fold::Shown { by, .. } = self else {
             return Banner::Hidden;
         };
-        let why = match by {
-            By::Cached { fetched_at } => Some(Why::Old { since: *fetched_at }),
+        let last = |since| {
+            format!(
+                "Stale since {} — this is the last fold this browser saw.",
+                when_ms(offsets, since)
+            )
+        };
+        let text = match by {
+            By::Cached { fetched_at } => last(*fetched_at),
             By::Now(Now {
                 reader: Reader::Local { .. },
                 ..
-            }) => (live == Live::Off).then_some(Why::Offline),
+            }) => match live {
+                Live::Unknown | Live::On => return Banner::Hidden,
+                Live::Off => "Offline: what you see is what this device holds, and a change made elsewhere may not be here yet.".to_owned(),
+            },
             By::Now(Now {
                 reader: Reader::Box { fetched_at },
                 fresh,
                 ..
             }) => match (fresh, live) {
-                (Freshness::Fresh, Live::Unknown | Live::On) => None,
-                (Freshness::Fresh, Live::Off) => Some(Why::Unheard { since: *fetched_at }),
-                (Freshness::Stale, _) => Some(Why::Old { since: *fetched_at }),
+                (Freshness::Fresh, Live::Unknown | Live::On) => return Banner::Hidden,
+                (Freshness::Fresh, Live::Off) => format!(
+                    "Stale since {} — no live updates, so a change since then would not have reached this page.",
+                    when_ms(offsets, *fetched_at)
+                ),
+                (Freshness::Stale, _) => last(*fetched_at),
             },
-        };
-        let Some(why) = why else {
-            return Banner::Hidden;
-        };
-        let text = match why {
-            Why::Offline => "Offline: what you see is what this device holds, and a change made elsewhere may not be here yet.".to_owned(),
-            Why::Unheard { since } => format!("Stale since {} — no live updates, so a change since then would not have reached this page.", when_ms(offsets, since)),
-            Why::Old { since } => format!("Stale since {} — this is the last fold this browser saw.", when_ms(offsets, since)),
         };
         Banner::Shown { text }
     }
