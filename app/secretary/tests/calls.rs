@@ -31,7 +31,7 @@ use suzatary_store::store::{Prodrome, Reads, StoreError, WriteLock, append_to, l
 use suzatary_triage::mail::junk::{ChurnList, JunkHeader, JunkId, JunkMessage};
 use suzatary_triage::mail::junk_folder::{Junk, JunkFailure};
 
-fn chain() -> ChainPolicy {
+pub fn chain() -> ChainPolicy {
     let actor = |name: &str| Actor::new(name).expect("a roster name");
     ChainPolicy {
         name: ChainName::new("life").expect("a slug"),
@@ -42,7 +42,7 @@ fn chain() -> ChainPolicy {
     }
 }
 
-fn deployment() -> Deployment {
+pub fn deployment() -> Deployment {
     Deployment {
         viewers: std::collections::BTreeSet::new(),
         actors: std::collections::BTreeMap::new(),

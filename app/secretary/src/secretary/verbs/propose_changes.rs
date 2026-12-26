@@ -86,11 +86,11 @@ impl Verb for ProposeChanges {
 
     fn run(call: &Call<'_>, Chained(args): Chained<ProposeChangesArgs>) -> Result<Value, Refusal> {
         let (changeset, reasons) = args.built(call)?;
-        let index = args
+        let carded = args
             .filing
             .file(call, Proposal::Changes(changeset.clone()), &reasons)?;
         Ok(json!({
-            "proposed": index,
+            "proposed": carded.index,
             "chain": call.chain.name.as_str(),
             "acts": changeset.acts().len(),
             "why": reasons.why(),
