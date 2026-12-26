@@ -67,6 +67,18 @@ pub struct OverviewLine {
     pub replaces: Vec<Replace>,
 }
 
+impl OverviewLine {
+    /// Begins the key of a line that shows one credential of a plugin.
+    pub const CREDENTIAL: &str = "credential:";
+
+    /// Whether its secret is a plugin's, whose address a Grant card may have to allow before the
+    /// box takes it. No other line ever holds a Grant card.
+    #[must_use]
+    pub fn is_credential(&self) -> bool {
+        self.key.starts_with(Self::CREDENTIAL)
+    }
+}
+
 /// A stored secret a line offers to replace, by an ask naming its handle.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, FromJson, TS)]
 pub struct Replace {

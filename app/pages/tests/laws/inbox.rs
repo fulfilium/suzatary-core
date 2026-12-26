@@ -249,6 +249,57 @@ fn secret_card(state: &str) -> Value {
     secret
 }
 
+/// A value typed on the inbox is sent once: the tab is asked to keep none.
+#[test]
+fn a_value_typed_on_the_inbox_is_not_kept() {
+    use viewtree::Program;
+    let (mut m, _) = inbox::Inbox::init(inbox::Flags {
+        context: context(true),
+        open: String::new(),
+        now: 1_790_000_000_000,
+    });
+    read_chains(&mut m);
+    let key = card::Key {
+        conversation: "s".to_owned(),
+        index: 0,
+    };
+    let row = json!({"id": "ps", "asked": "proposal:s/0", "serves": null, "headline": "", "by": {"kind": "secretary"},
+        "why": "", "state": {"kind": "open"}, "value": null, "at": "2026-10-05T04:00:00"});
+    let rows = json!({"payload": {"at": "", "proposals": [row], "failed": []}, "held": []});
+    inbox::Inbox::update(
+        &mut m,
+        answered(inbox::Hold::Rows(Watched::Proposals), &rows),
+    );
+    inbox::Inbox::update(
+        &mut m,
+        answered(
+            inbox::Hold::Rows(Watched::Cards("s".to_owned())),
+            &json!({"title": "s", "proposals": [secret_card("standing")]}),
+        ),
+    );
+    inbox::Inbox::update(
+        &mut m,
+        inbox::Msg::Card(key.clone(), card::Ev::Entered(card::Entry::Filled)),
+    );
+    let sent: Vec<_> = inbox::Inbox::update(&mut m, inbox::Msg::Card(key, card::Ev::Yes(0)))
+        .into_iter()
+        .filter_map(|e| {
+            if let Effect::Other(AppEffect::Act { secret, .. }) = e {
+                Some(secret)
+            } else {
+                None
+            }
+        })
+        .collect();
+    assert_eq!(
+        sent,
+        [Secret::Field {
+            field: FIELD.to_owned(),
+            keep: None
+        }]
+    );
+}
+
 /// The first element of `seen` (depth first) that `is` takes.
 fn found<'a>(
     seen: &'a [viewtree::dom::Seen],
