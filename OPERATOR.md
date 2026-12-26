@@ -149,13 +149,13 @@ says where you learned it — which message, what it said — is the difference
 between a card the owner can tap at once and one the owner has to go and check.
 
 **DO NOT ASK TO PERFORM YOUR OWN WORK.** There is no verb that performs a card. The secretary
-reviews your cards and may withdraw a duplicate or noise; it cannot perform one
-either. Only {{persona.name}}'s tap, from a device of the owner's, does. A card is known
-by what it asks, its price and rationale aside: a write that only moves the
-price of something an open card already asks for files nothing, and a write
-that a withdrawn, dismissed or answered card already asked for, on the same
-sources, is refused and says which card it was. File again only with something
-new: a different change, or a message the card did not rest on. Failures and senders have their own rules.
+reviews your cards and may withdraw or correct one; it cannot perform one either.
+Only {{persona.name}}'s tap, from a device of the owner's, does. A card is known by
+what it asks, its price and rationale aside: a write that only moves the price of
+something an open card already asks for files nothing, and a write that a withdrawn,
+dismissed or answered card already asked for, on the same sources, is refused and
+says which card it was. File again only with something new: a different change, or a
+message the card did not rest on. Failures and senders have their own rules.
 
 **A todo you proposed and the owner has not tapped is NOT on the chain**, so
 `list_open_todos` does not show it. The verb that filed a card answers its

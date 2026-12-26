@@ -226,7 +226,8 @@ pub(crate) const OFFERED: Constructor = (
     &["plugin", "act", "why", "sources", "asked", "serves", "spec"],
 );
 
-/// What a proposal's name hashes: its act, with the instant when the act recurs. Never stored.
+/// What a proposal's name hashes: its act, with the instant when the act recurs or the card takes
+/// another's place. Never stored.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Identity {
     Once(Proposal),
@@ -311,6 +312,15 @@ impl ProposalId {
         Self::named(&ContentId::of(&Identity::of(asked, at)))
     }
 
+    /// The name of the card that takes `old`'s place: by the old card's instant, so the same
+    /// replacement tried again is the same card.
+    fn replacing(old: &Object, asked: &Asked) -> Self {
+        Self::named(&ContentId::of(&Identity::Recurring {
+            at: old.at,
+            proposal: asked.proposal.clone(),
+        }))
+    }
+
     fn named(content: &ContentId<Identity>) -> Self {
         Self(TodoId::new(format!("p{}", &content.as_str()[..32])).expect("hex is a todo id"))
     }
@@ -362,6 +372,12 @@ impl Object {
     #[must_use]
     pub fn untapped(&self) -> bool {
         self.reading.performs() && self.taps.is_empty()
+    }
+
+    /// Whether nobody has answered it, with a response or with a tap the executor has yet to perform.
+    #[must_use]
+    pub fn unanswered(&self) -> bool {
+        matches!(self.reading, Reading::Standing) && self.taps.is_empty()
     }
 
     /// How many times a tap performed it; a flow and the response that ended it count once.
@@ -834,6 +850,33 @@ pub fn ask_held<C: Prodrome<InboxEvent> + ?Sized>(
         return Ok(held.id.clone());
     }
     let id = ProposalId::of(&asked, at);
+    append_asked(caps, id, asked, by, at)
+}
+
+/// File `asked` as the card that takes `old`'s place, under the inbox's lock, which the caller has
+/// taken. It is another card than `old` even where both ask for the same act: a reason said again
+/// asks for no other act. The caller ends the old card once the new one is drawn.
+pub fn ask_replacing_held<C: Prodrome<InboxEvent> + ?Sized>(
+    caps: &C,
+    old: &Object,
+    asked: Asked,
+    by: &Actor,
+    at: Datetime,
+) -> Result<ProposalId, Refusal> {
+    let id = ProposalId::replacing(old, &asked);
+    if fold(caps)?.get(&id).is_some() {
+        return Ok(id);
+    }
+    append_asked(caps, id, asked, by, at)
+}
+
+fn append_asked<C: Prodrome<InboxEvent> + ?Sized>(
+    caps: &C,
+    id: ProposalId,
+    asked: Asked,
+    by: &Actor,
+    at: Datetime,
+) -> Result<ProposalId, Refusal> {
     caps.append(InboxEvent {
         proposal: id.clone(),
         at,
@@ -893,9 +936,10 @@ pub fn withdraw_unanswered<C: Prodrome<InboxEvent> + ?Sized>(
     at: Datetime,
     withdrawal: Withdrawal,
 ) -> Result<Response, Refusal> {
-    transition(caps, id, by, at, |object| match object.reading {
-        Reading::Standing => withdrawing(object, withdrawal),
-        Reading::One(_) | Reading::Conflict(_) | Reading::Unreadable(_) => {
+    transition(caps, id, by, at, |object| {
+        if object.unanswered() {
+            withdrawing(object, withdrawal)
+        } else {
             Err(Refusal::conflict(format!(
                 "proposal {} has been answered, so it is the owner's to settle",
                 object.id
