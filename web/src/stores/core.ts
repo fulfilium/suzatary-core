@@ -109,8 +109,6 @@ export interface Core {
   /** `prodrome::memo::name`: a node's content name. */
   memo_name: (own: string, children: string[]) => string;
   answer_key: (source: string) => string;
-  /** `Erasure::for_good`'s sentence. */
-  erase_warning: () => string;
   /** The decision of answering the card `proposal` with `tap` (a `storeset.Tap`, a typed value naming the key `to` it is sealed to
    * with the 32 bytes `entropy` drew), as its print. */
   decide_answer: (proposal: string, at: string, actor: string, tap: string, entropy: Uint8Array) => string;

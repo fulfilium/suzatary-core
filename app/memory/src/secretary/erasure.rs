@@ -80,25 +80,6 @@ pub enum Erasure {
 }
 
 impl Erasure {
-    /// What an erasure does to each of [`Holder::ALL`], as a page says it before the owner
-    /// confirms.
-    #[must_use]
-    pub fn for_good() -> String {
-        let (mut deleted, mut remains) = (Vec::new(), Vec::new());
-        for holder in Holder::ALL {
-            match holder.fate() {
-                Fate::Deleted => deleted.push(holder.name().to_owned()),
-                Fate::Remains(until) => remains.push(format!("{}, {until}", holder.name())),
-            }
-        }
-        format!(
-            "Now the box deletes {}; every device forgets its copy when it next syncs. These \
-             remain: {}. Who said them, when, and what they referred to stay.",
-            deleted.join(", "),
-            remains.join("; ")
-        )
-    }
-
     /// The sentence a reader sees in the words' place.
     #[must_use]
     pub fn sentence(&self) -> String {
