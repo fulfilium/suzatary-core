@@ -1,6 +1,6 @@
 //! What stands around every page: Back, title, legend, status and body.
 
-use components::{Sentence, Telling, sentence};
+use components::{Go, Sentence, Telling, button, sentence};
 use viewtree::Attr::{AriaLabel, Class, Href, Role, Title, Type};
 use viewtree::kit::Reading;
 use viewtree::node::Child;
@@ -127,8 +127,8 @@ pub(crate) struct Chrome<M> {
     pub(crate) shape: Shape,
 }
 
-pub(crate) fn retry<M>(m: M) -> Node<M> {
-    view! { Button "retry" {Type => "button"} @click(m) ["Retry"] }
+pub(crate) fn retry<M: Clone + 'static>(m: M) -> Node<M> {
+    button("Retry", Go::Act(m))
 }
 
 #[must_use]

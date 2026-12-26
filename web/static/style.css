@@ -519,7 +519,6 @@ header::before {
    to its longest word. */
 h1,
 .pagetitle,
-.mailsubject,
 .sourcelink,
 .sourcewho,
 .meta,
@@ -545,7 +544,6 @@ pre,
 .answerblock.assource,
 .answertail,
 .composeuse,
-.composekeep,
 .proposal,
 .proposalreaches,
 .proposalvalue,
@@ -1943,29 +1941,7 @@ body:has(#view.prosopon-tiled) > header {
   margin: var(--s-3h) 0 var(--s-1h);
 }
 
-.morebtn {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--s-with);
-  min-height: var(--tap);
-  padding: 0 var(--s-apart);
-  border: 2px solid var(--edge);
-  border-radius: var(--r-round);
-  background: var(--raised);
-  color: var(--ink);
-  font: var(--t-control);
-}
-
-.morebtn svg {
-  transform: rotate(90deg);
-}
-
-.morebtn[disabled] {
-  opacity: 0.5;
-}
-
-.earlierbtn[disabled],
-.act-earlier[disabled] {
+.earlierbtn[disabled] {
   opacity: 0.5;
   cursor: default;
 }
@@ -2890,8 +2866,7 @@ h1[tabindex="-1"]:focus {
   margin: var(--s-with) 0 0;
 }
 
-.earlierbtn,
-.chatmore {
+.earlierbtn {
   align-self: center;
   margin-bottom: var(--s-with);
   min-height: var(--tap);
@@ -2943,12 +2918,6 @@ h1[tabindex="-1"]:focus {
   display: none;
 }
 
-.composecancel {
-  min-height: var(--tap);
-  padding: 0 var(--s-3h);
-  font: var(--t-note);
-}
-
 /* A DRAFT TYPED ON TWO DEVICES: the other words offered above the field, each taken with a tap. */
 .composeelsewhere {
   display: flex;
@@ -2962,8 +2931,7 @@ h1[tabindex="-1"]:focus {
   display: none;
 }
 
-.composeuse,
-.composekeep {
+.composeuse {
   min-height: var(--tap);
   max-width: 100%;
   padding: 0 var(--s-3h);
@@ -3681,26 +3649,6 @@ h1[tabindex="-1"]:focus {
   display: flex;
   flex-wrap: wrap;
   gap: var(--s-with);
-}
-
-.composeheldkeep,
-.composeheldrop {
-  min-height: var(--tap);
-  padding: 0 var(--s-3);
-  border-radius: var(--r-control);
-  cursor: pointer;
-}
-
-.composeheldkeep {
-  border: 0;
-  background: var(--main);
-  color: var(--on-main);
-}
-
-.composeheldrop {
-  border: 2px solid var(--edge);
-  background: none;
-  color: inherit;
 }
 
 
@@ -4894,7 +4842,6 @@ h1[tabindex="-1"]:focus {
 }
 
 .topicrename,
-.act-earlier,
 .roundtopicoff,
 .roundtopickeep,
 .roundtopicadd {
@@ -4919,14 +4866,6 @@ h1[tabindex="-1"]:focus {
   align-items: center;
   gap: var(--s-near);
   margin: 0 0 var(--s-3);
-}
-
-.act-earlier {
-  min-height: var(--tap);
-  padding: 0 var(--s-with);
-  font: var(--t-note);
-  font-style: normal;
-  color: var(--act);
 }
 
 /* A round's layout is its own: a slice added to the stream lays out its rounds and

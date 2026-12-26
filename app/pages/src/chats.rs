@@ -2,11 +2,11 @@
 //! the list (or the stream) while words are typed.
 
 use chrono::NaiveDate;
-use components::{Chosen, Go, choice};
+use components::{Chosen, Go, button, choice};
 use suzatary_conversations::secretary::search::{Hit, Side};
 use suzatary_conversations::secretary::store::Kind;
 use suzatary_topics::wire::topics::{ConversationRow, Counted, RowWords, SearchPayload};
-use viewtree::Attr::{AriaCurrent, Class, Href, Role, Title, Type};
+use viewtree::Attr::{AriaCurrent, Class, Href, Role, Title};
 use viewtree::kit::Reading;
 use viewtree::{Node, view};
 
@@ -424,6 +424,6 @@ pub(crate) fn view<M: Clone + 'static>(
         } else {
             card(rows.iter().take(l.shown).map(|r| row(r, current, offsets, today)).collect())
         },
-        (older > 0).then(|| view! { Button "chatmore" {Type => "button"} @click(ev(Ev::More)) [format!("Show older · {older}")] }),
+        (older > 0).then(|| button(format!("Show older · {older}"), Go::Act(ev(Ev::More)))),
     ] }
 }

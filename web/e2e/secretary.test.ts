@@ -882,7 +882,7 @@ app.scene("a PDF naming an SSN waits for the owner, then goes to the Drive", asy
     /w2\.pdf: its text names an identity number.*\/my-files\/Suzatary\/Private/,
   );
   await photographed("chat-private-asked");
-  await app.page.evaluate(`document.querySelector(".composeheldkeep").click()`);
+  await app.page.evaluate(`document.querySelector(".composeheldacts .tap").click()`);
   await app.page.waitFor(
     `document.querySelector(".composeheld") === null && document.querySelector(".composethumb .filechip") !== null`,
     { timeout: 20000 },

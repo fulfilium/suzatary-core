@@ -13,12 +13,10 @@ use suzatary_base::reference::Reference;
 use suzatary_held::attachment::{Attachment, AttachmentId};
 use suzatary_topics::wire::topics::{AttachmentRow, TurnRow};
 use ts_rs::TS;
-use viewtree::Attr::{
-    Accept, AriaDisabled, AriaLabel, Class, Data, Disabled, Hidden, Multiple, Title, Type,
-};
+use viewtree::Attr::{Accept, AriaDisabled, AriaLabel, Class, Data, Hidden, Multiple, Title, Type};
 use viewtree::{Key, Node, Picked, view};
 
-use components::{Field, Typed, Unkeyed};
+use components::{Field, Go, Typed, Unkeyed, button, button_unavailable};
 use std::num::NonZeroU8;
 
 use crate::chats::readonly;
@@ -729,8 +727,12 @@ pub(crate) fn view(c: &Composer, reach: &Reach, keys: Keys, affords: Affords) ->
                 view! { P [format!("{name}: {why}.")] },
                 view! { P [format!("Keep it in your Drive at {folder}? The secretary reads its text with those numbers blacked out, and reading it again or sending it asks you first.")] },
                 view! { Div "composeheldacts" [
-                    view! { Button "composeheldkeep" {Type => "button", Disabled => c.keeping.contains(&f.id)} @click(Ev::KeepPrivate(f.id.clone())) ["Keep it private"] },
-                    view! { Button "composeheldrop" {Type => "button"} @click(Ev::Drop(f.id.clone())) ["Don't send it"] },
+                    if c.keeping.contains(&f.id) {
+                        button_unavailable("Keep it private", "Keeping it…")
+                    } else {
+                        button("Keep it private", Go::Act(Ev::KeepPrivate(f.id.clone())))
+                    },
+                    button("Don't send it", Go::Act(Ev::Drop(f.id.clone()))),
                 ] },
             ] }
         })
@@ -756,7 +758,7 @@ pub(crate) fn view(c: &Composer, reach: &Reach, keys: Keys, affords: Affords) ->
     let elsewhere = (!c.others.is_empty()).then(|| {
         view! { Div "composeelsewhere" [
             told("", "This draft was also typed elsewhere. Keep what is in the box, or take the other words:"),
-            view! { Button "composekeep" {Type => "button"} @click(Ev::KeepMine) ["Keep mine"] },
+            button("Keep mine", Go::Act(Ev::KeepMine)),
             c.others.iter().map(|o| view! { Button "composeuse" {Type => "button"} @click(Ev::Take(o.clone())) [if o.text.is_empty() { "(nothing)" } else { o.text.as_str() }] }).collect::<Vec<_>>(),
         ] }
     });
@@ -785,7 +787,7 @@ pub(crate) fn view(c: &Composer, reach: &Reach, keys: Keys, affords: Affords) ->
     view! { Div "compose" {Data("foot") => "dock"} [
         c.editing().then(|| view! { Div "composeediting" [
             view! { Span ["Editing your question — Send asks it again"] },
-            view! { Button "composecancel" {Type => "button"} @click(Ev::Cancel) ["Cancel"] },
+            button("Cancel", Go::Act(Ev::Cancel)),
         ] }),
         elsewhere,
         view! { Div "composechips" [chips] },
