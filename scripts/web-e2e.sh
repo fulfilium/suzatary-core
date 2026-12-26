@@ -95,9 +95,9 @@ fi
 # Each shard is this script over its own files, servers, chains, ports, state and profiles, so no
 # shard reads what another writes; the run fails if any shard does.
 #
-# What is dealt is a file and a slice of its scenes, `<name>:<k>/<n>`: every file whole (1/1), but the
-# gallery's part is one file, so each of its shards takes a slice of it, and it has no more shards
-# than it has scenes to deal.
+# What is dealt is `<name>:<k>/<n>`, a file and a slice of its scenes: every file whole (1/1), except in the
+# gallery's part and a timed part, where each shard takes a slice of every file, so one long file
+# does not leave the rest idle. The gallery has no more shards than scenes.
 # Files are dealt longest first to the least-loaded shard, by each file's last time in $durations
 # (by size until every file has one).
 durations="${SUZATARY_E2E_DURATIONS:-$(git rev-parse --path-format=absolute --git-common-dir)/gate/durations/e2e}"
@@ -111,15 +111,16 @@ alone=() shared=()
 for name in "${names[@]}"; do
   if grep -qE '"longtask"|from "\./longtasks"' "web/e2e/$name.test.ts"; then alone+=("$name"); else shared+=("$name"); fi
 done
-gallery=0
+gallery=0 sliced=0
 [[ "${SUZATARY_E2E_PART:-}" != gallery:* ]] || gallery=1
+[[ "${SUZATARY_E2E_PART:-}" != @(gallery|timed):* ]] || sliced=1
 if ((gallery && shards > 1)); then
   scenes="$(esbuild web/e2e/shots.count.ts --bundle --platform=node --format=esm --log-level=warning | node --input-type=module)"
   ((shards <= scenes)) || shards=$scenes
 fi
 if ((shards > 1 && ${#shared[@]} > 0 && (${#names[@]} > 1 || gallery))); then
   cuts=1
-  if ((gallery)); then cuts=$shards; else ((shards <= ${#shared[@]})) || shards=${#shared[@]}; fi
+  if ((sliced)); then cuts=$shards; else ((shards <= ${#shared[@]})) || shards=${#shared[@]}; fi
   dealt="$(mktemp -d)"
   weights() {
     local timed
@@ -155,7 +156,7 @@ if ((shards > 1 && ${#shared[@]} > 0 && (${#names[@]} > 1 || gallery))); then
   trap 'stop_shards; rm -rf "$dealt"; exit 143' TERM
   for ((i = 0; i < shards; i++)); do
     mapfile -t mine <"$dealt/$i.units"
-    # A shard's files are all whole, or it holds the one slice it was dealt.
+    # A shard's files are all whole, or it holds the same slice of each: equal cuts come together.
     SUZATARY_E2E_SLICE="${SUZATARY_E2E_SLICE:-} ${mine[0]#*:}" SUZATARY_E2E_SHARDS=1 SUZATARY_E2E_PART="" \
       SUZATARY_FIXTURE_BIN="$fixture_bin" "$0" "${mine[@]%:*}" >"$dealt/$i.log" 2>&1 &
     pids[i]=$!
@@ -725,10 +726,8 @@ run_scenes() {
 }
 names_given=("$@")
 
-# THE LIVE SMOKE: one server over a COPY of the deployment's data tree (`fixture-live`), as a viewer
-# that acts as nobody, with its own state, home and an empty secrets store, so nothing a scene does
-# reaches the data tree. The server files no card (`--no-noticing`): the cards a copy owes are for
-# the secrets it lacks, and one filed while a page draws moves the inbox under the check.
+# THE LIVE SMOKE: a viewer that acts as nobody over a COPY of the data tree (`fixture-live`), with its own state,
+# home and empty secrets store. It files no card (`--no-noticing`): one filed mid-draw moves the inbox.
 if [[ -n "${SUZATARY_E2E_LIVE:-}" ]]; then
   [[ -f "$SUZATARY_E2E_LIVE" ]] || { echo "web-e2e.sh: SUZATARY_E2E_LIVE names no instance file: $SUZATARY_E2E_LIVE" >&2; exit 64; }
   echo "==> a copy of the data tree of $SUZATARY_E2E_LIVE"
@@ -754,12 +753,10 @@ if [[ -n "${SUZATARY_E2E_LIVE:-}" ]]; then
 fi
 
 echo "==> fixture servers"
-# Each speaks https, and so `h2`, as the deployment always does: over plain http a browser holds
-# six connections to a host across every tab, and two live tabs' streams take all six. The pair is
-# minted for this run and dies with it: a CA, and a certificate for 127.0.0.1 it signs, served as
-# that certificate and then the CA. Chromium trusts the certificate's key alone
-# (`--ignore-certificate-errors-spki-list`, web/e2e/cdp.ts); curl and Node trust the CA, and the
-# terminal's operator trusts what the server serves (`commands::call`, the fixture build alone).
+servers_began=$SECONDS
+# https, and so h2, as deployed: over http two live tabs' streams take all six connections to the host. A CA
+# and a 127.0.0.1 leaf are minted per run: Chromium trusts the leaf's key (web/e2e/cdp.ts); curl, Node and the
+# fixture build's `commands::call` trust the CA.
 tls="$work/tls"
 mkdir -p "$tls"
 (
@@ -775,14 +772,25 @@ mkdir -p "$tls"
   cat leaf.pem ca.pem >cert.pem
 )
 spki="$(openssl x509 -in "$tls/leaf.pem" -pubkey -noout | openssl pkey -pubin -outform der | openssl dgst -sha256 -binary | base64)"
-# $SUZATARY_E2E_FIXTURES names the servers a run starts (scripts/look.sh needs eight); empty, all.
-# `read` always starts: it is E2E_BASE.
-wanted() { [[ -z "${SUZATARY_E2E_FIXTURES:-}" || "$1" == read || " $SUZATARY_E2E_FIXTURES " == *" $1 "* ]]; }
-fixtures=(read proposed bootstrap connect links epoch lines rescrub wide calm lone settled planned unrooted split weighted apart stall shell)
-# Journey 6's server needs the bundle of a release before, so only a run of web/e2e/journeys.test.ts starts it.
-if [[ ${#names_given[@]} -eq 0 || " ${names_given[*]} " == *" journeys "* ]]; then fixtures+=(before); fi
+# A run starts the servers its files or their helpers name (`E2E_BASE_<NAME>`, `E2E_<NAME>_…`), and always
+# `read` (E2E_BASE); $SUZATARY_E2E_FIXTURES names them instead (scripts/look.sh).
+sources=()
+for file in web/e2e/*.ts; do [[ "$file" == *.test.ts || "$file" == *.bench.ts ]] || sources+=("$file"); done
+for name in "${names_given[@]}"; do
+  if [[ -f "web/e2e/$name.bench.ts" ]]; then sources+=("web/e2e/$name.bench.ts"); else sources+=("web/e2e/$name.test.ts"); fi
+done
+((${#names_given[@]})) || sources+=(web/e2e/*.test.ts)
+wanted() {
+  [[ "$1" != read ]] || return 0
+  if [[ -n "${SUZATARY_E2E_FIXTURES:-}" ]]; then
+    [[ " $SUZATARY_E2E_FIXTURES " == *" $1 "* ]]
+  else
+    grep -qE "E2E_(BASE_${1^^}\b|${1^^}_)" "${sources[@]}"
+  fi
+}
+fixtures=(read proposed bootstrap connect links epoch lines rescrub wide calm lone settled planned unrooted split weighted apart stall shell before)
 # Journey 8 (web/e2e/journeys.test.ts) runs over the deploy's copy; the tree half sets none.
-if [[ -n "${SUZATARY_E2E_COPY:-}" ]] && [[ ${#names_given[@]} -eq 0 || " ${names_given[*]} " == *" journeys "* ]]; then fixtures+=(copy); fi
+[[ -z "${SUZATARY_E2E_COPY:-}" ]] || fixtures+=(copy)
 chosen=()
 for name in "${fixtures[@]}"; do if wanted "$name"; then chosen+=("$name"); fi; done
 fixtures=("${chosen[@]}")
@@ -854,6 +862,7 @@ begin copy && start_copy
 for name in "${fixtures[@]}"; do
   if [[ "$name" == copy ]]; then up copy tip; else up "$name" warm; fi
 done
+echo "==> fixture servers (${fixtures[*]}): up in $((SECONDS - servers_began)) s"
 echo "    reads    $(base read) (a viewer, never an actor — its chain cannot move)"
 ! begin proposed || echo "    proposed $(base proposed) (the same viewer, with a card waiting)"
 ! begin shell || echo "    shell    $(base shell) (a writer, its build read from $shell_build)"
