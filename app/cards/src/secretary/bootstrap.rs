@@ -61,7 +61,7 @@ pub fn owed(answering: &Answering<'_>, open: &[SignInUrl]) -> Owed {
                 "a sign-in waits for the code its page shows",
             )
         })
-        .fold(Owed::default(), Owed::join);
+        .fold(Owed::default(), Owed::then);
     if answering.any() {
         return codes;
     }
@@ -78,5 +78,5 @@ pub fn owed(answering: &Answering<'_>, open: &[SignInUrl]) -> Owed {
         Proposal::Act(Act::SignIn { since }),
         format!("{episode}, so nothing can answer a conversation, a review or a title"),
     );
-    codes.join(connect)
+    codes.then(connect)
 }

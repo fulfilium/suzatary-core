@@ -72,7 +72,7 @@ pub fn owed(declared: &Declared, secrets: &dyn Secrets, inbox: &inbox::Fold) -> 
                 &object.asked.reasons,
             )
         });
-    signins.chain(tapped).fold(Owed::default(), Owed::join)
+    signins.chain(tapped).fold(Owed::default(), Owed::then)
 }
 
 /// A card of the box's that a tap asked for, owed while what it asks is unmet.

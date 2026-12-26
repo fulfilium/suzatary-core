@@ -88,7 +88,7 @@ pub fn owed(
     fixes(settables, missing, inbox)
         .iter()
         .map(Fix::owed)
-        .fold(Owed::default(), Owed::join)
+        .fold(Owed::default(), Owed::then)
 }
 
 /// The act's words for a secret the owner asked to replace.
@@ -134,7 +134,7 @@ fn open_replaces(inbox: &inbox::Fold) -> impl Iterator<Item = (&str, Datetime)> 
 pub fn replacing(settables: &Settables, inbox: &inbox::Fold) -> Owed {
     open_replaces(inbox)
         .filter_map(|(name, at)| Some(replace(&Settable::mint(settables, name).ok()?, at)))
-        .fold(Owed::default(), Owed::join)
+        .fold(Owed::default(), Owed::then)
 }
 
 /// Whether a card asking for a new value of `name` is open.
