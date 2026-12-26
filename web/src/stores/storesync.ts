@@ -182,8 +182,8 @@ export namespace storesync {
     void (await remote.ask({ type: "Reset", store: name }, "Page")).forEach(said)
 
   // What the worker says is told once a frame however often it says it, and in a hidden tab within a tenth of a second;
-  // the wait from the first of a burst is measured as `measured`.
-  const FRAME_MS = 100
+  // the wait from the first of a burst is measured under the name `measured`.
+  const HIDDEN_MS = 100
   const burst = <A>(measured: string, join: (was: A, now: A) => A, tell: (a: A) => void): ((a: A) => void) => {
     let held: { readonly a: A; readonly since: number } | null = null
     const flush = (): void => {
@@ -197,7 +197,7 @@ export namespace storesync {
       if (held !== null) return void (held = { ...held, a: join(held.a, now) })
       held = { a: now, since: performance.now() }
       requestAnimationFrame(flush)
-      setTimeout(flush, FRAME_MS)
+      setTimeout(flush, HIDDEN_MS)
     }
   }
   const heardMoved = burst<linesync.Moved>("moved:batched", both, moves.dispatch)

@@ -48,7 +48,7 @@ export namespace ownlines {
   const textsOf = (rules: Rules): Rows<Texts> => joined(TEXTS, rules.own_set_join, { literals: [] })
 
   // Every other tab of the device is told the row moved, never what moved: it reads the row itself, so a line sealed in a
-  // tab closed before its hand-over is still handed over by another. A device that keeps nothing has no row to wake for.
+  // tab closed before its hand-over is still handed over by another.
   const channel = idb.tabs(`rows/${NAME}`)
 
   // The records joined in, and the other tabs woken where the join moved the row: a record kept
