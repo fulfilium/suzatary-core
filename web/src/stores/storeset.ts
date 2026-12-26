@@ -207,7 +207,7 @@ export namespace storeset {
     const proposals = new core.Proposals()
     const inbox = inboxsync.of(
       proposals,
-      { told, bars, moved: () => (say({ type: "Moved", conversations: "All" }), settling("inbox")), replaced: replaced("inbox"), sweep },
+      { told, bars, moved: () => (say({ type: "Moved", conversations: "All" }), settling({ type: "Inbox" })), replaced: replaced("inbox"), sweep },
       bytes => replicalog.formOf(core.inbox_form(bytes)),
       new core.Fetches(),
     )
@@ -220,7 +220,7 @@ export namespace storeset {
       for (const name of WRITTEN) await writes.settled(name, () => topicStores[name].store.refused_in(asks))
       await writes.settled("lines", () => held.refused_in(asks))
     }
-    const asks: { readonly store: AskStore; readonly sync: replicasync.T } = objectStore("asks", new core.Asks(), () => (void refusedIn(asks.store), settling("asks")))
+    const asks: { readonly store: AskStore; readonly sync: replicasync.T } = objectStore("asks", new core.Asks(), () => (void refusedIn(asks.store), settling({ type: "Asks" })))
     const engines: { readonly [N in stores.Name]: replicasync.Store } = { lines: lines.engine, inbox: inbox.engine, topics: topicStores.topics.sync, "topic-aliases": topicStores["topic-aliases"].sync, asks: asks.sync }
 
     const reading = last.of<string, TopicReading>(
@@ -246,30 +246,50 @@ export namespace storeset {
       "topic-aliases": entry("topic-aliases"),
       // The lines take their turns in their own engine and under the device's lock (`ownlines`).
       lines: { noun: LINE, store: held, exclusive: f => f(), stepped: lines.ownStepped, post: post("lines"), ready: uploads.ready, signs: () => "Signs", told: { seen: keys => ownlines.seen(core, keys), told: ownlines.told } },
-      inbox: { noun: TAP, store: proposals, exclusive: inbox.engine.exclusive, stepped: step => inbox.engine.stepped(step), post: post("inbox"), signs: () => "Signs", settle: () => decided.settle("inbox").then(s => s.unmade) },
-      asks: { noun: ASK, store: asks.store, exclusive: asks.sync.exclusive, stepped: step => asks.sync.stepped(step), post: post("asks"), signs: () => "Signs", settle: () => decided.settle("asks").then(s => s.unmade) },
+      inbox: { noun: TAP, store: proposals, exclusive: inbox.engine.exclusive, stepped: step => inbox.engine.stepped(step), post: post("inbox"), signs: () => "Signs", settle: () => decided.settle({ type: "Inbox" }).then(s => s.unmade) },
+      asks: { noun: ASK, store: asks.store, exclusive: asks.sync.exclusive, stepped: step => asks.sync.stepped(step), post: post("asks"), signs: () => "Signs", settle: () => decided.settle({ type: "Asks" }).then(s => s.unmade) },
     }
     const writes = written.of<stores.Written>(core, name => entries[name], why => say({ type: "Refused", why }), names => say({ type: "Wrote", names }))
+    // `f` alone on this device over all it keeps of `name`: under the device's lock, in the store's turn, after the frames
+    // other tabs kept are read, so what another tab spelled is seen. Only work on the device is done under the lock: what
+    // the reading lacks is fetched before it, and where more is lacking once the frames are read the lock is let go first.
+    const alone = (name: stores.Written, sync: replicasync.T, fetched: () => Promise<boolean>, lacking: () => number): decisions.Lends["turn"] => async f => {
+      for (;;) {
+        const whole = await fetched()
+        const turn = await ownlines.granted(`settle/${name}`, () =>
+          sync.exclusive(async () => {
+            await sync.read()
+            return whole && lacking() > 0 ? null : { did: await f() }
+          }),
+        )
+        if (turn === null) return null
+        if (turn.ran !== null) return turn.ran.did
+      }
+    }
+    // Why the inbox's lacking objects could not be fetched, for the decision that needs them.
+    let unfetched = ""
     // What a person decided, kept before any store is read; each store settles its kept decisions before every hand-over,
     // and again whenever it hears the box, so a decision no object spells yet is spelled as soon as its store reads.
     const decided = decisions.of(
       core,
       {
-        inbox: {
-          turn: inbox.engine.exclusive,
+        Inbox: {
+          turn: alone("inbox", inbox.engine, () => inbox.whole().then(() => true, (x: unknown) => ((unfetched = lo.reason(x)), false)), inbox.lacking),
           restored: inbox.engine.sync.restored,
           landed: inbox.engine.sync.landed,
-          holds: event => proposals.holds_event(event),
-          // A landing that came while a tap waited has its literals fetched before the heads are read.
-          own: async events => (await inbox.whole(), writes.own("inbox", proposals, events, frame => inbox.engine.kept(frame))),
+          seen: names => proposals.seen(names),
+          own: async (events, named) => {
+            if (inbox.lacking() > 0) throw new Error(unfetched)
+            return writes.own("inbox", proposals, events, named, frame => inbox.engine.kept(frame))
+          },
           ended: decision => proposals.card_ended(decision),
         },
-        asks: {
-          turn: asks.sync.exclusive,
+        Asks: {
+          turn: alone("asks", asks.sync, () => Promise.resolve(true), () => 0),
           restored: asks.sync.sync.restored,
           landed: asks.sync.sync.landed,
-          holds: event => asks.store.holds_event(event),
-          own: events => writes.own("asks", asks.store, events, frame => asks.sync.kept(frame)),
+          seen: names => asks.store.seen(names),
+          own: (events, named) => writes.own("asks", asks.store, events, named, frame => asks.sync.kept(frame)),
           waits: decision => asks.store.waits_for(decision),
         },
       },
@@ -282,11 +302,13 @@ export namespace storeset {
       say({ type: "Refused", why: `This tab's ${name === "lines" ? LINE : name === "inbox" ? TAP : name === "asks" ? ASK : NOUNS[name]} writes were not handed over (${lo.reason(e)}); the next sync tries again.` })
     // A store that heard the box settles its kept decisions: those the box took are let go, and those a reset undid
     // are spelled again and handed over.
-    const settling = (name: decisions.Name): void =>
-      void decided.settle(name).then(s => (s.spelled > 0 ? void writes.handOver(name).catch(() => {}) : undefined)).catch(failed(name))
+    const settling = (at: decisions.Place): void => {
+      const name = decisions.NAME[at.type]
+      void decided.settle(at).then(s => (s.spelled > 0 ? void writes.handOver(name).catch(() => {}) : undefined)).catch(failed(name))
+    }
     // The hold on an answer ends when it runs out, and at once when the page is hidden: a hidden page may be closed.
-    decided.due(() => settling("inbox"))
-    const released = (): Promise<void> => decided.release().then(() => settling("inbox"))
+    decided.due(() => settling({ type: "Inbox" }))
+    const released = (): Promise<void> => decided.release().then(() => settling({ type: "Inbox" }))
     // A line another tab kept is handed over here too (the box answers `already` to the second), only when the row
     // brought something new.
     ownlines.heard(() => void lines.ownHeard().then(fresh => (fresh ? writes.handOver("lines") : undefined)).catch(failed("lines")))
@@ -402,7 +424,7 @@ export namespace storeset {
     // The decisions of the inbox and the asks are kept in the journal, which spells each into its store. Once the store's new
     // epoch is whole, the stranded objects are let go, and the journal spells their decisions again over the new reading; a
     // decision whose target the new epoch no longer holds is refused with the box's sentence (`decisions`).
-    const restart = async (name: decisions.Name): Promise<void> => {
+    const restart = async (name: (typeof decisions.NAME)[decisions.Place["type"]]): Promise<void> => {
       await readies.All.get()
       const { store, exclusive, kept } = name === "inbox" ? { store: proposals, exclusive: inbox.engine.exclusive, kept: inbox.engine.kept } : { store: asks.store, exclusive: asks.sync.exclusive, kept: asks.sync.kept }
       await exclusive(async () => {
@@ -457,7 +479,7 @@ export namespace storeset {
       const signed = await sync.exclusive(async () => {
         const events = await measured("plan", () => topics.plan(topicsNow().reading, w, at, actor))
         const before = unsentNames(store)
-        const kept = await measured("keep", () => writes.own(name, store, events, frame => sync.kept(frame)))
+        const kept = await measured("keep", () => writes.own(name, store, events, async () => true, frame => sync.kept(frame)))
         const names = [...unsentNames(store)].filter(n => !before.has(n))
         if (names.length > 0) unsentWrites[name].push({ write: w, at, actor, names })
         return kept

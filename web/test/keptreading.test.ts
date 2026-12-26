@@ -25,7 +25,7 @@ const datetime = (n: number): string => {
 type Unsent = StoredObject & { readonly turn: number }
 const unsentOf = (s: ObjectStore): Unsent[] => (JSON.parse(s.unsent()) as Unsent[][]).flat()
 // The changes `e` makes in `s`, made and not taken.
-const changesOf = (s: ObjectStore, e: string): StoredObject[] => JSON.parse(s.append(JSON.stringify([e]))) as StoredObject[]
+const changesOf = (s: ObjectStore, e: string): StoredObject[] => (JSON.parse(s.append(JSON.stringify([e]))) as { made: StoredObject[] }).made
 // The frame writing `literals` and `signatures` in `s` as one move; none for a twin.
 const frameOf = (s: ObjectStore, changes: readonly StoredObject[], signatures: readonly string[] = []): Uint8Array | undefined =>
   changes.length === 0 ? undefined : s.writing(JSON.stringify([...changes.map(c => c.literal), ...signatures]))

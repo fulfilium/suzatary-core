@@ -251,7 +251,7 @@ export namespace chainsync {
           c.sync.kept(frame).catch((e: unknown) => {
             throw new Error(`this browser could not keep the act (${e instanceof Error ? e.message : String(e)}) — nothing was recorded`)
           })
-        const signed = await writes.own(name, c.store, [event], kept)
+        const signed = await writes.own(name, c.store, [event], async () => true, kept)
         for (const n of unsentNames(c.store)) if (!before.has(n)) c.made.add(n)
         return signed
       })

@@ -189,8 +189,8 @@ export interface Written extends Posted {
   waiting: () => string;
   /** `[{hash, standing}]`: each write the box has not taken or has refused (`Writes::held`), a signature counted with what it signs. */
   held_writes: () => string;
-  /** `Seen` as JSON: what the store says of the object that spells the event `event`, a canonical print; it reads no register. */
-  holds_event: (event: string) => string;
+  /** `[Seen]`: what the store says of each object of `names`, a JSON array, in its order; it reads no register. */
+  seen: (names: string) => string;
   /** When a write dated ahead may be posted again, in milliseconds on this device's clock, given the seconds it reads
    * ahead of the box's; `undefined` for never. */
   due: (ahead: number | undefined, now: number) => number | undefined;
@@ -209,7 +209,7 @@ interface Replicated extends Posted, Pulls {
   start_over: () => Stepped;
   /** Whether the landed row holds all it says it holds. */
   closed: () => boolean;
-  /** `[{hash, literal}]`: `events` (JSON prints) each sealed as a `Change` over the kept reading and the changes before
+  /** `{names, made: [{hash, literal}]}`: the name of each event's object, a twin's too, and `events` (JSON prints) each sealed as a `Change` over the kept reading and the changes before
    * it, made and not taken; none for a twin. */
   append: (events: string) => string;
   /** The frame of `literals` (JSON) written as the tab's own, taken once kept (`apply`). */

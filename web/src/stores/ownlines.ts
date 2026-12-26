@@ -98,20 +98,26 @@ export namespace ownlines {
   // never lets it go, and a Send must not wait for it.
   const LOCK_MS = 2000
 
-  // `f` under the device's lock `name` where the browser has Web Locks (they reach workers). Where it has none, or the
-  // lock is not granted within `ms`, `f` runs alone, and what it orders is this tab's alone: two tabs may seal two lines
-  // that rest on nothing of each other. `f` waits for nothing but the device's rows, so the lock is never held across
-  // the network.
-  export const device = async <A>(name: string, f: () => Promise<A>, ms: number = LOCK_MS): Promise<A> => {
-    if (typeof navigator === "undefined" || !("locks" in navigator)) return f()
+  // `f` under the device's lock `name`, and what it came to; null, `f` not run, where the lock is not granted within `ms`. A
+  // browser without Web Locks (they reach workers) runs it under none. `f` waits for nothing but the device's rows, so the
+  // lock is never held across the network.
+  export const granted = async <A>(name: string, f: () => Promise<A>, ms: number = LOCK_MS): Promise<{ readonly ran: A } | null> => {
+    const run = async (): Promise<{ readonly ran: A }> => ({ ran: await f() })
+    if (typeof navigator === "undefined" || !("locks" in navigator)) return run()
     let ran = false
-    const run = (): Promise<A> => ((ran = true), f())
     try {
-      return await navigator.locks.request(`suzatary/${name}`, { signal: AbortSignal.timeout(ms) }, run)
+      return await navigator.locks.request(`suzatary/${name}`, { signal: AbortSignal.timeout(ms) }, () => ((ran = true), run()))
     } catch (x: unknown) {
       if (ran) throw x
-      return run()
+      return null
     }
+  }
+
+  // `f` under the lock, and alone where it is not granted: what it orders is then this tab's alone, and two tabs may seal
+  // two lines that rest on nothing of each other.
+  export const device = async <A>(name: string, f: () => Promise<A>, ms: number = LOCK_MS): Promise<A> => {
+    const got = await granted(name, f, ms)
+    return got === null ? f() : got.ran
   }
 
   export const actedOn = async (): Promise<ReadonlySet<string>> => {

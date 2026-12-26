@@ -56,7 +56,13 @@ test("a row an earlier build kept is kept free when the database moves to its ne
     await idb.done(s.put({ store: "asks", decision: "ask(b)", tried: { type: "Untried" } }, "l"))
   })
   idb.reset()
-  const j = journal.of<"inbox" | "asks", string>(decisions.DATABASE, d.oneOf<"inbox" | "asks">({ inbox: null, asks: null }), d.str, () => 0)
-  assert.deepEqual((await j.all()).map(e => [e.hold, e.serial]), [[{ type: "Free" }, 1], [{ type: "Free" }, 2]])
+  const j = journal.of(decisions.DATABASE, decisions.Place, d.str, () => 0)
+  assert.deepEqual(
+    (await j.all()).map(e => [e.hold, e.serial, e.store, e.spelled]),
+    [
+      [{ type: "Free" }, 1, { type: "Inbox" }, []],
+      [{ type: "Free" }, 2, { type: "Asks" }, []],
+    ],
+  )
   assert.equal(fake.rows(decisions.DB, decisions.STORE).size, 2)
 })

@@ -3,7 +3,7 @@
 
 import type { Core } from "./core"
 import type { Holding, StoreName, UnmadeEntry } from "../wire/generated/wire"
-import type { Held, HeldStore } from "../wire/generated/pages"
+import type { Held } from "../wire/generated/pages"
 import type written from "./written"
 import journal from "../prodrome/journal"
 import idb from "../app/idb"
@@ -26,8 +26,14 @@ export namespace decisions {
   // The device's journal of decisions, a database of its own beside the keys: no replica's reset touches it.
   export const DB = "suzatary-decisions"
   export const STORE = "decisions"
-  // Version 2 gave each row a hold, and a row kept before it was kept free. Version 3 gave each row its serial: the rows
-  // kept before it are of different cards and asks, so any order of them is right.
+  // The store a decision is for: what its row is kept under.
+  export type Place = { readonly type: "Inbox" } | { readonly type: "Asks" }
+  export const Place = d.sum<Place, "type">("type", { Inbox: {}, Asks: {} })
+  export const NAME: { readonly [T in Place["type"]]: "inbox" | "asks" } = { Inbox: "inbox", Asks: "asks" }
+
+  // Version 2 gave each row a hold, and a row kept before it was kept free. Version 3 gave each row its serial, its store
+  // as a sum and the names of what it was spelled as: the rows kept before it are of different cards and asks, so any order
+  // of them is right, and as they name no object each is spelled once more.
   export const DATABASE: idb.Db = {
     name: DB,
     version: 3,
@@ -41,36 +47,35 @@ export namespace decisions {
         const at = cursor.result
         if (at === null) return
         serial += 1
-        rows.put({ hold: { type: "Free" }, ...at.value, serial }, at.key)
+        rows.put({ hold: { type: "Free" }, ...at.value, store: { type: at.value.store === "asks" ? "Asks" : "Inbox" }, serial, spelled: [] }, at.key)
         at.continue()
       }
     },
   }
 
-  // The stores a decision is for.
-  export type Name = "inbox" | "asks"
-  const NAMES: { readonly [N in Name]: null } = { inbox: null, asks: null }
   const STORES: { readonly [N in StoreName]: null } = { inbox: null, lines: null, topics: null, "topic-aliases": null, asks: null }
   const Why = d.sum<Why, "type">("type", {
     Unreadable: { store: d.oneOf<StoreName>(STORES), error: d.str },
     Spelling: { store: d.oneOf<StoreName>(STORES), why: d.str },
   })
-  const Seen = journal.seen(replicasync.standing)
+  const Seen = d.arr(journal.seen(replicasync.standing))
   const Reading = journal.reading(Why)
 
   // The exchange key a value tap draws for its seal.
   const ENTROPY = 32
 
   // A store a decision is spelled into, as the store set holds it.
-  type Place = {
-    readonly turn: <R>(f: () => Promise<R>) => Promise<R>
+  export type Lends = {
+    // `f` alone on this device, over all it keeps of the store; none where another tab keeps the device's lock.
+    readonly turn: <R>(f: () => Promise<R>) => Promise<R | null>
     readonly restored: once.T<void>
     // Whether the store has heard the box since it started over.
     readonly landed: () => boolean
-    // `Seen` as JSON: what the store says of the object that spells `event`, which reads none of its registers.
-    readonly holds: (event: string) => string
-    // The one append of events into the store, kept in the device's log; a signature that failed is the hand-over's.
-    readonly own: (events: readonly string[]) => Promise<written.Signed<string>>
+    // `[Seen]` as JSON: what the store says of each object of `names`, a JSON array, which reads none of its registers.
+    readonly seen: (names: string) => string
+    // The one append of events into the store, kept in the device's log once `named` took the names of their objects; a
+    // signature that failed is the hand-over's.
+    readonly own: (events: readonly string[], named: (names: readonly string[]) => Promise<boolean>) => Promise<written.Signed<string>>
     // Where the box already holds what the decision says, though no object of this replica spells its event.
     readonly waits?: (decision: string) => boolean
     // Where the card an answer is to no longer asks, or is gone: the box's refusal of it is of no use to the card. Throws where the store does not read.
@@ -83,9 +88,9 @@ export namespace decisions {
     readonly answer: (proposal: string, tap: storeset.Tap, at: string, actor: string, holdMs: number) => Promise<string | null>
     // The ask `ask` (a page's act of the box, as JSON), kept the same way.
     readonly ask: (ask: string, at: string, actor: string) => Promise<string>
-    // Each kept decision for `name` that no object spells, spelled; how many were, and how many could not be made. Rows
+    // Each kept decision for `place` that no object spells, spelled; how many were, and how many could not be made. Rows
     // the box took are let go; one the box refused stays, with the box's words, until the card is answered again.
-    readonly settle: (name: Name) => Promise<journal.Settled>
+    readonly settle: (place: Place) => Promise<journal.Settled>
     // How many decisions stand in each place now, and the oldest that could not be made.
     readonly counts: () => Promise<Holding>
     readonly unmade: () => Promise<readonly UnmadeEntry[]>
@@ -106,84 +111,92 @@ export namespace decisions {
     readonly changed: (f: () => void) => void
   }
 
-  const PLACE: { readonly [N in Name]: HeldStore } = { inbox: { type: "Inbox" }, asks: { type: "Asks" } }
-
   const Answered = d.json(d.obj<{ proposal: string }>({ proposal: d.str }))
   const answered = (decision: string): string | null => {
     const read = Answered(decision)
     return read.type === "Val" ? read.v.proposal : null
   }
 
-  export const of = (core: Core, places: { readonly [N in Name]: Place }, now: () => number): T => {
-    const j = journal.of<Name, Why>(DATABASE, d.oneOf<Name>(NAMES), Why, now)
+  export const of = (core: Core, places: { readonly [T in Place["type"]]: Lends }, now: () => number): T => {
+    const j = journal.of<Place, Why>(DATABASE, Place, Why, now)
 
     const unspelled = new Set<string>()
     // A name leaves after its row has: a reading made between the two still waits under it.
     const drop = (id: string): Promise<void> => j.drop(id).then(() => void unspelled.delete(id))
 
-    // What the store says of the event the decision makes. A decision whose event the core cannot spell is `Spelling`, and a
-    // store that cannot answer is `Unreadable`.
-    const observe = (e: journal.Entry<Name, Why>): journal.Observed<Why> => {
-      const event = ((): string | Why => {
-        try {
-          return core.decision_event(e.decision)
-        } catch (x: unknown) {
-          return { type: "Spelling", store: e.store, why: lo.reason(x) }
-        }
-      })()
-      if (typeof event !== "string") return { type: "Failed", why: event }
+    // A store that started over is read again whole first: the objects the box holds are then seen, and no decision is spelled
+    // a second time over the new heads.
+    const turnOf = (store: Place): Lends["turn"] => {
+      const place = places[store.type]
+      return async f => {
+        await place.restored.get()
+        return place.landed() ? place.turn(f) : null
+      }
+    }
+
+    // What the store says of the objects the decision was spelled as.
+    const observe = (e: journal.Entry<Place, Why>): journal.Observed<Why> => {
       try {
-        const place = places[e.store]
-        const seen = Seen(JSON.parse(place.holds(event)))
-        if (seen.type === "Error") throw new Error(`what a store says of an event: unexpected shape (${seen.e})`)
-        return { type: "Seen", seen: seen.v.type === "Nowhere" && place.waits?.(e.decision) === true ? { type: "Landed" } : seen.v }
+        const place = places[e.store.type]
+        const seen = d.orThrow("what a store says of its objects", place.seen(JSON.stringify(e.spelled.map(s => s.name))), Seen)
+        return { type: "Seen", seen: seen.every(s => s.type === "Nowhere") && place.waits?.(e.decision) === true ? [{ type: "Landed" }] : seen }
       } catch (x: unknown) {
-        return { type: "Failed", why: { type: "Unreadable", store: e.store, error: lo.reason(x) } }
+        return { type: "Failed", why: { type: "Unreadable", store: NAME[e.store.type], error: lo.reason(x) } }
       }
     }
 
     // A refused ask has no card to keep the box's words on, so its row goes at once; a refused card answer keeps them while its card asks.
-    const cardEnded = (e: journal.Entry<Name, Why>): boolean => {
+    const cardEnded = (e: journal.Entry<Place, Why>): boolean => {
       try {
-        return places[e.store].ended?.(e.decision) === true
+        return places[e.store.type].ended?.(e.decision) === true
       } catch {
         return false
       }
     }
 
-    const reading = (e: journal.Entry<Name, Why>, seen: journal.Seen): journal.Reading<Why> => {
-      const read = Reading(JSON.parse(core.decision_reading(JSON.stringify(e.tried), JSON.stringify([seen]), JSON.stringify(e.hold), now())))
+    const reading = (e: journal.Entry<Place, Why>, seen: readonly journal.Seen[]): journal.Reading<Why> => {
+      const read = Reading(JSON.parse(core.decision_reading(JSON.stringify(e.tried), JSON.stringify(seen), JSON.stringify(e.hold), now())))
       if (read.type === "Error") throw new Error(`where a decision stands: unexpected shape (${read.e})`)
-      return read.v.standing.type === "Refused" && (e.store === "asks" || cardEnded(e)) ? { ...read.v, settling: "Drop" } : read.v
+      return read.v.standing.type === "Refused" && (e.store.type === "Asks" || cardEnded(e)) ? { ...read.v, settling: "Drop" } : read.v
     }
 
-    const settle = (name: Name): Promise<journal.Settled> => {
-      const place = places[name]
-      return journal.settle({ ...j, drop }, name, {
-        // A store that started over is read again whole first: the objects the box holds are then seen, and no decision
-        // is spelled a second time over the new heads.
-        turn: async f => {
-          await place.restored.get()
-          return place.landed() ? place.turn(f) : null
-        },
+    // The events of `e` that no object holds: all the decision makes where it was never spelled.
+    const missing = (e: journal.Entry<Place, Why>, seen: readonly journal.Seen[]): readonly string[] | Why => {
+      if (e.spelled.length > 0) return e.spelled.flatMap((s, i) => (seen[i]?.type === "Nowhere" ? [s.event] : []))
+      try {
+        return [core.decision_event(e.decision)]
+      } catch (x: unknown) {
+        return { type: "Spelling", store: NAME[e.store.type], why: lo.reason(x) }
+      }
+    }
+
+    const settle = (store: Place): Promise<journal.Settled> =>
+      journal.settle({ ...j, drop }, store, {
+        turn: turnOf(store),
         observe,
         reading,
-        spell: async e => {
+        spell: async (e, seen): Promise<journal.Spelling<Why>> => {
+          const events = missing(e, seen)
+          if ("type" in events) return { type: "Failed", why: events }
+          const standing = e.spelled.filter((_, i) => seen[i]?.type !== "Nowhere")
+          const beside = (names: readonly string[]): readonly journal.Spelt[] =>
+            events.flatMap((event, i) => {
+              const name = names[i]
+              return name === undefined ? [] : [{ event, name }]
+            })
           try {
-            await place.own([core.decision_event(e.decision)])
+            await places[store.type].own(events, names => j.named(e.id, [...standing, ...beside(names)]))
             unspelled.delete(e.id)
             return { type: "Spelled" }
           } catch (x: unknown) {
-            const why: Why = { type: "Unreadable", store: e.store, error: lo.reason(x) }
-            return { type: "Failed", why }
+            return { type: "Failed", why: { type: "Unreadable", store: NAME[store.type], error: lo.reason(x) } }
           }
         },
         now,
       })
-    }
 
     // Kept, or the words of why not: a decision the device did not keep is one the person taps again.
-    const kept = async (store: Name, decision: string, hold: journal.Hold): Promise<string> => {
+    const kept = async (store: Place, decision: string, hold: journal.Hold): Promise<string> => {
       try {
         const id = await j.keep(store, decision, hold)
         unspelled.add(id)
@@ -193,38 +206,47 @@ export namespace decisions {
       }
     }
 
-    const standingOf = (e: journal.Entry<Name, Why>): journal.Standing<Why> => {
+    const standingOf = (e: journal.Entry<Place, Why>): journal.Standing<Why> => {
       const observed = observe(e)
-      return reading(e, observed.type === "Seen" ? observed.seen : { type: "Nowhere" }).standing
+      return reading(e, observed.type === "Seen" ? observed.seen : []).standing
     }
-    const unsent = (e: journal.Entry<Name, Why>): boolean => ((t: string) => t === "Held" || t === "Kept" || t === "Unmade")(standingOf(e).type)
+    const unsent = (e: journal.Entry<Place, Why>): boolean => ((t: string) => t === "Held" || t === "Kept" || t === "Unmade")(standingOf(e).type)
+    // A row that names no object goes at once; one that names some goes in the store's turn, where the tab has read what
+    // the others kept and no settling is half way.
+    const letGo = async (e: journal.Entry<Place, Why>): Promise<void> => {
+      if (!unsent(e)) return
+      if (await j.letGo(e.id)) return void unspelled.delete(e.id)
+      await turnOf(e.store)(async () => {
+        for (const now of await j.rows(e.store)) if (now.id === e.id && unsent(now)) await drop(e.id)
+      })
+    }
     const standings = async (): Promise<readonly journal.Standing<Why>[]> => (await j.all()).map(standingOf)
 
     return {
       // A card answered stands as it was answered, in this tab or another of the same browser; an answer the box refused is
       // replaced by this one.
       answer: async (proposal, tap, at, actor, holdMs) => {
-        const before = (await j.rows("inbox")).filter(e => answered(e.decision) === proposal)
+        const before = (await j.rows({ type: "Inbox" })).filter(e => answered(e.decision) === proposal)
         const refused = before.filter(e => standingOf(e).type === "Refused")
         if (refused.length < before.length) return null
         for (const e of refused) await drop(e.id)
-        return kept("inbox", core.decide_answer(proposal, at, actor, JSON.stringify(tap), crypto.getRandomValues(new Uint8Array(ENTROPY))), holdMs === 0 ? { type: "Free" } : { type: "Until", at: now() + holdMs })
+        return kept({ type: "Inbox" }, core.decide_answer(proposal, at, actor, JSON.stringify(tap), crypto.getRandomValues(new Uint8Array(ENTROPY))), holdMs === 0 ? { type: "Free" } : { type: "Until", at: now() + holdMs })
       },
-      ask: (ask, at, actor) => kept("asks", core.decide_ask(ask, at, actor), { type: "Free" }),
+      ask: (ask, at, actor) => kept({ type: "Asks" }, core.decide_ask(ask, at, actor), { type: "Free" }),
       settle,
       standings: async () => {
         const own: { [proposal: string]: journal.Standing<Why> } = {}
-        for (const e of await j.rows("inbox")) {
+        for (const e of await j.rows({ type: "Inbox" })) {
           const proposal = answered(e.decision)
           if (proposal !== null) own[proposal] = standingOf(e)
         }
         return own
       },
       letGo: async proposal => {
-        for (const e of await j.rows("inbox")) if (answered(e.decision) === proposal && unsent(e)) await drop(e.id)
+        for (const e of await j.rows({ type: "Inbox" })) if (answered(e.decision) === proposal) await letGo(e)
       },
       letGoRow: async id => {
-        for (const e of await j.all()) if (e.id === id && unsent(e)) await drop(e.id)
+        for (const e of await j.all()) if (e.id === id) await letGo(e)
       },
       unspelled: () => [...unspelled],
       held: async () =>
@@ -234,9 +256,9 @@ export namespace decisions {
             case "Held":
               return []
             case "Kept":
-              return [{ store: PLACE[e.store], name: e.id, standing: { type: "Kept" } }]
+              return [{ store: e.store, name: e.id, standing: { type: "Kept" } }]
             case "Unmade":
-              return [{ store: PLACE[e.store], name: e.id, standing: { type: "Unmade" } }]
+              return [{ store: e.store, name: e.id, standing: { type: "Unmade" } }]
             case "Sending":
             case "AwaitingTrust":
             case "Refused":
