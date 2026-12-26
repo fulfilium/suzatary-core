@@ -1924,7 +1924,7 @@ fn deploy_refuses_a_cold_cache_no_publication_run_filled() {
 /// A remote's master with a first-parent chain `zero`, `first`, `merged` (the merge of a series
 /// holding `side`), a branch `elsewhere` holding `unfetched`, and a mirror nothing fetched yet.
 struct Followed {
-    _scratch: Scratch,
+    scratch: Scratch,
     mirror: PathBuf,
     remote: String,
     zero: String,
@@ -1959,7 +1959,7 @@ impl Followed {
         Self {
             mirror: s.join("user.git").join("suzatary-followed.git"),
             remote: format!("file://{}", app.display()),
-            _scratch: scratch,
+            scratch,
             zero,
             first,
             side,
@@ -1990,11 +1990,11 @@ impl Followed {
 #[test]
 fn a_new_box_pins_what_its_committed_lock_names_once() {
     let f = Followed::new("first");
-    let user = f._scratch.join("user");
+    let user = f.scratch.join("user");
     let mirror = user.join(".git").join("suzatary-followed.git");
-    run_git(&f._scratch, &["init", "-q", "-b", "master", "user"]);
+    run_git(&f.scratch, &["init", "-q", "-b", "master", "user"]);
     write(&user, "flake.lock", "a lock");
-    let bin = f._scratch.join("bin");
+    let bin = f.scratch.join("bin");
     // `nix/app-input.nix` over a lock that names `REV` of the remote's master.
     let _ = suzatary_testkit::fake_program(
         &bin,
