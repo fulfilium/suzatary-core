@@ -8,6 +8,7 @@
 use std::collections::BTreeSet;
 
 use prodrome_data::event::Hash;
+use prodrome_wasm_exports::wire::parse_names;
 use suzatary_base::conversation_id::ConversationId;
 use suzatary_lines::secretary::held_replica::{Moved, Took};
 use suzatary_lines::secretary::line_form;
@@ -21,12 +22,12 @@ use suzatary_store::replica::row::Row;
 use suzatary_store::snapshot;
 use wasm_bindgen::prelude::*;
 
-use suzatary_lines::wire::lines::Heads;
 use suzatary_store::replica::pull::{Settles, Shape};
-use suzatary_store::replica::pulled::{Piece, Pulled, Since};
+use suzatary_store::replica::pulled::{Pulled, Since};
 use suzatary_store::replica::pulling::Lands;
 
 use crate::pulls::{Puller, Stepped};
+use crate::rows::skeleton_piece;
 use crate::secretary::Lines;
 
 /// The lines land each piece as it comes, after their purge of erased keys.
@@ -69,7 +70,7 @@ impl Lines {
     /// The pull's effects for the event `kind` with `arg` (`pulls`), the box's skeleton in `text`.
     pub fn pull(&mut self, kind: &str, arg: &str, text: &str, at: f64) -> Result<String, JsError> {
         let mut puller = std::mem::replace(&mut self.1, Puller::new(SHAPE));
-        let stepped = crate::pulls::step(&mut puller, self, (kind, arg, text), at, answer_of);
+        let stepped = crate::pulls::step(&mut puller, self, (kind, arg, text), at, skeleton_piece);
         self.1 = puller;
         stepped
     }
@@ -117,15 +118,6 @@ impl Lines {
         self.0.rows().landed().replica().spoken().is_some()
     }
 
-    /// Whether the landed row holds all it says it holds: a log that lost its early frames does not,
-    /// and is taken again.
-    #[must_use]
-    pub fn closed(&self) -> bool {
-        self.0
-            .rows()
-            .closed(suzatary_store::replica::pulling::Lands::ByPiece)
-    }
-
     /// Whether the box's heads `heads` (`[<name>, …]`) name a node what is held does not read.
     pub fn behind(&self, heads: &str) -> Result<bool, JsError> {
         let heads = hashes(heads, "heads")?;
@@ -153,12 +145,6 @@ impl Lines {
         step(&self.0.land())
     }
 
-    /// Every row reset, in the generation after both: what a later epoch of the box starts
-    /// again from.
-    pub fn start_over(&mut self) -> Result<Step, JsError> {
-        step(&self.0.start_over())
-    }
-
     /// The keys `gone` (`[<name>, …]`) let go from every row, and every line each key of whose
     /// words is then gone husked: a purge's.
     pub fn forget(&mut self, gone: &str) -> Result<Step, JsError> {
@@ -177,12 +163,8 @@ impl Lines {
         let given: Vec<Given> = parsed("husks", given)?;
         let given = given
             .into_iter()
-            .map(|g| {
-                Hash::new(g.hash.clone())
-                    .map(|name| (name, g.husk))
-                    .map_err(|_| refused(format!("husks: {} is no name", g.hash)))
-            })
-            .collect::<Result<_, _>>()?;
+            .map(|g| Ok((name(g.hash, "husks")?, g.husk)))
+            .collect::<Result<_, JsError>>()?;
         step(
             &self
                 .0
@@ -252,27 +234,6 @@ impl Lines {
             "landings": rows.landings(),
         }))
     }
-}
-
-fn answer_of(text: &str) -> Result<Piece<SkeletonPayload>, String> {
-    let a: SkeletonPayload = serde_json::from_str(text).map_err(|e| e.to_string())?;
-    let heads = match &a.heads {
-        // The heads the asker names: no move of the box's to compare a refusal against.
-        Heads::Held => BTreeSet::new(),
-        Heads::These { heads } => heads
-            .iter()
-            .map(|h| Hash::new(h.clone()).map_err(|e| e.to_string()))
-            .collect::<Result<_, _>>()?,
-    };
-    Ok(Piece {
-        epoch: a.epoch,
-        since: a.since,
-        rest: a.rest as u64,
-        size: a.size as u64,
-        weight: a.weight as u64,
-        heads,
-        answer: a,
-    })
 }
 
 impl Pulled for Lines {
@@ -398,11 +359,31 @@ fn moved(moved: &Moved) -> Result<String, JsError> {
 }
 
 pub(crate) fn hash_list(text: &str, what: &str) -> Result<Vec<Hash>, JsError> {
-    let names: Vec<String> = parsed(what, text)?;
-    names
+    parse_names(what, text).map_err(refused)
+}
+
+/// The object that `text` names, `what` being the argument that holds it.
+pub(crate) fn name(text: String, what: &str) -> Result<Hash, JsError> {
+    Hash::new(text).map_err(|e| refused(format!("{what}: {e}")))
+}
+
+/// Each object of `[{hash, text}]` with its print.
+pub(crate) fn prints<P: From<String>>(text: &str, what: &str) -> Result<Vec<(Hash, P)>, JsError> {
+    #[derive(serde::Deserialize)]
+    struct Object {
+        hash: String,
+        text: String,
+    }
+    let given: Vec<Object> = parsed(what, text)?;
+    given
         .into_iter()
-        .map(|name| Hash::new(name).map_err(|e| refused(format!("{what}: {e}"))))
+        .map(|o| Ok((name(o.hash, what)?, o.text.into())))
         .collect()
+}
+
+/// The objects that `names` names, or the refusal of the first that is no name.
+pub(crate) fn named<C: FromIterator<Hash>>(names: Vec<String>, what: &str) -> Result<C, JsError> {
+    names.into_iter().map(|n| name(n, what)).collect()
 }
 
 pub(crate) fn hashes(text: &str, what: &str) -> Result<BTreeSet<Hash>, JsError> {

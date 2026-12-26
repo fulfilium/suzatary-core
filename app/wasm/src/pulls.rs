@@ -17,7 +17,6 @@
 
 use std::collections::BTreeSet;
 
-use prodrome_data::event::Hash;
 use serde::Serialize;
 use suzatary_store::replica::pull::{
     Appended, Arming, Bar, Effect, Ended, Epoch, Event, Failure, FirstWhole, Folded, Last, Logged,
@@ -26,8 +25,8 @@ use suzatary_store::replica::pull::{
 use suzatary_store::replica::pulled::{Ask, Piece, Pulled, Since, TIPS_PREFIX};
 use wasm_bindgen::prelude::*;
 
-use crate::line_rows::whole;
-use crate::{json, parsed, refused};
+use crate::line_rows::{hashes, name, whole};
+use crate::{json, refused};
 
 /// A move of a replica a pull drives: what it moved for a reader, and its frame, or why the frame
 /// did not print.
@@ -160,7 +159,7 @@ enum Barred {
 
 /// What the host asked, as `ask_text` printed it: `""`, a digest, or `tips:` and names by commas.
 fn ask(text: &str) -> Result<Ask, JsError> {
-    let hash = |name: &str| Hash::new(name.to_owned()).map_err(|e| refused(format!("asked: {e}")));
+    let hash = |text: &str| name(text.to_owned(), "asked");
     if text.is_empty() {
         return Ok(Ask::From(Since::Nothing));
     }
@@ -198,15 +197,7 @@ fn event<A>(
         "Restored" => Event::Restored(took()?),
         "CaughtUp" => Event::CaughtUp(took()?),
         "Want" => Event::Want,
-        "Heard" => {
-            let names: Vec<String> = parsed("heads", arg)?;
-            Event::Heard(
-                names
-                    .into_iter()
-                    .map(|n| Hash::new(n).map_err(|e| refused(format!("heads: {e}"))))
-                    .collect::<Result<BTreeSet<_>, _>>()?,
-            )
-        }
+        "Heard" => Event::Heard(hashes(arg, "heads")?),
         "Wake" => Event::Wake,
         "Answered" => match answer(text) {
             Ok(piece) => Event::Answered {

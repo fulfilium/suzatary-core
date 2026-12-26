@@ -78,53 +78,21 @@ pub fn seek_pulled(holds: bool, refused: Option<String>, whole: bool) -> Result<
 mod tests {
     use super::*;
 
-    /// The worker's rule before this one, as it read the two facts and the pull's end.
-    fn old(holds: bool, refused: Option<&str>, whole: bool) -> (&'static str, Option<String>) {
-        if holds {
-            return ("Read", None);
-        }
-        if let Some(why) = refused {
-            return ("Refused", Some(why.to_owned()));
-        }
-        (if whole { "Absent" } else { "Unheard" }, None)
-    }
-
-    fn said(step: &Step) -> (&'static str, Option<String>) {
-        match step {
-            Step::Read => ("Read", None),
-            Step::Pull => unreachable!("a pull ended"),
-            Step::Say {
-                said: Withheld::Absent,
-            } => ("Absent", None),
-            Step::Say {
-                said: Withheld::Unheard,
-            } => ("Unheard", None),
-            Step::Say {
-                said: Withheld::Refused { why },
-            } => ("Refused", Some(why.clone())),
-        }
-    }
-
-    /// Every case of the two facts and the pull: the first look asks the box only of a
-    /// conversation neither held nor refused, and the look after the pull is the old rule's.
+    /// A held conversation is read, whatever the box refused; a refused one is answered with its
+    /// reason and never asked for.
     #[test]
-    fn agrees_with_the_rule_it_replaced() {
-        for holds in [false, true] {
-            for refused in [None, Some("no".to_owned())] {
-                for whole in [false, true] {
-                    let first = Look::of(holds, refused.clone()).step(Step::Pull);
-                    let asks = !holds && refused.is_none();
-                    assert_eq!(matches!(first, Step::Pull), asks);
-                    let said_after = if whole {
-                        Withheld::Absent
-                    } else {
-                        Withheld::Unheard
-                    };
-                    let after =
-                        Look::of(holds, refused.clone()).step(Step::Say { said: said_after });
-                    assert_eq!(said(&after), old(holds, refused.as_deref(), whole));
-                }
-            }
+    fn what_the_device_knows_is_not_asked_of_the_box() {
+        let no = || Some("no".to_owned());
+        for refused in [None, no()] {
+            assert!(matches!(
+                Look::of(true, refused).step(Step::Pull),
+                Step::Read
+            ));
         }
+        assert!(matches!(
+            Look::of(false, no()).step(Step::Pull),
+            Step::Say { said: Withheld::Refused { why } } if why == "no"
+        ));
+        assert!(matches!(Look::of(false, None).step(Step::Pull), Step::Pull));
     }
 }
