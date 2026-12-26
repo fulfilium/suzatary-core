@@ -2659,7 +2659,7 @@ const SHOTS: readonly Shot[] = [
       const said = {
         "chain-getting": [".syncline", "Syncing My todos"],
         "chain-waiting": [".syncline", "Part of My todos is not on this device yet"],
-        "chain-damaged": ["#excluded", "needs you"],
+        "chain-damaged": ["#excluded", "needs a reset"],
       }[name];
       // Said, and still said a second on: a refused fetch is asked again at once by each reader, so the line turns at first.
       const says = `[...document.querySelectorAll("${said[0]}")].some((e) => e.textContent.includes("${said[1]}"))`;
