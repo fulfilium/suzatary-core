@@ -193,19 +193,7 @@ fn a_goals_lines_stand_only_beside_numbers_of_the_same_events() {
         payload["moves"] = json!([{"due": "2026-09-10", "goals": [
             {"goal": "tidiness", "now": 0.6, "done": 0.7, "missed": 0.4, "left": 0.4}]}]);
         let fold = json!({"entries": [payload["entry"]], "at": "2026-09-04T12:00:00"});
-        let held = |ask, body: &Value| {
-            todo::Msg::Host(Box::new(Input::Held {
-                whose: viewtree::Whose::Outside,
-                at: None,
-                ask,
-                reading: Reading::Val {
-                    v: Answer::Done {
-                        body: Text::printed(body),
-                    },
-                },
-                behind: None,
-            }))
-        };
+        let held = |ask, body: &Value| todo::Msg::Host(Box::new(settled(ask, body)));
         let (mut page, _) = Runtime::<todo::Todo>::start(todo::Flags {
             context: context(true),
             chain: "life".to_owned(),
@@ -272,12 +260,7 @@ proptest! {
             id: "renewcard".to_owned(),
             now: 1_788_000_000_000,
         });
-        page.step(todo::Msg::Host(Box::new(Input::Held { whose: viewtree::Whose::Outside,
-            at: None,
-            ask: todo::Hold::Page,
-            reading: Reading::Val { v: Answer::Done { body: Text::printed(&payload) } },
-            behind: None,
-        })));
+        page.step(todo::Msg::Host(Box::new(settled(todo::Hold::Page, &payload))));
         let seen = viewtree::dom::fresh(&<todo::Todo as viewtree::program::Program>::view(page.model()));
         let shown = classed(&seen, "todopct").expect("the page draws its standing");
         prop_assert_eq!(text_of(std::slice::from_ref(shown)), on_loop.text.clone());
@@ -303,12 +286,7 @@ proptest! {
             id: "renewcard".to_owned(),
             now: 1_788_000_000_000,
         });
-        page.step(todo::Msg::Host(Box::new(Input::Held { whose: viewtree::Whose::Outside,
-            at: None,
-            ask: todo::Hold::Page,
-            reading: Reading::Val { v: Answer::Done { body: Text::printed(&payload) } },
-            behind: None,
-        })));
+        page.step(todo::Msg::Host(Box::new(settled(todo::Hold::Page, &payload))));
         let seen = viewtree::dom::fresh(&<todo::Todo as viewtree::program::Program>::view(page.model()));
         let shown = classed(&seen, "todopct").expect("the page draws its standing");
         prop_assert_eq!(text_of(std::slice::from_ref(shown)), why);
@@ -332,12 +310,7 @@ proptest! {
             id: "renewcard".to_owned(),
             now: 1_788_000_000_000,
         });
-        page.step(todo::Msg::Host(Box::new(Input::Held { whose: viewtree::Whose::Outside,
-            at: None,
-            ask: todo::Hold::Page,
-            reading: Reading::Val { v: Answer::Done { body: Text::printed(&payload) } },
-            behind: None,
-        })));
+        page.step(todo::Msg::Host(Box::new(settled(todo::Hold::Page, &payload))));
         // After the first tick the box may answer it, and the page may read the box's page again, already holding
         // that tick, in either order or neither.
         let mut reread = payload.clone();
@@ -360,12 +333,7 @@ proptest! {
             })));
         }
         if read {
-            page.step(todo::Msg::Host(Box::new(Input::Held { whose: viewtree::Whose::Outside,
-            at: None,
-                ask: todo::Hold::Page,
-                reading: Reading::Val { v: Answer::Done { body: Text::printed(&reread) } },
-                behind: None,
-            })));
+            page.step(todo::Msg::Host(Box::new(settled(todo::Hold::Page, &reread))));
         }
         act(&mut page, 1 - first);
         let seen = viewtree::dom::fresh(&<todo::Todo as viewtree::program::Program>::view(page.model()));
@@ -383,18 +351,7 @@ fn drawn_with_fold(payload: &Value, entry: &Value) -> String {
 }
 
 fn hold(page: &mut Runtime<todo::Todo>, ask: todo::Hold, body: &Value) -> Vec<Effect<todo::Ask>> {
-    page.step(todo::Msg::Host(Box::new(Input::Held {
-        whose: viewtree::Whose::Outside,
-        at: None,
-        ask,
-        reading: Reading::Val {
-            v: Answer::Done {
-                body: Text::printed(body),
-            },
-        },
-        behind: None,
-    })))
-    .1
+    page.step(todo::Msg::Host(Box::new(settled(ask, body)))).1
 }
 
 fn nothing_unsent() -> Value {
@@ -600,12 +557,7 @@ proptest! {
             now: 1_788_000_000_000,
         });
         let read = |page: &mut Runtime<todo::Todo>, payload: &Value| {
-            page.step(todo::Msg::Host(Box::new(Input::Held { whose: viewtree::Whose::Outside,
-            at: None,
-                ask: todo::Hold::Page,
-                reading: Reading::Val { v: Answer::Done { body: Text::printed(payload) } },
-                behind: None,
-            })));
+            page.step(todo::Msg::Host(Box::new(settled(todo::Hold::Page, payload))));
         };
         read(&mut page, &payload);
         page.step(todo::Msg::OpenEdit);
