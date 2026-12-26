@@ -301,15 +301,13 @@ fn authorise(instance: &Instance, email: &str, scope: &str) -> anyhow::Result<()
              browser. Run it from a terminal."
         );
     }
-    let accounts = instance.mail.accounts.accounts();
+    let accounts = &instance.mail.accounts;
     let tables = crate::commands::plugin::tables(instance);
     let Some((account, by)) = accounts
-        .iter()
-        .filter(|account| account.email.is(email))
-        .find_map(|account| microsoft_table(account, tables.manifests()).map(|by| (account, by)))
+        .named(email)
+        .and_then(|account| microsoft_table(account, tables.manifests()).map(|by| (account, by)))
     else {
-        let known: Vec<&str> = accounts
-            .iter()
+        let known: Vec<&str> = (accounts.accounts().iter())
             .filter(|account| microsoft_table(account, tables.manifests()).is_some())
             .map(|account| account.email.as_str())
             .collect();

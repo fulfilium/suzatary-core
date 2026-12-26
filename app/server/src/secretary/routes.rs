@@ -1232,11 +1232,7 @@ fn disconnected(
             reason: "nothing was removed: the instance file does not read".to_owned(),
         });
     };
-    let account = before
-        .accounts
-        .iter()
-        .find(|account| account.email.as_str() == key.name)
-        .cloned();
+    let account = before.accounts.named(&key.name).cloned();
     let declared = cards
         .settables
         .model()

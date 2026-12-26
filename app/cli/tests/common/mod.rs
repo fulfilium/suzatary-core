@@ -3413,11 +3413,11 @@ fn performer(
             conversations,
             oauth,
         } => {
-            use suzatary_mail::mail::account::{ByPlugin, MailAccount, Sync as MailSync};
+            use suzatary_mail::mail::account::{ByPlugin, MailAccount, Roster, Sync as MailSync};
             let roster: Arc<dyn suzatary_connect::settings::Edits + Send + Sync> = match account {
                 Some(account) => Arc::new(EditsRecorder::declaring(
                     suzatary_connect::connect::Declared {
-                        accounts: vec![MailAccount {
+                        accounts: Roster::new(vec![MailAccount {
                             email: suzatary_mail::mail::account_email::AccountEmail::new(&account)
                                 .expect("a lower-case address"),
                             subdir: "study".to_owned(),
@@ -3426,7 +3426,8 @@ fn performer(
                                 inbox_folders: suzatary_mail::mail::folders::Folders::inbox(),
                                 kept_folders: Vec::new(),
                             }),
-                        }],
+                        }])
+                        .expect("one account is a roster"),
                         ..suzatary_connect::connect::Declared::default()
                     },
                 )),
