@@ -857,6 +857,8 @@
           type = "app";
           program = toString (pkgs.writeShellScript "suzatary" ''
             export SUZATARY_REPO=${self}
+            # A new box has no secretspec of its own when `init` asks the secret store.
+            export PATH="${pkgs.secretspec}/bin''${PATH:+:$PATH}"
             exec ${suzatary-app}/bin/suzatary "$@"
           '');
           meta.description = "Suzatary, with this source as its code root";
