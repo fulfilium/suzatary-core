@@ -545,24 +545,7 @@ impl Cards {
                         },
                     );
                 }
-                let notice = (hold_ms > 0).then(|| {
-                    let said = if matches!(
-                        (&answer, &row.act),
-                        (
-                            Answering::Tap { .. },
-                            ProposedAct::Email { .. } | ProposedAct::Forward { .. }
-                        )
-                    ) {
-                        "Sending"
-                    } else {
-                        "Answered"
-                    };
-                    Out::Offer(
-                        format!("{said}: {}", row.card.title),
-                        key.clone(),
-                        u64::from(hold_ms),
-                    )
-                });
+                let notice = held_notice(key, row, &answer, hold_ms);
                 let then = Then { yes };
                 (
                     rest,
@@ -1397,6 +1380,28 @@ impl Pending {
             ) => Pending::Quiet,
         }
     }
+}
+
+/// The notice offered while an answer is held, so that it can be taken back.
+fn held_notice(key: &Key, row: &ProposalRow, answer: &Answering, hold_ms: u32) -> Option<Out> {
+    (hold_ms > 0).then(|| {
+        let said = if matches!(
+            (answer, &row.act),
+            (
+                Answering::Tap { .. },
+                ProposedAct::Email { .. } | ProposedAct::Forward { .. }
+            )
+        ) {
+            "Sending"
+        } else {
+            "Answered"
+        };
+        Out::Offer(
+            format!("{said}: {}", row.card.title),
+            key.clone(),
+            u64::from(hold_ms),
+        )
+    })
 }
 
 /// What goes and what stays, under an erase card that is being asked.
