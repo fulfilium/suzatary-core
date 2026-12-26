@@ -906,7 +906,8 @@ fn a_grant_that_lapses_during_a_mail_sync_is_one_card_to_sign_in() {
         }
         .with(&Connection::parse(name, &["ada@example.test".to_owned()]).expect("an account"))
         .expect("added");
-        match &mut declared.accounts[0].sync {
+        let mut accounts = Vec::from(declared.accounts.clone());
+        match &mut accounts[0].sync {
             suzatary_mail::mail::account::Sync::Plugin(plugged) => {
                 plugged.inbox_folders =
                     suzatary_mail::mail::folders::Folders::new(vec!["INBOX".to_owned()])
@@ -914,6 +915,8 @@ fn a_grant_that_lapses_during_a_mail_sync_is_one_card_to_sign_in() {
             }
             other @ suzatary_mail::mail::account::Sync::Proton(_) => panic!("{other:?}"),
         }
+        declared.accounts =
+            suzatary_mail::mail::account::Roster::new(accounts).expect("one account is a roster");
         let allowed = declared.plugins[0].allowed().clone();
         let grant = allowed.grants().next().expect("a grant").name().to_string();
         let answer = |status, body: &str| Ok(suzatary_io_access::http::Resp::new(status, body));
@@ -931,7 +934,7 @@ fn a_grant_that_lapses_during_a_mail_sync_is_one_card_to_sign_in() {
         let scratch = suzatary_testkit::this_test().join(name);
         std::fs::create_dir_all(scratch.join("imap")).expect("a state directory");
         let syncer = suzatary_io_mail::sync::Syncer::new(
-            suzatary_mail::mail::account::Roster::new(declared.accounts.clone()).expect("a roster"),
+            declared.accounts.clone(),
             scratch.join("Mail"),
             "true",
             scratch.join("mbsyncrc"),

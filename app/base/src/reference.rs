@@ -531,7 +531,9 @@ pub fn mentioned(text: &str) -> Vec<(std::ops::Range<usize>, Reference)> {
     found
 }
 
-fn word(b: u8) -> bool {
+/// Whether a reference right after `b` is the rest of a longer word.
+#[must_use]
+pub fn word(b: u8) -> bool {
     b.is_ascii_alphanumeric() || b == b'_' || b == b'-'
 }
 

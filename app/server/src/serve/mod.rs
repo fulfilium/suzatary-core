@@ -659,17 +659,8 @@ impl State {
     /// Swap a reread [`live::Live`] in whole under the lock; a failure changes nothing.
     pub(crate) fn reconnected(&self, who: &str) {
         let mut live = locks::write(&self.live);
-        let read = self.edits.declared().and_then(|declared| {
-            let accounts = suzatary_mail::mail::account::Roster::new(declared.accounts.clone())
-                .map_err(|refused| {
-                    suzatary_connect::settings::EditError::Malformed(format!(
-                        "[[mail.accounts]]: {refused}"
-                    ))
-                })?;
-            Ok((declared, accounts))
-        });
-        let (declared, accounts) = match read {
-            Ok(read) => read,
+        let declared = match self.edits.declared() {
+            Ok(declared) => declared,
             Err(failed) => {
                 tracing::warn!("reconnected: the instance file: {failed}");
                 return;
@@ -682,7 +673,7 @@ impl State {
                 &declared.plugins,
                 &self.repos,
             ),
-            accounts,
+            accounts: declared.accounts,
             plugins: declared.plugins,
             sender: declared.sender,
         };

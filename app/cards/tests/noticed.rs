@@ -1,19 +1,24 @@
 //! The noticed secrets' rule, over the stores held in core's memory.
 
-use suzatary_base::conversation_id::ConversationId;
-use suzatary_base::reference::ProposalRef;
-use suzatary_cards::secretary::noticed::owing::{Store, at, owed, secret};
+use suzatary_cards::secretary::noticed::owing::{FCM, Store, at, fcm, filed, open, owed, secret};
 use suzatary_cards::secretary::noticed::*;
+use suzatary_connect::connect::Declared;
+use suzatary_connect::settings::{MODEL_TOKEN, Settables};
+use suzatary_health::health::{Healths, SourceKey};
+use suzatary_inbox::secretary::acts::Act;
 use suzatary_inbox::secretary::inbox;
 use suzatary_inbox::secretary::inbox::ProposalId;
 use suzatary_inbox::secretary::inbox_event::InboxEvent;
-use suzatary_inbox::secretary::proposal::{Proposal, Reasons};
+use suzatary_inbox::secretary::proposal::Proposal;
 use suzatary_inbox::secretary::proposer::Proposer;
 use suzatary_inbox::secretary::responded::Withdrawal;
 use suzatary_inbox::secretary::slot_consent::SlotConsent;
 use suzatary_lines::secretary::{conversations, transcript};
 use suzatary_store::store::Reads as _;
 use suzatary_stores::stores::InMemory;
+
+/// The source every card filed by hand here names.
+const ROUND: &str = "briefing:2026-10-07";
 
 /// Filing a set twice writes nothing the second time; a card the next set does not hold is
 /// withdrawn while it waits, and one answered stays as it was answered.
@@ -63,25 +68,19 @@ fn filing_is_idempotent_and_withdraws_what_is_no_longer_owed() {
 fn a_card_someone_else_asked_for_is_never_withdrawn() {
     let conversations = suzatary_stores::stores::conversations::InMemory::default();
     let inbox_store = InMemory::<InboxEvent>::default();
-    let asked = inbox::Asked {
-        proposer: Proposer::Secretary,
-        proposal: secret("THEIRS"),
-        reasons: Reasons::new(
-            "asked in a round",
-            vec!["briefing:2026-10-07".parse().expect("a reference")],
-        )
-        .expect("reasons"),
-        asked: ProposalRef {
-            conversation: ConversationId::new("default").expect("a slug"),
-            index: 0,
-        },
-        price: inbox::Price::unpriced(),
-    };
-    let theirs = inbox::ask(&inbox_store, asked, &transcript::writer(), at(0)).expect("filed");
-    let filed = Owed::default()
+    let theirs = filed(
+        &inbox_store,
+        Proposer::Secretary,
+        ("default", 0),
+        secret("THEIRS"),
+        ROUND,
+        at(0),
+    );
+    let withdrawn = Owed::default()
         .file(conversations.conversations(), &inbox_store, at(1))
-        .expect("filed");
-    assert!(filed.withdrawn.is_empty());
+        .expect("filed")
+        .withdrawn;
+    assert!(withdrawn.is_empty());
     let fold = inbox::fold(&inbox_store).expect("reads");
     assert!(fold.get(&theirs).expect("held").reading.open());
 }
@@ -93,32 +92,25 @@ fn the_box_s_cards_elsewhere_are_not_the_setup_set_s() {
     let conversations = suzatary_stores::stores::conversations::InMemory::default();
     let inbox_store = InMemory::<InboxEvent>::default();
     let boxs = |conversation: &str, proposal: Proposal| {
-        let asked = inbox::Asked {
-            proposer: Proposer::Box,
+        filed(
+            &inbox_store,
+            Proposer::Box,
+            (conversation, 0),
             proposal,
-            reasons: Reasons::new(
-                "the box asks",
-                vec!["briefing:2026-10-07".parse().expect("a reference")],
-            )
-            .expect("reasons"),
-            asked: ProposalRef {
-                conversation: ConversationId::new(conversation).expect("a slug"),
-                index: 0,
-            },
-            price: inbox::Price::unpriced(),
-        };
-        inbox::ask(&inbox_store, asked, &transcript::writer(), at(0)).expect("filed")
+            ROUND,
+            at(0),
+        )
     };
     let build = boxs(
         "build",
-        Proposal::Act(suzatary_inbox::secretary::acts::Act::CodingSession {
+        Proposal::Act(Act::CodingSession {
             task: suzatary_inbox::coding::Task::try_from("Build todo:suzatary/x.".to_owned())
                 .expect("a task"),
         }),
     );
     let erase = boxs(
         "default",
-        Proposal::Act(suzatary_inbox::secretary::acts::Act::Erase {
+        Proposal::Act(Act::Erase {
             fact: suzatary_memory::secretary::memory::FactId(2),
             keys: [
                 suzatary_memory::secretary::locked_text::KeyName::new("a".repeat(64))
@@ -127,10 +119,11 @@ fn the_box_s_cards_elsewhere_are_not_the_setup_set_s() {
             .into(),
         }),
     );
-    let filed = Owed::default()
+    let withdrawn = Owed::default()
         .file(conversations.conversations(), &inbox_store, at(1))
-        .expect("filed");
-    assert!(filed.withdrawn.is_empty(), "{:?}", filed.withdrawn);
+        .expect("filed")
+        .withdrawn;
+    assert!(withdrawn.is_empty(), "{withdrawn:?}");
     let fold = inbox::fold(&inbox_store).expect("reads");
     for card in [build, erase] {
         assert!(fold.get(&card).expect("held").reading.open());
@@ -138,7 +131,7 @@ fn the_box_s_cards_elsewhere_are_not_the_setup_set_s() {
 }
 
 fn signing_in() -> Proposal {
-    Proposal::Act(suzatary_inbox::secretary::acts::Act::Consent(SlotConsent {
+    Proposal::Act(Act::Consent(SlotConsent {
         slot: suzatary_mail::mail::slot::Slot::Imap,
         account: suzatary_mail::mail::address::EmailAddress::new("ada@example.com")
             .expect("a shaped address"),
@@ -146,21 +139,14 @@ fn signing_in() -> Proposal {
 }
 
 fn secretarys(inbox_store: &InMemory<InboxEvent>, proposal: Proposal, minute: u32) -> ProposalId {
-    let asked = inbox::Asked {
-        proposer: Proposer::Secretary,
+    filed(
+        inbox_store,
+        Proposer::Secretary,
+        ("default", 0),
         proposal,
-        reasons: Reasons::new(
-            "asked in a round",
-            vec!["briefing:2026-10-07".parse().expect("a reference")],
-        )
-        .expect("reasons"),
-        asked: ProposalRef {
-            conversation: ConversationId::new("default").expect("a slug"),
-            index: 0,
-        },
-        price: inbox::Price::unpriced(),
-    };
-    inbox::ask(inbox_store, asked, &transcript::writer(), at(minute)).expect("filed")
+        ROUND,
+        at(minute),
+    )
 }
 
 fn said(conversations: &suzatary_stores::stores::conversations::InMemory) -> usize {
@@ -221,44 +207,25 @@ fn a_card_dismissed_within_the_episode_holds_it() {
     assert_eq!(next.owed.len(), 1);
 }
 
-fn open(inbox_store: &InMemory<InboxEvent>) -> Vec<suzatary_inbox::secretary::acts::Act> {
-    inbox::fold(inbox_store)
-        .expect("reads")
-        .objects()
-        .filter(|object| object.asked.proposer == Proposer::Box && object.reading.open())
-        .filter_map(|object| match &object.asked.proposal {
-            Proposal::Act(act) => Some(act.clone()),
-            _ => None,
-        })
-        .collect()
-}
+const FIRST: &str = FCM[0];
+const SECOND: &str = FCM[1];
 
-/// The two secrets the `fcm` table declares.
-const FIRST: &str = "PLUGIN_FCM_GOOGLE";
-const SECOND: &str = "PLUGIN_FCM_SPARE";
-
-fn noticed(
+/// What the notice round files over `declared` and its `settables`, each connection in `health`.
+fn round(
+    (settables, declared, health): (&Settables, &Declared, &Healths<SourceKey>),
     store: &Store,
     conversations: &suzatary_stores::stores::conversations::InMemory,
     inbox_store: &InMemory<InboxEvent>,
     minute: u32,
 ) -> Filed {
-    let settables = suzatary_connect::settings::Settables::derive(
-        suzatary_connect::settings::MODEL_TOKEN,
-        None,
-        &[suzatary_services::plugin::Manifest::of_nothing(
-            "fcm",
-            &[FIRST, SECOND],
-        )],
-    );
     let seen = Seen {
-        settables: &settables,
+        settables,
         secrets: store,
         model: "a-cli/large",
-        answered: &suzatary_health::health::Healths::default(),
+        answered: &Healths::default(),
         open: &[],
-        declared: Some(&suzatary_connect::connect::Declared::shipping_the_calendar()),
-        health: Some(&suzatary_health::health::Healths::default()),
+        declared: Some(declared),
+        health: Some(health),
         heard: Some(&std::collections::BTreeSet::new()),
         pushed: &suzatary_connect::settings::remote::Pushed::Nowhere,
         now: prodrome_data::instant::instant_of(at(minute)),
@@ -270,6 +237,21 @@ fn noticed(
         at(minute),
     )
     .expect("filed")
+}
+
+/// The round over the `fcm` table's secrets, with no connection failing.
+fn noticed(
+    store: &Store,
+    conversations: &suzatary_stores::stores::conversations::InMemory,
+    inbox_store: &InMemory<InboxEvent>,
+    minute: u32,
+) -> Filed {
+    let over = (
+        &fcm(&FCM),
+        &Declared::shipping_the_calendar(),
+        &Healths::default(),
+    );
+    round(over, store, conversations, inbox_store, minute)
 }
 
 /// A locked store neither asks for a key it may hold nor withdraws a card still waiting; once
@@ -287,12 +269,12 @@ fn a_locked_store_holds_every_card_and_asks_once_to_be_unlocked() {
     let waiting = open(&inbox_store);
     assert!(
         waiting.iter().any(|act| matches!(act,
-            suzatary_inbox::secretary::acts::Act::Secret { name, .. } if name == FIRST)),
+            Act::Secret { name, .. } if name == FIRST)),
         "{waiting:?}"
     );
 
     let locked = Store {
-        locked: vec![FIRST, suzatary_connect::settings::MODEL_TOKEN],
+        locked: vec![FIRST, MODEL_TOKEN],
         failed: Vec::new(),
         ..Store::default()
     };
@@ -307,12 +289,7 @@ fn a_locked_store_holds_every_card_and_asks_once_to_be_unlocked() {
     }
     let unlocks: Vec<_> = held
         .iter()
-        .filter(|act| {
-            matches!(
-                act,
-                suzatary_inbox::secretary::acts::Act::UnlockStore { .. }
-            )
-        })
+        .filter(|act| matches!(act, Act::UnlockStore { .. }))
         .collect();
     assert_eq!(unlocks.len(), 1, "{held:?}");
     assert_eq!(
@@ -347,16 +324,15 @@ fn a_name_the_store_failed_on_costs_only_itself() {
     let asks = |wanted: &str| {
         cards.iter().any(|act| {
             matches!(act,
-            suzatary_inbox::secretary::acts::Act::Secret { name, .. } if name == wanted)
+            Act::Secret { name, .. } if name == wanted)
         })
     };
     assert!(!asks(FIRST), "{cards:?}");
     assert!(asks(SECOND), "a missing name is still asked for: {cards:?}");
     assert!(
-        !cards.iter().any(|act| matches!(
-            act,
-            suzatary_inbox::secretary::acts::Act::UnlockStore { .. }
-        )),
+        !cards
+            .iter()
+            .any(|act| matches!(act, Act::UnlockStore { .. })),
         "{cards:?}"
     );
     let answering = Store::default();
@@ -376,16 +352,12 @@ fn a_name_the_store_failed_on_costs_only_itself() {
 fn a_failing_link_whose_secret_is_lost_is_asked_for_once() {
     let work = suzatary_connect::connect::Connection::parse("ics", &["Work".to_owned()])
         .expect("a calendar");
-    let declared = suzatary_connect::connect::Declared::shipping_the_calendar()
+    let declared = Declared::shipping_the_calendar()
         .with(&work)
         .expect("declared");
-    let settables = suzatary_connect::settings::Settables::derive(
-        suzatary_connect::settings::MODEL_TOKEN,
-        None,
-        &declared.plugins,
-    );
+    let settables = Settables::derive(MODEL_TOKEN, None, &declared.plugins);
     let link = work.secrets().into_iter().next().expect("a link's secret");
-    let health = suzatary_health::health::Healths::one(
+    let health = Healths::one(
         work.sources().into_iter().next().expect("a link's source"),
         prodrome_data::instant::instant_of(at(0)),
         suzatary_health::health::Outcome::Failed(suzatary_health::health::Failure::of_status(401)),
@@ -394,25 +366,8 @@ fn a_failing_link_whose_secret_is_lost_is_asked_for_once() {
     let conversations = suzatary_stores::stores::conversations::InMemory::default();
     let inbox_store = InMemory::<InboxEvent>::default();
     let notice_at = |store: &Store, minute: u32| {
-        let seen = Seen {
-            settables: &settables,
-            secrets: store,
-            model: "a-cli/large",
-            answered: &suzatary_health::health::Healths::default(),
-            open: &[],
-            declared: Some(&declared),
-            health: Some(&health),
-            heard: Some(&std::collections::BTreeSet::new()),
-            pushed: &suzatary_connect::settings::remote::Pushed::Nowhere,
-            now: prodrome_data::instant::instant_of(at(minute)),
-        };
-        notice(
-            &seen,
-            conversations.conversations(),
-            &inbox_store,
-            at(minute),
-        )
-        .expect("filed")
+        let over = (&settables, &declared, &health);
+        round(over, store, &conversations, &inbox_store, minute)
     };
     let written = || {
         (
@@ -423,9 +378,7 @@ fn a_failing_link_whose_secret_is_lost_is_asked_for_once() {
     let asking = || {
         open(&inbox_store)
             .into_iter()
-            .filter(|act| {
-                matches!(act, suzatary_inbox::secretary::acts::Act::Secret { name, .. } if *name == link)
-            })
+            .filter(|act| matches!(act, Act::Secret { name, .. } if *name == link))
             .count()
     };
     let stored = Store {
@@ -455,17 +408,18 @@ fn a_failing_link_whose_secret_is_lost_is_asked_for_once() {
 fn a_locked_store_is_asked_once_and_an_answering_one_once_per_name() {
     let conversations = suzatary_stores::stores::conversations::InMemory::default();
     let inbox_store = InMemory::<InboxEvent>::default();
-    let every = [suzatary_connect::settings::MODEL_TOKEN, SECOND, FIRST];
+    let every = [MODEL_TOKEN, SECOND, FIRST];
     let locked = Store {
         locked: every.to_vec(),
         ..Store::default()
     };
     noticed(&locked, &conversations, &inbox_store, 0);
     assert_eq!(locked.asked.load(std::sync::atomic::Ordering::SeqCst), 1);
-    assert!(open(&inbox_store).iter().any(|act| matches!(
-        act,
-        suzatary_inbox::secretary::acts::Act::UnlockStore { .. }
-    )));
+    assert!(
+        open(&inbox_store)
+            .iter()
+            .any(|act| matches!(act, Act::UnlockStore { .. }))
+    );
     let answering = Store::default();
     noticed(&answering, &conversations, &inbox_store, 1);
     assert_eq!(

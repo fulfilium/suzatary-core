@@ -99,7 +99,7 @@ pub(crate) async fn watcher(
             continue;
         };
         let fresh = watched.announce(&events, inbox.as_deref());
-        let agent_work = notify::decide(&fresh.events, &own, caps.secretary.clock.now());
+        let agent_work = notify::decide(&fresh.events, &own);
         // An open page draws its own popup, so the phone rings only when nobody is looking.
         let needs_you =
             notify::needs_you(&fresh.events, &fresh.inbox).filter(|_| !presence.anyone());

@@ -3,8 +3,68 @@
 
 use super::{Noticed, Owed};
 use suzatary_base::capability::Datetime;
+use suzatary_base::conversation_id::ConversationId;
+use suzatary_base::reference::ProposalRef;
+use suzatary_connect::settings::{MODEL_TOKEN, Settables};
 use suzatary_inbox::secretary::acts::Act;
-use suzatary_inbox::secretary::proposal::Proposal;
+use suzatary_inbox::secretary::inbox::{self, Asked, Price, ProposalId};
+use suzatary_inbox::secretary::inbox_event::InboxEvent;
+use suzatary_inbox::secretary::proposal::{Proposal, Reasons};
+use suzatary_inbox::secretary::proposer::Proposer;
+use suzatary_store::store::Prodrome;
+
+/// The two secrets the `fcm` table declares.
+pub const FCM: [&str; 2] = ["PLUGIN_FCM_GOOGLE", "PLUGIN_FCM_SPARE"];
+
+/// The settables of a deployment whose `fcm` table declares `names`.
+#[must_use]
+pub fn fcm(names: &[&str]) -> Settables {
+    let table = suzatary_services::plugin::Manifest::of_nothing("fcm", names);
+    Settables::derive(MODEL_TOKEN, None, &[table])
+}
+
+/// Files `proposal` as the card `index` of `conversation`, its reasons naming `source`.
+pub fn filed(
+    inbox: &impl Prodrome<InboxEvent>,
+    proposer: Proposer,
+    (conversation, index): (&str, usize),
+    proposal: Proposal,
+    source: &str,
+    at: Datetime,
+) -> ProposalId {
+    let asked = Asked {
+        proposer,
+        proposal,
+        reasons: Reasons::new("asked", vec![source.parse().expect("a reference")])
+            .expect("reasons"),
+        asked: ProposalRef {
+            conversation: ConversationId::new(conversation).expect("a slug"),
+            index,
+        },
+        price: Price::unpriced(),
+    };
+    inbox::ask(
+        inbox,
+        asked,
+        &suzatary_lines::secretary::transcript::writer(),
+        at,
+    )
+    .expect("filed")
+}
+
+/// The acts the box asks for and nobody has answered.
+#[must_use]
+pub fn open(inbox: &impl Prodrome<InboxEvent>) -> Vec<Act> {
+    inbox::fold(inbox)
+        .expect("reads")
+        .objects()
+        .filter(|object| object.asked.proposer == Proposer::Box && object.reading.open())
+        .filter_map(|object| match &object.asked.proposal {
+            Proposal::Act(act) => Some(act.clone()),
+            _ => None,
+        })
+        .collect()
+}
 
 /// The instant `minute` minutes into a fixed hour.
 #[must_use]

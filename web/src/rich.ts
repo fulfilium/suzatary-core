@@ -3,7 +3,7 @@
  * typst's HTML: the agent's text arrives escaped or as source, typst escapes every text it emits, and the box's
  * tripwire (`suzatary_base::tripwire`, run here through the core) refuses any element, attribute or URL typst never
  * writes before anything is parsed. A secretary's answer refuses `html` and `eval` instead of
- * escaping. Never hand it a string a page assembled.
+ * escaping. Never hand it a string that holds a page's own words: those stand in a hole, as nodes (`richAround`).
  */
 
 import { el } from "./view/dom";
@@ -64,6 +64,15 @@ export function checked(document: string, tripwire: Tripwire): Checked {
 /** A page typst rendered whole, as its top-level elements, so the caller can place each one. */
 export function elements(html: string): Element[] {
   return [...parse(html).children];
+}
+
+/** typst's HTML as the strings around its holes, each hole filled with a node. The strings are parsed as one, so a hole
+ * may stand inside an element; the tripwire admits no `slot`, so every one found here is a hole. */
+export function richAround(words: readonly string[], fills: readonly Node[], attrs: Record<string, string>): HTMLElement {
+  const box = richOrText(words.join("<slot></slot>"), "", attrs);
+  const holes = box.querySelectorAll("slot");
+  fills.forEach((fill, i) => holes[i]?.replaceWith(fill));
+  return box;
 }
 
 /** Rendered prose, or the stored source as text when the server sent no rendering; one function, so the fallback cannot be forgotten. */

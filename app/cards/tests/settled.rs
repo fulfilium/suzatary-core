@@ -3,10 +3,9 @@
 use chrono::NaiveDate;
 use prodrome_data::event::Actor;
 use suzatary_base::capability::{Datetime, Nothing};
-use suzatary_base::conversation_id::ConversationId;
-use suzatary_base::reference::ProposalRef;
 use suzatary_base::zone::Zone;
 use suzatary_cards::secretary::done_elsewhere::{RULES, Records, Rule, settle};
+use suzatary_cards::secretary::noticed::owing;
 use suzatary_google::calendar::{
     Attendees, CalendarName, Content, Day, Entry, OccurrenceId, Status, When,
 };
@@ -14,12 +13,10 @@ use suzatary_held::mail_error::MailError;
 use suzatary_held::message_part::MailHeader;
 use suzatary_inbox::secretary::acts::Act;
 use suzatary_inbox::secretary::calendar_insert::CalendarInsert;
-use suzatary_inbox::secretary::inbox;
-use suzatary_inbox::secretary::inbox::{Asked, Price, ProposalId};
+use suzatary_inbox::secretary::inbox::ProposalId;
 use suzatary_inbox::secretary::inbox_event::{InboxEvent, Said};
 use suzatary_inbox::secretary::proposal::Draft;
 use suzatary_inbox::secretary::proposal::Proposal;
-use suzatary_inbox::secretary::proposal::Reasons;
 use suzatary_inbox::secretary::proposer::Proposer;
 use suzatary_inbox::secretary::tap_answer::TapAnswer;
 use suzatary_mail::mail::mailbox::{Mailbox, Named, Query};
@@ -50,26 +47,14 @@ fn filed(
     proposal: Proposal,
     source: &str,
 ) -> ProposalId {
-    inbox::ask(
+    owing::filed(
         inbox,
-        Asked {
-            proposer: Proposer::Secretary,
-            proposal,
-            reasons: Reasons::new(
-                "the owner asked",
-                vec![source.parse().expect("a reference")],
-            )
-            .expect("reasons"),
-            asked: ProposalRef {
-                conversation: ConversationId::new("default").expect("a slug"),
-                index,
-            },
-            price: Price::unpriced(),
-        },
-        &suzatary_lines::secretary::transcript::writer(),
+        Proposer::Secretary,
+        ("default", index),
+        proposal,
+        source,
         at(1, 9),
     )
-    .expect("filed")
 }
 
 fn reply() -> Proposal {

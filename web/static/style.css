@@ -3382,6 +3382,16 @@ h1[tabindex="-1"]:focus {
   text-decoration: underline;
 }
 
+/* In an answer's sentence a name is words of the sentence: its letters, and it wraps with them. */
+.answerblock .reflink {
+  display: inline;
+  font: inherit;
+}
+
+.answerblock .reflabel {
+  white-space: normal;
+}
+
 .turnrefs {
   display: flex;
   flex-wrap: wrap;
