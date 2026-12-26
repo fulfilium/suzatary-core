@@ -1,6 +1,7 @@
 //! What a replica wrote, each node with the box's answer. Every move is a join, so two tabs' moves
-//! in any order hold the same writes. A write climbs from one turn to the next: a node the owner let
-//! go and then wrote again is unsent in the next turn, above every answer of the turn before.
+//! in any order hold the same writes. A write climbs from one turn to the next: a node written again
+//! after its writing ended (let go, or refused for good) is unsent in the next turn, above every
+//! answer of the turn before.
 //!
 //! THE ROLLBACK LAW (`app/store/tests/writes.rs`): with any set F of the writes refused for good,
 //! what is believed is what would stand had the replica never written F or anything resting on F,
@@ -89,7 +90,8 @@ pub(crate) enum AnswerForm {
     Over {
         epoch: u64,
     },
-    /// `answer` in a turn after the first: the node was let go and written again. The first turn
+    /// `answer` in a turn after the first: the node was written again after its writing had ended.
+    /// The first turn
     /// prints its answer alone.
     Again {
         turn: u32,
@@ -270,7 +272,7 @@ pub fn due(dated: impl IntoIterator<Item = i64>, ahead: i64, now: i64) -> Option
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Own<N> {
     pub node: N,
-    /// How many times the node was written again after it was let go.
+    /// How many times the node was written again after its writing had ended.
     pub turn: u32,
     pub answer: Answer,
 }
@@ -505,17 +507,16 @@ impl<N: Node> Writes<N> {
         self.answered(answers)
     }
 
-    /// The moves of writing `nodes`, read, not taken: what [`Writes::write`] applies. A node held
-    /// let go is unsent in its next turn; any other keeps its turn, where a write of it again moves
-    /// nothing.
+    /// The moves of writing `nodes`, read, not taken: what [`Writes::write`] applies. A node whose
+    /// writing has ended (let go, or refused for good) is unsent in its next turn; any other keeps
+    /// its turn, where a write of it again moves nothing.
     #[must_use]
     pub fn writing(&self, nodes: Vec<N>) -> Vec<Own<N>> {
         nodes
             .into_iter()
             .map(|node| {
-                let turn = self.get(node.name()).map_or(0, |own| match own.answer {
-                    Answer::LetGo => own.turn.saturating_add(1),
-                    Answer::Unsent | Answer::Refused { .. } | Answer::Taken { .. } => own.turn,
+                let turn = self.get(node.name()).map_or(0, |own| {
+                    own.turn.saturating_add(u32::from(own.answer.holds_back()))
                 });
                 Own {
                     node,

@@ -83,6 +83,33 @@ fn names<'a>(nodes: impl IntoIterator<Item = &'a Bare>) -> BTreeSet<Hash> {
     nodes.into_iter().map(|n| n.name).collect()
 }
 
+/// Ends the first writing of each node as `ends` picks it: 1 is let go, with what rests on it; 2
+/// and 3 are refused for good. Returns the names held ended.
+fn end(writes: &mut Writes<Bare>, all: &[Bare], ends: &[u8]) -> BTreeSet<Hash> {
+    let picked = |of: &[u8]| -> BTreeSet<Hash> {
+        all.iter()
+            .zip(ends)
+            .filter(|(_, e)| of.contains(e))
+            .map(|(n, _)| n.name)
+            .collect()
+    };
+    let refused = picked(&[2, 3]);
+    writes.answered(all.iter().zip(ends).filter_map(|(n, e)| {
+        let kind = match e {
+            2 => Refusal::Final,
+            3 => Refusal::Outdated,
+            _ => return None,
+        };
+        let reason = "refused".to_owned();
+        Some((n.name, Answer::Refused { kind, reason }))
+    }));
+    writes.let_go(&picked(&[1]));
+    refused
+        .union(&resting_on(all, &picked(&[1])))
+        .copied()
+        .collect()
+}
+
 fn answer(n: u8) -> Answer {
     match n % 5 {
         0 => Answer::Unsent,
@@ -200,36 +227,34 @@ proptest! {
         prop_assert_eq!(names(let_go.untaken().map(|o| &o.node)), names(never.untaken().map(|o| &o.node)));
     }
 
-    /// A write given again after it was let go may be posted, and is believed: the person wrote
-    /// it after letting it go. One still let go holds back what rests on it, as before.
+    /// A write given again after its writing ended, let go or refused for good, may be posted,
+    /// and is believed: the person wrote it after that. One still ended holds back what rests on
+    /// it, as before.
     #[test]
-    fn law_a_write_given_again_after_it_was_let_go_may_be_posted(
+    fn law_a_write_given_again_after_its_writing_ended_may_be_posted(
         parents in prop::collection::vec(prop::collection::vec(any::<bool>(), 10), 1..10),
-        letting in prop::collection::vec(any::<bool>(), 10),
+        ends in prop::collection::vec(0u8..4, 10),
         giving in prop::collection::vec(any::<bool>(), 10),
     ) {
         let all = dag(&parents);
-        let picked = |picks: &[bool]| -> BTreeSet<Hash> {
-            all.iter().zip(picks).filter(|(_, p)| **p).map(|(n, _)| n.name).collect()
-        };
         let mut writes = Writes::default();
         writes.write(all.clone());
-        writes.let_go(&picked(&letting));
-        let again = picked(&giving);
+        let ended = end(&mut writes, &all, &ends);
+        let again: BTreeSet<Hash> = all.iter().zip(&giving).filter(|(_, g)| **g).map(|(n, _)| n.name).collect();
         writes.write(all.iter().filter(|n| again.contains(&n.name)).cloned().collect());
 
-        let lost: BTreeSet<Hash> = resting_on(&all, &picked(&letting)).difference(&again).copied().collect();
+        let lost: BTreeSet<Hash> = ended.difference(&again).copied().collect();
         let may: BTreeSet<Hash> = names(&all).difference(&resting_on(&all, &lost)).copied().collect();
         prop_assert_eq!(names(writes.unsent(|_| false)), may.clone());
         prop_assert_eq!(names(writes.believed(|_| false, 0, &BTreeSet::new())), may);
     }
 
-    /// An answer to a post of the writing before the letting go does not move the writing given
-    /// after it, except the box's taking, since a write the box holds must never be hidden.
+    /// An answer to a post of a writing that ended does not move the writing given after it,
+    /// except the box's taking, since a write the box holds must never be hidden.
     #[test]
     fn law_a_late_answer_stays_with_the_writing_it_answers(
         parents in prop::collection::vec(prop::collection::vec(any::<bool>(), 10), 1..10),
-        letting in prop::collection::vec(any::<bool>(), 10),
+        ends in prop::collection::vec(0u8..4, 10),
         giving in prop::collection::vec(any::<bool>(), 10),
         answers in prop::collection::vec(any::<u8>(), 10),
     ) {
@@ -237,7 +262,7 @@ proptest! {
         let mut writes = Writes::default();
         writes.write(all.clone());
         let posted: BTreeMap<Hash, u32> = writes.iter().map(|o| (o.node.name, o.turn)).collect();
-        writes.let_go(&all.iter().zip(&letting).filter(|(_, l)| **l).map(|(n, _)| n.name).collect());
+        end(&mut writes, &all, &ends);
         writes.write(all.iter().zip(&giving).filter(|(_, g)| **g).map(|(n, _)| n.clone()).collect());
         let before: BTreeMap<Hash, Own<Bare>> = writes.iter().map(|o| (o.node.name, o.clone())).collect();
         let late: BTreeMap<Hash, Answer> = all.iter().zip(&answers).map(|(n, a)| (n.name, answer(*a))).collect();
