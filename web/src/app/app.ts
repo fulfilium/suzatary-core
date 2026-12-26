@@ -25,11 +25,11 @@ export namespace app {
     // `Undeleted`: a wipe finishing at load failed again, so this page stays sealed and writes nothing.
     held: Held
   }
-  export type Held = { type: "Kept" } | { type: "Undeleted" }
+  type Held = { type: "Kept" } | { type: "Undeleted" }
   // `Asking` until `/api/me` answers, `Unmet` when the box answered and did not name the login, `Unreached` when no answer
   // came and this device had never heard one (with an answer heard before, it is that login, not `Unreached`). A writer's key is `Unchecked` until the replica has read
   // its standing; one the chain does not trust, or a browser that cannot sign, only reads: said, never failed.
-  export type Who =
+  type Who =
     | { type: "Asking" }
     | { type: "Unmet" }
     | { type: "Unreached" }
@@ -40,7 +40,7 @@ export namespace app {
   // What this tab may do where a box to write in would be: write, say nothing yet, or say why not and where to go.
   export type Reach = { type: "Writes" } | { type: "Waits" } | { type: "Reads"; said: string; settings: boolean }
   // `heads` are this connection's; `link` is what the live dot last said, kept across a chain switch.
-  export type Stream = { heads: heads.Heads; link: Link }
+  type Stream = { heads: heads.Heads; link: Link }
   export type Link = { type: "Quiet" } | { type: "Connected" } | { type: "Named"; heads: heads.Heads } | { type: "Off" }
 
   export type Event =
@@ -60,9 +60,9 @@ export namespace app {
     | { type: "Build"; line: shell.Line }
     | { type: "Undeleted" }
 
-  export const ASKING: Who = { type: "Asking" }
-  export const QUIET: Stream = { heads: heads.NONE, link: { type: "Quiet" } }
-  export const NO_LINE: shell.Line = { type: "None" }
+  const ASKING: Who = { type: "Asking" }
+  const QUIET: Stream = { heads: heads.NONE, link: { type: "Quiet" } }
+  const NO_LINE: shell.Line = { type: "None" }
 
   export const initial = (to: string, chain: string, zone: time.Zone = time.UTC): App => ({
     log: routelog.of(to),

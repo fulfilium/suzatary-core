@@ -15,14 +15,14 @@ export const CLIENT_HEADER = "X-Suzatary-Client"
 export const CLIENT = 35
 
 // `serve::holding`: the writes a read asks about, and those of them its answer's state holds.
-export const WROTE_HEADER = "X-Suzatary-Wrote"
-export const HOLDS_HEADER = "X-Suzatary-Holds"
+const WROTE_HEADER = "X-Suzatary-Wrote"
+const HOLDS_HEADER = "X-Suzatary-Holds"
 
 // A box that has moved past this build's contract: it performed nothing, and the page offers the new build (`newbuild`).
-export const OUTDATED = 426
+const OUTDATED = 426
 // The box's answer to a request a revoked key signed (`refusal::Status::Wipe`).
-export const GONE = 410
-export const NOT_SENT = "Not sent: this version of the app is older than the box's. Reload to the new version, then send it again."
+const GONE = 410
+const NOT_SENT = "Not sent: this version of the app is older than the box's. Reload to the new version, then send it again."
 
 // A request's name, `suzatary_signatures::signatures::request_name`: what it asks, when, a nonce, with which body, and who asks.
 // The box never records the nonce, so a body cannot be guessed back from a record.

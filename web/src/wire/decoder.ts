@@ -4,7 +4,7 @@ import lo from "../algebra/lo"
 
 export namespace d {
   export type Decoder<A> = (u: unknown) => lo.Settled<A>
-  export type Fields<A> = { readonly [K in keyof A]-?: Decoder<A[K]> }
+  type Fields<A> = { readonly [K in keyof A]-?: Decoder<A[K]> }
   type Arms<A, T extends keyof A> = {
     readonly [K in A[T] & string]: Fields<Omit<Extract<A, { readonly [P in T]: K }>, T>>
   }

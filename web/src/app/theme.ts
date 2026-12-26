@@ -10,7 +10,7 @@ export type { Theme };
 export const THEMES: readonly Theme[] = ["auto", "light", "dark"];
 
 /** The root's `data-theme`, absent for `auto`, where the look's stylesheet follows the machine. */
-export function attributeFor(theme: Theme): string | null {
+function attributeFor(theme: Theme): string | null {
   return theme === "auto" ? null : theme;
 }
 

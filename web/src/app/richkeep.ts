@@ -5,11 +5,11 @@ import rendered from "./rendered"
 import blocks from "./blocks"
 
 export namespace richkeep {
-  export type Field = "body" | "detail" | "rationale" | "waiting_on"
-  export const FIELDS: readonly Field[] = ["body", "detail", "rationale", "waiting_on"]
+  type Field = "body" | "detail" | "rationale" | "waiting_on"
+  const FIELDS: readonly Field[] = ["body", "detail", "rationale", "waiting_on"]
 
-  export type Want = { at: number; field: Field; k: string }
-  export type Effects = { store: rendered.Store }
+  type Want = { at: number; field: Field; k: string }
+  type Effects = { store: rendered.Store }
 
   const live: Effects = { store: blocks.store }
 
@@ -25,7 +25,7 @@ export namespace richkeep {
     })
 
   // And only a confirmed row's fields are looked up: rendered means confirmed, whoever computed the fold.
-  export const wanted = (es: readonly Entry[]): Want[] =>
+  const wanted = (es: readonly Entry[]): Want[] =>
     es.flatMap((e, at) => {
       const a = e.authored
       return a === null || e.unconfirmed ? [] : FIELDS.flatMap(field => {
@@ -34,7 +34,7 @@ export namespace richkeep {
       })
     })
 
-  export const filled = (es: readonly Entry[], found: readonly (Want & { html: string })[]): Entry[] =>
+  const filled = (es: readonly Entry[], found: readonly (Want & { html: string })[]): Entry[] =>
     found.length === 0
       ? [...es]
       : es.map((e, at) => {

@@ -2,9 +2,9 @@
 
 
 export namespace source {
-  export type Step<S, E> = (s: S, e: E) => S
-  export type Listener<S, E> = (s: S, e: E) => void
-  export type Source<S, E> = {
+  type Step<S, E> = (s: S, e: E) => S
+  type Listener<S, E> = (s: S, e: E) => void
+  type Source<S, E> = {
     readonly state: () => S
     readonly subscribe: (l: Listener<S, E>) => () => void
     readonly dispatch: (e: E) => void

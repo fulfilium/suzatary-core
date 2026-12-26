@@ -41,7 +41,7 @@ function parse(html: string): DocumentFragment {
 }
 
 /** The box's tripwire, handed in from the core: one implementation, never a copy here. */
-export type Tripwire = (html: string) => string | undefined;
+type Tripwire = (html: string) => string | undefined;
 
 /** A page the tab compiled: its body's elements, or the tripwire's reason. Refused whole, never edited. */
 export type Checked =

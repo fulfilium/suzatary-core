@@ -10,7 +10,7 @@ export const ITALIC = "source-serif-4-latin-opsz-italic.woff2"
 export const TYPST: readonly string[] = ["kit.typ", "list.typ"]
 export const PACKAGES = "packages.json"
 
-export const manifest: shell.Manifest = {
+const manifest: shell.Manifest = {
   name: "suzatary",
   pages: ["index.html", "boot.js"],
   files: [

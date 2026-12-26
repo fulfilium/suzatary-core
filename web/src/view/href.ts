@@ -4,9 +4,9 @@
 
 export namespace href {
   /** `shown` is where it leads: a web address's host (never a user name before an `@`), a mail or phone address whole. */
-  export type Outbound = { readonly type: "Outbound"; readonly href: string; readonly shown: string; readonly address: string }
+  type Outbound = { readonly type: "Outbound"; readonly href: string; readonly shown: string; readonly address: string }
 
-  export type Href =
+  type Href =
     | { readonly type: "Todo"; readonly id: string }
     | Outbound
     | { readonly type: "Inert" }

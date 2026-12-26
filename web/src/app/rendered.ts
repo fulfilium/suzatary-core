@@ -58,7 +58,7 @@ export namespace rendered {
   const ASKING: http.AtOnce = { h1: 6, multiplexed: 32 }
 
   // What the box said of a block: its HTML, a final refusal (a 4xx), or nothing decided (no answer, or a 5xx).
-  export type Asked = { readonly type: "Drawn"; readonly html: string } | { readonly type: "Refused" } | { readonly type: "Unreached" }
+  type Asked = { readonly type: "Drawn"; readonly html: string } | { readonly type: "Refused" } | { readonly type: "Unreached" }
 
   type Answered = { readonly asked: Asked; readonly join: Copy | null }
 
@@ -133,7 +133,7 @@ export namespace rendered {
       r.onerror = () => no(new Error(String(r.error)))
     })
 
-  export type Effects = {
+  type Effects = {
     readonly budget: number
     readonly now: () => number
     readonly blocks: Blocks

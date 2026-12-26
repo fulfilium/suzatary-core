@@ -17,7 +17,7 @@ export namespace table {
   export const hit = <V>(l: Lookup<V>): V | undefined => (l.type === "Hit" ? l.v : undefined)
 
   // Decides what is remembered, never what anything means.
-  export type Evict = {
+  type Evict = {
     readonly touched: (k: Key) => void
     readonly forgot: (k: Key) => void
     readonly victim: (held: number) => Key | undefined

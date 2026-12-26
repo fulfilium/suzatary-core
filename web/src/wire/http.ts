@@ -26,16 +26,16 @@ export namespace http {
 
   // What a status means to the application that reads it: the box has moved past this build's contract (it performed
   // nothing, and the page offers the new build), a revoked key's request was refused, or an answer like any other.
-  export type Meaning = "Outdated" | "Revoked" | "Ordinary"
+  type Meaning = "Outdated" | "Revoked" | "Ordinary"
 
   // What a device shows of itself to sign a request, and the signature the application makes of it.
-  export type Signer = { readonly key: string; readonly sign: (name: string) => Promise<string> }
+  type Signer = { readonly key: string; readonly sign: (name: string) => Promise<string> }
   // What a request carries: a JSON act as text, a put's file as its bytes. The box digests the bytes either way.
   export type Body = string | Uint8Array<ArrayBuffer>
   // A write: what it sends, and the body it signs.
   type Write = RequestInit & { readonly body: Body }
-  export type Signing = { readonly method: string; readonly path: string; readonly body: Body }
-  export type Signature = { readonly headers: Readonly<Record<string, string>>; readonly name: string; readonly at: string }
+  type Signing = { readonly method: string; readonly path: string; readonly body: Body }
+  type Signature = { readonly headers: Readonly<Record<string, string>>; readonly name: string; readonly at: string }
 
   // What the application says of the box it talks to.
   export type Dialect = {
@@ -76,14 +76,14 @@ export namespace http {
   })
 
   // A file's bytes put under the name they hash to.
-  export const putRequest = (bytes: Uint8Array<ArrayBuffer>): Write => ({
+  const putRequest = (bytes: Uint8Array<ArrayBuffer>): Write => ({
     method: "PUT",
     headers: { "content-type": "application/octet-stream", accept: "application/json", ...dialect.act },
     body: bytes,
   })
 
   // The box's own sentence for a refusal, shown verbatim: it names the field that was wrong.
-  export const errorOf = (u: unknown): string | null => lo.withDefault(lo.map(payload.ErrorPayload(u), p => p.error), null)
+  const errorOf = (u: unknown): string | null => lo.withDefault(lo.map(payload.ErrorPayload(u), p => p.error), null)
 
   const OK = 200
   // An answer of a shape this build cannot read is the box's newer build: said, and an error to throw or keep.
@@ -111,10 +111,10 @@ export namespace http {
   export const keptTexts = (): readonly string[] => [...kept.values()].map(k => k.text)
 
   // A read's answer that carries the keys of locked words is never kept: they would outlive their erasure.
-  export type Keeping = "Kept" | "Never"
+  type Keeping = "Kept" | "Never"
 
   // "h2", "http/1.1", or "".
-  export const protocol = (): string => {
+  const protocol = (): string => {
     const entries = typeof performance === "undefined" ? [] : performance.getEntriesByType("resource")
     for (let i = entries.length - 1; i >= 0; i -= 1) {
       const e = entries[i]
@@ -127,13 +127,13 @@ export namespace http {
   // has not said is read as HTTP/1.1.
   export type AtOnce = { readonly h1: number; readonly multiplexed: number }
   export const atOnce = (bound: AtOnce, said: string = protocol()): number => (said === "h2" || said === "h3" ? bound.multiplexed : bound.h1)
-  export const NOT_MODIFIED = 304
+  const NOT_MODIFIED = 304
 
   const names = (header: string | null): readonly string[] => (header ?? "").split(",").filter(n => n !== "")
 
   // An answer's body, and which of this tab's writes the state it was read at holds.
   type Answer = { readonly text: string; readonly holds: readonly string[] }
-  export type Read = { readonly text: text.Text<unknown>; readonly holds: readonly string[] }
+  type Read = { readonly text: text.Text<unknown>; readonly holds: readonly string[] }
 
   export type Bound = { readonly type: "Wall" } | { readonly type: "Silence"; readonly ms: number }
   export const WALL: Bound = { type: "Wall" }
@@ -267,7 +267,7 @@ export namespace http {
   }
 
   // What a write shows of this device (SPEC law 42): its key, and how it signs a request's name; nothing where it cannot.
-  export type Signs = () => Promise<Signer | null>
+  type Signs = () => Promise<Signer | null>
 
   let signs: Signs = () => Promise.resolve(null)
   export const signWith = (s: Signs): void => {

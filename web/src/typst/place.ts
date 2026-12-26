@@ -9,7 +9,7 @@ export namespace place {
   const placed = new WeakMap<Element, Placed>()
 
   // The places in the new keys of those that stay put when the old keys become the new: the painter's rule, in Rust.
-  export type Stays = (old: string[], now: string[]) => Iterable<number>
+  type Stays = (old: string[], now: string[]) => Iterable<number>
 
   export type Counts = { readonly kept: number; readonly refilled: number; readonly made: number; readonly moved: number }
   const none: Counts = { kept: 0, refilled: 0, made: 0, moved: 0 }

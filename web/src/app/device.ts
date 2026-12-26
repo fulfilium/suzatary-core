@@ -4,7 +4,7 @@ import once from "../algebra/once"
 import type { KeyStanding } from "../wire/generated/core"
 
 export namespace device {
-  export type Persist = { type: "Unsupported" } | { type: "Granted" } | { type: "Denied" }
+  type Persist = { type: "Unsupported" } | { type: "Granted" } | { type: "Denied" }
   // Who this device writes as, by its key (SPEC law 42): none before it has read the box's root.
   export type Signing =
     | { type: "Unheard" }
@@ -12,9 +12,9 @@ export namespace device {
     | { type: "Unsupported"; e: string }
     | { type: "Unreadable"; e: string }
     | { type: "Keyed"; key: string; standing: KeyStanding }
-  export type Kept = { persist: Persist; usage: rendered.Usage; budget: number; host: string }
+  type Kept = { persist: Persist; usage: rendered.Usage; budget: number; host: string }
 
-  export const persistOf = (supported: boolean, granted: boolean): Persist =>
+  const persistOf = (supported: boolean, granted: boolean): Persist =>
     !supported ? { type: "Unsupported" } : granted ? { type: "Granted" } : { type: "Denied" }
 
   // Asked once per load: a browser that said no says no until the site is used more; one that failed is asked again.

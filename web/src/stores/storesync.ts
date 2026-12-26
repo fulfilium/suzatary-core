@@ -91,7 +91,7 @@ export namespace storesync {
     })
 
   // The stream a filter shows and the topics in use, read in the worker from one holding of the stores.
-  export type Streamed = questions.Answer<"Stream"> extends questions.Whole<infer A> ? A : never
+  type Streamed = questions.Answer<"Stream"> extends questions.Whole<infer A> ? A : never
   export const streamed = (chosen: readonly string[], pages: number, lane: lanes.Lane): Promise<remote.Stood<Streamed>> => over({ type: "Stream", chosen, pages }, true, lane).then(s => remote.restood(s, held))
 
   // `w` written by the worker as this tab's actor, kept, and handed to the box with the next sync; a refusal is thrown.
@@ -142,7 +142,7 @@ export namespace storesync {
   // What the lines of the conversation `id` on this device say of `about`; nothing is fetched for it.
   export const talk = (id: string, about: string, lane: lanes.Lane): Promise<questions.Talked> => over({ type: "Talk", id, about }, false, lane).then(s => s.v)
 
-  export const notHere = (lines: number, of: string, why: string): string => `Not on this device yet: ${lines} ${lines === 1 ? "line" : "lines"} of ${of} (${why}).`
+  const notHere = (lines: number, of: string, why: string): string => `Not on this device yet: ${lines} ${lines === 1 ? "line" : "lines"} of ${of} (${why}).`
 
   // The same, read back to the turn it must reach, grouped into rounds on the owner's days `offsets` read.
   export const window = (
@@ -160,7 +160,7 @@ export namespace storesync {
   }
 
   // The store or chain a reading's row names.
-  export type Named = { readonly type: "Store"; readonly name: stores.Name } | { readonly type: "Chain"; readonly name: string }
+  type Named = { readonly type: "Store"; readonly name: stores.Name } | { readonly type: "Chain"; readonly name: string }
   export const named = (key: string): Named | null => {
     const store = stores.NAMES.find(name => copies.kept(name) === key)
     if (store !== undefined) return { type: "Store", name: store }
@@ -193,7 +193,7 @@ export namespace storesync {
   }
   const heardMoved = burst<linesync.Moved>("moved:batched", both, moves.dispatch)
 
-  export const heardWorker = (s: storeset.Said): void => {
+  const heardWorker = (s: storeset.Said): void => {
     switch (s.type) {
       case "Bars":
         return bars.dispatch(s.lines)
@@ -208,7 +208,7 @@ export namespace storesync {
     }
   }
 
-  export type Heard = { readonly gone: () => void; readonly stale: () => void; readonly unloaded: (why: string) => void }
+  type Heard = { readonly gone: () => void; readonly stale: () => void; readonly unloaded: (why: string) => void }
 
   const heardFromWorker = (s: questions.Said, fx: Heard): void => {
     switch (s.type) {

@@ -8,7 +8,7 @@ export namespace clock {
   export const never: Next = { type: "Never" }
   export const at = (ms: number, exact = true): Next => ({ type: "At", ms, exact })
 
-  export const fold = <R>(n: Next, k: { readonly Never: () => R; readonly At: (ms: number, exact: boolean) => R }): R =>
+  const fold = <R>(n: Next, k: { readonly Never: () => R; readonly At: (ms: number, exact: boolean) => R }): R =>
     n.type === "At" ? k.At(n.ms, n.exact) : k.Never()
 
   // The core ends a costly search early and answers a bound, which asked again at once could come back at once again, so
@@ -18,7 +18,7 @@ export namespace clock {
 
   export type Pacer = { readonly last: number; readonly pace: number }
 
-  export const START: Pacer = { last: -Infinity, pace: FIRST_PACE_MS }
+  const START: Pacer = { last: -Infinity, pace: FIRST_PACE_MS }
 
   const heldBack = (n: Next, p: Pacer): boolean => fold(n, { Never: () => false, At: (ms, exact) => !exact && ms < p.last + p.pace })
 
@@ -43,7 +43,7 @@ export namespace clock {
     readonly clear: (h: number) => void
   }
 
-  export const browser: Timers = { now: () => Date.now(), set: (k, ms) => window.setTimeout(k, ms), clear: h => window.clearTimeout(h) }
+  const browser: Timers = { now: () => Date.now(), set: (k, ms) => window.setTimeout(k, ms), clear: h => window.clearTimeout(h) }
 
   // One timer reaches no further than 2³¹ − 1 ms; a wake beyond it re-arms from there.
   const FURTHEST = 2 ** 31 - 1

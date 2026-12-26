@@ -8,7 +8,7 @@ import lo from "../algebra/lo"
 import d from "../wire/decoder"
 
 export namespace ui {
-  export type Declared<A> =
+  type Declared<A> =
     | { readonly name: string; readonly tier: "Tab"; readonly initial: A }
     | { readonly name: string; readonly tier: "Device" | "Owner"; readonly initial: A; readonly value: d.Decoder<A> }
   // A declared register, and a `Tab` one's value in memory, by key (a stored one has nothing in memory).

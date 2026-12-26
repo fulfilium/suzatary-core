@@ -150,7 +150,7 @@ export interface Todos {
 }
 
 /** What a hand-over says and does; each answer JSON. A `told` is the device's told set, `[<key>]`. */
-export interface Telling {
+interface Telling {
   /** `{type: "Stop", said}` or `{type: "Refuse"}` after a post that failed with HTTP `status` (`undefined`: none). */
   failed: (noun: string, status: number | undefined, why: string) => string;
   /** `{said, seen}` after a move, given the store's `refusals()` before and after it and its `waiting()`; `told`
@@ -161,7 +161,7 @@ export interface Telling {
 }
 
 /** What a store of objects answers a hand-over (`written`), the box's alone as a tab's. */
-export interface Posted {
+interface Posted {
   since: () => string;
   /** `[[{hash, literal, keys}]]`: what the tab wrote and may post, in posts the box takes whole; `keys` each slot's. */
   unsent: () => string;
@@ -177,7 +177,7 @@ export interface Posted {
 }
 
 /** A store whose writes the asks may refuse. */
-export interface Refusable {
+interface Refusable {
   /** The asks' refusals of this store's writes, held as refused; none where nothing moved. */
   refused_in: (asks: ObjectStore) => Stepped | undefined;
 }
@@ -200,7 +200,7 @@ export interface Written extends Posted {
 }
 
 /** A store of objects the core holds (`object_rows::Store`); each move answers its frame. */
-export interface Replicated extends Posted, Pulls {
+interface Replicated extends Posted, Pulls {
   heads: () => string;
   behind: (heads: string) => boolean;
   piece: (answer: string, fetchedAt: number) => Uint8Array;
@@ -300,7 +300,7 @@ export function holdIn(chains: Chains, name: string, chain: ChainStore): exclude
 }
 
 /** What the box said a chain is read under, none before it spoke. */
-export type Policy = { readonly untrusted: readonly string[]; readonly root: string | null };
+type Policy = { readonly untrusted: readonly string[]; readonly root: string | null };
 const PolicyOf = d.nullable(d.obj<Policy>({ untrusted: d.arr(d.str), root: d.nullable(d.str) }));
 export const policyOf = (chain: ChainStore): Policy | null => orThrow("policy", chain.policy(), PolicyOf);
 
@@ -330,7 +330,7 @@ export interface Sealed extends Stepped {
 }
 
 /** Nothing sealed, for a cause a pull may cure, in that cause's sentence. */
-export interface Unheld {
+interface Unheld {
   readonly type: "Unheld";
   readonly why: string;
   free: () => void;
@@ -430,7 +430,7 @@ export type AskStore = ObjectStore & Written & Refusable & {
 };
 
 /** A reading printed whole for a page, and beside it the little the worker reads of it (`said`, JSON). */
-export interface Printed {
+interface Printed {
   readonly text: Uint8Array;
   readonly said: string;
   free: () => void;
@@ -479,12 +479,7 @@ export function objectsOf(links: readonly Named[]): string {
   return JSON.stringify(links.map((link) => ({ hash: link.hash, text: link.literal })));
 }
 
-/** A reading and what it left out (Prodrome SPEC law 44): a function of the objects, asked once per holding. */
-export type Read<A> = A & { readonly excluded: excluded.T };
-
 const Tipped = obj<{ excluded: excluded.T }>({ excluded: excluded.decoder });
-
-// The Wasm's `registers` is not wrapped: `entries` carries each row's conflicts.
 
 /** Todo `id`'s thirty days at `at`, to the millisecond, priced through `chains` as a row of `chain`. */
 export const thirtyOf = (todos: Todos, chains: Chains, untrusted: readonly string[], chain: string, id: string, at: string): text.Text<Days> =>
@@ -541,7 +536,7 @@ export function listOf(todos: Todos, at: string | null, untrusted: readonly stri
 }
 
 /** `Tended` is a pass at a recurring todo; a completion and a cancellation are spelled by `Spellable`. */
-export type Lifecycle = "Completed" | "Cancelled" | "Reopened" | "Tended";
+type Lifecycle = "Completed" | "Cancelled" | "Reopened" | "Tended";
 
 /** The core builds and prints the event; `at` is this browser's claim, which nothing clamps (`verify` reports it). */
 export function lifecycleEvent(
@@ -576,7 +571,7 @@ export const excludedOf = (s: { tips: () => string }): excluded.T => orThrow("ti
 export const linesLeft = (lines: Lines): excluded.T => orThrow("excluded", lines.excluded(), Tipped).excluded;
 
 /** What every reader left out once `reader` told `left`, or `null` when that did not move (`app/wasm/src/left_out.rs`). */
-export interface LeftOut {
+interface LeftOut {
   told: (reader: string, left: string) => string | undefined;
   free: () => void;
 }
@@ -605,7 +600,7 @@ export const sweptBy = (b: Blocks, held: readonly string[], kept: readonly strin
   orThrow("blocks swept", b.swept(JSON.stringify(held), JSON.stringify(kept)), arr(str));
 
 /** `told`: the lines to draw once a sync's event moved them, `undefined` when they did not (`app/wasm/src/bars.rs`). */
-export interface Bars {
+interface Bars {
   told: (told: string) => string | undefined;
   free: () => void;
 }
@@ -615,7 +610,7 @@ export const barsToldIn = (b: Bars, told: SyncTold): readonly BarLine[] | null =
 };
 
 /** The reading set's name and the chains whose version moved since it was last named (`app/wasm/src/session.rs`). */
-export interface Session {
+interface Session {
   moved: (held: string) => string;
   kept: (name: string, version: number) => void;
   drawn: () => string;
@@ -627,7 +622,7 @@ export const movedIn = (s: Session, held: readonly (readonly [string, number])[]
 export const drawnIn = (s: Session): readonly string[] => orThrow("drawn", s.drawn(), arr(str));
 
 /** A conversations list asked for: what to do after each read of it and each fetch (`app/wasm/src/relist.rs`). */
-export interface Relist {
+interface Relist {
   listed: (need: string) => string;
   fetched: (came: boolean) => void;
   free: () => void;

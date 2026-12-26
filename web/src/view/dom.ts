@@ -4,7 +4,7 @@
 export type Child = Node | string | number | null | undefined | false | readonly Child[];
 
 /** `on*` values are listeners; `false`, `null` and `undefined` drop the attribute, so a conditional needs no branch. */
-export type Attrs = Record<string, string | number | boolean | null | undefined | ((event: Event) => void)>;
+type Attrs = Record<string, string | number | boolean | null | undefined | ((event: Event) => void)>;
 
 function append(node: Element, child: Child): void {
   if (child === null || child === undefined || child === false) return;

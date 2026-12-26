@@ -17,7 +17,7 @@ import type once from "../algebra/once"
 export namespace decisions {
   // Why a decision could not be made into an object. A decision the device could not keep has no row: the keep throws. A
   // missing signing key leaves the object unsigned for the hand-over, so no row waits for a key.
-  export type Why =
+  type Why =
     // The store's reading failed: the store, and the core's error, which names objects by hash.
     | { readonly type: "Unreadable"; readonly store: StoreName; readonly error: string }
     // The core would not spell the decision as an event: this is a bug, and says so.
@@ -59,7 +59,7 @@ export namespace decisions {
   const ENTROPY = 32
 
   // A store a decision is spelled into, as the store set holds it.
-  export type Place = {
+  type Place = {
     readonly turn: <R>(f: () => Promise<R>) => Promise<R>
     readonly restored: once.T<void>
     // Whether the store has heard the box since it started over.

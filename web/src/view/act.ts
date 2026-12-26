@@ -6,7 +6,7 @@ import { toast } from "./toast"
 import lo from "../algebra/lo"
 
 export namespace act {
-  export type T = {
+  type T = {
     readonly label: Child
     readonly cls: string
     readonly run: () => Promise<unknown>

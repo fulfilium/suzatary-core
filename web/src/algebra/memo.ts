@@ -27,7 +27,7 @@ export namespace memo {
   // What a fold answers: anything but `undefined`, which a cache answers for a key it does not hold.
   export type Value = NonNullable<unknown>
 
-  export type Layer<A, R extends Value> = { readonly name: Name; readonly v: A; readonly rs: readonly R[] }
+  type Layer<A, R extends Value> = { readonly name: Name; readonly v: A; readonly rs: readonly R[] }
 
   // An algebra applied to a wave of layers at once, `apply(ls) = ls.flatMap(l => apply([l]))`, so a step with a
   // fixed cost pays it once per wave. It is pure, and its name covers its code and everything that code reads.
@@ -37,7 +37,7 @@ export namespace memo {
   export type Outcome = "Hit" | "Computed" | "Finding"
 
   // A computed node's time is its share of its wave's.
-  export type Visit = { readonly name: Name; readonly depth: number; readonly outcome: Outcome; readonly ms: number }
+  type Visit = { readonly name: Name; readonly depth: number; readonly outcome: Outcome; readonly ms: number }
   export type Report = { readonly visits: readonly Visit[]; readonly waves: readonly { readonly nodes: number; readonly ms: number }[] }
 
   export type Counts = { readonly hits: number; readonly computed: number; readonly findings: number; readonly ms: number }

@@ -27,7 +27,7 @@ export namespace draw {
     | { readonly type: "Run"; readonly kids: readonly Drawn[] }
 
   // The door, handed in: a compiled page's body elements, or the tripwire's reason.
-  export type Door = (html: string) => Checked
+  type Door = (html: string) => Checked
 
   const problem = (reason: string): Element => el("div", { class: "problem typstproblem" }, reason)
 
