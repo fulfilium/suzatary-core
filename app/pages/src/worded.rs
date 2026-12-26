@@ -4,8 +4,8 @@
 use std::ops::Range;
 
 use serde::Serialize;
-use suzatary_base::answer;
 use suzatary_base::reference::{Reference, mentions, word};
+use suzatary_base::wording;
 use ts_rs::TS;
 
 use crate::named::Names;
@@ -45,7 +45,7 @@ impl Worded {
     /// A block that has no HTML.
     #[must_use]
     pub(crate) fn source(source: &str, names: Names<'_>) -> Worded {
-        Worded::Source(Holed::of(source, &answer::mentioned(source), names))
+        Worded::Source(Holed::of(source, &wording::mentioned(source), names))
     }
 }
 
@@ -107,7 +107,7 @@ const OPAQUE: [&str; 6] = ["a", "code", "math", "pre", "style", "svg"];
 fn in_words(source: &str, html: &str) -> Vec<(Range<usize>, Reference)> {
     let named: Vec<(String, Reference)> = mentions(source)
         .into_iter()
-        .map(|reference| (answer::drawn(&reference.to_string()), reference))
+        .map(|reference| (wording::drawn(&reference.to_string()), reference))
         .collect();
     let mut found = Vec::new();
     let mut opaque = 0_i32;
@@ -243,7 +243,7 @@ mod tests {
 
     impl Printed {
         fn reference(&mut self, r: &Reference, open: bool) {
-            self.html.push_str(&answer::drawn(&r.to_string()));
+            self.html.push_str(&wording::drawn(&r.to_string()));
             write!(self.source, "{r} ").expect("a string takes words");
             self.named.extend(open.then(|| r.clone()));
         }
@@ -312,7 +312,7 @@ mod tests {
             prop_assert_eq!(links, runs, "{}", &html);
             let back = named.iter().zip(&holed.links).fold(
                 holed.start.clone(),
-                |back, (r, link)| back + &answer::drawn(&r.to_string()) + &link.then,
+                |back, (r, link)| back + &wording::drawn(&r.to_string()) + &link.then,
             );
             prop_assert_eq!(back, html);
         }

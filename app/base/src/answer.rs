@@ -8,13 +8,9 @@
 //! has no `html` module: the model writes this Typst, and `html.elem` could put any element on
 //! the page, so the world, not a scan of the source, keeps it out of reach.
 
-use std::ops::Range;
-
 use prodrome_json::FromJson;
 use serde::{Deserialize, Serialize};
-use typst_syntax::{LinkedNode, SyntaxKind, SyntaxNode, ast};
-
-use crate::reference::{self, Reference};
+use typst_syntax::{SyntaxKind, SyntaxNode};
 
 /// What a block is, read off its first node.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, FromJson, ts_rs::TS)]
@@ -87,64 +83,6 @@ pub fn blocks(answer: &str) -> Vec<Block> {
         .filter(|(span, _)| span.iter().any(|node| !blank(node)))
         .map(|(span, source)| block(span, source))
         .collect()
-}
-
-/// The references an answer names in its words, each beside its bytes in `source`: none in code,
-/// an equation, a comment, a label, a string or a link the answer already makes.
-#[must_use]
-pub fn mentioned(source: &str) -> Vec<(Range<usize>, Reference)> {
-    let mut quoted = Vec::new();
-    quotes(&LinkedNode::new(&typst_syntax::parse(source)), &mut quoted);
-    let starts = std::iter::once(0).chain(quoted.iter().map(|q| q.end));
-    let ends = quoted.iter().map(|q| q.start).chain([source.len()]);
-    starts
-        .zip(ends)
-        .flat_map(|(start, end)| {
-            reference::mentioned(&source[start..end])
-                .into_iter()
-                .map(move |(place, r)| (start + place.start..start + place.end, r))
-        })
-        .collect()
-}
-
-/// The places under `node` whose words are quoted, in order.
-fn quotes(node: &LinkedNode<'_>, out: &mut Vec<Range<usize>>) {
-    match node.kind() {
-        SyntaxKind::Raw
-        | SyntaxKind::Equation
-        | SyntaxKind::LineComment
-        | SyntaxKind::BlockComment
-        | SyntaxKind::Label
-        | SyntaxKind::Ref
-        | SyntaxKind::Str
-        | SyntaxKind::Link => out.push(node.range()),
-        SyntaxKind::FuncCall
-            if node
-                .children()
-                .next()
-                .is_some_and(|callee| callee.leaf_text() == "link") =>
-        {
-            out.push(node.range());
-        }
-        _ => node.children().for_each(|child| quotes(&child, out)),
-    }
-}
-
-/// `words` as typst draws them: `--` is one dash, `...` one ellipsis.
-#[must_use]
-pub fn drawn(words: &str) -> String {
-    fn leaves(node: &SyntaxNode, out: &mut String) {
-        match node.cast::<ast::Shorthand>() {
-            Some(shorthand) => out.push(shorthand.get()),
-            None => {
-                out.push_str(node.leaf_text());
-                node.children().for_each(|child| leaves(child, out));
-            }
-        }
-    }
-    let mut out = String::new();
-    leaves(&typst_syntax::parse(words), &mut out);
-    out
 }
 
 /// Each span's source, cut from the answer itself, because typst's tree can drop characters (a raw
@@ -334,24 +272,6 @@ pub fn sha(source: &str) -> String {
 mod tests {
     use super::*;
 
-    /// What stands on each side of a reference that is quoted, and of one that is not.
-    const QUOTED: [(&str, &str); 7] = [
-        (" `", "` "),
-        ("\n```\nسفر ", " \n``` "),
-        (" $ \"", "\" $ "),
-        (" #link(\"https://a.test\")[see ", "] "),
-        (" https://a.test/", " "),
-        (" /* ", " */ "),
-        (" // ", "\n"),
-    ];
-    const OPEN: [(&str, &str); 5] = [
-        (" ", " "),
-        (" سفر (", "), "),
-        ("\n= ", "\n"),
-        ("\n- ", ". "),
-        (" #emph[", "] "),
-    ];
-
     fn sources(answer: &str) -> Vec<String> {
         blocks(answer)
             .into_iter()
@@ -397,30 +317,6 @@ mod tests {
     }
 
     proptest::proptest! {
-        /// An answer's references are those in its words, each at the bytes that spell it.
-        #[test]
-        fn a_reference_is_named_in_words_and_never_in_a_quotation(
-            pieces in proptest::collection::vec(
-                (crate::arbitrary::reference_in_prose(), 0..QUOTED.len() + OPEN.len()),
-                0..8,
-            )
-        ) {
-            let mut source = String::new();
-            let mut named = Vec::new();
-            for (r, shape) in pieces {
-                let text = r.to_string();
-                let open = shape.checked_sub(QUOTED.len());
-                let (before, after) = open.map_or_else(|| QUOTED[shape], |n| OPEN[n]);
-                source.push_str(before);
-                if open.is_some() {
-                    named.push((source.len()..source.len() + text.len(), r));
-                }
-                source.push_str(&text);
-                source.push_str(after);
-            }
-            proptest::prop_assert_eq!(mentioned(&source), named, "{}", source);
-        }
-
         /// Block sources concatenate to the answer, whatever the model wrote.
         #[test]
         fn block_sources_concatenate_to_the_answer(
