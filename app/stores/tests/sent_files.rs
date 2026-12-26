@@ -597,7 +597,8 @@ impl World {
                 let lost = self.chats[to].open.last().copied();
                 self.told.rounds.push(Round::default());
                 if let Some(lost) = lost {
-                    self.told.rounds[round].questions = self.told.rounds[lost].questions.clone();
+                    let questions = self.told.rounds[lost].questions.clone();
+                    self.told.rounds[round].questions = questions;
                 } else {
                     self.take_waiting(when, to, round);
                 }
