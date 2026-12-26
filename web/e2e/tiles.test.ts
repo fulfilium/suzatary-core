@@ -921,7 +921,7 @@ app.scene("fifty shows and hides of the secretary at a desk leave no node or lis
   await app.resize([1440, 900]);
   await app.page.navigate(`${WRITE_BASE}/#/todo/${todos.flat.id}`);
   await app.page.waitFor(`${todoDrawn} && ${offered}`, { timeout: 20000 });
-  // The first hide is watched for a fall back; the later ones, the same press again, until settled.
+  // The first hide at each speed is watched for a fall back; its repeats until settled.
   const round = async (stays: "timed" | "settled" = "settled"): Promise<void> => {
     await pressDoor();
     await app.page.waitFor(`document.querySelector("${composer}") !== null`, { timeout: 20000 });
@@ -945,7 +945,7 @@ app.scene("fifty shows and hides of the secretary at a desk leave no node or lis
       await pressDoor();
       await app.page.waitFor(`document.querySelector("${composer}") !== null && document.querySelector("#view > .prosopon-tile .panelbody .turns, #view > .prosopon-tile .panelbody .empty") !== null`, { timeout: 20000 });
       shows.push((await app.page.evaluate<number>(`performance.now()`)) - t0);
-      await tapped(app.page, "#view > .prosopon-tile .hidesecretary", "settled");
+      await tapped(app.page, "#view > .prosopon-tile .hidesecretary", i === 0 ? "timed" : "settled");
       await app.page.waitFor(`document.querySelector("#view .panelbody") === null`, { timeout: 20000 });
     }
     console.log(`a show of the secretary, CPU x4, press to the conversation drawn: ${shows.map((m) => m.toFixed(0)).join(", ")} ms`);
