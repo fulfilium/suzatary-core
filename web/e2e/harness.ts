@@ -717,14 +717,19 @@ export async function openAddSheet(page: Page): Promise<void> {
   await page.waitFor(`document.activeElement?.className.includes("sourcefield-text") === true`);
 }
 
-/** Adds a todo through the sheet. A todo has no term of its own unless it repeats, and only a term can be deferred, so a todo to defer is added with a number of days. */
-export async function addTodo(page: Page, body: string, days?: number): Promise<string> {
+/** Types a todo into the adding form and saves it; the form is shut when this answers. */
+export async function saveTodo(page: Page, body: string, days?: number): Promise<void> {
   await openAddSheet(page);
   await page.type(".prosopon-sourcefield-text", body);
   if (days !== undefined) await page.type("#sheet-days", String(days));
   await tapped(page, ".addbtn");
-  const id = body.toLowerCase().replace(/[^a-z0-9]+/g, "");
   await page.waitFor(`document.querySelector("${ADD_SHEET}") === null`, { timeout: 8000 });
+}
+
+/** Adds a todo through the sheet. A todo has no term of its own unless it repeats, and only a term can be deferred, so a todo to defer is added with a number of days. */
+export async function addTodo(page: Page, body: string, days?: number): Promise<string> {
+  await saveTodo(page, body, days);
+  const id = body.toLowerCase().replace(/[^a-z0-9]+/g, "");
   await reveal(page, id);
   await page.waitFor(
     `fetch("/api/fold").then((r) => r.json()).then((b) => b.entries.some((e) => e.todo === "${id}" && e.state === "open"))`,
