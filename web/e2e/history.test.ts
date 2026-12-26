@@ -113,17 +113,25 @@ app.scene("a link in the Inbox opens inside its tab, and Back is the Inbox where
   await app.page.waitFor(`document.querySelector(".transcriptcontent") !== null`, { timeout: 20000 });
   assert.deepEqual(await app.page.evaluate(bar), before, "the bar is the Inbox's, its count too");
   await statePicture(app.page, "tab", "2-opened");
-  await app.page.evaluate(`history.back()`);
+
+  const opened = await app.page.evaluate<string>(`location.hash`);
+  await app.page.click(".tabbar > .tab");
+  await app.page.waitFor(`${listed} && document.querySelector(".transcriptcontent") === null`);
+  await statePicture(app.page, "tab", "3-another-tab");
+  await app.page.click('.tabbar > .tab[href="#/inbox"]');
+  await app.page.waitFor(`location.hash === ${JSON.stringify(opened)} && document.querySelector(".transcriptcontent") !== null`, { timeout: 20000 });
+  await statePicture(app.page, "tab", "4-its-tab-again");
+  await app.page.evaluate(`history.go(-3)`);
   await app.page.waitFor(`location.hash === "#/inbox" && document.querySelector('${link}') !== null`);
   await app.page.evaluate(SETTLED);
   assert.deepEqual(await app.page.evaluate(bar), before);
   assert.equal(await app.page.evaluate(`Math.round(window.scrollY)`), scroll, "the Inbox stands where it stood");
-  await statePicture(app.page, "tab", "3-back");
+  await statePicture(app.page, "tab", "5-back");
 
   await app.page.viewport(1200, 800);
   await app.page.click(link);
   await app.page.waitFor(`document.querySelector(".transcriptcontent") !== null`, { timeout: 20000 });
-  await statePicture(app.page, "tab", "4-opened-at-1200");
+  await statePicture(app.page, "tab", "6-opened-at-1200");
   await app.page.viewport(PHONE[0], PHONE[1]);
 });
 
