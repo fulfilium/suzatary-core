@@ -1,5 +1,6 @@
 import { isChainName, remembered } from "./chain"
 import shell from "./shell"
+import data from "../algebra/data"
 import source from "../algebra/source"
 import heads from "../prodrome/heads"
 import routelog from "../shell/routelog"
@@ -77,8 +78,6 @@ export namespace app {
     held: { type: "Kept" },
   })
 
-  const sameList = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((x, i) => x === b[i])
-
   const pin = (a: App, chain: string): App =>
     !isChainName(chain) || chain === a.chain ? a : { ...a, chain, stream: { ...a.stream, heads: heads.NONE } }
 
@@ -98,8 +97,8 @@ export namespace app {
     : { ...me, key: { type: "Unchecked" } }
 
   const met = (a: App, who: Who, served: readonly string[], zone: time.Zone): App => {
-    const w = sameWho(who, a.who) ? a.who : who
-    const s = sameList(served, a.served) ? a.served : served
+    const w = data.same(who, a.who) ? a.who : who
+    const s = data.same(served, a.served) ? a.served : served
     const z = zone.name === a.zone.name ? a.zone : zone
     return w === a.who && s === a.served && z === a.zone ? a : { ...a, who: w, served: s, zone: z }
   }
@@ -114,20 +113,6 @@ export namespace app {
         return null
       case "Writes":
         return w.actor
-    }
-  }
-  const sameKey = (k: Key, was: Key): boolean => k.type === was.type && (k.type !== "Unsupported" || (was.type === "Unsupported" && k.e === was.e))
-  const sameWho = (w: Who, was: Who): boolean => {
-    switch (w.type) {
-      case "Asking":
-      case "Unmet":
-      case "Unreached":
-      case "Box":
-        return was.type === w.type
-      case "Reads":
-        return was.type === "Reads" && was.login === w.login
-      case "Writes":
-        return was.type === "Writes" && was.login === w.login && was.actor === w.actor && sameKey(w.key, was.key)
     }
   }
 
@@ -156,10 +141,10 @@ export namespace app {
       case "Unreached":
         return met(a, { type: "Unreached" }, a.served, a.zone)
       case "Keyed":
-        return a.who.type !== "Writes" || sameKey(e.key, a.who.key) ? a : { ...a, who: { ...a.who, key: e.key } }
+        return a.who.type !== "Writes" || data.same(e.key, a.who.key) ? a : { ...a, who: { ...a.who, key: e.key } }
       case "Waiting": {
         const w = { ...e.waiting, count: counted(e.waiting.count) }
-        return a.waiting !== null && JSON.stringify(a.waiting) === JSON.stringify(w) ? a : { ...a, waiting: w }
+        return data.same(a.waiting, w) ? a : { ...a, waiting: w }
       }
       case "More":
         return e.open === a.more ? a : { ...a, more: e.open }
@@ -170,7 +155,7 @@ export namespace app {
       case "GaveUp":
         return linked(a, { type: "Off" })
       case "Build":
-        return JSON.stringify(e.line) === JSON.stringify(a.build) ? a : { ...a, build: e.line }
+        return data.same(e.line, a.build) ? a : { ...a, build: e.line }
       case "Undeleted":
         return a.held.type === "Undeleted" ? a : { ...a, held: { type: "Undeleted" } }
     }

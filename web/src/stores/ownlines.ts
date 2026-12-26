@@ -5,6 +5,7 @@
 
 import type { Rows } from "./objects"
 import { alterRow, holdRow, heldRow, heldRows } from "./objects"
+import data from "../algebra/data"
 import lo from "../algebra/lo"
 import idb from "../app/idb"
 import d from "../wire/decoder"
@@ -63,7 +64,7 @@ export namespace ownlines {
     const rows = rowsOf(rules)
     const before = await heldRow(rows, NAME)
     const kept = await holdRow(rows, NAME, { records })
-    if (kept.type === "Val" && JSON.stringify(kept.v) !== JSON.stringify(before.type === "Held" ? rows.join(before.v, NOTHING) : NOTHING)) channel()?.postMessage(null)
+    if (kept.type === "Val" && !data.same(kept.v, before.type === "Held" ? rows.join(before.v, NOTHING) : NOTHING)) channel()?.postMessage(null)
     return kept
   }
 

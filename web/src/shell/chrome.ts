@@ -1,4 +1,5 @@
 import type { Door, LiveLine, NavView, StaleBanner } from "../wire/generated/pages"
+import data from "../algebra/data"
 import type excluded from "../stores/excluded"
 import type shell from "../app/shell"
 
@@ -23,7 +24,7 @@ export namespace chrome {
     let was: Chrome | null = null
     const part = <K extends keyof Chrome>(k: K, now: Chrome): void => {
       const w = was === null ? null : was[k]
-      if (w === null || JSON.stringify(w) !== JSON.stringify(now[k])) paint[k](now[k], w)
+      if (w === null || !data.same(w, now[k])) paint[k](now[k], w)
     }
     return now => {
       part("nav", now)
