@@ -284,7 +284,9 @@ mod tests {
             },
         });
         let brief = serde_json::json!({"date": "2026-11-28", "day": {"kind": "brief",
-            "conversation": "c", "turn": 1, "text": "see mail:0a1b2c3d", "blocks": []}});
+            "conversation": "c", "turn": 1, "text": "see mail:0a1b2c3d", "blocks": [
+                {"source": "see mail:0a1b2c3d", "plain": "see mail:0a1b2c3d", "kind": "prose",
+                    "drawing": {"is": "html", "html": "<p>see mail:0a1b2c3d</p>"}}]}});
         rt.send(held(Hold::Page, &brief));
         let named = "mail:0a1b2c3d".to_owned();
         let watching = rt.active().get(&Slot::Held(Hold::Subject(named.clone())));
