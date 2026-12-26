@@ -8,7 +8,6 @@ pub use effect::{Delivered, Notify, NotifyError, Printed, Push, SCHEMA as PUSH_S
 use std::collections::BTreeSet;
 use std::num::NonZeroUsize;
 
-use suzatary_base::capability::Datetime;
 use suzatary_conversations::secretary::model::Turn;
 use suzatary_conversations::secretary::store::Stored;
 use suzatary_record::record::TodoEvent;
@@ -17,7 +16,7 @@ use suzatary_record::record::TodoEvent;
 ///
 /// `own` is the set of actor names this deployment's own writers use.
 #[must_use]
-pub fn decide(events: &[TodoEvent], own: &BTreeSet<String>, _now: Datetime) -> Option<Push> {
+pub fn decide(events: &[TodoEvent], own: &BTreeSet<String>) -> Option<Push> {
     let mut authored = 0usize;
     let mut changes = 0usize;
     for event in events {
@@ -26,7 +25,7 @@ pub fn decide(events: &[TodoEvent], own: &BTreeSet<String>, _now: Datetime) -> O
         }
         match event {
             // A decision is something waiting for the owner; `needs_you` says so.
-            TodoEvent::Authored(record) if is_decision(record) => {}
+            TodoEvent::Authored(record) if record.payload.is_decision() => {}
             TodoEvent::Authored(_) => authored += 1,
             TodoEvent::Completed(_)
             | TodoEvent::Cancelled(_)
@@ -60,7 +59,9 @@ pub fn needs_you(
     let decided: BTreeSet<&str> = decisions
         .iter()
         .filter_map(|event| match event {
-            TodoEvent::Authored(record) if is_decision(record) => Some(event.todo().as_str()),
+            TodoEvent::Authored(record) if record.payload.is_decision() => {
+                Some(event.todo().as_str())
+            }
             _ => None,
         })
         .filter(|id| created.contains(id))
@@ -94,10 +95,6 @@ pub fn answer_push(stored: &Stored, brief: bool) -> Option<Push> {
     })
 }
 
-fn is_decision(record: &suzatary_record::record::Authored) -> bool {
-    record.payload.is_decision()
-}
-
 pub const POLL_SECONDS: u64 = 30;
 /// Stillness before one push summarises what moved: the agent can write a dozen objects in one
 /// pass.
@@ -108,6 +105,7 @@ mod tests {
     use prodrome_term::fpl;
     use prodrome_todo::event::{mk_completed, mk_created, mk_reopened};
     use proptest::prelude::*;
+    use suzatary_base::capability::Datetime;
     use suzatary_inbox::secretary::inbox::ProposalId;
     use suzatary_inbox::secretary::inbox_event::{InboxEvent, Said};
     use suzatary_record::record::mk_authored;
@@ -220,7 +218,7 @@ mod tests {
             )
             .expect("a conversation");
             let pushes = [
-                decide(&events, &own(), at(1)),
+                decide(&events, &own()),
                 needs_you(&events, &filed),
                 answer_push(&round, brief),
             ];
@@ -247,7 +245,7 @@ mod tests {
                 .iter()
                 .map(|todo| mk_completed(todo, at(2), "ada", "").expect("valid"))
                 .collect();
-            prop_assert_eq!(decide(&events, &own(), at(1)), None);
+            prop_assert_eq!(decide(&events, &own()), None);
         }
     }
 }
