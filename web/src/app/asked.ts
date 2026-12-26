@@ -61,11 +61,13 @@ export namespace asked {
   // Unread registers kept per shape: one evicted is asked again when read, so the bound never changes what is read.
   export const KEPT = 64
 
-  // A register per question, named by `print`; an answer `same` as the one standing moves nothing and wakes nobody.
+  // A register per question, named by `print`; an answer `same` as the one standing moves nothing and wakes nobody. With
+  // `kept` 0 a register is forgotten once nobody reads it, so what a reader is handed was asked after it began to read.
   export const family = <A, V>(
     print: (a: A) => string,
     ask: (a: A) => Promise<V>,
     same: (x: V, y: V) => boolean = data.same,
+    kept: number = KEPT,
   ): ((a: A) => reading.Reading<V>) => {
     // `asking` an ask in flight, `due` that the box moved since it was made: one more is made when it lands.
     type Cell = { r: Register<V>; seen: lo.T<V>; said: reading.Behind | null; readonly ears: Set<() => void>; readonly a: A; asking: boolean; due: boolean; slow: boolean }
@@ -109,7 +111,7 @@ export namespace asked {
     // The least recently read first, never one being read.
     const shrink = (): void => {
       for (const [name, c] of cells) {
-        if (cells.size <= KEPT) return
+        if (cells.size <= kept) return
         if (c.ears.size === 0) cells.delete(name)
       }
     }
@@ -125,8 +127,8 @@ export namespace asked {
         const held = cells.get(name)
         cells.delete(name)
         const c: Cell = held ?? { r: empty, seen: lo.loading, said: null, ears: new Set(), a, asking: false, due: false, slow: false }
-        cells.set(name, c)
         if (held === undefined) shrink()
+        cells.set(name, c)
         return c
       }
       return {
@@ -135,7 +137,7 @@ export namespace asked {
           const c = cell()
           c.ears.add(moved)
           if (c.ears.size === 1) again(c)
-          return () => void c.ears.delete(moved)
+          return () => (c.ears.delete(moved), shrink())
         },
         again: () => again(cell()),
         behind: () => cell().said,

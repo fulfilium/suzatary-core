@@ -17,7 +17,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use prodrome_data::event::Hash;
-use prodrome_data::topo::reach;
+use prodrome_data::topo::{linear, reach};
 use serde::{Deserialize, Serialize};
 
 use crate::replica::held::Node;
@@ -424,7 +424,8 @@ impl<N: Node> Writes<N> {
             .collect()
     }
 
-    /// The untaken writes that are `first`, and every untaken write resting on one.
+    /// The untaken writes that are `first`, and every untaken write resting on one, each after those
+    /// it rests on.
     fn untaken_over(&self, first: impl Fn(&Own<N>) -> bool) -> Vec<&Own<N>> {
         let mut above: BTreeMap<&Hash, Vec<&Hash>> = BTreeMap::new();
         for own in self.untaken() {
@@ -432,15 +433,20 @@ impl<N: Node> Writes<N> {
                 above.entry(parent).or_default().push(own.node.name());
             }
         }
-        reach(
+        let over: BTreeMap<&Hash, Vec<&Hash>> = reach(
             self.untaken()
                 .filter(|own| first(own))
                 .map(|own| own.node.name()),
             |&name| above.get(name).into_iter().flatten().copied(),
         )
         .into_iter()
-        .filter_map(|name| self.get(name))
-        .collect()
+        .filter_map(|name| Some((name, self.get(name)?.node.rests_on().iter().collect())))
+        .collect();
+        linear(&over)
+            .expect("a name is the hash of its node, so no node rests on itself")
+            .into_iter()
+            .filter_map(|name| self.get(name))
+            .collect()
     }
 
     /// The writes the box can never take as they are, beside rows that landed at the epoch `landed`

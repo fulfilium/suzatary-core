@@ -204,6 +204,8 @@ export interface Written extends Posted {
   due: (ahead: number | undefined, now: number) => number | undefined;
   /** The frame of letting `names` and what rests on them go, taken once kept. */
   let_go: (names: string) => Uint8Array;
+  /** `[<name>, …]`: the writes the box can never take as they are, since a later epoch holds nothing they rest on. */
+  stranded: () => string;
 }
 
 /** A store of objects the core holds (`object_rows::Store`); each move answers its frame. */
@@ -353,7 +355,7 @@ export interface Lines extends Written, Refusable, Pulls {
   take_own: (records: string) => string;
   /** `[{hash, literal, line}]`: each own write the box took, by its answer or by the rows. */
   own_taken: () => string;
-  /** `[<name>, …]`: the own lines the box does not hold that rest on a line a later epoch removed. */
+  /** `[<name>, …]`: the own lines the box does not hold that rest on a line a later epoch removed and nobody acted on, each after those it rests on; none until the rows are whole. */
   stranded: () => string;
   /** The box's answer to an own line: `"Unsent"`, `{"Refused": {kind, reason}}` or `"Taken"`. */
   answer: (name: string) => string;

@@ -400,16 +400,21 @@ impl HeldReplica {
     /// The own lines the box does not hold that rest on a line neither the rows nor another own line
     /// supplies, and the own lines that rest on those: a later epoch of the rows removed what they
     /// rest on, so the box can never take them as they are. A line whose parents the rows hold is
-    /// not among them: its post may be on its way, and the box may take it.
+    /// not among them: its post may be on its way, and the box may take it. Nor is one the person or
+    /// the device acted on. Each comes after those it rests on, and there are none until the rows
+    /// hold all the box last spoke of.
     #[must_use]
-    pub fn stranded(&self) -> BTreeSet<Hash> {
+    pub fn stranded(&self) -> Vec<Hash> {
+        if !self.holds_all_said() {
+            return Vec::new();
+        }
         let holding = self.kept.rows.holding();
         let reading = holding.replica().read();
         let landed = self.kept.rows.landed().replica().epoch();
         self.own
             .stranded(|name| reading.holds(name), landed)
             .into_iter()
-            .filter(|own| matches!(own, OwnLine::Line { .. }))
+            .filter(|own| matches!(own, OwnLine::Line { .. }) && !self.acted.contains(own.name()))
             .map(|own| *own.name())
             .collect()
     }
