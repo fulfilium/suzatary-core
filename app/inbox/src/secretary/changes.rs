@@ -398,17 +398,7 @@ impl Act {
                 due,
                 why,
             } => {
-                let moving = Moving {
-                    todo: todo.clone(),
-                    edits: text::edits(moves).map_err(Refusal::bad_request)?,
-                    due: match due {
-                        Patch::Keep => Patch::Keep,
-                        Patch::Set(day) => {
-                            Patch::Set(text::due(day).map_err(Refusal::bad_request)?)
-                        }
-                    },
-                    why: why.clone(),
-                };
+                let moving = moving(todo, moves, due, why)?;
                 authoring::revise_effects(sides, &moving, now, by.actor(), untrusted)
                     .map(|event| vec![event])
             }
@@ -482,6 +472,18 @@ fn regrouped(
         at,
         building.by.actor(),
     )
+}
+
+fn moving(todo: &str, moves: &str, due: &Patch<String>, why: &str) -> Result<Moving, Refusal> {
+    Ok(Moving {
+        todo: todo.to_owned(),
+        edits: text::edits(moves).map_err(Refusal::bad_request)?,
+        due: match due {
+            Patch::Keep => Patch::Keep,
+            Patch::Set(day) => Patch::Set(text::due(day).map_err(Refusal::bad_request)?),
+        },
+        why: why.to_owned(),
+    })
 }
 
 /// `todo` with `patch` applied, judged against the waits of `sides`.
@@ -749,6 +751,81 @@ fn build(
         }
     }
     Ok(built)
+}
+
+/// The places of the `acts` that change nothing when they are done in order on `chain`: after such
+/// an act its todo reads the same, the reason the act states aside.
+pub fn idle(
+    name: &str,
+    acts: &[Act],
+    chain: &Preview,
+    building: &Building<'_>,
+) -> Result<Vec<usize>, Refusal> {
+    let mut preview = chain.clone();
+    let mut idle = Vec::new();
+    for (index, act) in acts.iter().enumerate() {
+        match changed_by(name, act, &preview, building)
+            .map_err(|failed| named(index, act, &failed))?
+        {
+            None => idle.push(index),
+            Some(events) => {
+                for event in events {
+                    preview
+                        .ahead(event)
+                        .map_err(|failed| Refusal::internal(failed.to_string()))?;
+                }
+            }
+        }
+    }
+    Ok(idle)
+}
+
+/// The events of `act`, or `None` where they leave its todo as it is.
+fn changed_by(
+    name: &str,
+    act: &Act,
+    preview: &Preview,
+    building: &Building<'_>,
+) -> Result<Option<Vec<TodoEvent>>, Refusal> {
+    let sides = preview.sides();
+    match act {
+        Act::Update(Revision { todo, .. }) => {
+            let held = Held::read(sides, todo, building.now.at, building.untrusted)?;
+            let events = act.events(name, sides, building)?;
+            let before = &held.record().payload;
+            let same = events.iter().all(|event| {
+                let TodoEvent::Authored(after) = event else {
+                    return false;
+                };
+                let mut after = after.payload.clone();
+                after.rationale.clone_from(&before.rationale);
+                after == *before
+            });
+            Ok((!same).then_some(events))
+        }
+        Act::Moves {
+            todo,
+            moves,
+            due,
+            why,
+        } => Ok(authoring::effects_after(
+            sides,
+            &moving(todo, moves, due, why)?,
+            building.now,
+            building.by.actor(),
+            building.untrusted,
+        )?
+        .map(|event| vec![event])),
+        Act::Add(_)
+        | Act::Complete { .. }
+        | Act::Cancel { .. }
+        | Act::Reopen { .. }
+        | Act::Tend { .. }
+        | Act::Reprice { .. }
+        | Act::Situation { .. }
+        | Act::Members { .. }
+        | Act::Note(_) => act.events(name, sides, building).map(Some),
+    }
 }
 
 fn named(index: usize, act: &Act, failed: &Refusal) -> Refusal {
