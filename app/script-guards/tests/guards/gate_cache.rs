@@ -10,7 +10,7 @@ use std::process::{Command, Output};
 
 /// The recording `nix`: it logs each call; it adds a tree to a fake store by copying it, names a
 /// system, and answers a build with a store path, except a build naming `$MISS`, which fails, and
-/// whose dry run says it would be built, as a miss does under `--max-jobs 0`.
+/// whose dry run says it would be built, as a miss does under `--max-jobs 0`, unless `$HELD` is set.
 const NIX: &str = r#"#!/bin/sh
 echo "nix $*" >>"$NIX_CALLS"
 case "$1 $2" in
@@ -20,7 +20,7 @@ case "$1 $2" in
   "eval --impure") echo x86_64-linux ;;
   "build "*)
     case " $* " in
-      *" --dry-run "*) echo "these 1 derivations will be built:" >&2 ;;
+      *" --dry-run "*) [ -n "$HELD" ] || echo "these 1 derivations will be built:" >&2 ;;
       *"$MISS"*) [ -z "$MISS" ] && mkdir -p "$FAKE_STORE/built/bin" && echo "$FAKE_STORE/built" || exit 1 ;;
       *) mkdir -p "$FAKE_STORE/built/bin" && echo "$FAKE_STORE/built" ;;
     esac ;;
@@ -214,4 +214,27 @@ fn app_builds_runs_alone_as_the_roots_unit_runs_it() {
         calls.contains("nix develop") && !calls.contains("--max-jobs 0"),
         "{calls}"
     );
+}
+
+/// `--held` answers by its exit status whether the app would be fetched or built, and does neither.
+#[test]
+fn app_builds_held_says_whether_a_cache_holds_the_app() {
+    for (held, code) in [("1", 0), ("", 75)] {
+        let scratch = Scratch::new("app-builds-held");
+        let out = Command::new("bash")
+            .arg(repo().join("scripts/app-builds.sh"))
+            .args(["--held", "git+https://example.invalid/app"])
+            .env("PATH", stand_ins(&scratch))
+            .env("NIX_CALLS", scratch.join("calls"))
+            .env("HELD", held)
+            .output()
+            .expect("bash runs");
+        assert_eq!(
+            out.status.code(),
+            Some(code),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        assert!(nix_builds(&scratch).is_empty(), "it built");
+    }
 }
