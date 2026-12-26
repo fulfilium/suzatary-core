@@ -24,7 +24,7 @@ use suzatary_store::replica::writes::{Answer, Own, Refusal};
 use wasm_bindgen::prelude::*;
 
 use crate::lifecycle::instant;
-use crate::line_rows::{Step, hashes, named};
+use crate::line_rows::{Step, hashes, name, named};
 use crate::own_row::{Asked as Origin, Record};
 use crate::secretary::Lines;
 use crate::told::Told;
@@ -550,7 +550,7 @@ impl Lines {
         seen: Vec<String>,
     ) -> Result<Sealing, JsError> {
         let conversation = ConversationId::new(conversation).map_err(|e| refused(e.to_string()))?;
-        let question = Hash::new(question).map_err(|e| refused(format!("question: {e}")))?;
+        let question = name(question.to_owned(), "question")?;
         let how = match how {
             How::Regenerate => AskedAgain::Regenerate,
             How::Edit { say, keeps } => {

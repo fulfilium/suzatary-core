@@ -162,12 +162,8 @@ impl Lines {
         let given: Vec<Given> = parsed("husks", given)?;
         let given = given
             .into_iter()
-            .map(|g| {
-                Hash::new(g.hash.clone())
-                    .map(|name| (name, g.husk))
-                    .map_err(|_| refused(format!("husks: {} is no name", g.hash)))
-            })
-            .collect::<Result<_, _>>()?;
+            .map(|g| Ok((name(g.hash, "husks")?, g.husk)))
+            .collect::<Result<_, JsError>>()?;
         step(
             &self
                 .0
@@ -365,12 +361,28 @@ pub(crate) fn hash_list(text: &str, what: &str) -> Result<Vec<Hash>, JsError> {
     named(parsed(what, text)?, what)
 }
 
+/// The object that `text` names, `what` being the argument that holds it.
+pub(crate) fn name(text: String, what: &str) -> Result<Hash, JsError> {
+    Hash::new(text).map_err(|e| refused(format!("{what}: {e}")))
+}
+
+/// Each object of `[{hash, text}]` with its print.
+pub(crate) fn prints<P: From<String>>(text: &str, what: &str) -> Result<Vec<(Hash, P)>, JsError> {
+    #[derive(serde::Deserialize)]
+    struct Object {
+        hash: String,
+        text: String,
+    }
+    let given: Vec<Object> = parsed(what, text)?;
+    given
+        .into_iter()
+        .map(|o| Ok((name(o.hash, what)?, o.text.into())))
+        .collect()
+}
+
 /// The objects that `names` names, or the refusal of the first that is no name.
 pub(crate) fn named<C: FromIterator<Hash>>(names: Vec<String>, what: &str) -> Result<C, JsError> {
-    names
-        .into_iter()
-        .map(|name| Hash::new(name).map_err(|e| refused(format!("{what}: {e}"))))
-        .collect()
+    names.into_iter().map(|n| name(n, what)).collect()
 }
 
 pub(crate) fn hashes(text: &str, what: &str) -> Result<BTreeSet<Hash>, JsError> {
