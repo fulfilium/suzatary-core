@@ -26,8 +26,9 @@ checks, and the vectors. A new law is a new test, not a sentence here.
 - **The tab's own state**: registers, each declared once with its tier in
   `web/src/app/registers.ts`.
 - **The wire**: types and decoders generated into `web/src/wire/generated/`
-  from `app/api/src/wire.rs` by `scripts/wire.sh`; `web/src/wire/api.ts`
-  names each route once.
+  by `scripts/wire.sh`, from `app/api/src/wire.rs` for the routes and
+  `app/wasm/src/surface.rs` for the core's answers in the tab;
+  `web/src/wire/api.ts` names each route once.
 
 ## 2. The doors
 
@@ -43,8 +44,9 @@ fourth:
    handler or executable URL. The page never sends text to be rendered: it
    asks for an answer block by its sha, a reading page by todo id and a
    briefing by date.
-3. **The generated decoders** (`web/src/wire/generated/payload.ts`), through
-   `http.get` or `d.json`: the only way wire bytes, and the wasm's
+3. **The generated decoders** (`web/src/wire/generated/payload.ts`, and
+   `answers.ts` for the core's), through `http.get`, `d.json` or `d.orThrow`:
+   the only way wire bytes, and the wasm's
    answers, become a typed value.
 
 ## 3. The laws no test checks
