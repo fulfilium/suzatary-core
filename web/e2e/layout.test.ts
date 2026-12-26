@@ -40,8 +40,8 @@ const PAGES: readonly ListPage[] = [
       await page.waitFor(`document.querySelectorAll(".receipt").length === 2`, { timeout: 20000 });
     },
   },
-  { name: "Mail", base: BASE, hash: "#/mail?q=*", rows: ".maillist .pile > li", title: ".item-title", world: asIs },
-  { name: "Briefings", base: PROPOSED_BASE, hash: "#/briefings", rows: ".pile > li", title: ".item-title", world: asIs },
+  { name: "Mail", base: BASE, hash: "#/mail?q=*", rows: ".maillist .prosopon-pile > li", title: ".prosopon-item-title", world: asIs },
+  { name: "Briefings", base: PROPOSED_BASE, hash: "#/briefings", rows: ".prosopon-pile > li", title: ".prosopon-item-title", world: asIs },
   { name: "Settings", base: WRITE_BASE, hash: "#/settings", rows: ".settingsline", title: "h3", world: asIs },
   { name: "Typst", base: BASE, hash: "#/typst", rows: ".trow", title: ".ttitle", world: asIs },
   {
