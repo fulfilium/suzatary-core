@@ -47,8 +47,14 @@ pub struct Field {
 #[error("the wire's TypeScript: {0}")]
 pub struct ShapeError(String);
 
+impl ShapeError {
+    pub(crate) fn refused(why: impl Into<String>) -> ShapeError {
+        ShapeError(why.into())
+    }
+}
+
 fn refuse<T>(why: impl Into<String>) -> Result<T, ShapeError> {
-    Err(ShapeError(why.into()))
+    Err(ShapeError::refused(why))
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -287,8 +293,22 @@ pub fn declaration(text: &str) -> Result<(String, Shape), ShapeError> {
     }
 }
 
-/// The browser's decoders, one per type the `answers` reach, each `decoder.ts`'s combinator for
-/// its type's former: `declarations` as ts-rs's `decl`, and `answers` the names a route answers.
+/// One file of decoders: what it says of itself, the file of its types, and the namespace it exports.
+pub struct Module<'a> {
+    pub comment: &'a str,
+    pub types: &'a str,
+    pub namespace: &'a str,
+}
+
+/// The names another file of decoders already holds, and the namespace that file exports.
+pub struct Held<'a> {
+    pub namespace: &'a str,
+    pub names: BTreeSet<&'a str>,
+}
+
+/// The browser's decoders, one per type the `answers` reach that no `held` file has, each
+/// `decoder.ts`'s combinator for its type's former: `declarations` as ts-rs's `decl`, and
+/// `answers` the names a route or the core answers.
 /// The text is a function of the two sets, whatever order either came in: each decoder after
 /// what it names, by name, so `d.lazy` marks a cycle and nothing else.
 ///
@@ -297,6 +317,8 @@ pub fn declaration(text: &str) -> Result<(String, Shape), ShapeError> {
 /// type with no decoder: a field that may be missing (a missing field is a break) or a tagged sum
 /// with no name to give `d.sum`.
 pub fn decoders<'a>(
+    module: &Module<'_>,
+    held: &[Held<'a>],
     declarations: impl IntoIterator<Item = &'a str>,
     answers: &[String],
 ) -> Result<String, ShapeError> {
@@ -311,15 +333,28 @@ pub fn decoders<'a>(
     let mut fold = Fold {
         aliases,
         emitted: BTreeSet::new(),
+        held,
     };
-    let mut out = String::from(DECODERS_HEADER);
+    let Module {
+        comment,
+        types,
+        namespace,
+    } = module;
+    let mut out = format!("{comment}\nimport d from \"../decoder\"\n");
+    for Held { namespace, .. } in held {
+        let _ = writeln!(out, "import {namespace} from \"./{namespace}\"");
+    }
+    let _ = writeln!(
+        out,
+        "import type * as w from \"./{types}\"\n\nexport namespace {namespace} {{"
+    );
     let mut answers: Vec<&str> = answers.iter().map(String::as_str).collect();
     answers.sort_unstable();
     let mut seen = BTreeSet::new();
     for answer in answers {
         fold.emit(answer, &mut seen, &mut out)?;
     }
-    out.push_str("}\nexport default payload\n");
+    let _ = writeln!(out, "}}\nexport default {namespace}");
     Ok(out)
 }
 
@@ -341,6 +376,7 @@ pub fn maps<'a>(
     let fold = Fold {
         aliases,
         emitted: BTreeSet::new(),
+        held: &[],
     };
     let mut out = Vec::new();
     fold.maps(
@@ -352,19 +388,8 @@ pub fn maps<'a>(
     Ok(out)
 }
 
-const DECODERS_HEADER: &str = "\
-// GENERATED FROM app/api/src/wire.rs BY `cargo test -p suzatary-api`, beside wire.ts.
-// DO NOT EDIT: each decoder is its type's fold (`suzatary_api::wire::shape`), so a wire
-// change is one edit, in the Rust; tsc checks every decoder against the type it was read from.
-
-import d from \"../decoder\"
-import type * as w from \"./wire\"
-
-export namespace payload {
-";
-
 /// Every alias a shape names, at any depth.
-fn names<'a>(shape: &'a Shape, out: &mut Vec<&'a str>) {
+pub fn names<'a>(shape: &'a Shape, out: &mut Vec<&'a str>) {
     match shape {
         Shape::Named(name) => out.push(name),
         Shape::Array(inner) | Shape::Record(inner) => names(inner, out),
@@ -386,12 +411,13 @@ fn names<'a>(shape: &'a Shape, out: &mut Vec<&'a str>) {
 type Arm<'a> = (&'a str, Vec<&'a Field>);
 
 /// The algebra from a shape to its decoder's text, with the aliases it reads through.
-struct Fold<'a> {
+struct Fold<'a, 'h> {
     aliases: BTreeMap<&'a str, &'a Shape>,
     emitted: BTreeSet<&'a str>,
+    held: &'h [Held<'a>],
 }
 
-impl<'a> Fold<'a> {
+impl<'a> Fold<'a, '_> {
     /// `name`'s decoder, after those of the names it holds, each once.
     fn emit(
         &mut self,
@@ -399,6 +425,9 @@ impl<'a> Fold<'a> {
         seen: &mut BTreeSet<&'a str>,
         out: &mut String,
     ) -> Result<(), ShapeError> {
+        if self.elsewhere(name).is_some() {
+            return Ok(());
+        }
         let Some(shape) = self.aliases.get(name).copied() else {
             return refuse(format!("{name} is not declared"));
         };
@@ -418,6 +447,12 @@ impl<'a> Fold<'a> {
         );
         self.emitted.insert(name);
         Ok(())
+    }
+
+    /// `name`'s decoder in the file that already has it.
+    fn elsewhere(&self, name: &str) -> Option<String> {
+        let held = self.held.iter().find(|held| held.names.contains(name))?;
+        Some(format!("{}.{name}", held.namespace))
     }
 
     fn maps(
@@ -506,6 +541,18 @@ impl<'a> Fold<'a> {
         }
     }
 
+    fn named(&self, alias: &str) -> Result<String, ShapeError> {
+        if let Some(there) = self.elsewhere(alias) {
+            Ok(there)
+        } else if self.emitted.contains(alias) {
+            Ok(alias.to_owned())
+        } else if self.aliases.contains_key(alias) {
+            Ok(format!("d.lazy(() => {alias})"))
+        } else {
+            refuse(format!("{alias} is not declared"))
+        }
+    }
+
     /// `name` is the alias being declared, which a combinator needs as its type argument.
     fn decoder(&self, shape: &'a Shape, name: Option<&str>) -> Result<String, ShapeError> {
         let typed = name.map_or_else(String::new, |name| format!("<w.{name}>"));
@@ -517,11 +564,7 @@ impl<'a> Fold<'a> {
             Shape::Unknown => "d.unknown".into(),
             Shape::Null => "d.lit(null)".into(),
             Shape::Lit(text) => format!("d.lit({})", quoted(text)),
-            Shape::Named(alias) if self.emitted.contains(alias.as_str()) => alias.clone(),
-            Shape::Named(alias) if self.aliases.contains_key(alias.as_str()) => {
-                format!("d.lazy(() => {alias})")
-            }
-            Shape::Named(alias) => return refuse(format!("{alias} is not declared")),
+            Shape::Named(alias) => self.named(alias)?,
             Shape::Array(inner) => format!("d.arr({})", self.decoder(inner, None)?),
             Shape::Record(inner) => format!("d.rec({})", self.decoder(inner, None)?),
             // A term's JSON: the named fields checked, every other kept whole.
@@ -674,7 +717,32 @@ mod tests {
 
     fn decoded(declarations: &[&str], answers: &[&str]) -> Result<String, ShapeError> {
         let answers: Vec<String> = answers.iter().map(|name| (*name).to_owned()).collect();
-        decoders(declarations.iter().copied(), &answers)
+        decoders(&MODULE, &[], declarations.iter().copied(), &answers)
+    }
+
+    const MODULE: Module<'static> = Module {
+        comment: "// one\n",
+        types: "one",
+        namespace: "one",
+    };
+
+    /// A name another file has is that file's, and nothing it holds is written again.
+    #[test]
+    fn a_held_name_is_read_from_the_file_that_has_it() {
+        let held = Held {
+            namespace: "two",
+            names: BTreeSet::from(["U"]),
+        };
+        let text = decoders(
+            &MODULE,
+            &[held],
+            ["type T = { u: Array<U>, };"],
+            &["T".to_owned()],
+        )
+        .expect("prints");
+        assert!(text.contains("import two from \"./two\"\n"));
+        assert_eq!(line(&text, "T"), "d.obj<w.T>({ u: d.arr(two.U) })");
+        assert_eq!(text.matches("export const").count(), 1);
     }
 
     fn line<'t>(text: &'t str, name: &str) -> &'t str {
