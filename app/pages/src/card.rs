@@ -19,6 +19,7 @@ use suzatary_inbox::wire::inbox::{
 use suzatary_topics::wire::topics::{CardStanding, Decided, ProposalRow, ProposalState};
 use viewtree::Attr::{Class, Data, Hidden, Href, Title, Type};
 use viewtree::node::slot;
+use viewtree::state::ObjectKey;
 use viewtree::{Node, view};
 
 use crate::chrome::{Chips, link, para, prose};
@@ -224,6 +225,8 @@ pub(crate) struct Cards {
     following: BTreeMap<Key, Follow>,
     /// The answers the page sent that its row does not show a standing for yet.
     made: BTreeMap<Key, Made>,
+    /// The cards this tab said yes to, each with its row's `tries` at the tap.
+    said_yes: BTreeMap<Key, u32>,
 }
 
 /// A fix, with the card's signature when it was tapped.
@@ -486,6 +489,9 @@ impl Cards {
             }
             _ => {}
         }
+        if matches!(ev, Ev::LetGo) {
+            self.said_yes.remove(key);
+        }
         let was = self.ui(key);
         let rest = Ui::default();
         let (ui, out) = match wants(key, row, &was, ev, value) {
@@ -494,6 +500,9 @@ impl Cards {
             Wants::Answer(answer, go, secret) => {
                 self.entries.remove(key);
                 let yes = matches!(answer, Answering::Tap { .. });
+                if yes {
+                    self.said_yes.insert(key.clone(), row.tries);
+                }
                 let at = asked(key, row);
                 let hold_ms = millis(hold(&row.act, &answer));
                 self.made.remove(key);
@@ -1566,7 +1575,10 @@ impl Cards {
                 at,
             } => self.endorsed(&key, (at, note, then), a),
             Asking::LetGo { key } => pressed(&a)
-                .then(|| row(&key))
+                .then(|| {
+                    self.said_yes.remove(&key);
+                    row(&key)
+                })
                 .flatten()
                 .map(|row| {
                     let at = asked(&key, row);
@@ -1579,6 +1591,19 @@ impl Cards {
                 })
                 .unwrap_or_default(),
         }
+    }
+
+    /// What this tab began and has not seen end, such as a sign-in waiting for its provider. A page
+    /// counts these among its unanswered writes, so the reading that ends one is drawn at once.
+    pub(crate) fn running<'a>(
+        &self,
+        row: impl Fn(&Key) -> Option<&'a ProposalRow>,
+    ) -> impl Iterator<Item = ObjectKey> {
+        self.said_yes.iter().filter_map(move |(key, tries)| {
+            let r = row(key)?;
+            (r.state == ProposalState::Started && r.tries == tries + 1)
+                .then(|| ObjectKey(key.reference()))
+        })
     }
 
     /// Taps the link's card again with the link it was last tapped with.

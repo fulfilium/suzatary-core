@@ -333,15 +333,18 @@ impl Program for Settings {
 
     crate::runtime::holds_input!();
 
-    /// The reading that says the chain trusts this key answers the person's own ask, so it does not wait.
+    /// The reading that says the chain trusts this key answers the person's own ask, and so does
+    /// the one that ends a sign-in they began, so neither waits.
     fn unanswered(m: &Model) -> BTreeSet<ObjectKey> {
-        match &m.pairing {
+        let pairing = match &m.pairing {
             Pairing::Asked {
                 trust: Trust::Code(name) | Trust::Key(name),
                 ..
-            } => BTreeSet::from([ObjectKey(name.clone())]),
-            Pairing::Closed | Pairing::Open { .. } => BTreeSet::new(),
-        }
+            } => Some(ObjectKey(name.clone())),
+            Pairing::Closed | Pairing::Open { .. } => None,
+        };
+        let running = m.cards.running(|k| m.rows.card(k));
+        running.chain(pairing).collect()
     }
 
     fn subscriptions(m: &Model) -> Listening<Hold, Ask, Stream> {
