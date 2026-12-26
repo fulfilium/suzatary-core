@@ -27,20 +27,22 @@ impl World {
     #[must_use]
     pub fn assemble(instance: &Instance, signers: Signers, peers: Peers, brain: Brain) -> Self {
         let devices = Devices::open(instance.paths.devices.clone());
+        let chains: Vec<Stores> = instance
+            .chains
+            .iter()
+            .map(|chain| Stores::of(chain, &signers))
+            .collect();
         Self {
             opened: Opened::of(
                 instance,
                 "the settings page: checking whether a declared secret resolves",
+                chains.iter(),
             ),
             peers,
             push: crate::commands::notify::push(instance, "the web app's watcher", devices.clone()),
             devices,
             brain,
-            chains: instance
-                .chains
-                .iter()
-                .map(|chain| Stores::of(chain, &signers))
-                .collect(),
+            chains,
             signers,
         }
     }

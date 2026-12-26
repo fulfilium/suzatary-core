@@ -240,7 +240,11 @@ pub struct Opened {
 impl Opened {
     /// Every interpreter the instance file chooses, the secret store's audit saying `asking`.
     #[must_use]
-    pub fn of(instance: &Instance, asking: &'static str) -> Self {
+    pub fn of<'a>(
+        instance: &Instance,
+        asking: &'static str,
+        chains: impl Iterator<Item = &'a Stores>,
+    ) -> Self {
         use crate::interpreters as chosen;
         let answers = Arc::new(instance.answers());
         Self {
@@ -261,7 +265,7 @@ impl Opened {
             drive: DriveAccess::of(instance),
             junk: chosen::junk(instance),
             sync: chosen::mail_sync(instance),
-            health: DeclaredHealth::of(instance),
+            health: DeclaredHealth::of(instance, chains),
             older: chosen::older(instance),
             uploads: chosen::upload_store(instance),
             upload_index: chosen::upload_index(instance),
@@ -291,7 +295,7 @@ impl Opened {
     pub fn secretary<'a>(&'a self, stores: &'a Stores, model: &'a dyn Model) -> Secretary<'a> {
         let grounds = &self.grounds;
         Secretary {
-            chain: &stores.chain,
+            chain: &*stores.chain,
             corpus: &grounds.corpus,
             mail: &grounds.mail,
             repository: &grounds.repository,
@@ -330,7 +334,7 @@ impl Opened {
 pub struct Stores {
     pub policy: ChainPolicy,
     /// Every append the box makes is signed.
-    pub(crate) chain: Signing<Objects<ChainEvent>>,
+    pub(crate) chain: Arc<Signing<Objects<ChainEvent>>>,
 }
 
 impl Stores {
@@ -339,12 +343,12 @@ impl Stores {
     pub fn of(chain: &ChainDir, signers: &Signers) -> Self {
         Self {
             policy: chain.policy.clone(),
-            chain: Instance::writer_of(
+            chain: Arc::new(Instance::writer_of(
                 chain,
                 signers,
                 &chain.owner,
                 crate::commands::door::Opened::ByTheBox,
-            ),
+            )),
         }
     }
 }
