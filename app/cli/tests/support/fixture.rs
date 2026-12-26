@@ -226,7 +226,9 @@ pub fn build(args: &Args) -> anyhow::Result<()> {
         std::io::Write::write_all(&mut file, settings_fcm().as_bytes())?;
         secretspec(root)?;
     }
-    standing_cards(root, *connected)?;
+    for connected in connected {
+        standing_cards(root, *connected)?;
+    }
     // The fixture adopts signatures as a box's first writer does: every chain registers the
     // box's key and the agent's, and its epoch makes what was built above history.
     let signers = fixture_signers()?;
@@ -599,7 +601,6 @@ fn secretspec(root: &Path) -> anyhow::Result<()> {
 
 fn standing_cards(root: &Path, connected: Connected) -> anyhow::Result<()> {
     match connected {
-        Connected::Nothing => Ok(()),
         Connected::Calendar => a_connected_calendar(root),
         Connected::Gmail => {
             let mut file = std::fs::OpenOptions::new()
@@ -1709,10 +1710,10 @@ pub struct Args {
     /// card that connects a model.
     #[arg(long, value_enum, default_value_t = Model::Answers)]
     model: Model,
-    /// What is connected beyond the fixture's own: `calendar` connects one whose link is not
-    /// set and leaves its removal standing as a card.
-    #[arg(long, value_enum, default_value_t = Connected::Nothing, requires = "settings")]
-    connected: Connected,
+    /// What is connected beyond the fixture's own, comma-separated: `calendar` connects one whose
+    /// link is not set and leaves its removal standing as a card.
+    #[arg(long, value_enum, value_delimiter = ',', requires = "settings")]
+    connected: Vec<Connected>,
     /// Which of the cast's todos the life chain holds.
     #[arg(long, value_enum, default_value_t = Stock::Cast)]
     stock: Stock,
@@ -2339,8 +2340,6 @@ impl Sealed {
 /// What a fixture has connected beyond its own tables.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
 pub enum Connected {
-    /// Nothing more.
-    Nothing,
     /// A calendar whose link is not set, and its removal standing.
     Calendar,
     /// Two Gmail tables of one bundle, whose one client the box asks for.
