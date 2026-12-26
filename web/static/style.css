@@ -3398,16 +3398,21 @@ h1[tabindex="-1"]:focus {
   margin: var(--s-near) 0 0;
 }
 
-/* The items are plain lines under their head, not the cards of a list to press. */
+/* The items are plain lines with a bullet under their head, not the cards of a list to press. */
 .erasepart > .prosopon-pile {
+  padding-left: var(--s-3);
   background: none;
   color: inherit;
+  list-style: disc;
+}
+
+.erasepart > .prosopon-pile > * {
+  display: list-item;
 }
 
 .erasepart > .prosopon-pile > * > * {
   min-height: 0;
-  padding: 0 0 0 var(--s-3);
-  font: inherit;
+  padding: 0;
 }
 
 .erasepart > .prosopon-pile > * + *::before {
