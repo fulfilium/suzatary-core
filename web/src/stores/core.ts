@@ -285,11 +285,11 @@ export interface Readings {
   free: () => void;
 }
 
-// A chain the box has not yet said whom it believes is not held, and leaves nothing out of a reading: its own reading
-// answers that it is not held.
+// A chain the box has not yet said whom it believes, or one still waiting for objects, is not held, and leaves nothing
+// out of a reading: its own reading answers that it is not held, and the sync mark says what it waits for.
 const Held = (chain: string): d.Decoder<excluded.Told> =>
   d.alt(
-    d.map(d.lit("Unheard"), () => excluded.NOTHING),
+    d.map(d.lit("Unheld"), () => excluded.NOTHING),
     d.alt(
       d.map(obj<{ why: string }>({ why: str }), (h) => excluded.told(excluded.NONE, [{ chain, why: h.why }])),
       d.map(Tipped, (t) => excluded.told(t.excluded)),
@@ -752,17 +752,26 @@ export const heldBy = (b: Blocks, answers: readonly Words[]): string[] => checke
 export const sweptBy = (b: Blocks, held: readonly string[], kept: readonly string[]): string[] =>
   checked("blocks swept", b.swept(JSON.stringify(held), JSON.stringify(kept)), arr(str));
 
-/** One store's sync as the page draws it: its sentence and its bytes. */
-export type BarLine = { readonly said: string; readonly done: number; readonly needed: number };
-const BarLines: d.Decoder<BarLine[]> = arr(obj<BarLine>({ said: str, done: num, needed: num }));
+/** A sync as the page draws it: bytes under way and their sentence, or what a chain still waits for. */
+export type BarLine =
+  | { readonly type: "Syncing"; readonly said: string; readonly done: number; readonly needed: number }
+  | { readonly type: "Waiting"; readonly said: string };
+const BarLines: d.Decoder<BarLine[]> = arr(d.sum<BarLine, "type">("type", { Syncing: { said: str, done: num, needed: num }, Waiting: { said: str } }));
 
-/** `told`: the lines to draw once a store's sync event moved them, `undefined` when they did not (`app/wasm/src/bars.rs`). */
+/** What happened to a store's or a chain's sync, as `app/wasm/src/bars.rs` reads it. */
+export type SyncTold =
+  | { readonly of: "Store"; readonly name: stores.Name; readonly event: stores.Sync }
+  | { readonly of: "Chain"; readonly name: string; readonly event: stores.Sync }
+  | { readonly of: "Lacks"; readonly chain: string; readonly objects: number }
+  | { readonly of: "Anew"; readonly chain: string };
+
+/** `told`: the lines to draw once a sync's event moved them, `undefined` when they did not (`app/wasm/src/bars.rs`). */
 export interface Bars {
   told: (told: string) => string | undefined;
   free: () => void;
 }
-export const barsToldIn = (b: Bars, name: stores.Name, event: stores.Sync): readonly BarLine[] | null => {
-  const all = b.told(JSON.stringify({ name, event }));
+export const barsToldIn = (b: Bars, told: SyncTold): readonly BarLine[] | null => {
+  const all = b.told(JSON.stringify(told));
   return all === undefined ? null : checked("sync bars", all, BarLines);
 };
 

@@ -49,7 +49,7 @@ let releaseOffline: () => Promise<void> = async () => {};
  * hidden; the next page reads the store from the box again. `content` also empties the fetched literals. The box never
  * held what a shot left unsent or refused, so the next shot starts from the box's own state.
  */
-async function dropReplica(page: Page, store: "inbox" | "lines", content: boolean): Promise<void> {
+async function dropReplica(page: Page, store: "inbox" | "lines" | "chain/life", content: boolean): Promise<void> {
   await page.resumeRequests();
   await page.navigate(`${WRITE_BASE}/api/about`);
   await page.evaluate(`new Promise((done, fail) => {
@@ -2608,6 +2608,48 @@ const SHOTS: readonly Shot[] = [
     undo: async (page: Page): Promise<void> => {
       await page.resumeRequests();
       await dropReplica(page, "inbox", false);
+    },
+  })),
+  // A chain that lacks objects, and one that is damaged: the Todos page of a device while its data comes, the same device
+  // when the box gives it no more, and one whose stored copy reads as nothing. The sync mark or the red note says which.
+  ...(["chain-getting", "chain-waiting", "chain-damaged"] as const).map((name): Shot => ({
+    name,
+    hash: "#/",
+    ready: `document.querySelectorAll(".tree .row").length > 0`,
+    base: WRITE_BASE,
+    phoneOnly: true,
+    split: true,
+    act: async (page: Page): Promise<void> => {
+      await dropReplica(page, "chain/life", true);
+      if (name === "chain-getting") held = await page.holdRequests(["/api/life/content"]);
+      if (name === "chain-waiting") await page.failRequests(["/api/life/content"]);
+      if (name === "chain-damaged") {
+        // A snapshot that is no snapshot, put where the device's copy of the chain is read from.
+        await page.evaluate(`new Promise((done, fail) => {
+          const open = indexedDB.open("suzatary");
+          open.onerror = () => fail(String(open.error));
+          open.onsuccess = () => {
+            const tx = open.result.transaction("replica", "readwrite");
+            tx.objectStore("replica").put({ through: 1, bytes: new Uint8Array([4, 0, 0, 0, 255, 255, 255, 255]) }, "chain/life/snapshot");
+            tx.oncomplete = () => (open.result.close(), done(true));
+            tx.onerror = () => fail(String(tx.error));
+          };
+        })`);
+      }
+      await page.navigate(`${WRITE_BASE}/#/`);
+      const said = {
+        "chain-getting": [".syncline", "Syncing My todos"],
+        "chain-waiting": [".syncline", "Part of My todos is not on this device yet"],
+        "chain-damaged": ["#excluded", "needs you"],
+      }[name];
+      // Said, and still said a second on: a refused fetch is asked again at once by each reader, so the line turns at first.
+      const says = `[...document.querySelectorAll("${said[0]}")].some((e) => e.textContent.includes("${said[1]}"))`;
+      await page.waitFor(`new Promise((ok) => { if (!${says}) ok(false); else setTimeout(() => ok(${says}), 1000); })`, { timeout: 20000 });
+    },
+    undo: async (page: Page): Promise<void> => {
+      await held();
+      held = async () => {};
+      await dropReplica(page, "chain/life", true);
     },
   })),
   /** The second chain's list, reached by the chain picker in More. */
