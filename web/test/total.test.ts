@@ -9,7 +9,7 @@ import { createRequire } from "node:module"
 import { readFileSync } from "node:fs"
 
 import type { Core, Lines, Named, Proposals } from "../src/stores/core"
-import type stores from "../src/stores/stores"
+import type { SyncEvent } from "../src/wire/generated/core"
 import { BOX_INBOX_NODES, entriesOf, heldChain, inboxStoreOf, restsOn } from "./held"
 import { barsToldIn, conversationOf, excludedOf, holdIn, inboxOf, linesLeft, listingOf, objectsOf, searchOf, toldIn } from "../src/stores/core"
 import excluded from "../src/stores/excluded"
@@ -116,7 +116,7 @@ test("law: a chain held over an unreadable print reads what it can, and the set 
 test("the page reads the lines the core's bars print, a store's sync said in kilobytes below a tenth of a megabyte", () => {
   const bars = new core.Bars()
   try {
-    const inbox = (event: stores.Sync) => barsToldIn(bars, { of: "Store", name: "inbox", event })
+    const inbox = (event: SyncEvent) => barsToldIn(bars, { of: "Store", name: "inbox", event })
     assert.equal(inbox({ type: "Pulled" }), null)
     assert.deepEqual(inbox({ type: "Piece", size: 40_000, weight: 2_000 }), [{ type: "Syncing", said: "Syncing the inbox · 2 of 40 KB", done: 2_000, needed: 40_000 }])
     assert.deepEqual(inbox({ type: "Pulled" }), [])

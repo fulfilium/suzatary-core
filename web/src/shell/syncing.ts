@@ -2,7 +2,7 @@ import { el } from "../view/dom"
 import { percent } from "../view/format"
 import pie from "../view/pie"
 import settled from "../prosopon/settled"
-import type { BarLine } from "../stores/core"
+import type { BarLine } from "../wire/generated/core"
 
 export namespace syncing {
   type Syncing = Extract<BarLine, { readonly type: "Syncing" }>

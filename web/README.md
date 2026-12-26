@@ -10,12 +10,14 @@ the laws no test can check, and `docs/TS-STYLE.md` its layout rules.
   loads `src/boot.ts`, which loads `src/main.ts`; `src/sw.ts` is the service worker, which keeps
   the shell and nothing else.
 - The page talks to the box only through the routes `src/wire/api.ts` names; the wire types and
-  their decoders are generated from `app/api/src/wire.rs` by `scripts/wire.sh`.
+  their decoders are generated from `app/api/src/wire.rs` by `scripts/wire.sh`, and those of the
+  core's answers from `app/wasm/src/surface.rs`.
 
 ## Depends on
 
 - `app/api`: the generated wire types (`src/wire/generated/`).
-- `app/wasm`: the evaluator the tab runs (`prodrome_bg.wasm`), the same core as the box.
+- `app/wasm`: the evaluator the tab runs (`prodrome_bg.wasm`), the same core as the box, and the
+  generated types of its answers.
 - `app/pages` and the framework `viewtree`: the pages compiled to wasm (`views_bg.wasm`) and the patches
   the painter applies (`src/prosopon/painter`, written by `scripts/web-inputs.sh`, not committed).
 - `typeset` (`typeset_bg.wasm`) and the design system `typst-design`.

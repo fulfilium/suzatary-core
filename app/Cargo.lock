@@ -5796,6 +5796,7 @@ dependencies = [
  "suzatary-topics",
  "suzatary-triage",
  "thiserror",
+ "ts-rs",
  "wasm-bindgen",
 ]
 

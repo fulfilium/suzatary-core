@@ -18,6 +18,7 @@ use suzatary_store::replica::objects::{self, Move, Object, Objects};
 use suzatary_store::replica::writes::{Answer, Refusal};
 use suzatary_store::snapshot;
 use suzatary_stores::asks::{AskEvent, AskVocabulary};
+use ts_rs::TS;
 use wasm_bindgen::JsError;
 
 use suzatary_store::replica::pull::Shape;
@@ -590,10 +591,16 @@ impl<E: Opened, N: Rows<E>, const SIGNATURES: bool> Store<E, N, SIGNATURES> {
         let named = |lacks: Vec<Lack<'_>>| {
             lacks
                 .into_iter()
-                .map(|l| serde_json::json!({ "hash": l.hash.to_hex(), "size": l.size }))
-                .collect::<Vec<_>>()
+                .map(|l| Needed {
+                    hash: l.hash.to_hex(),
+                    size: l.size,
+                })
+                .collect()
         };
-        json(&serde_json::json!({ "first": named(first), "rest": named(rest) }))
+        json(&Lacking {
+            first: named(first),
+            rest: named(rest),
+        })
     }
 }
 
@@ -693,6 +700,20 @@ impl<E: Opened, N: Rows<E>, const SIGNATURES: bool> Store<E, N, SIGNATURES> {
 
 pub(crate) fn framed<N: Printed>(m: &Move<N>) -> Result<Vec<u8>, JsError> {
     objects::frame(m).map_err(|e| refused(e.to_string()))
+}
+
+/// A literal a reading lacks: its name, and its size in bytes.
+#[derive(serde::Serialize, TS)]
+pub(crate) struct Needed {
+    hash: String,
+    size: usize,
+}
+
+/// The literals a reading lacks: the frontiers' first, then the rest.
+#[derive(serde::Serialize, TS)]
+pub(crate) struct Lacking {
+    first: Vec<Needed>,
+    rest: Vec<Needed>,
 }
 
 /// What the Prodrome's `append` answers.

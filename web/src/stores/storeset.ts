@@ -2,7 +2,8 @@
 // and what moved. The page holds none of it.
 
 import { CoreError, unansweredOf } from "./core"
-import type { AskStore, BarLine, Core, Lines, ObjectStore, Proposals, Sealed, SyncTold, TopicReading, TopicStore } from "./core"
+import type { AskStore, Core, Lines, ObjectStore, Proposals, Sealed, TopicReading, TopicStore } from "./core"
+import type { BarLine, SyncEvent, SyncTold } from "../wire/generated/core"
 import type excluded from "./excluded"
 import type heads from "../prodrome/heads"
 import ownlines from "./ownlines"
@@ -150,7 +151,7 @@ export namespace storeset {
     chains: () => readonly content.Owner[] | null,
     synced: (told: SyncTold) => void,
   ): T => {
-    const bars = (name: stores.Name, event: stores.Sync): void => synced({ of: "Store", name, event })
+    const bars = (name: stores.Name, event: SyncEvent): void => synced({ of: "Store", name, event })
     // A store a later epoch started over no longer holds what a reading was ready over, so every reading of it waits
     // again, as for a store never landed, until a pull of it ends whole.
     const replaced = (name: stores.Name) => (): void => {

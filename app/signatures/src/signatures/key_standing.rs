@@ -1,7 +1,8 @@
 use serde::Serialize;
+use ts_rs::TS;
 
 /// One key's standing for one actor in one prodrome, as the reader's registrar counts it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, TS)]
 #[serde(rename_all = "lowercase")]
 pub enum KeyStanding {
     /// No `KeyAdded` that counts registers it: what it signs proves nothing.

@@ -26,7 +26,7 @@ use suzatary_lines::secretary::held_replica::Ruling;
 use suzatary_lines::secretary::held_replica::Seeking;
 use suzatary_lines::secretary::held_replica::Whole;
 use suzatary_lines::secretary::outlines::{Nodes, Scope};
-use suzatary_lines::wire::lines::{NodeHeader, SkeletonScope};
+use suzatary_lines::wire::lines::{NodeHeader, SkeletonNode, SkeletonScope};
 use suzatary_memory::secretary::copied::Copied;
 use suzatary_memory::secretary::locked_text::KeyName;
 use suzatary_topics::secretary::readings::{self, DEFAULT_TURN_WINDOW, Dress, Window};
@@ -36,6 +36,7 @@ use suzatary_topics::wire::topics::{
     ConversationPayload, ConversationRow, ConversationsPayload, Counted, MemoryPayload,
     ProposalRow, RowWords, Speaker, TurnRow,
 };
+use ts_rs::TS;
 use wasm_bindgen::prelude::*;
 
 use crate::decision::{Why, card_standings};
@@ -45,10 +46,41 @@ use suzatary_store::replica::journal;
 use suzatary_topics::secretary::decided;
 
 /// A rendered block a device keeps, and the keys whose words it copies (`HeldLines::sealed`).
-#[derive(serde::Serialize, serde::Deserialize)]
-struct Recorded {
+#[derive(serde::Serialize, serde::Deserialize, TS)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Recorded {
+    pub(crate) key: String,
+    pub(crate) seals: Vec<String>,
+}
+
+/// A block a device would keep, and the slot the box drew it for.
+#[derive(serde::Deserialize, TS)]
+pub(crate) struct AskedCopy {
     key: String,
-    seals: Vec<String>,
+    copied: suzatary_api::wire::BlockCopied,
+}
+
+/// How many nodes a scope lacks the print of, and how many of them are lines.
+#[derive(serde::Serialize, TS)]
+pub(crate) struct Lacks {
+    nodes: usize,
+    lines: usize,
+}
+
+/// The names whose content the device keeps, and the nodes it fetches ahead of being asked.
+#[derive(serde::Serialize, TS)]
+pub(crate) struct Ahead<'a> {
+    keep: Vec<String>,
+    ahead: Vec<&'a SkeletonNode>,
+}
+
+/// The conversations, the title lines to fetch before the list is drawn again, and the rows it
+/// draws with their words.
+#[derive(serde::Serialize, TS)]
+pub(crate) struct Listing {
+    list: ConversationsPayload,
+    need: Vec<SkeletonNode>,
+    words: Vec<String>,
 }
 
 /// The key names `names` as the record of a copy; none is [`Copied::NoSlot`].
@@ -77,8 +109,8 @@ fn answer_prefix() -> String {
 
 /// A block of a model's answer as a page asks the box for its HTML, and the slot of the turn it
 /// was drawn for: a block the device already holds is a copy of that slot's words too.
-#[derive(serde::Serialize)]
-struct AnsweredBlock<'a> {
+#[derive(serde::Serialize, TS)]
+pub(crate) struct AnsweredBlock<'a> {
     conversation: &'a str,
     source: &'a str,
     key: String,
@@ -281,7 +313,10 @@ impl Lines {
                 )
             })
             .count();
-        json(&serde_json::json!({ "nodes": lacking.len(), "lines": lines }))
+        json(&Lacks {
+            nodes: lacking.len(),
+            lines,
+        })
     }
 
     /// Whether the skeleton holds a line of conversation `id`.
@@ -305,10 +340,10 @@ impl Lines {
             None => Quota::Unknown,
         };
         let plan = self.0.plan(quota);
-        json(&serde_json::json!({
-            "keep": plan.keep.iter().map(|name| name.to_hex()).collect::<Vec<_>>(),
-            "ahead": plan.ahead,
-        }))
+        json(&Ahead {
+            keep: plan.keep.iter().map(|name| name.to_hex()).collect(),
+            ahead: plan.ahead,
+        })
     }
 
     /// Every conversation the skeleton holds, newest first, each row's words as far as the prints
@@ -346,8 +381,8 @@ impl Lines {
                 })
                 .collect()
         };
-        let words: Vec<&str> = words.iter().map(|c| c.id.as_str()).collect();
-        json(&serde_json::json!({ "list": list, "need": need, "words": words }))
+        let words = words.iter().map(|c| c.id.as_str().to_owned()).collect();
+        json(&Listing { list, need, words })
     }
 
     /// Whether a round of conversation `id` touches the reference `about`: one boolean, whatever
@@ -404,7 +439,7 @@ impl Lines {
         whole: bool,
     ) -> Result<Read, JsError> {
         let id = ConversationId::new(id).map_err(|e| refused(e.to_string()))?;
-        let asked: Asked = parsed("window", asked)?;
+        let asked: AskedWindow = parsed("window", asked)?;
         let Page {
             offsets,
             given,
@@ -590,16 +625,11 @@ impl Lines {
     /// where a slot it copies is sealed under a key held (`HeldLines::sealed`), so a block of words
     /// an erasure let go is kept nowhere, whenever its answer lands.
     pub fn copies(&self, asked: &str) -> Result<String, JsError> {
-        #[derive(serde::Deserialize)]
-        struct Asked {
-            key: String,
-            copied: suzatary_api::wire::BlockCopied,
-        }
-        let asked: Vec<Asked> = parsed("copies", asked)?;
+        let asked: Vec<AskedCopy> = parsed("copies", asked)?;
         let answer = answer_prefix();
         let kept = asked
             .into_iter()
-            .map(|Asked { key, copied }| {
+            .map(|AskedCopy { key, copied }| {
                 if !key.starts_with(&answer) {
                     return Ok(Some(Recorded {
                         key,
@@ -847,8 +877,9 @@ fn ruled(
 }
 
 /// A window as a page asks for it.
-#[derive(serde::Deserialize)]
-struct Asked {
+#[derive(serde::Deserialize, TS)]
+#[ts(optional_fields)]
+pub(crate) struct AskedWindow {
     before: Option<usize>,
     limit: Option<usize>,
     about: Option<String>,
@@ -873,14 +904,14 @@ struct Given {
 }
 
 /// A card the box draws, and the print of the row it draws it from.
-#[derive(serde::Serialize)]
-struct Drawing<'a> {
+#[derive(serde::Serialize, TS)]
+pub(crate) struct Drawing<'a> {
     from: String,
     row: &'a ProposalRow,
 }
 
-#[derive(serde::Serialize)]
-struct WindowSaid<'a> {
+#[derive(serde::Serialize, TS)]
+pub(crate) struct WindowSaid<'a> {
     about: About,
     blocks: Vec<AnsweredBlock<'a>>,
     /// The cards the box would draw that the page already holds, each with its tap as this device holds it.

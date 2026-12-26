@@ -535,30 +535,32 @@
           '';
           meta.description = "The TypeScript for Suzatary's wire, generated from suzatary-api";
         };
-        # THE PAGES' BOUNDARY TYPES (`app/pages/tests/boundary.rs`): what a host hands each page
-        # of `app/pages` and what the page asks of it, from the model crates' sources, so the wire's own derivation
-        # stays the model crates' alone.
-        suzatary-pages-ts = modelCrate {
-          pname = "suzatary-pages-ts";
+        # THE BROWSER CRATES' TYPESCRIPT, each printed by one test of its crate from its sources and the model
+        # crates', so the wire's own derivation stays the model crates' alone: the pages' boundary
+        # (`app/pages/tests/boundary.rs`) and the surface of the tab's core (`app/wasm/src/surface.rs`).
+        browserTs = { crate, test, files }: modelCrate {
+          pname = "suzatary-${crate}-ts";
           src = lib.fileset.toSource {
             root = ./.;
-            fileset = lib.fileset.unions [ modelFiles ./app/pages ];
+            fileset = lib.fileset.unions [ modelFiles (./app + "/${crate}") ];
           };
           doCheck = false;
           doNotPostBuildInstallCargoBinaries = true;
           buildPhase = ''
             runHook preBuild
             mkdir -p $out
-            TS_RS_EXPORT_DIR=$out cargo test --offline -p suzatary-pages --test boundary -- generates
+            TS_RS_EXPORT_DIR=$out cargo test --offline -p suzatary-${crate} ${test}
             runHook postBuild
           '';
           installPhase = ''
             runHook preInstall
-            test -s $out/pages.ts
+            ${lib.concatMapStringsSep "\n" (file: "test -s $out/${file}") files}
             runHook postInstall
           '';
-          meta.description = "The TypeScript of the pages' boundary, generated from suzatary-pages";
+          meta.description = "The TypeScript generated from suzatary-${crate}";
         };
+        suzatary-pages-ts = browserTs { crate = "pages"; test = "--test boundary -- generates"; files = [ "pages.ts" ]; };
+        suzatary-wasm-ts = browserTs { crate = "wasm"; test = "--lib -- surface::generates"; files = [ "core.ts" "answers.ts" ]; };
         # THE FRAMEWORK'S TYPESCRIPT, from its input: the five contract files (`viewtree.ts`, `prosopon.ts`, `components.ts`, `sourcefield.ts`, `tileshost.ts`) that `pages.ts`
         # and the web import, and the page runtime (`web/src/prosopon`) `scripts/web-inputs.sh` puts in the checkout.
         suzatary-framework-ts = prosopon.packages.${system}.prosopon-ts;
@@ -574,7 +576,7 @@
         '';
         suzatary-web-ts = pkgs.symlinkJoin {
           name = "suzatary-web-ts";
-          paths = [ suzatary-wire-ts suzatary-pages-ts suzatary-framework-ts ];
+          paths = [ suzatary-wire-ts suzatary-pages-ts suzatary-wasm-ts suzatary-framework-ts ];
         };
 
         # THE FRONTEND BUNDLE, AS A BUILD: content-addressed, so a rebuild in a dev checkout cannot
@@ -764,7 +766,7 @@
           inherit suzatary-wasm-deps suzatary-wasm-libs suzatary-views-wasm-libs suzatary-model-deps;
           inherit suzatary-wasm-dev-deps suzatary-wasm-dev-libs suzatary-views-wasm-dev-libs;
           inherit suzatary-wire-ts;
-          inherit suzatary-pages-ts suzatary-web-ts;
+          inherit suzatary-pages-ts suzatary-wasm-ts suzatary-web-ts;
           inherit suzatary-framework-web suzatary-framework-ts;
           inherit suzatary-web;
           inherit suzatary-vector-json;

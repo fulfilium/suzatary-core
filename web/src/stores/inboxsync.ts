@@ -4,6 +4,7 @@
 // content the core lacks is fetched, the open proposals' first, until it lacks none.
 
 import type { Proposals } from "./core"
+import type { SyncEvent } from "../wire/generated/core"
 import type excluded from "./excluded"
 import type stores from "./stores"
 import type { Fetches } from "../prodrome/content"
@@ -20,7 +21,7 @@ import time from "../app/time"
 export namespace inboxsync {
   export type Effects = {
     readonly told: (reader: string, left: excluded.Told) => void
-    readonly bars: (name: stores.Name, e: stores.Sync) => void
+    readonly bars: (name: stores.Name, e: SyncEvent) => void
     readonly moved: () => void
     readonly replaced: () => void
     // The device's content rows no store keeps dropped, once every store has heard the box (`content.keepOnly`).

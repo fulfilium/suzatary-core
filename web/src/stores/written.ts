@@ -3,7 +3,7 @@
 
 import type { Core, Written } from "./core"
 import replicasync, { type Stepped } from "../prodrome/replicasync"
-import { CoreError, signedObject } from "./core"
+import { signedObject } from "./core"
 import signer from "./signer"
 import type uploads from "./uploads"
 import clock from "../algebra/clock"
@@ -11,6 +11,8 @@ import lo from "../algebra/lo"
 import d from "../wire/decoder"
 import http from "../wire/http"
 import type { ReceiptPayload } from "../wire/generated/wire"
+import type { ToTell } from "../wire/generated/core"
+import answers from "../wire/generated/answers"
 
 export namespace written {
   // A store this tab writes: each slot's key travels beside its writes, a chain's writes are signed only under the root
@@ -67,19 +69,9 @@ export namespace written {
   // In posts the box takes whole, each change beside its signatures, and each line beside its slots' keys, which
   // travel beside the objects and never in one. `uploads` are the files a line names, which the box holds before it takes it.
   type Posted = { hash: string; literal: string; keys: readonly string[]; uploads: readonly string[] }
-  const Unsent = d.json(d.arr(d.arr(d.obj<Posted>({ hash: d.str, literal: d.str, keys: d.arr(d.str), uploads: d.arr(d.str) }))))
+  const Unsent = d.arr(d.arr(d.obj<Posted>({ hash: d.str, literal: d.str, keys: d.arr(d.str), uploads: d.arr(d.str) })))
   const READY: uploads.Ready = { type: "Ready" }
-  const Names = d.json(d.arr(d.str))
-  const Changes = d.json(d.arr(d.obj<{ hash: string; literal: string }>({ hash: d.str, literal: d.str })))
-  const read = <A>(what: string, decoded: lo.Settled<A>): A => {
-    if (decoded.type === "Val") return decoded.v
-    throw new CoreError(`${what}: unexpected shape (${decoded.e})`)
-  }
-  // The core's `Telling` answers these.
-  type Told = { readonly said: readonly string[]; readonly seen: readonly string[] }
-  const Told = d.json(d.obj<Told>({ said: d.arr(d.str), seen: d.arr(d.str) }))
-  type Failed = { readonly type: "Stop"; readonly said: readonly string[] } | { readonly type: "Refuse" }
-  const Failed = d.json(d.sum<Failed, "type">("type", { Stop: { said: d.arr(d.str) }, Refuse: {} }))
+  const Changes = d.arr(d.obj<{ hash: string; literal: string }>({ hash: d.str, literal: d.str }))
   // The worker has no window: its own timers.
   const TIMERS: clock.Timers = { now: () => Date.now(), set: (k, ms) => Number(setTimeout(k, ms)), clear: h => clearTimeout(h) }
 
@@ -98,7 +90,7 @@ export namespace written {
     }
 
     const telling = new core.Telling()
-    const told = async (e: Entry, made: Told): Promise<void> => {
+    const told = async (e: Entry, made: ToTell): Promise<void> => {
       if (e.settle === undefined) for (const sentence of made.said) say(sentence)
       if (made.seen.length > 0) await e.told?.seen(made.seen)
     }
@@ -110,14 +102,14 @@ export namespace written {
       await e.stepped(made)
       if (e.drawn !== undefined) return
       const device = e.told === undefined ? undefined : JSON.stringify([...(await e.told.told())])
-      await told(e, read("told", Told(telling.settled(e.noun, before, e.store.refusals(), e.store.waiting(), device))))
+      await told(e, d.orThrow("told", telling.settled(e.noun, before, e.store.refusals(), e.store.waiting(), device), answers.ToTell))
     }
 
     const said = async (name: N): Promise<void> => {
       const e = entry(name)
       if (e.told === undefined) return
       const device = JSON.stringify([...(await e.told.told())])
-      await told(e, read("told", Told(telling.loaded(e.noun, e.store.refusals(), e.store.waiting(), device))))
+      await told(e, d.orThrow("told", telling.loaded(e.noun, e.store.refusals(), e.store.waiting(), device), answers.ToTell))
       retried(name)
     }
 
@@ -136,7 +128,7 @@ export namespace written {
     }
     const signatures = (name: N): Promise<Signed<Stepped>> => {
       const e = entry(name)
-      return signing(name, () => read("unsigned", Names(e.store.unsigned())), literal => e.store.signed(literal))
+      return signing(name, () => d.orThrow("unsigned", e.store.unsigned(), d.arr(d.str)), literal => e.store.signed(literal))
     }
     const signIn = async (name: N): Promise<void> => {
       const signed = await signatures(name)
@@ -144,7 +136,7 @@ export namespace written {
       if (signed.type === "Partly") throw new Error(signed.why)
     }
     const own = async (name: N, store: Appends, events: readonly string[], kept: (frame: Uint8Array) => Promise<void>): Promise<Signed<string> & { readonly changes: readonly string[] }> => {
-      const changes = read("changes", Changes(store.append(JSON.stringify(events))))
+      const changes = d.orThrow("changes", store.append(JSON.stringify(events)), Changes)
       if (changes.length === 0) return { type: "Signed", made: [], changes: [] }
       const signed = await signing(name, () => changes.map(c => c.hash), literal => literal)
       await kept(store.writing(JSON.stringify([...changes.map(c => c.literal), ...signed.made])))
@@ -164,7 +156,7 @@ export namespace written {
       lanes.set(name, next.catch(() => {}))
       return next
     }
-    const held = (name: N): readonly string[] => read("unsent", Unsent(entry(name).store.unsent())).flat().map(o => o.hash)
+    const held = (name: N): readonly string[] => d.orThrow("unsent", entry(name).store.unsent(), Unsent).flat().map(o => o.hash)
     // The box's side each store's last hand-over posted over; the same side would answer the same.
     const over = new Map<N, string>()
     const heard = (name: N): void => {
@@ -181,7 +173,7 @@ export namespace written {
       if (e.signs() === "Unknown") return "Whole"
       const postings = await e.exclusive(async () => {
         await signIn(name)
-        return read("unsent", Unsent(e.store.unsent()))
+        return d.orThrow("unsent", e.store.unsent(), Unsent)
       })
       over.set(name, e.store.since())
       for (const posting of postings) {
@@ -201,7 +193,7 @@ export namespace written {
           await e.exclusive(() => settled(e, () => e.store.answered(JSON.stringify(receipt))))
         } catch (x: unknown) {
           const why = lo.reason(x)
-          const then = read("failed", Failed(telling.failed(e.noun, x instanceof http.ApiError ? x.status : undefined, why)))
+          const then = d.orThrow("failed", telling.failed(e.noun, x instanceof http.ApiError ? x.status : undefined, why), answers.PostFailed)
           switch (then.type) {
             case "Stop":
               for (const sentence of then.said) say(sentence)
