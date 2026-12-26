@@ -426,10 +426,7 @@ pub fn search<S: std::borrow::Borrow<Stored>>(
 /// reads, the rounds `conversation` keeps for that reference and nothing of them.
 #[must_use]
 pub fn talks(read: &Transcript, about: &Reference) -> bool {
-    let turns = &read.stored().turns;
-    about::round_spans(turns)
-        .into_iter()
-        .any(|span| about::round_touches(turns, span, about))
+    about::talk(read.stored(), about).contains(&true)
 }
 
 /// One window of a conversation; a line the inbox cannot place goes in `unplaced`, never dropped.
@@ -449,12 +446,7 @@ pub fn conversation(
     let spans = about::round_spans(&stored.turns);
     let touched: Vec<bool> = window.about.as_ref().map_or_else(
         || vec![true; spans.len()],
-        |reference| {
-            spans
-                .iter()
-                .map(|&span| about::round_touches(&stored.turns, span, reference))
-                .collect()
-        },
+        |reference| about::talk(stored, reference),
     );
     let before = window.before.unwrap_or(total_turns).min(total_turns);
     let (selected, first, total) =
