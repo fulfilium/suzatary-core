@@ -1,6 +1,6 @@
-//! The secretary reviews the triage agent's open cards: it may withdraw a card and never
-//! performs one, which is the owner's tap alone, and a failed review leaves every card open. A
-//! hold is derived from what is still open when the round ends.
+//! The secretary reviews the triage agent's open cards: it may withdraw a card or correct
+//! it and never performs one, which is the owner's tap alone, and a failed review leaves every
+//! card open. A hold is derived from what is still open when the round ends.
 
 use super::Bound;
 use super::daily::{Run, begin, daily_round};
@@ -56,7 +56,8 @@ pub(crate) fn noticed<T>(caps: &Secretary<'_>, zone: Zone, run: impl FnOnce() ->
 pub struct Reviewed {
     pub stored: Stored,
     pub rounds: usize,
-    /// The lines this review wrote, in order: withdrawn and held, with the reason.
+    /// The lines this review wrote, in order, each with the reason: a card withdrawn, or a card
+    /// left standing, corrected or as it was.
     pub decided: Vec<Review>,
     pub standing: usize,
 }
@@ -73,19 +74,26 @@ impl Reviewed {
 
 /// The question the review asks, as a person turn; the rule itself stays in `SECRETARY.md`.
 const ASK: &str = "Review the triage agent's open cards, below. Withdraw duplicates and noise \
-                   with triage_withdraw, naming the card and WHY, and leave every other card \
-                   for my tap, per \"Reviewing the agent's cards\" in your brief. Then tell me, \
-                   in a few sentences, what you withdrew and what you left for me and why. \
-                   When in doubt, leave it.";
+                   with triage_withdraw, naming the card and WHY. When a card should stand \
+                   but says something wrong, and its sources or my todos settle what is right, \
+                   correct it with triage_correct. A question only I can answer stays on its \
+                   card. Leave every other card for my tap, per \"Reviewing the agent's cards\" \
+                   in your brief. Then tell me, in a few sentences, what you withdrew, what you \
+                   corrected, and what you left for me and why. When in doubt, leave it.";
 
 const UNSPOKEN: &str = "The secretary left this standing and did not say why.";
 
-/// What a review round may call: the reads, and `triage_withdraw`. Its turn holds the cards'
-/// words, which came out of mail anyone can send, so it holds no verb that writes to a chain,
-/// files, remembers or sends: whatever a card says, the round can withdraw it and nothing more.
+/// What a review round may call: the reads, and the two verbs that settle a triage card. Its
+/// turn holds the cards' words, which came out of mail anyone can send, so it holds no verb that
+/// writes to a chain, remembers, sends or files a card of its own: whatever a card says, the round
+/// can withdraw it, or have it say what the agent could have filed on the same todo.
 pub(crate) const SURFACE: Subset = Subset {
     allows: |verb| {
-        verb.class().powers().effect == Effect::Reads || verb == SecretaryVerb::TriageWithdraw
+        verb.class().powers().effect == Effect::Reads
+            || matches!(
+                verb,
+                SecretaryVerb::TriageWithdraw | SecretaryVerb::TriageCorrect
+            )
     },
     refuses: |called, listed| {
         Refusal::not_found(format!(
@@ -275,27 +283,36 @@ fn hold_the_rest(
 ) -> Result<usize, Refusal> {
     let why = said(answered);
     let known = held(answered);
-    let at = caps.clock.now();
     let held = standing(caps.inbox)?;
     for (card, changeset) in &held {
-        let card = card.to_string();
-        if known.contains(&card) {
-            continue;
+        if !known.contains(&card.to_string()) {
+            decided(caps, id, card, changeset, Decision::Held, &why)?;
         }
-        transcript::push(
-            caps.conversations,
-            id,
-            &Entry::Reviewed {
-                at,
-                chain: changeset.chain().to_owned(),
-                batch: card,
-                // A hold names no object.
-                decision: Decision::Held,
-                why: Words::kept(why.clone()),
-            },
-        )?;
     }
     Ok(held.len())
+}
+
+/// Write down in the review `id` what it decided about `card`, and why.
+pub(crate) fn decided(
+    caps: &Secretary<'_>,
+    id: &ConversationId,
+    card: &ProposalRef,
+    changeset: &Changeset,
+    decision: Decision,
+    why: &str,
+) -> Result<(), Refusal> {
+    transcript::push(
+        caps.conversations,
+        id,
+        &Entry::Reviewed {
+            at: caps.clock.now(),
+            chain: changeset.chain().to_owned(),
+            batch: card.to_string(),
+            decision,
+            why: Words::kept(why.to_owned()),
+        },
+    )
+    .map_err(Refusal::from)
 }
 
 fn held(round: &Stored) -> std::collections::BTreeSet<String> {
