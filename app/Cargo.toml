@@ -44,13 +44,13 @@ prodrome_json = { package = "prodrome-json", git = "https://github.com/fulfilium
 prodrome-wasm-exports = { git = "https://github.com/fulfilium/prodrome", rev = "ce1755bc7b9ec529a514a4d151c871ab52a1d13f" }
 # THE PAGE FRAMEWORK, Prosopon (github.com/fulfilium/prosopon), by revision like the Prodrome: the same sha as
 # `flake.nix`'s `inputs.prosopon.url` and `app/Cargo.lock`. Its `prodrome_json` is the revision above, by the patch at the end.
-viewtree = { git = "https://github.com/fulfilium/prosopon", rev = "05a68c830df01c8287e2d5ddcf4e27ca5e6237cd" }
-tiles = { git = "https://github.com/fulfilium/prosopon", rev = "05a68c830df01c8287e2d5ddcf4e27ca5e6237cd" }
-tileshost = { git = "https://github.com/fulfilium/prosopon", rev = "05a68c830df01c8287e2d5ddcf4e27ca5e6237cd" }
-prosopon = { git = "https://github.com/fulfilium/prosopon", rev = "05a68c830df01c8287e2d5ddcf4e27ca5e6237cd" }
-components = { git = "https://github.com/fulfilium/prosopon", rev = "05a68c830df01c8287e2d5ddcf4e27ca5e6237cd" }
-clocked = { git = "https://github.com/fulfilium/prosopon", rev = "05a68c830df01c8287e2d5ddcf4e27ca5e6237cd" }
-sourcefield = { git = "https://github.com/fulfilium/prosopon", rev = "05a68c830df01c8287e2d5ddcf4e27ca5e6237cd" }
+viewtree = { git = "https://github.com/fulfilium/prosopon", rev = "520476aa1a070273f8079e6630ad0041859a6bf8" }
+tiles = { git = "https://github.com/fulfilium/prosopon", rev = "520476aa1a070273f8079e6630ad0041859a6bf8" }
+tileshost = { git = "https://github.com/fulfilium/prosopon", rev = "520476aa1a070273f8079e6630ad0041859a6bf8" }
+prosopon = { git = "https://github.com/fulfilium/prosopon", rev = "520476aa1a070273f8079e6630ad0041859a6bf8" }
+components = { git = "https://github.com/fulfilium/prosopon", rev = "520476aa1a070273f8079e6630ad0041859a6bf8" }
+clocked = { git = "https://github.com/fulfilium/prosopon", rev = "520476aa1a070273f8079e6630ad0041859a6bf8" }
+sourcefield = { git = "https://github.com/fulfilium/prosopon", rev = "520476aa1a070273f8079e6630ad0041859a6bf8" }
 suzatary-address = { path = "address" }
 suzatary-base = { path = "base" }
 suzatary-record = { path = "record" }
@@ -173,7 +173,7 @@ ts-rs = "11"
 # TYPST'S OWN PARSER, pinned to `.#triage`'s `typst`: one reading of the language.
 typst-syntax = "=0.15.1"
 # THE TYPESETTER, Prosopon's `typeset` crate: authored markup compiles in its closed library, a view in its open one.
-typeset = { git = "https://github.com/fulfilium/prosopon", rev = "05a68c830df01c8287e2d5ddcf4e27ca5e6237cd", features = ["html", "pdf"] }
+typeset = { git = "https://github.com/fulfilium/prosopon", rev = "520476aa1a070273f8079e6630ad0041859a6bf8", features = ["html", "pdf"] }
 # THE FACES A DRAWING IS SET IN (`prodrome draw`): typst's own, at the typst this lock links, in
 # the binary, so no font the machine holds reaches a picture.
 typst-assets = { version = "=0.15.1", features = ["fonts"] }
