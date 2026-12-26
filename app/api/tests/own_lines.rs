@@ -28,7 +28,7 @@ use suzatary_store::replica::writes::Answer;
 use suzatary_store::store::{Doc as _, Gets as _, Reads as _};
 use suzatary_stores::stores::conversations::InMemory;
 
-use crate::kit::{Given, ON_A_DEVICE, at, fixed};
+use crate::kit::{Given, ON_A_DEVICE, at, fixed, heard};
 use crate::scene::{
     handed_with_keys, land, land_keyless, opened_box, pulled, question, say, sealed,
     secretary_opening, signed_objects, skeleton, take_piece, taken,
@@ -437,7 +437,7 @@ fn a_taken_own_line_is_free_once_its_keys_land() {
         &fixed(17),
     );
     handed_over(&lines, &owned[0].node, &ada);
-    let _ = tab.answered(vec![(name, taken(&lines))]);
+    let _ = heard(&mut tab, vec![(name, taken(&lines))]);
     let free = |tab: &HeldReplica| -> Vec<bool> {
         tab.own_taken()
             .into_iter()
@@ -467,7 +467,7 @@ fn an_own_line_erased_elsewhere_lets_its_key_go() {
     );
     let key_names: std::collections::BTreeSet<_> = owned[0].node.keys().into_keys().collect();
     handed_over(&lines, &owned[0].node, &ada);
-    let _ = tab.answered(vec![(name, taken(&lines))]);
+    let _ = heard(&mut tab, vec![(name, taken(&lines))]);
 
     transcript::erase(
         lines.conversations(),
@@ -512,7 +512,7 @@ fn an_own_line_the_box_took_and_holds_no_more_shows_no_words() {
     );
     handed_over(&lines, &owned[0].node, &ada);
     let taking = taken(&lines);
-    let _ = tab.answered(vec![(name, taking)]);
+    let _ = heard(&mut tab, vec![(name, taking)]);
     let record: Vec<_> = tab.own().iter().cloned().collect();
 
     let mut later = skeleton(&opened_box());
@@ -626,7 +626,7 @@ fn a_refused_own_line_leaves_the_tab_s_transcript() {
         kind: Refusal::Final,
         reason: "never".to_owned(),
     };
-    let _ = tab.answered(vec![(name, never)]);
+    let _ = heard(&mut tab, vec![(name, never)]);
     assert_eq!(turns(&mut tab), 0, "the refused question is no turn");
     assert!(
         matches!(names(tab.rulings(&DEFAULT)).as_slice(), [(n, Ruling::Refused { .. })] if *n == name),
@@ -655,7 +655,7 @@ fn a_refused_stop_is_ruled_though_it_gives_no_words_back() {
         kind: Refusal::Final,
         reason: "never".to_owned(),
     };
-    let _ = tab.answered(vec![(name, never)]);
+    let _ = heard(&mut tab, vec![(name, never)]);
     assert!(
         matches!(names(tab.rulings(&DEFAULT)).as_slice(), [(n, Ruling::Declined { act: Act::Stop, .. })] if *n == name),
         "{:?}",
@@ -730,7 +730,7 @@ fn a_refused_edit_gives_its_words_back_as_an_edit() {
         kind: Refusal::Final,
         reason: "never".to_owned(),
     };
-    let _ = tab.answered(vec![(edited, never)]);
+    let _ = heard(&mut tab, vec![(edited, never)]);
     let ruled = names(tab.rulings(&DEFAULT));
     assert!(
         ruled.iter().any(|(name, ruling)| *name == edited
@@ -790,7 +790,7 @@ fn a_refused_topic_is_one_whose_opening_this_device_wrote() {
             },
         )
     };
-    let _ = tab.answered(vec![never(&opening), never(&held_question)]);
+    let _ = heard(&mut tab, vec![never(&opening), never(&held_question)]);
     assert_eq!(
         tab.refused_topics(Seeking::First)
             .keys()
@@ -822,7 +822,7 @@ fn a_refused_topic_is_one_whose_opening_this_device_wrote() {
         3,
         &fixed(51),
     );
-    let _ = fresh.answered(vec![never(&name)]);
+    let _ = heard(&mut fresh, vec![never(&name)]);
     assert_eq!(
         fresh.rulings(&DEFAULT).len(),
         1,
@@ -859,13 +859,16 @@ fn a_tab_that_missed_a_let_go_never_posts_it_again() {
     // The second tab reads the row before the box's refusal reaches it: to it the line is unsent.
     let mut second = pulled(&lines);
     let _ = second.take_own(&first.own().iter().cloned().collect::<Vec<_>>());
-    let _ = first.answered(vec![(
-        refused,
-        Answer::Refused {
-            kind: Refusal::Final,
-            reason: "never".to_owned(),
-        },
-    )]);
+    let _ = heard(
+        &mut first,
+        vec![(
+            refused,
+            Answer::Refused {
+                kind: Refusal::Final,
+                reason: "never".to_owned(),
+            },
+        )],
+    );
     let acted: BTreeSet<_> = [refused].into();
     let _ = first.acted(&acted);
     let released = first.releasable(&BTreeSet::new());
@@ -937,7 +940,7 @@ proptest::proptest! {
             chain.push(name);
         }
         let never = Answer::Refused { kind: Refusal::Final, reason: "never".to_owned() };
-        let _ = tab.answered(
+        let _ = heard(&mut tab,
             chain.iter().zip(&refused).filter(|(_, r)| **r).map(|(name, _)| (*name, never.clone())).collect(),
         );
         let prints: BTreeMap<_, _> = tab.own().iter().map(|own| (*own.node.name(), own.node.print().to_owned())).collect();
@@ -1215,7 +1218,7 @@ fn two_tabs(
                     // The box answers as its door does: a line it holds is taken already, and a
                     // taken line has no ruling to act on.
                     if held().contains(line.name()) {
-                        let (moved, _) = tabs[t].answered(vec![(*line.name(), taken(&lines))]);
+                        let (moved, _) = heard(&mut tabs[t], vec![(*line.name(), taken(&lines))]);
                         row.apply(&moved);
                         continue;
                     }
@@ -1224,7 +1227,7 @@ fn two_tabs(
                         kind: Refusal::Final,
                         reason: "never".to_owned(),
                     };
-                    let (moved, _) = tabs[t].answered(vec![(*line.name(), never)]);
+                    let (moved, _) = heard(&mut tabs[t], vec![(*line.name(), never)]);
                     row.apply(&moved);
                     if act {
                         let names: BTreeSet<_> = [*line.name()].into();
@@ -1260,7 +1263,7 @@ fn two_tabs(
                         told.insert(line.print().to_owned());
                     }
                     if !lost || !taken {
-                        let (moved, _) = tabs[t].answered(answers);
+                        let (moved, _) = heard(&mut tabs[t], answers);
                         row.apply(&moved);
                     }
                 }
@@ -1360,7 +1363,7 @@ fn a_refused_question_of_an_erased_topic_has_a_page() {
             },
         )
     };
-    let _ = tab.answered(vec![never(asked), never(held)]);
+    let _ = heard(&mut tab, vec![never(asked), never(held)]);
     assert!(
         tab.refused_topics(Seeking::Pulled).is_empty(),
         "the rows hold the topic"
@@ -1403,7 +1406,7 @@ fn a_line_over_one_a_rewrite_took_away_is_stranded_in_either_order() {
     let (owned, first) = sealed(&mut tab, say("Is the permit due?"), 1, &fixed(17));
     handed_over(&lines, &owned[0].node, &ada);
     let epoch = skeleton(&lines).epoch;
-    let _ = tab.answered(vec![(first, Answer::Taken { epoch })]);
+    let _ = heard(&mut tab, vec![(first, Answer::Taken { epoch })]);
     let (_, second) = sealed(&mut tab, say("And the fee?"), 2, &fixed(27));
     let (_, third) = sealed(&mut tab, say("And the form?"), 3, &fixed(37));
     let row: Vec<_> = tab.own().iter().cloned().collect();
