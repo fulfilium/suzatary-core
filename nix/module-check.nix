@@ -165,14 +165,13 @@ let
     "the roots run keeps one generation of the operator's profile" =
       lineOf "wipe-history --profile \"$roots/triage-profile\"" != null;
     "the app's builds root the tree before building from it" =
-      buildsBefore "--add-root \"\${at}src\"" "#suzatary\"";
+      buildsBefore "--add-root \"\${at}src\"" "nix build \"$installable\"";
     "the app's builds refuse a tree without the lock interface before building" =
-      buildsBefore "/nix/app-input.nix\" ]]" "#suzatary\"";
+      buildsBefore "/nix/app-input.nix\" ]]" "nix build \"$installable\"";
     "the app's builds are the binary, the bundle, the plugins and the shell" =
       lib.all (needle: buildsLineOf needle != null) [
-        "#suzatary\" -o \"\${at}bin\""
-        "#suzatary-web\" -o \"\${at}dist\""
-        "#suzatary-plugins\" -o \"\${at}plugins\""
+        "outputs=(suzatary:bin suzatary-tooling:train suzatary-web:dist suzatary-plugins:plugins)"
+        "nix build \"$installable\" -o \"$at\${output#*:}\""
         "--profile \"\${at}shell\" --command"
       ];
     "the app's builds keep one generation of the shell, after building it" =
