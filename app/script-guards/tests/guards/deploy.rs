@@ -1984,6 +1984,59 @@ impl Followed {
     }
 }
 
+/// A box that follows nothing builds nothing, so a person pins its first revision
+/// (`followed.sh first`): the one the committed lock names, on the followed chain, and only while
+/// nothing was pinned.
+#[test]
+fn a_new_box_pins_what_its_committed_lock_names_once() {
+    let f = Followed::new("first");
+    let user = f._scratch.join("user");
+    let mirror = user.join(".git").join("suzatary-followed.git");
+    run_git(&f._scratch, &["init", "-q", "-b", "master", "user"]);
+    write(&user, "flake.lock", "a lock");
+    let bin = f._scratch.join("bin");
+    // `nix/app-input.nix` over a lock that names `REV` of the remote's master.
+    let _ = suzatary_testkit::fake_program(
+        &bin,
+        "nix",
+        "#!/usr/bin/env bash\ncase \"${@: -1}\" in\n\
+         lockedUrl) printf %s \"$REMOTE\" ;;\nlockedRef) printf master ;;\n\
+         revision) printf %s \"$REV\" ;;\n*) exit 64 ;;\nesac\n",
+    );
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    let path = std::env::join_paths(std::iter::once(bin).chain(std::env::split_paths(&path)))
+        .expect("a PATH");
+    let pin_first = |rev: &str| {
+        isolated(Command::new(repo().join("scripts").join("followed.sh")))
+            .arg("first")
+            .arg(&user)
+            .env("PATH", &path)
+            .env("REMOTE", &f.remote)
+            .env("REV", rev)
+            .output()
+            .expect("runs")
+    };
+    let refused = |rev: &str, why: &str| {
+        let out = pin_first(rev);
+        assert!(!out.status.success(), "{why}");
+        assert!(text(&out.stderr).contains(why), "{}", text(&out.stderr));
+    };
+    refused(&f.merged, "is not the committed lock");
+    run_git(&user, &["add", "-A"]);
+    run_git(&user, &["commit", "-q", "-m", "Begin"]);
+    refused(&f.side, "is not a commit of the first-parent chain");
+    let pinned = pin_first(&f.first);
+    assert!(pinned.status.success(), "{}", text(&pinned.stderr));
+    let admitted = isolated(Command::new(repo().join("scripts").join("followed.sh")))
+        .arg("admit")
+        .arg(&mirror)
+        .args([&f.remote, "master", &f.first])
+        .output()
+        .expect("runs");
+    assert!(admitted.status.success(), "{}", text(&admitted.stderr));
+    refused(&f.merged, "already follows master");
+}
+
 /// The one check the deploy and the roots run make (`scripts/followed.sh check`): a revision of
 /// the followed branch's first-parent chain, as this box last fetched it, from the remote it
 /// follows; never a merged series' commit, another remote's, a revision expression for a
