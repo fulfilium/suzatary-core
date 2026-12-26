@@ -8,6 +8,13 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.2.43] - 2026-12-26
+
+- Completes `reviewcorrects`: The daily review mends a card it found wrong, before you see it
+
+### Changed
+- When the secretary finds a mistake on one of the triage agent's cards that should stand, it now corrects the card and says what it corrected. Before, it could only describe the mistake in its summary, and the card stayed wrong. The corrected card waits for your tap like any other.
+
 ## [2.2.42] - 2026-12-26
 
 - Completes `whereyouare`: A link opens inside the tab you're in, and Back takes you to where you were
