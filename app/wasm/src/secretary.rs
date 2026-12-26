@@ -10,8 +10,6 @@ use suzatary_base::conversation_id::DEFAULT;
 use crate::pulls::Puller;
 use prodrome_dag::dag::{Absent, Unread};
 use prodrome_data::event::Hash;
-use prodrome_data::instant::datetime_of;
-use prodrome_wasm_exports::wire::parse_instant;
 use suzatary_api::query;
 use suzatary_base::conversation_id::ConversationId;
 use suzatary_base::offsets::Offset;
@@ -40,6 +38,8 @@ use ts_rs::TS;
 use wasm_bindgen::prelude::*;
 
 use crate::decision::{Why, card_standings};
+use crate::lifecycle::instant;
+use crate::line_rows::{self, hash_list, prints};
 use crate::{Chains, Proposals, Read, json, parsed, read, refused};
 use suzatary_store::replica::held::Node as _;
 use suzatary_store::replica::journal;
@@ -155,8 +155,7 @@ impl Proposals {
         chains: &Chains,
         memory: Option<String>,
     ) -> Result<Read, JsError> {
-        let at = parse_instant("at", at).map_err(refused)?;
-        let now = datetime_of(at).map_err(|e| refused(format!("at: {e}")))?;
+        let now = instant(at)?;
         let memory = memory_of(memory)?;
         let inbox = readings::inbox(self.fold()?, &chains.set(now), memory.as_ref());
         read(&inbox, &inbox.failed)
@@ -180,8 +179,7 @@ impl Proposals {
     /// over until it answers them, though it holds them. Where the inbox does not read, as while what
     /// a pull landed is not all here yet, every standing write: none of them is seen to be done with.
     fn unperformed(&self, at: &str) -> Result<Vec<String>, JsError> {
-        let at = parse_instant("at", at).map_err(refused)?;
-        let now = datetime_of(at).map_err(|e| refused(format!("at: {e}")))?;
+        let now = instant(at)?;
         let own: BTreeSet<String> = self.0.own_names().collect();
         if own.is_empty() {
             return Ok(Vec::new());
@@ -233,7 +231,9 @@ impl Lines {
     /// `add`, `[{hash, text}]`, each hashed against its name and held, and `drop`,
     /// `[<name>, …]`, let go.
     pub fn hold(&mut self, add: &str, drop: &str) -> Result<(), JsError> {
-        self.0.lines.hold(objects(add)?, &names(drop, "drop")?);
+        self.0
+            .lines
+            .hold(prints(add, "add")?, &hash_list(drop, "drop")?);
         Ok(())
     }
 
@@ -241,7 +241,7 @@ impl Lines {
     /// name, held without hashing it again, and `drop`, `[<name>, …]`, let go. Answers the
     /// conversations of the lines held, `[<id>, …]`: their readings moved.
     pub fn hold_admitted(&mut self, add: &str, drop: &str) -> Result<String, JsError> {
-        let add = objects(add)?;
+        let add = prints(add, "add")?;
         let moved: BTreeSet<String> = add
             .iter()
             .filter_map(|(name, _)| self.0.outlines().node(name))
@@ -256,7 +256,7 @@ impl Lines {
             add.into_iter()
                 .map(|(name, bytes)| Admitted::vouched(name, bytes))
                 .collect(),
-            &names(drop, "drop")?,
+            &hash_list(drop, "drop")?,
         );
         json(&moved)
     }
@@ -704,12 +704,9 @@ fn scope_of(text: &str) -> Result<Scope, JsError> {
                 .map(|id| ConversationId::new(id).map_err(|e| fail(e.to_string())))
                 .collect::<Result<_, _>>()?,
         )),
-        SkeletonScope::Objects { names } => Scope::Nodes(Nodes::Objects(
-            names
-                .into_iter()
-                .map(|name| Hash::new(name).map_err(|e| fail(e.to_string())))
-                .collect::<Result<_, _>>()?,
-        )),
+        SkeletonScope::Objects { names } => {
+            Scope::Nodes(Nodes::Objects(line_rows::named(names, "scope")?))
+        }
         SkeletonScope::Naming { keys } => Scope::Nodes(Nodes::Naming(
             keys.into_iter()
                 .map(|key| KeyName::new(key).map_err(|e| fail(e.to_string())))
@@ -925,31 +922,6 @@ impl Default for Lines {
     fn default() -> Self {
         Self::new()
     }
-}
-
-#[derive(serde::Deserialize)]
-struct Object {
-    hash: String,
-    text: String,
-}
-
-fn objects(text: &str) -> Result<Vec<(Hash, Vec<u8>)>, JsError> {
-    let add: Vec<Object> = parsed("add", text)?;
-    add.into_iter()
-        .map(|object| {
-            Hash::new(object.hash)
-                .map(|name| (name, object.text.into_bytes()))
-                .map_err(|e| refused(format!("add: {e}")))
-        })
-        .collect()
-}
-
-fn names(text: &str, what: &str) -> Result<Vec<Hash>, JsError> {
-    let names: Vec<String> = parsed(what, text)?;
-    names
-        .into_iter()
-        .map(|name| Hash::new(name).map_err(|e| refused(format!("{what}: {e}"))))
-        .collect()
 }
 
 /// Why the print under `name` is not an object, in the words the Prodrome's exports use.

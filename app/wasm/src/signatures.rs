@@ -3,7 +3,7 @@
 //! with `WebCrypto` and hands over the signature, and this module checks and prints it.
 
 use prodrome_dag::sign::Registrar;
-use prodrome_data::event::{Actor, Envelope, Hash, canonical_envelope, seal_hash};
+use prodrome_data::event::{Actor, Envelope, canonical_envelope, seal_hash};
 use prodrome_data::schema::Schema as _;
 use prodrome_data::sign::{PublicKey, Signature, Signed};
 use prodrome_wasm_exports::Holds as _;
@@ -13,6 +13,7 @@ use suzatary_api::wire::{
 use suzatary_signatures::signatures::{Enrolment, KeyStanding, Trust};
 use wasm_bindgen::prelude::*;
 
+use crate::line_rows::name;
 use crate::{Event, Todos, json as printed_json, parsed, refused};
 
 /// `{hash, text}`: the `Signed` of `object` by `key` with `signature` (the bytes `WebCrypto`
@@ -21,7 +22,7 @@ use crate::{Event, Todos, json as printed_json, parsed, refused};
 #[wasm_bindgen]
 pub fn signed(object: &str, key: &str, signature: &str) -> Result<String, JsError> {
     let signed = Signed {
-        object: Hash::new(object).map_err(|e| refused(format!("object: {e}")))?,
+        object: name(object.to_owned(), "object")?,
         key: PublicKey::new(key).map_err(|e| refused(format!("key: {e}")))?,
         signature: Signature::new(signature).map_err(|e| refused(format!("signature: {e}")))?,
     };

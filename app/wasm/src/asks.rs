@@ -9,6 +9,7 @@ use suzatary_stores::asks::{Answer, Ask, AskEvent, SecretHandle, Standing, lates
 use suzatary_triage::mail::watch::WatchId;
 use wasm_bindgen::prelude::*;
 
+use crate::line_rows::name;
 use crate::{json, refused};
 
 crate::object_rows::objects_store!(Asks = AskEvent, written, unread);
@@ -87,7 +88,7 @@ pub(crate) fn ask_from(spelled: Spelled) -> Result<Ask, JsError> {
     Ok(match spelled {
         Spelled::Forget { fact } => Ask::Forget { fact: FactId(fact) },
         Spelled::Retract { node } => Ask::Retract {
-            node: Hash::new(node).map_err(|e| refused(format!("node: {e}")))?,
+            node: name(node, "node")?,
         },
         Spelled::CancelWatch { watch } => Ask::CancelWatch {
             watch: WatchId::new(&watch).map_err(|e| refused(format!("watch: {e}")))?,
