@@ -1,7 +1,7 @@
 # Every write of a device goes through the journal
 
-Task `journalall1`. A card's answer and a question already go through the journal of decisions. This
-design guides the rest: the acts on todos, the writes to topics and the lines of a conversation.
+Task `journalall1`. A card's answer, a question, an act on a todo and a change of a topic go through
+the journal of decisions. The lines of a conversation are the rest.
 
 ## What a decision is
 
@@ -45,7 +45,7 @@ landing.
 | Part | Where |
 |---|---|
 | The journal, and its rules in the core | `web/src/prodrome/journal.ts`, `app/store/src/replica/journal.rs` |
-| Card answers and questions as decisions | `web/src/stores/decisions.ts`, `app/wasm/src/decision.rs` |
+| Card answers, vouches, questions, acts on todos and changes of topics as decisions | `web/src/stores/decisions.ts`, `app/wasm/src/decision.rs` |
 | The card and the mark drawn from the standing | `app/pages/src/card.rs`, `app/pages/src/outbox.rs` |
 | The device tells the box of an `Unmade` decision, by its class and never its words | `POST /api/devices/report`, `SourceKey::Device`, `app/health/src/health/failure.rs` |
 | The deploy's journeys over a copy of the served stores | `app/tooling/src/deploy/journeys.rs` |

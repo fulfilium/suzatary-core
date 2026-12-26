@@ -123,7 +123,7 @@ pub enum Settling {
     /// Leave it: its objects stand and the box has not taken them all, or the box refused it and
     /// the row keeps its words until the person answers again.
     Wait,
-    /// Let the row go: the box took it.
+    /// Let the row go: the box took it, or refused it and nothing asks for its words any more.
     Drop,
 }
 

@@ -751,7 +751,6 @@ pub struct ReleaseItem {
     pub named: Named,
 }
 
-/// `GET /api/me`.
 /// One write to a chain's todos, in the words a page sends. [`crate::authored`] and
 /// `suzatary_todo::authoring` spell it from the chain it is written to.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, FromJson, TS)]
@@ -803,6 +802,7 @@ pub enum Revision {
     Redo,
 }
 
+/// `GET /api/me`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 pub struct MePayload {
     /// The Tailscale login, `""` for the local shell.
