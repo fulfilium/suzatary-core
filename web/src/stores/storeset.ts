@@ -359,8 +359,8 @@ export namespace storeset {
       )
     const readies: { readonly [S in Scope]: once.T<void> } = { Inbox: readyOf(SCOPES.Inbox, inboxOnly), Asks: readyOf(SCOPES.Asks, asksOnly), Stream: readyOf(SCOPES.Stream, all), All: readyOf(SCOPES.All, all) }
 
-    // The writes of each topic store whose events the box has not taken: a later epoch of the store holds none of what
-    // those events rest on, so each is planned again over the new epoch's reading (`rebase`).
+    // The writes of each topic store whose events the box has not taken: one a later epoch of the store strands is planned
+    // again over the new epoch's reading (`rebase`).
     const unsentWrites: { [N in topics.Store]: Kept[] } = { topics: [], "topic-aliases": [] }
     const unsentNames = (store: { readonly unsent: () => string }): ReadonlySet<string> => {
       const posts = Unsent(store.unsent())
@@ -368,31 +368,48 @@ export namespace storeset {
       return new Set(posts.v.flatMap(piece => piece.map(o => o.hash)))
     }
 
-    // Every write the box does not hold yet, let go and written again in order, once the store's new epoch is whole.
+    // The writes that wait on what the box no longer holds, read from the store as it stands. A write that is only unsent is
+    // left alone: spelled again over the same heads it has the same name, which a store never sends once it is let go.
+    const Stranded = d.json(d.arr(d.str))
+    const strandedIn = (store: { readonly stranded: () => string }): readonly string[] => {
+      const stranded = Stranded(store.stranded())
+      if (stranded.type === "Error") throw new CoreError(`a store's stranded writes: unexpected shape (${stranded.e})`)
+      return stranded.v
+    }
+    const strandedUnsent = (store: { readonly unsent: () => string; readonly stranded: () => string }): ReadonlySet<string> => {
+      const unsent = unsentNames(store)
+      return new Set(strandedIn(store).filter(n => unsent.has(n)))
+    }
+
+    // Once the store's new epoch is whole, each stranded write is let go and written again, in order; the rest is handed over.
     const rebase = async (name: topics.Store): Promise<void> => {
       await readies.All.get()
       const { store, sync } = topicStores[name]
       const again = await sync.exclusive(async () => {
         const unsent = unsentNames(store)
-        const live = unsentWrites[name].filter(k => k.names.some(n => unsent.has(n)))
-        unsentWrites[name] = []
-        if (live.length > 0) await sync.kept(store.let_go(JSON.stringify(live.flatMap(k => k.names.filter(n => unsent.has(n))))))
+        const stranded = strandedUnsent(store)
+        const gone = (k: Kept): boolean => k.names.some(n => stranded.has(n))
+        const live = unsentWrites[name].filter(gone)
+        unsentWrites[name] = unsentWrites[name].filter(k => !gone(k) && k.names.some(n => unsent.has(n)))
+        if (live.length > 0) await sync.kept(store.let_go(JSON.stringify(live.flatMap(k => k.names.filter(n => stranded.has(n))))))
         return live
       })
       for (const k of again) await write(k.write, k.at, k.actor)
+      await writes.handOver(name)
     }
 
     // The decisions of the inbox and the asks are kept in the journal, which spells each into its store. Once the store's new
-    // epoch is whole, the objects of those the box has not taken are let go, and the journal spells them again over the new
-    // reading; a decision whose target the new epoch no longer holds is refused with the box's sentence (`decisions`).
+    // epoch is whole, the stranded objects are let go, and the journal spells their decisions again over the new reading; a
+    // decision whose target the new epoch no longer holds is refused with the box's sentence (`decisions`).
     const restart = async (name: decisions.Name): Promise<void> => {
       await readies.All.get()
       const { store, exclusive, kept } = name === "inbox" ? { store: proposals, exclusive: inbox.engine.exclusive, kept: inbox.engine.kept } : { store: asks.store, exclusive: asks.sync.exclusive, kept: asks.sync.kept }
       await exclusive(async () => {
-        const unsent = unsentNames(store)
-        if (unsent.size > 0) await kept(store.let_go(JSON.stringify([...unsent])))
+        const stranded = strandedUnsent(store)
+        if (stranded.size > 0) await kept(store.let_go(JSON.stringify([...stranded])))
       })
-      settling(name)
+      // A hand-over settles the kept decisions first, so what was let go is spelled again and posted with the rest.
+      await writes.handOver(name)
     }
 
     // The lines this tab sealed and the box has not taken, as they were asked, are kept in the device's row beside their
@@ -401,21 +418,15 @@ export namespace storeset {
     // longer holds is sealed again: one whose parents stayed may be on its way, and no question is asked twice.
     // Read from the state at every move of the lines, so it holds whichever of the epoch and the device's records comes last,
     // one run at a time, so two moves in a row claim no ask twice where the device's lock is not had.
-    const Stranded = d.json(d.arr(d.str))
-    const strandedNow = (): readonly string[] => {
-      const stranded = Stranded(held.stranded())
-      if (stranded.type === "Error") throw new CoreError(`the stranded own lines: unexpected shape (${stranded.e})`)
-      return stranded.v
-    }
     const reseal = serial.of(async (): Promise<void> => {
-      if (strandedNow().length === 0) return
+      if (strandedIn(held).length === 0) return
       await readies.All.get()
       // Claimed under the device's lock, over the row as it stands: an ask another tab claimed is let go here already.
       const live = await ownlines.device(ownlines.LOCK, async () => {
         await lines.ownNow()
         const records = await ownlines.kept()
         if (records.type === "Error") throw new CoreError(`the device's own lines do not read: ${records.e}`)
-        const live = ownlines.askedOf(core, records.v, strandedNow())
+        const live = ownlines.askedOf(core, records.v, strandedIn(held))
         if (live.length === 0) return live
         const claimed = await ownlines.acted(core, live.map(k => k.name))
         if (claimed.type === "Error") throw new CoreError(`the stranded asks were not marked acted on: ${claimed.e}`)

@@ -188,6 +188,8 @@ export interface Written extends Posted {
   due: (ahead: number | undefined, now: number) => number | undefined;
   /** The frame of letting `names` and what rests on them go, taken once kept. */
   let_go: (names: string) => Uint8Array;
+  /** `[<name>, …]`: the writes the box can never take as they are, since a later epoch holds nothing they rest on. */
+  stranded: () => string;
 }
 
 
