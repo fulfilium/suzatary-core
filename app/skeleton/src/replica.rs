@@ -29,6 +29,14 @@ pub trait Header: Clone + Serialize + DeserializeOwned {
 #[error("{0} is no name")]
 pub struct NotAnAnswer(String);
 
+/// The object that `text`, a name in an answer, names.
+///
+/// # Errors
+/// [`NotAnAnswer`] for a text that is no name.
+pub fn name(text: String) -> Result<Hash, NotAnAnswer> {
+    Hash::new(text.clone()).map_err(|_| NotAnAnswer(text))
+}
+
 /// An object without its literal.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Skeletal<H> {
@@ -43,15 +51,15 @@ impl<H: Header> Skeletal<H> {
     /// # Errors
     /// [`NotAnAnswer`] for a name or a parent that is no name.
     pub fn read(parts: Parts<H>) -> Result<Self, NotAnAnswer> {
-        let name = Hash::new(parts.hash.clone()).map_err(|_| NotAnAnswer(parts.hash))?;
+        let itself = name(parts.hash)?;
         let rests_on = parts
             .parents
             .into_iter()
-            .map(|p| Hash::new(p.clone()).map_err(|_| NotAnAnswer(p)))
+            .map(name)
             .collect::<Result<_, _>>()?;
         Ok(Skeletal {
-            prodrome: parts.header.genesis().then_some(name),
-            name,
+            prodrome: parts.header.genesis().then_some(itself),
+            name: itself,
             rests_on,
             size: parts.size,
             header: parts.header,
@@ -108,10 +116,7 @@ impl Heads {
     ) -> Result<BTreeSet<Hash>, NotAnAnswer> {
         match self {
             Heads::Held => Ok(held()),
-            Heads::These { heads } => heads
-                .iter()
-                .map(|h| Hash::new(h.clone()).map_err(|_| NotAnAnswer(h.clone())))
-                .collect(),
+            Heads::These { heads } => heads.iter().cloned().map(name).collect(),
         }
     }
 }
@@ -125,7 +130,6 @@ pub fn said<H: Header>(
     answer: Answer<H>,
     held: impl FnOnce() -> BTreeSet<Hash>,
 ) -> Result<Said<Skeletal<H>>, NotAnAnswer> {
-    let name = |text: String| Hash::new(text.clone()).map_err(|_| NotAnAnswer(text));
     let Answer {
         heads,
         geneses,

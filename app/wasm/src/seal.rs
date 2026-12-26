@@ -448,7 +448,7 @@ impl Lines {
     /// `"Taken"`; `"Taken"` too for one this tab no longer holds as its own, which only the box's
     /// rows hold.
     pub fn answer(&self, name: &str) -> Result<String, JsError> {
-        let name = Hash::new(name).map_err(|e| refused(e.to_string()))?;
+        let name = crate::line_rows::name(name.to_owned(), "name")?;
         let own = self.0.own();
         match own.iter().find(|own| *own.node.name() == name) {
             None => json(&"Taken"),

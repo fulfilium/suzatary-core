@@ -78,13 +78,6 @@ struct Behind {
     weight: u64,
 }
 
-fn names(heads: &[String]) -> Result<BTreeSet<Hash>, String> {
-    heads
-        .iter()
-        .map(|h| Hash::new(h.clone()).map_err(|e| e.to_string()))
-        .collect()
-}
-
 impl<E: Opened> Rows<E> for Object {
     type Answer = ObjectsPayload;
 
@@ -97,7 +90,13 @@ impl<E: Opened> Rows<E> for Object {
             rest: behind.rest,
             size: behind.size,
             weight: behind.weight,
-            heads: names(&objects.heads)?,
+            heads: objects
+                .heads
+                .iter()
+                .cloned()
+                .map(replica::name)
+                .collect::<Result<_, _>>()
+                .map_err(|e| e.to_string())?,
             answer: objects,
         })
     }

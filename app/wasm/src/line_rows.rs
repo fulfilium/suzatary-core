@@ -8,6 +8,7 @@
 use std::collections::BTreeSet;
 
 use prodrome_data::event::Hash;
+use prodrome_wasm_exports::wire::parse_names;
 use suzatary_base::conversation_id::ConversationId;
 use suzatary_lines::secretary::held_replica::{Moved, Took};
 use suzatary_lines::secretary::line_form;
@@ -358,7 +359,7 @@ fn moved(moved: &Moved) -> Result<String, JsError> {
 }
 
 pub(crate) fn hash_list(text: &str, what: &str) -> Result<Vec<Hash>, JsError> {
-    named(parsed(what, text)?, what)
+    parse_names(what, text).map_err(refused)
 }
 
 /// The object that `text` names, `what` being the argument that holds it.
