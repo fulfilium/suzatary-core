@@ -51,7 +51,7 @@ test("law: a failure never takes an answer away", () =>
   forAll(200, r => {
     const { asks, events } = history(r)
     const reg = folded(asks, events)
-    assert.deepEqual(asked.read(asked.fail(asked.asking(reg, asks + 1), asks + 1, "down")), lo.isVal(asked.read(reg)) ? asked.read(reg) : lo.error("down"))
+    assert.deepEqual(asked.read(asked.fail(asked.asking(reg, asks + 1), asks + 1, "down")), asked.read(reg).type === "Val" ? asked.read(reg) : lo.error("down"))
   }))
 
 test("law: registers join commutatively, associatively and idempotently", () =>

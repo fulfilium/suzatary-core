@@ -198,9 +198,6 @@ export namespace app {
         return keyReach(a.who.key)
     }
   }
-  export const sameReach = (r: Reach, was: Reach): boolean =>
-    r.type === was.type && (r.type !== "Reads" || (was.type === "Reads" && r.said === was.said && r.settings === was.settings))
-  export const writes = (a: App): boolean => reach(a).type === "Writes"
   export const unsigning = (a: App): string | null =>
     a.held.type === "Undeleted"
       ? UNDELETED
@@ -216,11 +213,11 @@ export namespace app {
   export const tab = source.create(initial("#/", remembered(), ownerme.zone()), step)
   export const now = (): App => tab.state()
   export const dispatch = (e: Event): void => tab.dispatch(e)
-  export const hear = <T>(of: (a: App) => T, heard: (t: T) => void, same: (t: T, was: T) => boolean = Object.is): (() => void) => {
+  export const hear = <T>(of: (a: App) => T, heard: (t: T) => void): (() => void) => {
     let last = of(now())
     return tab.subscribe(a => {
       const t = of(a)
-      if (same(t, last)) return
+      if (data.same(t, last)) return
       last = t
       heard(t)
     })
