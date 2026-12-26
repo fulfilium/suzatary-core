@@ -335,6 +335,34 @@ app.scene("a conversation the device prefetched reads with no network, and one i
   }
 })
 
+const NOTHERE = `document.querySelector(".transcriptcontent .nothere")`
+const ASKED = `[...document.querySelectorAll(".turns .turn-person .turntext")].map((t) => t.textContent)`
+
+app.scene("a conversation this device does not hold says so with no box, and shows its lines when the box is back", async () => {
+  await app.resize(PHONE)
+  await app.page.attachWorkers()
+  await app.open(WRITE_BASE)
+  const id = await converse(app.page, WRITE_BASE, "the one that stays on the box")
+  await app.page.waitFor(`document.querySelector(".turns .turn-model") !== null`, { timeout: 20000 })
+  // A device that holds nothing of it: its database is deleted from a document that runs no app.
+  await app.page.navigate(`${WRITE_BASE}/api/waiting`)
+  await app.page.evaluate(`new Promise((ok, no) => { const r = indexedDB.deleteDatabase("suzatary"); r.onsuccess = () => ok(null); r.onerror = () => no(String(r.error)) })`)
+  await app.page.failRequests(["/api/", "/events"])
+  try {
+    await app.page.navigate(`${WRITE_BASE}/?away=1#/secretary/${id}`)
+    await app.page.waitFor(`document.querySelector(".transcriptcontent .placeholder") !== null`, { timeout: 15000 })
+    await app.page.waitFor(`${NOTHERE}?.hidden === false`, { timeout: 30000 })
+    assert.equal(await app.page.evaluate<string>(`${NOTHERE}.textContent`), "This conversation is not on this device. It comes when the box is back.")
+    assert.equal(await app.page.evaluate<boolean>(`document.querySelector(".transcriptcontent .placeholder") === null`), true, "nothing is drawn as on its way")
+    await app.page.evaluate(`void (window.stayed = true)`)
+  } finally {
+    await app.page.resumeRequests()
+  }
+  await app.page.evaluate(`void window.dispatchEvent(new Event("online"))`)
+  await app.page.waitFor(`${ASKED}.includes("the one that stays on the box")`, { timeout: 60000 })
+  assert.equal(await app.page.evaluate<boolean>(`window.stayed === true && ${NOTHERE}.hidden`), true, "with no reload")
+})
+
 // The lines' content is held at the box, so the sync line stands while it is read.
 app.scene("a store's sync is drawn as a neutral pie, named in words", async () => {
   await app.open(WRITE_BASE)

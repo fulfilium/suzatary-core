@@ -1491,12 +1491,20 @@ fn act(class: &str, label: &str, msg: Msg) -> Node<Msg> {
     view! { Button {Type => "button", Class => class} @click(msg) [label] }
 }
 
+/// The device does not hold the conversation and the box is out of reach. `Loading` counts: a device that never ended a
+/// whole pull answers nothing until it does.
+fn away(m: &Model) -> bool {
+    matches!(m.held, Held::Loading | Held::Unheard)
+        && m.connection == Connection::Lost
+        && m.sent.is_none()
+}
+
 /// The model's name is only a tooltip.
 fn head(m: &Model) -> Node<Msg> {
     let model = payload(m)
         .map(|p| p.model.clone())
         .filter(|named| !named.is_empty());
-    let waiting = matches!(m.held, Held::Loading);
+    let waiting = matches!(m.held, Held::Loading) && !away(m);
     let heading = match &m.renaming {
         Some(typed) => {
             let named = typed.clone();
@@ -2201,7 +2209,7 @@ fn transcript(m: &Model) -> Node<Msg> {
         Option<Node<Msg>>,
     );
     let (problem, nothere, unplaced, earlier, rounds_node): Parts = match &m.held {
-        Held::Unheard if m.connection == Connection::Lost && m.sent.is_none() => {
+        Held::Loading | Held::Unheard if away(m) => {
             (None, Some(AWAY.to_owned()), Vec::new(), false, None)
         }
         Held::Loading | Held::Unheard => (
