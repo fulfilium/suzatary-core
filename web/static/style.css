@@ -4239,6 +4239,7 @@ h1[tabindex="-1"]:focus {
   --prosopon-pull: 0px;
   min-height: var(--tap);
   padding-inline: var(--group-inset);
+  outline-offset: -3px; /* the card cuts what is outside it */
 }
 
 .listline > .prosopon-fold {
