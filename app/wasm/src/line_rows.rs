@@ -362,7 +362,11 @@ fn moved(moved: &Moved) -> Result<String, JsError> {
 }
 
 pub(crate) fn hash_list(text: &str, what: &str) -> Result<Vec<Hash>, JsError> {
-    let names: Vec<String> = parsed(what, text)?;
+    named(parsed(what, text)?, what)
+}
+
+/// The objects that `names` names, or the refusal of the first that is no name.
+pub(crate) fn named<C: FromIterator<Hash>>(names: Vec<String>, what: &str) -> Result<C, JsError> {
     names
         .into_iter()
         .map(|name| Hash::new(name).map_err(|e| refused(format!("{what}: {e}"))))
