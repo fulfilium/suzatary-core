@@ -4,7 +4,7 @@
 use prodrome_json::FromJson;
 use prosopon::{Never, Slot};
 use serde::Serialize;
-pub(crate) use suzatary_api::wire::{Lifecycle, Revision};
+pub(crate) use suzatary_api::wire::{Lifecycle, Revision, TodoWrite};
 pub use suzatary_topics::wire::topics::TopicWrite;
 use ts_rs::TS;
 use viewtree::asks::Handle;
@@ -149,8 +149,6 @@ pub enum AppEffect<A> {
     },
     /// Forget the value kept under `kept`: nothing sends it again.
     ForgetSecret { kept: String },
-    /// This device's signature of the registration of `key` for `actor`.
-    Endorse { ask: A, actor: String, key: String },
     /// A picked file's bytes kept on the device under their hash, until the box has them.
     Hold {
         #[ts(type = "string")]
@@ -205,11 +203,6 @@ impl<A, B> prosopon::Asks<A, B> for AppEffect<A> {
                 secret,
             },
             AppEffect::ForgetSecret { kept } => AppEffect::ForgetSecret { kept },
-            AppEffect::Endorse { ask, actor, key } => AppEffect::Endorse {
-                ask: f(ask),
-                actor,
-                key,
-            },
             AppEffect::Hold { id, base64 } => AppEffect::Hold { id, base64 },
             AppEffect::LetGo { id } => AppEffect::LetGo { id },
             AppEffect::Put { ask, id, name } => AppEffect::Put {
@@ -619,40 +612,12 @@ pub(crate) enum Act {
     /// This phone's push token, which the box keeps beside this device's key. The page holds its
     /// SHA-256 alone; the shell holds the token.
     Register { digest: String },
-    /// One Save of the Edit sheet, spelled and sealed likewise.
-    Edit {
+    /// A change of a todo, kept and spelled by the tab's core from the replica; a new todo is
+    /// answered as [`Added`].
+    Write {
         chain: String,
-        edited: Box<suzatary_api::wire::Edited>,
-    },
-    /// A situation's level, spelled and sealed likewise.
-    Level {
-        chain: String,
-        level: Box<suzatary_api::wire::Levelled>,
-    },
-    /// A todo's lifecycle event, spelled by the tab's core and sealed onto the chain's replica.
-    Lifecycle {
-        chain: String,
-        todo: String,
-        kind: Lifecycle,
-        note: String,
         when: When,
-    },
-    /// A new todo, spelled by the tab's core from the replica and sealed onto it; answered as
-    /// [`Added`].
-    Add {
-        chain: String,
-        todo: Box<suzatary_api::wire::NewTodo>,
-    },
-    /// A change to a todo, spelled and sealed likewise.
-    Update {
-        chain: String,
-        update: Box<suzatary_api::wire::UpdateTodo>,
-    },
-    /// A todo's last event confirmed, undone or redone, spelled and sealed likewise.
-    Revise {
-        chain: String,
-        todo: String,
-        how: Revision,
+        write: TodoWrite,
     },
     /// Sealed into the tab's replica of the topic store.
     Topic { write: TopicWrite },
@@ -684,9 +649,12 @@ pub(crate) enum Answering {
     Tap {
         note: String,
         always: bool,
-        #[serde(skip_serializing_if = "Option::is_none", default)]
-        #[ts(optional)]
-        endorsement: Option<Endorsement>,
+    },
+    /// The tap that trusts the device of a card: this device's own key signs that `key` writes as `writes_as`.
+    Vouch {
+        note: String,
+        writes_as: String,
+        key: String,
     },
     Dismiss {
         reason: String,
@@ -696,12 +664,6 @@ pub(crate) enum Answering {
     },
     /// The tap of the card's fix.
     Fix,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, FromJson, TS)]
-pub(crate) struct Endorsement {
-    pub(crate) key: String,
-    pub(crate) signature: String,
 }
 
 /// The value a typed answer carries, which the page never holds.
@@ -726,10 +688,12 @@ pub enum Secret {
 #[derive(Debug, Clone, PartialEq, Eq, FromJson)]
 pub(crate) struct Kept {}
 
-/// A new todo kept, under the id the tab's core spelled.
+/// A new todo kept, under the id the tab's core spelled, once it spelled one: a chain with no first copy here yet names
+/// the todo when that copy lands.
 #[derive(Debug, Clone, PartialEq, Eq, FromJson)]
 pub(crate) struct Added {
-    pub(crate) todo: String,
+    #[serde(default)]
+    pub(crate) todo: Option<String>,
 }
 
 #[cfg(test)]

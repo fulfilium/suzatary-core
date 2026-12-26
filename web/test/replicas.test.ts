@@ -9,7 +9,7 @@ import type { Chains, Lines, Named, Window } from "../src/stores/core"
 import { conversationOf, inboxOf, listingOf, objectsOf, owedOf } from "../src/stores/core"
 
 import type { InboxProposalsPayload, MemoryPayload, SkeletonPayload } from "../src/wire/generated/wire"
-import { core } from "./core"
+import { completed, core } from "./core"
 import { forAll, type Rng, shuffled } from "./gen"
 import { heldChain, holdAll, inboxStoreOf, restsOn } from "./held"
 import { keyed } from "./keyed"
@@ -234,11 +234,11 @@ test("the decoded readings are the wire's shapes", () => {
 // The agent completes the deed's todo: trusted, the completion binds and the function goes flat; untrusted, it does not.
 test("a chain whose policy alone moved is held again, and links as a fresh set under that policy", () => {
   const served = { kind: "refIn", store: "life", entity: "email-harrow" }
-  const completed = chains.map(c => {
+  const taken = chains.map(c => {
     if (c.name !== "life") return c
     const t = core.Todos.fromKeeper(objectsOf(c.objects))
     try {
-      const written = JSON.parse(t.append(core.lifecycle("Completed", "email-harrow", "2026-09-01T12:00:00", "triage", ""), null)) as { objects: Shipped[] }
+      const written = JSON.parse(t.append(completed(t, "email-harrow", "2026-09-01T12:00:00", "triage"), null)) as { objects: Shipped[] }
       return { ...c, objects: [...c.objects, ...named(written.objects)] }
     } finally {
       t.free()
@@ -253,7 +253,7 @@ test("a chain whose policy alone moved is held again, and links as a fresh set u
     }
   }
   const fresh = (untrusted: string[]): string => {
-    const set = holdAll(new core.Chains(), completed.map(c => heldChain(core, c.name, c.objects, untrusted)))
+    const set = holdAll(new core.Chains(), taken.map(c => heldChain(core, c.name, c.objects, untrusted)))
     try {
       return linkedIn(set)
     } finally {
@@ -263,7 +263,7 @@ test("a chain whose policy alone moved is held again, and links as a fresh set u
   const kept = new core.Chains()
   try {
     for (const untrusted of [[], ["triage"], [], ["triage"]]) {
-      assert.equal(linkedIn(holdAll(kept, completed.map(c => heldChain(core, c.name, c.objects, untrusted)))), fresh(untrusted), `under [${untrusted.join(", ")}]`)
+      assert.equal(linkedIn(holdAll(kept, taken.map(c => heldChain(core, c.name, c.objects, untrusted)))), fresh(untrusted), `under [${untrusted.join(", ")}]`)
     }
     assert.notEqual(fresh([]), fresh(["triage"]), "the policy moves what the todo links to")
   } finally {

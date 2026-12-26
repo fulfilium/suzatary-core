@@ -25,9 +25,9 @@ import wire from "../src/wire/generated/payload";
 import type { Found } from "../src/wire/generated/wire";
 import signer from "../src/stores/signer";
 import { built } from "./built";
-import { appended, core, keyAdded, provenanceOf, standingOf, termOf, verified } from "./core";
+import { appended, completed, core, provenanceOf, standingOf, termOf, verified, vouching } from "./core";
 import { linked, linkedKnots } from "./evaluate";
-import { lifecycleEvent, objectsOf, signedObject } from "../src/stores/core";
+import { objectsOf, signedObject } from "../src/stores/core";
 import { device, named, sha256 } from "./print";
 
 /** The SEEDED vectors, from the Prodrome's `conformance/`. */
@@ -202,10 +202,10 @@ const holding = <T>(held: readonly { hash: string; literal: string }[], ask: (t:
 };
 
 test("a lifecycle event the core spelled appends to the live chain as a change the core names", onBox, () => {
-  // What a phone needs to write, against the same `.wasm` the tab loads and this box's objects: `lifecycle` goes
+  // What a phone needs to write, against the same `.wasm` the tab loads and this box's objects: `spell` goes
   // through §4's own constructor, `append` through §3's change and §2's printer, and the name is the sha256 of that
   // print, which is how a replica and a box agree on what an object is called with only bytes between them.
-  const event = lifecycleEvent(core, "Completed", "alpha", "2026-09-06T12:00:00", "ada");
+  const event = holding(objects, (t) => completed(t, "alpha", "2026-09-06T12:00:00", "ada"));
   assert.match(event, /^Completed\(todo='alpha', at=datetime\(2026, 9, 6, 12, 0, 0\)/, event);
 
   const [object, ...more] = holding(objects, (t) => appended(t, event));
@@ -222,10 +222,10 @@ test("a lifecycle event the core spelled appends to the live chain as a change t
 
 test("the core refuses to append what its own constructors would refuse to build", onBox, () => {
   // An id no writer on the chain may spell.
-  assert.throws(() => lifecycleEvent(core, "Completed", "Alpha", "2026-09-06T12:00:00", "ada"));
+  assert.throws(() => holding(objects, (t) => completed(t, "Alpha", "2026-09-06T12:00:00", "ada")));
   // An instant that is not one — a browser's clock is an argument, not a fact,
   // and an unparseable one is refused rather than guessed at.
-  assert.throws(() => lifecycleEvent(core, "Completed", "alpha", "yesterday", "ada"));
+  assert.throws(() => holding(objects, (t) => completed(t, "alpha", "yesterday", "ada")));
   // And bytes that are not an event cannot be appended: the print is read back
   // through §2's grammar before anything is wrapped in it.
   assert.throws(() => holding(objects, (t) => appended(t, "Nonsense()")));
@@ -261,7 +261,7 @@ test("a signature this browser makes with WebCrypto is one the core seals, and a
 
   // A key no root registered is untrusted, and the registration a card would ask for has a name a device can sign.
   assert.equal(standingOf([genesis], "1".repeat(64), "ada", key.public), "untrusted");
-  assert.match(keyAdded([genesis], "ada", key.public), /^[0-9a-f]{64}$/);
+  assert.match(vouching([genesis], "ada", key.public), /^[0-9a-f]{64}$/);
   const wrote = provenanceOf([genesis, sealed], null);
   assert.deepEqual(wrote, [], "a genesis and a signature carry no actor's word");
 });

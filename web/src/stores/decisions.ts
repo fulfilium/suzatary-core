@@ -2,13 +2,14 @@
 // store is read and spelled into its store by `settle`: the core makes the decision, and each store lends its turn, its word
 // and its append.
 
-import type { Core } from "./core"
-import type { Holding, StoreName, UnmadeEntry } from "../wire/generated/wire"
-import type { Held, TopicWrite } from "../wire/generated/pages"
+import type { Core, Setting } from "./core"
+import type { Holding, UnmadeEntry } from "../wire/generated/wire"
+import type { Held, HeldStore, TodoWrite, TopicWrite } from "../wire/generated/pages"
 import type acts from "./acts"
 import type stores from "./stores"
 import type written from "./written"
 import journal from "../prodrome/journal"
+import ownlines from "./ownlines"
 import idb from "../app/idb"
 import replicasync from "../prodrome/replicasync"
 import report from "./report"
@@ -21,27 +22,35 @@ export namespace decisions {
   // Why a decision could not be made into an object. A decision the device could not keep has no row: the keep throws. A
   // missing signing key leaves the object unsigned for the hand-over, so no row waits for a key.
   type Why =
-    // The store's reading failed: the store, and the core's error, which names objects by hash.
-    | { readonly type: "Unreadable"; readonly store: StoreName; readonly error: string }
+    // The store did not read, or a key did not sign: the error, which names objects by hash. The next settling tries again.
+    | { readonly type: "Unreadable"; readonly error: string }
     // The core would not spell the decision as an event: this is a bug, and says so.
-    | { readonly type: "Spelling"; readonly store: StoreName; readonly why: string }
+    | { readonly type: "Spelling"; readonly why: string }
 
   // The device's journal of decisions, a database of its own beside the keys: no replica's reset touches it.
   export const DB = "suzatary-decisions"
   export const STORE = "decisions"
   // The store a decision is for: what its row is kept under.
-  export type Place = { readonly type: "Inbox" } | { readonly type: "Asks" } | { readonly type: "Topics" } | { readonly type: "TopicAliases" }
-  export const Place = d.sum<Place, "type">("type", { Inbox: {}, Asks: {}, Topics: {}, TopicAliases: {} })
-  export const NAME: { readonly [T in Place["type"]]: stores.Written } = { Inbox: "inbox", Asks: "asks", Topics: "topics", TopicAliases: "topic-aliases" }
+  type Lone = { readonly type: "Inbox" } | { readonly type: "Asks" } | { readonly type: "Topics" } | { readonly type: "TopicAliases" }
+  export type Place = Lone | { readonly type: "Chain"; readonly chain: string }
+  export const Place = d.sum<Place, "type">("type", { Inbox: {}, Asks: {}, Topics: {}, TopicAliases: {}, Chain: { chain: d.str } })
+  export const NAME: { readonly [T in Lone["type"]]: stores.Written } = { Inbox: "inbox", Asks: "asks", Topics: "topics", TopicAliases: "topic-aliases" }
 
   // What a person chose, as the core's `decide` reads it. A card's answer has its own door, `answer`.
-  export type Chosen = { readonly type: "Ask"; readonly ask: acts.Boxed } | { readonly type: "Topic"; readonly write: TopicWrite }
+  export type Chosen =
+    | { readonly type: "Ask"; readonly ask: acts.Boxed }
+    | { readonly type: "Topic"; readonly write: TopicWrite }
+    | { readonly type: "Write"; readonly to: Setting; readonly write: TodoWrite }
+  // A form holds words the person typed and closes once they are spelled or kept; every other choice is a tap.
+  export const isForm = (chosen: Chosen): boolean => chosen.type === "Topic" || (chosen.type === "Write" && chosen.write.type !== "Lifecycle" && chosen.write.type !== "Revise")
   const placeOf = (chosen: Chosen): Place => {
     switch (chosen.type) {
       case "Ask":
         return { type: "Asks" }
       case "Topic":
         return chosen.write.type === "Rename" ? { type: "TopicAliases" } : { type: "Topics" }
+      case "Write":
+        return { type: "Chain", chain: chosen.to.chain }
     }
   }
 
@@ -67,10 +76,9 @@ export namespace decisions {
     },
   }
 
-  const STORES: { readonly [N in StoreName]: null } = { inbox: null, lines: null, topics: null, "topic-aliases": null, asks: null }
   const Why = d.sum<Why, "type">("type", {
-    Unreadable: { store: d.oneOf<StoreName>(STORES), error: d.str },
-    Spelling: { store: d.oneOf<StoreName>(STORES), why: d.str },
+    Unreadable: { error: d.str },
+    Spelling: { why: d.str },
   })
   const Seen = d.arr(journal.seen(replicasync.standing))
   const Reading = journal.reading(Why)
@@ -92,23 +100,41 @@ export namespace decisions {
     readonly own: (events: readonly string[], named: (names: readonly string[]) => Promise<boolean>) => Promise<written.Signed<string>>
     // The events to append for a decision: over the store as it reads now where it is a change of the reading, and none where
     // the reading holds it already. `lost` is each event it was spelled as whose object is gone. The outer call opens the
-    // reading and throws where the store does not read; the inner one throws where the core would not spell the decision.
-    readonly planner: () => (decision: string, lost: readonly string[]) => readonly string[]
+    // reading and fails where the store does not read; the inner one throws where the core would not spell the decision.
+    readonly planner: (decision: string) => Promise<(lost: readonly string[]) => readonly string[]>
     // Where the box already holds what the decision says, though no object of this replica spells its event.
     readonly waits?: (decision: string) => boolean
     // Where the card an answer is to no longer asks, or is gone: the box's refusal of it is of no use to the card. Throws where the store does not read.
     readonly ended?: (decision: string) => boolean
   }
 
+  // `f` alone on this device over all it keeps of `name`: under the device's lock, in the store's turn, after the frames
+  // other tabs kept are read, so what another tab spelled is seen. Only work on the device is done under the lock: what
+  // the reading lacks is fetched before it, and where more is lacking once the frames are read the lock is let go first.
+  export const alone = (name: string, sync: replicasync.T, fetched: () => Promise<boolean> = () => Promise.resolve(true), lacking: () => number = () => 0): Lends["turn"] => async f => {
+    for (;;) {
+      const whole = await fetched()
+      const turn = await ownlines.granted(`settle/${name}`, () =>
+        sync.exclusive(async () => {
+          await sync.read()
+          return whole && lacking() > 0 ? null : { did: await f() }
+        }),
+      )
+      if (turn === null) return null
+      if (turn.ran !== null) return turn.ran.did
+    }
+  }
+
   export type T = {
     // The card `proposal` answered with `tap`, kept before any store is read; throws, nothing kept, in the card's words.
     // Answers the kept row's id; null where the card already stands answered.
     readonly answer: (proposal: string, tap: storeset.Tap, at: string, actor: string, holdMs: number) => Promise<string | null>
-    // What a person chose, kept the same way.
+    // What a person chose, kept the same way; no id where it is a vouch and its card already stands answered.
     readonly decide: (chosen: Chosen, at: string, actor: string) => Promise<{ readonly place: Place; readonly id: string }>
     // The first settling of a form's row `id`, awaited: throws the core's words, the row let go, where the core would not
     // spell it, so the form keeps what was typed. A store that cannot settle yet keeps the row, and the form is done.
-    readonly formed: (place: Place, id: string) => Promise<void>
+    // Answers the names of the objects that spell it, none while it waits.
+    readonly formed: (place: Place, id: string) => Promise<readonly string[]>
     // Each kept decision for `place` that no object spells, spelled; how many were, and how many could not be made. Rows
     // the box took are let go; one the box refused stays, with the box's words, until the card is answered again.
     readonly settle: (place: Place) => Promise<journal.Settled>
@@ -137,6 +163,7 @@ export namespace decisions {
     const read = Answered(decision)
     return read.type === "Val" ? read.v.proposal : null
   }
+  export const chose = (decision: string): string => d.orThrow("a kept decision", decision, d.obj<{ type: string }>({ type: d.str })).type
 
   export const of = (core: Core, places: (at: Place) => Lends, now: () => number): T => {
     const j = journal.of<Place, Why>(DATABASE, Place, Why, now)
@@ -162,7 +189,7 @@ export namespace decisions {
         const seen = d.orThrow("what a store says of its objects", place.seen(JSON.stringify(e.spelled.map(s => s.name))), Seen)
         return { type: "Seen", seen: seen.every(s => s.type === "Nowhere") && place.waits?.(e.decision) === true ? [{ type: "Landed" }] : seen }
       } catch (x: unknown) {
-        return { type: "Failed", why: { type: "Unreadable", store: NAME[e.store.type], error: lo.reason(x) } }
+        return { type: "Failed", why: { type: "Unreadable", error: lo.reason(x) } }
       }
     }
 
@@ -183,18 +210,17 @@ export namespace decisions {
     }
 
     // The events of `e` to append.
-    const plan = (e: journal.Entry<Place, Why>, seen: readonly journal.Seen[]): readonly string[] | Why => {
-      const store = NAME[e.store.type]
-      let events: ReturnType<Lends["planner"]>
+    const plan = async (e: journal.Entry<Place, Why>, seen: readonly journal.Seen[]): Promise<readonly string[] | Why> => {
+      let events: Awaited<ReturnType<Lends["planner"]>>
       try {
-        events = places(e.store).planner()
+        events = await places(e.store).planner(e.decision)
       } catch (x: unknown) {
-        return { type: "Unreadable", store, error: lo.reason(x) }
+        return { type: "Unreadable", error: lo.reason(x) }
       }
       try {
-        return events(e.decision, e.spelled.flatMap((s, i) => (seen[i]?.type === "Nowhere" ? [s.event] : [])))
+        return events(e.spelled.flatMap((s, i) => (seen[i]?.type === "Nowhere" ? [s.event] : [])))
       } catch (x: unknown) {
-        return { type: "Spelling", store, why: lo.reason(x) }
+        return { type: "Spelling", why: lo.reason(x) }
       }
     }
 
@@ -207,6 +233,14 @@ export namespace decisions {
       }
     }
 
+    // A change of a todo names it; a new todo that asks for no id is named by its words.
+    const Named = d.json(d.alt(d.str, d.map(d.obj<{ body: string }>({ body: d.str }), t => t.body)))
+    const heldIn = (e: journal.Entry<Place, Why>): HeldStore => {
+      if (e.store.type !== "Chain") return e.store
+      const named = Named(subject(e))
+      return { type: "Chain", todo: named.type === "Val" ? named.v : e.id }
+    }
+
     const settle = (store: Place): Promise<journal.Settled> =>
       journal.settle({ ...j, drop }, store, {
         turn: turnOf(store),
@@ -214,7 +248,7 @@ export namespace decisions {
         reading,
         subject,
         spell: async (e, seen): Promise<journal.Spelling<Why>> => {
-          const events = plan(e, seen)
+          const events = await plan(e, seen)
           if ("type" in events) return { type: "Failed", why: events }
           const standing = e.spelled.filter((_, i) => seen[i]?.type !== "Nowhere")
           if (events.length === 0 && standing.length === 0) return { type: "Nothing" }
@@ -228,7 +262,7 @@ export namespace decisions {
             unspelled.delete(e.id)
             return { type: "Spelled" }
           } catch (x: unknown) {
-            return { type: "Failed", why: { type: "Unreadable", store: NAME[store.type], error: lo.reason(x) } }
+            return { type: "Failed", why: { type: "Unreadable", error: lo.reason(x) } }
           }
         },
         now,
@@ -262,15 +296,24 @@ export namespace decisions {
     }
     const standings = async (): Promise<readonly journal.Standing<Why>[]> => (await j.all()).map(standingOf)
 
+    // Whether the card `proposal` may be answered: one answered stands as it was answered, in this tab or another of the same
+    // browser, and an answer the box refused goes for the new one.
+    const unanswered = async (proposal: string): Promise<boolean> => {
+      const before = (await j.rows({ type: "Inbox" })).filter(e => answered(e.decision) === proposal)
+      const refused = before.filter(e => standingOf(e).type === "Refused")
+      if (refused.length < before.length) return false
+      for (const e of refused) await drop(e.id)
+      return true
+    }
+
     return {
-      // A card answered stands as it was answered, in this tab or another of the same browser; an answer the box refused is
-      // replaced by this one.
       answer: async (proposal, tap, at, actor, holdMs) => {
-        const before = (await j.rows({ type: "Inbox" })).filter(e => answered(e.decision) === proposal)
-        const refused = before.filter(e => standingOf(e).type === "Refused")
-        if (refused.length < before.length) return null
-        for (const e of refused) await drop(e.id)
-        return kept({ type: "Inbox" }, core.decide_answer(proposal, at, actor, JSON.stringify(tap), crypto.getRandomValues(new Uint8Array(ENTROPY))), holdMs === 0 ? { type: "Free" } : { type: "Until", at: now() + holdMs })
+        if (!(await unanswered(proposal))) return null
+        const decision =
+          tap.type === "Vouch"
+            ? core.decide(JSON.stringify({ ...tap, proposal }), at, actor)
+            : core.decide_answer(proposal, at, actor, JSON.stringify(tap), crypto.getRandomValues(new Uint8Array(ENTROPY)))
+        return kept({ type: "Inbox" }, decision, holdMs === 0 ? { type: "Free" } : { type: "Until", at: now() + holdMs })
       },
       decide: async (chosen, at, actor) => {
         const place = placeOf(chosen)
@@ -279,7 +322,8 @@ export namespace decisions {
       formed: async (place, id) => {
         await settle(place)
         const row = (await j.rows(place)).find(e => e.id === id)
-        if (row === undefined || row.tried.type !== "Failed" || row.tried.why.type !== "Spelling") return
+        if (row === undefined) return []
+        if (row.tried.type !== "Failed" || row.tried.why.type !== "Spelling") return row.spelled.map(s => s.name)
         await drop(id)
         throw new Error(row.tried.why.why)
       },
@@ -306,9 +350,9 @@ export namespace decisions {
             case "Held":
               return []
             case "Kept":
-              return [{ store: e.store, name: e.id, standing: { type: "Kept" } }]
+              return [{ store: heldIn(e), name: e.id, standing: { type: "Kept" } }]
             case "Unmade":
-              return [{ store: e.store, name: e.id, standing: { type: "Unmade" } }]
+              return [{ store: heldIn(e), name: e.id, standing: { type: "Unmade" } }]
             case "Sending":
             case "AwaitingTrust":
             case "Refused":
@@ -343,13 +387,17 @@ export namespace decisions {
         return held
       },
       unmade: async () =>
-        (await standings())
-          .flatMap(s => (s.type === "Unmade" ? [s] : []))
+        (await j.all())
+          .flatMap(e => {
+            const s = standingOf(e)
+            // The report has no name for a chain yet: its rows are in the counts alone.
+            return s.type === "Unmade" && e.store.type !== "Chain" ? [{ ...s, store: NAME[e.store.type] }] : []
+          })
           .sort((a, b) => a.since - b.since)
-          .map(({ why, since, tries }): UnmadeEntry =>
+          .map(({ why, store, since, tries }): UnmadeEntry =>
             why.type === "Unreadable"
-              ? { class: "unreadable", store: why.store, since: report.naive(since), tries, error: why.error }
-              : { class: "spelling", store: why.store, since: report.naive(since), tries, error: why.why },
+              ? { class: "unreadable", store, since: report.naive(since), tries, error: why.error }
+              : { class: "spelling", store, since: report.naive(since), tries, error: why.why },
           ),
       release: j.release,
       due: j.due,

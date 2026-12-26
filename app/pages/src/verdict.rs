@@ -18,7 +18,6 @@ pub enum Kind {
     Sync,
     PhoneSettings,
     Act,
-    Endorse,
     Put,
     Hold,
     LetGo,
@@ -49,14 +48,13 @@ const fn gone(hidden: viewtree::Verdict) -> Verdicts {
 }
 
 impl Kind {
-    const OWN: [Kind; 16] = [
+    const OWN: [Kind; 15] = [
         Kind::AgainWindow,
         Kind::NewKey,
         Kind::SetRegister,
         Kind::Sync,
         Kind::PhoneSettings,
         Kind::Act,
-        Kind::Endorse,
         Kind::Put,
         Kind::Hold,
         Kind::LetGo,
@@ -82,9 +80,7 @@ impl Kind {
     pub const fn verdicts(self) -> Verdicts {
         match self {
             Kind::Framework(k) => k.verdicts(),
-            Kind::NewKey | Kind::Act | Kind::Endorse | Kind::Put | Kind::Undoable => {
-                kept(Performs, Owing::Answer)
-            }
+            Kind::NewKey | Kind::Act | Kind::Put | Kind::Undoable => kept(Performs, Owing::Answer),
             Kind::Hold | Kind::LetGo | Kind::ForgetSecret => kept(Performs, Owing::Nothing),
             Kind::AgainWindow
             | Kind::SetRegister
@@ -117,7 +113,6 @@ impl Kind {
             Case::Application(AppEffect::Sync) => Kind::Sync,
             Case::Application(AppEffect::PhoneSettings) => Kind::PhoneSettings,
             Case::Application(AppEffect::Act { .. }) => Kind::Act,
-            Case::Application(AppEffect::Endorse { .. }) => Kind::Endorse,
             Case::Application(AppEffect::Put { .. }) => Kind::Put,
             Case::Application(AppEffect::Hold { .. }) => Kind::Hold,
             Case::Application(AppEffect::LetGo { .. }) => Kind::LetGo,
@@ -195,7 +190,6 @@ mod tests {
             [
                 "Act",
                 "Announce",
-                "Endorse",
                 "Forget",
                 "ForgetSecret",
                 "Hold",
@@ -210,9 +204,7 @@ mod tests {
         );
         assert_eq!(
             named(|x| x.owing == Owing::Answer),
-            [
-                "Act", "Endorse", "Forget", "Keep", "NewKey", "Post", "Put", "Undoable"
-            ]
+            ["Act", "Forget", "Keep", "NewKey", "Post", "Put", "Undoable"]
         );
         assert_eq!(named(|x| x.leaving == Verdict::Waits), Vec::<String>::new());
     }

@@ -11,7 +11,8 @@ import assert from "node:assert/strict"
 import { objectsOf } from "../src/stores/core"
 import questions from "../src/stores/questions"
 import type { PostedObjects, ReceiptPayload, StoredObject } from "../src/wire/generated/wire"
-import { core } from "./core"
+import type { TodoWrite } from "../src/wire/generated/pages"
+import { core, spelled } from "./core"
 import { fakeIndexedDB } from "./fakeidb"
 import { forAllAsync } from "./gen"
 import toast from "../src/prosopon/toast"
@@ -106,7 +107,14 @@ const settled = async (): Promise<void> => {
 }
 
 // A completion whose note names it, so the box's objects say how many times each act was sealed.
-const act = (n: number): string => core.lifecycle("Completed", TODOS[n % TODOS.length]!, AT, "owner", `act ${n}`)
+const lifecycle = (n: number): TodoWrite => ({ type: "Lifecycle", todo: TODOS[n % TODOS.length]!, kind: "Completed", note: `act ${n}` })
+const act = (t: Tab, n: number): Promise<string | null> =>
+  t.ask({
+    type: "Decide",
+    chosen: { type: "Write", to: { chain: "life", zone: "UTC" }, write: lifecycle(n) },
+    at: AT,
+    actor: "owner",
+  })
 const sealings = (n: number): number => held.filter(o => o.literal.includes(`note='act ${n}'`)).length
 
 // The fold a cold core reads of the box.
@@ -132,23 +140,14 @@ test("law: every act two tabs seal reaches the box once, through any acts, excha
     const tabs = [await tab(), await tab()]
     for (const t of tabs) assert.equal(await t.ask({ type: "Exchange", chain: "life" }), true)
     const sealed: number[] = []
-    const refused: number[] = []
     for (let step = 0; step < 10; step += 1) {
       const i = r.int(tabs.length)
       const op = r.pick(["Act", "Act", "Exchange", "Offline", "Online", "Hide", "Reload"] as const)
       switch (op) {
         case "Act":
           n += 1
-          // A tab whose chain still lacks content objects cannot seal while the box is out of reach: it says so in words
-          // and records nothing.
-          await tabs[i]!.ask({ type: "Act", chain: "life", event: act(n), at: AT, actor: "owner" }).then(
-            () => sealed.push(n),
-            (e: unknown) => {
-              assert.equal(down, true, `an act is refused only while the box is out of reach: ${String(e)}`)
-              assert.match(String(e), /objects of the chain life are not on this device yet .* nothing was recorded/)
-              refused.push(n)
-            },
-          )
+          await act(tabs[i]!, n)
+          sealed.push(n)
           break
         case "Exchange":
           await tabs[i]!.ask({ type: "Exchange", chain: "life" })
@@ -171,7 +170,6 @@ test("law: every act two tabs seal reaches the box once, through any acts, excha
     for (const t of tabs) await t.ask({ type: "Exchange", chain: "life" })
     for (const t of tabs) await t.ask({ type: "Exchange", chain: "life" })
     for (const k of sealed) assert.equal(sealings(k), 1, `act ${k} sealed once and taken`)
-    for (const k of refused) assert.equal(sealings(k), 0, `act ${k} was refused and never reached the box`)
     for (const t of tabs) {
       assert.equal(await read(t), cold(), "a tab reads what a cold core reads of the box")
       const unsent = await t.ask({ type: "Unsent", chain: "life" })
@@ -214,7 +212,7 @@ test("law: a tab's own write is never announced back to it and another's is anno
       takenGate = new Promise(go => (release = go))
       const taken = new Promise<void>(go => (atTaken = go))
       n += 1
-      await one.ask({ type: "Act", chain: "life", event: act(n), at: AT, actor: "owner" })
+      await act(one, n)
       await taken
       atTaken = () => {}
       takenGate = Promise.resolve()
@@ -245,7 +243,7 @@ test("law: a tab's own write is never announced back to it and another's is anno
           case "Other": {
             const mid = new Set(held.map(h => h.hash))
             n += 1
-            await other.ask({ type: "Act", chain: "life", event: act(n), at: AT, actor: "owner" })
+            await act(other, n)
             await other.ask({ type: "Exchange", chain: "life" })
             theirs = held.filter(h => !mid.has(h.hash)).map(h => h.hash)
             otherTip = heads.of(headsOf(held))
@@ -273,12 +271,12 @@ test("a reset lets go only what the reader was shown: an act sealed since stops 
   const [one, other] = [await tab(), await tab()]
   await one.ask({ type: "Exchange", chain: "life" })
   down = true
-  await one.ask({ type: "Act", chain: "life", event: act(9_001), at: AT, actor: "owner" })
+  await act(one, 9_001)
   // Offline, the exchange reads what the other tab kept and posts nothing.
   await other.ask({ type: "Exchange", chain: "life" })
   const shown = (await other.ask({ type: "Unsent", chain: "life" })).losses
   assert.equal(shown.length, 1, "the other tab's act is shown")
-  await one.ask({ type: "Act", chain: "life", event: act(9_002), at: AT, actor: "owner" })
+  await act(one, 9_002)
   const refused = await other.ask({ type: "ResetChain", chain: "life", shown })
   assert.equal(refused.length, 1, "refused, saying why")
   // Shown both, the other tab lets them go: the tab that sealed them reads that before it posts anything.
@@ -301,7 +299,7 @@ test("a pull asked before a reset adds nothing to it: an answer that comes after
     if (s.type === "Chain") moved()
   })
   await t.ask({ type: "Exchange", chain: "life" })
-  await t.ask({ type: "Act", chain: "life", event: act(9200), at: AT, actor: "owner" })
+  await act(t, 9200)
   await t.ask({ type: "Exchange", chain: "life" })
   // The pull's read is held at the box until the reset has run; meanwhile another device's act reaches the box, so the
   // answer is a piece resting on what the reset emptied.
@@ -312,7 +310,7 @@ test("a pull asked before a reset adds nothing to it: an answer that comes after
   await reached
   atGate = () => {}
   const other = core.Todos.fromKeeper(objectsOf(held))
-  const written = JSON.parse(other.append(act(9201), null)) as { objects: { hash: string; text: string }[] }
+  const written = JSON.parse(other.append(spelled(other, lifecycle(9201), AT, "owner").event, null)) as { objects: { hash: string; text: string }[] }
   other.free()
   held = [...held, ...written.objects.map(o => ({ hash: o.hash, literal: o.text }))]
   // The reset's own turn runs while the read is held, its start-over the next move of the chain; its pull waits behind
@@ -338,15 +336,15 @@ test("an act is sealed, kept and drawn while a post is held open at the box", as
   let open = (): void => {}
   postGate = new Promise(go => (open = go))
   const posting = new Promise<void>(go => (atPost = go))
-  await t.ask({ type: "Act", chain: "life", event: act(9600), at: AT, actor: "owner" })
+  await act(t, 9600)
   // The first act's post reaches the box and is held open there; the second act neither waits for it nor is lost.
   await posting
   atPost = () => {}
   const second = await Promise.race([
-    t.ask({ type: "Act", chain: "life", event: act(9601), at: AT, actor: "owner" }).then(done => done.listed.type),
+    act(t, 9601).then(() => "answered"),
     new Promise<string>(go => setTimeout(() => go("waited on the post"), 2000)),
   ])
-  assert.equal(second, "Read", "the second act is answered with the fold while the first post is open")
+  assert.equal(second, "answered", "the second act is answered while the first post is open")
   assert.equal((await t.ask({ type: "Unsent", chain: "life" })).losses.length, 2, "both acts are kept, unsent")
   open()
   postGate = Promise.resolve()
@@ -364,14 +362,14 @@ test("an act sealed after another tab's reset, before this tab read it, is seale
   await one.ask({ type: "Exchange", chain: "life" })
   await other.ask({ type: "Exchange", chain: "life" })
   down = true
-  await one.ask({ type: "Act", chain: "life", event: act(9500), at: AT, actor: "owner" })
+  await act(one, 9500)
   await other.ask({ type: "Exchange", chain: "life" })
   const shown = (await other.ask({ type: "Unsent", chain: "life" })).losses
   assert.equal(shown.length, 1)
   assert.deepEqual(await other.ask({ type: "ResetChain", chain: "life", shown }), [])
   down = false
   // `one` has not read the log since the reset when it seals.
-  await one.ask({ type: "Act", chain: "life", event: act(9501), at: AT, actor: "owner" })
+  await act(one, 9501)
   await one.ask({ type: "Exchange", chain: "life" })
   await other.ask({ type: "Exchange", chain: "life" })
   assert.deepEqual([sealings(9500), sealings(9501)], [0, 1], "the act let go is never posted; the act sealed after it is, once")
@@ -386,7 +384,7 @@ test("a device whose log was emptied under a running tab reads the box whole aga
   down = false
   const t = await tab()
   await t.ask({ type: "Exchange", chain: "life" })
-  await t.ask({ type: "Act", chain: "life", event: act(9300), at: AT, actor: "owner" })
+  await act(t, 9300)
   await t.ask({ type: "Exchange", chain: "life" })
   // The browser clears the device's data while the tab runs.
   await new Promise<void>((done, failed) => {
@@ -399,7 +397,7 @@ test("a device whose log was emptied under a running tab reads the box whole aga
     open.onerror = () => failed(new Error("not opened"))
   })
   down = true
-  await t.ask({ type: "Act", chain: "life", event: act(9301), at: AT, actor: "owner" })
+  await act(t, 9301)
   down = false
   const reloaded = await tab()
   await reloaded.ask({ type: "Exchange", chain: "life" })
@@ -416,7 +414,7 @@ test("an act the device cannot keep is refused in words, and nothing of it is re
   const t = await tab()
   await t.ask({ type: "Exchange", chain: "life" })
   device.failing = key => key.startsWith("chain/life/")
-  await assert.rejects(t.ask({ type: "Act", chain: "life", event: act(9400), at: AT, actor: "owner" }), /could not keep the act .* nothing was recorded/)
+  await assert.rejects(act(t, 9400), /could not keep the act .* nothing was recorded/)
   device.failing = () => false
   await t.ask({ type: "Exchange", chain: "life" })
   const reloaded = await tab()
@@ -462,7 +460,7 @@ test("a box whose own copy is not closed is held as it came, said once, and neve
   }
   const [one, other] = [await tab(say()), await tab(say())]
   for (let round = 0; round < 3; round += 1) {
-    await one.ask({ type: "Act", chain: "life", event: act(9700 + round), at: AT, actor: "owner" }).catch(() => undefined)
+    await act(one, 9700 + round).catch(() => undefined)
     await one.ask({ type: "Exchange", chain: "life" })
     await other.ask({ type: "Exchange", chain: "life" })
   }

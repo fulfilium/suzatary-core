@@ -116,9 +116,9 @@ class Tab {
       restored,
       landed: () => this.memory.heard,
       seen: names => JSON.stringify((JSON.parse(names) as readonly string[]).map(this.sight)),
-      planner: () => {
+      planner: async decision => {
         if (w.chance(0.1)) throw new Error("the store does not read")
-        return (decision, lost) => {
+        return lost => {
           if (w.chance(0.1)) throw new Error("the core refuses")
           return lost.length > 0 ? lost : eventsOf(decision)
         }

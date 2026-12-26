@@ -13,7 +13,7 @@ use crate::actions::Past;
 use crate::chrome::percent;
 use crate::form::{self, Refusal};
 use crate::forms::{Draft, SAVING};
-use crate::runtime::{Act, When, act, alert};
+use crate::runtime::{Act, TodoWrite, When, act, alert};
 use crate::todoparts::{Acting, Verb};
 use crate::zone::noon;
 
@@ -125,17 +125,20 @@ impl Model {
                 self.late.send();
                 vec![act(
                     super::Ask::NewDate(todo.clone()),
-                    Act::Edit {
+                    Act::Write {
                         chain: self.chain.clone(),
-                        edited: Box::new(Edited {
-                            todo,
-                            body: None,
-                            detail: None,
-                            waiting_on: None,
-                            timing: Some(Timing::Due { day }),
-                            goals: Vec::new(),
-                            groups: Vec::new(),
-                        }),
+                        when: When::Now,
+                        write: TodoWrite::Edit {
+                            edited: Box::new(Edited {
+                                todo,
+                                body: None,
+                                detail: None,
+                                waiting_on: None,
+                                timing: Some(Timing::Due { day }),
+                                goals: Vec::new(),
+                                groups: Vec::new(),
+                            }),
+                        },
                     },
                 )]
             }

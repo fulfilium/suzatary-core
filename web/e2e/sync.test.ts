@@ -91,7 +91,7 @@ app.scene("two replicas that diverged leave the box both heads, joined by nothin
     await glue.default({ module_or_path: new URL("/b/dev/prodrome_bg.wasm", location.href).href });
     ${CHAIN_LITERALS}
     const replica = glue.Todos.fromKeeper(JSON.stringify(literals.map((o) => ({ hash: o.hash, text: o.literal }))));
-    const event = glue.lifecycle("Completed", "${todos.agents.id}", "2026-09-02T11:30:00", "${owner.actor}", "");
+    const event = JSON.parse(replica.spell(glue.decide(JSON.stringify({ type: "Write", to: { chain: "life", zone: "UTC" }, write: { type: "Lifecycle", todo: "${todos.agents.id}", kind: "Completed", note: "" } }), "2026-09-02T11:30:00", "${owner.actor}"), "[]")).event;
     const appended = JSON.parse(replica.append(event, null));
     replica.free();
     // It signs as this device does: the box takes no write its trusted key does not prove.

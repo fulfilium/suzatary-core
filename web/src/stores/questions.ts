@@ -13,8 +13,8 @@ import type {
   SkeletonScope,
 } from "../wire/generated/wire"
 import type { BlockDrawing } from "../wire/generated/wire"
-import type { Dressed, Held, Offset, Revision, Streamed, Days, Talk, UnsentRead, Windowed as PageWindow } from "../wire/generated/pages"
-import type { ChainStore, Chains, Core, Beside, Setting, Window, Spellable } from "./core"
+import type { Dressed, Held, Offset, Streamed, Days, Talk, UnsentRead, Windowed as PageWindow } from "../wire/generated/pages"
+import type { ChainStore, Chains, Core, Beside, Window } from "./core"
 import type { AnsweredBlock, AskedWindow, Drawing, KeyStanding, SyncTold, Withheld } from "../wire/generated/core"
 import { TITLES_SCOPE, WHOLE_SCOPE, barsToldIn, conversationScope } from "./core"
 import replicasync from "../prodrome/replicasync"
@@ -37,8 +37,6 @@ import {
   listingOf,
   orderIn,
   policyOf,
-  revisionOf,
-  spelledOf,
   unsentIn,
   searchOf,
   streamOf,
@@ -77,10 +75,6 @@ export namespace questions {
     })
   }
 
-  export type Writing = Spellable
-  // What an act answers: the fold it shows, and the names of the changes it sealed, the last of which descends from the rest.
-  export type Acted = { readonly listed: Listed; readonly wrote: readonly string[] }
-  type Written = Acted & { readonly todo: string }
 
   // A chain's fold as the core reads what stands of it: none before a pull of it landed; `settled` while the box holds
   // all of it and nothing it holds is this tab's alone.
@@ -117,12 +111,6 @@ export namespace questions {
     List: { q: { readonly chain: string; readonly at: string | null }; a: Listed }
     // The box's `GET …/fold` as it sent it, checked here; `early` is the loader's read of it, if it brought one.
     Fold: { q: { readonly chain: string; readonly early: http.Early | null }; a: text.Text<FoldPayload> }
-    // Sealed as `actor`'s, kept, and handed over behind the answer: the fold after it.
-    Act: { q: { readonly chain: string; readonly event: string; readonly at: string; readonly actor: string }; a: Acted }
-    // The event `how` revises a todo by, spelled by the core from the replica, then sealed as `Act` seals it.
-    Revise: { q: { readonly chain: string; readonly todo: string; readonly how: Revision; readonly at: string; readonly actor: string }; a: Acted }
-    // The core spells a todo's events from the replica, and its events are sealed one after another as `Act` seals them.
-    Write: { q: { readonly chain: string; readonly write: Writing; readonly setting: Setting; readonly at: string; readonly actor: string }; a: Written }
     // What the tab wrote that the box has not taken.
     Unsent: { q: { readonly chain: string }; a: UnsentRead }
     // What the tab wrote handed over, then the chain pulled, and the others served after it; whether its pull ended whole.
@@ -135,8 +123,6 @@ export namespace questions {
     Order: { q: { readonly chain: string; readonly a: readonly string[]; readonly b: readonly string[] }; a: Order }
     // The root a device key counts under, none before the box named one.
     Root: { q: { readonly chain: string }; a: string | null }
-    // What a trusted device signs to vouch for `key` as `actor` (SPEC law 42).
-    KeyAdded: { q: { readonly chain: string; readonly actor: string; readonly key: string }; a: string }
     Thirty: { q: { readonly chain: string; readonly id: string; readonly ms: number }; a: text.Text<Days> }
     // None where the box names no root.
     Standing: { q: { readonly chain: string; readonly actor: string; readonly key: string }; a: KeyStanding | null }
@@ -193,7 +179,7 @@ export namespace questions {
     Acted: { q: { readonly lines: readonly string[] }; a: null }
     Tap: { q: { readonly proposal: string; readonly tap: storeset.Tap; readonly at: string; readonly actor: string; readonly holdMs: number }; a: null }
     // Kept as this tab's and handed over behind the answer; a change the core refuses fails in its words.
-    Decide: { q: { readonly chosen: decisions.Chosen; readonly at: string; readonly actor: string }; a: null }
+    Decide: { q: { readonly chosen: decisions.Chosen; readonly at: string; readonly actor: string }; a: string | null }
     // The asks a page draws, as JSON: each as its latest asking stands in the asks store this tab holds.
     Asked: { q: Readonly<Record<never, never>>; a: string }
   }
@@ -243,18 +229,12 @@ export namespace questions {
       refused: why => say({ type: "Refused", why }),
       synced,
       sweep: () => stores.sweep(),
+      settle: chain => stores.decisions.settle({ type: "Chain", chain }),
     })
     const set: Chains = new core.Chains()
     const session = new core.Session()
 
     const todosOf = chains.todos
-    const acted = (chain: string, event: string, actor: string, at: string): Promise<Acted> =>
-      chains.act(chain, event, actor).then(({ chain: c, wrote }) =>
-        allReadable()
-          .then((): Listed => listed(c, at))
-          .catch((): Listed => ({ type: "Unheld" }))
-          .then(listed => ({ listed, wrote })),
-      )
     // A chain that still lacks objects is not read, only said to be unheld: the sync mark says what it waits for.
     const heldUnder = (c: chainsync.Chain): readonly string[] | null => (c.sync.sync.landed() && literals.lacking(c.store) === 0 ? (policyOf(c.store)?.untrusted ?? null) : null)
     const tried = (name: string): Promise<chainsync.Chain> => chains.readable(name).catch(() => chains.ready(name))
@@ -288,7 +268,11 @@ export namespace questions {
       kept: rows => admit?.kept(rows) ?? [],
       behind: () => admit?.behind() ?? Promise.resolve(),
     })
-    const stores = storeset.of(core, held, say, told, blocks, chains.owners, synced)
+    const todoOf = (name: string, names: readonly string[]): string | null => {
+      const c = chains.held().find(c => c.name === name)
+      return c === undefined ? null : (unsentIn(c.store).acts.find(a => names.includes(a.name))?.todo ?? null)
+    }
+    const stores = storeset.of(core, held, say, told, blocks, { ...chains, todoOf }, synced)
     decided(stores.decisions)
     const sync = stores.lines
     const readFrame = storeevents.reader()
@@ -404,23 +388,6 @@ export namespace questions {
           return chain(q.chain).then(c => listed(c, q.at))
         case "Fold":
           return http.checked(primed.fold(q.chain), payload.FoldPayload, q.early)
-        case "Act":
-          return acted(q.chain, q.event, q.actor, q.at)
-        case "Revise":
-          return chains.readable(q.chain).then(c => {
-            const untrusted = heldUnder(c)
-            if (untrusted === null) throw new Error("this device holds no copy of this chain yet, so it cannot say what to revise")
-            return acted(q.chain, revisionOf(todosOf(c), q.how, q.todo, q.at, q.actor, untrusted), q.actor, q.at)
-          })
-        case "Write":
-          return chains.readable(q.chain).then(async c => {
-            const untrusted = heldUnder(c)
-            if (untrusted === null) throw new Error("this device holds no copy of this chain yet, so it cannot say what to write")
-            const spelled = spelledOf(todosOf(c), q.write, q.setting, q.at, q.actor, untrusted)
-            let done = await acted(q.chain, spelled.event, q.actor, q.at)
-            for (const event of spelled.follows) done = await acted(q.chain, event, q.actor, q.at)
-            return { todo: spelled.todo, ...done }
-          })
         case "Unsent":
           return chains.ready(q.chain).then(c => unsentIn(c.store))
         case "Exchange":
@@ -433,11 +400,6 @@ export namespace questions {
           return chains.ready(q.chain).then(c => orderIn(c.store, q.a, q.b))
         case "Root":
           return chains.ready(q.chain).then(c => policyOf(c.store)?.root ?? null)
-        case "KeyAdded":
-          return chains.readable(q.chain).then(c => {
-            if (heldUnder(c) === null) throw new Error("this device holds no copy of the first chain yet, so it cannot vouch")
-            return todosOf(c).key_added(q.actor, q.key)
-          })
         case "Thirty":
           return chain(q.chain).then(c => {
             setNow()
@@ -577,7 +539,7 @@ export namespace questions {
         case "Tap":
           return stores.tap(q.proposal, q.tap, q.at, q.actor, q.holdMs).then(() => null)
         case "Decide":
-          return stores.decide(q.chosen, q.at, q.actor).then(() => null)
+          return stores.decide(q.chosen, q.at, q.actor)
         case "Asked":
           return stores.asked()
       }

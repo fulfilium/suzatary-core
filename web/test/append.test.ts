@@ -5,9 +5,11 @@ import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 
 import type { Named, Todos } from "../src/stores/core"
-import { lifecycleEvent, objectsOf } from "../src/stores/core"
+import { objectsOf } from "../src/stores/core"
+import type { Lifecycle, TodoWrite } from "../src/wire/generated/pages"
+import type { Spelled } from "../src/wire/generated/wire"
 import cast from "./cast"
-import { appended, core, verified } from "./core"
+import { appended, core, spelled, verified } from "./core"
 import { entriesOf } from "./held"
 import { forAll, type Rng } from "./gen"
 import { sha256 } from "./print"
@@ -22,22 +24,28 @@ const ids = [cast.world.todos.urgent.id, cast.world.todos.flat.id, cast.world.to
 const AT = "2026-09-30T00:00:00"
 
 
-/** A replica's acts, each sealed by the one core instance that read it: the objects cross once per act. */
-const writing = <T>(held: readonly Named[], write: (append: (event: string) => readonly Named[]) => T): T => {
+/** What `ask` reads of a replica that holds `held`. */
+const over = <T>(held: readonly Named[], ask: (t: Todos) => T): T => {
   const t = core.Todos.fromKeeper(objectsOf(held))
   try {
-    return write(event => appended(t, event))
+    return ask(t)
   } finally {
     t.free()
   }
 }
+
+/** A replica's acts, each sealed by the one core instance that read it: the objects cross once per act. */
+const writing = <T>(held: readonly Named[], write: (append: (event: string) => readonly Named[]) => T): T => over(held, t => write(event => appended(t, event)))
+
+/** An event that says where `todo` stands, which no other object decides. */
+const stands = (kind: Lifecycle, todo: string, at: string): string => over(base, t => spelled(t, { type: "Lifecycle", todo, kind, note: "" }, at, actor).event)
 
 const listed = (held: readonly Named[]): string => JSON.stringify(entriesOf(core, held, AT, chain.untrusted, "life", new core.Chains()))
 
 const tips = (held: readonly Named[]): string[] => [...verified(held).tips].sort()
 
 const act = (r: Rng, day: number): string =>
-  lifecycleEvent(core, r.pick(["Completed", "Cancelled", "Reopened"] as const), r.pick(ids), `2026-09-${String(day).padStart(2, "0")}T${String(r.int(24)).padStart(2, "0")}:00:00`, actor)
+  stands(r.pick(["Completed", "Cancelled", "Reopened"] as const), r.pick(ids), `2026-09-${String(day).padStart(2, "0")}T${String(r.int(24)).padStart(2, "0")}:00:00`)
 
 const union = (...sets: (readonly Named[])[]): Named[] => {
   const seen = new Set<string>()
@@ -46,7 +54,7 @@ const union = (...sets: (readonly Named[])[]): Named[] => {
 
 test("an act is a Change over its todo's heads in this replica, named by the sha256 of its print", () => {
   const todo = cast.world.todos.urgent.id
-  const event = lifecycleEvent(core, "Completed", todo, "2026-09-10T12:00:00", actor)
+  const event = stands("Completed", todo, "2026-09-10T12:00:00")
   const [object, ...more] = writing(base, append => append(event))
   assert.ok(object !== undefined && more.length === 0, "one new object")
   assert.equal(object.hash, sha256(object.literal), "the name is what the box rehashes")
@@ -62,63 +70,34 @@ test("an act is a Change over its todo's heads in this replica, named by the sha
 
 test("the core spells an undo, a redo and a refused confirmation from what the replica holds of the todo", () => {
   const todo = cast.world.todos.urgent.id
-  const done = writing(base, append => append(lifecycleEvent(core, "Completed", todo, "2026-09-10T12:00:00", actor)))
-  const spelled = <T>(held: readonly Named[], ask: (t: Todos) => T): T => {
-    const t = core.Todos.fromKeeper(objectsOf(held))
-    try {
-      return ask(t)
-    } finally {
-      t.free()
-    }
-  }
-  const undone = spelled([...base, ...done], t => t.undo(todo, "2026-09-10T13:00:00", actor, "[]"))
+  const done = writing(base, append => append(stands("Completed", todo, "2026-09-10T12:00:00")))
+  const revised = (held: readonly Named[], how: Extract<TodoWrite, { type: "Revise" }>["how"], at: string): string =>
+    over(held, t => spelled(t, { type: "Revise", todo, how }, at, actor).event)
+  const undone = revised([...base, ...done], { type: "Undo" }, "2026-09-10T13:00:00")
   assert.match(undone, /Reopened/, "the inverse of the last event, a completion")
   const held = [...base, ...done, ...writing([...base, ...done], append => append(undone))]
-  assert.match(
-    spelled(held, t => t.redo(todo, "2026-09-10T14:00:00", actor, "[]")),
-    /Completed/,
-    "the undone event, again",
-  )
-  assert.throws(() => spelled(held, t => t.confirm(todo, "2026-09-10T15:00:00", actor, "[]", "")), /is confirmed already/)
+  assert.match(revised(held, { type: "Redo" }, "2026-09-10T14:00:00"), /Completed/, "the undone event, again")
+  assert.throws(() => revised(held, { type: "Confirm", note: "" }, "2026-09-10T15:00:00"), /is confirmed already/)
 })
 
 test("the core spells a new todo, a subtodo and a change from what the replica holds, and refuses what the parser refuses", () => {
-  const setting = JSON.stringify({ chain: "life", zone: "UTC" })
-  const fields = { body: "Pay the rent", category: "", rationale: "" }
   const at = "2026-09-30T12:00:00"
-  const spelled = (held: readonly Named[], ask: (t: Todos) => string): { todo: string; event: string; follows: readonly string[] } => {
-    const t = core.Todos.fromKeeper(objectsOf(held))
-    try {
-      return JSON.parse(ask(t)) as { todo: string; event: string; follows: readonly string[] }
-    } finally {
-      t.free()
-    }
-  }
-  const add = (held: readonly Named[], more: object): { todo: string; event: string; follows: readonly string[] } =>
-    spelled(held, t => t.add(JSON.stringify({ ...fields, ...more }), setting, at, actor, "[]"))
+  const add = (held: readonly Named[], more: object): Spelled =>
+    over(held, t => spelled(t, { type: "Add", todo: { body: "Pay the rent", category: "", rationale: "", ...more } as never }, at, actor))
   const first = add(base, {})
   assert.equal(first.todo, "paytherent", "the id is the body's letters")
   assert.deepEqual(first.follows, [])
   const held = [...base, ...writing(base, append => append(first.event))]
   assert.notEqual(add(held, {}).todo, first.todo, "an id the replica holds is not spelled again")
-  const sub = add(held, { parent: ids[0] })
-  assert.equal(sub.follows.length, 1, "a subtodo comes with its parent's revision")
-  const changed = spelled(base, t => t.update(JSON.stringify({ todo: ids[0], body: "A new action line" }), setting, at, actor, "[]"))
+  assert.equal(add(held, { parent: ids[0] }).follows.length, 1, "a subtodo comes with its parent's revision")
+  const changed = over(base, t => spelled(t, { type: "Update", update: { todo: ids[0], body: "A new action line" } as never }, at, actor))
   assert.equal(changed.todo, ids[0])
   assert.match(changed.event, /A new action line/)
-  const refused = (more: object): void => {
-    const t = core.Todos.fromKeeper(objectsOf(base))
-    try {
-      t.add(JSON.stringify({ ...fields, ...more }), setting, at, actor, "[]")
-    } finally {
-      t.free()
-    }
-  }
-  assert.throws(() => refused({ body: "Water #[" }), /body is typst markup/)
+  assert.throws(() => add(base, { body: "Water #[" }), /body is typst markup/)
 })
 
 test("a twin of a held event writes nothing and answers the held name", () => {
-  const event = lifecycleEvent(core, "Cancelled", cast.world.todos.flat.id, "2026-09-11T08:00:00", actor)
+  const event = stands("Cancelled", cast.world.todos.flat.id, "2026-09-11T08:00:00")
   const [first] = writing(base, append => append(event))
   assert.ok(first !== undefined)
   const again = writing([...base, first], append => append(event))
@@ -126,7 +105,7 @@ test("a twin of a held event writes nothing and answers the held name", () => {
 })
 
 test("several heads are no reason to refuse: a replica that wrote to two todos apart writes a third", () => {
-  const events = ids.map((todo, n) => lifecycleEvent(core, "Completed", todo, `2026-09-1${n}T09:00:00`, actor))
+  const events = ids.map((todo, n) => stands("Completed", todo, `2026-09-1${n}T09:00:00`))
   const written = writing(base, append => events.flatMap(append))
   const held = [...base, ...written]
   assert.ok(tips(held).length > 1, "the acts rest on different todos' heads")

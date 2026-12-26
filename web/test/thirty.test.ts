@@ -4,8 +4,8 @@ import { test } from "node:test"
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 
-import { lifecycleEvent, objectsOf, thirtyOf } from "../src/stores/core"
-import { appended, core } from "./core"
+import { objectsOf, thirtyOf } from "../src/stores/core"
+import { appended, completed, core } from "./core"
 import { foldObjects, linked, linker, linkerOf, within } from "./evaluate"
 import type { Days, Thirty } from "../src/wire/generated/pages"
 import time from "../src/app/time"
@@ -40,7 +40,7 @@ const nowValue = (t: Thirty): number | null => nowOf(t)?.v ?? null
 // The box authors with microseconds and the page samples a moment later in the same second: what it wrote is believed.
 test("an event dated earlier in the sampling second is part of the thirty days", () => {
   const replica = core.Todos.fromKeeper(objectsOf(chain.links))
-  const done = appended(replica, lifecycleEvent(core, "Completed", urgent, "2026-09-02T12:00:00.300", cast.world.owner.actor))
+  const done = appended(replica, completed(replica, urgent, "2026-09-02T12:00:00.300", cast.world.owner.actor))
   replica.free()
   const objects = [...chain.links, ...done]
   const before = nowValue(sample(chain.links, chain.untrusted, urgent, SECOND + 600))

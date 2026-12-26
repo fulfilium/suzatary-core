@@ -55,12 +55,7 @@ impl Act {
             | runtime::Act::Build { .. }
             | runtime::Act::Replace { .. }
             | runtime::Act::Register { .. }
-            | runtime::Act::Add { .. }
-            | runtime::Act::Update { .. }
-            | runtime::Act::Edit { .. }
-            | runtime::Act::Level { .. }
-            | runtime::Act::Lifecycle { .. }
-            | runtime::Act::Revise { .. }
+            | runtime::Act::Write { .. }
             | runtime::Act::Topic { .. } => None,
         }
     }
