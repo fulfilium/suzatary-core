@@ -18,7 +18,7 @@ const BUDGET = 1000 / 60
 const ready = async (): Promise<void> => {
   await app.resize([1440, 900])
   await app.page.navigate(`${BASE}/#/todo/${todos.flat.id}`)
-  await app.page.waitFor(`document.querySelector("#view.tiled .tile .todospane") !== null && document.querySelector(".tile .todoview .todobody") !== null`, { timeout: 20000 })
+  await app.page.waitFor(`document.querySelector("#view.prosopon-tiled .prosopon-tile .todospane") !== null && document.querySelector(".prosopon-tile .todoview .todobody") !== null`, { timeout: 20000 })
   await app.page.evaluate(SETTLED)
   await app.page.throttle(RATE)
   await app.page.evaluate(`(() => {
@@ -54,7 +54,7 @@ app.scene(`a drag-resize with a todo open, at a ${RATE}x CPU throttle`, async ()
 
 app.scene(`a drag of the divider between the list and the todo, at a ${RATE}x CPU throttle`, async () => {
   await ready()
-  const [x, y] = await app.page.evaluate<[number, number]>(`(() => { const r = document.querySelector(".tileline").getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`)
+  const [x, y] = await app.page.evaluate<[number, number]>(`(() => { const r = document.querySelector(".prosopon-tileline").getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`)
   const xs = [...Array.from({ length: 120 }, (_, i) => x + 8 * i), ...Array.from({ length: 160 }, (_, i) => x + 952 - 8 * i)].filter(p => p > 2 && p < 1438)
   const path = xs.map(p => [p, y] as const)
   await app.page.pointer("Down", [x, y], "Mouse")

@@ -4,9 +4,9 @@
 
 use suzatary_topics::wire::topics::{Doing, Given, Ruling, Waiting};
 use viewtree::Attr::Type;
-use viewtree::kit::para;
 use viewtree::{Node, view};
 
+use crate::chrome::para;
 use crate::composer;
 
 pub(crate) enum Row<'a> {

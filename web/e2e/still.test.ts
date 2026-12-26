@@ -345,18 +345,19 @@ for (const page of READINGS) {
     if (!page.holds) {
       // Nothing in the window changes (a page with no keyed rows, or a card that comes in above it): it is drawn at once, no line stands, and the row keeps its place.
       await app.page.waitFor(`document.querySelector('${at.words}').textContent.includes(${JSON.stringify(page.arrives)})`, { timeout: 20000 });
-      assert.equal(await app.page.evaluate<boolean>(`/^\\d+ updates?/.test(${WORDS})`), false, "nothing in the window changed, so no line stands");
+      assert.equal(await app.page.evaluate<boolean>(`/^\\d+ (new|updates?)/.test(${WORDS})`), false, "nothing in the window changed, so no line stands");
       await app.page.scrollSettled();
       if (page.anchored) assert.ok(Math.abs((await app.page.evaluate<number>(`Math.round(document.querySelector('${at.row}').getBoundingClientRect().top)`)) - top) <= 1, "the row in the window kept its top");
       await updatesPicture(app.page, page.name, "2-arrived");
       return;
     }
-    await app.page.waitFor(`/^\\d+ updates?/.test(${WORDS})`, { timeout: 20000 });
+    await app.page.waitFor(`/^\\d+ (new|updates?)/.test(${WORDS})`, { timeout: 20000 });
     assert.equal(await app.page.evaluate<boolean>(`document.querySelector('${at.words}').textContent.includes(${JSON.stringify(page.arrives)})`), false, "nothing was put into the window");
     assert.equal(await app.page.evaluate<number>(`Math.round(document.querySelector('${at.row}').getBoundingClientRect().top)`), top, "the row in the window kept its top while the line stood");
     await updatesPicture(app.page, page.name, "2-held");
-    await app.page.click("#toast .toastact");
-    assert.equal(await app.page.evaluate<string>(WORDS), "", "the line is gone once Show is pressed");
+    await app.page.click("#toast .prosopon-toastact");
+    // The library counts what is out of view in the next frame.
+    await app.page.waitFor(`${WORDS} === ""`, { timeout: 2000 });
     await app.page.waitFor(`document.querySelector('${at.words}').textContent.includes(${JSON.stringify(page.arrives)})`, { timeout: 8000 });
     await updatesPicture(app.page, page.name, "3-shown");
     // Chromium's anchoring keeps a row within a pixel of where it stood: the cards above
@@ -399,7 +400,7 @@ app.scene("the updates control: two outside writes count as two updates", async 
   await touched();
   await app.page.scrollSettled();
   await app.page.evaluate(`window.scrollTo(0, 0)`);
-  await app.page.evaluate(`document.querySelector('button.fold[data-key="unattached"][aria-expanded="false"]')?.click()`);
+  await app.page.evaluate(`document.querySelector('button.prosopon-fold[data-key="unattached"][aria-expanded="false"]')?.click()`);
   await app.page.scrollSettled();
   await app.page.scrollSettled();
   const [one, two] = await app.page.evaluate<string[]>(rowsOfTwoGroups);
@@ -410,9 +411,10 @@ app.scene("the updates control: two outside writes count as two updates", async 
   atTheTerminal(["todo", "update", two, "--body", "Changed twice elsewhere"]);
   await app.page.waitFor(`/^2 updates/.test(${WORDS})`, { timeout: 20000 });
   await updatesPicture(app.page, "two writes", "2-two");
-  // A key is the person's own act: it is not queued behind what waits.
+  // A key is the person's own act: it is not queued behind what waits, and it lets none of that in.
   await app.page.press("j");
-  await app.page.waitFor(`document.activeElement?.dataset.key !== undefined && !(${WORDS}).includes("update")`, { timeout: 4000 });
+  await app.page.waitFor(`document.activeElement?.dataset.key !== undefined`, { timeout: 4000 });
+  assert.match(await app.page.evaluate<string>(WORDS), /^2 updates/, "what waits still waits");
 });
 
 app.scene("the updates control: after an act of this device, an outside write is still held", async () => {
@@ -439,7 +441,7 @@ app.scene("the updates control: after an act of this device, an outside write is
   assert.ok(other !== undefined && below !== undefined, "the window holds another row, and one below it to be moved");
   // No scroll between the act and the outside write, which is long enough to wrap: its row grows and moves those below.
   atTheTerminal(["todo", "update", other, "--body", "Changed beside the act, in words enough that the row stands a line or two taller than it stood"]);
-  await app.page.waitFor(`/^\\d+ updates?/.test(${WORDS})`, { timeout: 20000 });
+  await app.page.waitFor(`/^\\d+ (new|updates?)/.test(${WORDS})`, { timeout: 20000 });
   assert.equal(await app.page.evaluate<boolean>(`document.querySelector('${row(other)}')?.textContent.includes("Changed beside the act") ?? false`), false, "the outside write waits behind the line");
   assert.ok(await gone(todos.flat.id), "the act's own answer left the list at once");
 });
@@ -449,7 +451,7 @@ app.scene("the updates control: after an act of this device, an outside write is
 const WATCH_THE_LINE = `(() => {
   window.__lineStood = [];
   const toast = document.getElementById("toast");
-  const look = () => { if (!toast.hidden && /^\\d+ updates?/.test(toast.textContent)) window.__lineStood.push(toast.textContent); };
+  const look = () => { if (!toast.hidden && /^\\d+ (new|updates?)/.test(toast.textContent)) window.__lineStood.push(toast.textContent); };
   new MutationObserver(look).observe(toast, { attributes: true, childList: true, characterData: true, subtree: true });
   look();
   return true;

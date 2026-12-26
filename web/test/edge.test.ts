@@ -1,6 +1,6 @@
 /**
  * THE CHROME'S ONE EDGE: the window's chrome asks the window, at one width,
- * `--m-wide`. The tiles ask the room they stand in (`main`, the window less the gutters and the open panel) whether it
+ * `measure.wide`. The tiles ask the room they stand in (`main`, the window less the gutters and the open panel) whether it
  * holds a list, a divider and a column, and `web/e2e/tiles.test.ts` holds that no tile stands under a bar in either
  * chrome.
  */
@@ -26,5 +26,5 @@ test("every width rule of the window's chrome is at the edge", () => {
 });
 
 test("the body's gutters are the token's", () => {
-  assert.match(css, /\nbody \{[^}]*\n  padding: 0 var\(--m-gutter\) /);
+  assert.match(css, /\nbody \{[^}]*\n  padding: 0 var\(--gutter\) /);
 });

@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs"
 import { readdirSync } from "node:fs"
 
 import shell from "../src/app/shell"
-import site, { FACES, FONTS, SERIF } from "../src/app/site"
+import site, { FACES, FONTS, ITALIC } from "../src/app/site"
 import { SLUG, forAll } from "./gen"
 import type { Rng } from "./gen"
 
@@ -159,12 +159,10 @@ test("law: what the browser sends to the box without waking the worker is what t
     assert.deepEqual(site.route(SCOPE + rel, SCOPE, r.pick(["GET", "POST"])), { type: "Pass" }, rel)
   }))
 
-test("the two Source Serif files are kept as a page first draws in them, and the small faces with the shell", () => {
-  for (const f of SERIF) {
-    assert.ok(site.manifest.kept.includes(`fonts/${f}`), f)
-    assert.ok(!FILES.includes(`fonts/${f}`), f)
-  }
+test("the italic is kept as a page first draws in it, and the look's faces with the shell", () => {
+  assert.ok(site.manifest.kept.includes(`fonts/${ITALIC}`))
+  assert.ok(!FILES.includes(`fonts/${ITALIC}`))
   for (const f of FACES) assert.ok(FILES.includes(`fonts/${f}`), f)
-  const css = readFileSync("web/static/style.css", "utf8")
-  for (const f of SERIF) assert.match(css, new RegExp(`font-display: swap;\\s*src: url\\(\\./fonts/${f.replace(/\./g, "\\.")}\\)`), `${f} swaps in, so no text waits on it`)
+  const css = ["look", "style"].map(f => readFileSync(`web/static/${f}.css`, "utf8")).join("\n")
+  for (const f of FONTS) assert.match(css, new RegExp(`font-display: (swap|optional);\\s*src: url\\("?(\\./)?fonts/${f.replace(/\./g, "\\.")}"?\\)`), `no text waits on ${f}`)
 })

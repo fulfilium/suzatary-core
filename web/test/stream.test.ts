@@ -31,7 +31,7 @@ test("open: the socket is closed once, when it is given up, and each open is tol
   let gaveUp = 0
   const socket: stream.Socket = {
     readyState: 0,
-    addEventListener: (type: string, l: (e: { readonly data: string }) => void) => void ls[type]?.push(() => l({ data: "" })),
+    addEventListener: (type: string, l: (e: { readonly data: string; readonly lastEventId: string }) => void) => void ls[type]?.push(() => l({ data: "", lastEventId: "" })),
     close: () => void (closed += 1),
   }
   stream.open(() => socket, { frame: () => {}, opened: () => void (opened += 1), gaveUp: () => void (gaveUp += 1) }, () => () => {})
@@ -47,7 +47,7 @@ const fake = () => {
   let closed = 0
   const socket: stream.Socket = {
     readyState: 0,
-    addEventListener: (type: string, l: (e: { readonly data: string }) => void) => void ls[type]?.push(() => l({ data: "" })),
+    addEventListener: (type: string, l: (e: { readonly data: string; readonly lastEventId: string }) => void) => void ls[type]?.push(() => l({ data: "", lastEventId: "" })),
     close: () => void (closed += 1),
   }
   return { socket, fire: (type: string) => ls[type]?.forEach(l => l()), closed: () => closed }
@@ -78,7 +78,7 @@ test("law: a given-up stream opens anew when the network may be back, and a live
 test("open: closing removes the wake, so nothing opens after it", () => {
   let woken = 1
   const f = fake()
-  const close = stream.open(() => f.socket, { frame: () => {} }, () => () => void (woken = 0))
+  const { close } = stream.open(() => f.socket, { frame: () => {} }, () => () => void (woken = 0))
   close()
   assert.deepEqual([woken, f.closed()], [0, 1])
 })
@@ -86,9 +86,9 @@ test("open: closing removes the wake, so nothing opens after it", () => {
 test("law: a given-up stream on a tab that stays shown and online opens anew on the slow tick, and only then", t => {
   t.mock.timers.enable({ apis: ["setInterval"] })
   const quiet = { addEventListener: () => {}, removeEventListener: () => {}, visibilityState: "visible" }
-  Object.assign(globalThis, { window: quiet, document: quiet })
+  Object.assign(globalThis, { self: quiet, document: quiet })
   const made: ReturnType<typeof fake>[] = []
-  const close = stream.open(() => (made.push(fake()), made[made.length - 1]!.socket), { frame: () => {} })
+  const { close } = stream.open(() => (made.push(fake()), made[made.length - 1]!.socket), { frame: () => {} })
   t.mock.timers.tick(stream.TICK_MS * 3)
   assert.equal(made.length, 1, "a live stream is not made again by the tick")
   for (let i = 0; i < stream.GIVE_UP; i += 1) made[0]!.fire("error")

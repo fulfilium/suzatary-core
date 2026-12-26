@@ -36,24 +36,28 @@ const rehearse = async (module: WebAssembly.Module): Promise<void> => {
       page.first()
       page.effects()
       page.subs()
-      page.waiting()
+      page.news()
       for (const input of inputs) {
         const delivered = written(input)
         named(page, delivered)
         deliver(page, delivered)
         page.effects()
         page.subs()
-        page.waiting()
+        page.news()
         // What the host asks after each step: the window, through which the held readings pass.
-        page.look(inView)
+        page.look(0, inView)
         // The draw the host makes of each frame: a reading after the first meets a painted tree, the path a visit takes.
         page.show()
+        page.next_new()
       }
       page.show()
       // The box's write for a turn, which the tab tells the page once an act's effect has written.
       page.wrote("")
       // An ask the host will not answer, as the tab lets go of the one an `Again` names (`prosopon/run.ts`).
       page.let_go(0)
+      // The page leaves the screen and returns to it.
+      page.hide()
+      page.show()
     } catch (e) {
       console.warn("rehearsal", e)
     } finally {

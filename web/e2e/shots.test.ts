@@ -92,7 +92,7 @@ async function addedForDemo(page: Page, demo: string): Promise<string> {
   await page.click(".picker .pickerhandle");
   await page.waitFor(`document.querySelector(".addsheet.open") !== null`);
   await page.waitFor(`document.activeElement?.className.includes("sourcefield-text") === true`);
-  await page.type(".sourcefield-text", `${demo[0]?.toUpperCase()}${demo.slice(1)} demo ${word}`);
+  await page.type(".prosopon-sourcefield-text", `${demo[0]?.toUpperCase()}${demo.slice(1)} demo ${word}`);
   await page.click(".addbtn");
   await page.waitFor(`document.getElementById("toast")?.textContent === "added ${id}"`, { timeout: 8000 });
   await page.waitFor(`document.querySelector('${row(id)}') !== null && ${ON_ITS_WAY} === 0`, { timeout: 15000 });
@@ -168,7 +168,7 @@ const toastSays = (words: string): string => `(document.getElementById("toast")?
 
 /** Undo from the toast of the act just done; the toast then says what it reversed. */
 const undoFromToast = async (page: Page): Promise<void> => {
-  await page.click("#toast .toastact");
+  await page.click("#toast .prosopon-toastact");
   await page.waitFor(toastSays("Undid: "), { timeout: 8000 });
 };
 
@@ -196,16 +196,16 @@ async function keptSteps(page: Page, stage: Stage): Promise<void> {
   await page.click(".picker .pickerhandle");
   await page.waitFor(`document.querySelector(".addsheet.open") !== null`);
   await page.waitFor(`document.activeElement?.className.includes("sourcefield-text") === true`);
-  await page.type(".sourcefield-text", `Kept demo ${word}`);
+  await page.type(".prosopon-sourcefield-text", `Kept demo ${word}`);
   await page.click(".addbtn");
   await page.waitFor(`document.getElementById("toast")?.textContent === "added ${id}"`, { timeout: 8000 });
   await page.waitFor(`fetch("/api/todo/${id}").then((r) => r.ok)`, { timeout: 15000 });
   await page.evaluate(`(() => { location.hash = "#/todo/${id}"; return true; })()`);
   await page.waitFor(`document.querySelector(".todoview .todobody") !== null`, { timeout: 8000 });
-  await page.click(`${EDIT_BOX} .fold`);
-  await page.waitFor(`document.querySelector("${EDIT_BOX} .sourcefield-text") !== null`, { timeout: 8000 });
+  await page.click(`${EDIT_BOX} .prosopon-fold`);
+  await page.waitFor(`document.querySelector("${EDIT_BOX} .prosopon-sourcefield-text") !== null`, { timeout: 8000 });
   if (stage === "open") return;
-  await page.type(`${EDIT_BOX} .sourcefield-text`, "!");
+  await page.type(`${EDIT_BOX} .prosopon-sourcefield-text`, "!");
   await page.waitFor(`document.querySelector("${EDIT_BOX} .markupfield.changed") !== null`, { timeout: 4000 });
   if (stage === "typed") return;
   // The toast of the add stands over the foot of the page, where Save is, until it is put away.
@@ -259,7 +259,7 @@ const boxHolds = (line: number, done: boolean): string =>
 
 /** Taps the checklist's line `line` and waits for the box to hold it as `done`. */
 const tickedTo = async (page: Page, line: number, done: boolean): Promise<void> => {
-  await page.click(`.checklist li:nth-child(${line + 1}) .checkbox`);
+  await page.click(`.checklist li:nth-child(${line + 1}) .prosopon-checkbox`);
   await page.waitFor(boxHolds(line, done), { timeout: 15000 });
 };
 
@@ -287,7 +287,7 @@ const groupedBy =
   (by: "Flat" | "Groups") =>
   async (page: Page): Promise<void> => {
     await openFinder(page);
-    await page.clickText(".groupby .choice > *", by);
+    await page.clickText(".groupby .prosopon-choice > *", by);
     await page.waitFor(`document.querySelector(".tree")?.getAttribute("data-by") === "${by.toLowerCase()}"`);
     await page.click(".findbtn");
   };
@@ -315,8 +315,8 @@ const inboxCard = (conversation: string): string => `.inboxpage .proposal[data-c
 /** No, then the details shut: the card as the next shot finds it. */
 async function closeSend(page: Page, card: string): Promise<void> {
   await page.click(`${card} .act-cancelsend`);
-  await page.click(`${card} .proposaldetails .fold`);
-  await page.waitFor(`document.querySelector('${card} .proposaldetails .fold').getAttribute("aria-expanded") === "false"`, { timeout: 4000 });
+  await page.click(`${card} .proposaldetails .prosopon-fold`);
+  await page.waitFor(`document.querySelector('${card} .proposaldetails .prosopon-fold').getAttribute("aria-expanded") === "false"`, { timeout: 4000 });
 }
 
 /** The card of a proposed email tapped once at `width`, in its conversation. */
@@ -519,23 +519,23 @@ const SHOTS: readonly Shot[] = [
   {
     name: "todo-checklist-before",
     hash: `#/todo/${todos.checklist.id}`,
-    ready: `document.querySelector(".checklist .checkbox") !== null`,
+    ready: `document.querySelector(".checklist .prosopon-checkbox") !== null`,
     base: WRITE_BASE,
     act: checklistShown,
   },
   {
     name: "todo-checklist-ticked",
     hash: `#/todo/${todos.checklist.id}`,
-    ready: `document.querySelector(".checklist .checkbox") !== null`,
+    ready: `document.querySelector(".checklist .prosopon-checkbox") !== null`,
     base: WRITE_BASE,
     act: async (page: Page): Promise<void> => {
       await checklistShown(page);
-      ticked = await page.evaluate<number>(`[...document.querySelectorAll(".checklist .checkbox")].findIndex((c) => c.getAttribute("aria-checked") === "false")`);
-      await page.click(`.checklist li:nth-child(${ticked + 1}) .checkbox`);
+      ticked = await page.evaluate<number>(`[...document.querySelectorAll(".checklist .prosopon-checkbox")].findIndex((c) => c.getAttribute("aria-checked") === "false")`);
+      await page.click(`.checklist li:nth-child(${ticked + 1}) .prosopon-checkbox`);
       await page.waitFor(boxHolds(ticked, true), { timeout: 15000 });
     },
     undo: async (page: Page): Promise<void> => {
-      await page.click(`.checklist li:nth-child(${ticked + 1}) .checkbox`);
+      await page.click(`.checklist li:nth-child(${ticked + 1}) .prosopon-checkbox`);
       await page.waitFor(boxHolds(ticked, false), { timeout: 15000 });
     },
   },
@@ -545,7 +545,7 @@ const SHOTS: readonly Shot[] = [
     name: "todo-checklist-two-ticked",
     split: true,
     hash: `#/todo/${todos.checklist.id}`,
-    ready: `document.querySelector(".checklist .checkbox") !== null`,
+    ready: `document.querySelector(".checklist .prosopon-checkbox") !== null`,
     base: WRITE_BASE,
     act: async (page: Page): Promise<void> => {
       await checklistShown(page);
@@ -691,22 +691,22 @@ const SHOTS: readonly Shot[] = [
       };
       const pick = async (goal: string, words: string): Promise<void> => {
         await page.type("#serves-find", words);
-        await page.waitFor(`document.querySelectorAll(".servespicks .button").length === 1`);
-        await page.click(".servespicks .button");
+        await page.waitFor(`document.querySelectorAll(".servespicks .prosopon-button").length === 1`);
+        await page.click(".servespicks .prosopon-button");
         await page.waitFor(`document.activeElement?.id === "serves-done-${goal}"`);
       };
       await page.navigate(`${WRITE_BASE}/#/todo/${todo}`);
-      await page.waitFor(`document.querySelector(".movesbox .fold") !== null`, { timeout: 15000 });
+      await page.waitFor(`document.querySelector(".movesbox .prosopon-fold") !== null`, { timeout: 15000 });
       await centre(".movesbox");
       await snap("moves-form-shut");
-      await page.click(".movesbox .fold");
-      await page.waitFor(`document.querySelector(".servespicks .button") !== null`);
+      await page.click(".movesbox .prosopon-fold");
+      await page.waitFor(`document.querySelector(".servespicks .prosopon-button") !== null`);
       await centre(".movesbox");
       await snap("moves-form-nothing");
       await pick(near, "free eve");
       await page.type(`#serves-done-${near}`, "50");
-      await page.click(".servessave .button");
-      await page.waitFor(`document.querySelector(".servesgoal .field-said")?.textContent.includes("above 60%") === true`);
+      await page.click(".servessave .prosopon-button");
+      await page.waitFor(`document.querySelector(".servesgoal .prosopon-field-said")?.textContent.includes("above 60%") === true`);
       await centre(".movesbox");
       await snap("moves-form-refused");
       await page.evaluate(`document.getElementById("serves-done-${near}").select()`);
@@ -717,14 +717,14 @@ const SHOTS: readonly Shot[] = [
       await page.evaluate(`(() => { const f = document.getElementById("serves-due"); f.value = "${due}"; f.dispatchEvent(new Event("input", { bubbles: true })); return true; })()`);
       await page.waitFor(`document.getElementById("serves-missed-${long}") !== null`);
       await page.type(`#serves-missed-${long}`, "30");
-      await page.click(".servessave .button");
+      await page.click(".servessave .prosopon-button");
       await page.waitFor(`document.activeElement?.id === "serves-missed-${near}"`);
       await snap("moves-form-date");
       await page.type(`#serves-missed-${near}`, "55");
       await centre(".movesbox");
       await snap("moves-form-two");
       const release = await page.holdRequests(["/objects"]);
-      await page.click(".servessave .button");
+      await page.click(".servessave .prosopon-button");
       await page.waitFor(`document.querySelector(".servessave") === null`);
       await snap("moves-form-tapped");
       await page.waitFor(UNSENT, { timeout: 15000 });
@@ -735,15 +735,15 @@ const SHOTS: readonly Shot[] = [
       await page.waitFor(`document.querySelector(".todomoves").textContent.includes("If you don\'t, by ")`);
       await centre(".todomoves");
       await snap("moves-form-saved");
-      await page.click(".movesbox .fold");
-      await page.waitFor(`document.querySelectorAll(".serveshead .button").length === 2`);
+      await page.click(".movesbox .prosopon-fold");
+      await page.waitFor(`document.querySelectorAll(".serveshead .prosopon-button").length === 2`);
       await page.waitFor(`document.getElementById("serves-due").value === "${due}"`);
-      await page.click(".serveshead .button");
+      await page.click(".serveshead .prosopon-button");
       await page.waitFor(`document.querySelector(".servesgoal .meta")?.textContent === "Leaves when you save."`);
       await centre(".movesbox");
       await snap("moves-form-leaves");
       await page.block(["*/objects*"]);
-      await page.click(".servessave .button");
+      await page.click(".servessave .prosopon-button");
       await page.waitFor(UNSENT, { timeout: 15000 });
       await centre("#outbox");
       await snap("moves-form-kept");
@@ -764,20 +764,20 @@ const SHOTS: readonly Shot[] = [
     act: async (page: Page): Promise<void> => {
       await page.click(".picker .pickerhandle");
       await page.waitFor(`document.querySelector(".addsheet.open") !== null`);
-      await page.type(".sourcefield-text", "Renew the lease");
-      await page.evaluate(`document.querySelector(".scrim").click()`);
+      await page.type(".prosopon-sourcefield-text", "Renew the lease");
+      await page.evaluate(`document.querySelector(".prosopon-scrim").click()`);
       await page.waitFor(`document.querySelector(".addsheet.open") === null`);
       await openInPlace(page, todos.checklist.id);
       await page.click(`.rowopen[data-todo="${todos.checklist.id}"] .addsub`);
       await page.waitFor(`document.querySelector(".addsheet.open") !== null && document.getAnimations().length === 0`);
-      await page.waitFor(`document.querySelector(".sourcefield-text").value === "Renew the lease"`);
+      await page.waitFor(`document.querySelector(".prosopon-sourcefield-text").value === "Renew the lease"`);
     },
     undo: async (page: Page): Promise<void> => {
       // The words typed are a draft the device keeps, so they are deleted before the sheet is closed.
-      await page.evaluate(`(() => { const f = document.querySelector(".sourcefield-text"); f.focus(); f.select(); return true; })()`);
+      await page.evaluate(`(() => { const f = document.querySelector(".prosopon-sourcefield-text"); f.focus(); f.select(); return true; })()`);
       await page.press("Backspace");
-      await page.waitFor(`document.querySelector(".sourcefield-text").value === ""`);
-      await page.evaluate(`document.querySelector(".scrim").click()`);
+      await page.waitFor(`document.querySelector(".prosopon-sourcefield-text").value === ""`);
+      await page.evaluate(`document.querySelector(".prosopon-scrim").click()`);
       await page.waitFor(`document.querySelector(".addsheet.open") === null`);
     },
   },
@@ -785,13 +785,13 @@ const SHOTS: readonly Shot[] = [
   // compile too slow to be kept (the last page stays, with the field's own words).
   ...(
     [
-      { name: "field-completion", text: "#ci", wait: `document.querySelector(".sourcefield-menu:not([hidden]) .sourcefield-item") !== null` },
-      { name: "field-hover", text: "#circle", wait: `(document.querySelector(".sourcefield-hover:not([hidden])")?.textContent ?? "") !== ""`, key: "ArrowLeft" },
-      { name: "field-broken", text: "Renew the *passport* ] today", wait: `document.querySelector(".sourcefield-problems li") !== null` },
+      { name: "field-completion", text: "#ci", wait: `document.querySelector(".prosopon-sourcefield-menu:not([hidden]) .prosopon-sourcefield-item") !== null` },
+      { name: "field-hover", text: "#circle", wait: `(document.querySelector(".prosopon-sourcefield-hover:not([hidden])")?.textContent ?? "") !== ""`, key: "ArrowLeft" },
+      { name: "field-broken", text: "Renew the *passport* ] today", wait: `document.querySelector(".prosopon-sourcefield-problems li") !== null` },
       {
         name: "field-slow",
         text: "#let n = 0\n#for i in range(3000) { for j in range(3000) { for k in range(300) { n += 1 } } }",
-        wait: `document.querySelector(".sourcefield-problems")?.textContent?.includes("took too long") === true`,
+        wait: `document.querySelector(".prosopon-sourcefield-problems")?.textContent?.includes("took too long") === true`,
       },
     ] as const
   ).map(
@@ -807,23 +807,23 @@ const SHOTS: readonly Shot[] = [
         await page.waitFor(`document.activeElement?.className.includes("sourcefield-text") === true`);
         if (field.name === "field-slow") {
           // A source set whole after the compiler has answered once: its limit starts at the first answer, so keys typed one by one would not reach it.
-          await page.type(".sourcefield-text", "ok");
-          await page.waitFor(`document.querySelector(".sourcefield-preview")?.textContent?.includes("ok") === true`, { timeout: 30000 });
-          await page.evaluate(`(() => { const f = document.querySelector(".sourcefield-text"); f.value = ${JSON.stringify(field.text)}; f.dispatchEvent(new Event("input", { bubbles: true })); return true; })()`);
-        } else await page.type(".sourcefield-text", field.text);
+          await page.type(".prosopon-sourcefield-text", "ok");
+          await page.waitFor(`document.querySelector(".prosopon-sourcefield-preview")?.textContent?.includes("ok") === true`, { timeout: 30000 });
+          await page.evaluate(`(() => { const f = document.querySelector(".prosopon-sourcefield-text"); f.value = ${JSON.stringify(field.text)}; f.dispatchEvent(new Event("input", { bubbles: true })); return true; })()`);
+        } else await page.type(".prosopon-sourcefield-text", field.text);
         if ("key" in field) {
           // The key moves the caret only when no menu is open, and the menu opens when the answer to the typing arrives, so the answer is awaited and an open menu shut first.
-          await page.waitFor(`document.querySelector(".sourcefield-preview")?.dataset.preview === "Current"`, { timeout: 30000 });
-          if ((await page.evaluate(`document.querySelector(".sourcefield-menu:not([hidden])") !== null`)) === true) await page.press("Escape");
+          await page.waitFor(`document.querySelector(".prosopon-sourcefield-preview")?.dataset.preview === "Current"`, { timeout: 30000 });
+          if ((await page.evaluate(`document.querySelector(".prosopon-sourcefield-menu:not([hidden])") !== null`)) === true) await page.press("Escape");
           await page.press(field.key);
         }
         await page.waitFor(field.wait, { timeout: 30000 });
       },
       undo: async (page: Page): Promise<void> => {
-        await page.evaluate(`(() => { const f = document.querySelector(".sourcefield-text"); f.focus(); f.select(); return true; })()`);
+        await page.evaluate(`(() => { const f = document.querySelector(".prosopon-sourcefield-text"); f.focus(); f.select(); return true; })()`);
         await page.press("Backspace");
-        await page.waitFor(`document.querySelector(".sourcefield-text").value === ""`);
-        await page.evaluate(`document.querySelector(".scrim").click()`);
+        await page.waitFor(`document.querySelector(".prosopon-sourcefield-text").value === ""`);
+        await page.evaluate(`document.querySelector(".prosopon-scrim").click()`);
         await page.waitFor(`document.querySelector(".addsheet.open") === null`);
       },
     }),
@@ -988,7 +988,7 @@ const SHOTS: readonly Shot[] = [
       await page.waitFor(`[...document.querySelectorAll("[data-layer=add] .formrefusal")].some((p) => !p.hidden)`);
     },
     undo: async (page: Page): Promise<void> => {
-      await page.evaluate(`document.querySelector(".scrim").click()`);
+      await page.evaluate(`document.querySelector(".prosopon-scrim").click()`);
       await page.waitFor(`document.querySelector(".addsheet.open") === null`);
     },
   },
@@ -1002,10 +1002,10 @@ const SHOTS: readonly Shot[] = [
     act: async (page: Page): Promise<void> => {
       await page.click(".picker .pickerhandle");
       await page.waitFor(`document.querySelector(".addsheet.open") !== null && document.getAnimations().length === 0`);
-      await page.type(".sourcefield-text", "Renew the lease");
+      await page.type(".prosopon-sourcefield-text", "Renew the lease");
     },
     undo: async (page: Page): Promise<void> => {
-      await page.evaluate(`document.querySelector(".scrim").click()`);
+      await page.evaluate(`document.querySelector(".prosopon-scrim").click()`);
       await page.waitFor(`document.querySelector(".addsheet.open") === null`);
     },
   },
@@ -1024,7 +1024,7 @@ const SHOTS: readonly Shot[] = [
       await page.waitFor(`document.querySelector(".addsheet.open") !== null && document.getAnimations().length === 0`);
     },
     undo: async (page: Page): Promise<void> => {
-      await page.evaluate(`document.querySelector(".scrim").click()`);
+      await page.evaluate(`document.querySelector(".prosopon-scrim").click()`);
       await page.waitFor(`document.querySelector(".addsheet.open") === null`);
       await undoFromToast(page);
     },
@@ -1056,24 +1056,24 @@ const SHOTS: readonly Shot[] = [
     height: 900,
     act: async (page: Page, snap: (name: string) => Promise<void>): Promise<void> => {
       await page.evaluate(`location.hash = "#/todo/${todos.high.id}"`);
-      await page.waitFor(`document.querySelector(".tile .todoview .act-done") !== null`);
+      await page.waitFor(`document.querySelector(".prosopon-tile .todoview .act-done") !== null`);
       // The header shows its door only once the page has settled where the secretary stands.
-      await page.waitFor(`document.querySelector("#view > .tile .panelbody") !== null || document.querySelector("#beside:not([hidden])") !== null`);
-      if (!(await page.evaluate<boolean>(`document.querySelector("#view > .tile .panelbody") !== null`))) await page.click("#beside");
-      await page.waitFor(`document.querySelector("#view > .tile .panelbody #compose") !== null`);
-      await page.click(".tile .todoview .act-done");
+      await page.waitFor(`document.querySelector("#view > .prosopon-tile .panelbody") !== null || document.querySelector("#beside:not([hidden])") !== null`);
+      if (!(await page.evaluate<boolean>(`document.querySelector("#view > .prosopon-tile .panelbody") !== null`))) await page.click("#beside");
+      await page.waitFor(`document.querySelector("#view > .prosopon-tile .panelbody #compose") !== null`);
+      await page.click(".prosopon-tile .todoview .act-done");
       await page.waitFor(toastSays("Done: "), { timeout: 8000 });
       await snap("tile-todo-notice");
       await undoFromToast(page);
-      const copy = "#view > .tile .panelbody .turn-model .copyblock";
+      const copy = "#view > .prosopon-tile .panelbody .turn-model .copyblock";
       await page.type("#compose", "Is the lease renewed?");
-      await page.click("#view > .tile .panelbody .composesend");
+      await page.click("#view > .prosopon-tile .panelbody .composesend");
       await page.waitFor(`document.querySelector("${copy}") !== null`, { timeout: 20000 });
       await page.evaluate(`[...document.querySelectorAll("${copy}")].at(-1).click()`);
       await page.waitFor(`document.getElementById("toast")?.textContent.toLowerCase().includes("cop") === true`, { timeout: 8000 });
     },
     undo: async (page: Page): Promise<void> => {
-      await page.click("#view > .tile .hidesecretary");
+      await page.click("#view > .prosopon-tile .hidesecretary");
     },
   },
   {
@@ -1146,8 +1146,8 @@ const SHOTS: readonly Shot[] = [
       await page.waitFor(`document.querySelector('${card} .act-confirm') !== null`, { timeout: 20000 });
       await page.evaluate(`document.querySelector('${card}').scrollIntoView({ block: "center" })`);
       await snap("inbox-long-token-folded");
-      await page.click(`${card} .proposaldetails .fold`);
-      await page.waitFor(`document.querySelector('${card} .proposaldetails .fold').getAttribute("aria-expanded") === "true"`, { timeout: 4000 });
+      await page.click(`${card} .proposaldetails .prosopon-fold`);
+      await page.waitFor(`document.querySelector('${card} .proposaldetails .prosopon-fold').getAttribute("aria-expanded") === "true"`, { timeout: 4000 });
       await snap("inbox-long-token-open");
     },
   },
@@ -1175,12 +1175,12 @@ const SHOTS: readonly Shot[] = [
     ready: `document.querySelector('.inboxpage .proposals[data-box="Answered"] .setupgroup') !== null`,
     base: WRITE_BASE,
     act: async (page: Page): Promise<void> => {
-      await page.click(".inboxpage .setupgroup .fold");
-      await page.waitFor(`document.querySelector(".inboxpage .setupgroup .fold").getAttribute("aria-expanded") === "true"`);
+      await page.click(".inboxpage .setupgroup .prosopon-fold");
+      await page.waitFor(`document.querySelector(".inboxpage .setupgroup .prosopon-fold").getAttribute("aria-expanded") === "true"`);
     },
     undo: async (page: Page): Promise<void> => {
-      await page.click(".inboxpage .setupgroup .fold");
-      await page.waitFor(`document.querySelector(".inboxpage .setupgroup .fold").getAttribute("aria-expanded") === "false"`);
+      await page.click(".inboxpage .setupgroup .prosopon-fold");
+      await page.waitFor(`document.querySelector(".inboxpage .setupgroup .prosopon-fold").getAttribute("aria-expanded") === "false"`);
     },
   },
   // The client of a bundle's two Gmail tables is asked for once, in the bundle's words: each of its two secrets.
@@ -1190,13 +1190,13 @@ const SHOTS: readonly Shot[] = [
     ready: `document.querySelector('.inboxpage .proposals[data-box="Answered"] .setupgroup') !== null`,
     base: WRITE_BASE,
     act: async (page: Page): Promise<void> => {
-      await page.click(".inboxpage .setupgroup .fold");
-      await page.waitFor(`document.querySelector(".inboxpage .setupgroup .fold").getAttribute("aria-expanded") === "true"`);
+      await page.click(".inboxpage .setupgroup .prosopon-fold");
+      await page.waitFor(`document.querySelector(".inboxpage .setupgroup .prosopon-fold").getAttribute("aria-expanded") === "true"`);
       await page.evaluate(`[...document.querySelectorAll(".inboxpage .setupgroup .proposal")].find((card) => (card.textContent ?? "").includes("client ${part} of"))?.scrollIntoView({ block: "center" })`);
     },
     undo: async (page: Page): Promise<void> => {
-      await page.click(".inboxpage .setupgroup .fold");
-      await page.waitFor(`document.querySelector(".inboxpage .setupgroup .fold").getAttribute("aria-expanded") === "false"`);
+      await page.click(".inboxpage .setupgroup .prosopon-fold");
+      await page.waitFor(`document.querySelector(".inboxpage .setupgroup .prosopon-fold").getAttribute("aria-expanded") === "false"`);
     },
   })),
   {
@@ -1205,12 +1205,12 @@ const SHOTS: readonly Shot[] = [
     ready: `document.querySelector('.inboxpage .proposals[data-box="Answered"] > .proposal .proposaldetails') !== null`,
     base: WRITE_BASE,
     act: async (page: Page): Promise<void> => {
-      await page.click(".inboxpage .proposals > .proposal .proposaldetails .fold");
-      await page.waitFor(`document.querySelector(".inboxpage .proposals > .proposal .proposaldetails .fold").getAttribute("aria-expanded") === "true"`);
+      await page.click(".inboxpage .proposals > .proposal .proposaldetails .prosopon-fold");
+      await page.waitFor(`document.querySelector(".inboxpage .proposals > .proposal .proposaldetails .prosopon-fold").getAttribute("aria-expanded") === "true"`);
     },
     undo: async (page: Page): Promise<void> => {
-      await page.click(".inboxpage .proposals > .proposal .proposaldetails .fold");
-      await page.waitFor(`document.querySelector(".inboxpage .proposals > .proposal .proposaldetails .fold").getAttribute("aria-expanded") === "false"`);
+      await page.click(".inboxpage .proposals > .proposal .proposaldetails .prosopon-fold");
+      await page.waitFor(`document.querySelector(".inboxpage .proposals > .proposal .proposaldetails .prosopon-fold").getAttribute("aria-expanded") === "false"`);
     },
   },
   // A dismissal the box has not taken: the hand-over fails, and the card leaves while the tap stays on this device alone.
@@ -1491,9 +1491,9 @@ const SHOTS: readonly Shot[] = [
         await page.click(".picker .pickerhandle");
         await page.waitFor(`document.querySelector(".addsheet.open") !== null`);
         await page.waitFor(`document.activeElement?.className.includes("sourcefield-text") === true`);
-        await page.type(".sourcefield-text", "Deferral graph demo");
+        await page.type(".prosopon-sourcefield-text", "Deferral graph demo");
         // Only a todo with a term can be deferred, and a new todo has one only as a cycle.
-        await page.clickText("[data-layer=add] .choice > *", "After a pass");
+        await page.clickText("[data-layer=add] .prosopon-choice > *", "After a pass");
         await page.click(".addbtn");
         await page.waitFor(`document.querySelector('.tree .row[data-todo="${id}"]') !== null`, { timeout: 8000 });
         // The row is the replica's, drawn before the push, and the todo page asks the box: without the toast it can open on a 404.
@@ -1501,9 +1501,9 @@ const SHOTS: readonly Shot[] = [
       }
       await page.evaluate(`location.hash = "#/todo/${id}"`);
       await page.waitFor(`window.location.hash === "#/todo/${id}"`);
-      await page.waitFor(`document.querySelector(".deferbox .fold") !== null`, { timeout: 4000 });
-      await page.click(".deferbox .fold");
-      await page.waitFor(`document.querySelector(".deferbox .fold")?.getAttribute("aria-expanded") === "true"`, { timeout: 2000 });
+      await page.waitFor(`document.querySelector(".deferbox .prosopon-fold") !== null`, { timeout: 4000 });
+      await page.click(".deferbox .prosopon-fold");
+      await page.waitFor(`document.querySelector(".deferbox .prosopon-fold")?.getAttribute("aria-expanded") === "true"`, { timeout: 2000 });
       // A defer to an already-deferred date replaces the outer deferral (`authoring::defer`'s law), so a rerun is harmless.
       const future = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
       await page.evaluate(`(() => {
@@ -1524,12 +1524,12 @@ const SHOTS: readonly Shot[] = [
   {
     name: "defer-done",
     hash: "#/todo/deferralgraphdemo",
-    ready: `document.querySelector(".deferbox .fold") !== null`,
+    ready: `document.querySelector(".deferbox .prosopon-fold") !== null`,
     base: WRITE_BASE,
     phoneOnly: true,
     act: async (page: Page, snap: (name: string) => Promise<void>): Promise<void> => {
-      const open = `document.querySelector(".deferbox .fold")?.getAttribute("aria-expanded") === "true"`;
-      if (!(await page.evaluate<boolean>(open))) await page.click(".deferbox .fold");
+      const open = `document.querySelector(".deferbox .prosopon-fold")?.getAttribute("aria-expanded") === "true"`;
+      if (!(await page.evaluate<boolean>(open))) await page.click(".deferbox .prosopon-fold");
       await page.waitFor(open, { timeout: 2000 });
       const day = (value: string): string => `(() => {
         const node = document.querySelector(".deferbox input[type=date]");
@@ -1541,10 +1541,10 @@ const SHOTS: readonly Shot[] = [
       await toastAway(page);
       await snap("defer-typing");
       await page.click(".deferbox .addbtn");
-      await page.waitFor(`document.querySelector(".deferbox .field-said") !== null`, { timeout: 4000 });
+      await page.waitFor(`document.querySelector(".deferbox .prosopon-field-said") !== null`, { timeout: 4000 });
       await snap("defer-refused");
       await page.evaluate(day("2020-01-02"));
-      await page.waitFor(`document.querySelector(".deferbox .field-said") === null`, { timeout: 4000 });
+      await page.waitFor(`document.querySelector(".deferbox .prosopon-field-said") === null`, { timeout: 4000 });
       await snap("defer-edited");
       await page.evaluate(day(new Date(Date.now() + 60 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10)));
       await page.click(".deferbox .addbtn");
@@ -1942,7 +1942,7 @@ const SHOTS: readonly Shot[] = [
       await page.evaluate(`document.querySelector("[data-layer=add] .readonly").scrollIntoView({ block: "center" })`);
     },
     undo: async (page: Page): Promise<void> => {
-      await page.evaluate(`document.querySelector(".scrim").click()`);
+      await page.evaluate(`document.querySelector(".prosopon-scrim").click()`);
       await page.waitFor(`document.querySelector(".addsheet.open") === null`);
     },
   },
@@ -1966,6 +1966,33 @@ const SHOTS: readonly Shot[] = [
     act: async (page: Page): Promise<void> => {
       await ask(page, "answer in call markup twice");
       await page.waitFor(ROUND_ENDED, { timeout: 15000 });
+    },
+  },
+  // A held file after its Open: the button that saves it to the device, pressed once, and the line under it.
+  {
+    name: "held-file-open",
+    hash: "#/secretary/default",
+    ready: `document.querySelector("#view .pagetitle") !== null`,
+    base: WRITE_BASE,
+    phoneOnly: true,
+    act: async (page: Page): Promise<void> => {
+      // The fixture's conversation read no file, so the box would refuse the handle: the page is given the answer.
+      const file = { type: "File", name: "approval-notice.pdf", media: "application/pdf", bytes: btoa("%PDF-1.4") };
+      await page.evaluate(`(() => {
+        const asked = window.fetch.bind(window);
+        window.fetch = (at, init) => String(at?.url ?? at).includes("/api/held/reveal")
+          ? Promise.resolve(new Response(${JSON.stringify(JSON.stringify(file))}, { headers: { "Content-Type": "application/json" } }))
+          : asked(at, init);
+      })()`);
+      const source = btoa("FromMail(message='fixture-approval-notice@example.test', name='approval-notice.pdf')").replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
+      await ask(page, `The notice is here: [file approval-notice.pdf, 48.2 KB · tap to show · held:file:${source}.file]`);
+      await page.waitFor(`document.querySelector(".heldvalue .heldshow") !== null`, { timeout: 15000 });
+      await page.waitFor(ROUND_ENDED, { timeout: 15000 });
+      await page.clickText(".heldvalue .heldshow", "Open");
+      await page.waitFor(`document.querySelector(".heldvalue.filed .heldsave .heldshow") !== null`, { timeout: 8000 });
+      await page.click(".heldvalue.filed .heldsave .heldshow");
+      await page.waitFor(`document.querySelector(".heldvalue.filed .heldstatus")?.textContent !== ""`, { timeout: 8000 });
+      await page.evaluate(`document.querySelector(".heldvalue.filed").scrollIntoView({ block: "center" })`);
     },
   },
   // What a page shows while it waits: a page and a conversation, each held at the box until the placeholder is on screen.
@@ -2168,8 +2195,8 @@ const SHOTS: readonly Shot[] = [
     base: WRITE_BASE,
     act: async (page: Page): Promise<void> => {
       await ask(page, "give me a rendered answer");
-      await page.waitFor(`document.querySelector(".turn-model .turnmore > .fold") !== null`, { timeout: 20000 });
-      await page.click(".turn-model .turnmore > .fold");
+      await page.waitFor(`document.querySelector(".turn-model .turnmore > .prosopon-fold") !== null`, { timeout: 20000 });
+      await page.click(".turn-model .turnmore > .prosopon-fold");
       await page.click(".turn-model .turnerase .act-erase");
       await page.waitFor(`document.querySelector(".turn-model .turnerase .act-erase.confirming") !== null`, { timeout: 4000 });
       if (state === "confirm") {
@@ -2213,7 +2240,7 @@ const SHOTS: readonly Shot[] = [
       if (act === "stop") await page.click(".answerplace .stopanswer");
       if (act === "regenerate") await page.clickText(".answerplace .againbutton", "Regenerate");
       if (act === "erase") {
-        await page.click(".turn-model .turnmore > .fold");
+        await page.click(".turn-model .turnmore > .prosopon-fold");
         await page.click(".turn-model .turnerase .act-erase");
         await page.waitFor(`document.querySelector(".turn-model .turnerase .act-erase.confirming") !== null`, { timeout: 4000 });
         await page.click(".turn-model .turnerase .act-erase.confirming");
@@ -2333,9 +2360,9 @@ const SHOTS: readonly Shot[] = [
       await ask(page, "propose the harrow reply");
       // The round's own answer once nothing runs: a model turn among its calls is folded away as the round ends.
       const answer = ".round > .turn-model";
-      await page.waitFor(`document.querySelector("${answer} .turnmore > .fold") !== null && document.querySelector(".answerplace .answerstate") === null`, { timeout: 20000 });
-      await page.click(`${answer} .turnmore > .fold`);
-      await page.waitFor(`document.querySelector("${answer} .turnmore > .fold").getAttribute("aria-expanded") === "true"`);
+      await page.waitFor(`document.querySelector("${answer} .turnmore > .prosopon-fold") !== null && document.querySelector(".answerplace .answerstate") === null`, { timeout: 20000 });
+      await page.click(`${answer} .turnmore > .prosopon-fold`);
+      await page.waitFor(`document.querySelector("${answer} .turnmore > .prosopon-fold").getAttribute("aria-expanded") === "true"`);
     },
   },
   // The topic bar with two topics chosen, over the one round that carries both.
@@ -2365,12 +2392,12 @@ const SHOTS: readonly Shot[] = [
     base: WRITE_BASE,
     act: async (page: Page): Promise<void> => {
       await page.click(".topicbar .topicrename");
-      await page.waitFor(`document.activeElement?.matches("[data-layer=topic] .field-input") === true`, { timeout: 8000 });
-      await page.evaluate(`(() => { const f = document.querySelector("[data-layer=topic] .field-input"); f.value = "trip"; f.dispatchEvent(new Event("input", { bubbles: true })); })()`);
+      await page.waitFor(`document.activeElement?.matches("[data-layer=topic] .prosopon-field-input") === true`, { timeout: 8000 });
+      await page.evaluate(`(() => { const f = document.querySelector("[data-layer=topic] .prosopon-field-input"); f.value = "trip"; f.dispatchEvent(new Event("input", { bubbles: true })); })()`);
       await page.waitFor(`document.querySelector("[data-layer=topic] .topicsaid")?.textContent.includes("one topic") === true`, { timeout: 8000 });
     },
     undo: async (page: Page): Promise<void> => {
-      await page.click("[data-layer=topic] .act:not(.act-topicwrite)");
+      await page.evaluate(`document.querySelector("[data-layer=topic] .prosopon-scrim").click()`);
       await page.waitFor(`document.querySelector("[data-layer=topic]") === null`, { timeout: 8000 });
     },
   },
@@ -2382,11 +2409,11 @@ const SHOTS: readonly Shot[] = [
       await page.evaluate(
         `[...document.querySelectorAll(".tabbar .tab")].find((tab) => tab.textContent?.includes("More"))?.click()`,
       );
-      await page.waitFor(`document.querySelector(".moresheet")?.hidden === false`);
+      await page.waitFor(`document.querySelector("#moresheet") !== null`);
     },
     undo: async (page: Page): Promise<void> => {
-      await page.evaluate(`document.querySelector("#moresheet > .scrim").click()`);
-      await page.waitFor(`document.querySelector(".moresheet")?.hidden === true`);
+      await page.evaluate(`document.querySelector("#moresheet > .prosopon-scrim").click()`);
+      await page.waitFor(`document.querySelector("#moresheet") === null`);
     },
   },
   // A tap on the row of More that opens the palette, for a device with no key for it, and then the palette's own shortcuts row.
@@ -2396,9 +2423,9 @@ const SHOTS: readonly Shot[] = [
     ready: `document.querySelectorAll(".tree .row").length > 0`,
     act: async (page: Page): Promise<void> => {
       await page.evaluate(`[...document.querySelectorAll(".tabbar .tab")].find((tab) => tab.textContent?.includes("More"))?.click()`);
-      await page.waitFor(`document.querySelector(".moresheet")?.hidden === false`);
-      await page.evaluate(`document.querySelector(".moresheet .moreopen")?.click()`);
-      await page.waitFor(`document.querySelector(".moresheet")?.hidden === true && document.activeElement?.matches('#sheet input[placeholder^="Go to a page"]') === true`, { timeout: 8000 });
+      await page.waitFor(`document.querySelector("#moresheet") !== null`);
+      await page.evaluate(`document.querySelector("#moresheet .moreopen")?.click()`);
+      await page.waitFor(`document.querySelector("#moresheet") === null && document.activeElement?.matches('#sheet input[placeholder^="Go to a page"]') === true`, { timeout: 8000 });
       if (name === "palette-shortcuts") {
         await page.evaluate(`[...document.querySelectorAll("#sheet .palette *")].find((n) => n.children.length === 0 && n.textContent?.trim() === "Keyboard shortcuts")?.click()`);
         await page.waitFor(`document.querySelector("#sheet .shortcutlist") !== null`, { timeout: 8000 });
@@ -2419,8 +2446,8 @@ const SHOTS: readonly Shot[] = [
     act: async (page: Page): Promise<void> => {
       await ask(page, "propose the harrow reply");
       const answer = ".round > .turn-model";
-      await page.waitFor(`document.querySelector("${answer} .turnmore > .fold") !== null && document.querySelector(".answerplace .answerstate") === null`, { timeout: 20000 });
-      await page.click(`${answer} .turnmore > .fold`);
+      await page.waitFor(`document.querySelector("${answer} .turnmore > .prosopon-fold") !== null && document.querySelector(".answerplace .answerstate") === null`, { timeout: 20000 });
+      await page.click(`${answer} .turnmore > .prosopon-fold`);
       await page.waitFor(`document.querySelector("${answer} .turnmore .copyanswer") !== null`);
       await page.evaluate(`Object.defineProperty(navigator.clipboard, "writeText", { configurable: true, value: () => Promise.reject(new Error("NotAllowedError")) })`);
       await page.click(`${answer} .turnmore .copyanswer`);

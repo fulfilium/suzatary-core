@@ -11,7 +11,7 @@ import { execFileSync } from "node:child_process";
 import { BASE, PHONE, suite } from "./harness";
 import { GROUPS, overviewLine, reshuffled, rng } from "../test/gen";
 import type { Rng } from "../test/gen";
-import type { Context, Device, SettingsFlags } from "../src/wire/generated/pages";
+import type { Context, SettingsFlags, ThisDevice } from "../src/wire/generated/pages";
 import type { Handle } from "../src/wire/generated/viewtree";
 import type { Written } from "../src/pages/written";
 import type { Offer, Overview, OverviewLine } from "../src/wire/generated/wire";
@@ -43,7 +43,7 @@ const STEPS = 30;
 const pool = (r: Rng): ReadonlyMap<string, readonly OverviewLine[]> =>
   new Map(GROUPS.map((g) => [g, r.bool(0.5) ? [] : Array.from({ length: 1 + r.int(4) }, (_, i) => ({ ...overviewLine(r), key: `${g}:${i}` }))]));
 
-const device = (r: Rng): Device => ({
+const device = (r: Rng): ThisDevice => ({
   persist: r.pick([{ type: "Unsupported" }, { type: "Granted" }, { type: "Denied" }] as const),
   usage: { bytes: r.int(10_000_000), count: r.int(3) },
   budget: 50_000_000,
@@ -95,6 +95,7 @@ const held = (r: Rng, ask: Handle, body: unknown): Written => ({
   reading: r.pick([{ type: "Loading" }, { type: "Error", e: "no answer" }, { type: "Val", v: { type: "Done", body } }, { type: "Val", v: { type: "Done", body } }]),
   behind: r.bool(0.2) ? { why: r.bool() ? "offline" : null, since: 1_780_000_000_000 } : null,
   at: null,
+  whose: "Outside",
 });
 
 const input = (r: Rng, lines: ReadonlyMap<string, readonly OverviewLine[]>): Written => {
@@ -126,7 +127,7 @@ app.scene("a patch applied equals a fresh draw, the same steps paint the same DO
     const lines = pool(r);
     const flags: SettingsFlags = { context: context(r), at: { type: "Top" } };
     // The overview first, so most runs draw the page's body.
-    const first: painterlaws.Step = { type: "input", input: { type: "Held", ask: OVERVIEW, reading: { type: "Val", v: { type: "Done", body: overview(r, lines) } }, behind: null, at: null } };
+    const first: painterlaws.Step = { type: "input", input: { type: "Held", ask: OVERVIEW, reading: { type: "Val", v: { type: "Done", body: overview(r, lines) } }, behind: null, at: null, whose: "Outside" } };
     const report = await app.page.evaluate<painterlaws.Report>(
       `window.painterlaws.check(() => new window.__views.SettingsPage(${JSON.stringify(JSON.stringify(flags))}), ${JSON.stringify([first, ...steps(r, lines)])})`,
     );

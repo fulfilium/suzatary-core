@@ -9,12 +9,12 @@ use suzatary_base::opaque::Opaque;
 use suzatary_topics::wire::topics::{ProposalState, UnplacedProposal};
 use ts_rs::TS;
 use viewtree::Attr::{Class, Data};
-use viewtree::kit::{Reading, para};
+use viewtree::kit::Reading;
 use viewtree::node::slot;
 use viewtree::{Node, Program, view};
 
 use crate::card::{self, Cards, Drawn, Placed};
-use crate::chrome::{self, Chrome, Masthead, Shape, Status, link};
+use crate::chrome::{self, Chrome, Masthead, Shape, Status, link, para, told};
 
 use crate::named::Known;
 use crate::places::Place;
@@ -210,9 +210,11 @@ impl Program for Inbox {
                     let outs = m.cards.asked(ask, answer, |k| readings.card(k));
                     out(outs)
                 }
-                Input::Heard { ask, .. } | Input::Opened { ask } | Input::Lost { ask } => {
-                    match ask {}
-                }
+                Input::Moved { .. } | Input::Kept { .. } => Vec::new(),
+                Input::Changed { ask, .. }
+                | Input::Heard { ask, .. }
+                | Input::Opened { ask }
+                | Input::Lost { ask } => match ask {},
             },
             Msg::Card(key, ev) => {
                 let rows = m.readings.rows();
@@ -435,8 +437,8 @@ fn row(m: &Model, shown: Row<'_>) -> Node<Msg> {
     let waits = shown.waiting();
     let opened = m.opening.key() == Some(waits.key());
     let unpriced = waits.unpriced().map(|chain| {
-        para(
-            "legend notyetpriced",
+        told(
+            "notyetpriced",
             format!(
                 "Not yet priced: this device holds nothing of {} yet, so it is listed last.",
                 crate::listname::said(chain)

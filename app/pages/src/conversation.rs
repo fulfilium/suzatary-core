@@ -20,13 +20,14 @@ use suzatary_topics::wire::topics::{
 };
 use ts_rs::TS;
 use viewtree::Attr::{AriaLabel, Class, Data, Disabled, Hidden, Href, Tabindex, Title, Type};
-use viewtree::kit::{Reading, para};
-use viewtree::{Node, Program, view};
+use viewtree::kit::Reading;
+use viewtree::node::el;
+use viewtree::{Node, Program, Tag, view};
 
 use crate::answer::{self, Dressable, Dressed, Worn};
 use crate::card::{self, Cards, Drawn, Placed};
 use crate::chats;
-use crate::chrome::{self, Chips, Chrome, Masthead, Shape, Status, link, mark, prose};
+use crate::chrome::{self, Chips, Chrome, Masthead, Shape, Status, link, mark, para, prose, told};
 use crate::composer::{self, Composer};
 
 use crate::named::{Known, Names};
@@ -753,9 +754,10 @@ impl Program for Conversation {
                     width: crate::chrome::Width::Column,
                     back: None,
                     legend: None,
-                    now: vec![
-                        view! { P "legend memorylink" [link("", Place::Memory, "What the secretary remembers")] },
-                    ],
+                    now: vec![told(
+                        "memorylink",
+                        components::link("What the secretary remembers", Place::Memory.href()),
+                    )],
                     shape: Shape::Turns,
                 };
                 chrome::page_headed(chrome, head(m), Status::Quiet, vec![transcript, compose])
@@ -1039,6 +1041,7 @@ fn host(m: &mut Model, input: Input) -> Vec<Effect> {
             reading,
             ..
         } => m.restore.rested(reading),
+        Input::Moved { .. } | Input::Kept { .. } | Input::Changed { .. } => Vec::new(),
         Input::Heard { frame, .. } => heard(m, &frame),
         Input::Opened { .. } => connected(m, Connection::Reaching),
         Input::Lost { .. } => connected(m, Connection::Lost),
@@ -1461,7 +1464,7 @@ fn title(m: &Model) -> String {
 }
 
 /// A conversation's name, of at most 80 characters.
-const NAME: components::Kind = components::Kind::Line {
+const NAME: components::Keyed = components::Keyed::Line {
     most: std::num::NonZeroU16::new(80),
 };
 
@@ -1478,7 +1481,7 @@ fn head(m: &Model) -> Node<Msg> {
     let heading = match &m.renaming {
         Some(typed) => {
             let named = typed.clone();
-            view! { Div "renameline" [crate::form::heard(
+            view! { Div "renameline" [components::field(
                 &components::Field::new("rename", "Conversation name", NAME, typed),
                 move |heard| match heard {
                     components::Heard::Typed(components::Typed(words)) => Msg::Renamed(words),
@@ -2040,15 +2043,33 @@ fn round_parts(m: &Model, p: &ConversationPayload, s: &Round) -> Vec<(String, No
     parts
 }
 
+/// The rounds are parts and not rows: an answer changes a round in place, and the page has its own line for a new one.
 fn rounds(m: &Model, p: &ConversationPayload, shapes: &[Round]) -> Node<Msg> {
-    view! { Div "rounds" => shapes.iter().map(|s| {
+    let round = |s: &Round| {
         let day = match &s.above {
             Above::Continues => None,
-            Above::Day { label } => Some(("day".to_owned(), view! { Div "dayseparator" [label.as_str()] })),
+            Above::Day { label } => Some((
+                "day".to_owned(),
+                view! { Div "dayseparator" [label.as_str()] },
+            )),
         };
-        let round = view! { Div "round" {Data("field") => format!("round/{}", s.key)} => round_parts(m, p, s) };
-        (s.key.to_string(), view! { Div "roundwrap" => day.into_iter().chain(std::iter::once(("round".to_owned(), round))) })
-    }) }
+        let round = el(Tag::Div)
+            .set(Class, "round")
+            .set(Data("field"), format!("round/{}", s.key))
+            .named(round_parts(m, p, s))
+            .node();
+        let parts = day
+            .into_iter()
+            .chain(std::iter::once(("round".to_owned(), round)));
+        (
+            s.key.to_string(),
+            el(Tag::Div).set(Class, "roundwrap").named(parts).node(),
+        )
+    };
+    el(Tag::Div)
+        .set(Class, "rounds")
+        .named(shapes.iter().map(round))
+        .node()
 }
 
 fn label(l: &Landing) -> String {
@@ -2362,6 +2383,7 @@ mod tests {
             "lines": (0..turns).map(|i| format!("{i:064x}")).collect::<Vec<_>>(),
             "proposals": [], "unplaced": [], "waiting": waiting, "state": state, "first": 0, "total": turns, "again": again, "rounds": rounds}, "html": {}, "drawn": []}});
         Msg::Host(Box::new(Input::Held {
+            whose: viewtree::Whose::Outside,
             at: None,
             ask: Hold::Window,
             reading: Reading::Val {
@@ -2460,7 +2482,7 @@ mod tests {
         let question = json!({"type": "Question", "text": "Is the permit due?", "references": ["todo:life/permit"], "files": [], "attachments": []});
         let refused = |words: &serde_json::Value| json!([{"line": nine, "ruling": {"type": "Refused", "why": "say something", "words": words}}]);
         let read_draft = |rt: &mut Runtime<Conversation>| {
-            rt.step(Msg::Host(Box::new(Input::Held { at: None,
+            rt.step(Msg::Host(Box::new(Input::Held { whose: viewtree::Whose::Outside, at: None,
                 ask: Hold::Draft,
                 reading: Reading::Val {
                     v: Answer::Done {
@@ -2488,7 +2510,7 @@ mod tests {
             effects
                 .iter()
                 .filter_map(|e| match e {
-                    Effect::Other(AppEffect::Keep { value, .. }) => Some(value.clone()),
+                    Effect::Other(AppEffect::SetRegister { value, .. }) => Some(value.clone()),
                     _ => None,
                 })
                 .collect()
@@ -2690,7 +2712,7 @@ mod tests {
             "references": [], "files": [], "attachments": []});
         let waiting = json!([{"line": format!("{:064x}", 9), "ruling": {"type": "Refused", "why": "say something", "words": edit}}]);
         let mut rt = page();
-        rt.step(Msg::Host(Box::new(Input::Held { at: None,
+        rt.step(Msg::Host(Box::new(Input::Held { whose: viewtree::Whose::Outside, at: None,
             ask: Hold::Draft,
             reading: Reading::Val {
                 v: Answer::Done {
@@ -2743,6 +2765,7 @@ mod tests {
     fn scrolled(at: &str) -> Msg {
         let body = json!({"by": "reader", "at": at});
         Msg::Host(Box::new(Input::Held {
+            whose: viewtree::Whose::Outside,
             at: None,
             ask: Hold::Scroll,
             reading: Reading::Val {
@@ -2832,7 +2855,9 @@ mod tests {
         let mut rt = page();
         let said = |frame: serde_json::Value| {
             Msg::Host(Box::new(Input::Heard {
+                whose: viewtree::Whose::Outside,
                 at: None,
+                id: String::new(),
                 ask: Stream::Conversation,
                 frame: frame.to_string(),
             }))

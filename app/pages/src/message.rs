@@ -5,10 +5,10 @@ use suzatary_api::wire::MailPage;
 use suzatary_todo::wire::todo::{Block, Entry};
 use ts_rs::TS;
 use viewtree::Attr::{Class, Data, Href, Title};
-use viewtree::kit::{Reading, para};
+use viewtree::kit::Reading;
 use viewtree::{Node, Program, view};
 
-use crate::chrome::{self, Chrome, Masthead, Shape, Width};
+use crate::chrome::{self, Chrome, Masthead, Shape, Width, told};
 
 use crate::held::Folded;
 use crate::mailrow::{account, body, decided, folder, onward, remembered, subject};
@@ -85,8 +85,9 @@ type Fx = Effect<Ask>;
 fn read_page(a: Answer) -> Result<Read, String> {
     match a {
         Answer::Refused { status: 404, words } => Ok(Read::Gone(words)),
-        Answer::Refused { words, .. } => Err(words),
-        Answer::Done { body } => answered(Answer::Done { body }).map(|p| Read::Found(Box::new(p))),
+        read @ (Answer::Done { .. } | Answer::Refused { .. } | Answer::Unreached) => {
+            answered(read).map(|p| Read::Found(Box::new(p)))
+        }
     }
 }
 
@@ -193,9 +194,11 @@ impl Program for Message {
                         Ask::Reread => Vec::new(),
                     };
                 }
-                Input::Heard { ask, .. } | Input::Opened { ask } | Input::Lost { ask } => {
-                    match ask {}
-                }
+                Input::Moved { .. } | Input::Kept { .. } => {}
+                Input::Changed { ask, .. }
+                | Input::Heard { ask, .. }
+                | Input::Opened { ask }
+                | Input::Lost { ask } => match ask {},
             },
             Msg::Back => {
                 return vec![Effect::Back {
@@ -269,12 +272,12 @@ fn legend(offsets: &[Offset], v: Option<&Read>) -> String {
 fn gone(id: &str, said: &str) -> Vec<Node<Msg>> {
     vec![
         view! { Code "mailid" [id] },
-        para(
-            "legend mailgone",
+        told(
+            "mailgone",
             format!("{}.", suzatary_base::spelling::capitalised(said)),
         ),
-        para(
-            "legend",
+        told(
+            "",
             "The sync window is INBOX + 7 days; anything older or elsewhere needs a search of older mail.",
         ),
     ]
@@ -328,8 +331,8 @@ fn found(m: &Model, p: &MailPage) -> Vec<Node<Msg>> {
         "Every todo that came from this message. The numbers are today's."
     };
     let cut = message.truncated.then(|| {
-        para(
-            "legend",
+        told(
+            "",
             "Cut at 200 KB — the rest is in the maildir, not on this page.",
         )
     });
@@ -344,7 +347,7 @@ fn found(m: &Model, p: &MailPage) -> Vec<Node<Msg>> {
         cut,
         links,
         Some(view! { H2 [format!("Todos from this mail ({})", todos.len())] }),
-        Some(para("legend", said)),
+        Some(told("", said)),
         (!cards.is_empty()).then(|| view! { Div "cards" => cards }),
         Some(headers(p, m.headers.of(&Headers, Fold::Shut))),
     ]

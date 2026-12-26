@@ -28,13 +28,14 @@ export namespace painterlaws {
 
   // A node as a reader of the page sees it: its tag, attributes and the field's value, or its text; never an id.
   // `aria-busy` is the host's mark on a pressed control, not the view's, so a fresh draw never holds it (`Runtime::fresh`).
+  // `data-came` is the painter's mark on a thing that entered, for its motion.
   type Seen = { readonly tag: string; readonly attrs: readonly (readonly [string, string])[]; readonly value: string | null; readonly kids: readonly Seen[] } | string;
 
   const seen = (n: Node): Seen =>
     n instanceof Element
       ? {
           tag: n.tagName.toLowerCase(),
-          attrs: [...n.attributes].filter(a => a.name !== "aria-busy").map(a => [a.name, a.value] as const).sort(([a], [b]) => (a < b ? -1 : 1)),
+          attrs: [...n.attributes].filter(a => a.name !== "aria-busy" && a.name !== "data-came").map(a => [a.name, a.value] as const).sort(([a], [b]) => (a < b ? -1 : 1)),
           value: n instanceof HTMLInputElement ? n.value : null,
           kids: [...n.childNodes].map(seen),
         }

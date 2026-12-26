@@ -17,7 +17,7 @@ use suzatary_base::answer::Renderable;
 /// The typesetter every template compiles with: typst's version and a hash of the sources of
 /// Prosopon's `typeset`. `the_typesetter_is_the_typst_and_typeset_cargo_links` fails
 /// when a pin changes either, and prints the string to write.
-pub(crate) const LINKED: &str = "typst 0.15.1, typeset sources d771e732c866f785dda480320992851ce439f400bf8574c799a34b9ba86820f7";
+pub(crate) const LINKED: &str = "typst 0.15.1, typeset sources 011e23c9a612a2d186c2269b5b464833f612b017c34f0570b13cf42c6eca6a5f";
 
 /// [`LINKED`]'s name, which every template's function and the closed world's answers carry.
 pub(crate) static TYPESETTER: LazyLock<Hash> = LazyLock::new(|| named(LINKED));

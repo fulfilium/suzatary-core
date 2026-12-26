@@ -46,7 +46,7 @@ function part(mime: string, name: string): string {
 
 async function ask(said: string): Promise<void> {
   await converse(app.page, WRITE_BASE, said);
-  await unfolded(app.page, ".proposal .proposaldetails .fold");
+  await unfolded(app.page, ".proposal .proposaldetails .prosopon-fold");
   await app.page.waitFor(`document.querySelector(".proposal .proposalfile") !== null`, { timeout: 20000 });
 }
 

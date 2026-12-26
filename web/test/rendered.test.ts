@@ -70,7 +70,7 @@ test("throughAll answers what through would for each, asks once a miss, and a fa
     { k: failed!, ask: () => Promise.reject(new Error("refused")) },
     { k: refused!, ask: () => Promise.reject(new http.ApiError("no", 422)) },
   ])
-  assert.deepEqual(first, [{ type: "Drawn", html: "<p>held</p>" }, { type: "Drawn", html: "<p>missed</p>" }, { type: "Unanswered" }, { type: "Refused" }])
+  assert.deepEqual(first, [{ type: "Drawn", html: "<p>held</p>" }, { type: "Drawn", html: "<p>missed</p>" }, { type: "Unreached" }, { type: "Refused" }])
   assert.equal(asked, 1)
   assert.deepEqual(await store.get([missed!]), ["<p>missed</p>"], "the answer is kept")
 })

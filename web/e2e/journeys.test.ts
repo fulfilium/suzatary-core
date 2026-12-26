@@ -62,7 +62,7 @@ const openLine = async (todo: string): Promise<void> => {
   const peek = `document.querySelector('.peek[data-todo="${todo}"]')`;
   await page.waitFor(`document.querySelector('${row(todo)}') !== null || ${peek} !== null`);
   if (await page.evaluate<boolean>(`document.querySelector('${row(todo)}') === null`)) {
-    await answered(page, `the group folding ${todo}`, () => page.clickNode(`${peek}.closest("section.group").querySelector(".groupfold > .fold")`));
+    await answered(page, `the group folding ${todo}`, () => page.clickNode(`${peek}.closest("section.group").querySelector(".groupfold > .prosopon-fold")`));
   }
   await answered(page, `the line of ${todo}`, () => page.click(`${row(todo)} .rowmain`));
   await page.waitFor(`document.querySelector('.rowopen[data-todo="${todo}"]') !== null`);
@@ -77,15 +77,15 @@ const openPage = async (todo: string): Promise<void> => {
 
 /** Unfold a panel of the todo page by its fold. */
 const unfold = async (panel: string): Promise<void> => {
-  await page.waitFor(`document.querySelector("${panel} .fold") !== null`);
-  await answered(page, `the fold of ${panel}`, () => page.click(`${panel} .fold`));
+  await page.waitFor(`document.querySelector("${panel} .prosopon-fold") !== null`);
+  await answered(page, `the fold of ${panel}`, () => page.click(`${panel} .prosopon-fold`));
 };
 
 /** A todo added from the list's sheet, listed (a line, or a peek in a folded group) and held by the box; its id answers. */
 const add = async (body: string): Promise<string> => {
   await answered(page, "the add handle", () => page.click(".picker .pickerhandle"));
   await page.waitFor(`document.activeElement?.className.includes("sourcefield-text") === true`);
-  await page.type(".sourcefield-text", body);
+  await page.type(".prosopon-sourcefield-text", body);
   await answered(page, "Add", () => page.click(".addbtn"));
   const id = body.toLowerCase().replace(/[^a-z0-9]+/g, "");
   await page.waitFor(`document.querySelector('${row(id)}, .peek[data-todo="${id}"]') !== null`);
@@ -130,7 +130,7 @@ const standing = (): Promise<{ key: string; kind: string }[]> =>
 
 /** The setup groups folded open, so every card of them is on the screen. */
 const unfolded = (): Promise<unknown> =>
-  page.evaluate(`[...document.querySelectorAll('.inboxpage .setupgroup .fold[aria-expanded="false"]')].forEach((f) => f.click())`);
+  page.evaluate(`[...document.querySelectorAll('.inboxpage .setupgroup .prosopon-fold[aria-expanded="false"]')].forEach((f) => f.click())`);
 
 /** Every request that hands the box a tap (the Inbox store's objects). */
 const THE_TAP = ["*/api/stores/inbox/objects*"];
@@ -368,8 +368,8 @@ app.scene("journey 4: a todo's text and its date are edited on its page, and the
   const authored = (await written(id)).filter((kind) => kind === "Authored").length;
   await openPage(id);
   await unfold(".editbox:not(.deferbox):not(.levelbox)");
-  await page.waitFor(`document.querySelector(".editbox .sourcefield-text") !== null`);
-  await fill(".editbox .sourcefield-text", "File the permit, edited");
+  await page.waitFor(`document.querySelector(".editbox .prosopon-sourcefield-text") !== null`);
+  await fill(".editbox .prosopon-sourcefield-text", "File the permit, edited");
   await answered(page, "Save", () => page.click(".editbox .addbtn"));
   await page.waitFor(`document.querySelector(".todolead")?.textContent?.includes("edited") === true`);
   await page.waitFor(`fetch("/api/todo/${id}").then((r) => r.json()).then((b) => b.entry.authored.body === "File the permit, edited")`);
@@ -382,7 +382,7 @@ app.scene("journey 4: a todo's text and its date are edited on its page, and the
   await page.waitFor(`fetch("/api/fold").then((r) => r.json()).then((b) => b.entries.find((e) => e.todo === "${id}")?.value === 1)`);
   assert.equal((await written(id)).filter((kind) => kind === "Authored").length, authored + 2, "the chain holds the edit and the date");
   assert.equal(await boxTodo<string>(id, "b.entry.authored.body"), "File the permit, edited");
-  await answered(page, "Back", () => page.click(".tilelines .crumbs .back"));
+  await answered(page, "Back", () => page.click(".prosopon-tilelines .prosopon-crumbs .back"));
   await reveal(page, id);
   await page.waitFor(`document.querySelector('${row(id)} .rowtitle')?.textContent?.includes("edited") === true`);
   done("the date is set and the list drawn");
@@ -399,7 +399,7 @@ app.scene("journey 5: a situation's level is set from its page, and the list dra
   const level = `document.querySelector('[data-group="t:${situation}"][data-worth]')?.getAttribute("data-worth")`;
 
   await page.navigate(`${WRITE_BASE}/#/todo/${situation}`);
-  await page.waitFor(`document.querySelector(".levelbox .fold") !== null`);
+  await page.waitFor(`document.querySelector(".levelbox .prosopon-fold") !== null`);
   await unfold(".levelbox");
   await page.waitFor(`document.getElementById("level-percent")?.value === "60"`);
   await fill("#level-percent", "30");
@@ -429,13 +429,13 @@ app.scene("journey 9: a goal is picked on a todo's page, its level typed and sav
   const todo = await add("Close the window");
   done("a situation and a todo are added");
   await page.navigate(`${WRITE_BASE}/#/todo/${todo}`);
-  await page.waitFor(`document.querySelector(".movesbox .fold") !== null`);
+  await page.waitFor(`document.querySelector(".movesbox .prosopon-fold") !== null`);
   await unfold(".movesbox");
   await fill("#serves-find", "calmness");
-  await page.waitFor(`document.querySelectorAll(".servespicks .button").length === 1`);
-  await page.click(".servespicks .button");
+  await page.waitFor(`document.querySelectorAll(".servespicks .prosopon-button").length === 1`);
+  await page.click(".servespicks .prosopon-button");
   await fill(`#serves-done-${goal}`, "70");
-  await answered(page, "Save", () => page.click(".servessave .button"));
+  await answered(page, "Save", () => page.click(".servessave .prosopon-button"));
   await page.waitFor(`document.querySelector(".todomoves")?.textContent.includes("If you do it70%") === true`);
   done("the level is saved and the pair drawn");
 });

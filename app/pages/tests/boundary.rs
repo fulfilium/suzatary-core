@@ -28,7 +28,7 @@ fn generates_the_pages_boundary_types() {
     d.visit::<runtime::KeyKind>();
     d.visit::<mail::Flags>();
     d.visit::<settings::Flags>();
-    d.visit::<settings::Device>();
+    d.visit::<settings::ThisDevice>();
     d.visit::<suzatary_pages::inbox::Flags>();
     d.visit::<suzatary_pages::pending::Asks>();
     d.visit::<suzatary_pages::waiting::InboxRead>();
@@ -92,6 +92,23 @@ fn generates_the_pages_boundary_types() {
         std::fs::write(std::path::Path::new(&dir).join("pages.ts"), out)
             .expect("pages.ts is writable");
     }
+}
+
+/// A stale stylesheet is rewritten and the test fails, so the next run passes and the change is in the diff.
+#[test]
+fn the_look_has_its_stylesheet_and_its_typefaces() {
+    let web = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../web/static");
+    let current = components::look::tokens_css(&suzatary_pages::look::LOOK);
+    for named in current.split("url(\"").skip(1) {
+        let (file, _) = named.split_once('"').expect("a url ends");
+        assert!(web.join(file).is_file(), "web/static lacks {file}");
+    }
+    let path = web.join("look.css");
+    if std::fs::read_to_string(&path).is_ok_and(|held| held == current) {
+        return;
+    }
+    std::fs::write(&path, &current).expect("look.css is writable");
+    panic!("web/static/look.css was stale and is rewritten; commit it");
 }
 
 /// An act the box refused says so in the box's words and may be tapped again.

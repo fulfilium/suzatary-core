@@ -182,10 +182,21 @@ impl viewtree::Frontier for Said {
     }
 }
 
+/// A move of the address, which nothing answers.
+#[derive(Serialize)]
+#[serde(transparent)]
+pub struct Told(Navigate<String>);
+
+impl viewtree::Answerable for Told {
+    fn answerer(&self) -> Option<viewtree::Answerer> {
+        None
+    }
+}
+
 impl viewtree::host::Hosted for Desk {
-    type Told = Navigate<String>;
-    fn told(effect: Navigate<String>, _: impl FnMut(Never) -> viewtree::Handle) -> Self::Told {
-        effect
+    type Told = Told;
+    fn told(effect: Navigate<String>, _: impl FnMut(Never) -> viewtree::Handle) -> Told {
+        Told(effect)
     }
     type Input = Said;
     fn input(said: Said, _: impl FnOnce(viewtree::Handle) -> Option<Never>) -> Option<Msg> {
@@ -272,12 +283,13 @@ pub struct Shown {
 pub fn measures() -> Measures {
     // `crumb` bounds the destinations the bar shows; a row below the root is drawn whole. The bar's
     // band stands at the top on every viewport and is cut off before the host sees a rectangle.
-    // A page's least height is zero, so a short window takes no tile away.
+    // Pages that have no room side by side stand one over the other where each gets `tall`, and
+    // the focused one is drawn alone where they do not.
     Measures {
         divider: Px(measure::DIVIDER),
         row: Px(measure::TAP),
         crumb: Px(measure::CRUMB),
-        tall: Px(0),
+        tall: Px(320),
         root_row: RootRow::Top,
     }
 }

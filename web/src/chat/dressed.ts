@@ -34,7 +34,7 @@ export namespace dressed {
       missing.map(b => ({ k: b.key, ask: () => blockBySource(b.conversation, b.source) })),
     )
     const refused = missing.flatMap((b, i) => (asked[i]?.type === "Refused" ? [b.key] : []))
-    missing.forEach((b, i) => (asked[i]?.type === "Unanswered" ? undecided.set(b.key, Date.now() + RETRY_AFTER_MS) : undecided.delete(b.key)))
+    missing.forEach((b, i) => (asked[i]?.type === "Unreached" ? undecided.set(b.key, Date.now() + RETRY_AFTER_MS) : undecided.delete(b.key)))
     if (refused.length > 0) await pageBlocks.refuse(refused)
   }
 

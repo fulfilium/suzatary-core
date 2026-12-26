@@ -12,7 +12,7 @@ use viewtree::{Node, Program, view};
 
 use crate::chrome::{self, Chrome, Masthead, Shape, Width};
 use crate::held::{Folded, Unsents};
-use crate::needsyou::{Named, Route};
+use crate::needsyou::{PageKind, Route};
 use crate::pile::Taps;
 use crate::places::Place;
 use crate::runtime::{self, Context, Effect, Gate, Input, Listening, Local, Opens};
@@ -326,7 +326,7 @@ impl Program for Typst {
                 } => {
                     // A todo open beside the list, as a tile of its own, is not open in it.
                     if let Reading::Val { v } = read::<Route>(reading) {
-                        m.open = if v.page == Named::Typst {
+                        m.open = if v.page == PageKind::Typst {
                             v.selected
                         } else {
                             String::new()
@@ -338,9 +338,11 @@ impl Program for Typst {
                     m.taps.heard(&ask, &answer, at, &m.unsent);
                     return ask.answered(&m.chain, answer, |asked| asked);
                 }
-                Input::Heard { ask, .. } | Input::Opened { ask } | Input::Lost { ask } => {
-                    match ask {}
-                }
+                Input::Moved { .. } | Input::Kept { .. } => {}
+                Input::Changed { ask, .. }
+                | Input::Heard { ask, .. }
+                | Input::Opened { ask }
+                | Input::Lost { ask } => match ask {},
             },
             Msg::Intent(words) => match Intent::of(&words, &m.chain) {
                 // Where a page opened from the list stands beside it, the todo opens as its own
@@ -395,7 +397,7 @@ impl Program for Typst {
             state: state(f, &m.chain, &m.open, m.context.gate, &m.taps),
         });
         let body = state
-            .map(|s| view! { Div "typstview" @intent(Msg::Intent) [crate::part::part(&m.chain, &s)] })
+            .map(|s| view! { Div "typstview" @intent((), |(), words| Msg::Intent(words)) [crate::part::part(&m.chain, &s)] })
             .into_iter()
             .collect();
         chrome::page(c, status, body)

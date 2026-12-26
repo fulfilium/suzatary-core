@@ -18,7 +18,7 @@
 
     # THE PAGE FRAMEWORK, public under MIT OR Apache-2.0: its crates by `app/Cargo.toml`, its web sources and its generated
     # TypeScript by the outputs below. PINNED TO THE SAME COMMIT as the `rev`s in `app/Cargo.toml` and `app/Cargo.lock`.
-    prosopon.url = "github:fulfilium/prosopon/149e2de214172424a22cb9802552e0b8cbde5a63";
+    prosopon.url = "github:fulfilium/prosopon/05a68c830df01c8287e2d5ddcf4e27ca5e6237cd";
     prosopon.inputs.nixpkgs.follows = "nixpkgs";
     prosopon.inputs.flake-utils.follows = "flake-utils";
     prosopon.inputs.crane.follows = "crane";
@@ -168,6 +168,7 @@
             # A test pins the file by which the site vouches for the Android app.
             ./web/static/.well-known/assetlinks.json
             # The app's own stylesheets, which `prodrome pages` writes beside a store's pages.
+            ./web/static/look.css
             ./web/static/tokens.css
             ./web/static/style.css
             # THE SAMPLE, NOT THE DEPLOYMENT: `tests/init.rs` pins it as `suzatary init`'s output;
@@ -564,6 +565,9 @@
         suzatary-framework-web = pkgs.runCommand "suzatary-framework-web" { } ''
           mkdir -p $out
           cp -r ${prosopon}/web/src/prosopon/. $out
+          chmod -R u+w $out
+          # The components' stylesheet is built, each class under the library's prefix, so it comes from the build.
+          cp ${suzatary-framework-ts}/components.css $out/
           # The slides' door, which parses markup its own typesetter draws; no page of ours imports it, and the one door for
           # markup here is `web/src/rich.ts`.
           rm $out/typeset.ts

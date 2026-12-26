@@ -1,0 +1,155 @@
+/* Written from `components::look`; do not edit. A page links this file before `components.css`. */
+
+@font-face {
+  font-family: "Crimson Pro";
+  font-weight: 200 900;
+  font-display: optional;
+  src: url("fonts/CrimsonPro-200-900.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Source Sans 3";
+  font-weight: 200 900;
+  font-display: optional;
+  src: url("fonts/source-sans-3-latin-wght-normal.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Source Serif 4";
+  font-weight: 200 900;
+  font-display: optional;
+  src: url("fonts/source-serif-4-latin-opsz-normal.woff2") format("woff2");
+}
+
+:root {
+  --ground: #fdf8f5;
+  --raised: #ffffff;
+  --sheet: #fdf8f5;
+  --fill: #ece4dd;
+  --chosen: #f4d2d2;
+  --ink: #25211d;
+  --note: #5a5450;
+  --title: #5b0020;
+  --heading: #973146;
+  --act: #5b0020;
+  --main: #5b0020;
+  --main-held: #3e0014;
+  --on-main: #fefbfb;
+  --rule: #f0c6c6;
+  --mark: #f8e3e2;
+  --mark-edge: #e0a7a9;
+  --edge: #7f7974;
+  --danger: #ac090e;
+  --scrim: #1a151299;
+  --t-title: 600 2.0736rem / 1.241 "Crimson Pro", Georgia, serif;
+  --t-title-tracking: 0em;
+  --t-title-case: none;
+  --t-layer: 600 1.4400rem / 1.347 "Crimson Pro", Georgia, serif;
+  --t-layer-tracking: 0em;
+  --t-layer-case: none;
+  --t-heading: 600 0.8333rem / 1.600 "Source Sans 3", system-ui, sans-serif;
+  --t-heading-tracking: 0.14em;
+  --t-heading-case: uppercase;
+  --t-item: 600 1.0954rem / 1.456 "Source Serif 4", Georgia, serif;
+  --t-read: 400 1.0000rem / 1.500 "Source Serif 4", Georgia, serif;
+  --t-control: 400 1.0000rem / 1.500 "Source Sans 3", system-ui, sans-serif;
+  --t-strong: 600 1.0000rem / 1.500 "Source Sans 3", system-ui, sans-serif;
+  --t-note: 400 0.8333rem / 1.600 "Source Sans 3", system-ui, sans-serif;
+  --t-code: 400 0.8333rem / 1.600 ui-monospace, monospace;
+  --s-near: 4px;
+  --s-with: 8px;
+  --s-apart: 16px;
+  --s-section: 32px;
+  --r-control: 8px;
+  --r-sheet: 12px;
+  --mark-size: 0.5em;
+  --mark-corner: 0.1em;
+  --rule-drawn: linear-gradient(90deg, transparent 2px, var(--rule) 2px 6px, transparent 6px);
+  --rule-repeat: 8px 100%;
+  --rule-height: 2px;
+  --rule-past: 2px;
+  --group: none;
+  --group-inset: 0px;
+  --head-rule: 2px;
+  --head-gap: var(--s-apart);
+  --c-enter: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --c-leave: cubic-bezier(0.4, 0, 1, 1);
+  --gutter: 20px;
+  --r-bubble: 18px;
+  --r-round: 999px;
+  --tap: 44px;
+  --z-foot: 90;
+  --z-sheet: 100;
+  --z-toast: 110;
+  --m-answer: 120ms;
+  --m-leave: 180ms;
+  --m-enter: 270ms;
+  --m-toast: 5000ms;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:where(:not([data-theme="light"])) {
+    --ground: #110c0d;
+    --raised: #211b1c;
+    --sheet: #191414;
+    --fill: #332729;
+    --chosen: #622b35;
+    --ink: #eee5e6;
+    --note: #d7ced0;
+    --title: #e8b5b6;
+    --heading: #f1c4c4;
+    --act: #e8b5b6;
+    --main: #a84b59;
+    --main-held: #962f45;
+    --on-main: #fefbfb;
+    --rule: #5b2832;
+    --mark: #2e181c;
+    --mark-edge: #953c4b;
+    --edge: #aea5a6;
+    --danger: #fec0af;
+    --scrim: #0000008c;
+  }
+}
+
+:root:where([data-theme="dark"]) {
+  --ground: #110c0d;
+  --raised: #211b1c;
+  --sheet: #191414;
+  --fill: #332729;
+  --chosen: #622b35;
+  --ink: #eee5e6;
+  --note: #d7ced0;
+  --title: #e8b5b6;
+  --heading: #f1c4c4;
+  --act: #e8b5b6;
+  --main: #a84b59;
+  --main-held: #962f45;
+  --on-main: #fefbfb;
+  --rule: #5b2832;
+  --mark: #2e181c;
+  --mark-edge: #953c4b;
+  --edge: #aea5a6;
+  --danger: #fec0af;
+  --scrim: #0000008c;
+}
+
+:where(:root) {
+  color-scheme: light dark;
+}
+
+:where(:root[data-theme="light"]) {
+  color-scheme: light;
+}
+
+:where(:root[data-theme="dark"]) {
+  color-scheme: dark;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --m-answer: 0ms;
+    --m-leave: 0ms;
+    --m-enter: 0ms;
+    --m-toast: 5000ms;
+  }
+}

@@ -18,11 +18,10 @@ use suzatary_inbox::wire::inbox::{
 };
 use suzatary_topics::wire::topics::{CardStanding, Decided, ProposalRow, ProposalState};
 use viewtree::Attr::{Class, Data, Hidden, Href, Title, Type};
-use viewtree::kit::para;
 use viewtree::node::slot;
 use viewtree::{Node, view};
 
-use crate::chrome::{Chips, link, prose};
+use crate::chrome::{Chips, link, para, prose};
 use crate::digest;
 use crate::form::{self, SECRET};
 
@@ -1008,7 +1007,7 @@ fn control(n: usize, a: &CardAnswer, key: &Key, entry: Entry) -> Node<Ev> {
         // them from the field. A text field masked by the stylesheet, so no password manager takes it
         // for a sign-in and offers to keep the value.
         Asks::Value { input } => view! { Div "proposalsecretfield" [
-            form::heard(
+            components::field(
                 &Field::new(key.field("secret"), input.as_str(), SECRET, "")
                     .prompt("Paste it here")
                     .said(match entry {
@@ -1471,7 +1470,7 @@ pub(crate) fn effects<A>(
     for o in outs {
         match o {
             Out::Keep(register, value) => {
-                effects.push(Effect::Other(AppEffect::Keep { register, value }));
+                effects.push(Effect::Other(AppEffect::SetRegister { register, value }));
             }
             Out::Act(key, act, secret, then) => {
                 effects.push(Effect::Other(AppEffect::Act {
@@ -1647,7 +1646,7 @@ mod tests {
 
         let mut refused = tapped();
         let words = Answer::Refused {
-            status: 0,
+            status: 403,
             words: "this device only reads".to_owned(),
         };
         assert!(

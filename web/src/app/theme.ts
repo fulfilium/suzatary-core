@@ -9,7 +9,7 @@ export type { Theme };
 
 export const THEMES: readonly Theme[] = ["auto", "light", "dark"];
 
-/** The root's `data-theme`, absent for `auto` so the stylesheet's `:not([data-theme="light"])` guard holds. */
+/** The root's `data-theme`, absent for `auto`, where the look's stylesheet follows the machine. */
 export function attributeFor(theme: Theme): string | null {
   return theme === "auto" ? null : theme;
 }

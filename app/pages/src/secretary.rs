@@ -8,7 +8,7 @@ use components::layers::Opener;
 use components::sheet::Sheet as Panel;
 use components::stack::Named as _;
 use components::{
-    Count, Disclosure, Field, Fold, Folds, Go, Heard, Inset, Label, Role as ToggleRole, Share,
+    Body, Count, Disclosure, Field, Fold, Folds, Go, Heard, Inset, Label, Role as ToggleRole,
     Switch, Typed, toggle,
 };
 use prodrome_json::FromJson;
@@ -23,14 +23,16 @@ use suzatary_topics::wire::topics::{
     TopicsPayload, TurnRow, Waiting,
 };
 use ts_rs::TS;
-use viewtree::Attr::{AriaLabel, Class, Data, Disabled, Href, Role, Title, Type};
-use viewtree::kit::{Reading, para};
+use viewtree::Attr::{AriaLabel, Class, Data, Disabled, Href, Title, Type};
+use viewtree::kit::Reading;
 use viewtree::node::{lazy, slot};
 use viewtree::{Node, Printed, Program, view};
 
 use crate::answer::{self, Dressable, Dressed};
 use crate::chats::{self, Search, Searching};
-use crate::chrome::{self, Chips, Chrome, Masthead, Shape, Status, link, mark, pie, prose};
+use crate::chrome::{
+    self, Chips, Chrome, Masthead, Shape, Status, link, mark, para, pie, prose, state, told,
+};
 use crate::composer::{self, Composer};
 use crate::conversation::Spoken;
 use crate::named::Known;
@@ -417,7 +419,7 @@ impl Program for Secretary {
                 }
                 Vec::new()
             }
-            Msg::Submit => match ready(m) {
+            Msg::Submit => match named(m) {
                 Some(topic) => update_write(m, topic),
                 None => Vec::new(),
             },
@@ -445,11 +447,14 @@ impl Program for Secretary {
             back: None,
             legend: None,
             now: vec![
-                view! { P "legend chatsmemory" [
-                    link("", Place::Conversations, "Conversations"),
-                    " · ",
-                    link("", Place::Memory, "What the secretary remembers"),
-                ] },
+                told(
+                    "chatsmemory",
+                    [
+                        components::link("Conversations", Place::Conversations.href()),
+                        " · ".into(),
+                        components::link("What the secretary remembers", Place::Memory.href()),
+                    ],
+                ),
                 head,
             ],
             shape: Shape::Turns,
@@ -673,7 +678,7 @@ fn host(m: &mut Model, input: Input) -> Vec<Effect> {
             ..
         } => scrolled(m, reading),
         Input::Answered { ask, answer } => answered_ask(m, ask, answer),
-        Input::Heard { ask, .. } | Input::Opened { ask } | Input::Lost { ask } => match ask {},
+        Input::Moved { .. } | Input::Kept { .. } => Vec::new(),
     }
 }
 
@@ -837,7 +842,7 @@ fn topic_answered(m: &mut Model, w: &Wrote, a: Answer) -> Vec<Effect> {
     }
 }
 
-fn ready(m: &Model) -> Option<String> {
+fn named(m: &Model) -> Option<String> {
     let (typed, renaming) = match &m.sheet {
         Sheet::Closed => return None,
         Sheet::Renaming { topic, typed } => (typed, Some(topic)),
@@ -978,9 +983,9 @@ fn said(s: &Stream, chosen: &[String], asking: bool) -> Option<Node<Msg>> {
             and(chosen)
         )
     };
-    Some(view! { P "streamsaid legend" [
+    Some(view! { Div "streamsaid" [
         more.then(|| vec![view! { Span {Title => format!("{shown} of {} rounds shown", s.total)} [pie(share, PieKind::Neutral, PieMotion::Follows)] }, viewtree::node::text(" ")]),
-        words,
+        components::sentence(components::Telling::Note, words),
         more.then(|| vec![viewtree::node::text(" "), view! { Button "act act-earlier" {Type => "button", Disabled => asking} @click(Msg::Earlier) ["Earlier"] }]),
         (!chosen.is_empty()).then(|| vec![viewtree::node::text(" "), link("streamall", Place::Secretary(&[]), "All rounds")]),
     ] })
@@ -1081,7 +1086,7 @@ fn sheet(m: &Model, bar: &[TopicInUse]) -> Option<Node<Msg>> {
     let in_use = |t: &str| bar.iter().any(|b| b.topic == t);
     let words = match (&check, renaming) {
         (Check::Blank, None) => "Pick one, or write a new one.".to_owned(),
-        (Check::Blank, Some(_)) => String::new(),
+        (Check::Blank, Some(_)) => "Write its new name.".to_owned(),
         (Check::Breaks(why), _) => why.clone(),
         (Check::Fits(t), None) if on.contains(t) => "This round has it.".to_owned(),
         (Check::Fits(t), None) if in_use(t) => format!("Adds “{t}”."),
@@ -1096,7 +1101,6 @@ fn sheet(m: &Model, bar: &[TopicInUse]) -> Option<Node<Msg>> {
         Some(_) => Vec::new(),
         None => bar.iter().filter(|t| !on.contains(&t.topic)).collect(),
     };
-    let breaks = matches!(check, Check::Breaks(_));
     let heading = renaming.map_or_else(|| "Add a topic".to_owned(), |t| format!("Rename “{t}”"));
     let opener = match &m.sheet {
         Sheet::Closed => Opener::Page,
@@ -1114,27 +1118,27 @@ fn sheet(m: &Model, bar: &[TopicInUse]) -> Option<Node<Msg>> {
         crate::form::SECRET,
         typed,
     );
-    let form = view! { Div "topicform" [
-        crate::form::heard(&name, |heard| match heard {
-            Heard::Typed(Typed(words)) => Msg::Typed(words),
-            Heard::Enter => Msg::Submit,
-            Heard::Escape => Msg::Close,
-        }),
-        view! { Button "act act-topicwrite" {Type => "button", Disabled => ready(m).is_none()} @click(Msg::Submit) [if renaming.is_some() { "Rename" } else { "Add" }] },
-        view! { Button "act" {Type => "button"} @click(Msg::Close) ["Cancel"] },
-    ] };
-    let said = view! { P {Class => if breaks { "topicsaid problem" } else { "topicsaid legend" }, Role => "status"} [words] };
+    let field = components::field(&name, |heard| match heard {
+        Heard::Typed(Typed(words)) => Msg::Typed(words),
+        Heard::Enter => Msg::Submit,
+        Heard::Escape => Msg::Close,
+    });
+    let (will, act) = match named(m) {
+        Some(_) => (words, Ok(Go::Act(Msg::Submit))),
+        None => (String::new(), Err(words)),
+    };
+    let said = state("topicsaid", will);
+    let write = if renaming.is_some() { "Rename" } else { "Add" };
     let panel = Panel::new(
         Sheeted::Topic.id(),
         heading,
         Fold::Open,
         "topicsheetbody",
-        Share::FULL,
         m.inset,
         opener,
     );
     Some(view! { Div "topicsheet" [
-        slot(panel.drawn(Msg::Close, || [offers, Some(form), Some(said)].into_iter().flatten().collect())),
+        slot(panel.drawn(Msg::Close, || Body::Acting(view! { Div [offers, field, said] }, write.into(), act))),
     ] })
 }
 
@@ -1236,6 +1240,7 @@ mod tests {
             "drawn": [],
         });
         rt.step(Msg::Host(Box::new(Input::Held {
+            whose: viewtree::Whose::Outside,
             at: None,
             ask: Hold::Placed,
             reading: Reading::Val {

@@ -23,17 +23,5 @@ export namespace tokens {
     "crumb": 64,
     "reading": 800,
   }
-  export const space = {
-    "s-0h": 2,
-    "s-1": 4,
-    "s-1h": 6,
-    "s-2": 8,
-    "s-2h": 10,
-    "s-3": 12,
-    "s-3h": 14,
-    "s-4": 16,
-    "s-6": 24,
-    "s-8": 32,
-  }
 }
 export default tokens

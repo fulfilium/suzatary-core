@@ -22,6 +22,9 @@ export const written = (i: Written): In => {
     case "Answered":
       return { ...i, answer: answer(i.answer) }
     case "Context":
+    case "Moved":
+    case "Kept":
+    case "Changed":
     case "Heard":
     case "Opened":
     case "Lost":
