@@ -2,11 +2,13 @@
  * A connection's cards, on a server started with `--settings --connected calendar`: a link from an origin the calendar
  * may not reach is stored nowhere and travels in the tap's request alone, the card the box files names only the origin,
  * and its Allow writes the origin into the instance file. Remove takes the link out of the instance file and the box
- * stops asking for it, and the secretary, asked to add a calendar, files a Connect card whose tap adds it.
+ * stops asking for it, and the secretary, asked to add a calendar, files a Connect card whose tap adds it. A sign-in
+ * that ends at the provider is drawn on the Settings page that started it, with nothing pressed; the box reaches no
+ * provider here and reads the token answer from the file the scene writes.
  */
 
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, readFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -17,6 +19,7 @@ const app = await suite("connections");
 const CONNECT = process.env["E2E_BASE_CONNECT"] ?? "";
 const INSTANCE = process.env["E2E_CONNECT_INSTANCE"] ?? "";
 const STORE = process.env["E2E_CONNECT_STORE"] ?? "";
+const TOKEN = process.env["E2E_CONNECT_TOKEN"] ?? "";
 
 const NAME = "PLUGIN_ICS_HOME";
 /** What the card calls the link: the card says a secret in the owner's words, never its name. */
@@ -112,12 +115,12 @@ app.scene("asked to add a calendar, the secretary files a Connect card whose tap
 
 const SENDER = "100000000000";
 
-/** A phone-width picture of one state of connecting the Firebase sender, taken for the gallery (`phone-*` is uploaded). */
+/** A phone-width picture of one state of connecting something, taken for the gallery (`phone-*` is uploaded). */
 const SHOTS = process.env["SUZATARY_SHOTS"] ?? join(tmpdir(), "suzatary-shots");
-const shoot = async (state: string): Promise<void> => {
+const shoot = async (name: string): Promise<void> => {
   mkdirSync(SHOTS, { recursive: true });
   await app.page.evaluate(`new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(done, 400))))`);
-  await app.page.screenshot(join(SHOTS, `phone-light-sender-${state}.png`));
+  await app.page.screenshot(join(SHOTS, `phone-light-${name}.png`));
 };
 
 /** A reply typed in the open conversation and sent. */
@@ -140,18 +143,18 @@ app.scene("the Firebase sender is asked for, refused when it is no number, conne
   await app.page.waitFor(`document.body.textContent.includes(${JSON.stringify(opening)})`, { timeout: 15000 });
   await app.page.waitFor(`document.querySelector("#compose") !== null`, { timeout: 8000 });
   const id = await app.page.evaluate<string>(`location.hash.slice("#/secretary/".length).split("?")[0]`);
-  await shoot("asked");
+  await shoot("sender-asked");
 
   await reply("the Firebase number is 12a");
   await app.page.waitFor(`document.body.textContent.includes("That is not a Firebase project number")`, { timeout: 20000 });
   assert.equal(instance().includes("fcm_sender"), false, "a refused number writes nothing");
-  await shoot("refused");
+  await shoot("sender-refused");
 
   await reply(`the Firebase number is ${SENDER}`);
   const card = `.proposal.proposal-act-connect[data-conversation="${id}"]`;
   await app.page.waitFor(`document.querySelector('${card} .act-connect') !== null`, { timeout: 20000 });
   assert.equal(instance().includes("fcm_sender"), false, "nothing is written before the tap");
-  await shoot("card");
+  await shoot("sender-card");
 
   await app.page.click(`${card} .act-connect`);
   await app.page.click(`${card} .act-connect.confirming`);
@@ -163,10 +166,68 @@ app.scene("the Firebase sender is asked for, refused when it is no number, conne
   const line = `[...document.querySelectorAll('.settingsgroup[data-group="notifications"] .settingsline')].some((l) => l.textContent.includes("${SENDER}"))`;
   await app.page.waitFor(line, { timeout: 20000 });
   await app.page.evaluate(`document.querySelector('.settingsgroup[data-group="notifications"]').scrollIntoView({ block: "start" })`);
-  await shoot("done");
+  await shoot("sender-done");
   assert.equal(
     await app.page.evaluate<boolean>(`!!document.querySelector('.settingsoffers[data-group="notifications"]')`),
     false,
     "a connected sender is no longer offered",
   );
+});
+
+const MAIL = "ada@example.test";
+
+/** A mail account that signs in, in the instance file, with the client its sign-in needs. */
+const signsIn = (): void => {
+  appendFileSync(INSTANCE, `\n[[mail.accounts]]\nemail = "${MAIL}"\nsubdir = "ada-at-example-test"\nsync = "plugin"\nplugin = "gmail"\ninbox_folders = ["INBOX"]\n`);
+  appendFileSync(STORE, "PLUGIN_GMAIL_CLIENT_ID=e2e-client\nPLUGIN_GMAIL_CLIENT_SECRET=e2e-client-secret\n");
+};
+
+/** What the provider answers the token request with once the person has said yes there. */
+const providerSaysYes = (): void => {
+  const claims = Buffer.from(JSON.stringify({ email: MAIL, email_verified: true })).toString("base64url");
+  writeFileSync(TOKEN, JSON.stringify({ access_token: "ya29.e2e", refresh_token: "1//e2e", scope: "https://api.example.test/mail", id_token: `x.${claims}.x` }));
+};
+
+// The provider calls back while Settings stays open, as it does when the sign-in runs in another tab. No step here
+// presses "Show", so an end that waited behind the updates line fails the scene.
+app.scene("the end of a sign-in started on Settings is drawn there with nothing pressed, refused and then connected", async () => {
+  signsIn();
+  await trustThisDevice(app.page, CONNECT, INSTANCE);
+  await app.page.colorScheme("light");
+  await app.page.navigate(`${CONNECT}/#/settings`);
+  const card = ".settingsbody .proposal-act-auth_code";
+  const inView = `[...document.querySelectorAll(".settingsbody *")].find((e) => e.childElementCount === 0 && e.textContent.includes("${MAIL}"))`;
+  const picture = async (state: string): Promise<void> => {
+    await app.page.evaluate(`(() => { ${inView}?.scrollIntoView({ block: "start" }); scrollBy(0, -90); })()`);
+    await shoot(`signin-${state}`);
+  };
+  const link = `${card} a[href^="/api/oauth/consent/"]`;
+
+  /** Starts the sign-in and gives the `state` the provider would call back with. */
+  const start = async (): Promise<string> => {
+    await app.page.waitFor(`document.querySelector('${card} .act-sign_in') !== null`, { timeout: 30000 });
+    await app.page.click(`${card} .act-sign_in`);
+    await app.page.click(`${card} .act-sign_in.confirming`);
+    await app.page.waitFor(`document.querySelector('${link}') !== null`, { timeout: 30000 });
+    const href = await app.page.evaluate<string>(`document.querySelector('${link}').getAttribute("href")`);
+    const left = await fetch(`${CONNECT}${href}`, { redirect: "manual" });
+    return new URL(left.headers.get("location") ?? "").searchParams.get("state") ?? "";
+  };
+  const callback = (state: string, answer: Readonly<Record<string, string>>): Promise<Response> =>
+    fetch(`${CONNECT}/api/oauth/callback?${new URLSearchParams({ state, ...answer })}`, { redirect: "manual" });
+
+  await app.page.waitFor(`document.querySelector('${card} .act-sign_in') !== null`, { timeout: 30000 });
+  await picture("before");
+  const first = await start();
+  await picture("on-its-way");
+  await callback(first, { error: "access_denied" });
+  await app.page.waitFor(`document.querySelector('${link}') === null`, { timeout: 20000 });
+  await picture("refused");
+
+  const second = await start();
+  providerSaysYes();
+  await callback(second, { code: "e2e-code" });
+  await app.page.waitFor(`document.querySelector('${link}') === null && document.querySelector('${card} .act-sign_in') === null`, { timeout: 20000 });
+  await picture("connected");
+  assert.match(stored(), /PLUGIN_GMAIL_ACCOUNT=/, "the callback kept the account's grant");
 });
