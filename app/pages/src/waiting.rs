@@ -77,14 +77,14 @@ impl<'a> Waiting<'a> {
         match self {
             Waiting::Proposal(p, _) => match &p.state {
                 InboxState::Open {} => Standing::Open,
-                InboxState::Completed { at } => Standing::Settled("completed", at),
-                InboxState::Cancelled { at } => Standing::Settled("cancelled", at),
+                InboxState::Completed { at } => Standing::Settled("Done", at),
+                InboxState::Cancelled { at } => Standing::Settled("Cancelled", at),
                 InboxState::Unreadable { reason } => Standing::Unreadable(reason),
             },
             Waiting::Decision(_, e) => match e.state {
                 EntryState::Open => Standing::Open,
-                EntryState::Completed => Standing::Settled("completed", &e.at),
-                EntryState::Cancelled => Standing::Settled("cancelled", &e.at),
+                EntryState::Completed => Standing::Settled("Done", &e.at),
+                EntryState::Cancelled => Standing::Settled("Cancelled", &e.at),
             },
         }
     }
