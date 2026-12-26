@@ -1,14 +1,13 @@
 //! A letter is filed only on the last word of each thread its sources name.
 
 use crate::calls::{chain, deployment};
+use crate::mailbox::Sent;
 
 use serde_json::{Map, Value, json};
-use suzatary_base::capability::{Datetime, Nothing};
-use suzatary_held::mail_error::MailError;
+use suzatary_base::capability::Nothing;
 use suzatary_held::message_part::MailHeader;
 use suzatary_inbox::secretary::inbox_event::InboxEvent;
-use suzatary_mail::mail::mailbox::{Mailbox, Named, Query};
-use suzatary_mail::mail::{AttachmentFile, AttachmentMeta, Disposed, MailMessage, MailRow};
+use suzatary_mail::mail::{Disposed, MailMessage, MailRow};
 use suzatary_secretary::secretary::{Bound, Secretary};
 use suzatary_stores::stores::InMemory;
 
@@ -49,83 +48,7 @@ fn held(digit: char, thread: &str, sender: &str, day: u8) -> MailMessage {
     }
 }
 
-#[derive(Clone, Copy)]
-enum Index {
-    Reads,
-    Unreadable,
-}
-
-impl Index {
-    fn messages(self) -> Result<impl Iterator<Item = MailMessage>, MailError> {
-        match self {
-            Self::Reads => Ok(HELD
-                .into_iter()
-                .map(|(digit, thread, sender, day)| held(digit, thread, sender, day))),
-            Self::Unreadable => Err(MailError::Unreachable("the index is locked".to_owned())),
-        }
-    }
-}
-
-impl Mailbox for Index {
-    fn addresses(&self) -> Vec<String> {
-        self.accounts()
-    }
-    fn accounts(&self) -> Vec<String> {
-        vec![OWNER.to_owned()]
-    }
-    fn inbox(
-        &self,
-        account: Option<&str>,
-        limit: usize,
-        before: Option<Datetime>,
-    ) -> Result<Vec<MailRow>, MailError> {
-        Nothing.inbox(account, limit, before)
-    }
-    fn search(
-        &self,
-        query: &Query,
-        account: Option<&str>,
-        limit: usize,
-        before: Option<Datetime>,
-    ) -> Result<Vec<MailRow>, MailError> {
-        Nothing.search(query, account, limit, before)
-    }
-    fn message(&self, id: &str) -> Result<MailMessage, MailError> {
-        self.messages()?
-            .find(|message| message.row.hash.starts_with(id))
-            .ok_or_else(|| MailError::Absent {
-                kind: "message",
-                name: id.to_owned(),
-            })
-    }
-    fn thread(&self, thread: &str, _limit: usize) -> Result<Vec<MailMessage>, MailError> {
-        Ok(self
-            .messages()?
-            .filter(|message| message.thread == thread)
-            .collect())
-    }
-    fn rows_named(&self, names: &[Named]) -> Result<Vec<Option<MailRow>>, MailError> {
-        Nothing.rows_named(names)
-    }
-    fn attachments(&self, id: &str) -> Result<Vec<AttachmentMeta>, MailError> {
-        Nothing.attachments(id)
-    }
-    fn stored(&self, id: &str, cap: u64) -> Result<suzatary_mail::mail::Stored, MailError> {
-        Nothing.stored(id, cap)
-    }
-    fn attachment(&self, id: &str, name: &str) -> Result<AttachmentFile, MailError> {
-        Nothing.attachment(id, name)
-    }
-    fn read_attachment(
-        &self,
-        id: &str,
-        name: &str,
-    ) -> Result<suzatary_held::file_read::FileRead, MailError> {
-        Nothing.read_attachment(id, name)
-    }
-}
-
-fn drafted(index: Index, sources: &[&str]) -> Result<Value, String> {
+fn drafted(index: &Sent, sources: &[&str]) -> Result<Value, String> {
     let conversations = suzatary_stores::stores::conversations::InMemory::default();
     let inbox = InMemory::<InboxEvent>::default();
     suzatary_lines::secretary::conversations::open_default(
@@ -138,7 +61,7 @@ fn drafted(index: Index, sources: &[&str]) -> Result<Value, String> {
     let chains = [Bound {
         name: "life",
         caps: Secretary {
-            mail: &index,
+            mail: index,
             inbox: &inbox,
             conversations: conversations.conversations(),
             ..Secretary::nothing()
@@ -170,24 +93,29 @@ fn drafted(index: Index, sources: &[&str]) -> Result<Value, String> {
 
 #[test]
 fn a_letter_is_filed_only_on_the_last_word_of_each_thread_it_names() {
-    use Index::{Reads, Unreadable};
+    let reads = &Sent::Holding(
+        HELD.into_iter()
+            .map(|(digit, thread, sender, day)| held(digit, thread, sender, day))
+            .collect(),
+    );
+    let unreadable = &Sent::Unreadable;
     // The index, the sources, and the message a refusal names.
-    let cases: &[(Index, &[&str], Option<&str>)] = &[
-        (Reads, &["todo:life/alpha"], None),
-        (Reads, &["mail:999999"], None),
-        (Reads, &["mail:444444"], None),
-        (Reads, &["mail:111111", "mail:222222"], None),
-        (Reads, &["mail:222222", "mail:444444"], None),
-        (Reads, &["thread:form", "mail:444444"], None),
+    let cases: &[(&Sent, &[&str], Option<&str>)] = &[
+        (reads, &["todo:life/alpha"], None),
+        (reads, &["mail:999999"], None),
+        (reads, &["mail:444444"], None),
+        (reads, &["mail:111111", "mail:222222"], None),
+        (reads, &["mail:222222", "mail:444444"], None),
+        (reads, &["thread:form", "mail:444444"], None),
         // Ada wrote the last word, and then the owner did.
-        (Reads, &["mail:333333"], Some("444444")),
-        (Reads, &["mail:111111"], Some("222222")),
-        (Reads, &["mail:222222", "mail:333333"], Some("444444")),
-        (Reads, &["thread:rent"], Some("222222")),
-        (Unreadable, &["mail:111111"], None),
+        (reads, &["mail:333333"], Some("444444")),
+        (reads, &["mail:111111"], Some("222222")),
+        (reads, &["mail:222222", "mail:333333"], Some("444444")),
+        (reads, &["thread:rent"], Some("222222")),
+        (unreadable, &["mail:111111"], None),
     ];
     for (index, sources, unnamed) in cases {
-        let answer = drafted(*index, sources);
+        let answer = drafted(index, sources);
         match (unnamed, answer) {
             (Some(last), Err(refused)) => {
                 assert!(
@@ -197,7 +125,7 @@ fn a_letter_is_filed_only_on_the_last_word_of_each_thread_it_names() {
             }
             (None, Ok(filed)) => assert_eq!(
                 filed.get("unchecked").is_some(),
-                matches!(index, Unreadable),
+                matches!(index, Sent::Unreadable),
                 "{sources:?}: {filed}"
             ),
             (_, answer) => panic!("{sources:?}: {answer:?}"),
