@@ -35,6 +35,7 @@ answer changes only the item's line in the pile, at a fixed height.
 | The person acts (a tap, a send). | The answer to the act is drawn at once. Every other reading waits. |
 | The person answers a card in the Inbox. | The card leaves at the tap, and what comes back is drawn at once. No update line follows, also not when the record of the tap retires. |
 | The person sends their own line to the Secretary. | The line and what comes back for it are drawn at once. No update line follows. |
+| A card the person said yes to ends later, as a sign-in does when the provider calls back. | Its end is drawn at once. |
 
 | Waiting | Applied |
 |---|---|
@@ -49,7 +50,8 @@ reading's `At` names the writes of this tab that its state holds: the box says s
 the tab's own stores say theirs. A reading that takes in or refuses a write the page still waits on
 is drawn at once, and any other reading is news, so an outside write that lands after an act is
 held. So that retiring the record of a tap is not news, a card that no longer asks reads the same
-with that record and without it (`secretary::decided::join`).
+with that record and without it (`secretary::decided::join`). A card the person
+said yes to is also an own act until its try ends, so the reading that ends it is drawn at once.
 
 For the box's readings, an own act's result has come with this: a write is not done with for a page
 while a reading of that page which can carry its result has not come since the box performed it. So
