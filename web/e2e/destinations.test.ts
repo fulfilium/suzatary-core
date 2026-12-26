@@ -2,7 +2,7 @@
 
 import assert from "node:assert/strict";
 
-import { BASE, DESKTOP, PHONE, shownTodos, suite, switchChain } from "./harness";
+import { BASE, DESKTOP, PHONE, shownTodos, suite, switchChain, ADD_SHEET, ROWS } from "./harness";
 
 const app = await suite("destinations");
 
@@ -41,11 +41,11 @@ app.scene("the chain picker opens the OTHER chain's list, not the same list unde
   assert.equal(await app.page.evaluate<string>(`window.location.hash`), "#/", "a pick moves the chain, not the page");
   // The note, not a count of zero cards: a list that has not drawn yet also has none.
   await app.page.waitFor(`document.querySelector(".todospane .empty:not([hidden])") !== null`);
-  assert.equal(await app.page.evaluate<number>(`document.querySelectorAll(".tree .row").length`), 0);
+  assert.equal(await app.page.evaluate<number>(`document.querySelectorAll("${ROWS}").length`), 0);
 
   // The fixture's second chain holds one resolved todo, so nothing in it is open.
   const said = await app.page.evaluate<string>(`document.querySelector(".todospane .empty:not([hidden])").textContent`);
-  assert.match(said, /Nothing is open/, `the empty note should name the reason this list is empty: ${said}`);
+  assert.match(said, /Nothing to do now/, `the empty note should name the reason this list is empty: ${said}`);
   assert.equal(said.includes("filter"), false, "nobody narrowed a filter; do not tell them to widen one");
 
   const title = `document.querySelector("#view .pagetitle")?.textContent`;
@@ -139,12 +139,12 @@ app.scene("a shared link opens the list with the sheet prefilled, once", async (
     "Todos",
     "#/add is routed — an unrouted hash lands on No such page quietly",
   );
-  assert.equal(await app.page.evaluate<boolean>(`document.querySelector(".addsheet.open") !== null`), false);
+  assert.equal(await app.page.evaluate<boolean>(`document.querySelector("${ADD_SHEET}") !== null`), false);
 
   const shared = "#/add?text=https%3A%2F%2Fexample.test%2Ffpl%3Fv%3D2&title=The%20FPL%20paper";
   const share = async (): Promise<void> => {
     await app.page.evaluate(`window.location.hash = ${JSON.stringify(shared)}`);
-    await app.page.waitFor(`document.querySelector(".addsheet.open") !== null`, { timeout: 8000 });
+    await app.page.waitFor(`document.querySelector("${ADD_SHEET}") !== null`, { timeout: 8000 });
   };
 
   await share();
@@ -165,7 +165,7 @@ app.scene("a shared link opens the list with the sheet prefilled, once", async (
   );
 
   await app.page.evaluate(`document.querySelector(".prosopon-scrim").click()`);
-  await app.page.waitFor(`document.querySelector(".addsheet.open") === null`);
+  await app.page.waitFor(`document.querySelector("${ADD_SHEET}") === null`);
   await share();
   assert.equal(
     await app.page.evaluate<string>(`document.querySelector(".prosopon-sourcefield-text").value`),

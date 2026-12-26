@@ -3,6 +3,7 @@
 #![forbid(unsafe_code)]
 
 pub mod commands;
+mod declared_health;
 pub mod instance;
 pub(crate) mod interpreters;
 pub use interpreters::Searching;

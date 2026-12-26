@@ -14,7 +14,7 @@ export const ACT_HEADER = "X-Suzatary-Act"
 
 // The write contract this build keeps: a page reloads when the box's `gate::CLIENT_MIN` passes this number.
 export const CLIENT_HEADER = "X-Suzatary-Client"
-export const CLIENT = 34
+export const CLIENT = 35
 
 // `serve::holding`: the writes a read asks about, and those of them its answer's state holds.
 export const WROTE_HEADER = "X-Suzatary-Wrote"

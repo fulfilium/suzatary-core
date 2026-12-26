@@ -614,10 +614,7 @@ export async function suite(prefix: string, size: readonly [number, number] = PH
       await page.navigate(`${base}/${hash}`);
       // `SUZATARY_E2E_TRACE_REQUESTS=1` logs each signed request's stages to the console, which a failure's trace keeps.
       if (process.env["SUZATARY_E2E_TRACE_REQUESTS"] === "1") await page.evaluate(`localStorage.setItem("suzatary.debug.requests", "1")`);
-      // A fresh profile draws the fold's own rows first and the composed groups once the replica has pulled.
-      await page.waitFor(
-        `document.querySelector(".tree :is(.row, .peek)") !== null && (document.querySelector(".tree")?.getAttribute("data-at") ?? "") !== ""`,
-      );
+      await page.waitFor(`document.querySelector("${ROWS}, .nothingnow, .todo-next .listline") !== null`);
     },
     trust: () => (trusted ??= trustThisDevice(page, WRITE_BASE)),
     async resize(next: readonly [number, number]): Promise<void> {
@@ -686,17 +683,45 @@ export async function answered(page: Page, what: string, press: () => Promise<vo
 /** A press of one control that the page must answer: `answered` over a click of `selector`. */
 export const tapped = (page: Page, selector: string): Promise<void> => answered(page, selector, () => page.click(selector));
 
-/** Adds a todo through the sheet. A todo has no term of its own unless it has a cycle, and only a term can be deferred, so a todo to defer is added "after a pass". */
-export async function addTodo(page: Page, body: string, cycle = false): Promise<string> {
-  await tapped(page, ".picker .pickerhandle");
-  await page.waitFor(`document.querySelector(".addsheet.open") !== null`);
+/** Every line of the Todos page, wherever it stands: among the actions, or in what a search found. */
+export const ROWS = ":is(.todo-next, .found) .prosopon-unfolds";
+/** True once the actions stand in the order of the box's prices. The rows can be drawn before the prices, in the order
+ * of the todos' own numbers. */
+export const IN_PRICE_ORDER =
+  `fetch("/api/life/prices").then((r) => r.json()).then((b) => {
+    const price = new Map(b.prices.map((p) => [p.todo, "open" in p.price ? p.price.open.price : 0]));
+    const drawn = [...document.querySelectorAll('.prosopon-unfolds-title[data-field^="next|"]')].map((r) => price.get(r.dataset.todo));
+    return drawn.every((p, i) => i === 0 || drawn[i - 1] <= p);
+  })`;
+
+/** The sheet that adds a todo, once it stands open. */
+export const ADD_SHEET = "[data-layer=add]";
+
+/** The Edit sheet, up. */
+export const EDIT_SHEET = "[data-layer=edit]";
+
+/** The Save of the Edit sheet. */
+export const EDIT_SAVE = `${EDIT_SHEET} .addfoot .prosopon-button`;
+
+/** The plus beside the magnifier, which opens that sheet. */
+export const ADD_HANDLE = "[data-field=addhandle]";
+
+/** Opens the sheet that adds a todo, with its text field under the cursor. */
+export async function openAddSheet(page: Page): Promise<void> {
+  await tapped(page, ADD_HANDLE);
+  await page.waitFor(`document.querySelector("${ADD_SHEET}") !== null`);
   await page.waitFor(`document.activeElement?.className.includes("sourcefield-text") === true`);
+}
+
+/** Adds a todo through the sheet. A todo has no term of its own unless it repeats, and only a term can be deferred, so a todo to defer is added with a number of days. */
+export async function addTodo(page: Page, body: string, days?: number): Promise<string> {
+  await openAddSheet(page);
   await page.type(".prosopon-sourcefield-text", body);
-  if (cycle) await page.clickText("[data-layer=add] .prosopon-choice > *", "After a pass");
+  if (days !== undefined) await page.type("#sheet-days", String(days));
   await tapped(page, ".addbtn");
   const id = body.toLowerCase().replace(/[^a-z0-9]+/g, "");
-  await page.waitFor(`document.querySelector('${row(id)}') !== null`, { timeout: 8000 });
-  await page.waitFor(`document.querySelector(".addsheet.open") === null`, { timeout: 2000 });
+  await page.waitFor(`document.querySelector("${ADD_SHEET}") === null`, { timeout: 8000 });
+  await reveal(page, id);
   await page.waitFor(
     `fetch("/api/fold").then((r) => r.json()).then((b) => b.entries.some((e) => e.todo === "${id}" && e.state === "open"))`,
     { timeout: 15000 },
@@ -704,23 +729,38 @@ export async function addTodo(page: Page, body: string, cycle = false): Promise<
   return id;
 }
 
-/** The todo ids the list is showing, in the order it is showing them. */
+/** The todo ids the page is showing, in the order it is showing them. */
 export async function shownTodos(page: Page): Promise<string[]> {
-  return page.evaluate<string[]>(`[...document.querySelectorAll(".tree .row")].map((row) => row.getAttribute("data-todo"))`);
+  return page.evaluate<string[]>(`[...document.querySelectorAll("${ROWS} .prosopon-unfolds-title")].map((row) => row.getAttribute("data-todo"))`);
 }
 
-/** A todo's line in the list, as a selector. */
-export const row = (todo: string): string => `.tree .row[data-todo="${todo}"]`;
+/** A todo's line among the actions, as a selector: its checkbox, its words and what it opens. */
+export const row = (todo: string): string => `${ROWS}:has(> .prosopon-unfolds-head > [data-todo="${todo}"])`;
 
-/** Unfold what hides a todo's line: a Fine fold nobody touched is closed. */
-export async function reveal(page: Page, todo: string): Promise<void> {
-  for (let tries = 0; tries < 6; tries += 1) {
-    if (await page.evaluate<boolean>(`document.querySelector('${row(todo)}') !== null`)) return;
-    await page.evaluate(
-      `document.querySelectorAll('.tree .groupfold > .prosopon-fold[aria-expanded="false"], .tree .rowfold[aria-expanded="false"]').forEach((b) => b.click())`,
-    );
-  }
-  await page.waitFor(`document.querySelector('${row(todo)}') !== null`, { timeout: 4000 });
+/** The title of a todo's line, which opens and shuts it. */
+export const rowTitle = (todo: string): string => `${row(todo)} .prosopon-unfolds-title`;
+
+/** The checkbox before a todo's line, which completes it. */
+export const rowDone = (todo: string): string => `${row(todo)} .prosopon-checkbox`;
+
+/** The controls of a todo's line that stands open. */
+export const rowActs = (todo: string): string => `${row(todo)} .rowacts`;
+
+/** The lines that hold more actions and stand shut: what is past its deadline, the actions after the first five, and what waits. */
+const SHUT_LISTS = `[...document.querySelectorAll('.todo-next > .listline > .prosopon-fold[aria-expanded="false"]')]`;
+
+/** Every todo the page holds, in its order, with every list opened. */
+export async function everyTodo(page: Page): Promise<string[]> {
+  await page.waitFor(`(() => { const shut = ${SHUT_LISTS}; shut.forEach((b) => b.click()); return shut.length === 0 })()`);
+  return shownTodos(page);
+}
+
+/** Opens the list that hides a todo's line, until `part` of the line stands on the page. */
+export async function reveal(page: Page, todo: string, part = row(todo)): Promise<void> {
+  await page.waitFor(
+    `(() => { if (document.querySelector('${part}') !== null) return true; ${SHUT_LISTS}.forEach((b) => b.click()); return false; })()`,
+    { timeout: 8000 },
+  );
 }
 
 /** Lets the scripted model's running "take your time" round answer: it waits for this file or a Stop, never for a
@@ -731,42 +771,40 @@ export function releaseModel(): void {
   writeFileSync(file, "");
 }
 
-/** Every todo the list holds, in its order, with every fold opened: which folds start open moves with the clock. */
-export async function everyTodo(page: Page): Promise<string[]> {
-  await page.waitFor(
-    `(() => { const closed = [...document.querySelectorAll('.tree .groupfold > .prosopon-fold[aria-expanded="false"], .tree .rowfold[aria-expanded="false"]')]; closed.forEach((b) => b.click()); return closed.length === 0 })()`,
-  );
-  return shownTodos(page);
+/** Opens the search over every todo, under the page's title. */
+export async function openSearch(page: Page): Promise<void> {
+  if (!(await page.evaluate<boolean>(`document.querySelector("[data-field=search]") !== null`))) await page.click(".headtap[aria-label=Search]");
+  await page.waitFor(`document.querySelector("[data-field=search]") !== null`);
 }
 
-/** Open the list's search, filters and grouping under its title, if they are shut. */
-export async function openFinder(page: Page): Promise<void> {
-  if (!(await page.evaluate<boolean>(`document.querySelector(".findbtn")?.getAttribute("aria-expanded") === "true"`))) await page.click(".findbtn");
-  await page.waitFor(`document.querySelector(".finder")?.hidden === false`);
+/** Raise the Edit sheet from a todo's own page. */
+export async function openEditSheet(page: Page): Promise<void> {
+  await page.waitFor(`document.querySelector(".editpanels > .prosopon-button") !== null`);
+  await page.clickText(".editpanels > .prosopon-button", "Edit");
+  await page.waitFor(`document.querySelector("${EDIT_SHEET} .prosopon-sourcefield-text") !== null && document.getAnimations().length === 0`);
 }
 
-/** Tap a todo's line and wait for it to open in place, its acts below it. */
+/** Tap a todo's line and wait for it to open in place, its controls below it. */
 export async function openInPlace(page: Page, todo: string): Promise<void> {
-  const open = `document.querySelector('.rowopen[data-todo="${todo}"]') !== null`;
-  // A todo that moves no situation is listed last, so a reading that lands between the unfold and the tap can fold its card again.
+  const open = `document.querySelector('${rowActs(todo)}') !== null`;
+  // A reading that lands between the reveal and the tap can move the line past the first five.
   for (let tries = 0; tries < 4 && !(await page.evaluate<boolean>(open)); tries += 1) {
     await reveal(page, todo);
-    await page.click(`${row(todo)} .rowmain`).catch(() => undefined);
+    await page.click(rowTitle(todo)).catch(() => undefined);
   }
   await page.waitFor(open, { timeout: 8000 });
 }
 
-/** Mark a todo done from the list; the Done button arrives with `GET /api/me`'s answer, not with the line. */
+/** Mark a todo done from the list; its checkbox arrives with `GET /api/me`'s answer, not with the line. */
 export async function doneFromList(page: Page, todo: string, press: Press = tapped): Promise<void> {
-  await openInPlace(page, todo);
-  await page.waitFor(`document.querySelector('.rowopen[data-todo="${todo}"] .act-done') !== null`, { timeout: 8000 });
-  await press(page, `.rowopen[data-todo="${todo}"] .act-done`);
+  await reveal(page, todo, rowDone(todo));
+  await press(page, rowDone(todo));
 }
 
 /** Go to a todo from the list the way a phone does: open it in place, then Open. */
 export async function openTodo(page: Page, todo: string): Promise<void> {
   await openInPlace(page, todo);
-  await page.click(`.rowopen[data-todo="${todo}"] a.capsule.primary`);
+  await page.click(`${rowActs(todo)} a[href="#/todo/${todo}"]`);
   await page.waitFor(`window.location.hash === "#/todo/${todo}"`);
 }
 
@@ -1038,8 +1076,8 @@ export const ON_ITS_WAY = `(${OPEN_PILE}, [...document.querySelectorAll(".settle
 
 /** What the reader can see, by what names it, and where it is in the viewport. */
 const IN_THE_WINDOW = `(() => {
-  const named = (e) => e.dataset.todo ? "todo:" + e.dataset.todo : e.dataset.pile ? "pile:" + e.dataset.pile : e.dataset.group ? "group:" + e.dataset.group : "pile";
-  return Object.fromEntries([...document.querySelectorAll(".tree .row[data-todo], .tree section[data-group], .settledtoday, .settledbatch[data-pile]")]
+  const named = (e) => e.dataset.todo ? "todo:" + e.dataset.todo : e.dataset.pile ? "pile:" + e.dataset.pile : e.dataset.key ? "goal:" + e.dataset.key : "pile";
+  return Object.fromEntries([...document.querySelectorAll("${ROWS} .prosopon-unfolds-title, .stand .goal .prosopon-unfolds-title, .settledtoday, .settledbatch[data-pile]")]
     .map((e) => [named(e), e.getBoundingClientRect()])
     .filter(([, r]) => r.bottom > 0 && r.top < innerHeight)
     .map(([k, r]) => [k, Math.round(r.top)]));

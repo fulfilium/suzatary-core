@@ -8,7 +8,6 @@ use prodrome_reading::groups::{Groups, Located, Root};
 use prodrome_term::term::{KernelF, Term, TermF};
 use prodrome_todo::group::Referent;
 use serde::Serialize;
-use suzatary_base::tree::Sections;
 use suzatary_record::record::Entry;
 
 /// The store that a reading of one store's todos names it by.
@@ -98,30 +97,6 @@ pub fn top(groups: &Groups, store: &Prodrome) -> Top {
             } else {
                 Top::Unranked(Unranked::Circle(goals))
             }
-        }
-    }
-}
-
-/// The sections of a list whose groups are `groups`, from [`groups`]: the todos the root names,
-/// in the order of its edges and each once, or each root where there are several.
-#[must_use]
-pub fn sections(groups: &Groups) -> Sections {
-    match groups.root(&HOME) {
-        Root::Missing => Sections::Missing,
-        Root::Several(roots) => Sections::Several(roots),
-        Root::One(root) => {
-            let mut order: Vec<TodoId> = Vec::new();
-            let edges = groups
-                .group(&at(&root))
-                .map_or(&[][..], |group| group.edges());
-            for edge in edges {
-                if let Referent::Here(todo) = &edge.member
-                    && !order.contains(todo)
-                {
-                    order.push(todo.clone());
-                }
-            }
-            Sections::One { root, order }
         }
     }
 }

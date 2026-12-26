@@ -284,13 +284,13 @@ impl Named<'_> {
     }
 }
 
-/// `r` as the run a `Prose` part draws: a link to its place where it has one, reading as what
-/// `held` names it.
+/// `r` as the run a part draws: a link to its place where it has one, reading as what `held`
+/// names it.
 #[must_use]
-pub(crate) fn run(r: &Reference, held: Names<'_>) -> crate::part::ProseRun {
+pub(crate) fn run(r: &Reference, held: Names<'_>) -> crate::part::ReferenceRun {
     let named = Named::of(r, held);
     let (words, state) = named.parts();
-    crate::part::ProseRun::Reference {
+    crate::part::ReferenceRun {
         class: format!("reflink ref-{}", r.scheme()),
         href: linked(r),
         words: words.to_owned(),
@@ -369,17 +369,14 @@ mod tests {
         let ffffff: Reference = "mail:ffffff".parse().expect("a reference");
         assert_eq!(
             run(&r, known.names(None)),
-            crate::part::ProseRun::Reference {
+            crate::part::ReferenceRun {
                 class: "reflink ref-mail".to_owned(),
                 href: crate::places::linked(&r),
                 words: "<i>todo:life/y</i>".to_owned(),
                 state: None,
             }
         );
-        assert!(matches!(
-            run(&ffffff, known.names(None)),
-            crate::part::ProseRun::Reference { words, .. } if words == "mail:ffffff"
-        ));
+        assert_eq!(run(&ffffff, known.names(None)).words, "mail:ffffff");
         let drawn = format!("{:?}", link::<()>(&r, "reflink", known.names(None)));
         assert!(drawn.contains("/mail/0a1b2c3d"), "{drawn}");
     }
@@ -396,10 +393,7 @@ mod tests {
         );
         assert_eq!(asked.len(), 1);
         let mut known = Known::default();
-        assert!(matches!(
-            run(&r, known.names(None)),
-            crate::part::ProseRun::Reference { words, .. } if words == "Proposal"
-        ));
+        assert_eq!(run(&r, known.names(None)).words, "Proposal");
         known.hear_subject(
             "proposal:c/2",
             Reading::Val {
@@ -408,9 +402,6 @@ mod tests {
                 },
             },
         );
-        assert!(matches!(
-            run(&r, known.names(None)),
-            crate::part::ProseRun::Reference { words, .. } if words == "Reply to Ada"
-        ));
+        assert_eq!(run(&r, known.names(None)).words, "Reply to Ada");
     }
 }

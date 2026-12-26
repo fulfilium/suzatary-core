@@ -6,7 +6,6 @@ import { test } from "node:test"
 import assert from "node:assert/strict"
 
 import wipe from "../src/app/wipe"
-import type signer from "../src/stores/signer"
 import { SLUG, forAll } from "./gen"
 import type { Rng } from "./gen"
 
@@ -14,7 +13,7 @@ type Seen = { dropped: string[]; uncached: string[]; forgot: number; native: num
 
 const KEY = "a".repeat(64)
 
-const effects = (listed: readonly string[], cached: readonly string[], failing: ReadonlySet<string>, kept: signer.Kept = { type: "Kept", key: KEY }) => {
+const effects = (listed: readonly string[], cached: readonly string[], failing: ReadonlySet<string>, kept: string | null = KEY) => {
   const seen: Seen = { dropped: [], uncached: [], forgot: 0, native: 0, reloaded: 0, sealed: 0, sealedFirst: false, marked: false, stuck: 0 }
   const fx: wipe.Effects = {
     seal: () => void ((seen.sealed += 1), (seen.sealedFirst = seen.dropped.length === 0 && seen.uncached.length === 0 && seen.forgot === 0)),
@@ -88,7 +87,7 @@ const page = (b: Browser, cut: number) => {
     marked: () => wipe.markOf(b.storage.get(wipe.MARK) ?? null),
     reload: () => void (live() && (b.reloads += 1)),
     signing: () => ({ type: "None" }),
-    kept: () => Promise.resolve({ type: "Absent" }),
+    kept: () => Promise.resolve(null),
     stuck: () => void (live() && (b.stuck += 1)),
   }
   return { fx, count }
@@ -185,11 +184,11 @@ test("law: a page told after the mark cleared, a frozen or cached tab hearing it
 
 test("law: a page's key was replaced exactly when it signs with a key this device no longer keeps", () => {
   forAll(200, r => {
-    const key = (): string => r.pick(["a", "b", "c"]).repeat(64)
-    const here: signer.Here = r.bool(0.2) ? { type: "None" } : { type: "Held", key: key() }
-    const kept: signer.Kept = r.bool(0.2) ? { type: "Absent" } : { type: "Kept", key: key() }
-    const expected = here.type === "Held" && !(kept.type === "Kept" && kept.key === here.key)
-    assert.equal(wipe.replaced(here, kept), expected)
+    const key = r.string("ab", 2)
+    const other = r.bool(0.2) ? null : r.string("cd", 2)
+    assert.equal(wipe.replaced({ type: "Held", key }, key), false)
+    assert.equal(wipe.replaced({ type: "Held", key }, other), true)
+    assert.equal(wipe.replaced({ type: "None" }, other), false)
   })
 })
 
@@ -198,14 +197,14 @@ test("a page shown again from the back and forward cache wipes while the mark is
   await wipe.page(same.fx).shown()
   assert.equal(same.seen.sealed + same.seen.reloaded, 0, "a normal restore never reloads")
 
-  const replaced = effects(["suzatary"], ["shell-1"], new Set(), { type: "Kept", key: "b".repeat(64) })
+  const replaced = effects(["suzatary"], ["shell-1"], new Set(), "b".repeat(64))
   await wipe.page(replaced.fx).shown()
   assert.deepEqual(replaced.seen.dropped, [], "the new device's databases stay")
   assert.equal(replaced.seen.forgot, 0, "and its storage")
   assert.equal(replaced.seen.sealed, 1, "the old device's replica in this page is sealed")
   assert.equal(replaced.seen.reloaded, 1)
 
-  const none = effects(["suzatary"], [], new Set(), { type: "Absent" })
+  const none = effects(["suzatary"], [], new Set(), null)
   await wipe.page(none.fx).shown()
   assert.equal(none.seen.reloaded, 1, "a key gone with nothing in its place was replaced too")
 

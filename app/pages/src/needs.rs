@@ -44,7 +44,8 @@ impl Listed {
 #[derive(Debug, Clone, Default, PartialEq)]
 pub(crate) struct Needs {
     listed: BTreeMap<String, Listed>,
-    waiting: BTreeSet<String>,
+    on: BTreeMap<String, Vec<String>>,
+    lets: BTreeMap<String, Vec<String>>,
 }
 
 impl Needs {
@@ -134,11 +135,16 @@ impl Needs {
                 })
                 .collect()
         };
-        let waiting = waits
-            .iter()
-            .map(|(waiter, _)| open[*waiter].todo.clone())
-            .collect();
-        Needs { listed, waiting }
+        let mut on: BTreeMap<String, Vec<String>> = BTreeMap::new();
+        let mut lets: BTreeMap<String, Vec<String>> = BTreeMap::new();
+        for (waiter, blocker) in waits.into_iter().collect::<BTreeSet<_>>() {
+            let (waiter, blocker) = (&open[waiter].todo, &open[blocker].todo);
+            on.entry(waiter.clone()).or_default().push(blocker.clone());
+            lets.entry(blocker.clone())
+                .or_default()
+                .push(waiter.clone());
+        }
+        Needs { listed, on, lets }
     }
 
     /// How the list reads `todo`, an open action of a store that prices; none in a store that
@@ -147,8 +153,18 @@ impl Needs {
         self.listed.get(todo)
     }
 
-    /// Whether `todo` has a need that is open.
-    pub(crate) fn waits(&self, todo: &str) -> bool {
-        self.waiting.contains(todo)
+    /// Whether the store prices its todos.
+    pub(crate) fn prices(&self) -> bool {
+        !self.listed.is_empty()
+    }
+
+    /// The open todos `todo` waits on.
+    pub(crate) fn on(&self, todo: &str) -> &[String] {
+        self.on.get(todo).map_or(&[], Vec::as_slice)
+    }
+
+    /// The open todos that wait on `todo`.
+    pub(crate) fn lets(&self, todo: &str) -> &[String] {
+        self.lets.get(todo).map_or(&[], Vec::as_slice)
     }
 }

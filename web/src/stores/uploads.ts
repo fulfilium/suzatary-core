@@ -23,13 +23,7 @@ export namespace uploads {
   const RowOf = d.obj<Row>({ bytes: d.bytes, standing: STANDING })
 
   // Every other context of the device is told a row moved, never which: it reads the rows itself.
-  let made: BroadcastChannel | null | undefined
-  const channel = (): BroadcastChannel | null => {
-    if (made !== undefined) return made
-    made = typeof BroadcastChannel === "undefined" || !idb.available() ? null : new BroadcastChannel("rows/uploads")
-    if (made !== null && "unref" in made && typeof made.unref === "function") made.unref()
-    return made
-  }
+  const channel = idb.tabs("rows/uploads")
   const heard = new Set<() => void>()
   const moved = (): void => {
     channel()?.postMessage(null)

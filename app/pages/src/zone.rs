@@ -1,6 +1,6 @@
 //! A page's readings of the owner's clock, over the offsets `suzatary_base::offsets` reads.
 
-use chrono::{DateTime, Duration, NaiveDate, NaiveDateTime};
+use chrono::{DateTime, Duration, NaiveDate, NaiveDateTime, NaiveTime};
 use prodrome_json::FromJson;
 pub use suzatary_base::offsets::Offset;
 use suzatary_base::offsets::{minutes_at as offset_at, parsed, wall};
@@ -85,8 +85,13 @@ pub(crate) fn ms(at: &str) -> Option<i64> {
 
 #[must_use]
 pub(crate) fn day_ms(offsets: &[Offset], ms: i64) -> NaiveDate {
-    let t = DateTime::from_timestamp_millis(ms).map_or(NaiveDateTime::MIN, |t| t.naive_utc());
-    wall(offsets, t).date()
+    wall(offsets, utc_ms(ms)).date()
+}
+
+/// The first instant there is, for a time no calendar holds.
+#[must_use]
+pub(crate) fn utc_ms(ms: i64) -> NaiveDateTime {
+    DateTime::from_timestamp_millis(ms).map_or(NaiveDateTime::MIN, |t| t.naive_utc())
 }
 
 pub(crate) use suzatary_base::offsets::day;
@@ -105,6 +110,16 @@ pub(crate) fn next_day_ms(offsets: &[Offset], now: i64) -> i64 {
         .map(|k| guess - 12 * 3_600_000 + k * 60_000)
         .find(|&t| t > now && day_ms(offsets, t) > today)
         .unwrap_or(guess)
+}
+
+/// Noon of the owner's `day`: an instant of that day whatever its offset changes to overnight.
+#[must_use]
+pub(crate) fn noon(offsets: &[Offset], day: NaiveDate) -> String {
+    let noon = day.and_time(NaiveTime::MIN) + Duration::hours(12);
+    let minutes = offset_at(offsets, noon.and_utc().timestamp_millis());
+    (noon - Duration::minutes(i64::from(minutes)))
+        .format("%Y-%m-%dT%H:%M:%S")
+        .to_string()
 }
 
 /// Its minute today, `yesterday`, or its day; `""` for `""`, and one that does not parse as

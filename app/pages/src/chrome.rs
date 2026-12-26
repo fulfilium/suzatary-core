@@ -260,9 +260,6 @@ pub(crate) fn value<M>(s: Standing<'_>, kind: PieKind) -> Node<M> {
             view! { Span "mark" [pie(v, kind, PieMotion::Settles), view! { Span "markpct" [percent(v)] }] }
         }
         Standing::Absent => view! { Span "mark" [chip("unpriced", "")] },
-        Standing::NotYet(chain) => {
-            view! { Span "mark" {Title => format!("it refers into {}, which this device does not hold yet", crate::listname::said(chain))} [chip("not yet priced", "")] }
-        }
         Standing::OnLoop(text) => {
             view! { Span "mark onloop" {Title => text} [chip("on a loop", "")] }
         }
@@ -278,24 +275,8 @@ pub(crate) fn rich<M>(html: Option<&str>, text: &str, class: &'static str) -> No
         html: html.map(str::to_owned),
         text: text.to_owned(),
         class: class.to_owned(),
-        kind: None,
     };
     part(class, &p)
-}
-
-#[must_use]
-pub(crate) fn rich_block<M>(
-    html: Option<&str>,
-    text: &str,
-    kind: suzatary_base::answer::Kind,
-) -> Node<M> {
-    let p = Part::Rich {
-        html: html.map(str::to_owned),
-        text: text.to_owned(),
-        class: "answerblock".to_owned(),
-        kind: Some(kind),
-    };
-    part("answerblock", &p)
 }
 
 #[must_use]

@@ -1,10 +1,11 @@
 //! The level of a situation: a number in `[0, 1]`, held as a `Flat` term.
 
+use std::collections::BTreeSet;
+
 use prodrome_term::fpl;
 use prodrome_term::term::{KernelF, Term, TermF};
 use prodrome_todo::group::Group;
 use suzatary_base::refusal::{Refusal, shown};
-use suzatary_base::tree::refs;
 
 /// A situation's level, 1 meaning nothing is wrong and 0 the worst state. Low is urgent, as
 /// everywhere in this store.
@@ -53,6 +54,23 @@ impl Level {
     pub fn words(term: &Term) -> Option<String> {
         Level::judged(term).map(|level| format!("{:.0}%", level * 100.0))
     }
+}
+
+/// The todos of its own store that `term` names.
+#[must_use]
+pub fn refs(term: &Term) -> BTreeSet<&str> {
+    let mut out = BTreeSet::new();
+    if let TermF::Ref {
+        store: None,
+        entity,
+    } = term.out()
+    {
+        out.insert(entity.as_str());
+    }
+    for child in term.out().children() {
+        out.extend(refs(child));
+    }
+    out
 }
 
 #[cfg(test)]

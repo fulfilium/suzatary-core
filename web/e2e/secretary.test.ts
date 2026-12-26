@@ -9,7 +9,7 @@ import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { DESKTOP, PHONE, PROPOSED_BASE, askAtTheTerminal, suite, topicRounds, unfolded, WRITE_BASE, converse, freshConversation, opened } from "./harness";
+import { DESKTOP, PHONE, PROPOSED_BASE, askAtTheTerminal, suite, topicRounds, unfolded, WRITE_BASE, converse, freshConversation, opened, ROWS } from "./harness";
 import cast from "../test/cast";
 
 const { owner, counsel } = cast.world;
@@ -586,13 +586,13 @@ app.scene("a heading, a paragraph and a panel render as three blocks, with the s
   await converse(app.page, WRITE_BASE, "give me a rendered answer");
   await app.page.waitFor(`document.querySelectorAll(".turnanswer .answerblock.rich").length === 3`, { timeout: 20000 });
 
-  const blocks = await app.page.evaluate<{ kind: string; tag: string; text: string }[]>(
+  const blocks = await app.page.evaluate<{ tag: string; text: string }[]>(
     `[...document.querySelectorAll(".turnanswer .answerblock")].map((b) => ({
-       kind: b.dataset.kind, tag: b.firstElementChild?.tagName ?? "", text: b.textContent ?? "" }))`,
+       tag: b.firstElementChild?.tagName ?? "", text: b.textContent ?? "" }))`,
   );
   assert.deepEqual(
-    blocks.map((b) => [b.kind, b.tag]),
-    [["heading", "H2"], ["prose", "P"], ["prose", "BLOCKQUOTE"]],
+    blocks.map((b) => b.tag),
+    ["H2", "P", "BLOCKQUOTE"],
     "typst's own elements, one block each",
   );
   assert.match(blocks[0]?.text ?? "", /A rendered answer/);
@@ -898,7 +898,7 @@ app.scene("a PDF naming an SSN waits for the owner, then goes to the Drive", asy
 
 app.scene("a new request pops up in an open app and Open lands on its row", async () => {
   await app.page.navigate(`${WRITE_BASE}/#/`);
-  await app.page.waitFor(`document.querySelector(".tree .row, .todospane .empty:not([hidden])") !== null`, { timeout: 15000 });
+  await app.page.waitFor(`document.querySelector("${ROWS}, .nothingnow") !== null`, { timeout: 15000 });
   const deposit = await app.page.evaluate<string>(opened("The deposit page"));
   void askAtTheTerminal(deposit, "look up the deposit page").catch(() => undefined);
   await app.page.waitFor(`document.querySelector(".needsyou") !== null`, { timeout: 30000 });
@@ -1312,17 +1312,17 @@ app.scene("a question whose page closed just after Send with no other tab open i
   assert.equal(await app.page.evaluate<number>(bubbles(said)), 1, "asked once, drawn once");
 });
 
-/** What each todo reference drawn under an answer reads as: its words, and what follows them. */
-const NAMED = `JSON.stringify([...document.querySelectorAll(".turnrefs a.ref-todo, .turnrefs span.ref-todo")].map((a) => [a.getAttribute("href"), a.querySelector(".reflabel").textContent, a.querySelector(".refstate")?.textContent ?? ""]))`;
+/** What each todo reference in an answer reads as: its words, and what follows them. */
+const NAMED = `JSON.stringify([...document.querySelectorAll(".turnanswer .ref-todo")].map((a) => [a.getAttribute("href"), a.querySelector(".reflabel").textContent, a.querySelector(".refstate")?.textContent ?? ""]))`;
 
 app.scene("the brief and the stream read a todo reference as its title, a done one says so, and one not held keeps its text", async () => {
   const title = (body: string): string => body.split("\n")[0] ?? "";
   const expected = [
     [`#/todo/${cast.world.todos.checklist.id}`, title(cast.world.todos.checklist.body), ""],
-    [`#/todo/${cast.world.todos.resolved.id}`, title(cast.world.todos.resolved.body), ", done"],
+    [`#/todo/${cast.world.todos.resolved.id}`, title(cast.world.todos.resolved.body), ", done,"],
     ["#/todo/unheld", "todo:life/unheld", ""],
   ];
-  for (const [at, rows] of [["#/briefings/today", ".briefingpage .turnrefs a"], ["#/secretary", ".streamround .turnrefs a"]] as const) {
+  for (const [at, rows] of [["#/briefings/today", ".briefingpage .turnanswer .reflink"], ["#/secretary", ".streamround .turnanswer .reflink"]] as const) {
     await app.page.navigate(`${PROPOSED_BASE}/${at}`);
     await app.page.waitFor(`document.querySelectorAll("${rows}").length >= 3`, { timeout: 20000 });
     await app.page.waitFor(`${NAMED}.includes(${JSON.stringify(JSON.stringify(expected[0]?.[1]).slice(1, -1))})`, { timeout: 20000 });

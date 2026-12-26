@@ -16,7 +16,8 @@ pub struct Does {
     pub goal: String,
     pub now: Option<f64>,
     pub done: Option<f64>,
-    /// The level that the todo sets for the goal if it misses its deadline.
+    /// The most that the todo, taken alone, leaves the goal if it misses its deadline. For the form
+    /// that edits it and no other reader: the goal can stand lower, and stands at `now`.
     pub missed: Option<f64>,
     /// The level that the goal reaches just after the deadline if nothing is done. Absent where no
     /// deadline is ahead.
@@ -24,15 +25,30 @@ pub struct Does {
 }
 
 impl Does {
-    /// The levels as a person reads them: `60 → 70%, 40% if missed`, one number for a pair that
-    /// rounds to one.
+    /// The pair as a person reads it: `60 → 70%`, and one number for a pair that rounds to one.
     #[must_use]
-    pub fn words(&self) -> String {
-        let pair = match (self.now.map(whole), self.done.map(whole)) {
+    pub fn pair(&self) -> String {
+        match (self.now.map(whole), self.done.map(whole)) {
             (Some(now), Some(done)) if now != done => format!("{now} → {done}%"),
             (_, Some(level)) | (Some(level), None) => format!("{level}%"),
             (None, None) => "no level".to_owned(),
-        };
+        }
+    }
+
+    /// What a todo past its deadline gives: `78% in time, 60% if not`, and one number for a pair that
+    /// rounds to one. The deadline has passed, so the level without the todo is the goal's own.
+    #[must_use]
+    pub fn looking_back(&self) -> String {
+        match (self.now.map(whole), self.done.map(whole)) {
+            (Some(now), Some(done)) if now != done => format!("{done}% in time, {now}% if not"),
+            _ => self.pair(),
+        }
+    }
+
+    /// The levels as a person reads them: `60 → 70%, 40% if missed`.
+    #[must_use]
+    pub fn words(&self) -> String {
+        let pair = self.pair();
         match self.left {
             Some(left) => format!("{pair}, {}% if missed", whole(left)),
             None => pair,

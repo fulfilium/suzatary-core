@@ -7,7 +7,7 @@
 
 import assert from "node:assert/strict";
 
-import { PHONE, WRITE_BASE, chainKept, shownTodos, suite, switchChain, untilReplica } from "./harness";
+import { PHONE, WRITE_BASE, chainKept, shownTodos, suite, switchChain, untilReplica, ADD_HANDLE, ADD_SHEET, ROWS, row } from "./harness";
 
 const app = await suite("chains");
 
@@ -25,13 +25,13 @@ app.scene("switching to suzatary shows that chain's list and none of life's", as
 
   await switchChain(app.page, "suzatary");
   // A `Reset` puts the fold back to `Unloaded`, so the page never shows the other chain's todos meanwhile.
-  await app.page.waitFor(`[...document.querySelectorAll(".tree .row")].every((r) => !${JSON.stringify(life)}.includes(r.dataset.todo))`, { timeout: 10000 });
+  await app.page.waitFor(`[...document.querySelectorAll("${ROWS} .prosopon-unfolds-title")].every((r) => !${JSON.stringify(life)}.includes(r.dataset.todo))`, { timeout: 10000 });
   const there = await openOn("suzatary");
   assert.ok((await shownTodos(app.page)).every((todo) => there.includes(todo)), "and the page shows only what the box holds for the chain");
 
   // The other chain's cache and replica were never evicted, only not read.
   await switchChain(app.page, "life");
-  await app.page.waitFor(`document.querySelectorAll(".tree .row").length >= 5`, { timeout: 10000 });
+  await app.page.waitFor(`document.querySelectorAll("${ROWS}").length >= 5`, { timeout: 10000 });
 });
 
 // The list's title is read from the chains the box serves, which land after the first paint, so it is drawn again then.
@@ -46,7 +46,7 @@ app.scene("a cold link to a todo on the second chain, at a desk, titles the list
   await app.resize(PHONE);
   await app.page.navigate(`${WRITE_BASE}/#/`);
   await switchChain(app.page, "life");
-  await app.page.waitFor(`document.querySelectorAll(".tree .row").length >= 5`, { timeout: 10000 });
+  await app.page.waitFor(`document.querySelectorAll("${ROWS}").length >= 5`, { timeout: 10000 });
 });
 
 app.scene("a todo added on suzatary lands there and not in life", async () => {
@@ -54,17 +54,17 @@ app.scene("a todo added on suzatary lands there and not in life", async () => {
   const lifeBefore = await openOn("life");
 
   await switchChain(app.page, "suzatary");
-  await app.page.waitFor(`document.querySelectorAll(".tree .row").length === 0`, { timeout: 10000 });
+  await app.page.waitFor(`document.querySelectorAll("${ROWS}").length === 0`, { timeout: 10000 });
   // An act is appended to a replica that names the chain's genesis, so the replica must have pulled this chain first;
   // a browser cannot make a chain's first object, so the fixture's upkeep chain is seeded by hand.
   await untilReplica(app.page, "suzatary");
-  await app.page.click(".picker .pickerhandle");
-  await app.page.waitFor(`document.querySelector(".addsheet.open") !== null`);
+  await app.page.click(ADD_HANDLE);
+  await app.page.waitFor(`document.querySelector("${ADD_SHEET}") !== null`);
   await app.page.type(".prosopon-sourcefield-text", "Fix the flaky guards test");
   await app.page.click(".addbtn");
 
   const id = "fixtheflakyguardstest";
-  await app.page.waitFor(`document.querySelector('.tree .row[data-todo="${id}"]') !== null`, { timeout: 12000 });
+  await app.page.waitFor(`document.querySelector('${row(id)}') !== null`, { timeout: 12000 });
 
   // Checked at the box: a write that only reached this browser would look identical on screen.
   await app.page.waitFor(

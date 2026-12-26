@@ -6,7 +6,7 @@
 
 import assert from "node:assert/strict";
 
-import { BASE, DESKTOP, PHONE, SETTLED, openInPlace, reveal, row, suite } from "./harness";
+import { BASE, DESKTOP, PHONE, SETTLED, everyTodo, openInPlace, openTodo, reveal, suite, ROWS, rowTitle, rowActs } from "./harness";
 import cast from "../test/cast";
 
 const { todos } = cast.world;
@@ -14,17 +14,15 @@ const { todos } = cast.world;
 const app = await suite("history");
 
 // The view as drawn, the window's scroll and the keyed node that has the keyboard: what back must give back.
-// The tree's data-at names the reading that priced it, so a later reading restamps it without changing the list. A
-// ranked store's prices move with the clock, so a row's data-worth differs in its far digits between two readings.
 const VIEW = `({
-  html: (() => { const v = document.querySelector("#view").cloneNode(true); v.querySelector(".tree")?.removeAttribute("data-at"); v.querySelectorAll("[data-worth]").forEach((n) => n.removeAttribute("data-worth")); return new XMLSerializer().serializeToString(v); })(),
+  html: new XMLSerializer().serializeToString(document.querySelector("#view")),
   scroll: Math.round(window.scrollY),
   focus: document.activeElement?.closest("[data-key]")?.getAttribute("data-key") ?? "",
   hash: location.hash,
 })`;
 type View = { html: string; scroll: number; focus: string; hash: string };
 
-const listed = `document.querySelectorAll(".tree .row").length > 0`;
+const listed = `document.querySelector("${ROWS}") !== null`;
 
 app.scene("back after going to a todo is the list as it was left, and forward is the todo again", async () => {
   await app.page.viewport(PHONE[0], 520);
@@ -37,18 +35,19 @@ app.scene("back after going to a todo is the list as it was left, and forward is
   await app.page.waitFor(`${listed} && (document.querySelector('.tabbar a.tab[href^="#/inbox"] .tabbadge')?.textContent ?? "0") === "${waits}" && document.querySelector(".setupunfinished") !== null`);
   await openInPlace(app.page, todos.urgent.id);
   await reveal(app.page, todos.agents.id);
-  await app.page.evaluate(`document.querySelector('${row(todos.agents.id)} .rowmain').focus({ preventScroll: true })`);
+  await app.page.evaluate(`document.querySelector('${rowTitle(todos.agents.id)}').focus({ preventScroll: true })`);
+  // The painter marks a row that opens with `data-came` until its animation is over.
+  await app.page.waitFor(`document.querySelector("[data-came]") === null`);
   await app.page.evaluate(`window.scrollTo(0, 120)`);
   await app.page.waitFor(`Math.round(window.scrollY) === 120`);
   const before = await app.page.evaluate<View>(VIEW);
   assert.notEqual(before.focus, "", "a row has the keyboard");
 
   // A link followed as a script follows one: neither the focus nor the scroll moves before the place is left.
-  await app.page.evaluate(`document.querySelector('.rowopen[data-todo="${todos.urgent.id}"] a.capsule.primary').click()`);
+  await app.page.evaluate(`document.querySelector('${rowActs(todos.urgent.id)} a[href^="#/todo/"]').click()`);
   await app.page.waitFor(`location.hash === "#/todo/${todos.urgent.id}" && document.querySelector(".todoview") !== null`, { timeout: 20000 });
   await app.page.evaluate(`history.back()`);
-  // The rows draw from the fold at once and the reading lands after them; the list compared is the one it lands on.
-  await app.page.waitFor(`location.hash === "#/" && ${listed} && document.querySelector(".tree").getAttribute("data-at") !== ""`);
+  await app.page.waitFor(`location.hash === "#/" && ${listed}`);
   const restored = `document.activeElement?.closest("[data-key]")?.getAttribute("data-key") === ${JSON.stringify(before.focus)} && Math.round(window.scrollY) === ${before.scroll}`;
   await app.page.waitFor(restored, { timeout: 8000 }).catch(async (e: unknown) => {
     const now = await app.page.evaluate<View>(VIEW);
@@ -73,22 +72,21 @@ app.scene("at 150 percent text, Back from a row far down the list puts the list 
     await app.page.navigate("about:blank");
     await app.page.navigate(`${BASE}/#/`);
     await app.page.waitFor(listed);
-    await reveal(app.page, todos.urgent.id);
-    const pick = await app.page.evaluate<string>(`[...document.querySelectorAll(".tree .row")].at(-2).dataset.todo`);
+    const pick = (await everyTodo(app.page)).at(-2) ?? "";
     await openInPlace(app.page, pick);
-    const link = `.rowopen[data-todo="${pick}"] a.capsule.primary`;
+    const link = `${rowActs(pick)} a[href^="#/todo/"]`;
     await app.page.evaluate(`document.querySelector('${link}').scrollIntoView({ block: "center" })`);
     await app.page.evaluate(SETTLED);
-    const at = `({ scroll: Math.round(window.scrollY), top: Math.round(document.querySelector('${row(pick)}').getBoundingClientRect().top) })`;
+    const at = `({ scroll: Math.round(window.scrollY), top: Math.round(document.querySelector('${rowTitle(pick)}').getBoundingClientRect().top) })`;
     const before = await app.page.evaluate<{ scroll: number; top: number }>(at);
     assert.ok(before.scroll > height, `the row is more than a window down the list: ${before.scroll}`);
-    const heights = await app.page.evaluate<number[]>(`[...document.querySelectorAll('.rowopen[data-todo="${pick}"] .rowacts > *')].map((b) => b.getBoundingClientRect().height)`);
+    const heights = await app.page.evaluate<number[]>(`[...document.querySelectorAll('${rowActs(pick)} > *')].map((b) => b.getBoundingClientRect().height)`);
     assert.ok(heights.length > 1 && heights.every((h) => h >= 44), `each act of the opened row is a finger high: ${heights.join(", ")}`);
     await app.page.click(link);
     await app.page.waitFor(`document.querySelector(".todoview") !== null`, { timeout: 20000 });
     await app.page.evaluate(SETTLED);
     await app.page.evaluate(`history.back()`);
-    await app.page.waitFor(`location.hash === "#/" && document.querySelector('${row(pick)}') !== null`);
+    await app.page.waitFor(`location.hash === "#/" && document.querySelector('${rowTitle(pick)}') !== null`);
     await app.page.evaluate(SETTLED);
     assert.deepEqual(await app.page.evaluate(at), before, "the list stands where it stood");
   } finally {
@@ -123,12 +121,12 @@ app.scene("on a desktop, back from a todo beside the list closes its tile and ke
   await app.page.viewport(DESKTOP[0], DESKTOP[1]);
   await app.page.navigate(`${BASE}/#/`);
   await app.page.waitFor(listed);
-  await app.page.evaluate(`document.querySelector(".tree").dataset.mark = "kept"`);
+  await app.page.evaluate(`document.querySelector(".todosparts").dataset.mark = "kept"`);
   await reveal(app.page, todos.urgent.id);
-  await app.page.click(`${row(todos.urgent.id)} .rowmain`);
+  await openTodo(app.page, todos.urgent.id);
   await app.page.waitFor(`location.hash === "#/todo/${todos.urgent.id}" && document.querySelector("#view.prosopon-tiled .prosopon-tile .todoview") !== null`, { timeout: 20000 });
   await app.page.evaluate(`history.back()`);
   await app.page.waitFor(`location.hash === "#/" && document.querySelector("#view:not(.prosopon-tiled) .todospane") !== null && document.querySelector(".todoview") === null`);
-  assert.equal(await app.page.evaluate<string | undefined>(`document.querySelector(".tree").dataset.mark`), "kept");
+  assert.equal(await app.page.evaluate<string | undefined>(`document.querySelector(".todosparts").dataset.mark`), "kept");
   await app.page.viewport(PHONE[0], PHONE[1]);
 });

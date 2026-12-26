@@ -5,14 +5,14 @@ import { checkIcon, chevronIcon, clipIcon, crossIcon, docIcon, lockIcon, plusIco
 import marks from "../view/marks"
 import heldvalue from "../view/heldvalue"
 import { revealHeld } from "../wire/api"
-import type { Mark, Part, PieKind, TypstState } from "../wire/generated/pages"
+import type { Mark, Part, PieKind, TypstState, Worded } from "../wire/generated/pages"
 import app from "../app/app"
 import time from "../app/time"
 import { percent } from "../view/format"
 import pie from "../view/pie"
 import qr from "../view/qr"
 import settled from "../prosopon/settled"
-import { checked, richOrText } from "../rich"
+import { checked, richAround, richOrText } from "../rich"
 import { referenceRun, urlRun } from "../chat/refs"
 import loaded from "./loaded"
 import sourcefield from "../prosopon/sourcefield"
@@ -134,10 +134,38 @@ export namespace parts {
 
   const said = (p: { readonly share: number; readonly kind: PieKind }): string => (p.kind.type === "Judgement" ? `${percent(p.share)} fulfilled` : percent(p.share))
 
-  // The Typst view keeps what it drew, and a pie settles to its new share.
+  const answers = new WeakMap<Node, { readonly words: Worded; readonly links: readonly HTMLElement[] }>()
+  // All of an answer but its names.
+  const unnamed = (w: Worded): string => JSON.stringify([w.type, w.start, ...w.links.map((l) => [l.reference.class, l.reference.href, l.then])])
+
+  const answer = (words: Worded): Node => {
+    const linked = words.links.map((l) => ({ link: referenceRun(l.reference), then: l.then }))
+    const links = linked.map((l) => l.link)
+    const node = words.type === "Drawn"
+      ? richAround([words.start, ...linked.map((l) => l.then)], links, { class: "answerblock" })
+      : el("div", { class: "answerblock assource" }, words.start, ...linked.flatMap((l) => [l.link, l.then]))
+    answers.set(node, { words, links })
+    return node
+  }
+
+  // A name that arrives changes the words inside its link alone, so the text around it and the focus stay.
+  const renamed = (node: Node, words: Worded): boolean => {
+    const held = answers.get(node)
+    if (held === undefined || unnamed(held.words) !== unnamed(words)) return false
+    words.links.forEach((l, i) => {
+      const fresh = referenceRun(l.reference)
+      const link = held.links[i]
+      if (link?.isEqualNode(fresh) === false) link.replaceChildren(...fresh.childNodes)
+    })
+    answers.set(node, { words, links: held.links })
+    return true
+  }
+
+  // The Typst view keeps what it drew, a pie settles to its new share, and an answer takes its new names.
   export const refresh = (node: Node, _kind: string, _key: string, props: string): boolean => {
     const p = parsed(props)
     if (p.type === "Pie") return pie.retarget(node, p.share, p.kind, p.motion, said(p))
+    if (p.type === "Answer") return renamed(node, p.words)
     const update = p.type === "TypstView" ? islands.get(node) : undefined
     if (update === undefined || p.type !== "TypstView") return false
     update(p.state)
@@ -158,7 +186,9 @@ export namespace parts {
       case "Qr":
         return qr.view(p.dark)
       case "Rich":
-        return richOrText(p.html, p.text, p.kind === null ? { class: p.class } : { class: p.class, "data-kind": p.kind })
+        return richOrText(p.html, p.text, { class: p.class })
+      case "Answer":
+        return answer(p.words)
       // A stranger's or a model's words, in the runs the Rust read: text nodes, built links and held values' chips only.
       case "Prose": {
         const reveal = revealHeld(p.conversation)

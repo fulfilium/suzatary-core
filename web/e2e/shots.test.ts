@@ -10,7 +10,7 @@ import { mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { OPEN_PILE, BASE, atTheTerminal, longDigestCard, doneFromList, MIDDLE, ON_ITS_WAY, openFinder, openInbox, openInPlace, PHONE, piledSays, PROPOSED_BASE, releaseModel, required, row, SIGNED_POST, suite, switchChain, topicRounds, TYPST_MODULE, WIDE, WORKER_QUESTIONS, WRITE_BASE, converse, freshConversation, opened, rerunTriage, tapAtTheFoot, tapped } from "./harness";
+import { OPEN_PILE, BASE, addTodo, atTheTerminal, longDigestCard, doneFromList, MIDDLE, ON_ITS_WAY, openSearch, openInbox, openInPlace, PHONE, piledSays, PROPOSED_BASE, releaseModel, required, row, SIGNED_POST, suite, switchChain, topicRounds, TYPST_MODULE, WIDE, WRITE_BASE, converse, freshConversation, opened, rerunTriage, tapAtTheFoot, tapped, trustThisDevice, ROWS, rowDone, rowTitle, ADD_HANDLE, ADD_SHEET, openEditSheet, EDIT_SAVE, EDIT_SHEET, rowActs, WORKER_QUESTIONS } from "./harness";
 import type { Press, Recorded } from "./harness";
 import type { Page } from "./cdp";
 import cast from "../test/cast";
@@ -88,33 +88,16 @@ async function addedForDemo(page: Page, demo: string): Promise<string> {
   const run = runs.get(demo) ?? 0;
   runs.set(demo, run + 1);
   const word = ["one", "two", "three", "four", "five", "six"][run] ?? `more${run}`;
-  const id = `${demo}demo${word}`;
-  await page.click(".picker .pickerhandle");
-  await page.waitFor(`document.querySelector(".addsheet.open") !== null`);
-  await page.waitFor(`document.activeElement?.className.includes("sourcefield-text") === true`);
-  await page.type(".prosopon-sourcefield-text", `${demo[0]?.toUpperCase()}${demo.slice(1)} demo ${word}`);
-  await page.click(".addbtn");
-  await page.waitFor(`document.getElementById("toast")?.textContent === "added ${id}"`, { timeout: 8000 });
-  await page.waitFor(`document.querySelector('${row(id)}') !== null && ${ON_ITS_WAY} === 0`, { timeout: 15000 });
-  await page.waitFor(`fetch("/api/fold").then((r) => r.json()).then((b) => b.entries.some((e) => e.todo === "${id}"))`, { timeout: 15000 });
+  const id = await addTodo(page, `${demo[0]?.toUpperCase()}${demo.slice(1)} demo ${word}`);
+  await page.waitFor(`${ON_ITS_WAY} === 0`, { timeout: 15000 });
   return id;
-}
-
-/** Done on a todo of the list, by the phone's opened line or the wide window's pane. */
-async function doneOn(page: Page, id: string): Promise<void> {
-  if (await page.evaluate<boolean>(`window.innerWidth < 992`)) await doneFromList(page, id, click);
-  else {
-    await page.click(`${row(id)} .rowmain`);
-    await page.waitFor(`document.querySelector(".actrow .act-done") !== null`, { timeout: 8000 });
-    await page.click(".actrow .act-done");
-  }
 }
 
 /** A todo added and marked done while the box refuses every object for good; resolves once the line names the refusal. */
 async function doneThenRefused(page: Page): Promise<string> {
   const id = await addedForDemo(page, "refused");
   await page.refuseObjects(["/objects"], "this device may not complete todos here");
-  await doneOn(page, id);
+  await doneFromList(page, id, click);
   await page.waitFor(`(document.getElementById("excluded")?.textContent ?? "").includes("the box refused it: this device may not complete todos here")`, { timeout: 15000 });
   await page.waitFor(`document.querySelector('${row(id)} .rowrefused') !== null`, { timeout: 15000 });
   // The line's open state is kept across pages, so it is set, not toggled.
@@ -122,6 +105,24 @@ async function doneThenRefused(page: Page): Promise<string> {
   await page.waitFor(`document.querySelector("#excluded details")?.open === true`, { timeout: 4000 });
   // The picture is of the line: its words and its button, above the toast the box's refusal raised.
   await page.evaluate(`(() => { document.getElementById("excluded").scrollIntoView({ block: "center" }); return true; })()`);
+  return id;
+}
+
+/**
+ * A row past its deadline, opened, with Done tapped so it asks for the day. Each theme has its own row: a Done for a day is
+ * the same object each time, and one the device left out is never sent again.
+ */
+async function lateAsked(page: Page): Promise<string> {
+  const id = (await page.evaluate<boolean>(`matchMedia("(prefers-color-scheme: dark)").matches`)) ? "labels" : "jars";
+  // Only a device the box trusts is asked for the answer.
+  await trustThisDevice(page, STALL, required("E2E_STALL_INSTANCE"));
+  await page.navigate(`${STALL}/#/`);
+  await page.waitFor(PRICED);
+  await openInPlace(page, id);
+  await page.clickText(`${row(id)} .lateanswers .prosopon-button`, "Done");
+  await page.waitFor(`document.querySelector('${row(id)} .latequestion') !== null`, { timeout: 4000 });
+  await toastAway(page);
+  await page.evaluate(`(() => { document.querySelector('${row(id)}').scrollIntoView({ block: "center" }); return true; })()`);
   return id;
 }
 
@@ -153,7 +154,7 @@ const NAMED_BASE = "https://box.example.test";
 
 /** The panel of the line opened in place, with its buttons in the window and the add bar below them. */
 const panelShown = async (page: Page): Promise<void> => {
-  await page.evaluate(`document.querySelector(".rowopen").scrollIntoView({ block: "center" })`);
+  await page.evaluate(`document.querySelector(".rowacts").scrollIntoView({ block: "center" })`);
   await page.scrollSettled();
 };
 
@@ -180,7 +181,6 @@ type Stage = "open" | "typed" | "kept" | "done";
 let keptRun = 0;
 let releaseKept: () => Promise<void> = async () => {};
 let releaseGoing: () => Promise<void> = async () => {};
-const EDIT_BOX = ".editbox:not(.deferbox):not(.levelbox)";
 
 /** A todo added from the list, opened on its own page, and its body edited as far as `stage`. */
 async function keptEdit(page: Page, stage: Stage): Promise<void> {
@@ -193,8 +193,8 @@ async function keptSteps(page: Page, stage: Stage): Promise<void> {
   const word = ["one", "two", "three", "four", "five", "six"][keptRun] ?? `more${keptRun}`;
   keptRun += 1;
   const id = `keptdemo${word}`;
-  await page.click(".picker .pickerhandle");
-  await page.waitFor(`document.querySelector(".addsheet.open") !== null`);
+  await page.click(ADD_HANDLE);
+  await page.waitFor(`document.querySelector("${ADD_SHEET}") !== null`);
   await page.waitFor(`document.activeElement?.className.includes("sourcefield-text") === true`);
   await page.type(".prosopon-sourcefield-text", `Kept demo ${word}`);
   await page.click(".addbtn");
@@ -202,23 +202,20 @@ async function keptSteps(page: Page, stage: Stage): Promise<void> {
   await page.waitFor(`fetch("/api/todo/${id}").then((r) => r.ok)`, { timeout: 15000 });
   await page.evaluate(`(() => { location.hash = "#/todo/${id}"; return true; })()`);
   await page.waitFor(`document.querySelector(".todoview .todobody") !== null`, { timeout: 8000 });
-  await page.click(`${EDIT_BOX} .prosopon-fold`);
-  await page.waitFor(`document.querySelector("${EDIT_BOX} .prosopon-sourcefield-text") !== null`, { timeout: 8000 });
+  await openEditSheet(page);
   if (stage === "open") return;
-  await page.type(`${EDIT_BOX} .prosopon-sourcefield-text`, "!");
-  await page.waitFor(`document.querySelector("${EDIT_BOX} .markupfield.changed") !== null`, { timeout: 4000 });
+  await page.type(`${EDIT_SHEET} .prosopon-sourcefield-text`, "!");
+  await page.waitFor(`document.querySelector("${EDIT_SHEET} .markupfield.changed") !== null`, { timeout: 4000 });
   if (stage === "typed") return;
   // The toast of the add stands over the foot of the page, where Save is, until it is put away.
   await toastAway(page);
-  await page.evaluate(`(() => { document.querySelector("${EDIT_BOX} .addbtn").scrollIntoView({ block: "center" }); return true; })()`);
-  await page.scrollSettled();
   releaseKept = await page.holdRequests(["/objects"]);
-  await page.click(`${EDIT_BOX} .addbtn`);
+  await page.click(EDIT_SAVE);
   await page
     .waitFor(`document.querySelector(".todolead")?.textContent?.includes("!") === true`, { timeout: 15000 })
     .catch(async (e: unknown) => {
       const state = await page.evaluate<string>(
-        `JSON.stringify({ lead: document.querySelector(".todolead")?.textContent, refusal: document.querySelector(".formrefusal")?.textContent, toast: document.getElementById("toast")?.textContent, field: document.querySelector("${EDIT_BOX} .markupfield")?.className, save: document.querySelector("${EDIT_BOX} .addbtn")?.getBoundingClientRect().toJSON(), height: innerHeight })`,
+        `JSON.stringify({ lead: document.querySelector(".todolead")?.textContent, refusal: document.querySelector(".formrefusal")?.textContent, toast: document.getElementById("toast")?.textContent, field: document.querySelector("${EDIT_SHEET} .markupfield")?.className, save: document.querySelector("${EDIT_SHEET} .addbtn")?.getBoundingClientRect().toJSON(), height: innerHeight })`,
       );
       throw new Error(`${String(e)}; the page was ${state}`);
     });
@@ -273,7 +270,7 @@ const lastLine = async (page: Page): Promise<void> => {
 const PLANNED = required("E2E_BASE_PLANNED");
 
 /** True once the list shows a priced row's gain, which comes with the box's prices after the rows. */
-const PRICED = `document.querySelectorAll(".tree .row .markpct").length > 0`;
+const PRICED = `document.querySelector("${ROWS} .rowlevels") !== null`;
 
 /** The store whose situations stand under no group: no root, so the box sends no price. */
 const UNROOTED = required("E2E_BASE_UNROOTED");
@@ -281,16 +278,8 @@ const SPLIT = required("E2E_BASE_SPLIT");
 const WEIGHTED = required("E2E_BASE_WEIGHTED");
 /** The store of one todo that two writers changed apart, in its words and in its number. */
 const APART = required("E2E_BASE_APART");
-
-/** The list grouped `by`, its finder shut again. */
-const groupedBy =
-  (by: "Flat" | "Groups") =>
-  async (page: Page): Promise<void> => {
-    await openFinder(page);
-    await page.clickText(".groupby .prosopon-choice > *", by);
-    await page.waitFor(`document.querySelector(".tree")?.getAttribute("data-by") === "${by.toLowerCase()}"`);
-    await page.click(".findbtn");
-  };
+/** The store with actions past their deadline. */
+const STALL = required("E2E_BASE_STALL");
 
 /**
  * ⚠️ The order matters: `otherchain` picks the second chain, whose fixture holds no open work, so it goes last and its
@@ -446,14 +435,14 @@ const TITLE_REFUSED = `(() => {
 let forget: (() => Promise<void>) | null = null;
 
 const SHOTS: readonly Shot[] = [
-  { name: "list", hash: "#/", ready: `document.querySelectorAll(".tree .row").length > 0` },
+  { name: "list", hash: "#/", ready: `document.querySelector("${ROWS}") !== null` },
   // A store that prices: each row's gain, and under its title each situation it moves, a line each.
   { name: "list-planned", hash: "#/", base: PLANNED, ready: PRICED },
   // A store that sends no price: a situation no group holds is a section of its own, the todos that move it stand under it, and the page waits until no chain is reported unread.
-  { name: "list-unrooted", hash: "#/", base: UNROOTED, ready: `document.querySelectorAll(".tree .row").length > 0 && !document.body.innerText.includes("could not be read")` },
-  // Two goals at the top: the list says why nothing is ranked.
-  { name: "list-split", hash: "#/", base: SPLIT, ready: `document.querySelectorAll(".tree .row").length > 0 && !document.body.innerText.includes("could not be read")` },
-  { name: "list-weighted", hash: "#/", base: WEIGHTED, ready: `document.body.innerText.includes("counts less than")` },
+  { name: "list-unrooted", hash: "#/", base: UNROOTED, ready: `document.querySelector("${ROWS}") !== null && !document.body.innerText.includes("could not be read")` },
+  // Two goals at the top.
+  { name: "list-split", hash: "#/", base: SPLIT, ready: `document.querySelector("${ROWS}") !== null && !document.body.innerText.includes("could not be read")` },
+  { name: "list-weighted", hash: "#/", base: WEIGHTED, ready: `document.querySelector("${ROWS}") !== null` },
   // A weighted group's own page: its parts by title, and how much each counts beside the others.
   { name: "todo-weighted-group", hash: "#/todo/home", base: WEIGHTED, ready: `document.querySelector(".todoview .groupparts .rationale") !== null` },
   // Two writers changed the todo apart: both versions of its words, and the notice of what settles them.
@@ -466,27 +455,12 @@ const SHOTS: readonly Shot[] = [
       await page.evaluate(`document.querySelector(".conflictbox").scrollIntoView({ block: "center" })`);
     },
   },
-  // The same store as one flat list, in the order `todos open` gives.
-  { name: "list-planned-flat", hash: "#/", base: PLANNED, ready: PRICED, act: groupedBy("Flat"), undo: groupedBy("Groups") },
-  // The flat list's foot on a phone: the action that moves nothing stands last, with no gain.
-  {
-    name: "list-planned-flat-end",
-    hash: "#/",
-    base: PLANNED,
-    ready: PRICED,
-    phoneOnly: true,
-    act: async (page: Page): Promise<void> => {
-      await groupedBy("Flat")(page);
-      await page.evaluate<void>(`document.querySelector('${row("novel")}').scrollIntoView({ block: "center" })`);
-    },
-    undo: groupedBy("Groups"),
-  },
   // The fixture's two calendars of one Google account, on the day it learned them.
   { name: "calendar", hash: "#/calendar/2026-10-08", ready: `document.querySelector(".calendarpage .calendarweek")?.textContent?.includes("Family") === true`, phoneOnly: true },
-  // A priced action's own page: its gain, and the two goals it helps by title.
-  { name: "todo-planned-roof", hash: "#/todo/roof", base: PLANNED, ready: `document.querySelector(".todoview .todomoves") !== null && document.querySelector(".todoview .todopct") !== null` },
-  // An action that moves nothing: no gain, and it says so.
-  { name: "todo-planned-novel", hash: "#/todo/novel", base: PLANNED, ready: `document.querySelector(".todoview .todoraised") !== null` },
+  // A priced action's own page: what it does for the two goals it serves.
+  { name: "todo-planned-roof", hash: "#/todo/roof", base: PLANNED, ready: `document.querySelector(".todoview .todomoves") !== null` },
+  // An action that serves no goal.
+  { name: "todo-planned-novel", hash: "#/todo/novel", base: PLANNED, ready: `document.querySelector(".todoview .todobody") !== null` },
   {
     name: "todo",
     hash: `#/todo/${todos.urgent.id}`,
@@ -562,7 +536,7 @@ const SHOTS: readonly Shot[] = [
     (stage): Shot => ({
       name: `todo-edit-${stage}`,
       hash: "#/",
-      ready: `document.querySelectorAll(".tree .row").length > 0`,
+      ready: `document.querySelector("${ROWS}") !== null`,
       base: WRITE_BASE,
       act: (page: Page): Promise<void> => keptEdit(page, stage),
       undo: keptLetGo,
@@ -573,7 +547,7 @@ const SHOTS: readonly Shot[] = [
     name: "moves-linked",
     split: true,
     hash: "#/",
-    ready: `document.querySelectorAll(".tree .row").length > 0`,
+    ready: `document.querySelector("${ROWS}") !== null`,
     base: WRITE_BASE,
     phoneOnly: true,
     act: async (page: Page, snap: (name: string) => Promise<void>): Promise<void> => {
@@ -624,7 +598,7 @@ const SHOTS: readonly Shot[] = [
     name: "thirty",
     split: true,
     hash: "#/",
-    ready: `document.querySelectorAll(".tree .row").length > 0`,
+    ready: `document.querySelector("${ROWS}") !== null`,
     base: WRITE_BASE,
     act: async (page: Page, snap: (name: string) => Promise<void>): Promise<void> => {
       const [goal, work, still, open] = ["tidyrooms", "scrubfloor", "waterplant", "airrooms"];
@@ -638,7 +612,7 @@ const SHOTS: readonly Shot[] = [
       atTheTerminal(["todo", "update", open, "--moves", `+${goal}=0.9`]);
       await page.navigate(`${WRITE_BASE}/api/about`);
       await page.navigate(`${WRITE_BASE}/#/todo/${open}`);
-      const ranked = `(document.querySelector(".todomoves")?.textContent ?? "").includes("Tidy rooms") && document.querySelector(".todopct") !== null`;
+      const ranked = `document.querySelector(".todomoves")?.textContent.includes("Tidy rooms") === true`;
       await page.waitFor(ranked, { timeout: 30000 });
       // The words stand once shown: the device's older copy of the store must not take them off the page.
       const stands = async (name: string): Promise<void> => {
@@ -670,12 +644,12 @@ const SHOTS: readonly Shot[] = [
       }
     },
   },
-  // The form that states what a todo does for its goals: shut, nothing linked, a refusal, two goals with a date, just tapped, on its way, saved, a goal taken off, kept with the box out of reach, and undone.
+  // The form that states what a todo does for its goals, on the Edit sheet: nothing linked, a refusal, two goals with a date, just tapped, on its way, saved, a goal taken off, kept with the box out of reach, and undone.
   {
     name: "moves-form",
     split: true,
     hash: "#/",
-    ready: `document.querySelectorAll(".tree .row").length > 0`,
+    ready: `document.querySelector("${ROWS}") !== null`,
     base: WRITE_BASE,
     phoneOnly: true,
     act: async (page: Page, snap: (name: string) => Promise<void>): Promise<void> => {
@@ -696,54 +670,53 @@ const SHOTS: readonly Shot[] = [
         await page.waitFor(`document.activeElement?.id === "serves-done-${goal}"`);
       };
       await page.navigate(`${WRITE_BASE}/#/todo/${todo}`);
-      await page.waitFor(`document.querySelector(".movesbox .prosopon-fold") !== null`, { timeout: 15000 });
-      await centre(".movesbox");
-      await snap("moves-form-shut");
-      await page.click(".movesbox .prosopon-fold");
-      await page.waitFor(`document.querySelector(".servespicks .prosopon-button") !== null`);
-      await centre(".movesbox");
+      await openEditSheet(page);
+      await page.waitFor(`document.getElementById("serves-find") !== null`);
+      await centre(".serves");
       await snap("moves-form-nothing");
       await pick(near, "free eve");
       await page.type(`#serves-done-${near}`, "50");
-      await page.click(".servessave .prosopon-button");
+      await page.click(EDIT_SAVE);
       await page.waitFor(`document.querySelector(".servesgoal .prosopon-field-said")?.textContent.includes("above 60%") === true`);
-      await centre(".movesbox");
+      await centre(".serves");
       await snap("moves-form-refused");
       await page.evaluate(`document.getElementById("serves-done-${near}").select()`);
       await page.type(`#serves-done-${near}`, "70");
       await pick(long, "every paper");
       await page.type(`#serves-done-${long}`, "65");
       const due = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
-      await page.evaluate(`(() => { const f = document.getElementById("serves-due"); f.value = "${due}"; f.dispatchEvent(new Event("input", { bubbles: true })); return true; })()`);
+      await page.clickText(`${EDIT_SHEET} [role=option]`, "Deadline");
+      await page.waitFor(`document.getElementById("edit-due") !== null`);
+      await page.evaluate(`(() => { const f = document.getElementById("edit-due"); f.value = "${due}"; f.dispatchEvent(new Event("input", { bubbles: true })); return true; })()`);
       await page.waitFor(`document.getElementById("serves-missed-${long}") !== null`);
       await page.type(`#serves-missed-${long}`, "30");
-      await page.click(".servessave .prosopon-button");
+      await page.click(EDIT_SAVE);
       await page.waitFor(`document.activeElement?.id === "serves-missed-${near}"`);
       await snap("moves-form-date");
       await page.type(`#serves-missed-${near}`, "55");
-      await centre(".movesbox");
+      await centre(".serves");
       await snap("moves-form-two");
       const release = await page.holdRequests(["/objects"]);
-      await page.click(".servessave .prosopon-button");
-      await page.waitFor(`document.querySelector(".servessave") === null`);
+      await page.click(EDIT_SAVE);
+      await page.waitFor(`document.querySelector("${EDIT_SHEET}") === null`);
       await snap("moves-form-tapped");
       await page.waitFor(UNSENT, { timeout: 15000 });
-      await centre(".movesbox");
+      await centre("#outbox");
       await snap("moves-form-sent");
       await release();
       await page.waitFor(`document.querySelector(".todomoves")?.textContent.includes("If you do it65%") === true`, { timeout: 15000 });
       await page.waitFor(`document.querySelector(".todomoves").textContent.includes("If you don\'t, by ")`);
       await centre(".todomoves");
       await snap("moves-form-saved");
-      await page.click(".movesbox .prosopon-fold");
-      await page.waitFor(`document.querySelectorAll(".serveshead .prosopon-button").length === 2`);
-      await page.waitFor(`document.getElementById("serves-due").value === "${due}"`);
-      await page.click(".serveshead .prosopon-button");
-      await page.waitFor(`document.querySelector(".servesgoal .meta")?.textContent === "Leaves when you save."`);
-      await centre(".movesbox");
+      await openEditSheet(page);
+      await page.waitFor(`document.querySelectorAll(".serveslevels .prosopon-button").length === 2`);
+      await page.waitFor(`document.getElementById("edit-due").value === "${due}"`);
+      await page.click(".serveslevels .prosopon-button");
+      await page.waitFor(`document.querySelector(".servesgoal .servesnow")?.textContent === "Leaves when you save"`);
+      await centre(".serves");
       await snap("moves-form-leaves");
       await page.block(["*/objects*"]);
-      await page.click(".servessave .prosopon-button");
+      await page.click(EDIT_SAVE);
       await page.waitFor(UNSENT, { timeout: 15000 });
       await centre("#outbox");
       await snap("moves-form-kept");
@@ -758,18 +731,18 @@ const SHOTS: readonly Shot[] = [
     name: "add-subtodo-kept",
     split: true,
     hash: "#/",
-    ready: `document.querySelectorAll(".tree .row").length > 0`,
+    ready: `document.querySelector("${ROWS}") !== null`,
     base: WRITE_BASE,
     phoneOnly: true,
     act: async (page: Page): Promise<void> => {
-      await page.click(".picker .pickerhandle");
-      await page.waitFor(`document.querySelector(".addsheet.open") !== null`);
+      await page.click(ADD_HANDLE);
+      await page.waitFor(`document.querySelector("${ADD_SHEET}") !== null`);
       await page.type(".prosopon-sourcefield-text", "Renew the lease");
       await page.evaluate(`document.querySelector(".prosopon-scrim").click()`);
-      await page.waitFor(`document.querySelector(".addsheet.open") === null`);
+      await page.waitFor(`document.querySelector("${ADD_SHEET}") === null`);
       await openInPlace(page, todos.checklist.id);
-      await page.click(`.rowopen[data-todo="${todos.checklist.id}"] .addsub`);
-      await page.waitFor(`document.querySelector(".addsheet.open") !== null && document.getAnimations().length === 0`);
+      await page.clickText(`${rowActs(todos.checklist.id)} .prosopon-button`, "Add a step");
+      await page.waitFor(`document.querySelector("${ADD_SHEET}") !== null && document.getAnimations().length === 0`);
       await page.waitFor(`document.querySelector(".prosopon-sourcefield-text").value === "Renew the lease"`);
     },
     undo: async (page: Page): Promise<void> => {
@@ -778,7 +751,7 @@ const SHOTS: readonly Shot[] = [
       await page.press("Backspace");
       await page.waitFor(`document.querySelector(".prosopon-sourcefield-text").value === ""`);
       await page.evaluate(`document.querySelector(".prosopon-scrim").click()`);
-      await page.waitFor(`document.querySelector(".addsheet.open") === null`);
+      await page.waitFor(`document.querySelector("${ADD_SHEET}") === null`);
     },
   },
   // The source field's states, in the add sheet: a completion open, the hover line, a source that does not compile, and a
@@ -798,12 +771,12 @@ const SHOTS: readonly Shot[] = [
     (field): Shot => ({
       name: field.name,
       hash: "#/",
-      ready: `document.querySelectorAll(".tree .row").length > 0`,
+      ready: `document.querySelector("${ROWS}") !== null`,
       base: WRITE_BASE,
       phoneOnly: true,
       act: async (page: Page): Promise<void> => {
-        await page.click(".picker .pickerhandle");
-        await page.waitFor(`document.querySelector(".addsheet.open") !== null && document.getAnimations().length === 0`);
+        await page.click(ADD_HANDLE);
+        await page.waitFor(`document.querySelector("${ADD_SHEET}") !== null && document.getAnimations().length === 0`);
         await page.waitFor(`document.activeElement?.className.includes("sourcefield-text") === true`);
         if (field.name === "field-slow") {
           // A source set whole after the compiler has answered once: its limit starts at the first answer, so keys typed one by one would not reach it.
@@ -824,41 +797,45 @@ const SHOTS: readonly Shot[] = [
         await page.press("Backspace");
         await page.waitFor(`document.querySelector(".prosopon-sourcefield-text").value === ""`);
         await page.evaluate(`document.querySelector(".prosopon-scrim").click()`);
-        await page.waitFor(`document.querySelector(".addsheet.open") === null`);
+        await page.waitFor(`document.querySelector("${ADD_SHEET}") === null`);
       },
     }),
   ),
-  // The list's one control opened: the search, the filters and the grouping under the title.
+  // The search open over every todo, in place of the page's two parts.
   {
-    name: "list-finder",
+    name: "list-search",
     hash: "#/",
-    ready: `document.querySelectorAll(".tree .row").length > 0`,
-    act: async (page: Page): Promise<void> => openFinder(page),
+    ready: `document.querySelector("${ROWS}") !== null`,
+    act: async (page: Page): Promise<void> => {
+      await openSearch(page);
+      await page.type("#search", "the");
+      await page.waitFor(`document.querySelector(".found") !== null`);
+    },
     undo: async (page: Page): Promise<void> => {
-      await page.click(".findbtn");
-      await page.waitFor(`document.querySelector(".finder").hidden === true`);
+      await page.click(".headtap[aria-label='Close the search']");
+      await page.waitFor(`document.querySelector(".found") === null`);
     },
   },
   // A line opened in place: its acts under its title, the title not printed twice.
   {
     name: "list-opened",
     hash: "#/",
-    ready: `document.querySelectorAll(".tree .row").length > 0`,
+    ready: `document.querySelector("${ROWS}") !== null`,
     phoneOnly: true,
     act: async (page: Page): Promise<void> => {
       await openInPlace(page, todos.urgent.id);
       await panelShown(page);
     },
     undo: async (page: Page): Promise<void> => {
-      await page.click(`.tree .row[data-todo="${todos.urgent.id}"] .rowmain`);
-      await page.waitFor(`document.querySelector(".rowopen") === null`);
+      await page.click(rowTitle(todos.urgent.id));
+      await page.waitFor(`document.querySelector(".rowacts") === null`);
     },
   },
-  // The last line of the list at the window's foot, before and after it is opened: its acts stand above the add bar.
+  // The last line of the list at the window's foot, before and after it is opened: its acts stand above the tab bar.
   {
     name: "list-foot",
     hash: "#/",
-    ready: `document.querySelectorAll(".tree .row").length > 1`,
+    ready: `document.querySelectorAll("${ROWS}").length > 1`,
     phoneOnly: true,
     act: async (page: Page): Promise<void> => {
       await page.evaluate(`window.scrollTo(0, document.documentElement.scrollHeight)`);
@@ -868,18 +845,18 @@ const SHOTS: readonly Shot[] = [
   {
     name: "list-foot-opened",
     hash: "#/",
-    ready: `document.querySelectorAll(".tree .row").length > 1`,
+    ready: `document.querySelectorAll("${ROWS}").length > 1`,
     phoneOnly: true,
     act: async (page: Page): Promise<void> => {
       await page.evaluate(`window.scrollTo(0, document.documentElement.scrollHeight)`);
       await page.scrollSettled();
-      const last = await page.evaluate<string>(`(() => { const rows = [...document.querySelectorAll(".tree .row")]; return rows[rows.length - 1].getAttribute("data-todo"); })()`);
+      const last = await page.evaluate<string>(`(() => { const rows = [...document.querySelectorAll("${ROWS} .prosopon-unfolds-title")]; return rows[rows.length - 1].getAttribute("data-todo"); })()`);
       await openInPlace(page, last);
       await page.scrollSettled();
     },
     undo: async (page: Page): Promise<void> => {
-      await page.click(`.tree .row .rowmain[aria-expanded="true"]`);
-      await page.waitFor(`document.querySelector(".rowopen") === null`);
+      await page.click(`${ROWS} .prosopon-unfolds-title[aria-expanded="true"]`);
+      await page.waitFor(`document.querySelector(".rowacts") === null`);
     },
   },
   // The acts of a todo, drawn alike in the list's panel, on the todo's page and on a message's card: the same buttons
@@ -888,7 +865,7 @@ const SHOTS: readonly Shot[] = [
   {
     name: "list-opened-before",
     hash: "#/",
-    ready: `document.querySelectorAll(".tree .row").length > 0`,
+    ready: `document.querySelector("${ROWS}") !== null`,
     base: WRITE_BASE,
     phoneOnly: true,
     act: async (page: Page): Promise<void> => {
@@ -896,14 +873,14 @@ const SHOTS: readonly Shot[] = [
       await panelShown(page);
     },
     undo: async (page: Page): Promise<void> => {
-      await page.click(`.tree .row[data-todo="${todos.high.id}"] .rowmain`);
-      await page.waitFor(`document.querySelector(".rowopen") === null`);
+      await page.click(rowTitle(todos.high.id));
+      await page.waitFor(`document.querySelector(".rowacts") === null`);
     },
   },
   {
     name: "list-opened-done",
     hash: "#/",
-    ready: `document.querySelectorAll(".tree .row").length > 0`,
+    ready: `document.querySelector("${ROWS}") !== null`,
     base: WRITE_BASE,
     phoneOnly: true,
     act: async (page: Page): Promise<void> => {
@@ -915,7 +892,7 @@ const SHOTS: readonly Shot[] = [
   {
     name: "list-opened-undone",
     hash: "#/",
-    ready: `document.querySelectorAll(".tree .row").length > 0`,
+    ready: `document.querySelector("${ROWS}") !== null`,
     base: WRITE_BASE,
     phoneOnly: true,
     act: async (page: Page): Promise<void> => {
@@ -978,35 +955,35 @@ const SHOTS: readonly Shot[] = [
   {
     name: "add-sheet-refused",
     hash: "#/",
-    ready: `document.querySelectorAll(".tree .row").length > 0`,
+    ready: `document.querySelector("${ROWS}") !== null`,
     base: WRITE_BASE,
     act: async (page: Page): Promise<void> => {
-      await page.click(".picker .pickerhandle");
-      await page.waitFor(`document.querySelector(".addsheet.open") !== null`);
+      await page.click(ADD_HANDLE);
+      await page.waitFor(`document.querySelector("${ADD_SHEET}") !== null`);
       await page.waitFor(`document.activeElement?.className.includes("sourcefield-text") === true`);
       await page.click(".addbtn");
       await page.waitFor(`[...document.querySelectorAll("[data-layer=add] .formrefusal")].some((p) => !p.hidden)`);
     },
     undo: async (page: Page): Promise<void> => {
       await page.evaluate(`document.querySelector(".prosopon-scrim").click()`);
-      await page.waitFor(`document.querySelector(".addsheet.open") === null`);
+      await page.waitFor(`document.querySelector("${ADD_SHEET}") === null`);
     },
   },
   {
     name: "add-sheet-keyboard",
     hash: "#/",
-    ready: `document.querySelectorAll(".tree .row").length > 0`,
+    ready: `document.querySelector("${ROWS}") !== null`,
     base: WRITE_BASE,
     width: 360,
     height: 400,
     act: async (page: Page): Promise<void> => {
-      await page.click(".picker .pickerhandle");
-      await page.waitFor(`document.querySelector(".addsheet.open") !== null && document.getAnimations().length === 0`);
+      await page.click(ADD_HANDLE);
+      await page.waitFor(`document.querySelector("${ADD_SHEET}") !== null && document.getAnimations().length === 0`);
       await page.type(".prosopon-sourcefield-text", "Renew the lease");
     },
     undo: async (page: Page): Promise<void> => {
       await page.evaluate(`document.querySelector(".prosopon-scrim").click()`);
-      await page.waitFor(`document.querySelector(".addsheet.open") === null`);
+      await page.waitFor(`document.querySelector("${ADD_SHEET}") === null`);
     },
   },
   // The foot of the page with a notice on it: over the add sheet, above a composer of five lines, and in the tile it
@@ -1014,31 +991,31 @@ const SHOTS: readonly Shot[] = [
   {
     name: "add-sheet-notice",
     hash: "#/",
-    ready: `document.querySelectorAll(".tree .row").length > 0`,
+    ready: `document.querySelector("${ROWS}") !== null`,
     base: WRITE_BASE,
     phoneOnly: true,
     act: async (page: Page): Promise<void> => {
       await doneFromList(page, todos.high.id, click);
       await page.waitFor(toastSays("Done: "), { timeout: 8000 });
-      await page.click(".picker .pickerhandle");
-      await page.waitFor(`document.querySelector(".addsheet.open") !== null && document.getAnimations().length === 0`);
+      await page.click(ADD_HANDLE);
+      await page.waitFor(`document.querySelector("${ADD_SHEET}") !== null && document.getAnimations().length === 0`);
     },
     undo: async (page: Page): Promise<void> => {
       await page.evaluate(`document.querySelector(".prosopon-scrim").click()`);
-      await page.waitFor(`document.querySelector(".addsheet.open") === null`);
+      await page.waitFor(`document.querySelector("${ADD_SHEET}") === null`);
       await undoFromToast(page);
     },
   },
   {
     name: "composer-notice",
     hash: "#/",
-    ready: `document.querySelectorAll(".tree .row").length > 0`,
+    ready: `document.querySelector("${ROWS}") !== null`,
     base: WRITE_BASE,
     phoneOnly: true,
     act: async (page: Page): Promise<void> => {
       const id = await freshConversation(page, WRITE_BASE);
       await page.evaluate(`location.hash = "#/"`);
-      await page.waitFor(`document.querySelectorAll(".tree .row").length > 0`);
+      await page.waitFor(`document.querySelector("${ROWS}") !== null`);
       await doneFromList(page, todos.high.id, click);
       await page.waitFor(toastSays("Done: "), { timeout: 8000 });
       await page.evaluate(`location.hash = "#/secretary/${id}"`);
@@ -1050,7 +1027,7 @@ const SHOTS: readonly Shot[] = [
   {
     name: "tile-chat-notice",
     hash: "#/",
-    ready: `document.querySelectorAll(".tree .row").length > 0`,
+    ready: `document.querySelector("${ROWS}") !== null`,
     base: WRITE_BASE,
     width: 1440,
     height: 900,
@@ -1262,28 +1239,28 @@ const SHOTS: readonly Shot[] = [
       await page.click(".inboxpage .act-canceldismiss");
     },
   },
-  // Done, before: the line opened in place, Done and Cancel at the two ends of one row.
+  // Done, before: the line opened in place, with its acts under it.
   {
     name: "todos-before",
     hash: "#/",
-    ready: `document.querySelectorAll(".tree .row").length > 0`,
+    ready: `document.querySelector("${ROWS}") !== null`,
     base: WRITE_BASE,
     phoneOnly: true,
     act: async (page: Page): Promise<void> => {
       await openInPlace(page, todos.high.id);
-      await page.waitFor(`document.querySelector('.rowopen[data-todo="${todos.high.id}"] .act-done') !== null`, { timeout: 8000 });
+      await page.waitFor(`document.querySelector('${rowDone(todos.high.id)}') !== null`, { timeout: 8000 });
       await panelShown(page);
       await toastAway(page);
     },
     undo: async (page: Page): Promise<void> => {
-      await page.click(`${row(todos.high.id)} .rowmain`);
+      await page.click(`${rowTitle(todos.high.id)}`);
     },
   },
   // Done, just tapped: the line is gone, the list has closed up, the pile counts it, and the notice offers Undo.
   {
     name: "todos-tapped",
     hash: "#/",
-    ready: `document.querySelectorAll(".tree .row").length > 0`,
+    ready: `document.querySelector("${ROWS}") !== null`,
     base: WRITE_BASE,
     phoneOnly: true,
     act: async (page: Page): Promise<void> => {
@@ -1300,12 +1277,12 @@ const SHOTS: readonly Shot[] = [
   {
     name: "todos-onway",
     hash: "#/",
-    ready: `document.querySelectorAll(".tree .row").length > 0`,
+    ready: `document.querySelector("${ROWS}") !== null`,
     base: WRITE_BASE,
     act: async (page: Page): Promise<void> => {
       const id = await addedForDemo(page, "sending");
       releaseSending = await page.holdRequests(["/objects"]);
-      await doneOn(page, id);
+      await doneFromList(page, id, click);
       await page.waitFor(toastSays("Done: "), { timeout: 8000 });
       await toastAway(page);
       await page.waitFor(`${piledSays(id)} === "on its way"`, { timeout: 8000 });
@@ -1320,11 +1297,11 @@ const SHOTS: readonly Shot[] = [
   {
     name: "todos-done",
     hash: "#/",
-    ready: `document.querySelectorAll(".tree .row").length > 0`,
+    ready: `document.querySelector("${ROWS}") !== null`,
     base: WRITE_BASE,
     act: async (page: Page): Promise<void> => {
       const id = await addedForDemo(page, "taken");
-      await doneOn(page, id);
+      await doneFromList(page, id, click);
       await toastAway(page);
       await page.waitFor(`${piledSays(id)} !== "" && ${piledSays(id)} !== "on its way"`, { timeout: 15000 });
       await page.evaluate(`document.querySelector(".settledtoday").scrollIntoView({ block: "center" })`);
@@ -1334,7 +1311,7 @@ const SHOTS: readonly Shot[] = [
   {
     name: "todos-undone",
     hash: "#/",
-    ready: `document.querySelectorAll(".tree .row").length > 0`,
+    ready: `document.querySelector("${ROWS}") !== null`,
     base: WRITE_BASE,
     phoneOnly: true,
     act: async (page: Page): Promise<void> => {
@@ -1348,7 +1325,7 @@ const SHOTS: readonly Shot[] = [
   {
     name: "todos-fold-failed",
     hash: "#/",
-    ready: `document.querySelectorAll(".tree .row").length > 0`,
+    ready: `document.querySelector("${ROWS}") !== null`,
     phoneOnly: true,
     act: async (page: Page): Promise<void> => void (await foldRefused(page)),
     undo: foldRestored,
@@ -1357,7 +1334,7 @@ const SHOTS: readonly Shot[] = [
   {
     name: "todos-fold-retrying",
     hash: "#/",
-    ready: `document.querySelectorAll(".tree .row").length > 0`,
+    ready: `document.querySelector("${ROWS}") !== null`,
     phoneOnly: true,
     act: async (page: Page): Promise<void> => {
       await foldRefused(page);
@@ -1374,7 +1351,7 @@ const SHOTS: readonly Shot[] = [
   {
     name: "todos-fold-refused-again",
     hash: "#/",
-    ready: `document.querySelectorAll(".tree .row").length > 0`,
+    ready: `document.querySelector("${ROWS}") !== null`,
     phoneOnly: true,
     act: async (page: Page): Promise<void> => {
       await foldRefused(page);
@@ -1388,7 +1365,7 @@ const SHOTS: readonly Shot[] = [
   {
     name: "todos-fold-done",
     hash: "#/",
-    ready: `document.querySelectorAll(".tree .row").length > 0`,
+    ready: `document.querySelector("${ROWS}") !== null`,
     phoneOnly: true,
     act: async (page: Page): Promise<void> => {
       await foldRefused(page);
@@ -1397,7 +1374,7 @@ const SHOTS: readonly Shot[] = [
       await page.click("#view .problem .retry");
       await release();
       // Polled inside the page: `waitFor` stops a page that says "Could not load", which this one does until the box answers.
-      await page.evaluate(`new Promise((done) => { const t = setInterval(() => { if (document.querySelectorAll(".tree .row").length > 0 && document.querySelector("#view .problem") === null) { clearInterval(t); done(true); } }, 50); })`);
+      await page.evaluate(`new Promise((done) => { const t = setInterval(() => { if (document.querySelector("${ROWS}") !== null && document.querySelector("#view .problem") === null) { clearInterval(t); done(true); } }, 50); })`);
     },
     undo: foldRestored,
   },
@@ -1405,7 +1382,7 @@ const SHOTS: readonly Shot[] = [
   {
     name: "todos-refused",
     hash: "#/",
-    ready: `document.querySelectorAll(".tree .row").length > 0`,
+    ready: `document.querySelector("${ROWS}") !== null`,
     base: WRITE_BASE,
     act: async (page: Page): Promise<void> => void (await doneThenRefused(page)),
     undo: async (page: Page): Promise<void> => {
@@ -1418,7 +1395,7 @@ const SHOTS: readonly Shot[] = [
   {
     name: "todos-refused-row",
     hash: "#/",
-    ready: `document.querySelectorAll(".tree .row").length > 0`,
+    ready: `document.querySelector("${ROWS}") !== null`,
     base: WRITE_BASE,
     phoneOnly: true,
     act: async (page: Page): Promise<void> => {
@@ -1430,6 +1407,37 @@ const SHOTS: readonly Shot[] = [
     },
     undo: async (page: Page): Promise<void> => {
       await page.resumeRequests();
+      await page.click("#excluded .sincedismiss");
+      await page.waitFor(`document.getElementById("excluded").hidden === true`, { timeout: 15000 });
+    },
+  },
+  // A row past its deadline, open, Done tapped: it asks for the day, and says where each goal stands with that day.
+  {
+    name: "todos-late",
+    hash: "#/",
+    ready: PRICED,
+    base: STALL,
+    phoneOnly: true,
+    act: async (page: Page): Promise<void> => void (await lateAsked(page)),
+  },
+  // The same row after the box refused that Done for good: open again, with the refusal named on it.
+  {
+    name: "todos-late-refused",
+    hash: "#/",
+    ready: PRICED,
+    base: STALL,
+    phoneOnly: true,
+    act: async (page: Page): Promise<void> => {
+      const id = await lateAsked(page);
+      await page.refuseObjects(["/objects"], "this device may not complete todos here");
+      await page.clickText(`${row(id)} .latequestion .prosopon-button`, "Save");
+      await page.waitFor(`document.querySelector('${row(id)} .rowrefused') !== null`, { timeout: 15000 });
+      await toastAway(page);
+      await page.evaluate(`(() => { document.querySelector('${row(id)}').scrollIntoView({ block: "center" }); return true; })()`);
+    },
+    undo: async (page: Page): Promise<void> => {
+      await page.resumeRequests();
+      await page.evaluate(`(() => { document.querySelector("#excluded details").open = true; return true; })()`);
       await page.click("#excluded .sincedismiss");
       await page.waitFor(`document.getElementById("excluded").hidden === true`, { timeout: 15000 });
     },
@@ -1460,7 +1468,7 @@ const SHOTS: readonly Shot[] = [
   {
     name: "todos-refused-reset",
     hash: "#/",
-    ready: `document.querySelectorAll(".tree .row").length > 0`,
+    ready: `document.querySelector("${ROWS}") !== null`,
     base: WRITE_BASE,
     act: async (page: Page): Promise<void> => {
       const id = await doneThenRefused(page);
@@ -1479,7 +1487,7 @@ const SHOTS: readonly Shot[] = [
     // proves the write path draws it.
     name: "deferred-graph",
     hash: "#/",
-    ready: `document.querySelectorAll(".tree .row").length > 0`,
+    ready: `document.querySelector("${ROWS}") !== null`,
     base: WRITE_BASE,
     act: async (page: Page): Promise<void> => {
       const id = "deferralgraphdemo";
@@ -1488,14 +1496,14 @@ const SHOTS: readonly Shot[] = [
         `fetch("/api/fold").then((r) => r.json()).then((b) => b.entries.some((e) => e.todo === "${id}"))`,
       );
       if (!exists) {
-        await page.click(".picker .pickerhandle");
-        await page.waitFor(`document.querySelector(".addsheet.open") !== null`);
+        await page.click(ADD_HANDLE);
+        await page.waitFor(`document.querySelector("${ADD_SHEET}") !== null`);
         await page.waitFor(`document.activeElement?.className.includes("sourcefield-text") === true`);
         await page.type(".prosopon-sourcefield-text", "Deferral graph demo");
         // Only a todo with a term can be deferred, and a new todo has one only as a cycle.
-        await page.clickText("[data-layer=add] .prosopon-choice > *", "After a pass");
+        await page.type("#sheet-days", "7");
         await page.click(".addbtn");
-        await page.waitFor(`document.querySelector('.tree .row[data-todo="${id}"]') !== null`, { timeout: 8000 });
+        await page.waitFor(`document.querySelector('${row(id)}') !== null`, { timeout: 8000 });
         // The row is the replica's, drawn before the push, and the todo page asks the box: without the toast it can open on a 404.
         await page.waitFor(`document.getElementById("toast")?.textContent === "added ${id}"`, { timeout: 8000 });
       }
@@ -1608,6 +1616,13 @@ const SHOTS: readonly Shot[] = [
     },
   },
   { name: "briefings", hash: "#/briefings", ready: `document.querySelector("#view .pagetitle")?.textContent === "Briefings"` },
+  // An answer whose sentences name todos and a card: two in one sentence, one not held, one whose name wraps.
+  {
+    name: "briefing-today",
+    hash: "#/briefings/today",
+    base: PROPOSED_BASE,
+    ready: `document.querySelector(".turnanswer .answerblock.rich") !== null && document.querySelector(".turnanswer")?.textContent.includes("Pack for the trip") === true`,
+  },
   // What is connected, by group, as a writer sees it: Ask, the lines, a card on the line it is about, Change folded.
   {
     name: "settings",
@@ -1627,7 +1642,7 @@ const SHOTS: readonly Shot[] = [
   {
     name: "settings-device-leftout",
     hash: "#/",
-    ready: `document.querySelectorAll(".tree .row").length > 0`,
+    ready: `document.querySelector("${ROWS}") !== null`,
     base: WRITE_BASE,
     act: async (page: Page): Promise<void> => {
       await doneThenRefused(page);
@@ -1750,11 +1765,11 @@ const SHOTS: readonly Shot[] = [
   ...(["before", "asked", "cancelled", "running", "refused"] as const).map((state): Shot => ({
     name: `todo-reset-${state}`,
     hash: "#/",
-    ready: `document.querySelectorAll(".tree .row[data-todo]").length > 0`,
+    ready: `document.querySelectorAll("${ROWS}").length > 0`,
     base: WRITE_BASE,
     phoneOnly: true,
     act: async (page: Page): Promise<void> => {
-      const id = await page.evaluate<string>(`document.querySelector(".tree .row[data-todo]").getAttribute("data-todo")`);
+      const id = await page.evaluate<string>(`document.querySelector("${ROWS} .prosopon-unfolds-title").getAttribute("data-todo")`);
       // The script runs in the next document, so the first unsent reading is the staged one.
       forget = await page.beforeEveryDocument(workerAnswers(state === "refused" ? "refuse" : "hold", ["ResetChain"], false, true));
       await page.navigate(`${WRITE_BASE}/.well-known/assetlinks.json`);
@@ -1789,11 +1804,11 @@ const SHOTS: readonly Shot[] = [
   {
     name: "todo-undrawn",
     hash: "#/",
-    ready: `document.querySelectorAll(".tree .row[data-todo]").length > 0`,
+    ready: `document.querySelector("${ROWS} .prosopon-unfolds-title") !== null`,
     base: WRITE_BASE,
     phoneOnly: true,
     act: async (page: Page): Promise<void> => {
-      const id = await page.evaluate<string>(`document.querySelector(".tree .row[data-todo]").getAttribute("data-todo")`);
+      const id = await page.evaluate<string>(`document.querySelector("${ROWS} .prosopon-unfolds-title").getAttribute("data-todo")`);
       forget = await page.beforeEveryDocument(TITLE_REFUSED);
       await page.navigate(`${WRITE_BASE}/.well-known/assetlinks.json`);
       await page.navigate(`${WRITE_BASE}/#/todo/${id}`);
@@ -1929,23 +1944,6 @@ const SHOTS: readonly Shot[] = [
       await page.waitFor(`document.querySelector(".answerblock.rich") !== null`, { timeout: 8000 });
     },
   },
-  // A device signed in as a reader with the add sheet open: Add todo cannot act, and the sheet says why it cannot write.
-  {
-    name: "add-sheet-reader",
-    hash: "#/",
-    ready: `document.querySelectorAll(".tree .row").length > 0`,
-    act: async (page: Page): Promise<void> => {
-      await page.click(".picker .pickerhandle");
-      await page.waitFor(`document.querySelector(".addsheet.open") !== null && document.querySelector(".addbtn")?.disabled === true`);
-      // The sheet scrolls under its button: the words that say why the device cannot write are brought into view.
-      await page.waitFor(`document.querySelector("[data-layer=add] .readonly") !== null`, { timeout: 8000 });
-      await page.evaluate(`document.querySelector("[data-layer=add] .readonly").scrollIntoView({ block: "center" })`);
-    },
-    undo: async (page: Page): Promise<void> => {
-      await page.evaluate(`document.querySelector(".prosopon-scrim").click()`);
-      await page.waitFor(`document.querySelector(".addsheet.open") === null`);
-    },
-  },
   // A model reply in call markup: the box asks the model again, and the page shows the second reply.
   {
     name: "secretary-markup",
@@ -1999,7 +1997,7 @@ const SHOTS: readonly Shot[] = [
   {
     name: "page-waiting",
     hash: "#/",
-    ready: `document.querySelectorAll(".tree .row").length > 0`,
+    ready: `document.querySelector("${ROWS}") !== null`,
     base: WRITE_BASE,
     act: async (page: Page): Promise<void> => {
       // A query this tab has not asked before, so the page waits on the box.
@@ -2012,7 +2010,7 @@ const SHOTS: readonly Shot[] = [
   {
     name: "conversation-waiting",
     hash: "#/",
-    ready: `document.querySelectorAll(".tree .row").length > 0`,
+    ready: `document.querySelector("${ROWS}") !== null`,
     base: WRITE_BASE,
     act: async (page: Page): Promise<void> => {
       const id = await page.evaluate<string>(
@@ -2036,7 +2034,7 @@ const SHOTS: readonly Shot[] = [
   {
     name: "syncing",
     hash: "#/",
-    ready: `document.querySelectorAll(".tree .row").length > 0`,
+    ready: `document.querySelector("${ROWS}") !== null`,
     base: WRITE_BASE,
     act: async (page: Page): Promise<void> => {
       await dropReplica(page, "lines", true);
@@ -2088,7 +2086,7 @@ const SHOTS: readonly Shot[] = [
   {
     name: "typst-waiting",
     hash: "#/",
-    ready: `document.querySelectorAll(".tree .row").length > 0`,
+    ready: `document.querySelector("${ROWS}") !== null`,
     base: WRITE_BASE,
     act: async (page: Page): Promise<void> => {
       held = await page.holdRequests([TYPST_MODULE]);
@@ -2404,7 +2402,7 @@ const SHOTS: readonly Shot[] = [
   {
     name: "more",
     hash: "#/",
-    ready: `document.querySelectorAll(".tree .row").length > 0`,
+    ready: `document.querySelector("${ROWS}") !== null`,
     act: async (page: Page): Promise<void> => {
       await page.evaluate(
         `[...document.querySelectorAll(".tabbar .tab")].find((tab) => tab.textContent?.includes("More"))?.click()`,
@@ -2420,7 +2418,7 @@ const SHOTS: readonly Shot[] = [
   ...(["more-palette", "palette-shortcuts"] as const).map((name) => ({
     name,
     hash: "#/",
-    ready: `document.querySelectorAll(".tree .row").length > 0`,
+    ready: `document.querySelector("${ROWS}") !== null`,
     act: async (page: Page): Promise<void> => {
       await page.evaluate(`[...document.querySelectorAll(".tabbar .tab")].find((tab) => tab.textContent?.includes("More"))?.click()`);
       await page.waitFor(`document.querySelector("#moresheet") !== null`);
@@ -2634,7 +2632,7 @@ const SHOTS: readonly Shot[] = [
   ...(["chain-getting", "chain-waiting", "chain-damaged"] as const).map((name): Shot => ({
     name,
     hash: "#/",
-    ready: `document.querySelectorAll(".tree .row").length > 0`,
+    ready: `document.querySelector("${ROWS}") !== null`,
     base: WRITE_BASE,
     phoneOnly: true,
     split: true,
@@ -2675,14 +2673,14 @@ const SHOTS: readonly Shot[] = [
   {
     name: "otherchain",
     hash: "#/",
-    ready: `document.querySelectorAll(".tree .row").length > 0`,
+    ready: `document.querySelector("${ROWS}") !== null`,
     act: async (page: Page): Promise<void> => {
       await switchChain(page, "suzatary");
       await page.waitFor(`document.querySelector(".todospane .empty:not([hidden])") !== null`);
     },
     undo: async (page: Page): Promise<void> => {
       await switchChain(page, "life");
-      await page.waitFor(`document.querySelectorAll(".tree .row").length > 0`);
+      await page.waitFor(`document.querySelector("${ROWS}") !== null`);
     },
   },
 ];
@@ -2715,7 +2713,7 @@ async function foldRestored(page: Page): Promise<void> {
   await page.resumeRequests();
   await page.navigate(`${BASE}/manifest.webmanifest`);
   await page.navigate(`${BASE}/#/`);
-  await page.waitFor(`document.querySelectorAll(".tree .row").length > 0`, { timeout: 30000 });
+  await page.waitFor(`document.querySelector("${ROWS}") !== null`, { timeout: 30000 });
 }
 
 function release(drawn: string): (page: Page) => Promise<void> {

@@ -13,7 +13,6 @@ const KNOWN: &[(&str, &str, usize)] = &[
     ("chrome", "Button", 2),
     ("composer", "Button", 8),
     ("conversation", "Button", 14),
-    ("form", "Button", 1),
     ("mail", "Button", 2),
     ("memory", "Button", 1),
     ("needsyou", "Button", 1),
@@ -22,8 +21,8 @@ const KNOWN: &[(&str, &str, usize)] = &[
     ("refused", "Button", 3),
     ("secretary", "Button", 6),
     ("settings", "Button", 4),
-    ("todo", "Button", 9),
-    ("todos", "Button", 9),
+    ("todo", "Button", 6),
+    ("todos", "Button", 4),
 ];
 
 /// Inputs that are no text field: `components` has no piece for them.

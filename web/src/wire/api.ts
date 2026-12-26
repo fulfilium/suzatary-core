@@ -5,6 +5,7 @@ import type { AboutPayload, BlockRender, DrawnPayload, MePayload, MemoryPayload,
 import http from "./http";
 import type heldvalue from "../view/heldvalue";
 import payload from "./generated/payload";
+import { sha256Hex } from "../prodrome/hash";
 
 // Every ordinary page asks about the chain it is on.
 const onChain = (route: string): string => `${app.apiBase(app.now())}/${route}`;
@@ -34,7 +35,7 @@ export const block = (id: string, sha: string): Promise<BlockRender> =>
   http.get(conversationPath(id, `/blocks/${encodeURIComponent(sha)}`), payload.BlockRender);
 
 export const blockBySource = async (id: string, source: string): Promise<BlockRender> =>
-  block(id, [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(source)))].map((b) => b.toString(16).padStart(2, "0")).join(""));
+  block(id, await sha256Hex(source));
 
 /** The one-time key that a card taking a value is answered under, which the box draws on the first ask. */
 export const cardKey = (id: string, index: number): Promise<SealTo> =>
