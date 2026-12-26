@@ -181,18 +181,27 @@ export namespace storesync {
   export const reset = async (name: stores.Name, said: (why: string) => void): Promise<void> =>
     void (await remote.ask({ type: "Reset", store: name }, "Page")).forEach(said)
 
-  // A move is heard once a frame however many the worker says, and in a hidden tab within a tenth of a second; the
-  // wait from the first of a burst is measured as `moved:batched`.
-  let moving: linesync.Moved | null = null
-  let movedAt = 0
-  const MOVES_MS = 100
-  const flush = (): void => {
-    if (moving === null) return
-    const moved = moving
-    moving = null
-    measure("moved:batched", movedAt)
-    moves.dispatch(moved)
+  // What the worker says is told once a frame however often it says it, and in a hidden tab within a tenth of a second;
+  // the wait from the first of a burst is measured as `measured`.
+  const FRAME_MS = 100
+  const burst = <A>(measured: string, join: (was: A, now: A) => A, tell: (a: A) => void): ((a: A) => void) => {
+    let held: { readonly a: A; readonly since: number } | null = null
+    const flush = (): void => {
+      if (held === null) return
+      const { a, since } = held
+      held = null
+      measure(measured, since)
+      tell(a)
+    }
+    return now => {
+      if (held !== null) return void (held = { ...held, a: join(held.a, now) })
+      held = { a: now, since: performance.now() }
+      requestAnimationFrame(flush)
+      setTimeout(flush, FRAME_MS)
+    }
   }
+  const heardMoved = burst<linesync.Moved>("moved:batched", both, moves.dispatch)
+
   export const heardWorker = (s: storeset.Said): void => {
     switch (s.type) {
       case "Bars":
@@ -201,22 +210,10 @@ export namespace storesync {
         return told(s.why)
       case "Wrote":
         return s.names.forEach(writes.wrote)
-      case "Came": {
-        const was = coming
-        coming = { conversations: new Set([...(was?.conversations ?? []), ...s.conversations]), whole: new Set([...(was?.whole ?? []), ...s.whole]) }
-        if (was !== null) return
-        cameAt = performance.now()
-        requestAnimationFrame(flushCame)
-        return void setTimeout(flushCame, MOVES_MS)
-      }
-      case "Moved": {
-        const was = moving
-        moving = was === null ? s.conversations : both(was, s.conversations)
-        if (was !== null) return
-        movedAt = performance.now()
-        requestAnimationFrame(flush)
-        return void setTimeout(flush, MOVES_MS)
-      }
+      case "Came":
+        return heardCame({ conversations: new Set(s.conversations), whole: new Set(s.whole) })
+      case "Moved":
+        return heardMoved(s.conversations)
     }
   }
 
@@ -248,16 +245,12 @@ export namespace storesync {
 
   // The conversations whose words came to the core, heard once a frame as a move is.
   type Came = { readonly conversations: ReadonlySet<string>; readonly whole: ReadonlySet<string> }
-  let coming: Came | null = null
-  let cameAt = 0
   const came = sources.create<Came, Came>({ conversations: new Set(), whole: new Set() }, (_, now) => now)
-  const flushCame = (): void => {
-    if (coming === null) return
-    const now = coming
-    coming = null
-    measure("came:batched", cameAt)
-    came.dispatch(now)
-  }
+  const heardCame = burst<Came>(
+    "came:batched",
+    (was, now) => ({ conversations: new Set([...was.conversations, ...now.conversations]), whole: new Set([...was.whole, ...now.whole]) }),
+    came.dispatch,
+  )
 
   // The list's rows still waiting for their words, as its last answer drew them, and each search's query whose last
   // answer did not read every conversation: what words that come can change.
