@@ -41,7 +41,6 @@ pub(crate) enum Waiting<'a> {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Where {
     Proposal(String, u32),
-    Batch(String, String),
     Unresolved(String),
 }
 
@@ -116,9 +115,11 @@ impl<'a> Waiting<'a> {
                 p.conversation.as_str().to_owned(),
                 u32::try_from(p.index).unwrap_or(u32::MAX),
             ),
-            Ok(Reference::Batch { chain, head }) => {
-                Where::Batch(chain.to_string(), head.as_str().to_owned())
-            }
+            Ok(Reference::Batch { chain, head }) => Where::Unresolved(format!(
+                "batch {} on {} is not a card yet",
+                head.as_str(),
+                suzatary_base::chains::spoken(chain.as_str())
+            )),
             Ok(
                 r @ (Reference::Todo(_)
                 | Reference::Global(_)
@@ -381,7 +382,7 @@ impl Readings {
             .into_iter()
             .filter_map(|w| match w.at() {
                 Where::Proposal(c, index) => Some((c, index as usize)),
-                Where::Batch(..) | Where::Unresolved(_) => None,
+                Where::Unresolved(_) => None,
             })
             .collect();
         for (c, index) in named {
@@ -425,7 +426,7 @@ impl Readings {
         open(&self.all())
             .into_iter()
             .filter_map(|w| match w.at() {
-                Where::Unresolved(_) | Where::Batch(..) => Some(Row::Unresolved(w)),
+                Where::Unresolved(_) => Some(Row::Unresolved(w)),
                 Where::Proposal(c, index) => match self.cards.get_key_value(&c) {
                     Some((id, Reading::Val { v })) => v
                         .proposals
@@ -453,10 +454,6 @@ impl Readings {
     pub(crate) fn problem(&self, w: Waiting<'_>) -> String {
         match w.at() {
             Where::Unresolved(problem) => problem,
-            Where::Batch(chain, head) => format!(
-                "batch {head} on {} is not a card yet",
-                suzatary_base::chains::spoken(&chain)
-            ),
             Where::Proposal(c, index) => match (self.cards.get(&c), self.refused.get(&c)) {
                 (Some(Reading::Error { e }), _) | (Some(Reading::Val { .. }), Some(e)) => e.clone(),
                 (Some(Reading::Val { .. } | Reading::Loading) | None, _) => {
