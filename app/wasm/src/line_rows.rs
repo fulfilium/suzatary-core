@@ -117,15 +117,6 @@ impl Lines {
         self.0.rows().landed().replica().spoken().is_some()
     }
 
-    /// Whether the landed row holds all it says it holds: a log that lost its early frames does not,
-    /// and is taken again.
-    #[must_use]
-    pub fn closed(&self) -> bool {
-        self.0
-            .rows()
-            .closed(suzatary_store::replica::pulling::Lands::ByPiece)
-    }
-
     /// Whether the box's heads `heads` (`[<name>, …]`) name a node what is held does not read.
     pub fn behind(&self, heads: &str) -> Result<bool, JsError> {
         let heads = hashes(heads, "heads")?;
@@ -151,12 +142,6 @@ impl Lines {
 
     pub fn land(&mut self) -> Result<Step, JsError> {
         step(&self.0.land())
-    }
-
-    /// Every row reset, in the generation after both: what a later epoch of the box starts
-    /// again from.
-    pub fn start_over(&mut self) -> Result<Step, JsError> {
-        step(&self.0.start_over())
     }
 
     /// The keys `gone` (`[<name>, …]`) let go from every row, and every line each key of whose

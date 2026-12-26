@@ -374,9 +374,6 @@ export interface Lines extends Written, Refusable, Pulls {
   /** A skeleton answer kept as a piece: its frame. */
   piece: (answer: string, keys: string, fetchedAt: number) => Uint8Array;
   land: () => Stepped;
-  start_over: () => Stepped;
-  /** Whether the landed row holds all it says it holds. */
-  closed: () => boolean;
   /** The keys let go from every row, each line whose every key is gone kept as its husk. */
   forget: (gone: string) => Stepped;
   /** `[{hash, husk}]`: husks answered for prints, kept where no held key opens them. */
