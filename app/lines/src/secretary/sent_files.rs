@@ -141,6 +141,9 @@ impl<'l> SentFiles<'l> {
     }
 }
 
+/// A line with the name and the parents of its object.
+type Placed<'l> = (&'l Hash, &'l LineEvent, Vec<Hash>);
+
 /// The lookups that an erasure took with their round. A person erases a question or an answer and
 /// never a lookup, so a lookup goes with its round. A lookup no round covers stays, as does every
 /// lookup of a conversation that does not fold.
@@ -148,8 +151,7 @@ fn lookups_of_erased_rounds<'l>(
     objects: &BTreeMap<&'l Hash, &'l Envelope<LineEvent>>,
     erased: &dyn Fn(&LineEvent) -> bool,
 ) -> BTreeSet<Hash> {
-    let mut conversations: BTreeMap<&ConversationId, Vec<(&Hash, &LineEvent, Vec<Hash>)>> =
-        BTreeMap::new();
+    let mut conversations: BTreeMap<&ConversationId, Vec<Placed<'_>>> = BTreeMap::new();
     for (&name, &object) in objects {
         if let Some(line) = object.event() {
             conversations.entry(line.conversation()).or_default().push((
