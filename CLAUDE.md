@@ -128,7 +128,7 @@ confirm. Everything below derives from this.
   `oneevaluator`).
 - Typst only DRAWS a fulfillment the core wrote in: the number on a page, in a
   block and in a briefing is one `prodrome_reading::view::entries` call, and
-  `suzatary todos open` prices with the same function. There is no PDF (→
+  `suzatary todos open` prices with the same function. A todo has no PDF (→
   `nopdf`).
 - Term algebra: atoms `Flat|Decay|Curve`; ops
   `Conj|Offset|Gate|Importance|OffsetBy`; temporal `Shift|Within|After`;

@@ -8,11 +8,11 @@ use super::verb_answer::VerbAnswer;
 use super::verbs::{
     AddTopics, Attachments, Briefing, BriefingDelta, Calendar, CardSettled, Consolidate, Context,
     Decisions, DraftNote, DriveList, DriveRead, Forget, GitDiffSummary, History, JunkDigest,
-    JunkShow, ListOpenTodos, ProposeAct, ProposeChanges, ProposeCodingSession, ProposeDecision,
-    ProposeEmail, ProposeForward, ProposePatch, Recall, Record, Remember, RepoGrep, RepoRead,
-    RepoTree, ReposList, ReviseTopics, Search, SearchOlder, Show, SyncMail, TodoAdd, TodoShow,
-    TodoUpdate, TriageCards, TriageWithdraw, UploadRead, WatchMail, Weather, Web, WithdrawProposal,
-    Zoom,
+    JunkShow, ListOpenTodos, MailPdf, ProposeAct, ProposeChanges, ProposeCodingSession,
+    ProposeDecision, ProposeEmail, ProposeForward, ProposePatch, Recall, Record, Remember,
+    RepoGrep, RepoRead, RepoTree, ReposList, ReviseTopics, Search, SearchOlder, Show, SyncMail,
+    TodoAdd, TodoShow, TodoUpdate, TriageCards, TriageWithdraw, UploadRead, WatchMail, Weather,
+    Web, WithdrawProposal, Zoom,
 };
 use super::verbs::{IfCarded, check, propose};
 use crate::agent::Agent;
@@ -206,6 +206,7 @@ verbs! {
     Search,
     Show,
     Attachments,
+    MailPdf,
     UploadRead,
     SyncMail,
     SearchOlder,

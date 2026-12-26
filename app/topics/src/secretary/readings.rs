@@ -822,7 +822,8 @@ fn erased(
     }
 }
 
-/// A block the closed world refuses stays its text.
+/// A block the closed world refuses stays its text. The plain words are read from the block as it
+/// is drawn, so a copy holds what the person sees and no handle.
 pub fn blocks_of<A: Answers + ?Sized>(
     answers: &A,
     text: &str,
@@ -830,20 +831,19 @@ pub fn blocks_of<A: Answers + ?Sized>(
 ) -> Vec<wire::BlockRow> {
     suzatary_base::answer::blocks(text)
         .into_iter()
-        .map(|block| wire::BlockRow {
-            drawing: answers
-                .block(
-                    &suzatary_base::answer::Renderable::of(&block.source),
-                    copied,
-                )
-                .map_or(wire::BlockDrawing::Source, |html| {
-                    wire::BlockDrawing::Html {
+        .map(|block| {
+            let drawable = suzatary_held::held_value::drawable(&block.source);
+            wire::BlockRow {
+                drawing: answers.block(&drawable, copied).map_or(
+                    wire::BlockDrawing::Source,
+                    |html| wire::BlockDrawing::Html {
                         html: html.as_str().to_owned(),
-                    }
-                }),
-            source: block.source,
-            plain: block.plain,
-            kind: block.kind,
+                    },
+                ),
+                plain: suzatary_base::answer::prose(drawable.as_str()),
+                source: block.source,
+                kind: block.kind,
+            }
         })
         .collect()
 }

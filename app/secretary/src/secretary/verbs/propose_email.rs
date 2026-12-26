@@ -10,8 +10,6 @@ use crate::secretary::verbs::{FilingArgs, kept, mail_refusal, refused_by};
 use crate::secretary::{Call, SecretarySurface};
 use crate::verb::Verb;
 use suzatary_base::refusal::Refusal;
-use suzatary_conversations::secretary::model::Turn;
-use suzatary_conversations::secretary::store::Stored;
 use suzatary_held::held_value::HeldFile;
 use suzatary_held::secretary::attached::{self, Attached};
 use suzatary_held::secretary::attachment_source::AttachmentSource;
@@ -153,7 +151,7 @@ fn as_recorded(draft: &Draft) -> Result<(), Refusal> {
 /// this conversation never read is refused, as is a total over [`attached::MAX_TOTAL`].
 fn attach_of(
     caps: &Secretary<'_>,
-    (stored, read): (&Stored, &ReadHolders),
+    read: &ReadHolders,
     attach: Option<&Value>,
     held: Vec<HeldFile>,
 ) -> Result<Vec<Attached>, Refusal> {
@@ -179,11 +177,9 @@ fn attach_of(
         .collect::<Result<Vec<_>, _>>()?;
     let mut attached = Vec::new();
     for (named, source) in &listed {
-        attached.push(
-            read_now(caps, (stored, read), source.clone()).map_err(|failed| {
-                Refusal::new(failed.status(), format!("{named}: {}", failed.message()))
-            })?,
-        );
+        attached.push(read_now(caps, read, source.clone()).map_err(|failed| {
+            Refusal::new(failed.status(), format!("{named}: {}", failed.message()))
+        })?);
     }
     for file in held {
         let source = file.source();
@@ -207,7 +203,7 @@ fn attach_of(
 
 fn read_now(
     caps: &Secretary<'_>,
-    (stored, read): (&Stored, &ReadHolders),
+    read: &ReadHolders,
     source: AttachmentSource,
 ) -> Result<Attached, Refusal> {
     match source {
@@ -221,11 +217,10 @@ fn read_now(
                 .id;
             recorded(caps, read, AttachmentSource::Mail { message, name })
         }
-        AttachmentSource::Kept { id } => kept_copy(caps, stored, &id),
         AttachmentSource::Repo { repo, path, at } => repo_file(caps, repo, path, &at),
-        source @ (AttachmentSource::Drive { .. } | AttachmentSource::Upload { .. }) => {
-            recorded(caps, read, source)
-        }
+        source @ (AttachmentSource::Drive { .. }
+        | AttachmentSource::Upload { .. }
+        | AttachmentSource::Kept { .. }) => recorded(caps, read, source),
     }
 }
 
@@ -250,6 +245,9 @@ fn recorded(
                  on their tap, so it cannot be attached from Drive; drive_read asks them"
             ))),
         };
+    }
+    if let AttachmentSource::Kept { id } = &source {
+        return kept_copy(caps, read, id);
     }
     if let AttachmentSource::Upload { id } = &source
         && let Some(Upload::Private { media, name, copy }) = caps.uploads.get(id)?
@@ -287,27 +285,20 @@ fn repo_file(
     Ok(recorded)
 }
 
-/// A file read into this conversation, recorded from the copy kept then; only a file this
-/// conversation holds, since the owner's Allow once is what put it here.
+/// A file this conversation keeps, recorded from the copy kept then: one read into it on the
+/// owner's Allow once, or one the secretary made here.
 fn kept_copy(
     caps: &Secretary<'_>,
-    stored: &Stored,
+    read: &ReadHolders,
     id: &suzatary_held::attachment::AttachmentId,
 ) -> Result<Attached, Refusal> {
-    let file = stored
-        .turns
-        .iter()
-        .find_map(|said| match &said.turn {
-            Turn::Tool { files, .. } => files.iter().find(|file| &file.id == id),
-            _ => None,
-        })
-        .ok_or_else(|| {
-            Refusal::not_found(format!(
-                "no file {} was read into this conversation; drive_read asks the owner, and their \
-                 Allow once keeps the copy it reads",
-                &id.as_str()[..12]
-            ))
-        })?;
+    let file = read.copy(id).ok_or_else(|| {
+        Refusal::not_found(format!(
+            "no file {} was read into this conversation or made in it; drive_read asks the owner, and their \
+             Allow once keeps the copy it reads",
+            &id.as_str()[..12]
+        ))
+    })?;
     let source = AttachmentSource::Kept { id: id.clone() };
     let opened = opening::open(caps, &source, &ReadHolders::default())?;
     Attached::of(source, &file.name, file.media.as_str(), &opened.bytes)
@@ -366,8 +357,10 @@ impl Verb for ProposeEmail {
 
     fn run(call: &Call<'_>, args: ProposeEmailArgs) -> Result<Value, Refusal> {
         let reasons = args.filing.reasons()?;
-        let stored = secretary::read(call.caps.conversations, call.conversation)?;
-        let read = ReadHolders::of(&stored);
+        let read = ReadHolders::of(&secretary::read(
+            call.caps.conversations,
+            call.conversation,
+        )?);
         let (held, files) = held_in(&read, &args.subject, &args.body)?;
         let draft = Draft {
             account: address(&args.account, "account")?,
@@ -379,7 +372,7 @@ impl Verb for ProposeEmail {
             },
             subject: args.subject,
             body: args.body,
-            attachments: attach_of(call.caps, (&stored, &read), args.attach.as_ref(), files)?,
+            attachments: attach_of(call.caps, &read, args.attach.as_ref(), files)?,
         };
         as_recorded(&draft)?;
         if draft.to.is_empty() {

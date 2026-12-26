@@ -1974,14 +1974,7 @@ const SHOTS: readonly Shot[] = [
     base: WRITE_BASE,
     phoneOnly: true,
     act: async (page: Page): Promise<void> => {
-      // The fixture's conversation read no file, so the box would refuse the handle: the page is given the answer.
-      const file = { type: "File", name: "approval-notice.pdf", media: "application/pdf", bytes: btoa("%PDF-1.4") };
-      await page.evaluate(`(() => {
-        const asked = window.fetch.bind(window);
-        window.fetch = (at, init) => String(at?.url ?? at).includes("/api/held/reveal")
-          ? Promise.resolve(new Response(${JSON.stringify(JSON.stringify(file))}, { headers: { "Content-Type": "application/json" } }))
-          : asked(at, init);
-      })()`);
+      await answerRevealed(page);
       const source = btoa("FromMail(message='fixture-approval-notice@example.test', name='approval-notice.pdf')").replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
       await ask(page, `The notice is here: [file approval-notice.pdf, 48.2 KB · tap to show · held:file:${source}.file]`);
       await page.waitFor(`document.querySelector(".heldvalue .heldshow") !== null`, { timeout: 15000 });
@@ -1991,6 +1984,59 @@ const SHOTS: readonly Shot[] = [
       await page.click(".heldvalue.filed .heldsave .heldshow");
       await page.waitFor(`document.querySelector(".heldvalue.filed .heldstatus")?.textContent !== ""`, { timeout: 8000 });
       await page.evaluate(`document.querySelector(".heldvalue.filed").scrollIntoView({ block: "center" })`);
+    },
+    undo: boxAnswers,
+  },
+  // Held files in an answer: one that stands alone, and one in a list beside bold words.
+  {
+    name: "held-file-answer",
+    hash: "#/secretary/default",
+    ready: `document.querySelector("#view .pagetitle") !== null`,
+    base: WRITE_BASE,
+    phoneOnly: true,
+    act: answerWithHeldFiles,
+  },
+  // A held file in the paragraph of its sentence, as it stands while the box can not be reached.
+  {
+    name: "held-file-answer-source",
+    hash: "#/secretary/default",
+    ready: `document.querySelector("#view .pagetitle") !== null`,
+    base: WRITE_BASE,
+    phoneOnly: true,
+    act: async (page: Page): Promise<void> => {
+      await page.failRequests(["/blocks/"]);
+      await ask(page, "answer with a held file in its sentence");
+      await page.waitFor(`document.querySelector(".answerblock.assource") !== null && document.querySelector(".answerheld .heldshow") !== null`, { timeout: 15000 });
+      await page.waitFor(ROUND_ENDED, { timeout: 15000 });
+    },
+    undo: (page: Page): Promise<void> => page.resumeRequests(),
+  },
+  // The first file opened: its name, and the button that saves it.
+  {
+    name: "held-file-answer-open",
+    hash: "#/secretary/default",
+    ready: `document.querySelector("#view .pagetitle") !== null`,
+    base: WRITE_BASE,
+    phoneOnly: true,
+    act: async (page: Page): Promise<void> => {
+      await answerRevealed(page);
+      await answerWithHeldFiles(page);
+      await page.click(".answerheld .heldshow");
+      await page.waitFor(`document.querySelector(".answerheld .heldvalue.filed .heldsave .heldshow") !== null`, { timeout: 8000 });
+    },
+    undo: boxAnswers,
+  },
+  // The box refuses the handle: this conversation read no such file.
+  {
+    name: "held-file-answer-refused",
+    hash: "#/secretary/default",
+    ready: `document.querySelector("#view .pagetitle") !== null`,
+    base: WRITE_BASE,
+    phoneOnly: true,
+    act: async (page: Page): Promise<void> => {
+      await answerWithHeldFiles(page);
+      await page.click(".answerheld .heldshow");
+      await page.waitFor(`document.querySelector(".answerheld .heldvalue").textContent.includes("does not hold the file")`, { timeout: 8000 });
     },
   },
   // What a page shows while it waits: a page and a conversation, each held at the box until the placeholder is on screen.
@@ -2755,6 +2801,30 @@ async function ask(page: Page, said: string): Promise<void> {
   await page.waitFor(`document.querySelector("#compose") !== null`, { timeout: 8000 });
   await page.type("#compose", said);
   await page.click(".composesend");
+}
+
+/** The fixture's conversations read no file, so the box would refuse a handle: the page is given the answer. */
+async function answerRevealed(page: Page): Promise<void> {
+  const file = { type: "File", name: "approval-notice.pdf", media: "application/pdf", bytes: btoa("%PDF-1.4") };
+  await page.evaluate(`(() => {
+    const asked = window.fetch;
+    window.fetch = (at, init) => String(at?.url ?? at).includes("/api/held/reveal")
+      ? Promise.resolve(new Response(${JSON.stringify(JSON.stringify(file))}, { headers: { "Content-Type": "application/json" } }))
+      : asked.call(window, at, init);
+    window.boxAnswers = () => { window.fetch = asked; };
+  })()`);
+}
+
+/** Undoes `answerRevealed`: the box answers for its files again. */
+async function boxAnswers(page: Page): Promise<void> {
+  await page.evaluate(`window.boxAnswers()`);
+}
+
+/** The scripted answer that names two files: one in a paragraph of its own, one in a list beside bold words. */
+async function answerWithHeldFiles(page: Page): Promise<void> {
+  await ask(page, "answer with held files");
+  await page.waitFor(`document.querySelectorAll(".answerheld .heldshow").length === 2`, { timeout: 15000 });
+  await page.waitFor(ROUND_ENDED, { timeout: 15000 });
 }
 
 /** A `waitFor` answers once an element exists and chromium composites on its own schedule, so this waits for the pixels. */
