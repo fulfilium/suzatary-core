@@ -18,7 +18,7 @@ export namespace desk {
     readonly hidden: (about: string, under: Route, say: DeskSay) => Presses
     readonly went: (about: string, presses: Presses) => Presses
   }
-  export type Presses = Record<string, DockPress>
+  type Presses = Record<string, DockPress>
 
   export type Asks = { readonly ask: (json: string) => string; readonly running_kept: (json: string) => string }
   export type Glue = Asks & { readonly Desk: Class }
@@ -36,7 +36,7 @@ export namespace desk {
 
   // `root` holds the part's place, an empty text, and the tiles the host draws around it. Each step's moves are handed
   // to `move` after its drawing is taken, so a move may step the desk again.
-  export type Class = new (flags: string) => Desk
+  type Class = new (flags: string) => Desk
 
   export const start = (glue: Glue, flags: DeskFlags, root: HTMLElement, move: (to: Navigate<string>) => void, around: Around): T => {
     const made = new glue.Desk(JSON.stringify(flags))

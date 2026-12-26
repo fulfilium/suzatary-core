@@ -65,9 +65,9 @@ export namespace storeset {
 
 
   // The core's two topic stores and their one reading, made once per move of either.
-  export type Topics = { readonly replicas: { readonly [N in topics.Store]: TopicStore }; readonly reading: TopicReading }
+  type Topics = { readonly replicas: { readonly [N in topics.Store]: TopicStore }; readonly reading: TopicReading }
 
-  export type T = {
+  type T = {
     readonly lines: linesync.T
     readonly inbox: inboxsync.T
     // The device's content rows no store keeps dropped, once every store has heard the box.
@@ -112,7 +112,7 @@ export namespace storeset {
   const LINE = "line"
   // What the owner reads where a line sealed under older rules is refused, or one the box did not answer: the words stay
   // where they were typed.
-  export const OUTDATED = "This page is older than the box: reload to send it. Your words stay here."
+  const OUTDATED = "This page is older than the box: reload to send it. Your words stay here."
   const UNANSWERED = "The box did not answer: your words stay here, and the line goes with the next sync."
   type Kind = "Trust" | "Later" | "Final" | "Outdated"
   type Refused = { Refused: { kind: Kind; reason: string } }

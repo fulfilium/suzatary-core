@@ -5,7 +5,7 @@ import assert from "node:assert/strict"
 
 import time from "../src/app/time"
 import { forAll } from "./gen"
-import { everywhere } from "./zones"
+import { everywhere, minute } from "./zones"
 
 test("the harness moves this device between the zones", () => {
   const offsets: number[] = []
@@ -27,8 +27,8 @@ test("the owner's day across New York's fall-back is twenty-five hours, on a dev
   everywhere(() => {
     assert.equal(time.date(NEW_YORK, Date.UTC(2026, 10, 2, 4, 30)), "2026-11-01", "23:30 EST is still Sunday")
     assert.equal(time.date(NEW_YORK, Date.UTC(2026, 10, 2, 5)), "2026-11-02")
-    assert.equal(time.minute(NEW_YORK, Date.UTC(2026, 10, 1, 5, 30)), "2026-11-01 01:30", "the first half past one, EDT")
-    assert.equal(time.minute(NEW_YORK, Date.UTC(2026, 10, 1, 6, 30)), "2026-11-01 01:30", "and the second, EST")
+    assert.equal(minute(NEW_YORK, Date.UTC(2026, 10, 1, 5, 30)), "2026-11-01 01:30", "the first half past one, EDT")
+    assert.equal(minute(NEW_YORK, Date.UTC(2026, 10, 1, 6, 30)), "2026-11-01 01:30", "and the second, EST")
   }))
 
 // The offset in force at `t`: the last that starts at or before it.
@@ -49,9 +49,9 @@ test("law: the offsets read the owner's wall clock, every day of ten years and e
     assert.ok(z !== null, name)
     const os = time.offsets(z, from, to)
     const reads = (t: number): string => new Date(t + inForce(os, t) * 60_000).toISOString().slice(0, 16).replace("T", " ")
-    for (let t = from; t <= to; t += 86_400_000) assert.equal(reads(t), time.minute(z, t), `${name} at ${new Date(t).toISOString()}`)
+    for (let t = from; t <= to; t += 86_400_000) assert.equal(reads(t), minute(z, t), `${name} at ${new Date(t).toISOString()}`)
     for (const o of os.slice(1)) {
-      assert.equal(reads(o.from), time.minute(z, o.from), `${name}: the change at ${new Date(o.from).toISOString()}`)
+      assert.equal(reads(o.from), minute(z, o.from), `${name}: the change at ${new Date(o.from).toISOString()}`)
       assert.notEqual(inForce(os, o.from - 60_000), o.minutes, `${name}: a change starts where the offset moves`)
     }
   }

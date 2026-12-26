@@ -184,8 +184,6 @@ project calls this constructor a *smart constructor*.
 - Rust: `record::MarkupSource` has exactly three constructors. `checked` parses and compiles a
   writer's Typst markup. `escaped` turns plain text into markup. `from_chain` reads bytes
   that were already stored.
-- TypeScript: `parsed.T<A>` (`web/src/algebra/parsed.ts`) is `Ok` with the value, or `Refused`
-  with the sentence to show.
 - TypeScript: the decoder `d` (`web/src/wire/decoder.ts`) turns JSON from the server into the
   generated wire types when the JSON arrives.
 
@@ -295,9 +293,8 @@ make it smaller by removing a capability that someone uses.
   append climbs, where it must), or the Prodrome's `Whole` where the value is the whole event.
 - Rust: `laws::partial_order<V: Order>` (`app/store/tests/support/laws.rs`) states the partial-order
   laws once. Each schema's tests call it.
-- TypeScript: `lo.combine` is a monoid whose identity is `val([])`. `lo.map`, `lo.bind` and
-  `lo.fold` serve every loading state in the app. A caller uses these functions and does not
-  `switch` on the tag of `lo.T`.
+- TypeScript: `lo.map`, `lo.bind` and `lo.fold` serve every loading state in the app. A caller
+  uses these functions and does not `switch` on the tag of `lo.T`.
 
 ### 8. State each law as a test, and name the test
 

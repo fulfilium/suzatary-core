@@ -7,11 +7,11 @@ import d from "../wire/decoder"
 
 export namespace excluded {
   // `cure`: "Reset" where a reset from the box lets go of the object, as of one the box refused.
-  export type Excluded = { readonly name: string; readonly why: string; readonly resting: readonly string[]; readonly cure: "Reset" | null }
+  type Excluded = { readonly name: string; readonly why: string; readonly resting: readonly string[]; readonly cure: "Reset" | null }
   export type T = readonly Excluded[]
-  export type Chain = { readonly chain: string; readonly why: string }
+  type Chain = { readonly chain: string; readonly why: string }
   // What a reader says of a copy this device keeps; the core finds the sentence and whether a reset cures it.
-  export type Cause =
+  type Cause =
     | { readonly type: "Word"; readonly chain: string; readonly why: string }
     | { readonly type: "Behind"; readonly chain: string }
     | { readonly type: "Unread"; readonly chain: string; readonly why: string }
@@ -24,7 +24,7 @@ export namespace excluded {
   export type Refused = { readonly type: "Refused"; readonly name: string; readonly why: string; readonly resting: number; readonly copy: string; readonly of: string }
   export type Reset = { readonly type: "Reset"; readonly copy: string; readonly words: string }
   export type Notice = Refused | Reset | { readonly type: "Told"; readonly words: string }
-  export type Detail = { readonly name: string; readonly why: string; readonly resting: readonly string[] }
+  type Detail = { readonly name: string; readonly why: string; readonly resting: readonly string[] }
   // `said`: the notices in one line, empty when there are none.
   export type Left = { readonly said: string; readonly notices: readonly Notice[]; readonly details: readonly Detail[] }
 

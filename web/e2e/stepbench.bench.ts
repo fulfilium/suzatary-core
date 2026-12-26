@@ -9,7 +9,7 @@
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 
-import { BASE, PHONE, suite } from "./harness";
+import { BASE, PHONE, suite, median } from "./harness";
 import cast from "../test/cast";
 
 const app = await suite("stepbench", PHONE);
@@ -36,10 +36,6 @@ type Entry = { readonly name: string; readonly duration: number; readonly detail
 
 const entries = `[...performance.getEntriesByName("painter:step"), ...performance.getEntriesByName("page:subs")].map((e) => ({ name: e.name, start: e.startTime, duration: e.duration, detail: e.detail }))`;
 
-const median = (xs: readonly number[]): number => {
-  const s = [...xs].sort((a, b) => a - b);
-  return s.length === 0 ? NaN : (s[Math.floor((s.length - 1) / 2)] ?? NaN);
-};
 const round = (x: number): number => Math.round(x * 100) / 100;
 
 const opened = async (hash: string): Promise<readonly Entry[]> => {

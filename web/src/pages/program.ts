@@ -73,7 +73,6 @@ export namespace program {
 
   type Who = { readonly me: string | null; readonly reach: app.Reach }
   const whoOf = (a: app.App): Who => ({ me: app.actor(a), reach: app.reach(a) })
-  const same = (w: Who, was: Who): boolean => w.me === was.me && app.sameReach(w.reach, was.reach)
 
   export type Shown = "Drawn" | "Hidden"
   // Where a page stands, which its host says: how a page it opens is drawn, whether it is drawn, and its requests of the
@@ -417,7 +416,7 @@ export namespace program {
           handlers,
           keeps,
           listen,
-          ...(reads ? {} : { surroundings: { input: (): In => ({ type: "Context", ...context(placed) }), hear: [f => app.hear(whoOf, f, same), f => http.heardClock(f)] } }),
+          ...(reads ? {} : { surroundings: { input: (): In => ({ type: "Context", ...context(placed) }), hear: [f => app.hear(whoOf, f), f => http.heardClock(f)] } }),
           hid: x => {
             if (x.keys.held !== null) clearKeyTarget(x.keys.held)
             x.typed.clear()

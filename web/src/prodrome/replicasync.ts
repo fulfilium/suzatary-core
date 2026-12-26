@@ -45,18 +45,18 @@ export namespace replicasync {
   // A write the replica holds that the box has not taken or has refused, by name and where it stands: the same set for every
   // store, since the core's `Writes::held` reads it off the answers alone.
   export type Standing = { readonly type: "Sending" } | { readonly type: "AwaitingTrust" } | { readonly type: "Refused"; readonly why: string }
-  export type Held = { readonly name: string; readonly standing: Standing }
+  type Held = { readonly name: string; readonly standing: Standing }
   export const standing = d.sum<Standing, "type">("type", { Sending: {}, AwaitingTrust: {}, Refused: { why: d.str } })
   const HELD = d.arr(d.obj<{ hash: string; standing: Standing }>({ hash: d.str, standing }))
   export const held = (store: { readonly held_writes: () => string }): readonly Held[] =>
     d.orThrow("held writes", store.held_writes(), HELD).map(o => ({ name: o.hash, standing: o.standing }))
 
   // A pull's progress, by the bytes its pieces say.
-  export type Pulled = { readonly type: "Piece"; readonly size: number; readonly weight: number } | { readonly type: "Pulled" }
+  type Pulled = { readonly type: "Piece"; readonly size: number; readonly weight: number } | { readonly type: "Pulled" }
 
   // What differs between stores: the log's name (a store's, or a chain's as `chain/<name>`), the core's handle, where a
   // piece is asked, and the store's own work at a landing and in a compaction.
-  export type Spec = {
+  type Spec = {
     readonly name: string
     readonly held: Pulls
     // The box's answer from `since`, as its text.
@@ -72,7 +72,7 @@ export namespace replicasync {
 
   // A store's own work: before each landing (`settle`), after a pull's last landing (`landed`), once the log is read,
   // after the first whole pull since the store started over, and what a compaction deletes beside the frames.
-  export type Own = {
+  type Own = {
     // `settle` and `landed` run in the pull's turn, which each holds until it is done: what they write goes through
     // `turn`. One that throws cuts the pull, which is asked again after a wait.
     readonly settle: (turn: Turn) => Promise<void>
@@ -100,7 +100,7 @@ export namespace replicasync {
     | { readonly type: "Row"; readonly row: Row; readonly why: string | null }
     | { readonly type: "Epoch"; readonly wentBack: boolean }
     | { readonly type: "Open" }
-  export type Row = "pull" | "host" | "keep" | "refused" | "work" | "dropped"
+  type Row = "pull" | "host" | "keep" | "refused" | "work" | "dropped"
 
   // Who hears the store: what it says of its copy, a pull's progress, what a move moved as the core said it, a later
   // epoch, after which what waited on the store waits again, and an answer of the box this build cannot read.

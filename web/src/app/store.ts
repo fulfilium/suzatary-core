@@ -2,8 +2,7 @@
 // lands and keeps the last fold answered, for readers that read it at once. Events handed in before the module loads
 // are stepped, in order, once it has.
 
-import type { OnscreenBy, OnscreenEvent, OnscreenFold, OnscreenNow, OnscreenQuestion, StaleBanner, StreamLink, Wake } from "../wire/generated/pages"
-import type { Entry } from "../wire/generated/wire"
+import type { OnscreenEvent, OnscreenFold, OnscreenQuestion, StaleBanner, StreamLink, Wake } from "../wire/generated/pages"
 import source from "../algebra/source"
 import loaded from "../pages/loaded"
 import rehearsal from "../pages/rehearsal"
@@ -16,18 +15,7 @@ export namespace onscreen {
   export const UNLOADED: Fold = { type: "Unloaded" }
 
   export const loaded = (f: Fold): f is Extract<Fold, { type: "Shown" }> => f.type === "Shown"
-  export const entries = (f: Fold): readonly Entry[] => (f.type === "Shown" ? f.entries : [])
-  // The instant the rows were read at, none before a fold has arrived.
-  export const at = (f: Fold): string | null => (f.type === "Shown" ? f.at : null)
   export const fresh = (f: Fold): boolean => f.type === "Shown" && f.by.type === "Now" && f.by.fresh === "Fresh"
-  // Who read the rows, eliminated: a reader of the fold names what it does with each, and never matches on the tag.
-  export const by = <R>(
-    b: OnscreenBy,
-    alg: { readonly Box: (now: OnscreenNow, fetchedAt: number) => R; readonly Local: (now: OnscreenNow) => R; readonly Cached: (fetchedAt: number) => R },
-  ): R => {
-    if (b.type === "Cached") return alg.Cached(b.fetchedAt)
-    return b.reader.type === "Box" ? alg.Box(b, b.reader.fetchedAt) : alg.Local(b)
-  }
 }
 export default onscreen
 

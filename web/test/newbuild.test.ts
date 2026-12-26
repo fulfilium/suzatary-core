@@ -10,11 +10,9 @@ import inflight from "../src/app/inflight"
 import http from "../src/wire/http"
 import * as wire from "../src/wire/box"
 import type shell from "../src/app/shell"
-import { forAll, rng } from "./gen"
+import { forAll, forAllAsync, flushed } from "./gen"
 
 const stamped = (id: string): shell.Build => ({ type: "Stamped", id })
-const settle = () => new Promise(ok => setTimeout(ok, 0))
-
 // A box serving `build` and a page: what was asked, said and reloaded, on a device that announced `announced`.
 const box = (build: string, announced: string[] = []) => {
   let served = build
@@ -53,8 +51,7 @@ test("/api/about is read as two strings, so it is never misread, whatever the bo
   }))
 
 test("law: a running page never reloads without a tap, whatever it hears", async () => {
-  for (let seed = 1; seed <= 200; seed++) {
-    const r = rng(seed * 2654435761)
+  await forAllAsync(200, async r => {
     const b = box("b1", r.bool() ? [] : ["b0"])
     const m = newbuild.machine(stamped("b1"), b.fx)
     for (let i = r.int(12); i > 0; i--)
@@ -63,12 +60,12 @@ test("law: a running page never reloads without a tap, whatever it hears", async
         () => Promise.resolve(b.deploy(r.pick(["", "b1", "b2", "b3", "dev"]), r.pick(["0.17.0", "0.18.0"]))),
         () => Promise.resolve(m.acts.dismiss()),
       ])()
-    await settle()
-    assert.equal(b.reloads(), 0, `seed ${seed}`)
+    await flushed()
+    assert.equal(b.reloads(), 0)
     m.acts.reload()
-    await settle()
-    assert.equal(b.reloads(), 1, `seed ${seed}: the tap reloads`)
-  }
+    await flushed()
+    assert.equal(b.reloads(), 1, "the tap reloads")
+  })
 })
 
 test("law: a page whose code is lost moves to the box's build only when the box serves another, and never on its own", async () => {
@@ -76,19 +73,18 @@ test("law: a page whose code is lost moves to the box's build only when the box 
     const b = box(served)
     const m = newbuild.machine(stamped("b1"), b.fx)
     const l = await m.lost()
-    await settle()
+    await flushed()
     assert.equal(l.type, moves ? "Moved" : "Unloaded", served)
     assert.equal(b.reloads(), moves ? 1 : 0, `${served}: it reloads exactly when it moves`)
   }
   // A box that does not answer moved nothing the page can know of: it stays, and says it could not load.
   const down: newbuild.Effects = { ...box("b2").fx, about: () => Promise.reject(new Error("offline")), reload: () => assert.fail("no reload") }
   assert.equal((await newbuild.machine(stamped("b1"), down).lost()).type, "Unloaded")
-  for (let seed = 1; seed <= 200; seed++) {
-    const r = rng(seed * 2654435761)
+  await forAllAsync(200, async r => {
     const own = r.pick(["b1", "b2"])
     const served = r.pick(["", "b1", "b2", "b3"])
-    assert.equal(newbuild.lost(own, served).type === "Moved", served !== "" && served !== own, `seed ${seed}`)
-  }
+    assert.equal(newbuild.lost(own, served).type === "Moved", served !== "" && served !== own)
+  })
 })
 
 test("a newer build is offered, and a dismissed one stays dismissed until a newer one is served", async () => {
@@ -149,10 +145,10 @@ test("Reload waits for the writes on their way", async () => {
   let done = (): void => {}
   void inflight.held(new Promise<void>(ok => (done = ok)))
   m.acts.reload()
-  await settle()
+  await flushed()
   assert.equal(b.reloads(), 0, "a write on its way")
   done()
-  await settle()
-  await settle()
+  await flushed()
+  await flushed()
   assert.equal(b.reloads(), 1)
 })

@@ -10,7 +10,7 @@ declare global {
 
 export namespace primed {
   // The read's answer, or why it has none; held as a value, so nothing rejects with no one listening.
-  export type Read = { readonly type: "Answered"; readonly r: Response } | { readonly type: "Failed"; readonly e: unknown }
+  type Read = { readonly type: "Answered"; readonly r: Response } | { readonly type: "Failed"; readonly e: unknown }
 
   export type Started = { readonly read: Promise<Read>; readonly stop: AbortController }
 
@@ -32,7 +32,7 @@ export namespace primed {
   }
 
   // The read started for `path`, once: a second ask of it is the app's own.
-  export const take = (path: string): Promise<Read> | null => {
+  const take = (path: string): Promise<Read> | null => {
     const held = globalThis.suzataryPrimed
     const started = held?.get(path) ?? null
     held?.delete(path)

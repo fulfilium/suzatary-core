@@ -8,6 +8,7 @@ import http from "../src/wire/http"
 import wait from "../src/wire/wait"
 import d from "../src/wire/decoder"
 import storereads from "../src/wire/storereads"
+import { chained } from "./gen"
 
 const MS = 200
 
@@ -67,13 +68,9 @@ test("the lines are pulled bounded by 30 s of silence", async t => {
     (e: unknown) => String(e),
   )
   void failed.then(() => (settled = true))
-  // Timers are mocked, so the read is let run a few hundred turns of the microtask queue instead.
-  const settle = async (): Promise<void> => {
-    for (let i = 0; i < 200; i++) await Promise.resolve()
-  }
-  await settle()
+  await chained()
   t.mock.timers.tick(wait.MS - 1)
-  await settle()
+  await chained()
   assert.equal(settled, false, "still waiting a moment before the bound")
   t.mock.timers.tick(1)
   assert.match(await failed, /nothing arrived from the box for 30 s/)

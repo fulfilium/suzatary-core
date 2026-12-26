@@ -103,7 +103,7 @@ export namespace acts {
     }
   }
 
-  export type Kept = { readonly todo?: string }
+  type Kept = { readonly todo?: string }
 
   // Resolves once the replica holds the write; rejects in the words of whatever refused to keep it.
   export const keep = (a: Act, secret: string | undefined): Promise<Kept> => perform(a, secret)

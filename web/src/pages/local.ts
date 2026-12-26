@@ -17,6 +17,7 @@ import acts from "../stores/acts"
 import uploads from "../stores/uploads"
 import storesync from "../stores/storesync"
 import readings from "../stores/readings"
+import data from "../algebra/data"
 import reading from "../algebra/reading"
 import dressed from "../chat/dressed"
 import drafts from "../chat/drafts"
@@ -214,7 +215,7 @@ export namespace local {
     const now = (): Answer<"Draft"> => {
       const g = b.draft.read()
       const mine = question.kept(b.box.draft)
-      return { draft: b.box.draft, others: g.type === "Conflict" ? g.vs.filter(v => !question.same(v, mine)) : [] }
+      return { draft: b.box.draft, others: g.type === "Conflict" ? g.vs.filter(v => !data.same(v, mine)) : [] }
     }
     return reading.held(now, heard => b.draft.hear(() => ((b.box = draftbox.heard(b.draft, b.box)), heard())))
   }

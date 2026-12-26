@@ -53,21 +53,12 @@ export namespace rendered {
     readonly behind: () => Promise<void>
   }
 
-  // The value kept under `k`, or the box's answer, joined under the key the box names it by.
-  export const through = async (store: Store, k: table.Key | null, ask: () => Promise<BlockRender>): Promise<string> => {
-    const [kept] = k === null ? [null] : await store.get([k])
-    if (kept !== null && kept !== undefined) return kept
-    const answered = await ask()
-    await store.join([[answered.key, answered.html, answered.copied]])
-    return answered.html
-  }
-
   // How many of the box's answers `throughAll` waits on at once: as many as a browser asks one host over HTTP/1.1, and
   // over HTTP/2 a first screen's blocks in two or three rounds of the network's latency.
   const ASKING: http.AtOnce = { h1: 6, multiplexed: 32 }
 
   // What the box said of a block: its HTML, a final refusal (a 4xx), or nothing decided (no answer, or a 5xx).
-  export type Asked = { readonly type: "Drawn"; readonly html: string } | { readonly type: "Refused" } | { readonly type: "Unreached" }
+  type Asked = { readonly type: "Drawn"; readonly html: string } | { readonly type: "Refused" } | { readonly type: "Unreached" }
 
   type Answered = { readonly asked: Asked; readonly join: Copy | null }
 
@@ -76,7 +67,8 @@ export namespace rendered {
   // readings of the page want it at once.
   const flying = new Map<table.Key, Promise<Answered>>()
 
-  // `through` for many at once, in one read and one write of the device.
+  // For each ask, the value the device keeps under `k`, or the box's answer, joined under the key the box names it by: one
+  // read and one write of the device.
   export const throughAll = async (
     store: Store,
     asks: readonly { readonly k: table.Key | null; readonly ask: () => Promise<BlockRender> }[],
@@ -141,7 +133,7 @@ export namespace rendered {
       r.onerror = () => no(new Error(String(r.error)))
     })
 
-  export type Effects = {
+  type Effects = {
     readonly budget: number
     readonly now: () => number
     readonly blocks: Blocks
@@ -241,15 +233,9 @@ export namespace rendered {
   export const device = (core: Core, admit: Admit): Device =>
     indexed({ budget: BUDGET, now: Date.now, blocks: new core.Blocks(), admit })
 
-  export type Asking = {
-    readonly get: (ks: readonly table.Key[]) => Promise<(string | null)[]>
-    readonly join: (copies: readonly Copy[]) => Promise<table.Key[]>
-    readonly usage: () => Promise<Usage>
-  }
-
   // The page's blocks: the worker's, asked for each draw. The page keeps none, so an erasure the worker swept is gone
   // from every page at its next draw.
-  export const viaWorker = (ask: Asking): Store => ({
+  export const viaWorker = (ask: Store): Store => ({
     get: ks => ask.get(ks).catch(() => ks.map(() => null)),
     join: async cs => {
       const findings = await ask.join(cs).catch(() => [])

@@ -6,7 +6,7 @@ import { test } from "node:test"
 import assert from "node:assert/strict"
 
 import wipe from "../src/app/wipe"
-import { SLUG, forAll } from "./gen"
+import { SLUG, forAll, flushed } from "./gen"
 import type { Rng } from "./gen"
 
 type Seen = { dropped: string[]; uncached: string[]; forgot: number; native: number; reloaded: number; sealed: number; sealedFirst: boolean; marked: boolean; stuck: number }
@@ -93,8 +93,6 @@ const page = (b: Browser, cut: number) => {
   return { fx, count }
 }
 
-const settle = () => new Promise(resolve => setTimeout(resolve, 0))
-
 const browserOf = (r: Rng): Browser => ({
   databases: new Set([...wipe.known(), ...r.array(r.int(4), () => r.string(SLUG, 1 + r.int(8)))]),
   caches: new Set(r.array(r.int(3), () => r.string(SLUG, 1 + r.int(8)))),
@@ -115,7 +113,7 @@ test("law: a wipe a reload cuts short at every step is finished by the next load
     for (let cut = 3; cut <= whole.count.ran; cut += 1) {
       const held = copy(b)
       void wipe.all(page(held, cut).fx, "Gone")
-      await settle()
+      await flushed()
       // The load after it, with nothing to stop it, finishes what is marked; a page with no mark wipes nothing.
       const next = page(held, Infinity).fx
       if (next.marked().type === "Begun") await wipe.all(next, "Resumed")
@@ -158,7 +156,7 @@ test("law: a page told of another tab's mark while it is set seals first and wip
     fx.mark()
     wipe.page(fx).heard()
     runs.push(
-      settle().then(() => {
+      flushed().then(() => {
         assert.equal(seen.sealedFirst, true, "sealed before anything is cleared or deleted")
         assert.deepEqual(new Set(seen.dropped), new Set([...wipe.known(), ...names]))
         assert.equal(seen.reloaded, 1)
@@ -174,7 +172,7 @@ test("law: a page told after the mark cleared, a frozen or cached tab hearing it
   told.heard()
   told.heard()
   told.gone()
-  await settle()
+  await flushed()
   assert.deepEqual(seen.dropped, [], "the new device's databases stay")
   assert.deepEqual(seen.uncached, [])
   assert.equal(seen.forgot, 0, "and its storage")
@@ -211,7 +209,7 @@ test("a page shown again from the back and forward cache wipes while the mark is
   const marked = effects([], [], new Set())
   marked.fx.mark()
   await wipe.page(marked.fx).shown()
-  await settle()
+  await flushed()
   assert.equal(marked.seen.reloaded, 1)
   assert.ok(marked.seen.forgot > 0, "a marked wipe runs")
 })
@@ -219,7 +217,7 @@ test("a page shown again from the back and forward cache wipes while the mark is
 test("a page wipes once: a load with no mark wipes nothing, a marked load wipes, and a told page or a second answer reloads nothing more", async () => {
   const unmarked = effects([], [], new Set())
   wipe.page(unmarked.fx).resume()
-  await settle()
+  await flushed()
   assert.equal(unmarked.seen.reloaded, 0)
   const { fx, seen } = effects([], [], new Set())
   fx.mark()
@@ -227,7 +225,7 @@ test("a page wipes once: a load with no mark wipes nothing, a marked load wipes,
   p.resume()
   p.heard()
   p.gone()
-  await settle()
+  await flushed()
   assert.equal(seen.reloaded, 1)
 })
 

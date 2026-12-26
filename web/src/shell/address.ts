@@ -6,7 +6,6 @@ import app from "../app/app"
 import data from "../algebra/data"
 import routelog from "./routelog"
 import source from "../algebra/source"
-import desk from "./desk"
 import type { Navigate, Route } from "../wire/generated/pages"
 
 export namespace address {
@@ -41,12 +40,6 @@ export namespace address {
 
   // A move the application asked for, or the shell's own.
   export const navigate = (to: Navigate<string>): void => (to.type === "Push" ? pushed(to.url) : replaced(to.url))
-
-  // The views module's printer of a route (`Route::href`), once it has loaded.
-  let printer: Promise<(route: Route) => string> = new Promise(() => {})
-
-  // To a page's own address, its workspace's tiles read from it.
-  export const go = (route: Route): void => void printer.then(print => pushed(print(route)))
 
   // Back within the log; a place opened cold has nothing behind it, so back is the fallback, in its stead.
   export const back = (fallback: string): void => {
@@ -102,8 +95,6 @@ export namespace address {
   export const named = (name: string): void => {
     OPEN = `${name}:open`
   }
-  export const open = (from: Element, href: string): void =>
-    void from.dispatchEvent(new CustomEvent<string>(OPEN, { bubbles: true, cancelable: true, detail: href }))
   const asked = (e: Event): string | null => (e instanceof CustomEvent && typeof e.detail === "string" && !e.defaultPrevented ? e.detail : null)
   export const hearOpens = (on: EventTarget, heard: (href: string, e: Event) => void): void =>
     on.addEventListener(OPEN, e => {
@@ -113,9 +104,8 @@ export namespace address {
 
   // The first place is the address the tab was opened at: a deep link is an address printed. A link followed or an open
   // asked outside every tile (the bar, a crumb) is handed to `requested` as a new entry.
-  export const install = (requested: (to: Navigate<string>) => void, views: Promise<desk.Asks>): string => {
+  export const install = (requested: (to: Navigate<string>) => void): string => {
     window.history.scrollRestoration = "manual"
-    printer = views.then(glue => (route: Route) => desk.ask(glue, { type: "Href", route }))
     const first = window.location.hash
     window.addEventListener("popstate", e => moved(e.state))
     window.addEventListener("hashchange", () => moved(window.history.state))

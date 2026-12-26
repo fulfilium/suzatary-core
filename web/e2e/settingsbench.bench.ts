@@ -9,7 +9,7 @@
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 
-import { BASE, PHONE, suite, WRITE_BASE } from "./harness";
+import { BASE, PHONE, suite, WRITE_BASE, median } from "./harness";
 
 const app = await suite("settingsbench", PHONE);
 const RUNS = Number(process.env["SUZATARY_SETTINGSBENCH_RUNS"] ?? "9");
@@ -37,7 +37,6 @@ const firstDraw = async (): Promise<readonly [number, Parts]> => {
   return [await app.page.evaluate<number>(drawn), await app.page.evaluate<Parts>(parts)];
 };
 
-const median = (xs: readonly number[]): number => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)] ?? NaN;
 const spread = (xs: readonly number[]): readonly [number, number] => [Math.min(...xs), Math.max(...xs)];
 
 await app.page.beforeEveryDocument(LINES);

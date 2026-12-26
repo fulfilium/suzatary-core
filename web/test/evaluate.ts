@@ -3,6 +3,7 @@
 
 import type { Chains, Core, Linker, Named, Todos } from "../src/stores/core"
 import { objectsOf } from "../src/stores/core"
+import lo from "../src/algebra/lo"
 import d from "../src/wire/decoder"
 import payload from "../src/wire/generated/payload"
 import type { SpecNode } from "../src/wire/generated/wire"
@@ -77,7 +78,11 @@ const Bound: d.Decoder<Bound> = d.alt(Binding, arr(nullable(Binding)));
 const CoreEnv = obj<CoreEnv>({ outcomes: rec(Bound), tended: rec(strs) });
 // The core prints a register's frontier of one as the value alone; read once, it is always the frontier.
 const frontier = <A>(a: d.Decoder<A>): d.Decoder<readonly A[]> => d.alt(d.map(a, (x) => [x]), arr(a));
-const Knot = d.tuple(str, nullable(num));
+const pair =
+  <A, B>(a: d.Decoder<A>, b: d.Decoder<B>): d.Decoder<[A, B]> =>
+  (u) =>
+    Array.isArray(u) && u.length === 2 ? lo.bind(a(u[0]), (x) => lo.map(b(u[1]), (y) => [x, y])) : lo.error("expected a pair");
+const Knot = pair(str, nullable(num));
 const Marker = obj<Marker>({ at: str, kind: str, actor: str, hash: str });
 const HistoryStep = obj<HistoryStep>({ at: str, binding: nullable(Bound) });
 const CoreHistory = obj<CoreHistory>({ bindings: rec(arr(HistoryStep)), tended: rec(strs) });

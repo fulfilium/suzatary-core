@@ -5,17 +5,14 @@
 
 import { test } from "node:test"
 import assert from "node:assert/strict"
-import { createRequire } from "node:module"
 
-import type { Core } from "../src/stores/core"
 import memo from "../src/algebra/memo"
 import table from "../src/algebra/table"
+import { core } from "./core"
+import folds from "./folds"
 import type { Rng } from "./gen"
 import { forAll } from "./gen"
 
-const built = process.env["SUZATARY_PRODROME_WASM"]
-if (built === undefined || built === "") throw new Error("SUZATARY_PRODROME_WASM is unset — run scripts/web-test.sh")
-const core = createRequire(import.meta.url)(`${built}/nodejs/prodrome.js`) as Core
 const named: memo.Namer = (own, kids) => core.memo_name(own, kids)
 
 type Node = memo.Tree<number>
@@ -69,12 +66,12 @@ const edited = (n: Node, at: Map<number, Edit>, label: () => number): [Node, Set
 }
 
 // Two algebras with one result type, so they share a cache and only their names keep their entries apart.
-const sum = memo.pointwise<number, number>(named("sum", []), (v, rs) => rs.reduce((a, b) => a + b, v))
-const weigh = memo.pointwise<number, number>(named("weigh", []), (v, rs) => rs.reduce((acc, r, i) => (acc * 31 + r * (i + 1)) % 1_000_000_007, v + 7))
+const sum = folds.pointwise<number, number>(named("sum", []), (v, rs) => rs.reduce((a, b) => a + b, v))
+const weigh = folds.pointwise<number, number>(named("weigh", []), (v, rs) => rs.reduce((acc, r, i) => (acc * 31 + r * (i + 1)) % 1_000_000_007, v + 7))
 
 // A table that drops what the draw picks between folds, beside the bounded one.
 const dropping = (r: Rng): table.Table<number> & { readonly thin: () => void } => {
-  const t = table.of<number>(table.keep())
+  const t = table.of<number>(table.lru(Infinity))
   return { ...t, thin: () => t.pairs().forEach(([k]) => r.bool() && t.remove(k)) }
 }
 
@@ -86,7 +83,7 @@ test("the memoised fold is the fold, whatever the cache dropped", () =>
     const bounded = table.of<number>(table.lru(r.int(8)))
     for (let round = 0; round < 1 + r.int(3); round += 1) {
       for (const alg of [sum, weigh]) {
-        const want = memo.plain(alg, t)
+        const want = folds.plain(alg, t)
         assert.equal(memo.fold(alg, t, dropped)[0], want)
         assert.equal(memo.fold(alg, t, bounded)[0], want)
       }
@@ -98,14 +95,14 @@ test("the memoised fold is the fold, whatever the cache dropped", () =>
 test("a key holding two values is computed, never chosen, and reported where the fold met it", () =>
   forAll(128, r => {
     const t = build(shape(r), labels(Number.MAX_SAFE_INTEGER))
-    const cache = table.of<number>(table.keep())
+    const cache = table.of<number>(table.lru(Infinity))
     memo.fold(sum, t, cache)
     const all = [...names(t)]
     const forged = new Set(all.filter(() => r.bool(0.3)))
     cache.join([...forged].map(n => [table.key(sum.name, n), -1] as const))
     const [v, report] = memo.fold(sum, t, cache)
-    assert.equal(v, memo.plain(sum, t))
-    const found = new Set(memo.names(report, "Finding"))
+    assert.equal(v, folds.plain(sum, t))
+    const found = new Set(folds.names(report, "Finding"))
     for (const n of found) assert.ok(forged.has(n), `${n} was not forged`)
     if (forged.has(t.name)) assert.ok(found.has(t.name), "the root's finding was used")
     assert.ok(memo.byDepth(report).every(c => c.findings >= 0))
@@ -119,11 +116,11 @@ test("an edit computes exactly its spine, each node once, and hits at the top of
   forAll(128, r => {
     const label = labels(Number.MAX_SAFE_INTEGER)
     const t = build(shape(r), label)
-    const cache = table.of<number>(table.keep())
+    const cache = table.of<number>(table.lru(Infinity))
     memo.fold(sum, t, cache)
     const [after, changed] = edited(t, edits(r, t), label)
     const [v, report] = memo.fold(sum, after, cache)
-    assert.equal(v, memo.plain(sum, after))
+    assert.equal(v, folds.plain(sum, after))
     const seen = report.visits.map(x => `${x.name} ${x.depth} ${x.outcome}`)
     assert.equal(new Set(seen).size, seen.length, "a node looked at twice")
     assert.deepEqual([...seen].sort(), expected(after, changed).sort())
@@ -137,12 +134,12 @@ test("with subtrees shared, a fold computes exactly the names it has not seen, e
   forAll(128, r => {
     const label = labels(3)
     const t = build(shape(r), label)
-    const cache = table.of<number>(table.keep())
+    const cache = table.of<number>(table.lru(Infinity))
     memo.fold(weigh, t, cache)
     const after = edited(t, edits(r, t), label)[0]
     const [v, report] = memo.fold(weigh, after, cache)
-    assert.equal(v, memo.plain(weigh, after))
-    const computed = memo.names(report, "Computed")
+    assert.equal(v, folds.plain(weigh, after))
+    const computed = folds.names(report, "Computed")
     const before = names(t)
     assert.equal(new Set(computed).size, computed.length, "a name computed twice")
     assert.deepEqual(new Set(computed), new Set([...names(after)].filter(n => !before.has(n))))
@@ -161,8 +158,8 @@ test("a wave holds only nodes whose children are known, so one apply per wave is
     const t = build(shape(r), labels(Number.MAX_SAFE_INTEGER))
     const waves: number[] = []
     const counted: memo.Algebra<number, number> = { name: named("counted", []), apply: ls => (waves.push(ls.length), sum.apply(ls)) }
-    const [v, report] = memo.fold(counted, t, table.of<number>(table.keep()))
-    assert.equal(v, memo.plain(sum, t))
+    const [v, report] = memo.fold(counted, t, table.of<number>(table.lru(Infinity)))
+    assert.equal(v, folds.plain(sum, t))
     assert.deepEqual(waves, report.waves.map(w => w.nodes))
   }))
 
@@ -172,7 +169,7 @@ type Seq = memo.Tree<number | null>
 const item = (v: number): Seq => memo.node(named, `item ${v}`, v, [])
 const chunk = (kids: Seq[]): Seq => memo.node(named, "chunk", null, kids)
 const balanced = (vs: readonly number[]): Seq | undefined => memo.balance(vs.map(item), s => s.name, chunk)
-const elements = memo.pointwise<number | null, number[]>(named("elements", []), (v, rs) => (v === null ? rs.flat() : [v]))
+const elements = folds.pointwise<number | null, number[]>(named("elements", []), (v, rs) => (v === null ? rs.flat() : [v]))
 const depth = (s: Seq): number => s.kids.reduce((d, k) => Math.max(d, depth(k) + 1), 0)
 
 type SeqEdit = { readonly type: "Replace"; readonly at: number; readonly v: number } | { readonly type: "Insert"; readonly at: number; readonly v: number } | { readonly type: "Remove"; readonly at: number }
@@ -192,7 +189,7 @@ test("a balanced sequence folds back to the sequence", () =>
     const vs = r.array(r.int(600), () => r.int(64))
     const t = balanced(vs)
     if (t === undefined) return assert.equal(vs.length, 0)
-    assert.deepEqual(memo.fold(elements, t, table.of(table.keep()))[0], vs)
+    assert.deepEqual(memo.fold(elements, t, table.of(table.lru(Infinity)))[0], vs)
   }))
 
 test("the shape is the elements: an edit and its undoing build the tree the sequence had", () =>
@@ -214,11 +211,11 @@ test("one edit to a balanced sequence computes a spine logarithmic in its length
     const t = balanced(after) as Seq
     const bound = 4 * Math.ceil(Math.log2(vs.length + 1))
     assert.ok(depth(t) <= bound, `depth ${depth(t)} over ${bound}`)
-    const cache = table.of<number[]>(table.keep())
+    const cache = table.of<number[]>(table.lru(Infinity))
     memo.fold(elements, before, cache)
     const [v, report] = memo.fold(elements, t, cache)
     assert.deepEqual(v, after)
-    const computed = memo.names(report, "Computed").length
+    const computed = folds.names(report, "Computed").length
     assert.ok(computed <= bound, `${computed} computed of ${vs.length} elements`)
   }))
 
@@ -242,7 +239,7 @@ test("cut by identity, an element's new content renames exactly its path to the 
     const path = (s: Seq, i: number): string[] => {
       let k = i
       for (const kid of s.kids) {
-        const n = memo.plain(elements, kid).length
+        const n = folds.plain(elements, kid).length
         if (k < n) return [s.name, ...path(kid, k)]
         k -= n
       }
@@ -258,8 +255,8 @@ test("equal elements still balance", () =>
     const t = balanced(vs) as Seq
     const bound = Math.ceil(Math.log(vs.length) / Math.log(memo.WIDEST)) + 1
     assert.ok(depth(t) <= bound, `depth ${depth(t)} over ${bound}`)
-    const cache = table.of<number[]>(table.keep())
+    const cache = table.of<number[]>(table.lru(Infinity))
     memo.fold(elements, t, cache)
-    const computed = memo.names(memo.fold(elements, balanced([...vs, v]) as Seq, cache)[1], "Computed").length
+    const computed = folds.names(memo.fold(elements, balanced([...vs, v]) as Seq, cache)[1], "Computed").length
     assert.ok(computed <= 2 * (bound + 1), `${computed} computed`)
   }))
