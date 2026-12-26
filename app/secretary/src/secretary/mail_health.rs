@@ -69,8 +69,8 @@ impl<'a> Subject<'a> {
     }
 }
 
-/// The register as a reading at `now`. A failure younger than its class's bound is unread, and a
-/// register that names no account or device says nothing.
+/// The register as a reading at `now`. A failure younger than its class's bound is unread. A
+/// register that holds nothing at all says nothing, so a lost one closes no row.
 #[must_use]
 pub fn reading(healths: &Healths<SourceKey>, now: Instant, zone: Zone) -> Reading<Evidence> {
     let said: BTreeMap<String, Verdict<Evidence>> = healths
@@ -87,7 +87,7 @@ pub fn reading(healths: &Healths<SourceKey>, now: Instant, zone: Zone) -> Readin
             Some((subject.todo(), verdict))
         })
         .collect();
-    let families: &[&str] = if said.is_empty() {
+    let families: &[&str] = if healths.readings().next().is_none() {
         &[]
     } else {
         &[MAIL, DEVICE]
