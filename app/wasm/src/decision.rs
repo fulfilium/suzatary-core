@@ -1,39 +1,65 @@
-//! What a person decided on this device, as the journal keeps it: an answer or an ask whose event
-//! is a function of the decision alone. A typed value is sealed to the card's key when the
+//! What a person decided on this device, as the journal keeps it. A decision reads no store when it
+//! is made; the store it is for spells its events when it settles. A typed value is sealed to the card's key when the
 //! decision is made, so the journal never holds it.
 
 use prodrome_data::event::{Actor, canonical};
+use prodrome_data::sign::Signature;
 use std::collections::BTreeMap;
+use suzatary_api::wire::TodoWrite;
 use suzatary_inbox::secretary::inbox::ProposalId;
 use suzatary_inbox::secretary::inbox_event::{InboxEvent, Said};
 use suzatary_inbox::secretary::sealed_value::CardPublic;
 use suzatary_inbox::secretary::tap_answer::TapAnswer;
-
 use suzatary_store::replica::journal::{self, Hold, Seen, Tried, reading};
 use suzatary_stores::asks::{AskEvent, read, waits};
-use suzatary_topics::wire::topics::CardStanding;
+use suzatary_topics::wire::topics::{CardStanding, TopicWrite};
 use wasm_bindgen::prelude::*;
 
-use crate::Proposals;
 use crate::asks::{Asks, Spelled, ask_from};
 use crate::lifecycle::instant;
 use crate::seal::Drawn;
+use crate::signatures::{enrolment, key_of};
+use crate::spelled::Setting;
+use crate::topics::{owner_of, write_of};
+use crate::{Proposals, Todos};
 use crate::{json, parsed, refused};
 
 /// A decision as the journal keeps its print. `at` is the caller's claim and nothing clamps it.
 #[derive(serde::Serialize, serde::Deserialize)]
+pub(crate) struct Decision {
+    pub(crate) at: String,
+    pub(crate) actor: String,
+    #[serde(flatten)]
+    pub(crate) chose: Chose,
+}
+
+/// What the person chose. An answer and an ask are one event whatever their store holds; the others
+/// are spelled over the store they write to, each time that store settles.
+#[derive(serde::Serialize, serde::Deserialize)]
 #[serde(tag = "type", deny_unknown_fields)]
-enum Decision {
+pub(crate) enum Chose {
     Answer {
         proposal: String,
-        at: String,
-        actor: String,
         answer: TapAnswer,
     },
     Ask {
         ask: Spelled,
-        at: String,
-        actor: String,
+    },
+    Write {
+        to: Setting,
+        write: TodoWrite,
+    },
+    Topic {
+        write: TopicWrite,
+    },
+    /// The device card `proposal` answered by vouching for `key`, which asks to write as
+    /// `writes_as`. The registration signed is the first chain's, so it is read when the row
+    /// settles.
+    Vouch {
+        proposal: String,
+        note: String,
+        writes_as: String,
+        key: String,
     },
 }
 
@@ -56,34 +82,63 @@ enum Typed {
 }
 
 impl Decision {
-    /// The event this decision is as an object of its store.
+    /// The event of an answer or an ask as an object of its store.
     fn event(&self) -> Result<String, JsError> {
-        match self {
-            Decision::Answer {
-                proposal,
-                at,
-                actor,
-                answer,
-            } => Ok(canonical(&InboxEvent {
-                proposal: ProposalId::new(proposal)
-                    .map_err(|e| refused(format!("proposal: {e}")))?,
-                at: instant(at)?,
-                actor: Actor::new(actor).map_err(|e| refused(format!("actor: {e}")))?,
-                said: Said::Tapped(answer.clone()),
-            })),
-            Decision::Ask { ask, at, actor } => Ok(canonical(&AskEvent::asked(
+        match &self.chose {
+            Chose::Answer { proposal, answer } => self.tapped(proposal, answer.clone()),
+            Chose::Ask { ask } => Ok(canonical(&AskEvent::asked(
                 ask_from(ask.clone())?,
-                instant(at)?,
-                Actor::new(actor).map_err(|e| refused(format!("actor: {e}")))?,
+                instant(&self.at)?,
+                actor_of(&self.actor)?,
             ))),
+            Chose::Write { .. } | Chose::Topic { .. } | Chose::Vouch { .. } => {
+                Err(refused("this decision is spelled over its store"))
+            }
         }
     }
 
-    /// Printed once the event it makes is known to be spellable.
-    fn printed(self) -> Result<String, JsError> {
-        self.event()?;
-        serde_json::to_string(&self).map_err(|e| refused(e.to_string()))
+    fn tapped(&self, proposal: &str, answer: TapAnswer) -> Result<String, JsError> {
+        Ok(canonical(&InboxEvent {
+            proposal: card_of(proposal)?,
+            at: instant(&self.at)?,
+            actor: actor_of(&self.actor)?,
+            said: Said::Tapped(answer),
+        }))
     }
+
+    /// Printed once all that no store has a say in is known to read.
+    fn printed(self) -> Result<String, JsError> {
+        instant(&self.at)?;
+        actor_of(&self.actor)?;
+        match &self.chose {
+            Chose::Answer { .. } | Chose::Ask { .. } => {
+                self.event()?;
+            }
+            Chose::Write { .. } => {}
+            Chose::Topic { write } => {
+                owner_of(&self.actor)?;
+                write_of(write)?;
+            }
+            Chose::Vouch {
+                proposal,
+                writes_as,
+                key,
+                ..
+            } => {
+                card_of(proposal)?;
+                enrolment(writes_as, key)?;
+            }
+        }
+        json(&self)
+    }
+}
+
+fn card_of(proposal: &str) -> Result<ProposalId, JsError> {
+    ProposalId::new(proposal).map_err(|e| refused(format!("proposal: {e}")))
+}
+
+fn actor_of(actor: &str) -> Result<Actor, JsError> {
+    Actor::new(actor).map_err(|e| refused(format!("actor: {e}")))
 }
 
 /// The decision of answering the card `proposal` with `tap`, as its print. A typed value is sealed
@@ -99,7 +154,7 @@ pub fn decide_answer(
     let answer = match parsed("a tap", tap)? {
         Taking::Plain(answer) => answer,
         Taking::Typed(Typed::Value { note, to, value }) => {
-            let card = ProposalId::new(proposal).map_err(|e| refused(format!("proposal: {e}")))?;
+            let card = card_of(proposal)?;
             let to = CardPublic::parse(&to).map_err(|e| refused(e.to_string()))?;
             let drawn = Drawn(std::sync::Mutex::new(entropy.to_vec()));
             let sealed = to
@@ -112,30 +167,77 @@ pub fn decide_answer(
             TapAnswer::Value { note, sealed }
         }
     };
-    Decision::Answer {
-        proposal: proposal.to_owned(),
+    Decision {
         at: at.to_owned(),
         actor: actor.to_owned(),
-        answer,
+        chose: Chose::Answer {
+            proposal: proposal.to_owned(),
+            answer,
+        },
     }
     .printed()
 }
 
-/// The decision of the ask `ask` (a page's spelling of it, as JSON).
+/// The decision of `chosen`, JSON of [`Chose`], as its print. It asks no store anything.
+#[wasm_bindgen]
+pub fn decide(chosen: &str, at: &str, actor: &str) -> Result<String, JsError> {
+    Decision {
+        at: at.to_owned(),
+        actor: actor.to_owned(),
+        chose: parsed("a decision", chosen)?,
+    }
+    .printed()
+}
+
+/// The decision of the ask `ask`, as its print.
 #[wasm_bindgen]
 pub fn decide_ask(ask: &str, at: &str, actor: &str) -> Result<String, JsError> {
-    Decision::Ask {
-        ask: parsed("an ask", ask)?,
+    Decision {
         at: at.to_owned(),
         actor: actor.to_owned(),
+        chose: Chose::Ask {
+            ask: parsed("an ask", ask)?,
+        },
     }
     .printed()
 }
 
-/// The event `decision` (a print of [`decide_answer`] or [`decide_ask`]) is as an object.
+/// The event `decision` (an answer or an ask) is as an object.
 #[wasm_bindgen]
 pub fn decision_event(decision: &str) -> Result<String, JsError> {
     parsed::<Decision>("a decision", decision)?.event()
+}
+
+/// The event of the vouch `decision`, with `signature` by the trusted `key` of the name
+/// [`Todos::vouching`] gave.
+#[wasm_bindgen]
+pub fn vouched(decision: &str, key: &str, signature: &str) -> Result<String, JsError> {
+    let decision: Decision = parsed("a decision", decision)?;
+    let Chose::Vouch { proposal, note, .. } = &decision.chose else {
+        return Err(refused("this decision vouches for no device"));
+    };
+    let answer = TapAnswer::Endorse {
+        note: note.clone(),
+        key: key_of(key)?,
+        signature: Signature::new(signature).map_err(|e| refused(format!("signature: {e}")))?,
+    };
+    decision.tapped(proposal, answer)
+}
+
+#[wasm_bindgen]
+impl Todos {
+    /// The name of the registration the vouch `decision` is for, in these objects' first prodrome:
+    /// what a trusted device signs.
+    pub fn vouching(&self, decision: &str) -> Result<String, JsError> {
+        let Decision {
+            chose: Chose::Vouch { writes_as, key, .. },
+            ..
+        } = parsed("a decision", decision)?
+        else {
+            return Err(refused("this decision vouches for no device"));
+        };
+        self.key_added(&writes_as, &key)
+    }
 }
 
 /// Where a decision stands and what its store's next settling does with it, from the row's
@@ -158,8 +260,8 @@ impl Asks {
     /// Whether the latest asking of the ask `decision` makes still waits for the box's answer, so
     /// asking again is no new ask and the box already holds what the decision says.
     pub fn waits_for(&self, decision: &str) -> Result<bool, JsError> {
-        let Decision::Ask { ask, .. } = parsed("a decision", decision)? else {
-            return Err(refused("an answer is no ask"));
+        let Chose::Ask { ask } = parsed::<Decision>("a decision", decision)?.chose else {
+            return Err(refused("this decision asks for nothing"));
         };
         let ask = ask_from(ask)?;
         let reading = self.0.reading()?.read().map_err(refused)?;
@@ -171,10 +273,12 @@ impl Asks {
 impl Proposals {
     /// Whether the card `decision` answers no longer asks, or is gone. Throws where the inbox does not read.
     pub fn card_ended(&self, decision: &str) -> Result<bool, JsError> {
-        let Decision::Answer { proposal, .. } = parsed("a decision", decision)? else {
-            return Err(refused("an ask has no card"));
+        let (Chose::Answer { proposal, .. } | Chose::Vouch { proposal, .. }) =
+            parsed::<Decision>("a decision", decision)?.chose
+        else {
+            return Err(refused("this decision answers no card"));
         };
-        let id = ProposalId::new(&proposal).map_err(|e| refused(format!("proposal: {e}")))?;
+        let id = card_of(&proposal)?;
         Ok(self.fold()?.get(&id).is_none_or(|object| {
             !suzatary_topics::secretary::readings::state(&object.reading)
                 .0
@@ -221,4 +325,31 @@ pub(crate) fn card_standings(
     own.into_iter()
         .map(|(proposal, standing)| (proposal, card_standing(standing)))
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const AT: &str = "2026-12-01T12:00:00";
+
+    /// A phone updated with a row in its journal still reads it, and it is the same event.
+    #[test]
+    fn a_row_kept_before_the_other_choices_reads_the_same() {
+        let card = "p0";
+        for row in [
+            format!(
+                r#"{{"type":"Answer","proposal":"{card}","at":"{AT}","actor":"ada","answer":{{"type":"Dismiss","reason":""}}}}"#
+            ),
+            format!(
+                r#"{{"type":"Ask","ask":{{"type":"Forget","fact":7}},"at":"{AT}","actor":"ada"}}"#
+            ),
+        ] {
+            let read: Decision = parsed("a decision", &row).expect("reads");
+            let event = read.event().expect("an event");
+            let again: Decision =
+                parsed("a decision", &read.printed().expect("printed")).expect("reads");
+            assert_eq!(again.event().expect("an event"), event);
+        }
+    }
 }

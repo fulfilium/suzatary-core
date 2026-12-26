@@ -58,18 +58,18 @@ section is the design of both.
 ### The sum
 
 A decision is the write a person chose, with its instant and its actor. `Decision` in
-`app/wasm/src/decision.rs` has two constructors and gains five:
+`app/wasm/src/decision.rs` keeps the choice as `Chose`, a sum of six; the
+lines add the last row here in their own change:
 
 | Constructor | What the person chose | What its event needs beside the decision |
 |---|---|---|
-| `Answer`, `Ask` | built | nothing |
-| `Act` | a lifecycle event on a todo, "Did it" (`Tended`) included | nothing |
-| `Write` | a form: add, update, edit, level, complete or cancel a todo | the chain's reading: an added todo's id is one no todo has |
-| `Revise` | confirm, undo or redo | the todo's history |
+| `Answer`, `Ask` | a tap on a card; an ask of the box | nothing |
+| `Write` | a write of one todo: add, update, edit, level, a lifecycle event ("Did it", `Tended`, included), confirm, undo or redo | the chain's reading: an added todo's id is one no todo has, and an undo inverts the last event |
 | `Topic` | add, remove or rename a topic | the topics' reading: no event where it already holds the write |
+| `Vouch` | a device card answered by vouching for its key | the first chain's reading, whose registration of the key is what the device signs |
 | `Line` | a rename, a question, a stop, an erasure or `Again` | the lines' reading, and random bytes for the seal |
 
-So the sentence "the event depends on the decision alone" holds for three of the seven, and nothing
+So the sentence "the event depends on the decision alone" holds for two of the six, and nothing
 may rest on it. Today the journal rests on it: it finds a decision's object by its event's id
 (`holds_event`).
 
@@ -218,7 +218,7 @@ alone.
 
 1. The rows' names, serial and lock, with `Answer` and `Ask` on them, and the property test.
 2. `Topic`, and `rebase` goes.
-3. `Act`, `Write` and `Revise`, and the waits of `chainsync.ts` go.
+3. `Write` and `Vouch`, and the waits of `chainsync.ts` go.
 4. `Line`, and the lines' second journal goes.
 5. The device's report names a chain as it names a store (`StoreName`).
 6. The hold of "Did it".

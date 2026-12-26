@@ -9,8 +9,10 @@ use suzatary_topics::secretary::topics::reading::MembershipEvent;
 use suzatary_topics::secretary::topics::reading::Reading;
 use suzatary_topics::secretary::topics::topic::Topic;
 use suzatary_topics::secretary::topics::write::{Planned, Write};
+use suzatary_topics::wire::topics::TopicWrite;
 use wasm_bindgen::prelude::*;
 
+use crate::decision::{Chose, Decision};
 use crate::lifecycle::instant;
 use crate::{json, parsed, refused};
 
@@ -40,37 +42,49 @@ impl TopicReading {
     /// `{type: "Add" | "Remove", target, topic}` or `{type: "Rename", from, to}`: none where it
     /// already does.
     pub fn plan(&self, write: &str, at: &str, actor: &str) -> Result<String, JsError> {
-        let write = write_of(write)?;
+        self.planned(&parsed("a topic write", write)?, at, actor)
+    }
+
+    /// The events, printed as a JSON array, the topic write `decision` still needs over this
+    /// reading: none where it already holds.
+    pub fn spell(&self, decision: &str) -> Result<String, JsError> {
+        let Decision { at, actor, chose } = parsed("a decision", decision)?;
+        let Chose::Topic { write } = chose else {
+            return Err(refused("this decision writes no topic"));
+        };
+        self.planned(&write, &at, &actor)
+    }
+}
+
+impl TopicReading {
+    pub(crate) fn planned(
+        &self,
+        write: &TopicWrite,
+        at: &str,
+        actor: &str,
+    ) -> Result<String, JsError> {
         let (at, actor) = (instant(at)?, owner_of(actor)?);
-        match write.plan(&self.0, at, &actor) {
+        match write_of(write)?.plan(&self.0, at, &actor) {
             Planned::Memberships(events) => json(&events.iter().map(canonical).collect::<Vec<_>>()),
             Planned::Aliases(events) => json(&events.iter().map(canonical).collect::<Vec<_>>()),
         }
     }
 }
 
-#[derive(serde::Deserialize)]
-#[serde(tag = "type", deny_unknown_fields)]
-enum Asked {
-    Add { target: String, topic: String },
-    Remove { target: String, topic: String },
-    Rename { from: String, to: String },
-}
-
-fn write_of(text: &str) -> Result<Write, JsError> {
-    let asked: Asked = parsed("a topic write", text)?;
+/// `asked`, with each target and topic read.
+pub(crate) fn write_of(asked: &TopicWrite) -> Result<Write, JsError> {
     Ok(match asked {
-        Asked::Add { target, topic } => Write::Add {
-            target: target_of(&target)?,
-            topic: topic_of(&topic)?,
+        TopicWrite::Add { target, topic } => Write::Add {
+            target: target_of(target)?,
+            topic: topic_of(topic)?,
         },
-        Asked::Remove { target, topic } => Write::Remove {
-            target: target_of(&target)?,
-            topic: topic_of(&topic)?,
+        TopicWrite::Remove { target, topic } => Write::Remove {
+            target: target_of(target)?,
+            topic: topic_of(topic)?,
         },
-        Asked::Rename { from, to } => Write::Rename {
-            from: topic_of(&from)?,
-            to: topic_of(&to)?,
+        TopicWrite::Rename { from, to } => Write::Rename {
+            from: topic_of(from)?,
+            to: topic_of(to)?,
         },
     })
 }
@@ -90,7 +104,7 @@ fn topic_of(text: &str) -> Result<Topic, JsError> {
     Topic::new(text).map_err(|e| refused(e.to_string()))
 }
 
-fn owner_of(text: &str) -> Result<Owner, JsError> {
+pub(crate) fn owner_of(text: &str) -> Result<Owner, JsError> {
     let actor = Actor::new(text).map_err(|e| refused(format!("actor: {e}")))?;
     Owner::new(actor).map_err(|e| refused(e.to_string()))
 }

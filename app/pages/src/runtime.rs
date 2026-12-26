@@ -4,6 +4,8 @@
 use prodrome_json::FromJson;
 use prosopon::{Never, Slot};
 use serde::Serialize;
+pub(crate) use suzatary_api::wire::{Lifecycle, Revision};
+pub use suzatary_topics::wire::topics::TopicWrite;
 use ts_rs::TS;
 use viewtree::asks::Handle;
 use viewtree::{Beside, Subs, Text};
@@ -650,25 +652,6 @@ pub(crate) enum Act {
     Topic { write: TopicWrite },
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, FromJson, TS)]
-#[serde(tag = "type")]
-pub(crate) enum Revision {
-    /// Take the latest unconfirmed record as this login's own.
-    Confirm {
-        note: String,
-    },
-    Undo,
-    Redo,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, FromJson, TS)]
-pub(crate) enum Lifecycle {
-    Completed,
-    Tended,
-    Cancelled,
-    Reopened,
-}
-
 /// The moment an act is said to have happened.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, FromJson, TS)]
 #[serde(tag = "type")]
@@ -713,14 +696,6 @@ pub(crate) enum Answering {
 pub(crate) struct Endorsement {
     pub(crate) key: String,
     pub(crate) signature: String,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, FromJson, TS)]
-#[serde(tag = "type")]
-pub enum TopicWrite {
-    Add { target: String, topic: String },
-    Remove { target: String, topic: String },
-    Rename { from: String, to: String },
 }
 
 /// The value a typed answer carries, which the page never holds.
