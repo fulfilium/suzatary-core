@@ -559,6 +559,55 @@ fn written(n: usize) -> Vec<Object> {
         .collect()
 }
 
+/// Of two writes the box has not taken, a later epoch strands the one over the object it dropped
+/// and leaves the other, which is why only a stranded write is let go: one let go is never sent
+/// again under its name.
+#[test]
+fn a_later_epoch_strands_only_the_writes_over_what_it_dropped() {
+    let store = written(6);
+    let genesis = *store[0].name();
+    let (box_held, own): (Vec<Object>, Vec<Object>) = store
+        .into_iter()
+        .partition(|o| o.rests_on().iter().all(|p| *p == genesis));
+    let dropped = *box_held.last().expect("a write").name();
+    let after: Vec<Object> = box_held[..box_held.len() - 1].to_vec();
+    let mut tab = Objects::default();
+    tab.piece(
+        served(&box_held, box_held.clone(), OLD),
+        Policy::default(),
+        1,
+    );
+    tab.land();
+    tab.apply(&Objects::writing(own.clone()));
+    assert_eq!(
+        tab.stranded(),
+        Vec::<&Object>::new(),
+        "the box holds what each rests on"
+    );
+
+    tab.start_over();
+    tab.piece(served(&after, after.clone(), LATER), Policy::default(), 2);
+    tab.land();
+    let over: BTreeSet<Hash> = own
+        .iter()
+        .filter(|o| o.rests_on().contains(&dropped))
+        .map(|o| *o.name())
+        .collect();
+    let stranded: BTreeSet<Hash> = tab.stranded().into_iter().map(|o| *o.name()).collect();
+    assert!(!over.is_empty() && over.len() < own.len());
+    assert_eq!(stranded, over);
+
+    tab.apply(&tab.letting_go(&stranded));
+    tab.apply(&Objects::writing(own.clone()));
+    let unsent: BTreeSet<Hash> = tab.unsent().into_iter().map(|o| *o.name()).collect();
+    let rest: BTreeSet<Hash> = own
+        .iter()
+        .map(|o| *o.name())
+        .filter(|n| !over.contains(n))
+        .collect();
+    assert_eq!(unsent, rest);
+}
+
 /// `refused` and everything among `own` resting on one of them.
 fn resting_on<'o>(own: &'o [Object], refused: &BTreeSet<Hash>) -> BTreeSet<&'o Hash> {
     let mut out: BTreeSet<&Hash> = own

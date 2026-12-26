@@ -1391,3 +1391,45 @@ fn a_refused_question_of_an_erased_topic_has_a_page() {
     assert!(tab.refused_topics(Seeking::Pulled).is_empty());
     assert!(tab.rulings(&topic).is_empty(), "the record goes");
 }
+
+/// A line that rests on one the box took and a rewrite then took away is to be sealed again,
+/// whichever reaches the tab first: the later epoch's rows, or the device's record that the box
+/// took the line below. The line the box took is never among them.
+#[test]
+fn a_line_over_one_a_rewrite_took_away_is_stranded_in_either_order() {
+    let lines = opened_box();
+    let mut tab = pulled(&lines);
+    let ada = suzatary_testkit::world::ada();
+    let (owned, first) = sealed(&mut tab, say("Is the permit due?"), 1, &fixed(17));
+    handed_over(&lines, &owned[0].node, &ada);
+    let epoch = skeleton(&lines).epoch;
+    let _ = tab.answered(vec![(first, Answer::Taken { epoch })]);
+    let (_, second) = sealed(&mut tab, say("And the fee?"), 2, &fixed(27));
+    let (_, third) = sealed(&mut tab, say("And the form?"), 3, &fixed(37));
+    let row: Vec<_> = tab.own().iter().cloned().collect();
+    assert_eq!(tab.stranded(), [], "the box may hold it, unpulled");
+
+    let mut rewritten = skeleton(&opened_box());
+    rewritten.epoch += 1;
+    let mut records_first = pulled(&lines);
+    let _ = records_first.take_own(&row);
+    let _ = records_first.start_over();
+    assert_eq!(records_first.stranded(), [], "the epoch is not whole");
+    take_piece(&mut records_first, rewritten.clone(), 3);
+    let _ = records_first.land();
+    let mut rows_first =
+        HeldReplica::pulled(|_| Ok::<_, NotAnAnswer>(rewritten.clone())).expect("the tab pulled");
+    let _ = rows_first.take_own(&row);
+    assert_eq!(
+        records_first.stranded(),
+        [second, third],
+        "the records, then the epoch"
+    );
+    assert_eq!(
+        rows_first.stranded(),
+        [second, third],
+        "the epoch, then the records"
+    );
+    let _ = rows_first.acted(&[second].into());
+    assert_eq!(rows_first.stranded(), [third], "one acted on is dealt with");
+}
