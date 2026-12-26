@@ -130,7 +130,7 @@ Object.assign(globalThis, {
       const held = topicStores[store]
       const adopted = posted.objects.map(literal => ({ hash: createHash("sha256").update(literal, "utf8").digest("hex"), literal })).filter(o => !held.some(h => h.hash === o.hash))
       held.push(...adopted)
-      return json({ heads: objectHeads(held), adopted: adopted.map(o => o.hash), already: [], refused: [], since: "Known", frontier: { digest: "8".repeat(64), count: held.length } } satisfies ReceiptPayload)
+      return json({ heads: objectHeads(held), adopted: adopted.map(o => o.hash), already: [], refused: [], since: "Known", frontier: { digest: "8".repeat(64), count: held.length }, epoch: 1 } satisfies ReceiptPayload)
     }
     if (store !== undefined) return json(objectsAnswer(topicStores[store], since))
     if (url.pathname === "/api/stores/lines/content") {

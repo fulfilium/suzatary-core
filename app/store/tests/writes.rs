@@ -4,9 +4,13 @@
 //! are what they would be had the replica never written F or anything resting on F; what stands
 //! holds no write of a gone prodrome, nor one resting on it; and the refusals name F exactly. A
 //! set the owner let go is taken back the same way, and names no refusal. Two replicas that write,
-//! hear answers and let go in any order converge when joined, a write the box took is never hidden,
-//! no write is held back unsaid, and a write is held back exactly while something under it is
-//! refused for good or let go.
+//! hear answers and let go in any order converge when joined, no write is held back unsaid, and a
+//! write is held back exactly while something under it is refused for good or let go.
+//!
+//! THE BRIDGE LAW: a write the box took in an epoch stands beside rows that landed at that epoch or an
+//! earlier one and do not hold it, and is over beside rows of a later one; a write never taken is
+//! never dropped, whatever lands; and a print, which keeps of a write that is over its name alone,
+//! joins as the replica it prints.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -89,7 +93,9 @@ fn answer(n: u8) -> Answer {
             kind: Refusal::Final,
             reason: "never".to_owned(),
         },
-        3 => Answer::Taken,
+        3 => Answer::Taken {
+            epoch: u64::from(n / 5 % 4),
+        },
         _ => Answer::LetGo,
     }
 }
@@ -132,8 +138,8 @@ proptest! {
         never.write(own.iter().filter(|n| !taken_back.contains(&n.name)).cloned().collect());
 
         let gone: BTreeSet<Hash> = (0..3).filter(|i| dropped[*i]).map(prodrome).collect();
-        prop_assert_eq!(names(refused.believed(in_rows, &gone)), names(never.believed(in_rows, &gone)));
-        let marked: BTreeSet<Hash> = refused.standing(in_rows, &gone).into_iter().filter(|o| o.answer.refusal().is_some()).map(|o| o.node.name).collect();
+        prop_assert_eq!(names(refused.believed(in_rows, 0, &gone)), names(never.believed(in_rows, 0, &gone)));
+        let marked: BTreeSet<Hash> = refused.standing(in_rows, 0, &gone).into_iter().filter(|o| o.answer.refusal().is_some()).map(|o| o.node.name).collect();
         prop_assert!(marked.is_subset(&f), "only a write the box refused for good is marked");
         prop_assert_eq!(names(refused.unsent(in_rows)), names(never.unsent(in_rows)));
         let of_gone: BTreeSet<Hash> = own
@@ -147,7 +153,7 @@ proptest! {
             .map(|n| n.name)
             .filter(|n| !taken_back.contains(n) && !lost.contains(n))
             .collect();
-        prop_assert_eq!(names(never.believed(in_rows, &gone)), standing);
+        prop_assert_eq!(names(never.believed(in_rows, 0, &gone)), standing);
         prop_assert_eq!(names(refused.refusals().into_iter().map(|(n, _, _)| n)), taken_back.clone());
         // Stored, a refusal is the box's alone: what rests on one is held back by derivation.
         let refused_now: BTreeSet<Hash> = refused
@@ -187,7 +193,7 @@ proptest! {
         let mut never = Writes::default();
         never.write(own.iter().filter(|n| !taken_back.contains(&n.name)).cloned().collect());
 
-        prop_assert_eq!(names(let_go.believed(in_rows, &BTreeSet::new())), names(never.believed(in_rows, &BTreeSet::new())));
+        prop_assert_eq!(names(let_go.believed(in_rows, 0, &BTreeSet::new())), names(never.believed(in_rows, 0, &BTreeSet::new())));
         prop_assert_eq!(names(let_go.unsent(in_rows)), names(never.unsent(in_rows)));
         prop_assert!(let_go.refusals().is_empty());
         prop_assert_eq!(names(let_go.untaken().map(|o| &o.node)), names(never.untaken().map(|o| &o.node)));
@@ -348,9 +354,8 @@ fn run(writes: &mut Writes<Bare>, all: &[Bare], steps: &[Step]) -> Vec<Vec<Own<B
                     .collect();
                 let moved = writes.let_go(&BTreeSet::from([all[*i].name]));
                 for o in &moved {
-                    assert_ne!(
-                        before.get(&o.node.name),
-                        Some(&Answer::Taken),
+                    assert!(
+                        !matches!(before.get(&o.node.name), Some(Answer::Taken { .. })),
                         "a taken write is let go"
                     );
                 }
@@ -364,14 +369,16 @@ proptest! {
     #![proptest_config(ProptestConfig::with_cases(20_000))]
 
     /// Two replicas from one start, each writing, hearing answers and letting go in its own order,
-    /// joined either way, hold the same writes; in the join a write the box took stands, a write let
-    /// go stands nowhere and is never posted, and every write that does not stand is a refusal named.
+    /// joined either way, hold the same writes; in the join a write the box took stands until rows of
+    /// a later epoch land, a write let go stands nowhere and is never posted, and every other write
+    /// that does not stand is a refusal named.
     #[test]
-    fn law_two_replicas_converge_a_taken_write_is_never_hidden_and_nothing_is_held_back_unsaid(
+    fn law_two_replicas_converge_a_taken_write_bridges_and_nothing_is_held_back_unsaid(
         parents in prop::collection::vec(prop::collection::vec(any::<bool>(), 8), 1..8),
         start in prop::collection::vec(step(8), 0..6),
         a in prop::collection::vec(step(8), 0..10),
         b in prop::collection::vec(step(8), 0..10),
+        landed in 0u64..5,
     ) {
         let all = dag(&parents);
         let fit = |s: &[Step]| -> Vec<Step> {
@@ -423,19 +430,67 @@ proptest! {
         }
 
         let none = BTreeSet::new();
-        let standing: BTreeSet<Hash> = left.standing(|_| false, &none).into_iter().map(|o| o.node.name).collect();
+        let standing: BTreeSet<Hash> = left.standing(|_| false, landed, &none).into_iter().map(|o| o.node.name).collect();
         let unsent = names(left.unsent(|_| false));
         let refused = names(left.refusals().into_iter().map(|(n, _, _)| n));
         prop_assert_eq!(&refused, &back, "a write is held back only while something under it is refused or let go");
         for o in left.iter() {
             match o.answer {
-                Answer::Taken => prop_assert!(standing.contains(&o.node.name), "a taken write is hidden"),
+                Answer::Taken { epoch } => prop_assert_eq!(standing.contains(&o.node.name), landed <= epoch),
                 Answer::LetGo => prop_assert!(!standing.contains(&o.node.name) && !unsent.contains(&o.node.name)),
                 Answer::Unsent | Answer::Refused { .. } => prop_assert!(
                     standing.contains(&o.node.name) || refused.contains(&o.node.name),
                     "{} held back unsaid", o.node.name
                 ),
             }
+        }
+    }
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(20_000))]
+
+    /// A replica read back from its print, joined with one that slept since `start` or with one that
+    /// went on, reads as the replica printed would: the same writes stand, are believed, are posted
+    /// and are untaken, and no write that is over is posted again.
+    #[test]
+    fn law_a_print_joins_as_the_replica_it_prints(
+        parents in prop::collection::vec(prop::collection::vec(any::<bool>(), 8), 8),
+        start in prop::collection::vec(step(8), 0..6),
+        a in prop::collection::vec(step(8), 0..10),
+        b in prop::collection::vec(step(8), 0..10),
+        landed in 0u64..5,
+        later in 0u64..3,
+    ) {
+        let all = dag(&parents);
+        let mut slept = Writes::default();
+        run(&mut slept, &all, &start);
+        let mut held = slept.clone();
+        run(&mut held, &all, &a);
+        let mut went_on = slept.clone();
+        run(&mut went_on, &all, &b);
+        let printed: Writes<Bare> = held.kept(landed).collect();
+
+        let landed = landed + later;
+        let none = BTreeSet::new();
+        let read = |w: &Writes<Bare>| {
+            (
+                names(w.standing(|_| false, landed, &none).into_iter().map(|o| &o.node)),
+                names(w.believed(|_| false, landed, &none)),
+                names(w.unsent(|_| false)),
+                names(w.untaken().map(|o| &o.node)),
+            )
+        };
+        prop_assert_eq!(read(&printed), read(&held));
+        for other in [&slept, &went_on] {
+            let mut whole = held.clone();
+            whole.join(other);
+            let mut before = printed.clone();
+            before.join(other);
+            let mut after = other.clone();
+            after.join(&printed);
+            prop_assert_eq!(&before, &after);
+            prop_assert_eq!(read(&before), read(&whole));
         }
     }
 }

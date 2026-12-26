@@ -24,8 +24,9 @@ to the box all read this one value.
 - `settle` runs in the store's turn. It spells each decision that no object spells yet, and hands the
   store over. A failure is written on the row, and the next turn tries again.
 
-A decision leaves the journal in three ways only: the box took it and its store landed; the box
-refused it, and its card no longer asks or has a later decision; or the person let it go.
+A decision leaves the journal in three ways only: the box took it (its object then stands in the
+store until the box's rows hold it); the box refused it, and its card no longer asks or has a later
+decision; or the person let it go.
 
 ## The laws
 

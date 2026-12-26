@@ -197,6 +197,13 @@ pub fn signed_objects(own: &OwnLine) -> [String; 2] {
     [own.print().to_owned(), canonical_envelope(&signed)]
 }
 
+/// The box's answer to a line it took: taken at the epoch it now serves.
+pub fn taken(lines: &InMemory) -> Answer {
+    Answer::Taken {
+        epoch: skeleton(lines).epoch,
+    }
+}
+
 /// `posted` beside the phone's signatures of it, and its slots' keys.
 fn literals_and_keys(posted: &[OwnLine]) -> (Vec<String>, BTreeMap<String, Vec<String>>) {
     let literals = posted.iter().flat_map(signed_objects).collect();
@@ -258,7 +265,7 @@ pub fn handed_with_keys(
                     },
                     reason: format!("{:?}", refused.reason),
                 },
-                None => Answer::Taken,
+                None => taken(lines),
             };
             (*own.name(), answer)
         })

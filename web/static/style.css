@@ -568,6 +568,7 @@ pre,
 .settingsline,
 .release,
 .settingsatbox > code,
+.settingsleftout,
 .formrefusal,
 .ttitle,
 .tpanetitle,
@@ -2773,6 +2774,14 @@ h1[tabindex="-1"]:focus {
 
 .excludedbar summary {
   cursor: pointer;
+}
+
+/* The answers to a question asked in place, apart enough that a tap meets one of them. */
+.answers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-with);
+  margin-top: var(--s-with);
 }
 
 /* The build this device moved to, or a newer one to load (web/src/app/newbuild.ts):
@@ -5566,7 +5575,8 @@ h1[tabindex="-1"]:focus {
 }
 
 /* A terminal's command, folded: a settings page is scanned, and the command is for the box. */
-.settingsatbox > summary {
+.settingsatbox > summary,
+.settingsleftout > summary {
   cursor: pointer;
   color: var(--note);
 }
