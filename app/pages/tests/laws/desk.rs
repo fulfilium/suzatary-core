@@ -201,7 +201,8 @@ fn pressed(desk: &mut Model, from: Origin, to: &str) -> String {
     at
 }
 
-/// A person's move: a link followed in a drawn tile or from the palette, or a press on a tab.
+/// A person's move: a link followed in a drawn tile or from the palette, or a press on a tab, which
+/// is what a tab's own page is from the palette too.
 #[derive(Debug, Clone)]
 enum Press {
     Link(Option<prop::sample::Index>, String),
@@ -210,7 +211,11 @@ enum Press {
 
 fn press() -> impl Strategy<Value = Press> {
     prop_oneof![
-        3 => (proptest::option::of(any::<prop::sample::Index>()), link()).prop_map(|(at, to)| Press::Link(at, to)),
+        3 => (proptest::option::of(any::<prop::sample::Index>()), link())
+            .prop_filter("a link names a page, no tree and no tab from outside", |(at, to)| {
+                !to.contains('~') && (at.is_some() || !Route::destinations().contains(&Route::parse(to)))
+            })
+            .prop_map(|(at, to)| Press::Link(at, to)),
         1 => any::<prop::sample::Index>().prop_map(Press::Tab),
     ]
 }
@@ -235,7 +240,6 @@ proptest! {
                         let tiles = desk.drawing(room).drawing.tiles;
                         Origin::Tile { key: tiles[i.index(tiles.len())].key }
                     });
-                    prop_assume!(from != Origin::Outside || !tabs.contains(&Route::parse(&to)));
                     pressed(&mut desk, from, &to);
                     expected[lit] = paths(&desk).swap_remove(lit);
                     lit
