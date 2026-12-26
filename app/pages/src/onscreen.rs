@@ -1,5 +1,6 @@
 use std::collections::BTreeSet;
 
+use prodrome_fpl::observe::Observation;
 use serde::{Deserialize, Serialize};
 use suzatary_api::wire::{FoldPayload, NextChange, Order};
 use suzatary_todo::wire::todo::{Entry, Fulfillment};
@@ -335,9 +336,9 @@ fn turned(order: Order) -> Order {
 /// Two prices are one number where this, the rows' whole percent, gives one value for both.
 pub(crate) fn at_rows(value: Option<Fulfillment>) -> Option<Fulfillment> {
     match value {
-        Some(Fulfillment::Number(v)) => Some(Fulfillment::Number(
-            (v.clamp(0.0, 1.0) * 100.0 + 0.5).floor() / 100.0,
-        )),
+        Some(Fulfillment::Number(v)) => Observation::PERCENT
+            .observe(Some(v))
+            .map(|step| Fulfillment::Number(f64::from(step) / 100.0)),
         Some(Fulfillment::Absent(_)) | None => value,
     }
 }
