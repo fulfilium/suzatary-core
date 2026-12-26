@@ -32,6 +32,7 @@ pub fn indexed_by(cmd: Cmd, config: Option<&Path>) -> Cmd {
 }
 use self::message::NotmuchMessage;
 use suzatary_base::capability::Datetime;
+use suzatary_base::join::Join;
 use suzatary_base::spelling::clip;
 use suzatary_held::enclosed::Enclosure;
 use suzatary_held::file_read::FileRead;
@@ -161,7 +162,7 @@ impl Notmuch {
             .try_fold(held_value::Kinds::empty(), |kinds, part| {
                 Ok(match Enclosure::sniff(part.contents()) {
                     Some(Enclosure::Pdf) => {
-                        kinds.join(&self.attached.kinds(part.contents(), &self.pdftotext)?)
+                        kinds.join(self.attached.kinds(part.contents(), &self.pdftotext)?)
                     }
                     Some(Enclosure::Image(_)) | None => kinds,
                 })
@@ -203,7 +204,7 @@ impl Notmuch {
                 held_value::mask(&sender, &holder, &values),
                 held_value::mask(&title, &holder, &values),
             );
-            let held = values.kinds().join(&self.attached_kinds(parsed.as_ref())?);
+            let held = values.kinds().join(self.attached_kinds(parsed.as_ref())?);
             let source = Source {
                 account: self.account_for(&msg.file),
                 container: container_of(&msg.tags),

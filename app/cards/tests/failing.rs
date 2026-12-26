@@ -2,6 +2,7 @@
 
 use chrono::Duration;
 use std::collections::BTreeSet;
+use suzatary_base::join::Join;
 use suzatary_cards::secretary::bootstrap::Answering;
 use suzatary_cards::secretary::failing::*;
 use suzatary_cards::secretary::noticed::Owed;
@@ -70,7 +71,8 @@ impl World {
             .expect("a calendar reads its link");
         self.health = self
             .health
-            .join(&Healths::one(key, at, outcome, "it answered"));
+            .clone()
+            .join(Healths::one(key, at, outcome, "it answered"));
     }
 
     fn owed(&self, now: Instant) -> Owed {
@@ -210,7 +212,7 @@ fn a_missing_link_is_asked_for_by_one_card_however_often_the_box_files() {
         for _ in 0..3 {
             let fold = inbox::fold(&inbox_store).expect("reads");
             let owed = suzatary_cards::secretary::fixes::owed(&world.settables, missing, &fold)
-                .join(world.owed(at(hour)));
+                .then(world.owed(at(hour)));
             let before = suzatary_store::store::Reads::objects(&inbox_store)
                 .expect("reads")
                 .len();
@@ -258,7 +260,7 @@ fn a_synced_link_of_a_plugin_that_fills_no_calendar_is_offered_no_removal() {
     world.declared.release = world.declared.release.clone().shipping(&forecast);
     let link = Connection::parse("forecast", &["Home".to_owned()]).expect("a link");
     world.declared = world.declared.with(&link).expect("declared");
-    world.health = world.health.join(&Healths::one(
+    world.health = world.health.join(Healths::one(
         link.sources().into_iter().next().expect("a link source"),
         at(1),
         Outcome::Succeeded,

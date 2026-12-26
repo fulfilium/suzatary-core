@@ -25,6 +25,7 @@ use chrono::{Duration, NaiveDateTime};
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
+use suzatary_base::join::Join;
 use suzatary_store::store::StoreError;
 
 /// An instant on the box's clock, naive and UTC, as every `at` is.
@@ -64,16 +65,16 @@ enum Results {
     Failed(Failed),
 }
 
-impl Results {
-    fn join(&self, other: &Self) -> Self {
+impl Join for Results {
+    fn join(self, other: Self) -> Self {
         match (self, other) {
-            (Self::Failed(one), Self::Failed(two)) => Self::Failed(one.max(two).clone()),
+            (Self::Failed(one), Self::Failed(two)) => Self::Failed(one.max(two)),
             (Self::Succeeded(ok, failed), Self::Failed(other))
             | (Self::Failed(other), Self::Succeeded(ok, failed)) => {
-                Self::Succeeded(*ok, failed.clone().max(Some(other.clone())))
+                Self::Succeeded(ok, failed.max(Some(other)))
             }
             (Self::Succeeded(one, failed), Self::Succeeded(two, other)) => {
-                Self::Succeeded(*one.max(two), failed.clone().max(other.clone()))
+                Self::Succeeded(one.max(two), failed.max(other))
             }
         }
     }
@@ -120,6 +121,16 @@ impl From<Health> for Stored {
     }
 }
 
+impl Join for Health {
+    fn join(self, other: Self) -> Self {
+        Self {
+            results: self.results.join(other.results),
+            classified: self.classified.max(other.classified),
+            first: self.first.min(other.first),
+        }
+    }
+}
+
 impl Health {
     /// One result at `at`; `words` is what it said.
     #[must_use]
@@ -141,16 +152,6 @@ impl Health {
             results,
             classified,
             first: at,
-        }
-    }
-
-    /// The join: commutative, associative and idempotent, each part by its own order.
-    #[must_use]
-    pub fn join(&self, other: &Self) -> Self {
-        Self {
-            results: self.results.join(&other.results),
-            classified: self.classified.clone().max(other.classified.clone()),
-            first: self.first.min(other.first),
         }
     }
 
@@ -249,6 +250,12 @@ impl Reading {
 #[serde(transparent)]
 pub struct Healths<K: Ord>(BTreeMap<K, Health>);
 
+impl<K: Ord> Join for Healths<K> {
+    fn join(self, other: Self) -> Self {
+        Self(self.0.join(other.0))
+    }
+}
+
 impl<K: Ord> Default for Healths<K> {
     fn default() -> Self {
         Self(BTreeMap::new())
@@ -263,19 +270,6 @@ impl<K: Ord + Clone> Healths<K> {
             source.into(),
             Health::of(at, outcome, words),
         )]))
-    }
-
-    /// The pointwise join.
-    #[must_use]
-    pub fn join(&self, other: &Self) -> Self {
-        let mut joined = self.0.clone();
-        for (source, health) in &other.0 {
-            joined
-                .entry(source.clone())
-                .and_modify(|mine| *mine = mine.join(health))
-                .or_insert_with(|| health.clone());
-        }
-        Self(joined)
     }
 
     /// The register of the sources `keep` holds. A reader of what is declared now reads this;
@@ -384,7 +378,7 @@ impl Healths<SourceKey> {
                 let outcome = account.outcome.map(Failure::from);
                 Self::one(key, at, outcome, &account.tail)
             })
-            .fold(Self::default(), |sum, one| sum.join(&one))
+            .fold(Self::default(), Self::join)
     }
 }
 
@@ -402,6 +396,7 @@ mod tests {
     use proptest::prelude::*;
 
     use super::*;
+    use suzatary_base::join::laws;
 
     /// A sync that fails the same way again moves no standing, a success does, and the stalled
     /// bound is part of it.
@@ -416,7 +411,7 @@ mod tests {
                 "no",
             )
         };
-        let (first, later) = (failed(0), failed(5).join(&failed(0)));
+        let (first, later) = (failed(0), failed(5).join(failed(0)));
         assert_eq!(first.standings(at(10)), later.standings(at(10)));
         let stalled = |sum: &Healths<String>, minute| match sum.standings(at(minute))["a@example.test"]
         {
@@ -424,7 +419,7 @@ mod tests {
             Standing::Serving => panic!("failing"),
         };
         assert!(!stalled(&first, 59) && stalled(&first, 61));
-        let mended = first.join(&Healths::one(
+        let mended = first.join(Healths::one(
             "a@example.test".to_owned(),
             at(6),
             Outcome::Succeeded,
@@ -477,7 +472,7 @@ mod tests {
                     words,
                 )
             })
-            .fold(Healths::default(), |sum, one| sum.join(&one))
+            .fold(Healths::default(), Healths::join)
     }
 
     /// The meaning: the latest result decides, a success winning a tie, and a failure has held
@@ -520,7 +515,7 @@ mod tests {
         ) {
             let kept = |source: &String| source.as_str() == "a0@example.test";
             let outside: Vec<_> = others.into_iter().filter(|(account, ..)| *account != 0).collect();
-            let with = healths(&results).join(&healths(&outside));
+            let with = healths(&results).join(healths(&outside));
             prop_assert_eq!(with.only(kept), healths(&results).only(kept));
         }
 
@@ -546,11 +541,7 @@ mod tests {
             b in proptest::collection::vec(result(), 0..8),
             c in proptest::collection::vec(result(), 0..8),
         ) {
-            let (a, b, c) = (healths(&a), healths(&b), healths(&c));
-            prop_assert_eq!(a.join(&b), b.join(&a));
-            prop_assert_eq!(a.join(&b).join(&c), a.join(&b.join(&c)));
-            prop_assert_eq!(a.join(&a), a.clone());
-            prop_assert_eq!(Healths::default().join(&a), a);
+            laws(&healths(&a), &healths(&b), &healths(&c));
         }
     }
 
@@ -561,16 +552,16 @@ mod tests {
         let refused = Outcome::Failed(Failure::NeedsLogin);
         let outage = Outcome::Failed(Failure::Unclassified);
         let health = Health::of(instant(0), Outcome::Succeeded, "")
-            .join(&Health::of(instant(10), refused, "lapsed"))
-            .join(&Health::of(instant(20), outage, "timed out"));
+            .join(Health::of(instant(10), refused, "lapsed"))
+            .join(Health::of(instant(20), outage, "timed out"));
         assert_eq!(health.remedial(), Some((Failure::NeedsLogin, instant(0))));
         let after = health
-            .join(&Health::of(instant(30), Outcome::Succeeded, ""))
-            .join(&Health::of(instant(40), outage, "timed out"));
+            .join(Health::of(instant(30), Outcome::Succeeded, ""))
+            .join(Health::of(instant(40), outage, "timed out"));
         assert_eq!(after.remedial(), Some((Failure::Unclassified, instant(30))));
         assert_eq!(
             after
-                .join(&Health::of(instant(50), Outcome::Succeeded, ""))
+                .join(Health::of(instant(50), Outcome::Succeeded, ""))
                 .remedial(),
             None
         );
@@ -581,7 +572,7 @@ mod tests {
     #[test]
     fn a_failure_past_the_bound_is_stalled_whatever_its_class() {
         let outage = Outcome::Failed(Failure::Unclassified);
-        let health = Health::of(instant(0), Outcome::Succeeded, "").join(&Health::of(
+        let health = Health::of(instant(0), Outcome::Succeeded, "").join(Health::of(
             instant(10),
             outage,
             "timed out",
@@ -589,7 +580,7 @@ mod tests {
         let since = |at| health.reading().stalled_since(instant(at));
         assert_eq!(since(60), None);
         assert_eq!(since(61), Some(instant(0)));
-        let healed = health.join(&Health::of(instant(70), Outcome::Succeeded, ""));
+        let healed = health.join(Health::of(instant(70), Outcome::Succeeded, ""));
         assert_eq!(healed.reading().stalled_since(instant(200)), None);
     }
 }

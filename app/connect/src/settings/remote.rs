@@ -1,5 +1,6 @@
 //! Where the data repository is pushed, and whether it was.
 
+use suzatary_base::join::Join;
 use suzatary_health::health::Failure;
 use suzatary_health::health::{Health, Instant, Outcome};
 
@@ -130,7 +131,7 @@ pub fn pushes(head: &Tip, upstream: Option<&Tip>) -> Option<Health> {
     Some(if head.commit == upstream.commit {
         pushed
     } else {
-        pushed.join(&Health::of(
+        pushed.join(Health::of(
             head.at,
             Outcome::Failed(Failure::Unclassified),
             "its latest commit is not on its remote yet",

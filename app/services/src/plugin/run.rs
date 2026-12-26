@@ -4,6 +4,7 @@
 use prodrome_data::instant::Instant;
 
 use super::Allowed;
+use suzatary_base::join::Join;
 use suzatary_health::health::Failure;
 use suzatary_health::health::SourceKey;
 use suzatary_health::health::plugin::{CredentialName, PluginName, Refusal};
@@ -116,7 +117,7 @@ impl LastRun {
                 let (outcome, words) = answer.outcome(&self.came);
                 Healths::one(plugin.link(credential), self.at, outcome, &words)
             })
-            .fold(run, |sum, one| sum.join(&one))
+            .fold(run, Healths::join)
     }
 }
 
@@ -163,7 +164,9 @@ mod tests {
 
     /// `healths` after `run`, which fetched the home link and was answered `answer`.
     fn after(healths: &Healths<SourceKey>, run: &LastRun, answer: Answer) -> Healths<SourceKey> {
-        healths.join(&run.health(&ics(), &[(home(), answer)]))
+        healths
+            .clone()
+            .join(run.health(&ics(), &[(home(), answer)]))
     }
 
     fn reading(healths: &Healths<SourceKey>) -> Reading {

@@ -2,6 +2,7 @@
 
 use prodrome_data::literal::codec::Literal as _;
 use proptest::prelude::*;
+use suzatary_base::join::Join;
 use suzatary_base::sender::Sender;
 use suzatary_connect::connect::{
     CATALOG, Checked, Connection, Declared, PLAIN, Params, Seen, StepShape, Table, Template,
@@ -129,7 +130,7 @@ fn health(results: &[(u32, bool)]) -> Option<Health> {
                 "the sync said no",
             )
         })
-        .reduce(|joined, one| joined.join(&one))
+        .reduce(Join::join)
 }
 
 proptest! {

@@ -178,6 +178,7 @@ mod tests {
     use std::sync::Arc;
 
     use suzatary_base::capability::Secret;
+    use suzatary_base::join::Join as _;
     use suzatary_connect::settings::{Declaration, Settables};
 
     use super::*;
