@@ -71,11 +71,12 @@ impl Owed {
         }
     }
 
-    /// Each proposal's episode begun at `at`.
+    /// Each proposal's episode begun at `at`, where one has begun.
     #[must_use]
-    pub fn since(mut self, at: Datetime) -> Self {
+    pub fn since(mut self, at: impl Into<Option<Datetime>>) -> Self {
+        let at = at.into();
         for noticed in &mut self.owed {
-            noticed.since = Some(at);
+            noticed.since = at;
         }
         self
     }

@@ -1,31 +1,18 @@
 //! The fixes' rule, over the stores held in core's memory.
 
 use std::collections::BTreeSet;
-use suzatary_base::capability::Datetime;
 use suzatary_connect::settings::{Settable, Settables};
 use suzatary_inbox::secretary::acts::Act;
 use suzatary_inbox::secretary::inbox;
 use suzatary_inbox::secretary::proposal::Proposal;
-use suzatary_inbox::secretary::proposer::Proposer;
 use suzatary_inbox::secretary::responded::{Done, Responded};
 
 use suzatary_cards::secretary::fixes::*;
+use suzatary_cards::secretary::noticed::owing::{self, FCM, at, fcm};
 use suzatary_inbox::secretary::inbox_event::InboxEvent;
 use suzatary_inbox::secretary::responded::Performed;
 use suzatary_store::store::Reads as _;
 use suzatary_stores::stores::InMemory;
-
-fn at(minute: u32) -> Datetime {
-    Datetime::new(2026, 10, 7, 9, minute, 0, 0).expect("an instant")
-}
-
-const NAMES: [&str; 2] = ["PLUGIN_FCM_GOOGLE", "PLUGIN_FCM_SPARE"];
-
-/// The settables of a deployment whose `fcm` table declares `names`.
-fn declared(names: &[&str]) -> Settables {
-    let table = suzatary_services::plugin::Manifest::of_nothing("fcm", names);
-    Settables::derive(suzatary_connect::settings::MODEL_TOKEN, None, &[table])
-}
 
 struct World {
     conversations: suzatary_stores::stores::conversations::InMemory,
@@ -61,12 +48,10 @@ impl World {
     }
 
     fn open(&self) -> Vec<String> {
-        let mut names: Vec<String> = self
-            .fold()
-            .objects()
-            .filter(|object| object.asked.proposer == Proposer::Box && object.reading.open())
-            .filter_map(|object| match &object.asked.proposal {
-                Proposal::Act(Act::Secret { name, .. }) => Some(name.clone()),
+        let mut names: Vec<String> = owing::open(&self.inbox)
+            .into_iter()
+            .filter_map(|act| match act {
+                Act::Secret { name, .. } => Some(name),
                 _ => None,
             })
             .collect();
@@ -115,10 +100,10 @@ enum Step {
 
 fn steps() -> impl proptest::strategy::Strategy<Value = Vec<Step>> {
     use proptest::prelude::*;
-    let name = proptest::sample::select(NAMES.to_vec());
+    let name = proptest::sample::select(FCM.to_vec());
     proptest::collection::vec(
         prop_oneof![
-            proptest::sample::subsequence(NAMES.to_vec(), 0..=2).prop_map(Step::Declare),
+            proptest::sample::subsequence(FCM.to_vec(), 0..=2).prop_map(Step::Declare),
             name.clone().prop_map(Step::StoreElsewhere),
             name.clone().prop_map(Step::Lose),
             name.clone().prop_map(Step::Tap),
@@ -136,12 +121,12 @@ proptest::proptest! {
     #[test]
     fn a_filing_leaves_one_open_card_per_unresolved_name(script in steps()) {
         let mut held = World::new();
-        let mut settables = declared(&[]);
+        let mut settables = fcm(&[]);
         let mut minute = 0;
         for step in script {
             minute += 1;
             match step {
-                Step::Declare(names) => settables = declared(&names),
+                Step::Declare(names) => settables = fcm(&names),
                 Step::StoreElsewhere(name) => { held.stored.insert(name.to_owned()); }
                 Step::Lose(name) => { held.stored.remove(name); }
                 Step::Tap(name) => if held.card_for(name).is_some() { held.tap(name, minute) },
@@ -164,7 +149,7 @@ proptest::proptest! {
         let mut expected: Vec<String> = settables
             .names()
             .into_iter()
-            .filter(|name| NAMES.contains(name) && !held.stored.contains(*name))
+            .filter(|name| FCM.contains(name) && !held.stored.contains(*name))
             .filter(|name| !answered_no(name))
             .map(str::to_owned)
             .collect();
@@ -180,10 +165,10 @@ proptest::proptest! {
 /// secret replaced once can be replaced again.
 #[test]
 fn a_replace_card_stands_until_it_is_answered() {
-    let settables = declared(&[NAMES[0]]);
+    let settables = fcm(&[FCM[0]]);
     let mut world = World::new();
-    world.stored.insert(NAMES[0].to_owned());
-    let name = Settable::mint(&settables, NAMES[0]).expect("declared");
+    world.stored.insert(FCM[0].to_owned());
+    let name = Settable::mint(&settables, FCM[0]).expect("declared");
     let replace_at = |world: &World, minute| {
         replace(&name, at(minute))
             .holding()
@@ -210,17 +195,13 @@ fn a_replace_card_stands_until_it_is_answered() {
     };
     assert!(world.open().is_empty());
     replace_at(&world, 1);
-    assert_eq!(world.open(), [NAMES[0]]);
+    assert_eq!(world.open(), [FCM[0]]);
     replace_at(&world, 2);
     filing(&world, 3);
-    assert_eq!(
-        world.open(),
-        [NAMES[0]],
-        "one card, kept by the box's filing"
-    );
-    world.tap(NAMES[0], 4);
+    assert_eq!(world.open(), [FCM[0]], "one card, kept by the box's filing");
+    world.tap(FCM[0], 4);
     filing(&world, 5);
     assert!(world.open().is_empty());
     replace_at(&world, 6);
-    assert_eq!(world.open(), [NAMES[0]], "replaced again, asked again");
+    assert_eq!(world.open(), [FCM[0]], "replaced again, asked again");
 }

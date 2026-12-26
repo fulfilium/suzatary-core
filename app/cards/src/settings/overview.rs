@@ -22,7 +22,7 @@ use suzatary_health::health::plugin::PluginName;
 use suzatary_health::health::{Health, Healths};
 use suzatary_inbox::secretary::acts::Act;
 use suzatary_inbox::secretary::proposal::Proposal;
-use suzatary_mail::mail::account::MailAccount;
+use suzatary_mail::mail::account::Roster;
 use suzatary_mail::mail::slot::Slot as MailSlot;
 use suzatary_services::plugin::Release;
 use suzatary_services::plugin::{Manifest, Role};
@@ -152,11 +152,10 @@ impl Slot {
 /// A plugin's cache-tier store.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub enum Store {
-    /// The plugin has not synced.
-    #[default]
-    NotBegun,
     /// The calendar's schema.
     Calendar,
+    /// Not begun, or a schema the page says nothing of.
+    #[default]
     Other,
     Unreadable(String),
 }
@@ -175,7 +174,7 @@ pub struct Declared<'a> {
     /// The chains and `[coding]`.
     pub deployment: &'a Deployment,
     pub settables: &'a Settables,
-    pub accounts: &'a [MailAccount],
+    pub accounts: &'a Roster,
     /// Each model job, in page order.
     pub jobs: &'a [ModelJob],
     /// `[[plugins]]`.
@@ -252,7 +251,7 @@ impl Asked {
     pub fn of(
         secrets: &dyn suzatary_connect::secrets::Secrets,
         settables: &Settables,
-        accounts: &[MailAccount],
+        accounts: &Roster,
     ) -> Self {
         let snapshot = suzatary_connect::secrets::Snapshot::read(secrets, settables.iter());
         Self {
@@ -260,8 +259,7 @@ impl Asked {
                 .iter()
                 .map(|settable| (settable.name().to_owned(), snapshot.state(&settable)))
                 .collect(),
-            grants: accounts
-                .iter()
+            grants: (accounts.accounts().iter())
                 .map(|account| (account.email.to_string(), secrets.mail_grants(account)))
                 .collect(),
         }
@@ -351,24 +349,12 @@ impl Connected<'_> {
                 .copied()
                 .unwrap_or(SecretState::Missing)
         };
-        let held = |slot: MailSlot, email: &EmailAddress| {
-            self.observed
-                .grants
-                .get(email.as_str())
-                .is_some_and(|grants| grants.holds(slot))
-        };
-        let granted = |email: &EmailAddress| {
-            (self.observed.grants.get(email.as_str())).is_some_and(|grants| grants.account.held)
-        };
-        let client = |email: &EmailAddress| {
-            (self.observed.grants.get(email.as_str()))
-                .map_or(SecretState::Missing, |g| g.account.client)
+        let grants = |email: &EmailAddress| {
+            (self.observed.grants.get(email.as_str()).cloned()).unwrap_or_default()
         };
         connection.standing(&connect::Seen {
             secret: &secret,
-            held: &held,
-            granted: &granted,
-            client: &client,
+            grants: &grants,
             checked,
             reach: self.reach,
         })
@@ -528,7 +514,7 @@ impl Words {
 #[must_use]
 pub fn overview(declared: &Declared<'_>, observed: &Observed<'_>) -> Overview {
     let connections = connect::Declared {
-        accounts: declared.accounts.to_vec(),
+        accounts: declared.accounts.clone(),
         plugins: declared.plugins.to_vec(),
         drive: declared.drive.to_vec(),
         sender: declared.sender.cloned(),
@@ -642,14 +628,6 @@ fn secret(name: &str) -> Need {
     Need::Secret(name.to_owned())
 }
 
-fn listed(items: &[&str]) -> String {
-    match items {
-        [] => String::new(),
-        [one] => (*one).to_owned(),
-        [init @ .., last] => format!("{} and {last}", init.join(", ")),
-    }
-}
-
 fn storage(
     declared: &Declared<'_>,
     observed: &Observed<'_>,
@@ -691,7 +669,7 @@ fn storage(
             Some(format!(
                 "Kept on this box{pushed}; it holds the {} {}.",
                 suzatary_base::spelling::plural(chains.len(), "chain", "chains"),
-                listed(&chains)
+                suzatary_base::spelling::listed(&chains)
             )),
             standing,
         ),
@@ -699,9 +677,7 @@ fn storage(
 }
 
 fn mail(declared: &Declared<'_>, observed: &Observed<'_>, connected: &Connected<'_>) -> Overview {
-    declared
-        .accounts
-        .iter()
+    (declared.accounts.accounts().iter())
         .map(|account| {
             let detail = match MailCredential::of(account) {
                 MailCredential::Bridge => "Proton, through the local Bridge.".to_owned(),
@@ -753,7 +729,7 @@ fn plugins(declared: &Declared<'_>, observed: &Observed<'_>) -> Overview {
                 .unwrap_or_default()
             {
                 Store::Calendar => (Group::Calendar, Standing::Kept),
-                Store::NotBegun | Store::Other => (Group::Plugins, Standing::Kept),
+                Store::Other => (Group::Plugins, Standing::Kept),
                 Store::Unreadable(why) => (
                     Group::Plugins,
                     Standing::Unreadable {
@@ -992,8 +968,7 @@ fn this_box(declared: &Declared<'_>) -> Overview {
 fn completed(titles: &[String]) -> String {
     match titles {
         [] => String::new(),
-        [one] => format!(" It completed {one}."),
-        [rest @ .., last] => format!(" It completed {} and {last}.", rest.join(", ")),
+        some => format!(" It completed {}.", suzatary_base::spelling::listed(some)),
     }
 }
 
@@ -1014,7 +989,7 @@ pub(crate) mod tests {
 
     use proptest::prelude::*;
 
-    use super::world::{World, account};
+    use super::world::{World, account, roster};
     use super::*;
     use suzatary_services::plugin::World as Exports;
 
@@ -1086,10 +1061,9 @@ pub(crate) mod tests {
                         .collect();
                     let mut world = World {
                         jobs,
-                        accounts: accounts
-                            .iter()
-                            .map(|(email, kind)| account(email, *kind))
-                            .collect(),
+                        accounts: roster(
+                            (accounts.iter().map(|(email, kind)| account(email, *kind))).collect(),
+                        ),
                         plugins: manifests,
                         coding,
                         drive: if drive {
@@ -1106,8 +1080,8 @@ pub(crate) mod tests {
                         links: Healths::default(),
                         pushes: None,
                     };
-                    for by in world.accounts.iter().filter_map(MailAccount::plugin) {
-                        world.plugins.push(manifest(&by.plugin, &[]));
+                    for plugin in world.accounts.plugins() {
+                        world.plugins.push(manifest(plugin, &[]));
                     }
                     let names: Vec<String> = world
                         .settables()
@@ -1220,9 +1194,8 @@ pub(crate) mod tests {
                 fetched.join(&run.health(manifest(name, links).allowed(), &[(credential, answer)]));
         }
         let store = match store {
-            0 => Store::NotBegun,
+            0 => Store::Other,
             1 => Store::Calendar,
-            2 => Store::Other,
             _ => Store::Unreadable(format!("{} holds no schema", plugin.credential_prefix())),
         };
         (plugin, store, fetched)
@@ -1285,8 +1258,10 @@ pub(crate) mod tests {
             let turn = |n: usize| usize::try_from(seed % 7).unwrap_or(0) % n.max(1);
             let by = turn(shuffled.jobs.len());
             shuffled.jobs.rotate_left(by);
-            let by = turn(shuffled.accounts.len());
-            shuffled.accounts.rotate_left(by);
+            let mut accounts = Vec::from(world.accounts.clone());
+            let by = turn(accounts.len());
+            accounts.rotate_left(by);
+            shuffled.accounts = roster(accounts);
             shuffled.plugins.reverse();
             shuffled.asking.reverse();
             prop_assert_eq!(world.read().0, shuffled.read().0);
@@ -1298,9 +1273,9 @@ pub(crate) mod tests {
         fn reading_is_a_homomorphism_over_the_tables(world in world(), cut in 0usize..4) {
             let half = |keep: &dyn Fn(usize) -> bool| {
                 let mut half = world.clone();
-                half.accounts = world.accounts.iter().enumerate().filter(|(i, _)| keep(*i)).map(|(_, a)| a.clone()).collect();
+                half.accounts = roster(world.accounts.accounts().iter().enumerate().filter(|(i, _)| keep(*i)).map(|(_, a)| a.clone()).collect());
                 half.plugins = world.plugins.iter().enumerate().filter(|(i, table)| match Role::reading(table.name(), &world.accounts) {
-                    Some(Role::Reader(email)) => world.accounts.iter().position(|account| account.email == email).is_some_and(keep),
+                    Some(Role::Reader(email)) => world.accounts.accounts().iter().position(|account| account.email == email).is_some_and(keep),
                     _ => keep(*i),
                 }).map(|(_, p)| p.clone()).collect();
                 half
@@ -1316,7 +1291,7 @@ pub(crate) mod tests {
         fn a_group_with_nothing_connected_lists_nothing(world in world()) {
             let (page, _) = world.wire();
             let calendars = world.plugins.iter().filter(|m| world.seen.get(m.name()) == Some(&Store::Calendar)).count();
-            prop_assert_eq!(lines(&page, Group::Mail), world.accounts.len());
+            prop_assert_eq!(lines(&page, Group::Mail), world.accounts.accounts().len());
             prop_assert_eq!(lines(&page, Group::Models), world.jobs.len());
             prop_assert_eq!(lines(&page, Group::Coding) > 0, world.coding);
             prop_assert_eq!(lines(&page, Group::Drive) > 0, !world.drive.is_empty());
@@ -1347,7 +1322,7 @@ pub(crate) mod tests {
                 8,
             ),
         ) {
-            let readers: Vec<&str> = world.accounts.iter().filter_map(MailAccount::plugin).map(|by| by.plugin.as_str()).collect();
+            let readers: Vec<&str> = world.accounts.plugins().collect();
             let roles: Vec<(&Manifest, Role)> = world.plugins.iter().enumerate()
                 .map(|(i, table)| {
                     let role = Role::reading(table.name(), &world.accounts)
