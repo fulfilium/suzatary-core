@@ -4220,7 +4220,8 @@ h1[tabindex="-1"]:focus {
   font-weight: 400;
 }
 
-.todospane .prosopon-fold > .prosopon-count {
+.todospane .prosopon-fold > .prosopon-count,
+.settledtoday .prosopon-fold > .prosopon-count {
   margin: 0 0 0 auto;
   font: var(--t-note);
 }
