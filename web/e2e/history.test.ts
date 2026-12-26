@@ -6,7 +6,7 @@
 
 import assert from "node:assert/strict";
 
-import { BASE, DESKTOP, PHONE, SETTLED, everyTodo, openInPlace, openTodo, reveal, suite, ROWS, rowTitle, rowActs } from "./harness";
+import { BASE, DESKTOP, PHONE, SETTLED, WRITE_BASE, everyTodo, openInPlace, openInbox, openTodo, reveal, statePicture, suite, ROWS, rowTitle, rowActs } from "./harness";
 import cast from "../test/cast";
 
 const { todos } = cast.world;
@@ -95,6 +95,46 @@ app.scene("at 150 percent text, Back from a row far down the list puts the list 
   }
 });
 
+app.scene("a link in the Inbox opens inside its tab, and Back is the Inbox where it was left", async () => {
+  await app.page.viewport(412, 520);
+  await openInbox(app.page, WRITE_BASE);
+  const link = `.inboxpage .proposal a[href="#/secretary/undo"]`;
+  await app.page.waitFor(`document.querySelector('${link}') !== null && document.querySelector(".tabbar .tabbadge") !== null`);
+  await app.page.evaluate(`document.querySelector('${link}').scrollIntoView({ block: "center" })`);
+  await app.page.evaluate(SETTLED);
+  const bar = `[...document.querySelectorAll(".tabbar > .tab")].map((tab) => [tab.textContent.trim(), tab.getAttribute("href"), tab.classList.contains("active")])`;
+  const before = await app.page.evaluate<unknown[][]>(bar);
+  const scroll = await app.page.evaluate<number>(`Math.round(window.scrollY)`);
+  assert.ok(scroll > 0, "the Inbox is scrolled");
+  assert.deepEqual(before.filter(([, , lit]) => lit).map(([, href]) => href), ["#/inbox"]);
+  await statePicture(app.page, "tab", "1-inbox");
+
+  await app.page.click(link);
+  await app.page.waitFor(`document.querySelector(".transcriptcontent") !== null`, { timeout: 20000 });
+  assert.deepEqual(await app.page.evaluate(bar), before, "the bar is the Inbox's, its count too");
+  await statePicture(app.page, "tab", "2-opened");
+
+  const opened = await app.page.evaluate<string>(`location.hash`);
+  await app.page.click(".tabbar > .tab");
+  await app.page.waitFor(`${listed} && document.querySelector(".transcriptcontent") === null`);
+  await statePicture(app.page, "tab", "3-another-tab");
+  await app.page.click('.tabbar > .tab[href="#/inbox"]');
+  await app.page.waitFor(`location.hash === ${JSON.stringify(opened)} && document.querySelector(".transcriptcontent") !== null`, { timeout: 20000 });
+  await statePicture(app.page, "tab", "4-its-tab-again");
+  await app.page.evaluate(`history.go(-3)`);
+  await app.page.waitFor(`location.hash === "#/inbox" && document.querySelector('${link}') !== null`);
+  await app.page.evaluate(SETTLED);
+  assert.deepEqual(await app.page.evaluate(bar), before);
+  assert.equal(await app.page.evaluate(`Math.round(window.scrollY)`), scroll, "the Inbox stands where it stood");
+  await statePicture(app.page, "tab", "5-back");
+
+  await app.page.viewport(1200, 800);
+  await app.page.click(link);
+  await app.page.waitFor(`document.querySelector(".transcriptcontent") !== null`, { timeout: 20000 });
+  await statePicture(app.page, "tab", "6-opened-at-1200");
+  await app.page.viewport(PHONE[0], PHONE[1]);
+});
+
 app.scene("a deep link is a route printed, and its back is the fallback in its place", async () => {
   await app.page.navigate("about:blank");
   await app.page.navigate(`${BASE}/#/todo/${todos.urgent.id}`);
@@ -104,7 +144,7 @@ app.scene("a deep link is a route printed, and its back is the fallback in its p
   const [back = 0, page = 0] = await app.page.evaluate<number[]>(`[".prosopon-tilelines .prosopon-crumbs .back", ".prosopon-tile .todoview"].map((at) => document.querySelector(at).getBoundingClientRect().left)`);
   assert.ok(back <= page, `the way back starts no further in than the page under it: ${back}, ${page}`);
   await app.page.click(".prosopon-tilelines .prosopon-crumbs .back");
-  await app.page.waitFor(`location.hash === "#/" && ${listed}`);
+  await app.page.waitFor(`location.hash.startsWith("#/~") && ${listed}`);
   assert.equal(await app.page.evaluate<number>(`history.length`), length, "nothing lay behind the link, so back wrote no entry");
 });
 

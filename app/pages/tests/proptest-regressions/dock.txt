@@ -5,3 +5,6 @@
 # It is recommended to check this file in to source control so that
 # everyone who runs the test benefits from these saved cases.
 cc d54aa3f9fe5e7f4876192d72363f8ae5b6dea9ddc3455499f892c857546da8b8 # shrinks to ("#/", [Open(Index(0), "#/todo/a"), Say(Held("")), Visit(Index(4099276460824344804)), FocusAside, OpenAny(Index(0), "#/")])
+cc 90922436f73ab2dc3eda6e5056971be305225bc331385644a1a3750a9f9be78e # shrinks to ("#/", [Say(Held("todo:life/b")), OpenAny(Index(0), "#/aside/todo%3Alife%2Fb")])
+cc 5a064ebf0dcf3bb293f62c45840ef7d960e3cc291696f16b3973a15e49bcd295 # shrinks to ("#/", [Open(Index(0), "#/todo/a"), Typed("#/aside/todo%3Alife%2Fa~|!(-(2%2Ftodo%2Fa,*),,,,,,,)"), ResizeAside(1, 1), OpenInAside("#/mail/m")])
+cc 6c657eadc2b1c609c819546f96766d4dc8c461b54f673124131b39d9f697fd1d # shrinks to ("#/", [Say(Held("todo:life/a")), OpenInAside("#/aside/todo%3Alife%2Fa")])
