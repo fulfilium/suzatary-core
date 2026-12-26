@@ -135,29 +135,29 @@ export namespace parts {
   const said = (p: { readonly share: number; readonly kind: PieKind }): string => (p.kind.type === "Judgement" ? `${percent(p.share)} fulfilled` : percent(p.share))
 
   const answers = new WeakMap<Node, { readonly words: Worded; readonly links: readonly HTMLElement[] }>()
-  const around = (w: Worded): readonly string[] => [w.start, ...w.links.map((l) => l.then)]
+  // All of an answer but its names.
+  const unnamed = (w: Worded): string => JSON.stringify([w.type, w.start, ...w.links.map((l) => [l.reference.class, l.reference.href, l.then])])
 
   const answer = (words: Worded): Node => {
-    const links = words.links.map((l) => referenceRun(l.reference))
+    const linked = words.links.map((l) => ({ link: referenceRun(l.reference), then: l.then }))
+    const links = linked.map((l) => l.link)
     const node = words.type === "Drawn"
-      ? richAround(around(words), links, { class: "answerblock" })
-      : el("div", { class: "answerblock assource" }, words.start, ...words.links.flatMap((l, i) => [links[i] ?? "", l.then]))
+      ? richAround([words.start, ...linked.map((l) => l.then)], links, { class: "answerblock" })
+      : el("div", { class: "answerblock assource" }, words.start, ...linked.flatMap((l) => [l.link, l.then]))
     answers.set(node, { words, links })
     return node
   }
 
-  // A name that arrives changes its link alone, so the words, a selection in them and the focus stay.
+  // A name that arrives changes the words inside its link alone, so the text around it and the focus stay.
   const renamed = (node: Node, words: Worded): boolean => {
     const held = answers.get(node)
-    if (held === undefined || held.words.type !== words.type || JSON.stringify(around(held.words)) !== JSON.stringify(around(words))) return false
-    const links = words.links.map((l, i) => {
+    if (held === undefined || unnamed(held.words) !== unnamed(words)) return false
+    words.links.forEach((l, i) => {
       const fresh = referenceRun(l.reference)
-      const old = held.links[i]
-      if (old === undefined || old.isEqualNode(fresh)) return old ?? fresh
-      old.replaceWith(fresh)
-      return fresh
+      const link = held.links[i]
+      if (link?.isEqualNode(fresh) === false) link.replaceChildren(...fresh.childNodes)
     })
-    answers.set(node, { words, links })
+    answers.set(node, { words, links: held.links })
     return true
   }
 
