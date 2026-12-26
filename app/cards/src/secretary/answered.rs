@@ -3,16 +3,14 @@
 
 use std::collections::BTreeSet;
 
-use chrono::DateTime;
 use prodrome_data::instant::{Instant, instant_of};
-use suzatary_address::addresses;
 use suzatary_base::reference::Reference;
 use suzatary_held::mail_error::MailError;
 use suzatary_inbox::secretary::inbox::Object;
 use suzatary_inbox::secretary::proposal::Proposal;
 use suzatary_inbox::secretary::responded::Withdrawal;
-use suzatary_mail::mail::MailMessage;
 use suzatary_mail::mail::mailbox::Mailbox;
+use suzatary_mail::mail::{MailMessage, mailed};
 
 use crate::secretary::done_elsewhere::{Records, Seen};
 
@@ -35,7 +33,7 @@ pub(crate) fn seen(card: &Object, records: &Records<'_>, _: Instant) -> Seen {
         .map(|address| address.to_lowercase())
         .collect();
     // A reply to all keeps the person's own addresses, which nobody has to answer.
-    let recipients: BTreeSet<String> = mailed(to.iter().chain(cc))
+    let recipients: BTreeSet<String> = mailed(to.iter().chain(cc).map(String::as_str))
         .difference(&own)
         .cloned()
         .collect();
@@ -51,11 +49,10 @@ pub(crate) fn seen(card: &Object, records: &Records<'_>, _: Instant) -> Seen {
             }
         };
         let answer = messages.iter().find_map(|message| {
-            let sent = sent(message)?;
-            let headed = headers(message, &["To", "Cc"]);
+            let sent = message.sent()?;
             (sent > filed
                 && own.contains(&message.row.sender)
-                && !mailed(headed).is_disjoint(&recipients))
+                && !message.addressed(&["To", "Cc"]).is_disjoint(&recipients))
             .then_some((sent, &message.row.subject))
         });
         if let Some((sent, subject)) = answer {
@@ -68,25 +65,11 @@ pub(crate) fn seen(card: &Object, records: &Records<'_>, _: Instant) -> Seen {
     verdict
 }
 
-/// The instant a message was sent. The row's date is the sender's wall clock without its zone,
-/// so the instant comes from the header.
-fn sent(message: &MailMessage) -> Option<Instant> {
-    let written = headers(message, &["Date"]).next()?;
-    DateTime::parse_from_rfc2822(written)
-        .ok()
-        .map(|dated| dated.naive_utc())
-}
-
-fn headers<'t>(message: &'t MailMessage, names: &[&str]) -> impl Iterator<Item = &'t String> {
-    message
-        .headers
-        .iter()
-        .filter(move |header| names.contains(&header.name.as_str()))
-        .map(|header| &header.value)
-}
-
 /// The messages of the thread a source names; none where it names no mail.
-fn named_thread(mail: &dyn Mailbox, source: &Reference) -> Result<Vec<MailMessage>, MailError> {
+///
+/// # Errors
+/// The mail record does not read, or no longer holds the message named.
+pub fn named_thread(mail: &dyn Mailbox, source: &Reference) -> Result<Vec<MailMessage>, MailError> {
     let thread = match source {
         Reference::Mail { hash } => mail.message(hash.as_str())?.thread,
         Reference::Thread { id } => id.as_str().to_owned(),
@@ -98,11 +81,4 @@ fn named_thread(mail: &dyn Mailbox, source: &Reference) -> Result<Vec<MailMessag
         | Reference::Target(_) => return Ok(Vec::new()),
     };
     mail.thread(&thread, THREAD)
-}
-
-/// The addresses written in `fields`, however each names its person.
-fn mailed<'t>(fields: impl Iterator<Item = &'t String>) -> BTreeSet<String> {
-    fields
-        .flat_map(|field| addresses(field).map(|found| field[found.range()].to_lowercase()))
-        .collect()
 }

@@ -225,7 +225,7 @@ scripts = []
 name = "mail"
 path = "app/mail"
 shape = "crate"
-depends = ["base", "held", "prodrome-data", "prodrome-json", "signatures"]
+depends = ["address", "base", "held", "prodrome-data", "prodrome-json", "signatures"]
 scripts = []
 
 [[unit]]
@@ -316,7 +316,7 @@ scripts = []
 name = "cards"
 path = "app/cards"
 shape = "crate"
-depends = ["address", "base", "connect", "conversations", "google", "grant", "health", "held", "inbox", "lines", "mail", "memory", "prodrome-data", "prodrome-json", "record", "services", "store", "todo", "topics"]
+depends = ["base", "connect", "conversations", "google", "grant", "health", "held", "inbox", "lines", "mail", "memory", "prodrome-data", "prodrome-json", "record", "services", "store", "todo", "topics"]
 scripts = []
 
 [[unit]]
