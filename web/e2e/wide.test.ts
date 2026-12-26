@@ -7,13 +7,7 @@
 
 import assert from "node:assert/strict"
 
-import { DESKTOP, suite, trustThisDevice } from "./harness"
-
-const required = (name: string): string => {
-  const v = process.env[name]
-  if (v === undefined || v === "") throw new Error(`${name} is unset — run scripts/web-e2e.sh`)
-  return v
-}
+import { DESKTOP, suite, trustThisDevice, required } from "./harness"
 
 const BASE = required("E2E_BASE_WIDE")
 const INSTANCE = required("E2E_WIDE_INSTANCE")

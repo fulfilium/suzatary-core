@@ -30,7 +30,6 @@ test("law: usage is a monoid under combine, and the usage of a concatenation is 
     assert.deepEqual(rendered.usageOf([...xs, ys].flat()), rendered.combine(rendered.usageOf(xs), rendered.usageOf(ys)))
   }))
 
-
 // A key of a function this build keeps blocks of, and one of another build's.
 const [mine, theirs] = [answerKey("mine"), table.key("0000", "theirs")]
 
@@ -47,17 +46,7 @@ test("law: joining the box's pairs is union: again is once, and a second value a
   assert.deepEqual(await store.get([mine]), [null], "and no later answer gives the key back")
 })
 
-test("through answers what the device holds, or asks once and keeps the answer", async () => {
-  fakeIndexedDB()
-  const { store } = device(new Set(["live"]))
-  let asked = 0
-  const ask = () => ((asked += 1), Promise.resolve({ html: "<p>x</p>", key: mine, copied: slots("live") }))
-  assert.equal(await rendered.through(store, mine, ask), "<p>x</p>")
-  assert.equal(await rendered.through(store, mine, ask), "<p>x</p>")
-  assert.equal(asked, 1)
-})
-
-test("throughAll answers what through would for each, asks once a miss, and a failed ask is unanswered unless the box refused it", async () => {
+test("throughAll answers what the device holds, asks once a miss, and a failed ask is unanswered unless the box refused it", async () => {
   fakeIndexedDB()
   const { store } = device(new Set(["live"]))
   const [held, missed, failed, refused] = ["aa", "bb", "cc", "dd"].map(answerKey)
@@ -88,10 +77,11 @@ test("throughAll asks the box once for a key two overlapping batches both lack, 
   assert.equal(asked, 1, "the device holds it now")
 })
 
-test("through answers what a box of another build renders, and keeps it under neither name", async () => {
+test("throughAll answers what a box of another build renders, and keeps it under neither name", async () => {
   fakeIndexedDB()
   const { store } = device(new Set(["live"]))
-  assert.equal(await rendered.through(store, mine, () => Promise.resolve({ html: "<p>x</p>", key: theirs, copied: slots("live") })), "<p>x</p>")
+  const ask = () => Promise.resolve({ html: "<p>x</p>", key: theirs, copied: slots("live") })
+  assert.deepEqual(await rendered.throughAll(store, [{ k: mine, ask }]), [{ type: "Drawn", html: "<p>x</p>" }])
   assert.deepEqual(await store.get([mine, theirs]), [null, null])
 })
 
@@ -104,7 +94,7 @@ test("law: a join keeps blocks of the build's own functions alone", () =>
     const joined = keys(r, 12).map((arg, i): rendered.Copy => [table.key(fns[r.int(fns.length)]!, arg), `<p>${i}</p>`, NO_SLOT])
     await store.join(joined)
     const got = await store.get(joined.map(([k]) => k))
-    joined.forEach(([k], i) => assert.ok(got[i] === null || table.fnOf(k) === own, "a join takes no stranger"))
+    joined.forEach(([k], i) => assert.ok(got[i] === null || k.startsWith(`${own} `), "a join takes no stranger"))
   }))
 
 test("a join writes only the copies the core records, takes the log first where another tab wrote to it, and a sweep takes the rest", async () => {

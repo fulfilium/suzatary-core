@@ -12,7 +12,7 @@ import { el } from "../view/dom"
 import { chevronIcon } from "../view/icons"
 
 export namespace spec {
-  export type Around = desk.Around & {
+  type Around = desk.Around & {
     readonly moved: () => void
     readonly arrived: (desk: desk.T) => void
     readonly release: (key: number) => void

@@ -31,7 +31,7 @@ export namespace linesync {
 
   // Who hears the lines: a reading's leavings by reader, a pull's progress, a move, and the words of some conversations
   // handed to the core.
-  export type Effects = {
+  type Effects = {
     readonly told: (reader: string, left: excluded.Told) => void
     readonly bars: (name: stores.Name, e: SyncEvent) => void
     readonly moved: (conversations: Moved) => void

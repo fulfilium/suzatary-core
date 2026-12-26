@@ -14,7 +14,7 @@
 import assert from "node:assert/strict";
 import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 
-import { suite } from "./harness";
+import { suite, median } from "./harness";
 
 const BIG = process.env["E2E_BASE_LINES"];
 if (BIG === undefined || BIG === "") throw new Error("E2E_BASE_LINES is unset — run scripts/web-e2e.sh");
@@ -38,10 +38,6 @@ const giveTurn = (): void => {
   if (turnFile !== undefined && turnFile !== "" && other !== undefined) writeFileSync(turnFile, other);
 };
 
-const median = (xs: readonly number[]): number => {
-  const s = [...xs].sort((a, b) => a - b);
-  return s.length === 0 ? NaN : (s[Math.floor((s.length - 1) / 2)] ?? NaN);
-};
 const round = (x: number): number => Math.round(x * 100) / 100;
 
 type Run = { readonly open: number; readonly again: number; readonly rows: number; readonly steps: readonly number[] };

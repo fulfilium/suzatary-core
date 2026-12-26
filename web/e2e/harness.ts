@@ -37,6 +37,9 @@ export function required(name: string): string {
   return value;
 }
 
+/** The middle of the runs, the lower of the two where their count is even: always a run that happened. */
+export const median = (xs: readonly number[]): number => [...xs].sort((a, b) => a - b)[Math.floor((xs.length - 1) / 2)] ?? NaN;
+
 /** The read side, gated to a viewer who is not an actor, so its chain cannot change. */
 export const BASE = required("E2E_BASE");
 
@@ -1116,4 +1119,4 @@ export async function stillAround(page: Page, act: () => Promise<void>, gone: re
 // Presses Show while the condition is not yet true. For a wait on another writer's reading alone: the person's own act is
 // drawn at once, so a plain wait is what finds it held.
 export const letIn = (condition: string): string =>
-  `(() => { const ok = (${condition}); if (!ok) { const show = document.querySelector("#toast .prosopon-toastact"); if (show?.textContent === "Show") show.click() } return ok })()`
+  `(() => { const ok = (${condition}); if (!ok) { const show = document.querySelector("#toast:not([hidden]) .prosopon-toastact"); if (show?.textContent === "Show") show.click() } return ok })()`

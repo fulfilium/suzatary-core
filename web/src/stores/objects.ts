@@ -55,7 +55,7 @@ export interface Rows<A> {
 }
 
 /** What this device holds of a row: nothing, its value, or a row that does not read, and why. */
-export type Read<A> = Exclude<idb.Row<A>, { readonly type: "Unavailable" }>
+type Read<A> = Exclude<idb.Row<A>, { readonly type: "Unavailable" }>
 
 /**
  * Never throws: a row that cannot be read says so, and is never taken for one that is not there. A store that does not

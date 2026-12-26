@@ -85,6 +85,14 @@ export async function forAllAsync(runs: number, check: (r: Rng, seed: number) =>
   }
 }
 
+/** Every promise continuation that can run now, run: a turn of the task queue. */
+export const flushed = (): Promise<void> => new Promise((done) => setTimeout(done, 0));
+
+/** `flushed` where a test mocks the timers, or takes thousands of steps: turns of the microtask queue alone, more than any chain here is long. */
+export async function chained(): Promise<void> {
+  for (let turn = 0; turn < 200; turn += 1) await Promise.resolve();
+}
+
 /** The characters an id, a hash or a slug is spelled with. */
 export const SLUG = "abcdefghijklmnopqrstuvwxyz0123456789-";
 
@@ -99,6 +107,16 @@ export function keys(r: Rng, upTo = 12): string[] {
       seen.add(key);
       out.push(key);
     }
+  }
+  return out;
+}
+
+/** A list in any order, each as likely. */
+export function shuffled<A>(r: Rng, xs: readonly A[]): A[] {
+  const out = [...xs];
+  for (let i = out.length - 1; i > 0; i -= 1) {
+    const j = r.int(i + 1);
+    [out[i], out[j]] = [out[j] as A, out[i] as A];
   }
   return out;
 }

@@ -11,7 +11,7 @@ import { UPLOADS } from "./objects"
 export namespace uploads {
   // `Owed`: not put yet. `Withheld`: the box said it names an identity number and keeps it only in the owner's Drive, on
   // the owner's say.
-  export type Standing = { readonly type: "Owed" } | { readonly type: "Withheld"; readonly why: string; readonly folder: string }
+  type Standing = { readonly type: "Owed" } | { readonly type: "Withheld"; readonly why: string; readonly folder: string }
 
   type Row = { readonly bytes: Uint8Array; readonly standing: Standing }
 

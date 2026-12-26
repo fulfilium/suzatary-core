@@ -81,7 +81,7 @@ export namespace questions {
   export type Writing = Spellable
   // What an act answers: the fold it shows, and the names of the changes it sealed, the last of which descends from the rest.
   export type Acted = { readonly listed: Listed; readonly wrote: readonly string[] }
-  export type Written = Acted & { readonly todo: string }
+  type Written = Acted & { readonly todo: string }
 
   // A chain's fold as the core reads what stands of it: none before a pull of it landed; `settled` while the box holds
   // all of it and nothing it holds is this tab's alone.
@@ -90,28 +90,28 @@ export namespace questions {
   // The talk about one thing, or that a line of the conversation is here without its words, so the talk cannot be read.
   export type Talked = Talk | "Unread"
 
-  export type NotHere = { readonly type: "NotHere"; readonly lines: number; readonly why: string }
+  type NotHere = { readonly type: "NotHere"; readonly lines: number; readonly why: string }
 
   export type Whole<A> = { readonly type: "Held"; readonly v: A } | NotHere
 
   // `Absent` once a whole pull says the box holds no line of it either; `Unheard` until then; `Refused` where the box refused
   // a line of this device's in it, in the box's words.
-  export type Unheld = Withheld
+  type Unheld = Withheld
 
-  export type One = Unheld | { readonly type: "Held"; readonly payload: ConversationPayload } | NotHere
+  type One = Unheld | { readonly type: "Held"; readonly payload: ConversationPayload } | NotHere
 
   // A reading as its page parses it, dressed with the HTML the device holds of its model blocks and the proposals as
   // the box drew them (`Drawn`, which the page holds and hands over); beside it, the blocks it holds no HTML of
   // (`missing`), the proposals not drawn (`drawing`), and how many rows read the memory's words (`receipts`), which the
   // page reads from the box and asks with again.
   export type Worded<T> = { readonly text: text.Text<T>; readonly missing: readonly AnsweredBlock[] }
-  export type Windowed = Worded<PageWindow> & { readonly drawing: readonly Drawing[]; readonly receipts: number }
+  type Windowed = Worded<PageWindow> & { readonly drawing: readonly Drawing[]; readonly receipts: number }
   // A proposal as the box drew it, and the print of the row it drew it from: kept while that row stands.
   export type Drawn = { readonly from: string; readonly row: ProposalRow }
 
   export type Grouped = Unheld | ({ readonly type: "Held" } & Windowed) | NotHere
 
-  export type Table = {
+  type Table = {
     // The chains the box serves: each is held, and pulled with the open one's exchange.
     Served: { q: { readonly chains: readonly string[] }; a: null }
     // The box's `GET …/fold`, from what stands.

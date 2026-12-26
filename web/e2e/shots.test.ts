@@ -162,11 +162,11 @@ const panelShown = async (page: Page): Promise<void> => {
 const toastAway = (page: Page): Promise<boolean> => page.evaluate(`(() => { document.getElementById("toast").hidden = true; return true; })()`);
 
 /** True once the toast says `words`. */
-const toastSays = (words: string): string => `(document.getElementById("toast")?.textContent ?? "").includes("${words}")`;
+const toastSays = (words: string): string => `(document.querySelector("#toast:not([hidden])")?.textContent ?? "").includes("${words}")`;
 
 /** Undo from the toast of the act just done; the toast then says what it reversed. */
 const undoFromToast = async (page: Page): Promise<void> => {
-  await page.click("#toast .prosopon-toastact");
+  await page.click("#toast:not([hidden]) .prosopon-toastact");
   await page.waitFor(toastSays("Undid: "), { timeout: 8000 });
 };
 
@@ -195,7 +195,7 @@ async function keptSteps(page: Page, stage: Stage): Promise<void> {
   await page.waitFor(`document.activeElement?.className.includes("sourcefield-text") === true`);
   await page.type(".prosopon-sourcefield-text", `Kept demo ${word}`);
   await page.click(".addbtn");
-  await page.waitFor(`document.getElementById("toast")?.textContent === "added ${id}"`, { timeout: 8000 });
+  await page.waitFor(`document.querySelector("#toast:not([hidden])")?.textContent === "added ${id}"`, { timeout: 8000 });
   await page.waitFor(`fetch("/api/todo/${id}").then((r) => r.ok)`, { timeout: 15000 });
   await page.evaluate(`(() => { location.hash = "#/todo/${id}"; return true; })()`);
   await page.waitFor(`document.querySelector(".todoview .todobody") !== null`, { timeout: 8000 });
@@ -212,7 +212,7 @@ async function keptSteps(page: Page, stage: Stage): Promise<void> {
     .waitFor(`document.querySelector(".todolead")?.textContent?.includes("!") === true`, { timeout: 15000 })
     .catch(async (e: unknown) => {
       const state = await page.evaluate<string>(
-        `JSON.stringify({ lead: document.querySelector(".todolead")?.textContent, refusal: document.querySelector(".formrefusal")?.textContent, toast: document.getElementById("toast")?.textContent, field: document.querySelector("${EDIT_SHEET} .markupfield")?.className, save: document.querySelector("${EDIT_SHEET} .addbtn")?.getBoundingClientRect().toJSON(), height: innerHeight })`,
+        `JSON.stringify({ lead: document.querySelector(".todolead")?.textContent, refusal: document.querySelector(".formrefusal")?.textContent, toast: document.querySelector("#toast:not([hidden])")?.textContent, field: document.querySelector("${EDIT_SHEET} .markupfield")?.className, save: document.querySelector("${EDIT_SHEET} .addbtn")?.getBoundingClientRect().toJSON(), height: innerHeight })`,
       );
       throw new Error(`${String(e)}; the page was ${state}`);
     });
@@ -343,7 +343,7 @@ function sendingToast(width: number): Shot {
       await tapAtTheFoot(page, ".proposal .act-send");
       await page.waitFor(`document.querySelector(".proposal .act-send.confirming") !== null`, { timeout: 4000 });
       await page.click(".proposal .act-send.confirming");
-      await page.waitFor(`(document.querySelector("#toast")?.textContent ?? "") !== ""`, { timeout: 20000 });
+      await page.waitFor(`(document.querySelector("#toast:not([hidden])")?.textContent ?? "") !== ""`, { timeout: 20000 });
     },
   };
 }
@@ -1044,7 +1044,7 @@ const SHOTS: readonly Shot[] = [
       await page.click("#view > .prosopon-tile .panelbody .composesend");
       await page.waitFor(`document.querySelector("${copy}") !== null`, { timeout: 20000 });
       await page.evaluate(`[...document.querySelectorAll("${copy}")].at(-1).click()`);
-      await page.waitFor(`document.getElementById("toast")?.textContent.toLowerCase().includes("cop") === true`, { timeout: 8000 });
+      await page.waitFor(`document.querySelector("#toast:not([hidden])")?.textContent.toLowerCase().includes("cop") === true`, { timeout: 8000 });
     },
     undo: async (page: Page): Promise<void> => {
       await page.click("#view > .prosopon-tile .hidesecretary");
@@ -1229,7 +1229,7 @@ const SHOTS: readonly Shot[] = [
       await page.waitFor(`document.querySelector('${card} .act-dismiss') !== null`, { timeout: 15000 });
       await page.click(`${card} .act-dismiss`);
       await page.click(`${card} .act-dismiss.confirming`);
-      await page.waitFor(`document.getElementById("toast")?.textContent?.startsWith("Say why first") === true`, { timeout: 8000 });
+      await page.waitFor(`document.querySelector("#toast:not([hidden])")?.textContent?.startsWith("Say why first") === true`, { timeout: 8000 });
       await page.evaluate(`document.querySelector('${card}').scrollIntoView({ block: "center" })`);
     },
     undo: async (page: Page): Promise<void> => {
@@ -1515,7 +1515,7 @@ const SHOTS: readonly Shot[] = [
         await page.click(".addbtn");
         await page.waitFor(`document.querySelector('${row(id)}') !== null`, { timeout: 8000 });
         // The row is the replica's, drawn before the push, and the todo page asks the box: without the toast it can open on a 404.
-        await page.waitFor(`document.getElementById("toast")?.textContent === "added ${id}"`, { timeout: 8000 });
+        await page.waitFor(`document.querySelector("#toast:not([hidden])")?.textContent === "added ${id}"`, { timeout: 8000 });
       }
       await page.evaluate(`location.hash = "#/todo/${id}"`);
       await page.waitFor(`window.location.hash === "#/todo/${id}"`);
@@ -1531,7 +1531,7 @@ const SHOTS: readonly Shot[] = [
         return true;
       })()`);
       await page.click(".deferbox .addbtn");
-      await page.waitFor(`document.getElementById("toast")?.textContent?.includes("Put off to") === true`, {
+      await page.waitFor(`document.querySelector("#toast:not([hidden])")?.textContent?.includes("Put off to") === true`, {
         timeout: 4000,
       });
       await page.waitFor(`document.querySelector(".curvebox .curveplot") !== null`, { timeout: 8000 });
@@ -1566,7 +1566,7 @@ const SHOTS: readonly Shot[] = [
       await snap("defer-edited");
       await page.evaluate(day(new Date(Date.now() + 60 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10)));
       await page.click(".deferbox .addbtn");
-      await page.waitFor(`document.getElementById("toast")?.textContent?.includes("Put off to") === true`, { timeout: 4000 });
+      await page.waitFor(`document.querySelector("#toast:not([hidden])")?.textContent?.includes("Put off to") === true`, { timeout: 4000 });
     },
   },
   // The conversation's rename open: its field, Rename and the new Cancel.
@@ -1694,7 +1694,7 @@ const SHOTS: readonly Shot[] = [
       await page.waitFor(`document.querySelector(".settingshere .act-renewkey.confirming") !== null`, { timeout: 4000 });
       if (state === "refused") {
         await page.click(".settingshere .act-renewkey.confirming");
-        await page.waitFor(`(document.getElementById("toast")?.textContent ?? "") !== "" && document.querySelector(".settingshere .act-renewkey.confirming") === null && document.querySelector(".settingshere .act-renewkey[disabled]") === null`, { timeout: 6000 });
+        await page.waitFor(`(document.querySelector("#toast:not([hidden])")?.textContent ?? "") !== "" && document.querySelector(".settingshere .act-renewkey.confirming") === null && document.querySelector(".settingshere .act-renewkey[disabled]") === null`, { timeout: 6000 });
       }
       if (state === "cancelled") {
         await page.click(".settingshere .renewask .act-keep");
@@ -1750,7 +1750,7 @@ const SHOTS: readonly Shot[] = [
         await page.waitFor(
           state === "running"
             ? `document.querySelector('${copy} button[disabled]') !== null`
-            : `(document.getElementById("toast")?.textContent ?? "") !== "" && document.querySelector('${copy} button:not([disabled])') !== null`,
+            : `(document.querySelector("#toast:not([hidden])")?.textContent ?? "") !== "" && document.querySelector('${copy} button:not([disabled])') !== null`,
           { timeout: 6000 },
         );
       }
@@ -1797,7 +1797,7 @@ const SHOTS: readonly Shot[] = [
         await page.waitFor(
           state === "running"
             ? `document.querySelector(".refusedbox button[disabled]") !== null`
-            : `(document.getElementById("toast")?.textContent ?? "") !== "" && document.querySelector(".refusedbox .sincedismiss:not([disabled])") !== null`,
+            : `(document.querySelector("#toast:not([hidden])")?.textContent ?? "") !== "" && document.querySelector(".refusedbox .sincedismiss:not([disabled])") !== null`,
           { timeout: 6000 },
         );
       }
@@ -1855,7 +1855,7 @@ const SHOTS: readonly Shot[] = [
       if (state !== "refused") await page.waitFor(`document.querySelector(".settingshere .settingsasked") !== null`, { timeout: 4000 });
       if (state === "held") await new Promise((done) => setTimeout(done, 600));
       if (state !== "refused") assert.equal(await page.evaluate<boolean>(unmarked), true, "no control is left marked busy");
-      if (state === "refused") await page.waitFor(`(document.getElementById("toast")?.textContent ?? "").includes("does not take this ask")`, { timeout: 8000 });
+      if (state === "refused") await page.waitFor(`(document.querySelector("#toast:not([hidden])")?.textContent ?? "").includes("does not take this ask")`, { timeout: 8000 });
     },
     // A held ask is never let through: the box would file a card in the Inbox, which other shots read. The page is left
     // by a route change, since the same hash would keep it, and the control it holds busy, for the next shot.
@@ -2505,7 +2505,7 @@ const SHOTS: readonly Shot[] = [
       await page.waitFor(`document.querySelector("${answer} .turnmore .copyanswer") !== null`);
       await page.evaluate(`Object.defineProperty(navigator.clipboard, "writeText", { configurable: true, value: () => Promise.reject(new Error("NotAllowedError")) })`);
       await page.click(`${answer} .turnmore .copyanswer`);
-      await page.waitFor(`document.getElementById("toast")?.textContent.includes("This device would not copy that") === true`, { timeout: 8000 });
+      await page.waitFor(`document.querySelector("#toast:not([hidden])")?.textContent.includes("This device would not copy that") === true`, { timeout: 8000 });
     },
   },
   // Send tapped once, at the two phone widths the audits read: the question that asks for the second tap, in a conversation
@@ -2605,8 +2605,8 @@ const SHOTS: readonly Shot[] = [
         await page.evaluate(`[...document.querySelectorAll("[data-pile] ${PILE_STATE}")].find((w) => w.textContent === ${JSON.stringify(said)}).scrollIntoView({ block: "center" })`);
       }
       if (name === "card-undone") {
-        await page.waitFor(`document.querySelector("#toast button") !== null`, { timeout: 4000 });
-        await tapped(page, "#toast button");
+        await page.waitFor(`document.querySelector("#toast:not([hidden]) button") !== null`, { timeout: 4000 });
+        await tapped(page, "#toast:not([hidden]) button");
         await page.waitFor(`document.querySelector('${card} .act-confirm') !== null && document.getElementById("toast")?.hidden !== false`, { timeout: 4000 });
         await page.evaluate(`document.querySelector('${card}').scrollIntoView({ block: "center" })`);
       }
@@ -2800,7 +2800,7 @@ async function answerable(page: Page): Promise<string> {
 
 /** A toast an earlier shot raised is gone before this picture is taken. */
 async function clearToasts(page: Page): Promise<void> {
-  await page.waitFor(`(document.getElementById("toast")?.textContent ?? "") === "" || document.getElementById("toast")?.hidden === true`, { timeout: 15000 });
+  await page.waitFor(`(document.querySelector("#toast:not([hidden])")?.textContent ?? "") === "" || document.getElementById("toast")?.hidden === true`, { timeout: 15000 });
 }
 
 async function ask(page: Page, said: string): Promise<void> {

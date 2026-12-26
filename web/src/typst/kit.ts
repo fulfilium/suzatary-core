@@ -8,7 +8,7 @@ import type memo from "../algebra/memo"
 import type compiler from "./compiler"
 
 export namespace kit {
-  export type Module = { readonly main: string; readonly files: compiler.Files }
+  type Module = { readonly main: string; readonly files: compiler.Files }
 
   export type View = "list.typ"
 

@@ -4,7 +4,7 @@ import lo from "../algebra/lo"
 
 export namespace d {
   export type Decoder<A> = (u: unknown) => lo.Settled<A>
-  export type Fields<A> = { readonly [K in keyof A]-?: Decoder<A[K]> }
+  type Fields<A> = { readonly [K in keyof A]-?: Decoder<A[K]> }
   type Arms<A, T extends keyof A> = {
     readonly [K in A[T] & string]: Fields<Omit<Extract<A, { readonly [P in T]: K }>, T>>
   }
@@ -108,13 +108,6 @@ export namespace d {
     }
   }
 
-  export const tuple =
-    <A, B>(a: Decoder<A>, b: Decoder<B>): Decoder<[A, B]> =>
-    u =>
-      Array.isArray(u) && u.length === 2
-        ? lo.bind(a(u[0]), x => lo.map(b(u[1]), y => [x, y]))
-        : expected("a pair", u)
-
   export const map =
     <A, B>(a: Decoder<A>, f: (a: A) => B): Decoder<B> =>
     u =>
@@ -164,10 +157,5 @@ export namespace d {
     if (r.type === "Val") return r.v
     throw new Error(`${what}: unexpected shape (${r.e})`)
   }
-
-  export const is =
-    <A>(a: Decoder<A>) =>
-    (u: unknown): u is A =>
-      a(u).type === "Val"
 }
 export default d

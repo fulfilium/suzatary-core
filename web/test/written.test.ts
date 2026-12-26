@@ -3,7 +3,6 @@
 
 import { test } from "node:test"
 import assert from "node:assert/strict"
-import { createRequire } from "node:module"
 
 import type { Core, Written } from "../src/stores/core"
 import written from "../src/stores/written"
@@ -11,14 +10,12 @@ import http from "../src/wire/http"
 import storereads from "../src/wire/storereads"
 import signer from "../src/stores/signer"
 import uploads from "../src/stores/uploads"
+import { core } from "./core"
 import { fakeIndexedDB } from "./fakeidb"
-import { rng } from "./gen"
+import { rng, chained } from "./gen"
 import clock from "../src/algebra/clock"
 
 // The real core: the table of what an answer that is no receipt means is its own (`receipt::Unreceipted`).
-const built = process.env["SUZATARY_PRODROME_WASM"]
-if (built === undefined || built === "") throw new Error("SUZATARY_PRODROME_WASM is unset — run scripts/web-test.sh")
-const core = createRequire(import.meta.url)(`${built}/nodejs/prodrome.js`) as Core
 
 // A stopped hand-over arms a wake that goes on while posts fail; these never fire, so no test leaves a timer for node to wait on.
 const INERT: clock.Timers = { now: () => Date.now(), set: () => 0, clear: () => {} }
@@ -490,7 +487,7 @@ test("a hand-over the box did not answer is posted again by itself, for every st
     now = Math.max(now, soonest.at)
     tasks.delete(id)
     soonest.k()
-    for (let i = 0; i < 50; i++) await Promise.resolve()
+    await chained()
     return waited
   }
   const real = globalThis.fetch

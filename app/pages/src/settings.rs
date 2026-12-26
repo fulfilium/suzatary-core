@@ -1028,8 +1028,7 @@ fn health<'a>(
     Some((s.asks(), words, None))
 }
 
-/// `11:32 on 2026-09-04` on the owner's clock; one that does not parse is said as written, as
-/// `web/src/view/format.ts`'s `when` does.
+/// `11:32 on 2026-09-04` on the owner's clock; one that does not parse is said as written.
 fn line(m: &Model, g: Group, l: &OverviewLine) -> Node<Msg> {
     let said = health(g, &l.standing, &|t| when(&m.context.offsets, t));
     let (asks, words, command) = said.map_or((false, None, None), |(a, w, c)| (a, Some(w), c));

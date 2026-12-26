@@ -7,7 +7,7 @@ import type ui from "../app/ui"
 
 export namespace leftout {
   // What the line needs to name a refusal by what the person did, and to say what its way out costs.
-  export type Refusals = {
+  type Refusals = {
     // What the person did, as the core spells it, for an object the box refused.
     readonly named: (name: string) => string | null
     // How many unsent changes a reset of `copy` drops, where that is known.
@@ -17,7 +17,7 @@ export namespace leftout {
   }
 
   // Where a copy's reset stands: asked whether to, or running and not to be pressed again. A copy in neither is idle.
-  export type Standing = "asking" | "running"
+  type Standing = "asking" | "running"
   type Standings = ReadonlyMap<string, Standing>
   type Stand = (chain: string, to: Standing | null) => void
 
@@ -72,7 +72,7 @@ export namespace leftout {
     }
   }
 
-  export const view = (l: excluded.Left, standing: Standings, stand: Stand, reset: (chain: string) => void, refusals: Refusals, open: boolean): HTMLElement =>
+  const view = (l: excluded.Left, standing: Standings, stand: Stand, reset: (chain: string) => void, refusals: Refusals, open: boolean): HTMLElement =>
     el("details", { open }, el("summary", null, `${l.said}.`), el("ul", null, ...l.notices.map(notice(standing, stand, reset, refusals))))
 
   // Every reading may move what is left out, so the line is drawn again under a reader who opened it: it stays open.

@@ -1,8 +1,7 @@
 /**
  * The write side, as functions. The REQUEST carries the act header, the CSRF half `gate::check_csrf` refuses
  * without, so a build that dropped it would 403 every button. The box's ANSWERS to a write are decoded strictly,
- * so an answer this build does not know is no answer rather than an empty list. CONFIRM is offered exactly where
- * the server says a todo is unconfirmed.
+ * so an answer this build does not know is no answer rather than an empty list.
  */
 
 import { test } from "node:test";
@@ -12,6 +11,8 @@ import payload from "../src/wire/generated/payload";
 import d from "../src/wire/decoder";
 import http from "../src/wire/http";
 import * as box from "../src/wire/box";
+
+const reads = <A>(a: d.Decoder<A>, u: unknown): boolean => a(u).type === "Val";
 
 test("a write carries the act header, the JSON content type and the POST method", () => {
   http.speak(box.dialect);
@@ -25,35 +26,35 @@ test("a write carries the act header, the JSON content type and the POST method"
 
 test("a post's receipt is guarded like every other payload", () => {
   const receipt = { heads: ["ab12"], adopted: ["ab12"], already: [], refused: [], since: "Known", frontier: { digest: "0".repeat(64), count: 1 }, epoch: 1 };
-  assert.equal(d.is(payload.ReceiptPayload)(receipt), true);
+  assert.equal(reads(payload.ReceiptPayload, receipt), true);
   // All the lists are ALWAYS sent, so an answer missing one is a server this
   // build does not know rather than an empty list to be assumed.
-  assert.equal(d.is(payload.ReceiptPayload)({ ...receipt, already: undefined }), false);
-  assert.equal(d.is(payload.ReceiptPayload)({ ...receipt, heads: "ab12" }), false, "the heads are a set, never one");
+  assert.equal(reads(payload.ReceiptPayload, { ...receipt, already: undefined }), false);
+  assert.equal(reads(payload.ReceiptPayload, { ...receipt, heads: "ab12" }), false, "the heads are a set, never one");
   assert.equal(
-    d.is(payload.ReceiptPayload)({ ...receipt, refused: [{ hash: "cd", reason: "rests on … which this box does not hold", kind: "final" }] }),
+    reads(payload.ReceiptPayload, { ...receipt, refused: [{ hash: "cd", reason: "rests on … which this box does not hold", kind: "final" }] }),
     true,
   );
   // Whether to post it again is the box's to say: a refusal with no kind, or another, is no answer this build reads.
-  assert.equal(d.is(payload.ReceiptPayload)({ ...receipt, refused: [{ hash: "cd", reason: "unsigned" }] }), false);
-  assert.equal(d.is(payload.ReceiptPayload)({ ...receipt, refused: [{ hash: "cd", reason: "unsigned", kind: "someday" }] }), false);
-  assert.equal(d.is(payload.ReceiptPayload)({ ...receipt, refused: [{ hash: "cd", reason: "rests on … not held yet", kind: "later" }] }), true);
+  assert.equal(reads(payload.ReceiptPayload, { ...receipt, refused: [{ hash: "cd", reason: "unsigned" }] }), false);
+  assert.equal(reads(payload.ReceiptPayload, { ...receipt, refused: [{ hash: "cd", reason: "unsigned", kind: "someday" }] }), false);
+  assert.equal(reads(payload.ReceiptPayload, { ...receipt, refused: [{ hash: "cd", reason: "rests on … not held yet", kind: "later" }] }), true);
   // A refusal with no reason is a refusal that says nothing, which is the one
   // thing this app must never render.
-  assert.equal(d.is(payload.ReceiptPayload)({ ...receipt, refused: [{ hash: "cd" }] }), false);
+  assert.equal(reads(payload.ReceiptPayload, { ...receipt, refused: [{ hash: "cd" }] }), false);
 });
 
 test("the authoring's answer is an event print and the todo it is about", () => {
   assert.equal(
-    d.is(payload.Spelled)({ todo: "renewthelease", event: "Authored(todo='renewthelease', …)", follows: [] }),
+    reads(payload.Spelled, { todo: "renewthelease", event: "Authored(todo='renewthelease', …)", follows: [] }),
     true,
   );
   assert.equal(
-    d.is(payload.Spelled)({ todo: "boardingpass", event: "Authored(todo='boardingpass', …)", follows: ["Authored(…)"] }),
+    reads(payload.Spelled, { todo: "boardingpass", event: "Authored(todo='boardingpass', …)", follows: ["Authored(…)"] }),
     true,
     "a subtodo carries its parent's revision",
   );
-  assert.equal(d.is(payload.Spelled)({ todo: "renewthelease", follows: [] }), false, "an answer with no event authored nothing");
-  assert.equal(d.is(payload.Spelled)({ event: "Authored(…)", follows: [] }), false);
-  assert.equal(d.is(payload.Spelled)({ todo: "renewthelease", event: "Authored(…)" }), false, "revision is null, never absent");
+  assert.equal(reads(payload.Spelled, { todo: "renewthelease", follows: [] }), false, "an answer with no event authored nothing");
+  assert.equal(reads(payload.Spelled, { event: "Authored(…)", follows: [] }), false);
+  assert.equal(reads(payload.Spelled, { todo: "renewthelease", event: "Authored(…)" }), false, "revision is null, never absent");
 });

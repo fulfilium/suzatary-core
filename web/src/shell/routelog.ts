@@ -1,5 +1,6 @@
-// Going somewhere writes past the pointer (what lay ahead is dropped); back and forward move the pointer and write
-// nothing, so the place read after a back is the place before the going. An address is the desk's print, `#` first:
+// Going somewhere writes past the pointer (what lay ahead is dropped); the browser's own back and forward move the
+// pointer (`to`) and write nothing, so the place read after a back is the place before the going. An address is the
+// desk's print, `#` first:
 // the desk puts its print in place of any other spelling, so two prints are one place.
 
 export namespace routelog {
@@ -17,9 +18,6 @@ export namespace routelog {
   // that brings nothing new into view (`tiles::entry`).
   export const replace = (l: Log, a: string): Log =>
     a === address(l) ? l : { entries: l.entries.map((x, i) => (i === l.at ? a : x)), at: l.at }
-
-  export const back = (l: Log): Log => (l.at === 0 ? l : { ...l, at: l.at - 1 })
-  export const forward = (l: Log): Log => (l.at === l.entries.length - 1 ? l : { ...l, at: l.at + 1 })
 
   // The browser moved to its entry `at`, showing `a`. Where this log wrote that entry, the pointer moves there; an
   // entry it never wrote (one from before this document) starts the log again at `a`.

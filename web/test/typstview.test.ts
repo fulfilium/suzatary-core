@@ -4,28 +4,22 @@
 
 import { test } from "node:test"
 import assert from "node:assert/strict"
-import { createRequire } from "node:module"
 import { readFileSync } from "node:fs"
 import { pathToFileURL } from "node:url"
 
-import type { Core } from "../src/stores/core"
 import memo from "../src/algebra/memo"
 import compiler from "../src/typst/compiler"
 import type { TypstOpened, TypstRow, TypstState, TypstText } from "../src/wire/generated/pages"
 import viewtree from "../src/typst/tree"
 import fulfillment from "../src/todo/fulfillment"
+import { built } from "./built"
+import { core } from "./core"
+import folds from "./folds"
 import { HOSTILE, entry, forAll } from "./gen"
 
 type Glue = typeof import("../src/typst/typeset.js") & { initSync: (m: { module: BufferSource }) => unknown }
 
-const built = (name: string): string => {
-  const v = process.env[name]
-  if (v === undefined || v === "") throw new Error(`${name} is unset — run scripts/web-test.sh`)
-  return v
-}
-
 // The two glues are a build output with no types of their own here; each is named by the type the tab reads it at.
-const core = createRequire(import.meta.url)(`${built("SUZATARY_PRODROME_WASM")}/nodejs/prodrome.js`) as Core
 const glue = (await import(pathToFileURL(`${built("SUZATARY_TYPESET_WASM")}/web/typeset.js`).href)) as Glue
 glue.initSync({ module: readFileSync(`${built("SUZATARY_TYPESET_WASM")}/web/typeset_bg.wasm`) })
 const named: memo.Namer = (own, kids) => core.memo_name(own, kids)
@@ -49,8 +43,8 @@ const wave = (owns: readonly string[]): string =>
 // The page a state draws, as one string: every node compiled alone, its children placed before its element closes,
 // and a run drawn as its children.
 const compile = (s: TypstState): string =>
-  memo.plain(
-    memo.pointwise<viewtree.Part, string>("page", (v, kids) => (v.node.type === "Run" ? kids.join("") : wave([v.own]).replace(/<\/[a-z0-9]+>$/, m => kids.join("") + m))),
+  folds.plain(
+    folds.pointwise<viewtree.Part, string>("page", (v, kids) => (v.node.type === "Run" ? kids.join("") : wave([v.own]).replace(/<\/[a-z0-9]+>$/, m => kids.join("") + m))),
     viewtree.of(s, named),
   )
 
