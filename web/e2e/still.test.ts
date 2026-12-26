@@ -433,7 +433,7 @@ app.scene("the updates control: after an act of this device, an outside write is
   await updatesPicture(app.page, "own done", "4-own-act");
   // The end of the Undo window is the answer to the person's own ask, which draws what waits with it. Until the box
   // takes the act, a reading that holds it is the person's too, whatever else it holds.
-  await app.page.waitFor(`!document.getElementById("toast").textContent.includes("Undo")`, { timeout: HOLD_MS + 8000 });
+  await app.page.waitFor(`document.querySelector("#toast:not([hidden])")?.textContent.includes("Undo") !== true`, { timeout: HOLD_MS + 8000 });
   await app.page.waitFor(`/^Done \\d\\d:\\d\\d$/.test(${piledSays(todos.flat.id)})`, { timeout: 15000 });
   // Chosen after the act: the group it left may have closed, and a change to a closed group's one line moves nothing.
   const [other, below] = await app.page.evaluate<string[]>(visibleRows);

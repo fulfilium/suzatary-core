@@ -23,6 +23,7 @@ test("law: once keeps a success and forgets a failure", async () => {
     const w = world()
     const o = once.of(w.run)
     let kept: number | null = null
+    let run: Promise<number> | null = null
     for (let step = 0; step < 40; step += 1) {
       if (w.inFlight() > 0 && r.bool(0.4)) {
         const ok = r.bool(0.6)
@@ -36,7 +37,11 @@ test("law: once keeps a success and forgets a failure", async () => {
       } else {
         const before = w.runs()
         const starts = kept === null && w.inFlight() === 0
-        const answered = o.get().catch(() => null)
+        const joined = w.inFlight() > 0
+        const got = o.get()
+        const answered = got.catch(() => null)
+        if (joined) assert.equal(got, run, "a call during a run is that run's")
+        run = got
         await chained()
         assert.equal(w.runs(), starts ? before + 1 : before, "a call runs only with nothing kept and nothing in flight")
         if (kept !== null) assert.equal(await answered, kept, "a kept success answers")
