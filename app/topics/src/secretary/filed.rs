@@ -10,7 +10,8 @@ use suzatary_base::refusal::Refusal;
 use suzatary_base::zone::Zone;
 use suzatary_conversations::secretary::store::{Asking, Entry, Kind};
 use suzatary_inbox::secretary::acts::Act;
-use suzatary_inbox::secretary::changes::{Act as TodoAct, Changeset};
+use suzatary_inbox::secretary::changes::{self, Act as TodoAct, Building, Changeset};
+use suzatary_inbox::secretary::correction::Correction;
 use suzatary_inbox::secretary::episode::Episode;
 use suzatary_inbox::secretary::inbox;
 use suzatary_inbox::secretary::inbox::ProposalId;
@@ -21,6 +22,7 @@ use suzatary_inbox::secretary::proposer::Proposer;
 use suzatary_inbox::secretary::responded::{Responded, Withdrawal};
 use suzatary_lines::secretary::conversations;
 use suzatary_lines::secretary::transcript;
+use suzatary_signatures::believed::Preview;
 use suzatary_store::store::{Prodrome, StoreError};
 
 /// Where a proposal is drawn: its card's index in the conversation it was filed in.
@@ -152,7 +154,8 @@ pub fn triage_conversation() -> ConversationId {
 }
 
 /// The triage agent's one door into the Inbox: it files a changeset or a box act as the agent's
-/// card and does nothing else, so a verb holding it can ask the owner and never answer for the owner.
+/// card, or corrects one that waits, and does nothing else, so a verb holding it can ask the owner
+/// and never answer for the owner.
 #[derive(Clone, Copy)]
 pub struct TriageCards<'a> {
     conversations: conversations::Conversations<'a>,
@@ -304,59 +307,178 @@ impl<'a> TriageCards<'a> {
             }
             Said::Nothing => None,
         };
-        let (changeset, reasons, revises) = match open {
-            None => (changeset, reasons, None),
-            Some((object, standing)) => {
-                let (changeset, reasons) = joined(object, standing, &changeset, &reasons)?;
-                (
-                    changeset,
-                    reasons,
-                    Some((object.id.clone(), object.asked.asked.index)),
-                )
-            }
+        let (changeset, reasons) = match open {
+            None => (changeset, reasons),
+            Some((object, standing)) => joined(object, standing, &changeset, &reasons)?,
         };
         check(&changeset)?;
         let (acts, todo) = (
             changeset.acts().len(),
             first_todo(&changeset).map(|(_, todo)| todo.to_owned()),
         );
-        let (filed, _) = file_held(
-            self.conversations,
+        let (card, how) = match open {
+            Some((old, _)) => (
+                self.replace(at, old, changeset, reasons, serves)?,
+                Carding::Joined,
+            ),
+            None => {
+                let (filed, _) = file_held(
+                    self.conversations,
+                    self.inbox,
+                    &[],
+                    at,
+                    Filing {
+                        conversation: &conversation,
+                        proposer: Proposer::Triage,
+                        proposal: Proposal::Changes(changeset),
+                        reasons,
+                        serves,
+                        revises: None,
+                    },
+                )?;
+                let how = match filed {
+                    Filed::Already(_) => Carding::Already,
+                    Filed::Drawn(_) => Carding::New,
+                };
+                let index = filed.index();
+                (
+                    ProposalRef {
+                        conversation,
+                        index,
+                    },
+                    how,
+                )
+            }
+        };
+        Ok(Carded {
+            card,
+            todo,
+            acts,
+            how,
+        })
+    }
+
+    /// Puts the corrected card in the place of `card`, which waits for the same tap.
+    ///
+    /// A card is corrected once until the agent adds to it: only a correction revises a card
+    /// without adding an act, so such a card is one already.
+    ///
+    /// # Errors
+    /// [`standing_card`]'s, [`Correction::of`]'s and the tap's own refusals;
+    /// [`Refusal::conflict`] for a card that is a correction already; and the stores' failures.
+    pub fn correct(
+        &self,
+        at: Datetime,
+        card: &ProposalRef,
+        correction: &Correction,
+        chain: &Preview,
+        building: &Building<'_>,
+    ) -> Result<ProposalRef, Refusal> {
+        let _held = self.inbox.locked()?;
+        let fold = inbox::fold(self.inbox)?;
+        let (old, standing) = standing_card(&fold, card)?;
+        let drawn = conversations::read(self.conversations, &card.conversation)?.proposals;
+        if corrects(&fold, &drawn, card, standing) {
+            return Err(Refusal::conflict(format!(
+                "{card} is a correction already, and nothing was added to it since: leave it, or \
+                 withdraw it"
+            )));
+        }
+        let (changeset, reasons) = correction.of(standing, &old.asked.reasons, chain, building)?;
+        changes::events_of(&changeset, chain, building)?;
+        let serves = old.asked.price.serves().cloned();
+        self.replace(at, old, changeset, reasons, serves)
+    }
+
+    /// Draws the agent's card that takes the place of `old`, and ends `old`. Under the inbox's
+    /// hold.
+    fn replace(
+        &self,
+        at: Datetime,
+        old: &inbox::Object,
+        changeset: Changeset,
+        reasons: Reasons,
+        serves: Option<TodoRef>,
+    ) -> Result<ProposalRef, Refusal> {
+        let ProposalRef {
+            conversation,
+            index: revised,
+        } = &old.asked.asked;
+        let stored = conversations::read(self.conversations, conversation)?;
+        let card = ProposalRef {
+            conversation: conversation.clone(),
+            index: stored.proposals.len(),
+        };
+        let object = inbox::ask_replacing_held(
             self.inbox,
-            &[],
-            at,
-            Filing {
-                conversation: &conversation,
+            inbox::Asked {
                 proposer: Proposer::Triage,
                 proposal: Proposal::Changes(changeset),
                 reasons,
-                serves,
-                revises: revises.as_ref().map(|(_, index)| *index),
+                asked: card.clone(),
+                price: serves.map_or_else(inbox::Price::unpriced, inbox::Price::Serves),
+            },
+            &transcript::writer(),
+            at,
+        )?;
+        transcript::push(
+            self.conversations,
+            conversation,
+            &Entry::Proposed {
+                at,
+                object,
+                revises: Some(*revised),
             },
         )?;
-        if let (Filed::Drawn(_), Some((old, _))) = (filed, &revises) {
-            inbox::withdraw_held(
-                self.inbox,
-                old,
-                &transcript::writer(),
-                at,
-                Withdrawal::Superseded,
-            )?;
-        }
-        Ok(Carded {
-            card: ProposalRef {
-                conversation,
-                index: filed.index(),
-            },
-            todo,
-            acts,
-            how: match (filed, &revises) {
-                (Filed::Already(_), _) => Carding::Already,
-                (Filed::Drawn(_), Some(_)) => Carding::Joined,
-                (Filed::Drawn(_), None) => Carding::New,
-            },
-        })
+        inbox::withdraw_held(
+            self.inbox,
+            &old.id,
+            &transcript::writer(),
+            at,
+            Withdrawal::Superseded,
+        )?;
+        Ok(card)
     }
+}
+
+/// The triage agent's card `card`, which nobody has answered.
+///
+/// # Errors
+/// [`Refusal::not_found`] for any other card.
+pub fn standing_card<'f>(
+    fold: &'f inbox::Fold,
+    card: &ProposalRef,
+) -> Result<(&'f inbox::Object, &'f Changeset), Refusal> {
+    fold.objects()
+        .find(|object| object.asked.asked == *card)
+        .filter(|object| matches!(object.reading, Reading::Standing))
+        .and_then(|object| triage_card(object).map(|changeset| (object, changeset)))
+        .ok_or_else(|| {
+            Refusal::not_found(format!(
+                "{card} is no card of the triage agent's that nobody has answered"
+            ))
+        })
+}
+
+/// Whether `card`, which holds `standing`, revises a card without adding an act to it.
+fn corrects(
+    fold: &inbox::Fold,
+    drawn: &[Asking],
+    card: &ProposalRef,
+    standing: &Changeset,
+) -> bool {
+    drawn
+        .iter()
+        .find(|line| line.index == card.index)
+        .and_then(|line| line.revises)
+        .and_then(|revised| {
+            fold.objects().find(|object| {
+                object.asked.asked.index == revised
+                    && object.asked.asked.conversation == card.conversation
+            })
+        })
+        .and_then(triage_card)
+        .is_some_and(|revised| standing.acts().len() <= revised.acts().len())
 }
 
 /// `conversation`, one the box keeps for `proposer`'s cards, opened under `title` unless it is
