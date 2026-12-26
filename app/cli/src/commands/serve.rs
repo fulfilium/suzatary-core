@@ -280,13 +280,13 @@ fn noticing(_: &Args) -> Noticing {
 
 /// Refused for a fixture flag anywhere but loopback.
 fn serving(instance: &Instance, args: Args, bound: listening::Bound) -> anyhow::Result<Serving> {
-    let signs_in = sign_in_effects(instance, &args, bound.listening.reachable())?;
     #[cfg(feature = "fixture")]
-    let (whois_fixture, model_fixture, smtp_fixture, build_fixture) = (
+    let (whois_fixture, model_fixture, smtp_fixture, build_fixture, token_fixture) = (
         args.whois_fixture,
         args.model_fixture,
         args.smtp_fixture,
         args.build_fixture,
+        args.token_fixture,
     );
     let door = gate::door_at(&instance.deployment.app_url, bound.listening.at())?;
     // A fixture runs only where no other machine reaches it: loopback, over http or https.
@@ -340,6 +340,10 @@ fn serving(instance: &Instance, args: Args, bound: listening::Bound) -> anyhow::
     )?;
     #[cfg(not(feature = "fixture"))]
     let (brain, postman) = (real_brain(instance, &answered), real_postman(instance));
+    #[cfg(feature = "fixture")]
+    let signs_in = sign_in_effects(instance, token_fixture, reachable)?;
+    #[cfg(not(feature = "fixture"))]
+    let signs_in = crate::commands::plugin::effects(instance);
     let (acting, signing, verify) = performers(
         instance,
         &answered,
@@ -377,11 +381,15 @@ fn serving(instance: &Instance, args: Args, bound: listening::Bound) -> anyhow::
 /// What a sign-in reaches the provider with: the network, or `--token-fixture`, which is refused
 /// where another machine reaches the server.
 #[cfg(feature = "fixture")]
-fn sign_in_effects(instance: &Instance, args: &Args, reachable: bool) -> anyhow::Result<Effects> {
+fn sign_in_effects(
+    instance: &Instance,
+    token: Option<PathBuf>,
+    reachable: bool,
+) -> anyhow::Result<Effects> {
     use suzatary_io_access::http::{HttpError, Resp, Scripted};
 
     let effects = crate::commands::plugin::effects(instance);
-    let Some(path) = args.token_fixture.clone() else {
+    let Some(path) = token else {
         return Ok(effects);
     };
     if reachable {
@@ -405,11 +413,6 @@ fn sign_in_effects(instance: &Instance, args: &Args, reachable: bool) -> anyhow:
         http: Arc::new(Scripted::new(answer)),
         ..effects
     })
-}
-
-#[cfg(not(feature = "fixture"))]
-fn sign_in_effects(instance: &Instance, _: &Args, _: bool) -> anyhow::Result<Effects> {
-    Ok(crate::commands::plugin::effects(instance))
 }
 
 /// Refused for plain http anywhere but loopback.
