@@ -38,8 +38,6 @@ export namespace linesync {
     // Of them, those whose every line and every node they rest on is now held: what a search over part reads more of.
     readonly came: (conversations: readonly string[], whole: readonly string[]) => void
     readonly replaced: () => void
-    // The first pull since this tab loaded ended whole: a line kept from an earlier load may rest on a store the box rewrote.
-    readonly firstWhole: () => void
     // The device's content rows no store keeps dropped, once every store has heard the box (`content.keepOnly`).
     readonly sweep: () => Promise<lo.Settled<null>>
   }
@@ -245,7 +243,7 @@ export namespace linesync {
     const cleanupFailed = saying("own/settle", why =>
       excluded.told(excluded.NONE, [], [{ type: "Word", chain: KEPT, why: `this device could not let go of the own lines it no longer needs (${why}); it tries again at the next sync` }]),
     )
-    // A reading's moves heard together; a row that does not read said, the records' and the acts' each.
+    // A reading's moves heard together, none where it changed nothing; a row that does not read said, the records' and the acts' each.
     const published = (reading: lo.Settled<ownlines.Reading<Reading>>): Reading => {
       if (reading.type === "Error") {
         fx.told(`own/${KEPT}`, copies.unread(NAME, `this tab's own lines do not read (${reading.e}); they stay on the device untouched`))
@@ -253,7 +251,7 @@ export namespace linesync {
       }
       actsUnread(reading.v.acts)
       const all = reading.v.taken.moved.map(movedOf)
-      if (all.length > 0) fx.moved(all.some(m => m === "All") ? "All" : [...new Set(all.flatMap(m => (m === "All" ? [] : m)))])
+      if (reading.v.taken.fresh || all.some(m => m === "All" || m.length > 0)) fx.moved(all.some(m => m === "All") ? "All" : [...new Set(all.flatMap(m => (m === "All" ? [] : m)))])
       return reading.v.taken
     }
     // The device's row of own lines read into the core and settled, whole under the device's lock: on every load,
@@ -321,7 +319,7 @@ export namespace linesync {
           },
           restored: async () => void (await ownRead()),
           // A reading that says whether a pull has ended whole reads differently once one has.
-          firstWhole: () => (fx.moved("All"), fx.firstWhole()),
+          firstWhole: () => fx.moved("All"),
           replaced: () => void (titlesOwed = true),
           husked: () => husksOf(held),
           swept: s => blocks.swept(s),

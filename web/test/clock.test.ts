@@ -22,7 +22,12 @@ const fake = (from = 0) => {
     }
     now = to
   }
-  return { fx, run, pending: () => pending.size }
+  // The clock goes on while no timer counts, so each waits that much longer.
+  const sleep = (ms: number): void => {
+    now += ms
+    for (const p of pending.values()) p.at += ms
+  }
+  return { fx, run, sleep, pending: () => pending.size }
 }
 
 test("a wake fires once, at its instant, and re-arms past the furthest one timer reaches", () =>
@@ -44,6 +49,20 @@ test("a wake fires once, at its instant, and re-arms past the furthest one timer
     clock.wake(clock.never, () => fired.push(0), t.fx)
     assert.equal(t.pending(), 0, "never arms nothing")
   }))
+
+test("a wake that came due while the device slept fires once, as the page is shown", () => {
+  const t = fake()
+  const page = new EventTarget()
+  const fired: number[] = []
+  clock.seen(clock.at(1000), () => fired.push(t.fx.now()), page, t.fx)
+  t.run(10)
+  t.sleep(5000)
+  page.dispatchEvent(new Event("visibilitychange"))
+  t.run(t.fx.now())
+  assert.deepEqual(fired, [5010])
+  page.dispatchEvent(new Event("visibilitychange"))
+  assert.equal(t.pending(), 0, "a wake that fired is not armed again")
+})
 
 const pacerStart = (r: Rng): clock.Pacer => ({ last: r.int(1_000_000), pace: clock.FIRST_PACE_MS * 2 ** r.int(7) })
 

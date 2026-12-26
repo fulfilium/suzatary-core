@@ -174,6 +174,17 @@ impl<E: Opened, N: Rows<E>, const SIGNATURES: bool> Store<E, N, SIGNATURES> {
         framed(&self.replica.letting_go(&names))
     }
 
+    /// `[<name>, …]`: the writes the box can never take as they are, each beside what rests on it
+    /// (`ObjectReplica::stranded`).
+    pub fn stranded(&self) -> Result<String, JsError> {
+        let names = self
+            .replica
+            .stranded()
+            .into_iter()
+            .map(|o| o.name().to_hex());
+        json(&names.collect::<Vec<_>>())
+    }
+
     /// The frame of `literals`, a JSON array, written as the tab's own, made and not taken, as
     /// [`Store::let_go`]'s is: what [`Store::append`] made beside its signatures. What this replica already wrote
     /// is written once: its answer stands.
@@ -792,6 +803,9 @@ macro_rules! objects_store {
         impl $name {
             pub fn let_go(&self, names: &str) -> Result<Vec<u8>, wasm_bindgen::JsError> {
                 self.0.let_go(names)
+            }
+            pub fn stranded(&self) -> Result<String, wasm_bindgen::JsError> {
+                self.0.stranded()
             }
         }
     };

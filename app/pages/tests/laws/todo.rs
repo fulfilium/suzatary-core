@@ -442,30 +442,57 @@ fn seen_with_fold(
 
 proptest! {
     /// Law: the number at the top is the number "Why this number" explains, whichever of the box's
-    /// page and the fold was read later. Where the fold read another one later, the explanation is
-    /// dated, and the page asks the box for a new one.
+    /// page and the fold arrived first and whichever was read later. The fold holds its rows at the
+    /// whole percent, so only a move of the whole percent is another number: then the explanation
+    /// is dated, and a page that holds it asks the box for a new one.
     #[test]
     fn the_number_at_the_top_is_the_one_explained(
         payload in todo_payload(),
-        tenths in 1u32..10,
+        percent in 2u32..98,
+        // Never a half, which the float rounding may take either way.
+        fraction in -4i32..5,
+        moved_by in -15i32..16,
         later: bool,
+        rows_first: bool,
     ) {
+        let explained = (percent * 10).saturating_add_signed(fraction);
+        let now = (explained.saturating_add_signed(moved_by) + 5) / 10;
+        let number = f64::from(explained) / 1000.0;
+        let says = format!("{:.1}%", number * 100.0);
         let mut payload = payload;
         payload["entry"]["state"] = json!("open");
         payload["entry"]["loop"] = Value::Null;
-        payload["entry"]["value"] = json!(0.3);
+        payload["entry"]["value"] = json!(number);
         payload["links"] = json!({"out": [], "in": []});
-        payload["why"] = json!({"type": "Priced", "heading": "Why this number, 30.0%", "says": "30.0%: a ramp.", "parts": []});
+        payload["why"] = json!({"type": "Priced", "heading": format!("Why this number, {says}"), "says": says, "parts": []});
         let mut entry = payload["entry"].clone();
-        entry["value"] = json!(f64::from(tenths) / 10.0);
+        entry["value"] = json!(f64::from(now) / 100.0);
         let at = if later { "2026-09-04T13:00:00" } else { "2026-09-04T11:00:00" };
-        let (seen, asked) = seen_with_fold(&payload, &entry, at, None);
+        let rows = json!({"entries": [entry], "at": at});
+
+        let (mut page, _) = Runtime::<todo::Todo>::start(todo::Flags {
+            context: context(true),
+            chain: "life".to_owned(),
+            id: "renewcard".to_owned(),
+            now: 1_788_000_000_000,
+        });
+        let mut arriving = [(todo::Hold::Page, &payload), (todo::Hold::Fold, &rows)];
+        if rows_first {
+            arriving.reverse();
+        }
+        let mut asked = Vec::new();
+        for (ask, body) in arriving {
+            asked.extend(hold(&mut page, ask, body));
+        }
+        asked.extend(hold(&mut page, todo::Hold::Unsent, &nothing_unsent()));
+
+        let seen = viewtree::dom::fresh(&<todo::Todo as viewtree::program::Program>::view(page.model()));
         let top = text_of(std::slice::from_ref(classed(&seen, "todopct").expect("a number")));
         let why = text_of(std::slice::from_ref(classed(&seen, "whytree").expect("its explanation")));
-        let moved = later && tenths != 3;
+        let moved = later && now != percent;
         prop_assert_eq!(why.contains(&top), !moved, "{} over {}", top, why);
         prop_assert_eq!(why.contains("As of "), moved, "{} over {}", top, why);
-        prop_assert_eq!(asked.iter().any(|e| matches!(e, Effect::Again { .. })), moved, "asked: {:?}", asked);
+        prop_assert_eq!(asked.iter().any(|e| matches!(e, Effect::Again { .. })), moved && !rows_first, "asked: {:?}", asked);
     }
 
     /// Law: a fold that gives another number does not settle the fetch a write is owed: the page

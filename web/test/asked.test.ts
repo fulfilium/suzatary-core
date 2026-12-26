@@ -150,6 +150,20 @@ test("a family keeps at most KEPT registers nobody reads, and never drops one be
   off()
 })
 
+test("a family that keeps none hands a new reader no answer from before it began to read", async () => {
+  let asks = 0
+  const q = asked.family((n: number) => `fresh ${n}`, () => Promise.resolve((asks += 1)), undefined, 0)
+  const off = q(0).hear(() => {})
+  await new Promise(ok => setTimeout(ok, 0))
+  assert.deepEqual(q(0).now(), lo.val(1))
+  off()
+  assert.deepEqual(q(0).now(), lo.loading)
+  const again = q(0).hear(() => {})
+  await new Promise(ok => setTimeout(ok, 0))
+  assert.deepEqual(q(0).now(), lo.val(2))
+  again()
+})
+
 test("law: an ask made while a read is in flight is a second read, started after the first lands", async () => {
   // The box may change while the first read is on its way, after that read already read its state: the second
   // read is what shows the change, so it is never merged into the first.

@@ -130,6 +130,15 @@ pub enum Taken<S> {
     Yours(Box<Begun<S>>),
 }
 
+/// Why a card's consent does not open.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Shut {
+    /// The card holds none, or one past its time.
+    NotOpen,
+    /// Another actor began it.
+    NotYours,
+}
+
 /// The consents that the box holds open, by their state.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Open<S>(BTreeMap<State, Begun<S>>);
@@ -159,11 +168,27 @@ impl<S> Open<S> {
         self.0.insert(state, begun);
     }
 
-    /// Marks the consent `card` began as opened from `via`, and returns it.
-    pub fn opened(&mut self, card: &ProposalId, via: Via) -> Option<&Begun<S>> {
-        let begun = self.0.values_mut().find(|begun| begun.card == *card)?;
+    /// Marks the consent `by` began on `card` as opened from `via`, and returns it.
+    ///
+    /// # Errors
+    /// [`Shut`], and the consent stays as it was.
+    pub fn opened(
+        &mut self,
+        card: &ProposalId,
+        by: &Actor,
+        via: Via,
+        now: NaiveDateTime,
+    ) -> Result<&Begun<S>, Shut> {
+        let begun = self
+            .0
+            .values_mut()
+            .find(|begun| begun.card == *card && now < begun.until)
+            .ok_or(Shut::NotOpen)?;
+        if begun.by != *by {
+            return Err(Shut::NotYours);
+        }
         begun.via = via;
-        Some(begun)
+        Ok(begun)
     }
 
     /// The state is closed whatever it finds, so a replayed code finds nothing.
@@ -344,9 +369,14 @@ mod tests {
         let (state, _) = begun(4, "ada");
         open.open(state, begun_three);
         open.lapse(at(9));
-        assert!(open.opened(&card(3), Via::Browser).is_some());
+        assert!(open.opened(&card(3), &ada, Via::Browser, at(9)).is_ok());
+        assert_eq!(
+            open.opened(&card(3), &ada, Via::Browser, at(10)),
+            Err(Shut::NotOpen),
+            "a consent past its time opens nothing, also before the next sweep"
+        );
         open.lapse(at(11));
-        assert_eq!(open.opened(&card(3), Via::Browser), None);
+        assert_eq!(open, Open::default());
     }
 
     /// A callback naming a state the box never drew, or one already taken, ends no card and
@@ -402,7 +432,7 @@ mod tests {
     }
 
     /// The app's word marks a consent only as a whole word of the agent, and the consent a card
-    /// holds takes the client it was last opened from.
+    /// holds takes the client its own actor last opened it from.
     #[test]
     fn a_consent_takes_the_client_it_was_last_opened_from() {
         assert_eq!(Via::of_agent(Some("Mozilla/5.0 SuzataryPortal")), Via::App);
@@ -416,12 +446,29 @@ mod tests {
         }
         let mut open = Open::default();
         let (state, begun) = begun(1, "ada");
-        open.open(state, begun);
+        open.open(state.clone(), begun);
+        let ada = Actor::new("ada").expect("an actor");
+        let eve = Actor::new("eve").expect("an actor");
         assert_eq!(
-            open.opened(&card(1), Via::App).map(|begun| begun.via),
-            Some(Via::App)
+            open.opened(&card(1), &ada, Via::App, at(1))
+                .map(|begun| begun.via),
+            Ok(Via::App)
         );
-        assert_eq!(open.opened(&card(2), Via::App), None);
+        assert_eq!(
+            open.opened(&card(2), &ada, Via::App, at(1)),
+            Err(Shut::NotOpen)
+        );
+        assert_eq!(
+            open.opened(&card(1), &eve, Via::Browser, at(1)),
+            Err(Shut::NotYours)
+        );
+        assert_eq!(
+            open.take(&state, &ada, at(2))
+                .begun()
+                .map(|begun| begun.via),
+            Some(Via::App),
+            "another actor does not move where the callback lands"
+        );
     }
 
     /// A card tapped again holds one consent: the earlier state finds nothing.
