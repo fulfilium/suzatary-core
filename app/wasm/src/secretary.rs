@@ -10,8 +10,6 @@ use suzatary_base::conversation_id::DEFAULT;
 use crate::pulls::Puller;
 use prodrome_dag::dag::{Absent, Unread};
 use prodrome_data::event::Hash;
-use prodrome_data::instant::datetime_of;
-use prodrome_wasm_exports::wire::parse_instant;
 use suzatary_api::query;
 use suzatary_base::conversation_id::ConversationId;
 use suzatary_base::offsets::Offset;
@@ -39,6 +37,7 @@ use suzatary_topics::wire::topics::{
 use wasm_bindgen::prelude::*;
 
 use crate::decision::{Why, card_standings};
+use crate::lifecycle::instant;
 use crate::{Chains, Proposals, Read, json, parsed, read, refused};
 use suzatary_store::replica::held::Node as _;
 use suzatary_store::replica::journal;
@@ -123,8 +122,7 @@ impl Proposals {
         chains: &Chains,
         memory: Option<String>,
     ) -> Result<Read, JsError> {
-        let at = parse_instant("at", at).map_err(refused)?;
-        let now = datetime_of(at).map_err(|e| refused(format!("at: {e}")))?;
+        let now = instant(at)?;
         let memory = memory_of(memory)?;
         let inbox = readings::inbox(self.fold()?, &chains.set(now), memory.as_ref());
         read(&inbox, &inbox.failed)
@@ -148,8 +146,7 @@ impl Proposals {
     /// over until it answers them, though it holds them. Where the inbox does not read, as while what
     /// a pull landed is not all here yet, every standing write: none of them is seen to be done with.
     fn unperformed(&self, at: &str) -> Result<Vec<String>, JsError> {
-        let at = parse_instant("at", at).map_err(refused)?;
-        let now = datetime_of(at).map_err(|e| refused(format!("at: {e}")))?;
+        let now = instant(at)?;
         let own: BTreeSet<String> = self.0.own_names().collect();
         if own.is_empty() {
             return Ok(Vec::new());
