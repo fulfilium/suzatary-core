@@ -10,6 +10,7 @@
 package com.bmabsout.suzatary;
 
 import android.app.Activity;
+import android.app.NotificationManager;
 import android.content.ActivityNotFoundException;
 import android.content.ClipData;
 import android.content.ContentResolver;
@@ -24,6 +25,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.provider.DocumentsContract;
 import android.provider.OpenableColumns;
+import android.provider.Settings;
 import android.text.InputType;
 import android.util.Base64;
 import android.util.Log;
@@ -193,8 +195,9 @@ public final class MainActivity extends Activity {
     }
 
     /**
-     * THE PAGE IS TOLD WHAT THIS APP HOLDS, whole each time: the push token, which the page reports
-     * signed since this app holds no device key. postWebMessage delivers only to a main frame at the box's origin.
+     * THE PAGE IS TOLD WHAT THIS APP HOLDS, whole each time: whether this phone allows its notifications,
+     * and the push token, which the page reports signed since this app holds no device key.
+     * postWebMessage delivers only to a main frame at the box's origin.
      */
     private void tell() {
         if (box == null) {
@@ -203,6 +206,7 @@ public final class MainActivity extends Activity {
         String token = Push.token(this);
         try {
             JSONObject held = new JSONObject();
+            held.put("allowed", getSystemService(NotificationManager.class).areNotificationsEnabled());
             if (token != null) {
                 held.put("pushToken", token);
             }
@@ -210,6 +214,13 @@ public final class MainActivity extends Activity {
         } catch (JSONException e) {
             Log.w(Push.TAG, "what this app holds could not be written for the page", e);
         }
+    }
+
+    /** The permission dialog and the phone's settings both end here, so the page hears what was chosen. */
+    @Override
+    protected void onResume() {
+        super.onResume();
+        tell();
     }
 
     private void post(JSONObject said) {
@@ -628,7 +639,8 @@ public final class MainActivity extends Activity {
     }
 
     /**
-     * WHAT A PAGE MAY ASK OF THIS APP: to forget what it holds, and to save a file. A
+     * WHAT A PAGE MAY ASK OF THIS APP: to forget what it holds, to save a file, and to open the phone's
+     * notification settings for this app. A
      * JavaScript interface reaches every page this WebView holds, and it holds only the box's, since
      * each other address goes to the system (Portal) and the box's policy allows no foreign frame. Each
      * call is checked again against the page now shown. A page that did get here could empty this app's
@@ -642,6 +654,17 @@ public final class MainActivity extends Activity {
                 @Override
                 public void run() {
                     MainActivity.this.forget();
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void notificationSettings() {
+            fromTheBox(new Runnable() {
+                @Override
+                public void run() {
+                    startActivity(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                            .putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName()));
                 }
             });
         }
