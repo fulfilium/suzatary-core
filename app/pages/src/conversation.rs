@@ -13,7 +13,7 @@ use suzatary_base::reference::{Reference, mentions};
 use suzatary_conversations::secretary::store::ConversationState;
 use suzatary_held::held_value::described;
 use suzatary_lines::secretary::skew::Skew;
-use suzatary_memory::secretary::erasure::Erasure;
+use suzatary_memory::secretary::erasure::ErasureList;
 use suzatary_topics::secretary::rounds::{About, Above, Grouped, Round};
 use suzatary_topics::wire::topics::{
     Attempt, ConversationPayload, Doing, ProposalRow, Receipt, Ruling, Speaker, TurnGone, TurnRow,
@@ -325,6 +325,8 @@ pub(crate) enum Folded {
     Trace(String),
     Source(usize),
     More(usize),
+    /// The whole list under a turn's erase question.
+    Erasing(usize),
 }
 
 impl fmt::Display for Folded {
@@ -334,6 +336,7 @@ impl fmt::Display for Folded {
             Folded::Trace(round) => write!(f, "trace:{round}"),
             Folded::Source(turn) => write!(f, "source:{turn}"),
             Folded::More(turn) => write!(f, "more:{turn}"),
+            Folded::Erasing(turn) => write!(f, "erasing:{turn}"),
         }
     }
 }
@@ -348,6 +351,7 @@ impl FromStr for Folded {
             ("trace", round) => Ok(Folded::Trace(round.to_owned())),
             ("source", n) => Ok(Folded::Source(turn(n)?)),
             ("more", n) => Ok(Folded::More(turn(n)?)),
+            ("erasing", n) => Ok(Folded::Erasing(turn(n)?)),
             _ => Err(()),
         }
     }
@@ -649,6 +653,10 @@ impl Program for Conversation {
             Msg::Edit => edit(m),
             Msg::Erasing(turn) => {
                 m.erasing = turn;
+                // Each asking starts with the list shut.
+                if let Some(turn) = turn {
+                    m.folds.set(Folded::Erasing(turn), Fold::Shut).ok();
+                }
                 Vec::new()
             }
             Msg::Erase(turn) => {
@@ -1125,7 +1133,7 @@ fn follow_folds(m: &mut Model) {
     m.folds.follow(
         rounds
             .flat_map(|r| [Folded::Earlier(r.clone()), Folded::Trace(r)])
-            .chain(turns.flat_map(|t| [Folded::Source(t), Folded::More(t)])),
+            .chain(turns.flat_map(|t| [Folded::Source(t), Folded::More(t), Folded::Erasing(t)])),
     );
 }
 
@@ -1710,13 +1718,37 @@ fn refusals(m: &Model) -> Node<Msg> {
     refused::view(waiting, Msg::Copy, Msg::Dismissed)
 }
 
+fn erasure_parts(list: &ErasureList) -> Vec<Node<Msg>> {
+    (list.drawn().into_iter())
+        .map(|part| {
+            let items = part
+                .items
+                .into_iter()
+                .map(|i| view! { Li [i] })
+                .collect::<Vec<_>>();
+            view! { Div "erasepart" [ view! { P [part.head] }, view! { Ul [items] } ] }
+        })
+        .collect()
+}
+
 /// Erase on a turn, and its confirm. The turn is drawn erased as the tab's own line folds.
 fn erase(m: &Model, t: &TurnRow) -> Node<Msg> {
     let parts = if m.erasing == Some(t.index) {
+        let list = ErasureList::of_all_holders();
+        let key = Folded::Erasing(t.index);
+        let open = m.folds.of(&key, Fold::Shut);
+        // The list stands after the two buttons, so opening it moves neither.
         vec![
-            view! { Span "proposalconfirm" [format!("Erase these words for good? {}", Erasure::for_good())] },
+            view! { Span "eraseask" ["Erase these words for good?"] },
+            view! { Span "proposalconfirm" [list.short()] },
             view! { Button "act act-erase confirming" {Type => "button"} @click(Msg::Erase(t.index)) ["Erase"] },
             view! { Button "act act-keep" {Type => "button"} @click(Msg::Erasing(None)) ["Keep"] },
+            Disclosure::new(
+                "What goes and what stays",
+                open,
+                format!("erase-{}", t.index),
+            )
+            .drawn("eraselist", Msg::Flip(key), || erasure_parts(&list)),
         ]
     } else {
         vec![

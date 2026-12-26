@@ -3518,6 +3518,35 @@ h1[tabindex="-1"]:focus {
   margin-top: var(--s-1h);
 }
 
+.turnerase > .eraseask,
+.turnerase > .proposalconfirm,
+.turnerase > .eraselist {
+  flex-basis: 100%;
+}
+
+.turnerase > .eraseask {
+  font-weight: 600;
+}
+
+.eraselist > .prosopon-fold {
+  color: var(--note);
+  font: var(--t-note);
+}
+
+.erasepart {
+  font: var(--t-note);
+  color: var(--note);
+}
+
+.erasepart > p {
+  margin: var(--s-near) 0 0;
+}
+
+.erasepart > ul {
+  margin: 0;
+  padding-left: var(--s-2h);
+}
+
 .turnerase > .act-erase:not(.confirming) {
   padding: 0 var(--s-1h);
   border: 0;

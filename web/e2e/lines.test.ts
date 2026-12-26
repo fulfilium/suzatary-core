@@ -101,8 +101,13 @@ app.scene("Erase draws a turn by its shape and the device forgets the blocks its
   await app.page.click(".turn-model .turnmore > .prosopon-fold")
   await app.page.click(".turn-model .turnerase .act-erase")
   await app.page.waitFor(`document.querySelector(".turn-model .turnerase .act-erase.confirming") !== null`, { timeout: 5000 })
-  // The box's own sentence for what an erasure does, read from the module, as its card says it.
-  await app.page.waitFor(`document.querySelector(".turn-model .turnerase .proposalconfirm").textContent.includes("what they referred to stay")`, { timeout: 5000 })
+  // The list opens below the two buttons, so neither moves under a finger.
+  const buttons = `JSON.stringify([...document.querySelectorAll(".turn-model .turnerase .act")].map((b) => { const r = b.getBoundingClientRect(); return [r.x + window.scrollX, r.y + window.scrollY, r.width, r.height]; }))`
+  const before = await app.page.evaluate<string>(buttons)
+  await app.page.click(".turn-model .eraselist > .prosopon-fold")
+  await app.page.waitFor(`document.querySelector(".turn-model .eraselist .erasepart") !== null`, { timeout: 5000 })
+  assert.equal(await app.page.evaluate<string>(buttons), before, "Erase and Keep stay where they were")
+  assert.match(await app.page.evaluate<string>(`document.querySelector(".turn-model .eraselist").textContent`), /what they referred to stay/)
   await app.page.click(".turn-model .turnerase .act-erase.confirming")
   await app.page.waitFor(`document.querySelector(".turn-model.gone .turngone") !== null`, { timeout: 20000 })
   assert.match(await app.page.evaluate<string>(`document.querySelector(".turn-model.gone .turngone").textContent`), /^\[.+ erased these words\]$/)
@@ -218,7 +223,7 @@ app.scene("forgetting a fact erases what it caused, and the tab's tap erases wha
   await app.page.waitFor(`document.querySelector(".proposal-act-erase .act-erase.confirming") !== null`, { timeout: 5000 })
   const asked = await app.page.evaluate<string>(`document.querySelector(".proposal-act-erase .proposalconfirm").textContent`)
   assert.match(asked, /the box deletes the words/)
-  assert.match(asked, /These remain:/)
+  assert.match(asked, /These stay:/)
   await app.page.click(".proposal-act-erase .act-erase.confirming")
   await app.page.waitFor(`document.querySelector(".turn-person.gone .turngone") !== null`, { timeout: 20000 })
   assert.ok(!(await app.page.evaluate<string>(said("person"))).includes("calls after ten"), "the turn that said it is erased")

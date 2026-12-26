@@ -2231,8 +2231,8 @@ const SHOTS: readonly Shot[] = [
       releaseOffline = async () => {};
     },
   })),
-  // Erase asked of an answer, the answer while the box has not heard (its words are gone from this device), and erased.
-  ...(["confirm", "held", "done"] as const).map((state): Shot => ({
+  // Erase asked of an answer, the list of what goes and stays opened, the answer while the box has not heard (its words are gone from this device), and erased.
+  ...(["confirm", "list", "held", "done"] as const).map((state): Shot => ({
     name: `conversation-erase-${state}`,
     hash: "#/secretary/default",
     ready: `document.querySelector("#view .pagetitle") !== null`,
@@ -2245,6 +2245,12 @@ const SHOTS: readonly Shot[] = [
       await page.waitFor(`document.querySelector(".turn-model .turnerase .act-erase.confirming") !== null`, { timeout: 4000 });
       if (state === "confirm") {
         await page.evaluate(`(() => { document.querySelector(".turn-model .turnerase .act-keep").scrollIntoView({ block: "center" }); return true; })()`);
+        return;
+      }
+      if (state === "list") {
+        await page.click(".turn-model .eraselist > .prosopon-fold");
+        await page.waitFor(`document.querySelector(".turn-model .eraselist .erasepart") !== null`, { timeout: 4000 });
+        await page.evaluate(`(() => { document.querySelector(".turn-model .turnerase .eraseask").scrollIntoView({ block: "start" }); return true; })()`);
         return;
       }
       if (state === "held") releaseOffline = await page.holdRequests(["/api/stores/lines/objects"]);
