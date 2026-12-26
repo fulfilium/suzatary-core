@@ -26,8 +26,8 @@ use suzatary_store::replica::pull::{
 use suzatary_store::replica::pulled::{Ask, Piece, Pulled, Since, TIPS_PREFIX};
 use wasm_bindgen::prelude::*;
 
-use crate::line_rows::whole;
-use crate::{json, parsed, refused};
+use crate::line_rows::{hashes, whole};
+use crate::{json, refused};
 
 /// A move of a replica a pull drives: what it moved for a reader, and its frame, or why the frame
 /// did not print.
@@ -198,15 +198,7 @@ fn event<A>(
         "Restored" => Event::Restored(took()?),
         "CaughtUp" => Event::CaughtUp(took()?),
         "Want" => Event::Want,
-        "Heard" => {
-            let names: Vec<String> = parsed("heads", arg)?;
-            Event::Heard(
-                names
-                    .into_iter()
-                    .map(|n| Hash::new(n).map_err(|e| refused(format!("heads: {e}"))))
-                    .collect::<Result<BTreeSet<_>, _>>()?,
-            )
-        }
+        "Heard" => Event::Heard(hashes(arg, "heads")?),
         "Wake" => Event::Wake,
         "Answered" => match answer(text) {
             Ok(piece) => Event::Answered {

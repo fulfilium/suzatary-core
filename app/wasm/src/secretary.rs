@@ -38,6 +38,7 @@ use wasm_bindgen::prelude::*;
 
 use crate::decision::{Why, card_standings};
 use crate::lifecycle::instant;
+use crate::line_rows::hash_list;
 use crate::{Chains, Proposals, Read, json, parsed, read, refused};
 use suzatary_store::replica::held::Node as _;
 use suzatary_store::replica::journal;
@@ -198,7 +199,7 @@ impl Lines {
     /// `add`, `[{hash, text}]`, each hashed against its name and held, and `drop`,
     /// `[<name>, …]`, let go.
     pub fn hold(&mut self, add: &str, drop: &str) -> Result<(), JsError> {
-        self.0.lines.hold(objects(add)?, &names(drop, "drop")?);
+        self.0.lines.hold(objects(add)?, &hash_list(drop, "drop")?);
         Ok(())
     }
 
@@ -221,7 +222,7 @@ impl Lines {
             add.into_iter()
                 .map(|(name, bytes)| Admitted::vouched(name, bytes))
                 .collect(),
-            &names(drop, "drop")?,
+            &hash_list(drop, "drop")?,
         );
         json(&moved)
     }
@@ -907,14 +908,6 @@ fn objects(text: &str) -> Result<Vec<(Hash, Vec<u8>)>, JsError> {
                 .map(|name| (name, object.text.into_bytes()))
                 .map_err(|e| refused(format!("add: {e}")))
         })
-        .collect()
-}
-
-fn names(text: &str, what: &str) -> Result<Vec<Hash>, JsError> {
-    let names: Vec<String> = parsed(what, text)?;
-    names
-        .into_iter()
-        .map(|name| Hash::new(name).map_err(|e| refused(format!("{what}: {e}"))))
         .collect()
 }
 
