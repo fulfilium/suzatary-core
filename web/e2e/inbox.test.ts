@@ -424,7 +424,8 @@ app.scene("a card read while the box is away says so in the page's words, and ha
 // there is about the card, the second as the first, and the way back is the Inbox at the card.
 app.scene("Reply on a card opens the talk about it in the Inbox tab, and Back returns to the card", async () => {
   await app.resize(PHONE);
-  const id = await converse(app.page, WRITE_BASE, "propose a summary changeset");
+  // Its own card: one that an earlier scene answered is not made again.
+  const id = await converse(app.page, WRITE_BASE, "propose what the trip needs");
   await app.page.waitFor(`document.querySelector('.proposal[data-proposal="0"]') !== null`, { timeout: 20000 });
   await openInbox(app.page, WRITE_BASE);
   const reply = `.inboxpage .proposal[data-conversation="${id}"] .act-replyto`;
@@ -479,4 +480,5 @@ app.scene("Reply on a card opens the talk about it in the Inbox tab, and Back re
   const beside = await app.page.evaluate<number>(top);
   assert.ok(Math.abs(beside - wide) < 4, `the card stays where it was read: ${String(wide)}, then ${String(beside)}`);
   await statePicture(app.page, "cardtalk", "wide");
+  await dismissed(`.inboxpage .proposal[data-conversation="${id}"]`, "e2e cleanup");
 });
