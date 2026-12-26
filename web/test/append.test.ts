@@ -3,20 +3,15 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
 import { createHash } from "node:crypto"
-import { createRequire } from "node:module"
 import { readFileSync } from "node:fs"
 
-import type { Core, Named, Todos } from "../src/stores/core"
-import { appendTo, lifecycleEvent, objectsOf, verifyObjects } from "../src/stores/core"
+import type { Named, Todos } from "../src/stores/core"
+import { lifecycleEvent, objectsOf } from "../src/stores/core"
 import cast from "./cast"
+import { appended, core, verified } from "./core"
 import { entriesOf } from "./held"
 import { forAll, type Rng } from "./gen"
 
-const core = ((): Core => {
-  const built = process.env["SUZATARY_PRODROME_WASM"]
-  if (built === undefined || built === "") throw new Error("SUZATARY_PRODROME_WASM is unset — run scripts/web-test.sh")
-  return createRequire(import.meta.url)(`${built}/nodejs/prodrome.js`) as Core
-})()
 const chain = JSON.parse(readFileSync("app/api/tests/web/chain.json", "utf8")) as {
   links: Named[]
   untrusted: string[]
@@ -29,10 +24,10 @@ const AT = "2026-09-30T00:00:00"
 const sha = (text: string): string => createHash("sha256").update(text, "utf8").digest("hex")
 
 /** A replica's acts, each sealed by the one core instance that read it: the objects cross once per act. */
-const writing = <T>(held: readonly Named[], write: (append: (event: string) => Named[]) => T): T => {
+const writing = <T>(held: readonly Named[], write: (append: (event: string) => readonly Named[]) => T): T => {
   const t = core.Todos.fromKeeper(objectsOf(held))
   try {
-    return write(event => appendTo(t, event).objects)
+    return write(event => appended(t, event))
   } finally {
     t.free()
   }
@@ -40,7 +35,7 @@ const writing = <T>(held: readonly Named[], write: (append: (event: string) => N
 
 const listed = (held: readonly Named[]): string => JSON.stringify(entriesOf(core, held, AT, chain.untrusted, "life", new core.Chains()))
 
-const tips = (held: readonly Named[]): string[] => [...verifyObjects(core, held).tips].sort()
+const tips = (held: readonly Named[]): string[] => [...verified(held).tips].sort()
 
 const act = (r: Rng, day: number): string =>
   lifecycleEvent(core, r.pick(["Completed", "Cancelled", "Reopened"] as const), r.pick(ids), `2026-09-${String(day).padStart(2, "0")}T${String(r.int(24)).padStart(2, "0")}:00:00`, actor)
@@ -62,7 +57,7 @@ test("an act is a Change over its todo's heads in this replica, named by the sha
   const writes = base.filter(o => o.literal.includes(`todo='${todo}'`)).map(o => o.hash)
   const deps = [...(found[2] ?? "").matchAll(/[0-9a-f]{64}/g)].map(m => m[0])
   assert.ok(deps.length > 0 && deps.every(dep => writes.includes(dep)), "it rests on writes to its own todo, never on the box's head")
-  const verdict = verifyObjects(core, [...base, object])
+  const verdict = verified([...base, object])
   assert.deepEqual(verdict.found, { type: "Reached" })
 })
 
@@ -136,7 +131,7 @@ test("several heads are no reason to refuse: a replica that wrote to two todos a
   const written = writing(base, append => events.flatMap(append))
   const held = [...base, ...written]
   assert.ok(tips(held).length > 1, "the acts rest on different todos' heads")
-  assert.equal(verifyObjects(core, held).found.type, "Reached")
+  assert.equal(verified(held).found.type, "Reached")
 })
 
 test("two tabs writing apart converge by adoption in either order", () => {
@@ -145,7 +140,7 @@ test("two tabs writing apart converge by adoption in either order", () => {
     const right = writing(base, append => r.array(1 + r.int(4), () => append(act(r, 10 + r.int(9)))).flat())
     const leftFirst = union(base, left, right)
     const rightFirst = union(base, right, left)
-    assert.equal(verifyObjects(core, leftFirst).found.type, "Reached")
+    assert.equal(verified(leftFirst).found.type, "Reached")
     assert.deepEqual(tips(leftFirst), tips(rightFirst), "one set of heads")
     assert.equal(listed(leftFirst), listed(rightFirst), "one reading, whichever arrived first")
     // Having adopted each other, the next act is the same bytes on either side: deps come from the union.

@@ -4,10 +4,10 @@
 
 import { test } from "node:test"
 import assert from "node:assert/strict"
-import { createRequire } from "node:module"
 import { readFileSync } from "node:fs"
 
-import type { Core, Lines, Named } from "../src/stores/core"
+import type { Lines, Named } from "../src/stores/core"
+import { core } from "./core"
 import { inboxStoreOf } from "./held"
 import { WHOLE_SCOPE, conversationOf, conversationScope, lackingIn, listingOf, objectsOf, planOf, searchOf, writtenAt } from "../src/stores/core"
 import linesync from "../src/stores/linesync"
@@ -22,12 +22,6 @@ import { CONTENT } from "../src/stores/objects"
 
 // An owner that keeps no row: every row of the device's content is let go.
 const NO_OWNER: content.Owner = { heard: () => true, names: () => Promise.resolve(new Set()), held: () => [], letGo: () => Promise.resolve() }
-
-const core = ((): Core => {
-  const built = process.env["SUZATARY_PRODROME_WASM"]
-  if (built === undefined || built === "") throw new Error("SUZATARY_PRODROME_WASM is unset — run scripts/web-test.sh")
-  return createRequire(import.meta.url)(`${built}/nodejs/prodrome.js`) as Core
-})()
 
 type Shipped = { hash: string; text: string }
 const box = JSON.parse(readFileSync("app/api/tests/web/replicas.json", "utf8")) as {

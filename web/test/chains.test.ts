@@ -8,21 +8,17 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
 import { createHash } from "node:crypto"
-import { createRequire } from "node:module"
 
-import type { Core } from "../src/stores/core"
 import { objectsOf } from "../src/stores/core"
 import questions from "../src/stores/questions"
 import type { PostedObjects, ReceiptPayload, StoredObject } from "../src/wire/generated/wire"
+import { core } from "./core"
 import { fakeIndexedDB } from "./fakeidb"
 import { forAllAsync } from "./gen"
 import toast from "../src/prosopon/toast"
 import heads from "../src/prodrome/heads"
 import { chainContentOf, chainSkeletonOf, entriesOf, headsOf, heldChain, holdAll } from "./held"
 
-const built = process.env["SUZATARY_PRODROME_WASM"]
-if (built === undefined || built === "") throw new Error("SUZATARY_PRODROME_WASM is unset — run scripts/web-test.sh")
-const core = createRequire(import.meta.url)(`${built}/nodejs/prodrome.js`) as Core
 const chain = { untrusted: ["triage"] }
 // The box's chain begins as a store does: its genesis.
 const genesis = `Genesis(label='life', nonce='${"0".repeat(32)}')`

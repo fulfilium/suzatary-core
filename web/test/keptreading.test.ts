@@ -4,19 +4,13 @@
 
 import { test } from "node:test"
 import assert from "node:assert/strict"
-import { createRequire } from "node:module"
 import { createHash } from "node:crypto"
 
-import type { Core, ObjectStore } from "../src/stores/core"
+import type { ObjectStore } from "../src/stores/core"
 import type { StoredObject } from "../src/wire/generated/wire"
+import { core } from "./core"
 import { storeOf } from "./held"
 import { forAllAsync, type Rng } from "./gen"
-
-const core = ((): Core => {
-  const built = process.env["SUZATARY_PRODROME_WASM"]
-  if (built === undefined || built === "") throw new Error("SUZATARY_PRODROME_WASM is unset — run scripts/web-test.sh")
-  return createRequire(import.meta.url)(`${built}/nodejs/prodrome.js`) as Core
-})()
 
 const sha = (s: string): string => createHash("sha256").update(s, "utf8").digest("hex")
 const genesis = (label: string): StoredObject => {
@@ -93,7 +87,6 @@ const written = (label: string, make: () => ObjectStore, event: (s: ObjectStore,
   s.free()
   return objects
 }
-
 
 const KINDS: readonly Kind[] = [
   { name: "topics", make: () => new core.Memberships(), registers: true, box: written("topics", () => new core.Memberships(), memberships), event: memberships },

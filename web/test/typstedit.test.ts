@@ -3,22 +3,14 @@
 
 import { test } from "node:test"
 import assert from "node:assert/strict"
-import { createRequire } from "node:module"
 import { readFileSync } from "node:fs"
 import { pathToFileURL } from "node:url"
-
-import type { Core } from "../src/stores/core"
+import { built } from "./built"
+import { core } from "./core"
 
 type Glue = { initSync: (m: { module: BufferSource }) => unknown; Typesetter: { closed: () => Closed } }
 type Closed = { set_file: (path: string, text: string) => void; compile_html: (main: string) => string }
 
-const built = (name: string): string => {
-  const v = process.env[name]
-  if (v === undefined || v === "") throw new Error(`${name} is unset — run scripts/web-test.sh`)
-  return v
-}
-
-const core = createRequire(import.meta.url)(`${built("SUZATARY_PRODROME_WASM")}/nodejs/prodrome.js`) as Core
 const glue = (await import(pathToFileURL(`${built("SUZATARY_TYPESET_WASM")}/web/typeset.js`).href)) as Glue
 glue.initSync({ module: readFileSync(`${built("SUZATARY_TYPESET_WASM")}/web/typeset_bg.wasm`) })
 

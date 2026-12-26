@@ -11,19 +11,14 @@
 
 import { test } from "node:test"
 import assert from "node:assert/strict"
-import { createRequire } from "node:module"
 import { readFileSync } from "node:fs"
 
+import { core } from "./core"
 import { fakeIndexedDB } from "./fakeidb"
 import idb from "../src/app/idb"
 import { REPLICA } from "../src/stores/objects"
 import replicalog from "../src/prodrome/replicalog"
-import type { Core } from "../src/stores/core"
 import questions from "../src/stores/questions"
-
-const built = process.env["SUZATARY_PRODROME_WASM"]
-if (built === undefined || built === "") throw new Error("SUZATARY_PRODROME_WASM is unset — run scripts/web-test.sh")
-const core = createRequire(import.meta.url)(`${built}/nodejs/prodrome.js`) as Core
 
 // The clock both engines pulled at: every `at` a frame or a row keeps is this.
 const AT = 1_798_000_000_000

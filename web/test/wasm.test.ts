@@ -12,59 +12,26 @@
  * The claim is the spec's §9.8, measured here: hashes and knot instants exactly, fulfillments to 1e-9.
  *
  * The module is the `--target nodejs` glue from the same derivation and the same `.wasm` the browser gets
- * (`$SUZATARY_PRODROME_WASM`, set by `scripts/web-test.sh`), which node 24 loads with no flag; `createRequire` is the
- * one door, because that glue is CommonJS and reads its `.wasm` off disk. The functions under test take a `Core` rather
- * than importing the module, so the code exercised here is the code the tab runs, the guards included.
+ * (`web/test/core.ts`).
  */
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createRequire } from "node:module";
 import { readdirSync, readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 
-import type { Core, Todos } from "../src/stores/core";
+import type { Todos } from "../src/stores/core";
 import type { CoreEnv } from "./evaluate";
 import wire from "../src/wire/generated/payload";
 import type { Found } from "../src/wire/generated/wire";
 import signer from "../src/stores/signer";
+import { built } from "./built";
+import { appended, core, keyAdded, provenanceOf, standingOf, termOf, verified } from "./core";
 import { linked, linkedKnots } from "./evaluate";
-import {
-  appendTo,
-  keyAdded,
-  lifecycleEvent,
-  provenanceOf,
-  signedObject,
-  standingOf,
-  objectsOf,
-  termJson,
-  verifyObjects,
-} from "../src/stores/core";
+import { lifecycleEvent, objectsOf, signedObject } from "../src/stores/core";
 
-/** The built core, from the flake's derivation. A missing variable is a
- * FAILURE and never a skip: a suite that quietly stops checking the thing it
- * is named after is worse than one that is red. */
-function loaded(): Core {
-  const built = process.env["SUZATARY_PRODROME_WASM"];
-  if (built === undefined || built === "") {
-    throw new Error("SUZATARY_PRODROME_WASM is unset — run scripts/web-test.sh");
-  }
-  return createRequire(import.meta.url)(`${built}/nodejs/prodrome.js`) as Core;
-}
-
-const core = loaded();
-
-/** The SEEDED vectors, from the Prodrome's `conformance/`. A missing
- * variable is a FAILURE and never a skip, for the reason `loaded()` gives. */
-function vectors<T>(name: string): T {
-  const dir = process.env["SUZATARY_PRODROME_CONFORMANCE"];
-  if (dir === undefined || dir === "") {
-    throw new Error(
-      "SUZATARY_PRODROME_CONFORMANCE is unset — run scripts/web-test.sh",
-    );
-  }
-  return JSON.parse(readFileSync(`${dir}/${name}.json`, "utf8")) as T;
-}
+/** The SEEDED vectors, from the Prodrome's `conformance/`. */
+const vectors = <T>(name: string): T => JSON.parse(readFileSync(`${built("SUZATARY_PRODROME_CONFORMANCE")}/${name}.json`, "utf8")) as T;
 
 // §2/§3: the hashes, exactly.
 
@@ -79,7 +46,7 @@ test("the chain vector: the core's verdict is the Rust's own verify", () => {
   if (decoded.type !== "Val") throw new Error(`chain.json does not decode: ${decoded.type === "Error" ? decoded.e : ""}`);
   const wants = JSON.parse(file("chain.answer.json")) as { readonly verify: readonly string[]; readonly order: readonly string[] };
 
-  const verdict = verifyObjects(core, decoded.v.links.map((l) => ({ hash: l.hash, literal: l.literal })));
+  const verdict = verified(decoded.v.links.map((l) => ({ hash: l.hash, literal: l.literal })));
   assert.deepEqual(found.problems(verdict.found), wants.verify, "the same objects, the same fsck findings");
   assert.equal(verdict.found.type, wants.verify.length === 0 ? "Reached" : "Unreached");
   assert.deepEqual(new Set(verdict.linearisation), new Set(wants.order), "the core orders every object the chain holds");
@@ -101,7 +68,7 @@ const onBox: { skip: string | false } = { skip: store === undefined ? "no data t
 
 test("every stored object hashes to the name it is filed under", onBox, () => {
   // The core derives the tips from the objects themselves: nobody tells it where the heads are.
-  const verdict = verifyObjects(core, objects);
+  const verdict = verified(objects);
 
   assert.equal(verdict.objects.length, objects.length);
   for (const row of verdict.objects) {
@@ -132,7 +99,7 @@ test("a tampered literal is caught by the core, on its own object", onBox, () =>
   const genesis = objects[0];
   if (genesis === undefined) throw new Error("events/objects/ holds no objects");
   const tampered = [{ hash: genesis.hash, literal: `${genesis.literal} ` }];
-  const verdict = verifyObjects(core, tampered);
+  const verdict = verified(tampered);
   assert.equal(verdict.found.type, "Unreached");
   assert.equal(verdict.verified, 0);
   assert.match(found.problems(verdict.found).join(" | "), /does not hash to its own name/);
@@ -143,7 +110,7 @@ test("an object that hashes but is not the grammar is caught too", () => {
   // name is the real sha256 of this text, so only a PARSER can refuse it.
   const literal = "Sealed(prev='', event=Invented(todo='x'))";
   const hash = "0af7ffadfce0140c4d2d5a70e2370968a3521fe6d5cb2e5a8d5f6f4c0bb463e9";
-  const verdict = verifyObjects(core, [{ hash, literal }]);
+  const verdict = verified([{ hash, literal }]);
   assert.equal(verdict.objects[0]?.hashOk, true, "the fixture must hash to its own name");
   assert.equal(verdict.found.type, "Unreached");
   assert.match(found.problems(verdict.found).join(" | "), /failed to parse/);
@@ -170,7 +137,7 @@ test("every fulfillment sample agrees with the reference to 1e-9", () => {
     // Through `term_json` from the PRINT, not from the vector's `json`: that
     // exercises §2's parser and §7's JSON printer in the same breath, and the
     // print is the form the chain actually stores.
-    const term = termJson(core, vector.term);
+    const term = termOf(vector.term);
     assert.deepEqual(term, vector.json, `to_json(parse(${vector.term})) drifted`);
     for (const sample of vector.samples) {
       const mine = linked(core, JSON.stringify, { outcomes: vector.env, tended: {} }, sample.now)(term);
@@ -198,7 +165,7 @@ test("every series has the reference's knots, at the reference's instants", () =
   for (const vector of series) {
     // No `history`: these vectors have no environment, and an empty one is the
     // honest argument rather than a stand-in for one.
-    const mine = linkedKnots(core, JSON.stringify, { bindings: {}, tended: {} }, vector.from, vector.to)(termJson(core, vector.term));
+    const mine = linkedKnots(core, JSON.stringify, { bindings: {}, tended: {} }, vector.from, vector.to)(termOf(vector.term));
     assert.equal(mine.exact, vector.exact, `${vector.term}: exactness`);
     assert.equal(mine.knots.length, vector.knots.length, `${vector.term}: knot count`);
     for (const [i, knot] of mine.knots.entries()) {
@@ -216,7 +183,7 @@ test("every series has the reference's knots, at the reference's instants", () =
 });
 
 test("a refusal from the core arrives as a value, not as a dead module", () => {
-  assert.throws(() => termJson(core, "Flat(value=2.0)"), /value/);
+  assert.throws(() => termOf("Flat(value=2.0)"), /value/);
   assert.throws(() => linked(core, JSON.stringify, { outcomes: {}, tended: {} }, "not-an-instant")({ kind: "flat", value: 0.5 }), /now/);
   // And the module still answers afterwards: a refusal must not poison it.
   assert.equal(linked(core, JSON.stringify, { outcomes: {}, tended: {} }, "2026-09-06T12:00:00")({ kind: "flat", value: 0.5 }), 0.5);
@@ -241,7 +208,7 @@ test("a lifecycle event the core spelled appends to the live chain as a change t
   const event = lifecycleEvent(core, "Completed", "alpha", "2026-09-06T12:00:00", "ada");
   assert.match(event, /^Completed\(todo='alpha', at=datetime\(2026, 9, 6, 12, 0, 0\)/, event);
 
-  const [object, ...more] = holding(objects, (t) => appendTo(t, event).objects);
+  const [object, ...more] = holding(objects, (t) => appended(t, event));
   if (object === undefined || more.length > 0) throw new Error("one new object");
   assert.match(object.literal, /^Change\(genesis='[0-9a-f]{64}', deps=\(/);
   assert.equal(
@@ -249,7 +216,7 @@ test("a lifecycle event the core spelled appends to the live chain as a change t
     createHash("sha256").update(object.literal, "utf8").digest("hex"),
     "the name is sha256 of the print, which is what the box rehashes on receipt",
   );
-  const verdict = verifyObjects(core, [...objects, object]);
+  const verdict = verified([...objects, object]);
   assert.equal(verdict.found.type, "Reached", found.problems(verdict.found).join("; "));
 });
 
@@ -261,7 +228,7 @@ test("the core refuses to append what its own constructors would refuse to build
   assert.throws(() => lifecycleEvent(core, "Completed", "alpha", "yesterday", "ada"));
   // And bytes that are not an event cannot be appended: the print is read back
   // through §2's grammar before anything is wrapped in it.
-  assert.throws(() => holding(objects, (t) => appendTo(t, "Nonsense()")));
+  assert.throws(() => holding(objects, (t) => appended(t, "Nonsense()")));
 });
 
 // The tab's door refuses what the box refuses because it asks the box's own check, built into this module.
@@ -297,8 +264,8 @@ test("a signature this browser makes with WebCrypto is one the core seals, and a
   assert.throws(() => signedObject(core, other, key.public, signature), /does not verify/);
 
   // A key no root registered is untrusted, and the registration a card would ask for has a name a device can sign.
-  assert.equal(standingOf(core, [named], "1".repeat(64), "ada", key.public), "untrusted");
-  assert.match(keyAdded(core, [named], "ada", key.public), /^[0-9a-f]{64}$/);
-  const wrote = provenanceOf(core, [named, sealed], null);
+  assert.equal(standingOf([named], "1".repeat(64), "ada", key.public), "untrusted");
+  assert.match(keyAdded([named], "ada", key.public), /^[0-9a-f]{64}$/);
+  const wrote = provenanceOf([named, sealed], null);
   assert.deepEqual(wrote, [], "a genesis and a signature carry no actor's word");
 });

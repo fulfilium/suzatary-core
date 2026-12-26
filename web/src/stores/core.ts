@@ -6,18 +6,13 @@ import type {
   InboxProposalsPayload,
   MemoryPayload,
   Order,
-  Phase,
-  ProvenanceRow,
   SearchPayload,
   SkeletonNode,
   SkeletonScope,
   Spelled,
   StreamPayload,
   TopicsPayload,
-  SpecNode,
-  VerifiedPayload,
 } from "../wire/generated/wire";
-import register from "../algebra/register";
 import d from "../wire/decoder";
 import payload from "../wire/generated/payload";
 import answers from "../wire/generated/answers";
@@ -109,8 +104,6 @@ export interface Core {
   /** `prodrome::memo::name`: a node's content name. */
   memo_name: (own: string, children: string[]) => string;
   answer_key: (source: string) => string;
-  /** `Erasure::for_good`'s sentence. */
-  erase_warning: () => string;
   /** The decision of answering the card `proposal` with `tap` (a `storeset.Tap`, a typed value naming the key `to` it is sealed to
    * with the 32 bytes `entropy` drew), as its print. */
   decide_answer: (proposal: string, at: string, actor: string, tap: string, entropy: Uint8Array) => string;
@@ -122,8 +115,6 @@ export interface Core {
   decision_reading: (tried: string, seen: string, hold: string, now: number) => string;
   /** `{hash, text}`: the `Signed`, refused unless `signature` verifies. */
   signed: (object: string, key: string, signature: string) => string;
-  /** Why a text is no topic (`Topic::new`'s refusal), or `undefined` for a topic. */
-  topic_refusal: (text: string) => string | undefined;
 }
 
 export interface Todos {
@@ -478,17 +469,7 @@ export const instantiate = async (module: Promise<WebAssembly.Module>): Promise<
 export const unansweredOf = (core: Core, asks: AskStore, proposals: Proposals, lines: Lines, at: string): readonly string[] =>
   orThrow("unanswered", core.unanswered(asks, proposals, lines, at), d.arr(d.str));
 
-export type CoreVerdict = VerifiedPayload;
-
-const { str, arr, nullable, obj, orThrow } = d;
-const Appended = d.map(
-  obj<{ hash: string; objects: { hash: string; text: string }[] }>({
-    hash: str,
-    objects: arr(obj<{ hash: string; text: string }>({ hash: str, text: str })),
-  }),
-  (a): Appended => ({ hash: a.hash, objects: a.objects.map((o) => ({ hash: o.hash, literal: o.text })) }),
-);
-
+const { str, arr, obj, orThrow } = d;
 export interface Named {
   hash: string;
   literal: string;
@@ -498,31 +479,12 @@ export function objectsOf(links: readonly Named[]): string {
   return JSON.stringify(links.map((link) => ({ hash: link.hash, text: link.literal })));
 }
 
-/** The objects cross into the module once per question, and its memory is freed however the question ends. */
-function asked<T>(core: Core, links: readonly Named[], ask: (todos: Todos) => T): T {
-  const read = core.Todos.fromKeeper(objectsOf(links));
-  try {
-    return ask(read);
-  } finally {
-    read.free();
-  }
-}
-
 /** A reading and what it left out (Prodrome SPEC law 44): a function of the objects, asked once per holding. */
 export type Read<A> = A & { readonly excluded: excluded.T };
 
 const Tipped = obj<{ excluded: excluded.T }>({ excluded: excluded.decoder });
 
-export function verifyObjects(core: Core, links: readonly Named[]): CoreVerdict {
-  return orThrow("verify", asked(core, links, (t) => t.verify_history()), payload.VerifiedPayload);
-}
-
 // The Wasm's `registers` is not wrapped: `entries` carries each row's conflicts.
-
-/** A stored print read back as JSON by the core; a parser here would be a second grammar. */
-export function termJson(core: Core, literal: string): SpecNode {
-  return orThrow("term_json", core.term_json(literal), payload.SpecNode);
-}
 
 /** Todo `id`'s thirty days at `at`, to the millisecond, priced through `chains` as a row of `chain`. */
 export const thirtyOf = (todos: Todos, chains: Chains, untrusted: readonly string[], chain: string, id: string, at: string): text.Text<Days> =>
@@ -593,77 +555,13 @@ export function lifecycleEvent(
   return core.lifecycle(kind, todo, at, actor, note);
 }
 
-/** The act's name and new object, or nothing for a twin. */
-export interface Appended {
-  hash: string;
-  objects: Named[];
-}
-
-/** `event` as a `Change` over its todo's heads in `todos`. */
-export function appendTo(todos: Todos, event: string): Appended {
-  return orThrow("append", todos.append(event, null), Appended);
-}
-
-export type Provenance = ProvenanceRow;
-
 /** The `Signed` the core printed for a signature this browser made, after checking it verifies. */
 export function signedObject(core: Core, object: string, key: string, signature: string): Named {
   return orThrow("signed", core.signed(object, key, signature), d.map(payload.SignedObject, (o) => ({ hash: o.hash, literal: o.text })));
 }
 
-export function keyAdded(core: Core, links: readonly Named[], actor: string, key: string): string {
-  return asked(core, links, (t) => t.key_added(actor, key));
-}
-
 export function standingIn(todos: Todos, root: string | null, actor: string, key: string): KeyStanding {
   return orThrow("standing", JSON.stringify(todos.standing(root, actor, key)), answers.KeyStanding);
-}
-
-export function standingOf(core: Core, links: readonly Named[], root: string | null, actor: string, key: string): KeyStanding {
-  return asked(core, links, (t) => standingIn(t, root, actor, key));
-}
-
-export function provenanceOf(core: Core, links: readonly Named[], root: string | null): Provenance[] {
-  return orThrow("provenance", asked(core, links, (t) => t.provenance(root)), d.arr(payload.ProvenanceRow));
-}
-
-/** What was asked; the rest of its literal is the box's to read. */
-export interface Asked {
-  kind: "Asked" | "Offered" | "Noticed";
-  proposal: string;
-  at: string;
-  actor: string;
-}
-
-/** A register's maximal writes, each named by its object: one is a value, more a conflict, none unwritten. */
-export interface Write<V> {
-  hash: string;
-  value: V;
-}
-
-export const readingOf = <V>(ws: readonly Write<V>[]): register.Reading<V> => register.of(ws.map((w) => w.value));
-
-export interface ProposalReading {
-  genesis: string | null;
-  proposal: string;
-  registers: { content: Write<Asked>[]; state: Write<Phase>[] };
-}
-
-const Asked = obj<Asked>({ kind: d.oneOf({ Asked: null, Offered: null, Noticed: null }), proposal: str, at: str, actor: str });
-const written = <V>(value: d.Decoder<V>): d.Decoder<Write<V>[]> => arr(obj<Write<V>>({ hash: str, value }));
-const ProposalReadings = obj<Read<{ readings: ProposalReading[] }>>({
-  excluded: excluded.decoder,
-  readings: arr(
-    obj<ProposalReading>({
-      genesis: nullable(str),
-      proposal: str,
-      registers: obj<ProposalReading["registers"]>({ content: written(Asked), state: written(payload.Phase) }),
-    }),
-  ),
-});
-
-export function proposalReadings(proposals: Proposals, at: string | null, untrusted: readonly string[]): Read<{ readings: ProposalReading[] }> {
-  return orThrow("readings", proposals.readings(at, JSON.stringify(untrusted)), ProposalReadings);
 }
 
 export interface Window {

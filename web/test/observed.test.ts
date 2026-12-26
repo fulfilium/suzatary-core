@@ -4,10 +4,9 @@
 
 import { test } from "node:test"
 import assert from "node:assert/strict"
-import { createRequire } from "node:module"
 import { readFileSync } from "node:fs"
 
-import type { Core } from "../src/stores/core"
+import { core } from "./core"
 import { entriesOf } from "./held"
 import memo from "../src/algebra/memo"
 import table from "../src/algebra/table"
@@ -17,9 +16,6 @@ import viewtree from "../src/typst/tree"
 import folds from "./folds"
 import { forAll } from "./gen"
 
-const built = process.env["SUZATARY_PRODROME_WASM"]
-if (built === undefined || built === "") throw new Error("SUZATARY_PRODROME_WASM is unset — run scripts/web-test.sh")
-const core = createRequire(import.meta.url)(`${built}/nodejs/prodrome.js`) as Core
 const chain = JSON.parse(readFileSync("app/api/tests/web/chain.json", "utf8")) as { links: { hash: string; literal: string }[]; untrusted: string[] }
 const none = new core.Chains()
 const named = memo.tabulatedNamer((own, kids) => core.memo_name(own, kids), table.of(table.lru(8192)))

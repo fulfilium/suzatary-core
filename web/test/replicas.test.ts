@@ -3,22 +3,16 @@
 
 import { test } from "node:test"
 import assert from "node:assert/strict"
-import { createRequire } from "node:module"
 import { readFileSync } from "node:fs"
 
-import type { Chains, Core, Lines, Named, Window } from "../src/stores/core"
+import type { Chains, Lines, Named, Window } from "../src/stores/core"
 import { conversationOf, inboxOf, listingOf, objectsOf, owedOf } from "../src/stores/core"
 
 import type { InboxProposalsPayload, MemoryPayload, SkeletonPayload } from "../src/wire/generated/wire"
+import { core } from "./core"
 import { forAll, type Rng } from "./gen"
 import { heldChain, holdAll, inboxStoreOf, restsOn } from "./held"
 import { keyed } from "./keyed"
-
-const core = ((): Core => {
-  const built = process.env["SUZATARY_PRODROME_WASM"]
-  if (built === undefined || built === "") throw new Error("SUZATARY_PRODROME_WASM is unset — run scripts/web-test.sh")
-  return createRequire(import.meta.url)(`${built}/nodejs/prodrome.js`) as Core
-})()
 
 type Shipped = { hash: string; text: string }
 type Asked = { id: string; before: string | null; limit: string | null; about: string | null; memory: boolean; answer: string }
