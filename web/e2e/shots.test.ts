@@ -1608,6 +1608,13 @@ const SHOTS: readonly Shot[] = [
     },
   },
   { name: "briefings", hash: "#/briefings", ready: `document.querySelector("#view .pagetitle")?.textContent === "Briefings"` },
+  // An answer whose sentences name todos and a card: two in one sentence, one not held, one whose name wraps.
+  {
+    name: "briefing-today",
+    hash: "#/briefings/today",
+    base: PROPOSED_BASE,
+    ready: `document.querySelector(".turnanswer .answerblock.rich") !== null && document.querySelector(".turnanswer")?.textContent.includes("Pack for the trip") === true`,
+  },
   // What is connected, by group, as a writer sees it: Ask, the lines, a card on the line it is about, Change folded.
   {
     name: "settings",

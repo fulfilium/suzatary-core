@@ -435,11 +435,14 @@ fn write_notice(cur: &Path, notice: &cast::Notice) -> anyhow::Result<()> {
 const HELD_WHY: &str =
     "This one adds a todo and completes it in one breath, so it is yours to say.";
 
-/// What the fixture's brief answers: one todo still open, one done, and one the box does not hold.
-fn brief_answer() -> String {
+/// What the fixture's brief answers: one todo still open, one done, one the box does not hold, and
+/// a card.
+fn brief_answer(card: &suzatary_base::reference::ProposalRef) -> String {
     format!(
-        "Nothing is due today, and nothing waits on you. todo:life/{} stands, todo:life/{} is done, and todo:life/unheld is not on this list.",
-        CAST.todos.checklist.id, CAST.todos.resolved.id
+        "Nothing is due today, and nothing waits on you. todo:life/{} comes first, todo:life/{} needs nothing, and todo:life/unheld is not on this list.\n\nOne card waits for you: {}.",
+        CAST.todos.checklist.id,
+        CAST.todos.resolved.id,
+        suzatary_base::reference::Reference::Proposal(card.clone())
     )
 }
 
@@ -470,10 +473,9 @@ fn a_review(root: &Path) -> anyhow::Result<()> {
     let read = crate::instance::Instance::open(&root.join("instance.toml"))?;
     let open = suzatary_secretary::secretary::verbs::standing(&read.inbox_store())
         .map_err(|refusal| anyhow::anyhow!("{}", refusal.message()))?;
-    anyhow::ensure!(
-        !open.is_empty(),
-        "the fixture's triage run left a card to hold"
-    );
+    let (card, _) = open
+        .first()
+        .context("the fixture's triage run left no card to hold")?;
     let at = SystemClock.now();
     let day = read.persona.zone.day(fpl::instant_of(at));
     let store = read.conversation_stores();
@@ -520,7 +522,10 @@ fn a_review(root: &Path) -> anyhow::Result<()> {
     crate::commands::secretary::scripted_brief(
         &read,
         "Brief",
-        Scripted::answering(&[("", serde_json::json!({ "say": brief_answer() }).to_string())]),
+        Scripted::answering(&[(
+            "",
+            serde_json::json!({ "say": brief_answer(card) }).to_string(),
+        )]),
     )
 }
 
