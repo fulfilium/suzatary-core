@@ -1491,8 +1491,8 @@ fn act(class: &str, label: &str, msg: Msg) -> Node<Msg> {
     view! { Button {Type => "button", Class => class} @click(msg) [label] }
 }
 
-/// The device does not hold the conversation and the box is out of reach. `Loading` counts: a device that never ended a
-/// whole pull answers nothing until it does.
+/// The box is out of reach and the device has shown none of the conversation. `Loading` counts: a device that never
+/// ended a whole pull answers nothing until it does.
 fn away(m: &Model) -> bool {
     matches!(m.held, Held::Loading | Held::Unheard)
         && m.connection == Connection::Lost
