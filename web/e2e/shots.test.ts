@@ -10,7 +10,7 @@ import { mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { OPEN_PILE, BASE, addTodo, atTheTerminal, longDigestCard, doneFromList, MIDDLE, ON_ITS_WAY, openSearch, openInbox, openInPlace, PHONE, piledSays, PROPOSED_BASE, releaseModel, required, row, SIGNED_POST, suite, switchChain, topicRounds, TYPST_MODULE, WIDE, WRITE_BASE, converse, freshConversation, opened, rerunTriage, tapAtTheFoot, tapped, ROWS, rowDone, rowTitle, ADD_HANDLE, ADD_SHEET, openEditSheet, EDIT_SAVE, EDIT_SHEET, rowActs, WORKER_QUESTIONS } from "./harness";
+import { OPEN_PILE, BASE, addTodo, atTheTerminal, longDigestCard, doneFromList, MIDDLE, ON_ITS_WAY, openSearch, openInbox, openInPlace, PHONE, piledSays, PROPOSED_BASE, releaseModel, required, row, SIGNED_POST, suite, switchChain, topicRounds, TYPST_MODULE, WIDE, WRITE_BASE, converse, freshConversation, opened, rerunTriage, tapAtTheFoot, tapped, trustThisDevice, ROWS, rowDone, rowTitle, ADD_HANDLE, ADD_SHEET, openEditSheet, EDIT_SAVE, EDIT_SHEET, rowActs, WORKER_QUESTIONS } from "./harness";
 import type { Press, Recorded } from "./harness";
 import type { Page } from "./cdp";
 import cast from "../test/cast";
@@ -105,6 +105,24 @@ async function doneThenRefused(page: Page): Promise<string> {
   await page.waitFor(`document.querySelector("#excluded details")?.open === true`, { timeout: 4000 });
   // The picture is of the line: its words and its button, above the toast the box's refusal raised.
   await page.evaluate(`(() => { document.getElementById("excluded").scrollIntoView({ block: "center" }); return true; })()`);
+  return id;
+}
+
+/**
+ * A row past its deadline, opened, with Done tapped so it asks for the day. Each theme has its own row: a Done for a day is
+ * the same object each time, and one the device left out is never sent again.
+ */
+async function lateAsked(page: Page): Promise<string> {
+  const id = (await page.evaluate<boolean>(`matchMedia("(prefers-color-scheme: dark)").matches`)) ? "labels" : "jars";
+  // Only a device the box trusts is asked for the answer.
+  await trustThisDevice(page, STALL, required("E2E_STALL_INSTANCE"));
+  await page.navigate(`${STALL}/#/`);
+  await page.waitFor(PRICED);
+  await openInPlace(page, id);
+  await page.clickText(`${row(id)} .lateanswers .prosopon-button`, "Done");
+  await page.waitFor(`document.querySelector('${row(id)} .latequestion') !== null`, { timeout: 4000 });
+  await toastAway(page);
+  await page.evaluate(`(() => { document.querySelector('${row(id)}').scrollIntoView({ block: "center" }); return true; })()`);
   return id;
 }
 
@@ -260,6 +278,8 @@ const SPLIT = required("E2E_BASE_SPLIT");
 const WEIGHTED = required("E2E_BASE_WEIGHTED");
 /** The store of one todo that two writers changed apart, in its words and in its number. */
 const APART = required("E2E_BASE_APART");
+/** The store with actions past their deadline. */
+const STALL = required("E2E_BASE_STALL");
 
 /**
  * ⚠️ The order matters: `otherchain` picks the second chain, whose fixture holds no open work, so it goes last and its
@@ -1387,6 +1407,37 @@ const SHOTS: readonly Shot[] = [
     },
     undo: async (page: Page): Promise<void> => {
       await page.resumeRequests();
+      await page.click("#excluded .sincedismiss");
+      await page.waitFor(`document.getElementById("excluded").hidden === true`, { timeout: 15000 });
+    },
+  },
+  // A row past its deadline, open, Done tapped: it asks for the day, and says where each goal stands with that day.
+  {
+    name: "todos-late",
+    hash: "#/",
+    ready: PRICED,
+    base: STALL,
+    phoneOnly: true,
+    act: async (page: Page): Promise<void> => void (await lateAsked(page)),
+  },
+  // The same row after the box refused that Done for good: open again, with the refusal named on it.
+  {
+    name: "todos-late-refused",
+    hash: "#/",
+    ready: PRICED,
+    base: STALL,
+    phoneOnly: true,
+    act: async (page: Page): Promise<void> => {
+      const id = await lateAsked(page);
+      await page.refuseObjects(["/objects"], "this device may not complete todos here");
+      await page.clickText(`${row(id)} .latequestion .prosopon-button`, "Save");
+      await page.waitFor(`document.querySelector('${row(id)} .rowrefused') !== null`, { timeout: 15000 });
+      await toastAway(page);
+      await page.evaluate(`(() => { document.querySelector('${row(id)}').scrollIntoView({ block: "center" }); return true; })()`);
+    },
+    undo: async (page: Page): Promise<void> => {
+      await page.resumeRequests();
+      await page.evaluate(`(() => { document.querySelector("#excluded details").open = true; return true; })()`);
       await page.click("#excluded .sincedismiss");
       await page.waitFor(`document.getElementById("excluded").hidden === true`, { timeout: 15000 });
     },
