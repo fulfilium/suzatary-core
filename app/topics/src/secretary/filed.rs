@@ -270,8 +270,9 @@ impl<'a> TriageCards<'a> {
     }
 
     /// Keeping one card per subject: a failure the open card notes files nothing, nor does a
-    /// write with no act [`unasked`], and other acts on the same todo join the card in one that
-    /// replaces it. `check` refuses now a card the tap would refuse.
+    /// write whose every act it already asks for, or a card it revises asked for on the same
+    /// sources; other acts on the same todo join the card in one that replaces it. `check` refuses
+    /// now a card the tap would refuse.
     ///
     /// # Errors
     /// [`Refusal::conflict`] for a failure the owner said no to, or a write an answered card
