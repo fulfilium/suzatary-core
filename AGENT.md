@@ -319,7 +319,7 @@ this before you continue.
 ```console
 $ gpg --batch --passphrase '' --quick-gen-key "Ada's box <box@example.invalid>" default default never
 $ pass init "$(gpg --list-secret-keys --with-colons | awk -F: '/^fpr/ {print $10; exit}')"
-$ ./suzatary tool secretspec config global init --provider pass
+$ ./suzatary tool secretspec config global init --provider pass --profile default
 ```
 
 - Check: `pass ls` prints `Password Store`, and `./suzatary tool secretspec config

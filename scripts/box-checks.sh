@@ -192,7 +192,7 @@ begin_user_repository() {
   git init -q -b master
   git add -A
   nix flake lock --override-input suzatary "git+$upstream?ref=master&rev=$rev"
-  ./suzatary tool secretspec config global init --provider pass
+  ./suzatary tool secretspec config global init --provider pass --profile default
   ./suzatary init --name Ada --zone Europe/London --box "$domain" \
     --login "$login" --email "$login" --mail-provider proton
   ./suzatary device init
@@ -228,6 +228,8 @@ received() { cat "/sys/class/net/$interface/statistics/rx_bytes"; }
 serves() {
   address=100.64.0.1 domain=box.example.test login=her@example.invalid
   upstream=$(git remote get-url origin)
+  # A prompt the guide did not tell a person about ends the check instead of waiting.
+  exec </dev/null
   # `systemctl start` waits for the roots run, so the units' journal is printed as it is written.
   journalctl --user -f -n 0 -u suzatary-roots -u suzatary-web &
   trap "kill $!" EXIT
