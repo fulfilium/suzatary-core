@@ -11,6 +11,7 @@ use ts_rs::TS;
 use viewtree::Attr::{Class, Data};
 use viewtree::kit::Reading;
 use viewtree::node::slot;
+use viewtree::state::ObjectKey;
 use viewtree::{Node, Program, view};
 
 use crate::card::{self, Cards, Drawn, Placed};
@@ -25,6 +26,7 @@ use crate::waiting::{CHAINS, Readings, Reply, Row, Waiting, Watched, unheld};
 use crate::zone::{self, Today};
 use components::{Disclosure, Fold, Folds};
 use prosopon::{Slot, read, watch};
+use std::collections::BTreeSet;
 use std::fmt;
 use std::str::FromStr;
 
@@ -153,6 +155,10 @@ impl Program for Inbox {
     }
 
     crate::runtime::holds_input!();
+
+    fn unanswered(m: &Model) -> BTreeSet<ObjectKey> {
+        m.cards.unended(|k| m.readings.card(k)).collect()
+    }
 
     fn subscriptions(m: &Model) -> Listening<Hold, Ask> {
         let [places, resting] = Restore::watching();
