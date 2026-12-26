@@ -10,7 +10,7 @@ import { mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { OPEN_PILE, BASE, addTodo, atTheTerminal, longDigestCard, doneFromList, MIDDLE, ON_ITS_WAY, openSearch, openInbox, openInPlace, PHONE, piledSays, PROPOSED_BASE, releaseModel, required, row, SIGNED_POST, suite, switchChain, topicRounds, TYPST_MODULE, WIDE, WRITE_BASE, converse, freshConversation, opened, rerunTriage, tapAtTheFoot, tapped, trustThisDevice, ROWS, rowDone, rowTitle, ADD_HANDLE, ADD_SHEET, openEditSheet, EDIT_SAVE, EDIT_SHEET, rowActs, WORKER_QUESTIONS } from "./harness";
+import { OPEN_PILE, PILE_STATE, BASE, addTodo, atTheTerminal, longDigestCard, doneFromList, MIDDLE, ON_ITS_WAY, openSearch, openInbox, openInPlace, PHONE, piledSays, PROPOSED_BASE, releaseModel, required, row, SIGNED_POST, suite, switchChain, topicRounds, TYPST_MODULE, WIDE, WRITE_BASE, converse, freshConversation, opened, rerunTriage, tapAtTheFoot, tapped, trustThisDevice, ROWS, rowDone, rowTitle, ADD_HANDLE, ADD_SHEET, openEditSheet, EDIT_SAVE, EDIT_SHEET, rowActs, WORKER_QUESTIONS } from "./harness";
 import type { Press, Recorded } from "./harness";
 import type { Page } from "./cdp";
 import cast from "../test/cast";
@@ -1273,7 +1273,7 @@ const SHOTS: readonly Shot[] = [
       await releaseSending();
     },
   },
-  // Done, on its way: the pile, opened, holds the item with a ring; nothing else on the page says so.
+  // Done, on its way: the pile, opened, holds the item and says so; nothing else on the page does.
   {
     name: "todos-onway",
     hash: "#/",
@@ -1293,7 +1293,7 @@ const SHOTS: readonly Shot[] = [
       await page.waitFor(`${ON_ITS_WAY} === 0`, { timeout: 15000 });
     },
   },
-  // Done, taken by the box: the ring is the minute.
+  // Done, taken by the box: the item says when.
   {
     name: "todos-done",
     hash: "#/",
@@ -2591,8 +2591,8 @@ const SHOTS: readonly Shot[] = [
       }
       if (name === "card-held" || name === "card-going") {
         const said = name === "card-held" ? "sends in a moment" : "on its way";
-        await page.waitFor(`(${OPEN_PILE}, [...document.querySelectorAll(".settledbatch .settledwhen")].some((w) => w.textContent === ${JSON.stringify(said)}))`, { timeout: 15000 });
-        await page.evaluate(`[...document.querySelectorAll(".settledbatch .settledwhen")].find((w) => w.textContent === ${JSON.stringify(said)}).scrollIntoView({ block: "center" })`);
+        await page.waitFor(`(${OPEN_PILE}, [...document.querySelectorAll("[data-pile] ${PILE_STATE}")].some((w) => w.textContent === ${JSON.stringify(said)}))`, { timeout: 15000 });
+        await page.evaluate(`[...document.querySelectorAll("[data-pile] ${PILE_STATE}")].find((w) => w.textContent === ${JSON.stringify(said)}).scrollIntoView({ block: "center" })`);
       }
       if (name === "card-undone") {
         await page.waitFor(`document.querySelector("#toast button") !== null`, { timeout: 4000 });
@@ -2603,9 +2603,9 @@ const SHOTS: readonly Shot[] = [
       if (name === "card-done") {
         // A done row says the time it settled, never one of the two words a row says while it waits.
         const waits = JSON.stringify(["sends in a moment", "on its way"]);
-        await page.waitFor(`(${OPEN_PILE}, [...document.querySelectorAll(".settledbatch .settledwhen")].some((w) => !${waits}.includes(w.textContent)))`, { timeout: 30000 });
+        await page.waitFor(`(${OPEN_PILE}, [...document.querySelectorAll("[data-pile] ${PILE_STATE}")].some((w) => !${waits}.includes(w.textContent)))`, { timeout: 30000 });
         await page.waitFor(`document.getElementById("toast")?.hidden !== false`, { timeout: 15000 });
-        await page.evaluate(`[...document.querySelectorAll(".settledbatch .settledwhen")].find((w) => !${waits}.includes(w.textContent)).scrollIntoView({ block: "center" })`);
+        await page.evaluate(`[...document.querySelectorAll("[data-pile] ${PILE_STATE}")].find((w) => !${waits}.includes(w.textContent)).scrollIntoView({ block: "center" })`);
       }
     },
     undo: async (page: Page): Promise<void> => {

@@ -1070,25 +1070,33 @@ export const INBOX_HELD = `
 /** Opens the pile of what was settled, if it is shut. */
 export const OPEN_PILE = `(() => { const f = document.querySelector(".settledtoday .prosopon-fold"); if (f !== null && f.getAttribute("aria-expanded") !== "true") f.click(); })()`;
 
-/** What the pile says of a todo this tab settled: "on its way", or the minute the box took it; "" where it holds none. */
+/** A pile item's state, the last of its facts. */
+export const PILE_STATE = ".prosopon-fact:last-child";
+
+/** What the pile says of a todo this tab settled: "on its way", or what was done and when; "" where it holds none. */
 export const piledSays = (todo: string): string =>
-  `(${OPEN_PILE}, document.querySelector('.settledbatch[data-pile="${todo}"] .settledwhen')?.textContent ?? "")`;
+  `(${OPEN_PILE}, document.querySelector('[data-pile="${todo}"] ${PILE_STATE}')?.textContent ?? "")`;
 
 /** How many items of the pile are on their way to the box. */
-export const ON_ITS_WAY = `(${OPEN_PILE}, [...document.querySelectorAll(".settledbatch[data-pile] .settledwhen")].filter((w) => w.textContent === "on its way").length)`;
+export const ON_ITS_WAY = `(${OPEN_PILE}, [...document.querySelectorAll("[data-pile] ${PILE_STATE}")].filter((w) => w.textContent === "on its way").length)`;
 
 /** What the reader can see, by what names it, and where it is in the viewport. */
 const IN_THE_WINDOW = `(() => {
   const named = (e) => e.dataset.todo ? "todo:" + e.dataset.todo : e.dataset.pile ? "pile:" + e.dataset.pile : e.dataset.key ? "goal:" + e.dataset.key : "pile";
-  return Object.fromEntries([...document.querySelectorAll("${ROWS} .prosopon-unfolds-title, .stand .goal .prosopon-unfolds-title, .settledtoday, .settledbatch[data-pile]")]
+  const seen = [...document.querySelectorAll("${ROWS} .prosopon-unfolds-title, .stand .goal .prosopon-unfolds-title, .settledtoday, [data-pile]")]
     .map((e) => [named(e), e.getBoundingClientRect()])
     .filter(([, r]) => r.bottom > 0 && r.top < innerHeight)
-    .map(([k, r]) => [k, Math.round(r.top)]));
+    .map(([k, r]) => [k, Math.round(r.top)]);
+  const buttons = [...document.querySelectorAll("[data-pile] button")].flatMap((e) => {
+    const [of, r] = [e.closest("[data-pile]").dataset.pile, e.getBoundingClientRect()];
+    return [["button left:" + of, Math.round(r.left)], ["button width:" + of, Math.round(r.width)]];
+  });
+  return Object.fromEntries([...seen, ...buttons]);
 })()`;
 
 /**
  * Runs `act` and fails if anything the reader could see moved because of it: each named element in the window keeps its
- * top to the pixel, except those in `gone`, which the scene's own tap removed, and no layout shift lacks an input.
+ * top to the pixel (a pile button also its left and width), except those in `gone`, which the scene's own tap removed, and no layout shift lacks an input.
  */
 export async function stillAround(page: Page, act: () => Promise<void>, gone: readonly string[] = []): Promise<void> {
   await page.evaluate(`(() => {

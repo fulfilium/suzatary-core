@@ -144,11 +144,6 @@ const WAITING: &str = "waiting";
 const FOUND: &str = "search";
 const PILE: &str = "pile";
 
-/// `v` in whole percents, as a number.
-pub(crate) fn whole(v: f64) -> f64 {
-    (v.clamp(0.0, 1.0) * 100.0 + 0.5).floor() / 100.0
-}
-
 fn measured_chip<M>(e: &Entry) -> Option<Node<M>> {
     let level = (e.authored.as_ref()).filter(|a| a.actor == suzatary_plan::measured::ACTOR)?;
     let title = format!("{} ({})", level.rationale.join(" "), level.at);
@@ -560,30 +555,31 @@ impl Model {
                 let tap = self.taps.piled(&e.todo);
                 let said = match (tap.map(|t| t.goes), e.state) {
                     (Some(Goes::Pile { said }), _) => said,
-                    (Some(Goes::List | Goes::Stays) | None, EntryState::Cancelled) => "cancelled",
+                    (Some(Goes::List | Goes::Stays) | None, EntryState::Cancelled) => "Cancelled",
                     (
                         Some(Goes::List | Goes::Stays) | None,
                         EntryState::Completed | EntryState::Open,
-                    ) => "done",
+                    ) => "Done",
                 };
-                let act = match (way, tap.map(|t| t.acting)) {
-                    (pile::Way::Going, Some(Acting::Verb(v))) if v.undoable() => {
-                        Some(("Undo", Msg::Undo(e.todo.clone(), v)))
+                let back = |v| Msg::Undo(e.todo.clone(), v);
+                let undo = match (way, tap.map(|t| t.acting)) {
+                    (pile::Way::Done { .. }, _) if !is_open(e) => {
+                        Some(Msg::Act(e.todo.clone(), Verb::Reopen))
+                    }
+                    // Taken before a reading shows it: the act is still the tap's to undo.
+                    (pile::Way::Going | pile::Way::Done { .. }, Some(Acting::Verb(v))) => {
+                        v.undoable().then(|| back(v))
                     }
                     // The tap is retired once a reading shows the act; the row says what it was.
                     (pile::Way::Going, None) => match e.state {
-                        EntryState::Completed => {
-                            Some(("Undo", Msg::Undo(e.todo.clone(), Verb::Done)))
-                        }
-                        EntryState::Cancelled => {
-                            Some(("Undo", Msg::Undo(e.todo.clone(), Verb::Cancel)))
-                        }
+                        EntryState::Completed => Some(back(Verb::Done)),
+                        EntryState::Cancelled => Some(back(Verb::Cancel)),
                         EntryState::Open => None,
                     },
-                    (pile::Way::Done { .. }, _) if !is_open(e) => {
-                        Some(("Reopen", Msg::Act(e.todo.clone(), Verb::Reopen)))
-                    }
-                    (pile::Way::Going | pile::Way::Done { .. }, Some(_))
+                    (
+                        pile::Way::Going | pile::Way::Done { .. },
+                        Some(Acting::Undo(_) | Acting::UndoLast | Acting::Redo),
+                    )
                     | (pile::Way::Done { .. }, None)
                     | (pile::Way::Held { .. }, _) => None,
                 };
@@ -593,7 +589,9 @@ impl Model {
                     said,
                     source: None,
                     way,
-                    act: act.filter(|_| self.writes()),
+                    undo: undo
+                        .filter(|_| self.writes())
+                        .map_or(pile::Undo::Never, pile::Undo::Sends),
                 })
             })
             .collect();
