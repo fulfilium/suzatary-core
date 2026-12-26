@@ -4,6 +4,7 @@
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
+pub use suzatary_store::replica::pulled::Piece;
 pub use suzatary_store::wire::store::SinceRead;
 
 /// The digest the box recorded its heads under, named back as `since`, and its object count.
@@ -77,6 +78,23 @@ macro_rules! skeleton_wire {
             pub size: usize,
             /// By the same weight, so `size` less this is what is left.
             pub weight: usize,
+        }
+
+        impl TryFrom<$payload> for $crate::wire::Piece<$payload> {
+            type Error = $crate::replica::NotAnAnswer;
+
+            fn try_from(answer: $payload) -> Result<Self, Self::Error> {
+                Ok(Self {
+                    epoch: answer.epoch,
+                    since: answer.since,
+                    rest: answer.rest as u64,
+                    size: answer.size as u64,
+                    weight: answer.weight as u64,
+                    // The heads the asker names: no move of the box's to compare a refusal against.
+                    heads: answer.heads.read(Default::default)?,
+                    answer,
+                })
+            }
         }
 
         impl From<$payload> for $crate::replica::Answer<$header> {

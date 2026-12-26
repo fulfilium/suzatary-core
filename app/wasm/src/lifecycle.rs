@@ -3,14 +3,20 @@
 
 use prodrome_data::event::canonical;
 use prodrome_data::instant::datetime_of;
+use prodrome_data::literal::Datetime;
 use prodrome_todo::event::{mk_cancelled, mk_completed, mk_created, mk_reopened, mk_tended};
 use prodrome_wasm_exports::wire::parse_instant;
 use wasm_bindgen::prelude::*;
 
 use crate::refused;
 
-/// `at` is the caller's claim and nothing clamps it: a wrong clock is `verify`'s to report,
-/// never this module's to rewrite.
+/// The instant a page names in ISO form. It is the caller's claim and nothing clamps it: a wrong
+/// clock is `verify`'s to report, never this module's to rewrite.
+pub(crate) fn instant(at: &str) -> Result<Datetime, JsError> {
+    let at = parse_instant("at", at).map_err(refused)?;
+    datetime_of(at).map_err(|e| refused(format!("at: {e}")))
+}
+
 #[wasm_bindgen]
 pub fn lifecycle(
     kind: &str,
@@ -19,8 +25,7 @@ pub fn lifecycle(
     actor: &str,
     note: &str,
 ) -> Result<String, JsError> {
-    let at = parse_instant("at", at).map_err(refused)?;
-    let at = datetime_of(at).map_err(|e| refused(format!("at: {e}")))?;
+    let at = instant(at)?;
     let event: suzatary_record::record::TodoEvent = match kind {
         "Created" => mk_created(todo, at, actor, "", note),
         "Completed" => mk_completed(todo, at, actor, note),

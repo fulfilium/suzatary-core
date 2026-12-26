@@ -3,8 +3,6 @@
 //! decision is made, so the journal never holds it.
 
 use prodrome_data::event::{Actor, canonical};
-use prodrome_data::instant::datetime_of;
-use prodrome_wasm_exports::wire::parse_instant;
 use std::collections::BTreeMap;
 use suzatary_inbox::secretary::inbox::ProposalId;
 use suzatary_inbox::secretary::inbox_event::{InboxEvent, Said};
@@ -18,6 +16,7 @@ use wasm_bindgen::prelude::*;
 
 use crate::Proposals;
 use crate::asks::{Asks, Spelled, ask_from};
+use crate::lifecycle::instant;
 use crate::seal::Drawn;
 use crate::{json, parsed, refused};
 
@@ -54,11 +53,6 @@ enum Typed {
         to: String,
         value: String,
     },
-}
-
-fn instant(at: &str) -> Result<prodrome_data::literal::Datetime, JsError> {
-    let at = parse_instant("at", at).map_err(refused)?;
-    datetime_of(at).map_err(|e| refused(format!("at: {e}")))
 }
 
 impl Decision {
