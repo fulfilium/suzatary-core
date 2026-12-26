@@ -181,7 +181,7 @@ app.scene("a refused Inbox answer brings the card back in the box's words", asyn
 app.scene("the foot notice ends with the hold", async () => {
   const id = await cardProposed("propose a held notice end");
   await confirmed(id);
-  await app.page.waitFor(`document.querySelector("#toast button") !== null`, { timeout: 4000 });
+  await app.page.waitFor(`document.querySelector("#toast:not([hidden]) button") !== null`, { timeout: 4000 });
   await app.page.waitFor(`${pileWhen(HELD)} === 0 && document.querySelectorAll(".settledtoday [data-pile]").length > 0`, { timeout: HOLD_MS + 8000 });
   assert.equal(await app.page.evaluate<number>(`document.querySelectorAll("#toast:not([hidden]) button").length`), 0, "no Undo stands once the row has left the hold");
 });
@@ -210,8 +210,8 @@ app.scene("Undo inside the hold brings the card back and nothing reaches the box
 app.scene("the foot notice offers Undo for the hold, and its Undo brings the card back", async () => {
   const id = await cardProposed("propose a held notice undo");
   await confirmed(id);
-  await app.page.waitFor(`(document.getElementById("toast")?.textContent ?? "").startsWith("Answered:") || (document.getElementById("toast")?.textContent ?? "").startsWith("Sending:")`, { timeout: 4000 });
-  await app.page.evaluate(`document.querySelector("#toast button").click()`);
+  await app.page.waitFor(`/^(Answered|Sending):/.test(document.querySelector("#toast:not([hidden])")?.textContent ?? "")`, { timeout: 4000 });
+  await app.page.evaluate(`document.querySelector("#toast:not([hidden]) button").click()`);
   await app.page.waitFor(`document.querySelector('${card(id)} .act-confirm') !== null`, { timeout: 4000 });
   await new Promise((later) => setTimeout(later, HOLD_MS + 1500));
   assert.equal(await todoIn("e2eholdnotice"), false, "the answer never reached the box");
@@ -358,7 +358,7 @@ for (const page of READINGS) {
     assert.equal(await app.page.evaluate<boolean>(`document.querySelector('${at.words}').textContent.includes(${JSON.stringify(page.arrives)})`), false, "nothing was put into the window");
     assert.equal(await app.page.evaluate<number>(`Math.round(document.querySelector('${at.row}').getBoundingClientRect().top)`), top, "the row in the window kept its top while the line stood");
     await updatesPicture(app.page, page.name, "2-held");
-    await app.page.click("#toast .prosopon-toastact");
+    await app.page.click("#toast:not([hidden]) .prosopon-toastact");
     // The library counts what is out of view in the next frame.
     await app.page.waitFor(`${WORDS} === ""`, { timeout: 2000 });
     await app.page.waitFor(`document.querySelector('${at.words}').textContent.includes(${JSON.stringify(page.arrives)})`, { timeout: 8000 });

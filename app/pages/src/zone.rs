@@ -9,8 +9,7 @@ use suzatary_base::offsets::{minutes_at as offset_at, parsed, wall};
 use crate::runtime::Sub;
 use viewtree::Answer;
 
-/// `2026-09-04 11:32`; `""` for `""`, and one that does not parse as written
-/// (`web/src/view/format.ts`'s `whenOf`).
+/// `2026-09-04 11:32`; `""` for `""`, and one that does not parse as written.
 #[must_use]
 pub(crate) fn minute(offsets: &[Offset], at: &str) -> String {
     match parsed(at) {
@@ -20,8 +19,7 @@ pub(crate) fn minute(offsets: &[Offset], at: &str) -> String {
     }
 }
 
-/// `11:32 on 2026-09-04`; one that does not parse as written, and the epoch is an unknown time
-/// (`format.ts`'s `when`).
+/// `11:32 on 2026-09-04`; one that does not parse as written, and the epoch is an unknown time.
 #[must_use]
 pub(crate) fn when(offsets: &[Offset], at: &str) -> String {
     match parsed(at) {
@@ -160,7 +158,7 @@ pub(crate) fn noon(offsets: &[Offset], day: NaiveDate) -> String {
 }
 
 /// Its minute today, `yesterday`, or its day; `""` for `""`, and one that does not parse as
-/// written (`format.ts`'s `recent`).
+/// written.
 #[must_use]
 pub(crate) fn recent(offsets: &[Offset], at: &str, today: NaiveDate) -> String {
     if at.is_empty() {
