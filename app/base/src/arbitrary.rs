@@ -58,3 +58,12 @@ pub fn reference() -> impl Strategy<Value = Reference> {
         }),
     ]
 }
+
+/// [`reference`]s that stand whole in a sentence: prose reads a dot at an end of a thread id as
+/// punctuation.
+pub fn reference_in_prose() -> impl Strategy<Value = Reference> {
+    reference().prop_filter("a dot at an end of the id", |r| {
+        let text = r.to_string();
+        !text.starts_with("thread:.") && !text.ends_with('.')
+    })
+}
