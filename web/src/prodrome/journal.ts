@@ -199,11 +199,14 @@ export namespace journal {
   export type Spelling<W> = { readonly type: "Spelled" } | { readonly type: "Nothing" } | { readonly type: "Failed"; readonly why: W }
   export type Observed<W> = { readonly type: "Seen"; readonly seen: readonly Seen[] } | { readonly type: "Failed"; readonly why: W }
 
+  // What came of asking for a store's turn: `Absent` where the store has not heard the box since it started over, and `Busy`
+  // where another tab keeps the device's lock.
+  export type Turn<R> = { readonly type: "Ran"; readonly did: R } | { readonly type: "Absent" } | { readonly type: "Busy" }
+
   // What a store lends its settling.
   type Effects<S, W> = {
-    // `f` alone on this device over the store, so the reading it plans from is the one written over; none where the store has
-    // not heard the box since it started over, or where another tab keeps the device's lock: a later settling tries again.
-    readonly turn: <R>(f: () => Promise<R>) => Promise<R | null>
+    // `f` alone on this device over the store, so the reading it plans from is the one written over.
+    readonly turn: <R>(f: () => Promise<R>) => Promise<Turn<R>>
     readonly observe: (e: Entry<S, W>) => Observed<W>
     readonly reading: (e: Entry<S, W>, seen: readonly Seen[]) => Reading<W>
     // What the decision is about.
@@ -216,20 +219,21 @@ export namespace journal {
   // Each decision kept for `store`, read again inside the store's turn since another tab may have settled it: one the box
   // took is let go, one no object spells is spelled, and a try that failed is marked so and tried again at the next settling.
   // One that failed holds back the later ones about its subject that no object spells yet, and no other.
-  // Answers how many it spelled and how many still could not be made. Idempotent: an object that spells a decision is never
-  // spelled again.
-  export type Settled = { readonly spelled: number; readonly unmade: number }
+  // Answers how many it spelled, and whether to settle `again` though nothing new is heard: one could not be made, or another
+  // tab kept the lock. A store that is `Absent` settles once it hears the box. Idempotent: an object that spells a decision is
+  // never spelled again.
+  export type Settled = { readonly spelled: number; readonly again: boolean }
   export const settle = async <S, W>(j: T<S, W>, store: S, fx: Effects<S, W>): Promise<Settled> => {
-    if ((await j.rows(store)).length === 0) return { spelled: 0, unmade: 0 }
+    if ((await j.rows(store)).length === 0) return { spelled: 0, again: false }
     let spelled = 0
-    let unmade = 0
+    let unmade = false
     const behind = new Set<string>()
     const failed = async (e: Entry<S, W>, why: W): Promise<void> => {
       await j.failed(e.id, why, fx.now())
       behind.add(fx.subject(e))
-      unmade += 1
+      unmade = true
     }
-    await fx.turn(async () => {
+    const turn = await fx.turn(async () => {
       for (const e of await j.rows(store)) {
         const seen = fx.observe(e)
         if (seen.type === "Failed") {
@@ -257,7 +261,7 @@ export namespace journal {
       }
     })
     j.notify()
-    return { spelled, unmade }
+    return { spelled, again: unmade || turn.type === "Busy" }
   }
 }
 export default journal

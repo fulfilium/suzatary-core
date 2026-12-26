@@ -10,7 +10,7 @@ import data from "../src/algebra/data"
 import once from "../src/algebra/once"
 import { core } from "./core"
 import { fakeIndexedDB } from "./fakeidb"
-import { forAllAsync, type Rng } from "./gen"
+import { forAllAsync, rng, type Rng } from "./gen"
 
 const PLACES: readonly decisions.Place[] = [{ type: "Inbox" }, { type: "Asks" }, { type: "Topics" }]
 type Row = { readonly serial: number; readonly store: decisions.Place; readonly decision: string; readonly hold: journal.Hold; readonly spelled: readonly journal.Spelt[] }
@@ -40,6 +40,8 @@ class World {
   readonly ended = new Set<string>()
   // Whether another tab, frozen, keeps the lock.
   frozen = false
+  // Whether the device's log fails to read.
+  unread = false
   // Whether this run still draws faults.
   faults = true
   readonly fake = fakeIndexedDB()
@@ -112,9 +114,13 @@ class Tab {
     const died = (): Promise<never> => (this.die(), new Promise<never>(() => {}))
     return {
       turn: async f => {
-        if (w.frozen || w.chance(0.1)) return null
+        if (w.unread) throw new Error("the log does not read")
+        if (w.frozen || w.chance(0.1)) return { type: "Busy" }
         this.memory = w.log
-        return Promise.race([f(), new Promise<null>(done => (this.die = () => done(null)))])
+        return Promise.race([
+          f().then(did => ({ type: "Ran" as const, did })),
+          new Promise<{ readonly type: "Busy" }>(done => (this.die = () => done({ type: "Busy" }))),
+        ])
       },
       restored,
       landed: () => this.memory.heard,
@@ -284,4 +290,48 @@ test("law: a_decision_is_spelled_once_and_never_lost, through any keeps, settlin
     for (const t of tabs) assert.deepEqual(t.of.unspelled(), [], "at rest: a tab still waits for its decision to be spelled")
     for (const e of w.rows()) assert.ok(denied(e.decision) && e.store.type === "Inbox", `at rest: still kept ${e.decision}`)
   })
+})
+
+const TOPIC: decisions.Place = { type: "Topics" }
+const choose = async (t: Tab): Promise<string> =>
+  (await t.of.decide({ type: "Topic", write: { type: "Add", target: "round:c/1", topic: "garden" } }, "2026-01-01T00:00:00", "owner")).id
+const quiet = (seed: number): World => {
+  const w = new World(rng(seed))
+  w.faults = false
+  w.pull()
+  w.pull()
+  return w
+}
+
+test("a settling that finds the lock taken asks to be tried again, and the next one spells the decision once", async () => {
+  const w = quiet(1)
+  const t = new Tab(w)
+  await choose(t)
+  w.frozen = true
+  assert.deepEqual(await t.of.settle(TOPIC), { spelled: 0, again: true })
+  assert.equal(w.rows().length, 1)
+  w.frozen = false
+  assert.deepEqual(await t.of.settle(TOPIC), { spelled: 1, again: false })
+  assert.deepEqual(await t.of.settle(TOPIC), { spelled: 0, again: false })
+})
+
+test("a form whose first settling fails is done, for its decision is kept, and a later settling spells it once", async () => {
+  const w = quiet(2)
+  const t = new Tab(w)
+  const id = await choose(t)
+  w.unread = true
+  assert.deepEqual(await t.of.formed(TOPIC, id), [])
+  assert.equal(w.rows().length, 1)
+  w.unread = false
+  assert.deepEqual(await t.of.settle(TOPIC), { spelled: 1, again: false })
+})
+
+test("what a store lacks is refused in the words its fetch ended with, and in none once it is whole", async () => {
+  let lacking = 2
+  const store = decisions.fetches(() => (lacking > 0 ? Promise.reject(new Error("the box is away")) : Promise.resolve()), () => lacking)
+  assert.equal(await store.fetched(), false)
+  assert.throws(store.readsWhole, /the box is away/)
+  lacking = 0
+  assert.equal(await store.fetched(), true)
+  store.readsWhole()
 })

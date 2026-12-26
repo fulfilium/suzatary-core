@@ -239,7 +239,7 @@ export namespace storeset {
     }
 
     const post = (name: stores.Written): written.Entry["post"] => (literals, since, keys) => storereads.post(name, literals, since, keys)
-    const settledIn = (at: decisions.Place) => (): Promise<number> => decided.settle(at).then(s => s.unmade)
+    const settledIn = (at: decisions.Place) => (): Promise<boolean> => decided.settle(at).then(s => s.again)
     const entry = (name: TopicName, at: decisions.Place): written.Entry => ({
       noun: NOUNS[name],
       store: topicStores[name].store,
@@ -258,8 +258,7 @@ export namespace storeset {
       asks: { noun: ASK, store: asks.store, exclusive: asks.sync.exclusive, stepped: step => asks.sync.stepped(step), post: post("asks"), signs: () => "Signs", settle: settledIn({ type: "Asks" }), drawn: true },
     }
     const writes = written.of<stores.Written>(core, name => entries[name], why => say({ type: "Refused", why }), names => say({ type: "Wrote", names }))
-    // Why the inbox's lacking objects could not be fetched, for the decision that needs them.
-    let unfetched = ""
+    const inboxWhole = decisions.fetches(inbox.whole, inbox.lacking)
     // An answer and an ask are one event each, whatever the store holds.
     const oneEvent: decisions.Lends["planner"] = decision => Promise.resolve(lost => (lost.length > 0 ? lost : [core.decision_event(decision)]))
     // A change of a topic is planned over the reading of both topic stores, so it settles once both are read.
@@ -277,17 +276,18 @@ export namespace storeset {
         },
       }
     }
-    const lends: { readonly [T in Exclude<decisions.Place["type"], "Chain">]: decisions.Lends } = {
+    const lends: { readonly [T in decisions.Lone["type"]]: decisions.Lends } = {
       Inbox: {
-        turn: decisions.alone("inbox", inbox.engine, () => inbox.whole().then(() => true, (x: unknown) => ((unfetched = lo.reason(x)), false)), inbox.lacking),
+        turn: decisions.alone("inbox", inbox.engine, inboxWhole),
         restored: inbox.engine.sync.restored,
         landed: inbox.engine.sync.landed,
         seen: names => proposals.seen(names),
         own: async (events, named) => {
-          if (inbox.lacking() > 0) throw new Error(unfetched)
+          inboxWhole.readsWhole()
           return writes.own("inbox", proposals, events, named, frame => inbox.engine.kept(frame))
         },
-        // A vouch is signed over the registration the first chain holds, by this device's own key.
+        // A vouch is signed over the registration the first chain holds, by this device's own key. It is planned under
+        // the inbox's lock, so it asks the box for nothing.
         planner: async decision => {
           if (decisions.chose(decision) !== "Vouch") return oneEvent(decision)
           const todos = await chains.first()
@@ -320,9 +320,11 @@ export namespace storeset {
     const WHAT: { readonly [N in stores.Written]: string } = { lines: LINE, inbox: TAP, asks: ASK, ...NOUNS }
     const handOver = (at: decisions.Place): Promise<void> => (at.type === "Chain" ? chains.handOver(at.chain) : writes.handOver(decisions.NAME[at.type]))
     // A store that heard the box settles its kept decisions: those the box took are let go, and those
-    // whose objects a store started over lost are spelled again and handed over.
-    const settling = (at: decisions.Place): void => {
-      void decided.settle(at).then(s => (s.spelled > 0 ? void handOver(at).catch(() => {}) : undefined)).catch(failed(at.type === "Chain" ? "todo" : WHAT[decisions.NAME[at.type]]))
+    // whose objects a store started over lost are spelled again and handed over. A hand-over settles first and paces itself, so
+    // it is also what tries again.
+    const settling = (at: decisions.Lone): void => {
+      const name = decisions.NAME[at.type]
+      void decided.settle(at).then(s => (s.spelled > 0 || s.again ? void writes.handOver(name).catch(() => {}) : undefined)).catch(failed(WHAT[name]))
     }
     // The hold on an answer ends when it runs out, and at once when the page is hidden: a hidden page may be closed.
     decided.due(() => settling({ type: "Inbox" }))

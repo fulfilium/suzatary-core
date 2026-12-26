@@ -8,6 +8,8 @@ import idb from "../app/idb"
 import type replicalog from "../prodrome/replicalog"
 
 export const DB_NAME = "suzatary"
+// The journal of decisions, a database of its own: no replica's reset touches it.
+export const DECISIONS_DB = "suzatary-decisions"
 const STORE_NAME = "chain"
 const CONTENT_NAME = "content"
 const REPLICA_NAME = "replica"

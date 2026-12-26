@@ -76,7 +76,8 @@ export namespace chainsync {
     // `name` as a decision is spelled into it, and what it wrote handed over with an exchange.
     readonly lends: (name: string) => decisions.Lends
     readonly handOver: (name: string) => Promise<void>
-    // The reading of the first chain served; rejects where this device holds no copy of it yet.
+    // The reading of the first chain served; asks the box for nothing under the caller's lock, so it rejects where this device
+    // does not hold all of it yet, and has the rest fetched for a later try.
     readonly first: () => Promise<Todos>
     // The reading of `c`, made once for each mark of its store and let go when the mark moves: every reader of the chain shares
     // it, so a question that reads it twice in one mark builds it once.
@@ -121,7 +122,7 @@ export namespace chainsync {
             const policy = policyOf(c.store)
             return policy === null ? "Unknown" : policy.root === null ? "Unsigned" : "Signs"
           },
-          settle: () => fx.settle(name).then(s => s.unmade),
+          settle: () => fx.settle(name).then(s => s.again),
         }
       },
       fx.refused,
@@ -135,8 +136,9 @@ export namespace chainsync {
       const store = new core.Chain()
       const said = (): void => {
         fx.said({ type: "Chain", chain: name, box: boxHeadsIn(store) })
-        // A kept decision the box took is let go, and one whose objects a store started over lost is spelled again.
-        void fx.settle(name).then(s => (s.spelled > 0 ? writes.handOver(name) : undefined)).catch(() => {})
+        // A kept decision the box took is let go, and one whose objects a store started over lost is spelled again. The
+        // hand-over settles first and paces itself, so it is also what tries again.
+        void fx.settle(name).then(s => (s.spelled > 0 || s.again ? writes.handOver(name) : undefined)).catch(() => {})
       }
       const moved = (type: "Asked" | "Came" | "Lost") => (bytes: number): void => fx.synced({ of: "Chain", name, event: { type, bytes } })
       const bars: literals.Bars = { asked: moved("Asked"), came: moved("Came"), lost: moved("Lost") }
@@ -224,18 +226,14 @@ export namespace chainsync {
 
     const lends = (name: string): decisions.Lends => {
       const c = of1(name)
-      // Why the chain's lacking objects could not be fetched, for the decision that needs them.
-      let unfetched = ""
-      const readsWhole = (): void => {
-        if (literals.lacking(c.store) > 0) throw new Error(unfetched)
-      }
+      const whole = decisions.fetches(c.whole, () => literals.lacking(c.store))
       return {
-        turn: decisions.alone(`chain/${name}`, c.sync, () => c.whole().then(() => true, (x: unknown) => ((unfetched = lo.reason(x)), false)), () => literals.lacking(c.store)),
+        turn: decisions.alone(`chain/${name}`, c.sync, whole),
         restored: c.sync.sync.restored,
         landed: c.sync.sync.landed,
         seen: names => c.store.seen(names),
         own: async (events, named) => {
-          readsWhole()
+          whole.readsWhole()
           return writes.own(name, c.store, events, named, frame => c.sync.kept(frame))
         },
         mine: names => {
@@ -243,7 +241,7 @@ export namespace chainsync {
           fx.said({ type: "Wrote", names })
         },
         planner: async decision => {
-          readsWhole()
+          whole.readsWhole()
           const reading = todos(c)
           const untrusted = JSON.stringify(policyOf(c.store)?.untrusted ?? [])
           return lost => {
@@ -257,8 +255,13 @@ export namespace chainsync {
     const first = async (): Promise<Todos> => {
       const name = served?.[0]
       if (name === undefined) throw new Error("the box has not named its chains yet")
-      const c = await readable(name)
+      const c = await ready(name)
       if (!c.sync.sync.landed()) throw new Error(`this device holds no copy of the chain ${name} yet`)
+      const lacking = literals.lacking(c.store)
+      if (lacking > 0) {
+        void c.whole().catch(() => {})
+        throw new Error(`${lacking} objects of the chain ${name} are not on this device yet`)
+      }
       return todos(c)
     }
 

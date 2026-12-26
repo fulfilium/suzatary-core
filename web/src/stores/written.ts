@@ -29,9 +29,9 @@ export namespace written {
     readonly ready?: (names: readonly string[]) => Promise<uploads.Ready>
     // Whether its writes are signed; `Unknown` until the box has said, when nothing of it is posted.
     readonly signs: () => Signing
-    // The decisions the device kept for it spelled into it, before each hand-over: how many could not be made, which the
-    // pacer tries again. Only a store a person's decisions go to has one.
-    readonly settle?: () => Promise<number>
+    // The decisions the device kept for it spelled into it, before each hand-over: whether to settle again, which the
+    // pacer does. Only a store a person's decisions go to has one.
+    readonly settle?: () => Promise<boolean>
     readonly told?: { readonly seen: (literals: readonly string[]) => Promise<void>; readonly told: () => Promise<ReadonlySet<string>> }
     // A store whose refused and waiting writes a page draws beside the item they changed: the tab says none of them in a notice.
     readonly drawn?: true
@@ -167,9 +167,9 @@ export namespace written {
       if (over.has(name) && over.get(name) !== entry(name).store.since() && held(name).length > 0) void handOver(name).catch(() => {})
     }
     const settledThenPosted = async (name: N): Promise<Ended> => {
-      const unmade = (await entry(name).settle?.()) ?? 0
+      const again = (await entry(name).settle?.()) ?? false
       const ended = await posted(name)
-      return unmade > 0 ? "Stopped" : ended
+      return again ? "Stopped" : ended
     }
     const posted = async (name: N): Promise<Ended> => {
       const e = entry(name)

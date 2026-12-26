@@ -1,6 +1,6 @@
-// What a person decided on this device (a card's answer, an ask of the box, a change of a topic), kept in the journal before any
-// store is read and spelled into its store by `settle`: the core makes the decision, and each store lends its turn, its word
-// and its append.
+// What a person decided on this device (a card's answer or vouch, an ask of the box, a change of a topic or a todo), kept in
+// the journal before any store is read and spelled into its store by `settle`: the core makes the decision, and each store
+// lends its turn, its word and its append.
 
 import { type Core, type Setting, wordedOf } from "./core"
 import type { Worded } from "../wire/generated/core"
@@ -12,6 +12,7 @@ import type written from "./written"
 import journal from "../prodrome/journal"
 import ownlines from "./ownlines"
 import idb from "../app/idb"
+import { DECISIONS_DB } from "./objects"
 import replicasync from "../prodrome/replicasync"
 import report from "./report"
 import data from "../algebra/data"
@@ -29,11 +30,10 @@ export namespace decisions {
     // The core would not spell the decision as an event: this is a bug, and says so.
     | { readonly type: "Spelling"; readonly why: string }
 
-  // The device's journal of decisions, a database of its own beside the keys: no replica's reset touches it.
-  export const DB = "suzatary-decisions"
+  export const DB = DECISIONS_DB
   export const STORE = "decisions"
   // The store a decision is for: what its row is kept under.
-  type Lone = { readonly type: "Inbox" } | { readonly type: "Asks" } | { readonly type: "Topics" } | { readonly type: "TopicAliases" }
+  export type Lone = { readonly type: "Inbox" } | { readonly type: "Asks" } | { readonly type: "Topics" } | { readonly type: "TopicAliases" }
   export type Place = Lone | { readonly type: "Chain"; readonly chain: string }
   export const Place = d.sum<Place, "type">("type", { Inbox: {}, Asks: {}, Topics: {}, TopicAliases: {}, Chain: { chain: d.str } })
   export const NAME: { readonly [T in Lone["type"]]: stores.Written } = { Inbox: "inbox", Asks: "asks", Topics: "topics", TopicAliases: "topic-aliases" }
@@ -88,10 +88,12 @@ export namespace decisions {
   // The exchange key a value tap draws for its seal.
   const ENTROPY = 32
 
+  type Alone<R> = Exclude<journal.Turn<R>, { readonly type: "Absent" }>
+
   // A store a decision is spelled into, as the store set holds it.
   export type Lends = {
-    // `f` alone on this device, over all it keeps of the store; none where another tab keeps the device's lock.
-    readonly turn: <R>(f: () => Promise<R>) => Promise<R | null>
+    // `f` alone on this device, over all it keeps of the store.
+    readonly turn: <R>(f: () => Promise<R>) => Promise<Alone<R>>
     readonly restored: Pick<once.T<void>, "get">
     // Whether the store has heard the box since it started over.
     readonly landed: () => boolean
@@ -112,10 +114,25 @@ export namespace decisions {
     readonly ended?: (decision: string) => boolean
   }
 
+  // What a store's reading lacks: fetched before the store's turn, and a plan or an append that finds some still lacking
+  // throws the fetch's words.
+  export type Fetches = { readonly fetched: () => Promise<boolean>; readonly lacking: () => number; readonly readsWhole: () => void }
+  export const fetches = (whole: () => Promise<void>, lacking: () => number): Fetches => {
+    let why = ""
+    return {
+      fetched: () => whole().then(() => true, (x: unknown) => ((why = lo.reason(x)), false)),
+      lacking,
+      readsWhole: () => {
+        if (lacking() > 0) throw new Error(why)
+      },
+    }
+  }
+  const NOTHING: Fetches = fetches(() => Promise.resolve(), () => 0)
+
   // `f` alone on this device over all it keeps of `name`: under the device's lock, in the store's turn, after the frames
   // other tabs kept are read, so what another tab spelled is seen. Only work on the device is done under the lock: what
   // the reading lacks is fetched before it, and where more is lacking once the frames are read the lock is let go first.
-  export const alone = (name: string, sync: replicasync.T, fetched: () => Promise<boolean> = () => Promise.resolve(true), lacking: () => number = () => 0): Lends["turn"] => async f => {
+  export const alone = (name: string, sync: replicasync.T, { fetched, lacking }: Fetches = NOTHING): Lends["turn"] => async f => {
     for (;;) {
       const whole = await fetched()
       const turn = await ownlines.granted(`settle/${name}`, () =>
@@ -124,8 +141,8 @@ export namespace decisions {
           return whole && lacking() > 0 ? null : { did: await f() }
         }),
       )
-      if (turn === null) return null
-      if (turn.ran !== null) return turn.ran.did
+      if (turn === null) return { type: "Busy" }
+      if (turn.ran !== null) return { type: "Ran", did: turn.ran.did }
     }
   }
 
@@ -133,10 +150,11 @@ export namespace decisions {
     // The card `proposal` answered with `tap`, kept before any store is read; throws, nothing kept, in the card's words.
     // Answers the kept row's id; null where the card already stands answered.
     readonly answer: (proposal: string, tap: storeset.Tap, at: string, actor: string, holdMs: number) => Promise<string | null>
-    // What a person chose, kept the same way; no id where it is a vouch and its card already stands answered.
+    // What a person chose, kept the same way.
     readonly decide: (chosen: Chosen, at: string, actor: string) => Promise<{ readonly place: Place; readonly id: string }>
     // The first settling of a form's row `id`, awaited: throws the core's words, the row let go, where the core would not
-    // spell it, so the form keeps what was typed. A store that cannot settle yet keeps the row, and the form is done.
+    // spell it, so the form keeps what was typed. Whatever else fails, the row is kept and the form is done: words the form
+    // gave back too would be written twice.
     // Answers the names of the objects that spell it, none while it waits.
     readonly formed: (place: Place, id: string) => Promise<readonly string[]>
     // Each kept decision for `place` that no object spells, spelled; how many were, and how many could not be made. Rows
@@ -181,11 +199,13 @@ export namespace decisions {
 
     // A store that started over is read again whole first: the objects the box holds are then seen, and no decision is spelled
     // a second time over the new heads. Asked inside the turn, since another tab may have started the store over.
-    const turnOf = (store: Place): Lends["turn"] => {
+    const turnOf = (store: Place) => {
       const place = places(store)
-      return async f => {
+      return async <R>(f: () => Promise<R>): Promise<journal.Turn<R>> => {
         await place.restored.get()
-        return place.turn(async () => (place.landed() ? f() : null))
+        const turn = await place.turn(async () => (place.landed() ? { did: await f() } : null))
+        if (turn.type === "Busy") return turn
+        return turn.did === null ? { type: "Absent" } : { type: "Ran", did: turn.did.did }
       }
     }
 
@@ -327,9 +347,21 @@ export namespace decisions {
       const observed = observe(e)
       return reading(e, observed.type === "Seen" ? observed.seen : []).standing
     }
-    const unsent = (e: journal.Entry<Place, Why>): boolean => ((t: string) => t === "Held" || t === "Kept" || t === "Unmade")(standingOf(e).type)
+    const unsent = (e: journal.Entry<Place, Why>): boolean => {
+      switch (standingOf(e).type) {
+        case "Held":
+        case "Kept":
+        case "Unmade":
+          return true
+        case "Sending":
+        case "AwaitingTrust":
+        case "Refused":
+        case "Taken":
+          return false
+      }
+    }
     // A row that names no object goes at once; one that names some goes in the store's turn, where the tab has read what
-    // the others kept and no settling is half way.
+    // the others kept and no settling is half way. Where that turn cannot be had the row stays, and is drawn as it stands.
     const letGo = async (e: journal.Entry<Place, Why>): Promise<void> => {
       if (!unsent(e)) return
       if (await j.letGo(e.id)) return void unspelled.delete(e.id)
@@ -363,11 +395,13 @@ export namespace decisions {
         return { place, id: await kept(place, core.decide(JSON.stringify(chosen), at, actor), { type: "Free" }) }
       },
       formed: async (place, id) => {
-        await settle(place)
-        const row = (await j.rows(place)).find(e => e.id === id)
+        const row = await settle(place)
+          .then(() => j.rows(place))
+          .then(rows => rows.find(e => e.id === id), () => undefined)
         if (row === undefined) return []
         if (row.tried.type !== "Failed" || row.tried.why.type !== "Spelling") return row.spelled.map(s => s.name)
-        await drop(id)
+        if (!(await j.letGo(id).catch(() => false))) return []
+        unspelled.delete(id)
         throw new Error(row.tried.why.why)
       },
       settle,
