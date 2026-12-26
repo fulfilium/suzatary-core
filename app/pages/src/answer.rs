@@ -1,18 +1,19 @@
 //! A model's answer as every page draws it: block by block, typst's HTML through the tripwire or
-//! the source as text, each with its Copy, and the references it names linked under it.
+//! the source as text, each with its Copy, and each reference in it a link that reads as its name.
 
 use std::collections::BTreeMap;
 
 use components::{Disclosure, Fold, Shows};
 use prodrome_json::{At, Claimed, FromJson, Refused, Unknown, View};
-use suzatary_base::reference::mentions;
+use suzatary_base::answer::Kind;
 use suzatary_topics::wire::topics::{BlockDrawing, BlockRow, ProposalRow, Speaker, TurnRow};
 use ts_rs::TS;
 use viewtree::Attr::{Class, Title, Type};
 use viewtree::{Node, view};
 
-use crate::chrome::rich_block;
 use crate::named::Names;
+use crate::part::{Part, part};
+use crate::worded::Worded;
 
 /// The HTML a block is drawn as, if it has any.
 fn html_of(drawing: &BlockDrawing) -> Option<&str> {
@@ -27,20 +28,37 @@ pub(crate) fn copy<M: Clone>(label: &str, class: &'static str, m: M) -> Node<M> 
     view! { Button {Type => "button", Class => class, Title => format!("{label} to the clipboard")} @click(m) [label] }
 }
 
+/// One block's words, as the host draws them.
+pub(crate) fn block<M>(words: Worded) -> Node<M> {
+    part("answerblock", &Part::Answer { words })
+}
+
+/// The words of a block the box has answered for. A name in code or in an equation would misquote
+/// it, so without its HTML such a block is its source as written.
+fn worded(b: &BlockRow, names: Names<'_>) -> Worded {
+    match (&b.drawing, b.kind) {
+        (BlockDrawing::Html { html }, _) => Worded::drawn(html, names),
+        (BlockDrawing::Source | BlockDrawing::Refused, Kind::Code | Kind::Equation) => {
+            Worded::verbatim(&b.source)
+        }
+        (
+            BlockDrawing::Source | BlockDrawing::Refused,
+            Kind::Prose | Kind::Heading | Kind::List,
+        ) => Worded::source(&b.source, names),
+    }
+}
+
 pub(crate) fn blocks<M: Clone>(
-    text: &str,
     blocks: &[BlockRow],
     names: Names<'_>,
     copied: impl Fn(String) -> M,
 ) -> Node<M> {
-    let found = mentions(text);
     view! { Div "turnanswer" [
         blocks.iter().map(|b| view! { Div "answerblockwrap" [
-            rich_block(html_of(&b.drawing), &b.source, b.kind),
+            block(worded(b, names)),
             (b.drawing == BlockDrawing::Refused).then(|| view! { P "answerrefused" ["This block could not be drawn."] }),
             copy("Copy", "copyblock", copied(b.plain.clone())),
         ] }).collect::<Vec<_>>(),
-        (!found.is_empty()).then(|| view! { Div "turnrefs" [found.iter().map(|r| crate::named::link(r, "reflink turnref", names)).collect::<Vec<_>>()] }),
     ] }
 }
 

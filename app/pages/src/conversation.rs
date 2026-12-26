@@ -40,6 +40,7 @@ use crate::runtime::{
     self, Act, AppEffect, Context, Kept, Listening, Local, Reach, Secret, Window,
 };
 use crate::slices::Slices;
+use crate::worded::Worded;
 use crate::zone;
 use components::{Count, Disclosure, Fold, Folds, Label};
 use prosopon::{Slot, answered, frames, hold, read, stream, watch};
@@ -198,6 +199,14 @@ enum Landing {
 }
 
 impl Landing {
+    /// Each block streamed so far: the hash of its source, and its source.
+    fn blocks(&self) -> &[(String, String)] {
+        match self {
+            Landing::Streaming(blocks, _) => blocks,
+            Landing::Thinking | Landing::Working(..) | Landing::Done => &[],
+        }
+    }
+
     /// A question the box holds thinks from the moment it is seen; a running round keeps its words.
     fn settle(self, s: ConversationState) -> Landing {
         match (s, self) {
@@ -566,11 +575,7 @@ impl Program for Conversation {
     fn subscriptions(m: &Model) -> Listening<Hold, Ask, Stream> {
         let [places, resting] = Restore::watching();
         // Each block of the answer streaming in is rendered by the box, and only while it streams.
-        let blocks = match &m.landing {
-            Landing::Streaming(blocks, _) => blocks.as_slice(),
-            Landing::Thinking | Landing::Working(..) | Landing::Done => &[],
-        };
-        let rendered = blocks.iter().map(|(sha, _)| {
+        let rendered = m.landing.blocks().iter().map(|(sha, _)| {
             hold(
                 Hold::Block(sha.clone()),
                 format!(
@@ -1270,12 +1275,13 @@ fn windowed(m: &mut Model, reading: Reading<Answer>) -> Vec<Effect> {
     effects
 }
 
-/// The references the window's turns name in words and in their lists, each once.
+/// The references the window's turns name in words and in their lists, and the landing answer's
+/// blocks in words, each once.
 fn mentioned(m: &Model) -> Vec<Reference> {
     let Held::Loaded { grouped, .. } = &m.held else {
         return Vec::new();
     };
-    crate::named::once(grouped.payload.turns.iter().flat_map(|t| {
+    let turns = grouped.payload.turns.iter().flat_map(|t| {
         let listed: &[Reference] = match &t.who {
             Speaker::Person { references, .. }
             | Speaker::Act { references, .. }
@@ -1283,7 +1289,15 @@ fn mentioned(m: &Model) -> Vec<Reference> {
             Speaker::Model { .. } | Speaker::Verb { .. } => &[],
         };
         mentions(&t.text).into_iter().chain(listed.iter().cloned())
-    }))
+    });
+    crate::named::once(
+        turns.chain(
+            m.landing
+                .blocks()
+                .iter()
+                .flat_map(|(_, source)| mentions(source)),
+        ),
+    )
 }
 
 fn rounds_held(m: &Model) -> usize {
@@ -1760,7 +1774,7 @@ fn turn_body(
         (Some(g), _) => {
             view! { Div "turntext turngone" {Data("gone") => gone_why(g)} [t.text.as_str()] }
         }
-        (None, Some(blocks)) => answer::blocks(&t.text, blocks, names, Msg::Copy),
+        (None, Some(blocks)) => answer::blocks(blocks, names, Msg::Copy),
         (None, None) => prose(
             crate::part::Tag::Div,
             "turntext",
@@ -2114,6 +2128,9 @@ fn asked_at(m: &Model) -> Option<i64> {
 }
 
 fn place(m: &Model) -> Node<Msg> {
+    let names = m
+        .known
+        .names(payload(m).map(|p| (p.id.as_str(), p.proposals.as_slice())));
     let writes = writes(m);
     let stop = writes && running(m) && (m.pressed.stopping == Stopping::Sealed || !unsent(m));
     let offered = editable(m);
@@ -2128,11 +2145,10 @@ fn place(m: &Model) -> Node<Msg> {
             view! { Div "turnwho" ["Secretary"] },
             view! { Div "turnanswer streaming" [
                 blocks.iter().map(|(sha, source)| {
-                    let html = match m.blocks.get(sha) {
-                        Some(Reading::Val { v }) => Some(v.as_str()),
-                        Some(Reading::Loading | Reading::Error { .. }) | None => None,
-                    };
-                    chrome::rich(html, source, "answerblock")
+                    answer::block(match m.blocks.get(sha) {
+                        Some(Reading::Val { v }) => Worded::drawn(v, names),
+                        Some(Reading::Loading | Reading::Error { .. }) | None => Worded::source(source, names),
+                    })
                 }).collect::<Vec<_>>(),
                 (!tail.is_empty()).then(|| view! { Div "answertail" [tail.as_str()] }),
             ] },

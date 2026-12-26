@@ -1,7 +1,6 @@
 //! The parts a page names and the host draws (`web/src/pages/parts.ts`).
 
 use serde::Serialize;
-use suzatary_base::answer::Kind;
 use suzatary_base::thirty::{Drawn, Fork};
 use suzatary_topics::wire::topics::Speaker;
 use ts_rs::TS;
@@ -25,7 +24,10 @@ pub enum Part {
         html: Option<String>,
         text: String,
         class: String,
-        kind: Option<Kind>,
+    },
+    /// One block of a model's answer.
+    Answer {
+        words: crate::worded::Worded,
     },
     /// A stranger's or a model's words, as text nodes, links and chips.
     Prose {
