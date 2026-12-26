@@ -150,11 +150,10 @@ impl Slot {
 /// A plugin's cache-tier store.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub enum Store {
-    /// The plugin has not synced.
-    #[default]
-    NotBegun,
     /// The calendar's schema.
     Calendar,
+    /// Not begun, or a schema the page says nothing of.
+    #[default]
     Other,
     Unreadable(String),
 }
@@ -728,7 +727,7 @@ fn plugins(declared: &Declared<'_>, observed: &Observed<'_>) -> Overview {
                 .unwrap_or_default()
             {
                 Store::Calendar => (Group::Calendar, Standing::Kept),
-                Store::NotBegun | Store::Other => (Group::Plugins, Standing::Kept),
+                Store::Other => (Group::Plugins, Standing::Kept),
                 Store::Unreadable(why) => (
                     Group::Plugins,
                     Standing::Unreadable {
@@ -1193,9 +1192,8 @@ pub(crate) mod tests {
                 fetched.join(&run.health(manifest(name, links).allowed(), &[(credential, answer)]));
         }
         let store = match store {
-            0 => Store::NotBegun,
+            0 => Store::Other,
             1 => Store::Calendar,
-            2 => Store::Other,
             _ => Store::Unreadable(format!("{} holds no schema", plugin.credential_prefix())),
         };
         (plugin, store, fetched)

@@ -174,11 +174,10 @@ fn stores(
                 .map(|manifest| {
                     let name = manifest.name();
                     let store = match PluginStore::at(plugins.store(name)).read() {
-                        Ok(None) => Store::NotBegun,
                         Ok(Some(store)) if Occurrence::reads(store.inner().schema()) => {
                             Store::Calendar
                         }
-                        Ok(Some(_)) => Store::Other,
+                        Ok(None | Some(_)) => Store::Other,
                         Err(failed) => Store::Unreadable(failed.to_string()),
                     };
                     (name.clone(), store)
