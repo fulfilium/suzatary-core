@@ -1417,8 +1417,9 @@ const SHOTS: readonly Shot[] = [
     phoneOnly: true,
     act: async (page: Page): Promise<void> => void (await lateAsked(page)),
   },
-  // The same row after the box refused that Done for good: open again, with the refusal named on it. Undone, the refusal is
-  // let go and the same Done is given again: it is posted, and the page says the box's words again.
+  // The same row after the box refused that Done for good: open again, with the refusal named on it. Undone, the same Done
+  // is given again on the refused row, and once more after the refusal is let go: each time it is posted, and the page says
+  // what the box answered.
   {
     name: "todos-late-refused",
     hash: "#/",
@@ -1440,13 +1441,22 @@ const SHOTS: readonly Shot[] = [
         await page.click("#excluded .sincedismiss");
         await page.waitFor(`document.getElementById("excluded").hidden === true`, { timeout: 15000 });
       };
+      const giveAgain = async (): Promise<void> => {
+        await page.clickText(`${row("jars")} .lateanswers .prosopon-button`, "Done");
+        await page.clickText(`${row("jars")} .latequestion .prosopon-button`, "Save");
+      };
+      // Other words, so that the row can only say them once the second post was answered.
+      await page.refuseObjects(["/objects"], "this device still may not complete todos here");
+      await giveAgain();
+      await page.waitFor(`(${refused}?.textContent ?? "").includes("this device still may not complete todos here")`, { timeout: 15000 });
+      await toastAway(page);
+      await page.refuseObjects(["/objects"], "this device may not complete todos here");
       await letGo();
       // The open row is held still under a finger: it takes its new words when the line's Show is pressed.
       await page.waitFor(toastSays("update"), { timeout: 15000 });
       await page.clickText("#toast button", "Show");
       await page.waitFor(`${refused} === null`, { timeout: 15000 });
-      await page.clickText(`${row("jars")} .lateanswers .prosopon-button`, "Done");
-      await page.clickText(`${row("jars")} .latequestion .prosopon-button`, "Save");
+      await giveAgain();
       await page.waitFor(`(document.getElementById("excluded").textContent ?? "").includes("the box refused it: this device may not complete todos here")`, { timeout: 15000 });
       await page.resumeRequests();
       await letGo();
