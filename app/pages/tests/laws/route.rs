@@ -13,7 +13,7 @@ use tileshost::{Area, Drawing, Scroller};
 use super::desk::Host;
 use suzatary_pages::route::Route;
 use suzatary_pages::settings::Section;
-use tiles::{Address, Home, Policy, Px, Share, Viewport};
+use tiles::{Address, Home, Page, Pin, Policy, Px, Share, Viewport};
 
 /// The end of `r`'s `home` chain, followed at most the default policy's `most` steps.
 fn end(r: &Route) -> Route {
@@ -243,20 +243,24 @@ proptest! {
         prop_assert_eq!(<Route as Address>::parse(&r.print()), Some(r));
     }
 
-    /// The layout's address of a bare hash is that bare hash: its tree has the route focused,
-    /// and prints as the route alone, so every hash a person has is its own address.
+    /// A bare hash focuses its route, and the layout prints that tree as the same bare hash. The
+    /// secretary, which is pinned, prints as the tree, and the tree's address reads as the same tree.
     #[test]
     fn a_bare_hash_is_its_own_address(h in hash().prop_filter("bare", |h| bare(h))) {
         let r = Route::parse(&h).forwarded();
         let mut desk = Model::new().expect("the destinations are a home");
         desk.go(&h);
         prop_assert_eq!(desk.tiles().focused().page(), &r);
-        prop_assert_eq!(tiles::print(desk.tiles()), r.print());
+        let printed = tiles::print(desk.tiles());
+        match r.pin() {
+            Pin::Free => prop_assert_eq!(printed, r.print()),
+            Pin::Pinned => prop_assert_eq!(tiles::print(&tiles::go(&printed, desk.tiles())), printed),
+        }
     }
 
     /// A page opened from its workspace's home, the end of its `home` chain, the way a person
     /// reaches it (a conversation from the stream, a todo from the list), stands where its bare
-    /// hash puts it, and the address is that bare hash.
+    /// hash puts it, at the same address.
     #[test]
     fn a_page_opened_from_its_workspaces_home_is_its_bare_hash(h in hash().prop_filter("bare", |h| bare(h)), at in viewport()) {
         let r = Route::parse(&h).forwarded();
@@ -266,7 +270,7 @@ proptest! {
         desk.open(u32::try_from(home).expect("a small key"), &r.href());
         let mut cold = Model::new().expect("the destinations are a home");
         cold.go(&r.href());
-        prop_assert_eq!(desk.address(), r.href());
+        prop_assert_eq!(desk.address(), cold.address());
         let pages = |d: &Model| d.tiles().root().focus.tree.leaves().into_iter().map(|l| l.page().clone()).collect::<Vec<_>>();
         prop_assert_eq!(pages(&desk), pages(&cold));
     }
