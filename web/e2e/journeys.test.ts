@@ -436,9 +436,24 @@ app.scene("journey 9: a goal is picked on a todo's page, its level typed and sav
   done("the level is saved and the pair drawn");
 });
 
-/** The server journey 6 deploys under: it serves the newest release's bundle (`scripts/before-web.sh`) until the scene
- * copies this tree's over it and names the new build in its build file. */
+/** The server journey 6 deploys under: it serves the bundle `SUZATARY_E2E_BEFORE` names (a deploy gives the one the box
+ * served until then, else it is the newest tag's, `scripts/before-web.sh`) until the scene copies this tree's over it and
+ * names the new build in its build file. */
 const BEFORE = required("E2E_BASE_BEFORE");
+
+/** The list of 2.2.36, which has no `ROWS`; `inOldList` and `doneInOldList` go when the box serves 2.2.39 or later. */
+const inOldList = (todo: string): string => `document.querySelector('.tree :is(.row, .peek)[data-todo="${todo}"]') !== null`;
+const doneInOldList = async (todo: string): Promise<void> => {
+  const line = `.tree .row[data-todo="${todo}"]`;
+  if (await page.evaluate<boolean>(`document.querySelector('${line}') === null`)) {
+    await answered(page, `the group folding ${todo}`, () =>
+      page.clickNode(`document.querySelector('.tree .peek[data-todo="${todo}"]').closest("section.group").querySelector(".groupfold > .prosopon-fold")`));
+  }
+  await answered(page, `the line of ${todo}`, () => page.click(`${line} .rowmain`));
+  const button = `.rowopen[data-todo="${todo}"] .act-done`;
+  await page.waitFor(`document.querySelector('${button}') !== null`);
+  await answered(page, "Done on the old list", () => page.click(button));
+};
 
 app.scene("journey 6: a page of the release before, under a deploy of this build, takes a tap, reloads itself and says so, or keeps the tap until its Reload", async () => {
   const done = laps(6);
@@ -446,9 +461,10 @@ app.scene("journey 6: a page of the release before, under a deploy of this build
   const id = todos.high.id;
   await page.viewport(PHONE[0], PHONE[1], "Finger");
   await page.navigate(`${BEFORE}/#/`);
-  await page.waitFor(`document.querySelector("${ROWS}") !== null`);
+  await page.waitFor(`document.querySelector("${ROWS}") !== null || ${inOldList(id)}`);
   await untilReplica(page);
-  await reveal(page, id);
+  const old = await page.evaluate<boolean>(inOldList(id));
+  if (!old) await reveal(page, id);
   done("the release before loads cold");
   assert.deepEqual(
     await page.evaluate<string[]>(`performance.getEntriesByType("resource").map((e) => new URL(e.name).pathname).filter((p) => p.endsWith("/app.js"))`),
@@ -461,7 +477,7 @@ app.scene("journey 6: a page of the release before, under a deploy of this build
   cpSync("web/dist", dist, { recursive: true });
   writeFileSync(required("E2E_BEFORE_BUILD"), "e2e-now\n");
 
-  await doneFromList(page, id);
+  await (old ? doneInOldList(id) : doneFromList(page, id));
   // A box of a newer contract refuses the old page's act; the page keeps it and offers the new build.
   const landed = `fetch("/api/fold").then((r) => r.json()).then((b) => b.entries.some((e) => e.todo === "${id}" && e.state === "completed"))`;
   const offered = `document.querySelector(".updatedreload") !== null`;
