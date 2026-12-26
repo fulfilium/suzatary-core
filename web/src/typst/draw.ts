@@ -3,7 +3,7 @@
 
 import type memo from "../algebra/memo"
 import table from "../algebra/table"
-import parsed from "../algebra/parsed"
+import lo from "../algebra/lo"
 import type { Checked } from "../rich"
 import { el } from "../view/dom"
 import compiler from "./compiler"
@@ -27,7 +27,7 @@ export namespace draw {
     | { readonly type: "Run"; readonly kids: readonly Drawn[] }
 
   // The door, handed in: a compiled page's body elements, or the tripwire's reason.
-  export type Door = (html: string) => Checked
+  type Door = (html: string) => Checked
 
   const problem = (reason: string): Element => el("div", { class: "problem typstproblem" }, reason)
 
@@ -43,17 +43,20 @@ export namespace draw {
   // One compile for the wave's nodes whose own element is not held. A wave that fails, is refused or draws other
   // than one element per node is compiled again node by node, so a failure is its own node's and the rest draws.
   export const algebra = <A>(name: memo.Name, fx: Effects, part: (a: A) => Part): memo.Algebra<A, Drawn> => {
-    const elements = (owns: readonly string[]): parsed.T<Element[]> =>
+    const elements = (owns: readonly string[]): lo.Settled<Element[]> =>
       compiler.fold(fx.world.compile(fx.main, `[${owns.join(",")}]`), {
         html: h => {
           const c = fx.door(h)
-          return c.type === "Refused" ? parsed.refused(c.reason)
-            : c.elements.length === owns.length ? parsed.ok(c.elements)
-            : parsed.refused(`the view drew ${c.elements.length} elements for ${owns.length} nodes`)
+          return c.type === "Refused" ? lo.error(c.reason)
+            : c.elements.length === owns.length ? lo.val(c.elements)
+            : lo.error(`the view drew ${c.elements.length} elements for ${owns.length} nodes`)
         },
-        failed: es => parsed.refused(`the view did not compile: ${es.join("; ")}`),
+        failed: es => lo.error(`the view did not compile: ${es.join("; ")}`),
       })
-    const alone = (own: string): Element => parsed.fold(elements([own]), { Ok: es => es[0] ?? problem("the view drew nothing"), Refused: problem })
+    const alone = (own: string): Element => {
+      const made = elements([own])
+      return made.type === "Error" ? problem(made.e) : (made.v[0] ?? problem("the view drew nothing"))
+    }
     return {
       name,
       apply: ls => {
@@ -66,7 +69,8 @@ export namespace draw {
         }
         const missing = owns.filter(o => !held.has(o))
         fx.compiled(missing.length)
-        const made = missing.length === 0 ? [] : parsed.fold(elements(missing), { Ok: es => es, Refused: () => missing.map(alone) })
+        const wave = missing.length === 0 ? lo.val([]) : elements(missing)
+        const made = wave.type === "Val" ? wave.v : missing.map(alone)
         missing.forEach((o, i) => {
           const e = made[i] ?? problem("the view drew nothing")
           held.set(o, e)

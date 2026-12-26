@@ -11,13 +11,7 @@ import assert from "node:assert/strict"
 import { readdirSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 
-import { LANDED_ROW, PHONE, REPLICA_ROWS, STEP_MS, atTheTerminal, suite, trustThisDevice, withCore } from "./harness"
-
-const required = (name: string): string => {
-  const v = process.env[name]
-  if (v === undefined || v === "") throw new Error(`${name} is unset — run scripts/web-e2e.sh`)
-  return v
-}
+import { LANDED_ROW, PHONE, REPLICA_ROWS, STEP_MS, atTheTerminal, suite, trustThisDevice, withCore, required } from "./harness"
 
 const BASE = required("E2E_BASE_RESCRUB")
 const INSTANCE = required("E2E_RESCRUB_INSTANCE")

@@ -41,7 +41,7 @@ export namespace chainsync {
   // A reading of the chain moved, and the heads the box last said of it, none before it spoke.
   export type Said = { readonly type: "Chain"; readonly chain: string; readonly box: readonly string[] | null }
 
-  export type Effects = {
+  type Effects = {
     readonly told: (reader: string, left: excluded.Told) => void
     readonly said: (s: Said) => void
     readonly refused: (why: string) => void
@@ -51,7 +51,7 @@ export namespace chainsync {
     readonly sweep: () => Promise<lo.Settled<null>>
   }
 
-  export type T = {
+  type T = {
     // The chains the box serves, the open one among them: each is held, and pulled with the open one's exchange.
     readonly serve: (names: readonly string[]) => void
     // Every chain held, each restored or not yet.

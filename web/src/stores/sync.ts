@@ -56,7 +56,7 @@ const served = (): readonly string[] => {
 let toldServed = ""
 
 /** `q` asked of the worker in `lane`, behind the chains served as the tab knows them now. */
-export async function stood<K extends questions.Kind>(q: questions.Of<K>, lane: lanes.Lane): Promise<remote.Stood<questions.Answer<K>>> {
+async function stood<K extends questions.Kind>(q: questions.Of<K>, lane: lanes.Lane): Promise<remote.Stood<questions.Answer<K>>> {
   await turnOf(lane)
   const names = served()
   const key = JSON.stringify(names)
@@ -157,7 +157,7 @@ export function forgetChainReplica(): void {
  * Each chain the box serves, with its heads as this tab last heard them from the box, `null` for never: the open chain's
  * from its stream, which hears a move before any pull does, and each other's as the worker last said.
  */
-export function boxHeads(): folds.Known {
+function boxHeads(): folds.Known {
   const open = app.now().chain
   const streamed = app.now().stream.heads
   const said = heard.state().box

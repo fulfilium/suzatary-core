@@ -499,7 +499,7 @@ app.scene("journey 10: the most urgent action stands on the first screen, Done p
   await page.waitFor(`document.querySelector('${row(urgent)}') === null && ${piledSays(urgent)} !== ""`);
   await page.waitFor(`${state}.then((s) => s === "completed")`);
   done("it is done, in the pile and on the chain");
-  await answered(page, "Undo", () => page.click("#toast .prosopon-toastact"));
+  await answered(page, "Undo", () => page.click("#toast:not([hidden]) .prosopon-toastact"));
   await page.waitFor(`document.querySelector('${row(urgent)}') !== null`);
   await page.waitFor(`${state}.then((s) => s === "open")`);
   assert.deepEqual(await shownTodos(page), listed, "every line stands where it stood");

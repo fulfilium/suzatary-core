@@ -148,7 +148,7 @@ echo "==> no instant is cut to UTC's day"
 # would write a place the log never held, and back would skip it.
 writers=$(grep -rnE --binary-files=text --include='*.ts' 'location\.(hash|href)[[:space:]]*=[^=]|location\.(replace|assign)\(|history\.(pushState|replaceState|back|forward|go)\(' web/src | grep -v '^web/src/shell/address.ts:' || true)
 if [[ -n "$writers" ]]; then
-  echo "web-static.sh: only web/src/shell/address.ts writes the address — call address.go, address.replace or address.back:" >&2
+  echo "web-static.sh: only web/src/shell/address.ts writes the address — call address.navigate or address.back:" >&2
   echo "$writers" >&2
   exit 1
 fi

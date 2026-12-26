@@ -8,7 +8,7 @@
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 
-import { BASE, PHONE, suite } from "./harness";
+import { BASE, PHONE, suite, median } from "./harness";
 import cast from "../test/cast";
 
 const app = await suite("pagebench", PHONE);
@@ -84,10 +84,6 @@ const visit = async (name: string, hash: string): Promise<Visit> => {
   return measured((await app.page.evaluate<Draw[]>(draws(t0))).filter((d) => d.start >= t0), t0);
 };
 
-const median = (xs: readonly number[]): number => {
-  const s = [...xs].sort((a, b) => a - b);
-  return s.length === 0 ? NaN : (s[Math.floor((s.length - 1) / 2)] ?? NaN);
-};
 const round = (x: number): number => Math.round(x * 10) / 10;
 
 const spread = (xs: readonly number[]): string => `${round(Math.min(...xs))}–${round(Math.max(...xs))}`;

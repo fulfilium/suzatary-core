@@ -9,7 +9,7 @@ export namespace curve {
   const DAY = 24 * 3600
 
   // The core's run through now (`suzatary_todo::thirty`), in seconds.
-  export type Window = CurveWindow
+  type Window = CurveWindow
   export type Sample = CurveSample
   export type Drawn = CurveDrawn
 
@@ -22,7 +22,7 @@ export namespace curve {
   export const y = (v: number): number => (1 - v) * H
 
   // The knots joined by straight lines: the core's own reading between two.
-  export const path = (win: Window, ps: readonly Sample[]): string =>
+  const path = (win: Window, ps: readonly Sample[]): string =>
     ps.map((p, i) => `${i === 0 ? "M" : "L"} ${x(win, W)(p.t).toFixed(2)} ${y(p.v).toFixed(2)}`).join(" ")
 
   // The past runs up to now's value, so the two halves meet.
@@ -33,7 +33,7 @@ export namespace curve {
 
   // A vertical gradient keyed to the value, so every point of the stroke is its own value's colour.
   export const STOPS = 20
-  export const stops = (): readonly number[] => Array.from({ length: STOPS + 1 }, (_, i) => i / STOPS)
+  const stops = (): readonly number[] => Array.from({ length: STOPS + 1 }, (_, i) => i / STOPS)
 
   const WEEK = 7 * DAY
 

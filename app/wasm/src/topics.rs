@@ -75,13 +75,6 @@ fn write_of(text: &str) -> Result<Write, JsError> {
     })
 }
 
-/// Why `text` is not a topic, in the rule it breaks, or `undefined` for a topic.
-#[wasm_bindgen]
-#[must_use]
-pub fn topic_refusal(text: &str) -> Option<String> {
-    Topic::new(text).err().map(|e| e.to_string())
-}
-
 /// `text`, a JSON array of topics, each through [`Topic::new`].
 pub(crate) fn topics_of(text: &str) -> Result<std::collections::BTreeSet<Topic>, JsError> {
     let named: Vec<String> = parsed("topics", text)?;

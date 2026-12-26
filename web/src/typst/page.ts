@@ -18,19 +18,19 @@ import once from "../algebra/once"
 import loaded from "../pages/loaded"
 
 export namespace typstpage {
-  export type Spec<S, A> = {
+  type Spec<S, A> = {
     readonly page: string
     readonly module: kit.View
     readonly tree: (s: S, tools: Tools) => memo.Tree<A>
     readonly part: (a: A) => draw.Part
   }
-  export type View<S, A> = Spec<S, A> & { readonly fold: (t: Tools) => Promise<Fold<A>> }
+  type View<S, A> = Spec<S, A> & { readonly fold: (t: Tools) => Promise<Fold<A>> }
 
   // A view's fold: its algebra and the table it is tabulated in, kept for the tab's life, so a page mounted again
   // over a state it drew hits at the root.
-  export type Fold<A> = { readonly algebra: memo.Algebra<A, draw.Drawn>; readonly cache: table.Table<draw.Drawn> }
+  type Fold<A> = { readonly algebra: memo.Algebra<A, draw.Drawn>; readonly cache: table.Table<draw.Drawn> }
 
-  export type Tools = {
+  type Tools = {
     readonly core: Core
     readonly named: memo.Namer
     readonly made: <A>(module: kit.View, part: (a: A) => draw.Part) => Promise<Fold<A>>
@@ -60,7 +60,7 @@ export namespace typstpage {
   })
 
   // What a redraw computed, node by node, and what it placed: its cost is the spines that moved.
-  export const report = <A>(t: memo.Tree<A>, r: memo.Report, part: (a: A) => draw.Part) => {
+  const report = <A>(t: memo.Tree<A>, r: memo.Report, part: (a: A) => draw.Part) => {
     const index = new Map<memo.Name, draw.Part>()
     const walk = (n: memo.Tree<A>): void => (index.set(n.name, part(n.v)), n.kids.forEach(walk))
     walk(t)
@@ -72,7 +72,7 @@ export namespace typstpage {
   }
 
   // `s` drawn into `host`; the User Timing measure is read by the e2e scenes that measure pages, never by the app.
-  export const into = <S, A>(host: Element, v: View<S, A>, tools: Tools, f: Fold<A>, s: S): void => {
+  const into = <S, A>(host: Element, v: View<S, A>, tools: Tools, f: Fold<A>, s: S): void => {
     const t0 = performance.now()
     const t = v.tree(s, tools)
     const t1 = performance.now()
@@ -85,7 +85,7 @@ export namespace typstpage {
   }
 
   // A view kept in a part: mounted once, handed every value, and its listener let go when the part is.
-  export type Island<S> = { readonly node: HTMLElement; readonly update: (s: S) => void; readonly destroy: () => void }
+  type Island<S> = { readonly node: HTMLElement; readonly update: (s: S) => void; readonly destroy: () => void }
 
   // Drawn once the tab's Typst is here, the latest value then; a node that fails to compile is said in its place.
   export const island = <S, A>(v: View<S, A>, cls: string, loading: HTMLElement): Island<S> => {

@@ -3,6 +3,7 @@
 // own, and it is kept with the place.
 
 import type { AppEffect, LocalAnswers } from "../wire/generated/pages"
+import data from "../algebra/data"
 import reading from "../algebra/reading"
 
 export namespace rested {
@@ -19,8 +20,6 @@ export namespace rested {
 
   const measured = (box: Element, root: Element): Answer => ({ y: Math.round(box.scrollTop), at: placed(box, root) })
 
-  const same = (a: Answer, b: Answer): boolean => a.y === b.y && a.at === b.at
-
   // A page not drawn (a tile hidden) is not measured: its box reads zero.
   export const of = (box: Element, root: Element): reading.Reading<Answer> => {
     let last = measured(box, root)
@@ -30,7 +29,7 @@ export namespace rested {
         let timer: ReturnType<typeof setTimeout> | undefined
         const rest = (): void => {
           const now = root.getClientRects().length === 0 ? last : measured(box, root)
-          if (!same(now, last)) {
+          if (!data.same(now, last)) {
             last = now
             heard()
           }

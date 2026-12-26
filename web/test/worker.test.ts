@@ -4,28 +4,22 @@
 
 import { test } from "node:test"
 import assert from "node:assert/strict"
-import { createRequire } from "node:module"
 import { readFileSync } from "node:fs"
 
 import type { Core, Named, Todos } from "../src/stores/core"
-import { objectsOf, thirtyOf, verifyObjects } from "../src/stores/core"
+import { objectsOf, thirtyOf } from "../src/stores/core"
 import questions from "../src/stores/questions"
 import remote from "../src/stores/remote"
 import lo from "../src/algebra/lo"
 import time from "../src/app/time"
+import { causal, core } from "./core"
 import { forAllAsync } from "./gen"
 import { chainContentOf, chainSkeletonOf, entriesOf, heldChain, holdAll } from "./held"
 
-const built = process.env["SUZATARY_PRODROME_WASM"]
-if (built === undefined || built === "") throw new Error("SUZATARY_PRODROME_WASM is unset — run scripts/web-test.sh")
-const core = createRequire(import.meta.url)(`${built}/nodejs/prodrome.js`) as Core
 const chain = JSON.parse(readFileSync("app/api/tests/web/chain.json", "utf8")) as { links: Named[]; untrusted: string[] }
 
 // The objects in causal order, so every prefix is a down-set a replica could hold.
-const ordered: Named[] = (() => {
-  const by = new Map(chain.links.map(l => [l.hash, l]))
-  return verifyObjects(core, chain.links).linearisation.flatMap(h => by.get(h) ?? [])
-})()
+const ordered = causal(chain.links)
 const todos = [...new Set(ordered.flatMap(o => /todo='([^']+)'/.exec(o.literal)?.[1] ?? []))]
 
 // What the box serves of each chain, by name: a GET of `/api/<chain>/objects` answers all it holds.

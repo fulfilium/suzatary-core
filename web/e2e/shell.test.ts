@@ -4,20 +4,15 @@
 import assert from "node:assert/strict"
 import { copyFileSync, existsSync, readFileSync, readdirSync, renameSync, writeFileSync } from "node:fs"
 
-import { DESKTOP, PHONE, TYPST_MODULE, WRITE_BASE, suite, trustThisDevice, updatesPicture, ROWS } from "./harness"
+import { DESKTOP, PHONE, TYPST_MODULE, WRITE_BASE, suite, trustThisDevice, updatesPicture, ROWS, required } from "./harness"
 import shell from "../src/app/shell"
 import site, { ITALIC } from "../src/app/site"
 
-const need = (name: string): string => {
-  const v = process.env[name]
-  if (v === undefined || v === "") throw new Error(`${name} is unset — scripts/web-e2e.sh sets it`)
-  return v
-}
-const SHELL = need("E2E_BASE_SHELL")
-const BUILD = need("E2E_SHELL_BUILD")
-const LOG = need("E2E_WRITE_LOG")
-const INSTANCE = need("E2E_SHELL_INSTANCE")
-const DIST = need("E2E_SHELL_DIST")
+const SHELL = required("E2E_BASE_SHELL")
+const BUILD = required("E2E_SHELL_BUILD")
+const LOG = required("E2E_WRITE_LOG")
+const INSTANCE = required("E2E_SHELL_INSTANCE")
+const DIST = required("E2E_SHELL_DIST")
 
 const app = await suite("shell")
 

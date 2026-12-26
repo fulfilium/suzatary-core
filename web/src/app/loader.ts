@@ -1,7 +1,7 @@
 // The loader's decisions: which builds to try, in which order, and what each is asked for beside its app.
 
 export namespace loader {
-  export type Effects = {
+  type Effects = {
     // The build the box serves, as the worker last heard it; null when nothing answered.
     readonly served: () => Promise<string | null>
     // The build of the worker serving this page, which is the build of this loader; null with no worker.
@@ -12,7 +12,7 @@ export namespace loader {
     readonly said: (text: string) => void
   }
 
-  export type Started = { readonly type: "Ran"; readonly build: string } | { readonly type: "Refused"; readonly said: string }
+  type Started = { readonly type: "Ran"; readonly build: string } | { readonly type: "Refused"; readonly said: string }
 
   export const NAMELESS = "The box did not say which version it serves. Reload to ask again."
   export const UNLOADED = "This version of the app did not load. Reload to ask the box again."

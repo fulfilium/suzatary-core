@@ -119,7 +119,7 @@ test("law: a chain switch starts a new connection's heads and keeps what the liv
 
 test("who writes and the build's line are App's, read through its derived values", () => {
   const a = app.initial("#/", "life")
-  assert.equal(app.writes(a), false)
+  assert.equal(app.reach(a).type, "Waits")
   const b = app.step(a, { type: "Met", me: ADA, served: ["life", "suzatary"], zone: { name: "America/New_York" } })
   assert.deepEqual(b.zone, { name: "America/New_York" }, "the owner's zone is the box's answer")
   assert.equal(app.actor(b), "ada")
@@ -128,7 +128,7 @@ test("who writes and the build's line are App's, read through its derived values
   assert.deepEqual(app.reach(b), { type: "Writes" }, "a writer whose key is not read yet is offered the box")
   // A writer whose browser cannot sign reads, says why, and is still who it is.
   const u = app.step(b, { type: "Keyed", key: { type: "Unsupported", e: "no Ed25519" } })
-  assert.equal(app.writes(u), false)
+  assert.equal(app.reach(u).type, "Reads")
   assert.equal(app.actor(u), "ada")
   assert.match(app.unsigning(u) ?? "", /cannot sign what it writes \(no Ed25519\)/)
   assert.equal(app.step(a, { type: "Keyed", key: { type: "Untrusted" } }), a, "a reader has no key to read")
@@ -156,9 +156,9 @@ test("a renewed or newly trusted key writes again without a reload", () => {
   forAll(200, r => {
     const writer = app.step(walkKept(r), { type: "Met", me: ADA, served: ["life"], zone: { name: "UTC" } })
     const stuck = app.step(writer, { type: "Keyed", key: r.pick<app.Key>([{ type: "Unsupported", e: "the key kept here does not read" }, { type: "Untrusted" }, { type: "Revoked" }]) })
-    assert.equal(app.writes(stuck), false)
+    assert.equal(app.reach(stuck).type, "Reads")
     const again = app.step(stuck, { type: "Keyed", key: { type: "Trusted" } })
-    assert.equal(app.writes(again), true)
+    assert.equal(app.reach(again).type, "Writes")
     assert.equal(app.actor(again), app.actor(writer))
     assert.equal(app.step(again, { type: "Met", me: ADA, served: ["life"], zone: { name: "UTC" } }).who, again.who, "and the next Met keeps it writing")
   })
@@ -185,7 +185,7 @@ test("a tab that may not write says so and where to write from; one still asking
   forAll(300, r => {
     const w = walk(r)
     const answered = w.who.type !== "Asking" || w.held.type === "Undeleted"
-    assert.equal(app.reach(w).type === "Reads", answered && !app.writes(w), "a line exactly where no box is drawn and the box has answered, or the device could not delete what it holds")
+    assert.equal(app.reach(w).type === "Reads", answered && app.reach(w).type !== "Writes", "a line exactly where no box is drawn and the box has answered, or the device could not delete what it holds")
     assert.equal(app.reach(w).type === "Waits", !answered)
   })
 })

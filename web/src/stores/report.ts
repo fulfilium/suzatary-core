@@ -8,27 +8,27 @@ import payload from "../wire/generated/payload"
 export namespace report {
   // The journal's two readings, as the report asks them: how many decisions stand in each place, and the oldest that
   // could not be made. A decision's fields are none of the report's: `of` copies the named ones and no other.
-  export type Decisions = {
+  type Decisions = {
     readonly counts: () => Promise<Holding>
     readonly unmade: () => Promise<readonly UnmadeEntry[]>
     readonly changed: (f: () => void) => void
   }
 
-  export type Effects = {
+  type Effects = {
     readonly decisions: Decisions
     readonly build: () => Promise<DeviceReport["build"]>
     readonly post: (r: DeviceReport) => Promise<unknown>
     readonly timers: clock.Timers
   }
 
-  export const QUIET_MS = 2000
-  export const EVERY_MS = 15 * 60_000
-  export const MOST_UNMADE = 8
-  export const MOST_ERROR = 300
+  const QUIET_MS = 2000
+  const EVERY_MS = 15 * 60_000
+  const MOST_UNMADE = 8
+  const MOST_ERROR = 300
 
   export const ZEROS: Holding = { kept: 0, unmade: 0, spelled: 0, signed: 0, sent: 0, awaiting_trust: 0 }
 
-  export const holds = (h: Holding): boolean => Object.values(h).some(n => n > 0)
+  const holds = (h: Holding): boolean => Object.values(h).some(n => n > 0)
 
   export const naive = (ms: number): string => new Date(ms).toISOString().slice(0, 23)
 
@@ -74,9 +74,9 @@ export namespace report {
     void send().catch(() => {})
   }
 
-  export const post = (r: DeviceReport): Promise<unknown> => http.acted("/api/devices/report", r, 10_000)
+  const post = (r: DeviceReport): Promise<unknown> => http.acted("/api/devices/report", r, 10_000)
 
-  export const about = (): Promise<DeviceReport["build"]> =>
+  const about = (): Promise<DeviceReport["build"]> =>
     http.get("/api/about", payload.AboutPayload).then(a => ({ version: a.version, build: a.build }))
 
   // The worker has no window: its own timers.

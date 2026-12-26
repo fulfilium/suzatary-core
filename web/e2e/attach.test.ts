@@ -5,13 +5,13 @@
  */
 
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { PHONE, suite, unfolded, WRITE_BASE, converse } from "./harness";
 import cast from "../test/cast";
+import { sha256 } from "../test/print";
 
 const { notice } = cast.world;
 
@@ -70,7 +70,7 @@ app.scene("the card lists the attachment, and the tap sends exactly its bytes", 
   );
   assert.equal(
     await app.page.evaluate<string>(`document.querySelector(".proposalfile .proposalfilemeta").textContent`),
-    `${notice.file.media} · ${notice.file.content.length} B · sha256 ${createHash("sha256").update(notice.file.content, "utf8").digest("hex").slice(0, 12)}`,
+    `${notice.file.media} · ${notice.file.content.length} B · sha256 ${sha256(notice.file.content).slice(0, 12)}`,
   );
   assert.match(
     await app.page.evaluate<string>(`document.querySelector(".proposalfile .proposalfileopen").getAttribute("href")`),

@@ -985,7 +985,7 @@ app.scene("a topic post the box will not take is said in words, stays, and lands
   await app.page.waitFor(`document.querySelector("[data-layer=topic] .topicoffers") !== null`, { timeout: 8000 });
   await app.page.evaluate(`[...document.querySelectorAll("[data-layer=topic] .topicoffers .chipbtn")].find((b) => b.textContent === "garden").click()`);
   await app.page.waitFor(`document.querySelector("[data-layer=topic]") === null`, { timeout: 8000 });
-  await app.page.waitFor(`document.getElementById("toast")?.textContent.includes("The box did not take a post of this tab's writes yet: this device is not trusted to write topics") === true`, { timeout: 15000 });
+  await app.page.waitFor(`document.querySelector("#toast:not([hidden])")?.textContent.includes("The box did not take a post of this tab's writes yet: this device is not trusted to write topics") === true`, { timeout: 15000 });
   assert.match(await app.page.evaluate<string>(`[...document.querySelectorAll(".streamrounds .streamround")].map((r) => [...r.querySelectorAll(".roundtopic")].map((c) => c.textContent).join(" ")).join("|")`), /garden trip|trip garden/, "the topic stays on its round");
   await app.page.resumeRequests();
   // A load hands over what it holds unsent.

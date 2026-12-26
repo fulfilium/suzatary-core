@@ -15,13 +15,13 @@ export namespace wipe {
   // The key-value storage's record that a wipe has begun and not ended.
   export const MARK = "suzatary.wiping"
 
-  export type Mark = { type: "Clear" } | { type: "Begun" }
+  type Mark = { type: "Clear" } | { type: "Begun" }
 
   export const markOf = (value: string | null): Mark => (value === null ? { type: "Clear" } : { type: "Begun" })
 
   // Why this page wipes: the box answered a request with the wipe, another tab marked one, or this page loaded with a
   // wipe's mark that a reload or a failed deletion left.
-  export type Why = "Gone" | "Told" | "Resumed"
+  type Why = "Gone" | "Told" | "Resumed"
 
   export type Effects = {
     readonly seal: () => void
@@ -110,7 +110,7 @@ export namespace wipe {
 
   // What a page does about wipes, at most once: the first wipe reloads it or leaves it sealed, and every word after
   // that is moot.
-  export type Page = {
+  type Page = {
     // The box answered a request with the wipe.
     readonly gone: () => void
     // At load, before anything opens a database: a wipe a reload cut short, or one a database would not leave.

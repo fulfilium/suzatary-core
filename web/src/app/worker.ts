@@ -27,7 +27,7 @@ export namespace worker {
 
   // What one download of a content-named file came to: its bytes, offered to the store, or an answer that is not the
   // file, read whole (`null`: none, as a 304 has) so that every caller makes its own response of it.
-  export type Downloaded =
+  type Downloaded =
     | { type: "File"; bytes: ArrayBuffer }
     | { type: "Other"; status: number; statusText: string; headers: [string, string][]; body: ArrayBuffer | null }
   export type Inflight = Map<string, Promise<Downloaded>>

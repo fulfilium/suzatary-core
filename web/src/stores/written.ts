@@ -40,7 +40,7 @@ export namespace written {
   // Whether a hand-over posted every piece, or stopped at one the box did not take for now.
   type Ended = "Whole" | "Stopped"
 
-  export type Signing = "Signs" | "Unsigned" | "Unknown"
+  type Signing = "Signs" | "Unsigned" | "Unknown"
 
   // A store of objects: the changes events make, unkept, and the frame writing literals as the tab's own.
   export type Appends = { readonly append: (events: string) => string; readonly writing: (literals: string) => Uint8Array }
