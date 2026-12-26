@@ -197,7 +197,7 @@ pub struct Model {
     inset: Inset,
     defer: Deferring,
     level: Levelling,
-    folds: Folds<Part, 3>,
+    folds: Folds<Part, { Part::ALL.len() }>,
     owed: Owed,
     ticking: BTreeMap<usize, bool>,
     restore: Restore,
@@ -1829,6 +1829,18 @@ mod tests {
             id: "renewcard".to_owned(),
             now: 1_788_000_000_000,
         })
+    }
+
+    /// Every part of the page keeps the fold the person gave it, all of them at once.
+    #[test]
+    fn every_part_stands_as_the_person_folded_it() {
+        let mut m = opened();
+        for part in Part::ALL {
+            Todo::update(&mut m, Msg::Flip(part));
+        }
+        for part in Part::ALL {
+            assert_ne!(m.fold(part), part.unset(), "{part:?}");
+        }
     }
 
     #[derive(Debug, Clone, Copy, PartialEq, Eq)]
