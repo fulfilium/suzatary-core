@@ -329,6 +329,9 @@ pub(crate) fn card_standings(
 
 #[cfg(test)]
 mod tests {
+    use prodrome_dag::sign::Secret;
+    use prodrome_data::event::Hash;
+
     use super::*;
 
     const AT: &str = "2026-12-01T12:00:00";
@@ -351,5 +354,42 @@ mod tests {
                 parsed("a decision", &read.printed().expect("printed")).expect("reads");
             assert_eq!(again.event().expect("an event"), event);
         }
+    }
+
+    /// The vouch a row keeps signs the registration its card asks for, and is the tap of that card.
+    #[test]
+    fn a_kept_vouch_signs_the_registration_its_card_asks_for() {
+        let (_, chain) = crate::spelled::tests::a_chain();
+        let seed = |digit: &str| Secret::new(&digit.repeat(64)).expect("a seed");
+        let (ours, asking) = (seed("1"), seed("2").public());
+        let chosen = serde_json::json!({
+            "type": "Vouch",
+            "proposal": "p0",
+            "note": "The new phone",
+            "writes_as": "grace",
+            "key": asking.as_str(),
+        });
+        let row = decide(&chosen.to_string(), AT, "ada").expect("a decision");
+        let name = chain.vouching(&row).expect("a name");
+        assert_eq!(
+            name,
+            chain.key_added("grace", asking.as_str()).expect("a name")
+        );
+        let signed = ours.sign(&Hash::new(&name).expect("a name"));
+        assert!(signed.verifies());
+        let event = vouched(&row, signed.key.as_str(), signed.signature.as_str());
+        assert_eq!(
+            event.expect("an event"),
+            canonical(&InboxEvent {
+                proposal: ProposalId::new("p0").expect("a card"),
+                at: instant(AT).expect("an instant"),
+                actor: Actor::new("ada").expect("an actor"),
+                said: Said::Tapped(TapAnswer::Endorse {
+                    note: "The new phone".to_owned(),
+                    key: signed.key,
+                    signature: signed.signature,
+                }),
+            })
+        );
     }
 }

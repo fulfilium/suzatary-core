@@ -228,7 +228,7 @@ impl Todos {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use prodrome_data::event::canonical_envelope;
     use prodrome_data::instant::datetime_of;
     use prodrome_data::policy::Untrusted;
@@ -250,7 +250,7 @@ mod tests {
     const ZONES: [&str; 3] = ["UTC", "Europe/London", "Pacific/Chatham"];
 
     /// A chain of three todos, as the box's store holds it and as the tab's replica of it reads.
-    fn a_chain() -> (InMemory<ChainEvent, Healthy>, Todos) {
+    pub(crate) fn a_chain() -> (InMemory<ChainEvent, Healthy>, Todos) {
         let store = InMemory::<ChainEvent, Healthy>::at(chain_vocabulary());
         let day = datetime_of(parse_instant("at", "2026-11-01T12:00:00").expect("an instant"))
             .expect("a day");
