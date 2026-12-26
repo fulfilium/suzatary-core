@@ -7,6 +7,7 @@ use std::collections::BTreeSet;
 
 use suzatary_base::spelling::with_article;
 use suzatary_store::receipt::Unreceipted;
+use ts_rs::TS;
 use wasm_bindgen::prelude::*;
 
 use suzatary_lines::secretary::held_replica::LET_GO;
@@ -53,15 +54,16 @@ enum Memory<'a> {
 }
 
 /// What the host says, in order, and then adds to the device's told set.
-#[derive(Debug, Default, serde::Serialize)]
-struct Said {
+#[derive(Debug, Default, serde::Serialize, TS)]
+pub(crate) struct ToTell {
     said: Vec<String>,
+    #[ts(as = "Vec<String>")]
     seen: Vec<Told>,
 }
 
-#[derive(Debug, serde::Serialize)]
+#[derive(Debug, serde::Serialize, TS)]
 #[serde(tag = "type")]
-enum Failed {
+pub(crate) enum PostFailed {
     /// Says `said` and posts nothing more: its writes go with the next sync.
     Stop { said: Vec<String> },
     /// Refuses the post's writes for good, in the failure's words, and posts the next piece.
@@ -173,7 +175,7 @@ impl Telling {
 }
 
 impl Telling {
-    fn fail(&mut self, noun: &str, answer: Unreceipted, why: &str) -> Failed {
+    fn fail(&mut self, noun: &str, answer: Unreceipted, why: &str) -> PostFailed {
         let said = match answer {
             Unreceipted::Outdated => vec![format!(
                 "The box runs a newer build: reload, and this {noun} goes with the next sync."
@@ -182,9 +184,9 @@ impl Telling {
                 "The box did not take a post of this tab's writes yet: {why}"
             )],
             Unreceipted::Unanswered | Unreceipted::Later => vec![],
-            Unreceipted::Refused => return Failed::Refuse,
+            Unreceipted::Refused => return PostFailed::Refuse,
         };
-        Failed::Stop { said }
+        PostFailed::Stop { said }
     }
 
     fn tell<'u>(
@@ -193,8 +195,8 @@ impl Telling {
         refused: impl Iterator<Item = &'u Untaken>,
         waiting: &[Untaken],
         memory: Memory<'_>,
-    ) -> Said {
-        let mut told = Said::default();
+    ) -> ToTell {
+        let mut told = ToTell::default();
         for u in refused {
             told.say(
                 &u.voice,
@@ -230,7 +232,7 @@ impl Telling {
     }
 }
 
-impl Said {
+impl ToTell {
     fn say(&mut self, voice: &Voice, sentence: String) {
         match voice {
             Voice::Says(None) => self.said.push(sentence),

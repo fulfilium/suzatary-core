@@ -5,6 +5,7 @@
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
+use ts_rs::TS;
 use wasm_bindgen::prelude::*;
 
 use crate::{json, parsed};
@@ -37,8 +38,8 @@ impl Versions {
 }
 
 /// The reading set's name, and the chains whose version moved since it was last named.
-#[derive(Serialize)]
-struct Moved {
+#[derive(Serialize, TS)]
+pub(crate) struct Moved {
     set: String,
     changed: Vec<String>,
 }

@@ -17,7 +17,7 @@ use suzatary_release::release::{Lot, Named, Place};
 use suzatary_signatures::signatures::Provenance;
 pub mod shape;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 use ts_rs::{Dependency, TS, TypeVisitor};
@@ -1066,7 +1066,18 @@ pub fn exported(out: &mut String, declarations: impl IntoIterator<Item = String>
 /// `web/src/wire/generated/payload.ts`, folded from the declarations [`typescript`] prints.
 pub fn decoders() -> Result<String, shape::ShapeError> {
     let declared = declared();
+    let module = shape::Module {
+        comment: "\
+// GENERATED FROM app/api/src/wire.rs BY `cargo test -p suzatary-api`, beside wire.ts.
+// DO NOT EDIT: each decoder is its type's fold (`suzatary_api::wire::shape`), so a wire
+// change is one edit, in the Rust; tsc checks every decoder against the type it was read from.
+",
+        types: "wire",
+        namespace: "payload",
+    };
     shape::decoders(
+        &module,
+        &[],
         std::iter::once(SPEC_NODE).chain(declared.iter().map(String::as_str)),
         &answer_names(),
     )
@@ -1078,6 +1089,75 @@ pub fn answer_names() -> Vec<String> {
     let mut names = Names::default();
     answers(&mut names);
     names.0
+}
+
+/// What the core in the tab says and is told, `web/src/wire/generated/core.ts`, and the decoders
+/// of what it says, `answers.ts`. What `wire.ts` declares is read from `wire.ts`, its decoder
+/// from `payload.ts`.
+#[derive(Debug)]
+pub struct Core {
+    pub types: String,
+    pub decoders: String,
+}
+
+/// # Errors
+/// An answer with no decoder ([`shape::decoders`]), or a type of the core's under the name of
+/// another type of `wire.ts`.
+pub fn core(answers: &Names, said: Declarations) -> Result<Core, shape::ShapeError> {
+    let wire = declared();
+    let mut payload = Declarations::default();
+    self::answers(&mut payload);
+    let wired = named(&wire)?;
+    let own: Vec<String> = said
+        .out
+        .into_iter()
+        .filter(|decl| !wire.contains(decl))
+        .collect();
+    let mut mentioned = BTreeSet::new();
+    for decl in &own {
+        let (name, shape) = shape::declaration(decl)?;
+        if wired.contains(&name) {
+            return Err(shape::ShapeError::refused(format!(
+                "{name} is another type in wire.ts"
+            )));
+        }
+        let mut names = Vec::new();
+        shape::names(&shape, &mut names);
+        mentioned.extend(names.into_iter().map(str::to_owned));
+    }
+    let shared: Vec<&str> = mentioned.intersection(&wired).map(String::as_str).collect();
+    let mut types = String::from(
+        "// GENERATED FROM app/wasm/src BY `cargo test -p suzatary-wasm`. DO NOT EDIT.\n",
+    );
+    types.push_str("import type { ");
+    types.push_str(&shared.join(", "));
+    types.push_str(" } from \"./wire\"\n");
+    exported(&mut types, own.iter().cloned());
+    let decoded = named(&payload.out)?;
+    let decoders = shape::decoders(
+        &shape::Module {
+            comment: "\
+// GENERATED FROM app/wasm/src BY `cargo test -p suzatary-wasm`, beside core.ts. DO NOT EDIT:
+// each decoder is its type's fold, as payload.ts's are.
+",
+            types: "core",
+            namespace: "answers",
+        },
+        &[shape::Held {
+            namespace: "payload",
+            names: decoded.iter().map(String::as_str).collect(),
+        }],
+        own.iter().map(String::as_str),
+        &answers.0,
+    )?;
+    Ok(Core { types, decoders })
+}
+
+fn named(declarations: &[String]) -> Result<BTreeSet<String>, shape::ShapeError> {
+    declarations
+        .iter()
+        .map(|decl| Ok(shape::declaration(decl)?.0))
+        .collect()
 }
 
 /// Where `value`, an answer named `name`, holds a map, whose keys are data and never fields.
@@ -1167,8 +1247,9 @@ fn bodies(visit: &mut impl TypeVisitor) {
     visit.visit::<SkeletonScope>();
 }
 
+/// The names of the types visited, in order.
 #[derive(Default)]
-struct Names(Vec<String>);
+pub struct Names(Vec<String>);
 
 impl TypeVisitor for Names {
     fn visit<T: TS + 'static + ?Sized>(&mut self) {
@@ -1201,6 +1282,20 @@ impl TypeVisitor for Declarations {
 mod tests {
     use super::*;
     use suzatary_todo::wire::todo::{Block, Fulfillment};
+
+    /// A type of the core's under a name of `wire.ts` is refused unless it is that type.
+    #[test]
+    fn the_core_takes_no_name_of_another_wire_type() {
+        let printed = |decl: String| {
+            let said = Declarations {
+                out: vec![decl],
+                ..Declarations::default()
+            };
+            core(&Names::default(), said)
+        };
+        assert!(printed(Block::decl()).is_ok());
+        assert!(printed("type Block = { other: string, };".to_owned()).is_err());
+    }
 
     #[test]
     fn a_block_is_a_decision_or_a_named_todo() {
