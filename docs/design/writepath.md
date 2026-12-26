@@ -52,7 +52,8 @@ landing.
 
 ## What is open: the acts, the topics and the lines
 
-Every other write joins the journal, in one pull request. This section is its design.
+Every other write joins the journal, in two pull requests: the topics and the acts, then the lines. This
+section is the design of both.
 
 ### The sum
 
@@ -101,8 +102,15 @@ no event drops the row.
 
 - **A lock of the device.** Each tab has its own worker, and `exclusive` orders the work of one tab.
   Two tabs that settle one row at the same moment would each spell it. The settling of a store
-  therefore runs under `navigator.locks`, as the lines' second journal does today. A tab that does
-  not get the lock leaves the rows as they are.
+  therefore runs under `navigator.locks`, as the lines' second journal does today. The lock covers the
+  work on the device alone: read the rows, plan, seal, write the names, append. No request to the box
+  runs under it, so a slow network never holds it. A tab waits two seconds for the lock, then leaves
+  the rows as they are and tries again at its next turn.
+- **A tab frozen with the lock.** A phone can freeze a tab between two of those steps. Every other tab
+  then still keeps what a person taps, still pulls, and still posts what is sealed. Its new rows wait,
+  and the mark counts them as "not sent yet". The lock is free again when the frozen tab wakes and ends
+  its few steps, or when the browser throws the tab away. No tab takes the lock by force: the frozen
+  one would wake in the middle of its steps and append a second object.
 - **An order.** Rows are read today in the order of their hashes. A second write to a topic rests on
   the first, and a question on the one before it. `keep` gives each row the next serial number in
   its own transaction, and `settle` goes in that order. A row that fails holds back the later rows
@@ -122,6 +130,12 @@ The four laws above stay, and three of them say more.
    spell it for a reason that no later try cures (a text too long, an id that is taken, a todo that
    is not there). The form that made it is told, as today, and keeps what the person typed. So a
    form waits for the first settling, and a tap does not.
+   *A form before the first copy.* Settling needs no network, so with no connection a form is saved as
+   it is today. On a chain that has not landed, the first settling cannot say yes or no. It answers
+   "kept", and the form closes as it does when it is saved. The mark then says of it that the change
+   waits for this device's first copy. The words are in the row, so a reload loses none of them. If the
+   core refuses the row once the copy is there, the mark says why and shows the words, until the person
+   lets the row go.
 4. **A reset costs nothing**, after a reload too. The stranded topic writes are held in memory
    today, so a reload between the box's new epoch and the next write loses them.
 
@@ -156,6 +170,9 @@ journal's row then, and both go when the box takes the line. What empties a reco
 an erasure empties the line's row too. A typed secret is sealed before it is kept, and its row goes
 once its card is answered.
 
+Version 3 is the last change of the shape: the lines need no more of a row. A line whose refusal was
+acted on is a row that is dropped, so no field says so.
+
 What a device posts does not change, so `CLIENT_MIN` stays.
 
 ### What goes
@@ -163,9 +180,10 @@ What a device posts does not change, so `CLIENT_MIN` stays.
 | What | Where | Held by |
 |---|---|---|
 | `unsentWrites`, `unsentNames`, `strandedUnsent`, `rebase` | `web/src/stores/storeset.ts` | law 4 |
-| `asked`, `askedOf`, `acted`, and their Rust | `web/src/stores/ownlines.ts`, `app/wasm/src/own_row.rs` | the row of the line, which also keeps whether a refusal was acted on |
+| `asked`, `askedOf`, `acted`, and their Rust | `web/src/stores/ownlines.ts`, `app/wasm/src/own_row.rs` | the row of the line, dropped once its refusal was acted on |
 | `holds_event`, `decision_event` | `app/wasm/src/object_rows.rs`, `app/wasm/src/decision.rs` | the row's names |
 | "nothing was recorded", and the waits before an act is kept | `web/src/stores/chainsync.ts` | law 1 |
+| "this device holds no copy of this chain yet", for a write, an undo and a vouch | `Write`, `Revise` and `KeyAdded` in `web/src/stores/questions.ts`, and `web/src/stores/vouch.ts` | law 1: the row waits for the first copy |
 | `appendAct`, `reviseAct`, `writeAct`; `write`, `seal`, `tap`, `ask` | `web/src/stores/sync.ts`, `web/src/stores/storesync.ts` | one `decide`, which checks the actor once |
 | The notice each store shows when its write fails | `web/src/stores/storeset.ts` | the standing, in the mark "1 not sent yet" |
 
@@ -175,6 +193,11 @@ The keys and seen marks of `own/lines` stay: they are not writes.
 
 - An act made with no network, or before the chain has landed, is kept and counted in "1 not sent
   yet". Today the page says that nothing was recorded, and the person taps again later.
+- A person opens a todo on a new device and taps Done before the first copy is there (the roadmap's
+  `tapbeforecopy`). The tap is kept, and the todo is done once the copy has landed. A browser scene
+  holds the first pull back, taps once, lets the pull go, and reads the todo as done.
+- A vouch for a new device is kept in the same way. Its signature is made when the row settles, over
+  the registration that the first copy holds.
 - A write that fails is said in one place, the mark, and no longer in a notice for each store.
 - "Did it" gains the hold of five seconds and an Undo, drawn on its item in the pile "Settled
   today", where the todo goes at the tap ([`stillpage.md`](stillpage.md)). The hold is the only Undo
@@ -189,6 +212,9 @@ decision is chosen once and never edited. They are two ideas. The draft is empti
 kept, and from then the row holds the words.
 
 ### The order of the work
+
+Steps 1 to 3 are one pull request, and steps 4 to 6 the next. The stored shape changes in the first
+alone.
 
 1. The rows' names, serial and lock, with `Answer` and `Ask` on them, and the property test.
 2. `Topic`, and `rebase` goes.
