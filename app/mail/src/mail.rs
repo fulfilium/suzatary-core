@@ -24,8 +24,13 @@ pub mod sync_now;
 pub mod sync_report;
 pub mod transport;
 
+use std::collections::BTreeSet;
+
+use chrono::DateTime;
+use prodrome_data::instant::Instant;
 use prodrome_json::FromJson;
 use serde::{Deserialize, Serialize};
+use suzatary_address::addresses;
 use suzatary_held::message_part::MailHeader;
 use ts_rs::TS;
 
@@ -127,6 +132,39 @@ pub struct MailMessage {
     pub body: String,
     pub truncated: bool,
     pub links: Vec<MailLink>,
+}
+
+impl MailMessage {
+    /// The instant it was sent. The row's date is the sender's wall clock without its zone, so the
+    /// instant comes from the header.
+    #[must_use]
+    pub fn sent(&self) -> Option<Instant> {
+        let written = self.headers(&["Date"]).next()?;
+        DateTime::parse_from_rfc2822(written)
+            .ok()
+            .map(|dated| dated.naive_utc())
+    }
+
+    /// The addresses its headers `names` write, in lower case.
+    #[must_use]
+    pub fn addressed(&self, names: &[&str]) -> BTreeSet<String> {
+        mailed(self.headers(names).map(String::as_str))
+    }
+
+    fn headers<'m>(&'m self, names: &'m [&str]) -> impl Iterator<Item = &'m String> {
+        self.headers
+            .iter()
+            .filter(move |header| names.contains(&header.name.as_str()))
+            .map(|header| &header.value)
+    }
+}
+
+/// The addresses written in `fields`, in lower case, however each names its person.
+#[must_use]
+pub fn mailed<'f>(fields: impl Iterator<Item = &'f str>) -> BTreeSet<String> {
+    fields
+        .flat_map(|field| addresses(field).map(|found| field[found.range()].to_lowercase()))
+        .collect()
 }
 
 /// The cap on a body's characters; past it the wire says `truncated`.

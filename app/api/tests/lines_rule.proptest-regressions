@@ -9,3 +9,4 @@ cc 60b70e812eb6673b8dcd10b26d8cf67b7c34de80cfc2bbcc2f7fd1cf9bbff335 # shrinks to
 cc bec3e7d371413b051336ba93df050d92b0859aac162aafefd310c311af4e0757 # shrinks to owed = 0, script = [Ask, Ask, Ask, Ask, Ask, Stop, Ask, Ask], cuts = [Index(2049638230412172402)], order = Index(9223372036854775808), shuffle = 0
 cc 5dd5a28de88c81b4d99986286b7c008be3a50ef27f8f648724b89ffae838f62a # shrinks to owed = 0, script = [AskTopic { on: 0 }], cuts = [], turn = Index(0)
 cc b7c38b5dbec6e6181dbc7708bfce9413dcb624d59dc6666944fd1b8deb3e5b08 # shrinks to owed = 14, script = [Ask { on: 406273665054648607, key: None }, Regenerate { on: 3748081067030169346 }, Ask { on: 10088776640592340475, key: None }], cuts = [], turn = Index(0)
+cc 8c46ce03691621b6c03fdfcba6281ce99f7617ab0f2b66375dde1bf4c4d7e62a # shrinks to owed = 17, script = [Rename { key: 3, on: 10458305158388727062 }, Ask { on: 1589108548543876971, key: Some(3) }, Stop { on: 1010179560622832192 }], cuts = [], turn = Index(0)

@@ -119,7 +119,7 @@ pub enum Withdrawal {
         /// In the withdrawer's words.
         why: String,
     },
-    /// The box saw it done another way.
+    /// Seen done another way: in the box's records, or in a later mail the sweep's round read.
     DoneElsewhere { what: String },
     /// A card filed later asks the same, so that card is the question.
     Replaced {

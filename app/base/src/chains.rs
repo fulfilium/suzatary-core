@@ -18,6 +18,13 @@ use prodrome_data::sign::PublicKey;
 #[serde(try_from = "String", into = "String")]
 pub struct ChainName(String);
 
+/// The chain `name` as the owner speaks of it: the first chain is their own list, and no store
+/// keeps a name for any other.
+#[must_use]
+pub fn spoken(name: &str) -> &str {
+    if name == "life" { "My todos" } else { name }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[error("a chain name is 1-32 characters of a-z, 0-9 and -, starting with a letter: {0:?}")]
 pub struct NotAName(pub String);

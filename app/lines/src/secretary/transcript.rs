@@ -157,7 +157,6 @@ impl Transcript {
         self.turns.iter().position(|&at| at == line)
     }
 
-    /// Every line, in causal order.
     #[must_use]
     pub fn lines(&self) -> &[Written] {
         &self.lines
@@ -192,7 +191,6 @@ impl Transcript {
         )
     }
 
-    /// Every line's entry, in causal order.
     #[must_use]
     pub fn entries(&self) -> Vec<Entry> {
         self.lines
@@ -216,39 +214,57 @@ impl Transcript {
         &self.stored
     }
 
-    /// The owed register: every live turn the claims do not read as settled, with its index. A
-    /// person's or an act's turn is settled by a closed round that covered it, or by a stop or a
-    /// close with no round open that rests on it; a model's or a verb's by any close resting on it.
-    /// It reads descent and claims, not position, so it is the same for every arrival order.
+    /// The requests that wait: every live turn of a person, every act of the owner's and every
+    /// answer no round wrote (what a tapped read brought back), that the claims do not read as
+    /// settled, with its index. A closed round that covered it settles it, and so does a stop or a
+    /// close with no round open that rests on it. The box's own notes wait for nobody, and an
+    /// answer written inside a round is that round's own, so neither is here. It reads descent
+    /// and claims, not position, so it is the same for every arrival order.
     #[must_use]
     pub fn owed(&self) -> Vec<(usize, &Said)> {
-        self.stored
-            .live()
-            .into_iter()
-            .filter(|(turn, _)| self.claims.standing(self.turns[*turn]) != Standing::Settled)
+        self.unsettled()
+            .filter(|(_, said, _)| suzatary_conversations::secretary::queue::wakes(said))
+            .map(|(turn, said, _)| (turn, said))
             .collect()
     }
 
-    /// Whether a turn that wakes a model is owed.
-    #[must_use]
-    pub fn owes_a_round(&self) -> bool {
-        self.owed()
-            .iter()
-            .any(|(_, said)| suzatary_conversations::secretary::queue::wakes(said))
-    }
-
-    /// Each live turn owed a round that no round covers yet, by index.
-    #[must_use]
-    pub fn queued(&self) -> BTreeSet<usize> {
+    /// Each live turn a round is to cover that the claims do not read as settled, with its index
+    /// and where it stands.
+    fn unsettled(&self) -> impl Iterator<Item = (usize, &Said, Standing)> {
         self.stored
             .live()
             .into_iter()
-            .filter(|(turn, _)| {
+            .map(|(turn, said)| (turn, said, self.claims.standing(self.turns[turn])))
+            .filter(|(_, _, standing)| *standing != Standing::Settled)
+            .filter(|(turn, _, _)| {
                 let line = self.turns[*turn];
-                matches!(self.marks[line], Mark::Request)
-                    && self.claims.standing(line) == Standing::Queued
+                match self.marks[line] {
+                    Mark::Request => true,
+                    Mark::Answer => !self.claims.wrote(line),
+                    Mark::Claim { .. }
+                    | Mark::Close
+                    | Mark::Stop
+                    | Mark::Withdrawn
+                    | Mark::Other => false,
+                }
             })
-            .map(|(turn, _)| turn)
+    }
+
+    #[must_use]
+    pub fn owes_a_round(&self) -> bool {
+        !self.owed().is_empty()
+    }
+
+    /// Each live turn of a person and each act the next round will claim, by index: the requests
+    /// no round covers yet, and the box's notes beside them.
+    #[must_use]
+    pub fn queued(&self) -> BTreeSet<usize> {
+        self.unsettled()
+            .filter(|(turn, _, standing)| {
+                *standing == Standing::Queued
+                    && matches!(self.marks[self.turns[*turn]], Mark::Request)
+            })
+            .map(|(turn, _, _)| turn)
             .collect()
     }
 
@@ -280,8 +296,8 @@ impl Transcript {
     }
 
     /// The conversation's answering state, read off the claims: thinking while a round is open,
-    /// queued while a turn that wakes a model is owed and no round covers it, idle otherwise. A
-    /// round whose run is gone reads thinking until the box's close settles it.
+    /// queued while a request waits, idle otherwise. A round whose run is gone reads thinking until
+    /// the box's close settles it.
     #[must_use]
     pub fn state(&self) -> ConversationState {
         let open = self
@@ -289,20 +305,15 @@ impl Transcript {
             .rounds()
             .iter()
             .any(|round| round.end == crate::secretary::claim::End::Open);
-        let waiting = self
-            .queued()
-            .into_iter()
-            .any(|turn| suzatary_conversations::secretary::queue::wakes(&self.stored.turns[turn]));
         if open {
             ConversationState::Thinking
-        } else if waiting {
+        } else if self.owes_a_round() {
             ConversationState::Queued
         } else {
             ConversationState::Idle
         }
     }
 
-    /// The name of the line of each turn, by index.
     #[must_use]
     pub fn turn_lines(&self) -> Vec<&Hash> {
         self.turns
@@ -388,7 +399,6 @@ impl Transcript {
     }
 }
 
-/// What a round's write for one question did.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Answering {
     Written,
@@ -422,7 +432,6 @@ pub type Confirms<'a> = dyn Fn(&[suzatary_base::reference::Reference]) -> bool +
 /// unanswered.
 pub const ANSWERED_WITHIN: chrono::Duration = chrono::Duration::hours(1);
 
-/// What a claim step did.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Claimed {
     /// Nothing was owed, or a round of another run is running.
@@ -652,8 +661,6 @@ fn marks(lines: &[Written], stored: &Stored, turns: &[usize]) -> Vec<Mark<RunId>
         .collect()
 }
 
-/// The turns the line at `at` sets aside, by index, where it is an `Again` whose question is a line
-/// here; none for any other line.
 /// One conversation's lines as its fold reads them: in causal order and judged, the position of
 /// each turn's line, and the order the fold takes them in, each beside the turns it sets aside.
 pub struct Folding {
@@ -1177,7 +1184,6 @@ fn by_conversation<'l>(
     by
 }
 
-/// An object of the lines beside its name.
 pub trait Named<'l> {
     fn named(self) -> (&'l Hash, &'l Envelope<LineEvent>);
 }
@@ -1253,7 +1259,6 @@ pub fn erased<'l>(objects: impl IntoIterator<Item = impl Named<'l>>) -> BTreeMap
     erased_lines(lines_of(objects))
 }
 
-/// [`erased`] of the lines themselves.
 pub fn erased_lines<'l>(
     lines: impl IntoIterator<Item = (&'l Hash, &'l LineEvent)>,
 ) -> BTreeMap<KeyName, Erasure> {
@@ -1313,7 +1318,6 @@ fn unreadable(failed: impl std::fmt::Display) -> StoreError {
     StoreError::unreadable("conversation store", failed)
 }
 
-/// One conversation's reading, or why its lines are none.
 pub type Read = Result<std::sync::Arc<Transcript>, NotAConversation>;
 
 /// Every conversation, newest id first, each read on its own, so one whose lines the fold refuses
@@ -1389,7 +1393,6 @@ pub fn read(
         .map_err(unreadable)
 }
 
-/// One conversation's lines, in causal order.
 pub fn lines(
     conversations: Conversations<'_>,
     id: &ConversationId,
@@ -1397,7 +1400,6 @@ pub fn lines(
     Ok(read(conversations, id)?.entries())
 }
 
-/// Every conversation's id, sorted.
 pub fn keys(conversations: Conversations<'_>) -> Result<Vec<ConversationId>, StoreError> {
     let nodes = conversations.lines.nodes()?;
     Ok(writes(&nodes).into_keys().cloned().collect())
@@ -1527,7 +1529,6 @@ fn waiting_reseals(
     waiting
 }
 
-/// The lines the store holds outside its history.
 pub(crate) fn left_out(lines: &dyn Prodrome<LineEvent>) -> Result<LeftOut, StoreError> {
     let vocabulary = crate::secretary::line_event::LineVocabulary;
     let mut left_out = LeftOut::default();

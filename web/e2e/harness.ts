@@ -634,7 +634,7 @@ export const TAP_MS = Math.round((1000 * WAIT_MS) / BASELINE_MS);
 const SEEN = `[
   location.hash,
   document.body.innerText,
-  [...document.querySelectorAll('[aria-expanded="true"], [aria-pressed="true"], [aria-checked="true"], .open, :disabled')].length,
+  [...document.querySelectorAll('[aria-expanded="true"], [aria-pressed="true"], [aria-checked="true"], [aria-selected="true"], .open, :disabled')].length,
 ].join("\\u0001")`;
 
 /** How long the page reads the same, with nothing of it busy, before a press's answer counts as settled: a fifth of `TAP_MS`. */
@@ -870,8 +870,8 @@ export async function switchChain(page: Page, name: string): Promise<void> {
     `[...document.querySelectorAll(".tabbar .tab")].find((tab) => tab.textContent?.includes("More"))?.click()`,
   );
   await page.waitFor(`document.querySelector("#moresheet") !== null`);
-  await page.clickText("#moresheet .chainrow [role=radio]", said);
-  await page.waitFor(`document.querySelector(".chainrow [aria-checked=true]")?.textContent === ${JSON.stringify(said)}`);
+  await page.clickText("#moresheet .chainrow [role=option]", said);
+  await page.waitFor(`document.querySelector(".chainrow [aria-selected=true]")?.textContent === ${JSON.stringify(said)}`);
   await page.evaluate(`document.querySelector("#moresheet > .prosopon-scrim").click()`);
   await page.waitFor(`document.querySelector("#moresheet") === null`);
 }

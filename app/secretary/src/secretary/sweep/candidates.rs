@@ -1,5 +1,5 @@
-//! The open list, swept: for each open todo, the later mail that plausibly bears on it, with why
-//! it was found typed.
+//! The open list, swept: for each open todo or standing card, the later mail that plausibly bears
+//! on it, with why it was found typed.
 //! Searches use what mail carries, never the todo's id, and age never gates; this module reads
 //! no clock and writes nothing.
 
@@ -87,24 +87,15 @@ pub enum Match {
     NamesReferent(Referent),
 }
 
-/// A later message that plausibly bears on one open todo.
+/// A later message that plausibly bears on what was searched for.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Candidate {
-    pub todo: TodoId,
     pub message: MessageHash,
-    /// When that message arrived, always strictly after the todo's `since`.
+    /// When that message arrived, always strictly after the bound searched from.
     pub at: Datetime,
     pub matched: Match,
-}
-
-#[derive(Debug, thiserror::Error)]
-pub enum SweepError {
-    #[error("searching for todo:{todo}: {source}")]
-    Corpus {
-        todo: String,
-        #[source]
-        source: CorpusError,
-    },
+    /// The address it says it is from, in lower case.
+    pub sender: String,
 }
 
 /// A sender header's search term: the address inside `<…>` when there is one, else the header
@@ -134,22 +125,29 @@ fn query_safe(text: &str) -> bool {
     !text.is_empty() && !text.contains(char::is_whitespace) && !text.contains('"')
 }
 
+/// The search for later mail of the thread `thread`.
+pub(super) fn of_thread(thread: &str) -> Option<(Match, Query)> {
+    if !query_safe(thread) {
+        return None;
+    }
+    let query = Query::new(format!("thread:{thread}")).ok()?;
+    Some((Match::SameThread, query))
+}
+
+/// The search for later mail from `sender`, a header or a bare address.
+pub(super) fn of_sender(sender: &str) -> Option<(Match, Query)> {
+    let term = sender_query_term(sender)?;
+    let query = Query::new(format!("from:{term}")).ok()?;
+    Some((Match::SameSender, query))
+}
+
 /// Every query [`candidates`] will run for one open todo, each paired with the [`Match`] a hit
 /// carries.
 fn queries_for(todo: &OpenTodo) -> Vec<(Match, Query)> {
     let mut out = Vec::new();
     if let Some(source) = &todo.source {
-        let thread = source.thread_id.as_str();
-        if query_safe(thread)
-            && let Ok(query) = Query::new(format!("thread:{thread}"))
-        {
-            out.push((Match::SameThread, query));
-        }
-        if let Some(term) = sender_query_term(source.sender.as_str())
-            && let Ok(query) = Query::new(format!("from:{term}"))
-        {
-            out.push((Match::SameSender, query));
-        }
+        out.extend(of_thread(source.thread_id.as_str()));
+        out.extend(of_sender(source.sender.as_str()));
     }
     for referent in referents_in(todo.body.as_str()) {
         if let Ok(query) = Query::new(referent.query_term()) {
@@ -248,52 +246,55 @@ fn parse_shown_timestamp(text: &str) -> Option<Datetime> {
     prodrome_data::instant::datetime_of(utc).ok()
 }
 
-/// For every open todo, the later mail that plausibly bears on it; proposes and writes nothing.
-pub fn candidates(
-    open: &[OpenTodo],
+/// The later mail `queries` find, strictly after `since`; proposes and writes nothing.
+///
+/// # Errors
+/// A search the corpus refuses.
+pub fn later(
+    since: Datetime,
+    queries: Vec<(Match, Query)>,
     corpus: &dyn Corpus,
     now: Datetime,
-) -> Result<Vec<Candidate>, SweepError> {
+) -> Result<Vec<Candidate>, CorpusError> {
     let mut found = Vec::new();
-    for todo in open {
-        for (matched, query) in queries_for(todo) {
-            let rows = corpus
-                .search(&query, None)
-                .map_err(|source| SweepError::Corpus {
-                    todo: todo.id.as_str().to_owned(),
-                    source,
-                })?;
-            for row in rows {
-                let Some(at) = row.timestamp.as_deref().and_then(parse_shown_timestamp) else {
-                    continue;
-                };
-                // Never after `now` either: a message a skewed clock dates in the future is not
-                // evidence yet.
-                if at <= todo.since || at > now {
-                    continue;
-                }
-                let Ok(message) = MessageHash::new(row.hash) else {
-                    continue;
-                };
-                found.push(Candidate {
-                    todo: todo.id.clone(),
-                    message,
-                    at,
-                    matched: matched.clone(),
-                });
+    for (matched, query) in queries {
+        for row in corpus.search(&query, None)? {
+            let Some(at) = row.timestamp.as_deref().and_then(parse_shown_timestamp) else {
+                continue;
+            };
+            // Never after `now` either: a message a skewed clock dates in the future is not
+            // evidence yet.
+            if at <= since || at > now {
+                continue;
             }
+            let Ok(message) = MessageHash::new(row.hash) else {
+                continue;
+            };
+            found.push(Candidate {
+                message,
+                at,
+                matched: matched.clone(),
+                sender: row.sender.to_lowercase(),
+            });
         }
     }
     // A total order, so the result is deterministic whatever order the corpus answered in.
     found.sort_by(|a, b| {
-        (a.todo.as_str(), a.at, a.message.as_str(), &a.matched).cmp(&(
-            b.todo.as_str(),
-            b.at,
-            b.message.as_str(),
-            &b.matched,
-        ))
+        (a.at, a.message.as_str(), &a.matched).cmp(&(b.at, b.message.as_str(), &b.matched))
     });
     Ok(found)
+}
+
+/// The later mail that plausibly bears on one open todo.
+///
+/// # Errors
+/// A search the corpus refuses.
+pub fn candidates(
+    todo: &OpenTodo,
+    corpus: &dyn Corpus,
+    now: Datetime,
+) -> Result<Vec<Candidate>, CorpusError> {
+    later(todo.since, queries_for(todo), corpus, now)
 }
 
 #[cfg(test)]
@@ -419,7 +420,7 @@ mod tests {
             Some(source("noreply@airline.example", "Your trip", "th1")),
             "check in for the flight",
         );
-        let found = candidates(&[todo], &corpus, dt(2026, 9, 10)).expect("candidates");
+        let found = candidates(&todo, &corpus, dt(2026, 9, 10)).expect("candidates");
         assert!(
             found.is_empty(),
             "the only message in the thread predates `created`, so absence of \
@@ -446,7 +447,7 @@ mod tests {
             Some(source("", "Your trip", "th1")),
             "check in for the flight",
         );
-        let found = candidates(&[todo], &corpus, dt(2026, 9, 10)).expect("candidates");
+        let found = candidates(&todo, &corpus, dt(2026, 9, 10)).expect("candidates");
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].message.as_str(), "bbbbbbbb");
         assert_eq!(found[0].matched, Match::SameThread);
@@ -470,7 +471,7 @@ mod tests {
         let created = dt(2026, 9, 5);
 
         let names_nothing = open("handwritten", created, None, "call the plumber sometime");
-        let empty = candidates(&[names_nothing], &corpus, dt(2026, 9, 10)).expect("candidates");
+        let empty = candidates(&names_nothing, &corpus, dt(2026, 9, 10)).expect("candidates");
         assert!(
             empty.is_empty(),
             "a source-less todo whose body names no referent yields nothing"
@@ -482,7 +483,7 @@ mod tests {
             None,
             "waiting on confirmation code AB12CD",
         );
-        let found = candidates(&[names_a_code], &corpus, dt(2026, 9, 10)).expect("candidates");
+        let found = candidates(&names_a_code, &corpus, dt(2026, 9, 10)).expect("candidates");
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].message.as_str(), "eeeeeeee");
         assert_eq!(

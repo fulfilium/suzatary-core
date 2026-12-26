@@ -1,4 +1,4 @@
-//! A sweep that files nothing: the same round over the same list, counting the cards.
+//! A sweep that writes no card: the same round over the same list, counting what it would.
 
 use super::evidence::Evidence;
 use super::{Bound, Heard, Run, hear};
@@ -27,9 +27,12 @@ pub struct DryRun {
     pub on_mail: usize,
     pub on_twin: usize,
     pub on_over: usize,
+    /// The standing cards shown with later mail, and how many of them the round would end.
+    pub standing: usize,
+    pub ended: usize,
 }
 
-/// Runs the round [`super::pass`] runs and files no card. `caps.conversations` takes the
+/// Runs the round [`super::pass`] runs, filing and ending no card. `caps.conversations` takes the
 /// round's transcript, so the caller hands it stores of its own to throw away.
 pub fn dry_run(
     caps: &Secretary<'_>,
@@ -39,6 +42,9 @@ pub fn dry_run(
     system: &str,
 ) -> Result<Run<DryRun>, Refusal> {
     let step = |id: &ConversationId, request: Request<SecretaryCall>, sent| {
+        if let SecretaryCall::CardSettled(_) = &request.call {
+            return Ok(VerbAnswer::from(serde_json::json!({ "ended": true })));
+        }
         let SecretaryCall::ProposeChanges(Chained(args)) = &request.call else {
             return crate::secretary::run(deployment, settables, chains, id, request, sent);
         };
@@ -79,5 +85,7 @@ fn counted(heard: &Heard) -> DryRun {
         on_mail: resting(|evidence| matches!(evidence, Evidence::Mail(_))),
         on_twin: resting(|evidence| matches!(evidence, Evidence::Twin(_))),
         on_over: resting(|evidence| matches!(evidence, Evidence::Over)),
+        standing: heard.list.cards.len(),
+        ended: heard.ended.len(),
     }
 }

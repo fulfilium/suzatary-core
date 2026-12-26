@@ -133,6 +133,7 @@ verb_names! {
     DraftNote = "draft_note": Proposes;
     TriageCards = "triage_cards": Reads;
     TriageWithdraw = "triage_withdraw": Settles;
+    CardSettled = "card_settled": Settles;
     // Write the box-local topic store, no chain and no proposal; a topic they may create was
     // written in a round with no words but the owner's, so their answers carry none but the owner's.
     AddTopics = "add_topics": Reads, Clean;

@@ -80,6 +80,8 @@ app.scene("at 150 percent text, Back from a row far down the list puts the list 
     const at = `({ scroll: Math.round(window.scrollY), top: Math.round(document.querySelector('${rowTitle(pick)}').getBoundingClientRect().top) })`;
     const before = await app.page.evaluate<{ scroll: number; top: number }>(at);
     assert.ok(before.scroll > height, `the row is more than a window down the list: ${before.scroll}`);
+    const heights = await app.page.evaluate<number[]>(`[...document.querySelectorAll('.rowopen[data-todo="${pick}"] .rowacts > *')].map((b) => b.getBoundingClientRect().height)`);
+    assert.ok(heights.length > 1 && heights.every((h) => h >= 44), `each act of the opened row is a finger high: ${heights.join(", ")}`);
     await app.page.click(link);
     await app.page.waitFor(`document.querySelector(".todoview") !== null`, { timeout: 20000 });
     await app.page.evaluate(SETTLED);
@@ -96,9 +98,11 @@ app.scene("at 150 percent text, Back from a row far down the list puts the list 
 app.scene("a deep link is a route printed, and its back is the fallback in its place", async () => {
   await app.page.navigate("about:blank");
   await app.page.navigate(`${BASE}/#/todo/${todos.urgent.id}`);
-  await app.page.waitFor(`document.querySelector(".prosopon-tilelines .prosopon-crumbs .back") !== null`, { timeout: 20000 });
+  await app.page.waitFor(`document.querySelector(".prosopon-tilelines .prosopon-crumbs .back") !== null && document.querySelector(".prosopon-tile .todoview") !== null`, { timeout: 20000 });
   assert.equal(await app.page.evaluate<string>(`location.hash`), `#/todo/${todos.urgent.id}`);
   const length = await app.page.evaluate<number>(`history.length`);
+  const [back = 0, page = 0] = await app.page.evaluate<number[]>(`[".prosopon-tilelines .prosopon-crumbs .back", ".prosopon-tile .todoview"].map((at) => document.querySelector(at).getBoundingClientRect().left)`);
+  assert.ok(back <= page, `the way back starts no further in than the page under it: ${back}, ${page}`);
   await app.page.click(".prosopon-tilelines .prosopon-crumbs .back");
   await app.page.waitFor(`location.hash === "#/" && ${listed}`);
   assert.equal(await app.page.evaluate<number>(`history.length`), length, "nothing lay behind the link, so back wrote no entry");

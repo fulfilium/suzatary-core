@@ -493,9 +493,9 @@ header::before {
   display: none !important;
 }
 
-/* The one focus ring, which is also the keyboard's cursor (web/src/shell/keys.ts). */
+/* The library draws the one focus ring, which is also the keyboard's cursor (web/src/shell/keys.ts); here it stands off
+   what it rings. */
 :focus-visible {
-  outline: 2px solid var(--act);
   outline-offset: 2px;
   border-radius: var(--r-control);
 }
@@ -1761,6 +1761,7 @@ body:has(#view.prosopon-tiled) > header {
 .prosopon-tilelines > .prosopon-crumbs {
   max-width: var(--m-reading);
   margin: 0 auto;
+  padding-inline: 0;
 }
 
 .crumbafter {
@@ -1770,11 +1771,6 @@ body:has(#view.prosopon-tiled) > header {
   min-height: var(--tap);
   margin-left: auto;
   color: var(--act);
-}
-
-.prosopon-crumbs {
-  display: flex;
-  align-items: center;
 }
 
 /* ---------------------------------------------------------------- rendered
@@ -3648,12 +3644,6 @@ h1[tabindex="-1"]:focus {
   background: var(--chosen);
 }
 
-.composesend:focus-visible,
-.composeattach:focus-visible {
-  outline: 2px solid var(--act);
-  outline-offset: 2px;
-}
-
 /* Photos: attached photos show as thumbnails
    above the field, and a turn's photos as a row under its words, each opening
    full size. */
@@ -4659,6 +4649,7 @@ h1[tabindex="-1"]:focus {
 .capsule {
   display: inline-flex;
   align-items: center;
+  min-height: var(--tap);
   gap: var(--s-1h);
   padding: 0 var(--s-apart);
   border: 2px solid var(--edge);

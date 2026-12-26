@@ -90,12 +90,12 @@ pub(crate) enum Event {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-struct One {
+pub(crate) struct One {
     pull: Pull,
     fetch: Fetch,
 }
 
-const IDLE: One = One {
+pub(crate) const IDLE: One = One {
     pull: Pull::Idle,
     fetch: Fetch::Idle,
 };
@@ -109,7 +109,7 @@ pub(crate) struct Bar {
 }
 
 impl One {
-    fn step(self, event: Event) -> One {
+    pub(crate) fn step(self, event: Event) -> One {
         match event {
             Event::Piece { size, weight } => One {
                 pull: self.pull.piece(size, weight),
@@ -134,7 +134,7 @@ impl One {
         }
     }
 
-    fn bar(self) -> Option<Bar> {
+    pub(crate) fn bar(self) -> Option<Bar> {
         let (pulled, pull) = match self.pull {
             Pull::Idle => (0, 0),
             Pull::Pulling { needed, lacking } => (needed - lacking.get(), needed),
@@ -152,15 +152,15 @@ impl One {
 
 /// Each store's sync, by the host's key; a key never told is idle.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct Progress<K: Ord + Copy>(BTreeMap<K, One>);
+pub(crate) struct Progress<K: Ord + Clone>(BTreeMap<K, One>);
 
-impl<K: Ord + Copy> Default for Progress<K> {
+impl<K: Ord + Clone> Default for Progress<K> {
     fn default() -> Self {
         Progress(BTreeMap::new())
     }
 }
 
-impl<K: Ord + Copy> Progress<K> {
+impl<K: Ord + Clone> Progress<K> {
     pub(crate) fn step(&mut self, store: K, event: Event) {
         let one = self.0.get(&store).copied().unwrap_or(IDLE).step(event);
         if one == IDLE {
@@ -175,7 +175,7 @@ impl<K: Ord + Copy> Progress<K> {
     pub(crate) fn bars(&self) -> Vec<(K, Bar)> {
         self.0
             .iter()
-            .filter_map(|(store, one)| one.bar().map(|bar| (*store, bar)))
+            .filter_map(|(store, one)| one.bar().map(|bar| (store.clone(), bar)))
             .collect()
     }
 }

@@ -8,22 +8,25 @@ import type { Sheets } from "./keyboard";
 import { THEMES, type Theme, labelFor, setTheme } from "../app/theme";
 
 export namespace nav {
-  /** One `components::Choice` of buttons, the radio pattern, as the pages' `Choice` draws it. */
+  /** One `components::Choice` of buttons, in the markup the pages' `Choice` prints: a listbox, whose chosen option does nothing
+   * when pressed. */
   function choice(said: string, options: readonly { label: string; here: boolean; pick: () => void }[]): HTMLElement {
     return el(
       "div",
-      { class: names.of("choice"), role: "radiogroup", "aria-label": said },
+      { class: names.of("choice"), role: "listbox", "aria-label": said },
       ...options.map((o) =>
         el(
           "button",
           {
             type: "button",
             class: names.of("tap"),
-            role: "radio",
-            "aria-checked": o.here ? "true" : "false",
-            onclick: () => {
-              o.pick();
-            },
+            role: "option",
+            "aria-selected": o.here ? "true" : "false",
+            onclick: o.here
+              ? undefined
+              : () => {
+                  o.pick();
+                },
           },
           o.label,
         ),
@@ -123,7 +126,7 @@ export namespace nav {
     // A theme picked from the sheet redraws it; the keyboard stays on the pick it made.
     const picking = (document.activeElement?.closest(".themerow") ?? null) !== null;
     stands.querySelector(names.at(".sheet"))?.replaceChildren(...sheet.childNodes);
-    if (picking) stands.querySelector<HTMLElement>('.themerow [aria-checked="true"]')?.focus();
+    if (picking) stands.querySelector<HTMLElement>('.themerow [aria-selected="true"]')?.focus();
   }
 
   /** Put `now` in the bar and in the More sheet. A toggle of the sheet alone keeps the bar's nodes. */

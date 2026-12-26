@@ -14,8 +14,8 @@ import type {
 } from "../wire/generated/wire"
 import type { BlockDrawing } from "../wire/generated/wire"
 import type { Dressed, Held, Offset, Revision, Streamed, Days, Talk, UnsentRead, Windowed as PageWindow } from "../wire/generated/pages"
-import type { AnsweredBlock, AskedWindow, ChainStore, Chains, Core, Drawing, Beside, Setting, Standing, Window, Withheld, Spellable } from "./core"
-import { TITLES_SCOPE, WHOLE_SCOPE, conversationScope } from "./core"
+import type { AnsweredBlock, AskedWindow, ChainStore, Chains, Core, Drawing, Beside, Setting, Standing, Window, Withheld, Spellable, SyncTold } from "./core"
+import { TITLES_SCOPE, WHOLE_SCOPE, barsToldIn, conversationScope } from "./core"
 import replicasync from "../prodrome/replicasync"
 import {
   barOf,
@@ -45,6 +45,7 @@ import {
   thirtyOf,
 } from "./core"
 import chainsync from "./chainsync"
+import literals from "./literals"
 import type topics from "./topics"
 import excluded from "./excluded"
 import type heads from "../prodrome/heads"
@@ -233,10 +234,16 @@ export namespace questions {
       const all = toldIn(leftOut, reader, left)
       if (all !== null) say({ type: "Left", left: all })
     }
+    const bars = new core.Bars()
+    const synced = (event: SyncTold): void => {
+      const lines = barsToldIn(bars, event)
+      if (lines !== null) say({ type: "Bars", lines })
+    }
     const chains = chainsync.of(core, {
       told,
       said: say,
       refused: why => say({ type: "Refused", why }),
+      synced,
       sweep: () => stores.sweep(),
     })
     const set: Chains = new core.Chains()
@@ -250,8 +257,10 @@ export namespace questions {
           .catch((): Listed => ({ type: "Unheld" }))
           .then(listed => ({ listed, wrote })),
       )
-    const heldUnder = (c: chainsync.Chain): readonly string[] | null => (c.sync.sync.landed() ? (policyOf(c.store)?.untrusted ?? null) : null)
-    const allReadable = (): Promise<readonly chainsync.Chain[]> => Promise.all(chains.held().map(c => chains.readable(c.name).catch(() => chains.ready(c.name))))
+    // A chain that still lacks objects is not read, only said to be unheld: the sync mark says what it waits for.
+    const heldUnder = (c: chainsync.Chain): readonly string[] | null => (c.sync.sync.landed() && literals.lacking(c.store) === 0 ? (policyOf(c.store)?.untrusted ?? null) : null)
+    const tried = (name: string): Promise<chainsync.Chain> => chains.readable(name).catch(() => chains.ready(name))
+    const allReadable = (): Promise<readonly chainsync.Chain[]> => Promise.all(chains.held().map(c => tried(c.name)))
     const setNow = (): string => {
       const held = chains.held()
       const { set: named, changed } = movedIn(session, held.map((c): readonly [string, number] => [c.name, c.store.version()]))
@@ -272,7 +281,7 @@ export namespace questions {
         ),
       ).then(allReadable)
     const heldNames = (): string[] => chains.held().flatMap(c => (heldUnder(c) === null ? [] : [c.name]))
-    const chain = (name: string): Promise<chainsync.Chain> => chains.readable(name).then(c => allReadable().then(() => c))
+    const chain = (name: string): Promise<chainsync.Chain> => tried(name).then(c => allReadable().then(() => c))
 
     const held = new core.Lines()
     let admit: rendered.Admit | null = null
@@ -281,7 +290,7 @@ export namespace questions {
       kept: rows => admit?.kept(rows) ?? [],
       behind: () => admit?.behind() ?? Promise.resolve(),
     })
-    const stores = storeset.of(core, held, say, told, blocks, chains.owners)
+    const stores = storeset.of(core, held, say, told, blocks, chains.owners, synced)
     decided(stores.decisions)
     const sync = stores.lines
     const readFrame = storeevents.reader()
@@ -368,9 +377,9 @@ export namespace questions {
     }
 
     const listed = (c: chainsync.Chain, at: string | null): Listed => {
+      setNow()
       const untrusted = heldUnder(c)
       if (untrusted === null) return { type: "Unheld" }
-      setNow()
       return { type: "Read", fold: listOf(todosOf(c), at, untrusted, c.name, set), settled: c.store.settled(), unsent: unsentIn(c.store) }
     }
 

@@ -177,8 +177,8 @@ app.scene("a shared link opens the list with the sheet prefilled, once", async (
 
 const pickTheme = async (label: string): Promise<void> => {
   await openMore();
-  await app.page.clickText("#moresheet .themerow [role=radio]", label);
-  await app.page.waitFor(`document.querySelector("#moresheet .themerow [aria-checked=true]")?.textContent === ${JSON.stringify(label)}`);
+  await app.page.clickText("#moresheet .themerow [role=option]", label);
+  await app.page.waitFor(`document.querySelector("#moresheet .themerow [aria-selected=true]")?.textContent === ${JSON.stringify(label)}`);
   await app.page.evaluate(`document.querySelector("#moresheet > .prosopon-scrim").click()`);
   await app.page.waitFor(`document.querySelector("#moresheet") === null`);
 };

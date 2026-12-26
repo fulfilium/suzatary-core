@@ -1,8 +1,10 @@
-//! The open list, swept: one secretary round over every open todo, whose only write is a
-//! `propose_changes` that a `evidence::Claim` admits: one todo closed, or one situation
-//! repriced, on evidence that round showed.
+//! The open list, swept: one secretary round over every open todo and standing card. It writes
+//! two things: a `propose_changes` that a `evidence::Claim` admits (one todo closed, or one
+//! situation repriced, on evidence that round showed), and a `card_settled` that ends one card
+//! on a mail the round showed for it.
 
 pub mod candidates;
+mod cards;
 mod day;
 mod evidence;
 mod prior;
@@ -12,7 +14,6 @@ mod wording;
 pub use rehearsal::{DryRun, dry_run};
 
 use std::cell::RefCell;
-use std::collections::BTreeMap;
 
 use serde_json::{Map, Value};
 use suzatary_lines::secretary::conversations;
@@ -30,6 +31,7 @@ use crate::conversation::round::{Rules, Sink};
 use crate::secretary::Secretary;
 use crate::verb::{Chained, Request, Verb};
 use candidates::{Candidate, Match, OpenTodo, Shown, Subject};
+use cards::Card;
 use evidence::Claim;
 use prior::Prior;
 use prodrome_data::event::TodoId;
@@ -37,6 +39,7 @@ use prodrome_data::instant::instant_of;
 use prodrome_data::instant::iso;
 use suzatary_base::capability::Datetime;
 use suzatary_base::conversation_id::{ConversationId, Daily};
+use suzatary_base::reference::{MailHash, ProposalRef};
 use suzatary_base::refusal::{Refusal, shown as quoted};
 use suzatary_connect::deployment::Deployment;
 use suzatary_connect::settings::Settables;
@@ -50,10 +53,10 @@ use suzatary_record::level::Level;
 use suzatary_record::record::TodoEvent;
 use suzatary_signatures::believed::one_outcome;
 
-/// At most this many candidates per todo, in [`Match`] rank order then newest first.
+/// At most this many candidates per todo or card, in [`Match`] rank order then newest first.
 pub(crate) const PER_TODO: usize = 6;
 
-/// At most this many todos' mail per round, freshest first; the rest wait a day.
+/// At most this many todos' mail, and as many cards', per round, freshest first; the rest wait a day.
 pub(crate) const PER_ROUND: usize = 15;
 
 /// The most characters of one message the round pre-loads; the model can still call `show`.
@@ -62,11 +65,15 @@ pub(crate) const CLIP_CHARS: usize = 4000;
 /// The most characters of a todo's body on its line of the list; the model can still read it whole.
 const LINE_CHARS: usize = 300;
 
-/// The verbs this round may call: every `Reads` verb plus `propose_changes`, derived from
+/// The verbs this round may call: every `Reads` verb plus its two writes, derived from
 /// each verb's declared [`Effect`] so a new write cannot join.
 pub(crate) const SURFACE: Subset = Subset {
     allows: |verb| {
-        verb.class().powers().effect == Effect::Reads || verb == SecretaryVerb::ProposeChanges
+        verb.class().powers().effect == Effect::Reads
+            || matches!(
+                verb,
+                SecretaryVerb::ProposeChanges | SecretaryVerb::CardSettled
+            )
     },
     refuses: |called, listed| {
         Refusal::not_found(format!(
@@ -75,6 +82,13 @@ pub(crate) const SURFACE: Subset = Subset {
         ))
     },
 };
+
+/// Heads the standing cards, on the days that have some.
+const CARDS_HEADER: &str = "## Standing cards with later mail\n\nEach card below still waits for \
+                            the person's tap. When one of its later mails SAYS that the thing is \
+                            over (cancelled, moved, already done), call `card_settled` with that \
+                            card and that `mail:<hash>`. A mail that only bears on it is not \
+                            enough: when in doubt, leave it.\n\n";
 
 const ASK_HEADER: &str = "Below is the whole open list, one line for each todo, and then each \
                           todo or situation with later mail that might bear on it, with that \
@@ -97,7 +111,7 @@ const ASK_HEADER: &str = "Below is the whole open list, one line for each todo, 
                           plainly shows that its state is not that level, `reprice` it: `level` \
                           the new level as a whole percentage against the anchors in \
                           SECRETARY.md, `rationale` the reason, and the mail in `sources`. Each \
-                          card is one `propose_changes` that closes ONE todo or reprices ONE \
+                          card you propose is one `propose_changes` that closes ONE todo or reprices ONE \
                           situation, with a `why` in a sentence. Age is no evidence. When you are \
                           not sure, propose nothing: most days end with no card.";
 
@@ -113,6 +127,8 @@ pub(crate) struct Listed {
 pub(crate) struct Bounded {
     /// Every open todo, and each situation with mail: the freshest mail first.
     pub listed: Vec<Listed>,
+    /// The standing cards with later mail, the freshest first.
+    pub cards: Vec<Card>,
     /// How many had any candidate before [`PER_ROUND`] applied.
     pub considered: usize,
 }
@@ -137,31 +153,67 @@ impl Bounded {
         self.listed.iter().filter(|listed| !listed.mail.is_empty())
     }
 
-    /// Whether any card could be admitted at all.
+    /// That this round showed `mail` for `card`, so it came after the card was filed.
+    fn shown(&self, card: &ProposalRef, mail: &MailHash) -> Result<(), Refusal> {
+        self.cards
+            .iter()
+            .any(|one| {
+                one.reference == *card && one.mail.iter().any(|found| found.message == *mail)
+            })
+            .then_some(())
+            .ok_or_else(|| {
+                Refusal::bad_request(format!(
+                    "mail:{} was not shown for {card}: end a card only on one of its own later \
+                     mails",
+                    mail.as_str()
+                ))
+            })
+    }
+
+    /// Whether anything could be proposed or ended at all.
     fn holds_a_question(&self) -> bool {
-        self.with_mail().next().is_some()
+        !self.cards.is_empty()
+            || self.with_mail().next().is_some()
             || self.todos().any(|(_, shown)| shown.over.is_some())
             || self.todos().nth(1).is_some()
     }
 }
 
-fn bound(mut listed: Vec<Listed>) -> Bounded {
-    for one in &mut listed {
-        one.mail
-            .sort_by(|a, b| a.matched.cmp(&b.matched).then(b.at.cmp(&a.at)));
-        one.mail.truncate(PER_TODO);
+/// Ranks each item's mail, keeps the best [`PER_TODO`], and leaves mail to the [`PER_ROUND`]
+/// items whose best is freshest, which come first.
+fn ranked<T>(items: Vec<T>, mail: fn(&mut T) -> &mut Vec<Candidate>) -> Vec<T> {
+    let mut keyed: Vec<_> = items
+        .into_iter()
+        .map(|mut one| {
+            let found = mail(&mut one);
+            found.sort_by(|a, b| a.matched.cmp(&b.matched).then(b.at.cmp(&a.at)));
+            found.truncate(PER_TODO);
+            // The first candidate is now the best, and an item with none sorts last.
+            (found.first().map(|best| best.at), one)
+        })
+        .collect();
+    keyed.sort_by_key(|(at, _)| std::cmp::Reverse(*at));
+    let mut items: Vec<T> = keyed.into_iter().map(|(_, one)| one).collect();
+    for late in items.iter_mut().skip(PER_ROUND) {
+        mail(late).clear();
     }
+    items
+}
+
+fn bound(listed: Vec<Listed>, cards: Vec<Card>) -> Bounded {
     let considered = listed.iter().filter(|one| !one.mail.is_empty()).count();
-    // After the sort each todo's first candidate is its best, and a todo with none sorts last.
-    listed.sort_by_key(|one| std::cmp::Reverse(one.mail.first().map(|candidate| candidate.at)));
-    for late in listed.iter_mut().skip(PER_ROUND) {
-        late.mail.clear();
-    }
+    let mut listed = ranked(listed, |one| &mut one.mail);
     listed.retain(|one| match &one.todo.subject {
         Subject::Todo(_) => true,
         Subject::Situation { .. } => !one.mail.is_empty(),
     });
-    Bounded { listed, considered }
+    let mut cards = ranked(cards, |one| &mut one.mail);
+    cards.retain(|one| !one.mail.is_empty());
+    Bounded {
+        listed,
+        cards,
+        considered,
+    }
 }
 
 fn clip(text: &str) -> String {
@@ -179,6 +231,8 @@ pub struct Swept {
     /// How many times the model was asked; zero when the list held no question.
     pub rounds: usize,
     pub proposed: Vec<(usize, suzatary_conversations::secretary::store::Standing)>,
+    /// The cards a later mail had settled.
+    pub ended: Vec<ProposalRef>,
 }
 
 /// One sweep pass: the conversations that do not read are named in today's review first, so a
@@ -226,6 +280,7 @@ fn sweep(
         stored: heard.stored,
         rounds: heard.rounds,
         proposed,
+        ended: heard.ended,
     }))
 }
 
@@ -242,6 +297,7 @@ struct Heard {
     list: Bounded,
     turn_chars: usize,
     claims: Vec<Claim>,
+    ended: Vec<ProposalRef>,
 }
 
 /// One round over the open list of the first chain, each admitted request run by `step`. A list
@@ -272,6 +328,7 @@ fn hear(
             list,
             turn_chars: 0,
             claims: Vec::new(),
+            ended: Vec::new(),
         }));
     }
     let already = round.open(caps)?.proposals.len();
@@ -285,7 +342,15 @@ fn hear(
     )?;
 
     let asked = RefCell::new((prior, Vec::new()));
+    let ended = RefCell::new(Vec::new());
     let run = |request: Request<SecretaryCall>, sent| {
+        if let SecretaryCall::CardSettled(args) = &request.call {
+            let (card, mail) = args.asked()?;
+            list.shown(&card, &mail)?;
+            let answer = step(&id, request, sent)?;
+            ended.borrow_mut().push(card);
+            return Ok(answer);
+        }
         let SecretaryCall::ProposeChanges(Chained(args)) = &request.call else {
             return step(&id, request, sent);
         };
@@ -329,6 +394,7 @@ fn hear(
     }
     let (_, claims) = asked.into_inner();
     Ok(Run::Done(Heard {
+        ended: ended.into_inner(),
         stored: conversations::read(caps.conversations, &id)?,
         already,
         rounds: answered.map_or(0, |answered| answered.rounds),
@@ -338,8 +404,8 @@ fn hear(
     }))
 }
 
-/// The open list of `chain` without what a waiting card would settle, and what the owner was
-/// asked about it.
+/// The open list of `chain` without what a waiting card would settle, the standing cards with
+/// later mail, and what the owner was asked.
 fn gather(chain: &Bound<'_>, zone: suzatary_base::zone::Zone) -> Result<(Bounded, Prior), Refusal> {
     let now = chain.caps.clock.now();
     let today = zone.day(instant_of(now));
@@ -348,11 +414,8 @@ fn gather(chain: &Bound<'_>, zone: suzatary_base::zone::Zone) -> Result<(Bounded
     let records = suzatary_record::decoration::records_of(nodes);
     let events = suzatary_todo::view::events_of(nodes);
     let worded = wording::worded(&events, &chain.policy.untrusted, zone);
-    let prior = Prior::of(
-        chain.name,
-        suzatary_inbox::secretary::inbox::fold(chain.caps.inbox)?.objects(),
-        &worded,
-    );
+    let inbox = suzatary_inbox::secretary::inbox::fold(chain.caps.inbox)?;
+    let prior = Prior::of(chain.name, inbox.objects(), &worded);
     let mut open = Vec::new();
     for entry in prodrome_reading::view::entries(nodes, &sides.1, now, &chain.policy.untrusted)
         .map_err(|failed| Refusal::internal(failed.to_string()))?
@@ -406,28 +469,16 @@ fn gather(chain: &Bound<'_>, zone: suzatary_base::zone::Zone) -> Result<(Bounded
         });
     }
 
-    let found = candidates::candidates(&open, chain.caps.corpus, now)
-        .map_err(|failed| Refusal::internal(failed.to_string()))?;
-    let mut grouped: BTreeMap<TodoId, Vec<Candidate>> = BTreeMap::new();
-    for candidate in found {
-        if prior
-            .mail_answered(&candidate.todo)
-            .is_none_or(|answered| candidate.at > answered)
-        {
-            grouped
-                .entry(candidate.todo.clone())
-                .or_default()
-                .push(candidate);
-        }
+    let mut listed = Vec::with_capacity(open.len());
+    for todo in open {
+        let mut mail = candidates::candidates(&todo, chain.caps.corpus, now)
+            .map_err(|failed| Refusal::internal(failed.to_string()))?;
+        let answered = prior.mail_answered(&todo.id);
+        mail.retain(|found| answered.is_none_or(|answered| found.at > answered));
+        listed.push(Listed { todo, mail });
     }
-    let listed = open
-        .into_iter()
-        .map(|todo| Listed {
-            mail: grouped.remove(&todo.id).unwrap_or_default(),
-            todo,
-        })
-        .collect();
-    Ok((bound(listed), prior))
+    let cards = cards::standing(inbox.objects(), chain.caps.mail, chain.caps.corpus, now)?;
+    Ok((bound(listed, cards), prior))
 }
 
 /// The floor a todo's evidence must be after: the start of its `created` day, or its latest
@@ -484,27 +535,48 @@ fn user_turn(
             ),
         };
         for candidate in mail {
-            let mut args = Map::new();
-            args.insert("id".to_owned(), Value::from(candidate.message.as_str()));
-            let (loaded, refused) =
-                match super::call(deployment, settables, chains, id, Show::NAME, &args) {
-                    Ok(super::verb_answer::VerbAnswer { value, .. }) => {
-                        (clip(&readable(&value)), false)
-                    }
-                    Err(refusal) => (refusal.message().to_owned(), true),
-                };
-            let _ = write!(
-                out,
-                "- candidate mail:{} at {} ({}{}):\n{}\n\n",
-                candidate.message.as_str(),
-                iso(instant_of(candidate.at)),
-                match_word(&candidate.matched),
-                if refused { ", show refused" } else { "" },
-                loaded,
-            );
+            out.push_str(&loaded(deployment, settables, chains, id, candidate));
+        }
+    }
+    if !gathered.cards.is_empty() {
+        out.push_str(CARDS_HEADER);
+    }
+    for card in &gathered.cards {
+        let _ = write!(
+            out,
+            "### {}\nfiled {}\n\n{}\n\n",
+            card.reference,
+            iso(instant_of(card.filed)),
+            withheld(card.said.as_str()),
+        );
+        for candidate in &card.mail {
+            out.push_str(&loaded(deployment, settables, chains, id, candidate));
         }
     }
     out
+}
+
+/// One later mail as the round reads it.
+fn loaded(
+    deployment: &Deployment,
+    settables: &Settables,
+    chains: &[Bound<'_>],
+    id: &ConversationId,
+    candidate: &Candidate,
+) -> String {
+    let mut args = Map::new();
+    args.insert("id".to_owned(), Value::from(candidate.message.as_str()));
+    let (text, refused) = match super::call(deployment, settables, chains, id, Show::NAME, &args) {
+        Ok(super::verb_answer::VerbAnswer { value, .. }) => (clip(&readable(&value)), false),
+        Err(refusal) => (refusal.message().to_owned(), true),
+    };
+    format!(
+        "- candidate mail:{} at {} ({}{}):\n{text}\n\n",
+        candidate.message.as_str(),
+        iso(instant_of(candidate.at)),
+        match_word(&candidate.matched),
+        if refused { ", show refused" } else { "" },
+    )
 }
 
 /// One todo as a line of the list, named as `sources` would name it.
@@ -617,16 +689,13 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_sweep_allows_reads_and_propose_changes_and_nothing_else() {
+    fn the_sweep_allows_reads_propose_changes_and_card_settled() {
         for &verb in SecretaryVerb::ALL {
             let expected = match verb.class().powers().effect {
                 Effect::Reads => true,
                 Effect::Proposes => verb.name() == "propose_changes",
-                Effect::Binds(_)
-                | Effect::Settles
-                | Effect::Syncs
-                | Effect::Pulls
-                | Effect::Watches => false,
+                Effect::Settles => verb.name() == "card_settled",
+                Effect::Binds(_) | Effect::Syncs | Effect::Pulls | Effect::Watches => false,
             };
             assert_eq!((SURFACE.allows)(verb), expected, "{verb}");
         }

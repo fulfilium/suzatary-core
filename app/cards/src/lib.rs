@@ -7,6 +7,7 @@ pub mod notify;
 pub mod secretary {
     pub mod afresh;
     mod answered;
+    pub use answered::named_thread;
     mod booked;
     pub mod bootstrap;
     pub mod connections;
