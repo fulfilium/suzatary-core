@@ -1,6 +1,7 @@
 //! The box's interpreters, opened once from the instance; each effect's is built here alone.
 
 use crate::commands::mail;
+use crate::declared_health::DeclaredHealth;
 use crate::instance::InstanceEdits;
 use std::collections::BTreeSet;
 use std::sync::Arc;
@@ -221,7 +222,7 @@ pub struct Opened {
     pub(crate) drive: DriveAccess,
     pub(crate) junk: Junk,
     pub(crate) sync: suzatary_io_mail::mail_sync::Timer,
-    pub(crate) health: suzatary_io_local::source_health::Health,
+    pub(crate) health: DeclaredHealth,
     pub(crate) older: crate::interpreters::Older,
     pub(crate) uploads: suzatary_io_local::attachments::AttachmentStore,
     pub(crate) upload_index: suzatary_io_local::upload_index::UploadIndexFiles,
@@ -260,7 +261,7 @@ impl Opened {
             drive: DriveAccess::of(instance),
             junk: chosen::junk(instance),
             sync: chosen::mail_sync(instance),
-            health: instance.source_health(),
+            health: DeclaredHealth::of(instance),
             older: chosen::older(instance),
             uploads: chosen::upload_store(instance),
             upload_index: chosen::upload_index(instance),
