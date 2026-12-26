@@ -1,0 +1,1 @@
+Change(genesis='66602cd0dec37d58d03eec9518ca805a7ac38ea912d2b0c366a0b67b4b9f50b6', deps=('1da5f57bd8c1e50d86e4a14ff2bc731aac6dbe6882c637a35dac4467675162e0',), event=Governs(decision='opensweep', at=datetime(2026, 12, 26, 0, 0, 0), actor='assistant', areas=('app/secretary', 'app/triage')))
