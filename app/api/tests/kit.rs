@@ -41,7 +41,7 @@ pub fn ada() -> Actor {
 
 /// The box's `answers` to a post `tab` has just made, each write in the turn `tab` holds it in.
 pub fn heard(tab: &mut HeldReplica, answers: Vec<(Hash, Answer)>) -> (Vec<Own<OwnLine>>, Moved) {
-    let turn = |name: &Hash| (name.clone(), tab.own().turn(name));
+    let turn = |name: &Hash| (*name, tab.own().turn(name));
     let posted = answers.iter().map(|(name, _)| turn(name)).collect();
     tab.answered(&posted, answers)
 }
