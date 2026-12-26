@@ -43,6 +43,7 @@ pub mod wire {
     //! The web's payloads that every crate names.
     pub mod base;
 }
+pub mod wording;
 pub mod words;
 pub mod writer;
 pub mod zone;

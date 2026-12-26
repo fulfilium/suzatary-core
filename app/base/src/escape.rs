@@ -134,25 +134,6 @@ fn unescape_with(source: &str, specials: &[char]) -> Result<String, EscapeError>
     Ok(out)
 }
 
-/// No unescaped special, as a predicate over one string: every special is immediately preceded
-/// by an odd-length run of backslashes, and every other run of backslashes is even.
-#[must_use]
-pub fn no_unescaped_special(image: &str, specials: &[char]) -> bool {
-    let mut backslashes = 0usize;
-    for c in image.chars() {
-        if c == '\\' {
-            backslashes += 1;
-            continue;
-        }
-        let escaped = !backslashes.is_multiple_of(2);
-        if specials.contains(&c) != escaped {
-            return false;
-        }
-        backslashes = 0;
-    }
-    backslashes.is_multiple_of(2)
-}
-
 /// Typst markup source → one line of plain text for reading, never for rendering.
 ///
 /// A call gives the text of its content blocks (`#link("u")[t]` → `t`), else its strings.
@@ -346,6 +327,24 @@ fn read_quoted(chars: &[char], at: usize) -> (String, usize) {
 mod tests {
     use super::*;
     use proptest::prelude::*;
+
+    /// No unescaped special, as a predicate over one string: every special is immediately preceded
+    /// by an odd-length run of backslashes, and every other run of backslashes is even.
+    fn no_unescaped_special(image: &str, specials: &[char]) -> bool {
+        let mut backslashes = 0usize;
+        for c in image.chars() {
+            if c == '\\' {
+                backslashes += 1;
+                continue;
+            }
+            let escaped = !backslashes.is_multiple_of(2);
+            if specials.contains(&c) != escaped {
+                return false;
+            }
+            backslashes = 0;
+        }
+        backslashes.is_multiple_of(2)
+    }
 
     /// A structural character not backslashed here is one an email can use to leave its field.
     #[test]

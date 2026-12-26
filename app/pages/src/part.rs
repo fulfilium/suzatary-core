@@ -1,7 +1,6 @@
 //! The parts a page names and the host draws (`web/src/pages/parts.ts`).
 
 use serde::Serialize;
-use suzatary_base::answer::Kind;
 use suzatary_base::thirty::{Drawn, Fork};
 use suzatary_topics::wire::topics::Speaker;
 use ts_rs::TS;
@@ -25,7 +24,10 @@ pub enum Part {
         html: Option<String>,
         text: String,
         class: String,
-        kind: Option<Kind>,
+    },
+    /// One block of a model's answer.
+    Answer {
+        words: crate::worded::Worded,
     },
     /// A stranger's or a model's words, as text nodes, links and chips.
     Prose {
@@ -112,12 +114,7 @@ pub(crate) enum ProseRun {
     Text {
         text: String,
     },
-    Reference {
-        class: String,
-        href: Option<String>,
-        words: String,
-        state: Option<String>,
-    },
+    Reference(ReferenceRun),
     /// Linked only in the box's own words: a crafted mail could aim a model's at a tap.
     Url {
         url: String,
@@ -134,6 +131,15 @@ pub(crate) enum ProseRun {
         size: String,
         reach: HeldReach,
     },
+}
+
+/// A reference as the words of what it names, and the place it leads to where it has one.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+pub(crate) struct ReferenceRun {
+    pub(crate) class: String,
+    pub(crate) href: Option<String>,
+    pub(crate) words: String,
+    pub(crate) state: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
