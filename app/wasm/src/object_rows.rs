@@ -36,6 +36,16 @@ pub(crate) trait Opened: Schema {
     fn vocabulary() -> Self::Vocabulary;
 }
 
+/// Why the standing objects make no reading.
+#[derive(Debug, thiserror::Error)]
+pub(crate) enum Unread {
+    /// This many objects are not on this device yet: nothing is wrong, and a fetch brings them.
+    #[error("this store waits for {0} objects not on this device yet")]
+    Waiting(usize),
+    #[error("{0}")]
+    Damaged(String),
+}
+
 /// A standing object as a reading takes it: its name, its literal, and the box's words where the
 /// box refused it.
 pub(crate) type Standing<'s> = (&'s Hash, &'s str, Option<&'s str>);
@@ -46,7 +56,7 @@ pub(crate) type Standing<'s> = (&'s Hash, &'s str, Option<&'s str>);
 pub(crate) struct Store<E: Opened, N = Object, const SIGNATURES: bool = false> {
     replica: Objects<N>,
     prints: Prints,
-    read: OnceCell<Result<Replica<E>, String>>,
+    read: OnceCell<Result<Replica<E>, Unread>>,
     pub(crate) folded: OnceCell<E::Folded>,
     version: u32,
     /// The version a move last said moved: a piece that moves the policy alone is said by the
@@ -235,8 +245,8 @@ impl<E: Opened, N: Rows<E>, const SIGNATURES: bool> Store<E, N, SIGNATURES> {
     pub fn append(&mut self, events: &str) -> Result<String, JsError> {
         let events: Vec<String> = parsed("events", events)?;
         let mut read = match self.read.take() {
-            Some(read) => read.map_err(refused)?,
-            None => self.fresh().map_err(refused)?,
+            Some(read) => read.map_err(|e| refused(e.to_string()))?,
+            None => self.fresh().map_err(|e| refused(e.to_string()))?,
         };
         let mut changes = Vec::new();
         for event in &events {
@@ -313,7 +323,7 @@ impl<E: Opened, N: Rows<E>, const SIGNATURES: bool> Store<E, N, SIGNATURES> {
 
     /// The name of each standing change this device wrote whose event `keep` takes: what a page was
     /// told it wrote.
-    pub(crate) fn own_changes(&self, keep: impl Fn(&E) -> bool) -> Result<Vec<String>, String> {
+    pub(crate) fn own_changes(&self, keep: impl Fn(&E) -> bool) -> Result<Vec<String>, Unread> {
         let schema = E::vocabulary();
         let own: std::collections::BTreeSet<&Hash> = self.replica.wrote().collect();
         let kept = |text: &str| match parse_envelope::<E>(&schema, text) {
@@ -411,20 +421,18 @@ impl<E: Opened, N: Rows<E>, const SIGNATURES: bool> Store<E, N, SIGNATURES> {
 
     /// The Prodrome's replica of the standing objects, made once per move.
     pub fn reading(&self) -> Result<&Replica<E>, JsError> {
-        self.kept().map_err(refused)
+        self.kept().map_err(|e| refused(e.to_string()))
     }
 
-    /// [`Store::reading`], or in words why the standing objects do not read.
-    pub(crate) fn kept(&self) -> Result<&Replica<E>, &str> {
-        self.read
-            .get_or_init(|| self.fresh())
-            .as_ref()
-            .map_err(String::as_str)
+    /// [`Store::reading`], or why the standing objects do not read.
+    pub(crate) fn kept(&self) -> Result<&Replica<E>, &Unread> {
+        self.read.get_or_init(|| self.fresh()).as_ref()
     }
 
-    fn fresh(&self) -> Result<Replica<E>, String> {
+    fn fresh(&self) -> Result<Replica<E>, Unread> {
         let rows = self.standing()?;
-        Ok(Replica::at(E::vocabulary(), Opening::keeper(&rows)?))
+        let opening = Opening::keeper(&rows).map_err(Unread::Damaged)?;
+        Ok(Replica::at(E::vocabulary(), opening))
     }
 
     /// `{excluded}`: what the reading leaves out.
@@ -444,15 +452,10 @@ impl<E: Opened, N: Rows<E>, const SIGNATURES: bool> Store<E, N, SIGNATURES> {
 
     /// Every standing object, the box's and then this device's; refused while a literal is
     /// lacking.
-    pub(crate) fn standing_rows(&self) -> Result<Vec<Standing<'_>>, String> {
+    pub(crate) fn standing_rows(&self) -> Result<Vec<Standing<'_>>, Unread> {
         let landed = self.replica.rows().landed().replica().read();
-        let theirs =
-            N::reading(landed.nodes().collect(), &self.prints, SIGNATURES).map_err(|lacking| {
-                format!(
-                    "this store waits for {} objects not on this device yet",
-                    lacking.len()
-                )
-            })?;
+        let theirs = N::reading(landed.nodes().collect(), &self.prints, SIGNATURES)
+            .map_err(|lacking| Unread::Waiting(lacking.len()))?;
         Ok(theirs
             .into_iter()
             .map(|(name, text)| (name, text, None))
@@ -461,7 +464,7 @@ impl<E: Opened, N: Rows<E>, const SIGNATURES: bool> Store<E, N, SIGNATURES> {
     }
 
     /// The standing objects as the Prodrome's replica reads them, `[{hash, text}]`.
-    pub(crate) fn standing(&self) -> Result<String, String> {
+    pub(crate) fn standing(&self) -> Result<String, Unread> {
         let rows: Vec<_> = self
             .standing_rows()?
             .into_iter()
@@ -475,7 +478,8 @@ impl<E: Opened, N: Rows<E>, const SIGNATURES: bool> Store<E, N, SIGNATURES> {
                 }
             })
             .collect();
-        serde_json::to_string(&rows).map_err(|e| format!("could not print the objects: {e}"))
+        serde_json::to_string(&rows)
+            .map_err(|e| Unread::Damaged(format!("could not print the objects: {e}")))
     }
 
     fn moved_step(&mut self, f: impl FnOnce(&mut Objects<N>) -> Move<N>) -> Stepped {

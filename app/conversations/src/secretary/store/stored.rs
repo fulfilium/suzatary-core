@@ -25,7 +25,6 @@ pub struct Stored {
     /// The model its opening named; none for a conversation a template set up, whose answering
     /// model is the deployment's choice at the time of each round.
     pub model: Option<String>,
-    /// Every turn, oldest first.
     pub turns: Vec<Said>,
     /// What each turn carries into a call, by the same index as `turns`.
     pub carried: Vec<Carried>,
@@ -83,7 +82,6 @@ pub struct Carried {
     /// nothing every turn before it; a verb's answer the class its line stores, and an older
     /// one its reader's class ([`taint::turn`]); a person's or an act's turn its own class.
     pub taint: Taint,
-    /// Its stored line's sealed bytes.
     pub bytes: usize,
 }
 
@@ -152,12 +150,10 @@ impl Stored {
         Ok(stored)
     }
 
-    /// Fold one more line in, as a line with no stored print.
     pub fn fold(&mut self, entry: &Entry) -> Result<(), NotAConversation> {
         self.fold_read(Folded::bare(entry))
     }
 
-    /// Fold one more line in, as [`Stored::of_read`] does.
     pub fn fold_read(&mut self, folded: Folded<'_>) -> Result<(), NotAConversation> {
         let Folded {
             entry,
@@ -249,21 +245,24 @@ impl Stored {
             bytes: weight,
         };
         let index = self.turns.len();
-        let before = (0..index).rev().find(|earlier| self.is_live(*earlier));
+        let before = (0..index)
+            .rev()
+            .find(|earlier| self.is_live(*earlier) && self.parts(*earlier));
         let opens = self.opens_after(before, &said);
         self.turns.push(said);
         self.carried.push(carried);
         self.steps.turn(index, opens, queue::weight(self, index));
     }
 
-    /// The window's fold again from the first turn, after a rewind or an edit set turns aside.
     fn restep(&mut self) {
         let mut steps = queue::Steps::default();
         let mut before = None;
         for index in (0..self.turns.len()).filter(|index| self.is_live(*index)) {
             let opens = self.opens_after(before, &self.turns[index]);
             steps.turn(index, opens, queue::weight(self, index));
-            before = Some(index);
+            if self.parts(index) {
+                before = Some(index);
+            }
         }
         self.steps = steps;
     }
@@ -289,7 +288,6 @@ impl Stored {
         }
     }
 
-    /// The conversation as its opening line alone says it is.
     fn opened(id: &ConversationId, first: Option<&Entry>) -> Result<Self, NotAConversation> {
         let Some(start) = first.and_then(Entry::start) else {
             return Err(NotAConversation::Unopened(id.clone()));
@@ -307,7 +305,6 @@ impl Stored {
         })
     }
 
-    /// Whether turn `index` is on the live path: no rewind set it aside.
     #[must_use]
     pub fn is_live(&self, index: usize) -> bool {
         !self.aside.iter().any(|aside| aside.turns.contains(&index))
@@ -331,12 +328,23 @@ impl Stored {
     /// Whether position `at` of `live` (this conversation's [`Stored::live`]) opens a round.
     #[must_use]
     pub fn opens(&self, live: &[(usize, &Said)], at: usize) -> bool {
-        self.opens_after(at.checked_sub(1).map(|before| live[before].0), live[at].1)
+        let before = live[..at]
+            .iter()
+            .rev()
+            .map(|(index, _)| *index)
+            .find(|earlier| self.parts(*earlier));
+        self.opens_after(before, live[at].1)
     }
 
-    /// Whether `said` opens a round when the live turn before it is `before`: the first turn, or
-    /// the turn after one that [closes](Stored::closes), unless it is the empty answer a round
-    /// wrote after its stop, which belongs to its stop.
+    /// Whether turn `index` begins, continues or ends a round. A note of the box's does none of
+    /// them: written between two rounds it stands alone, and written in one it joins it.
+    fn parts(&self, index: usize) -> bool {
+        self.closes(index) || queue::wakes(&self.turns[index])
+    }
+
+    /// Whether `said` opens a round when the last live turn before it that is no note of the
+    /// box's is `before`: with none, or after one that [closes](Stored::closes), unless it is the
+    /// empty answer a round wrote after its stop, which belongs to its stop.
     #[must_use]
     pub(crate) fn opens_after(&self, before: Option<usize>, said: &Said) -> bool {
         before.is_none_or(|before| {
@@ -548,7 +556,6 @@ fn proposed(
     });
 }
 
-/// The turns from `to` go aside.
 fn rewound(stored: &mut Stored, to: usize, at: Datetime, by: &str) -> Result<(), NotAConversation> {
     if to > stored.turns.len() {
         return Err(NotAConversation::Unsaid {

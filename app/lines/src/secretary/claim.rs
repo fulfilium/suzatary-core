@@ -193,6 +193,14 @@ impl<R: PartialEq + Clone> Claims<R> {
         self.standing[at]
     }
 
+    /// Whether a round wrote the answer at `at`: one no round wrote is a request of its own.
+    #[must_use]
+    pub(crate) fn wrote(&self, at: usize) -> bool {
+        self.rounds
+            .iter()
+            .any(|round| round.claims[0] < at && round.covers.contains(&at))
+    }
+
     /// The round of `run` still open, by its index.
     #[must_use]
     pub(crate) fn open(&self, run: &R) -> Option<usize> {

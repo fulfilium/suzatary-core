@@ -1,11 +1,14 @@
-//! How far each store's sync has come, as the line the page draws for each store that has bytes
-//! lacking. The worker tells each store's events; the page draws the lines it is answered.
+//! How far each sync has come, as the lines the page draws: one for each store with bytes under
+//! way, one for each chain whose first fetch is under way, and one for each chain that waits.
+
+use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 use suzatary_api::wire::StoreName;
+use suzatary_base::chains;
 use wasm_bindgen::prelude::*;
 
-use crate::progress::{Bar, Event, Progress};
+use crate::progress::{Bar, Event, IDLE, One, Progress};
 use crate::{json, parsed};
 
 /// What a store's name says in a sentence.
@@ -35,23 +38,95 @@ fn amount(Bar { done, needed }: Bar) -> String {
 }
 
 #[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Told {
-    name: StoreName,
-    event: Event,
+#[serde(tag = "of", deny_unknown_fields)]
+enum Told {
+    Store {
+        name: StoreName,
+        event: Event,
+    },
+    Chain {
+        name: String,
+        event: Event,
+    },
+    /// What the landed chain lacks once a fetch of it has ended, whole or not.
+    Lacks {
+        chain: String,
+        objects: u64,
+    },
+    /// The chain is started over, by a reset or a new epoch.
+    Anew {
+        chain: String,
+    },
+}
+
+/// How far a chain has come on this device.
+#[derive(Clone, Copy)]
+enum Chain {
+    /// Never held whole, with what is under way of its first fetch.
+    First(One),
+    /// Never held whole, and a fetch ended short: it waits until bytes come.
+    Stalled(One),
+    /// Held whole, so what comes after is not said.
+    Whole,
+    /// Held whole once, and a fetch ended short.
+    Behind,
+}
+
+impl Chain {
+    fn fetched(self, event: Event) -> Chain {
+        match self {
+            Chain::First(one) => Chain::First(one.step(event)),
+            Chain::Stalled(one) => {
+                let one = one.step(event);
+                if matches!(event, Event::Came { .. }) && one.bar().is_some() {
+                    Chain::First(one)
+                } else {
+                    Chain::Stalled(one)
+                }
+            }
+            Chain::Whole | Chain::Behind => self,
+        }
+    }
+
+    fn ended(self, lacking: u64) -> Chain {
+        match (self, lacking) {
+            (_, 0) => Chain::Whole,
+            (Chain::First(one) | Chain::Stalled(one), _) => Chain::Stalled(one),
+            (Chain::Whole | Chain::Behind, _) => Chain::Behind,
+        }
+    }
 }
 
 #[derive(Serialize, PartialEq)]
-struct Line {
-    said: String,
-    done: u64,
-    needed: u64,
+#[serde(tag = "type")]
+enum Line {
+    Syncing {
+        said: String,
+        done: u64,
+        needed: u64,
+    },
+    Waiting {
+        said: String,
+    },
 }
 
-/// Each store's sync.
+/// Each sync.
 #[wasm_bindgen]
 #[derive(Default)]
-pub struct Bars(Progress<StoreName>);
+pub struct Bars(Syncs);
+
+#[derive(Default)]
+struct Syncs {
+    stores: Progress<StoreName>,
+    /// A chain never told has asked for nothing.
+    chains: BTreeMap<String, Chain>,
+}
+
+impl Syncs {
+    fn chain(&mut self, name: String) -> &mut Chain {
+        self.chains.entry(name).or_insert(Chain::First(IDLE))
+    }
+}
 
 #[wasm_bindgen]
 impl Bars {
@@ -61,13 +136,25 @@ impl Bars {
         Bars::default()
     }
 
-    /// `told` (`{name, event}`, the event as `progress::Event` spells it)
-    /// moves the store's sync; answers the lines to draw, one per store with bytes lacking, in the
-    /// stores' order (`[{said, done, needed}]`), or `undefined` when they did not move.
+    /// Moves a sync as `told`, a `Told`, says; answers the `Line`s to draw, the syncing before
+    /// the waiting, or `undefined` when they did not move.
     pub fn told(&mut self, told: &str) -> Result<Option<String>, JsError> {
-        let Told { name, event } = parsed("a sync's event", told)?;
+        let told = parsed("a sync's event", told)?;
         let was = self.lines();
-        self.0.step(name, event);
+        match told {
+            Told::Store { name, event } => self.0.stores.step(name, event),
+            Told::Chain { name, event } => {
+                let chain = self.0.chain(name);
+                *chain = chain.fetched(event);
+            }
+            Told::Lacks { chain, objects } => {
+                let chain = self.0.chain(chain);
+                *chain = chain.ended(objects);
+            }
+            Told::Anew { chain } => {
+                self.0.chains.remove(&chain);
+            }
+        }
         let now = self.lines();
         if now == was {
             Ok(None)
@@ -79,14 +166,32 @@ impl Bars {
 
 impl Bars {
     fn lines(&self) -> Vec<Line> {
-        self.0
+        let mut syncing: Vec<(&str, Bar)> = self
+            .0
+            .stores
             .bars()
             .into_iter()
-            .map(|(store, bar)| Line {
-                said: format!("Syncing {} · {}", label(store), amount(bar)),
+            .map(|(name, bar)| (label(name), bar))
+            .collect();
+        let mut waiting = Vec::new();
+        for (name, chain) in &self.0.chains {
+            let list = chains::spoken(name);
+            match chain {
+                Chain::First(one) => syncing.extend(one.bar().map(|bar| (list, bar))),
+                Chain::Stalled(_) | Chain::Behind => waiting.push(Line::Waiting {
+                    said: format!("Part of {list} is not on this device yet"),
+                }),
+                Chain::Whole => {}
+            }
+        }
+        syncing
+            .into_iter()
+            .map(|(what, bar)| Line::Syncing {
+                said: format!("Syncing {what} · {}", amount(bar)),
                 done: bar.done,
                 needed: bar.needed,
             })
+            .chain(waiting)
             .collect()
     }
 }
@@ -109,13 +214,61 @@ mod tests {
     #[test]
     fn a_sync_is_said_in_megabytes_from_a_tenth_of_one_and_kilobytes_below() {
         let said = lines(&[
-            r#"{"name":"lines","event":{"type":"Asked","bytes":1100000}}"#,
-            r#"{"name":"lines","event":{"type":"Came","bytes":400000}}"#,
-            r#"{"name":"inbox","event":{"type":"Piece","size":40000,"weight":2000}}"#,
+            r#"{"of":"Store","name":"lines","event":{"type":"Asked","bytes":1100000}}"#,
+            r#"{"of":"Store","name":"lines","event":{"type":"Came","bytes":400000}}"#,
+            r#"{"of":"Store","name":"inbox","event":{"type":"Piece","size":40000,"weight":2000}}"#,
         ]);
         assert_eq!(
             said,
-            r#"[{"said":"Syncing the inbox · 2 of 40 KB","done":2000,"needed":40000},{"said":"Syncing conversations · 0.4 of 1.1 MB","done":400000,"needed":1100000}]"#
+            r#"[{"type":"Syncing","said":"Syncing the inbox · 2 of 40 KB","done":2000,"needed":40000},{"type":"Syncing","said":"Syncing conversations · 0.4 of 1.1 MB","done":400000,"needed":1100000}]"#
         );
+    }
+
+    #[test]
+    fn a_chain_says_its_bytes_only_until_it_was_first_whole() {
+        const LOST: &str = r#"{"of":"Chain","name":"life","event":{"type":"Lost","bytes":2000}}"#;
+        const ASKED: &str = r#"{"of":"Chain","name":"life","event":{"type":"Asked","bytes":2000}}"#;
+        const HALF: &str = r#"{"of":"Chain","name":"life","event":{"type":"Came","bytes":1000}}"#;
+        const SHORT: &str = r#"{"of":"Lacks","chain":"life","objects":1}"#;
+        const WHOLE: &str = r#"{"of":"Lacks","chain":"life","objects":0}"#;
+        const NONE: &str = "[]";
+        const WAITS: &str =
+            r#"[{"type":"Waiting","said":"Part of My todos is not on this device yet"}]"#;
+        let syncing = |done: u64| {
+            format!(
+                r#"[{{"type":"Syncing","said":"Syncing My todos · {} of 2 KB","done":{done},"needed":2000}}]"#,
+                done / 1000
+            )
+        };
+        let (none_came, half_came) = (syncing(0), syncing(1000));
+        let steps = [
+            // The first fetch is lost, asked again, and comes.
+            (ASKED, none_came.as_str()),
+            (LOST, NONE),
+            (SHORT, WAITS),
+            (ASKED, WAITS),
+            (HALF, half_came.as_str()),
+            (HALF, NONE),
+            (WHOLE, NONE),
+            // A small change comes.
+            (ASKED, NONE),
+            (HALF, NONE),
+            (HALF, NONE),
+            (WHOLE, NONE),
+            // A small change is lost, asked again, and comes.
+            (ASKED, NONE),
+            (LOST, NONE),
+            (SHORT, WAITS),
+            (ASKED, WAITS),
+            (HALF, WAITS),
+            (HALF, WAITS),
+            (WHOLE, NONE),
+        ];
+        let mut bars = Bars::new();
+        for (at, (told, shown)) in steps.into_iter().enumerate() {
+            assert!(bars.told(told).is_ok(), "step {at}");
+            let now = serde_json::to_string(&bars.lines()).unwrap_or_default();
+            assert_eq!(now, shown, "step {at}");
+        }
     }
 }

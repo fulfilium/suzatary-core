@@ -156,6 +156,6 @@ impl Asks {
             .collect();
         self.0
             .own_changes(|event| waiting.contains(event.key()))
-            .map_err(refused)
+            .map_err(|e| refused(e.to_string()))
     }
 }

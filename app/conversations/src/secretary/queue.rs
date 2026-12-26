@@ -1,16 +1,17 @@
 //! The transcript is the queue: what is still undelivered is derived from it, never kept beside
 //! it, so "a queued message is never sent twice" is a property of a derivation, not a lock. For
-//! one writer it is the owed register (`transcript::Transcript::owed`), which a law holds equal.
+//! one writer the turns of it that [`wakes`] names are the requests that wait
+//! (`transcript::Transcript::owed`), which a law holds.
 
 use crate::secretary::model::Turn;
-use crate::secretary::turn_shape::TurnShape;
+use crate::secretary::turn_shape::{TurnShape, shape};
 use std::collections::BTreeSet;
 
 use crate::secretary::store::{Said, Scope, Stored};
 use suzatary_inbox::secretary::stamp::Stamp;
 
-/// How many `say`s one conversation may hold unanswered at once; past it `say` refuses rather
-/// than grow the conversation forever.
+/// How many requests one conversation may hold unanswered at once; past it the next line waits
+/// on the device rather than grow the conversation forever.
 pub const MAX_PENDING: usize = 16;
 
 /// What waits to be answered: every live turn after the last one that closes a round, with its
@@ -30,12 +31,12 @@ pub fn delta(stored: &Stored) -> Vec<(usize, &Said)> {
 }
 
 /// Whether `said` starts a round: anything but an act line the gate did not stamp as the
-/// owner's; the box's lines are sent with the next round, and wake no model alone.
+/// owner's. It reads the shape and the stamp, so it answers the same where the words are locked.
 #[must_use]
 pub fn wakes(said: &Said) -> bool {
-    match said.turn {
-        Turn::Act { .. } => Stamp::owners(said.by.as_ref()),
-        Turn::Person { .. } | Turn::Model { .. } | Turn::Tool { .. } | Turn::Erased { .. } => true,
+    match shape(&said.turn) {
+        TurnShape::Act { .. } => Stamp::owners(said.by.as_ref()),
+        TurnShape::Person { .. } | TurnShape::Model { .. } | TurnShape::Tool { .. } => true,
     }
 }
 
@@ -49,12 +50,9 @@ pub fn waits(waiting: &[(usize, &Said)]) -> bool {
 /// nothing, so a model with nothing to say owes it no sentence.
 #[must_use]
 pub fn asks(waiting: &[(usize, &Said)]) -> bool {
-    waiting.iter().any(|(_, said)| {
-        matches!(
-            crate::secretary::turn_shape::shape(&said.turn),
-            TurnShape::Person { .. }
-        )
-    })
+    waiting
+        .iter()
+        .any(|(_, said)| matches!(shape(&said.turn), TurnShape::Person { .. }))
 }
 
 /// How many of its own live turns before the round being answered a call is sent, at most. The
@@ -80,14 +78,12 @@ pub const MARKER_BYTES: usize = 384;
 /// earlier rounds [`Steps`] keeps, a function of the lines before the round's opener alone.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Window<'s> {
-    /// Whole rounds before the one being answered.
     pub earlier: Vec<(usize, &'s Said)>,
     /// The round being answered, whole, ending in the newest turn.
     pub round: Vec<(usize, &'s Said)>,
 }
 
 impl<'s> Window<'s> {
-    /// Every turn of the window, oldest first.
     pub fn all(&self) -> impl Iterator<Item = &(usize, &'s Said)> {
         self.earlier.iter().chain(&self.round)
     }
@@ -154,7 +150,6 @@ impl Steps {
         }
     }
 
-    /// The first turn of the window, and the first of the round being answered.
     fn starts(&self) -> Option<(usize, usize)> {
         let open = self.open?.from;
         Some((self.earlier.front().map_or(open, |first| first.from), open))
@@ -182,7 +177,6 @@ pub fn window<'s>(stored: &'s Stored, leaving_out: &BTreeSet<usize>) -> Window<'
     }
 }
 
-/// What turn `index` of `stored` weighs in an earlier round.
 #[must_use]
 pub fn weight(stored: &Stored, index: usize) -> usize {
     if long_answer(stored, index) {
