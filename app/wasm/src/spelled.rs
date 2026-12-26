@@ -16,7 +16,7 @@ use suzatary_todo::{authoring, view};
 use wasm_bindgen::prelude::*;
 
 use crate::decision::{Chose, Decision};
-use crate::lifecycle::instant;
+use crate::instant;
 use crate::{Todos, json, parsed, refused};
 
 /// The chain a write goes to, and the zone its days are read in.
@@ -36,91 +36,6 @@ impl Typeset for Parsing {
     }
 }
 
-#[wasm_bindgen]
-impl Todos {
-    pub fn add(
-        &self,
-        new: &str,
-        setting: &str,
-        at: &str,
-        actor: &str,
-        untrusted: &str,
-    ) -> Result<String, JsError> {
-        let todo = parsed("the new todo", new)?;
-        self.printed(&TodoWrite::Add { todo }, setting, at, actor, untrusted)
-    }
-
-    pub fn update(
-        &self,
-        update: &str,
-        setting: &str,
-        at: &str,
-        actor: &str,
-        untrusted: &str,
-    ) -> Result<String, JsError> {
-        let update = parsed("the change", update)?;
-        self.printed(&TodoWrite::Update { update }, setting, at, actor, untrusted)
-    }
-
-    pub fn complete(
-        &self,
-        todo: &str,
-        note: &str,
-        setting: &str,
-        at: &str,
-        actor: &str,
-        untrusted: &str,
-    ) -> Result<String, JsError> {
-        let write = TodoWrite::Lifecycle {
-            todo: todo.to_owned(),
-            kind: Lifecycle::Completed,
-            note: note.to_owned(),
-        };
-        self.printed(&write, setting, at, actor, untrusted)
-    }
-
-    pub fn cancel(
-        &self,
-        todo: &str,
-        note: &str,
-        setting: &str,
-        at: &str,
-        actor: &str,
-        untrusted: &str,
-    ) -> Result<String, JsError> {
-        let write = TodoWrite::Lifecycle {
-            todo: todo.to_owned(),
-            kind: Lifecycle::Cancelled,
-            note: note.to_owned(),
-        };
-        self.printed(&write, setting, at, actor, untrusted)
-    }
-
-    pub fn level(
-        &self,
-        levelled: &str,
-        setting: &str,
-        at: &str,
-        actor: &str,
-        untrusted: &str,
-    ) -> Result<String, JsError> {
-        let level = parsed("the level", levelled)?;
-        self.printed(&TodoWrite::Level { level }, setting, at, actor, untrusted)
-    }
-
-    pub fn edit(
-        &self,
-        edited: &str,
-        setting: &str,
-        at: &str,
-        actor: &str,
-        untrusted: &str,
-    ) -> Result<String, JsError> {
-        let edited = parsed("the edit", edited)?;
-        self.printed(&TodoWrite::Edit { edited }, setting, at, actor, untrusted)
-    }
-}
-
 impl Todos {
     /// `write` spelled over what this replica holds. `at` is the caller's claim, which nothing
     /// clamps.
@@ -136,22 +51,6 @@ impl Todos {
         let untrusted = parse_untrusted(untrusted).map_err(refused)?;
         written(write, setting, sides, instant(at)?, actor, &untrusted)
             .map_err(|e| refused(e.message()))
-    }
-
-    fn printed(
-        &self,
-        write: &TodoWrite,
-        setting: &str,
-        at: &str,
-        actor: &str,
-        untrusted: &str,
-    ) -> Result<String, JsError> {
-        let setting = parsed("the setting", setting)?;
-        json(
-            &self
-                .spells(write, &setting, at, actor, untrusted)?
-                .spelled(),
-        )
     }
 }
 

@@ -23,7 +23,7 @@ use suzatary_store::replica::held::Node as _;
 use suzatary_store::replica::writes::{Answer, Own, Turned};
 use wasm_bindgen::prelude::*;
 
-use crate::lifecycle::instant;
+use crate::instant;
 use crate::line_rows::{Step, hashes, name, named};
 use crate::object_rows::{refusals_of, turns};
 use crate::own_row::{Asked as Origin, Record};

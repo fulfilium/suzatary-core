@@ -75,18 +75,20 @@ pub(crate) fn enrolment(actor: &str, key: &str) -> Result<Enrolment, JsError> {
     })
 }
 
-#[wasm_bindgen]
 impl Todos {
     /// The name of the `KeyAdded` a device card asks for, in these objects' first prodrome:
     /// what a trusted device signs to vouch for `key` writing as `actor`.
-    pub fn key_added(&self, actor: &str, key: &str) -> Result<String, JsError> {
+    pub(crate) fn key_added(&self, actor: &str, key: &str) -> Result<String, JsError> {
         let read = self.0.replica().read().map_err(refused)?;
         enrolment(actor, key)?
             .added(read.dag)
             .map(|added| seal_hash(&added).to_hex())
             .ok_or_else(|| refused("these objects begin no prodrome yet"))
     }
+}
 
+#[wasm_bindgen]
+impl Todos {
     /// `trusted`, `untrusted` or `revoked`: what these objects say of `key` for `actor` in every
     /// prodrome they hold, under `root` (`null`: every registration counted).
     pub fn standing(

@@ -13,7 +13,7 @@ use suzatary_topics::wire::topics::TopicWrite;
 use wasm_bindgen::prelude::*;
 
 use crate::decision::{Chose, Decision};
-use crate::lifecycle::instant;
+use crate::instant;
 use crate::{json, parsed, refused};
 
 crate::object_rows::objects_store!(Memberships = MembershipEvent, written);

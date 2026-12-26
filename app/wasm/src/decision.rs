@@ -16,7 +16,7 @@ use suzatary_topics::wire::topics::{CardStanding, TopicWrite};
 use wasm_bindgen::prelude::*;
 
 use crate::asks::{Asks, Spelled, ask_from};
-use crate::lifecycle::instant;
+use crate::instant;
 use crate::seal::Drawn;
 use crate::signatures::{enrolment, key_of};
 use crate::spelled::Setting;
