@@ -1152,7 +1152,7 @@ button {
 }
 
 .why .prosopon-fold {
-  --pull: 0px;
+  --prosopon-pull: 0px;
   min-height: var(--tap);
   padding: 0 var(--s-3h);
 }
@@ -3309,7 +3309,7 @@ h1[tabindex="-1"]:focus {
 }
 
 .turnmore > .prosopon-fold {
-  --pull: 0px;
+  --prosopon-pull: 0px;
   display: inline-flex;
   width: auto;
   align-items: center;
@@ -4236,7 +4236,7 @@ h1[tabindex="-1"]:focus {
 .listline > .prosopon-fold,
 .goal > .prosopon-fold,
 .todo-next > .settledtoday .prosopon-fold {
-  --pull: 0px;
+  --prosopon-pull: 0px;
   min-height: var(--tap);
   padding-inline: var(--group-inset);
 }
