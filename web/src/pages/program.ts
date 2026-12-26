@@ -345,7 +345,7 @@ export namespace program {
         return () => ((keys.held = keys.held === target ? null : keys.held), clearKeyTarget(target))
       }
       case "At":
-        return sources.at((instant, k) => clock.wake(clock.at(instant), k), ask, source.instant, send)
+        return sources.at((instant, k) => clock.seen(clock.at(instant), k), ask, source.instant, send)
       case "Frames":
         return sources.frames(ask, send)
       // No page asks for the library's own store: `Hold` and `Watch` above are where the readings of this app come from.
