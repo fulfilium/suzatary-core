@@ -16,6 +16,7 @@ use suzatary_digest::secretary::compacting::Compacting;
 use suzatary_io_chains::objects::Objects;
 use suzatary_io_local::model_health::Answered;
 use suzatary_io_local::requests::Requests;
+use suzatary_plugin::Effects;
 use suzatary_server::gate::{self, Door};
 
 use crate::commands::secretary::{Acting, ActingStores, Postman};
@@ -48,6 +49,8 @@ pub struct Serving {
     pub compacting: Compacting,
     pub postman: Postman,
     pub acting: Performing,
+    /// What a sign-in's callback reaches the provider with.
+    pub signs_in: Effects,
     /// Shared with the performer for a tap's announcements.
     pub workers: Arc<Workers>,
     pub stamp: Stamp,
@@ -159,7 +162,7 @@ pub(crate) async fn listen(
         Arc::new(frontiers::open(instance.paths.frontiers.clone())),
     )
     .with_sign_ins(serving.signing, serving.verify)
-    .with_entering(entering(instance))
+    .with_entering(entering(instance, serving.signs_in))
     .with_noticing(noticing);
     serve::started_up(&first, &rest).await;
     // Its first round folds the conversations, which a start step would wait for.
@@ -177,10 +180,10 @@ pub(crate) async fn listen(
 }
 
 /// The consents this server holds open: those of every table's grant.
-fn entering(instance: &Instance) -> oauth::Entering {
+fn entering(instance: &Instance, effects: Effects) -> oauth::Entering {
     oauth::Entering::new(
         Arc::new(InstanceEdits::of(instance)),
-        crate::commands::plugin::effects(instance),
+        effects,
         &instance.deployment.app_url,
     )
 }
@@ -239,6 +242,10 @@ pub struct Args {
     #[cfg(feature = "fixture")]
     #[arg(long, value_name = "FILE")]
     build_fixture: Option<PathBuf>,
+    /// Test only: answer every token request of a sign-in with this file, read per request.
+    #[cfg(feature = "fixture")]
+    #[arg(long, value_name = "FILE")]
+    token_fixture: Option<PathBuf>,
     /// Test only: file no card of the box's own.
     #[cfg(feature = "fixture")]
     #[arg(long)]
@@ -273,6 +280,7 @@ fn noticing(_: &Args) -> Noticing {
 
 /// Refused for a fixture flag anywhere but loopback.
 fn serving(instance: &Instance, args: Args, bound: listening::Bound) -> anyhow::Result<Serving> {
+    let signs_in = sign_in_effects(instance, &args, bound.listening.reachable())?;
     #[cfg(feature = "fixture")]
     let (whois_fixture, model_fixture, smtp_fixture, build_fixture) = (
         args.whois_fixture,
@@ -356,6 +364,7 @@ fn serving(instance: &Instance, args: Args, bound: listening::Bound) -> anyhow::
         compacting,
         postman,
         acting,
+        signs_in,
         workers: Arc::new(Workers::new()),
         stamp,
         signing,
@@ -363,6 +372,44 @@ fn serving(instance: &Instance, args: Args, bound: listening::Bound) -> anyhow::
         answered,
         moved,
     })
+}
+
+/// What a sign-in reaches the provider with: the network, or `--token-fixture`, which is refused
+/// where another machine reaches the server.
+#[cfg(feature = "fixture")]
+fn sign_in_effects(instance: &Instance, args: &Args, reachable: bool) -> anyhow::Result<Effects> {
+    use suzatary_io_access::http::{HttpError, Resp, Scripted};
+
+    let effects = crate::commands::plugin::effects(instance);
+    let Some(path) = args.token_fixture.clone() else {
+        return Ok(effects);
+    };
+    if reachable {
+        anyhow::bail!(
+            "--token-fixture is test-only and refuses to run where another machine reaches it"
+        );
+    }
+    tracing::warn!(
+        "serve: --token-fixture {} — no provider is asked",
+        path.display()
+    );
+    let answer = move |_: &_| {
+        let body = std::fs::read(&path).map_err(|e| HttpError::NotSent(e.to_string()))?;
+        Ok(Resp {
+            status: 200,
+            headers: Vec::new(),
+            body,
+        })
+    };
+    Ok(Effects {
+        http: Arc::new(Scripted::new(answer)),
+        ..effects
+    })
+}
+
+#[cfg(not(feature = "fixture"))]
+fn sign_in_effects(instance: &Instance, _: &Args, _: bool) -> anyhow::Result<Effects> {
+    Ok(crate::commands::plugin::effects(instance))
 }
 
 /// Refused for plain http anywhere but loopback.
