@@ -137,7 +137,8 @@ The Android app opens your box. It holds nothing of yours, and one app serves ev
 2. **Keep it new.** The file does not update itself.
    [Obtainium](https://obtainium.imranr.dev) does it: add the address
    `https://github.com/fulfilium/suzatary-core` there, and it installs the app and each update.
-3. **Name your box.** Connect Tailscale on the phone. Open Suzatary in a browser on your
+3. **Name your box.** Connect Tailscale on the phone. If you chose apps there under **App split
+   tunneling**, check that Suzatary may use Tailscale. Open Suzatary in a browser on your
    computer, go to Settings, and scan the code there with the phone's camera. The app opens with
    your box's name filled in; tap Connect. You can also type the name. The app then keeps this
    box; to name another, clear the app's storage in Android's settings.

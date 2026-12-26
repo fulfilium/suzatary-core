@@ -42,8 +42,8 @@ final class Pairing {
 
     /**
      * The box at `host`, as it answered. HTTPS only, like every request this app makes. With
-     * Tailscale off, the phone's own DNS does not know a tailnet name, so that and a misspelt
-     * name are one failure here.
+     * Tailscale off, or with this app left out of it, the phone's own DNS does not know a
+     * tailnet name, so those and a misspelt name are one failure here.
      */
     static Box ask(String host) throws Refused {
         try {
