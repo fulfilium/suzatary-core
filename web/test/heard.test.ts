@@ -26,16 +26,14 @@ test("law: map is a functor on what is read now", () =>
     assert.deepEqual(reading.map(reading.map(c.r, f), g).now(), reading.map(c.r, x => g(f(x))).now())
   }))
 
-test("law: both reads each part now, as lo.combine's monoid", () =>
+test("law: both is the first failure, else a wait, else both values", () =>
   forAll(200, r => {
     const [a, b] = [cell(state(r)), cell(state(r))]
-    assert.deepEqual(reading.both(a.r, b.r).now(), lo.map(lo.combine(a.r.now(), b.r.now()), ([x, y]) => [x, y]))
-  }))
-
-test("law: both with an unwaited part waits on the other part alone, and carries the unwaited part's state", () =>
-  forAll(200, r => {
-    const [a, b] = [cell(state(r)), cell(state(r))]
-    assert.deepEqual(reading.both(a.r, reading.unwaited(b.r)).now(), lo.map(a.r.now(), x => [x, b.r.now()]))
+    const [x, y] = [a.r.now(), b.r.now()]
+    assert.deepEqual(
+      reading.both(a.r, b.r).now(),
+      x.type === "Error" ? x : y.type === "Error" ? y : x.type === "Val" && y.type === "Val" ? lo.val([x.v, y.v]) : lo.loading,
+    )
   }))
 
 test("law: a reading that did not move hands back the same object; one that moved, a new one", () =>
@@ -45,7 +43,7 @@ test("law: a reading that did not move hands back the same object; one that move
     const first = m.now()
     assert.equal(m.now(), first)
     b.set(lo.val(r.int(100)))
-    if (lo.isVal(a.r.now())) assert.notEqual(m.now(), first)
+    if (a.r.now().type === "Val") assert.notEqual(m.now(), first)
   }))
 
 test("a combined reading is heard when either part moves, and not after it is let go", () => {

@@ -28,18 +28,6 @@ export namespace lo {
   export function map<A, B>(l: T<A>, f: (a: A) => B): T<B> {
     return bind(l, a => val(f(a)))
   }
-  export const flatten = <A>(l: T<T<A>>): T<A> => bind(l, a => a)
-
-  // A monoid with `combine()` = `val([])`: the first error, else loading if any is, else every value in order.
-  export const combine = <A>(...ls: T<A>[]): T<A[]> =>
-    ls.reduce<T<A[]>>(
-      (acc, l) =>
-        acc.type === "Error" ? acc
-        : l.type === "Error" ? l
-        : acc.type === "Loading" ? acc
-        : map(l, v => [...acc.v, v]),
-      val([]),
-    )
 
   export const withDefault = <A, D = A>(l: T<A>, d: D): A | D => (l.type === "Val" ? l.v : d)
   export const isVal = <A>(l: T<A>): boolean => l.type === "Val"

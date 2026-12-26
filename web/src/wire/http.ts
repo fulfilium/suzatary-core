@@ -98,7 +98,6 @@ export namespace http {
     throw misread(path, r.e)
   }
 
-
   // Each read's last answer by path, with its tag (`serve::validated`): a 304 is that answer again, kept as text.
   export const KEPT = 24
   type Kept = { readonly tag: string; readonly text: string }
@@ -108,7 +107,6 @@ export namespace http {
     kept.set(path, k)
     for (const old of kept.keys()) if (kept.size > KEPT) kept.delete(old)
   }
-  export const held = (path: string): string | null => kept.get(path)?.tag ?? null
   // Every answer kept, as text: what a read of this module's memory finds.
   export const keptTexts = (): readonly string[] => [...kept.values()].map(k => k.text)
 

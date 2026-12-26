@@ -33,18 +33,6 @@ export namespace memo {
   // fixed cost pays it once per wave. It is pure, and its name covers its code and everything that code reads.
   export type Algebra<A, R extends Value> = { readonly name: Name; readonly apply: (ls: readonly Layer<A, R>[]) => R[] }
 
-  export const pointwise = <A, R extends Value>(name: Name, f: (v: A, rs: readonly R[]) => R): Algebra<A, R> => ({ name, apply: ls => ls.map(l => f(l.v, l.rs)) })
-
-  // The meaning a cache may not change.
-  export const plain = <A, R extends Value>(alg: Algebra<A, R>, t: Tree<A>): R =>
-    one(alg.apply([{ name: t.name, v: t.v, rs: t.kids.map(k => plain(alg, k)) }]))
-
-  const one = <R extends Value>(rs: readonly R[]): R => {
-    const [r] = rs
-    if (r === undefined || rs.length !== 1) throw new Error(`an algebra answered ${rs.length} results for one layer`)
-    return r
-  }
-
   // A finding is a key holding two values: computed, neither used, and reported.
   export type Outcome = "Hit" | "Computed" | "Finding"
 
@@ -64,8 +52,6 @@ export namespace memo {
         : { ...at, findings: at.findings + 1, ms: at.ms + x.ms }
       return ds
     }, []).map(c => c ?? none)
-
-  export const names = (r: Report, outcome: Outcome): Name[] => r.visits.filter(x => x.outcome === outcome).map(x => x.name)
 
   type Slot<A, R extends Value> = { readonly t: Tree<A>; readonly depth: number; readonly kids: Slot<A, R>[]; readonly height: number; readonly finding: boolean; r?: R }
 

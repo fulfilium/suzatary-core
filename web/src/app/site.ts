@@ -6,7 +6,6 @@ import shell from "./shell"
 // face is late. The italic (130 KB) is kept as the stylesheet first draws a text in it, which the browser fetches only then.
 export const FACES: readonly string[] = ["CrimsonPro-200-900.woff2", "source-sans-3-latin-wght-normal.woff2", "source-serif-4-latin-opsz-normal.woff2"]
 export const ITALIC = "source-serif-4-latin-opsz-italic.woff2"
-export const FONTS: readonly string[] = [...FACES, ITALIC]
 // The Typst kit and its views: data, fetched the first time a Typst view is drawn, with the packages they import.
 export const TYPST: readonly string[] = ["kit.typ", "list.typ"]
 export const PACKAGES = "packages.json"

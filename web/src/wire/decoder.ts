@@ -108,13 +108,6 @@ export namespace d {
     }
   }
 
-  export const tuple =
-    <A, B>(a: Decoder<A>, b: Decoder<B>): Decoder<[A, B]> =>
-    u =>
-      Array.isArray(u) && u.length === 2
-        ? lo.bind(a(u[0]), x => lo.map(b(u[1]), y => [x, y]))
-        : expected("a pair", u)
-
   export const map =
     <A, B>(a: Decoder<A>, f: (a: A) => B): Decoder<B> =>
     u =>
@@ -164,10 +157,5 @@ export namespace d {
     if (r.type === "Val") return r.v
     throw new Error(`${what}: unexpected shape (${r.e})`)
   }
-
-  export const is =
-    <A>(a: Decoder<A>) =>
-    (u: unknown): u is A =>
-      a(u).type === "Val"
 }
 export default d

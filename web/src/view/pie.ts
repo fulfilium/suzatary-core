@@ -12,7 +12,6 @@ export namespace pie {
   // (a sync's progress, a share of a whole) wears the one neutral accent, so a pull at 10% never looks urgent.
   export type Kind = PieKind
 
-  export const judgement: Kind = { type: "Judgement" }
   export const neutral: Kind = { type: "Neutral" }
 
   export const SIZE = 14

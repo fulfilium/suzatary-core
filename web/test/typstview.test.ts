@@ -14,6 +14,7 @@ import compiler from "../src/typst/compiler"
 import type { TypstOpened, TypstRow, TypstState, TypstText } from "../src/wire/generated/pages"
 import viewtree from "../src/typst/tree"
 import fulfillment from "../src/todo/fulfillment"
+import folds from "./folds"
 import { HOSTILE, entry, forAll } from "./gen"
 
 type Glue = typeof import("../src/typst/typeset.js") & { initSync: (m: { module: BufferSource }) => unknown }
@@ -49,8 +50,8 @@ const wave = (owns: readonly string[]): string =>
 // The page a state draws, as one string: every node compiled alone, its children placed before its element closes,
 // and a run drawn as its children.
 const compile = (s: TypstState): string =>
-  memo.plain(
-    memo.pointwise<viewtree.Part, string>("page", (v, kids) => (v.node.type === "Run" ? kids.join("") : wave([v.own]).replace(/<\/[a-z0-9]+>$/, m => kids.join("") + m))),
+  folds.plain(
+    folds.pointwise<viewtree.Part, string>("page", (v, kids) => (v.node.type === "Run" ? kids.join("") : wave([v.own]).replace(/<\/[a-z0-9]+>$/, m => kids.join("") + m))),
     viewtree.of(s, named),
   )
 

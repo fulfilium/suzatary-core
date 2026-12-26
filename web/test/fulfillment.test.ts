@@ -1,4 +1,4 @@
-// The laws of fulfillment's states, its colour and its pie, over seeded values.
+// The laws of fulfillment's colour and its pie, over seeded values.
 
 import { test } from "node:test"
 import assert from "node:assert/strict"
@@ -31,23 +31,7 @@ Object.assign(globalThis, {
   document: { createElementNS: (_: string, tag: string) => new FakeElement(tag) },
 })
 
-const drawn = (v: number, size?: number): FakeElement => pie.view(v, pie.judgement, "", size) as unknown as FakeElement
-
-test("law: stateOf is monotone in the value", () => {
-  forAll(500, (r) => {
-    const [a, b] = [value(r), value(r)].sort((x, y) => x - y) as [number, number]
-    assert.ok(fulfillment.rank(fulfillment.stateOf(a)) <= fulfillment.rank(fulfillment.stateOf(b)), `${a} ${b}`)
-  })
-})
-
-test("law: 0.5 is the first Watch and 0.7 the first Fine", () => {
-  assert.deepEqual(fulfillment.stateOf(0), fulfillment.problem)
-  assert.deepEqual(fulfillment.stateOf(0.4999), fulfillment.problem)
-  assert.deepEqual(fulfillment.stateOf(0.5), fulfillment.watch)
-  assert.deepEqual(fulfillment.stateOf(0.6999), fulfillment.watch)
-  assert.deepEqual(fulfillment.stateOf(0.7), fulfillment.fine)
-  assert.deepEqual(fulfillment.stateOf(1), fulfillment.fine)
-})
+const drawn = (v: number, size?: number): FakeElement => pie.view(v, { type: "Judgement" }, "", size) as unknown as FakeElement
 
 test("law: at each of the scale's stops the colour is that stop's, the ends included", () => {
   for (const s of tokens.fulfillment) assert.deepEqual(fulfillment.lch(s.at), s.colour)

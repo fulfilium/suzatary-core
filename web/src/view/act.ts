@@ -1,6 +1,5 @@
-// An act: a button that runs one effect, disabled while it runs, and offered only to a login that writes.
+// An act: a button that runs one effect, disabled while it runs.
 
-import app from "../app/app"
 import type { Child } from "./dom"
 import { el } from "./dom"
 import { toast } from "./toast"
@@ -14,11 +13,6 @@ export namespace act {
     readonly aria?: string
     readonly failed?: (e: unknown) => void
   }
-
-  export type Gate = { readonly type: "Writes" } | { readonly type: "Reads" }
-
-  export const gate = (writes: boolean = app.writes(app.now())): Gate => (writes ? { type: "Writes" } : { type: "Reads" })
-  export const offered = <A>(g: Gate, acts: () => A, otherwise: A): A => (g.type === "Writes" ? acts() : otherwise)
 
   // A double tap would be two writes, so a pressed act is disabled until it answers; inside a card's link it is not also a navigation.
   export const view = (a: T): HTMLElement => {

@@ -13,11 +13,6 @@ export namespace table {
     | { readonly type: "Finding"; readonly vs: readonly V[] }
 
   export const key = (fn: string, arg: string): Key => `${fn} ${arg}`
-  export const fnOf = (k: Key): string => k.slice(0, Math.max(0, k.indexOf(" ")))
-
-  export const fold = <V, R>(l: Lookup<V>, on: { readonly miss: () => R; readonly hit: (v: V) => R; readonly finding: (vs: readonly V[]) => R }): R =>
-    l.type === "Hit" ? on.hit(l.v) : l.type === "Finding" ? on.finding(l.vs) : on.miss()
-
   // The value where the key holds exactly one; a finding is no answer.
   export const hit = <V>(l: Lookup<V>): V | undefined => (l.type === "Hit" ? l.v : undefined)
 
@@ -27,8 +22,6 @@ export namespace table {
     readonly forgot: (k: Key) => void
     readonly victim: (held: number) => Key | undefined
   }
-
-  export const keep = (): Evict => ({ touched: () => {}, forgot: () => {}, victim: () => undefined })
 
   export const lru = (capacity: number): Evict => {
     const recent = new Set<Key>()

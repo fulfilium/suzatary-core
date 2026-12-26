@@ -8,7 +8,6 @@ import { createRequire } from "node:module"
 
 import rehearsal from "../src/pages/rehearsal"
 import time from "../src/app/time"
-import { when } from "../src/view/format"
 import type { Bar, Held, NavView, OnscreenEvent, OnscreenFold, OutboxStepped, ShellAsk, StaleBanner, StreamLink, Tab, UnsentOutbox } from "../src/wire/generated/pages"
 import { forAll, type Rng } from "./gen"
 
@@ -22,6 +21,11 @@ const ask = <A>(q: ShellAsk): A => JSON.parse(views.ask(JSON.stringify(q)))
 
 type Live = "unknown" | "on" | "off"
 type Why = { type: "Offline" } | { type: "Unheard"; since: number } | { type: "Old"; since: number }
+const when = (ms: number, zone: time.Zone): string => {
+  if (ms === 0) return "an unknown time"
+  const [d, hm] = time.minute(zone, ms).split(" ")
+  return `${hm ?? ""} on ${d ?? ""}`
+}
 const HIDDEN: StaleBanner = { type: "Hidden" }
 const wasLive = (l: StreamLink): Live => (l.type === "Quiet" ? "unknown" : l.type === "Off" ? "off" : "on")
 const wasWhy = (live: Live, f: OnscreenFold): Why | null =>
