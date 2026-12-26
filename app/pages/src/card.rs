@@ -1606,6 +1606,11 @@ impl Cards {
         })
     }
 
+    /// The cards this tab said yes to.
+    pub(crate) fn tapped(&self) -> impl Iterator<Item = &Key> {
+        self.said_yes.keys()
+    }
+
     /// Taps the link's card again with the link it was last tapped with.
     #[must_use]
     pub(crate) fn resend(link: &Key, row: &ProposalRow) -> Out {

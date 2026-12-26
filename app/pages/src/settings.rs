@@ -333,8 +333,8 @@ impl Program for Settings {
 
     crate::runtime::holds_input!();
 
-    /// The reading that says the chain trusts this key answers the person's own ask, and so does
-    /// the one that ends a sign-in they began, so neither waits.
+    /// The reading that says the chain trusts this key answers the person's own ask, and so do
+    /// those that end a sign-in they began, so none of them waits.
     fn unanswered(m: &Model) -> BTreeSet<ObjectKey> {
         let pairing = match &m.pairing {
             Pairing::Asked {
@@ -344,7 +344,18 @@ impl Program for Settings {
             Pairing::Closed | Pairing::Open { .. } => None,
         };
         let running = m.cards.running(|k| m.rows.card(k));
-        running.chain(pairing).collect()
+        // The overview lists open cards alone, and only the message that answers is drawn, so
+        // the overview answers by dropping the card from its line.
+        let lines = match &m.overview.reading {
+            Reading::Val { v } => Some(v.groups.iter().flat_map(|g| &g.lines)),
+            Reading::Loading | Reading::Error { .. } => None,
+        };
+        let listed: BTreeSet<&String> =
+            lines.into_iter().flatten().flat_map(|l| &l.cards).collect();
+        let lined = m.cards.tapped().map(card::Key::reference);
+        let lined = lined.filter(|card| listed.contains(card));
+        let lined = lined.map(|card| ObjectKey(format!("line:{card}")));
+        running.chain(lined).chain(pairing).collect()
     }
 
     fn subscriptions(m: &Model) -> Listening<Hold, Ask, Stream> {
