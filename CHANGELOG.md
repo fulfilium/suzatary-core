@@ -8,6 +8,16 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.2.41] - 2026-12-26
+
+- Completes `onejoin`: Values that can be joined all join the same way
+
+### Changed
+- The browser tests of the gate's timed lanes start only the servers they use and share their scenes among idle runners, so a change is checked sooner.
+- The digest's spend is added with `+`, a second store's calendar is appended, and one rule's owed cards come `then` another's. None of them is called a join, because each lacks a law of one. Nothing the app does changes.
+- In the Inbox, the count of "Settled today" stands at the end of its line, as on Todos.
+- A control reached with Tab scrolls clear of the foot of the page.
+
 ## [2.2.40] - 2026-12-26
 
 - Completes `notifysays`: Settings tells you whether this phone gets notifications
