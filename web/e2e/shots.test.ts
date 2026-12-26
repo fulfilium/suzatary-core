@@ -2606,7 +2606,7 @@ const SHOTS: readonly Shot[] = [
   ...(["chain-getting", "chain-waiting", "chain-damaged"] as const).map((name): Shot => ({
     name,
     hash: "#/",
-    ready: `document.querySelectorAll(".tree .row").length > 0`,
+    ready: `document.querySelector("${ROWS}") !== null`,
     base: WRITE_BASE,
     phoneOnly: true,
     split: true,
