@@ -1,15 +1,15 @@
 //! The tables of the instance file connections are read from.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use super::{Connection, Key, Params, Table, Template, TemplateId};
 use suzatary_base::drive_path::DrivePath;
 use suzatary_base::sender::Sender;
 use suzatary_health::health::plugin::{Origin, PluginName};
-use suzatary_health::health::{Label, Refused};
+use suzatary_health::health::{Label, Refused, SourceKey};
 use suzatary_mail::mail::account::{MailAccount, Roster, Sync};
 use suzatary_mail::mail::address::EmailAddress;
-use suzatary_services::plugin::{Account, Manifest, Release};
+use suzatary_services::plugin::{Account, Manifest, Release, Role};
 
 /// The parsed instance tables that connections are read from; the file's editor must agree with
 /// this value.
@@ -50,6 +50,34 @@ impl Declared {
     pub fn holding(&self, connection: &Connection) -> Option<Connection> {
         let key = connection.clone().shipped(&self.release).ok()?.key();
         self.connections().remove(&key)
+    }
+
+    /// Every source these tables declare: what a connection is read from, and what a run
+    /// records under. A device is declared by its trusted key and no table.
+    #[must_use]
+    pub fn sources(&self) -> BTreeSet<SourceKey> {
+        let mut sources: BTreeSet<SourceKey> = self
+            .connections()
+            .values()
+            .flat_map(Connection::sources)
+            .collect();
+        sources.extend(
+            self.accounts
+                .iter()
+                .map(|account| SourceKey::Mail(account.email.clone())),
+        );
+        for manifest in &self.plugins {
+            let plugin = manifest.allowed();
+            if Role::reading(plugin.name(), &self.accounts).is_none() {
+                sources.insert(plugin.ran());
+            }
+            sources.extend(
+                plugin
+                    .credentials()
+                    .map(|credential| plugin.link(credential)),
+            );
+        }
+        sources
     }
 
     /// Every connection these tables hold, plus the data repository, which every deployment has.
