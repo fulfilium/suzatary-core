@@ -2,6 +2,8 @@
 
 use std::marker::PhantomData;
 
+use crate::join::Join;
+
 /// A type whose every value is listed, in the order a [`Set`] iterates them.
 pub trait Finite: Copy + Eq + 'static {
     /// Every value, at most 64.
@@ -59,9 +61,10 @@ impl<K: Finite> Set<K> {
             .copied()
             .filter(move |value| self.contains(*value))
     }
+}
 
-    #[must_use]
-    pub fn join(&self, other: &Self) -> Self {
+impl<K: Finite> Join for Set<K> {
+    fn join(self, other: Self) -> Self {
         Self::of_bits(self.bits | other.bits)
     }
 }
@@ -70,7 +73,7 @@ impl<K: Finite> FromIterator<K> for Set<K> {
     fn from_iter<I: IntoIterator<Item = K>>(values: I) -> Self {
         values
             .into_iter()
-            .fold(Self::empty(), |set, value| set.join(&Self::one(value)))
+            .fold(Self::empty(), |set, value| set.join(Self::one(value)))
     }
 }
 

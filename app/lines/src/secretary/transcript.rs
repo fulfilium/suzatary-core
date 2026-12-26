@@ -24,6 +24,7 @@ use crate::secretary::spoken::Plain;
 use crate::wire::lines::LineWriter;
 use prodrome_data::topo::reach;
 use suzatary_base::conversation_id::ConversationId;
+use suzatary_base::join::Join;
 use suzatary_conversations::secretary::model::Turn;
 use suzatary_conversations::secretary::store::{
     ConversationState, Covered, Entry, Folded, NotAConversation, RunId, Said, Stored,

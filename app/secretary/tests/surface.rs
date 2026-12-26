@@ -10,6 +10,8 @@
 
 use std::path::PathBuf;
 
+use suzatary_base::join::Join;
+
 fn fixture() -> PathBuf {
     named("mcp-surface.json")
 }
@@ -268,7 +270,7 @@ fn record_forms() -> Vec<String> {
     let every = Kind::ALL
         .into_iter()
         .fold(Kinds::one(Kind::Person), |kinds, kind| {
-            kinds.join(&Kinds::one(kind))
+            kinds.join(Kinds::one(kind))
         });
     for taint in suzatary_conversations::secretary::taint::Taint::ALL {
         for label in [

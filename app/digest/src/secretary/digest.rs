@@ -28,6 +28,7 @@ use crate::secretary::digest_policy::Owners;
 use crate::secretary::digest_spent::Spent;
 use crate::secretary::indexed_tree::IndexedTree;
 use prodrome_data::topo::reach;
+use suzatary_base::join::Join;
 use suzatary_base::rule_version::Under;
 use suzatary_base::table::Table;
 use suzatary_conversations::secretary::store::Entry;

@@ -17,6 +17,7 @@ pub mod escape;
 pub mod finite;
 pub mod form;
 pub mod interned;
+pub mod join;
 mod literals;
 // The file is hashed into every kept render's name (`rendering.rs`), so its link to the
 // renderer, a crate above this one, stays as written.
