@@ -313,7 +313,7 @@ const UnsentAct = d.oneOf<Unsent>({ Sending: null, AwaitingTrust: null });
 const UnsentOf = d.obj<UnsentRead>({
   todos: d.rec(UnsentAct),
   acts: d.arr(d.obj<UnsentRead["acts"][number]>({ todo: d.str, name: d.str, at: d.str })),
-  refused: d.arr(d.obj<UnsentRead["refused"][number]>({ name: d.str, words: d.str, todo: d.str, why: d.str })),
+  refused: d.arr(d.obj<UnsentRead["refused"][number]>({ name: d.str, turn: d.num, words: d.str, todo: d.str, why: d.str })),
   stranded: d.num,
   losses: d.arr(d.str),
   waiting: d.num,

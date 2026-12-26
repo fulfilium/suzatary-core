@@ -110,7 +110,7 @@ impl Chain {
                         todo_event(&e)
                             .map(|event| (event.todo().as_str().to_owned(), act_words(event)))
                     })?;
-                Some(serde_json::json!({ "name": own.node.name().to_hex(), "words": words, "todo": todo, "why": why }))
+                Some(serde_json::json!({ "name": own.node.name().to_hex(), "turn": own.turn, "words": words, "todo": todo, "why": why }))
             })
             .collect();
         json(&serde_json::json!({
@@ -412,7 +412,7 @@ mod tests {
             .expect("kept");
     }
 
-    /// The post of `names`, each in the turn `chain` holds it in.
+    /// The post of `names`, each in its first turn.
     fn posted(names: &[String]) -> String {
         let turns: Vec<_> = names.iter().map(|name| (name, 0)).collect();
         serde_json::json!(turns).to_string()
