@@ -34,7 +34,8 @@ function line(): void {
   lineOn = words !== null;
   if (words === null) {
     lineWords = "";
-    box.replaceChildren();
+    // The words stay in the box, which fades with them and takes no press.
+    box.inert = true;
     box.hidden = true;
     return;
   }

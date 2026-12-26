@@ -1108,4 +1108,4 @@ export async function stillAround(page: Page, act: () => Promise<void>, gone: re
 // Presses Show while the condition is not yet true. For a wait on another writer's reading alone: the person's own act is
 // drawn at once, so a plain wait is what finds it held.
 export const letIn = (condition: string): string =>
-  `(() => { const ok = (${condition}); if (!ok) { const show = document.querySelector("#toast .prosopon-toastact"); if (show?.textContent === "Show") show.click() } return ok })()`
+  `(() => { const ok = (${condition}); if (!ok) { const show = document.querySelector("#toast:not([hidden]) .prosopon-toastact"); if (show?.textContent === "Show") show.click() } return ok })()`

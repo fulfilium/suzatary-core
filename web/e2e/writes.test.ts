@@ -265,7 +265,7 @@ app.scene("deferring a todo takes it to the bottom of the list, fully fulfilled 
     return true;
   })()`);
   await tapped(app.page, ".deferbox .addbtn");
-  await app.page.waitFor(`document.getElementById("toast")?.textContent?.includes("Put off to") === true`, {
+  await app.page.waitFor(`document.querySelector("#toast:not([hidden])")?.textContent?.includes("Put off to") === true`, {
     timeout: 4000,
   });
 
@@ -304,7 +304,7 @@ app.scene("a deferral to a date not after today is refused in the box's own word
     timeout: 4000,
   });
   assert.ok(
-    !(await app.page.evaluate<string>(`document.getElementById("toast")?.textContent ?? ""`)).includes("defer to a date after today"),
+    !(await app.page.evaluate<string>(`document.querySelector("#toast:not([hidden])")?.textContent ?? ""`)).includes("defer to a date after today"),
     "the refusal is under the field, not in a toast",
   );
   assert.equal(await stateOf(id), "open");
@@ -333,7 +333,7 @@ app.scene("the toast's Undo button reopens what was just completed, and U redoes
       { timeout: 15000 },
     );
     await app.page.waitFor(`document.querySelector('${row(id)}') === null`, { timeout: 15000 });
-    await app.page.waitFor(`document.querySelector("#toast .prosopon-toastact") !== null`, { timeout: 4000 });
+    await app.page.waitFor(`document.querySelector("#toast:not([hidden]) .prosopon-toastact") !== null`, { timeout: 4000 });
 
     // The line at every frame and every change to the list from the tap on: absent, or drawn.
     await app.page.evaluate(`(() => {
@@ -344,7 +344,7 @@ app.scene("the toast's Undo button reopens what was just completed, and U redoes
       const frame = () => { look(); if (window.__lineWatch !== null) requestAnimationFrame(frame); };
       requestAnimationFrame(frame);
     })()`);
-    await tapped(app.page, "#toast .prosopon-toastact");
+    await tapped(app.page, "#toast:not([hidden]) .prosopon-toastact");
     await app.page.waitFor(
       `fetch("/api/fold").then((r) => r.json()).then((b) => b.entries.some((e) => e.todo === "${id}" && e.state === "open"))`,
       { timeout: 15000 },
@@ -374,12 +374,12 @@ app.scene("the Undo of a todo finished on its page still undoes after the reader
   await openTodo(app.page, id);
   await app.page.waitFor(`document.querySelector(".actrow .act-done") !== null`);
   await tapped(app.page, ".actrow .act-done");
-  await app.page.waitFor(`document.querySelector("#toast .prosopon-toastact") !== null`, { timeout: 4000 });
+  await app.page.waitFor(`document.querySelector("#toast:not([hidden]) .prosopon-toastact") !== null`, { timeout: 4000 });
   const open = `fetch("/api/fold").then((r) => r.json()).then((b) => b.entries.some((e) => e.todo === "${id}" && e.state === "open"))`;
   await app.page.waitFor(`${open}.then((is) => !is)`, { timeout: 15000 });
   await app.page.evaluate(`(location.hash = "#/inbox", true)`);
   await app.page.waitFor(`document.querySelector(".inboxpage") !== null && document.querySelector(".actrow") === null`);
-  await tapped(app.page, "#toast .prosopon-toastact");
+  await tapped(app.page, "#toast:not([hidden]) .prosopon-toastact");
   await app.page.waitFor(open, { timeout: 15000 });
 });
 

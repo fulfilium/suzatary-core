@@ -209,7 +209,7 @@ app.scene("a reason being typed stays in its own card while the card above it go
     "and in no other",
   );
   await updatesPicture(app.page, "the Inbox", "2-held");
-  await app.page.click("#toast .prosopon-toastact");
+  await app.page.click("#toast:not([hidden]) .prosopon-toastact");
   await app.page.waitFor(`document.querySelector('${card(above)}') === null`, { timeout: 15000 });
   await updatesPicture(app.page, "the Inbox", "3-shown");
   await tapped(app.page, `${card(below)} .act-dismiss.confirming`);
