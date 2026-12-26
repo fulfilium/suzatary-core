@@ -265,8 +265,8 @@ async function pagesOver(state: State): Promise<void> {
   if (todo === null) {
     console.log(`pages: over ${state.name} there is no todo to open, so no todo page was opened; the other ${PAGES.length} pages were checked`);
   } else {
-    // A todo at phone width is a pushed screen with no title of its own: its reading is what it draws.
-    failed.push(...(await failures(state, `#/todo/${encodeURIComponent(todo)}`, thrown, blocks, `document.querySelector(".todoview .whytree") !== null`)));
+    // A todo's page has no title of its own at phone width. Its history comes with the box's page, for every todo.
+    failed.push(...(await failures(state, `#/todo/${encodeURIComponent(todo)}`, thrown, blocks, `document.querySelector(".todoview .history") !== null`)));
   }
   assert.deepEqual(failed, []);
 }
