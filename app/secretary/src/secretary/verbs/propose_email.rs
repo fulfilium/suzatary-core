@@ -378,11 +378,10 @@ impl Verb for ProposeEmail {
         if draft.to.is_empty() {
             return Err(Refusal::bad_request("to must name at least one recipient"));
         }
-        let index = args
+        let carded = args
             .filing
             .file(call, Proposal::Email(draft.clone()), &reasons)?;
-        Ok(json!({
-            "proposed": index,
+        Ok(carded.said(json!({
             "to": draft.to,
             "cc": draft.cc,
             "subject": draft.subject,
@@ -398,6 +397,6 @@ impl Verb for ProposeEmail {
             "next": "The owner sees this with its exact text, its reason and its sources as links, \
                      and taps it, dismisses it with a reason, or leaves it. You cannot send it \
                      and there is no verb that can; do not offer to.",
-        }))
+        })))
     }
 }

@@ -189,7 +189,8 @@ forward it with `propose_forward`; do not retype it, and `show` it first.
 
 **Every proposal says why, and what it rests on.** `why` is one or two sentences: what the
 proposal is FOR and what in the sources led to it, not a summary of the body. `sources` names at
-least one reference that you read. If you cannot name what you read, you are guessing: read
+least one reference that you read. A letter whose source names a thread also names that thread's
+newest message, or the box refuses it. If you cannot name what you read, you are guessing: read
 first, then propose. When the proposal is for a todo, name it in `serves`. A proposal has no
 priority of its own; do not price it.
 
