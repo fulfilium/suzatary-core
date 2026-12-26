@@ -100,6 +100,27 @@ fn mail_msg() -> impl Strategy<Value = mail::Msg> {
     ]
 }
 
+fn held(ask: mail::Hold, v: &Value) -> mail::Msg {
+    mail::Msg::Host(Box::new(Input::Held {
+        whose: viewtree::Whose::Outside,
+        at: None,
+        ask,
+        reading: Reading::Val {
+            v: Answer::Done {
+                body: Text::printed(v),
+            },
+        },
+        behind: None,
+    }))
+}
+
+fn drawn(rt: &Runtime<mail::Mail>) -> String {
+    format!(
+        "{:?}",
+        viewtree::dom::fresh(&<mail::Mail as viewtree::Program>::view(rt.model()))
+    )
+}
+
 /// A cancel the tab asked is drawn from the asks store: waiting while the box has not answered,
 /// its refusal beside the control until the person asks again, and no control once the box has
 /// done it, before the watches are read again.
@@ -110,19 +131,6 @@ fn a_cancel_is_drawn_from_where_its_asking_stands() {
         query: String::new(),
         account: String::new(),
     });
-    let held = |ask, v: &Value| {
-        mail::Msg::Host(Box::new(Input::Held {
-            whose: viewtree::Whose::Outside,
-            at: None,
-            ask,
-            reading: Reading::Val {
-                v: Answer::Done {
-                    body: Text::printed(v),
-                },
-            },
-            behind: None,
-        }))
-    };
     rt.step(held(
         mail::Hold::First,
         &json!({"q": "", "accounts": [], "messages": []}),
@@ -130,12 +138,6 @@ fn a_cancel_is_drawn_from_where_its_asking_stands() {
     rt.step(held(mail::Hold::Watches, &json!({"watches": [
         {"id": "w0", "on": "sender", "text": "ada", "set": "2026-10-01T00:00:00Z", "until": "2026-12-01T00:00:00Z"}
     ]})));
-    let drawn = |rt: &Runtime<mail::Mail>| {
-        format!(
-            "{:?}",
-            viewtree::dom::fresh(&<mail::Mail as viewtree::Program>::view(rt.model()))
-        )
-    };
     let asking = |name: &str, standing: Value| json!({"asked": [{"act": {"type": "CancelWatch", "watch": "w0"}, "asking": name, "standing": standing}]});
     rt.step(held(
         mail::Hold::Asks,
@@ -220,41 +222,55 @@ proptest! {
 /// How many rows the box answers for one page of mail.
 const PAGE: usize = 50;
 
+/// The page, once it has read a full first page whose last row has the date `last`.
+fn full(last: &str) -> Runtime<mail::Mail> {
+    let (mut rt, _) = Runtime::<mail::Mail>::start(mail::Flags {
+        context: context(true),
+        query: String::new(),
+        account: String::new(),
+    });
+    rt.step(first_page(last));
+    rt.step(held(mail::Hold::Watches, &json!({"watches": []})));
+    rt
+}
+
+fn first_page(last: &str) -> mail::Msg {
+    let messages: Vec<Value> = (1..=PAGE)
+        .map(|n| {
+            json!({"hash": format!("h{n}"), "id": format!("m{n}@example.test"), "sender": "Ada", "subject": "hello",
+                "date": if n == PAGE { last } else { "2026-10-01T00:00:00" }, "container": "INBOX", "account": "work",
+                "disposition": {"kind": "undecided"}, "held": []})
+        })
+        .collect();
+    held(
+        mail::Hold::First,
+        &json!({"q": "", "accounts": [], "messages": messages}),
+    )
+}
+
 /// The box lists mail without a date last and pages by date, so a full page that ends in such a
 /// row has no next page to ask for: an empty date would read the first page again.
 #[test]
 fn a_page_that_ends_in_mail_without_a_date_offers_no_more() {
-    let page = |last: Value| {
-        let messages: Vec<Value> = (0..PAGE)
-            .map(|n| {
-                json!({"hash": format!("h{n}"), "id": format!("m{n}@example.test"), "sender": "Ada", "subject": "hello",
-                    "date": "2026-10-01T00:00:00", "container": "INBOX", "account": "work", "disposition": {"kind": "undecided"}, "held": []})
-            })
-            .map(|mut row| {
-                if row["hash"] == format!("h{}", PAGE - 1) {
-                    row["date"] = last.clone();
-                }
-                row
-            })
-            .collect();
-        let (mut rt, _) = Runtime::<mail::Mail>::start(mail::Flags {
-            context: context(true),
-            query: String::new(),
-            account: String::new(),
-        });
-        rt.step(mail::Msg::Host(Box::new(Input::Held {
-            whose: viewtree::Whose::Outside,
-            at: None,
-            ask: mail::Hold::First,
-            reading: Reading::Val {
-                v: Answer::Done {
-                    body: Text::printed(&json!({"q": "", "accounts": [], "messages": messages})),
-                },
-            },
-            behind: None,
-        })));
-        rt.step(mail::Msg::More).1.len()
-    };
-    assert_eq!(page(json!("2026-09-01T00:00:00")), 1);
-    assert_eq!(page(json!("")), 0);
+    let asked = |last| full(last).step(mail::Msg::More).1.len();
+    assert_eq!(asked("2026-09-01T00:00:00"), 1);
+    assert_eq!(asked(""), 0);
+}
+
+/// The first page is read again when mail arrives, also while older mail is on its way.
+#[test]
+fn a_refusal_of_older_mail_is_drawn_after_the_first_page_is_read_again() {
+    let mut rt = full("2026-09-01T00:00:00");
+    rt.step(mail::Msg::More);
+    rt.step(first_page("2026-09-01T00:00:00"));
+    rt.step(mail::Msg::Host(Box::new(Input::Answered {
+        ask: mail::Ask::More {
+            after: format!("m{PAGE}@example.test/INBOX"),
+        },
+        answer: Answer::Refused {
+            status: 400,
+            words: "the mail index is busy".to_owned(),
+        },
+    })));
+    assert!(drawn(&rt).contains("the mail index is busy"));
 }

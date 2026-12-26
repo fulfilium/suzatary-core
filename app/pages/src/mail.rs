@@ -283,12 +283,12 @@ fn answer(m: &mut Model, input: Input<Hold, Ask>) -> Vec<Effect<Ask>> {
         } => {
             let first = Held::<InboxPayload>::of(reading, behind);
             if let Reading::Val { v } = &first.reading {
-                let older = m.older_than(&v.messages);
-                // Pages the person loaded stay unless the new first page left them nothing to follow.
-                if older.is_empty() {
+                let was = m.last();
+                m.after = m.older_than(&v.messages);
+                // What was asked after the last row, or refused, stands while that row is the last.
+                if m.after.is_empty() && v.messages.last().map(key).unwrap_or_default() != was {
                     m.more = More::after(&v.messages);
                 }
-                m.after = older;
                 keeps = kept(&v.messages);
             }
             m.first = first;
