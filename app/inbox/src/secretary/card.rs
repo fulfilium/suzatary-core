@@ -928,7 +928,7 @@ fn erase(sentence: &str) -> Card {
             asks: Asks::Confirm {
                 question: format!(
                     "{} {}",
-                    question(sentence),
+                    ErasureList::QUESTION,
                     ErasureList::of_all_holders().short()
                 ),
                 yes: "Yes, erase them".to_owned(),

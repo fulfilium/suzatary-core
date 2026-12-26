@@ -22,6 +22,9 @@ pub struct Part {
 }
 
 impl ErasureList {
+    /// What every erase control asks.
+    pub const QUESTION: &str = "Erase these words for good?";
+
     #[must_use]
     pub fn of_all_holders() -> Self {
         let (mut goes, mut stays) = (Vec::new(), Vec::new());

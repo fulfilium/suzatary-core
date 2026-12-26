@@ -1387,6 +1387,15 @@ impl Pending {
     }
 }
 
+/// What goes and what stays, under an erase card that is being asked.
+fn erase_list(row: &ProposalRow, acting: &Acting, key: &Key, open: Fold) -> Option<Node<Ev>> {
+    let asked = matches!(acting, Acting::Confirming(..));
+    (asked && matches!(row.act, ProposedAct::Erase { .. })).then(|| {
+        let id = format!("erasure-{}", key.print());
+        erasure::fold(open, id, Ev::Erasure(open.flip()))
+    })
+}
+
 fn view(
     d: Drawn<'_>,
     ui: &Ui,
@@ -1432,12 +1441,7 @@ fn view(
     let acting = acting(d, ui, &shown, stance);
     let asked = asked_value(d, &acting, key, entry);
     let acts = acts(d, &acting, ui, key, entry, &shown, reply.as_ref());
-    let erasure = (matches!(acting, Acting::Confirming(..))
-        && matches!(row.act, ProposedAct::Erase { .. }))
-    .then(|| {
-        let id = format!("erasure-{}", key.print());
-        erasure::fold(open.erasure, id, Ev::Erasure(open.erasure.flip()))
-    });
+    let erasure = erase_list(row, &acting, key, open.erasure);
     let session = (!row.state.asks())
         .then(|| {
             row.coding

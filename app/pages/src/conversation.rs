@@ -1725,7 +1725,7 @@ fn erase(m: &Model, t: &TurnRow) -> Node<Msg> {
         let key = Folded::Erasing(t.index);
         let open = m.folds.of(&key, Fold::Shut);
         vec![
-            view! { Span "eraseask" ["Erase these words for good?"] },
+            view! { Span "eraseask" [ErasureList::QUESTION] },
             view! { Span "proposalconfirm" [ErasureList::of_all_holders().short()] },
             view! { Button "act act-erase confirming" {Type => "button"} @click(Msg::Erase(t.index)) ["Erase"] },
             view! { Button "act act-keep" {Type => "button"} @click(Msg::Erasing(None)) ["Keep"] },
