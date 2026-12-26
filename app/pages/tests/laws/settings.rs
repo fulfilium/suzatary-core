@@ -341,17 +341,24 @@ fn a_links_value_is_kept_until_its_card_asks_no_more() {
     for one in before {
         rt.step(scene_input(one));
     }
+    rt.step(settings::Msg::Card(
+        link.clone(),
+        card::Ev::Entered(card::Entry::Filled),
+    ));
     let pressed = rt.step(settings::Msg::Card(link, card::Ev::Yes(0))).1;
     let keeps: Vec<_> = pressed
         .iter()
         .filter_map(|e| match e {
-            Effect::Other(AppEffect::Act { secret, .. }) => serde_json::to_value(secret).ok(),
+            Effect::Other(AppEffect::Act { secret, .. }) => Some(secret.clone()),
             _ => None,
         })
         .collect();
     assert_eq!(
         keeps,
-        [json!({"type": "Field", "field": "secret/setup/0", "keep": "setup/0"})]
+        [Secret::Field {
+            field: "secret/setup/0".to_owned(),
+            keep: Some("setup/0".to_owned())
+        }]
     );
     assert_eq!(
         forgotten(&rt.step(scene_input(rows)).1),

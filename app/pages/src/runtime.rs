@@ -759,7 +759,7 @@ pub enum TopicWrite {
 /// The value a typed answer carries, which the page never holds.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 #[serde(tag = "type")]
-pub(crate) enum Secret {
+pub enum Secret {
     None,
     /// The field marked `data-field`, read at the act. The tab forgets the value once it is
     /// sent, or keeps it under `keep` until it is sent again, forgotten, or the page is left.

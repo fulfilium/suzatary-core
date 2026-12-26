@@ -277,16 +277,23 @@ fn a_value_typed_on_the_inbox_is_not_kept() {
             &json!({"title": "s", "proposals": [secret_card("standing")]}),
         ),
     );
+    inbox::Inbox::update(
+        &mut m,
+        inbox::Msg::Card(key.clone(), card::Ev::Entered(card::Entry::Filled)),
+    );
     let sent: Vec<_> = inbox::Inbox::update(&mut m, inbox::Msg::Card(key, card::Ev::Yes(0)))
         .into_iter()
         .filter_map(|e| match e {
-            Effect::Other(AppEffect::Act { secret, .. }) => serde_json::to_value(secret).ok(),
+            Effect::Other(AppEffect::Act { secret, .. }) => Some(secret.clone()),
             _ => None,
         })
         .collect();
     assert_eq!(
         sent,
-        [json!({"type": "Field", "field": FIELD, "keep": null})]
+        [Secret::Field {
+            field: FIELD.to_owned(),
+            keep: None
+        }]
     );
 }
 
