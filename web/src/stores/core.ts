@@ -1,15 +1,12 @@
 /** prodrome-core as WebAssembly in this tab, so the tab and the box have one evaluator; `compile` and `instantiate` are the only effects. */
 
 import type {
-  BlockCopied,
   ConversationPayload,
-  ConversationsPayload,
   FoldPayload,
   InboxProposalsPayload,
   MemoryPayload,
   Order,
   Phase,
-  ProposalRow,
   ProvenanceRow,
   SearchPayload,
   SkeletonNode,
@@ -23,13 +20,35 @@ import type {
 import register from "../algebra/register";
 import d from "../wire/decoder";
 import payload from "../wire/generated/payload";
+import answers from "../wire/generated/answers";
+import type {
+  Ahead,
+  AnsweredBlock,
+  Answered,
+  AskedCopy,
+  AskedWindow,
+  BarLine,
+  Drawing,
+  KeyStanding,
+  Lacking,
+  Lacks,
+  Listing,
+  Moved,
+  OnTable,
+  Plan,
+  Recorded,
+  Relisting,
+  Step,
+  SyncTold,
+  WindowSaid,
+  Words,
+} from "../wire/generated/core";
 import text from "../wire/text";
 import content from "../prodrome/content";
 import type { Fetches } from "../prodrome/content";
 import type { Pulls, Stepped } from "../prodrome/replicasync";
 import excluded from "./excluded";
-import type stores from "./stores";
-import type { Act, Days, GroupedWindow, Offset, Revision, Unsent, UnsentRead, WindowAbout } from "../wire/generated/pages";
+import type { Act, Days, GroupedWindow, Offset, Revision, Unsent, UnsentRead } from "../wire/generated/pages";
 
 /** The glue's own surface, named by the Rust names; `loadCore` casts the import to it. */
 export interface Core {
@@ -187,7 +206,6 @@ export interface Written extends Posted {
   let_go: (names: string) => Uint8Array;
 }
 
-
 /** A store of objects the core holds (`object_rows::Store`); each move answers its frame. */
 export interface Replicated extends Posted, Pulls {
   heads: () => string;
@@ -308,11 +326,8 @@ const UnsentOf = d.obj<UnsentRead>({
 });
 export const unsentIn = (chain: ChainStore): UnsentRead => checked("unsent", chain.unsent_reading(), UnsentOf);
 
-
 export const orderIn = (chain: ChainStore, a: readonly string[], b: readonly string[]): Order =>
   checked("order", chain.order(JSON.stringify(a), JSON.stringify(b)), payload.Order);
-
-/** One move of the lines' rows; freed once read. */
 
 /** A line this tab sealed: the move of its own lines (as a `Stepped` reads), its name and its conversation. */
 export interface Sealed extends Stepped {
@@ -438,7 +453,6 @@ export interface TopicReading {
 /** Not an `ApiError`: an API failure means ask again, a core failure means fall back and say so. */
 export class CoreError extends Error {}
 
-
 interface Glue extends Core {
   default: (init: { module_or_path: WebAssembly.Module }) => Promise<unknown>;
 }
@@ -468,12 +482,9 @@ function checked<T>(what: string, text: string, decoder: d.Decoder<T>): T {
   throw new CoreError(`${what}: unexpected shape (${r.e})`);
 }
 
-
-
 export type CoreVerdict = VerifiedPayload;
 
-
-const { str, num, arr, nullable, obj } = d;
+const { str, arr, nullable, obj } = d;
 const Appended = d.map(
   obj<{ hash: string; objects: { hash: string; text: string }[] }>({
     hash: str,
@@ -481,7 +492,6 @@ const Appended = d.map(
   }),
   (a): Appended => ({ hash: a.hash, objects: a.objects.map((o) => ({ hash: o.hash, literal: o.text })) }),
 );
-
 
 export interface Named {
   hash: string;
@@ -572,7 +582,6 @@ export function listOf(todos: Todos, at: string | null, untrusted: readonly stri
   return checked("list", todos.list(at, JSON.stringify(untrusted), chain, others), payload.FoldPayload);
 }
 
-
 /** `Tended` is a pass at a recurring todo; a completion and a cancellation are spelled by `Spellable`. */
 export type Lifecycle = "Completed" | "Cancelled" | "Reopened" | "Tended";
 
@@ -599,10 +608,6 @@ export function appendTo(todos: Todos, event: string): Appended {
   return checked("append", todos.append(event, null), Appended);
 }
 
-
-export type Standing = "trusted" | "untrusted" | "revoked";
-const Standing = d.oneOf<Standing>({ trusted: null, untrusted: null, revoked: null });
-
 export type Provenance = ProvenanceRow;
 
 /** The `Signed` the core printed for a signature this browser made, after checking it verifies. */
@@ -614,18 +619,17 @@ export function keyAdded(core: Core, links: readonly Named[], actor: string, key
   return asked(core, links, (t) => t.key_added(actor, key));
 }
 
-export function standingIn(todos: Todos, root: string | null, actor: string, key: string): Standing {
-  return checked("standing", JSON.stringify(todos.standing(root, actor, key)), Standing);
+export function standingIn(todos: Todos, root: string | null, actor: string, key: string): KeyStanding {
+  return checked("standing", JSON.stringify(todos.standing(root, actor, key)), answers.KeyStanding);
 }
 
-export function standingOf(core: Core, links: readonly Named[], root: string | null, actor: string, key: string): Standing {
+export function standingOf(core: Core, links: readonly Named[], root: string | null, actor: string, key: string): KeyStanding {
   return asked(core, links, (t) => standingIn(t, root, actor, key));
 }
 
 export function provenanceOf(core: Core, links: readonly Named[], root: string | null): Provenance[] {
   return checked("provenance", asked(core, links, (t) => t.provenance(root)), d.arr(payload.ProvenanceRow));
 }
-
 
 /** What was asked; the rest of its literal is the box's to read. */
 export interface Asked {
@@ -666,7 +670,6 @@ export function proposalReadings(proposals: Proposals, at: string | null, untrus
   return checked("readings", proposals.readings(at, JSON.stringify(untrusted)), ProposalReadings);
 }
 
-
 export interface Window {
   before?: number;
   limit?: number;
@@ -674,10 +677,6 @@ export interface Window {
 }
 
 const shown = (n: number | undefined): string | undefined => (n === undefined ? undefined : String(n));
-
-/** A rendered block a device keeps, beside the keys whose words it copies: the record a purge forgets it by. */
-export type Recorded = { readonly key: string; readonly seals: readonly string[] };
-const Recorded: d.Decoder<Recorded> = obj<Recorded>({ key: str, seals: arr(str) });
 
 export const excludedOf = (s: { tips: () => string }): excluded.T => checked("tips", s.tips(), Tipped).excluded;
 export const linesLeft = (lines: Lines): excluded.T => checked("excluded", lines.excluded(), Tipped).excluded;
@@ -702,54 +701,14 @@ export interface Blocks {
   free: () => void;
 }
 
-/** What the table answers a key: its words, none because the box answered it twice differently, or a key it does not hold,
- * which the device's row may. */
-export type OnTable = { readonly type: "Held"; readonly html: string } | { readonly type: "Disputed" } | { readonly type: "Gap"; readonly key: string };
-const OnTableAll: d.Decoder<OnTable[]> = arr(d.sum<OnTable, "type">("type", { Held: { html: str }, Disputed: {}, Gap: { key: str } }));
-export const askedOf = (b: Blocks, keys: readonly string[]): readonly OnTable[] => checked("blocks asked", b.ask(JSON.stringify(keys)), OnTableAll);
+export const askedOf = (b: Blocks, keys: readonly string[]): readonly OnTable[] => checked("blocks asked", b.ask(JSON.stringify(keys)), arr(answers.OnTable));
 
-export type Words = { readonly key: string; readonly html: string };
 export const loadedInto = (b: Blocks, rows: readonly Words[]): void => b.loaded(JSON.stringify(rows));
 
-/** A row the device keeps beside its words: what the sweep and the budget read. */
-export type Meta = { readonly key: string; readonly bytes: number; readonly used: number; readonly seals: readonly string[] };
-
-/** What the host does to a device's row: write the answer's words under `key` with these fields, or delete it. */
-export type Do =
-  | { readonly type: "Put"; readonly key: string; readonly html: string; readonly bytes: number; readonly used: number; readonly seals: readonly string[] }
-  | { readonly type: "Delete"; readonly key: string };
-export type Plan = { readonly found: string[]; readonly does: readonly Do[] };
-const PlanOf: d.Decoder<Plan> = obj<Plan>({
-  found: arr(str),
-  does: arr(
-    d.sum<Do, "type">("type", { Put: { key: str, html: str, bytes: num, used: num, seals: arr(str) }, Delete: { key: str } }),
-  ),
-});
-export type Joined = {
-  readonly answers: readonly Words[];
-  readonly recorded: readonly Recorded[];
-  readonly rows: readonly Meta[];
-  readonly stored: readonly Words[];
-  readonly now: number;
-  readonly budget: number;
-};
-export const answeredBy = (b: Blocks, joined: Joined): Plan => checked("blocks answered", b.answered(JSON.stringify(joined)), PlanOf);
-export const heldBy = (b: Blocks, answers: readonly Words[]): string[] => checked("blocks held", b.held(JSON.stringify(answers)), arr(str));
+export const answeredBy = (b: Blocks, joined: Answered): Plan => checked("blocks answered", b.answered(JSON.stringify(joined)), answers.Plan);
+export const heldBy = (b: Blocks, words: readonly Words[]): string[] => checked("blocks held", b.held(JSON.stringify(words)), arr(str));
 export const sweptBy = (b: Blocks, held: readonly string[], kept: readonly string[]): string[] =>
   checked("blocks swept", b.swept(JSON.stringify(held), JSON.stringify(kept)), arr(str));
-
-/** A sync as the page draws it: bytes under way and their sentence, or what a chain still waits for. */
-export type BarLine =
-  | { readonly type: "Syncing"; readonly said: string; readonly done: number; readonly needed: number }
-  | { readonly type: "Waiting"; readonly said: string };
-const BarLines: d.Decoder<BarLine[]> = arr(d.sum<BarLine, "type">("type", { Syncing: { said: str, done: num, needed: num }, Waiting: { said: str } }));
-
-/** What happened to a store's or a chain's sync, as `app/wasm/src/bars.rs` reads it. */
-export type SyncTold =
-  | { readonly of: "Store"; readonly name: stores.Name; readonly event: stores.Sync }
-  | { readonly of: "Chain"; readonly name: string; readonly event: stores.Sync }
-  | { readonly of: "Lacks"; readonly chain: string; readonly objects: number }
-  | { readonly of: "Anew"; readonly chain: string };
 
 /** `told`: the lines to draw once a sync's event moved them, `undefined` when they did not (`app/wasm/src/bars.rs`). */
 export interface Bars {
@@ -758,7 +717,7 @@ export interface Bars {
 }
 export const barsToldIn = (b: Bars, told: SyncTold): readonly BarLine[] | null => {
   const all = b.told(JSON.stringify(told));
-  return all === undefined ? null : checked("sync bars", all, BarLines);
+  return all === undefined ? null : checked("sync bars", all, arr(answers.BarLine));
 };
 
 /** The reading set's name and the chains whose version moved since it was last named (`app/wasm/src/session.rs`). */
@@ -769,9 +728,8 @@ export interface Session {
   drew: (words: string) => void;
   free: () => void;
 }
-export type Moved = { readonly set: string; readonly changed: readonly string[] };
 export const movedIn = (s: Session, held: readonly (readonly [string, number])[]): Moved =>
-  checked("moved", s.moved(JSON.stringify(held)), obj<Moved>({ set: str, changed: arr(str) }));
+  checked("moved", s.moved(JSON.stringify(held)), answers.Moved);
 export const drawnIn = (s: Session): readonly string[] => checked("drawn", s.drawn(), arr(str));
 
 /** A conversations list asked for: what to do after each read of it and each fetch (`app/wasm/src/relist.rs`). */
@@ -780,28 +738,13 @@ export interface Relist {
   fetched: (came: boolean) => void;
   free: () => void;
 }
-export type Relisting = { readonly type: "Fetch"; readonly need: readonly string[] } | { readonly type: "Answer" };
-const Relisting: d.Decoder<Relisting> = d.sum<Relisting, "type">("type", { Fetch: { need: arr(str) }, Answer: {} });
-export const listedIn = (r: Relist, need: readonly string[]): Relisting => checked("relist", r.listed(JSON.stringify(need)), Relisting);
+export const listedIn = (r: Relist, need: readonly string[]): Relisting => checked("relist", r.listed(JSON.stringify(need)), answers.Relisting);
 
-/** Why a conversation is not read: the box refused its topic, a whole pull found none of it, or none has ended yet. */
-export type Withheld = { readonly type: "Absent" } | { readonly type: "Unheard" } | { readonly type: "Refused"; readonly why: string };
-export type Seeking = { readonly type: "Read" } | { readonly type: "Pull" } | { readonly type: "Say"; readonly said: Withheld };
-const Seeking: d.Decoder<Seeking> = d.sum<Seeking, "type">("type", {
-  Read: {},
-  Pull: {},
-  Say: { said: d.sum<Withheld, "type">("type", { Absent: {}, Unheard: {}, Refused: { why: str } }) },
-});
-export const seekFirst = (core: Core, holds: boolean, refused: string | undefined): Seeking => checked("seek", core.seek_first(holds, refused), Seeking);
-export const seekPulled = (core: Core, holds: boolean, refused: string | undefined, whole: boolean): Seeking =>
-  checked("seek", core.seek_pulled(holds, refused, whole), Seeking);
+export const seekFirst = (core: Core, holds: boolean, refused: string | undefined): Step => checked("seek", core.seek_first(holds, refused), answers.Step);
+export const seekPulled = (core: Core, holds: boolean, refused: string | undefined, whole: boolean): Step =>
+  checked("seek", core.seek_pulled(holds, refused, whole), answers.Step);
 
 const memoryOf = (memory: MemoryPayload | null): string | undefined => (memory === null ? undefined : JSON.stringify(memory));
-
-/** A model's answer's block, by the conversation it is in, as the box renders it: `key` is the one it keeps its HTML under,
- * and `copied` the slot of the turn it was drawn for, where the device read that turn whole. */
-export type AnsweredBlock = { readonly conversation: string; readonly source: string; readonly key: string; readonly copied: BlockCopied };
-const AnsweredBlocks: d.Decoder<AnsweredBlock[]> = arr(obj<AnsweredBlock>({ conversation: str, source: str, key: str, copied: payload.BlockCopied }));
 
 /** The text a page parses, and what the worker reads beside it. */
 export type Beside<T, S> = { readonly text: text.Text<T>; readonly said: S };
@@ -819,31 +762,11 @@ export const inboxOf = (proposals: Proposals, at: string, memory: MemoryPayload 
   said("inbox", proposals.inbox(at, chains, memoryOf(memory)), arr(payload.FailedChain));
 
 /** The list, the title lines the rows a list last drew with words (`drawn`) lack now, and the rows it draws with words. */
-export type Listing = { readonly list: ConversationsPayload; readonly need: readonly SkeletonNode[]; readonly words: readonly string[] };
 export const listingOf = (lines: Lines, inbox: Proposals, drawn: readonly string[]): Listing =>
-  checked("listing", lines.listing(inbox, JSON.stringify(drawn)), obj<Listing>({ list: payload.ConversationsPayload, need: arr(payload.SkeletonNode), words: arr(str) }));
+  checked("listing", lines.listing(inbox, JSON.stringify(drawn)), answers.Listing);
 
 export const conversationOf = (lines: Lines, inbox: Proposals, id: string, window: Window, memory: MemoryPayload | null): ConversationPayload =>
   checked("conversation", lines.conversation(id, inbox, shown(window.before), shown(window.limit), window.about, memoryOf(memory)), payload.ConversationPayload);
-
-/** A window as a page asks for it: the core's, and the first turn it must reach back to. */
-export type AskedWindow = Window & { readonly from?: number };
-/** A card the box draws, and the print of the row it draws it from. */
-export type Drawing = { readonly from: string; readonly row: ProposalRow };
-export type WindowSaid = {
-  readonly about: WindowAbout;
-  readonly blocks: readonly AnsweredBlock[];
-  readonly drawn: readonly ProposalRow[];
-  readonly drawing: readonly Drawing[];
-  readonly receipts: number;
-};
-const WindowSaid: d.Decoder<WindowSaid> = obj<WindowSaid>({
-  about: d.oneOf({ Asked: null, Quiet: null, Unheard: null }),
-  blocks: AnsweredBlocks,
-  drawn: arr(payload.ProposalRow),
-  drawing: arr(obj<Drawing>({ from: str, row: payload.ProposalRow })),
-  receipts: num,
-});
 
 /** The window grouped into rounds on the days `offsets` read; said beside it, what the worker dresses it with. `whole`: a
  * pull has ended whole, so a reference no round touches is quiet. */
@@ -858,7 +781,7 @@ export const windowOf = (
   given: readonly Drawing[],
   decisions: object,
 ): Beside<GroupedWindow, WindowSaid> =>
-  said("window", lines.window(id, inbox, JSON.stringify(asked), memoryOf(memory), JSON.stringify({ offsets, given, decisions }), whole), WindowSaid);
+  said("window", lines.window(id, inbox, JSON.stringify(asked), memoryOf(memory), JSON.stringify({ offsets, given, decisions }), whole), answers.WindowSaid);
 
 /** Whether conversation `id` holds a round about `about`: one boolean crosses, whatever the conversation holds. */
 export const talksOf = (lines: Lines, id: string, about: string): boolean => lines.talks(id, about);
@@ -875,16 +798,16 @@ export const lackingIn = (held: Lines, scope: SkeletonScope): readonly SkeletonN
 /** When a node's object was written: a line's instant, or null for structure, which a whole fetch takes first. */
 export const writtenAt = (n: SkeletonNode): string | null => (n.header.node === "line" ? n.header.at : null);
 
-export const lacksIn = (held: Lines, scope: SkeletonScope): { readonly nodes: number; readonly lines: number } =>
-  checked("lacks", held.lacks(JSON.stringify(scope)), obj<{ nodes: number; lines: number }>({ nodes: num, lines: num }));
+export const lacksIn = (held: Lines, scope: SkeletonScope): Lacks =>
+  checked("lacks", held.lacks(JSON.stringify(scope)), answers.Lacks);
 
 /** Every dead key held: what a purge forgets. */
 export const owedOf = (lines: Lines, told: readonly string[]): readonly string[] => checked("owed", lines.owed(JSON.stringify(told)), arr(str));
 
 export const movedOf = (said: string): "All" | readonly string[] => checked("moved", said, d.alt(d.lit("All"), arr(str)));
 
-export const planOf = (lines: Lines, quota: number | undefined): { readonly keep: readonly string[]; readonly ahead: readonly SkeletonNode[] } =>
-  checked("plan", lines.plan(quota), obj<{ keep: string[]; ahead: SkeletonNode[] }>({ keep: arr(str), ahead: arr(payload.SkeletonNode) }));
+export const planOf = (lines: Lines, quota: number | undefined): Ahead =>
+  checked("plan", lines.plan(quota), answers.Ahead);
 
 export const chosenOf = (lines: Lines, topics: TopicReading, chosen: readonly string[], pages: number): readonly SkeletonNode[] =>
   checked("chosen", lines.chosen(topics, JSON.stringify(chosen), pages), arr(payload.SkeletonNode));
@@ -892,15 +815,15 @@ export const chosenOf = (lines: Lines, topics: TopicReading, chosen: readonly st
 /** Said beside it: every block of its rounds' answers. Null while the lines held are too few to say any round. */
 export const streamOf = (lines: Lines, topics: TopicReading, chosen: readonly string[], pages: number): Beside<StreamPayload, readonly AnsweredBlock[]> | null => {
   const read = lines.stream(topics, JSON.stringify(chosen), pages);
-  return read === undefined ? null : said("stream", read, AnsweredBlocks);
+  return read === undefined ? null : said("stream", read, arr(answers.AnsweredBlock));
 };
 
 export const barOf = (topics: TopicReading): text.Text<TopicsPayload> => text.said(topics.bar());
 
 export const heldOf = (lines: Lines): readonly string[] => checked("held", lines.held(), arr(str));
 
-export const copiesOf = (lines: Lines, asked: readonly { readonly key: string; readonly copied: BlockCopied }[]): readonly Recorded[] =>
-  checked("copies", lines.copies(JSON.stringify(asked)), arr(Recorded));
+export const copiesOf = (lines: Lines, asked: readonly AskedCopy[]): Recorded[] =>
+  checked("copies", lines.copies(JSON.stringify(asked)), arr(answers.Recorded));
 
 export const keptOf = (lines: Lines, rows: readonly Recorded[]): readonly string[] => checked("kept", lines.kept(JSON.stringify(rows)), arr(str));
 
@@ -918,16 +841,13 @@ export function lackingOf(lines: Lines, names: readonly string[]): ReadonlySet<s
   return new Set(names.filter((n) => !view.names.has(n)));
 }
 
-/** Literals the content's admission checked, held without hashing them again: the one caller of `hold_admitted`
- * (`scripts/web-static.sh`), so only an admitted row reaches the path that does not hash. */
 /** Of the conversations `ids`, those the core holds whole: every line and every node they rest on. */
 export const wholeOf = (lines: Lines, ids: readonly string[]): readonly string[] => checked("whole", lines.whole_of(JSON.stringify(ids)), arr(str));
 
+/** Literals the content's admission checked, held without hashing them again: the one caller of `hold_admitted`
+ * (`scripts/web-static.sh`), so only an admitted row reaches the path that does not hash. */
 export const holdAdmitted = (lines: Lines, rows: readonly content.Admitted[]): readonly string[] =>
   checked("held", lines.hold_admitted(objectsOf(rows.map(content.rowOf)), "[]"), arr(str));
-
-const Needed = obj<content.Named>({ hash: str, size: num });
-const Lacking = obj<{ first: content.Named[]; rest: content.Named[] }>({ first: arr(Needed), rest: arr(Needed) });
 
 /** Literals the content's admission checked, held by a store of skeleton nodes: the one caller of its `hold`. What it moved. */
 export const holdLiterals = (store: Literals, rows: readonly content.Admitted[]): "All" | readonly string[] =>
@@ -940,5 +860,5 @@ export const heldLiterals = (store: Literals): readonly string[] => checked("hel
 export const namedLiterals = (store: Literals): readonly string[] => checked("named", store.named(), arr(str));
 
 /** The objects a reading reads that the core does not hold the literal of: those it reads first, then the rest. */
-export const lackingLiterals = (store: Literals): { readonly first: readonly content.Named[]; readonly rest: readonly content.Named[] } =>
-  checked("lacking", store.lacking(), Lacking);
+export const lackingLiterals = (store: Literals): Lacking =>
+  checked("lacking", store.lacking(), answers.Lacking);

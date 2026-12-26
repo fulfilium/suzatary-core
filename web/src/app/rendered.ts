@@ -8,16 +8,16 @@ import idb from "./idb"
 import http from "../wire/http"
 import { BLOCKS, REPLICA } from "../stores/objects"
 import type { Core } from "../stores/core"
-import type { Recorded } from "../stores/core"
 import { answeredBy, askedOf, heldBy, loadedInto, sweptBy } from "../stores/core"
-import type { OnTable, Blocks } from "../stores/core"
+import type { Blocks } from "../stores/core"
 import type { BlockCopied, BlockRender } from "../wire/generated/wire"
+import type { AskedCopy, Meta, OnTable, Recorded, Words } from "../wire/generated/core"
 
 export namespace rendered {
   export type Pair = readonly [table.Key, string]
   // A block's HTML and the slots whose words it copies, as the box answered them.
   export type Copy = readonly [table.Key, string, BlockCopied]
-  export type Row = { key: string; html: string; bytes: number; used: number; seals: readonly string[] }
+  export type Row = Meta & Words
 
   // A todo's markup: it copies no slot's words, and the core keeps a block of any template but the answer's whatever a
   // purge forgets.
@@ -47,7 +47,7 @@ export namespace rendered {
   // store `s`; or `Behind`, where another tab wrote what this tab's core has not taken, which `behind` takes. `kept`: of
   // the rows' records, the keys the core keeps.
   export type Admit = {
-    readonly copies: (cs: readonly { readonly key: table.Key; readonly copied: BlockCopied }[], s: IDBObjectStore) => Promise<readonly Recorded[] | "Behind">
+    readonly copies: (cs: readonly AskedCopy[], s: IDBObjectStore) => Promise<Recorded[] | "Behind">
     readonly kept: (rows: readonly Recorded[]) => readonly table.Key[]
     readonly behind: () => Promise<void>
   }

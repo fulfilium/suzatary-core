@@ -5,7 +5,8 @@
 // once the core holds each literal: what it lacks is fetched, the registers' frontiers first. The page holds none of it
 // and asks.
 
-import type { ChainStore, Core, Standing, SyncTold, Todos } from "./core"
+import type { ChainStore, Core, Todos } from "./core"
+import type { KeyStanding, SyncTold } from "../wire/generated/core"
 import { boxHeadsIn, policyOf, standingIn } from "./core"
 import content from "../prodrome/content"
 import literals from "./literals"
@@ -71,7 +72,7 @@ export namespace chainsync {
     // it, so a question that reads it twice in one mark builds it once.
     readonly todos: (c: Chain) => Todos
     // What `key` is to `actor` in `name`, read from what stands; none where the box names no root.
-    readonly standing: (name: string, actor: string, key: string) => Promise<Standing | null>
+    readonly standing: (name: string, actor: string, key: string) => Promise<KeyStanding | null>
     // `name`'s unsent writes `shown` let go and the chain taken again from the box; what the reset could not do. Refused
     // while it holds an unsent write the reader was not shown.
     readonly reset: (name: string, shown: ReadonlySet<string>) => Promise<readonly string[]>
@@ -218,7 +219,7 @@ export namespace chainsync {
       return memo(c.store.version(), () => c.store.todos())
     }
 
-    const standing = async (name: string, actor: string, key: string): Promise<Standing | null> => {
+    const standing = async (name: string, actor: string, key: string): Promise<KeyStanding | null> => {
       const c = await readable(name)
       const root = policyOf(c.store)?.root ?? null
       return root === null ? null : standingIn(todos(c), root, actor, key)

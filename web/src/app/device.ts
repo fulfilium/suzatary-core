@@ -1,7 +1,7 @@
 import rendered from "./rendered"
 import blocks from "./blocks"
 import once from "../algebra/once"
-import type { Standing } from "../stores/core"
+import type { KeyStanding } from "../wire/generated/core"
 
 export namespace device {
   export type Persist = { type: "Unsupported" } | { type: "Granted" } | { type: "Denied" }
@@ -11,7 +11,7 @@ export namespace device {
     | { type: "Reads" }
     | { type: "Unsupported"; e: string }
     | { type: "Unreadable"; e: string }
-    | { type: "Keyed"; key: string; standing: Standing }
+    | { type: "Keyed"; key: string; standing: KeyStanding }
   export type Kept = { persist: Persist; usage: rendered.Usage; budget: number; host: string }
 
   export const persistOf = (supported: boolean, granted: boolean): Persist =>

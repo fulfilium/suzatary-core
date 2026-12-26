@@ -21,6 +21,7 @@ import idb from "../app/idb"
 import type rendered from "../app/rendered"
 import http from "../wire/http"
 import storereads from "../wire/storereads"
+import type { SyncEvent } from "../wire/generated/core"
 import type { SkeletonNode, SkeletonScope } from "../wire/generated/wire"
 import time from "../app/time"
 
@@ -32,7 +33,7 @@ export namespace linesync {
   // handed to the core.
   export type Effects = {
     readonly told: (reader: string, left: excluded.Told) => void
-    readonly bars: (name: stores.Name, e: stores.Sync) => void
+    readonly bars: (name: stores.Name, e: SyncEvent) => void
     readonly moved: (conversations: Moved) => void
     // Of them, those whose every line and every node they rest on is now held: what a search over part reads more of.
     readonly came: (conversations: readonly string[], whole: readonly string[]) => void
