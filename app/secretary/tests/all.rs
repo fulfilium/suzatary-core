@@ -14,6 +14,8 @@ mod context_cost;
 mod filed;
 #[path = "held_values.rs"]
 mod held_values;
+#[path = "letters.rs"]
+mod letters;
 #[path = "mailbox.rs"]
 mod mailbox;
 #[path = "model_port.rs"]

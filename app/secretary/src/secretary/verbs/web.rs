@@ -89,11 +89,11 @@ impl Verb for Web {
             });
         }
         let sentence = request.sentence();
-        let index = args
+        let carded = args
             .filing
             .file(call, Proposal::Act(Act::Web { request, rule }), &reasons)?;
         Ok(json!({
-            "asked": index,
+            "asked": carded.index,
             "request": sentence,
             "next": if read_outside {
                 "this round has read something that is not the owner's own words, so \

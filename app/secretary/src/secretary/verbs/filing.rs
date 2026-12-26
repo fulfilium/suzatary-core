@@ -1,6 +1,8 @@
 use schemars::JsonSchema;
 use serde::Deserialize;
+use serde_json::{Value, json};
 
+use super::last_word::rests_on_last_words;
 use super::{propose, references};
 use crate::secretary::Call;
 use suzatary_base::reference::{Reference, TodoRef};
@@ -71,13 +73,23 @@ impl FilingArgs {
             .map_err(|failed| Refusal::bad_request(failed.to_string()))
     }
 
-    /// File `proposal` in the inbox with these reasons, and answer its card's index.
+    /// File `proposal` in the inbox with these reasons.
+    /// A letter is refused unless it rests on the last word of each thread it names.
     pub fn file(
         &self,
         call: &Call<'_>,
         proposal: Proposal,
         reasons: &Reasons,
-    ) -> Result<usize, Refusal> {
+    ) -> Result<Carded, Refusal> {
+        let unread = match &proposal {
+            Proposal::Email(_) | Proposal::Forward(_) => {
+                rests_on_last_words(call.caps.mail, call.deployment.zone, reasons.sources())?
+            }
+            Proposal::Changes(_)
+            | Proposal::Act(_)
+            | Proposal::Remember(_)
+            | Proposal::Decide(_) => Vec::new(),
+        };
         let serves = self
             .serves
             .as_deref()
@@ -87,7 +99,7 @@ impl FilingArgs {
                     .map_err(|failed| Refusal::bad_request(format!("serves: {failed}")))
             })
             .transpose()?;
-        propose(
+        let index = propose(
             call.caps,
             call.chains,
             call.conversation,
@@ -95,6 +107,28 @@ impl FilingArgs {
             reasons,
             serves,
             self.revises,
-        )
+        )?;
+        Ok(Carded { index, unread })
+    }
+}
+
+/// The card a proposal became.
+pub(crate) struct Carded {
+    pub index: usize,
+    /// The sources whose thread did not read, each with why.
+    unread: Vec<String>,
+}
+
+impl Carded {
+    /// `answer`, naming the card, and saying which threads were not checked.
+    pub fn said(&self, mut answer: Value) -> Value {
+        answer["proposed"] = json!(self.index);
+        if !self.unread.is_empty() {
+            answer["unchecked"] = json!(format!(
+                "filed without checking that `sources` names the last word of each thread: {}",
+                self.unread.join("; ")
+            ));
+        }
+        answer
     }
 }
