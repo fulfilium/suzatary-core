@@ -1,5 +1,4 @@
-//! What an answer's Typst says in its words: the references it names there, and the letters typst
-//! draws for them. Every kept render's name hashes `answer.rs`, so this reading stands apart.
+//! An answer's words. Every kept render's name hashes `answer.rs`, so this stands apart.
 
 use std::ops::Range;
 
@@ -7,8 +6,8 @@ use typst_syntax::{LinkedNode, SyntaxKind, SyntaxNode, ast};
 
 use crate::reference::{self, Reference};
 
-/// The references an answer names in its words, each beside its bytes in `source`: none in code,
-/// an equation, a comment, a label, a string or a link the answer already makes.
+/// The references an answer names in its words, each beside its bytes: none in code, an
+/// equation, a comment, a string or a link.
 #[must_use]
 pub fn mentioned(source: &str) -> Vec<(Range<usize>, Reference)> {
     let mut quoted = Vec::new();
@@ -48,7 +47,7 @@ fn quotes(node: &LinkedNode<'_>, out: &mut Vec<Range<usize>>) {
     }
 }
 
-/// `words` as typst draws them: `--` is one dash, `...` one ellipsis.
+/// `words` as typst draws them: `--` is one dash.
 #[must_use]
 pub fn drawn(words: &str) -> String {
     fn leaves(node: &SyntaxNode, out: &mut String) {
