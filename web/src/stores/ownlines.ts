@@ -126,7 +126,7 @@ export namespace ownlines {
     }
   }
 
-  const actedOn = async (): Promise<ReadonlySet<string>> => {
+  export const actedOn = async (): Promise<ReadonlySet<string>> => {
     const row = await heldRow(TEXTS, ACTED)
     return new Set(row.type === "Held" ? row.v.literals : [])
   }

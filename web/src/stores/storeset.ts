@@ -18,6 +18,7 @@ import written from "./written"
 import last from "../algebra/last"
 import lo from "../algebra/lo"
 import once from "../algebra/once"
+import serial from "../algebra/serial"
 import type rendered from "../app/rendered"
 import storereads from "../wire/storereads"
 import type { Held, HeldStore, Sealing } from "../wire/generated/pages"
@@ -398,14 +399,15 @@ export namespace storeset {
     // records. A later epoch of the lines holds none of what they rest on, so each stranded one is let go, as a line the box
     // refused for good is, and sealed again over the new reading, in order. Only a line that rests on a line the box no
     // longer holds is sealed again: one whose parents stayed may be on its way, and no question is asked twice.
-    // Read from the state at every move of the lines, so it holds whichever of the epoch and the device's records comes last.
+    // Read from the state at every move of the lines, so it holds whichever of the epoch and the device's records comes last,
+    // one run at a time, so two moves in a row claim no ask twice where the device's lock is not had.
     const Stranded = d.json(d.arr(d.str))
     const strandedNow = (): readonly string[] => {
       const stranded = Stranded(held.stranded())
       if (stranded.type === "Error") throw new CoreError(`the stranded own lines: unexpected shape (${stranded.e})`)
       return stranded.v
     }
-    const reseal = async (): Promise<void> => {
+    const reseal = serial.of(async (): Promise<void> => {
       if (strandedNow().length === 0) return
       await readies.All.get()
       // Claimed under the device's lock, over the row as it stands: an ask another tab claimed is let go here already.
@@ -422,8 +424,11 @@ export namespace storeset {
       })
       if (live.length === 0) return
       await lines.ownHeard()
-      for (const k of live) await sealAsked(k.line, false, k.at, k.actor)
-    }
+      for (const k of live) {
+        await sealAsked(k.line, false, k.at, k.actor).catch((e: unknown) =>
+          say({ type: "Refused", why: `A line asked before the box rewrote its stores was not sealed again (${lo.reason(e)}); ask it again.` }))
+      }
+    })
 
     // Each event planned for `w`, sealed, signed and kept in one move; handed over behind the answer.
     const write = async (w: topics.Write, at: string, actor: string): Promise<void> => {
