@@ -1336,13 +1336,13 @@ app.scene("on a phone a hide pressed with a link followed in the secretary keeps
   await app.resize(PHONE);
 });
 
-// A line opened in place offers the secretary's own page, never the secretary beside a page, whose one door is the header's.
-app.scene("the list row's Ask is the secretary's own page about the todo", async () => {
+// A line opened in place offers the talk about its todo, the page the header's door opens beside the todo.
+app.scene("the list row's Ask opens the talk about the todo", async () => {
   await fresh("#/", [412, 900]);
   await app.page.waitFor(listed, { timeout: 20000 });
   await openInPlace(app.page, todos.agents.id);
   const capsule = await app.page.evaluate<string | null>(`[...document.querySelectorAll('${rowActs(todos.agents.id)} a')].find((a) => a.textContent.trim() === "Ask")?.getAttribute("href") ?? null`);
-  assert.ok(capsule?.startsWith("#/secretary?ref=todo") === true && decodeURIComponent(capsule).endsWith(`/${todos.agents.id}`), `the row's Ask: ${String(capsule)}`);
+  assert.ok(capsule?.startsWith("#/aside/todo") === true && decodeURIComponent(capsule).endsWith(`/${todos.agents.id}`), `the row's Ask: ${String(capsule)}`);
   await app.resize(PHONE);
 });
 
@@ -1365,6 +1365,7 @@ app.scene("the secretary beside a todo says nothing is about it only once a pull
   await app.resize([1440, 900]);
   await askAtTheTerminal("default", "anything new today");
   const about = `todo:life/${todos.resolved.id}`;
+  const title = todos.resolved.body;
   const header = `(document.querySelector("#view > .prosopon-tile .panelbody .frameheader")?.textContent ?? "")`;
   const headed = (said: string): string => `${header}.startsWith(${JSON.stringify(said)})`;
   const open = async (): Promise<void> => {
@@ -1372,20 +1373,20 @@ app.scene("the secretary beside a todo says nothing is about it only once a pull
     await app.page.navigate(`${WRITE_BASE}/?scene=${loads}#/aside/${encodeURIComponent(about)}`);
   };
   await open();
-  await app.page.waitFor(headed(`Nothing about ${about} yet`), { timeout: 20000 });
+  await app.page.waitFor(headed(`Nothing about ${title} yet`), { timeout: 20000 });
   const release = await app.page.holdRequests(["/api/stores/lines/skeleton"]);
   await open();
   await app.page.untilHeld();
   await app.page.waitFor(
-    `${headed(`Talk about ${about} may not be on this device yet`)} && [...document.querySelectorAll("#view > .prosopon-tile .panelbody .turn-person .turntext")].some((t) => t.textContent.includes("anything new today"))`,
+    `${headed(`Talk about ${title} may not be on this device yet`)} && [...document.querySelectorAll("#view > .prosopon-tile .panelbody .turn-person .turntext")].some((t) => t.textContent.includes("anything new today"))`,
     { timeout: 20000 },
   );
   await app.page.type(composer, "is the card renewed");
   await release();
-  await app.page.waitFor(headed(`Nothing about ${about} yet`), { timeout: 20000 });
+  await app.page.waitFor(headed(`Nothing about ${title} yet`), { timeout: 20000 });
   assert.equal(await app.page.evaluate<string>(`document.querySelector("${composer}").value`), "is the card renewed", "the draft stays");
   await tapped(app.page, "#view > .prosopon-tile .panelbody .composesend");
-  await app.page.waitFor(headed(`About ${about}`), { timeout: 20000 });
+  await app.page.waitFor(headed(`About ${title}`), { timeout: 20000 });
   await app.resize(PHONE);
 });
 

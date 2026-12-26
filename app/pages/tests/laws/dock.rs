@@ -75,7 +75,14 @@ const ROOMS: [Viewport; 2] = [
 ];
 
 fn about() -> impl Strategy<Value = String> {
-    prop::sample::select(vec!["", "todo:life/a", "todo:life/b", "mail:m"]).prop_map(str::to_owned)
+    prop::sample::select(vec![
+        "",
+        "todo:life/a",
+        "todo:life/b",
+        "mail:m",
+        "proposal:default/1",
+    ])
+    .prop_map(str::to_owned)
 }
 
 fn say() -> impl Strategy<Value = Say> {
@@ -175,6 +182,7 @@ fn typed_aside() -> impl Strategy<Value = String> {
     prop::sample::select(vec![
         "#/aside/todo%3Alife%2Fa",
         "#/aside/mail%3Aabcdef12",
+        "#/aside/proposal%3Adefault%2F1",
         "#/aside",
         "#/aside/todo%3Alife%2Fa~|!(*,,,,,,,)",
         "#/aside/todo%3Alife%2Fa~|!(-(2%2Ftodo%2Fa,*),,,,,,,)",
@@ -738,6 +746,7 @@ fn a_bare_secretary_hides_to_the_page_it_is_about() {
     for (bare, workspace, lands) in [
         ("#/aside/todo%3Alife%2Fa", "#/", "#/todo/a"),
         ("#/aside/mail%3Aabcdef12", "#/mail", "#/mail/abcdef12"),
+        ("#/aside/proposal%3Adefault%2F1", "#/inbox", "#/inbox"),
         ("#/aside", "#/", "#/"),
     ] {
         let mut desk = Model::new().expect("the destinations are a home");

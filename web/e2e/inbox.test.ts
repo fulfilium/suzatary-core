@@ -7,7 +7,7 @@
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 
-import { atTheTerminal, fold, INBOX_HELD, openInbox, PHONE, PROPOSED_BASE, rerunTriage, SIGNED_POST, suite, tapAtTheFoot, tapped, updatesPicture, WRITE_BASE, converse } from "./harness";
+import { atTheTerminal, fold, INBOX_HELD, openInbox, PHONE, PROPOSED_BASE, rerunTriage, SIGNED_POST, statePicture, suite, tapAtTheFoot, tapped, updatesPicture, WRITE_BASE, converse } from "./harness";
 import cast from "../test/cast";
 
 const { proposed } = cast.world;
@@ -418,4 +418,61 @@ app.scene("a card read while the box is away says so in the page's words, and ha
   await app.page.waitFor(`document.querySelector('${card} .act-send') !== null`, { timeout: 45000 });
   assert.equal(await app.page.evaluate<boolean>(`window.e2eSameDocument === true`), true);
   await dismissed(card, "e2e cleanup");
+});
+
+// The page that opens is the talk about the card: the card with its buttons, then what was said of it. A question asked
+// there is about the card, the second as the first, and the way back is the Inbox at the card.
+app.scene("Reply on a card opens the talk about it in the Inbox tab, and Back returns to the card", async () => {
+  await app.resize(PHONE);
+  const id = await converse(app.page, WRITE_BASE, "propose a summary changeset");
+  await app.page.waitFor(`document.querySelector('.proposal[data-proposal="0"]') !== null`, { timeout: 20000 });
+  await openInbox(app.page, WRITE_BASE);
+  const reply = `.inboxpage .proposal[data-conversation="${id}"] .act-replyto`;
+  await app.page.waitFor(`document.querySelector('${reply}') !== null`, { timeout: 10000 });
+  await app.page.evaluate(`document.querySelector('${reply}').scrollIntoView({ block: "center" })`);
+  const scrolled = await app.page.evaluate<number>(`scrollY`);
+  const tab = `document.querySelector(".tabbar [aria-current='page']")?.textContent ?? ""`;
+  const asked = (words: string): string =>
+    `[...document.querySelectorAll(".panelbody .turn-person .turntext")].some((t) => t.textContent.includes(${JSON.stringify(words)}))`;
+  const ask = async (words: string): Promise<void> => {
+    await app.page.waitFor(`document.querySelector("#compose")?.value === ""`);
+    await app.page.type("#compose", words);
+    await tapped(app.page, ".composesend");
+    await app.page.waitFor(asked(words), { timeout: 20000 });
+  };
+  await statePicture(app.page, "cardtalk", "inbox");
+
+  await tapped(app.page, reply);
+  await app.page.waitFor(`document.querySelector(".panelcard .proposal .act-confirm, .panelcard .proposal button") !== null`, { timeout: 15000 });
+  assert.match(await app.page.evaluate<string>(tab), /Inbox/, "the tab is the one the card was read in");
+  assert.match(await app.page.evaluate<string>(`document.querySelector(".panelbody .frameheader").textContent`), /^About Proposed changes/);
+  assert.equal(await app.page.evaluate<number>(`document.querySelectorAll(".panelbody .proposal").length`), 1, "the card is drawn once");
+  await app.page.evaluate(`scrollTo(0, 0)`);
+  await statePicture(app.page, "cardtalk", "none");
+
+  const release = await app.page.holdRequests(["/objects"]);
+  await ask("why these two together");
+  await statePicture(app.page, "cardtalk", "sent");
+  await release();
+  await app.page.waitFor(`[...document.querySelectorAll(".panelbody .turn-model")].length > 1`, { timeout: 20000 });
+  await statePicture(app.page, "cardtalk", "answered");
+
+  await app.page.network({ offline: true, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
+  await ask("and the second one");
+  await statePicture(app.page, "cardtalk", "offline");
+  await app.page.network(null);
+
+  await app.page.evaluate(`history.back()`);
+  await app.page.waitFor(`document.querySelector('${reply}') !== null && Math.abs(scrollY - ${scrolled}) < 4`, { timeout: 15000 });
+  assert.match(await app.page.evaluate<string>(tab), /Inbox/);
+
+  await app.resize([1440, 900]);
+  await app.page.evaluate(`document.querySelector('${reply}').scrollIntoView({ block: "center" })`);
+  const stood = await app.page.evaluate<number>(`document.querySelector('${reply}').getBoundingClientRect().top`);
+  await tapped(app.page, reply);
+  await app.page.waitFor(`document.querySelector(".panelcard .proposal") !== null`, { timeout: 15000 });
+  const stands = await app.page.evaluate<number>(`document.querySelector('${reply}').getBoundingClientRect().top`);
+  assert.ok(Math.abs(stands - stood) < 80, `the card stays where it was read: ${String(stood)} then ${String(stands)}`);
+  await statePicture(app.page, "cardtalk", "wide");
+  await app.resize(PHONE);
 });

@@ -216,12 +216,12 @@ pub(crate) fn linked(r: &Reference) -> Option<String> {
     }
 }
 
-/// The page the talk about a reference stands beside: the Inbox at a card, where a card waits, and
-/// the page a link goes to for the rest.
+/// The page the talk about a reference stands beside: the Inbox for a card, which stands on the
+/// talk's own page, and the page a link goes to for the rest.
 pub(crate) fn page_of(reference: &str) -> Option<String> {
     let r = reference.parse::<Reference>().ok()?;
-    if let Reference::Proposal(p) = &r {
-        Some(card_href(&format!("{}/{}", p.conversation, p.index)))
+    if let Reference::Proposal(_) = &r {
+        Some(Place::Inbox("").href())
     } else {
         linked(&r)
     }
