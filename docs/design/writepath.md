@@ -150,7 +150,9 @@ each time the lines move.
 The one property test (`a_decision_is_spelled_once_and_never_lost`) gains, in its generator: a
 decision of several events, a crash between the names and the append, two tabs that settle at once,
 a write let go and spelled again over the same heads, and a late receipt of an earlier turn. It runs
-once at 20,000 cases.
+once at 20,000 cases. It is in two halves: the core's (`app/store/src/replica/journal.rs`) holds the rule
+of a row over any sightings, turns and receipts, and the device's (`web/test/decisions.test.ts`) holds the
+real journal and its settling over two tabs, with crashes, frozen locks and resets.
 
 ### The stored shape
 

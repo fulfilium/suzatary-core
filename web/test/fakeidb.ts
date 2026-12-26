@@ -17,7 +17,9 @@ type Req = {
 type Range = { readonly includes: (k: string) => boolean }
 type Key = string | Range
 
-const later = (f: () => void): void => void setTimeout(f, 0)
+// Node's next turn, which costs nothing, where a timer of no length costs a millisecond.
+declare const setImmediate: (f: () => void) => unknown
+const later = (f: () => void): void => void setImmediate(f)
 const within = (k: Key | undefined) => (x: string): boolean => (k === undefined ? true : typeof k === "string" ? x === k : k.includes(x))
 
 Object.assign(globalThis, { IDBKeyRange: { bound: (lower: string, upper: string, lowerOpen = false): Range => ({ includes: k => (lowerOpen ? lower < k : lower <= k) && k <= upper }) } })

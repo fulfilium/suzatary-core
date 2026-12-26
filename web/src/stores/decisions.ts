@@ -146,12 +146,12 @@ export namespace decisions {
     const drop = (id: string): Promise<void> => j.drop(id).then(() => void unspelled.delete(id))
 
     // A store that started over is read again whole first: the objects the box holds are then seen, and no decision is spelled
-    // a second time over the new heads.
+    // a second time over the new heads. Asked inside the turn, since another tab may have started the store over.
     const turnOf = (store: Place): Lends["turn"] => {
       const place = places(store)
       return async f => {
         await place.restored.get()
-        return place.landed() ? place.turn(f) : null
+        return place.turn(async () => (place.landed() ? f() : null))
       }
     }
 
