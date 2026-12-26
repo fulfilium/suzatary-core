@@ -83,7 +83,7 @@ app.scene("a key pressed in a field of any page is the field's, never the desk's
   await app.open(WRITE_BASE);
   for (const hash of ["#/", "#/secretary/default", "#/inbox", "#/settings", "#/mail", `#/todo/${encodeURIComponent(todos.urgent.id)}`]) {
     await app.page.evaluate(`void (location.hash = ${JSON.stringify(hash)})`);
-    await app.page.waitFor(`document.querySelector("#view > .tile") !== null && document.querySelector("#view .pagewaiting") === null`);
+    await app.page.waitFor(`document.querySelector("#view > .prosopon-tile") !== null && document.querySelector("#view .pagewaiting") === null`);
     await app.page.evaluate(SETTLED);
     // The add sheet's fields stand in the window's layer once it is up.
     if (hash === "#/") {
@@ -105,7 +105,7 @@ app.scene("a key pressed in a field of any page is the field's, never the desk's
       assert.equal(await app.page.evaluate<boolean>(`document.querySelector('[data-layer="find"]') !== null`), false, `a letter in ${where} opened a sheet`);
     }
     if (hash === "#/") {
-      await app.page.evaluate(`document.querySelector(".scrim").click()`);
+      await app.page.evaluate(`document.querySelector(".prosopon-scrim").click()`);
       await app.page.waitFor(`document.querySelector(".addsheet.open") === null`);
     }
   }
@@ -255,17 +255,17 @@ app.scene("with the keyboard up on a phone, Add todo and a new conversation's Se
   await app.open(WRITE_BASE);
   await app.page.click(".picker .pickerhandle");
   await app.page.waitFor(`document.querySelector(".addsheet.open") !== null && document.getAnimations().length === 0`);
-  await app.page.waitFor(`document.querySelector(".sourcefield-text") !== null`);
-  await app.page.type(".sourcefield-text", "one\ntwo\nthree\nfour\n*five*");
-  await app.page.waitFor(`document.querySelector(".sourcefield-preview strong")?.textContent === "five"`, { timeout: 20000 });
+  await app.page.waitFor(`document.querySelector(".prosopon-sourcefield-text") !== null`);
+  await app.page.type(".prosopon-sourcefield-text", "one\ntwo\nthree\nfour\n*five*");
+  await app.page.waitFor(`document.querySelector(".prosopon-sourcefield-preview strong")?.textContent === "five"`, { timeout: 20000 });
   const drawn = await app.page.evaluate<{ button: boolean; inWindow: boolean; covered: string }>(reached(".addbtn", false));
   assert.ok(drawn.button && drawn.inWindow, `Add todo under a preview: ${JSON.stringify(drawn)}`);
 
   await app.resize([360, 400]);
-  await app.page.evaluate(`document.querySelector(".sourcefield-text").focus()`);
+  await app.page.evaluate(`document.querySelector(".prosopon-sourcefield-text").focus()`);
   const add = await app.page.evaluate<{ button: boolean; inWindow: boolean; covered: string }>(reached(".addbtn", false));
   assert.ok(add.button && add.inWindow, `Add todo at 400 px tall: ${JSON.stringify(add)}`);
-  await app.page.evaluate(`document.querySelector(".scrim").click()`);
+  await app.page.evaluate(`document.querySelector(".prosopon-scrim").click()`);
   await app.page.waitFor(`document.querySelector(".addsheet.open") === null`);
 
   await app.resize([360, 330]);

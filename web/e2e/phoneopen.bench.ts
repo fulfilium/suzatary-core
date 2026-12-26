@@ -30,7 +30,7 @@ const opening = async (holdsContent: boolean): Promise<void> => {
   const before = { content: contentOf(journal.inFlight()), streams: streams(journal.inFlight()), running: await app.page.evaluate<string>(`document.getElementById("view").dataset.running ?? "?"`) }
   const stop = await app.page.wire()
   await openTodo(app.page, todos.agents.id)
-  await app.page.waitFor(`document.querySelector(".tile .todoview .todobody") !== null`, { timeout: 20000 })
+  await app.page.waitFor(`document.querySelector(".prosopon-tile .todoview .todobody") !== null`, { timeout: 20000 })
   await new Promise((done) => setTimeout(done, QUIET_MS))
   const wired = stop()
   const after = { streams: streams(journal.inFlight()), running: await app.page.evaluate<string>(`document.getElementById("view").dataset.running ?? "?"`) }

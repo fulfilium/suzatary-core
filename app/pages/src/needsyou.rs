@@ -22,7 +22,7 @@ pub struct Flags {
 #[derive(Debug, Clone, Default, PartialEq, Eq, FromJson, TS)]
 #[ts(rename = "Where")]
 pub struct Route {
-    pub(crate) page: Named,
+    pub(crate) page: PageKind,
     /// The conversation the address names, if it names one.
     pub(crate) conversation: Option<String>,
     /// The todo open beside the list, or in the Typst list, `""` for none.
@@ -34,8 +34,7 @@ pub struct Route {
 /// The kind of page the address names: `Route`'s `type`.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, FromJson, TS)]
 #[serde(rename_all = "lowercase")]
-#[ts(rename = "Named")]
-pub enum Named {
+pub enum PageKind {
     #[default]
     Todos,
     Add,
@@ -89,8 +88,8 @@ pub enum NeedsYou {}
 
 /// A popup over its page would cover the button it is about.
 fn on_screen(w: Waiting<'_>, route: &Route) -> bool {
-    route.page == Named::Inbox
-        || (route.page == Named::Conversation
+    route.page == PageKind::Inbox
+        || (route.page == PageKind::Conversation
             && matches!(w.at(), Where::Proposal(c, _) if Some(c.as_str()) == route.conversation.as_deref()))
 }
 
@@ -151,7 +150,7 @@ impl Program for NeedsYou {
     fn update(m: &mut Model, msg: Msg) -> Vec<Effect> {
         match msg {
             Msg::Host(input) => match *input {
-                Input::Context(_) => {}
+                Input::Context(_) | Input::Moved { .. } => {}
                 Input::Held {
                     ask: Hold::Rows(w),
                     reading,
@@ -171,6 +170,8 @@ impl Program for NeedsYou {
                     }
                 }
                 Input::Answered { ask, .. }
+                | Input::Kept { ask, .. }
+                | Input::Changed { ask, .. }
                 | Input::Heard { ask, .. }
                 | Input::Opened { ask }
                 | Input::Lost { ask } => match ask {},

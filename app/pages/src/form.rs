@@ -2,7 +2,8 @@
 
 use chrono::NaiveDate;
 use components::{
-    Case, Chosen, Date, Field, Go, Heard, Kind as Takes, Said, Typed, choice, field as field_node,
+    Case, Chosen, Date, Days, Field, Go, Heard, Keyed, Said, Typed, Unkeyed, choice,
+    field as field_node,
 };
 use suzatary_record::todo::{Cycle, Price};
 use viewtree::Attr::{AriaLabel, AriaPressed, Class, Hidden, Max, Min, Role, Step, Type, Value};
@@ -11,28 +12,23 @@ use viewtree::{Node, view};
 use crate::chrome::{pct, pie};
 use crate::part::{PieKind, PieMotion};
 
-pub(crate) const LINE: Takes = Takes::Line { most: None };
+pub(crate) const LINE: Keyed = Keyed::Line { most: None };
 
-pub(crate) const SEARCH: Takes = Takes::Search { most: None };
+pub(crate) const SEARCH: Keyed = Keyed::Search { most: None };
 
-pub(crate) const SECRET: Takes = Takes::Verbatim {
+pub(crate) const SECRET: Keyed = Keyed::Verbatim {
     case: Case::AsTyped,
     most: None,
 };
 
-pub(crate) const CODE: Takes = Takes::Verbatim {
+pub(crate) const CODE: Keyed = Keyed::Verbatim {
     case: Case::Capitals,
     most: None,
 };
 
-/// A field, with all that a person does in it given to `heard`.
-pub(crate) fn heard<M: 'static>(field: &Field, heard: impl Fn(Heard) -> M + 'static) -> Node<M> {
-    field_node(field, heard)
-}
-
 /// A field for a page that cares only for the words: Enter and Escape say `words` again.
 pub(crate) fn field<M: Clone + 'static>(
-    field: &Field,
+    field: &Field<Keyed>,
     words: &str,
     typed: fn(String) -> M,
 ) -> Node<M> {
@@ -41,7 +37,7 @@ pub(crate) fn field<M: Clone + 'static>(
 
 /// A line that has one action does it on Enter; with none, Enter says the words again, as Escape does.
 pub(crate) fn submits<M: Clone + 'static>(
-    field: &Field,
+    field: &Field<Keyed>,
     words: &str,
     typed: fn(String) -> M,
     enter: Option<M>,
@@ -75,14 +71,13 @@ pub(crate) fn day<M: Clone + 'static>(
     v: &str,
     said: &Refusal,
     typed: fn(String) -> M,
-    enter: M,
 ) -> Node<M> {
-    let min = min.and_then(|d| Date::parse(&d.to_string()));
-    submits(
-        &Field::new(id, label, Takes::Day { min }, v).said(said.said()),
-        v,
-        typed,
-        Some(enter),
+    let days = min
+        .and_then(|d| Date::parse(&d.to_string()))
+        .map_or(Days::ANY, Days::since);
+    field_node(
+        &Field::new(id, label, Unkeyed::Day(days), v).said(said.said()),
+        move |Typed(words)| typed(words),
     )
 }
 
@@ -152,7 +147,7 @@ impl Markup {
         } else {
             "markupfield changed"
         };
-        view! { Div {Class => wears, Role => "group", AriaLabel => label.to_owned()} @input(typed) [field] }
+        view! { Div {Class => wears, Role => "group", AriaLabel => label.to_owned()} @input(typed, |typed, words| typed(words)) [field] }
     }
 }
 
@@ -320,12 +315,12 @@ impl Pricing {
             |k| Go::Act(PriceMsg::Kind(*k)),
         );
         let range = |label: &str, v: f64, f: fn(String) -> PriceMsg| {
-            view! { Input {Type => "range", Class => "draftrange", Min => "0", Max => "100", Step => "1", AriaLabel => label.to_owned(), Value => whole(v).to_string()} @input(f) }
+            view! { Input {Type => "range", Class => "draftrange", Min => "0", Max => "100", Step => "1", AriaLabel => label.to_owned(), Value => whole(v).to_string()} @input(f, |f, words| f(words)) }
         };
         let share = |v: f64| view! { Span "draftpct" [pie(v, PieKind::Judgement, PieMotion::Follows), pct(v)] };
         let meta = |s: &str| view! { Span "meta" [s] };
         let days = |label: &str, max: &str, v: &str, f: fn(String) -> PriceMsg| {
-            view! { Input {Type => "number", Class => "draftfield draftdays", Min => "1", Max => max.to_owned(), Step => "1", AriaLabel => label.to_owned(), Value => v.to_owned()} @input(f) }
+            view! { Input {Type => "number", Class => "draftfield draftdays", Min => "1", Max => max.to_owned(), Step => "1", AriaLabel => label.to_owned(), Value => v.to_owned()} @input(f, |f, words| f(words)) }
         };
         let rows = match self {
             Pricing::Absent => None,

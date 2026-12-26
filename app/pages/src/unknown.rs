@@ -2,10 +2,9 @@
 
 use prodrome_json::FromJson;
 use ts_rs::TS;
-use viewtree::kit::para;
 use viewtree::{Node, Program};
 
-use crate::chrome::{self, Chrome, Masthead, Shape, Status, Width, link};
+use crate::chrome::{self, Chrome, Masthead, Shape, Status, Width, link, para};
 use crate::places::Place;
 use crate::runtime::Opened;
 use crate::runtime::{self, Effect, Input, Listening};
@@ -50,9 +49,11 @@ impl Program for Unknown {
     fn update(_: &mut String, msg: Msg) -> Vec<Self::Effect> {
         match msg {
             Msg::Host(input) => match *input {
-                Input::Context(_) => {}
+                Input::Context(_) | Input::Moved { .. } => {}
                 Input::Held { ask, .. }
                 | Input::Answered { ask, .. }
+                | Input::Kept { ask, .. }
+                | Input::Changed { ask, .. }
                 | Input::Heard { ask, .. }
                 | Input::Opened { ask }
                 | Input::Lost { ask } => match ask {},

@@ -24,7 +24,7 @@ const tapped = (topic: string): string => `new Promise((done) => {
   const start = performance.now()
   let closed = null
   window.e2eTapped = start
-  document.querySelector("[data-layer=topic] .act-topicwrite").click()
+  document.querySelector("[data-layer=topic] .prosopon-button.prosopon-main").click()
   const look = () => {
     const now = performance.now()
     if (closed === null && document.querySelector("[data-layer=topic]") === null) closed = now - start
@@ -87,9 +87,9 @@ app.scene("measured: the tap on a topic to the sheet closed and the chip drawn, 
   for (let n = 0; n < RUNS; n++) {
     const topic = `measured-${Date.now()}-${n}`
     await app.page.click(".streamround .roundtopicadd")
-    await app.page.waitFor(`document.activeElement?.matches("[data-layer=topic] .field-input") === true`, { timeout: 15000 })
-    await app.page.evaluate(`(() => { const f = document.querySelector("[data-layer=topic] .field-input"); f.value = ${JSON.stringify(topic)}; f.dispatchEvent(new Event("input", { bubbles: true })); })()`)
-    await app.page.waitFor(`document.querySelector("[data-layer=topic] .act-topicwrite")?.disabled === false`, { timeout: 15000 })
+    await app.page.waitFor(`document.activeElement?.matches("[data-layer=topic] .prosopon-field-input") === true`, { timeout: 15000 })
+    await app.page.evaluate(`(() => { const f = document.querySelector("[data-layer=topic] .prosopon-field-input"); f.value = ${JSON.stringify(topic)}; f.dispatchEvent(new Event("input", { bubbles: true })); })()`)
+    await app.page.waitFor(`document.querySelector("[data-layer=topic] .prosopon-button.prosopon-main:not([aria-disabled])") !== null`, { timeout: 15000 })
     const run = await app.page.evaluate<Run>(tapped(topic), 90_000)
     assert.ok(run.drawn >= 0, `the chip ${topic} was drawn`)
     runs.push(run)

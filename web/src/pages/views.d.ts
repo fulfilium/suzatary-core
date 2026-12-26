@@ -80,12 +80,16 @@ declare class Page {
   wrote(object: string): Uint8Array | undefined;
   /** The host will not answer the effect that carries the handle: the patches that clear what waited on it. */
   let_go(handle: number): Uint8Array;
-  /** The painted elements in view, by id; the patches of the held readings that this lets through. */
-  look(ids: Uint32Array): Uint8Array | undefined;
+  /** The first row in view and every painted element in view, by id; the patches of the held readings that this lets through. */
+  look(anchor: number | undefined, ids: Uint32Array): Uint8Array | undefined;
   /** Takes the held readings, in order, whatever they move. */
   show(): Uint8Array | undefined;
-  /** How many rows the held reading would change; 0 when none is held. */
-  waiting(): number;
+  /** JSON of the `News` the held readings bring. */
+  news(): string;
+  /** The first row the last `show` brought that is out of view, by id. */
+  next_new(): number | undefined;
+  /** The page is off the screen: it builds no view until its next `show`. */
+  hide(): void;
   free(): void;
   /** `{"flags": …, "inputs": […]}` (`Hosted::rehearsal`), or undefined for a page that has none. */
   static rehearsal(): string | undefined;

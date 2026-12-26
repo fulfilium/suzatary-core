@@ -46,7 +46,7 @@ async function add(title: string, id: string): Promise<void> {
   await app.page.click(".picker .pickerhandle");
   await app.page.waitFor(`document.querySelector(".addsheet.open") !== null`);
   await app.page.waitFor(`document.activeElement?.className.includes("sourcefield-text") === true`);
-  await app.page.type(".sourcefield-text", typed(title));
+  await app.page.type(".prosopon-sourcefield-text", typed(title));
   await app.page.click(".addbtn");
   await app.page.waitFor(`document.querySelector('${row(id)}') !== null`, { timeout: 8000 });
 }
@@ -138,9 +138,9 @@ app.scene("no page overflows sideways at 390 or 1280; at 1280 the open todo stan
       // the list's, and the list draws it nowhere.
       await typst();
       await app.page.click(`.typstframe [data-intent="open todo:life/${ID}"]`);
-      await app.page.waitFor(`document.querySelectorAll("#view.tiled > .tile").length === 2 && document.querySelector("#view > .tile .todoview .todobody") !== null`, { timeout: 20000 });
+      await app.page.waitFor(`document.querySelectorAll("#view.prosopon-tiled > .prosopon-tile").length === 2 && document.querySelector("#view > .prosopon-tile .todoview .todobody") !== null`, { timeout: 20000 });
       const [list, todo] = await app.page.evaluate<[number, number]>(
-        `[document.querySelector(".typstframe").closest(".tile").getBoundingClientRect().x, document.querySelector(".todoview").closest(".tile").getBoundingClientRect().x]`,
+        `[document.querySelector(".typstframe").closest(".prosopon-tile").getBoundingClientRect().x, document.querySelector(".todoview").closest(".prosopon-tile").getBoundingClientRect().x]`,
       );
       assert.ok(list < todo, `the list stands first (${list} px), the todo after it (${todo} px)`);
       assert.equal(await app.page.evaluate<number>(`document.querySelectorAll(".typstframe .tinplace").length`), 0, "the list draws the open todo nowhere");

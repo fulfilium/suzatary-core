@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 
-use components::{Disclosure, Fold, Header};
+use components::{Disclosure, Fold, Shows};
 use prodrome_json::{At, Claimed, FromJson, Refused, Unknown, View};
 use suzatary_base::reference::mentions;
 use suzatary_topics::wire::topics::{BlockDrawing, BlockRow, ProposalRow, Speaker, TurnRow};
@@ -107,7 +107,7 @@ pub(crate) fn more<M: Clone + 'static>(
     (!items.is_empty()).then(|| {
         let fold = if busy { Fold::Open } else { menu.fold };
         Disclosure::new(
-            Header::drawn("More", vec![viewtree::node::text("…")]),
+            Shows::drawn("More", vec![viewtree::node::text("…")]),
             fold,
             menu.id,
         )

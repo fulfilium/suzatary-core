@@ -128,6 +128,7 @@ fn a_failed_ask_keeps_the_cards_that_stood() {
     };
     let cards = |reading: Reading<Answer>| {
         inbox::Msg::Host(Box::new(Input::Held {
+            whose: viewtree::Whose::Outside,
             at: None,
             ask: inbox::Hold::Rows(Watched::Cards("a".to_owned())),
             reading,
@@ -309,7 +310,7 @@ proptest! {
                 Standing::Msg(msg) => msg,
                 Standing::Rows(others, at) => rows(&others, at),
                 Standing::Body(Some(state)) => answered(inbox::Hold::Rows(Watched::Cards("s".to_owned())), &json!({"title": "s", "proposals": [secret_card(state)]})),
-                Standing::Body(None) => inbox::Msg::Host(Box::new(Input::Held {
+                Standing::Body(None) => inbox::Msg::Host(Box::new(Input::Held { whose: viewtree::Whose::Outside,
             at: None,
                     ask: inbox::Hold::Rows(Watched::Cards("s".to_owned())),
                     reading: Reading::Error { e: "the box did not answer".to_owned() },
@@ -324,7 +325,7 @@ proptest! {
                     answer: match answer {
                         Some(true) => Answer::Done { body: Text::printed(&json!({})) },
                         Some(false) => Answer::Refused { status: 409, words: "refused".to_owned() },
-                        None => Answer::Refused { status: 0, words: "no answer".to_owned() },
+                        None => Answer::Unreached,
                     },
                 })),
                 Standing::Reach(writes) => inbox::Msg::Host(Box::new(Input::Context(context(writes)))),
@@ -359,6 +360,7 @@ fn answered(ask: inbox::Hold, body: &Value) -> inbox::Msg {
         body: Text::printed(body),
     };
     inbox::Msg::Host(Box::new(Input::Held {
+        whose: viewtree::Whose::Outside,
         at: None,
         ask,
         reading: Reading::Val { v },

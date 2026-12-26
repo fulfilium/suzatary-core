@@ -14,6 +14,7 @@ fn model(signing: &serde_json::Value) -> Model {
 
 fn held(ask: Hold, body: &serde_json::Value) -> Msg {
     Msg::Host(Box::new(Input::Held {
+        whose: viewtree::Whose::Outside,
         at: None,
         ask,
         reading: Reading::Val {
@@ -148,10 +149,7 @@ fn an_ask_to_trust_is_drawn_from_the_act_and_ends_on_the_chain() {
             answer,
         }))
     };
-    let lost = || Answer::Refused {
-        status: 0,
-        words: "no answer".to_owned(),
-    };
+    let lost = || Answer::Unreached;
     let pair = Act::Pair {
         code: "BCDF-GHJK".to_owned(),
     };
@@ -201,7 +199,7 @@ fn an_ask_to_trust_is_drawn_from_the_act_and_ends_on_the_chain() {
         "the refusal is drawn under the code, not toasted"
     );
     assert_eq!(
-        classed(&m, "field-said"),
+        classed(&m, "prosopon-field-said"),
         ["That code is wrong. 4 tries left."]
     );
     assert!(classed(&m, "settingsasked").is_empty());

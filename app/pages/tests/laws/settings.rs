@@ -94,10 +94,7 @@ fn settings_msg() -> impl Strategy<Value = settings::Msg> {
                         status,
                         words: "no".to_owned()
                     },
-                    None => Answer::Refused {
-                        status: 0,
-                        words: "no answer".to_owned()
-                    },
+                    None => Answer::Unreached,
                 }
             })),
         Just(settings::Msg::Pairing(settings::Pairing::Closed)),
@@ -127,6 +124,7 @@ fn a_card_that_changes_asks_the_overview_again() {
         let body = json!({"id": "setup", "title": "Setup", "model": "", "opened": "", "turns": [], "proposals": [r],
             "unplaced": [], "state": "idle", "first": 0, "total": 0, "again": null});
         settings::Msg::Host(Box::new(Input::Held {
+            whose: viewtree::Whose::Outside,
             at: None,
             ask: settings::Hold::Rows(Watched::Cards("setup".to_owned())),
             reading: Reading::Val {
@@ -210,6 +208,7 @@ fn scene_input(one: &Value) -> settings::Msg {
             _ => Reading::Loading,
         };
         Input::Held {
+            whose: viewtree::Whose::Outside,
             at: None,
             ask,
             reading,
@@ -352,7 +351,7 @@ proptest! {
         use proptest::strategy::ValueTree as _;
         use viewtree::Program;
         const FIELD: &str = "secret/setup/1";
-        let held = |ask: settings::Hold, reading: Reading<Answer>| settings::Msg::Host(Box::new(Input::Held { at: None, ask, reading, behind: None }));
+        let held = |ask: settings::Hold, reading: Reading<Answer>| settings::Msg::Host(Box::new(Input::Held { whose: viewtree::Whose::Outside, at: None, ask, reading, behind: None }));
         let done = |body: &Value| Reading::Val { v: Answer::Done { body: Text::printed(body) } };
         let mut secret = proposal(1).new_tree(&mut proptest::test_runner::TestRunner::deterministic()).expect("a row").current();
         secret["state"] = json!("standing");
@@ -411,7 +410,9 @@ proptest! {
 fn a_moved_register_digest_asks_the_overview_again() {
     let heard = |digest: &str| {
         settings::Msg::Host(Box::new(Input::Heard {
+            whose: viewtree::Whose::Outside,
             at: None,
+            id: String::new(),
             ask: settings::Stream::Overview,
             frame: json!({ "digest": digest }).to_string(),
         }))

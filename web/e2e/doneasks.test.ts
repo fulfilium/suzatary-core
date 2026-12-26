@@ -67,7 +67,7 @@ app.scene("a watch's Cancel at rest, waiting, refused and done before the watche
   box("")
   await app.page.navigate(`${WRITE_BASE}/#/mail`)
   // "Asking the box again" stands above the switch while the page shows its cached reading; the resting height is the one after it goes.
-  await app.page.waitFor(`document.querySelector(".watchrow .act-cancel") !== null && document.querySelector(".mailpage .legend.stale") === null`, { timeout: 20000 })
+  await app.page.waitFor(`document.querySelector(".watchrow .act-cancel") !== null && document.querySelector(".mailpage .stale") === null`, { timeout: 20000 })
   await shot("watch-rest")
   // From the page's own top: the sync bar above the page comes and goes by itself and moves the whole page.
   const switchTop = (): Promise<number> => app.page.evaluate<number>(`document.querySelector(".facets").getBoundingClientRect().top - document.querySelector(".mailpage").getBoundingClientRect().top`)

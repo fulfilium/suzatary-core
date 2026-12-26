@@ -98,7 +98,7 @@ app.scene("Erase draws a turn by its shape and the device forgets the blocks its
   await app.page.waitFor(`${held("suzatary")}.then((all) => all.includes("then erased"))`, { timeout: 15000 })
   const keys = (await app.page.evaluate<BoxLines>(boxLines)).keys
   await app.page.waitFor(`${replicaHolds(keyBytes(keys, Object.keys(keys)))}.then((s) => s.holds.length > 0)`, { timeout: 15000 })
-  await app.page.click(".turn-model .turnmore > .fold")
+  await app.page.click(".turn-model .turnmore > .prosopon-fold")
   await app.page.click(".turn-model .turnerase .act-erase")
   await app.page.waitFor(`document.querySelector(".turn-model .turnerase .act-erase.confirming") !== null`, { timeout: 5000 })
   // The box's own sentence for what an erasure does, read from the module, as its card says it.
@@ -238,7 +238,7 @@ app.scene("a key a closed tab left on the device is forgotten with the blocks it
   await app.page.waitFor(`${replicaHolds(keyBytes(keys, Object.keys(keys)))}.then((s) => s.holds.length === ${Object.keys(keys).length})`, { timeout: 15000 })
   const frames = await app.page.evaluate<[string, string][]>(`${REPLICA_ROWS}.then((rows) => rows.filter(([k]) => k.startsWith("lines/log/")))`)
   const blocks = await app.page.evaluate<[string, unknown][]>(`${rowsOf("suzatary", "blocks")}.then((rows) => rows.filter(([, v]) => v.html.includes("compiled to HTML")))`)
-  await app.page.click(".turn-model .turnmore > .fold")
+  await app.page.click(".turn-model .turnmore > .prosopon-fold")
   await app.page.click(".turn-model .turnerase .act-erase")
   await app.page.click(".turn-model .turnerase .act-erase.confirming")
   await app.page.waitFor(`document.querySelector(".turn-model.gone .turngone") !== null`, { timeout: 20000 })

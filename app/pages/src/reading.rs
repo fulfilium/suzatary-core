@@ -191,12 +191,15 @@ impl<V: View> Program for One<V> {
                     reading,
                     ..
                 } => m.known.hear_subject(&of, reading),
-                Input::Answered {
+                Input::Moved { .. }
+                | Input::Kept { .. }
+                | Input::Answered {
                     ask: Ask::Reread, ..
                 } => {}
-                Input::Heard { ask, .. } | Input::Opened { ask } | Input::Lost { ask } => {
-                    match ask {}
-                }
+                Input::Changed { ask, .. }
+                | Input::Heard { ask, .. }
+                | Input::Opened { ask }
+                | Input::Lost { ask } => match ask {},
             },
             Msg::Back => {
                 return V::back(&m.at)
@@ -257,6 +260,7 @@ mod tests {
 
     fn held(ask: Hold, body: &serde_json::Value) -> Msg {
         Msg::Host(Box::new(Input::Held {
+            whose: viewtree::Whose::Outside,
             at: None,
             ask,
             reading: Reading::Val {

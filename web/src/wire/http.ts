@@ -7,21 +7,22 @@ import lease from "../app/lease"
 import inflight from "../app/inflight"
 import wait from "./wait"
 import text from "./text"
+import effects from "../prosopon/effects"
 import { measure } from "../prosopon/measure"
 import writes from "../prosopon/writes"
 
 export namespace http {
-  // `status` is 0 when the answer came and its shape was wrong, so a page can tell a 404 from a drift without reading prose.
+  // Why there is no answer to read, with the status that it came in.
   export class ApiError extends Error {
     readonly status: number
-    constructor(message: string, status = 0) {
+    constructor(message: string, status: number) {
       super(message)
       this.status = status
     }
   }
 
-  // Whether the box may not have decided: no answer came, or a 5xx; a 4xx and status 0 were decided.
-  export const unanswered = (e: unknown): boolean => !(e instanceof ApiError) || e.status >= 500
+  // Whether the box may not have decided: no answer came, or a 5xx.
+  export const unanswered = (e: unknown): boolean => !(e instanceof ApiError) || !effects.reached(e.status)
 
   // What a status means to the application that reads it: the box has moved past this build's contract (it performed
   // nothing, and the page offers the new build), a revoked key's request was refused, or an answer like any other.
@@ -84,10 +85,11 @@ export namespace http {
   // The box's own sentence for a refusal, shown verbatim: it names the field that was wrong.
   export const errorOf = (u: unknown): string | null => lo.withDefault(lo.map(payload.ErrorPayload(u), p => p.error), null)
 
+  const OK = 200
   // An answer of a shape this build cannot read is the box's newer build: said, and an error to throw or keep.
   export const misread = (path: string, why: string): ApiError => {
     stale()
-    return new ApiError(`${path} → unexpected shape (${why})`)
+    return new ApiError(`${path} → unexpected shape (${why})`, OK)
   }
 
   const decoded = <A>(path: string, decoder: d.Decoder<A>, u: unknown): A => {
@@ -144,7 +146,7 @@ export namespace http {
     let t: ReturnType<typeof setTimeout> | undefined
     const heard = (): void => {
       clearTimeout(t)
-      t = setTimeout(() => c.abort(new Error(`${path}: nothing arrived from the box for ${ms / 1000} s`)), ms)
+      t = setTimeout(() => c.abort(new wait.Unreached(`${path}: nothing arrived from the box for ${ms / 1000} s`)), ms)
     }
     heard()
     return { signal: c.signal, heard, done: () => clearTimeout(t) }

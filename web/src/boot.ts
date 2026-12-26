@@ -3,6 +3,7 @@
 // for another build's file.
 
 import shell from "./app/shell"
+import { FACES } from "./app/site"
 import primed from "./app/primed"
 import loader from "./app/loader"
 import { remembered } from "./app/chain"
@@ -39,6 +40,8 @@ void loader.start(
     // The app links its stylesheets once it runs (`shell/page.ts`); asked for here, they arrive beside it.
     preload: (b, chunks) => {
       for (const f of ["tokens.css", "style.css"]) link({ rel: "preload", as: "style", href: at(b, f) })
+      // The look's faces draw only when they arrive before the first text (`font-display: optional`).
+      for (const f of FACES) link({ rel: "preload", as: "font", type: "font/woff2", crossorigin: "", href: at(b, `fonts/${f}`) })
       for (const f of ["app.js", ...chunks]) link({ rel: "modulepreload", href: at(b, f) })
     },
     // No bound: an import given up on still runs once it arrives, and would run beside the build tried after it. A URL,

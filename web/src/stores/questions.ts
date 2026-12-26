@@ -307,9 +307,9 @@ export namespace questions {
     decided(stores.decisions)
     const sync = stores.lines
     const readFrame = storeevents.reader()
-    let closeEvents = (): void => {}
+    let events: stream.T | null = null
     let wakeEvents = (): void => {}
-    const openEvents = (): (() => void) =>
+    const openEvents = (): stream.T =>
       stream.open(
         stream.of(storeevents.PATH),
         {
@@ -321,9 +321,9 @@ export namespace questions {
             say({ type: "Heard", store: f.store, box: f.box })
           },
         },
-        back => {
+        (back, gone) => {
           wakeEvents = back
-          const unwake = stream.background(back)
+          const unwake = stream.background(back, gone)
           return () => {
             wakeEvents = () => {}
             unwake()
@@ -474,8 +474,8 @@ export namespace questions {
         case "Pull":
           return stores.pull()
         case "Events":
-          closeEvents()
-          closeEvents = q.on ? openEvents() : () => {}
+          events?.close()
+          events = q.on ? openEvents() : null
           return null
         case "Shown":
           return Promise.all([stores.shown(q.on), chains.shown(q.on)]).then(() => {

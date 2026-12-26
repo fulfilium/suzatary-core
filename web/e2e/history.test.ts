@@ -6,7 +6,7 @@
 
 import assert from "node:assert/strict";
 
-import { BASE, DESKTOP, PHONE, openInPlace, reveal, row, suite } from "./harness";
+import { BASE, DESKTOP, PHONE, SETTLED, openInPlace, reveal, row, suite } from "./harness";
 import cast from "../test/cast";
 
 const { todos } = cast.world;
@@ -64,13 +64,48 @@ app.scene("back after going to a todo is the list as it was left, and forward is
   await app.page.viewport(PHONE[0], PHONE[1]);
 });
 
+app.scene("at 150 percent text, Back from a row far down the list puts the list where it stood", async () => {
+  // A short window, so that the fixture's list is more than one window long.
+  const height = 480;
+  await app.page.viewport(PHONE[0], height);
+  await app.page.textSize(24);
+  try {
+    await app.page.navigate("about:blank");
+    await app.page.navigate(`${BASE}/#/`);
+    await app.page.waitFor(listed);
+    await reveal(app.page, todos.urgent.id);
+    const pick = await app.page.evaluate<string>(`[...document.querySelectorAll(".tree .row")].at(-2).dataset.todo`);
+    await openInPlace(app.page, pick);
+    const link = `.rowopen[data-todo="${pick}"] a.capsule.primary`;
+    await app.page.evaluate(`document.querySelector('${link}').scrollIntoView({ block: "center" })`);
+    await app.page.evaluate(SETTLED);
+    const at = `({ scroll: Math.round(window.scrollY), top: Math.round(document.querySelector('${row(pick)}').getBoundingClientRect().top) })`;
+    const before = await app.page.evaluate<{ scroll: number; top: number }>(at);
+    assert.ok(before.scroll > height, `the row is more than a window down the list: ${before.scroll}`);
+    const heights = await app.page.evaluate<number[]>(`[...document.querySelectorAll('.rowopen[data-todo="${pick}"] .rowacts > *')].map((b) => b.getBoundingClientRect().height)`);
+    assert.ok(heights.length > 1 && heights.every((h) => h >= 44), `each act of the opened row is a finger high: ${heights.join(", ")}`);
+    await app.page.click(link);
+    await app.page.waitFor(`document.querySelector(".todoview") !== null`, { timeout: 20000 });
+    await app.page.evaluate(SETTLED);
+    await app.page.evaluate(`history.back()`);
+    await app.page.waitFor(`location.hash === "#/" && document.querySelector('${row(pick)}') !== null`);
+    await app.page.evaluate(SETTLED);
+    assert.deepEqual(await app.page.evaluate(at), before, "the list stands where it stood");
+  } finally {
+    await app.page.textSize(16);
+    await app.page.viewport(PHONE[0], PHONE[1]);
+  }
+});
+
 app.scene("a deep link is a route printed, and its back is the fallback in its place", async () => {
   await app.page.navigate("about:blank");
   await app.page.navigate(`${BASE}/#/todo/${todos.urgent.id}`);
-  await app.page.waitFor(`document.querySelector(".tilelines .crumbs .back") !== null`, { timeout: 20000 });
+  await app.page.waitFor(`document.querySelector(".prosopon-tilelines .prosopon-crumbs .back") !== null && document.querySelector(".prosopon-tile .todoview") !== null`, { timeout: 20000 });
   assert.equal(await app.page.evaluate<string>(`location.hash`), `#/todo/${todos.urgent.id}`);
   const length = await app.page.evaluate<number>(`history.length`);
-  await app.page.click(".tilelines .crumbs .back");
+  const [back = 0, page = 0] = await app.page.evaluate<number[]>(`[".prosopon-tilelines .prosopon-crumbs .back", ".prosopon-tile .todoview"].map((at) => document.querySelector(at).getBoundingClientRect().left)`);
+  assert.ok(back <= page, `the way back starts no further in than the page under it: ${back}, ${page}`);
+  await app.page.click(".prosopon-tilelines .prosopon-crumbs .back");
   await app.page.waitFor(`location.hash === "#/" && ${listed}`);
   assert.equal(await app.page.evaluate<number>(`history.length`), length, "nothing lay behind the link, so back wrote no entry");
 });
@@ -91,9 +126,9 @@ app.scene("on a desktop, back from a todo beside the list closes its tile and ke
   await app.page.evaluate(`document.querySelector(".tree").dataset.mark = "kept"`);
   await reveal(app.page, todos.urgent.id);
   await app.page.click(`${row(todos.urgent.id)} .rowmain`);
-  await app.page.waitFor(`location.hash === "#/todo/${todos.urgent.id}" && document.querySelector("#view.tiled .tile .todoview") !== null`, { timeout: 20000 });
+  await app.page.waitFor(`location.hash === "#/todo/${todos.urgent.id}" && document.querySelector("#view.prosopon-tiled .prosopon-tile .todoview") !== null`, { timeout: 20000 });
   await app.page.evaluate(`history.back()`);
-  await app.page.waitFor(`location.hash === "#/" && document.querySelector("#view:not(.tiled) .todospane") !== null && document.querySelector(".todoview") === null`);
+  await app.page.waitFor(`location.hash === "#/" && document.querySelector("#view:not(.prosopon-tiled) .todospane") !== null && document.querySelector(".todoview") === null`);
   assert.equal(await app.page.evaluate<string | undefined>(`document.querySelector(".tree").dataset.mark`), "kept");
   await app.page.viewport(PHONE[0], PHONE[1]);
 });

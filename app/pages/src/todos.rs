@@ -6,9 +6,7 @@ use crate::part::{Mark, PieKind};
 use components::layers::Opener;
 use components::sheet::Sheet as Panel;
 use components::stack::Named as _;
-use components::{
-    Chosen, Disclosure, Fold, Folds, Go, Header, Inset, Role, Share, Switch, choice, toggle,
-};
+use components::{Chosen, Disclosure, Fold, Folds, Go, Inset, Role, Shows, Switch, choice, toggle};
 use prodrome_json::FromJson;
 use prosopon::ToastKind;
 use std::collections::{BTreeMap, BTreeSet};
@@ -28,11 +26,13 @@ use viewtree::Attr::{
     AriaControls, AriaCurrent, AriaExpanded, AriaLabel, AriaPressed, Class, Data, Disabled, Hidden,
     Href, Id, Title, Type,
 };
-use viewtree::kit::{Reading, para};
+use viewtree::kit::Reading;
 use viewtree::node::slot;
 use viewtree::{Node, Program, view};
 
-use crate::chrome::{self, Chrome, Masthead, Shape, Width, chip, empty, mark, percent, value};
+use crate::chrome::{
+    self, Chrome, Masthead, Shape, Width, chip, empty, mark, para, percent, value,
+};
 use crate::dock::Chrome as Window;
 
 use crate::form::{self, Markup, PriceMsg, Pricing, Refusal};
@@ -912,7 +912,7 @@ impl Model {
             (key, true) => Register::Kept { key },
             (key, false) => Register::Ui { key },
         };
-        Effect::Other(AppEffect::Keep { register, value })
+        Effect::Other(AppEffect::SetRegister { register, value })
     }
 
     fn writes(&self) -> bool {
@@ -1538,7 +1538,13 @@ impl Model {
                 Ok(k) => self.key(k),
                 Err(_) => Vec::new(),
             },
-            Input::Opened { ask: Listen::Keys } | Input::Lost { ask: Listen::Keys } => Vec::new(),
+            Input::Moved { .. }
+            | Input::Kept { .. }
+            | Input::Changed {
+                ask: Listen::Keys, ..
+            }
+            | Input::Opened { ask: Listen::Keys }
+            | Input::Lost { ask: Listen::Keys } => Vec::new(),
         }
     }
 
@@ -2200,17 +2206,17 @@ impl Model {
             .as_ref()
             .map(|a| a.waiting_on.as_str())
             .filter(|w| !w.is_empty());
-        let acts = acts(e, self.context.gate, "capsule tap", |v| {
+        let acts = acts(e, self.context.gate, "capsule", |v| {
             Msg::Act(id.to_owned(), v)
         });
         let ask = format!("todo:{}/{id}", self.chain);
         view! { Div "rowopen" {Data("depth") => depth.to_string(), Data("todo") => id.to_owned()} [
             waiting.map(|w| view! { P "waiting" [view! { Span "waitlabel" ["waiting on "] }, view! { Span "waitingtext" [crate::todoparts::preview(w)] }] }),
             view! { Div "rowacts" {Data("field") => acts_field(id)} [
-                view! { A "capsule primary tap" {Href => To::Todo(id).href()} ["Open"] },
+                view! { A "capsule primary" {Href => To::Todo(id).href()} ["Open"] },
                 acts,
-                view! { A "capsule tap" {Href => To::Ask(&ask).href()} ["Ask"] },
-                (self.writes() && is_open(e)).then(|| view! { Button "capsule addsub tap" {Type => "button"} @click(Msg::Under(id.to_owned())) ["Add a subtodo"] }),
+                view! { A "capsule" {Href => To::Ask(&ask).href()} ["Ask"] },
+                (self.writes() && is_open(e)).then(|| view! { Button "capsule addsub" {Type => "button"} @click(Msg::Under(id.to_owned())) ["Add a subtodo"] }),
             ] },
             crate::chats::readonly(&self.context.reach),
         ] }
@@ -2247,7 +2253,7 @@ impl Model {
                     Some(id) => self.entry(id).map_or_else(|| id.to_owned(), headline),
                     None => label(&n.place),
                 };
-                let header = Header::drawn(
+                let header = Shows::drawn(
                     format!("{said}, {count} open"),
                     vec![
                         view! { Span "grouplabel" [match id {
@@ -2492,13 +2498,11 @@ impl Model {
             ] },
         ] };
         let open = self.lift == Fold::Open;
-        let shown = if open { Share::FULL } else { Share::EMPTY };
         let panel = Panel::new(
             Sheeted::Add.id(),
             "Add a todo",
             self.lift,
             "addsheetbody",
-            shown,
             self.inset,
             Opener::Field(ADD_HANDLE.to_owned()),
         );
@@ -2513,7 +2517,7 @@ impl Model {
             ] },
             // Drawn in the window's layer, which stands above the page's header and tab bar.
             view! { Div {Class => if open { "addsheet open" } else { "addsheet" }, Id => "addsheet"} [
-                slot(panel.drawn(Msg::Sheet(SheetMsg::Handle), || vec![head])),
+                slot(panel.drawn(Msg::Sheet(SheetMsg::Handle), || head)),
             ] },
         ]
     }

@@ -2,6 +2,7 @@
 // moves the list under a finger. The hosts are `prosopon/layers.ts` and `prosopon/stay.ts`.
 
 import layers from "../prosopon/layers"
+import names from "../prosopon/names"
 import stay from "../prosopon/stay"
 import loaded from "../pages/loaded"
 
@@ -10,7 +11,7 @@ export namespace hosts {
   // takes the Escape that closes them.
   export const layersOn = (): void =>
     void loaded.ready.then(glue =>
-      layers.install(new glue.Stacking(), { claims: event => event.key === "Escape" && document.querySelector(".sourcefield-menu:not([hidden])") !== null }),
+      layers.install(new glue.Stacking(), { claims: event => event.key === "Escape" && document.querySelector(names.at(".sourcefield-menu:not([hidden])")) !== null }),
     )
 
   // A press on a row's button that closes the list up over the row moves what stands below it.

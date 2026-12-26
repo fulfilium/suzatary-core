@@ -125,15 +125,20 @@ pub(super) fn hash() -> impl Strategy<Value = String> {
     ]
 }
 
-/// Any room, down to nothing tall: height takes no tile away.
+/// Any room, down to nothing tall. Height never takes away a tile drawn beside another; a stack
+/// needs `Measures::tall` for each of its pages.
 pub(super) fn viewport() -> impl Strategy<Value = Viewport> {
     (200u32..2400, 0u32..1600).prop_map(|(w, h)| Viewport { w: Px(w), h: Px(h) })
 }
 
-/// A list's least width, a divider and a column's (`tokens.typ`): the room two tiles need.
-const BESIDE: u32 = 320 + 24 + 480;
-/// A list's least width, a divider and the secretary's.
-const ASIDE: u32 = 320 + 24 + 352;
+/// A page a list opens beside itself needs this width of its own: a column (`tokens.typ`).
+const COLUMN: u32 = 480;
+/// The secretary's least width.
+const SECRETARY: u32 = 352;
+/// A list's least width and a divider: what a page beside the list needs over its own width.
+const LIST: u32 = 320 + 24;
+/// `tall` twice and a divider (`desk::measures`): the height two tiles need one over the other.
+const STACKED: u32 = 320 + 24 + 320;
 
 #[derive(serde::Deserialize)]
 struct Pair {
@@ -280,9 +285,9 @@ proptest! {
 
     /// A bare hash's layout: a page drawn alone scrolls the document, and only a todo or the
     /// secretary beside the list it is opened from, and a conversation beside the conversations,
-    /// make two tiles, exactly where the room holds both least widths and a divider, at any height. Alone, such a
-    /// page stands under its workspace's crumb row; the two stand either side of one divider,
-    /// named by the list.
+    /// make two tiles. They stand side by side where the room holds both least widths and a divider,
+    /// at any height, and one over the other where it is narrower, is as wide as the wider page and
+    /// holds `tall` twice and a divider. Elsewhere the page is drawn alone under its workspace's crumb row.
     #[test]
     fn a_bare_hash_draws_its_home_and_its_page(h in hash().prop_filter("bare", |h| bare(h)), at in viewport()) {
         let r = Route::parse(&h).forwarded();
@@ -298,11 +303,11 @@ proptest! {
         prop_assert_eq!(d.tiles.len() + d.behind.len(), leaves);
         // The list a bare hash opens its page beside, and the workspace both stand in.
         let from = if matches!(r, Route::Todo { .. }) {
-            Some(("#/", 0, BESIDE))
+            Some(("#/", 0, COLUMN))
         } else if matches!(r, Route::Aside { .. }) {
-            Some(("#/", 0, ASIDE))
+            Some(("#/", 0, SECRETARY))
         } else if matches!(r, Route::Conversation { .. } | Route::Memory) {
-            Some(("#/conversations", 2, BESIDE))
+            Some(("#/conversations", 2, COLUMN))
         } else {
             None
         };
@@ -310,14 +315,21 @@ proptest! {
         // A tile stands at its page (`Route::page`): a share the list is opened with draws the list.
         let href = Route::parse(&r.page()).href();
         match from {
-            Some((list, ws, least)) if at.w.0 >= least => {
+            Some((list, ws, width)) if at.w.0 >= LIST + width || (at.w.0 >= width && at.h.0 >= STACKED) => {
                 prop_assert_eq!(hrefs, vec![list, href.as_str()]);
                 prop_assert_eq!(d.scroll, Scroller::Tiles);
                 prop_assert!(d.rows.is_empty());
                 prop_assert_eq!(d.dividers.len(), 1);
                 prop_assert_eq!(d.dividers[0].before, d.tiles[0].key);
                 prop_assert_eq!(&d.dividers[0].node, &vec![ws]);
-                prop_assert!(d.tiles.iter().all(|t| t.rect.y == 0 && t.rect.h == at.h.0));
+                let filled = d.tiles.iter().all(|t| {
+                    if at.w.0 >= LIST + width {
+                        t.rect.y == 0 && t.rect.h == at.h.0
+                    } else {
+                        t.rect.x == 0 && t.rect.w == at.w.0
+                    }
+                });
+                prop_assert!(filled);
             }
             Some(_) | None => {
                 prop_assert_eq!(hrefs, vec![href.as_str()]);

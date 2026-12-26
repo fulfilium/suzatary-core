@@ -31,6 +31,7 @@ mod layers;
 mod link;
 mod listname;
 mod login;
+pub mod look;
 pub mod mail;
 pub mod mailrow;
 mod measure;
@@ -56,6 +57,7 @@ pub mod releases;
 pub mod restore;
 pub mod route;
 pub mod runtime;
+mod samples;
 pub mod secretary;
 mod serves;
 pub mod settings;
@@ -182,7 +184,6 @@ viewtree::export_element!(SecretaryPage = secretary::Secretary);
 #[cfg(target_arch = "wasm32")]
 viewtree::export_element!(ConversationPage = conversation::Conversation);
 #[cfg(target_arch = "wasm32")]
-#[cfg(target_arch = "wasm32")]
 viewtree::export_element!(ConversationsPage = conversations::Conversations);
 #[cfg(target_arch = "wasm32")]
 viewtree::export_element!(NeedsYouPage = needsyou::NeedsYou);
@@ -196,11 +197,11 @@ viewtree::export_application!(Desk = desk::Desk);
 #[cfg(target_arch = "wasm32")]
 viewtree::export_machine!(Onscreen = onscreen::Fold);
 #[cfg(target_arch = "wasm32")]
+viewtree::export_machine!(Settling = components::Settle);
+#[cfg(target_arch = "wasm32")]
 viewtree::export_stepper!(Editor = sourcefield::SourceField);
 #[cfg(target_arch = "wasm32")]
 viewtree::export_stepper!(Stacking = layers::Sheets);
-#[cfg(target_arch = "wasm32")]
-viewtree::export_machine!(Settling = components::Settle);
 
 /// The types of `Onscreen`.
 pub fn machines(visit: &mut impl ts_rs::TypeVisitor) {

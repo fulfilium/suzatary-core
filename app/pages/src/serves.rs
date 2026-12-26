@@ -8,9 +8,9 @@ use suzatary_api::wire::{Gives, Moved};
 use suzatary_base::day::parse_day;
 use suzatary_record::wire::{Does, Work};
 use suzatary_todo::wire::todo::{Entry, Fulfillment};
-use viewtree::kit::para;
 use viewtree::{Node, view};
 
+use crate::chrome::para;
 use crate::form::{self, LINE, Refusal, SEARCH};
 use crate::held::Folded;
 use crate::todoparts::{headline, is_open, kind};
@@ -302,7 +302,7 @@ impl Serving {
     ) -> Node<ServesMsg> {
         let goals: Vec<Node<ServesMsg>> = self.goals().map(|goal| self.goal(goal, rows)).collect();
         view! { Div "pickerhead draftform" [
-            form::day("serves-due", "Due", Some(today), &self.due, &self.said_at(&Spot::Due), ServesMsg::Due, ServesMsg::Send),
+            form::day("serves-due", "Due", Some(today), &self.due, &self.said_at(&Spot::Due), ServesMsg::Due),
             goals.is_empty().then(|| para("meta", "It helps no goal yet.")),
             goals,
             rows.map(|rows| self.adding(todo, rows)),
@@ -376,7 +376,7 @@ fn field_id(level: Level, goal: &str) -> String {
 fn level(label: &str, level: Level, goal: &str, v: &str, said: &Refusal) -> Node<ServesMsg> {
     let (goal, stands) = (goal.to_owned(), v.to_owned());
     let field = Field::new(field_id(level, &goal), label, LINE, v).said(said.said());
-    form::heard(&field, move |heard| match heard {
+    components::field(&field, move |heard| match heard {
         Heard::Typed(Typed(words)) => ServesMsg::Typed {
             goal: goal.clone(),
             level,

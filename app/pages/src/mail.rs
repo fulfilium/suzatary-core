@@ -9,10 +9,10 @@ use suzatary_mail::mail::MailRow;
 use suzatary_triage::wire::triage::{MailWatch, WatchOn, WatchesPayload};
 use ts_rs::TS;
 use viewtree::Attr::{AriaLabel, Data, Disabled, Href, Title, Type};
-use viewtree::kit::{Reading, para};
+use viewtree::kit::Reading;
 use viewtree::{Node, Program, view};
 
-use crate::chrome::{self, Chrome, Masthead, Shape, mark};
+use crate::chrome::{self, Chrome, Masthead, Shape, mark, para, told};
 use crate::form;
 use crate::mailrow::{account, arrived, decided, folder, held, remembered, sender, subject, todo};
 use crate::pending::{Asks, Heard};
@@ -236,7 +236,7 @@ impl Program for Mail {
             "The inbox by date, across every account — whatever triage made of it.".to_owned()
         };
         let current = m.typed.clone();
-        let search = view! { Div "searchbox" [form::heard(
+        let search = view! { Div "searchbox" [components::field(
             &components::Field::new("mailsearch", "Search the mail with a notmuch query", form::SEARCH, &m.typed).prompt("notmuch query — from:, subject:, date:"),
             move |heard| match heard {
                 components::Heard::Typed(components::Typed(words)) => Msg::Typed(words),
@@ -251,7 +251,7 @@ impl Program for Mail {
             width: crate::chrome::Width::Column,
             back: None,
             legend: None,
-            now: vec![para("legend", legend), search],
+            now: vec![told("", legend), search],
             shape: Shape::Rows,
         };
         let both = match (&m.first.reading, &m.watches.reading) {
@@ -306,8 +306,9 @@ fn answer(m: &mut Model, input: Input<Hold, Ask>) -> Vec<Effect<Ask>> {
                 behind,
             };
         }
-        Input::Heard { ask, .. } | Input::Opened { ask } | Input::Lost { ask } => match ask {},
-        Input::Answered {
+        Input::Moved { .. }
+        | Input::Kept { .. }
+        | Input::Answered {
             ask: Ask::Reread, ..
         } => {}
         Input::Answered {

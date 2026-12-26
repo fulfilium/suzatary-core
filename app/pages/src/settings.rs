@@ -2,7 +2,7 @@
 
 use prodrome_json::FromJson;
 use prosopon::ToastKind;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use suzatary_base::opaque::Opaque;
 use suzatary_topics::wire::topics::ProposalRow;
 
@@ -12,12 +12,13 @@ use suzatary_connect::connect::{Group, Standing};
 use suzatary_health::health::Failure;
 use ts_rs::TS;
 use viewtree::Attr::{Class, Data, Disabled, Href, Type};
-use viewtree::kit::{Reading, button, disclosure, para};
+use viewtree::kit::{Reading, button, disclosure};
 use viewtree::node::slot;
+use viewtree::state::ObjectKey;
 use viewtree::{Node, Program, view};
 
 use crate::card::{self, Cards, Drawn, Placed};
-use crate::chrome::{self, Chrome, Masthead, Pressing, Shape};
+use crate::chrome::{self, Chrome, Masthead, Pressing, Shape, para};
 use crate::form::{self, Refusal};
 use crate::pairlink::PairLink;
 use crate::part::part;
@@ -27,6 +28,7 @@ use crate::waiting::{Readings, Row, Watched};
 use crate::zone::when;
 use prosopon::{Held, Slot, hold, read, stream, watch};
 use viewtree::Answer;
+use viewtree::answer::NO_ANSWER;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize, FromJson, TS)]
 #[serde(tag = "type")]
@@ -73,7 +75,7 @@ pub enum Stream {
 viewtree::kinded!(Stream: Overview);
 
 #[derive(Debug, Clone, FromJson, TS)]
-pub struct Device {
+pub struct ThisDevice {
     pub(crate) persist: Persist,
     pub(crate) usage: Usage,
     pub(crate) budget: f64,
@@ -258,7 +260,7 @@ pub struct Model {
     context: Context,
     arriving: Section,
     overview: Held<Overview>,
-    device: Reading<Option<Device>>,
+    device: Reading<Option<ThisDevice>>,
     rows: Readings,
     cards: Cards,
     pairing: Pairing,
@@ -318,6 +320,17 @@ impl Program for Settings {
     }
 
     crate::runtime::holds_input!();
+
+    /// The reading that says the chain trusts this key answers the person's own ask, so it does not wait.
+    fn unanswered(m: &Model) -> BTreeSet<ObjectKey> {
+        match &m.pairing {
+            Pairing::Asked {
+                trust: Trust::Code(name) | Trust::Key(name),
+                ..
+            } => BTreeSet::from([ObjectKey(name.clone())]),
+            Pairing::Closed | Pairing::Open { .. } => BTreeSet::new(),
+        }
+    }
 
     fn subscriptions(m: &Model) -> Listening<Hold, Ask, Stream> {
         let rows = m.rows.rows();
@@ -386,7 +399,10 @@ impl Program for Settings {
                     }
                 }
                 Input::Heard { frame, .. } => moved(m, &frame),
-                Input::Opened { .. }
+                Input::Moved { .. }
+                | Input::Kept { .. }
+                | Input::Changed { .. }
+                | Input::Opened { .. }
                 | Input::Lost { .. }
                 | Input::Answered {
                     ask: Ask::Reread, ..
@@ -514,7 +530,7 @@ fn shown(m: &Model, o: &Overview) -> Node<Msg> {
     let here = view! { Div "settingshere" [device.map(|d| vec![view! { H2 ["This device"] }, self::device(m, d)])] };
     let first = matches!(
         device,
-        Some(Device {
+        Some(ThisDevice {
             signing: Signing::Keyed {
                 standing: KeyStanding::Untrusted,
                 ..
@@ -563,21 +579,32 @@ fn card_answered(m: &mut Model, asking: card::Asking, answer: Answer) -> Vec<Eff
     effects
 }
 
+fn refused(words: String) -> Effect {
+    Effect::Toast {
+        words,
+        kind: ToastKind::Error,
+    }
+}
+
 fn answered(m: &mut Model, act: &Act, answer: Answer) -> Vec<Effect> {
     if *act == Act::Renew {
         m.renewal = Pressing::Idle;
     }
     match answer {
-        Answer::Refused { status: 0, .. } if matches!(act, Act::Pair { .. } | Act::AskTrust { .. }) => {
-            m.pairing.lost();
-            Vec::new()
-        }
+        Answer::Unreached => match act {
+            Act::Pair { .. } | Act::AskTrust { .. } => {
+                m.pairing.lost();
+                Vec::new()
+            }
+            Act::Renew | Act::Replace { .. } => vec![refused(NO_ANSWER.to_owned()), again()],
+            Act::Begin { .. } => vec![refused(NO_ANSWER.to_owned())],
+        },
         Answer::Refused { words, .. } if matches!(act, Act::Pair { .. }) => {
             m.pairing.refused(&words);
             Vec::new()
         }
         Answer::Refused { words, .. } => {
-            let said = Effect::Toast { words, kind: ToastKind::Error };
+            let said = refused(words);
             match act {
                 Act::AskTrust { .. } => {
                     m.pairing.dropped();
@@ -592,7 +619,7 @@ fn answered(m: &mut Model, act: &Act, answer: Answer) -> Vec<Effect> {
                 Ok(runtime::Sealed { conversation }) => Effect::Go {
                     href: focused(&conversation),
                 },
-                Err(words) => Effect::Toast { words, kind: ToastKind::Error },
+                Err(words) => refused(words),
             }],
             Act::Pair { .. } => vec![Effect::Other(AppEffect::Sync)],
             Act::AskTrust { .. } => vec![again()],
@@ -772,7 +799,7 @@ impl Model {
         matches!(
             self.device,
             Reading::Val {
-                v: Some(Device {
+                v: Some(ThisDevice {
                     signing: Signing::Keyed {
                         standing: KeyStanding::Trusted,
                         ..
@@ -1164,7 +1191,7 @@ fn renewal(m: &Model, first: bool, label: &str) -> Node<Msg> {
     }
 }
 
-fn device(m: &Model, d: &Device) -> Node<Msg> {
+fn device(m: &Model, d: &ThisDevice) -> Node<Msg> {
     let mb = |bytes: f64| format!("{:.1} MB", bytes / (1024.0 * 1024.0));
     let pieces = suzatary_base::spelling::plural(d.usage.count, "piece", "pieces");
     let persist = match d.persist {

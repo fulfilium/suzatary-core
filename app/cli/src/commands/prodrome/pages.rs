@@ -38,15 +38,23 @@ pub struct Paging {
     named: ChainName,
 }
 
-/// The app's own stylesheets, light and dark by the reader's settings, beside the pages.
+/// The app's own stylesheets, light and dark by the reader's settings, beside the pages. The app takes the document's ground, ink
+/// and face from the parts' stylesheet, which draws nothing here, so the pages state the three.
 const STYLESHEETS: [(&str, &str); 2] = [
     (
         "tokens.css",
-        include_str!("../../../../../web/static/tokens.css"),
+        concat!(
+            include_str!("../../../../../web/static/look.css"),
+            include_str!("../../../../../web/static/tokens.css")
+        ),
     ),
     (
         "style.css",
-        include_str!("../../../../../web/static/style.css"),
+        concat!(
+            ":root { background: var(--ground); color: var(--ink); }\n\
+             body { margin: 0; font: var(--t-read); }\n",
+            include_str!("../../../../../web/static/style.css")
+        ),
     ),
 ];
 

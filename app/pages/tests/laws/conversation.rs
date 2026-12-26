@@ -65,13 +65,13 @@ fn conversation_msg() -> impl Strategy<Value = conversation::Msg> {
     use conversation::{Ask, Hold, Msg};
     let host = |i: conversation::Input| Msg::Host(Box::new(i));
     prop_oneof![
-        (reading(windowed()), behind()).prop_map(move |(reading, behind)| host(Input::Held {
+        (reading(windowed()), behind()).prop_map(move |(reading, behind)| host(Input::Held { whose: viewtree::Whose::Outside,
             at: None,
             ask: Hold::Window,
             reading,
             behind
         })),
-        frame().prop_map(move |frame| host(Input::Heard { at: None,
+        frame().prop_map(move |frame| host(Input::Heard { whose: viewtree::Whose::Outside, at: None, id: String::new(),
             ask: conversation::Stream::Conversation,
             frame
         })),
@@ -302,6 +302,7 @@ impl Device {
 fn drawn_after(rt: &mut Runtime<conversation::Conversation>, answer: &Value) -> String {
     use conversation::{Ask, Hold, Msg};
     let held = Input::Held {
+        whose: viewtree::Whose::Outside,
         at: None,
         ask: Hold::Window,
         reading: Reading::Val {

@@ -195,6 +195,7 @@ fn a_goals_lines_stand_only_beside_numbers_of_the_same_events() {
         let fold = json!({"entries": [payload["entry"]], "at": "2026-09-04T12:00:00"});
         let held = |ask, body: &Value| {
             todo::Msg::Host(Box::new(Input::Held {
+                whose: viewtree::Whose::Outside,
                 at: None,
                 ask,
                 reading: Reading::Val {
@@ -268,7 +269,7 @@ proptest! {
             id: "renewcard".to_owned(),
             now: 1_788_000_000_000,
         });
-        page.step(todo::Msg::Host(Box::new(Input::Held {
+        page.step(todo::Msg::Host(Box::new(Input::Held { whose: viewtree::Whose::Outside,
             at: None,
             ask: todo::Hold::Page,
             reading: Reading::Val { v: Answer::Done { body: Text::printed(&payload) } },
@@ -299,7 +300,7 @@ proptest! {
             id: "renewcard".to_owned(),
             now: 1_788_000_000_000,
         });
-        page.step(todo::Msg::Host(Box::new(Input::Held {
+        page.step(todo::Msg::Host(Box::new(Input::Held { whose: viewtree::Whose::Outside,
             at: None,
             ask: todo::Hold::Page,
             reading: Reading::Val { v: Answer::Done { body: Text::printed(&payload) } },
@@ -328,7 +329,7 @@ proptest! {
             id: "renewcard".to_owned(),
             now: 1_788_000_000_000,
         });
-        page.step(todo::Msg::Host(Box::new(Input::Held {
+        page.step(todo::Msg::Host(Box::new(Input::Held { whose: viewtree::Whose::Outside,
             at: None,
             ask: todo::Hold::Page,
             reading: Reading::Val { v: Answer::Done { body: Text::printed(&payload) } },
@@ -356,7 +357,7 @@ proptest! {
             })));
         }
         if read {
-            page.step(todo::Msg::Host(Box::new(Input::Held {
+            page.step(todo::Msg::Host(Box::new(Input::Held { whose: viewtree::Whose::Outside,
             at: None,
                 ask: todo::Hold::Page,
                 reading: Reading::Val { v: Answer::Done { body: Text::printed(&reread) } },
@@ -380,6 +381,7 @@ fn drawn_with_fold(payload: &Value, entry: &Value) -> String {
 
 fn hold(page: &mut Runtime<todo::Todo>, ask: todo::Hold, body: &Value) -> Vec<Effect<todo::Ask>> {
     page.step(todo::Msg::Host(Box::new(Input::Held {
+        whose: viewtree::Whose::Outside,
         at: None,
         ask,
         reading: Reading::Val {
@@ -568,7 +570,7 @@ proptest! {
             now: 1_788_000_000_000,
         });
         let read = |page: &mut Runtime<todo::Todo>, payload: &Value| {
-            page.step(todo::Msg::Host(Box::new(Input::Held {
+            page.step(todo::Msg::Host(Box::new(Input::Held { whose: viewtree::Whose::Outside,
             at: None,
                 ask: todo::Hold::Page,
                 reading: Reading::Val { v: Answer::Done { body: Text::printed(payload) } },
@@ -607,7 +609,7 @@ proptest! {
             id: "renewcard".to_owned(),
             now: 1_788_000_000_000,
         });
-        page.step(todo::Msg::Host(Box::new(Input::Held {
+        page.step(todo::Msg::Host(Box::new(Input::Held { whose: viewtree::Whose::Outside,
             at: None,
             ask: todo::Hold::Page,
             reading: Reading::Val { v: Answer::Done { body: Text::printed(&payload) } },

@@ -88,7 +88,7 @@ app.scene("an address nothing is routed at says so, names the address, and leads
   await app.open(BASE);
   await app.page.navigate(`${BASE}/#/nowhere/at-all`);
   await app.page.waitFor(`document.querySelector("#view .unknownpage .pagetitle")?.textContent === "No such page"`);
-  assert.equal(await app.page.evaluate<string>(`document.querySelector("#view .unknownpage .legend").textContent`), "Nothing is routed at #/nowhere/at-all.");
+  assert.equal(await app.page.evaluate<string>(`document.querySelector("#view .unknownpage .told").textContent`), "Nothing is routed at #/nowhere/at-all.");
   await app.page.click("#view .unknownpage a[href]");
   await app.page.waitFor(`document.querySelector("#view .pagetitle")?.textContent === "Todos"`);
 });
@@ -98,7 +98,7 @@ const openMore = async (): Promise<void> => {
   await app.page.evaluate(
     `[...document.querySelectorAll(".tabbar .tab")].find((tab) => tab.textContent?.includes("More"))?.click()`,
   );
-  await app.page.waitFor(`document.querySelector(".moresheet")?.hidden === false`);
+  await app.page.waitFor(`document.querySelector("#moresheet") !== null`);
 };
 
 const places = ["Todos", "Inbox", "Secretary", "Briefing", "Mail", "Calendar", "Settings", "About"];
@@ -114,18 +114,18 @@ app.scene("at 62rem all eight words sit across the top, and on a phone More hold
   assert.ok(bar.top < 80, `the bar is at the top of a wide screen, not its foot (top ${bar.top})`);
   assert.notEqual(bar.position, "fixed");
   await openMore();
-  assert.equal(await app.page.evaluate<number>(`document.querySelectorAll(".moresheet .morelink").length`), 0, "nothing is left for the sheet's places");
-  await app.page.evaluate(`document.querySelector("#moresheet > .scrim").click()`);
-  await app.page.waitFor(`document.querySelector(".moresheet")?.hidden === true`);
+  assert.equal(await app.page.evaluate<number>(`document.querySelectorAll("#moresheet .morelink").length`), 0, "nothing is left for the sheet's places");
+  await app.page.evaluate(`document.querySelector("#moresheet > .prosopon-scrim").click()`);
+  await app.page.waitFor(`document.querySelector("#moresheet") === null`);
   await app.resize(PHONE);
   assert.deepEqual(await barLabels(), [...places.slice(0, 4), "More"]);
   await openMore();
   const rest = await app.page.evaluate<string[]>(
-    `[...document.querySelectorAll(".moresheet .morelink .tablabel")].map((n) => n.textContent)`,
+    `[...document.querySelectorAll("#moresheet .morelink .tablabel")].map((n) => n.textContent)`,
   );
   assert.deepEqual(rest, places.slice(4));
-  await app.page.evaluate(`document.querySelector("#moresheet > .scrim").click()`);
-  await app.page.waitFor(`document.querySelector(".moresheet")?.hidden === true`);
+  await app.page.evaluate(`document.querySelector("#moresheet > .prosopon-scrim").click()`);
+  await app.page.waitFor(`document.querySelector("#moresheet") === null`);
 });
 
 // The URL `MainActivity.targetOf` hands the WebView for a share. Its hash goes back to the list's, so sharing the same
@@ -149,7 +149,7 @@ app.scene("a shared link opens the list with the sheet prefilled, once", async (
 
   await share();
   assert.equal(
-    await app.page.evaluate<string>(`document.querySelector(".sourcefield-text").value`),
+    await app.page.evaluate<string>(`document.querySelector(".prosopon-sourcefield-text").value`),
     "The FPL paper\nhttps://example.test/fpl?v=2",
     "the two shared fields, composed by draft.sharedBody and nothing else",
   );
@@ -164,30 +164,30 @@ app.scene("a shared link opens the list with the sheet prefilled, once", async (
     "the share is consumed: the hash goes back to the list's",
   );
 
-  await app.page.evaluate(`document.querySelector(".scrim").click()`);
+  await app.page.evaluate(`document.querySelector(".prosopon-scrim").click()`);
   await app.page.waitFor(`document.querySelector(".addsheet.open") === null`);
   await share();
   assert.equal(
-    await app.page.evaluate<string>(`document.querySelector(".sourcefield-text").value`),
+    await app.page.evaluate<string>(`document.querySelector(".prosopon-sourcefield-text").value`),
     "The FPL paper\nhttps://example.test/fpl?v=2",
   );
 
-  await app.page.evaluate(`document.querySelector(".scrim").click()`);
+  await app.page.evaluate(`document.querySelector(".prosopon-scrim").click()`);
 });
 
 const pickTheme = async (label: string): Promise<void> => {
   await openMore();
-  await app.page.clickText(".moresheet .themerow [role=radio]", label);
-  await app.page.waitFor(`document.querySelector(".moresheet .themerow [aria-checked=true]")?.textContent === ${JSON.stringify(label)}`);
-  await app.page.evaluate(`document.querySelector("#moresheet > .scrim").click()`);
-  await app.page.waitFor(`document.querySelector(".moresheet")?.hidden === true`);
+  await app.page.clickText("#moresheet .themerow [role=option]", label);
+  await app.page.waitFor(`document.querySelector("#moresheet .themerow [aria-selected=true]")?.textContent === ${JSON.stringify(label)}`);
+  await app.page.evaluate(`document.querySelector("#moresheet > .prosopon-scrim").click()`);
+  await app.page.waitFor(`document.querySelector("#moresheet") === null`);
 };
 
 app.scene("the theme override wins over the machine, in both directions", async () => {
   await app.page.colorScheme("dark");
   await app.open(BASE);
   const ground = async (): Promise<string> =>
-    app.page.evaluate<string>(`getComputedStyle(document.body).backgroundColor`);
+    app.page.evaluate<string>(`getComputedStyle(document.documentElement).backgroundColor`);
   const onDarkMachine = await ground();
 
   await pickTheme("Light");
@@ -222,7 +222,7 @@ app.scene("on a 360 px phone at 200 percent text the bar words do not overlap, M
   }, null);
   await openMore();
   const held = await app.page.evaluate<string[]>(
-    `[...document.querySelectorAll(".moresheet .morelink .tablabel")].map((n) => n.textContent)`,
+    `[...document.querySelectorAll("#moresheet .morelink .tablabel")].map((n) => n.textContent)`,
   );
   assert.deepEqual([...words.slice(0, -1), ...held].sort(), [...places].sort(), "the bar and the sheet together name every place");
   await app.page.textSize(16);

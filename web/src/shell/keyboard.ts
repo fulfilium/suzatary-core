@@ -1,4 +1,5 @@
 import type { ActName, KeyAction, KeyKind, Keyed, Navigate, Press, Route } from "../wire/generated/pages";
+import names from "../prosopon/names";
 import desk from "./desk";
 
 /** What a page can answer; a page with no cursor lets the key fall through to nothing rather than a guess. */
@@ -144,7 +145,7 @@ export function installKeyboard(here: () => Route | null, views: Promise<desk.As
     // Enter on a focused button is that button's press.
     if (event.key === "Enter" && document.activeElement?.closest("button") != null) return;
     // A page's keys act only where the focus is in its own tile, or in none, so the secretary beside the list moves no cursor of it.
-    const tile = document.activeElement?.closest("#view > .tile") ?? null;
+    const tile = document.activeElement?.closest(names.at("#view > .tile")) ?? null;
     const elsewhere = tile !== null && target.within !== undefined && !tile.contains(target.within);
     const action = keymap({
       key: event.key,
