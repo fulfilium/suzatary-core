@@ -46,7 +46,7 @@ use crate::places::{Place as To, Question};
 use crate::reading::FOLDS;
 use crate::runtime::{
     self, Act, ActName, Added, AppEffect, Context, Core, Effect, Gate, Input, KeyKind, Keyed,
-    Listening, Local, Register, When, alert,
+    Listening, Local, Register, TodoWrite, When, alert,
 };
 use crate::settings::Section;
 use crate::todoparts::{
@@ -827,9 +827,12 @@ impl Model {
                 self.adding = Adding::Writing;
                 vec![runtime::act(
                     Ask::Added,
-                    Act::Add {
+                    Act::Write {
                         chain: self.chain.clone(),
-                        todo: Box::new(todo),
+                        when: When::Now,
+                        write: TodoWrite::Add {
+                            todo: Box::new(todo),
+                        },
                     },
                 )]
             }
@@ -1087,7 +1090,7 @@ impl Model {
                 Err(words) => self.late.refused(&todo, words),
             },
             Ask::Added => match answered::<Added>(answer) {
-                Ok(Added { todo }) => self.added(&todo),
+                Ok(Added { todo }) => self.added(todo.as_deref()),
                 Err(words) => {
                     self.adding = Adding::Typing;
                     self.sheet.said = (About::Whole, Refusal::default());
@@ -1103,12 +1106,13 @@ impl Model {
         }
     }
 
-    /// The tab holds the todo: the sheet goes down and says so.
-    fn added(&mut self, todo: &str) -> Vec<Fx> {
+    /// The tab keeps the todo: the sheet goes down and says so, by its id where it has one.
+    fn added(&mut self, todo: Option<&str>) -> Vec<Fx> {
         self.adding = Adding::Typing;
+        let named = todo.unwrap_or("the todo");
         let said = match &self.sheet.parent {
-            Some(p) => format!("added {todo} under {}", p.todo),
-            None => format!("added {todo}"),
+            Some(p) => format!("added {named} under {}", p.todo),
+            None => format!("added {named}"),
         };
         let group = self
             .sheet

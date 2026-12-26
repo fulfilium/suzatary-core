@@ -5,9 +5,10 @@ design guides the rest: the acts on todos, the writes to topics and the lines of
 
 ## What a decision is
 
-A **decision** is what a person chose on this device, at an instant: a card's answer, a completion, a
-line. Its id is the hash of its canonical print, so a decision kept twice is kept once. The event it
-becomes depends on the decision alone, so spelling it again gives the same event.
+A **decision** is what a person chose on this device, at an instant: a card's answer, a completion,
+a line. Its id is the hash of its canonical print, so a decision kept twice is kept once. The event
+an answer or a question becomes depends on the decision alone, so spelling it again gives the same
+event.
 
 The journal is a database of the device's own, `suzatary-decisions`, apart from every replica. A
 replica can be reset, or its reading can fail, and the decision is still there. A typed secret is
@@ -49,18 +50,188 @@ landing.
 | The device tells the box of an `Unmade` decision, by its class and never its words | `POST /api/devices/report`, `SourceKey::Device`, `app/health/src/health/failure.rs` |
 | The deploy's journeys over a copy of the served stores | `app/tooling/src/deploy/journeys.rs` |
 
-## What is open
+## The acts, the topics and the lines
 
-Every other write joins the journal, in one pull request.
+Every other write joins the journal, in two pull requests. The first, with the topics and the acts, is
+built. The second, with the lines, is open. This section is the design of both.
 
-- The chains' acts (`writeAct`, `appendAct`, `reviseAct`), the topic writes and the lines become
-  constructors of the decision sum. The events of a topic write depend on the store's reading, so
-  its decision is the write itself.
-- `unsentWrites` and `rebase` in `web/src/stores/storeset.ts` go, because law 4 covers them. So does
-  the notice each store shows when its own write fails.
-- The composer's draft becomes the row of its line.
-- "Did it" gains the hold, and with it an Undo ([`stillpage.md`](stillpage.md)).
-- The same law runs with the new constructors in its generator, once at 20,000 cases.
+### The sum
 
-The journal names no Suzatary type. It belongs in the Prodrome's replica module, and moves there with
-the rest of `web/src/prodrome/`.
+A decision is the write a person chose, with its instant and its actor. `Decision` in
+`app/wasm/src/decision.rs` keeps the choice as `Chose`, a sum of five; the
+lines add the last row here in their own change:
+
+| Constructor | What the person chose | What its event needs beside the decision |
+|---|---|---|
+| `Answer`, `Ask` | a tap on a card; an ask of the box | nothing |
+| `Write` | a write of one todo: add, update, edit, level, a lifecycle event ("Did it", `Tended`, included), confirm, undo or redo | the chain's reading: an added todo's id is one no todo has, and an undo inverts the last event |
+| `Topic` | add, remove or rename a topic | the topics' reading: no event where it already holds the write |
+| `Vouch` | a device card answered by vouching for its key | the first chain's reading, whose registration of the key is what the device signs |
+| `Line` | a rename, a question, a stop, an erasure or `Again` | the lines' reading, and random bytes for the seal |
+
+So the sentence "the event depends on the decision alone" holds for two of the six, and nothing
+may rest on it. The journal finds a decision's objects by their names, and never by an event's id.
+
+### A row knows its objects by name
+
+A row keeps the **names** of the objects it was spelled as. A write can be several events, so it is
+a list. The names are written on the row before the store appends the objects:
+
+1. plan the events over the store's reading;
+2. seal and sign them, which gives their names;
+3. write the names on the row;
+4. append the objects in one transaction.
+
+A crash after step 3 leaves names that no store holds. `Objects::seen` answers `Nowhere` for them,
+and the next `settle` spells the decision again. No second object stands, because the first never
+did. A crash after step 4 leaves names the store holds, so nothing is spelled. `seen` also reads the
+rows the box landed, so a decision the box took before a reset is known as taken after it.
+
+A row reads as the least advanced of its names: it is taken when each of them is. When some stand
+and others do not, `settle` seals only the missing events. For a chain the row therefore keeps each
+event beside its name. An added todo keeps the id it was first given, and an undo inverts the event
+it inverted when it was first spelled, whatever has landed since. If another device took that id
+meanwhile, the todo has two creations: a conflict, as when two phones add it at once.
+
+A topic write is planned again from the decision, and a line will be. A topic's plan gives no event where
+the reading holds the write, and a line's events name lines of the epoch the box left. A plan with
+no event drops the row.
+
+### One settling at a time, in the order of the taps
+
+- **A lock of the device.** Each tab has its own worker, and `exclusive` orders the work of one tab.
+  Two tabs that settle one row at the same moment would each spell it. The settling of a store
+  therefore runs under `navigator.locks`, as the lines' second journal does. The lock covers the
+  work on the device alone: read the rows, plan, seal, write the names, append. No request to the box
+  runs under it, so a slow network never holds it. A tab waits two seconds for the lock, then leaves
+  the rows as they are and tries again at its next turn.
+- **A tab frozen with the lock.** A phone can freeze a tab between two of those steps. Every other tab
+  then still keeps what a person taps, still pulls, and still posts what is sealed. Its new rows wait,
+  and the mark counts them as "not sent yet". The lock is free again when the frozen tab wakes and ends
+  its few steps, or when the browser throws the tab away. No tab takes the lock by force: the frozen
+  one would wake in the middle of its steps and append a second object.
+- **An order.** A second write to a topic rests on
+  the first, and a question on the one before it. `keep` gives each row the next serial number in
+  its own transaction, and `settle` goes in that order. A row that fails holds back the later rows
+  of its own todo, topic or conversation, and no others.
+
+### The laws, with every constructor
+
+The four laws above stay, and three of them say more.
+
+1. **Keep reads nothing.** An act on a chain is kept first. No network, a chain that has not landed
+   and a key the box does not trust yet become the row's standing.
+2. **At most one object of a decision stands.** An object stands while its answer is not `LetGo`.
+   The earlier wording, "carry one decision's event", is false for a line, whose seal differs each
+   time.
+3. **Nothing lost.** A decision leaves in the three ways above, and in a fourth: the core refuses to
+   spell it for a reason that no later try cures (a text too long, an id that is taken, a todo that
+   is not there). The form that made it is told, and keeps what the person typed. So a
+   form waits for the first settling, and a tap does not.
+   *A form before the first copy.* Settling needs no network, so with no connection a form is saved as
+   it is with one. On a chain that has not landed, the first settling cannot say yes or no. It answers
+   "kept", and the form closes as it does when it is saved. The mark then says of it that the change
+   waits for this device's first copy. The words are in the row, so a reload loses none of them. If the
+   core refuses the row once the copy is there, the mark says why and shows the words, until the person
+   lets the row go.
+4. **A reset costs nothing**, after a reload too. The rows are on the disk, so a reload between the
+   box's new epoch and the next write loses none of them.
+
+**A write given again (#651).** That change gives an object that was let go and written again a new
+*turn*. Two of these laws depend on it. A decision whose stranded object was let go, spelled again
+over the same heads, has the same name. Without the turn the device takes that name for the one it
+let go and never sends it, and law 4 is false. With the turn, law 2 still holds: the same name in a
+later turn is one object. The row keeps no turn, because `seen` answers `Nowhere` for a name that
+was let go. The rule about when a write is let go stays: only when it is stranded, and `reseal` runs
+each time the lines move.
+
+The one property test (`a_decision_is_spelled_once_and_never_lost`) has, in its generator: a
+decision of several events, a crash between the names and the append, two tabs that settle at once,
+a write let go and spelled again over the same heads, and a late receipt of an earlier turn. It ran
+once at 20,000 cases. It is in two halves: the core's (`app/store/src/replica/journal.rs`) holds the rule
+of a row over any sightings, turns and receipts, and the device's (`web/test/decisions.test.ts`) holds the
+real journal and its settling over two tabs, with crashes, frozen locks and resets.
+
+### The stored shape
+
+`suzatary-decisions` is at version 3: a row has its serial and its spelled objects. The
+`upgrade` hook that gave version 2 its `hold` rewrites the rows, and no reader of the old shape
+stays.
+
+A version 2 row has no names, and the hook cannot read another database to find them. A row lives
+from a tap to its receipt, so on the day of the update a device holds none or a few. Such a row is
+spelled once more. The choice is to accept that second object: it carries the same event, and an
+inbox card or an ask that already took its answer does not take another. An asking
+writes no register, so the answer stands whatever asking rests on it:
+`an_asking_handed_over_again_keeps_its_answer` in `app/stores/tests/executor.rs` holds this for each
+`Ask`.
+
+A line's words stay on the device as long as today: they are in the row `own/lines` now, in the
+journal's row then, and both go when the box takes the line. What empties a record of `own/lines` at
+an erasure empties the line's row too. A typed secret is sealed before it is kept, and its row goes
+once its card is answered.
+
+Version 3 is the last change of the shape: the lines need no more of a row. A line whose refusal was
+acted on is a row that is dropped, so no field says so.
+
+What a device posts does not change, so `CLIENT_MIN` stays.
+
+### What goes
+
+The first pull request took these away:
+
+| What | Held by |
+|---|---|
+| The unsent topic writes held in memory, and `rebase`, which wrote them again after a reset | law 4 |
+| `holds_event`, which found a decision's object by its event | the row's names |
+| "nothing was recorded", and the waits before an act is kept | law 1 |
+| "this device holds no copy of this chain yet", for a write, an undo and a vouch | law 1: the row waits for the first copy |
+| `appendAct`, `reviseAct`, `writeAct` and the vouch's own path | one `decide` in `web/src/stores/storesync.ts` |
+
+`tap` stays beside `decide`: it carries the hold in which Undo still drops the answer. `decision_event` stays for the two constructors whose event needs no reading.
+
+The lines take these away:
+
+| What | Where | Held by |
+|---|---|---|
+| `asked`, `askedOf`, `acted`, and their Rust | `web/src/stores/ownlines.ts`, `app/wasm/src/own_row.rs` | the row of the line, dropped once its refusal was acted on |
+| `seal` | `web/src/stores/storesync.ts` | `decide` |
+
+The keys and seen marks of `own/lines` stay: they are not writes.
+
+### What a person sees
+
+- An act made with no network, or before the chain has landed, is kept and counted in "1 not sent
+  yet". The mark, opened, says what the act waits for.
+- A person opens a todo on a new device and taps Done before the first copy is there. The tap is kept, and the todo is done once the copy has landed. A browser scene
+  holds the first pull back, taps once, lets the pull go, and reads the todo as done.
+- A vouch for a new device is kept in the same way. Its signature is made when the row settles, over
+  the registration that the first copy holds.
+- A change that could not be written is said in one place, the mark, with the reason and the words
+  that were typed. A hand-over to the box that fails keeps its notice.
+- With the lines, "Did it" gains the hold of five seconds and an Undo, drawn on its item in the pile "Settled
+  today", where the todo goes at the tap ([`stillpage.md`](stillpage.md)). The hold is the only Undo
+  it can have: the chain cannot undo a `Tended`. It is the last commit, and the rest does not wait
+  for it. Its hold waits for the acts to be in the journal, not the reverse.
+
+### A departure: the composer's draft stays a draft
+
+The first plan made the composer's draft the row of its line. A draft is what a person has not
+chosen yet: it changes with each key, and two devices' drafts meet as a conflict to settle. A
+decision is chosen once and never edited. They are two ideas. The draft is emptied when its line is
+kept, and from then the row holds the words.
+
+### The order of the work
+
+Steps 1 to 3 are one pull request, which is built, and steps 4 to 6 the next. The stored shape changes in the first
+alone.
+
+1. The rows' names, serial and lock, with `Answer` and `Ask` on them, and the property test.
+2. `Topic`, and `rebase` goes.
+3. `Write` and `Vouch`, and the waits of `chainsync.ts` go.
+4. `Line`, and the lines' second journal goes.
+5. The device's report names a chain as it names a store (`StoreName`).
+6. The hold of "Did it".
+
+The journal names no Suzatary type. It belongs in the Prodrome's replica module, and moves there
+with the rest of `web/src/prodrome/`.

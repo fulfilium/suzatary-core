@@ -85,12 +85,17 @@ fn begun<E: crate::object_rows::Opened>(label: &str) -> Store<E> {
 
 /// `event` appended to `s` as the tab's own and kept.
 fn appended<E: crate::object_rows::Opened>(s: &mut Store<E>, event: &str) {
-    let changes: Vec<serde_json::Value> = serde_json::from_str(
+    let appended: serde_json::Value = serde_json::from_str(
         &s.append(&serde_json::json!([event]).to_string())
             .expect("appended"),
     )
     .expect("JSON");
-    let literals: Vec<&serde_json::Value> = changes.iter().map(|c| &c["literal"]).collect();
+    let literals: Vec<&serde_json::Value> = appended["made"]
+        .as_array()
+        .expect("made")
+        .iter()
+        .map(|c| &c["literal"])
+        .collect();
     let frame = s
         .writing(&serde_json::json!(literals).to_string())
         .expect("a frame");

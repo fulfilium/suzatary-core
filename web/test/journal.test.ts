@@ -40,12 +40,29 @@ test("the journal says when the earliest hold ends, and not for one already over
   assert.equal(rang, 1, "a hold already over sets no timer")
 })
 
+test("the rows read in the order they were kept, and a decision kept twice keeps its place", async () => {
+  fakeIndexedDB()
+  const j = open(() => 0)
+  const said = ["d", "b", "e", "a", "c"].map(x => `answer(${x})`)
+  for (const decision of [...said, "answer(d)"]) await j.keep("inbox", decision, { type: "Free" })
+  assert.deepEqual((await j.rows("inbox")).map(e => e.decision), said)
+})
+
 test("a row an earlier build kept is kept free when the database moves to its next version", async () => {
   const fake = fakeIndexedDB()
   const before: idb.Db = { ...decisions.DATABASE, version: 1, upgrade: db => void db.createObjectStore(decisions.STORE) }
-  await idb.within(before, "readwrite", s => idb.done(s.put({ store: "inbox", decision: "answer(a)", tried: { type: "Untried" } }, "k")))
+  await idb.within(before, "readwrite", async s => {
+    await idb.done(s.put({ store: "inbox", decision: "answer(a)", tried: { type: "Untried" } }, "k"))
+    await idb.done(s.put({ store: "asks", decision: "ask(b)", tried: { type: "Untried" } }, "l"))
+  })
   idb.reset()
-  const j = journal.of<"inbox" | "asks", string>(decisions.DATABASE, d.oneOf<"inbox" | "asks">({ inbox: null, asks: null }), d.str, () => 0)
-  assert.deepEqual((await j.all()).map(e => e.hold), [{ type: "Free" }])
-  assert.equal(fake.rows(decisions.DB, decisions.STORE).size, 1)
+  const j = journal.of(decisions.DATABASE, decisions.Place, d.str, () => 0)
+  assert.deepEqual(
+    (await j.all()).map(e => [e.hold, e.serial, e.store, e.spelled]),
+    [
+      [{ type: "Free" }, 1, { type: "Inbox" }, []],
+      [{ type: "Free" }, 2, { type: "Asks" }, []],
+    ],
+  )
+  assert.equal(fake.rows(decisions.DB, decisions.STORE).size, 2)
 })

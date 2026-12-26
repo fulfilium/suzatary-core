@@ -22,7 +22,7 @@ use crate::form::{self, LINE, Markup, Refusal};
 use crate::forms::{Draft, Forms};
 use crate::groups::Chip;
 use crate::held::Folded;
-use crate::runtime::{Act, Effect, act, alert};
+use crate::runtime::{self, Act, Effect, TodoWrite, act, alert};
 use crate::serves::{Asked, ServesMsg, Serving};
 use crate::todoparts::{is_open, kind};
 
@@ -554,9 +554,12 @@ impl Forms<Form> {
                     Ok(Some(edited)) => {
                         self.send();
                         let ask = ask(edited.todo.clone());
-                        let edit = Act::Edit {
+                        let edit = Act::Write {
                             chain: chain.to_owned(),
-                            edited: Box::new(edited),
+                            when: runtime::When::Now,
+                            write: TodoWrite::Edit {
+                                edited: Box::new(edited),
+                            },
                         };
                         vec![act(ask, edit)]
                     }

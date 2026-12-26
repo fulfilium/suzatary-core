@@ -34,7 +34,6 @@ import writes from "../prosopon/writes"
 import signer from "../stores/signer"
 import acts from "../stores/acts"
 import uploads from "../stores/uploads"
-import vouch from "../stores/vouch"
 import storesync from "../stores/storesync"
 import chains, { refetchFold, resetReplica } from "../stores/sync"
 import lanes from "../prodrome/lanes"
@@ -234,7 +233,6 @@ export namespace program {
       return void settled(kept).then(answered(at, e.ask))
     },
     ForgetSecret: (e, at) => at.around.typed.forget(e.kept),
-    Endorse: (e, at) => void settled(vouch.endorsement(e.actor, e.key).then(text.printed)).then(answered(at, e.ask)),
     // The put follows at once so a file the box withholds is said while the person is still choosing; where it cannot, the
     // exchange puts it before the line that names it.
     Hold: e =>

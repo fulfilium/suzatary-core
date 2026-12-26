@@ -6,8 +6,7 @@
 // and asks.
 
 import type { ChainStore, Core, Todos } from "./core"
-import type { Admission, KeyStanding, SyncTold } from "../wire/generated/core"
-import answers from "../wire/generated/answers"
+import type { KeyStanding, SyncTold } from "../wire/generated/core"
 import { boxHeadsIn, policyOf, standingIn } from "./core"
 import content from "../prodrome/content"
 import literals from "./literals"
@@ -18,9 +17,10 @@ import replicalog from "../prodrome/replicalog"
 import replicasync from "../prodrome/replicasync"
 import last from "../algebra/last"
 import lo from "../algebra/lo"
-import signer from "./signer"
+import decisions from "./decisions"
+import type journal from "../prodrome/journal"
 import written from "./written"
-import idb from "../app/idb"
+import payload from "../wire/generated/payload"
 import d from "../wire/decoder"
 import storereads from "../wire/storereads"
 import time from "../app/time"
@@ -40,6 +40,8 @@ export namespace chainsync {
 
   // A reading of the chain moved, and the heads the box last said of it, none before it spoke.
   export type Said = { readonly type: "Chain"; readonly chain: string; readonly box: readonly string[] | null }
+    // Changes of a chain made here, which an answer that lacks them is behind.
+    | { readonly type: "Wrote"; readonly names: readonly string[] }
 
   type Effects = {
     readonly told: (reader: string, left: excluded.Told) => void
@@ -49,6 +51,10 @@ export namespace chainsync {
     readonly synced: (told: SyncTold) => void
     // The device's content rows no store keeps dropped, once every store has heard the box (`content.keepOnly`).
     readonly sweep: () => Promise<lo.Settled<null>>
+    // The device's kept decisions for `chain`, spelled into it (`decisions.settle`).
+    readonly settle: (chain: string) => Promise<journal.Settled>
+    // Those that an object of `names` spells let go (`decisions.forgo`).
+    readonly forgo: (chain: string, names: readonly string[]) => Promise<void>
   }
 
   type T = {
@@ -67,8 +73,11 @@ export namespace chainsync {
     // What `name` wrote handed over, then `name` pulled, then every other chain served the same; whether `name`'s pull
     // ended whole.
     readonly exchange: (name: string) => Promise<boolean>
-    // `event` sealed onto `name` as `actor`, signed where the box names a root, kept, and handed over behind the answer.
-    readonly act: (name: string, event: string, actor: string) => Promise<{ readonly chain: Chain; readonly wrote: readonly string[] }>
+    // `name` as a decision is spelled into it, and what it wrote handed over with an exchange.
+    readonly lends: (name: string) => decisions.Lends
+    readonly handOver: (name: string) => Promise<void>
+    // The reading of the first chain served; rejects where this device holds no copy of it yet.
+    readonly first: () => Promise<Todos>
     // The reading of `c`, made once for each mark of its store and let go when the mark moves: every reader of the chain shares
     // it, so a question that reads it twice in one mark builds it once.
     readonly todos: (c: Chain) => Todos
@@ -81,22 +90,8 @@ export namespace chainsync {
     readonly elsewhere: (name: string, was: readonly string[], now: readonly string[]) => readonly string[]
   }
 
-  // What an act says where it cannot be kept, in the words the page shows.
-  const UNLANDED = "this browser holds no chain yet — syncing first; nothing was recorded"
-
   const Losses = d.json(d.obj<{ losses: string[] }>({ losses: d.arr(d.str) }))
-  type Unsent = { readonly hash: string; readonly literal: string }
-  const Posts = d.json(d.arr(d.arr(d.obj<Unsent>({ hash: d.str, literal: d.str }))))
-  const unsentOf = (store: ChainStore): readonly Unsent[] => {
-    const posts = Posts(store.unsent())
-    return posts.type === "Val" ? posts.v.flat() : []
-  }
-  // An unsigned change waits out of the posts under a root.
   const Names = d.json(d.arr(d.str))
-  const unsentNames = (store: ChainStore): ReadonlySet<string> => {
-    const unsigned = Names(store.unsigned())
-    return new Set([...unsentOf(store).map(o => o.hash), ...(unsigned.type === "Val" ? unsigned.v : [])])
-  }
   // A signature is this tab's when the change it signs is, as the core reads what signs what.
   const signaturesMade = (c: Chain): void => {
     const through = Names(c.store.made_through(JSON.stringify([...c.made])))
@@ -126,6 +121,7 @@ export namespace chainsync {
             const policy = policyOf(c.store)
             return policy === null ? "Unknown" : policy.root === null ? "Unsigned" : "Signs"
           },
+          settle: () => fx.settle(name).then(s => s.unmade),
         }
       },
       fx.refused,
@@ -137,7 +133,11 @@ export namespace chainsync {
       const known = chains.get(name)
       if (known !== undefined) return known
       const store = new core.Chain()
-      const said = (): void => fx.said({ type: "Chain", chain: name, box: boxHeadsIn(store) })
+      const said = (): void => {
+        fx.said({ type: "Chain", chain: name, box: boxHeadsIn(store) })
+        // A kept decision the box took is let go, and one whose objects a store started over lost is spelled again.
+        void fx.settle(name).then(s => (s.spelled > 0 ? writes.handOver(name) : undefined)).catch(() => {})
+      }
       const moved = (type: "Asked" | "Came" | "Lost") => (bytes: number): void => fx.synced({ of: "Chain", name, event: { type, bytes } })
       const bars: literals.Bars = { asked: moved("Asked"), came: moved("Came"), lost: moved("Lost") }
       const fetcher = literals.fetcher(store, `the chain ${name}`, new core.Fetches(), hashes => storereads.chainContent(name, hashes), bars, () => {})
@@ -222,47 +222,44 @@ export namespace chainsync {
       return root === null ? null : standingIn(todos(c), root, actor, key)
     }
 
-    const admission = async (name: string, actor: string, key: string | undefined): Promise<lo.Settled<Admission>> => d.json(answers.Admission)((await readable(name)).store.admission(actor, key))
-    const trusted = async (name: string, actor: string): Promise<void> => {
-      const key = (await signer.existing())?.public
-      const now = await admission(name, actor, key)
-      const after = now.type === "Val" && now.v.type === "Pending" ? (await exchange(name), await admission(name, actor, key)) : now
-      if (after.type !== "Val") throw new Error(`the core could not read this device's standing (${after.e})`)
-      if (after.v.type !== "Admitted") throw new Error(after.v.why)
-    }
-
-    const unrecorded = (e: unknown): never => {
-      throw new Error(`${e instanceof Error ? e.message : String(e)} — nothing was recorded`)
-    }
-
-    const act = async (name: string, event: string, actor: string): Promise<{ readonly chain: Chain; readonly wrote: readonly string[] }> => {
-      if (!idb.available()) throw new Error("this browser keeps nothing (no IndexedDB), so an act here would be forgotten — nothing was recorded")
-      const c = await ready(name)
-      await c.sync.caughtUp()
-      if (!c.sync.sync.landed()) await exchange(name)
-      if (!c.sync.sync.landed()) throw new Error(UNLANDED)
-      await trusted(name, actor).catch(unrecorded)
-      const sealed = () => c.sync.exclusive(async () => {
-        await c.sync.read()
-        if (!c.sync.sync.landed()) throw new Error(UNLANDED)
-        if (literals.lacking(c.store) > 0) return null
-        const before = unsentNames(c.store)
-        const kept = (frame: Uint8Array): Promise<void> =>
-          c.sync.kept(frame).catch((e: unknown) => {
-            throw new Error(`this browser could not keep the act (${e instanceof Error ? e.message : String(e)}) — nothing was recorded`)
-          })
-        const signed = await writes.own(name, c.store, [event], kept)
-        for (const n of unsentNames(c.store)) if (!before.has(n)) c.made.add(n)
-        return signed
-      })
-      let signed = await sealed()
-      while (signed === null) {
-        await readable(name).catch(unrecorded)
-        signed = await sealed()
+    const lends = (name: string): decisions.Lends => {
+      const c = of1(name)
+      // Why the chain's lacking objects could not be fetched, for the decision that needs them.
+      let unfetched = ""
+      const readsWhole = (): void => {
+        if (literals.lacking(c.store) > 0) throw new Error(unfetched)
       }
-      if (signed.type === "Partly") fx.refused(`The act was kept unsigned (${signed.why}); the next sync signs it.`)
-      void exchange(name)
-      return { chain: c, wrote: signed.changes }
+      return {
+        turn: decisions.alone(`chain/${name}`, c.sync, () => c.whole().then(() => true, (x: unknown) => ((unfetched = lo.reason(x)), false)), () => literals.lacking(c.store)),
+        restored: c.sync.sync.restored,
+        landed: c.sync.sync.landed,
+        seen: names => c.store.seen(names),
+        own: async (events, named) => {
+          readsWhole()
+          return writes.own(name, c.store, events, named, frame => c.sync.kept(frame))
+        },
+        mine: names => {
+          for (const n of names) c.made.add(n)
+          fx.said({ type: "Wrote", names })
+        },
+        planner: async decision => {
+          readsWhole()
+          const reading = todos(c)
+          const untrusted = JSON.stringify(policyOf(c.store)?.untrusted ?? [])
+          return lost => {
+            if (lost.length > 0) return lost
+            const { event, follows } = d.orThrow("a change of a todo", reading.spell(decision, untrusted), payload.Spelled)
+            return [event, ...follows]
+          }
+        },
+      }
+    }
+    const first = async (): Promise<Todos> => {
+      const name = served?.[0]
+      if (name === undefined) throw new Error("the box has not named its chains yet")
+      const c = await readable(name)
+      if (!c.sync.sync.landed()) throw new Error(`this device holds no copy of the chain ${name} yet`)
+      return todos(c)
     }
 
     const reset = async (name: string, shown: ReadonlySet<string>): Promise<readonly string[]> => {
@@ -273,6 +270,9 @@ export namespace chainsync {
         const losses = read.v.losses
         const unshown = losses.filter(l => !shown.has(l)).length
         if (unshown > 0) return [`this browser kept ${unshown} more unsent ${unshown === 1 ? "act" : "acts"} since the reset was offered, so nothing was reset: look again at what it loses`]
+        // The decision goes before its objects, or the next settling would spell it again. One that no object spells yet
+        // is not lost: it is spelled onto the chain the reset starts.
+        await fx.forgo(name, losses)
         if (losses.length > 0) await c.sync.kept(c.store.let_go(JSON.stringify(losses)))
         return []
       })
@@ -288,7 +288,9 @@ export namespace chainsync {
       ready,
       readable,
       exchange,
-      act,
+      lends,
+      handOver: name => exchange(name).then(() => undefined),
+      first,
       todos,
       standing,
       reset,

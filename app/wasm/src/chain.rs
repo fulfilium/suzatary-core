@@ -11,10 +11,7 @@ use suzatary_record::record::todo_event;
 use suzatary_store::replica::held::Node as _;
 use suzatary_store::replica::objects::Object;
 use suzatary_store::replica::writes::{Answer, Refusal};
-use ts_rs::TS;
 use wasm_bindgen::prelude::*;
-
-use suzatary_signatures::signatures::KeyStanding;
 
 use crate::line_rows::{hash_list, hashes};
 use crate::{Event, Todos, json};
@@ -140,55 +137,8 @@ fn act_words(event: &suzatary_record::record::TodoEvent) -> String {
     }
 }
 
-/// Whether an act may be sealed onto a chain, as the box would decide its signature.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Sealing {
-    /// The box names no root, so the chain's writes go unsigned.
-    Unsigned,
-    /// A root is named and this device keeps no key.
-    Keyless,
-    Trusted,
-    Untrusted,
-    Revoked,
-}
-
-/// What the page does with a `Sealing`: seal the act, refuse it, or refuse it unless an exchange
-/// with the box first makes the key trusted.
-#[derive(Debug, PartialEq, Eq, serde::Serialize, TS)]
-#[serde(tag = "type")]
-pub(crate) enum Admission {
-    Admitted,
-    Pending { why: &'static str },
-    Refused { why: &'static str },
-}
-
-impl From<Sealing> for Admission {
-    fn from(sealing: Sealing) -> Admission {
-        match sealing {
-            Sealing::Unsigned | Sealing::Trusted => Admission::Admitted,
-            Sealing::Keyless => Admission::Refused {
-                why: "this browser cannot sign what it writes (it holds no key yet), so the box would refuse it",
-            },
-            Sealing::Revoked => Admission::Pending {
-                why: "this device's key was revoked, so nothing it writes is taken",
-            },
-            Sealing::Untrusted => Admission::Pending {
-                why: "this device is not trusted to write yet: trust it from Settings → This device with the code from the box, or ask there, then tap its card on a trusted device",
-            },
-        }
-    }
-}
-
 #[wasm_bindgen]
 impl Chain {
-    /// `{type: "Admitted"}`, or `{type: "Pending" | "Refused", why}`: whether an act written as
-    /// `actor` and signed by `key` (`undefined`: none kept) would be taken, read off what stands
-    /// under the root the box names, as the box reads the key of a vouching device. A pending
-    /// answer reads admitted after an exchange if the box has since trusted the key.
-    pub fn admission(&self, actor: &str, key: Option<String>) -> Result<String, JsError> {
-        json(&Admission::from(self.sealing(actor, key)?))
-    }
-
     /// The names `made` with those of the unsent signatures that sign one of them (JSON arrays of
     /// names): a signature is this tab's when the change it signs is.
     pub fn made_through(&self, made: &str) -> Result<String, JsError> {
@@ -219,22 +169,6 @@ impl Chain {
             .map(|name| name.to_hex())
             .collect();
         json(&news)
-    }
-}
-
-impl Chain {
-    fn sealing(&self, actor: &str, key: Option<String>) -> Result<Sealing, JsError> {
-        let Some(root) = self.0.replica().policy().and_then(|p| p.root.clone()) else {
-            return Ok(Sealing::Unsigned);
-        };
-        let Some(key) = key else {
-            return Ok(Sealing::Keyless);
-        };
-        Ok(match self.todos()?.standing_of(Some(root), actor, &key)? {
-            KeyStanding::Trusted => Sealing::Trusted,
-            KeyStanding::Untrusted => Sealing::Untrusted,
-            KeyStanding::Revoked => Sealing::Revoked,
-        })
     }
 }
 
@@ -311,12 +245,14 @@ fn resting_on<'o>(
 mod tests {
     use std::collections::BTreeSet;
 
-    use prodrome_data::event::{Envelope, Hash, parse_envelope};
+    use prodrome_data::event::{Envelope, Hash, canonical, parse_envelope};
+    use prodrome_todo::event::mk_completed;
+    use suzatary_record::record::Record;
     use suzatary_signatures::chain_skeleton::chain_node;
 
     use super::Chain;
     use crate::Event;
-    use crate::lifecycle::lifecycle;
+    use crate::instant;
     use suzatary_store::replica::held::Node as _;
     use suzatary_store::replica::objects::Object;
 
@@ -397,16 +333,18 @@ mod tests {
     }
 
     fn act(chain: &mut Chain, todo: &str, note: &str) {
-        let event =
-            lifecycle("Completed", todo, "2026-11-20T09:00:00", "owner", note).expect("an event");
-        let changes: Vec<serde_json::Value> = serde_json::from_str(
+        let at = instant("2026-11-20T09:00:00").expect("an instant");
+        let event = mk_completed::<Record>(todo, at, "owner", note).expect("an event");
+        let event = canonical(&event);
+        let appended: serde_json::Value = serde_json::from_str(
             &chain
                 .append(&serde_json::json!([event]).to_string())
                 .expect("sealed"),
         )
         .expect("json");
-        assert_eq!(changes.len(), 1, "no twin");
-        let literals = serde_json::json!([changes[0]["literal"]]).to_string();
+        let made = appended["made"].as_array().expect("made");
+        assert_eq!(made.len(), 1, "no twin");
+        let literals = serde_json::json!([made[0]["literal"]]).to_string();
         chain
             .apply(&chain.writing(&literals).expect("a frame"))
             .expect("kept");
@@ -640,15 +578,10 @@ mod tests {
         own.map(|o| o.node.literal().to_owned()).collect()
     }
 
-    /// Under no root an act goes unsigned; a signature is this tab's when the change it signs
-    /// is, and only then.
+    /// A signature is this tab's when the change it signs is, and only then.
     #[test]
     fn a_signature_is_made_here_when_the_change_it_signs_is() {
         let mut chain = begun();
-        assert_eq!(
-            chain.admission("owner", None).ok().as_deref(),
-            Some(r#"{"type":"Admitted"}"#)
-        );
         act(&mut chain, "alpha", "a");
         act(&mut chain, "beta", "b");
         let (alpha, beta) = (named(&chain, "alpha"), named(&chain, "beta"));

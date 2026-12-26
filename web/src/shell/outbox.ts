@@ -21,7 +21,7 @@ export namespace outbox {
         "details",
         { open: opened },
         el("summary", null, mark.said),
-        el("ul", null, ...mark.entries.map(e => el("li", null, `${e.words} `, el("a", { href: e.href }, "Open"), ...(e.let_go === null ? [] : [el("div", null, letGoButton(e.let_go, letGo))])))),
+        el("ul", null, ...mark.entries.map(e => el("li", null, `${e.words} `, el("a", { href: e.href }, "Open"), ...e.typed.map(words => el("div", { class: "turntext" }, words)), ...(e.let_go === null ? [] : [el("div", null, letGoButton(e.let_go, letGo))])))),
       )
       list.addEventListener("toggle", () => (list.isConnected ? (opened = list.open) : undefined))
       bar.replaceChildren(list)

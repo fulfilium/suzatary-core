@@ -19,8 +19,8 @@ use suzatary_signatures::chain_set::{ChainSet, Content, Readings};
 use suzatary_signatures::wire::signatures::FailedChain;
 use wasm_bindgen::prelude::*;
 
+use crate::instant;
 use crate::left_out::{self, Marks};
-use crate::lifecycle::instant;
 use crate::object_rows::Unread;
 use crate::{Event, json, printed, refused};
 

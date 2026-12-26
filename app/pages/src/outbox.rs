@@ -28,6 +28,8 @@ pub(crate) struct Outbox {
 pub(crate) struct Entry {
     words: String,
     href: String,
+    /// What the person typed, where the mark is the one place left that shows it.
+    typed: Vec<String>,
     /// The decision the person may let go of, where this is one the device keeps and has not sent.
     let_go: Option<String>,
 }
@@ -69,6 +71,7 @@ pub(crate) fn step(Asked { outbox, held, now }: Asked) -> Stepped {
 fn noun(store: &Store) -> String {
     match store {
         Store::Chain { todo } => format!("A change to “{todo}”"),
+        Store::NewTodo { body } => format!("A new todo “{body}”"),
         Store::Inbox => "Your answer to a card".to_owned(),
         Store::Lines => "A line you wrote".to_owned(),
         Store::Asks => "A request to the box".to_owned(),
@@ -100,6 +103,17 @@ impl Held {
                 format!("the box refused it: {}.", why.trim_end_matches('.')),
                 self.place(),
             ),
+            Standing::AwaitingCopy {} => (
+                "waits for the first copy from the box.".to_owned(),
+                self.place(),
+            ),
+            Standing::Unwritable { why, .. } => (
+                format!(
+                    "this device could not write it: {}.",
+                    why.trim_end_matches('.')
+                ),
+                self.place(),
+            ),
             Standing::Unmade {} => (
                 "this phone could not write it. It is kept here and goes by itself when it can."
                     .to_owned(),
@@ -109,24 +123,43 @@ impl Held {
         Entry {
             words: format!("{}: {state}", noun(&self.store)),
             href: place.href(),
+            typed: match &self.standing {
+                Standing::Unwritable { typed, .. } => typed.clone(),
+                Standing::Sending
+                | Standing::AwaitingTrust
+                | Standing::Refused { .. }
+                | Standing::Kept {}
+                | Standing::AwaitingCopy {}
+                | Standing::Unmade {} => Vec::new(),
+            },
             let_go: self.lets_go().then(|| self.name.clone()),
         }
     }
 
     /// The device alone holds it, so the person may let it go.
     fn lets_go(&self) -> bool {
-        matches!(self.standing, Standing::Kept {} | Standing::Unmade {})
+        matches!(
+            self.standing,
+            Standing::Kept {}
+                | Standing::AwaitingCopy {}
+                | Standing::Unmade {}
+                | Standing::Unwritable { .. }
+        )
     }
 
     /// On its way to the box, and so marked only once it is late.
     fn on_its_way(&self) -> bool {
-        matches!(self.standing, Standing::Sending | Standing::Kept {})
+        matches!(
+            self.standing,
+            Standing::Sending | Standing::Kept {} | Standing::AwaitingCopy {}
+        )
     }
 
     /// The page where the person made it.
     fn place(&self) -> Place<'_> {
         match &self.store {
             Store::Chain { todo } => Place::Todo(todo),
+            Store::NewTodo { .. } => Place::Todos,
             Store::Inbox => Place::Inbox(""),
             Store::Asks => Place::Settings(Section::Top),
             Store::Lines | Store::Topics | Store::TopicAliases => Place::Conversations,
@@ -134,19 +167,31 @@ impl Held {
     }
 }
 
-/// A write still on its way or kept for trust is not sent yet; a refused one never will be.
+/// How many of `shown` go by themselves, how many the device could not write, and how many the box
+/// refused.
 fn said(shown: &[&Held]) -> String {
-    let refused = shown
-        .iter()
-        .filter(|h| matches!(h.standing, Standing::Refused { .. }))
-        .count();
-    let waiting = shown.len() - refused;
-    [(waiting, "not sent yet"), (refused, "refused")]
-        .into_iter()
-        .filter(|(n, _)| *n > 0)
-        .map(|(n, what)| format!("{n} {what}"))
-        .collect::<Vec<_>>()
-        .join(", ")
+    let (mut going, mut unwritten, mut refused) = (0, 0, 0);
+    for held in shown {
+        *match held.standing {
+            Standing::Sending
+            | Standing::AwaitingTrust
+            | Standing::Kept {}
+            | Standing::AwaitingCopy {}
+            | Standing::Unmade {} => &mut going,
+            Standing::Unwritable { .. } => &mut unwritten,
+            Standing::Refused { .. } => &mut refused,
+        } += 1;
+    }
+    [
+        (going, "not sent yet"),
+        (unwritten, "could not be written"),
+        (refused, "refused"),
+    ]
+    .into_iter()
+    .filter(|(n, _)| *n > 0)
+    .map(|(n, what)| format!("{n} {what}"))
+    .collect::<Vec<_>>()
+    .join(", ")
 }
 
 impl Outbox {

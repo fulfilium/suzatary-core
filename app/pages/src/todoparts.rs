@@ -442,36 +442,27 @@ pub(crate) fn begin<A>(
     note: String,
     ask: A,
 ) -> Effect<A> {
-    use crate::runtime::{Act, Revision};
-    let chain = chain.to_owned();
+    use crate::runtime::{Act, Revision, TodoWrite};
     let todo = todo.to_owned();
-    let act = match acting {
+    let write = match acting {
         Acting::Verb(verb) => match verb.spelled() {
-            Spelled::Lifecycle(kind) => Act::Lifecycle {
-                chain,
-                todo,
-                kind,
-                note,
-                when,
-            },
-            Spelled::Confirm => Act::Revise {
-                chain,
+            Spelled::Lifecycle(kind) => TodoWrite::Lifecycle { todo, kind, note },
+            Spelled::Confirm => TodoWrite::Revise {
                 todo,
                 how: Revision::Confirm { note },
             },
         },
-        Acting::Undo(_) | Acting::UndoLast => Act::Revise {
-            chain,
+        Acting::Undo(_) | Acting::UndoLast => TodoWrite::Revise {
             todo,
             how: Revision::Undo,
         },
-        Acting::Redo => Act::Revise {
-            chain,
+        Acting::Redo => TodoWrite::Revise {
             todo,
             how: Revision::Redo,
         },
     };
-    crate::runtime::act(ask, act)
+    let chain = chain.to_owned();
+    crate::runtime::act(ask, Act::Write { chain, when, write })
 }
 
 /// Where an act puts its todo at the tap, before the box answers.

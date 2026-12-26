@@ -9,7 +9,6 @@ import type {
   SearchPayload,
   SkeletonNode,
   SkeletonScope,
-  Spelled,
   StreamPayload,
   TopicsPayload,
 } from "../wire/generated/wire";
@@ -37,13 +36,14 @@ import type {
   SyncTold,
   WindowSaid,
   Words,
+  Worded,
 } from "../wire/generated/core";
 import text from "../wire/text";
 import content from "../prodrome/content";
 import type { Fetches } from "../prodrome/content";
 import type { Pulls, Stepped } from "../prodrome/replicasync";
 import excluded from "./excluded";
-import type { Act, Days, GroupedWindow, Offset, Revision, Unsent, UnsentRead } from "../wire/generated/pages";
+import type { Days, GroupedWindow, Offset, Unsent, UnsentRead } from "../wire/generated/pages";
 
 /** The glue's own surface, named by the Rust names; `loadCore` casts the import to it. */
 export interface Core {
@@ -92,7 +92,6 @@ export interface Core {
   link: (term: string, specs: string) => string;
   series_knots: (term: string, from: string, to: string, history: string) => string;
   term_json: (literal: string) => string;
-  lifecycle: (kind: string, todo: string, at: string, actor: string, note: string) => string;
   /** `unescape_markup`: the prose behind escaped markup, or `undefined` for markup a person wrote. */
   prose: (markup: string) => string | undefined;
   /** `Local::Decisions`'s answer: the JSON of a box fold with the entries whose block is a decision alone. */
@@ -107,10 +106,16 @@ export interface Core {
   /** The decision of answering the card `proposal` with `tap` (a `storeset.Tap`, a typed value naming the key `to` it is sealed to
    * with the 32 bytes `entropy` drew), as its print. */
   decide_answer: (proposal: string, at: string, actor: string, tap: string, entropy: Uint8Array) => string;
-  /** The decision of the ask `ask` (a page's `Act` of the box, as JSON), as its print. */
-  decide_ask: (ask: string, at: string, actor: string) => string;
+  /** The decision of `chosen` (a `decisions.Chosen`, as JSON), as its print. */
+  decide: (chosen: string, at: string, actor: string) => string;
+  /** The event of a vouch, with `signature` by the trusted `key` of the name `Todos.vouching` gave. */
+  vouched: (decision: string, key: string, signature: string) => string;
   /** The event, a canonical print, that a decision's print makes as an object of its store. */
   decision_event: (decision: string) => string;
+  /** What a decision is about: a todo, a card, an ask, a topic's target. */
+  decision_subject: (decision: string) => string;
+  /** A `Worded`, as JSON: what a decision is about and the words the person typed for it. */
+  decision_worded: (decision: string) => string;
   /** `{standing, settling}` of a journal row's `tried` and what its store says (`Seen`), as JSON. */
   decision_reading: (tried: string, seen: string, hold: string, now: number) => string;
   /** `{hash, text}`: the `Signed`, refused unless `signature` verifies. */
@@ -126,23 +131,11 @@ export interface Todos {
   list: (at: string | null, untrusted: string, chain: string, others: Chains) => string;
   /** `thirty::Days` of todo `id` of chain `chain` at `at`, priced through `chains`. */
   thirty: (id: string, at: string, untrusted: string, chain: string, chains: Chains) => string;
-  /** The events that revise todo `id` from what the replica holds of it, as the box spells them. */
-  confirm: (id: string, at: string, actor: string, untrusted: string, note: string) => string;
-  undo: (id: string, at: string, actor: string, untrusted: string) => string;
-  redo: (id: string, at: string, actor: string, untrusted: string) => string;
-  /** A `Spelled` of a new todo (a `NewTodo`) or of a change (an `UpdateTodo`). */
-  add: (add: string, setting: string, at: string, actor: string, untrusted: string) => string;
-  update: (update: string, setting: string, at: string, actor: string, untrusted: string) => string;
-  /** A `Spelled` of an `Edited`: an event for each part of the todo that changes. */
-  edit: (edited: string, setting: string, at: string, actor: string, untrusted: string) => string;
-  /** A `Spelled` of a `Levelled`: the situation's new level and its reason. */
-  level: (levelled: string, setting: string, at: string, actor: string, untrusted: string) => string;
-  /** A `Spelled` of a completion: the completion, then the levels its moves write. */
-  complete: (todo: string, note: string, setting: string, at: string, actor: string, untrusted: string) => string;
-  /** A `Spelled` of a cancellation: it and the levels a missed deadline leaves. */
-  cancel: (todo: string, note: string, setting: string, at: string, actor: string, untrusted: string) => string;
+  /** A `Spelled` of a decision that writes a todo. */
+  spell: (decision: string, untrusted: string) => string;
+  /** The name a trusted device signs to vouch as a decision says (SPEC law 42). */
+  vouching: (decision: string) => string;
   append: (event: string, genesis: string | null) => string;
-  key_added: (actor: string, key: string) => string;
   /** `trusted`, `untrusted` or `revoked` under `root`. */
   standing: (root: string | null, actor: string, key: string) => string;
   provenance: (root: string | null) => string;
@@ -162,6 +155,8 @@ interface Telling {
 
 /** What a store of objects answers a hand-over (`written`), the box's alone as a tab's. */
 interface Posted {
+  /** `[Seen]`: what the store says of each object of `names`, a JSON array, in its order; it reads no register. */
+  seen: (names: string) => string;
   since: () => string;
   /** `[[{hash, turn, literal, keys}]]`: what the tab wrote and may post, in posts the box takes whole; `keys` each slot's. */
   unsent: () => string;
@@ -189,8 +184,6 @@ export interface Written extends Posted {
   waiting: () => string;
   /** `[{hash, standing}]`: each write the box has not taken or has refused (`Writes::held`), a signature counted with what it signs. */
   held_writes: () => string;
-  /** `Seen` as JSON: what the store says of the object that spells the event `event`, a canonical print; it reads no register. */
-  holds_event: (event: string) => string;
   /** When a write dated ahead may be posted again, in milliseconds on this device's clock, given the seconds it reads
    * ahead of the box's; `undefined` for never. */
   due: (ahead: number | undefined, now: number) => number | undefined;
@@ -209,7 +202,7 @@ interface Replicated extends Posted, Pulls {
   start_over: () => Stepped;
   /** Whether the landed row holds all it says it holds. */
   closed: () => boolean;
-  /** `[{hash, literal}]`: `events` (JSON prints) each sealed as a `Change` over the kept reading and the changes before
+  /** `{names, made: [{hash, literal}]}`: the name of each event's object, a twin's too, and `events` (JSON prints) each sealed as a `Change` over the kept reading and the changes before
    * it, made and not taken; none for a twin. */
   append: (events: string) => string;
   /** The frame of `literals` (JSON) written as the tab's own, taken once kept (`apply`). */
@@ -238,10 +231,6 @@ export interface ChainStore extends Replicated, Written, Literals {
   todos: () => Todos;
   /** How the heads `a` stand to `b` over what stands. */
   order: (a: string, b: string) => string;
-  /** `{type: "Admitted"}`, or `{type: "Pending" | "Refused", why}`: whether an act written as `actor` and signed by `key`
-   * (`undefined`: none kept) would be taken, read off what stands under the root the box names. Pending reads admitted
-   * after an exchange if the box has since trusted the key. */
-  admission: (actor: string, key: string | undefined) => string;
   /** `made` with the unsent signatures that sign one of it (JSON names). */
   made_through: (made: string) => string;
   /** Of the heads `now` after `was`, those not in `made` (JSON names). */
@@ -436,8 +425,8 @@ interface Printed {
 
 export interface TopicReading {
   bar: () => string;
-  /** `[<event>, …]`: what makes the reading hold `write`, a JSON `topics.Write`, none where it already does. */
-  plan: (write: string, at: string, actor: string) => string;
+  /** `[<event>, …]`: what the topic write `decision` still needs over this reading, none where it already holds. */
+  spell: (decision: string) => string;
   free: () => void;
 }
 
@@ -483,69 +472,14 @@ const Tipped = obj<{ excluded: excluded.T }>({ excluded: excluded.decoder });
 export const thirtyOf = (todos: Todos, chains: Chains, untrusted: readonly string[], chain: string, id: string, at: string): text.Text<Days> =>
   text.said(todos.thirty(id, at, JSON.stringify(untrusted), chain, chains));
 
-/** The event `how` revises todo `id` by, spelled by the core from what the replica holds of it. */
-export const revisionOf = (todos: Todos, how: Revision, id: string, at: string, actor: string, untrusted: readonly string[]): string => {
-  const trusting = JSON.stringify(untrusted)
-  switch (how.type) {
-    case "Confirm":
-      return todos.confirm(id, at, actor, trusting, how.note)
-    case "Undo":
-      return todos.undo(id, at, actor, trusting)
-    case "Redo":
-      return todos.redo(id, at, actor, trusting)
-  }
-}
-
 export interface Setting {
   readonly chain: string
   readonly zone: string
 }
 
-/** The acts the core spells from the replica. */
-export type Spellable =
-  | Extract<Act, { readonly type: "Add" | "Update" | "Edit" | "Level" }>
-  | { readonly type: "Complete" | "Cancel"; readonly todo: string; readonly note: string }
-
-const spell = (todos: Todos, write: Spellable, where: string, at: string, actor: string, trusting: string): string => {
-  switch (write.type) {
-    case "Add":
-      return todos.add(JSON.stringify(write.todo), where, at, actor, trusting)
-    case "Update":
-      return todos.update(JSON.stringify(write.update), where, at, actor, trusting)
-    case "Edit":
-      return todos.edit(JSON.stringify(write.edited), where, at, actor, trusting)
-    case "Level":
-      return todos.level(JSON.stringify(write.level), where, at, actor, trusting)
-    case "Complete":
-      return todos.complete(write.todo, write.note, where, at, actor, trusting)
-    case "Cancel":
-      return todos.cancel(write.todo, write.note, where, at, actor, trusting)
-  }
-}
-
-export const spelledOf = (todos: Todos, write: Spellable, setting: Setting, at: string, actor: string, untrusted: readonly string[]): Spelled => {
-  const [trusting, where] = [JSON.stringify(untrusted), JSON.stringify(setting)]
-  return orThrow("spell", spell(todos, write, where, at, actor, trusting), payload.Spelled)
-}
-
 /** The box's own `GET …/fold`, from these objects. */
 export function listOf(todos: Todos, at: string | null, untrusted: readonly string[], chain: string, others: Chains): FoldPayload {
   return orThrow("list", todos.list(at, JSON.stringify(untrusted), chain, others), payload.FoldPayload);
-}
-
-/** `Tended` is a pass at a recurring todo; a completion and a cancellation are spelled by `Spellable`. */
-type Lifecycle = "Completed" | "Cancelled" | "Reopened" | "Tended";
-
-/** The core builds and prints the event; `at` is this browser's claim, which nothing clamps (`verify` reports it). */
-export function lifecycleEvent(
-  core: Core,
-  kind: Lifecycle,
-  todo: string,
-  at: string,
-  actor: string,
-  note = "",
-): string {
-  return core.lifecycle(kind, todo, at, actor, note);
 }
 
 /** The `Signed` the core printed for a signature this browser made, after checking it verifies. */
@@ -556,6 +490,9 @@ export function signedObject(core: Core, object: string, key: string, signature:
 export function standingIn(todos: Todos, root: string | null, actor: string, key: string): KeyStanding {
   return orThrow("standing", JSON.stringify(todos.standing(root, actor, key)), answers.KeyStanding);
 }
+
+/** What a decision is about and the words typed for it. */
+export const wordedOf = (core: Core, decision: string): Worded => orThrow("worded", core.decision_worded(decision), answers.Worded);
 
 export interface Window {
   before?: number;

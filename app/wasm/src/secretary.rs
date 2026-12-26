@@ -38,7 +38,7 @@ use ts_rs::TS;
 use wasm_bindgen::prelude::*;
 
 use crate::decision::{Why, card_standings};
-use crate::lifecycle::instant;
+use crate::instant;
 use crate::line_rows::{self, hash_list, prints};
 use crate::{Chains, Proposals, Read, json, parsed, read, refused};
 use suzatary_store::replica::held::Node as _;

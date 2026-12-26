@@ -196,8 +196,6 @@ pub(crate) enum Value {
 pub(crate) enum Out {
     Keep(Register, serde_json::Value),
     Act(Key, Act, Secret, Then),
-    /// Sign the registration of a key, then tap the card.
-    Endorse(Key, String, String, Then, String, Asked),
     Reply(Key),
     Focus(String),
     /// Brings the element marked `data-field` into the middle of the window.
@@ -214,7 +212,6 @@ impl Out {
             Self::Act(key, _, Secret::Field { keep: Some(_), .. }, _) => Some(key),
             Self::Act(..)
             | Self::Keep(..)
-            | Self::Endorse(..)
             | Self::Reply(_)
             | Self::Focus(_)
             | Self::Reveal(_)
@@ -529,7 +526,7 @@ impl Cards {
             Wants::Out(o) => (was.clone(), o),
             Wants::Answer(answer, go, secret) => {
                 self.entries.remove(key);
-                let yes = matches!(answer, Answering::Tap { .. });
+                let yes = matches!(answer, Answering::Tap { .. } | Answering::Vouch { .. });
                 if yes {
                     self.said_yes.insert(key.clone(), (row.tries, row.state));
                 }
@@ -563,10 +560,6 @@ impl Cards {
                     .collect(),
                 )
             }
-            Wants::Endorse(o) => {
-                self.said_yes.insert(key.clone(), (row.tries, row.state));
-                (rest, vec![o])
-            }
         };
         let mut out = out;
         if was.step != ui.step {
@@ -585,36 +578,6 @@ impl Cards {
         }
         self.uis.insert(key.clone(), ui);
         out
-    }
-
-    /// The registration signed, the card is tapped; a signature that failed is said on the card.
-    pub(crate) fn endorsed(
-        &mut self,
-        key: &Key,
-        (at, note, then): (Asked, String, Then),
-        a: Answer,
-    ) -> Vec<Out> {
-        match answered::<crate::runtime::Endorsement>(a) {
-            Ok(endorsement) => vec![Out::Act(
-                key.clone(),
-                Act::Answer {
-                    at,
-                    answer: Answering::Tap {
-                        note,
-                        always: false,
-                        endorsement: Some(endorsement),
-                    },
-                    hold_ms: millis(HOLD),
-                },
-                Secret::None,
-                then,
-            )],
-            Err(e) => {
-                self.said_yes.remove(key);
-                self.made.insert(key.clone(), Made::Unkept(e));
-                Vec::new()
-            }
-        }
     }
 
     /// An answer the device kept says nothing. One it did not keep is said on the card, which
@@ -685,7 +648,6 @@ enum Wants {
     Ui(Ui),
     Out(Vec<Out>),
     Answer(Answering, Option<String>, Secret),
-    Endorse(Out),
 }
 
 /// What a dismissal or a drop with no reason says: it is not sent, and the field asks for one.
@@ -772,14 +734,15 @@ fn yes(key: &Key, row: &ProposalRow, a: &CardAnswer, ui: &Ui, value: Value) -> W
         Asks::Confirm { .. } => Wants::Answer(tap(note, false), None, Secret::None),
         Asks::Always { .. } => Wants::Answer(tap(note, true), None, Secret::None),
         Asks::Endorse { .. } => match &row.act {
-            ProposedAct::Device { actor, key: device, .. } => Wants::Endorse(Out::Endorse(
-                key.clone(),
-                actor.clone(),
-                device.clone(),
-                Then { yes: true },
-                note,
-                asked(key, row),
-            )),
+            ProposedAct::Device { actor, key: device, .. } => Wants::Answer(
+                Answering::Vouch {
+                    note,
+                    writes_as: actor.clone(),
+                    key: device.clone(),
+                },
+                None,
+                Secret::None,
+            ),
             ProposedAct::Email { .. }
             | ProposedAct::Forward { .. }
             | ProposedAct::Changes { .. }
@@ -822,7 +785,7 @@ const HOLD_MAIL: Duration = Duration::from_secs(10);
 pub(crate) fn hold(act: &ProposedAct, answer: &Answering) -> Duration {
     match answer {
         Answering::Fix => Duration::ZERO,
-        Answering::Dismiss { .. } | Answering::Drop { .. } => HOLD,
+        Answering::Vouch { .. } | Answering::Dismiss { .. } | Answering::Drop { .. } => HOLD,
         Answering::Tap { .. } => match act {
             ProposedAct::Email { .. } | ProposedAct::Forward { .. } => HOLD_MAIL,
             ProposedAct::Device { .. }
@@ -860,11 +823,7 @@ fn millis(d: Duration) -> u32 {
 }
 
 const fn tap(note: String, always: bool) -> Answering {
-    Answering::Tap {
-        note,
-        always,
-        endorsement: None,
-    }
+    Answering::Tap { note, always }
 }
 
 fn asked_line<M>(shown: &Pending) -> Option<Node<M>> {
@@ -1523,22 +1482,11 @@ fn view(
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Asking {
-    Act {
-        key: Key,
-        then: Then,
-    },
-    Endorse {
-        key: Key,
-        then: Then,
-        note: String,
-        at: Asked,
-    },
-    LetGo {
-        key: Key,
-    },
+    Act { key: Key, then: Then },
+    LetGo { key: Key },
 }
 
-viewtree::kinded!(Asking: Act, Endorse, LetGo);
+viewtree::kinded!(Asking: Act, LetGo);
 
 /// Each card's own register, read while the card is drawn and not once it goes.
 pub(crate) fn listening<'a, H, A, S>(
@@ -1574,18 +1522,6 @@ pub(crate) fn effects<A>(
                     secret,
                 }));
             }
-            Out::Endorse(key, actor, device, then, note, at) => {
-                effects.push(Effect::Other(AppEffect::Endorse {
-                    ask: ask(Asking::Endorse {
-                        key,
-                        then,
-                        note,
-                        at,
-                    }),
-                    actor,
-                    key: device,
-                }));
-            }
             Out::Reply(key) => replies.push(key),
             Out::Focus(field) => effects.push(Effect::Focus { field }),
             Out::Reveal(field) => effects.push(Effect::Scroll {
@@ -1619,12 +1555,6 @@ impl Cards {
                 out.extend(self.settled(row));
                 out
             }
-            Asking::Endorse {
-                key,
-                then,
-                note,
-                at,
-            } => self.endorsed(&key, (at, note, then), a),
             Asking::LetGo { key } => pressed(&a)
                 .then(|| row(&key))
                 .flatten()

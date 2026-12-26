@@ -12,7 +12,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { linesHeld } from "./heldlines";
-import { BASE, chainKept, chainLanded, converse, everyTodo, fold, freshConversation, rerunTriage, shownTodos, suite, tapped, WRITE_BASE, ROWS } from "./harness";
+import { addTodo, BASE, chainKept, chainLanded, converse, everyTodo, fold, freshConversation, openInPlace, rerunTriage, rowDone, saveTodo, shownTodos, suite, tapped, WRITE_BASE, ROWS } from "./harness";
 
 const app = await suite("offline");
 
@@ -27,6 +27,9 @@ const sleep = (ms: number): Promise<void> => new Promise((done) => setTimeout(do
 function heldObjects(): Promise<number> {
   return app.page.evaluate<number>(chainKept("life"));
 }
+
+/** This browser lets go of every object it holds. */
+const FORGET_COPY = `new Promise((resolve) => { const request = indexedDB.deleteDatabase("suzatary"); request.onsuccess = () => resolve(true); request.onerror = () => resolve(false); request.onblocked = () => resolve(false); })`;
 
 /** Its own loop rather than a `waitFor`, because the count it answers is the scene's assertion. */
 async function untilHeld(): Promise<number> {
@@ -65,9 +68,7 @@ app.scene("a reload with no backend draws the cached fold under a dated banner",
   // The banner is down while the fold is fresh and the stream is up: a page that always said "stale" would say nothing.
   assert.equal(await app.page.evaluate<boolean>(`document.getElementById("stale").hidden`), true);
   assert.equal(
-    await app.page.evaluate<boolean>(
-      `new Promise((resolve) => { const request = indexedDB.deleteDatabase("suzatary"); request.onsuccess = () => resolve(true); request.onerror = () => resolve(false); request.onblocked = () => resolve(false); })`,
-    ),
+    await app.page.evaluate<boolean>(FORGET_COPY),
     true,
     "the database is deleted under the running app",
   );
@@ -104,9 +105,7 @@ const levels = `[...document.querySelectorAll(".stand .rowlevels")].filter((leve
 
 app.scene("holding the objects, the same reload folds them here instead", async () => {
   await app.open(BASE);
-  await app.page.evaluate(
-    `new Promise((resolve) => { const request = indexedDB.deleteDatabase("suzatary"); request.onsuccess = () => resolve(true); request.onerror = () => resolve(false); request.onblocked = () => resolve(false); })`,
-  );
+  await app.page.evaluate(FORGET_COPY);
   // A real reload: the page left above has an EventSource that gave up, and the tip it never heard tells `keepObjects`
   // which chain to hold.
   await app.page.reload();
@@ -228,6 +227,45 @@ app.scene("a tap made while the inbox does not read is kept, survives a reload a
   await app.page.waitFor(`${JOURNAL}.then((tries) => tries.length === 0)`, { timeout: 60000 });
   assert.equal((await fold(app.page)).filter((entry) => entry.todo === "e2epulledtap").length, 1, "the box performed the tap once the inbox read");
   await app.page.waitFor(`document.querySelector('${card}').textContent.includes("Applied: 1 change")`, { timeout: 15000 });
+});
+
+// The list is drawn from the box's fold before this device holds one object of the chain, so a person can tap Done before
+// there is a copy to write it on. The first pull is held at the network, and each act is made once.
+app.scene("a Done and a new todo made before the first copy of the list lands are kept over a reload, say what they wait for, and land with the copy", async () => {
+  await app.page.resumeRequests();
+  await app.open(WRITE_BASE);
+  await app.page.attachWorkers();
+  await app.page.navigate(`${WRITE_BASE}/#/`);
+  await app.page.waitFor(chainLanded("life"), { timeout: 20000 });
+  const todo = await addTodo(app.page, "Tapped before the first copy");
+
+  await app.page.evaluate(FORGET_COPY);
+  const release = await app.page.holdRequests(["/api/life/skeleton"]);
+  await app.page.reload();
+  await app.page.untilHeld();
+  await openInPlace(app.page, todo);
+  await photographed("phone-light-offline-firstcopy-1-before");
+  await tapped(app.page, rowDone(todo));
+  await app.page.waitFor(`document.querySelector("#outbox summary")?.textContent === "1 not sent yet"`, { timeout: 8000 });
+  await app.page.click("#outbox summary");
+  await app.page.waitFor(`document.getElementById("outbox").textContent.includes("waits for the first copy from the box.")`, { timeout: 8000 });
+  await photographed("phone-light-offline-firstcopy-2-kept");
+  assert.equal(await heldObjects(), 0, "this device still holds nothing of the chain");
+  assert.equal((await fold(app.page)).find((entry) => entry.todo === todo)?.state, "open", "nothing reached the box yet");
+
+  await saveTodo(app.page, "Typed before the first copy");
+  const bothWait = `document.querySelector("#outbox summary")?.textContent === "2 not sent yet" && document.getElementById("outbox").textContent.includes("Typed before the first copy")`;
+  await app.page.waitFor(bothWait, { timeout: 8000 });
+  await app.page.reload();
+  await app.page.waitFor(bothWait, { timeout: 20000 });
+  await app.page.click("#outbox summary");
+  await photographed("phone-light-offline-firstcopy-3-reloaded");
+
+  await release();
+  await app.page.waitFor(`fetch("/api/fold").then((r) => r.json()).then((b) => b.entries.some((e) => e.todo === "${todo}" && e.state === "completed") && b.entries.some((e) => e.todo === "typedbeforethefirstcopy" && e.state === "open"))`, { timeout: 30000 });
+  await app.page.waitFor(`${JOURNAL}.then((tries) => tries.length === 0)`, { timeout: 15000 });
+  await app.page.waitFor(`!(document.getElementById("outbox")?.textContent ?? "").includes("not sent yet")`, { timeout: 15000 });
+  await photographed("phone-light-offline-firstcopy-4-done");
 });
 
 // The box's answer to "who is this login" is kept on the device, so a reload without the box's reach is still that login:

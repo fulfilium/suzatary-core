@@ -55,7 +55,7 @@ const pageSteps = (drawn: number): string => `(() => {
 // The worker's measures of its latest write, summed by name, and of the stream it read after.
 const WORKER_STEPS = `(() => {
   const all = performance.getEntriesByType("measure").filter((m) => m.name.startsWith("write:") || m.name === "stream:read")
-  const begun = all.filter((m) => m.name === "write:ready").at(-1)?.startTime ?? 0
+  const begun = all.filter((m) => m.name === "write:kept").at(-1)?.startTime ?? 0
   const steps = {}
   for (const m of all) if (m.startTime >= begun) steps[m.name] = m.name === "stream:read" ? m.duration : (steps[m.name] ?? 0) + m.duration
   return steps

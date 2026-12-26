@@ -6,7 +6,7 @@ use viewtree::{Node, view};
 
 use crate::form::{self, Refusal};
 use crate::forms::{Draft, Forms, SAVING};
-use crate::runtime::{Act, Effect, act, alert};
+use crate::runtime::{Act, Effect, TodoWrite, When, act, alert};
 use suzatary_api::wire::Levelled;
 use suzatary_todo::wire::todo::{Entry, Fulfillment};
 
@@ -111,9 +111,12 @@ impl Forms<Level> {
                     let goal = levelled.situation.clone();
                     return vec![act(
                         ask(goal),
-                        Act::Level {
+                        Act::Write {
                             chain: chain.to_owned(),
-                            level: Box::new(levelled),
+                            when: When::Now,
+                            write: TodoWrite::Level {
+                                level: Box::new(levelled),
+                            },
                         },
                     )];
                 }

@@ -5,10 +5,7 @@ import type { Act, Answering, When } from "../wire/generated/pages"
 import type { ProposalRow } from "../wire/generated/wire"
 import type storeset from "./storeset"
 import storesync from "./storesync"
-import { appendAct, reviseAct, writeAct } from "./sync"
 import { cardKey } from "../wire/api"
-import { lifecycleEvent } from "./core"
-import remote from "./remote"
 import time from "../app/time"
 import app from "../app/app"
 import pushtoken from "../app/pushtoken"
@@ -54,31 +51,21 @@ export namespace acts {
       case "Tap":
         return value !== undefined
           ? { type: "Value", note: a.note, to: value.to, value: value.text }
-          : a.endorsement !== undefined
-            ? { type: "Endorse", note: a.note, key: a.endorsement.key, signature: a.endorsement.signature }
-            : { type: "Perform", note: a.note, always: a.always }
+          : { type: "Perform", note: a.note, always: a.always }
+      case "Vouch":
+        return a
     }
   }
 
-  // What an act answers: the todo a new one is.
+  // What an act answers: the todo a form's change is about, once an object spells it.
   const perform = async (a: Act, secret: string | undefined): Promise<Kept> => {
     switch (a.type) {
-      case "Add":
-      case "Update":
-      case "Edit":
-      case "Level": {
-        const { todo } = await writeAct(a)
-        return a.type === "Add" ? { todo } : {}
+      case "Write": {
+        const todo = await storesync.decide({ type: "Write", to: { chain: a.chain, zone: app.now().zone.name }, write: a.write }, momentOf(a.when))
+        return todo === null ? {} : { todo }
       }
-      case "Lifecycle":
-        return a.kind === "Completed" || a.kind === "Cancelled"
-          ? writeAct({ type: a.kind === "Completed" ? "Complete" : "Cancel", todo: a.todo, note: a.note }, momentOf(a.when)).then(() => ({}))
-          : appendAct(lifecycleEvent(await remote.core(), a.kind, a.todo, momentOf(a.when), app.actor(app.now()) ?? "", a.note)).then(() => ({}))
-      case "Revise":
-        await reviseAct(a.todo, a.how)
-        return {}
       case "Topic":
-        await storesync.write(a.write, time.moment())
+        await storesync.decide({ type: "Topic", write: a.write }, time.moment())
         return {}
       case "Answer": {
         const { conversation, index, proposal } = a.at
@@ -94,7 +81,7 @@ export namespace acts {
       case "CancelWatch":
       case "Build":
       case "Replace":
-        await storesync.ask(a, time.moment())
+        await storesync.decide({ type: "Ask", ask: a }, time.moment())
         return {}
       // The page names the token by its digest; the shell holds the one the app last told.
       case "Register":

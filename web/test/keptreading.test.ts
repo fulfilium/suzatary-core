@@ -25,7 +25,7 @@ const datetime = (n: number): string => {
 type Unsent = StoredObject & { readonly turn: number }
 const unsentOf = (s: ObjectStore): Unsent[] => (JSON.parse(s.unsent()) as Unsent[][]).flat()
 // The changes `e` makes in `s`, made and not taken.
-const changesOf = (s: ObjectStore, e: string): StoredObject[] => JSON.parse(s.append(JSON.stringify([e]))) as StoredObject[]
+const changesOf = (s: ObjectStore, e: string): StoredObject[] => (JSON.parse(s.append(JSON.stringify([e]))) as { made: StoredObject[] }).made
 // The frame writing `literals` and `signatures` in `s` as one move; none for a twin.
 const frameOf = (s: ObjectStore, changes: readonly StoredObject[], signatures: readonly string[] = []): Uint8Array | undefined =>
   changes.length === 0 ? undefined : s.writing(JSON.stringify([...changes.map(c => c.literal), ...signatures]))
@@ -58,7 +58,7 @@ const memberships = (s: ObjectStore, r: Rng, n: number): string | undefined => {
   const target = `round:c${r.int(3)}/${r.int(3)}`
   const topic = r.pick(["travel", "work", "garden"])
   const write = r.bool() ? { type: "Add", target, topic } : { type: "Remove", target, topic }
-  const e = (JSON.parse(reading.plan(JSON.stringify(write), at(n), r.pick(["ada", "bob"]))) as string[])[0]
+  const e = (JSON.parse(reading.spell(core.decide(JSON.stringify({ type: "Topic", write }), at(n), r.pick(["ada", "bob"])))) as string[])[0]
   reading.free()
   aliases.free()
   return e
@@ -67,7 +67,7 @@ const aliasing = (s: ObjectStore, r: Rng, n: number): string | undefined => {
   const members = storeOf(new core.Memberships(), [genesis("topics")])
   const reading = new core.TopicReading(members, s)
   const write = { type: "Rename", from: r.pick(["travel", "work"]), to: r.pick(["trips", "job"]) }
-  const e = (JSON.parse(reading.plan(JSON.stringify(write), at(n), "ada")) as string[])[0]
+  const e = (JSON.parse(reading.spell(core.decide(JSON.stringify({ type: "Topic", write }), at(n), "ada"))) as string[])[0]
   reading.free()
   members.free()
   return e
