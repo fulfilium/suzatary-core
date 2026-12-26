@@ -1557,11 +1557,6 @@ dl.facts dd {
 }
 
 @media (max-width: 61.99rem) {
-  /* Scrolled into sight, an opened row's acts stop above the foot. */
-  .rowacts {
-    scroll-margin-bottom: calc(var(--floor, 0px) + var(--s-with));
-  }
-
   /* Tiles reach the window's foot, where each keeps its own room for what stands over it. */
   body:has(#view.prosopon-tiled) {
     padding-bottom: 0;
