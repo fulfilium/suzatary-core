@@ -228,7 +228,9 @@ received() { cat "/sys/class/net/$interface/statistics/rx_bytes"; }
 serves() {
   address=100.64.0.1 domain=box.example.test login=her@example.invalid
   upstream=$(git remote get-url origin)
-  trap 'journalctl --user --no-pager -n 100 -u suzatary-roots -u suzatary-web || true' ERR
+  # `systemctl start` waits for the roots run, so the units' journal is printed as it is written.
+  journalctl --user -f -n 0 -u suzatary-roots -u suzatary-web &
+  trap "kill $!" EXIT
 
   # The guide's own lines that let Nix download the application.
   lines=$(sed -n "s/^ *\$ echo '\(extra-[a-z-]* = [^']*\)' | sudo tee -a .*/\1/p" AGENT.md)
