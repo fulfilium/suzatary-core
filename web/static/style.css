@@ -4126,8 +4126,7 @@ h1[tabindex="-1"]:focus {
 
 /* --- WHAT THE SECRETARY SETTLED TODAY --------------------------------------
    Collapsed, and below the queue: the owner asked to SEE the edits, not to answer
-   them. Those batches are gone from both stores by now, so each row is the
-   review line and nothing else. */
+   them. */
 .settledtoday {
   border: 2px solid var(--rule);
   border-radius: var(--r-control);

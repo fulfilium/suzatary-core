@@ -1093,7 +1093,7 @@ const IN_THE_WINDOW = `(() => {
 
 /**
  * Runs `act` and fails if anything the reader could see moved because of it: each named element in the window keeps its
- * top to the pixel, except those in `gone`, which the scene's own tap removed, and no layout shift lacks an input.
+ * top to the pixel (a pile button also its left and width), except those in `gone`, which the scene's own tap removed, and no layout shift lacks an input.
  */
 export async function stillAround(page: Page, act: () => Promise<void>, gone: readonly string[] = []): Promise<void> {
   await page.evaluate(`(() => {

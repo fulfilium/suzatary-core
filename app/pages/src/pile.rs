@@ -89,7 +89,7 @@ impl Placed {
 pub(crate) enum Undo<M> {
     /// Its button sends this.
     Sends(M),
-    /// Its row had a way back and has none now: the button keeps its place, unseen, so the title wraps as it did.
+    /// None now, on a page whose rows can have one: the button keeps its place, unseen, so a title wraps the same.
     Closed,
     /// Nothing to take back.
     Never,
@@ -118,18 +118,19 @@ impl<M: Clone + 'static> Item<M> {
         // The fact that changes stands last, so nothing moves along the line after it.
         let facts = self.source.iter().cloned().chain([way]);
         let row = item(Title::new(self.title.clone()).facts(facts));
-        let row = match &self.undo {
-            Undo::Sends(undo) => row.press("Undo", undo.clone()),
+        let (row, closed) = match &self.undo {
+            Undo::Sends(undo) => (row.press("Undo", undo.clone()), None),
             // An unseen button takes no tap and no focus, so `unsent` is never sent.
-            Undo::Closed => row.press("Undo", unsent.clone()),
-            Undo::Never => row,
+            Undo::Closed => (
+                row.press("Undo", unsent.clone()),
+                Some((Data("closed"), String::new())),
+            ),
+            Undo::Never => (row, None),
         };
         let mut drawn = row.draw(Mark::Quiet);
         if let Node::Element(row) = &mut drawn {
             row.attrs.push((Data("pile"), self.key.clone()));
-            if matches!(self.undo, Undo::Closed) {
-                row.attrs.push((Data("closed"), String::new()));
-            }
+            row.attrs.extend(closed);
         }
         drawn
     }
