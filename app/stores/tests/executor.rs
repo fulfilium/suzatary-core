@@ -26,7 +26,7 @@ use suzatary_stores::stores::InMemory;
 use super::inbox::{Memory, filed, now};
 
 const PROPOSALS: usize = 2;
-const ASKS: usize = 4;
+const ASKS: usize = 6;
 
 type AskStore = InMemory<AskEvent>;
 
@@ -42,8 +42,14 @@ fn ask_of(n: usize) -> Ask {
             platform: suzatary_signatures::devices::Platform::Android,
             token: suzatary_signatures::devices::PushToken::new("a-token").expect("a token"),
         },
-        _ => Ask::Build {
+        3 => Ask::Build {
             todo: "todo:life/reply".parse().expect("a ref"),
+        },
+        4 => Ask::CancelWatch {
+            watch: suzatary_triage::mail::watch::WatchId::new("0123456789abcdef").expect("a watch"),
+        },
+        _ => Ask::Replace {
+            handle: suzatary_stores::asks::SecretHandle::new("0123456789abcdef").expect("a handle"),
         },
     }
 }
@@ -173,13 +179,9 @@ impl Sim {
             0,
         )
         .expect("an instant");
-        let held = asks::read(&store.nodes().expect("reads"));
-        let name = AskEvent::name_of(&ask_of(n), at, &asker());
-        if !held.iter().any(|held| held.name == name) {
-            store
-                .append(AskEvent::asked(ask_of(n), at, asker()))
-                .expect("an ask is appended");
-        }
+        store
+            .append(AskEvent::asked(ask_of(n), at, asker()))
+            .expect("an ask is appended");
     }
 
     /// One pass over the asks; whether the run died before it answered.
@@ -480,6 +482,31 @@ fn a_restart_holding_a_tap_looks_before_it_performs() {
         1,
         "a look that finds nothing performs"
     );
+}
+
+/// A device can hand over one asking twice, as after an update of its journal: the second object of
+/// it rests on the box's answer, and the ask still reads as answered, so nothing is performed again.
+#[test]
+fn an_asking_handed_over_again_keeps_its_answer() {
+    for n in 0..ASKS {
+        let store = AskStore::default();
+        let asked = AskEvent::asked(ask_of(n), now(), asker());
+        store.append(asked.clone()).expect("an ask is appended");
+        let name = AskEvent::name_of(&ask_of(n), now(), &asker());
+        store
+            .append(AskEvent::answered(name, Answer::Done, now()))
+            .expect("an answer is appended");
+        store.append(asked).expect("the asking is appended again");
+        let nodes = store.nodes().expect("reads");
+        assert_eq!(nodes.len(), 3, "the second asking is an object of its own");
+        let held = asks::read(&nodes);
+        let standings: Vec<&Standing> = held.iter().map(|held| &held.standing).collect();
+        assert_eq!(standings, [&Standing::Answered(Answer::Done)], "ask {n}");
+        assert!(
+            asks::due(&held, |_| Effect::Absent).acts.is_empty(),
+            "ask {n}"
+        );
+    }
 }
 
 /// The route's tap after a restart reaches the sink only through the run's decision: the

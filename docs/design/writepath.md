@@ -161,9 +161,10 @@ stays.
 A version 2 row has no names, and the hook cannot read another database to find them. A row lives
 from a tap to its receipt, so on the day of the update a device holds none or a few. Such a row is
 spelled once more. The choice is to accept that second object: it carries the same event, and an
-inbox card or an ask that already took its answer does not take another. A test of the update holds
-this for each `Ask` before the change is ready; if one of them would act twice, the hook keeps that
-row's event id and the first settling reads it.
+inbox card or an ask that already took its answer does not take another. An asking
+writes no register, so the answer stands whatever asking rests on it:
+`an_asking_handed_over_again_keeps_its_answer` in `app/stores/tests/executor.rs` holds this for each
+`Ask`.
 
 A line's words stay on the device as long as today: they are in the row `own/lines` now, in the
 journal's row then, and both go when the box takes the line. What empties a record of `own/lines` at
