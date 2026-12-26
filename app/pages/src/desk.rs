@@ -27,8 +27,8 @@ pub struct Model {
     shares: Shares<Kind>,
     dock: Dock,
     room: Viewport,
-    /// The focused page of the history's entry before the reader's, where it has one.
-    behind: Option<Route>,
+    /// The tree of the history's entry before the reader's, where it has one.
+    behind: Option<Tiles<Route>>,
 }
 
 #[derive(Debug, Clone)]
@@ -145,7 +145,7 @@ impl Program for Desk {
                 Vec::new()
             }
             Msg::Said(Said::Behind { address }) => {
-                m.behind = address.map(|a| m.read(&a).focused().page().clone());
+                m.behind = address.map(|a| m.read(&a));
                 Vec::new()
             }
         }

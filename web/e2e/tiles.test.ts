@@ -731,9 +731,10 @@ app.scene("on a phone, after an open in place the crumb before is a link to its 
   await app.page.waitFor(`location.hash.startsWith("#/mail/e2e-other-hash")`, { timeout: 20000 });
   await app.page.evaluate(SETTLED);
   const crumb = await app.page.evaluate<{ tag: string; href: string | null; text: string }>(`(() => { const c = [...document.querySelectorAll(".prosopon-tilelines .prosopon-crumbs > *")].pop(); return { tag: c.tagName, href: c.getAttribute("href"), text: c.textContent.trim() }; })()`);
-  assert.deepEqual(crumb, { tag: "A", href: `#/todo/${todos.agents.id}`, text: "Todo" }, "the crumb goes where it says");
+  assert.deepEqual({ tag: crumb.tag, text: crumb.text }, { tag: "A", text: "Todo" });
+  assert.ok(crumb.href?.startsWith(`#/todo/${todos.agents.id}~`), `the crumb goes to the tree focused on its page (${crumb.href})`);
   await app.page.click(".prosopon-tilelines .prosopon-crumbs > a:last-child");
-  await app.page.waitFor(`location.hash === "#/todo/${todos.agents.id}" && ${source} !== null`, { timeout: 20000 });
+  await app.page.waitFor(`location.hash.startsWith("#/todo/${todos.agents.id}~") && ${source} !== null`, { timeout: 20000 });
   await app.resize(PHONE);
 });
 

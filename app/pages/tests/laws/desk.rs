@@ -5,6 +5,7 @@ use proptest::prelude::*;
 use suzatary_pages::desk::{Desk, Dock, Model, Msg, Origin, Said};
 use suzatary_pages::route::Route;
 use tiles::{Share, Viewport};
+use tileshost::Dressed;
 use viewtree::{Navigate, Program, Requested};
 
 use super::route::{hash, link, viewport};
@@ -202,10 +203,11 @@ fn pressed(desk: &mut Model, from: Origin, to: &str) -> String {
 }
 
 /// A person's move: a link followed in a drawn tile or from the palette, or a press on a tab, which
-/// is what a tab's own page is from the palette too.
+/// is what a tab's own page is from the palette too, or a press on a crumb.
 #[derive(Debug, Clone)]
 enum Press {
     Link(Option<prop::sample::Index>, String),
+    Crumb(prop::sample::Index),
     Tab(prop::sample::Index),
 }
 
@@ -217,6 +219,7 @@ fn press() -> impl Strategy<Value = Press> {
             })
             .prop_map(|(at, to)| Press::Link(at, to)),
         1 => any::<prop::sample::Index>().prop_map(Press::Tab),
+        1 => any::<prop::sample::Index>().prop_map(Press::Crumb),
     ]
 }
 
@@ -224,7 +227,7 @@ proptest! {
     #![proptest_config(ProptestConfig::with_cases(64))]
 
     /// The tabs are the destinations in every state, one of them lit. A link lights no other tab and
-    /// moves no other tab's path. A press on another tab lights it and moves no path, and the press
+    /// moves no other tab's path; a crumb moves no path at all. A press on another tab lights it and moves no path, and the press
     /// back is the state before both; a press on the lit tab leaves its own page there alone.
     #[test]
     fn a_link_stays_in_its_tab_and_a_tab_keeps_its_path(steps in prop::collection::vec(press(), 1..8), room in viewport()) {
@@ -241,7 +244,18 @@ proptest! {
                         Origin::Tile { key: tiles[i.index(tiles.len())].key }
                     });
                     pressed(&mut desk, from, &to);
+                    prop_assert_eq!(desk.tiles().focused().page(), &Route::parse(&to).forwarded());
                     expected[lit] = paths(&desk).swap_remove(lit);
+                    lit
+                }
+                Press::Crumb(i) => {
+                    let rows = desk.drawing(room).drawing.rows;
+                    let crumbs: Vec<_> = rows.into_iter().flat_map(|r| r.crumbs).collect();
+                    if !crumbs.is_empty() {
+                        let crumb = &crumbs[i.index(crumbs.len())];
+                        pressed(&mut desk, Origin::Outside, &crumb.to);
+                        prop_assert_eq!(&desk.tiles().focused().page().leaf(), &crumb.leaf);
+                    }
                     lit
                 }
                 Press::Tab(i) => {
