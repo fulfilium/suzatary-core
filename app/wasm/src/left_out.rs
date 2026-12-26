@@ -7,7 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::{Deserialize, Serialize};
 use wasm_bindgen::prelude::*;
 
-use suzatary_api::wire::StoreName;
+use suzatary_api::wire::WrittenName;
 use suzatary_base::chains::spoken;
 use suzatary_base::spelling::plural;
 
@@ -92,12 +92,11 @@ fn copy_of(copy: &str) -> String {
     let name = copy.strip_prefix("store/").unwrap_or(copy);
     match name.strip_prefix("chain/") {
         Some(chain) => spoken(chain).to_owned(),
-        None => parsed_store(name).map_or_else(|| format!("“{name}”"), |s| label(s).to_owned()),
+        None => WrittenName::named(name).map_or_else(
+            || format!("“{name}”"),
+            |written| label(written.store()).to_owned(),
+        ),
     }
-}
-
-fn parsed_store(name: &str) -> Option<StoreName> {
-    serde_json::from_value(name.into()).ok()
 }
 
 impl Cause {
