@@ -304,11 +304,10 @@ export const unsentIn = (chain: ChainStore): UnsentWrites => orThrow("unsent", c
 export const orderIn = (chain: ChainStore, a: readonly string[], b: readonly string[]): Order =>
   orThrow("order", chain.order(JSON.stringify(a), JSON.stringify(b)), payload.Order);
 
-/** Lines sealed with their keys and held nowhere yet: their names (`[<name>]`, the one asked for first), and their conversation. */
+/** Lines sealed with their keys and held nowhere yet: their names (`[<name>]`, the one asked for first). */
 export interface Sealed {
   readonly type: "Sealed";
   readonly names: string;
-  readonly conversation: string;
   free: () => void;
 }
 
@@ -337,6 +336,8 @@ export interface Lines extends Written, Refusable, Pulls {
   own_taken: () => string;
   /** `[<name>, …]`: the own lines the box does not hold that rest on a line a later epoch removed and nobody acted on, each after those it rests on; none until the rows are whole. */
   stranded: () => string;
+  /** The conversation of an own line; an opening line's is another name than its own. */
+  line_of: (name: string) => string | undefined;
   /** The box's answer to an own line: `"Unsent"`, `{"Refused": {kind, reason}}` or `"Taken"`. */
   answer: (name: string) => string;
   /** The person acted on the refusals of the own lines `[<name>]`: what it moved. */

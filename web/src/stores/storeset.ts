@@ -2,7 +2,7 @@
 // and what moved. The page holds none of it.
 
 import { unansweredOf } from "./core"
-import type { AskStore, Core, Lines, ObjectStore, Proposals, Sealed, Todos, TopicReading, TopicStore } from "./core"
+import type { AskStore, Core, Lines, ObjectStore, Proposals, Todos, TopicReading, TopicStore } from "./core"
 import type { BarLine, SyncEvent, SyncTold, Told } from "../wire/generated/core"
 import type heads from "../prodrome/heads"
 import ownlines from "./ownlines"
@@ -43,8 +43,8 @@ export namespace storeset {
 
   // A line this tab seals, as a page asks it.
   export type Line = Sealing
-  // What a seal tells the page: its conversation, a new one's the id of its opening line.
-  export type LineTold = Pick<Sealed, "conversation">
+  // What a seal tells the page: the conversation the line is of.
+  export type LineTold = { readonly conversation: string }
   // The row the journal keeps a decision under, and the todo a change is about once an object spells it: for a new one,
   // the id the core gave it.
   export type Decided = { readonly row: string; readonly todo: string | null }
@@ -443,12 +443,13 @@ export namespace storeset {
         return { conversation: line.conversation }
       }
       const name = names[0]
-      if (name === undefined) throw new Error(UNANSWERED)
+      const conversation = name === undefined ? undefined : held.line_of(name)
+      if (name === undefined || conversation === undefined) throw new Error(UNANSWERED)
       await handOverLines()
       const said = d.orThrow("the box's answer to a line", held.answer(name), answers.LineAnswer)
       switch (said.type) {
         case "Taken":
-          return { conversation: name }
+          return { conversation }
         case "Unsent":
           throw new Error(UNANSWERED)
         case "LetGo":

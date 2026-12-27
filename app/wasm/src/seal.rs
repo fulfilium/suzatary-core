@@ -179,17 +179,6 @@ impl Sealed {
         )
     }
 
-    /// Its conversation: a new one's id is its opening line's.
-    #[wasm_bindgen(getter)]
-    #[must_use]
-    pub fn conversation(&self) -> String {
-        self.lines
-            .iter()
-            .find_map(OwnLine::conversation)
-            .unwrap_or_default()
-            .to_owned()
-    }
-
     /// The tag a seal's answer is matched by.
     #[wasm_bindgen(getter = type)]
     #[must_use]
@@ -434,6 +423,18 @@ impl Lines {
         let posted = turns(posted)?;
         let (owned, moved) = self.0.answered(&posted, refusals_of(&posted, reason));
         own_step(&owned, &moved)
+    }
+
+    /// The conversation of the own line `name`, which for an opening line is another name than its
+    /// own; none for a signature, and for a line this tab does not hold as its own.
+    pub fn line_of(&self, name: &str) -> Result<Option<String>, JsError> {
+        let name = crate::line_rows::name(name.to_owned(), "name")?;
+        let own = self.0.own();
+        Ok(own
+            .iter()
+            .find(|own| *own.node.name() == name)
+            .and_then(|own| own.node.conversation())
+            .map(str::to_owned))
     }
 
     /// The box's answer to the own write `name`: taken too for one this tab no longer holds as its own,

@@ -252,8 +252,8 @@ export const opened = (title: string): string => `(async (title) => {
   const at = new Date().toISOString().slice(0, 23);
   const sealed = lines.seal(JSON.stringify({ at, actor: me.actor, type: "Line", line: { type: "Open", title } }), crypto.getRandomValues(new Uint8Array(32)));
   if (sealed.type === "Unheld") throw new Error(sealed.why);
-  const conversation = sealed.conversation;
   lines.take_own(new TextDecoder().decode(lines.writing(sealed, "[]")));
+  const conversation = lines.line_of(JSON.parse(sealed.names)[0]);
   sealed.free();
   const [[line]] = JSON.parse(lines.unsent());
   const request = (r) => new Promise((ok, no) => { r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
