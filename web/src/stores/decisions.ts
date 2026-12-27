@@ -271,11 +271,11 @@ export namespace decisions {
     const heldIn = (e: journal.Entry<Place, Why>, { about }: Worded): HeldStore => {
       switch (about.type) {
         case "Todo":
-          return { type: "Chain", todo: about.todo }
+          return e.store.type === "Chain" ? { type: "Chain", chain: e.store.chain, todo: about.todo } : e.store
         case "NewTodo":
           return about
         case "Store":
-          return e.store.type === "Chain" ? { type: "Chain", todo: e.id } : e.store
+          return e.store.type === "Chain" ? { type: "Chain", chain: e.store.chain, todo: e.id } : e.store
       }
     }
     const heldAs = (e: journal.Entry<Place, Why>, standing: (words: Worded) => Held["standing"]): readonly Held[] => {

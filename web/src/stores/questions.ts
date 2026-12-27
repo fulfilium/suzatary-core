@@ -66,12 +66,12 @@ import primed from "../app/primed"
 
 export namespace questions {
   // Each act of `chain` the box has not taken or has refused, with the todo it was about; a write that names no todo is no act.
-  const heldIn = (chain: ChainStore): readonly Held[] => {
+  const heldIn = (name: string, chain: ChainStore): readonly Held[] => {
     const read = unsentIn(chain)
     const todos = new Map([...read.acts, ...read.refused].map((a): [string, string] => [a.name, a.todo]))
     return replicasync.held(chain).flatMap((h): readonly Held[] => {
       const todo = todos.get(h.name)
-      return todo === undefined ? [] : [{ store: { type: "Chain", todo }, name: h.name, standing: h.standing }]
+      return todo === undefined ? [] : [{ store: { type: "Chain", chain: name, todo }, name: h.name, standing: h.standing }]
     })
   }
 
@@ -505,7 +505,7 @@ export namespace questions {
             stores.owed(),
           ]).then(([a, b]) => a + b)
         case "Held":
-          return Promise.all([Promise.all(chains.held().map(c => chains.ready(c.name))), stores.decisions.held()]).then(([cs, decided]) => [...cs.flatMap(c => heldIn(c.store)), ...stores.held(), ...decided])
+          return Promise.all([Promise.all(chains.held().map(c => chains.ready(c.name))), stores.decisions.held()]).then(([cs, decided]) => [...cs.flatMap(c => heldIn(c.name, c.store)), ...stores.held(), ...decided])
         case "Blocks":
           return blocks.get(q.keys)
         case "KeepBlocks":

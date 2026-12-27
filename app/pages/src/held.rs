@@ -218,6 +218,7 @@ pub(crate) enum Standing {
 #[ts(rename = "HeldStore")]
 pub(crate) enum Store {
     Chain {
+        chain: String,
         todo: String,
     },
     /// A todo no object names yet, by its words.

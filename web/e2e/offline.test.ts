@@ -248,7 +248,7 @@ app.scene("a Done and a new todo made before the first copy of the list lands ar
   await tapped(app.page, rowDone(todo));
   await app.page.waitFor(`document.querySelector("#outbox summary")?.textContent === "1 not sent yet"`, { timeout: 8000 });
   await app.page.click("#outbox summary");
-  await app.page.waitFor(`document.getElementById("outbox").textContent.includes("waits for the first copy from the box.")`, { timeout: 8000 });
+  await app.page.waitFor(`document.getElementById("outbox").textContent.includes("A change to “Tapped before the first copy”: waits for the first copy from the box.")`, { timeout: 8000 });
   await photographed("phone-light-offline-firstcopy-2-kept");
   assert.equal(await heldObjects(), 0, "this device still holds nothing of the chain");
   assert.equal((await fold(app.page)).find((entry) => entry.todo === todo)?.state, "open", "nothing reached the box yet");

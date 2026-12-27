@@ -44,7 +44,7 @@ import syncing from "./shell/syncing";
 import readings from "./stores/readings";
 import heads from "./prodrome/heads";
 import { hearTheme, restoreTheme, theme } from "./app/theme";
-import { banner, store, wake } from "./app/store";
+import onscreen, { banner, store, wake } from "./app/store";
 import type { DeskLeaf, DeskSay, Login, OutboxStepped, ShellHeader, StreamLink, Talk, UnsentOutbox } from "./wire/generated/pages";
 import type { MePayload } from "./wire/generated/wire";
 import desk from "./shell/desk";
@@ -555,7 +555,11 @@ let telling = 0;
 // Every write the device holds that the box has not taken or has refused waits in one outbox, which draws the one mark.
 const tell = (): void => {
   if (glue === null) return;
-  const { outbox, mark, next, late } = desk.ask<OutboxStepped>(glue, { type: "Outbox", outbox: told, held: [...heldWrites()], now: Date.now() });
+  const held = heldWrites();
+  const f = store.state();
+  const named = new Set(held.flatMap((h) => (h.store.type === "Chain" ? [h.store.todo] : [])));
+  const rows = onscreen.loaded(f) ? f.entries.filter((e) => named.has(e.todo)) : [];
+  const { outbox, mark, next, late } = desk.ask<OutboxStepped>(glue, { type: "Outbox", outbox: told, held: [...held], chain: app.now().chain, rows, now: Date.now() });
   told = outbox;
   saidLate(late);
   outboxMark.draw(mark);
@@ -568,6 +572,7 @@ watchReplica(() => {
 });
 watchUnsent(() => leftLine.again());
 watchHeld(tell);
+store.subscribe(tell);
 storesync.watch(() => void readHeld().catch(() => {}));
 watchOthers(() => void readHeld().catch(() => {}));
 readings.watch(() => repaint(app.now()));
