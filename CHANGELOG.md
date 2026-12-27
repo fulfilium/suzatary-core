@@ -8,6 +8,13 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.2.45] - 2026-12-27
+
+- Completes `livechaintest`: The check before a release closes a todo that its list really has
+
+### Fixed
+- The two web tests of appending run over the repository's own chain, so a deploy's live half no longer fails on a todo your chain does not hold.
+
 ## [2.2.44] - 2026-12-27
 
 - Completes `tapbeforecopy`: A tap works before a new device has its own copy
