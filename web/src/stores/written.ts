@@ -29,9 +29,9 @@ export namespace written {
     readonly ready?: (names: readonly string[]) => Promise<uploads.Ready>
     // Whether its writes are signed; `Unknown` until the box has said, when nothing of it is posted.
     readonly signs: () => Signing
-    // The decisions the device kept for it spelled into it, before each hand-over: how many could not be made, which the
-    // pacer tries again. Only a store a person's decisions go to has one.
-    readonly settle?: () => Promise<number>
+    // The decisions the device kept for it spelled into it, before each hand-over: whether to settle again, which the
+    // pacer does. Only a store a person's decisions go to has one.
+    readonly settle?: () => Promise<boolean>
     readonly told?: { readonly seen: (literals: readonly string[]) => Promise<void>; readonly told: () => Promise<ReadonlySet<string>> }
     // A store whose refused and waiting writes a page draws beside the item they changed: the tab says none of them in a notice.
     readonly drawn?: true
@@ -49,8 +49,9 @@ export namespace written {
     // The signatures of every unsigned change of `name` the core holds, as moves the caller keeps in its own write.
     readonly signatures: (name: N) => Promise<Signed<Stepped>>
     // `events` written into `name` as this tab's own and kept in one frame with their signatures, so no reading holds
-    // them unsigned; throws, nothing held, where the frame was not kept.
-    readonly own: (name: N, store: Appends, events: readonly string[], kept: (frame: Uint8Array) => Promise<void>) => Promise<Signed<string> & { readonly changes: readonly string[] }>
+    // them unsigned; throws, nothing held, where the frame was not kept. `named` hears the name of each event's object, a
+    // twin's too, before the frame is kept, and nothing is held where it answers no.
+    readonly own: (name: N, store: Appends, events: readonly string[], named: (names: readonly string[]) => Promise<boolean>, kept: (frame: Uint8Array) => Promise<void>) => Promise<Signed<string>>
     // The objects `name` holds that the box has not taken, by name.
     readonly held: (name: N) => readonly string[]
     // What `name` holds unsent, signed and posted; an answer kept, a refusal said.
@@ -73,7 +74,8 @@ export namespace written {
   // The writes of a post as its answer names them: `[[name, turn]]`.
   const postOf = (posting: readonly Posted[]): string => JSON.stringify(posting.map(o => [o.hash, o.turn]))
   const READY: uploads.Ready = { type: "Ready" }
-  const Changes = d.arr(d.obj<{ hash: string; literal: string }>({ hash: d.str, literal: d.str }))
+  type Appended = { readonly names: readonly string[]; readonly made: readonly { readonly hash: string; readonly literal: string }[] }
+  const Appended = d.obj<Appended>({ names: d.arr(d.str), made: d.arr(d.obj<{ hash: string; literal: string }>({ hash: d.str, literal: d.str })) })
   // The worker has no window: its own timers.
   const TIMERS: clock.Timers = { now: () => Date.now(), set: (k, ms) => Number(setTimeout(k, ms)), clear: h => clearTimeout(h) }
 
@@ -93,7 +95,7 @@ export namespace written {
 
     const telling = new core.Telling()
     const told = async (e: Entry, made: ToTell): Promise<void> => {
-      if (e.settle === undefined) for (const sentence of made.said) say(sentence)
+      for (const sentence of made.said) say(sentence)
       if (made.seen.length > 0) await e.told?.seen(made.seen)
     }
 
@@ -137,12 +139,12 @@ export namespace written {
       for (const step of signed.made) await entry(name).stepped(step)
       if (signed.type === "Partly") throw new Error(signed.why)
     }
-    const own = async (name: N, store: Appends, events: readonly string[], kept: (frame: Uint8Array) => Promise<void>): Promise<Signed<string> & { readonly changes: readonly string[] }> => {
-      const changes = d.orThrow("changes", store.append(JSON.stringify(events)), Changes)
-      if (changes.length === 0) return { type: "Signed", made: [], changes: [] }
-      const signed = await signing(name, () => changes.map(c => c.hash), literal => literal)
-      await kept(store.writing(JSON.stringify([...changes.map(c => c.literal), ...signed.made])))
-      return { ...signed, changes: changes.map(c => c.hash) }
+    const own = async (name: N, store: Appends, events: readonly string[], named: (names: readonly string[]) => Promise<boolean>, kept: (frame: Uint8Array) => Promise<void>): Promise<Signed<string>> => {
+      const sealed = d.orThrow("changes", store.append(JSON.stringify(events)), Appended)
+      const signed: Signed<string> = sealed.made.length === 0 ? { type: "Signed", made: [] } : await signing(name, () => sealed.made.map(c => c.hash), literal => literal)
+      if (!(await named(sealed.names)) || sealed.made.length === 0) return { type: "Signed", made: [] }
+      await kept(store.writing(JSON.stringify([...sealed.made.map(c => c.literal), ...signed.made])))
+      return signed
     }
 
     // NO TURN IS HELD ACROSS A REQUEST: each post goes outside every turn and each answer settles in a turn of its own.
@@ -165,9 +167,9 @@ export namespace written {
       if (over.has(name) && over.get(name) !== entry(name).store.since() && held(name).length > 0) void handOver(name).catch(() => {})
     }
     const settledThenPosted = async (name: N): Promise<Ended> => {
-      const unmade = (await entry(name).settle?.()) ?? 0
+      const again = (await entry(name).settle?.()) ?? false
       const ended = await posted(name)
-      return unmade > 0 ? "Stopped" : ended
+      return again ? "Stopped" : ended
     }
     const posted = async (name: N): Promise<Ended> => {
       const e = entry(name)

@@ -45,8 +45,8 @@ use crate::pending::{Asks, Heard, Pending};
 use crate::places::{Place, Question};
 use crate::restore::{self, Ends, Restore, Restoring};
 use crate::runtime::{
-    self, Act, AppEffect, Context, Core, Effect, Gate, Input, Kept, Listening, Local, When, alert,
-    pressed,
+    self, Act, AppEffect, Context, Core, Effect, Gate, Input, Kept, Listening, Local, TodoWrite,
+    When, alert, pressed,
 };
 use crate::todoparts::{
     Acting, NEEDED_FIRST, Read, Standing, Verb, acts, begin, chips, conflicts, event_word,
@@ -565,9 +565,12 @@ impl Model {
         if !self.writes() {
             return Vec::new();
         }
-        let act = Act::Update {
+        let act = Act::Write {
             chain: self.chain.clone(),
-            update: Box::new(update),
+            when: When::Now,
+            write: TodoWrite::Update {
+                update: Box::new(update),
+            },
         };
         vec![runtime::act(Ask::Written { write: w }, act)]
     }

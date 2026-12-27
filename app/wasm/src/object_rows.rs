@@ -4,7 +4,7 @@
 use std::cell::OnceCell;
 use std::collections::BTreeMap;
 
-use prodrome_data::event::{Envelope, Hash, event_id, parse_envelope};
+use prodrome_data::event::{Envelope, Hash, parse_envelope};
 use prodrome_data::schema::Schema;
 use prodrome_wasm_exports::{Opening, Replica};
 use suzatary_lines::secretary::object_stores;
@@ -13,7 +13,6 @@ use suzatary_signatures::chain_skeleton::ChainHeader;
 use suzatary_skeleton::prints::Prints;
 use suzatary_skeleton::replica::Skeletal;
 use suzatary_store::replica::held::Node as _;
-use suzatary_store::replica::journal::Seen;
 use suzatary_store::replica::objects::Printed;
 use suzatary_store::replica::objects::{self, Move, Object, Objects};
 use suzatary_store::replica::writes::{Answer, Refusal};
@@ -26,7 +25,7 @@ use suzatary_store::replica::pull::Shape;
 use suzatary_store::replica::pulled::{Pulled, Since};
 use suzatary_store::replica::pulling::Lands;
 
-use crate::line_rows::{Step, hashes, prints, whole};
+use crate::line_rows::{Step, hash_list, hashes, prints, whole};
 use crate::pulls::{Puller, Stepped};
 use crate::rows::{Lack, Rows};
 use crate::{json, parsed, refused};
@@ -247,10 +246,11 @@ impl<E: Opened, N: Rows<E>, const SIGNATURES: bool> Store<E, N, SIGNATURES> {
         self.step(Objects::<N>::start_over)
     }
 
-    /// `[{hash, literal}]`: `events`, a JSON array of prints, each sealed as a `Change` over the
-    /// kept reading and the changes before it, made and not taken; none for a twin, unless the
-    /// twin is held refused for good: that object is handed back, so that [`Store::writing`]
-    /// starts its next turn. The replica takes them only through [`Store::writing`] and
+    /// `{names, made: [{hash, literal}]}`: `events`, a JSON array of prints, each sealed as a
+    /// `Change` over the kept reading and the changes before it, made and not taken. `names` holds
+    /// the name of each event's object, in the events' order, a twin's too. `made` leaves a twin
+    /// out, unless it is held refused for good: that object is handed back, so that
+    /// [`Store::writing`] starts its next turn. The replica takes them only through [`Store::writing`] and
     /// [`Store::apply`], once the caller kept the frame, so a move the device could not keep is
     /// not held either. A failed append leaves no reading kept, so the next question makes one
     /// afresh.
@@ -261,10 +261,12 @@ impl<E: Opened, N: Rows<E>, const SIGNATURES: bool> Store<E, N, SIGNATURES> {
             None => self.fresh().map_err(|e| refused(e.to_string()))?,
         };
         let mut changes = Vec::new();
+        let mut names = Vec::new();
         for event in &events {
             let appended =
                 prodrome_wasm_exports::append(&mut read, event, None).map_err(refused)?;
             let appended: Appended = parsed("append", &appended)?;
+            names.push(appended.hash.clone());
             changes.extend(appended.objects);
             changes.extend(
                 self.replica
@@ -280,12 +282,11 @@ impl<E: Opened, N: Rows<E>, const SIGNATURES: bool> Store<E, N, SIGNATURES> {
         if changes.is_empty() {
             self.read = OnceCell::from(Ok(read));
         }
-        json(
-            &changes
-                .iter()
-                .map(|o| serde_json::json!({ "hash": o.hash, "literal": o.text }))
-                .collect::<Vec<_>>(),
-        )
+        let made: Vec<_> = changes
+            .iter()
+            .map(|o| serde_json::json!({ "hash": o.hash, "literal": o.text }))
+            .collect();
+        json(&serde_json::json!({ "names": names, "made": made }))
     }
 
     /// `[[{hash, turn, literal, keys, uploads}]]`: the unsent, in posts the box takes whole; an object of a store
@@ -317,22 +318,15 @@ impl<E: Opened, N: Rows<E>, const SIGNATURES: bool> Store<E, N, SIGNATURES> {
         held_json(self.replica.held(), |o| !o.is_signature())
     }
 
-    /// `Seen` as JSON: what this replica says of the object that spells the event `event`, a
-    /// canonical print. It reads no register of the store, so it answers where a reading throws.
-    pub fn holds_event(&self, event: &str) -> Result<String, JsError> {
-        let id = Hash::of_bytes(event.as_bytes());
-        let schema = E::vocabulary();
-        let spelled = self
-            .replica
-            .own()
-            .filter(|o| o.answer != Answer::LetGo)
-            .find(|o| {
-                matches!(
-                    parse_envelope::<E>(&schema, o.node.literal()),
-                    Ok(Envelope::Change(change)) if event_id(change.event.as_ref()) == id
-                )
-            });
-        json(&spelled.map_or(Seen::Nowhere, |o| self.replica.seen(o.node.name())))
+    /// `[Seen]`: what this replica says of each object of `names`, a JSON array of hashes, in its
+    /// order. It reads no register of the store, so it answers where a reading throws.
+    pub fn seen(&self, names: &str) -> Result<String, JsError> {
+        json(
+            &hash_list(names, "names")?
+                .iter()
+                .map(|name| self.replica.seen(name))
+                .collect::<Vec<_>>(),
+        )
     }
 
     /// The box's answer to the post of `posted`, `[[<name>, <turn>], …]`.
@@ -965,8 +959,8 @@ macro_rules! objects_store {
             pub fn held_writes(&self) -> Result<String, wasm_bindgen::JsError> {
                 self.0.held_writes()
             }
-            pub fn holds_event(&self, event: &str) -> Result<String, wasm_bindgen::JsError> {
-                self.0.holds_event(event)
+            pub fn seen(&self, names: &str) -> Result<String, wasm_bindgen::JsError> {
+                self.0.seen(names)
             }
             pub fn unsigned(&self) -> Result<String, wasm_bindgen::JsError> {
                 self.0.unsigned()

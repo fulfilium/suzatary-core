@@ -1,6 +1,7 @@
 import type { Core, Named, Todos } from "../src/stores/core"
 import type { KeyStanding } from "../src/wire/generated/core"
-import type { ProvenanceRow, SpecNode, VerifiedPayload } from "../src/wire/generated/wire"
+import type { TodoWrite } from "../src/wire/generated/pages"
+import type { ProvenanceRow, SpecNode, Spelled, VerifiedPayload } from "../src/wire/generated/wire"
 import { objectsOf, standingIn } from "../src/stores/core"
 import payload from "../src/wire/generated/payload"
 import d from "../src/wire/decoder"
@@ -18,6 +19,10 @@ const asked = <T>(links: readonly Named[], ask: (todos: Todos) => T): T => {
     read.free()
   }
 }
+
+/** `links` and what each of `writes` makes over them in turn. */
+export const wrote = (links: readonly Named[], writes: readonly TodoWrite[], at: string, actor: string): readonly Named[] =>
+  writes.reduce((held, w) => [...held, ...asked(held, t => appended(t, spelled(t, w, at, actor).event))], links)
 
 export const verified = (links: readonly Named[]): VerifiedPayload =>
   d.orThrow("verify", asked(links, t => t.verify_history()), payload.VerifiedPayload)
@@ -37,7 +42,16 @@ export const appended = (todos: Todos, event: string): readonly Named[] =>
 /** A stored term as the JSON the core reads it to. */
 export const termOf = (literal: string): SpecNode => d.orThrow("term_json", core.term_json(literal), payload.SpecNode)
 
-export const keyAdded = (links: readonly Named[], actor: string, key: string): string => asked(links, t => t.key_added(actor, key))
+/** What `write` is over what `todos` holds. */
+export const spelled = (todos: Todos, write: TodoWrite, at: string, actor: string): Spelled =>
+  d.orThrow("spell", todos.spell(core.decide(JSON.stringify({ type: "Write", to: { chain: "life", zone: "UTC" }, write }), at, actor), "[]"), payload.Spelled)
+
+/** The event that completes `todo`, over what `todos` holds. */
+export const completed = (todos: Todos, todo: string, at: string, actor: string): string =>
+  spelled(todos, { type: "Lifecycle", todo, kind: "Completed", note: "" }, at, actor).event
+
+export const vouching = (links: readonly Named[], writes_as: string, key: string): string =>
+  asked(links, t => t.vouching(core.decide(JSON.stringify({ type: "Vouch", proposal: "p", note: "", writes_as, key }), "2026-09-02T12:00:00", "ada")))
 
 export const standingOf = (links: readonly Named[], root: string | null, actor: string, key: string): KeyStanding =>
   asked(links, t => standingIn(t, root, actor, key))

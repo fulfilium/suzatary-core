@@ -438,7 +438,7 @@ test("law: the inbox and the topics read from a warm load what they read cold, a
           const write = r.bool(0.7)
             ? { type: "Add" as const, target: `round:default/${r.int(4)}`, topic: r.pick(["travel", "work"]) }
             : { type: "Rename" as const, from: "travel", to: "trips" }
-          await tabs[i]!.ask({ type: "Topic", write, at: `2026-11-03T08:${String(10 + step).padStart(2, "0")}:00`, actor: "owner" })
+          await tabs[i]!.ask({ type: "Decide", chosen: { type: "Topic", write }, at: `2026-11-03T08:${String(10 + step).padStart(2, "0")}:00`, actor: "owner" })
           seen.writes += 1
           break
         }
@@ -482,7 +482,7 @@ test("what a device holds that the box has not taken is counted for the lease, a
   assert.equal(await t.ask({ type: "Owed" }), 0)
   down = true
   try {
-    await t.ask({ type: "Topic", write: { type: "Add", target: "round:default/0", topic: "travel" }, at: "2026-11-03T08:10:00", actor: "owner" })
+    await t.ask({ type: "Decide", chosen: { type: "Topic", write: { type: "Add", target: "round:default/0", topic: "travel" } }, at: "2026-11-03T08:10:00", actor: "owner" })
     assert.equal(await t.ask({ type: "Owed" }), 1, "a topic write the box has not taken is owed")
   } finally {
     down = false

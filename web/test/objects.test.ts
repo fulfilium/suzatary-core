@@ -251,6 +251,8 @@ test("the device's lock is waited for a bound alone: a holder that never lets go
       const answer = await ownlines.device("own/lines", async () => (ran++, "sealed"), 20)
       assert.equal(answer, "sealed", `held: ${held}`)
       assert.equal(ran, 1, "it runs once, under the lock or alone")
+      assert.deepEqual(await ownlines.granted("own/lines", async () => (ran++, "sealed"), 20), held ? { ran: "sealed" } : null)
+      assert.equal(ran, held ? 2 : 1, "work that needs the lock is left when another tab holds it")
     }
   } finally {
     if (was === undefined) Reflect.deleteProperty(globalThis.navigator, "locks")
