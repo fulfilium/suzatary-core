@@ -22,7 +22,7 @@ test("a report made from decisions that hold a note and a sealed value contains 
     note: NOTE,
     sealed: SEALED,
   } as UnmadeEntry
-  const sent = JSON.stringify(report.of({ version: "2.1.499", build: "abcd123" }, 0, counts, [held], { type: "Browser" }))
+  const sent = JSON.stringify(report.of("abcd123", 0, counts, [held], { type: "Browser" }))
   assert.ok(sent.includes("9f2c"), "the core's error is carried")
   for (const secret of [NOTE, SEALED]) assert.ok(!sent.includes(secret), `the report holds ${secret}`)
 })
@@ -35,7 +35,7 @@ test("the phone app's word is sent when it changes, and again after the box refu
   report.start({
     phone,
     decisions: { counts: async () => report.ZEROS, unmade: async () => [], changed: () => {} },
-    build: async () => ({ version: "2.1.499", build: "abcd123" }),
+    build: "abcd123",
     post: async r => {
       posted.push(r.app.type)
       if (refuses) throw new http.ApiError("not trusted", 403)
@@ -63,7 +63,7 @@ test("a word the app tells while the first report is being made is sent once", a
   report.start({
     phone,
     decisions: { counts: async () => report.ZEROS, unmade: async () => [], changed: () => {} },
-    build: async () => ({ version: "2.1.499", build: "abcd123" }),
+    build: "abcd123",
     post: async r => void posted.push(r.app.type),
     timers: { now: () => 0, set: k => due.push(k), clear: () => void due.pop() },
   })

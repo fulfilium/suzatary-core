@@ -482,6 +482,7 @@ fn repair(chain: &ChainDir, keys: &BoxKeys) -> anyhow::Result<()> {
 /// One line per registered key per private chain.
 fn list(instance: &Instance) -> anyhow::Result<()> {
     let registrar = instance.chains.first().policy.registrar();
+    let nodes = suzatary_io_local::nodes::Nodes::open(&instance.paths.nodes);
     for chain in instance.keeping().iter() {
         let dag: prodrome_dag::dag::Dag<suzatary_record::record::ChainEvent> = store_of(chain)
             .objects()
@@ -490,8 +491,17 @@ fn list(instance: &Instance) -> anyhow::Result<()> {
             .collect();
         let trust = Trust::of(&dag, &registrar);
         for (_, actor, key, standing) in trust.keys() {
+            let page = match nodes.page(key) {
+                Ok(None) => "no report".to_owned(),
+                Ok(Some(page)) => format!(
+                    "build {} reported {} UTC",
+                    page.build.as_str(),
+                    suzatary_base::day::instant_text(page.reported.0)
+                ),
+                Err(e) => e.to_string(),
+            };
             println!(
-                "{}\t{actor}\t{}\t{}",
+                "{}\t{actor}\t{}\t{}\t{page}",
                 chain.policy.name,
                 key.as_str(),
                 standing.as_str()

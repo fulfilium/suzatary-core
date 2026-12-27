@@ -106,9 +106,14 @@ export const unsent = (): UnsentRead => unsentNow.state().read
 export const unsentAt = (): At => unsentNow.state().writes
 export const watchUnsent = (listener: () => void): (() => void) => unsentNow.subscribe(() => listener())
 
+/** The fold on its way to the screen, or the last one that was. */
+let landing: Promise<unknown> = Promise.resolve()
+
 export const readUnsent = serial.of(async (): Promise<void> => {
   const chain = app.now().chain
   const { v: u, at } = await stood({ type: "Unsent", chain }, "Shell")
+  // A fold asked before a refusal and shown after it would take away again the row the refusal brought back.
+  await landing
   if (app.now().chain !== chain) return
   unsentNow.dispatch({ read: u, writes: remote.readAt(at, u) })
   void ask({
@@ -222,9 +227,16 @@ export function foldWhere(where: () => lanes.Lane): void {
 
 /**
  * The open chain's fold as the worker reads what stands of it, under the policy the box last said; false where it holds
- * nothing a pull landed, the worker could not read it, or the box's newer fold stays on screen.
+ * nothing a pull landed, the worker could not read it, or the box's newer fold stays on screen. One at a time and one
+ * queued.
  */
-export async function foldHeld(): Promise<boolean> {
+export const foldHeld: () => Promise<boolean> = serial.of(() => {
+  const shown = shownHeld()
+  landing = shown
+  return shown
+})
+
+async function shownHeld(): Promise<boolean> {
   const chain = app.now().chain
   try {
     const { v: listed, at } = await stood({ type: "List", chain, at: time.moment() }, folding())
@@ -270,16 +282,15 @@ async function showFold(listed: Extract<questions.Listed, { type: "Read" }>, cha
   return on.type === "Shown" && on.by.type === "Now" && on.by.reader.type === "Local"
 }
 
-/** The fold on screen follows the chain: every move of it is folded again, one fold at a time and one queued. */
-const refold = serial.of(() => foldHeld().then(() => undefined))
+// The fold on screen follows the chain: every move of it is folded again.
 watchReplica(() => {
-  void refold()
+  void foldHeld()
   void readUnsent()
   void readHeld().catch(() => {})
 })
 
 /** Before the first route and after a switch: the open chain read from what the worker restored. */
-export const restoreChain = (): Promise<void> => Promise.all([refold(), readUnsent(), readHeld()]).then(() => undefined)
+export const restoreChain = (): Promise<void> => Promise.all([foldHeld(), readUnsent(), readHeld()]).then(() => undefined)
 
 /**
  * The box's fold of the open chain, asked through `boxFolds` (so one ask serves every reader), then shown and kept. Rejects so

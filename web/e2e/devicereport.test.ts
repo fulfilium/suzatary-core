@@ -12,7 +12,7 @@ import { PHONE, SIGNED_POST, suite, WRITE_BASE } from "./harness";
 const app = await suite("devicereport", PHONE);
 
 const ZEROS = { kept: 0, unmade: 0, spelled: 0, signed: 0, sent: 0, awaiting_trust: 0 };
-const build = { version: "2.1.499", build: "abcd123" };
+const build = "abcd123";
 const unmade = {
   class: "unreadable",
   store: "inbox",
@@ -37,7 +37,7 @@ app.scene("a held unmade decision reaches the sources' health, and a report of z
   assert.equal(await post({ ...ZEROS, unmade: 3 }, [unmade]), 204);
   await app.page.waitFor(`document.querySelector('${line(key)}') !== null`, { timeout: 15000 });
   const said = await app.page.evaluate<string>(`document.querySelector('${line(key)}').textContent`);
-  assert.match(said, /2\.1\.499 \(abcd123\): 3 answers it could not make, the oldest since 2026-12-14 05:50 UTC: the Inbox store: the inbox does not read: object 9f2c/);
+  assert.match(said, /build abcd123: 3 answers it could not make, the oldest since 2026-12-14 05:50 UTC: the Inbox store: the inbox does not read: object 9f2c/);
 
   assert.equal(await post({ ...ZEROS, unmade: 1 }, [{ ...unmade, store: { chain: "life" }, error: "no parent" }]), 204);
   await app.page.waitFor(`document.querySelector('${line(key)}').textContent.includes("05:50 UTC: My todos: no parent")`, { timeout: 15000 });

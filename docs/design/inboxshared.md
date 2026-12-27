@@ -328,24 +328,26 @@ word. The `upgrade` in `objects.ts` empties every store when its version goes up
 
 **When the mover goes.** It is deleted when two things are true: 60 days have passed, and every trusted device that has
 reported in the last 60 days reports a build that has the mover. A phone in a drawer does not hold it back for ever.
-Today's report cannot say that: its `build` is what `/api/about` answers, which is the box's own build and not the
-page's. So the page's own number goes into the report first, in a small pull request. The deletion is a row of its own,
-filed with the move. The mover is one file, and nothing else reads an old form.
+The report names the build of the page that sends it, and `suzatary device list` prints it with the day of the last
+report. A build is a digest of the source, so two builds have no order. The day decides instead: the move raises the
+write contract, and the box takes no report from a page below it, so a report the box took since that deploy is of a
+page that has the mover. In two cases the day is not enough, and the build must be one the box served since the move: the
+box went back to an older version in the 60 days, or the browser sends no `Sec-Fetch-Site`, and then the box does not
+read the contract. The deletion is a row of its own, filed with the move. The mover is one file, and nothing else reads
+an old form.
 
 ## 7. What the library lacks
 
 In words that do not name this app. Those with a number are not in the library's note.
 
-- **L1. A history that began again.** A server may replace its history by a new beginning. The reviewer has proposed to
-  the library that this is another store, because its genesis has another name. What was taken in the old one is over.
-  What was never taken is said again in the new one, by the way in of L5.
-  **That does not cover this app's own migrations.** The decision `migrateforms` asks for one rewrite in place that
-  "renames only what must change": the object that changes, and each one that rests on it. The genesis rests on nothing,
-  so it keeps its name, and the names above it are new. The app has a mark for this today, the epoch, and pull request
-  630 is about such a rewrite. (`secretary migrate-scrub` is not one: it only adds objects.) Two ways are open. A
-  rewrite here also begins a new genesis, which renames every object. Or the library's report names a beginning that the
-  server can move while the genesis stays. I prefer the first: there is one word less in the library, and a rewrite of
-  the Inbox is rare. The tool that rewrites would have to do it by itself.
+- **L1. A history that began again.** A server may replace its history by a new beginning. For the library that is
+  another store, because its genesis has another name. What was taken in the old one is over. What was never taken is
+  said again in the new one, by the way in of L5.
+  **This covers the app's own migrations too.** Decided in review: a rewrite of a store that devices hold begins a new
+  genesis. Every object then has a new name, so no signature of a device holds in the new store, and the box's signed
+  snapshot over the new tips stands for them. The tool that rewrites belongs in the Prodrome, and does this by itself.
+  The chains of todos are not rewritten in place at all. The decision `migrateforms` asks for a rewrite that keeps the
+  genesis, so the pull request of the move revises it.
 - **L2. A judge that knows who signed.** A rule can depend on the key: "this key may not do that". The judge gets the
   event, what its writer saw and what the server has. It needs the signer too.
 - **L3. A write over a value, where the page holds the whole store.** Piece 1 gives a page the objects beneath a value.
@@ -477,4 +479,4 @@ saw.
 8. **The executor.** Yes, first of all, and simpler than I had it: always look before a mail is sent (section 3).
 
 Changed by the answer: a device that cannot keep a tap (section 2), a moved tap whose card nobody has (section 6), and
-what a card says when its `over` does not come (section 2). Still open: L1, with the finding about our own migrations.
+what a card says when its `over` does not come (section 2). L1 is decided: a rewrite begins a new genesis.

@@ -4,6 +4,7 @@
 //! answer. What its phone app said is kept beside that result, so a phone without
 //! notifications never reads as one that holds answers.
 
+use suzatary_base::page_build::PageBuild;
 use suzatary_cards::wire::cards::{PhoneApp, Said};
 use suzatary_health::health::{Failure, Held, Instant, Outcome};
 
@@ -24,6 +25,7 @@ impl DeviceReport {
 /// what its phone app said.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Reported {
+    pub build: PageBuild,
     pub outcome: Outcome,
     pub words: String,
     pub app: PhoneApp,
@@ -39,6 +41,7 @@ impl Reported {
     /// Reads `report`; the refusal says which field was wrong.
     pub fn of(report: &DeviceReport) -> Result<Self, String> {
         instant("at", &report.at)?;
+        let build = PageBuild::new(report.build.as_str())?;
         bounded(&report.app)?;
         if report.unmade.len() > DeviceReport::MOST_UNMADE {
             return Err(format!(
@@ -88,6 +91,7 @@ impl Reported {
             ),
             None => {
                 return Ok(Self {
+                    build,
                     outcome: Outcome::Succeeded,
                     words: String::new(),
                     app: report.app.clone(),
@@ -96,7 +100,8 @@ impl Reported {
         };
         Ok(Self {
             outcome: Outcome::Failed(Failure::Held { what: worst }),
-            words: format!("{} ({}): {said}", report.build.version, report.build.build),
+            words: format!("build {}: {said}", build.as_str()),
+            build,
             app: report.app.clone(),
         })
     }

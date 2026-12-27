@@ -598,21 +598,14 @@ pub struct Pairing {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(deny_unknown_fields)]
 pub struct DeviceReport {
-    pub build: DeviceBuild,
+    /// The build of the page that reports, which may be older than the one the box serves.
+    pub build: String,
     /// The device's clock, as every `at` is: UTC.
     pub at: String,
     pub holding: Holding,
     /// Oldest first, at most [`DeviceReport::MOST_UNMADE`].
     pub unmade: Vec<UnmadeEntry>,
     pub app: PhoneApp,
-}
-
-/// The build a device runs, as `GET /api/about` names it.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(deny_unknown_fields)]
-pub struct DeviceBuild {
-    pub version: String,
-    pub build: String,
 }
 
 /// How many decisions stand in each place on the device.

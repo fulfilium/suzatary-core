@@ -26,6 +26,7 @@ pub mod offsets;
 pub mod opaque;
 #[cfg(any(test, feature = "nothing"))]
 pub mod own;
+pub mod page_build;
 pub mod persona;
 pub mod reference;
 pub mod refusal;
