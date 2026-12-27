@@ -471,6 +471,7 @@ app.scene("Reply on a card opens the talk about it in the Inbox tab, and Back re
   assert.match(await app.page.evaluate<string>(tab), /Inbox/);
   await app.page.network(null);
   await app.page.resumeRequests();
+  await app.page.waitFor(`document.getElementById("stale").hidden`, { timeout: 30000 });
 
   await app.resize([1440, 900]);
   await app.page.evaluate(`document.querySelector('${reply}').scrollIntoView({ block: "center" })`);
@@ -480,5 +481,16 @@ app.scene("Reply on a card opens the talk about it in the Inbox tab, and Back re
   const beside = await app.page.evaluate<number>(top);
   assert.ok(Math.abs(beside - wide) < 4, `the card stays where it was read: ${String(wide)}, then ${String(beside)}`);
   await statePicture(app.page, "cardtalk", "wide");
+
+  await app.resize(PHONE);
+  await app.page.refuseObjects(["/objects"], "this device may not ask here");
+  await app.page.waitFor(`document.querySelector("#compose")?.value === ""`);
+  await app.page.type("#compose", "and a third");
+  await tapped(app.page, ".composesend");
+  await app.page.waitFor(`document.querySelector("#toast")?.textContent.includes("this device may not ask here")`, { timeout: 15000 });
+  await app.page.waitFor(`document.querySelector("#compose")?.value === "and a third"`, { timeout: 4000 });
+  await statePicture(app.page, "cardtalk", "refused");
+  await app.page.resumeRequests();
+  await openInbox(app.page, WRITE_BASE);
   await dismissed(`.inboxpage .proposal[data-conversation="${id}"]`, "e2e cleanup");
 });
