@@ -5,11 +5,13 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
+use ts_rs::TS;
 use wasm_bindgen::prelude::*;
 
 use suzatary_api::wire::WrittenName;
 use suzatary_base::chains::spoken;
 use suzatary_base::spelling::plural;
+use suzatary_signatures::wire::signatures::FailedChain;
 
 use crate::bars::label;
 use crate::object_rows::Standing;
@@ -38,43 +40,49 @@ impl Marks {
     }
 }
 
+/// What a reading leaves out.
+#[derive(Debug, Default, Serialize, Deserialize, TS)]
+pub(crate) struct Tips {
+    pub(crate) excluded: Vec<LeftObject>,
+}
+
+/// An object that is no object, and those resting on it, left out with it.
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct LeftObject {
+    pub(crate) name: String,
+    pub(crate) why: String,
+    pub(crate) resting: BTreeSet<String>,
+    /// Said only where a reset lets go of the object.
+    #[serde(default)]
+    pub(crate) cure: Option<ObjectCure>,
+}
+
 /// A reading's `tips` with the box's words and the cure `Reset` on each name it leaves out that the
 /// box refused, which a reset lets go of, and no signature counted among what rests on a name.
-pub(crate) fn cured(tips: &str, marks: &Marks) -> Result<String, String> {
-    let mut read: serde_json::Value = serde_json::from_str(tips).map_err(|e| e.to_string())?;
-    if let Some(left) = read
-        .get_mut("excluded")
-        .and_then(serde_json::Value::as_array_mut)
-    {
-        for out in left {
-            if let Some(resting) = out
-                .get_mut("resting")
-                .and_then(serde_json::Value::as_array_mut)
-            {
-                resting.retain(|n| n.as_str().is_none_or(|n| !marks.signatures.contains(n)));
-            }
-            if let Some(name) = out.get("name").and_then(serde_json::Value::as_str)
-                && let Some(why) = marks.refused.get(name)
-            {
-                out["why"] = why.as_str().into();
-                out["cure"] = serde_json::to_value(ObjectCure::Reset).map_err(|e| e.to_string())?;
-            }
+pub(crate) fn cured(tips: &str, marks: &Marks) -> Result<Tips, String> {
+    let mut read: Tips = serde_json::from_str(tips).map_err(|e| e.to_string())?;
+    for out in &mut read.excluded {
+        out.resting.retain(|name| !marks.signatures.contains(name));
+        if let Some(why) = marks.refused.get(&out.name) {
+            out.why.clone_from(why);
+            out.cure = Some(ObjectCure::Reset);
         }
     }
-    Ok(read.to_string())
+    Ok(read)
 }
 
 /// What a reset of its copy does for an object a reading left out: it lets go of it, as of one the
 /// box refused.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
 pub(crate) enum ObjectCure {
     Reset,
 }
 
 /// What a reader says of a copy it keeps; the sentence is the core's.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, TS)]
 #[serde(tag = "type", deny_unknown_fields)]
-enum Cause {
+pub(crate) enum Cause {
     /// A word about the copy, in the reader's words, which the device sees to by itself.
     Word { chain: String, why: String },
     /// The box answered with an earlier epoch than this device has heard from it.
@@ -84,7 +92,11 @@ enum Cause {
     /// A part of it (`what`) did not read and is kept aside.
     Aside { chain: String, what: String },
     /// This many acts on this todo chain were made on what the box no longer holds.
-    Stranded { chain: String, acts: usize },
+    Stranded {
+        chain: String,
+        #[ts(type = "number")]
+        acts: usize,
+    },
 }
 
 /// A copy this device keeps (`store/inbox`, `store/chain/life`), as a sentence names it.
@@ -171,15 +183,16 @@ impl Cause {
 }
 
 /// What the page tells the person, in words and by no object's name.
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, TS)]
 #[serde(tag = "type")]
-enum Notice {
+pub(crate) enum Notice {
     /// The box refused a change made here, for `why`; `resting` later ones wait on it, and a reset
     /// of `copy`, which holds `of`, lets go of them all. The page finds what the change was by its
     /// `name`.
     Refused {
         name: String,
         why: String,
+        #[ts(type = "number")]
         resting: usize,
         copy: String,
         of: String,
@@ -199,8 +212,8 @@ enum Notice {
 }
 
 /// One thing left out or said of a copy, by its name, for whoever looks into it in Settings.
-#[derive(Debug, Serialize)]
-struct Detail {
+#[derive(Debug, Serialize, TS)]
+pub(crate) struct Detail {
     name: String,
     why: String,
     resting: BTreeSet<String>,
@@ -225,36 +238,20 @@ pub(crate) struct Left {
     rows: BTreeSet<Cause>,
 }
 
-/// What a reader tells: `{objects, chains, rows}`.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+/// What a reader tells that its reading left out.
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[serde(deny_unknown_fields)]
-struct Told {
-    objects: Vec<ToldObject>,
-    chains: Vec<ToldChain>,
+pub(crate) struct Told {
+    objects: Vec<LeftObject>,
+    /// Each chain that did not read at all, so what refers into it is unpriced.
+    chains: Vec<FailedChain>,
     rows: Vec<Cause>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-struct ToldObject {
-    name: String,
-    why: String,
-    resting: BTreeSet<String>,
-    /// Said only where a reset lets go of the object; a reading that cannot refuse says nothing.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    cure: Option<ObjectCure>,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-struct ToldChain {
-    chain: String,
-    why: String,
-}
-
 /// `said` is the notices in one line, empty when there are none.
-#[derive(Serialize)]
-struct Printed {
+#[derive(Serialize, TS)]
+#[ts(rename = "Left")]
+pub(crate) struct Printed {
     said: String,
     notices: Vec<Notice>,
     details: Vec<Detail>,
@@ -481,13 +478,13 @@ mod tests {
             prop::collection::btree_set(pick(&NAMES), 0..3),
             prop::sample::select(vec![None, Some(ObjectCure::Reset)]),
         )
-            .prop_map(|(name, why, resting, cure)| ToldObject {
+            .prop_map(|(name, why, resting, cure)| LeftObject {
                 name,
                 why,
                 resting,
                 cure,
             });
-        let chain = (pick(&NAMES), pick(&WHYS)).prop_map(|(chain, why)| ToldChain { chain, why });
+        let chain = (pick(&NAMES), pick(&WHYS)).prop_map(|(chain, why)| FailedChain { chain, why });
         let cause = prop_oneof![
             (pick(&NAMES), pick(&WHYS)).prop_map(|(chain, why)| Cause::Word { chain, why }),
             pick(&NAMES).prop_map(|chain| Cause::Behind { chain }),

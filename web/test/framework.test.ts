@@ -1,5 +1,5 @@
 // The Prodrome's device host, `prodrome/`, names nothing of the application: the application's stores and databases reach it as
-// data. It may reach the algebra, IndexedDB, the decoders and the framework's timing measure.
+// data. It may reach the algebra, IndexedDB, the decoders, what the core's machines say (printed from the Rust), and the framework's timing measure.
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -8,7 +8,7 @@ import { dirname, join } from "node:path";
 
 const SRC = "web/src";
 
-const DEVICE = [/^prodrome\//, /^algebra\//, /^app\/idb\.ts$/, /^prosopon\/measure\.ts$/, /^wire\/decoder\.ts$/];
+const DEVICE = [/^prodrome\//, /^algebra\//, /^app\/idb\.ts$/, /^prosopon\/measure\.ts$/, /^wire\/decoder\.ts$/, /^wire\/generated\/(machines|spoken)\.ts$/];
 
 const filesOf = (dir: string): string[] => readdirSync(join(SRC, dir)).filter((f) => f.endsWith(".ts") && !f.endsWith(".d.ts")).map((f) => `${dir}/${f}`);
 

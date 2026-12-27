@@ -8,9 +8,9 @@ import app from "../app/app"
 
 export namespace pages {
   type Routes = { readonly [K in Route["type"]]: Extract<Route, { readonly type: K }> }
-  export type Table = { readonly [K in keyof Routes]: (s: Routes[K], at: program.Around) => Draw | Promise<Draw> }
+  type Table = { readonly [K in keyof Routes]: (s: Routes[K], at: program.Around) => Draw | Promise<Draw> }
 
-  export const table: Table = {
+  const table: Table = {
     // A share opens the list with its sheet up; the list reads the route itself (`Local::Route`).
     todos: (_, at) => list(at),
     add: (_, at) => list(at),

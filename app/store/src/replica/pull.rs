@@ -11,6 +11,8 @@
 use std::collections::BTreeSet;
 
 use prodrome_data::event::Hash;
+use serde::Serialize;
+use ts_rs::TS;
 
 use crate::replica::pulled::{Ask, MOST_TIPS, Piece, Pulled, Since};
 use crate::replica::pulling::Lands;
@@ -39,7 +41,8 @@ pub enum Settles {
 }
 
 /// Which of the store's own work a [`Effect::Settle`] runs.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
+#[ts(rename = "PullWork")]
 pub enum Work {
     BeforeLanding,
     AfterLast,
@@ -260,7 +263,8 @@ pub enum Folded {
     Failed,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
+#[ts(rename = "PullTimer")]
 pub enum Timer {
     Again,
     Quiet,
@@ -424,9 +428,16 @@ pub enum Epoch {
     WentBack,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
+#[serde(tag = "type")]
+#[ts(rename = "PullBar")]
 pub enum Bar {
-    Piece { size: u64, weight: u64 },
+    Piece {
+        #[ts(type = "number")]
+        size: u64,
+        #[ts(type = "number")]
+        weight: u64,
+    },
     Pulled,
 }
 

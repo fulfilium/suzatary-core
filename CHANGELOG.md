@@ -8,6 +8,33 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.2.47] - 2026-12-27
+
+- Completes `journalall1`: Everything you change on a device goes through one place before it's sent
+
+### Changed
+- The mark of a change that is not sent yet names the todo by its title.
+- "Did it" on a recurring todo can be undone for five seconds, from the notice on every page and from its
+  row in "Settled today". The box gets it after that.
+- A message, a rename or a stop in a conversation waits on the device as every other change does: it survives a reload,
+  and is sent once.
+
+### Fixed
+- After the tap that starts a sign-in, the card that takes its code is drawn as soon as the page has read it, in
+  Settings, the Inbox and the conversation. It could wait behind "1 update, Show".
+- A change the box refuses puts its row back in the list with the box's reason. The page could take the change for sent
+  when it read the list while the change was being kept, and then the refusal showed only as an update to open.
+
+## [2.2.46] - 2026-12-27
+
+### Fixed
+- The Android app gets its address for notifications on phones with a new Google Play services, which gave no answer to the way the app asked before. Update the app for it.
+- When Google gives the phone no address, Settings says Google's own reason.
+- The list of what is not sent yet stays open when you open it. It could close again at once.
+- Reply on a card opens the talk about that card in the tab you are in, with the card and its buttons on top, and Back returns to the card where you left it. A link to a card reads as the card's title, and what you type about one thing stays with that thing.
+- The Secretary tab opens where you left it, and Back returns to your place in a todo opened from another todo and near the end of a long page.
+- After you send a question, "Thinking" no longer shows for a moment with the time since your last question. It shows once the page holds the new question, and counts from it.
+
 ## [2.2.45] - 2026-12-27
 
 - Completes `livechaintest`: The check before a release closes a todo that its list really has

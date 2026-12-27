@@ -8,7 +8,7 @@
 
 import assert from "node:assert/strict"
 
-import { FAST_4G, PHONE, STEP_MS, suite, trustThisDevice, required } from "./harness"
+import { FAST_4G, PHONE, STEP_MS, suite, trustThisDevice, required, FORGET_COPY } from "./harness"
 import { placed } from "./longtasks"
 
 const LINES_BASE = required("E2E_BASE_LINES")
@@ -44,7 +44,7 @@ const NAMED = `(async () => {
 // A device that holds nothing, its first load throttled.
 const cold = async (n: string): Promise<void> => {
   await app.page.navigate(`${LINES_BASE}/manifest.webmanifest`)
-  await app.page.evaluate(`new Promise((ok) => { const r = indexedDB.deleteDatabase("suzatary"); r.onsuccess = r.onerror = r.onblocked = () => ok(true) })`)
+  await app.page.evaluate(FORGET_COPY)
   await trustThisDevice(app.page, LINES_BASE, LINES_INSTANCE)
   await app.page.attachWorkers()
   await app.page.network(FAST_4G)

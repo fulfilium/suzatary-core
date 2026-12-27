@@ -114,6 +114,7 @@ impl Forms<Level> {
                         Act::Write {
                             chain: chain.to_owned(),
                             when: When::Now,
+                            hold_ms: 0,
                             write: TodoWrite::Level {
                                 level: Box::new(levelled),
                             },

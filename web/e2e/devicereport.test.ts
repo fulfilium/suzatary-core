@@ -1,8 +1,8 @@
 /**
  * A trusted device that holds an answer it could not make says so to the box: the report is signed by the device key,
  * the box joins it into the sources' health, and Settings draws one line for the device, in the box's words and with
- * none of the device's. A report of zeros ends the line. The device's own decision journal is not built yet, so the
- * report is posted as the worker would send it from that journal.
+ * none of the device's. A report of zeros ends the line. The report is posted as the worker sends it from the journal
+ * (`decisions.unmade`).
  */
 
 import assert from "node:assert/strict";
@@ -38,6 +38,9 @@ app.scene("a held unmade decision reaches the sources' health, and a report of z
   await app.page.waitFor(`document.querySelector('${line(key)}') !== null`, { timeout: 15000 });
   const said = await app.page.evaluate<string>(`document.querySelector('${line(key)}').textContent`);
   assert.match(said, /2\.1\.499 \(abcd123\): 3 answers it could not make, the oldest since 2026-12-14 05:50 UTC: the Inbox store: the inbox does not read: object 9f2c/);
+
+  assert.equal(await post({ ...ZEROS, unmade: 1 }, [{ ...unmade, store: { chain: "life" }, error: "no parent" }]), 204);
+  await app.page.waitFor(`document.querySelector('${line(key)}').textContent.includes("05:50 UTC: My todos: no parent")`, { timeout: 15000 });
 
   assert.equal(await post(ZEROS, []), 204);
   await app.page.waitFor(`document.querySelector('${line(key)}') === null`, { timeout: 15000 });

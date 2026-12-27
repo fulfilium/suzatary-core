@@ -6,12 +6,11 @@
 // and asks.
 
 import type { ChainStore, Core, Todos } from "./core"
-import type { KeyStanding, SyncTold } from "../wire/generated/core"
-import { boxHeadsIn, policyOf, standingIn } from "./core"
+import type { ChainStanding, SyncTold, Told } from "../wire/generated/core"
+import { boxHeadsIn, policyOf, standingIn, unsentIn } from "./core"
 import content from "../prodrome/content"
 import literals from "./literals"
 import { DEVICE } from "./objects"
-import type excluded from "./excluded"
 import copies from "./copies"
 import replicalog from "../prodrome/replicalog"
 import replicasync from "../prodrome/replicasync"
@@ -44,7 +43,7 @@ export namespace chainsync {
     | { readonly type: "Wrote"; readonly names: readonly string[] }
 
   type Effects = {
-    readonly told: (reader: string, left: excluded.Told) => void
+    readonly told: (reader: string, left: Told) => void
     readonly said: (s: Said) => void
     readonly refused: (why: string) => void
     // A chain's content fetch moved, or ended.
@@ -82,8 +81,8 @@ export namespace chainsync {
     // The reading of `c`, made once for each mark of its store and let go when the mark moves: every reader of the chain shares
     // it, so a question that reads it twice in one mark builds it once.
     readonly todos: (c: Chain) => Todos
-    // What `key` is to `actor` in `name`, read from what stands; none where the box names no root.
-    readonly standing: (name: string, actor: string, key: string) => Promise<KeyStanding | null>
+    // What `key` is to `actor` in `name`.
+    readonly standing: (name: string, actor: string, key: string) => Promise<ChainStanding>
     // `name`'s unsent writes `shown` let go and the chain taken again from the box; what the reset could not do. Refused
     // while it holds an unsent write the reader was not shown.
     readonly reset: (name: string, shown: ReadonlySet<string>) => Promise<readonly string[]>
@@ -91,7 +90,6 @@ export namespace chainsync {
     readonly elsewhere: (name: string, was: readonly string[], now: readonly string[]) => readonly string[]
   }
 
-  const Losses = d.json(d.obj<{ losses: string[] }>({ losses: d.arr(d.str) }))
   const Names = d.json(d.arr(d.str))
   // A signature is this tab's when the change it signs is, as the core reads what signs what.
   const signaturesMade = (c: Chain): void => {
@@ -218,11 +216,8 @@ export namespace chainsync {
       return memo(c.store.version(), () => c.store.todos())
     }
 
-    const standing = async (name: string, actor: string, key: string): Promise<KeyStanding | null> => {
-      const c = await readable(name)
-      const root = policyOf(c.store)?.root ?? null
-      return root === null ? null : standingIn(todos(c), root, actor, key)
-    }
+    const standing = async (name: string, actor: string, key: string): Promise<ChainStanding> =>
+      standingIn((await readable(name)).store, actor, key)
 
     const lends = (name: string): decisions.Lends => {
       const c = of1(name)
@@ -232,16 +227,15 @@ export namespace chainsync {
         restored: c.sync.sync.restored,
         landed: c.sync.sync.landed,
         seen: names => c.store.seen(names),
-        own: async (events, named) => {
-          whole.readsWhole()
-          return writes.own(name, c.store, events, named, frame => c.sync.kept(frame))
-        },
         mine: names => {
           const fresh = names.filter(n => !c.made.has(n))
           for (const n of fresh) c.made.add(n)
           if (fresh.length > 0) fx.said({ type: "Wrote", names: fresh })
         },
-        planner: async decision => {
+        planner: decisions.planned(async (events, named) => {
+          whole.readsWhole()
+          return writes.own(name, written.appended(c.store, events), named, frame => c.sync.kept(frame))
+        }, async decision => {
           whole.readsWhole()
           const reading = todos(c)
           const untrusted = JSON.stringify(policyOf(c.store)?.untrusted ?? [])
@@ -250,7 +244,7 @@ export namespace chainsync {
             const { event, follows } = d.orThrow("a change of a todo", reading.spell(decision, untrusted), payload.Spelled)
             return [event, ...follows]
           }
-        },
+        }),
       }
     }
     const first = async (): Promise<Todos> => {
@@ -269,9 +263,7 @@ export namespace chainsync {
     const reset = async (name: string, shown: ReadonlySet<string>): Promise<readonly string[]> => {
       const c = await ready(name).catch(() => of1(name))
       return c.sync.resetAfter(async () => {
-        const read = Losses(c.store.unsent_reading())
-        if (read.type === "Error") return [`the core's unsent reading: ${read.e}`]
-        const losses = read.v.losses
+        const losses = unsentIn(c.store).losses
         const unshown = losses.filter(l => !shown.has(l)).length
         if (unshown > 0) return [`this browser kept ${unshown} more unsent ${unshown === 1 ? "act" : "acts"} since the reset was offered, so nothing was reset: look again at what it loses`]
         // The decision goes before its objects, or the next settling would spell it again. One that no object spells yet

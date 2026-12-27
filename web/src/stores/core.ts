@@ -17,33 +17,39 @@ import payload from "../wire/generated/payload";
 import answers from "../wire/generated/answers";
 import type {
   Ahead,
-  AnsweredBlock,
   Answered,
+  AnsweredBlock,
   AskedCopy,
   AskedWindow,
   BarLine,
   Drawing,
-  KeyStanding,
+  ChainStanding,
   Lacking,
   Lacks,
+  Left,
+  LeftObject,
   Listing,
   Moved,
+  MovedLines,
   OnTable,
   Plan,
+  Policy,
   Recorded,
   Relisting,
   Step,
   SyncTold,
+  Told,
+  UnsentWrites,
   WindowSaid,
-  Words,
   Worded,
+  Words,
 } from "../wire/generated/core";
 import text from "../wire/text";
 import content from "../prodrome/content";
 import type { Fetches } from "../prodrome/content";
 import type { Pulls, Stepped } from "../prodrome/replicasync";
 import excluded from "./excluded";
-import type { Days, GroupedWindow, Offset, Unsent, UnsentRead } from "../wire/generated/pages";
+import type { Days, GroupedWindow, Offset } from "../wire/generated/pages";
 
 /** The glue's own surface, named by the Rust names; `loadCore` casts the import to it. */
 export interface Core {
@@ -79,8 +85,6 @@ export interface Core {
   own_lines_join: (a: string, b: string) => string;
   /** The own lines' row with the records of the prints `free` (`[<print>]`) let go. */
   own_lines_let_go: (lines: string, free: string) => string;
-  /** The asks the own lines' row `lines` keeps beside the lines `names` (`[<name>]`): `[{name, line, at, actor}]`. */
-  own_lines_asked: (lines: string, names: string) => string;
   /** Two rows of a set of texts, `{literals}`, joined: their union. */
   own_set_join: (a: string, b: string) => string;
   /** The told set's row, `{literals}`, kept to the keys of the records the own lines' row `lines` keeps. */
@@ -136,8 +140,6 @@ export interface Todos {
   /** The name a trusted device signs to vouch as a decision says (SPEC law 42). */
   vouching: (decision: string) => string;
   append: (event: string, genesis: string | null) => string;
-  /** `trusted`, `untrusted` or `revoked` under `root`. */
-  standing: (root: string | null, actor: string, key: string) => string;
   provenance: (root: string | null) => string;
   free: () => void;
 }
@@ -223,6 +225,8 @@ export interface ChainStore extends Replicated, Written, Literals {
   policy: () => string;
   /** Whether the box holds all of it, and it all the box said it holds. */
   settled: () => boolean;
+  /** A `ChainStanding`: what `key` is to `actor` here. */
+  key_standing: (actor: string, key: string) => string;
   /** The heads the box last said, JSON, or `null` before it spoke. */
   box_heads: () => string;
   /** The page's `Unsent` reading, printed. */
@@ -276,47 +280,35 @@ export interface Linker {
 
 // A chain the box has not yet said whom it believes, or one still waiting for objects, is not held, and leaves nothing
 // out of a reading: its own reading answers that it is not held, and the sync mark says what it waits for.
-const Held = (chain: string): d.Decoder<excluded.Told> =>
-  d.alt(
-    d.map(d.lit("Unheld"), () => excluded.NOTHING),
-    d.alt(
-      d.map(obj<{ why: string }>({ why: str }), (h) => excluded.told(excluded.NONE, [{ chain, why: h.why }])),
-      d.map(Tipped, (t) => excluded.told(t.excluded)),
-    ),
-  );
-
-export function holdIn(chains: Chains, name: string, chain: ChainStore): excluded.Told {
-  return orThrow("hold", chains.hold_chain(name, chain), Held(name));
+export function holdIn(chains: Chains, name: string, chain: ChainStore): Told {
+  const held = orThrow("hold", chains.hold_chain(name, chain), answers.ChainHeld);
+  switch (held.type) {
+    case "Unheld":
+      return excluded.NOTHING;
+    case "Failed":
+      return excluded.told(excluded.NONE, [{ chain: name, why: held.why }]);
+    case "Read":
+      return excluded.told(held.excluded);
+  }
 }
 
 /** What the box said a chain is read under, none before it spoke. */
-type Policy = { readonly untrusted: readonly string[]; readonly root: string | null };
-const PolicyOf = d.nullable(d.obj<Policy>({ untrusted: d.arr(d.str), root: d.nullable(d.str) }));
-export const policyOf = (chain: ChainStore): Policy | null => orThrow("policy", chain.policy(), PolicyOf);
+export const policyOf = (chain: ChainStore): Policy | null => orThrow("policy", chain.policy(), d.nullable(answers.Policy));
 
 /** The heads the box last said of a chain, none before it spoke. */
 export const boxHeadsIn = (chain: ChainStore): readonly string[] | null => orThrow("box_heads", chain.box_heads(), d.nullable(d.arr(d.str)));
 
 /** What the tab wrote that the box has not taken, as the page draws it. */
-const UnsentAct = d.oneOf<Unsent>({ Sending: null, AwaitingTrust: null });
-const UnsentOf = d.obj<UnsentRead>({
-  todos: d.rec(UnsentAct),
-  acts: d.arr(d.obj<UnsentRead["acts"][number]>({ todo: d.str, name: d.str, at: d.str })),
-  refused: d.arr(d.obj<UnsentRead["refused"][number]>({ name: d.str, turn: d.num, words: d.str, todo: d.str, why: d.str })),
-  stranded: d.num,
-  losses: d.arr(d.str),
-  waiting: d.num,
-});
-export const unsentIn = (chain: ChainStore): UnsentRead => orThrow("unsent", chain.unsent_reading(), UnsentOf);
+export const unsentIn = (chain: ChainStore): UnsentWrites => orThrow("unsent", chain.unsent_reading(), answers.UnsentWrites);
 
 export const orderIn = (chain: ChainStore, a: readonly string[], b: readonly string[]): Order =>
   orThrow("order", chain.order(JSON.stringify(a), JSON.stringify(b)), payload.Order);
 
-/** A line this tab sealed: the move of its own lines (as a `Stepped` reads), its name and its conversation. */
-export interface Sealed extends Stepped {
+/** Lines sealed with their keys and held nowhere yet: their names (`[<name>]`, the one asked for first). */
+export interface Sealed {
   readonly type: "Sealed";
-  readonly name: string;
-  readonly conversation: string;
+  readonly names: string;
+  free: () => void;
 }
 
 /** Nothing sealed, for a cause a pull may cure, in that cause's sentence. */
@@ -329,15 +321,23 @@ interface Unheld {
 /** The lines a tab holds; a slot without its key reads as missing. What this tab wrote is handed over as every
  * store a tab writes is (`written`), each step of it the device's record of the own lines. */
 export interface Lines extends Written, Refusable, Pulls {
-  /** `asked` sealed by `actor` at `at`, its keys drawn from `entropy`: kept unsent and read at once; or, where a pull
-   * may cure what kept it from being sealed, that cause's sentence. */
-  seal: (asked: string, at: string, actor: string, entropy: Uint8Array) => Sealed | Unheld;
+  /** The line a kept decision asks for, sealed with keys drawn from `entropy`; or, where a pull may cure what kept it
+   * from being sealed, that cause's sentence. */
+  seal: (decision: string, entropy: Uint8Array) => Sealed | Unheld;
+  /** The device's record that holds `sealed` and `signatures` (`[<literal>]`). */
+  writing: (sealed: Sealed, signatures: string) => Uint8Array;
+  /** The device's record that lets go of the own lines `names` (`[<name>]`). */
+  let_go: (names: string) => Uint8Array;
+  /** `[Seen]`: what this tab knows of each own line of `names`. */
+  seen: (names: string) => string;
   /** The device's record of own lines taken: `{moved, unread, fresh}`, `fresh` how many were new here or raised an answer. */
   take_own: (records: string) => string;
   /** `[{hash, literal, line}]`: each own write the box took, by its answer or by the rows. */
   own_taken: () => string;
   /** `[<name>, …]`: the own lines the box does not hold that rest on a line a later epoch removed and nobody acted on, each after those it rests on; none until the rows are whole. */
   stranded: () => string;
+  /** The conversation of an own line; an opening line's is another name than its own. */
+  line_of: (name: string) => string | undefined;
   /** The box's answer to an own line: `"Unsent"`, `{"Refused": {kind, reason}}` or `"Taken"`. */
   answer: (name: string) => string;
   /** The person acted on the refusals of the own lines `[<name>]`: what it moved. */
@@ -430,9 +430,6 @@ export interface TopicReading {
   free: () => void;
 }
 
-/** Not an `ApiError`: an API failure means ask again, a core failure means fall back and say so. */
-export class CoreError extends Error {}
-
 interface Glue extends Core {
   default: (init: { module_or_path: WebAssembly.Module }) => Promise<unknown>;
 }
@@ -449,14 +446,14 @@ export const instantiate = async (module: Promise<WebAssembly.Module>): Promise<
   } catch (error: unknown) {
     // Loaded only on a failure, so the worker's bundle, which reads no page, evaluates none of the page's modules.
     void import("../app/beacon").then((b) => b.default.tell("core", error));
-    throw new CoreError(`the core could not be loaded: ${String(error)}`);
+    throw new Error(`the core could not be loaded: ${String(error)}`);
   }
 };
 
 export const unansweredOf = (core: Core, asks: AskStore, proposals: Proposals, lines: Lines, at: string): readonly string[] =>
   orThrow("unanswered", core.unanswered(asks, proposals, lines, at), d.arr(d.str));
 
-const { str, arr, obj, orThrow } = d;
+const { str, arr, orThrow } = d;
 export interface Named {
   hash: string;
   literal: string;
@@ -465,8 +462,6 @@ export interface Named {
 export function objectsOf(links: readonly Named[]): string {
   return JSON.stringify(links.map((link) => ({ hash: link.hash, text: link.literal })));
 }
-
-const Tipped = obj<{ excluded: excluded.T }>({ excluded: excluded.decoder });
 
 /** Todo `id`'s thirty days at `at`, to the millisecond, priced through `chains` as a row of `chain`. */
 export const thirtyOf = (todos: Todos, chains: Chains, untrusted: readonly string[], chain: string, id: string, at: string): text.Text<Days> =>
@@ -487,9 +482,8 @@ export function signedObject(core: Core, object: string, key: string, signature:
   return orThrow("signed", core.signed(object, key, signature), d.map(payload.SignedObject, (o) => ({ hash: o.hash, literal: o.text })));
 }
 
-export function standingIn(todos: Todos, root: string | null, actor: string, key: string): KeyStanding {
-  return orThrow("standing", JSON.stringify(todos.standing(root, actor, key)), answers.KeyStanding);
-}
+export const standingIn = (chain: ChainStore, actor: string, key: string): ChainStanding =>
+  orThrow("standing", chain.key_standing(actor, key), answers.ChainStanding);
 
 /** What a decision is about and the words typed for it. */
 export const wordedOf = (core: Core, decision: string): Worded => orThrow("worded", core.decision_worded(decision), answers.Worded);
@@ -502,17 +496,17 @@ export interface Window {
 
 const shown = (n: number | undefined): string | undefined => (n === undefined ? undefined : String(n));
 
-export const excludedOf = (s: { tips: () => string }): excluded.T => orThrow("tips", s.tips(), Tipped).excluded;
-export const linesLeft = (lines: Lines): excluded.T => orThrow("excluded", lines.excluded(), Tipped).excluded;
+export const excludedOf = (s: { tips: () => string }): LeftObject[] => orThrow("tips", s.tips(), answers.Tips).excluded;
+export const linesLeft = (lines: Lines): LeftObject[] => orThrow("excluded", lines.excluded(), answers.Tips).excluded;
 
 /** What every reader left out once `reader` told `left`, or `null` when that did not move (`app/wasm/src/left_out.rs`). */
 interface LeftOut {
   told: (reader: string, left: string) => string | undefined;
   free: () => void;
 }
-export const toldIn = (l: LeftOut, reader: string, left: excluded.Told): excluded.Left | null => {
+export const toldIn = (l: LeftOut, reader: string, left: Told): Left | null => {
   const all = l.told(reader, JSON.stringify(left));
-  return all === undefined ? null : orThrow("left out", all, excluded.leftDecoder);
+  return all === undefined ? null : orThrow("left out", all, answers.Left);
 };
 
 /** The worker's table of rendered blocks, and the rules over the device's rows (`app/wasm/src/memo.rs`). */
@@ -628,7 +622,7 @@ export const lacksIn = (held: Lines, scope: SkeletonScope): Lacks =>
 /** Every dead key held: what a purge forgets. */
 export const owedOf = (lines: Lines, told: readonly string[]): readonly string[] => orThrow("owed", lines.owed(JSON.stringify(told)), arr(str));
 
-export const movedOf = (said: string): "All" | readonly string[] => orThrow("moved", said, d.alt(d.lit("All"), arr(str)));
+export const movedOf = (said: string): MovedLines => orThrow("moved", said, answers.MovedLines);
 
 export const planOf = (lines: Lines, quota: number | undefined): Ahead =>
   orThrow("plan", lines.plan(quota), answers.Ahead);
@@ -674,7 +668,7 @@ export const holdAdmitted = (lines: Lines, rows: readonly content.Admitted[]): r
   orThrow("held", lines.hold_admitted(objectsOf(rows.map(content.rowOf)), "[]"), arr(str));
 
 /** Literals the content's admission checked, held by a store of skeleton nodes: the one caller of its `hold`. What it moved. */
-export const holdLiterals = (store: Literals, rows: readonly content.Admitted[]): "All" | readonly string[] =>
+export const holdLiterals = (store: Literals, rows: readonly content.Admitted[]): MovedLines =>
   movedOf(store.hold(JSON.stringify(rows.map(content.rowOf).map((r) => ({ hash: r.hash, text: r.literal }))), "[]"));
 
 /** The literals a store's core holds of `names` let go. */

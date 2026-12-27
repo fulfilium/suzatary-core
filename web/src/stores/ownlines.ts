@@ -1,6 +1,6 @@
 // What this tab wrote to the lines, kept by the device until the box serves it back, in a row of the rows' store: a
 // snapshot of another build and a reset of the lines drop the lines' log and never an own line. A database upgrade
-// (`objects`) empties this store too, so a line the box has not served back is lost with it. Every rule of the
+// (`objects`) empties this store too, and the journal then spells its decisions' lines again. Every rule of the
 // own rows is the core's: their joins, the told set's keys and the trims.
 
 import type { Rows } from "./objects"
@@ -12,23 +12,18 @@ import d from "../wire/decoder"
 
 export namespace ownlines {
   // The core's record of one own line or signature (`own_row::Record`).
-  export type Kept = { readonly literal: string; readonly keys: Readonly<Record<string, string>>; readonly answer: unknown; readonly asked?: Asked | null }
-  // What the page asked the tab to seal (the line's JSON, the instant, the actor), kept beside the first line it sealed.
-  type Asked = { readonly line: string; readonly at: string; readonly actor: string }
-  // An ask the row keeps, named by the line it sealed.
-  type Ask = Asked & { readonly name: string }
+  export type Kept = { readonly literal: string; readonly keys: Readonly<Record<string, string>>; readonly answer: unknown }
   type Row = { readonly records: readonly Kept[] }
   // A row that is a set of texts (`literals::Literals`).
   type Texts = { readonly literals: readonly string[] }
 
   // The core's rules of the rows (`core.ts`), each of a row and a JSON argument; each throws where they do not read.
   type Rule = (a: string, b: string) => string
-  export type Rules = { readonly own_lines_join: Rule; readonly own_set_join: Rule; readonly own_seen_trim: Rule; readonly own_lines_let_go: Rule; readonly own_lines_asked: Rule }
+  export type Rules = { readonly own_lines_join: Rule; readonly own_set_join: Rule; readonly own_seen_trim: Rule; readonly own_lines_let_go: Rule }
 
   const NAME = "own/lines"
 
-  const AskedOf = d.obj<Asked>({ line: d.str, at: d.str, actor: d.str })
-  const RecordOf = d.obj<Kept>({ literal: d.str, keys: d.rec(d.str), answer: d.unknown, asked: d.optional(AskedOf) })
+  const RecordOf = d.obj<Kept>({ literal: d.str, keys: d.rec(d.str), answer: d.unknown })
   const PLAIN: Pick<Rows<Row>, "parse" | "print"> = { parse: d.obj<Row>({ records: d.arr(RecordOf) }), print: r => r }
   const TEXTS: Pick<Rows<Texts>, "parse" | "print"> = { parse: d.obj<Texts>({ literals: d.arr(d.str) }), print: r => r }
 
@@ -74,14 +69,17 @@ export namespace ownlines {
     if (keys.length > 0) await holdRow(textsOf(rules), SEEN, { literals: keys })
   }
 
-  export const told = async (): Promise<ReadonlySet<string>> => {
-    const row = await heldRow(TEXTS, SEEN)
-    return new Set(row.type === "Held" ? row.v.literals : [])
+  const textsIn = (row: string) => async (): Promise<ReadonlySet<string>> => {
+    const held = await heldRow(TEXTS, row)
+    return new Set(held.type === "Held" ? held.v.literals : [])
   }
+
+  export const told = textsIn(SEEN)
 
   // The names of the refused lines whose words the person acted on: dismissed, or taken back into the composer. A row
   // of its own, a set as `own/seen` is; telling a refusal is one view of it and acting is what lets it go.
   const ACTED = "own/acted"
+  export const actedOn = textsIn(ACTED)
 
   // The person acted on the refusals of the own lines `names`: a join of names, which wakes the other tabs as a keep
   // does. It is never trimmed: a tab still holding a record another tab let go reads its name to hide it.
@@ -113,16 +111,11 @@ export namespace ownlines {
     }
   }
 
-  // `f` under the lock, and alone where it is not granted: what it orders is then this tab's alone, and two tabs may seal
-  // two lines that rest on nothing of each other.
+  // `f` under the lock, and alone where it is not granted: another tab may then keep or let go records meanwhile, and the
+  // row joins what both wrote.
   export const device = async <A>(name: string, f: () => Promise<A>, ms: number = LOCK_MS): Promise<A> => {
     const got = await granted(name, f, ms)
     return got === null ? f() : got.ran
-  }
-
-  export const actedOn = async (): Promise<ReadonlySet<string>> => {
-    const row = await heldRow(TEXTS, ACTED)
-    return new Set(row.type === "Held" ? row.v.literals : [])
   }
 
   // What a tab's core is to the row: it takes the records and the acts the row holds, in that order and in one turn,
@@ -193,12 +186,6 @@ export namespace ownlines {
     if (held.type === "Val") await alterRow(TEXTS, SEEN, row => trim(row, { records: held.v }))
     return trimmed
   }
-
-  const ASKS = d.arr(d.obj<Ask>({ name: d.str, line: d.str, at: d.str, actor: d.str }))
-  // The asks the row keeps beside the lines `names`: each ask whose first line is one of them, read by the core, which
-  // alone reads a record's print into its name.
-  export const askedOf = (rules: Rules, records: readonly Kept[], names: readonly string[]): readonly Ask[] =>
-    d.orThrow("the core's answer of the asks of an own row", rules.own_lines_asked(JSON.stringify({ records }), JSON.stringify(names)), ASKS)
 
   // The records a move of the own lines answered (its `delta`, UTF-8 JSON).
   const Moved = d.json(d.arr(RecordOf))

@@ -16,6 +16,8 @@ import replicalog from "./replicalog"
 import once from "../algebra/once"
 import idb from "../app/idb"
 import d from "../wire/decoder"
+import spoken from "../wire/generated/spoken"
+import type { HeldWrite, PullBar, PullEffect, PullFailure, PullSaid, PullStep, PullTimer } from "../wire/generated/machines"
 import lo from "../algebra/lo"
 
 // A replica whose pull the core's machine decides (`replica::pull`): an event in, its effects out.
@@ -44,15 +46,7 @@ export interface Stepped {
 export namespace replicasync {
   // A write the replica holds that the box has not taken or has refused, by name and where it stands: the same set for every
   // store, since the core's `Writes::held` reads it off the answers alone.
-  export type Standing = { readonly type: "Sending" } | { readonly type: "AwaitingTrust" } | { readonly type: "Refused"; readonly why: string }
-  type Held = { readonly name: string; readonly standing: Standing }
-  export const standing = d.sum<Standing, "type">("type", { Sending: {}, AwaitingTrust: {}, Refused: { why: d.str } })
-  const HELD = d.arr(d.obj<{ hash: string; standing: Standing }>({ hash: d.str, standing }))
-  export const held = (store: { readonly held_writes: () => string }): readonly Held[] =>
-    d.orThrow("held writes", store.held_writes(), HELD).map(o => ({ name: o.hash, standing: o.standing }))
-
-  // A pull's progress, by the bytes its pieces say.
-  type Pulled = { readonly type: "Piece"; readonly size: number; readonly weight: number } | { readonly type: "Pulled" }
+  export const held = (store: { readonly held_writes: () => string }): readonly HeldWrite[] => d.orThrow("held writes", store.held_writes(), d.arr(spoken.HeldWrite))
 
   // What differs between stores: the log's name (a store's, or a chain's as `chain/<name>`), the core's handle, where a
   // piece is asked, and the store's own work at a landing and in a compaction.
@@ -106,7 +100,7 @@ export namespace replicasync {
   // epoch, after which what waited on the store waits again, and an answer of the box this build cannot read.
   export type Effects = {
     readonly told: (t: Told) => void
-    readonly bars: (e: Pulled) => void
+    readonly bars: (e: PullBar) => void
     readonly moved: (said: string) => void
     readonly replaced: () => void
     readonly unread: (why: string) => void
@@ -148,68 +142,6 @@ export namespace replicasync {
     readonly turn: Turn
   }
 
-  // The machine's effects (`pulls.rs`), `delta` naming a frame of the step's `Effects`.
-  type Said =
-    | { readonly type: "Epoch"; readonly wentBack: boolean }
-    | { readonly type: "Keep"; readonly why: string | null }
-    | { readonly type: "Open" }
-    | { readonly type: "Refused"; readonly why: string | null }
-    | { readonly type: "Reset"; readonly why: string | null }
-    | { readonly type: "Work"; readonly why: string | null }
-  type Timer = "Again" | "Quiet"
-  type Effect =
-    | { readonly type: "CatchUp" }
-    | { readonly type: "Ask"; readonly since: string }
-    | { readonly type: "Keep"; readonly delta: number; readonly moved: string }
-    | { readonly type: "Piece"; readonly delta: number }
-    | { readonly type: "Moved"; readonly moved: string }
-    | { readonly type: "ResetLog" }
-    | { readonly type: "Unread"; readonly why: string }
-    | { readonly type: "Say"; readonly said: Said }
-    | { readonly type: "Bar"; readonly bar: Pulled }
-    | { readonly type: "Began" }
-    | { readonly type: "Settle"; readonly work: "Before" | "After" }
-    | { readonly type: "Landed"; readonly last: boolean }
-    | { readonly type: "Replaced" }
-    | { readonly type: "Ended"; readonly ended: "Whole" | "Cut" | "Refused"; readonly first: boolean }
-    | { readonly type: "Compact" }
-    | { readonly type: "Wait"; readonly timer: Timer; readonly ms: number; readonly arming: number }
-    | { readonly type: "Clear"; readonly timer: Timer }
-  const TIMER = d.oneOf<Timer>({ Again: null, Quiet: null })
-  const MOVE = { delta: d.num, moved: d.str }
-  // The event that says an effect failed, as the core names it (`Failure`), its why the host's.
-  type Failing = { readonly kind: string; readonly arg: string }
-  // Each effect beside its failure event, read apart: an effect this shell cannot read is reported failed by it.
-  const Printed = d.json(d.arr(d.obj<{ f: unknown; failed: Failing | null }>({ f: d.unknown, failed: d.nullable(d.obj<Failing>({ kind: d.str, arg: d.str })) })))
-  const EffectOf = d.sum<Effect, "type">("type", {
-        CatchUp: {},
-        Ask: { since: d.str },
-        Keep: MOVE,
-        Piece: { delta: d.num },
-        Moved: { moved: d.str },
-        ResetLog: {},
-        Unread: { why: d.str },
-        Say: {
-          said: d.sum<Said, "type">("type", {
-            Epoch: { wentBack: d.bool },
-            Keep: { why: d.nullable(d.str) },
-            Open: {},
-            Refused: { why: d.nullable(d.str) },
-            Reset: { why: d.nullable(d.str) },
-            Work: { why: d.nullable(d.str) },
-          }),
-        },
-        Bar: { bar: d.sum<Pulled, "type">("type", { Piece: { size: d.num, weight: d.num }, Pulled: {} }) },
-        Began: {},
-        Settle: { work: d.oneOf({ Before: null, After: null }) },
-        Landed: { last: d.bool },
-        Replaced: {},
-        Ended: { ended: d.oneOf({ Whole: null, Cut: null, Refused: null }), first: d.bool },
-        Compact: {},
-        Wait: { timer: TIMER, ms: d.num, arming: d.num },
-        Clear: { timer: TIMER },
-      })
-
   // The events the machine hears, as `pulls.rs` reads them: a kind and its one argument.
   type Took = "Nothing" | "Frames"
   type Event =
@@ -220,7 +152,7 @@ export namespace replicasync {
     | { readonly type: "Answered" | "Failed"; readonly arg: string }
     | { readonly type: "Appended"; readonly arg: "Kept" | "BeganAgain" | "NotKept" }
     // The arming in the text: one cleared after it fired moves nothing.
-    | { readonly type: "Due"; readonly arg: Timer }
+    | { readonly type: "Due"; readonly arg: PullTimer }
     | { readonly type: "Compacted"; readonly arg: "Done" | "Behind" | "Failed" }
     | { readonly type: "ResetLogged"; readonly arg: "Done" | "Behind" | "Failed" }
 
@@ -234,7 +166,7 @@ export namespace replicasync {
   }
 
   // The event as the core reads it: a kind and its one argument.
-  const named = (e: Event): Failing => ({ kind: e.type, arg: "arg" in e ? e.arg : "" })
+  const named = (e: Event): PullFailure => ({ kind: e.type, arg: "arg" in e ? e.arg : "" })
 
   // A store with no work of its own around a landing.
   export const NO_OWN: Own = {
@@ -275,21 +207,21 @@ export namespace replicasync {
     let pending: Waiter[] = []
     let current: Waiter[] = []
     let landing = awaited()
-    const timers: { [T in Timer]: ReturnType<typeof setTimeout> | undefined } = { Again: undefined, Quiet: undefined }
+    const timers: { [T in PullTimer]: ReturnType<typeof setTimeout> | undefined } = { Again: undefined, Quiet: undefined }
     // A reset's failure, said by the reset that asked for it.
     let resetFailed: readonly string[] = []
 
     // The machine's answer to `e`, in the store's turn: each effect performed in order, and an event an effect causes
     // stepped after the effects of the step that caused it, so no effect a step decided is performed over a state a
-    // later event made. Every way a performed effect ends is an event: one that throws, or that this shell cannot read,
-    // is reported by the failure event the core printed beside it, so nothing leaves the machine waiting on an event
+    // later event made. Every way a performed effect ends is an event: one that throws is
+    // reported by the failure event the core printed beside it, so nothing leaves the machine waiting on an event
     // that never comes. A step the machine refuses moved nothing, and is said; once it moved, nothing it answers throws
     // (a frame that did not print is a keep that failed, heard in the same call).
-    type Heard = { readonly e: Failing; readonly text: string; readonly at: number }
+    type Heard = { readonly e: PullFailure; readonly text: string; readonly at: number }
     const queued: Heard[] = []
     let draining = false
     const report = (e: Event, text = "", at = 0): Promise<void> => reported(named(e), text, at)
-    const reported = async (e: Failing, text: string, at: number): Promise<void> => {
+    const reported = async (e: PullFailure, text: string, at: number): Promise<void> => {
       queued.push({ e, text, at })
       if (draining) return
       draining = true
@@ -299,22 +231,18 @@ export namespace replicasync {
         draining = false
       }
     }
-    const step = async (e: Failing, text: string, at: number): Promise<void> => {
-      let printed: readonly { readonly f: unknown; readonly failed: Failing | null }[]
+    const step = async (e: PullFailure, text: string, at: number): Promise<void> => {
+      let steps: readonly PullStep[]
       try {
         const verifying = performance.now()
-        const read = Printed(held.pull(e.kind, e.arg, text, at))
+        const said = held.pull(e.kind, e.arg, text, at)
         if (e.kind === "Answered") measure(`${name}:verify`, verifying)
-        if (read.type === "Error") throw new Error(`its effects did not read (${read.e})`)
-        printed = read.v
+        steps = d.orThrow("its effects", said, d.arr(spoken.PullStep))
       } catch (x: unknown) {
         return row("pull", `this tab's pull of it heard what it could not take (${e.kind}: ${lo.reason(x)})`)
       }
-      for (const { f, failed } of printed) {
+      for (const { effect, failed } of steps) {
         try {
-          const read = EffectOf(f)
-          if (read.type === "Error") throw new Error(`an effect did not read (${read.e})`)
-          const effect = read.v
           await perform(effect, effect.type === "Keep" || effect.type === "Piece" ? held.frame(effect.delta) : null)
         } catch (x: unknown) {
           const why = lo.reason(x)
@@ -397,7 +325,7 @@ export namespace replicasync {
       if (kept.type === "Error") throw new Error(`this device did not keep that the box's copy of ${name} is not closed (${kept.e})`)
     }
 
-    const say = (s: Said): void | Promise<void> => {
+    const say = (s: PullSaid): void | Promise<void> => {
       switch (s.type) {
         case "Epoch":
           return fx.told({ type: "Epoch", wentBack: s.wentBack })
@@ -420,7 +348,7 @@ export namespace replicasync {
       }
     }
 
-    const perform = async (f: Effect, frame: Uint8Array | null): Promise<void> => {
+    const perform = async (f: PullEffect, frame: Uint8Array | null): Promise<void> => {
       switch (f.type) {
         case "CatchUp":
           return catchUp()
@@ -449,7 +377,7 @@ export namespace replicasync {
           return
         case "Settle":
           // In this turn: no other step reads or writes the store until the work is done.
-          await (f.work === "Before" ? own.settle(turnOf) : own.landed(turnOf))
+          await (f.work === "BeforeLanding" ? own.settle(turnOf) : own.landed(turnOf))
           return report({ type: "Settled", arg: "Done" })
         case "Landed":
           return landing.done("Landed")
@@ -464,8 +392,8 @@ export namespace replicasync {
         case "Ended": {
           const ended = current
           current = []
-          if (f.ended === "Whole" && f.first) own.firstWhole()
-          const whole = f.ended === "Whole"
+          if (f.how === "First") own.firstWhole()
+          const whole = f.how === "First" || f.how === "Again"
           return ended.forEach(w => w(whole))
         }
         case "Compact":

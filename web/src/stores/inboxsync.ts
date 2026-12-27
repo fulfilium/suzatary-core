@@ -4,8 +4,7 @@
 // content the core lacks is fetched, the open proposals' first, until it lacks none.
 
 import type { Proposals } from "./core"
-import type { SyncEvent } from "../wire/generated/core"
-import type excluded from "./excluded"
+import type { SyncEvent, Told } from "../wire/generated/core"
 import type stores from "./stores"
 import type { Fetches } from "../prodrome/content"
 import type content from "../prodrome/content"
@@ -20,7 +19,7 @@ import time from "../app/time"
 
 export namespace inboxsync {
   type Effects = {
-    readonly told: (reader: string, left: excluded.Told) => void
+    readonly told: (reader: string, left: Told) => void
     readonly bars: (name: stores.Name, e: SyncEvent) => void
     readonly moved: () => void
     readonly replaced: () => void

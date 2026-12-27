@@ -266,6 +266,15 @@ impl<'a> Row<'a> {
         }
     }
 
+    /// The card with the id of its conversation.
+    #[must_use]
+    pub(crate) const fn card(self) -> Option<(&'a str, &'a ProposalRow)> {
+        match self {
+            Row::Card(_, conversation, row) => Some((conversation.id, row)),
+            Row::Unresolved(_) => None,
+        }
+    }
+
     #[must_use]
     pub(crate) fn setup(self) -> bool {
         match self {

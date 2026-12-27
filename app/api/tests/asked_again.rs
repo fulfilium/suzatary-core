@@ -27,7 +27,9 @@ use suzatary_stores::stores::conversations::InMemory;
 use suzatary_testkit::world::Counting;
 
 use crate::kit::{at, heard};
-use crate::scene::{handed, land_and_read, opened_box, pulled, question, sealed, unsent_lines};
+use crate::scene::{
+    handed, kept, land_and_read, opened_box, pulled, question, sealed, unsent_lines,
+};
 
 /// How a tab asks again: as it was, in new words, or in words the rule refuses (none), so the
 /// box takes the edit's `Again` and refuses the question resting on it.
@@ -633,23 +635,23 @@ fn asked(steps: &[Step]) -> Result<Took, proptest::test_runner::TestCaseError> {
         let second = 1 + u32::try_from(n).expect("few steps");
         match *step {
             Step::Say(t) => {
-                let _ = tabs[t].seal(
+                let _ = kept(
+                    &mut tabs[t],
                     Sealing::Say {
                         conversation: DEFAULT.clone(),
                         question: question(&format!("question {n}")),
                     },
-                    at(second),
-                    &ada,
+                    second,
                     &entropy,
                 );
             }
             Step::Stop(t) => {
-                let _ = tabs[t].seal(
+                let _ = kept(
+                    &mut tabs[t],
                     Sealing::Stop {
                         conversation: DEFAULT.clone(),
                     },
-                    at(second),
-                    &ada,
+                    second,
                     &entropy,
                 );
             }
@@ -663,15 +665,15 @@ fn asked(steps: &[Step]) -> Result<Took, proptest::test_runner::TestCaseError> {
                     How::EditRefused => AskedAgain::Edit(question("")),
                 };
                 let regenerate = matches!(how, AskedAgain::Regenerate);
-                if let Ok((owned, name, _)) = tabs[t].seal(
+                if let Ok((owned, name)) = kept(
+                    &mut tabs[t],
                     Sealing::Again {
                         conversation: DEFAULT.clone(),
                         question: asked,
                         how,
                         seen,
                     },
-                    at(second),
-                    &ada,
+                    second,
                     &entropy,
                 ) {
                     if regenerate {

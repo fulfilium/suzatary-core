@@ -1,6 +1,6 @@
 // The core's thirty days as one line, coloured by its own value.
 
-import type { CurveDrawn, CurveFork, CurveWindow, Sample as CurveSample } from "../wire/generated/pages"
+import type { CurveDrawn, CurveFork, CurveWindow, Sample } from "../wire/generated/pages"
 import { el, svg } from "../view/dom"
 import fulfillment from "./fulfillment"
 import time from "../app/time"
@@ -8,25 +8,20 @@ import time from "../app/time"
 export namespace curve {
   const DAY = 24 * 3600
 
-  // The core's run through now (`suzatary_todo::thirty`), in seconds.
-  type Window = CurveWindow
-  export type Sample = CurveSample
-  export type Drawn = CurveDrawn
-
   // The drawing's own units: the frame is W wide and H tall, and stretches to its box.
   export const W = 1000
   export const H = 100
 
-  export const x = (win: Window, w: number) => (t: number): number => ((t - win.from) / (win.to - win.from)) * w
+  export const x = (win: CurveWindow, w: number) => (t: number): number => ((t - win.from) / (win.to - win.from)) * w
   // A value to a height, 1 at the top.
   export const y = (v: number): number => (1 - v) * H
 
   // The knots joined by straight lines: the core's own reading between two.
-  const path = (win: Window, ps: readonly Sample[]): string =>
+  const path = (win: CurveWindow, ps: readonly Sample[]): string =>
     ps.map((p, i) => `${i === 0 ? "M" : "L"} ${x(win, W)(p.t).toFixed(2)} ${y(p.v).toFixed(2)}`).join(" ")
 
   // The past runs up to now's value, so the two halves meet.
-  export const halves = (d: Drawn): { readonly past: readonly Sample[]; readonly ahead: readonly Sample[] } => ({
+  export const halves = (d: CurveDrawn): { readonly past: readonly Sample[]; readonly ahead: readonly Sample[] } => ({
     past: d.past.length === 0 ? [] : [...d.past, d.now],
     ahead: [d.now, ...d.after],
   })
@@ -47,7 +42,7 @@ export namespace curve {
       stops().map(v => svg("stop", { offset: v, "stop-color": fulfillment.colour(v) })),
     )
 
-  const stroke = (win: Window, ps: readonly Sample[], cls: string, colour: string): SVGPathElement | null =>
+  const stroke = (win: CurveWindow, ps: readonly Sample[], cls: string, colour: string): SVGPathElement | null =>
     ps.length < 2 ? null : svg("path", { class: `curveline ${cls}`, d: path(win, ps), stroke: `url(#${colour})` })
 
   // The owner's day in the reader's locale, short ("Sep 13"): five of them share a phone's width.
@@ -60,7 +55,7 @@ export namespace curve {
     el("span", { class: `curvedate ${cls}`, style: `left:${pct(at)}` }, said)
 
   // Thirty days in one line inside a frame from 0 to 100%, the past faded, a line and a dot at now.
-  export const line = (d: Drawn, zone: time.Zone): HTMLElement => framed(d, [], zone)
+  export const line = (d: CurveDrawn, zone: time.Zone): HTMLElement => framed(d, [], zone)
 
   // The same frame, lower, with the line of the todo done beside the line of the todo left alone.
   export const fork = (f: CurveFork, zone: time.Zone): HTMLElement => {
@@ -69,11 +64,10 @@ export namespace curve {
     return drawn
   }
 
-  const framed = (d: Drawn, done: readonly Sample[], zone: time.Zone): HTMLElement => {
+  const framed = (d: CurveDrawn, done: readonly Sample[], zone: time.Zone): HTMLElement => {
     const colour = `curvecolour${drawings++}`
-    const { window: w } = d
+    const { window: w, now } = d
     const h = halves(d)
-    const now = d.now
     const across = (t: number): number => (t - w.from) / (w.to - w.from)
     const plot = el(
       "div",

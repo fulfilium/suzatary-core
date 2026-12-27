@@ -115,6 +115,25 @@ pub type Opened<A> = prosopon::Opened<Context, A>;
 /// An input as the host prints it, each ask a handle.
 pub type Wire = Input<Handle, Handle, Handle, Beside>;
 
+/// [`Wire`], with the surroundings heard as the person's own: whether this device may write is a fact about it, so it
+/// is drawn at once and does not wait with the news behind an open row.
+pub struct Heard(pub Wire);
+
+impl FromJson for Heard {
+    fn read(at: prodrome_json::At<'_>) -> Result<Self, prodrome_json::Refused> {
+        Wire::read(at).map(Self)
+    }
+}
+
+impl viewtree::Frontier for Heard {
+    fn at(&self) -> viewtree::ReadAt {
+        match &self.0 {
+            prosopon::Input::Context(_) => viewtree::ReadAt::Own,
+            input => input.at(),
+        }
+    }
+}
+
 pub type Sub = prosopon::Sub<Local, KeyKind>;
 
 /// The sources of a page at one model.
@@ -598,6 +617,8 @@ pub(crate) enum Act {
     },
     /// A decision the device keeps and could not write, dropped by the person.
     LetGo { at: Asked },
+    /// The act the device keeps under this row of its journal, dropped before it is written.
+    LetGoRow { row: String },
     Forget {
         fact: suzatary_memory::secretary::memory::FactId,
     },
@@ -612,12 +633,14 @@ pub(crate) enum Act {
     /// This phone's push token, which the box keeps beside this device's key. The page holds its
     /// SHA-256 alone; the shell holds the token.
     Register { digest: String },
-    /// A change of a todo, kept and spelled by the tab's core from the replica; a new todo is
-    /// answered as [`Added`].
+    /// A change of a todo, kept and spelled by the tab's core from the replica, answered as
+    /// [`Written`].
     Write {
         chain: String,
         when: When,
         write: TodoWrite,
+        /// How long the device keeps it before it is written, in which `LetGoRow` drops it.
+        hold_ms: u32,
     },
     /// Sealed into the tab's replica of the topic store.
     Topic { write: TopicWrite },
@@ -688,10 +711,12 @@ pub enum Secret {
 #[derive(Debug, Clone, PartialEq, Eq, FromJson)]
 pub(crate) struct Kept {}
 
-/// A new todo kept, under the id the tab's core spelled, once it spelled one: a chain with no first copy here yet names
-/// the todo when that copy lands.
+/// A change of a todo kept: `row` names it in the device's journal, and `todo` is the todo the core spelled it about, where it
+/// spelled one by now. A held change is spelled when its hold ends, and one of a chain with no first copy here when that copy
+/// lands.
 #[derive(Debug, Clone, PartialEq, Eq, FromJson)]
-pub(crate) struct Added {
+pub(crate) struct Written {
+    pub(crate) row: String,
     #[serde(default)]
     pub(crate) todo: Option<String>,
 }

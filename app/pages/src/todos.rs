@@ -45,12 +45,12 @@ use crate::pile::{self, Item, Taps};
 use crate::places::{Place as To, Question};
 use crate::reading::FOLDS;
 use crate::runtime::{
-    self, Act, ActName, Added, AppEffect, Context, Core, Effect, Gate, Input, KeyKind, Keyed,
-    Listening, Local, Register, TodoWrite, When, alert,
+    self, Act, ActName, AppEffect, Context, Core, Effect, Gate, Input, KeyKind, Keyed, Listening,
+    Local, Register, TodoWrite, When, Written, alert,
 };
 use crate::settings::Section;
 use crate::todoparts::{
-    self as parts, Acting, Goes, Verb, applicable, finish, headline, is_open, press,
+    self as parts, Acting, Back, Goes, Verb, applicable, finish, headline, is_open, press,
 };
 use crate::zone::{day_ms, ms as ms_of, utc_ms};
 
@@ -304,6 +304,8 @@ pub enum Msg {
     Words(String),
     Act(String, Verb),
     Undo(String, Verb),
+    /// The act on this todo that the device still keeps, dropped.
+    LetGo(String),
     Under(String),
     Sheet(SheetMsg),
     Late(LateMsg),
@@ -562,13 +564,16 @@ impl Model {
                     ) => "Done",
                 };
                 let back = |v| Msg::Undo(e.todo.clone(), v);
+                // An act that its hold alone undoes keeps the button's place once it is written.
+                let kept = tap.is_some_and(|t| t.acting.hold_ms() > 0);
                 let undo = match (way, tap.map(|t| t.acting)) {
+                    (pile::Way::Held { .. }, _) => Some(Msg::LetGo(e.todo.clone())),
                     (pile::Way::Done { .. }, _) if !is_open(e) => {
                         Some(Msg::Act(e.todo.clone(), Verb::Reopen))
                     }
                     // Taken before a reading shows it: the act is still the tap's to undo.
                     (pile::Way::Going | pile::Way::Done { .. }, Some(Acting::Verb(v))) => {
-                        v.undoable().then(|| back(v))
+                        (v.back() == Back::Act).then(|| back(v))
                     }
                     // The tap is retired once a reading shows the act; the row says what it was.
                     (pile::Way::Going, None) => match e.state {
@@ -580,8 +585,7 @@ impl Model {
                         pile::Way::Going | pile::Way::Done { .. },
                         Some(Acting::Undo(_) | Acting::UndoLast | Acting::Redo),
                     )
-                    | (pile::Way::Done { .. }, None)
-                    | (pile::Way::Held { .. }, _) => None,
+                    | (pile::Way::Done { .. }, None) => None,
                 };
                 Some(Item {
                     key: e.todo.clone(),
@@ -589,9 +593,14 @@ impl Model {
                     said,
                     source: None,
                     way,
-                    undo: undo
-                        .filter(|_| self.writes())
-                        .map_or(pile::Undo::Never, pile::Undo::Sends),
+                    undo: undo.filter(|_| self.writes()).map_or(
+                        if kept {
+                            pile::Undo::Closed
+                        } else {
+                            pile::Undo::Never
+                        },
+                        pile::Undo::Sends,
+                    ),
                 })
             })
             .collect();
@@ -641,6 +650,7 @@ impl Model {
             }
             Msg::Act(todo, verb) => self.press(&todo, verb),
             Msg::Undo(todo, of) => self.act(&todo, Acting::Undo(of)),
+            Msg::LetGo(todo) => self.let_go(&todo),
             Msg::Under(todo) => {
                 let title = self.entry(&todo).map_or_else(|| todo.clone(), headline);
                 self.sheet.parent = Some(Parent { todo, title });
@@ -830,6 +840,7 @@ impl Model {
                     Act::Write {
                         chain: self.chain.clone(),
                         when: When::Now,
+                        hold_ms: 0,
                         write: TodoWrite::Add {
                             todo: Box::new(todo),
                         },
@@ -861,6 +872,18 @@ impl Model {
             title,
             Ask::Act,
         )]
+    }
+
+    fn let_go(&mut self, todo: &str) -> Vec<Fx> {
+        self.unsent
+            .held
+            .remove(todo)
+            .map(|held| {
+                self.taps.dropped(todo);
+                parts::let_go(held.row, Ask::Act(parts::Asked::LetGo))
+            })
+            .into_iter()
+            .collect()
     }
 
     /// An act of the panel or a key: the todo's own check that it still applies.
@@ -1089,8 +1112,8 @@ impl Model {
                 }
                 Err(words) => self.late.refused(&todo, words),
             },
-            Ask::Added => match answered::<Added>(answer) {
-                Ok(Added { todo }) => self.added(todo.as_deref()),
+            Ask::Added => match answered::<Written>(answer) {
+                Ok(Written { todo, .. }) => self.added(todo.as_deref()),
                 Err(words) => {
                     self.adding = Adding::Typing;
                     self.sheet.said = (About::Whole, Refusal::default());

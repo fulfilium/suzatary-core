@@ -6,11 +6,9 @@
  */
 
 import assert from "node:assert/strict";
-import { mkdirSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { OPEN_PILE, PILE_STATE, BASE, addTodo, atTheTerminal, longDigestCard, doneFromList, MIDDLE, ON_ITS_WAY, openSearch, openInbox, openInPlace, PHONE, piledSays, PROPOSED_BASE, releaseModel, required, row, SIGNED_POST, suite, switchChain, topicRounds, TYPST_MODULE, WIDE, WRITE_BASE, converse, freshConversation, opened, rerunTriage, tapAtTheFoot, tapped, trustThisDevice, ROWS, rowDone, rowTitle, ADD_HANDLE, ADD_SHEET, openEditSheet, EDIT_SAVE, EDIT_SHEET, rowActs, WORKER_QUESTIONS } from "./harness";
+import { OPEN_PILE, PILE_STATE, BASE, addTodo, atTheTerminal, longDigestCard, doneFromList, MIDDLE, ON_ITS_WAY, openSearch, openInbox, openInPlace, PHONE, piledSays, PROPOSED_BASE, releaseModel, required, row, SIGNED_POST, suite, switchChain, topicRounds, TYPST_MODULE, WIDE, WRITE_BASE, converse, freshConversation, opened, rerunTriage, tapAtTheFoot, tapped, trustThisDevice, ROWS, rowDone, rowTitle, ADD_HANDLE, ADD_SHEET, openEditSheet, EDIT_SAVE, EDIT_SHEET, rowActs, WORKER_QUESTIONS, PICTURES } from "./harness";
 import type { Press, Recorded } from "./harness";
 import type { Page } from "./cdp";
 import cast from "../test/cast";
@@ -18,8 +16,6 @@ import { GALLERY, type GalleryScene } from "./shots.scenes";
 
 const { todos } = cast.world;
 
-const OUT = process.env["SUZATARY_SHOTS"] ?? join(tmpdir(), "suzatary-shots");
-mkdirSync(OUT, { recursive: true });
 
 const ONLY = process.env["SUZATARY_SHOTS_ONLY"]?.split(",");
 
@@ -407,7 +403,7 @@ const workerAnswers = (mode: "hold" | "refuse", kinds: readonly string[], replay
       return;
     }
     if (${strand} && t === "Unsent") {
-      say(this, m.id, { todos: {}, acts: [], refused: [], stranded: 2, losses: ["a1", "a2"], waiting: 0 });
+      say(this, m.id, { todos: {}, acts: [], refused: [], stranded: 2, losses: ["a1", "a2"], waiting: 0, held: {} });
       return;
     }
     return orig.call(this, m, ...rest);
@@ -2694,8 +2690,23 @@ const SHOTS: readonly Shot[] = [
       await tapped(page, `${card} .act-confirm.confirming`);
       // A store that does not read is a delay: the card stays gone, and the mark says the answer is not sent, with a way to let it go.
       await page.waitFor(`document.querySelector('${card}') === null && document.querySelector("#outbox summary")?.textContent === "1 not sent yet"`, { timeout: 15000 });
-      await page.evaluate(`document.querySelector("#outbox details").open = true; window.scrollTo(0, 0)`);
-      if (name === "card-let-go") {
+      if (name === "card-unmade") await page.evaluate(`document.querySelector("#outbox details").open = true; window.scrollTo(0, 0)`);
+      else {
+        // The reader opens the list in the same step as the next redraw, at the draw's first write to the bar and before
+        // `toggle` is sent. A new card makes sure a redraw comes.
+        await page.evaluate(`(() => {
+          const bar = document.getElementById("outbox");
+          Object.defineProperty(bar, "hidden", { configurable: true, set: (hidden) => {
+            delete bar.hidden;
+            bar.querySelector("details").open = true;
+            bar.hidden = hidden;
+          } });
+        })()`);
+        unreadRun += 1;
+        rerunTriage("--hold", `e2eshotunread${unreadRun}`);
+        await page.waitFor(`!Object.hasOwn(document.getElementById("outbox"), "hidden")`, { timeout: 15000 });
+        assert.equal(await page.evaluate<boolean>(`document.querySelector("#outbox details").open`), true, "the redraw closed the list");
+        await page.evaluate(`window.scrollTo(0, 0)`);
         await tapped(page, "#outbox .act-letgo");
         await page.waitFor(`document.querySelector('${card} .act-confirm') !== null && document.querySelector("#outbox").hidden`, { timeout: 8000 });
         await page.evaluate(`document.querySelector('${card}').scrollIntoView({ block: "center" })`);
@@ -2933,9 +2944,9 @@ const gallery = async (stop: AbortSignal, label: string, size: readonly [number,
       console.log(`shots: ${shot.hash} is not routed in this build — no ${shot.name} picture`);
       continue;
     }
-    const path = join(OUT, `${label}-${theme}-${shot.name}.png`);
+    const path = join(PICTURES, `${label}-${theme}-${shot.name}.png`);
     try {
-      if (shot.act !== undefined) await shot.act(app.page, async (name) => { await painted(app.page); await app.page.screenshot(join(OUT, `${label}-${theme}-${name}.png`)); });
+      if (shot.act !== undefined) await shot.act(app.page, async (name) => { await painted(app.page); await app.page.screenshot(join(PICTURES, `${label}-${theme}-${name}.png`)); });
       await painted(app.page);
       await app.page.screenshot(path);
       if (shot.undo !== undefined) await shot.undo(app.page);

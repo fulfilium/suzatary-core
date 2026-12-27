@@ -4,6 +4,7 @@
 import idb from "../app/idb"
 import lo from "../algebra/lo"
 import once from "../algebra/once"
+import source from "../algebra/source"
 import { hex } from "../prodrome/hash"
 
 export namespace signer {
@@ -71,13 +72,13 @@ export namespace signer {
 
   // A new key in the old one's place, for a device whose key was revoked or does not read: its storage, replica and acts
   // are kept, and the old key is gone from this browser, so nothing it signed can be signed again here.
-  const renewed = new Set<() => void>()
-  export const watch = (listener: () => void): (() => void) => (renewed.add(listener), () => void renewed.delete(listener))
+  const renewed = source.ears()
+  export const watch = renewed.hear
 
   export const renew = async (): Promise<Held> => {
     const fresh: Held = holding({ type: "Held", key: await mint() })
     loaded.forget()
-    renewed.forEach(l => l())
+    renewed.tell()
     return fresh
   }
 }

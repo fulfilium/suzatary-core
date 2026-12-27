@@ -44,12 +44,12 @@ import syncing from "./shell/syncing";
 import readings from "./stores/readings";
 import heads from "./prodrome/heads";
 import { hearTheme, restoreTheme, theme } from "./app/theme";
-import { banner, store, wake } from "./app/store";
+import onscreen, { banner, store, wake } from "./app/store";
 import type { DeskLeaf, DeskSay, Login, OutboxStepped, ShellHeader, StreamLink, Talk, UnsentOutbox } from "./wire/generated/pages";
 import type { MePayload } from "./wire/generated/wire";
 import desk from "./shell/desk";
 import outbox from "./shell/outbox";
-import { elsewhere, ensureFold, foldHeld, foldWhere, forgetChainReplica, keepObjects, refetchFold, resetChain, restoreChain, restoreFold, shellAsksAfter, heldWrites, readHeld, saidLate, watchHeld, signingHere, owed, sync, unsent, watchOthers, watchReplica, watchUnsent } from "./stores/sync";
+import { elsewhere, ensureFold, foldHeld, foldWhere, forgetChainReplica, refetchFold, resetChain, restoreChain, restoreFold, shellAsksAfter, heldWrites, readHeld, readUnsent, saidLate, watchHeld, signingHere, owed, sync, unsent, watchOthers, watchReplica, watchUnsent } from "./stores/sync";
 import signer from "./stores/signer";
 import http from "./wire/http";
 import * as box from "./wire/box";
@@ -312,7 +312,7 @@ function heardTip(data: string): void {
   if (frame.type !== "Val" || heads.same(heads.of(frame.v.heads), was)) return;
   const now = heads.of(frame.v.heads);
   app.dispatch({ type: "Heard", heads: now });
-  void keepObjects().catch(() => {});
+  void sync().catch(() => {});
   if (was.length === 0) return;
   // A decision is a todo, so a move of the chain may move the badge.
   void refreshWaiting();
@@ -356,8 +356,9 @@ function askWhoAndWhere(): void {
 // Read after `/api/me` and every replica change, so a key that cannot sign is said before the first write.
 function keyed(): void {
   if (app.now().who.type !== "Writes") return;
+  const chain = app.now().chain;
   void signingHere("Shell")
-    .then((s) => app.dispatch({ type: "Keyed", key: keyOf(s) }))
+    .then((s) => (app.now().chain === chain ? app.dispatch({ type: "Keyed", key: keyOf(s) }) : undefined))
     .catch(() => {});
 }
 
@@ -456,7 +457,10 @@ function draw(a: app.App): void {
   entering = was === null || was.log.entries[a.log.at] !== a.log.entries[a.log.at];
   const moved = was !== null && was.chain !== a.chain;
   if (was === null || moved) remember(a.chain);
-  if (moved) switched();
+  if (moved) {
+    switched();
+    keyed();
+  }
   repaint(a);
   if (was === null) {
     go(a, true, false);
@@ -502,7 +506,7 @@ http.signWith(async () => {
 });
 // Kept once the replica holds the ask, which the box performs and answers whenever it is reached.
 pushtoken.install(
-  token => storesync.decide({ type: "Ask", ask: { type: "Register", platform: "android", token } }, time.moment()),
+  token => storesync.decide({ type: "Ask", ask: { type: "Register", platform: "android", token } }, time.moment(), 0),
   heard => app.hear(app.actor, heard),
 );
 installKeyboard(address.here, views, sheets);
@@ -555,7 +559,11 @@ let telling = 0;
 // Every write the device holds that the box has not taken or has refused waits in one outbox, which draws the one mark.
 const tell = (): void => {
   if (glue === null) return;
-  const { outbox, mark, next, late } = desk.ask<OutboxStepped>(glue, { type: "Outbox", outbox: told, held: [...heldWrites()], now: Date.now() });
+  const held = heldWrites();
+  const f = store.state();
+  const named = new Set(held.flatMap((h) => (h.store.type === "Chain" ? [h.store.todo] : [])));
+  const rows = onscreen.loaded(f) ? f.entries.filter((e) => named.has(e.todo)) : [];
+  const { outbox, mark, next, late } = desk.ask<OutboxStepped>(glue, { type: "Outbox", outbox: told, held: [...held], chain: app.now().chain, rows, now: Date.now() });
   told = outbox;
   saidLate(late);
   outboxMark.draw(mark);
@@ -568,8 +576,10 @@ watchReplica(() => {
 });
 watchUnsent(() => leftLine.again());
 watchHeld(tell);
-storesync.watch(() => void readHeld().catch(() => {}));
-watchOthers(() => void readHeld().catch(() => {}));
+store.subscribe(tell);
+const kept = (): void => void Promise.all([readHeld(), readUnsent()]).catch(() => {});
+storesync.watch(kept);
+watchOthers(kept);
 readings.watch(() => repaint(app.now()));
 hearTheme(() => repaint(app.now()));
 // The fold is read again when what it shows next moves (`wake`); a read that moved nothing waits longer each time.

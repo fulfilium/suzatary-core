@@ -1,6 +1,6 @@
 import type { Door, LiveLine, NavView, StaleBanner } from "../wire/generated/pages"
 import data from "../algebra/data"
-import type excluded from "../stores/excluded"
+import type { Left } from "../wire/generated/core"
 import type shell from "../app/shell"
 
 export namespace chrome {
@@ -11,7 +11,7 @@ export namespace chrome {
     beside: Door
     live: LiveLine
     stale: StaleBanner
-    excluded: excluded.Left
+    excluded: Left
     signing: Signing
     build: shell.Line
   }

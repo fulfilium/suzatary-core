@@ -1,12 +1,14 @@
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
+use suzatary_todo::wire::todo::Entry as Row;
 use ts_rs::TS;
 
 use crate::held::{Held, Standing, Store};
 use crate::onscreen::Wake;
 use crate::places::Place;
 use crate::settings::Section;
+use crate::todoparts::headline;
 
 /// How long an act may be on its way before the shell says so.
 const LATE_MS: i64 = 5000;
@@ -54,23 +56,55 @@ pub(crate) struct Stepped {
     late: Vec<String>,
 }
 
-/// What the shell hands in: the state, the held writes of every replica and the clock.
+/// What the shell hands in: the state, the held writes of every replica, the rows the tab shows of
+/// the todos they name, the chain of those rows, and the clock.
 #[derive(Debug, Clone, Deserialize, TS)]
 #[ts(rename = "OutboxAsk")]
 pub(crate) struct Asked {
     outbox: Outbox,
     held: Vec<Held>,
+    chain: String,
+    rows: Vec<Row>,
     #[ts(type = "number")]
     now: i64,
 }
 
-pub(crate) fn step(Asked { outbox, held, now }: Asked) -> Stepped {
-    outbox.step(&held, now)
+pub(crate) fn step(
+    Asked {
+        outbox,
+        held,
+        chain,
+        rows,
+        now,
+    }: Asked,
+) -> Stepped {
+    let titles = Titles {
+        chain: &chain,
+        rows: &rows,
+    };
+    outbox.step(&held, titles, now)
 }
 
-fn noun(store: &Store) -> String {
+/// The rows the tab shows, of one chain.
+#[derive(Clone, Copy)]
+struct Titles<'a> {
+    chain: &'a str,
+    rows: &'a [Row],
+}
+
+impl Titles<'_> {
+    /// The title of a todo the tab shows; the id of any other.
+    fn of(self, chain: &str, todo: &str) -> String {
+        self.rows
+            .iter()
+            .find(|row| self.chain == chain && row.todo == todo)
+            .map_or_else(|| todo.to_owned(), headline)
+    }
+}
+
+fn noun(store: &Store, titles: Titles<'_>) -> String {
     match store {
-        Store::Chain { todo } => format!("A change to “{todo}”"),
+        Store::Chain { chain, todo } => format!("A change to “{}”", titles.of(chain, todo)),
         Store::NewTodo { body } => format!("A new todo “{body}”"),
         Store::Inbox => "Your answer to a card".to_owned(),
         Store::Lines => "A line you wrote".to_owned(),
@@ -90,7 +124,7 @@ impl Held {
         )
     }
 
-    fn entry(&self) -> Entry {
+    fn entry(&self, titles: Titles<'_>) -> Entry {
         let (state, place) = match &self.standing {
             Standing::Sending | Standing::Kept {} => {
                 ("waiting for the box.".to_owned(), self.place())
@@ -121,7 +155,7 @@ impl Held {
             ),
         };
         Entry {
-            words: format!("{}: {state}", noun(&self.store)),
+            words: format!("{}: {state}", noun(&self.store, titles)),
             href: place.href(),
             typed: match &self.standing {
                 Standing::Unwritable { typed, .. } => typed.clone(),
@@ -158,7 +192,7 @@ impl Held {
     /// The page where the person made it.
     fn place(&self) -> Place<'_> {
         match &self.store {
-            Store::Chain { todo } => Place::Todo(todo),
+            Store::Chain { todo, .. } => Place::Todo(todo),
             Store::NewTodo { .. } => Place::Todos,
             Store::Inbox => Place::Inbox(""),
             Store::Asks => Place::Settings(Section::Top),
@@ -197,7 +231,7 @@ fn said(shown: &[&Held]) -> String {
 impl Outbox {
     /// A write on its way is marked only once it is late; one kept for trust, or refused, at once.
     /// What the box takes meanwhile is forgotten.
-    fn step(&self, held: &[Held], now: i64) -> Stepped {
+    fn step(&self, held: &[Held], titles: Titles<'_>, now: i64) -> Stepped {
         let since: BTreeMap<String, i64> = held
             .iter()
             .filter(|h| h.on_its_way())
@@ -229,7 +263,7 @@ impl Outbox {
         } else {
             Mark::Held {
                 said: said(&shown),
-                entries: shown.iter().map(|h| h.entry()).collect(),
+                entries: shown.iter().map(|h| h.entry(titles)).collect(),
             }
         };
         Stepped {

@@ -3,9 +3,7 @@
 
 import type http from "./http"
 import kv from "../app/kv"
-import { hex, sha256Hex } from "../prodrome/hash"
-
-const nonce = (): string => hex(crypto.getRandomValues(new Uint8Array(16)))
+import { fresh, sha256Hex } from "../prodrome/hash"
 
 // A custom header forces a CORS preflight the box never answers, so only a page the box served can act (`gate::check_csrf`).
 export const ACT_HEADER = "X-Suzatary-Act"
@@ -38,7 +36,7 @@ export const dialect: http.Dialect = {
   // Stamped now, so the box answers a resend of this very request from its record, and two asks made apart are two.
   signature: async (by, r) => {
     const at = new Date().toISOString()
-    const drawn = nonce()
+    const drawn = fresh()
     const name = await requestName(r.method, r.path, at, drawn, r.body, by.key)
     return {
       headers: { "X-Suzatary-At": at, "X-Suzatary-Nonce": drawn, "X-Suzatary-Key": by.key, "X-Suzatary-Signature": await by.sign(name) },

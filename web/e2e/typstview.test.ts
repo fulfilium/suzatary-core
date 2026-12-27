@@ -6,16 +6,12 @@
  */
 
 import assert from "node:assert/strict";
-import { mkdirSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { BASE, DESKTOP, PHONE, TYPST_MODULE, WRITE_BASE, reveal, suite, untilReplica, ROWS, ADD_HANDLE, ADD_SHEET } from "./harness";
+import { BASE, DESKTOP, PHONE, TYPST_MODULE, WRITE_BASE, reveal, suite, untilReplica, ROWS, ADD_HANDLE, ADD_SHEET, PICTURES } from "./harness";
 import type { Computed, Redraw } from "./typstdraw";
 import { bench, entries, fixtureState, redraw, retitled, sized } from "./typstdraw";
 
-const OUT = process.env["SUZATARY_SHOTS"] ?? join(tmpdir(), "suzatary-shots");
-mkdirSync(OUT, { recursive: true });
 
 const app = await suite("typstview", PHONE);
 
@@ -98,7 +94,7 @@ app.scene("a long title shows three lines in the list, beside a narrow mark, and
     assert.ok(shown.title >= 0.6 * shown.row, `${size[0]} px: the title has ${shown.title} of the row's ${shown.row} px`);
     // Every row a thumb scans is its text and its padding, nothing more.
     assert.ok(shown.tall <= shown.high + 20, `${size[0]} px: a ${shown.high} px title in a ${shown.tall} px row`);
-    await app.page.screenshot(join(OUT, `typst-long-${size[0]}.png`));
+    await app.page.screenshot(join(PICTURES, `typst-long-${size[0]}.png`));
   }
   await app.resize(PHONE);
   await typst(`#/typst/${LONG_ID}`);
@@ -108,7 +104,7 @@ app.scene("a long title shows three lines in the list, beside a narrow mark, and
   );
   assert.deepEqual(whole, { text: LONG, clipped: false });
   await app.page.evaluate(`(window.scrollTo(0, document.querySelector(".typstframe .trow:has(> .tinplace)").getBoundingClientRect().top + window.scrollY - 64), true)`);
-  await app.page.screenshot(join(OUT, "typst-open-390.png"));
+  await app.page.screenshot(join(PICTURES, "typst-open-390.png"));
 });
 
 // On the read-only fixture: the write fixture's `file-permit` is resolved by `sync.test.ts` before this suite runs.
@@ -149,10 +145,10 @@ app.scene("no page overflows sideways at 390 or 1280; at 1280 the open todo stan
       `[document.documentElement.scrollWidth, document.documentElement.clientWidth]`,
     );
     assert.ok(scroll <= client, `${size[0]} px: scrollWidth ${scroll} > clientWidth ${client}`);
-    await app.page.screenshot(join(OUT, `typst-list-${size[0]}.png`));
+    await app.page.screenshot(join(PICTURES, `typst-list-${size[0]}.png`));
     await app.page.navigate(`${WRITE_BASE}/${size === PHONE ? "#/" : `#/todo/${ID}`}`);
     await app.page.waitFor(`document.querySelector("${ROWS}") !== null`);
-    await app.page.screenshot(join(OUT, `today-list-${size[0]}.png`));
+    await app.page.screenshot(join(PICTURES, `today-list-${size[0]}.png`));
   }
   await app.resize(PHONE);
 });

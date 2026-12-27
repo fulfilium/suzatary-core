@@ -3,6 +3,7 @@
 
 import { el, type Child } from "../view/dom"
 import excluded from "../stores/excluded"
+import type { Left, Notice } from "../wire/generated/core"
 import type ui from "../app/ui"
 
 export namespace leftout {
@@ -21,7 +22,7 @@ export namespace leftout {
   type Standings = ReadonlyMap<string, Standing>
   type Stand = (chain: string, to: Standing | null) => void
 
-  const refused = (refusals: Refusals) => (x: excluded.Refused): HTMLElement => {
+  const refused = (refusals: Refusals) => (x: Extract<Notice, { type: "Refused" }>): HTMLElement => {
     const lost = refusals.loses(x.copy)
     const drops = lost === null ? "every change not yet at the box" : `${lost} unsent ${lost === 1 ? "change" : "changes"}`
     return el(
@@ -36,7 +37,7 @@ export namespace leftout {
   }
 
   // A copy whose way out is a reset offers it where it is named, asks first what it drops, and is busy until it ends.
-  const row = (standing: Standings, stand: Stand, reset: (chain: string) => void, refusals: Refusals) => (r: excluded.Reset): HTMLElement => {
+  const row = (standing: Standings, stand: Stand, reset: (chain: string) => void, refusals: Refusals) => (r: Extract<Notice, { type: "Reset" }>): HTMLElement => {
     const control = (): Child[] => {
       switch (standing.get(r.copy)) {
         case "running":
@@ -61,7 +62,7 @@ export namespace leftout {
     return el("li", { "data-row": r.copy }, r.words, " ", ...control())
   }
 
-  const notice = (standing: Standings, stand: Stand, reset: (copy: string) => void, refusals: Refusals) => (n: excluded.Notice): HTMLElement => {
+  const notice = (standing: Standings, stand: Stand, reset: (copy: string) => void, refusals: Refusals) => (n: Notice): HTMLElement => {
     switch (n.type) {
       case "Refused":
         return refused(refusals)(n)
@@ -72,7 +73,7 @@ export namespace leftout {
     }
   }
 
-  const view = (l: excluded.Left, standing: Standings, stand: Stand, reset: (chain: string) => void, refusals: Refusals, open: boolean): HTMLElement =>
+  const view = (l: Left, standing: Standings, stand: Stand, reset: (chain: string) => void, refusals: Refusals, open: boolean): HTMLElement =>
     el("details", { open }, el("summary", null, `${l.said}.`), el("ul", null, ...l.notices.map(notice(standing, stand, reset, refusals))))
 
   // Every reading may move what is left out, so the line is drawn again under a reader who opened it: it stays open.
@@ -80,7 +81,7 @@ export namespace leftout {
   // reader's tap needs no event to have run first. `open` keeps it while the line is not drawn.
   // `again` draws the last line anew, for what names its objects moved (`Refusals.named`).
   // A reset that fails is the caller's to say; the copy is idle again either way, and a press while one runs does nothing.
-  export const install = (bar: HTMLElement, reset: (chain: string) => Promise<void>, refusals: Refusals, open: ui.Cell<boolean>): { readonly draw: (l: excluded.Left) => void; readonly again: () => void } => {
+  export const install = (bar: HTMLElement, reset: (chain: string) => Promise<void>, refusals: Refusals, open: ui.Cell<boolean>): { readonly draw: (l: Left) => void; readonly again: () => void } => {
     let last = excluded.UNTOLD
     const standing = new Map<string, Standing>()
     const stand: Stand = (copy, to) => {
@@ -93,7 +94,7 @@ export namespace leftout {
       stand(copy, "running")
       void reset(copy).finally(() => stand(copy, null))
     }
-    const draw = (l: excluded.Left): void => {
+    const draw = (l: Left): void => {
       last = l
       const drawn = bar.querySelector("details")
       if (drawn !== null) open.set(drawn.open)

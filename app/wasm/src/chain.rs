@@ -3,27 +3,80 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use prodrome_data::event::{Hash, parse_envelope};
+use prodrome_data::event::{Actor, Hash, parse_envelope};
 use prodrome_data::instant::instant_of;
 use prodrome_wasm_exports::SideReplica;
+use serde::Serialize;
 use suzatary_api::wire::Order;
 use suzatary_record::record::todo_event;
+use suzatary_signatures::signatures::{KeyStanding, Trust};
 use suzatary_store::replica::held::Node as _;
 use suzatary_store::replica::objects::Object;
 use suzatary_store::replica::writes::{Answer, Refusal};
+use ts_rs::TS;
 use wasm_bindgen::prelude::*;
 
 use crate::line_rows::{hash_list, hashes};
-use crate::{Event, Todos, json};
+use crate::object_rows::Unread;
+use crate::signatures::{key_of, root_of};
+use crate::{Event, Todos, json, refused};
 
 crate::object_rows::objects_store!(Chain = Event, chain);
 
 /// Where a todo's act the box has not taken stands. Of two acts on one todo the one further from
 /// going through is what the todo says, so the order is the join's.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, serde::Serialize)]
-enum Unsent {
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, TS)]
+pub(crate) enum Unsent {
     Sending,
     AwaitingTrust,
+}
+
+/// What a device's key is to a chain, as far as this tab has heard.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
+#[serde(tag = "type")]
+pub(crate) enum ChainStanding {
+    /// The chain is not whole here, or the box has not said whom it trusts. Not a refusal.
+    Unheard,
+    Heard {
+        standing: KeyStanding,
+    },
+}
+
+/// What the tab wrote to a chain that the box has not taken. A signature is counted with what it
+/// signs, never beside it.
+#[derive(Debug, Serialize, TS)]
+pub(crate) struct UnsentWrites {
+    /// Where each todo's unsent acts stand; none for an act the box refused.
+    #[ts(type = "Record<string, Unsent>")]
+    todos: BTreeMap<String, Unsent>,
+    acts: Vec<UnsentAct>,
+    refused: Vec<RefusedAct>,
+    /// How many rest in a prodrome the box no longer serves.
+    #[ts(type = "number")]
+    stranded: usize,
+    /// Every write a reset would lose, by name.
+    losses: Vec<String>,
+    /// How many wait for this device to be trusted.
+    #[ts(type = "number")]
+    waiting: usize,
+}
+
+#[derive(Debug, Serialize, TS)]
+pub(crate) struct UnsentAct {
+    todo: String,
+    name: String,
+    /// Naive UTC to the microsecond.
+    at: String,
+}
+
+/// What the person did, for an act the box refused: the reading leaves it out, and its line names it.
+#[derive(Debug, Serialize, TS)]
+pub(crate) struct RefusedAct {
+    name: String,
+    turn: u32,
+    words: String,
+    todo: String,
+    why: String,
 }
 
 #[wasm_bindgen]
@@ -33,11 +86,11 @@ impl Chain {
         Ok(Todos(SideReplica::of(self.0.reading()?.clone())))
     }
 
-    /// `{todos, acts, refused, stranded, losses, waiting}`: per todo where its unsent acts stand, none for
-    /// an act the box refused, which the reading leaves out; each other unsent act's todo, object
-    /// name and instant (naive UTC to the microsecond); how many rest in a prodrome the box no
-    /// longer serves; every write a reset would lose, by name; and how many wait for this device
-    /// to be trusted. A signature is counted with what it signs, never beside it.
+    pub fn key_standing(&self, actor: &str, key: &str) -> Result<String, JsError> {
+        json(&self.standing_of(actor, key)?)
+    }
+
+    /// The tab's writes the box has not taken, as `UnsentWrites`.
     pub fn unsent_reading(&self) -> Result<String, JsError> {
         let replica = self.0.replica();
         let untaken: Vec<&Object> = replica
@@ -81,11 +134,11 @@ impl Chain {
             if held_back.contains(o.name()) {
                 continue;
             }
-            acts.push(serde_json::json!({
-                "todo": todo,
-                "name": o.name().to_hex(),
-                "at": at.format("%Y-%m-%dT%H:%M:%S%.6f").to_string(),
-            }));
+            acts.push(UnsentAct {
+                todo: todo.clone(),
+                name: o.name().to_hex(),
+                at: at.format("%Y-%m-%dT%H:%M:%S%.6f").to_string(),
+            });
             let now = if trusting.contains(o.name()) {
                 Unsent::AwaitingTrust
             } else {
@@ -94,8 +147,7 @@ impl Chain {
             let was = todos.entry(todo).or_insert(now);
             *was = (*was).max(now);
         }
-        // What the person did, for each act the box refused: the reading leaves it out, and its line names it.
-        let refused_acts: Vec<serde_json::Value> = replica
+        let refused = replica
             .untaken()
             .into_iter()
             .filter(|own| !own.node.is_signature())
@@ -107,17 +159,30 @@ impl Chain {
                         todo_event(&e)
                             .map(|event| (event.todo().as_str().to_owned(), act_words(event)))
                     })?;
-                Some(serde_json::json!({ "name": own.node.name().to_hex(), "turn": own.turn, "words": words, "todo": todo, "why": why }))
+                Some(RefusedAct {
+                    name: own.node.name().to_hex(),
+                    turn: own.turn,
+                    words,
+                    todo,
+                    why: why.to_owned(),
+                })
             })
             .collect();
-        json(&serde_json::json!({
-            "todos": todos,
-            "acts": acts,
-            "refused": refused_acts,
-            "stranded": replica.stranded().into_iter().filter(|o| !o.is_signature()).count(),
-            "losses": untaken.iter().map(|o| o.name().to_hex()).collect::<Vec<_>>(),
-            "waiting": untaken.iter().filter(|o| trusting.contains(o.name())).count(),
-        }))
+        json(&UnsentWrites {
+            todos,
+            acts,
+            refused,
+            stranded: replica
+                .stranded()
+                .into_iter()
+                .filter(|o| !o.is_signature())
+                .count(),
+            losses: untaken.iter().map(|o| o.name().to_hex()).collect(),
+            waiting: untaken
+                .iter()
+                .filter(|o| trusting.contains(o.name()))
+                .count(),
+        })
     }
 }
 
@@ -221,6 +286,26 @@ impl Chain {
     }
 }
 
+impl Chain {
+    fn standing_of(&self, actor: &str, key: &str) -> Result<ChainStanding, JsError> {
+        // A piece of the first pull says the root before any row lands, and no key is
+        // registered among no rows.
+        let root = self.0.replica().policy().and_then(|p| p.root.clone());
+        let (Some(root), true) = (root, self.0.heard()) else {
+            return Ok(ChainStanding::Unheard);
+        };
+        let replica = match self.0.kept() {
+            Ok(replica) => replica,
+            Err(Unread::Waiting(_)) => return Ok(ChainStanding::Unheard),
+            Err(damaged @ Unread::Damaged(_)) => return Err(refused(damaged.to_string())),
+        };
+        let dag = replica.read().map_err(refused)?.dag;
+        let actor = Actor::new(actor).map_err(|e| refused(format!("actor: {e}")))?;
+        let standing = Trust::of(dag, &root_of(Some(root))?).everywhere(dag, &actor, &key_of(key)?);
+        Ok(ChainStanding::Heard { standing })
+    }
+}
+
 /// The names of `writes` that are `from` or rest on one, read in one pass after another until
 /// none is added.
 fn resting_on<'o>(
@@ -250,7 +335,7 @@ mod tests {
     use suzatary_record::record::Record;
     use suzatary_signatures::chain_skeleton::chain_node;
 
-    use super::Chain;
+    use super::{Chain, ChainStanding, KeyStanding};
     use crate::Event;
     use crate::instant;
     use suzatary_store::replica::held::Node as _;
@@ -274,8 +359,13 @@ mod tests {
         chain.hold(&held, "[]").expect("held");
     }
 
-    /// The skeleton of [`lands`], believing all but `untrusted`; answers the literals it lacks.
-    fn skeleton(chain: &mut Chain, prints: &[String], epoch: u64, untrusted: &[&str]) -> String {
+    /// The box's answer for the whole of `prints`, and their literals.
+    fn box_answer(
+        prints: &[String],
+        epoch: u64,
+        untrusted: &[&str],
+        root: Option<&str>,
+    ) -> (String, String) {
         let schema = suzatary_record::record::chain_vocabulary();
         let read: Vec<(Hash, Envelope<Event>)> = prints
             .iter()
@@ -297,21 +387,48 @@ mod tests {
             .collect();
         let answer = serde_json::json!({
             "nodes": nodes, "heads": { "are": "these", "heads": heads },
-            "untrusted": untrusted, "root": null, "geneses": [nodes[0].hash], "epoch": epoch, "since": "Known",
+            "untrusted": untrusted, "root": root, "geneses": [nodes[0].hash], "epoch": epoch, "since": "Known",
             "frontier": { "digest": format!("{epoch:064x}"), "count": nodes.len() },
             "rest": 0, "size": 0, "weight": 0,
         });
-        if chain.0.replica().rows().overtaken(epoch) {
-            chain.start_over().expect("started over");
-        }
-        chain.piece(&answer.to_string(), 1.0).expect("a piece");
-        chain.land().expect("landed");
         let held: Vec<_> = nodes
             .iter()
             .zip(prints)
             .map(|(n, print)| serde_json::json!({ "hash": n.hash, "text": print }))
             .collect();
-        serde_json::json!(held).to_string()
+        (answer.to_string(), serde_json::json!(held).to_string())
+    }
+
+    /// The skeleton of [`lands`], believing all but `untrusted`; answers the literals it lacks.
+    fn skeleton(chain: &mut Chain, prints: &[String], epoch: u64, untrusted: &[&str]) -> String {
+        let (answer, held) = box_answer(prints, epoch, untrusted, None);
+        if chain.0.replica().rows().overtaken(epoch) {
+            chain.start_over().expect("started over");
+        }
+        chain.piece(&answer, 1.0).expect("a piece");
+        chain.land().expect("landed");
+        held
+    }
+
+    /// The first piece of a pull says the root, before any row or literal is here.
+    #[test]
+    fn a_key_has_no_standing_until_the_chain_is_whole() {
+        let key = "1".repeat(64);
+        let standing = |chain: &Chain| chain.standing_of("ada", &key).expect("read");
+        let (answer, held) = box_answer(&[genesis()], 1, &[], Some(&key));
+        let mut chain = Chain::new();
+        assert_eq!(standing(&chain), ChainStanding::Unheard);
+        chain.piece(&answer, 1.0).expect("a piece");
+        assert_eq!(standing(&chain), ChainStanding::Unheard);
+        chain.land().expect("landed");
+        assert_eq!(standing(&chain), ChainStanding::Unheard);
+        chain.hold(&held, "[]").expect("held");
+        assert_eq!(
+            standing(&chain),
+            ChainStanding::Heard {
+                standing: KeyStanding::Untrusted
+            }
+        );
     }
 
     /// A chain still waiting for objects gives no note; a damaged one gives it.
@@ -324,12 +441,12 @@ mod tests {
         };
         let mut waiting = Chain::new();
         skeleton(&mut waiting, &[genesis()], 1, &[]);
-        assert_eq!(answered(&waiting), r#""Unheld""#);
+        assert_eq!(answered(&waiting), r#"{"type":"Unheld"}"#);
 
         let mut damaged = Chain::new();
         let held = skeleton(&mut damaged, &[genesis()], 1, &[""]);
         damaged.hold(&held, "[]").expect("held");
-        assert!(answered(&damaged).starts_with(r#"{"why":"untrusted: "#));
+        assert!(answered(&damaged).starts_with(r#"{"type":"Failed","why":"untrusted: "#));
     }
 
     fn act(chain: &mut Chain, todo: &str, note: &str) {

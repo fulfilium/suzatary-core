@@ -472,15 +472,18 @@ fn nothing_is_drawn_until_every_card_is_read() {
 /// Both chains the page reads have answered with nothing open.
 pub(crate) fn read_chains(m: &mut inbox::Model) {
     use viewtree::Program;
-    for chain in ["life", "suzatary"] {
-        inbox::Inbox::update(
-            m,
-            answered(
-                inbox::Hold::Rows(Watched::Decisions(chain.to_owned())),
-                &json!({"at": "2026-10-05T04:00:00", "heads": [], "read": {}, "entries": [], "failed": [], "next": null}),
-            ),
-        );
+    for msg in chains_read() {
+        inbox::Inbox::update(m, msg);
     }
+}
+
+fn chains_read() -> [inbox::Msg; 2] {
+    ["life", "suzatary"].map(|chain| {
+        answered(
+            inbox::Hold::Rows(Watched::Decisions(chain.to_owned())),
+            &json!({"at": "2026-10-05T04:00:00", "heads": [], "read": {}, "entries": [], "failed": [], "next": null}),
+        )
+    })
 }
 
 /// Law: a fold event names the fold it asks for, so a press delivered twice leaves the fold as
@@ -631,6 +634,90 @@ fn an_answered_card_stays_in_the_pile_while_its_readings_arrive() {
                 inbox::Inbox::update(&mut m, msg);
                 in_pile_only(&m, &said);
             }
+        }
+    }
+}
+
+/// The card that takes a sign-in's code is drawn at once on the page whose yes started the sign-in,
+/// whichever comes first of the open proposals and the card's rows. A page that said no yes holds it.
+#[test]
+fn the_code_a_sign_in_asks_for_is_drawn_at_once() {
+    use viewtree::program::{Covered, Hearing};
+    let row = |act: Value, index: usize, state: &str, tries: u32| {
+        let mut row = secret_card(state);
+        row["act"] = act;
+        row["index"] = index.into();
+        row["tries"] = tries.into();
+        row
+    };
+    let sign_in = |state, tries| {
+        let act = json!({"kind": "sign_in", "sentence": "Sign in to a model."});
+        row(act, 0, state, tries)
+    };
+    let code = row(
+        json!({"kind": "sign_in_code", "url": "https://example.test/authorize", "sentence": "Paste the code."}),
+        1,
+        "standing",
+        0,
+    );
+    let cards = |rows: &[Value]| {
+        answered(
+            inbox::Hold::Rows(Watched::Cards("s".to_owned())),
+            &json!({"title": "s", "proposals": rows}),
+        )
+    };
+    let open = |count: usize| {
+        let rows = (0..count).map(|index| ("s", index, json!({"kind": "open"})));
+        let mut open = rows_of(rows);
+        // The code is the more urgent, so it goes above the sign-in and moves it.
+        for (row, value) in open["payload"]["proposals"]
+            .as_array_mut()
+            .expect("rows")
+            .iter_mut()
+            .zip([0.5, 0.1])
+        {
+            row["value"] = value.into();
+        }
+        answered(inbox::Hold::Rows(Watched::Proposals), &open)
+    };
+    for own in [true, false] {
+        for rows_first in [true, false] {
+            let (mut rt, _) = Runtime::<inbox::Inbox>::start(inbox::Flags {
+                context: context(true),
+                open: String::new(),
+                now: 1_790_000_000_000,
+            });
+            for msg in chains_read() {
+                rt.step(msg);
+            }
+            rt.step(open(1));
+            rt.step(cards(&[sign_in("standing", 0)]));
+            if own {
+                let key = card::Key {
+                    conversation: "s".to_owned(),
+                    index: 0,
+                };
+                rt.step(inbox::Msg::Card(
+                    key.clone(),
+                    card::Ev::Entered(card::Entry::Filled),
+                ));
+                rt.step(inbox::Msg::Card(key, card::Ev::Yes(0)));
+            }
+            rt.step(cards(&[sign_in("started", 1)]));
+            // A page with no row on the screen takes every reading, so report all of them.
+            rt.look(None, &(0..10_000).collect::<Vec<_>>());
+            let mut readings = [cards(&[sign_in("started", 1), code.clone()]), open(2)];
+            if !rows_first {
+                readings.reverse();
+            }
+            for reading in readings {
+                rt.hear(reading, Hearing::Reading, &Covered::default());
+            }
+            assert_eq!(
+                rt.waiting() == 0,
+                own,
+                "own: {own}, rows first: {rows_first}"
+            );
         }
     }
 }

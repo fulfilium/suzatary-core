@@ -132,6 +132,8 @@ test("who writes and the build's line are App's, read through its derived values
   assert.equal(app.actor(u), "ada")
   assert.match(app.unsigning(u) ?? "", /cannot sign what it writes \(no Ed25519\)/)
   assert.equal(app.step(a, { type: "Keyed", key: { type: "Untrusted" } }), a, "a reader has no key to read")
+  assert.equal(app.step(u, { type: "Keyed", key: { type: "Unchecked" } }), u, "a reading not made takes no known key away")
+  assert.equal(app.reach(app.step(u, { type: "Pinned", chain: "suzatary" })).type, "Writes", "another chain's standing is not yet read")
   assert.equal(app.step(u, { type: "Met", me: ADA, served: ["life", "suzatary"], zone: { name: "UTC" } }).who, u.who, "met again, still unsigning")
   const ready: shell.Line = { type: "Ready", version: "0.18.0" }
   const c = app.step(a, { type: "Build", line: ready })

@@ -26,6 +26,7 @@
 //!    could not be spelled holds back the later ones of its subject, and no other.
 
 use serde::{Deserialize, Serialize};
+use ts_rs::TS;
 
 use crate::replica::writes::Standing as Writing;
 
@@ -54,7 +55,7 @@ pub enum Hold {
 }
 
 /// What a store says of an object that spells an event of a decision, asked by its name.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(tag = "type")]
 pub enum Seen {
     /// The replica holds no such object, or let go of it.

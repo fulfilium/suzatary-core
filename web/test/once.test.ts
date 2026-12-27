@@ -51,6 +51,39 @@ test("law: once keeps a success and forgets a failure", async () => {
   })
 })
 
+test("law: each key of `each` is a `once` of its own", async () => {
+  await forAllAsync(200, async r => {
+    const each = once.each<number>()
+    const keys = ["a", "b", "c"]
+    const worlds = keys.map(() => world())
+    const alone = keys.map(() => world())
+    const ones = alone.map(w => once.of(w.run))
+    for (let step = 0; step < 60; step += 1) {
+      const i = r.int(keys.length)
+      const [k, w, a, one] = [keys[i], worlds[i], alone[i], ones[i]]
+      assert.ok(k !== undefined && w !== undefined && a !== undefined && one !== undefined)
+      if (r.bool(0.1)) {
+        each.forget()
+        for (const o of ones) o.forget()
+      } else if (w.inFlight() > 0 && r.bool(0.5)) {
+        const ok = r.bool(0.6)
+        w.settle(ok)
+        a.settle(ok)
+        await chained()
+      } else {
+        const before = w.runs()
+        const looked = each.held(k)
+        assert.equal(w.runs(), before, "a look starts nothing")
+        const got = each.get(k, w.run)
+        got.catch(() => {})
+        one.get().catch(() => {})
+        if (looked !== undefined) assert.equal(got, looked)
+      }
+      assert.deepEqual(worlds.map(x => x.runs()), alone.map(x => x.runs()))
+    }
+  })
+})
+
 test("once: a run that throws before its promise is a failed run", async () => {
   let calls = 0
   const o = once.of((): Promise<number> => {

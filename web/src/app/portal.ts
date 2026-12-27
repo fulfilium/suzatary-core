@@ -31,7 +31,7 @@ export namespace portal {
 
   export const forget = (page: object = window): void => call(page, "forget")
 
-  export const json = (raw: string | null): unknown => {
+  const json = (raw: string | null): unknown => {
     try {
       return raw === null ? null : JSON.parse(raw)
     } catch {
