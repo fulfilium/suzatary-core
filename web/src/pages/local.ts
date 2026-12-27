@@ -2,7 +2,7 @@
 
 import type { Local, LocalAnswers, Nameable, Register, Route } from "../wire/generated/pages"
 import type { At, Whose } from "../wire/generated/viewtree"
-import type { DrawnPayload } from "../wire/generated/wire"
+import type { DrawnPayload, FoldPayload } from "../wire/generated/wire"
 import device from "../app/device"
 import asked from "../app/asked"
 import app from "../app/app"
@@ -18,6 +18,7 @@ import uploads from "../stores/uploads"
 import storesync from "../stores/storesync"
 import readings from "../stores/readings"
 import data from "../algebra/data"
+import last from "../algebra/last"
 import once from "../algebra/once"
 import reading from "../algebra/reading"
 import source from "../algebra/source"
@@ -73,12 +74,14 @@ export namespace local {
     storesync.watch,
   )
 
-  // The core's answer, decision entries alone, kept while the chain's heads stand, so a move decodes no other todo.
+  // The core's answer, decision entries alone, so a move decodes no other todo. It is kept while the chain's fold is the
+  // same object, since a move of any chain asks again.
+  const decided = last.each<FoldPayload, text.Text<Answer<"Decisions">>>(Object.is)
   const decisions = asked.family(
     (chain: string) => chain,
     async (chain: string) => {
       const [fold, core] = await Promise.all([boxFolds.of(chain), remote.core()])
-      return text.said<Answer<"Decisions">>(core.local_decisions(JSON.stringify(fold)))
+      return decided(chain, fold, () => text.said<Answer<"Decisions">>(core.local_decisions(JSON.stringify(fold))))
     },
   )
 

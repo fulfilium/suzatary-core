@@ -209,12 +209,8 @@ export namespace chainsync {
       return whole
     }
 
-    const kept = new Map<string, last.T<number, Todos>>()
-    const todos = (c: Chain): Todos => {
-      const memo = kept.get(c.name) ?? last.of<number, Todos>((a, b) => a === b, t => t.free())
-      kept.set(c.name, memo)
-      return memo(c.store.version(), () => c.store.todos())
-    }
+    const kept = last.each<number, Todos>((a, b) => a === b, t => t.free())
+    const todos = (c: Chain): Todos => kept(c.name, c.store.version(), () => c.store.todos())
 
     const standing = async (name: string, actor: string, key: string): Promise<ChainStanding> =>
       standingIn((await readable(name)).store, actor, key)
