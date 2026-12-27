@@ -2278,7 +2278,7 @@ fn transcript(m: &Model) -> Node<Msg> {
                 problem.clone(),
                 None,
                 unplaced,
-                p.first > 0,
+                p.turns.len() < p.total,
                 Some(rounds(
                     m,
                     p,
