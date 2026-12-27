@@ -681,6 +681,13 @@ fn a_dismissal_waits_for_no_sync_and_goes_before_the_mail() {
     sim.tap(0);
     let reason = "not now".to_owned();
     sim.answer(0, TapAnswer::Dismiss { reason });
+    let fold = inbox::fold(&sim.store).expect("reads");
+    let early = sim
+        .executor
+        .due(&fold, now(), sim.elapsed(), |object, shown| {
+            sim.look(object, shown)
+        });
+    assert!(early.acts.is_empty(), "the mail may still show");
     sim.clock += i64::try_from(MAIL_FILING.as_secs()).expect("seconds");
     let fold = inbox::fold(&sim.store).expect("reads");
     let due = sim

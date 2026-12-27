@@ -169,8 +169,8 @@ impl Executor {
         }
     }
 
-    /// What to do with `held` now, `None` when it waits. A tap that sends nothing does not wait for
-    /// a reading that never completes.
+    /// What to do with `held` now, `None` when it waits. A tap that sends nothing waits only for the
+    /// bound, and not for a reading that may never complete.
     fn next(
         &self,
         held: Pending<'_>,
@@ -183,15 +183,14 @@ impl Executor {
         };
         let handed = self.handed.get(&held.object.id).copied();
         let shown = handed.unwrap_or(Duration::ZERO) + bound;
-        if elapsed < shown {
-            return None;
-        }
         match look(held.object, shown) {
             Looked::Found(reference) => Some(Act::Record(Done::Found {
                 reference: reference.to_string(),
             })),
             Looked::Missing => Some(Act::Perform),
-            Looked::Unread => (!hands(&held.tap.answer)).then_some(Act::Perform),
+            Looked::Unread => {
+                (!hands(&held.tap.answer) && elapsed >= shown).then_some(Act::Perform)
+            }
         }
     }
 
