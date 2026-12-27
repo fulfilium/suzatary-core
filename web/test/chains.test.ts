@@ -456,7 +456,7 @@ test("acts made before the first copy are held as waiting for it; then one lands
     actor: "owner",
   })
   const standings = async (o: Tab): Promise<readonly unknown[]> => (await o.ask({ type: "Held" })).map(h => ({ store: h.store, standing: h.standing }))
-  const [done, missing] = [0, 1].map(k => ({ type: "Chain", todo: k === 0 ? TODOS[9500 % TODOS.length]! : "nosuchtodo" }))
+  const [done, missing] = [0, 1].map(k => ({ type: "Chain", chain: "life", todo: k === 0 ? TODOS[9500 % TODOS.length]! : "nosuchtodo" }))
   const waits = { type: "AwaitingCopy" }
   assert.deepEqual(await standings(t), [{ store: done, standing: waits }, { store: missing, standing: waits }])
   const reloaded = await tab()
