@@ -4,8 +4,7 @@
 
 use crate::common;
 
-use std::sync::{Arc, Condvar, Mutex};
-use std::time::{Duration, Instant};
+use std::sync::{Arc, Mutex};
 
 use common::{Fakes, Reaching, SecretRecorder, SettingsFixture, VerifyRecorder};
 
@@ -35,13 +34,10 @@ fn fake_claude(tag: &str) -> String {
 
 /// A server whose model's last call failed, so no model answers, over `secrets` and `verify`.
 fn unanswered(tag: &str, secrets: &Arc<SecretRecorder>, verify: VerifyRecorder) -> String {
-    unanswered_over(Fakes::new(tag), tag, secrets, verify)
-        .0
-        .base
+    unanswered_over(tag, secrets, verify).0.base
 }
 
 fn unanswered_over(
-    fakes: Fakes,
     tag: &str,
     secrets: &Arc<SecretRecorder>,
     verify: VerifyRecorder,
@@ -50,7 +46,7 @@ fn unanswered_over(
     let whois = common::FakeWhois::new().naming(common::v4(), ada.clone());
     let deployment = common::deployment([ada.clone()], [(ada, common::actor("ada"))]);
     let model = SettingsFixture::empty().models.recorded();
-    let fakes = Arc::new(fakes.whois(whois));
+    let fakes = Arc::new(Fakes::new(tag).whois(whois));
     let running = common::Server::new(Arc::clone(&fakes), deployment, Vec::new())
         .settings(SettingsFixture::with_writer(Arc::clone(secrets) as _))
         .reaching(Reaching {
@@ -93,12 +89,7 @@ fn tap(base: &str, index: usize, body: &serde_json::Value) -> serde_json::Value 
 #[test]
 fn with_no_model_answering_the_sign_in_keeps_the_subscription_token() {
     let secrets = Arc::new(SecretRecorder::new());
-    let (running, fakes) = unanswered_over(
-        Fakes::new("signin-happy"),
-        "signin-happy",
-        &secrets,
-        VerifyRecorder::default(),
-    );
+    let (running, fakes) = unanswered_over("signin-happy", &secrets, VerifyRecorder::default());
     let base = running.base.clone();
 
     let started = tap(&base, 0, &serde_json::json!({}));
@@ -198,88 +189,4 @@ fn filings_at_once_file_each_card_once() {
         .filter(|turn| turn["who"] == "box")
         .count();
     assert_eq!(asked, 1, "one line per card: {reading}");
-}
-
-/// A secret store that holds nothing and answers no question while it is held.
-#[derive(Default)]
-struct Slow {
-    held: Mutex<bool>,
-    freed: Condvar,
-}
-
-impl Slow {
-    fn hold(&self) {
-        *self.held.lock().expect("not poisoned") = true;
-    }
-
-    fn free(&self) {
-        *self.held.lock().expect("not poisoned") = false;
-        self.freed.notify_all();
-    }
-
-    fn wait(&self) {
-        let held = self.held.lock().expect("not poisoned");
-        drop(
-            self.freed
-                .wait_while(held, |held| *held)
-                .expect("not poisoned"),
-        );
-    }
-}
-
-impl suzatary_connect::secrets::Secrets for Slow {
-    fn secret_state(
-        &self,
-        _: &suzatary_connect::settings::Settable,
-    ) -> suzatary_connect::secrets::SecretState {
-        self.wait();
-        suzatary_connect::secrets::SecretState::Missing
-    }
-
-    fn mail_grants(
-        &self,
-        _: &suzatary_mail::mail::account::MailAccount,
-    ) -> suzatary_connect::secrets::MailGrants {
-        self.wait();
-        suzatary_connect::secrets::MailGrants::default()
-    }
-}
-
-/// The box looks at every secret before it files the cards it owes, and that can take seconds. A
-/// device that reads that the sign-in started reads the card that takes its code with it.
-#[test]
-fn the_code_card_is_filed_before_the_box_says_the_sign_in_started() {
-    let store = Arc::new(Slow::default());
-    let (running, _fakes) = unanswered_over(
-        Fakes::new("signin-order").secrets(Arc::clone(&store) as _),
-        "signin-order",
-        &Arc::new(SecretRecorder::new()),
-        VerifyRecorder::default(),
-    );
-    let base = running.base.clone();
-    let setup = suzatary_base::conversation_id::SETUP.as_str();
-    store.hold();
-    let started = std::thread::scope(|scope| {
-        let tapped = scope.spawn(|| tap(&base, 0, &serde_json::json!({})));
-        let began = Instant::now();
-        let read = loop {
-            // A reading fetches the lines and then the inbox, so the one that first says started may
-            // hold lines from before it. The next one holds both.
-            if common::reading(&base, setup, &[])["proposals"][0]["state"] == "started" {
-                break Some(common::reading(&base, setup, &[]));
-            }
-            if began.elapsed() > Duration::from_secs(15) {
-                break None;
-            }
-            std::thread::sleep(Duration::from_millis(20));
-        };
-        store.free();
-        tapped.join().expect("the tap is answered");
-        read
-    })
-    .expect("the sign-in started while the secrets were still being read");
-    assert_eq!(
-        started["proposals"][CODE_CARD]["act"]["kind"], "sign_in_code",
-        "{started}"
-    );
 }

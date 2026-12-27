@@ -317,18 +317,14 @@ pub enum Msg {
 #[derive(Debug)]
 pub enum Settings {}
 
-/// A name for each card this tab said yes to that a line still draws. The overview lists open cards
-/// alone and is read apart from the card's row, so the reading that drops the card is an answer too.
-fn off_lines(m: &Model) -> impl Iterator<Item = ObjectKey> {
+/// The cards the overview's lines list.
+fn listed(m: &Model) -> BTreeSet<&String> {
     let groups = match &m.overview.reading {
         Reading::Val { v } => v.groups.as_slice(),
         Reading::Loading | Reading::Error { .. } => &[],
     };
-    let listed = groups.iter().flat_map(|g| &g.lines).flat_map(|l| &l.cards);
-    let listed: BTreeSet<&String> = listed.collect();
-    let tapped = m.cards.tapped().map(card::Key::reference);
-    let tapped = tapped.filter(move |card| listed.contains(card));
-    tapped.map(|card| ObjectKey(format!("line:{card}")))
+    let lines = groups.iter().flat_map(|g| &g.lines);
+    lines.flat_map(|l| &l.cards).collect()
 }
 
 impl Program for Settings {
@@ -362,7 +358,8 @@ impl Program for Settings {
     crate::runtime::holds_input!();
 
     /// The reading that says the chain trusts this key answers the person's own ask, and so does one
-    /// that ends a try of a card this tab said yes to, or drops that card from its line.
+    /// that ends a try of a card this tab said yes to, drops that card from its line, or brings the
+    /// card that takes a sign-in's code.
     fn unanswered(m: &Model) -> BTreeSet<ObjectKey> {
         let pairing = match &m.pairing {
             Pairing::Asked {
@@ -371,8 +368,19 @@ impl Program for Settings {
             } => Some(ObjectKey(name.clone())),
             Pairing::Closed | Pairing::Open { .. } => None,
         };
-        let unended = m.cards.unended(|k| m.rows.card(k));
-        unended.chain(off_lines(m)).chain(pairing).collect()
+        // The overview lists open cards alone and is read apart from their rows: a card is drawn once
+        // both have it, and the reading that drops a tapped card from its line is an answer too.
+        let listed = listed(m);
+        let rows = m.rows.rows();
+        let cards = rows.iter().filter_map(|r| r.card());
+        let drawn = cards
+            .filter(|(conv, row)| listed.contains(&card::Key::of(conv, row).reference()))
+            .map(|(_, row)| row);
+        let unended = m.cards.unended(|k| m.rows.card(k), drawn);
+        let tapped = m.cards.tapped().map(card::Key::reference);
+        let on_lines = tapped.filter(|card| listed.contains(card));
+        let on_lines = on_lines.map(|card| ObjectKey(format!("line:{card}")));
+        unended.chain(on_lines).chain(pairing).collect()
     }
 
     fn subscriptions(m: &Model) -> Listening<Hold, Ask, Stream> {
