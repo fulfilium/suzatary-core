@@ -21,12 +21,13 @@ use std::collections::{BTreeMap, BTreeSet};
 use prodrome_data::event::Hash;
 use prodrome_data::topo::{linear, reach};
 use serde::{Deserialize, Serialize};
+use ts_rs::TS;
 
 use crate::replica::held::Node;
 use crate::replica::journal::Seen;
 
 /// Why the box refused a node.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, TS)]
 pub enum Refusal {
     /// Posted again once its device is trusted.
     Trust,
@@ -249,8 +250,9 @@ impl Answer {
 }
 
 /// Where a held write stands; `Refused` is for good, in the box's words or those of what it rests on.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(tag = "type")]
+#[ts(rename = "WriteStanding")]
 pub enum Standing {
     Sending,
     AwaitingTrust,

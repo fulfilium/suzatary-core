@@ -10,6 +10,7 @@ use prodrome_data::schema::Schema;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest as _, Sha256};
+use ts_rs::TS;
 
 use crate::replica::form::{self, DeltaForm, Name, RowForm, hash};
 use crate::replica::frontier::Frontier;
@@ -114,7 +115,7 @@ type ObjectDelta<N = Object> = Delta<N, NoKeys>;
 
 /// Who the box does not believe, and the root key a device key's signatures count under; `None`
 /// for a store the box alone writes.
-#[derive(Debug, Clone, Default, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, PartialOrd, Ord, Serialize, TS)]
 pub struct Policy {
     pub untrusted: BTreeSet<String>,
     pub root: Option<String>,

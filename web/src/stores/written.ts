@@ -11,7 +11,7 @@ import lo from "../algebra/lo"
 import d from "../wire/decoder"
 import http from "../wire/http"
 import type { ReceiptPayload } from "../wire/generated/wire"
-import type { ToTell } from "../wire/generated/core"
+import type { Posted, ToTell } from "../wire/generated/core"
 import answers from "../wire/generated/answers"
 
 export namespace written {
@@ -74,16 +74,13 @@ export namespace written {
 
   // In posts the box takes whole, each change beside its signatures, and each line beside its slots' keys, which
   // travel beside the objects and never in one. `turn` is the writing posted (`Writes`), and `uploads` are the files a line names, which the box holds before it takes it.
-  type Posted = { hash: string; turn: number; literal: string; keys: readonly string[]; uploads: readonly string[] }
-  const Unsent = d.arr(d.arr(d.obj<Posted>({ hash: d.str, turn: d.num, literal: d.str, keys: d.arr(d.str), uploads: d.arr(d.str) })))
+  const Unsent = d.arr(d.arr(answers.Posted))
   // The writes of a post as its answer names them: `[[name, turn]]`.
   const postOf = (posting: readonly Posted[]): string => JSON.stringify(posting.map(o => [o.hash, o.turn]))
   const READY: uploads.Ready = { type: "Ready" }
-  type Appended = { readonly names: readonly string[]; readonly made: readonly { readonly hash: string; readonly literal: string }[] }
-  const Appended = d.obj<Appended>({ names: d.arr(d.str), made: d.arr(d.obj<{ hash: string; literal: string }>({ hash: d.str, literal: d.str })) })
   // `events` made into objects of `store`, which holds none of them until their frame is kept.
   export const appended = (store: Appends, events: readonly string[]): Made => {
-    const { names, made } = d.orThrow("changes", store.append(JSON.stringify(events)), Appended)
+    const { names, made } = d.orThrow("changes", store.append(JSON.stringify(events)), answers.Written)
     return { names, unsigned: made.map(c => c.hash), writing: signatures => store.writing(JSON.stringify([...made.map(c => c.literal), ...signatures])) }
   }
   // The worker has no window: its own timers.

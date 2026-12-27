@@ -21,7 +21,8 @@ import idb from "../app/idb"
 import type rendered from "../app/rendered"
 import http from "../wire/http"
 import storereads from "../wire/storereads"
-import type { FetchLane, SyncEvent } from "../wire/generated/core"
+import answers from "../wire/generated/answers"
+import type { FetchLane, MovedLines, SyncEvent } from "../wire/generated/core"
 import type { SkeletonNode, SkeletonScope } from "../wire/generated/wire"
 import time from "../app/time"
 
@@ -195,32 +196,28 @@ export namespace linesync {
       setTimeout(() => void purgeInTurn(), 0)
     }
 
-    type Taken = { hash: string; literal: string; line: boolean }
-    const TakenOf = d.obj<Taken>({ hash: d.str, literal: d.str, line: d.bool })
-    const Took = d.obj<{ moved: unknown; unread: string[]; fresh: number }>({ moved: d.unknown, unread: d.arr(d.str), fresh: d.num })
-    const Releasable = d.obj<{ free: string[]; refused: string[] }>({ free: d.arr(d.str), refused: d.arr(d.str) })
     // What a reading of the row moved, to publish once: the conversations its records and its acts moved, and whether
     // it brought a record this tab did not hold, or an answer above the one it held.
-    type Reading = { readonly moved: readonly string[]; readonly fresh: boolean }
+    type Reading = { readonly moved: readonly MovedLines[]; readonly fresh: boolean }
     const NONE: Reading = { moved: [], fresh: false }
     // This tab's core as the row sees it: the records taken, then the acts, in one turn.
     const core: ownlines.Core<Reading> = {
       take: (records, acted) => {
-        const moved: string[] = []
+        const moved: MovedLines[] = []
         let fresh = false
         if (records.length > 0) {
-          const took = d.orThrow("own lines taken", held.take_own(JSON.stringify(records)), Took)
-          moved.push(JSON.stringify(took.moved))
+          const took = d.orThrow("own lines taken", held.take_own(JSON.stringify(records)), answers.Took)
+          moved.push(took.moved)
           fresh = took.fresh > 0
           const unread = took.unread
           if (unread.length > 0) fx.told(`own/${KEPT}`, copies.unread(NAME, `${unread.length} of this tab's own lines do not read (${unread[0]}); they stay on the device untouched`))
         }
         // The refusals the person acted on, on any tab of the device, whose words a reading no longer offers.
-        if (acted.size > 0) moved.push(held.acted(JSON.stringify([...acted])))
+        if (acted.size > 0) moved.push(movedOf(held.acted(JSON.stringify([...acted]))))
         return { moved, fresh }
       },
       releasable: told => {
-        const { free, refused } = d.orThrow("own lines to let go", held.releasable(JSON.stringify([...told])), Releasable)
+        const { free, refused } = d.orThrow("own lines to let go", held.releasable(JSON.stringify([...told])), answers.Releasable)
         return { free: new Set(free), refused }
       },
     }
@@ -239,7 +236,7 @@ export namespace linesync {
     )
     // A reading's moves heard together, none where it changed nothing.
     const heard = (taken: Reading): Reading => {
-      const all = taken.moved.map(movedOf)
+      const all = taken.moved
       if (taken.fresh || all.some(m => m === "All" || m.length > 0)) fx.moved(all.some(m => m === "All") ? "All" : [...new Set(all.flatMap(m => (m === "All" ? [] : m)))])
       return taken
     }
@@ -258,10 +255,7 @@ export namespace linesync {
     // said, and done at the next settle. Whether it brought anything new.
     const ownRead = async (): Promise<boolean> => {
       if (!idb.available()) return false
-      const keepTaken = async (): Promise<void> => {
-        const taken = d.json(d.arr(TakenOf))(held.own_taken())
-        if (taken.type === "Val") await content.keepOwn(CONTENT, taken.v.filter(t => t.line))
-      }
+      const keepTaken = (): Promise<void> => content.keepOwn(CONTENT, d.orThrow("own lines the box took", held.own_taken(), d.arr(answers.WrittenObject)))
       const settled = await ownlines.settle(rules, core, keepTaken)
       cleanupFailed(settled.cleanup)
       return published(settled.reading).fresh

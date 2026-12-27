@@ -17,7 +17,7 @@ import once from "../algebra/once"
 import idb from "../app/idb"
 import d from "../wire/decoder"
 import answers from "../wire/generated/answers"
-import type { PullBar, PullEffect, PullFailure, PullSaid, PullStep, PullTimer } from "../wire/generated/core"
+import type { HeldWrite, PullBar, PullEffect, PullFailure, PullSaid, PullStep, PullTimer } from "../wire/generated/core"
 import lo from "../algebra/lo"
 
 // A replica whose pull the core's machine decides (`replica::pull`): an event in, its effects out.
@@ -46,12 +46,7 @@ export interface Stepped {
 export namespace replicasync {
   // A write the replica holds that the box has not taken or has refused, by name and where it stands: the same set for every
   // store, since the core's `Writes::held` reads it off the answers alone.
-  export type Standing = { readonly type: "Sending" } | { readonly type: "AwaitingTrust" } | { readonly type: "Refused"; readonly why: string }
-  type Held = { readonly name: string; readonly standing: Standing }
-  export const standing = d.sum<Standing, "type">("type", { Sending: {}, AwaitingTrust: {}, Refused: { why: d.str } })
-  const HELD = d.arr(d.obj<{ hash: string; standing: Standing }>({ hash: d.str, standing }))
-  export const held = (store: { readonly held_writes: () => string }): readonly Held[] =>
-    d.orThrow("held writes", store.held_writes(), HELD).map(o => ({ name: o.hash, standing: o.standing }))
+  export const held = (store: { readonly held_writes: () => string }): readonly HeldWrite[] => d.orThrow("held writes", store.held_writes(), d.arr(answers.HeldWrite))
 
   // What differs between stores: the log's name (a store's, or a chain's as `chain/<name>`), the core's handle, where a
   // piece is asked, and the store's own work at a landing and in a compaction.

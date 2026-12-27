@@ -28,8 +28,10 @@ import type {
   Lacks,
   Listing,
   Moved,
+  MovedLines,
   OnTable,
   Plan,
+  Policy,
   Recorded,
   Relisting,
   Step,
@@ -288,9 +290,7 @@ export function holdIn(chains: Chains, name: string, chain: ChainStore): exclude
 }
 
 /** What the box said a chain is read under, none before it spoke. */
-type Policy = { readonly untrusted: readonly string[]; readonly root: string | null };
-const PolicyOf = d.nullable(d.obj<Policy>({ untrusted: d.arr(d.str), root: d.nullable(d.str) }));
-export const policyOf = (chain: ChainStore): Policy | null => orThrow("policy", chain.policy(), PolicyOf);
+export const policyOf = (chain: ChainStore): Policy | null => orThrow("policy", chain.policy(), d.nullable(answers.Policy));
 
 /** The heads the box last said of a chain, none before it spoke. */
 export const boxHeadsIn = (chain: ChainStore): readonly string[] | null => orThrow("box_heads", chain.box_heads(), d.nullable(d.arr(d.str)));
@@ -630,7 +630,7 @@ export const lacksIn = (held: Lines, scope: SkeletonScope): Lacks =>
 /** Every dead key held: what a purge forgets. */
 export const owedOf = (lines: Lines, told: readonly string[]): readonly string[] => orThrow("owed", lines.owed(JSON.stringify(told)), arr(str));
 
-export const movedOf = (said: string): "All" | readonly string[] => orThrow("moved", said, d.alt(d.lit("All"), arr(str)));
+export const movedOf = (said: string): MovedLines => orThrow("moved", said, answers.MovedLines);
 
 export const planOf = (lines: Lines, quota: number | undefined): Ahead =>
   orThrow("plan", lines.plan(quota), answers.Ahead);
@@ -676,7 +676,7 @@ export const holdAdmitted = (lines: Lines, rows: readonly content.Admitted[]): r
   orThrow("held", lines.hold_admitted(objectsOf(rows.map(content.rowOf)), "[]"), arr(str));
 
 /** Literals the content's admission checked, held by a store of skeleton nodes: the one caller of its `hold`. What it moved. */
-export const holdLiterals = (store: Literals, rows: readonly content.Admitted[]): "All" | readonly string[] =>
+export const holdLiterals = (store: Literals, rows: readonly content.Admitted[]): MovedLines =>
   movedOf(store.hold(JSON.stringify(rows.map(content.rowOf).map((r) => ({ hash: r.hash, text: r.literal }))), "[]"));
 
 /** The literals a store's core holds of `names` let go. */

@@ -24,6 +24,7 @@ import storereads from "../wire/storereads"
 import type { Held, HeldStore, Sealing } from "../wire/generated/pages"
 import { measure } from "../prosopon/measure"
 import d from "../wire/decoder"
+import answers from "../wire/generated/answers"
 import time from "../app/time"
 import copies from "./copies"
 import decisions from "./decisions"
@@ -59,7 +60,7 @@ export namespace storeset {
   const SCOPES: { readonly [S in Scope]: readonly stores.Name[] } = { Inbox: ["inbox"], Asks: ["asks"], Stream: ["lines", "topics", "topic-aliases"], All: stores.NAMES }
   const SCOPE_NAMES: readonly Scope[] = ["Inbox", "Asks", "Stream", "All"]
 
-  const Unsent = d.arr(d.arr(d.obj<{ hash: string; literal: string; keys: readonly string[] }>({ hash: d.str, literal: d.str, keys: d.arr(d.str) })))
+  const Unsent = d.arr(d.arr(answers.Posted))
 
   // The topic stores this tab writes.
   const WRITTEN: readonly ["topics", "topic-aliases"] = ["topics", "topic-aliases"]
@@ -114,15 +115,8 @@ export namespace storeset {
   // What the owner reads where a line sealed under older rules is refused, or one the box did not answer: the words stay
   // where they were typed.
   const OUTDATED = "This page is older than the box: reload to send it. Your words stay here."
+  const LET_GO = "This line was let go before it was sent."
   const UNANSWERED = "The box did not answer: your words stay here, and the line goes with the next sync."
-  type Kind = "Trust" | "Later" | "Final" | "Outdated"
-  type Refused = { Refused: { kind: Kind; reason: string } }
-  const Answered = d.json(
-    d.alt(
-      d.alt(d.lit("Unsent"), d.lit("Taken")),
-      d.obj<Refused>({ Refused: d.obj<Refused["Refused"]>({ kind: d.oneOf<Kind>({ Trust: null, Later: null, Final: null, Outdated: null }), reason: d.str }) }),
-    ),
-  )
   // The bytes a seal draws its keys from: one key of 32 for each slot. A line this tab writes holds one, and a seal
   // makes at most two lines (a begun topic's opening and question, an edit's `Again` and question).
   const ENTROPY = 64
@@ -480,11 +474,17 @@ export namespace storeset {
       const name = names[0]
       if (name === undefined) throw new Error(UNANSWERED)
       await handOverLines()
-      const said = Answered(held.answer(name))
-      if (said.type === "Error") throw new Error(`the box's answer to a line: ${said.e}`)
-      const v = said.v
-      if (v === "Taken") return { conversation: name }
-      throw new Error(v === "Unsent" ? UNANSWERED : v.Refused.kind === "Outdated" ? OUTDATED : v.Refused.reason)
+      const said = d.orThrow("the box's answer to a line", held.answer(name), answers.LineAnswer)
+      switch (said.type) {
+        case "Taken":
+          return { conversation: name }
+        case "Unsent":
+          throw new Error(UNANSWERED)
+        case "LetGo":
+          throw new Error(LET_GO)
+        case "Refused":
+          throw new Error(said.kind === "Outdated" ? OUTDATED : said.reason)
+      }
     }
 
     // The owner's tap, kept in the journal before any store is read: it answers once the device holds it. The inbox then

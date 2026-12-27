@@ -20,13 +20,14 @@ use suzatary_lines::secretary::object_stores;
 use suzatary_lines::secretary::own_line::OwnLine;
 use suzatary_lines::wire::lines::{NodeHeader, ReceiptPayload};
 use suzatary_store::replica::held::Node as _;
-use suzatary_store::replica::writes::{Answer, Own, Turned};
+use suzatary_store::replica::writes::{Answer, Own, Refusal, Turned};
+use ts_rs::TS;
 use wasm_bindgen::prelude::*;
 
 use crate::decision::{Chose, Decision};
 use crate::instant;
 use crate::line_rows::{Step, hash_list, hashes, name, named};
-use crate::object_rows::{refusals_of, turns};
+use crate::object_rows::{Posted, WrittenObject, refusals_of, turns};
 use crate::own_row::Record;
 use crate::secretary::Lines;
 use crate::told::Told;
@@ -276,9 +277,7 @@ impl Lines {
         )
     }
 
-    /// `{free: [<print>, …], refused: [<name>, …]}`: every own record the device may let go, and
-    /// the names of those it lets go as refused, which it keeps as acted on; `told` the device's
-    /// told set (`[<key>, …]`).
+    /// Every own record the device may let go; `told` is the device's told set (`[<key>, …]`).
     pub fn releasable(&self, told: &str) -> Result<String, JsError> {
         let told: Vec<Told> = parsed("told", told)?;
         let told_refused = told
@@ -289,10 +288,10 @@ impl Lines {
             })
             .collect();
         let released = self.0.releasable(&told_refused);
-        json(&serde_json::json!({
-            "free": released.prints,
-            "refused": released.refused.iter().map(|name| name.to_hex()).collect::<Vec<_>>(),
-        }))
+        json(&Releasable {
+            free: released.prints.into_iter().collect(),
+            refused: released.refused.iter().map(|name| name.to_hex()).collect(),
+        })
     }
 
     /// The person acted on the refusals of the own lines `names` (`[<name>, …]`).
@@ -323,67 +322,71 @@ impl Lines {
             }
         }
         let (moved, fresh) = self.0.take_own(&owned);
-        json(&serde_json::json!({
-            "moved": reading(&moved),
-            "unread": unread,
-            "fresh": fresh,
-        }))
+        json(&Took {
+            moved: MovedLines::of(&moved),
+            unread,
+            fresh,
+        })
     }
 
-    /// `[{hash, literal, line}]`: each own write the box took, by its answer or by the rows: a
-    /// line's print is content the device keeps.
+    /// `[WrittenObject]`: each own line the box took, by its answer or by the rows, whose print is content
+    /// the device keeps.
     pub fn own_taken(&self) -> Result<String, JsError> {
-        json(&self.taken())
-    }
-
-    fn taken(&self) -> Vec<serde_json::Value> {
-        self.0
-            .own_taken()
-            .into_iter()
-            .map(|(own, _)| {
-                serde_json::json!({
-                    "hash": own.name().to_hex(),
-                    "literal": own.print(),
-                    "line": matches!(own, OwnLine::Line { .. }),
+        json(
+            &self
+                .0
+                .own_taken()
+                .into_iter()
+                .filter(|(own, _)| matches!(own, OwnLine::Line { .. }))
+                .map(|(own, _)| WrittenObject {
+                    hash: own.name().to_hex(),
+                    literal: own.print().to_owned(),
                 })
-            })
-            .collect()
+                .collect::<Vec<_>>(),
+        )
     }
 
-    /// `[[{hash, literal, keys, uploads}]]`: the own writes the box may take, in posts it takes whole,
-    /// each line beside its signatures, `keys` each slot's key in hex in slot order, `uploads` the
-    /// files it names by id, `line` whether it is a line or a signature of one.
+    /// `[[Posted]]`: the own writes the box may take, in posts it takes whole, each line beside its
+    /// signatures.
     pub fn unsent(&self) -> Result<String, JsError> {
         json(
             &self
                 .0
-                .unsent(POST_FITS, |own| self.posted(own).to_string().len() + 1)
+                .unsent(POST_FITS, |own| {
+                    serde_json::to_string(&self.posted(own)).map_or(usize::MAX, |s| s.len() + 1)
+                })
                 .iter()
                 .map(|piece| piece.iter().map(|own| self.posted(own)).collect::<Vec<_>>())
                 .collect::<Vec<_>>(),
         )
     }
 
-    fn posted(&self, own: &OwnLine) -> serde_json::Value {
+    fn posted(&self, own: &OwnLine) -> Posted {
         let keys = own.keys();
-        let in_order: Vec<&String> = match own {
+        let in_order = match own {
             OwnLine::Line { node, .. } => match &node.given().header {
                 NodeHeader::Line { keys: names, .. } => names
                     .iter()
                     .filter_map(|name| {
                         keys.iter()
                             .find(|(k, _)| k.as_str() == name)
-                            .map(|(_, v)| v)
+                            .map(|(_, v)| v.clone())
                     })
                     .collect(),
                 NodeHeader::Structure { .. } => Vec::new(),
             },
             OwnLine::Signature { .. } => Vec::new(),
         };
-        serde_json::json!({ "hash": own.name().to_hex(), "turn": self.0.own().turn(own.name()), "literal": own.print(), "keys": in_order, "uploads": own.uploads(), "line": matches!(own, OwnLine::Line { .. }) })
+        Posted {
+            hash: own.name().to_hex(),
+            turn: self.0.own().turn(own.name()),
+            literal: own.print().to_owned(),
+            keys: in_order,
+            uploads: own.uploads().iter().map(ToString::to_string).collect(),
+        }
     }
 
-    /// `[{hash, standing}]`: each own line the box has not taken or has refused, a signature counted
+    /// `[HeldWrite]`: each own line the box has not taken or has refused, a signature counted
     /// with the line it signs.
     pub fn held_writes(&self) -> Result<String, JsError> {
         crate::object_rows::held_json(self.0.held(), |own| matches!(own, OwnLine::Line { .. }))
@@ -433,19 +436,23 @@ impl Lines {
         own_step(&owned, &moved)
     }
 
-    /// The box's answer to the own write `name`: `"Unsent"`, `{"Refused": {kind, reason}}` or
-    /// `"Taken"`; `"Taken"` too for one this tab no longer holds as its own, which only the box's
-    /// rows hold.
+    /// The box's answer to the own write `name`: taken too for one this tab no longer holds as its own,
+    /// which only the box's rows hold.
     pub fn answer(&self, name: &str) -> Result<String, JsError> {
         let name = crate::line_rows::name(name.to_owned(), "name")?;
         let own = self.0.own();
-        match own.iter().find(|own| *own.node.name() == name) {
-            None => json(&"Taken"),
+        json(&match own.iter().find(|own| *own.node.name() == name) {
+            None => LineAnswer::Taken,
             Some(own) => match &own.answer {
-                Answer::Taken { .. } => json(&"Taken"),
-                answer @ (Answer::Unsent | Answer::Refused { .. } | Answer::LetGo) => json(answer),
+                Answer::Taken { .. } => LineAnswer::Taken,
+                Answer::Unsent => LineAnswer::Unsent,
+                Answer::Refused { kind, reason } => LineAnswer::Refused {
+                    kind: *kind,
+                    reason: reason.clone(),
+                },
+                Answer::LetGo => LineAnswer::LetGo,
             },
-        }
+        })
     }
 
     /// `[{hash, kind, reason, literal, words, signature}]`: every own write a refusal for good
@@ -656,18 +663,60 @@ fn records(owned: &[Own<OwnLine>]) -> Result<Vec<u8>, JsError> {
     Ok(json(&records)?.into_bytes())
 }
 
-fn said(moved: &Moved) -> Result<String, JsError> {
-    json(&reading(moved))
+/// The records of own lines the device may let go: the prints of all of them, and the names of those let
+/// go as refused, which it keeps as acted on.
+#[derive(serde::Serialize, TS)]
+pub(crate) struct Releasable {
+    free: Vec<String>,
+    refused: Vec<String>,
 }
 
-/// What `moved` moved, as a JSON value: `"All"`, or the conversations' ids.
-fn reading(moved: &Moved) -> serde_json::Value {
-    match moved {
-        Moved::All => serde_json::json!("All"),
-        Moved::These(ids) => {
-            serde_json::json!(ids.iter().map(ConversationId::as_str).collect::<Vec<_>>())
+/// What reading the device's own records brought: `fresh` counts the records this tab did not hold and the
+/// answers above the one it held.
+#[derive(serde::Serialize, TS)]
+pub(crate) struct Took {
+    moved: MovedLines,
+    unread: Vec<String>,
+    #[ts(type = "number")]
+    fresh: usize,
+}
+
+/// Where the box's answer to a line stands.
+#[derive(serde::Serialize, TS)]
+#[serde(tag = "type")]
+pub(crate) enum LineAnswer {
+    Unsent,
+    Taken,
+    Refused { kind: Refusal, reason: String },
+    LetGo,
+}
+
+/// The conversations a move of the lines moved, by id, or all of them.
+#[derive(Debug, PartialEq, Eq, serde::Serialize, TS)]
+#[serde(untagged)]
+pub(crate) enum MovedLines {
+    All(Every),
+    These(Vec<String>),
+}
+
+#[derive(Debug, PartialEq, Eq, serde::Serialize, TS)]
+pub(crate) enum Every {
+    All,
+}
+
+impl MovedLines {
+    fn of(moved: &Moved) -> Self {
+        match moved {
+            Moved::All => MovedLines::All(Every::All),
+            Moved::These(ids) => {
+                MovedLines::These(ids.iter().map(|id| id.as_str().to_owned()).collect())
+            }
         }
     }
+}
+
+fn said(moved: &Moved) -> Result<String, JsError> {
+    json(&MovedLines::of(moved))
 }
 
 #[cfg(test)]
@@ -679,7 +728,8 @@ mod tests {
     #[test]
     fn a_move_reads_as_a_value() {
         let ids = std::collections::BTreeSet::from([ConversationId::new("garden").expect("an id")]);
-        assert_eq!(reading(&Moved::These(ids)), serde_json::json!(["garden"]));
-        assert_eq!(reading(&Moved::All), serde_json::json!("All"));
+        let read = |moved| serde_json::to_value(MovedLines::of(&moved)).expect("it serializes");
+        assert_eq!(read(Moved::These(ids)), serde_json::json!(["garden"]));
+        assert_eq!(read(Moved::All), serde_json::json!("All"));
     }
 }

@@ -6,6 +6,7 @@ import assert from "node:assert/strict"
 
 import decisions from "../src/stores/decisions"
 import type { journal } from "../src/prodrome/journal"
+import type { Seen } from "../src/wire/generated/core"
 import data from "../src/algebra/data"
 import once from "../src/algebra/once"
 import { core } from "./core"
@@ -97,7 +98,7 @@ class Tab {
     this.of = decisions.of(core, at => this.lends(at, restored), () => w.now)
   }
 
-  sight = (name: string): journal.Seen => {
+  sight = (name: string): Seen => {
     if (this.memory.box.has(name)) return { type: "Landed" }
     const own = this.memory.own.get(name)
     if (own === undefined) return { type: "Nowhere" }

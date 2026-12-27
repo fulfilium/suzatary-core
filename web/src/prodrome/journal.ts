@@ -3,11 +3,11 @@
 // try to spell it failed; where it stands is read off the store (`Seen`) by the core's `journal::reading`. It knows no
 // schema: a decision is the caller's print, and the reason a try failed is the caller's sum `W`.
 
-import type replicasync from "./replicasync"
 import { sha256Hex } from "./hash"
 import data from "../algebra/data"
 import idb from "../app/idb"
 import d from "../wire/decoder"
+import type { Seen } from "../wire/generated/core"
 
 export namespace journal {
   // `since` is the first failure since the last success, in epoch milliseconds.
@@ -21,12 +21,6 @@ export namespace journal {
   type Row<S, W> = { readonly serial: number; readonly store: S; readonly decision: string; readonly tried: Tried<W>; readonly hold: Hold; readonly spelled: readonly Spelt[] }
   // `id` is the hash of the decision's print, so a decision kept twice is kept once.
   export type Entry<S, W> = Row<S, W> & { readonly id: string }
-
-  export type Seen =
-    | { readonly type: "Nowhere" }
-    | { readonly type: "Unsent"; readonly standing: replicasync.Standing }
-    | { readonly type: "Taken" }
-    | { readonly type: "Landed" }
 
   export type Standing<W> =
     | { readonly type: "Held"; readonly until: number }
@@ -57,9 +51,6 @@ export namespace journal {
       }),
       settling: d.oneOf<Settling>({ Spell: null, Wait: null, Drop: null }),
     })
-
-  export const seen = (standing: d.Decoder<replicasync.Standing>): d.Decoder<Seen> =>
-    d.sum<Seen, "type">("type", { Nowhere: {}, Unsent: { standing }, Taken: {}, Landed: {} })
 
   type T<S, W> = {
     // The decision kept for `store`, once: answers its row's id when the device holds it, throws where it could not keep it.

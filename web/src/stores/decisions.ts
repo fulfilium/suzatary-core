@@ -3,7 +3,8 @@
 // lends its turn, its word and its append.
 
 import { type Core, type Setting, wordedOf } from "./core"
-import type { Worded } from "../wire/generated/core"
+import type { Seen as WriteSeen, Worded } from "../wire/generated/core"
+import answers from "../wire/generated/answers"
 import type { Holding, UnmadeEntry } from "../wire/generated/wire"
 import type { Held, HeldAct, HeldStore, Sealing, TodoWrite, TopicWrite } from "../wire/generated/pages"
 import type acts from "./acts"
@@ -13,10 +14,10 @@ import journal from "../prodrome/journal"
 import ownlines from "./ownlines"
 import idb from "../app/idb"
 import { DECISIONS_DB } from "./objects"
-import replicasync from "../prodrome/replicasync"
 import report from "./report"
 import data from "../algebra/data"
 import lo from "../algebra/lo"
+import replicasync from "../prodrome/replicasync"
 import d from "../wire/decoder"
 import type storeset from "./storeset"
 import type once from "../algebra/once"
@@ -85,7 +86,7 @@ export namespace decisions {
     Unreadable: { error: d.str },
     Spelling: { why: d.str },
   })
-  const Seen = d.arr(journal.seen(replicasync.standing))
+  const Seen = d.arr(answers.Seen)
   const Reading = journal.reading(Why)
 
   // The exchange key a value tap draws for its seal.
@@ -255,14 +256,14 @@ export namespace decisions {
       }
     }
 
-    const reading = (e: journal.Entry<Place, Why>, seen: readonly journal.Seen[]): journal.Reading<Why> => {
+    const reading = (e: journal.Entry<Place, Why>, seen: readonly WriteSeen[]): journal.Reading<Why> => {
       const read = Reading(JSON.parse(core.decision_reading(JSON.stringify(e.tried), JSON.stringify(seen), JSON.stringify(e.hold), now())))
       if (read.type === "Error") throw new Error(`where a decision stands: unexpected shape (${read.e})`)
       return read.v.standing.type === "Refused" && (e.store.type !== "Inbox" || cardEnded(e)) ? { ...read.v, settling: "Drop" } : read.v
     }
 
     // What to append for `e`.
-    const plan = async (e: journal.Entry<Place, Why>, seen: readonly journal.Seen[]): Promise<Plan | Why> => {
+    const plan = async (e: journal.Entry<Place, Why>, seen: readonly WriteSeen[]): Promise<Plan | Why> => {
       let planner: Awaited<ReturnType<Lends["planner"]>>
       try {
         planner = await places(e.store).planner(e.decision)
@@ -312,7 +313,7 @@ export namespace decisions {
       if (unsettled.has(e.id)) places(e.store).mine?.(names)
     }
 
-    const refusedWhole = (seen: readonly journal.Seen[]): boolean =>
+    const refusedWhole = (seen: readonly WriteSeen[]): boolean =>
       seen.every(s => s.type !== "Nowhere") && seen.some(s => s.type === "Unsent" && s.standing.type === "Refused")
 
     // Another tab may have let go a row made here.

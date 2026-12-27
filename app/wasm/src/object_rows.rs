@@ -159,12 +159,7 @@ impl<E: Opened, N: Rows<E>, const SIGNATURES: bool> Store<E, N, SIGNATURES> {
 
     /// `{untrusted, root}` as the latest word heard said them, or `null` before the box spoke.
     pub fn policy(&self) -> Result<String, JsError> {
-        json(
-            &self
-                .replica
-                .policy()
-                .map(|p| serde_json::json!({ "untrusted": p.untrusted, "root": p.root })),
-        )
+        json(&self.replica.policy())
     }
 
     /// The frame of letting `names` go, each unsent write named with what rests on it, made and
@@ -282,14 +277,19 @@ impl<E: Opened, N: Rows<E>, const SIGNATURES: bool> Store<E, N, SIGNATURES> {
         if changes.is_empty() {
             self.read = OnceCell::from(Ok(read));
         }
-        let made: Vec<_> = changes
-            .iter()
-            .map(|o| serde_json::json!({ "hash": o.hash, "literal": o.text }))
-            .collect();
-        json(&serde_json::json!({ "names": names, "made": made }))
+        json(&Written {
+            names,
+            made: changes
+                .into_iter()
+                .map(|o| WrittenObject {
+                    hash: o.hash,
+                    literal: o.text,
+                })
+                .collect(),
+        })
     }
 
-    /// `[[{hash, turn, literal, keys, uploads}]]`: the unsent, in posts the box takes whole; an object of a store
+    /// `[[Posted]]`: the unsent, in posts the box takes whole; an object of a store
     /// that locks no words travels with no keys, and only a line names uploads.
     pub fn unsent(&self) -> Result<String, JsError> {
         json(
@@ -302,9 +302,12 @@ impl<E: Opened, N: Rows<E>, const SIGNATURES: bool> Store<E, N, SIGNATURES> {
                 .map(|piece| {
                     piece
                         .iter()
-                        .map(|o| {
-                            let turn = self.replica.turn(o.name());
-                            serde_json::json!({ "hash": o.name().to_hex(), "turn": turn, "literal": o.literal(), "keys": [], "uploads": [] })
+                        .map(|o| Posted {
+                            hash: o.name().to_hex(),
+                            turn: self.replica.turn(o.name()),
+                            literal: o.literal().to_owned(),
+                            keys: Vec::new(),
+                            uploads: Vec::new(),
                         })
                         .collect::<Vec<_>>()
                 })
@@ -312,7 +315,7 @@ impl<E: Opened, N: Rows<E>, const SIGNATURES: bool> Store<E, N, SIGNATURES> {
         )
     }
 
-    /// `[{hash, standing}]`: each change the box has not taken or has refused, a signature counted
+    /// `[HeldWrite]`: each change the box has not taken or has refused, a signature counted
     /// with what it signs and never beside it (`Writes::held`).
     pub fn held_writes(&self) -> Result<String, JsError> {
         held_json(self.replica.held(), |o| !o.is_signature())
@@ -1061,7 +1064,39 @@ pub fn chain_form(bytes: &[u8]) -> String {
     .to_owned()
 }
 
-/// `[{hash, standing}]` of the writes `held` that `keep` names: what a shell lists as not sent yet.
+/// What `append` made: the name of each object that holds an event of the call, in the call's order, and
+/// the objects this replica did not hold before it.
+#[derive(serde::Serialize, TS)]
+pub(crate) struct Written {
+    names: Vec<String>,
+    made: Vec<WrittenObject>,
+}
+
+#[derive(serde::Serialize, TS)]
+pub(crate) struct WrittenObject {
+    pub(crate) hash: String,
+    pub(crate) literal: String,
+}
+
+/// One write of a post: `turn` is which try at it this is, `keys` each slot's key in hex in slot order,
+/// and `uploads` the files it names, by id.
+#[derive(serde::Serialize, TS)]
+pub(crate) struct Posted {
+    pub(crate) hash: String,
+    pub(crate) turn: u32,
+    pub(crate) literal: String,
+    pub(crate) keys: Vec<String>,
+    pub(crate) uploads: Vec<String>,
+}
+
+/// A write the box has not taken or has refused.
+#[derive(serde::Serialize, TS)]
+pub(crate) struct HeldWrite {
+    name: String,
+    standing: suzatary_store::replica::writes::Standing,
+}
+
+/// `[HeldWrite]` of the writes `held` that `keep` names: what a shell lists as not sent yet.
 pub(crate) fn held_json<N: suzatary_store::replica::held::Node>(
     held: Vec<(&N, suzatary_store::replica::writes::Standing)>,
     keep: impl Fn(&N) -> bool,
@@ -1070,7 +1105,10 @@ pub(crate) fn held_json<N: suzatary_store::replica::held::Node>(
         &held
             .into_iter()
             .filter(|(node, _)| keep(node))
-            .map(|(node, standing)| serde_json::json!({ "hash": node.name().to_hex(), "standing": standing }))
+            .map(|(node, standing)| HeldWrite {
+                name: node.name().to_hex(),
+                standing,
+            })
             .collect::<Vec<_>>(),
     )
 }
