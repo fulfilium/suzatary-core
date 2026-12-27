@@ -1,4 +1,5 @@
-//! The composer. Its question is the tab's draft for the conversation (`Local::Draft`); the box empties with it.
+//! The composer. Its question is the draft of the page's subject, or of the conversation where the page has none
+//! (`Local::Draft`); the box empties with it.
 
 use crate::part::Mark;
 use crate::question::Question;
@@ -202,13 +203,13 @@ fn register(draft: &str) -> Register {
 
 impl Composer {
     #[must_use]
-    pub(crate) fn of(draft: &str, about: Option<&Reference>) -> Composer {
+    pub(crate) fn of(conversation: &str, about: Option<&Reference>) -> Composer {
         // A todo named by its genesis is no thing the secretary reads: it reads a chain's.
         let about = about
             .filter(|r| !matches!(r, Reference::Global(_)))
             .map(ToString::to_string);
         Composer {
-            draft: draft.to_owned(),
+            draft: about.clone().unwrap_or_else(|| conversation.to_owned()),
             text: String::new(),
             about,
             references: Vec::new(),
@@ -311,7 +312,7 @@ impl Composer {
 
     fn adopt(&mut self, q: Question) {
         self.text = q.text;
-        self.references = q.references;
+        self.references = self.chips(q.references);
         self.files = q.files;
         self.kept = by_id(q.attachments.iter().map(|a| &a.0));
     }
@@ -563,16 +564,7 @@ impl Composer {
         }
         let sent = Sent {
             text: self.text.trim().to_owned(),
-            references: self
-                .about
-                .iter()
-                .chain(
-                    self.references
-                        .iter()
-                        .filter(|r| Some(*r) != self.about.as_ref()),
-                )
-                .cloned()
-                .collect(),
+            references: self.about.iter().chain(&self.references).cloned().collect(),
             files: self.files.clone(),
             attachments: self
                 .files
@@ -592,6 +584,7 @@ impl Composer {
 
     fn answer(&mut self, ask: &Asking, a: Answer) -> Vec<Out> {
         let id = ask.0.to_string();
+        // A file dropped meanwhile is no longer asked for.
         if !self.keeping.remove(&id) {
             return Vec::new();
         }
