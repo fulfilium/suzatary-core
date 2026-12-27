@@ -1,4 +1,4 @@
-// `of` keeps a success and forgets a failure, so the next call asks again; `shared` keeps a run only while it is in
+// `each` keeps a success for its key and forgets a failure, so the next call asks again; `of` is `each` of one key. `shared` keeps a run only while it is in
 // flight, so a call during it joins it and a call after it starts another.
 
 export namespace once {
@@ -7,16 +7,29 @@ export namespace once {
   // A run that throws before it has a promise is a failed run, never a thrown call.
   const start = <A>(run: () => Promise<A>): Promise<A> => new Promise<A>(ok => ok(run()))
 
-  export const of = <A>(run: () => Promise<A>): T<A> => {
-    let held: Promise<A> | null = null
-    const get = (): Promise<A> => {
-      if (held !== null) return held
+  type Each<A> = {
+    readonly get: (key: string, run: () => Promise<A>) => Promise<A>
+    // What is kept or in flight for a key; a look starts nothing.
+    readonly held: (key: string) => Promise<A> | undefined
+    readonly forget: () => void
+  }
+
+  export const each = <A>(): Each<A> => {
+    const kept = new Map<string, Promise<A>>()
+    const get = (key: string, run: () => Promise<A>): Promise<A> => {
+      const known = kept.get(key)
+      if (known !== undefined) return known
       const p = start(run)
-      held = p
-      p.catch(() => void (held === p && (held = null)))
+      kept.set(key, p)
+      p.catch(() => void (kept.get(key) === p && kept.delete(key)))
       return p
     }
-    return { get, forget: () => void (held = null) }
+    return { get, held: key => kept.get(key), forget: () => kept.clear() }
+  }
+
+  export const of = <A>(run: () => Promise<A>): T<A> => {
+    const one = each<A>()
+    return { get: () => one.get("", run), forget: one.forget }
   }
 
   export const shared = <A>(run: () => Promise<A>): (() => Promise<A>) => {

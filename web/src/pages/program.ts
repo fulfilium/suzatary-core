@@ -2,7 +2,7 @@
 // (`app/pages/src/runtime.rs`), registered by name with the host (`prosopon/host.ts`), and the turning of a source into a
 // listener. The same for each page; nothing here knows a page.
 
-import type { ActName, Offered, Sub, BriefingAt, CalendarAt, Context, ConversationFlags, ConversationsFlags, Core, Effect, InboxFlags, Input, MailFlags, MessageAt, Navigate, NeedsYouFlags, SecretaryFlags, SettingsFlags, ThreadAt, TodoFlags, TodosFlags, TypstFlags, UnknownAt, Keyed, SheetFlags } from "../wire/generated/pages"
+import type { Offered, Sub, BriefingAt, CalendarAt, Context, ConversationFlags, ConversationsFlags, Core, Effect, InboxFlags, Input, MailFlags, MessageAt, Navigate, NeedsYouFlags, SecretaryFlags, SettingsFlags, ThreadAt, TodoFlags, TodosFlags, TypstFlags, UnknownAt, SheetFlags } from "../wire/generated/pages"
 import type { Nothing } from "../wire/generated/prosopon"
 import type { Opens } from "../wire/generated/tileshost"
 import type { Answer, At, Fetching, Handle, SubPatch } from "../wire/generated/viewtree"
@@ -73,7 +73,7 @@ export namespace program {
   type Who = { readonly me: string | null; readonly reach: app.Reach }
   const whoOf = (a: app.App): Who => ({ me: app.actor(a), reach: app.reach(a) })
 
-  export type Shown = "Drawn" | "Hidden"
+  type Shown = "Drawn" | "Hidden"
   // Where a page stands, which its host says: how a page it opens is drawn, whether it is drawn, and its requests of the
   // application, a page to go to and to be let go.
   export type Placed = {
@@ -179,7 +179,7 @@ export namespace program {
     readonly UnknownPage: UnknownAt
     readonly SheetPage: SheetFlags
   }
-  export type Page = keyof Args
+  type Page = keyof Args
   type In = Input<Handle, Handle, Handle> | sources.Stored
   type Source = Sub | Fetching
   type Out = Effect<Handle>
@@ -324,18 +324,9 @@ export namespace program {
       case "Stream":
         return sources.open(source.from, ask, send)
       case "Keys": {
-        const press = (key: Keyed) => (): void => send({ type: "Heard", ask, frame: JSON.stringify(key), id: "", at: null, whose: "Person" })
-        const on = new Set(source.keys)
         const target: KeyTarget = {
-          ...(on.has("Move") ? { move: (by: number) => press({ type: "Move", by })() } : {}),
-          ...(on.has("Open") ? { open: press({ type: "Open" }) } : {}),
-          ...(on.has("Close") ? { close: press({ type: "Close" }) } : {}),
-          ...(on.has("Act") ? { act: (name: ActName) => press({ type: "Act", name })() } : {}),
-          ...(on.has("Undo") ? { undo: press({ type: "Undo" }) } : {}),
-          ...(on.has("Redo") ? { redo: press({ type: "Redo" }) } : {}),
-          ...(on.has("Search") ? { focusSearch: press({ type: "Search" }) } : {}),
-          ...(on.has("Add") ? { add: press({ type: "Add" }) } : {}),
-          ...(on.has("Escape") ? { escape: () => (press({ type: "Escape" })(), true) } : {}),
+          answers: new Set(source.keys),
+          press: key => send({ type: "Heard", ask, frame: JSON.stringify(key), id: "", at: null, whose: "Person" }),
           within: at.root,
         }
         keys.held = target

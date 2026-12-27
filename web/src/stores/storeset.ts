@@ -129,7 +129,7 @@ export namespace storeset {
 
   // The todo chains as the stores beside them need them: what they keep of the device's content, each as a decision is
   // spelled into it, and the reading of the first.
-  export type Chains = {
+  type Chains = {
     readonly owners: () => readonly content.Owner[] | null
     readonly lends: (chain: string) => decisions.Lends
     readonly handOver: (chain: string) => Promise<void>

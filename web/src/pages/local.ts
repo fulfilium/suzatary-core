@@ -18,6 +18,7 @@ import uploads from "../stores/uploads"
 import storesync from "../stores/storesync"
 import readings from "../stores/readings"
 import data from "../algebra/data"
+import once from "../algebra/once"
 import reading from "../algebra/reading"
 import dressed from "../chat/dressed"
 import drafts from "../chat/drafts"
@@ -145,20 +146,11 @@ export namespace local {
   const cardsKey = (c: Cards): string => JSON.stringify([c.conversation, c.indices])
   // The box's drawing of the cards, kept until the box moves (this hearer is the box's first): a move of this tab's
   // stores alone redraws their taps and asks the box nothing, so a tap kept here shows while the box is out of reach.
-  const drawnByBox = new Map<string, Promise<DrawnPayload>>()
-  storesync.watchBox(() => drawnByBox.clear())
-  const fromBox = (c: Cards): Promise<DrawnPayload> => {
-    const k = cardsKey(c)
-    const known = drawnByBox.get(k)
-    if (known !== undefined) return known
-    const asking = drawnProposals(c.conversation, c.indices)
-    drawnByBox.set(k, asking)
-    asking.catch(() => void (drawnByBox.get(k) === asking && drawnByBox.delete(k)))
-    return asking
-  }
+  const drawnByBox = once.each<DrawnPayload>()
+  storesync.watchBox(drawnByBox.forget)
   // Each tap as this tab holds it: the box knows only the taps it holds.
   const cards = asked.family(cardsKey, async (c: Cards): Promise<remote.Stood<text.Text<Answer<"Cards">>>> => {
-    const drawn = await fromBox(c)
+    const drawn = await drawnByBox.get(cardsKey(c), () => drawnProposals(c.conversation, c.indices))
     for (const row of drawn.proposals) acts.drawn(c.conversation, row)
     const taps = await storesync.taps(drawn.proposals, laneOf(c))
     return { v: text.object({ title: text.printed(drawn.title), proposals: taps.v }), at: taps.at }

@@ -97,7 +97,7 @@ export namespace decisions {
 
   // What a decision is written as: the event of each object, and the one append of them, kept in the device's log once
   // `named` took the names of their objects; a signature that failed is the hand-over's.
-  export type Plan = { readonly events: readonly string[]; readonly own: (named: written.Named) => Promise<written.Signed<string>> }
+  type Plan = { readonly events: readonly string[]; readonly own: (named: written.Named) => Promise<written.Signed<string>> }
   // The planner whose events are appended by `own`, whichever decision they are of.
   export const planned =
     (own: (events: readonly string[], named: written.Named) => Promise<written.Signed<string>>, events: (decision: string) => Promise<(lost: readonly string[]) => readonly string[]>): Lends["planner"] =>
