@@ -34,7 +34,7 @@ pub struct Route {
 /// The kind of page the address names: `Route`'s `type`.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, FromJson, TS)]
 #[serde(rename_all = "lowercase")]
-pub enum PageKind {
+pub(crate) enum PageKind {
     #[default]
     Todos,
     Add,

@@ -26,7 +26,7 @@ pub(crate) enum Place<'a> {
     /// By its notmuch id or a prefix of its hash.
     Message(&'a str),
     Thread(&'a str),
-    /// The secretary's own page, asked about a reference (`mail:<hash>`, `thread:<id>`).
+    /// The secretary about the thing a reference names, beside the page it is asked from.
     Ask(&'a str),
     /// The stream, filtered to the rounds carrying every topic named.
     Secretary(&'a [String]),
@@ -42,8 +42,6 @@ pub(crate) enum Place<'a> {
     Attachment(&'a str),
     Conversation {
         id: &'a str,
-        /// `""` for none.
-        reference: &'a str,
         focus: bool,
         at: Option<u32>,
     },
@@ -53,12 +51,11 @@ pub(crate) enum Place<'a> {
 }
 
 impl<'a> Place<'a> {
-    /// Opened at its newest turn with nothing attached.
+    /// Opened at its newest turn.
     #[must_use]
     pub(crate) const fn conversation(id: &'a str) -> Place<'a> {
         Place::Conversation {
             id,
-            reference: "",
             focus: false,
             at: None,
         }
@@ -73,15 +70,11 @@ impl<'a> Place<'a> {
             },
             Place::Message(id) => Route::Message { id: id.to_owned() },
             Place::Thread(id) => Route::Thread { id: id.to_owned() },
-            Place::Ask(reference) => Route::Secretary {
-                refs: vec![reference.to_owned()],
-                topics: Vec::new(),
-                focus: false,
+            Place::Ask(reference) => Route::Aside {
+                about: reference.to_owned(),
             },
             Place::Secretary(topics) => Route::Secretary {
-                refs: Vec::new(),
                 topics: topics.to_vec(),
-                focus: false,
             },
             Place::Memory => Route::Memory,
             Place::Conversations => Route::Conversations,
@@ -97,18 +90,8 @@ impl<'a> Place<'a> {
             Place::Attachment(id) => {
                 return format!("/api/secretary/attachments/{}", component(id));
             }
-            Place::Conversation {
-                id,
-                reference,
-                focus,
-                at,
-            } => Route::Conversation {
+            Place::Conversation { id, focus, at } => Route::Conversation {
                 id: id.to_owned(),
-                refs: Some(reference)
-                    .filter(|r| !r.is_empty())
-                    .map(str::to_owned)
-                    .into_iter()
-                    .collect(),
                 focus,
                 at: at.map(u64::from),
             },
@@ -212,9 +195,10 @@ impl Question<'_> {
     }
 }
 
-/// Where a reference links: a todo's route drops the chain; a proposal, round or note goes to its
-/// conversation, a batch to the Inbox. A todo named by its genesis links nowhere: the tab holds no
-/// store's genesis, so it cannot tell which store, if any, holds that todo.
+/// Where a reference links: a todo's route drops the chain; a card is read with the secretary, so
+/// it goes to the talk about it; a round or note goes to its conversation, a batch to the Inbox. A
+/// todo named by its genesis links nowhere: the tab holds no store's genesis, so it cannot tell
+/// which store, if any, holds that todo.
 pub(crate) fn linked(r: &Reference) -> Option<String> {
     match r {
         Reference::Todo(todo) => Some(Place::Todo(todo.id.as_str()).href()),
@@ -224,7 +208,7 @@ pub(crate) fn linked(r: &Reference) -> Option<String> {
         Reference::Briefing { date } => {
             Some(Place::Briefing(&suzatary_base::day::day_text(*date)).href())
         }
-        Reference::Proposal(p) => Some(Place::conversation(p.conversation.as_str()).href()),
+        Reference::Proposal(_) => Some(Place::Ask(&r.to_string()).href()),
         Reference::Batch { .. } => Some(Place::Inbox("").href()),
         Reference::Target(
             Target::Round { conversation, .. } | Target::Note { conversation, .. },
@@ -232,11 +216,13 @@ pub(crate) fn linked(r: &Reference) -> Option<String> {
     }
 }
 
-/// The address of the page a reference's text names, where it names one.
+/// The page the talk about a reference stands beside: the Inbox for a card, which stands on the
+/// talk's own page, and the page a link goes to for the rest.
 pub(crate) fn page_of(reference: &str) -> Option<String> {
-    reference
-        .parse::<Reference>()
-        .ok()
-        .as_ref()
-        .and_then(linked)
+    let r = reference.parse::<Reference>().ok()?;
+    if let Reference::Proposal(_) = &r {
+        Some(Place::Inbox("").href())
+    } else {
+        linked(&r)
+    }
 }

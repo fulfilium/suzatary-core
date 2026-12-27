@@ -149,7 +149,7 @@ impl Program for Inbox {
             } else {
                 Opening::Pending(flags.open)
             },
-            restore: Restore::new("inbox".to_owned(), Ends::Top),
+            restore: Restore::new("inbox".to_owned(), Ends::Top, Vec::new()),
         };
         (model, Vec::new())
     }
@@ -435,16 +435,8 @@ fn field(r: Row<'_>) -> String {
 
 fn out(outs: Vec<card::Out>) -> Vec<Effect> {
     let (mut effects, replies) = card::effects(outs, Ask::Card);
-    effects.extend(replies.into_iter().map(|k| {
-        Effect::Go {
-            href: Place::Conversation {
-                id: &k.conversation,
-                reference: &k.reference(),
-                focus: false,
-                at: None,
-            }
-            .href(),
-        }
+    effects.extend(replies.into_iter().map(|k| Effect::Go {
+        href: Place::Ask(&k.reference()).href(),
     }));
     effects
 }
@@ -565,7 +557,7 @@ fn unplaced_section(lines: &[(&str, &UnplacedProposal)]) -> Option<Node<Msg>> {
             let line = format!("proposal:{conversation}/{}", u.index);
             view! { Div "problem" {Data("unplaced") => &line} [
                 para("", format!("No card for {line}: {}.", unheld(u.why))),
-                link("", Place::Conversation { id: conversation, reference: &line, focus: false, at: None }, "Open its conversation"),
+                link("", Place::conversation(conversation), "Open its conversation"),
             ] }
         }).collect::<Vec<_>>()] }
     })

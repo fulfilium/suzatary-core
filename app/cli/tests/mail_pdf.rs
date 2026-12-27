@@ -66,6 +66,13 @@ fn unspaced(text: &str) -> String {
     text.split_whitespace().collect()
 }
 
+/// Whether the file holds a link annotation, as the PDF writer prints one. An embedded font's name
+/// starts with six letters of its content's hash, so it can start with `/URI`.
+fn holds_a_link(pdf: &[u8]) -> bool {
+    const LINK: &[u8] = b"/Subtype/Link";
+    pdf.windows(LINK.len()).any(|bytes| bytes == LINK)
+}
+
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(24))]
 
@@ -86,7 +93,7 @@ proptest! {
         ));
         prop_assert_eq!(said, expected);
         prop_assert!(undrawn.is_empty());
-        prop_assert!(!page.pdf.windows(4).any(|bytes| bytes == b"/URI"));
+        prop_assert!(!holds_a_link(&page.pdf));
     }
 }
 

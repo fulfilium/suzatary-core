@@ -12,10 +12,10 @@ export namespace rested {
   // How long the box stays still before it has come to rest.
   const REST_MS = 150
 
-  // Within a screen of the end of what the box shows, never the room a page reserves beneath it.
+  // At the bottom when nothing the box shows is below, the room a page reserves there left out; a pixel is what rounding takes.
   const placed = (box: Element, root: Element): Answer["at"] => {
     const room = root.querySelector<HTMLElement>("[data-room]")?.offsetHeight ?? 0
-    return Math.max(0, box.scrollHeight - room - box.clientHeight - box.scrollTop) <= box.clientHeight ? "bottom" : "above"
+    return box.scrollHeight - room - box.clientHeight - box.scrollTop <= 1 ? "bottom" : "above"
   }
 
   const measured = (box: Element, root: Element): Answer => ({ y: Math.round(box.scrollTop), at: placed(box, root) })

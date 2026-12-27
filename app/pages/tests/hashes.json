@@ -125,7 +125,7 @@
  },
  {
   "hash": "#/secretary?ref=todo%3Alife%2Fx,&topics=a,b&focus=1",
-  "href": "#/secretary?ref=todo%3Alife%2Fx&topics=a%2Cb&focus=1"
+  "href": "#/secretary?topics=a%2Cb"
  },
  {
   "hash": "#/conversations",
@@ -145,7 +145,7 @@
  },
  {
   "hash": "#/secretary/default?ref=a&focus=1&at=12",
-  "href": "#/secretary/default?ref=a&focus=1&at=12"
+  "href": "#/secretary/default?focus=1&at=12"
  },
  {
   "hash": "#/secretary/default?at=-1",
@@ -245,7 +245,7 @@
  },
  {
   "hash": "#/secretary?ref=*%25ZZ%2C%2Cnew%25-1%25E2%2580%2594-%2F|",
-  "href": "#/secretary?ref=*%25ZZ%2Cnew%25-1%25E2%2580%2594-%2F%7C"
+  "href": "#/secretary"
  },
  {
   "hash": "-",
@@ -341,7 +341,7 @@
  },
  {
   "hash": "#/secretary/'-%2C?ref=*900%2C%2C%252Fthread&focus=1",
-  "href": "#/secretary/'-%2C?ref=*900%2C%252Fthread&focus=1"
+  "href": "#/secretary/'-%2C?focus=1"
  },
  {
   "hash": "thread",
@@ -409,7 +409,7 @@
  },
  {
   "hash": "#/secretary/%3D%25.?ref=%2C%25%2B1%25ZZnew",
-  "href": "#/secretary/%3D%25.?ref=%25%2B1%25ZZnew"
+  "href": "#/secretary/%3D%25."
  },
  {
   "hash": "#/secretary/new-",
@@ -453,7 +453,7 @@
  },
  {
   "hash": "#/secretary?ref='&topics=%7C%3F%2C%2C%+1",
-  "href": "#/secretary?ref='"
+  "href": "#/secretary"
  },
  {
   "hash": "#//",
@@ -581,7 +581,7 @@
  },
  {
   "hash": "#/secretary/07newthread?ref=%2C%3F%2Cmemory(%25&focus=1",
-  "href": "#/secretary/07newthread?ref=%3F%2Cmemory(%25&focus=1"
+  "href": "#/secretary/07newthread?focus=1"
  },
  {
   "hash": "#/secretar",
@@ -661,7 +661,7 @@
  },
  {
   "hash": "#/secretary/%3F%25-1%25?ref=!%2B&focus=1~/",
-  "href": "#/secretary/%3F%25-1%25?ref=!%2B"
+  "href": "#/secretary/%3F%25-1%25"
  },
  {
   "hash": "#/mail/-newthread%ZZ",
@@ -673,7 +673,7 @@
  },
  {
   "hash": "#/secretary?ref=%25ZZ&topics=''~&focus=1(",
-  "href": "#/secretary?ref=%25ZZ&topics=''~"
+  "href": "#/secretary?topics=''~"
  },
  {
   "hash": "#/typst/-fnew",

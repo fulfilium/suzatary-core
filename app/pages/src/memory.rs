@@ -318,39 +318,31 @@ fn group(
     ] }
 }
 
-/// The conversation windowed at the turn, or the card a tap answered; in its own words unless
-/// `words` says otherwise.
+/// The conversation windowed at the turn, or the talk about the card a tap answered; in its own
+/// words unless `words` says otherwise.
 fn said(class: &str, s: &SaidOn, words: Option<String>) -> Node<Msg> {
-    let (id, card, at, own) = match s {
+    let card;
+    let (place, own) = match s {
         SaidOn::Turn {
             conversation: c,
             turn,
         } => (
-            c,
-            String::new(),
-            Some(*turn),
+            Place::Conversation {
+                id: c,
+                focus: false,
+                at: Some(*turn),
+            },
             format!("said in {c}, turn {turn}"),
         ),
         SaidOn::Tapped {
             conversation: c,
             proposal: p,
-        } => (
-            c,
-            format!("proposal:{c}/{p}"),
-            None,
-            format!("tapped in {c}, card {p}"),
-        ),
+        } => {
+            card = format!("proposal:{c}/{p}");
+            (Place::Ask(&card), format!("tapped in {c}, card {p}"))
+        }
     };
-    link(
-        class,
-        Place::Conversation {
-            id,
-            reference: &card,
-            focus: false,
-            at,
-        },
-        words.unwrap_or(own),
-    )
+    link(class, place, words.unwrap_or(own))
 }
 
 /// The round that said it, or the facts it replaced and where each was said.

@@ -29,7 +29,7 @@ export namespace pages {
     calendar: (s, at) => program.mount("CalendarPage", { from: s.date === "" ? time.date(app.now().zone) : s.date }, at),
     secretary: (s, at) => program.mount("SecretaryPage", { topics: [...s.topics] }, at),
     conversation: (s, at) =>
-      program.mount("ConversationPage", { at: { type: "Page", id: s.id, refs: [...s.refs], focus: s.focus, at: s.at } }, at),
+      program.mount("ConversationPage", { at: { type: "Page", id: s.id, focus: s.focus, at: s.at } }, at),
     conversations: (_, at) => program.mount("ConversationsPage", {}, at),
     aside: (s, at) => program.mount("ConversationPage", { at: { type: "Panel", about: s.about } }, at),
     unknown: (s, at) => program.mount("UnknownPage", { hash: s.hash }, at),

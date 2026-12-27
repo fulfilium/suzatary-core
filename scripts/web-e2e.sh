@@ -425,6 +425,10 @@ cat > "$script" <<'SCRIPT'
     "reply": "{\"say\": \"I will propose two todos and close one of them.\", \"calls\": [{\"verb\": \"propose_changes\", \"args\": {\"chain\": \"life\", \"acts\": [{\"act\": \"add\", \"todo\": \"e2esummaryone\", \"body\": \"A summary test todo\", \"rationale\": \"testing a changeset's summary\"}, {\"act\": \"add\", \"todo\": \"e2esummarytwo\", \"body\": \"Another summary test todo\", \"rationale\": \"testing a changeset's summary\"}, {\"act\": \"complete\", \"todo\": \"e2esummaryone\", \"note\": \"done, testing\"}], \"why\": \"Testing that a changeset opens on its summary.\", \"sources\": \"todo:life/file-permit\"}}]}"
   },
   {
+    "when": "propose what the trip needs",
+    "reply": "{\"say\": \"The two belong to one trip, so I propose them together.\", \"calls\": [{\"verb\": \"propose_changes\", \"args\": {\"chain\": \"life\", \"acts\": [{\"act\": \"add\", \"todo\": \"e2etalkcase\", \"body\": \"Buy a case for the instrument\", \"rationale\": \"the airline takes it in the hold only in a hard case\"}, {\"act\": \"add\", \"todo\": \"e2etalkseat\", \"body\": \"Reserve the seat by the door\", \"rationale\": \"the case fits only there\"}], \"why\": \"The trip needs both before the fare changes.\", \"sources\": \"todo:life/file-permit\"}}]}"
+  },
+  {
     "when": "propose a test changeset",
     "reply": "{\"say\": \"I will propose adding and closing a test todo.\", \"calls\": [{\"verb\": \"propose_changes\", \"args\": {\"chain\": \"life\", \"acts\": [{\"act\": \"add\", \"todo\": \"e2echangesettest\", \"body\": \"An e2e changeset test todo\", \"rationale\": \"testing the changeset tap\"}, {\"act\": \"complete\", \"todo\": \"e2echangesettest\", \"note\": \"done, testing\"}], \"why\": \"Testing that a changeset shows as a diff and confirms.\", \"sources\": \"todo:life/file-permit\"}}]}"
   },

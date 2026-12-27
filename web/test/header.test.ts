@@ -12,7 +12,7 @@ import { required } from "./built"
 import { forAll, type Rng } from "./gen"
 import { minute } from "./zones"
 
-type Views = { readonly ask: (json: string) => string; readonly Onscreen: new () => { step: (e: string) => string | undefined; ask: (q: string) => string } }
+type Views = { readonly ask: (json: string) => string; readonly Onscreen: new () => { step: (e: string) => string; banner: (ask: string) => string } }
 const views = required("SUZATARY_VIEWS_WASM", "views") as Views
 const ask = <A>(q: ShellAsk): A => JSON.parse(views.ask(JSON.stringify(q)))
 
@@ -83,8 +83,8 @@ const stepped = (events: readonly OnscreenEvent[]): { readonly machine: Instance
   const machine = new views.Onscreen()
   let fold: OnscreenFold = { type: "Unloaded" }
   for (const e of events) {
-    const moved = machine.step(JSON.stringify(e))
-    if (moved !== undefined) fold = JSON.parse(moved)
+    const moved: OnscreenFold | null = JSON.parse(machine.step(JSON.stringify(e)))
+    if (moved !== null) fold = moved
   }
   return { machine, fold }
 }
@@ -106,7 +106,7 @@ test("law: the stale banner, in every zone, says what the TypeScript that decide
     const l = link(r)
     const zone = r.pick(ZONES)
     const offsets = [...rehearsal.offsetsOf(zone)]
-    const banner = JSON.parse(machine.ask(JSON.stringify({ type: "Banner", link: l, offsets }))) as StaleBanner
+    const banner = JSON.parse(machine.banner(JSON.stringify({ link: l, offsets }))) as StaleBanner
     assert.deepEqual(banner, wasBanner(l, now, zone), JSON.stringify({ l, now, zone: zone.name }))
   })
 })
