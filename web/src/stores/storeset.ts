@@ -24,6 +24,7 @@ import type { Held, Sealing } from "../wire/generated/pages"
 import { measure } from "../prosopon/measure"
 import d from "../wire/decoder"
 import answers from "../wire/generated/answers"
+import spoken from "../wire/generated/spoken"
 import time from "../app/time"
 import copies from "./copies"
 import decisions from "./decisions"
@@ -115,6 +116,7 @@ export namespace storeset {
   const OUTDATED = "This page is older than the box: reload to send it. Your words stay here."
   const LET_GO = "This line was let go before it was sent."
   const UNANSWERED = "The box did not answer: your words stay here, and the line goes with the next sync."
+  const NOT_HELD = "This tab no longer holds this line: look in your list before you try again."
   // The bytes a seal draws its keys from: one key of 32 for each slot. A line this tab writes holds one, and a seal
   // makes at most two lines (a begun topic's opening and question, an edit's `Again` and question).
   const ENTROPY = 64
@@ -271,6 +273,10 @@ export namespace storeset {
       restored: { get: () => Promise.all(WRITTEN.map(n => topicStores[n].sync.sync.restored.get())).then(() => undefined) },
       landed: () => WRITTEN.every(n => topicStores[n].sync.sync.landed()),
     })
+    // The conversation each line this tab spelled opens, by the line's first name: read while the line is the tab's own,
+    // which it may stop being before the tap is answered.
+    const opened = new Map<string, string>()
+
     const lends: { readonly [T in decisions.Lone["type"]]: decisions.Lends } = {
       Inbox: {
         // A vouch is signed over the registration the first chain holds, by this device's own key. It is planned under
@@ -315,7 +321,13 @@ export namespace storeset {
           }
           const names = d.orThrow("a sealed line's names", line.names, d.arr(d.str))
           const made: written.Made = { names, unsigned: names, writing: signatures => held.writing(line, JSON.stringify(signatures)) }
-          return () => ({ events: names, own: named => writes.own("lines", made, named, lines.ownTaken).finally(() => line.free()) })
+          const own = async (named: written.Named): Promise<void> => {
+            await writes.own("lines", made, named, lines.ownTaken)
+            const [name] = names
+            const conversation = name === undefined ? undefined : held.line_of(name)
+            if (name !== undefined && conversation !== undefined) opened.set(name, conversation)
+          }
+          return () => ({ events: names, own: named => own(named).finally(() => line.free()) })
         },
       },
     }
@@ -436,16 +448,27 @@ export namespace storeset {
       const { place, id } = await decided.decide({ type: "Line", line }, at, actor, 0)
       say({ type: "Wrote", names: [id] })
       const first = await decided.formed(place, id)
-      const names = first.length > 0 ? first : await lines.engine.want().catch(() => false).then(() => decided.formed(place, id))
+      const formed = first.type !== "Unspelled" ? first : await lines.engine.want().catch(() => false).then(() => decided.formed(place, id))
       measure("write:seal", start, { store: "lines" })
       if (line.type !== "SetUp") {
         void handOverLines().catch(failed("lines"))
         return { conversation: line.conversation }
       }
-      const name = names[0]
-      const conversation = name === undefined ? undefined : held.line_of(name)
-      if (name === undefined || conversation === undefined) throw new Error(UNANSWERED)
+      switch (formed.type) {
+        case "Unspelled":
+          throw new Error(UNANSWERED)
+        case "Gone":
+          throw new Error(NOT_HELD)
+        case "Spelled":
+          break
+      }
+      const [name] = formed.names
+      // Reads what another tab kept, and posts what no hand-over under way already carries.
       await handOverLines()
+      // A refused line the device has since released is held nowhere, and `answer` would call it taken.
+      const [seen] = d.orThrow("what a store says of its objects", held.seen(JSON.stringify([name])), d.arr(spoken.Seen))
+      const conversation = opened.get(name) ?? held.line_of(name)
+      if (conversation === undefined || seen?.type === "Nowhere") throw new Error(NOT_HELD)
       const said = d.orThrow("the box's answer to a line", held.answer(name), answers.LineAnswer)
       switch (said.type) {
         case "Taken":
@@ -483,8 +506,8 @@ export namespace storeset {
       say({ type: "Wrote", names: [id] })
       if (decisions.isForm(chosen)) {
         const spelling = performance.now()
-        const names = await decided.formed(place, id)
-        if (place.type === "Chain") todo = chains.todoOf(place.chain, names)
+        const formed = await decided.formed(place, id)
+        if (place.type === "Chain" && formed.type === "Spelled") todo = chains.todoOf(place.chain, formed.names)
         measure("write:spelled", spelling, { store })
       }
       void handOver(place).catch(() => {})
