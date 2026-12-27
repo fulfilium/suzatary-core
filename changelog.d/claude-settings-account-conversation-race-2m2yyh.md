@@ -1,3 +1,3 @@
 ### Fixed
-- A conversation begun right after the page loaded now opens. The page no longer says the box did not answer when the
-  box has taken the line.
+- A conversation begun right after the page loaded now opens, where the page said the box did not answer although it
+  had taken the line.

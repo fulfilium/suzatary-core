@@ -165,8 +165,8 @@ export namespace decisions {
     }
   }
 
-  // A row this tab spelled stays `Spelled` once it is let go: the landing's settling may spell it, the box take it and the
-  // row go before the form asks. `Gone` is a row this tab never spelled and no longer holds: another tab saw to it.
+  // A row this tab spelled, or saw spelled, stays `Spelled` once it is let go: the landing's settling may spell it, the box take it and the
+  // row go before the form asks. `Gone` is a row this tab never saw spelled and no longer holds: another tab saw to it.
   export type Formed =
     | { readonly type: "Spelled"; readonly names: readonly [string, ...string[]] }
     | { readonly type: "Unspelled" }
@@ -237,9 +237,9 @@ export namespace decisions {
     // before the store holds them, so each waits here until it does: a reading made between the two would find it nowhere.
     type Unsettled = { readonly store: Place; readonly unkept: readonly string[] }
     const unsettled = new Map<string, Unsettled>()
-    // A name leaves after its row has: a reading made between the two still waits under it.
     // What this tab saw each of its rows spelled as, kept past the row.
     const spelledAs = new Map<string, readonly string[]>()
+    // A name leaves after its row has: a reading made between the two still waits under it.
     const drop = (id: string): Promise<void> => j.drop(id).then(() => void unsettled.delete(id))
 
     // A store that started over is read again whole first: the objects the box holds are then seen, and no decision is spelled

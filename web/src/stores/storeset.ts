@@ -24,6 +24,7 @@ import type { Held, Sealing } from "../wire/generated/pages"
 import { measure } from "../prosopon/measure"
 import d from "../wire/decoder"
 import answers from "../wire/generated/answers"
+import spoken from "../wire/generated/spoken"
 import time from "../app/time"
 import copies from "./copies"
 import decisions from "./decisions"
@@ -115,7 +116,7 @@ export namespace storeset {
   const OUTDATED = "This page is older than the box: reload to send it. Your words stay here."
   const LET_GO = "This line was let go before it was sent."
   const UNANSWERED = "The box did not answer: your words stay here, and the line goes with the next sync."
-  const TAKEN_OVER = "Another tab of this browser sent this line: look for its conversation in your list."
+  const NOT_HELD = "This tab no longer holds this line: look in your list before you try again."
   // The bytes a seal draws its keys from: one key of 32 for each slot. A line this tab writes holds one, and a seal
   // makes at most two lines (a begun topic's opening and question, an edit's `Again` and question).
   const ENTROPY = 64
@@ -273,8 +274,8 @@ export namespace storeset {
       landed: () => WRITTEN.every(n => topicStores[n].sync.sync.landed()),
     })
     // The conversation each line this tab spelled opens, by the line's first name: read while the line is the tab's own,
-    // which it stops being once the box's copy lands.
-    const begun = new Map<string, string>()
+    // which it may stop being before the tap is answered.
+    const opened = new Map<string, string>()
 
     const lends: { readonly [T in decisions.Lone["type"]]: decisions.Lends } = {
       Inbox: {
@@ -324,7 +325,7 @@ export namespace storeset {
             await writes.own("lines", made, named, lines.ownTaken)
             const [name] = names
             const conversation = name === undefined ? undefined : held.line_of(name)
-            if (name !== undefined && conversation !== undefined) begun.set(name, conversation)
+            if (name !== undefined && conversation !== undefined) opened.set(name, conversation)
           }
           return () => ({ events: names, own: named => own(named).finally(() => line.free()) })
         },
@@ -457,15 +458,17 @@ export namespace storeset {
         case "Unspelled":
           throw new Error(UNANSWERED)
         case "Gone":
-          throw new Error(TAKEN_OVER)
+          throw new Error(NOT_HELD)
         case "Spelled":
           break
       }
       const [name] = formed.names
       // Reads what another tab kept, and posts what no hand-over under way already carries.
       await handOverLines()
-      const conversation = begun.get(name) ?? held.line_of(name)
-      if (conversation === undefined) throw new Error(TAKEN_OVER)
+      // A refused line the device has since released is held nowhere, and `answer` would call it taken.
+      const [seen] = d.orThrow("what a store says of its objects", held.seen(JSON.stringify([name])), d.arr(spoken.Seen))
+      const conversation = opened.get(name) ?? held.line_of(name)
+      if (conversation === undefined || seen?.type === "Nowhere") throw new Error(NOT_HELD)
       const said = d.orThrow("the box's answer to a line", held.answer(name), answers.LineAnswer)
       switch (said.type) {
         case "Taken":
