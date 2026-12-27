@@ -201,8 +201,15 @@ pub(crate) enum Standing {
     },
     /// The device keeps the decision, and no object spells it yet.
     Kept {},
-    /// The device could not write it as an object; it keeps it and tries again.
+    /// Kept, and its store has no first copy on this device yet to spell it over.
+    AwaitingCopy {},
+    /// A store it is spelled over could not be read; the device keeps it and tries again.
     Unmade {},
+    /// Its store does not take it, for `why`; the device keeps the words the person typed.
+    Unwritable {
+        why: String,
+        typed: Vec<String>,
+    },
 }
 
 /// The replica a held write is in.
@@ -210,7 +217,13 @@ pub(crate) enum Standing {
 #[serde(tag = "type")]
 #[ts(rename = "HeldStore")]
 pub(crate) enum Store {
-    Chain { todo: String },
+    Chain {
+        todo: String,
+    },
+    /// A todo no object names yet, by its words.
+    NewTodo {
+        body: String,
+    },
     Inbox,
     Lines,
     Asks,

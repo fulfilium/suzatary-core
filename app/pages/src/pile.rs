@@ -72,13 +72,19 @@ impl Placed {
     pub(crate) fn of(stands: Stands) -> Placed {
         match stands {
             Stands::Held { until } => Placed::Pile(Way::Held { until }),
-            Stands::Unsettled(Standing::Sending | Standing::AwaitingTrust | Standing::Kept {}) => {
-                Placed::Pile(Way::Going)
-            }
+            Stands::Unsettled(
+                Standing::Sending
+                | Standing::AwaitingTrust
+                | Standing::Kept {}
+                | Standing::AwaitingCopy {},
+            ) => Placed::Pile(Way::Going),
             Stands::Unsettled(Standing::Refused { why }) => Placed::Back(Why::Refused(why)),
             Stands::Unsettled(Standing::Unmade {}) => {
                 Placed::Back(Why::Unmade("this device could not write it yet".to_owned()))
             }
+            Stands::Unsettled(Standing::Unwritable { why, .. }) => Placed::Back(Why::Unmade(
+                format!("this device could not write it: {why}"),
+            )),
             Stands::Taken { at } => Placed::Pile(Way::Done { at }),
         }
     }

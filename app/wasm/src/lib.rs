@@ -13,7 +13,6 @@ mod evaluator;
 mod fetches;
 mod inbox_rows;
 mod left_out;
-mod lifecycle;
 mod line_rows;
 mod literals;
 mod locals;
@@ -42,6 +41,8 @@ mod topics;
 mod tripwire;
 mod unrendered;
 
+use prodrome_data::instant::datetime_of;
+use prodrome_data::literal::Datetime;
 use wasm_bindgen::JsError;
 
 pub use bars::Bars;
@@ -59,6 +60,13 @@ prodrome_wasm_exports::schema!(Todos = suzatary_record::record::Record, composed
 
 fn refused(reason: impl AsRef<str>) -> JsError {
     JsError::new(reason.as_ref())
+}
+
+/// The instant a page names in ISO form. It is the caller's claim and nothing clamps it: a wrong
+/// clock is `verify`'s to report, never this crate's to rewrite.
+fn instant(at: &str) -> Result<Datetime, JsError> {
+    let at = prodrome_wasm_exports::wire::parse_instant("at", at).map_err(refused)?;
+    datetime_of(at).map_err(|e| refused(format!("at: {e}")))
 }
 
 /// An export's JSON argument, read as `A`; `what` names it in the refusal.

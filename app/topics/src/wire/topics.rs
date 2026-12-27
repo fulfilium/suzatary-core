@@ -761,3 +761,12 @@ impl TurnRow {
         )
     }
 }
+
+/// What a person changes of the topics, in the words a page sends.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, FromJson, TS)]
+#[serde(tag = "type", deny_unknown_fields)]
+pub enum TopicWrite {
+    Add { target: String, topic: String },
+    Remove { target: String, topic: String },
+    Rename { from: String, to: String },
+}

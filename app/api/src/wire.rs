@@ -751,6 +751,57 @@ pub struct ReleaseItem {
     pub named: Named,
 }
 
+/// One write to a chain's todos, in the words a page sends. [`crate::authored`] and
+/// `suzatary_todo::authoring` spell it from the chain it is written to.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, FromJson, TS)]
+#[serde(tag = "type", deny_unknown_fields)]
+pub enum TodoWrite {
+    Add {
+        todo: Box<NewTodo>,
+    },
+    Update {
+        update: Box<UpdateTodo>,
+    },
+    /// One Save of the Edit sheet.
+    Edit {
+        edited: Box<Edited>,
+    },
+    /// A situation's level.
+    Level {
+        level: Box<Levelled>,
+    },
+    Lifecycle {
+        todo: String,
+        kind: Lifecycle,
+        note: String,
+    },
+    Revise {
+        todo: String,
+        how: Revision,
+    },
+}
+
+/// `Tended` is a pass at a recurring todo.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, FromJson, TS)]
+pub enum Lifecycle {
+    Completed,
+    Tended,
+    Cancelled,
+    Reopened,
+}
+
+/// A todo's last event, confirmed, undone or redone.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, FromJson, TS)]
+#[serde(tag = "type", deny_unknown_fields)]
+pub enum Revision {
+    /// Take the latest unconfirmed record as this login's own.
+    Confirm {
+        note: String,
+    },
+    Undo,
+    Redo,
+}
+
 /// `GET /api/me`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 pub struct MePayload {
