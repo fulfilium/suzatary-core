@@ -1,3 +1,4 @@
 ### Fixed
 
-- Reply on a card opens the talk about that card in the tab you are in, with the card and its buttons on top, and Back returns to the card where you left it. A line that names a card shows the card's title, never its number.
+- Reply on a card opens the talk about that card in the tab you are in, with the card and its buttons on top, and Back returns to the card where you left it. A link to a card reads as the card's title, and what you type about one thing stays with that thing.
+- The Secretary tab opens where you left it, and Back returns to your place in a todo opened from another todo and near the end of a long page.

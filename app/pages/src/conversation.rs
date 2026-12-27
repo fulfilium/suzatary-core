@@ -387,10 +387,25 @@ pub enum Msg {
 #[derive(Debug)]
 pub enum Conversation {}
 
+impl Stands {
+    fn about(&self) -> Option<&Reference> {
+        match self {
+            Stands::Panel(about) => about.as_ref(),
+            Stands::Page => None,
+        }
+    }
+}
+
 fn about(m: &Model) -> Option<&Reference> {
-    match &m.stands {
-        Stands::Panel(about) => about.as_ref(),
-        Stands::Page => None,
+    m.stands.about()
+}
+
+/// Whether the conversation holds turns before the window's. The talk about a thing is counted: it
+/// is read from its newest turn, and its first turn need not be the conversation's.
+fn older(m: &Model, p: &ConversationPayload) -> bool {
+    match about(m) {
+        Some(_) => p.turns.len() < p.total,
+        None => p.first > 0,
     }
 }
 
@@ -506,11 +521,7 @@ impl Program for Conversation {
                 (route, id, Stands::Panel(about), false, None)
             }
         };
-        let subject = match &stands {
-            Stands::Panel(about) => about.as_ref(),
-            Stands::Page => None,
-        };
-        let composer = Composer::of(&id, subject);
+        let composer = Composer::of(&id, stands.about());
         let mut m = Model {
             context: flags.context,
             stands,
@@ -741,12 +752,13 @@ impl Program for Conversation {
         match &m.stands {
             Stands::Panel(about) => {
                 let card = payload(m).and_then(|p| subject(m, p).map(|row| card(m, p, row)));
+                let card = card.map(|card| view! { Div "panelcard" [card] });
                 view! { Aside {Class => "panelbody", AriaLabel => "Secretary", Tabindex => "-1"} [
                     view! { Div "panelheader" {Data("head") => "panel"} [
                         panel_header(m, about.as_ref()),
                         view! { Button {Type => "button", Class => "hidesecretary", AriaLabel => "Hide the secretary"} @click(Msg::Hide) ["Hide"] },
                     ] },
-                    view! { Div "panelcard" [card] },
+                    card,
                     transcript,
                     compose,
                 ] }
@@ -2249,7 +2261,7 @@ fn transcript(m: &Model) -> Node<Msg> {
                 problem.clone(),
                 None,
                 unplaced,
-                p.turns.len() < p.total,
+                older(m, p),
                 Some(rounds(
                     m,
                     p,

@@ -4569,10 +4569,10 @@ h1[tabindex="-1"]:focus {
   max-width: 70ch;
 }
 
-/* --- the secretary beside a page (`#/aside`, `chat/aside.ts`): ONE CONTROL PER ACT. Show
+/* --- the secretary beside a page (`#/aside`, `app/pages/src/conversation.rs`): ONE CONTROL PER ACT. Show
    is the header's door, at every width: on a page about one thing under either chrome, on a
    page of many things under the wide one; hide is the secretary's own, in its header. Which
-   is drawn is the say's (`aside.of`), never a rule here. ---- */
+   is drawn is the say's (`dock::of`), never a rule here. ---- */
 /* At the header's end, just before the live mark, which stands at the end whether the door is drawn
    or not: the door takes the header's free room where it is drawn, and the mark where it is not.
    Drawn only where the secretary is not, one line tall as the brand is, so the header is as tall

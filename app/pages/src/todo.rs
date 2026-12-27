@@ -421,6 +421,7 @@ impl Model {
         }
     }
 
+    /// A curve that is drawn stands until the answer.
     fn sample(&mut self, at: i64) -> Vec<Fx> {
         match &mut self.thirty {
             Thirty::Answered { at: last, .. } => *last = at,
