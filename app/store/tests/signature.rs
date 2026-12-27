@@ -12,7 +12,7 @@ use prodrome_data::fold::sole::{One, Only, Whole};
 use prodrome_data::genesis::mk_genesis;
 use prodrome_data::literal::codec::{Constructor, Fields};
 use prodrome_data::literal::{Datetime, ProdromeError, Value};
-use prodrome_data::schema::headed::{Body, Constructors, Event};
+use prodrome_data::schema::headed::{Body, Constructors, Event, Stored};
 use prodrome_data::sign::{KeyAdded, mk_key_revoked};
 use prodrome_data::snapshot::mk_snapshot;
 use suzatary_store::replica::objects::Object;
@@ -26,32 +26,28 @@ type Note = Event<Noted>;
 
 const NOTED: Constructor = ("Noted", &["key", "at", "actor", "text"]);
 
-impl Body for Noted {
+impl Stored for Noted {
     const NAME: &'static str = "Noted";
-    type Key = Hash;
-    type Register = Only;
-    type Registers<'a> = One<'a, Whole<Note>>;
-    type Refusal = Infallible;
-
     const EVENTS: &'static [Constructor] = &[NOTED];
-
-    fn writes(&self) -> impl Iterator<Item = Only> {
-        std::iter::once(Only)
-    }
 
     fn fields(&self) -> (Constructor, Vec<Value>) {
         (NOTED, vec![Value::str(&self.text)])
     }
 
-    fn parse(fields: &mut Fields) -> Result<Note, ProdromeError> {
-        Ok(Event::of(
-            fields.get("key")?,
-            fields.get("at")?,
-            fields.get("actor")?,
-            Noted {
-                text: fields.get("text")?,
-            },
-        ))
+    fn parse(fields: &mut Fields) -> Result<(Hash, Self), ProdromeError> {
+        let text = fields.get("text")?;
+        Ok((fields.get("key")?, Noted { text }))
+    }
+}
+
+impl Body for Noted {
+    type Key = Hash;
+    type Register = Only;
+    type Registers<'a> = One<'a, Whole<Note>>;
+    type Refusal = Infallible;
+
+    fn writes(&self) -> impl Iterator<Item = Only> {
+        std::iter::once(Only)
     }
 }
 

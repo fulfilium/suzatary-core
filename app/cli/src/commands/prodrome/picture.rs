@@ -256,8 +256,7 @@ fn listed(store: &Path, typeset: &dyn Typeset) -> anyhow::Result<Listed> {
     let Some(at) = objects
         .iter()
         .filter_map(|(_, envelope)| {
-            suzatary_record::record::todo_event(envelope)
-                .map(suzatary_record::record::TodoEvent::at)
+            suzatary_record::record::todo_event(envelope).map(|event| event.header.at)
         })
         .max()
     else {

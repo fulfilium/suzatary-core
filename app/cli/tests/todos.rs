@@ -334,8 +334,10 @@ fn each_write_is_signed_by_the_key_its_actor_owns() {
                 Envelope::Change(change)
                     if matches!(
                         todo_event(object),
-                        Some(event @ suzatary_record::record::TodoEvent::Completed(_))
-                            if event.todo().as_str() == todo
+                        Some(suzatary_record::record::TodoEvent {
+                            header,
+                            kind: suzatary_record::record::EventKind::Completed { .. },
+                        }) if header.todo.as_str() == todo
                     ) =>
                 {
                     Some(prodrome_data::event::seal_hash(&Envelope::Change(
@@ -447,11 +449,10 @@ fn the_situation_verbs_declare_and_set_a_level() {
     let stored: Vec<_> = objects(&root)
         .iter()
         .filter_map(|object| match todo_event(object) {
-            Some(suzatary_record::record::TodoEvent::Authored(record))
-                if record.todo.as_str() == "calmhome" =>
-            {
-                Some(record.payload.spec.clone())
-            }
+            Some(suzatary_record::record::TodoEvent {
+                header,
+                kind: suzatary_record::record::EventKind::Authored(record),
+            }) if header.todo.as_str() == "calmhome" => Some(record.spec.clone()),
             _ => None,
         })
         .collect();
@@ -810,7 +811,7 @@ fn a_finished_todo_raises_its_goal_with_no_event_of_the_goal() {
         objects(&root)
             .iter()
             .filter_map(todo_event)
-            .filter(|event| event.todo().as_str() == "calmhome")
+            .filter(|event| event.header.todo.as_str() == "calmhome")
             .count()
     };
     run(&[

@@ -9,7 +9,7 @@ use prodrome_data::event::TodoId;
 use prodrome_data::literal::{Datetime, ProdromeError};
 use prodrome_data::policy::Untrusted;
 use prodrome_term::term::Term;
-use prodrome_todo::event::{TodoEvent, mk_completed};
+use prodrome_todo::event::{EventKind, mk_completed};
 
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
@@ -226,36 +226,34 @@ fn gathered<'a>(
     let mut lots: BTreeMap<String, Lot> = BTreeMap::new();
     let mut named: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
     for event in events {
-        if event.at() > at {
+        let todo = &event.header.todo;
+        if event.header.at > at {
             continue;
         }
-        let spec = match event {
-            TodoEvent::Completed(e) => {
-                join(&mut lots, &e.todo, Lot::Completed);
+        let spec = match &event.kind {
+            EventKind::Completed { .. } => {
+                join(&mut lots, todo, Lot::Completed);
                 None
             }
-            TodoEvent::Cancelled(e) => {
-                join(&mut lots, &e.todo, Lot::Cancelled);
+            EventKind::Cancelled { .. } => {
+                join(&mut lots, todo, Lot::Cancelled);
                 None
             }
-            TodoEvent::SpecRevised(e) => Some(&e.spec),
-            TodoEvent::Authored(e) => Some(&e.payload.spec),
-            TodoEvent::Created(_)
-            | TodoEvent::Reopened(_)
-            | TodoEvent::Tended(_)
-            | TodoEvent::EffectsRevised(_)
-            | TodoEvent::EntryRevised(_) => None,
+            EventKind::SpecRevised { spec, .. } => Some(spec),
+            EventKind::Authored(payload) => Some(&payload.spec),
+            EventKind::Created { .. }
+            | EventKind::Reopened { .. }
+            | EventKind::Tended { .. }
+            | EventKind::EffectsRevised { .. }
+            | EventKind::EntryRevised(_) => None,
         };
-        if let Some(spec) = spec.filter(|_| releases.contains(event.todo().as_str())) {
-            named
-                .entry(event.todo().as_str().to_owned())
-                .or_default()
-                .extend(
-                    Items::of(spec)
-                        .iter()
-                        .filter(|id| !releases.contains(id.as_str()))
-                        .map(|id| id.as_str().to_owned()),
-                );
+        if let Some(spec) = spec.filter(|_| releases.contains(todo.as_str())) {
+            named.entry(todo.as_str().to_owned()).or_default().extend(
+                Items::of(spec)
+                    .iter()
+                    .filter(|id| !releases.contains(id.as_str()))
+                    .map(|id| id.as_str().to_owned()),
+            );
         }
     }
     (lots, named)

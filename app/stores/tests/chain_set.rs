@@ -451,10 +451,8 @@ proptest::proptest! {
                     let words = format!("{todo} at {hour}h");
                     [
                         spec(todo, priced_as(todo, 0, f64::from(hour), 0.2, 0.9), hour),
-                        TodoEvent::EntryRevised(
-                            mk_entry_revised(todo, at(hour), "ada", entry, "note", &words, "in_force", "")
-                                .expect("an entry"),
-                        ),
+                        mk_entry_revised(todo, at(hour), "ada", entry, "note", &words, "in_force", "")
+                            .expect("an entry"),
                     ]
                 })
             })

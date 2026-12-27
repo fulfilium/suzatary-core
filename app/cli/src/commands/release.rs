@@ -12,13 +12,12 @@ use prodrome_data::event::TodoId;
 use prodrome_data::literal::Datetime;
 use prodrome_data::policy::Untrusted;
 use prodrome_term::term::Term;
-use prodrome_todo::event::TodoEvent;
 use suzatary_base::capability::Clock;
 use suzatary_base::escape::markup_text;
 use suzatary_base::refusal::Refusal;
 use suzatary_io_local::clock::SystemClock;
 use suzatary_os::present::Present as _;
-use suzatary_record::record::{Node, Sides, stored};
+use suzatary_record::record::{EventKind, Node, Sides, stored};
 use suzatary_release::release::{
     Changelog, Completed, Completes, Cut, Fragment, Items, Plan, Reading, Released, Version,
     binding,
@@ -275,8 +274,9 @@ fn title(nodes: &[Node], now: Datetime, todo: &TodoId) -> Option<String> {
 }
 
 fn completed(nodes: &[Node], untrusted: &Untrusted, todo: &TodoId) -> bool {
-    binding(nodes, untrusted)
-        .any(|event| matches!(event, TodoEvent::Completed(e) if e.todo == *todo))
+    binding(nodes, untrusted).any(|event| {
+        matches!(event.kind, EventKind::Completed { .. }) && event.header.todo == *todo
+    })
 }
 
 fn mounted(instance: &Instance) -> anyhow::Result<(&ChainDir, Plan)> {

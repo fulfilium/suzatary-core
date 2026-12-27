@@ -19,13 +19,14 @@ use prodrome_reading::work::{Function, Link, Refused, checked_share, linked, ope
 use prodrome_term::fpl::mk_flat;
 use prodrome_term::term::{KernelF, Term, TermF};
 use prodrome_todo::event::{
-    Effects, mk_cancelled, mk_completed, mk_effects_revised, mk_reopened, mk_spec_revised,
+    Effects, EventKind, mk_cancelled, mk_completed, mk_effects_revised, mk_reopened,
+    mk_spec_revised,
 };
 use prodrome_todo::group::Edge;
 use prodrome_todo::payload::Payload as _;
 use regex::Regex;
 use suzatary_record::record::{
-    Authored, MarkupSource, Record, Sides, Source, SubTodo, TodoEvent, mk_authored,
+    Authored, MarkupSource, Record, Sides, Source, SubTodo, TodoEvent, authored_of, mk_authored,
 };
 
 use suzatary_base::capability::{Datetime, Typeset};
@@ -314,7 +315,7 @@ type Priced = (Term, Vec<String>);
 /// written beside it would judge the todo anew. A new price needs a fresh rationale, since the
 /// old sentence beside a new number reads as reviewed reasoning and is not.
 fn repricing(before: &Held, edit: &TodoPatch, now: Moment) -> Result<Priced, Refusal> {
-    let todo = before.record().todo.as_str();
+    let todo = before.record().header.todo.as_str();
     if let Patch::Set(to) = edit.defer_to {
         if !edit.price.is_keep() {
             return Err(Refusal::bad_request(
@@ -460,7 +461,7 @@ pub fn update_todo(
         match &edit.waiting_on {
             Patch::Keep => before.payload.waiting_on.as_str().to_owned(),
             Patch::Set(text) => {
-                waits.admit(before.todo.as_str(), text)?;
+                waits.admit(before.header.todo.as_str(), text)?;
                 escape_string(text).as_str().to_owned()
             }
         }
@@ -471,7 +472,7 @@ pub fn update_todo(
         .unwrap_or(&before.payload.subtodos)
         .clone();
     mk_authored(
-        before.todo.as_str(),
+        before.header.todo.as_str(),
         now.at,
         actor,
         before.payload.kind.as_str(),
@@ -573,11 +574,11 @@ pub fn confirm_todo(
         return Err(Refusal::no_todo(todo));
     };
     let is_untrusted = |name: &str| untrusted.actors().iter().any(|a| a.as_str() == name);
-    if !is_untrusted(before.actor.as_str()) {
+    if !is_untrusted(before.header.actor.as_str()) {
         return Err(Refusal::conflict(format!(
             "{} is confirmed already, {} wrote it last",
-            shown(before.todo.as_str()),
-            shown(before.actor.as_str())
+            shown(before.header.todo.as_str()),
+            shown(before.header.actor.as_str())
         )));
     }
     if is_untrusted(actor) {
@@ -586,7 +587,7 @@ pub fn confirm_todo(
             shown(actor)
         )));
     }
-    let spec = claimed_number(sides, &before.todo, at, is_untrusted)?;
+    let spec = claimed_number(sides, &before.header.todo, at, is_untrusted)?;
     respecified(&before, spec, at, actor, note)
 }
 
@@ -608,7 +609,7 @@ fn claimed_number(
     if !written
         .iter()
         .flat_map(fold::Registers::spec_writes)
-        .any(|stamp| is_untrusted(stamp.event.actor().as_str()))
+        .any(|stamp| is_untrusted(stamp.event.header.actor.as_str()))
     {
         return Ok(fpl::mk_absent());
     }
@@ -633,7 +634,7 @@ pub fn respecified(
     note: &str,
 ) -> Result<TodoEvent, Refusal> {
     mk_authored(
-        before.todo.as_str(),
+        before.header.todo.as_str(),
         at,
         actor,
         before.payload.kind.as_str(),
@@ -666,7 +667,7 @@ pub fn stop_repeating(held: &Held, now: Moment, actor: &str) -> Result<Option<To
     if !held.specs().iter().any(repeats) {
         return Ok(None);
     }
-    let todo = held.record().todo.as_str();
+    let todo = held.record().header.todo.as_str();
     let spec = held.respec(|spec| Parent::of(spec).priced(todo, fpl::mk_absent()))?;
     mk_spec_revised(todo, now.at, actor, spec, "")
         .map(Some)
@@ -986,11 +987,14 @@ enum Resolution {
 }
 
 fn resolution_before(prefix: &[(Hash, TodoEvent)]) -> Option<Resolution> {
-    prefix.iter().rev().find_map(|(_, event)| match event {
-        TodoEvent::Completed(_) => Some(Resolution::Completed),
-        TodoEvent::Cancelled(_) => Some(Resolution::Cancelled),
-        _ => None,
-    })
+    prefix
+        .iter()
+        .rev()
+        .find_map(|(_, event)| match &event.kind {
+            EventKind::Completed { .. } => Some(Resolution::Completed),
+            EventKind::Cancelled { .. } => Some(Resolution::Cancelled),
+            _ => None,
+        })
 }
 
 /// The spec over a todo's own causal prefix. An `Authored` spec counts from any actor, as the
@@ -998,33 +1002,35 @@ fn resolution_before(prefix: &[(Hash, TodoEvent)]) -> Option<Resolution> {
 fn spec_before(prefix: &[(Hash, TodoEvent)], untrusted: &Untrusted) -> Option<Term> {
     let mut spec = None;
     for (name, event) in prefix {
-        match event {
-            TodoEvent::Authored(record) => {
-                if let Some(term) = record.payload.spec() {
+        match &event.kind {
+            EventKind::Authored(record) => {
+                if let Some(term) = record.spec() {
                     spec = Some(term.clone());
                 }
             }
-            TodoEvent::SpecRevised(revised) if Policy::standing(untrusted, name, event).binds() => {
-                spec = Some(revised.spec.clone());
+            EventKind::SpecRevised { spec: revised, .. }
+                if Policy::standing(untrusted, name, event).binds() =>
+            {
+                spec = Some(revised.clone());
             }
-            TodoEvent::Created(_)
-            | TodoEvent::Completed(_)
-            | TodoEvent::Cancelled(_)
-            | TodoEvent::Reopened(_)
-            | TodoEvent::Tended(_)
-            | TodoEvent::SpecRevised(_)
-            | TodoEvent::EffectsRevised(_)
-            | TodoEvent::EntryRevised(_) => {}
+            EventKind::Created { .. }
+            | EventKind::Completed { .. }
+            | EventKind::Cancelled { .. }
+            | EventKind::Reopened { .. }
+            | EventKind::Tended { .. }
+            | EventKind::SpecRevised { .. }
+            | EventKind::EffectsRevised { .. }
+            | EventKind::EntryRevised(_) => {}
         }
     }
     spec
 }
 
 fn authored_before(prefix: &[(Hash, TodoEvent)]) -> Option<Authored> {
-    prefix.iter().rev().find_map(|(_, event)| match event {
-        TodoEvent::Authored(record) => Some((**record).clone()),
-        _ => None,
-    })
+    prefix
+        .iter()
+        .rev()
+        .find_map(|(_, event)| authored_of(event))
 }
 
 /// Two content records say the same thing: every field but `note`, which is the write's own
@@ -1047,55 +1053,29 @@ pub(crate) fn same_content(a: &Record, b: &Record) -> bool {
 /// `note`.
 #[must_use]
 fn same_act(a: &TodoEvent, b: &TodoEvent) -> bool {
-    match (a, b) {
-        (TodoEvent::Completed(_), TodoEvent::Completed(_))
-        | (TodoEvent::Cancelled(_), TodoEvent::Cancelled(_))
-        | (TodoEvent::Reopened(_), TodoEvent::Reopened(_)) => true,
-        (TodoEvent::SpecRevised(x), TodoEvent::SpecRevised(y)) => x.spec == y.spec,
-        (TodoEvent::Authored(x), TodoEvent::Authored(y)) => same_content(&x.payload, &y.payload),
+    match (&a.kind, &b.kind) {
+        (EventKind::Completed { .. }, EventKind::Completed { .. })
+        | (EventKind::Cancelled { .. }, EventKind::Cancelled { .. })
+        | (EventKind::Reopened { .. }, EventKind::Reopened { .. }) => true,
+        (EventKind::SpecRevised { spec: x, .. }, EventKind::SpecRevised { spec: y, .. }) => x == y,
+        (EventKind::Authored(x), EventKind::Authored(y)) => same_content(x, y),
         _ => false,
     }
 }
 
-fn with_note(event: TodoEvent, note: String) -> TodoEvent {
-    match event {
-        TodoEvent::Created(mut e) => {
-            e.note = note;
-            TodoEvent::Created(e)
-        }
-        TodoEvent::Completed(mut e) => {
-            e.note = note;
-            TodoEvent::Completed(e)
-        }
-        TodoEvent::Cancelled(mut e) => {
-            e.note = note;
-            TodoEvent::Cancelled(e)
-        }
-        TodoEvent::Reopened(mut e) => {
-            e.note = note;
-            TodoEvent::Reopened(e)
-        }
-        TodoEvent::Tended(mut e) => {
-            e.note = note;
-            TodoEvent::Tended(e)
-        }
-        TodoEvent::SpecRevised(mut e) => {
-            e.note = note;
-            TodoEvent::SpecRevised(e)
-        }
-        TodoEvent::EffectsRevised(mut e) => {
-            e.note = note;
-            TodoEvent::EffectsRevised(e)
-        }
-        TodoEvent::EntryRevised(mut e) => {
-            e.note = note;
-            TodoEvent::EntryRevised(e)
-        }
-        TodoEvent::Authored(mut e) => {
-            e.payload.note = note;
-            TodoEvent::Authored(e)
-        }
+fn with_note(mut event: TodoEvent, note: String) -> TodoEvent {
+    match &mut event.kind {
+        EventKind::Created { note: held, .. }
+        | EventKind::Completed { note: held }
+        | EventKind::Cancelled { note: held }
+        | EventKind::Reopened { note: held }
+        | EventKind::Tended { note: held }
+        | EventKind::SpecRevised { note: held, .. }
+        | EventKind::EffectsRevised { note: held, .. } => *held = note,
+        EventKind::EntryRevised(revised) => revised.note = note,
+        EventKind::Authored(payload) => payload.note = note,
     }
+    event
 }
 
 /// The inverse of the stream's last event, with an empty note.
@@ -1110,15 +1090,15 @@ fn inverse_of_last(
         return Err(nothing_to_undo(todo));
     };
     let prefix = &stream[..stream.len() - 1];
-    match last {
-        TodoEvent::Created(_) => Err(created_cannot_be_undone(todo)),
-        TodoEvent::Tended(_) => Err(tended_cannot_be_undone(todo)),
-        TodoEvent::EffectsRevised(_) => Err(effects_cannot_be_undone(todo)),
-        TodoEvent::EntryRevised(_) => Err(entry_cannot_be_undone(todo)),
-        TodoEvent::Completed(_) | TodoEvent::Cancelled(_) => {
+    match &last.kind {
+        EventKind::Created { .. } => Err(created_cannot_be_undone(todo)),
+        EventKind::Tended { .. } => Err(tended_cannot_be_undone(todo)),
+        EventKind::EffectsRevised { .. } => Err(effects_cannot_be_undone(todo)),
+        EventKind::EntryRevised(_) => Err(entry_cannot_be_undone(todo)),
+        EventKind::Completed { .. } | EventKind::Cancelled { .. } => {
             mk_reopened(todo, at, actor, "").map_err(|e| Refusal::bad_request(e.to_string()))
         }
-        TodoEvent::Reopened(_) => {
+        EventKind::Reopened { .. } => {
             match resolution_before(prefix) {
                 Some(Resolution::Completed) => mk_completed(todo, at, actor, "")
                     .map_err(|e| Refusal::bad_request(e.to_string())),
@@ -1127,16 +1107,16 @@ fn inverse_of_last(
                 None => Err(nothing_to_undo(todo)),
             }
         }
-        TodoEvent::SpecRevised(_) => match spec_before(prefix, untrusted) {
+        EventKind::SpecRevised { .. } => match spec_before(prefix, untrusted) {
             Some(spec) => mk_spec_revised(todo, at, actor, spec, "")
                 .map_err(|e| Refusal::bad_request(e.to_string())),
             None => Err(nothing_to_undo(todo)),
         },
-        TodoEvent::Authored(undone) => {
+        EventKind::Authored(undone) => {
             let Some(previous) = authored_before(prefix) else {
                 return Err(nothing_to_undo(todo));
             };
-            let spec = match undone.payload.spec() {
+            let spec = match undone.spec() {
                 None => fpl::mk_absent(),
                 Some(_) => spec_before(prefix, untrusted)
                     .ok_or_else(|| first_number_cannot_be_undone(todo))?,
@@ -1202,6 +1182,7 @@ mod tests {
     use suzatary_base::capability::Parses;
 
     use super::*;
+    use suzatary_record::record::event_of;
 
     fn at(day: u32) -> Datetime {
         Datetime::new(2026, 9, day, 12, 30, 0, 0).expect("a real instant")
@@ -1228,11 +1209,8 @@ mod tests {
         }
     }
 
-    fn authored_of(event: TodoEvent) -> Authored {
-        match event {
-            TodoEvent::Authored(record) => *record,
-            other => panic!("expected an Authored, got {}", other.kind_name()),
-        }
+    fn record_in(event: TodoEvent) -> Authored {
+        authored_of(&event).expect("an Authored")
     }
 
     fn moment(day: u32) -> Moment {
@@ -1247,7 +1225,7 @@ mod tests {
     }
 
     fn built(todo: &NewTodo, day: u32, actor: &str) -> Authored {
-        authored_of(built_at(todo, moment(day), actor).expect("a record"))
+        record_in(built_at(todo, moment(day), actor).expect("a record"))
     }
 
     /// A closed world whose every render carries a script: what the tripwire is for.
@@ -1294,8 +1272,8 @@ mod tests {
     #[test]
     fn every_writer_meets_the_same_door() {
         for body in ["Renew *passport*", "a ] b", "Call ada // later"] {
-            let mine = adding(body, "ada", &Parses).map(|e| authored_of(e).payload.body);
-            let theirs = adding(body, "triage", &Parses).map(|e| authored_of(e).payload.body);
+            let mine = adding(body, "ada", &Parses).map(|e| record_in(e).payload.body);
+            let theirs = adding(body, "triage", &Parses).map(|e| record_in(e).payload.body);
             assert_eq!(
                 mine.map_err(|r| r.message().to_owned()),
                 theirs.map_err(|r| r.message().to_owned()),
@@ -1329,7 +1307,7 @@ mod tests {
         };
         let mut events = vec![adding("Renew it", "ada", &Parses).expect("a record")];
         events.push(append(&events, "First *note*", 8).expect("appends"));
-        let twice = authored_of(append(&events, "Second", 9).expect("appends"));
+        let twice = record_in(append(&events, "Second", 9).expect("appends"));
         assert_eq!(twice.payload.detail.as_str(), "First *note*\n\nSecond");
         assert!(append(&events, "x ]", 9).is_err());
     }
@@ -1340,18 +1318,18 @@ mod tests {
     fn confirming_re_appends_the_same_content_under_the_trusted_actor() {
         let theirs = built(&a_todo(), 7, "triage");
         let confirm = |record: &Authored, actor: &str, note: &str| {
-            let events = [TodoEvent::Authored(Box::new(record.clone()))];
+            let events = [event_of(record.clone())];
             let chain = suzatary_signatures::believed::Preview::chain(&events);
             confirm_todo(chain.sides(), "filething", at(8), actor, &untrusted(), note)
         };
-        let mine = authored_of(confirm(&theirs, "ada", "checked the deadline").expect("confirms"));
-        assert_eq!(mine.actor.as_str(), "ada");
+        let mine = record_in(confirm(&theirs, "ada", "checked the deadline").expect("confirms"));
+        assert_eq!(mine.header.actor.as_str(), "ada");
         assert_eq!(mine.payload.body.as_str(), theirs.payload.body.as_str());
         assert_eq!(mine.payload.spec, theirs.payload.spec);
         assert_eq!(mine.payload.rationale, theirs.payload.rationale);
         assert_eq!(mine.payload.created, theirs.payload.created);
         assert_eq!(mine.payload.note, "checked the deadline");
-        assert_ne!(mine.at, theirs.at);
+        assert_ne!(mine.header.at, theirs.header.at);
 
         assert_eq!(
             confirm(&mine, "ada", "").unwrap_err().message(),
@@ -1404,7 +1382,7 @@ mod tests {
             "and in New York the 6th is today"
         );
 
-        let record = authored_of(built_at(&a_todo(), now, "ada").expect("a record"));
+        let record = record_in(built_at(&a_todo(), now, "ada").expect("a record"));
         assert_eq!(fpl::instant_of(record.payload.created).date(), day(6));
     }
 
@@ -1488,15 +1466,15 @@ mod tests {
             ),
         ];
         let appended = undo(&stream, "alpha", at(3), "ada", &untrusted()).expect("invertible");
-        let TodoEvent::SpecRevised(revised) = &appended else {
+        let EventKind::SpecRevised { spec, .. } = &appended.kind else {
             panic!("expected a SpecRevised, got {}", appended.kind_name())
         };
-        assert_eq!(revised.spec, first);
+        assert_eq!(*spec, first);
     }
 
     /// A todo authored directly with real typst markup in `detail`.
     fn hand_authored_detail(detail: &str) -> Authored {
-        authored_of(
+        record_in(
             mk_authored(
                 "filething",
                 at(1),
@@ -1523,10 +1501,10 @@ mod tests {
     fn appending_a_paragraph_keeps_existing_markup_byte_for_byte() {
         let markup = "*strong* and _emph_ and #quote[Rena's words]";
         let before = hand_authored_detail(markup);
-        let id = before.todo.as_str().to_owned();
-        let after = authored_of(
+        let id = before.header.todo.as_str().to_owned();
+        let after = record_in(
             update_todo(
-                &held_in(&id, &[TodoEvent::Authored(Box::new(before))]),
+                &held_in(&id, &[event_of(before)]),
                 &TodoPatch {
                     detail_append: Patch::Set("Confirmed on 2026-09-11.".to_owned()),
                     ..TodoPatch::default()
@@ -1816,7 +1794,7 @@ mod tests {
 
     /// The parent, then each named subtodo added to it in turn.
     fn parent_with(children: &[&str]) -> Held {
-        let mut events = vec![TodoEvent::Authored(Box::new(built(&a_todo(), 7, "ada")))];
+        let mut events = vec![event_of(built(&a_todo(), 7, "ada"))];
         for id in children {
             let (_, revision) = build_subtodo(
                 &child(id),

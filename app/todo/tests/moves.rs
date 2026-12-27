@@ -16,7 +16,7 @@ use prodrome_todo::event::{Effects, mk_effects_revised};
 use proptest::prelude::*;
 use suzatary_base::zone::{Moment, Zone};
 use suzatary_record::moves::{Due, MoveEdit, Moving};
-use suzatary_record::record::{MarkupSource, Record, TodoEvent, mk_authored};
+use suzatary_record::record::{EventKind, MarkupSource, Record, TodoEvent, mk_authored};
 use suzatary_record::todo::Patch;
 use suzatary_signatures::believed::Preview;
 use suzatary_todo::authoring::revise_effects;
@@ -188,7 +188,10 @@ proptest! {
             return Ok(());
         }
         let after = match revised {
-            Ok(TodoEvent::EffectsRevised(event)) => links(&event.effects),
+            Ok(TodoEvent {
+                kind: EventKind::EffectsRevised { effects, .. },
+                ..
+            }) => links(&effects),
             other => return Err(TestCaseError::fail(format!("{other:?}"))),
         };
         let before = links(&before);

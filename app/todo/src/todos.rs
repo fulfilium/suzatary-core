@@ -50,8 +50,8 @@ pub fn render_current(
     let values = values(sides, at, untrusted)?;
     render_todo(
         a,
-        one_outcome(&believed.outcome(&a.todo)),
-        values.get(&a.todo).copied(),
+        one_outcome(&believed.outcome(&a.header.todo)),
+        values.get(&a.header.todo).copied(),
     )
 }
 
@@ -111,7 +111,7 @@ pub fn open_todos(
             } else {
                 Some(crate::view::string_text(a.payload.waiting_on.as_str()))
             },
-            authored_by: a.actor.as_str().to_owned(),
+            authored_by: a.header.actor.as_str().to_owned(),
         })
         .collect())
 }
@@ -138,7 +138,7 @@ fn values(
 mod tests {
     use prodrome_data::event::Actor;
     use prodrome_fpl::fpl;
-    use suzatary_record::record::{TodoEvent, mk_authored, mk_source};
+    use suzatary_record::record::{authored_of, event_of, mk_authored, mk_source};
 
     use super::*;
 
@@ -151,7 +151,7 @@ mod tests {
     }
 
     fn a_record(actor: &str) -> Authored {
-        match mk_authored(
+        let event = mk_authored(
             "filething",
             at(7),
             actor,
@@ -167,11 +167,8 @@ mod tests {
             Vec::new(),
             "",
         )
-        .expect("a record")
-        {
-            TodoEvent::Authored(record) => *record,
-            _ => unreachable!("mk_authored answers an Authored"),
-        }
+        .expect("a record");
+        authored_of(&event).expect("an Authored")
     }
 
     fn untrusted() -> Untrusted {
@@ -203,7 +200,7 @@ mod tests {
     #[test]
     fn a_triage_completion_leaves_the_todo_open() {
         let events = vec![
-            TodoEvent::Authored(Box::new(a_record("ada"))),
+            event_of(a_record("ada")),
             prodrome_todo::event::mk_completed("filething", at(8), "triage", "").expect("an event"),
         ];
         let open = open_todos(

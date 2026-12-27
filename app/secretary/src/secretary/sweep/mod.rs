@@ -50,7 +50,7 @@ use suzatary_conversations::secretary::verb_name::Effect;
 use suzatary_held::held_value::withheld;
 use suzatary_inbox::secretary::proposal::Proposal;
 use suzatary_record::level::Level;
-use suzatary_record::record::TodoEvent;
+use suzatary_record::record::{EventKind, TodoEvent};
 use suzatary_signatures::believed::one_outcome;
 
 /// At most this many candidates per todo or card, in [`Match`] rank order then newest first.
@@ -493,11 +493,11 @@ fn since(
     events
         .iter()
         .filter(|event| {
-            matches!(event, TodoEvent::Reopened(_))
-                && event.todo() == todo
-                && !untrusted.actors().contains(event.actor())
+            matches!(event.kind, EventKind::Reopened { .. })
+                && &event.header.todo == todo
+                && !untrusted.actors().contains(&event.header.actor)
         })
-        .map(TodoEvent::at)
+        .map(|event| event.header.at)
         .fold(created, std::cmp::max)
 }
 

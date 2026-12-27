@@ -18,7 +18,9 @@ use prodrome_term::term::{KernelF, Term, TermF};
 use prodrome_todo::group::{Group, Referent};
 use prodrome_todo::todo::{Kind as Written, Write};
 use regex::Regex;
-use suzatary_record::record::{Authored, Entry, Envelope, Node, TodoEvent, todo_event};
+use suzatary_record::record::{
+    Authored, Entry, Envelope, EventKind, Node, TodoEvent, authored_of, todo_event,
+};
 
 use crate::calibration::{self, Change};
 use crate::render::{Cached, Render};
@@ -58,9 +60,9 @@ pub fn link(name: &Hash, envelope: &Envelope) -> wire::Link {
             },
             Some(event) => wire::Holds::Event {
                 kind: event.kind_name().to_owned(),
-                todo: event.todo().as_str().to_owned(),
-                actor: event.actor().as_str().to_owned(),
-                at: fpl::iso(fpl::instant_of(event.at())),
+                todo: event.header.todo.as_str().to_owned(),
+                actor: event.header.actor.as_str().to_owned(),
+                at: fpl::iso(fpl::instant_of(event.header.at)),
                 note: note_of(event),
                 reverses: wire::Reverses::from(crate::authoring::Reversal::of_note(&note_of(
                     event,
@@ -71,16 +73,16 @@ pub fn link(name: &Hash, envelope: &Envelope) -> wire::Link {
 }
 
 fn note_of(event: &TodoEvent) -> String {
-    match event {
-        TodoEvent::Created(e) => e.note.clone(),
-        TodoEvent::Completed(e)
-        | TodoEvent::Cancelled(e)
-        | TodoEvent::Reopened(e)
-        | TodoEvent::Tended(e) => e.note.clone(),
-        TodoEvent::SpecRevised(e) => e.note.clone(),
-        TodoEvent::EffectsRevised(e) => e.note.clone(),
-        TodoEvent::EntryRevised(e) => e.note.clone(),
-        TodoEvent::Authored(e) => e.payload.note.clone(),
+    match &event.kind {
+        EventKind::Created { note, .. }
+        | EventKind::Completed { note }
+        | EventKind::Cancelled { note }
+        | EventKind::Reopened { note }
+        | EventKind::Tended { note }
+        | EventKind::SpecRevised { note, .. }
+        | EventKind::EffectsRevised { note, .. } => note.clone(),
+        EventKind::EntryRevised(revised) => revised.note.clone(),
+        EventKind::Authored(payload) => payload.note.clone(),
     }
 }
 
@@ -111,7 +113,7 @@ pub fn stream_of(nodes: &[Node], todo: &str) -> Vec<(Hash, TodoEvent)> {
         .iter()
         .filter_map(|node| {
             let event = node.event()?;
-            (event.todo().as_str() == todo).then_some((node.name(), event))
+            (event.header.todo.as_str() == todo).then_some((node.name(), event))
         })
         .collect();
     let above = |name: &&Hash| parents.get(*name).copied().into_iter().flatten();
@@ -131,7 +133,7 @@ pub fn stream_of(nodes: &[Node], todo: &str) -> Vec<(Hash, TodoEvent)> {
             .iter()
             .enumerate()
             .filter(|(_, (before, _, _))| before.is_empty())
-            .min_by_key(|(_, (_, name, event))| (event.at(), *name))
+            .min_by_key(|(_, (_, name, event))| (event.header.at, *name))
             .map(|(at, _)| at)
             .expect("ancestry is acyclic");
         let (_, name, event) = waiting.remove(next);
@@ -146,7 +148,7 @@ pub fn stream_of(nodes: &[Node], todo: &str) -> Vec<(Hash, TodoEvent)> {
 /// Rendered means confirmed: an untrusted actor's content is served as source.
 #[must_use]
 pub fn renders(record: &Authored, untrusted: &Untrusted) -> bool {
-    !untrusted.actors().contains(&record.actor)
+    !untrusted.actors().contains(&record.header.actor)
 }
 
 /// Each present field as the typst markup it renders: the record's markup fields as stored
@@ -253,8 +255,8 @@ pub fn authored<R: Render + ?Sized>(
         waiting_on: record.payload.waiting_on.as_str().to_owned(),
         rationale: record.payload.rationale.clone(),
         spec: spec.map(|term| Opaque(suzatary_base::term_json::to_json(term))),
-        actor: record.actor.as_str().to_owned(),
-        at: fpl::iso(fpl::instant_of(record.at)),
+        actor: record.header.actor.as_str().to_owned(),
+        at: fpl::iso(fpl::instant_of(record.header.at)),
         source: record
             .payload
             .source
@@ -364,11 +366,11 @@ pub fn entry<R: Render + ?Sized>(
             })
             .collect(),
         authored: content_of(entry, by_hash)
-            .map(|record| authored(render, record, spec, untrusted)),
+            .map(|record| authored(render, &record, spec, untrusted)),
         candidates: if entry.content().len() > 1 {
             candidates_of(entry, by_hash)
                 .into_iter()
-                .map(|record| authored(render, record, spec, untrusted))
+                .map(|record| authored(render, &record, spec, untrusted))
                 .collect()
         } else {
             Vec::new()
@@ -381,10 +383,7 @@ pub fn entry<R: Render + ?Sized>(
 /// The content record a single-record reading shows: the entry's first candidate (see
 /// [`suzatary_signatures::believed::Believed`]), out of the objects the caller holds.
 #[must_use]
-pub fn content_of<'a>(
-    entry: &Entry,
-    by_hash: &'a BTreeMap<Hash, &'a Envelope>,
-) -> Option<&'a Authored> {
+pub fn content_of(entry: &Entry, by_hash: &BTreeMap<Hash, &Envelope>) -> Option<Authored> {
     candidates_of(entry, by_hash).into_iter().next()
 }
 
@@ -429,23 +428,17 @@ fn spec_of<'a>(
             by_hash
                 .get(name)
                 .and_then(|envelope| todo_event(envelope))
-                .is_some_and(|event| fpl::instant_of(event.at()) <= now)
+                .is_some_and(|event| fpl::instant_of(event.header.at) <= now)
         })
         .find_map(|name| spec_written(name, by_hash, untrusted))
 }
 
 #[must_use]
-pub(crate) fn candidates_of<'a>(
-    entry: &Entry,
-    by_hash: &'a BTreeMap<Hash, &'a Envelope>,
-) -> Vec<&'a Authored> {
+pub(crate) fn candidates_of(entry: &Entry, by_hash: &BTreeMap<Hash, &Envelope>) -> Vec<Authored> {
     entry
         .content()
         .iter()
-        .filter_map(|name| match todo_event(by_hash.get(name)?)? {
-            TodoEvent::Authored(record) => Some(record.as_ref()),
-            _ => None,
-        })
+        .filter_map(|name| authored_of(todo_event(by_hash.get(name)?)?))
         .collect()
 }
 
@@ -597,11 +590,11 @@ pub fn holding(record: &Authored, spec: Option<&Term>) -> Authored {
 /// What a step changed against the one before; a first hides the fields it left absent.
 #[must_use]
 fn authored_diff(step: &Step<'_>) -> Vec<wire::FieldChange> {
-    let previous = step.previous;
+    let previous = step.previous.as_ref();
     let before: BTreeMap<String, String> = previous
         .map(|record| prints(&holding(record, step.was)).into_iter().collect())
         .unwrap_or_default();
-    prints(&holding(step.record, step.spec))
+    prints(&holding(&step.record, step.spec))
         .into_iter()
         .filter_map(|(name, after)| {
             let was = before.get(&name).cloned().unwrap_or_default();
@@ -645,9 +638,9 @@ pub fn diffs(
 /// before it and after it.
 struct Step<'a> {
     name: &'a Hash,
-    previous: Option<&'a Authored>,
+    previous: Option<Authored>,
     was: Option<&'a Term>,
-    record: &'a Authored,
+    record: Authored,
     spec: Option<&'a Term>,
 }
 
@@ -663,17 +656,15 @@ fn authored_steps<'a>(
     by_hash: &'a BTreeMap<Hash, &'a Envelope>,
     untrusted: &'a Untrusted,
 ) -> impl Iterator<Item = Step<'a>> {
-    let mut previous: Option<&Authored> = None;
+    let mut previous: Option<Authored> = None;
     let mut held: Option<&Term> = None;
     stream.iter().filter_map(move |name| {
         let was = held;
         held = spec_written(name, by_hash, untrusted).or(was);
-        let TodoEvent::Authored(record) = by_hash.get(name).and_then(|e| todo_event(e))? else {
-            return None;
-        };
+        let record = authored_of(todo_event(by_hash.get(name)?)?)?;
         Some(Step {
             name,
-            previous: previous.replace(record),
+            previous: previous.replace(record.clone()),
             was,
             record,
             spec: held,
@@ -723,7 +714,7 @@ pub fn recalibrated(
     let mut out: BTreeMap<String, fpl::Instant> = BTreeMap::new();
     for group in entries {
         for step in authored_steps(&group.stream, by_hash, untrusted) {
-            let at = fpl::instant_of(step.record.at);
+            let at = fpl::instant_of(step.record.header.at);
             let Some((before, after)) = step.calibrated().filter(|_| at >= since) else {
                 continue;
             };
@@ -837,7 +828,9 @@ pub fn parts(
 mod tests {
     use prodrome_data::event::seal_hash;
     use prodrome_reading::sides::Sided as _;
-    use suzatary_record::record::{ChainEvent, MarkupSource, mk_authored, mk_source, stored};
+    use suzatary_record::record::{
+        ChainEvent, MarkupSource, event_of, mk_authored, mk_source, stored,
+    };
 
     use prodrome_data::event::{Actor, mk_sealed};
     use prodrome_data::literal::Datetime as Stamp;
@@ -879,7 +872,7 @@ mod tests {
     }
 
     fn record(todo: &str, actor: &str) -> Authored {
-        let TodoEvent::Authored(record) = mk_authored(
+        let event = mk_authored(
             todo,
             at(1),
             actor,
@@ -902,27 +895,25 @@ mod tests {
             vec![],
             "",
         )
-        .expect("a record") else {
-            unreachable!("mk_authored answers an Authored")
-        };
-        *record
+        .expect("a record");
+        authored_of(&event).expect("an Authored")
     }
 
     /// Two writes over one record, neither over the other: the wire carries both, and a completion
     /// beside a reopening is two states.
     #[test]
     fn a_conflict_reaches_the_wire_as_every_candidate() {
-        let first = TodoEvent::Authored(Box::new(record("permit", "ada")));
+        let first = event_of(record("permit", "ada"));
         let root = mk_sealed(None, stored(first));
         let base = seal_hash(&root);
         let mut changed = record("permit", "ada");
         changed.payload.body = MarkupSource::from_chain("File the permit today");
-        changed.at = at(2);
-        let other = mk_sealed(Some(base), stored(TodoEvent::Authored(Box::new(changed))));
+        changed.header.at = at(2);
+        let other = mk_sealed(Some(base), stored(event_of(changed)));
         let mut again = record("permit", "ada");
         again.payload.body = MarkupSource::from_chain("File the permit tomorrow");
-        again.at = at(2);
-        let another = mk_sealed(Some(base), stored(TodoEvent::Authored(Box::new(again))));
+        again.header.at = at(2);
+        let another = mk_sealed(Some(base), stored(event_of(again)));
         let done = mk_sealed(
             Some(base),
             stored(mk_completed("permit", at(3), "ada", "").expect("an event")),
@@ -970,10 +961,7 @@ mod tests {
     /// as the chain without the act, from it done, unpriced until its record is believed.
     #[test]
     fn an_act_stamped_before_its_todos_first_event_is_read_without_misfiling() {
-        let root = mk_sealed(
-            None,
-            stored(TodoEvent::Authored(Box::new(record("permit", "ada")))),
-        );
+        let root = mk_sealed(None, stored(event_of(record("permit", "ada"))));
         let early = Stamp::new(2026, 9, 1, 8, 2, 0, 0).expect("an instant");
         let done = mk_sealed(
             Some(seal_hash(&root)),

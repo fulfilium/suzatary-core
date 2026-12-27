@@ -163,15 +163,18 @@ fn bound(objects: &[(Hash, TodoEvent)]) -> Vec<&TodoEvent> {
 fn current(events: &[&TodoEvent], at: Datetime) -> BTreeMap<TodoId, Vec<Term>> {
     let mut specs: BTreeMap<TodoId, (Datetime, Vec<Term>)> = BTreeMap::new();
     for event in events {
-        if let prodrome_todo::event::TodoEvent::SpecRevised(e) = event
-            && e.at <= at
+        let at_event = event.header.at;
+        if let prodrome_todo::event::EventKind::SpecRevised { spec, .. } = &event.kind
+            && at_event <= at
         {
-            let held = specs.entry(e.todo.clone()).or_insert((e.at, Vec::new()));
-            if held.0 < e.at {
-                *held = (e.at, Vec::new());
+            let held = specs
+                .entry(event.header.todo.clone())
+                .or_insert((at_event, Vec::new()));
+            if held.0 < at_event {
+                *held = (at_event, Vec::new());
             }
-            if held.0 == e.at && !held.1.contains(&e.spec) {
-                held.1.push(e.spec.clone());
+            if held.0 == at_event && !held.1.contains(spec) {
+                held.1.push(spec.clone());
             }
         }
     }
@@ -232,7 +235,7 @@ proptest! {
         prop_assert_eq!(reading.counted, completed);
         let releases_only: Vec<_> = objects
             .iter()
-            .filter(|(_, e)| RELEASES.contains(&e.todo().as_str()))
+            .filter(|(_, e)| RELEASES.contains(&e.header.todo.as_str()))
             .cloned()
             .collect();
         prop_assert_eq!(reading.counted, read(&releases_only, day(40)).counted);
@@ -241,7 +244,7 @@ proptest! {
     /// What the agent writes binds nothing until the owner confirms it, so it moves no version.
     #[test]
     fn untrusted_objects_move_nothing(objects in history()) {
-        let trusted: Vec<_> = objects.iter().filter(|(_, e)| e.actor().as_str() != AGENT).cloned().collect();
+        let trusted: Vec<_> = objects.iter().filter(|(_, e)| e.header.actor.as_str() != AGENT).cloned().collect();
         prop_assert_eq!(read(&objects, day(40)), read(&trusted, day(40)));
     }
 

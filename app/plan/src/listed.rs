@@ -24,7 +24,7 @@ use suzatary_base::reference::{GenesisPrefix, GlobalTodo, Reference, TodoRef, me
 use suzatary_base::zone::{Moment, Zone};
 use suzatary_record::decoration::records_of;
 use suzatary_record::moves::moves_of;
-use suzatary_record::record::{Authored, ChainEvent, Entry, Envelope};
+use suzatary_record::record::{Authored, ChainEvent, Entry, Envelope, Record};
 use suzatary_record::wire::Work;
 use suzatary_signatures::chain_set::{ChainSet, NotAMember, home};
 
@@ -249,7 +249,11 @@ pub fn listed(
                             .get(&entry.genesis)
                             .and_then(|prodrome| prodrome.get(&entry.key))
                             .map(|stream| {
-                                fold::read(stream, Some(now), &Believing(*untrusted)).records()
+                                fold::read(stream, Some(now), &Believing(*untrusted))
+                                    .records()
+                                    .into_iter()
+                                    .map(|(_, record)| record)
+                                    .collect()
                             })
                             .unwrap_or_default();
                         Some(OpenTask {
@@ -524,7 +528,7 @@ struct OpenTask<'a> {
     entry: &'a Entry,
     record: &'a Authored,
     role: Role,
-    confirmed: Vec<&'a Authored>,
+    confirmed: Vec<&'a Record>,
     calibration: Calibration,
 }
 
@@ -544,7 +548,7 @@ fn followed(
         for mention in task
             .confirmed
             .iter()
-            .flat_map(|record| mentions(&string_text(record.payload.waiting_on.as_str())))
+            .flat_map(|record| mentions(&string_text(record.waiting_on.as_str())))
         {
             match wait::blocker(task.store.kept.audience(), &mention, holding) {
                 Wait::On(blocker) => edges.extend(index.get(&blocker).map(|b| (waiter, *b))),

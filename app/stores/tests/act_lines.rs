@@ -347,35 +347,33 @@ fn an_adopted_record_is_noted_by_what_it_replaces() {
     let actor = prodrome_data::event::Actor::new("ada").expect("an actor");
     let chain = suzatary_base::chains::ChainName::new("life").expect("a slug");
     let body = |text: &str| suzatary_record::record::MarkupSource::from_chain(text);
-    let Ok(suzatary_record::record::TodoEvent::Authored(shown)) =
-        suzatary_record::record::mk_authored(
-            "x",
-            now(),
-            "triage",
-            "todo",
-            now(),
-            body("File it"),
-            prodrome_term::fpl::mk_flat(0.5).expect("a term"),
-            vec!["why".to_owned()],
-            "",
-            suzatary_record::record::MarkupSource::empty(),
-            None,
-            Vec::new(),
-            Vec::new(),
-            "",
-        )
-    else {
-        unreachable!("mk_authored answers an Authored")
-    };
+    let written = suzatary_record::record::mk_authored(
+        "x",
+        now(),
+        "triage",
+        "todo",
+        now(),
+        body("File it"),
+        prodrome_term::fpl::mk_flat(0.5).expect("a term"),
+        vec!["why".to_owned()],
+        "",
+        suzatary_record::record::MarkupSource::empty(),
+        None,
+        Vec::new(),
+        Vec::new(),
+        "",
+    )
+    .expect("a record");
+    let shown = suzatary_record::record::authored_of(&written).expect("an Authored");
     let posted = |text: &str, note: &str| {
-        let mut record = (*shown).clone();
-        record.actor = actor.clone();
+        let mut record = shown.clone();
+        record.header.actor = actor.clone();
         record.payload.body = body(text);
         record.payload.note = note.to_owned();
-        suzatary_record::record::TodoEvent::Authored(Box::new(record))
+        suzatary_record::record::event_of(record)
     };
     let verbs = |event, known: bool| {
-        let before = |_: &suzatary_record::record::Authored| known.then(|| (*shown).clone());
+        let before = |_: &suzatary_record::record::Authored| known.then(|| shown.clone());
         heard_from_objects(&[event], &actor, &chain, &before)
             .into_iter()
             .map(|line| line.verb)

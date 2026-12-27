@@ -486,7 +486,7 @@ fn the_phones_at_is_stored_as_the_phone_claimed_it() {
     assert!(
         events(&caps)
             .iter()
-            .any(|event| event.todo().as_str() == "file-permit" && event.at() == claimed),
+            .any(|event| event.header.todo.as_str() == "file-permit" && event.header.at == claimed),
         "the claimed instant is stored as written"
     );
 }

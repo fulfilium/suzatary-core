@@ -111,52 +111,46 @@ pub fn heard_from_objects(
         &suzatary_record::record::Authored,
     ) -> Option<suzatary_record::record::Authored>,
 ) -> Vec<ActLine> {
-    use suzatary_record::record::TodoEvent;
-    let line = |todo: &prodrome_data::event::TodoId,
-                at,
-                by: &prodrome_data::event::Actor,
-                note: &str,
-                verb| {
-        (by == actor && !note.trim().is_empty()).then(|| ActLine {
-            at,
-            actor: by.as_str().to_owned(),
+    use suzatary_record::record::EventKind;
+    let line = |event: &suzatary_record::record::TodoEvent, note: &str, verb| {
+        let header = &event.header;
+        (header.actor == *actor && !note.trim().is_empty()).then(|| ActLine {
+            at: header.at,
+            actor: header.actor.as_str().to_owned(),
             verb,
             reference: Reference::Todo(TodoRef {
                 chain: chain.clone(),
-                id: todo.clone(),
+                id: header.todo.clone(),
             }),
             note: note.to_owned(),
         })
     };
-    let moved =
-        |l: &prodrome_data::event::Lifecycle, verb| line(&l.todo, l.at, &l.actor, &l.note, verb);
     events
         .iter()
-        .filter_map(|event| match event {
-            TodoEvent::Completed(l) => moved(l, "completed"),
-            TodoEvent::Cancelled(l) => moved(l, "cancelled"),
-            TodoEvent::Reopened(l) => moved(l, "reopened"),
-            TodoEvent::Tended(l) => moved(l, "tended"),
-            TodoEvent::Created(_)
-            | TodoEvent::SpecRevised(_)
-            | TodoEvent::EffectsRevised(_)
-            | TodoEvent::EntryRevised(_) => None,
-            TodoEvent::Authored(r)
-                if suzatary_todo::authoring::Reversal::of_note(&r.payload.note).is_some() =>
+        .filter_map(|event| match &event.kind {
+            EventKind::Completed { note } => line(event, note, "completed"),
+            EventKind::Cancelled { note } => line(event, note, "cancelled"),
+            EventKind::Reopened { note } => line(event, note, "reopened"),
+            EventKind::Tended { note } => line(event, note, "tended"),
+            EventKind::Created { .. }
+            | EventKind::SpecRevised { .. }
+            | EventKind::EffectsRevised { .. }
+            | EventKind::EntryRevised(_) => None,
+            EventKind::Authored(record)
+                if suzatary_todo::authoring::Reversal::of_note(&record.note).is_some() =>
             {
                 None
             }
-            TodoEvent::Authored(r) => {
-                let shown = before(r)?;
+            EventKind::Authored(record) => {
+                let shown = suzatary_record::record::authored_of(event)
+                    .and_then(|authored| before(&authored))?;
                 let same = suzatary_record::record::Record {
                     note: shown.payload.note.clone(),
-                    ..r.payload.clone()
+                    ..(**record).clone()
                 } == shown.payload;
                 line(
-                    &r.todo,
-                    r.at,
-                    &r.actor,
-                    &r.payload.note,
+                    event,
+                    &record.note,
                     if same { "confirmed" } else { "updated" },
                 )
             }

@@ -9,7 +9,7 @@ use prodrome_data::instant::instant_of;
 use prodrome_data::policy::Untrusted;
 use suzatary_base::capability::Datetime;
 use suzatary_base::zone::Zone;
-use suzatary_record::record::TodoEvent;
+use suzatary_record::record::{EventKind, TodoEvent};
 
 /// The wordings of one todo, `body` and `detail` together.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -29,24 +29,21 @@ pub(crate) fn worded(
 ) -> BTreeMap<TodoId, Worded> {
     let mut all: BTreeMap<TodoId, Worded> = BTreeMap::new();
     for event in events {
-        let TodoEvent::Authored(record) = event else {
+        let EventKind::Authored(record) = &event.kind else {
             continue;
         };
-        let words = format!(
-            "{}\n{}",
-            record.payload.body.as_str(),
-            record.payload.detail.as_str()
-        );
-        let one = all.entry(event.todo().clone()).or_default();
-        let trusted = !untrusted.actors().contains(event.actor());
+        let words = format!("{}\n{}", record.body.as_str(), record.detail.as_str());
+        let one = all.entry(event.header.todo.clone()).or_default();
+        let trusted = !untrusted.actors().contains(&event.header.actor);
         if one.wordings.last().is_some_and(|(_, last)| *last == words)
             || (!trusted && one.said.is_some())
         {
             continue;
         }
-        one.wordings.push((zone.day(instant_of(event.at())), words));
+        one.wordings
+            .push((zone.day(instant_of(event.header.at)), words));
         if trusted {
-            one.said = Some(event.at());
+            one.said = Some(event.header.at);
         }
     }
     all

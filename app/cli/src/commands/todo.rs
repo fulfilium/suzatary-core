@@ -2,7 +2,7 @@
 //! confirm its own writes has confirmed nothing.
 
 use std::path::Path;
-use suzatary_record::record::stored;
+use suzatary_record::record::{Authored, EventKind, stored};
 use suzatary_signatures::believed::ChainSides as _;
 
 use anyhow::{Context, bail};
@@ -10,7 +10,7 @@ use clap::Subcommand;
 use prodrome_data::event::{Actor, Hash, TodoId};
 use prodrome_data::instant::instant_of;
 use prodrome_data::policy::Untrusted;
-use prodrome_todo::event::{EntryKind, TodoEvent};
+use prodrome_todo::event::EntryKind;
 use prodrome_todo::event::{mk_cancelled, mk_completed, mk_reopened, mk_tended};
 use prodrome_todo::group::{Edge, Referent};
 use suzatary_api::authored::{self, Writing};
@@ -630,7 +630,7 @@ fn confirm(
         let Some(before) = suzatary_todo::todos::current(&sides.0, now, id) else {
             bail!("unknown todo id {id:?} — the chain holds no content for it");
         };
-        let from = before.actor.as_str().to_owned();
+        let from = before.header.actor.as_str().to_owned();
         let confirmed =
             authoring::confirm_todo(&sides, id, now, actor, &chain.policy.untrusted, note)
                 .map_err(crate::commands::sentence)?;
@@ -905,35 +905,31 @@ pub(crate) fn appended(
     }
     let mut blocks = Vec::with_capacity(written.len());
     for event in &written {
-        blocks.push(match event {
-            TodoEvent::Authored(record) => {
+        let block = match &event.kind {
+            EventKind::Authored(payload) => {
+                let record = Authored {
+                    header: event.header.clone(),
+                    payload: (**payload).clone(),
+                };
                 let block =
-                    suzatary_todo::todos::render_current(preview.sides(), now, untrusted, record)
+                    suzatary_todo::todos::render_current(preview.sides(), now, untrusted, &record)
                         .map_err(crate::commands::sentence)?;
-                (
-                    record.todo.as_str().to_owned(),
-                    record.actor.as_str().to_owned(),
-                    Some(block),
-                )
+                Some(block)
             }
-            // Moves are no record, so they have no block to show.
-            TodoEvent::EffectsRevised(moves) => (
-                moves.todo.as_str().to_owned(),
-                moves.actor.as_str().to_owned(),
-                None,
-            ),
-            TodoEvent::SpecRevised(spec) => (
-                spec.todo.as_str().to_owned(),
-                spec.actor.as_str().to_owned(),
-                None,
-            ),
-            TodoEvent::Created(_)
-            | TodoEvent::Completed(_)
-            | TodoEvent::Cancelled(_)
-            | TodoEvent::Reopened(_)
-            | TodoEvent::Tended(_)
-            | TodoEvent::EntryRevised(_) => bail!("authoring answers an Authored or its moves"),
-        });
+            // Moves and a price are no record, so they have no block to show.
+            EventKind::EffectsRevised { .. } | EventKind::SpecRevised { .. } => None,
+            EventKind::Created { .. }
+            | EventKind::Completed { .. }
+            | EventKind::Cancelled { .. }
+            | EventKind::Reopened { .. }
+            | EventKind::Tended { .. }
+            | EventKind::EntryRevised(_) => bail!("authoring answers an Authored or its moves"),
+        };
+        blocks.push((
+            event.header.todo.as_str().to_owned(),
+            event.header.actor.as_str().to_owned(),
+            block,
+        ));
     }
     let mut lines = Vec::with_capacity(blocks.len());
     for ((todo, actor, block), event) in blocks.into_iter().zip(written) {
@@ -1141,7 +1137,7 @@ fn single(
         let nodes = &sides.0;
         if !view::events_of(nodes)
             .iter()
-            .any(|e| e.todo().as_str() == id)
+            .any(|e| e.header.todo.as_str() == id)
         {
             bail!("unknown todo id {id:?} — no event in the chain mentions it");
         }
@@ -1173,22 +1169,21 @@ fn noted(chain: &ChainDir, keys: &Signers, noting: &Noting) -> anyhow::Result<()
     let actor = &named(chain, noting.actor.as_deref())?;
     under_lock(chain, keys, actor, |store, now| {
         let sides = store.sides().context("reading the chain")?;
+        let asked = noting.asked(
+            &suzatary_io_local::texts::SystemEntropy,
+            &suzatary_io_typeset::typeset::Closed::this_binary(),
+        )?;
+        let entry = asked.entry().to_hex();
         let revised = entries::revision(
             &sides,
             &chain.policy.untrusted,
             &noting.id,
-            &noting.asked(
-                &suzatary_io_local::texts::SystemEntropy,
-                &suzatary_io_typeset::typeset::Closed::this_binary(),
-            )?,
+            &asked,
             now,
             actor,
         )
         .map_err(crate::commands::sentence)?;
-        let entry = revised.entry.id.to_hex();
-        let digest = store
-            .append(stored(TodoEvent::EntryRevised(revised)))
-            .context("appending")?;
+        let digest = store.append(stored(revised)).context("appending")?;
         println!(
             "{}",
             serde_json::json!({

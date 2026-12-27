@@ -361,7 +361,7 @@ fn objects(generated: &Stores, store: usize, names: &[&str]) -> Vec<(Hash, Envel
             Shape::Legacy => objects.last().map(|(name, _)| *name).into_iter().collect(),
         };
     for event in events {
-        let id = event.todo().as_str().to_owned();
+        let id = event.header.todo.as_str().to_owned();
         let on = deps(&heads, &id, &objects);
         let name = put(event, on, &mut objects);
         heads.insert(id, vec![name]);
