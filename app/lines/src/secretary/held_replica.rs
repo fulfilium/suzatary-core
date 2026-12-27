@@ -34,6 +34,7 @@ use suzatary_memory::secretary::locked_text::KeyName;
 use suzatary_memory::secretary::words::Words;
 use suzatary_store::replica::held::Node as _;
 use suzatary_store::replica::held::Said;
+use suzatary_store::replica::journal::Seen;
 use suzatary_store::replica::row::Keys as _;
 use suzatary_store::replica::writes::{Answer, Own, Standing, Writes};
 
@@ -381,6 +382,13 @@ impl HeldReplica {
     #[must_use]
     pub fn holds(&self, name: &Hash) -> bool {
         self.kept.rows.holding().replica().read().holds(name)
+    }
+
+    /// [`Writes::seen`] beside the rows.
+    #[must_use]
+    pub fn seen(&self, name: &Hash) -> Seen {
+        let landed = self.kept.rows.landed().replica().epoch();
+        self.own.seen(name, |name| self.holds(name), landed)
     }
 
     /// The own writes the box does not hold and has not been let go (`Writes::held`), less each
