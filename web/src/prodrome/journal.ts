@@ -81,9 +81,11 @@ export namespace journal {
   const Row = <S, W>(store: d.Decoder<S>, why: d.Decoder<W>): d.Decoder<Row<S, W>> =>
     d.obj<Row<S, W>>({ serial: d.num, store, decision: d.str, tried: tried(why), hold, spelled: d.arr(d.obj<Spelt>({ event: d.str, name: d.str })) })
 
-  // Read whole or not at all: a row that does not read is said, never dropped here.
-  const readRows = async <S, W>(db: idb.Db, store: d.Decoder<S>, why: d.Decoder<W>, only: S | null): Promise<readonly Entry<S, W>[]> =>
-    idb.within(db, "readonly", async s => {
+  // Read whole or not at all: a row that does not read is said, never dropped here. A browser that keeps nothing holds
+  // no row.
+  const readRows = async <S, W>(db: idb.Db, store: d.Decoder<S>, why: d.Decoder<W>, only: S | null): Promise<readonly Entry<S, W>[]> => {
+    if (!idb.available()) return []
+    return idb.within(db, "readonly", async s => {
       const keys = await idb.done(s.getAllKeys())
       const values = await idb.done(s.getAll())
       const decoded = values.map((v, i) => ({ id: String(keys[i]), row: Row(store, why)(v) }))
@@ -93,6 +95,7 @@ export namespace journal {
         .flatMap(r => (r.row.type === "Val" && (only === null || data.same(r.row.v.store, only)) ? [{ id: r.id, ...r.row.v }] : []))
         .sort((a, b) => a.serial - b.serial)
     })
+  }
 
   // Each store of `all` once.
   const each = <S>(all: readonly S[]): readonly S[] => all.filter((s, i) => all.findIndex(t => data.same(s, t)) === i)
