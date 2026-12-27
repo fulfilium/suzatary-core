@@ -229,8 +229,7 @@ export namespace program {
     Act: (e, at) => {
       const secret = at.around.typed.sent(e.secret, fieldValue(at))
       if (secret === null) return answered(at, e.ask)(refusedHere("The value you typed is not kept on this page any more; type it again."))
-      const kept = acts.keep(e.act, secret.value).then(k => text.printed(k.todo === undefined ? {} : { todo: k.todo }))
-      return void settled(kept).then(answered(at, e.ask))
+      return void settled(acts.keep(e.act, secret.value).then(text.printed)).then(answered(at, e.ask))
     },
     ForgetSecret: (e, at) => at.around.typed.forget(e.kept),
     // The put follows at once so a file the box withholds is said while the person is still choosing; where it cannot, the
