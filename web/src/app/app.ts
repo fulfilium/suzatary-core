@@ -79,7 +79,10 @@ export namespace app {
   })
 
   const pin = (a: App, chain: string): App =>
-    !isChainName(chain) || chain === a.chain ? a : { ...a, chain, stream: { ...a.stream, heads: heads.NONE } }
+    !isChainName(chain) || chain === a.chain ? a : { ...a, chain, who: unread(a.who), stream: { ...a.stream, heads: heads.NONE } }
+
+  // A key's standing is one chain's.
+  const unread = (w: Who): Who => (w.type === "Writes" ? { ...w, key: { type: "Unchecked" } } : w)
 
   // How a new place was reached; a step that wrote no place leaves it.
   const via = (a: App, b: App, again: boolean): App => (b.log === a.log || b.again === again ? b : { ...b, again })
@@ -141,7 +144,8 @@ export namespace app {
       case "Unreached":
         return met(a, { type: "Unreached" }, a.served, a.zone)
       case "Keyed":
-        return a.who.type !== "Writes" || data.same(e.key, a.who.key) ? a : { ...a, who: { ...a.who, key: e.key } }
+        // `Unchecked` is a reading not made, so it takes no known key away: a copy of the chain taken again has none yet.
+        return a.who.type !== "Writes" || e.key.type === "Unchecked" || data.same(e.key, a.who.key) ? a : { ...a, who: { ...a.who, key: e.key } }
       case "Waiting": {
         const w = { ...e.waiting, count: counted(e.waiting.count) }
         return data.same(a.waiting, w) ? a : { ...a, waiting: w }

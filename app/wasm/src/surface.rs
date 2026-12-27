@@ -16,6 +16,7 @@ use crate::{
 fn answers(visit: &mut impl TypeVisitor) {
     visit.visit::<KeyStanding>();
     visit.visit::<bars::BarLine>();
+    visit.visit::<chain::ChainStanding>();
     visit.visit::<chain::Unsent>();
     visit.visit::<chain::UnsentWrites>();
     visit.visit::<chains::ChainHeld>();

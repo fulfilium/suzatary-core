@@ -6,7 +6,7 @@
 // and asks.
 
 import type { ChainStore, Core, Todos } from "./core"
-import type { KeyStanding, SyncTold, Told } from "../wire/generated/core"
+import type { ChainStanding, SyncTold, Told } from "../wire/generated/core"
 import { boxHeadsIn, policyOf, standingIn, unsentIn } from "./core"
 import content from "../prodrome/content"
 import literals from "./literals"
@@ -81,8 +81,8 @@ export namespace chainsync {
     // The reading of `c`, made once for each mark of its store and let go when the mark moves: every reader of the chain shares
     // it, so a question that reads it twice in one mark builds it once.
     readonly todos: (c: Chain) => Todos
-    // What `key` is to `actor` in `name`, read from what stands; none where the box names no root.
-    readonly standing: (name: string, actor: string, key: string) => Promise<KeyStanding | null>
+    // What `key` is to `actor` in `name`.
+    readonly standing: (name: string, actor: string, key: string) => Promise<ChainStanding>
     // `name`'s unsent writes `shown` let go and the chain taken again from the box; what the reset could not do. Refused
     // while it holds an unsent write the reader was not shown.
     readonly reset: (name: string, shown: ReadonlySet<string>) => Promise<readonly string[]>
@@ -216,11 +216,8 @@ export namespace chainsync {
       return memo(c.store.version(), () => c.store.todos())
     }
 
-    const standing = async (name: string, actor: string, key: string): Promise<KeyStanding | null> => {
-      const c = await readable(name)
-      const root = policyOf(c.store)?.root ?? null
-      return root === null ? null : standingIn(todos(c), root, actor, key)
-    }
+    const standing = async (name: string, actor: string, key: string): Promise<ChainStanding> =>
+      standingIn((await readable(name)).store, actor, key)
 
     const lends = (name: string): decisions.Lends => {
       const c = of1(name)

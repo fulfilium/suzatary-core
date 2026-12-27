@@ -356,8 +356,9 @@ function askWhoAndWhere(): void {
 // Read after `/api/me` and every replica change, so a key that cannot sign is said before the first write.
 function keyed(): void {
   if (app.now().who.type !== "Writes") return;
+  const chain = app.now().chain;
   void signingHere("Shell")
-    .then((s) => app.dispatch({ type: "Keyed", key: keyOf(s) }))
+    .then((s) => (app.now().chain === chain ? app.dispatch({ type: "Keyed", key: keyOf(s) }) : undefined))
     .catch(() => {});
 }
 
@@ -456,7 +457,10 @@ function draw(a: app.App): void {
   entering = was === null || was.log.entries[a.log.at] !== a.log.entries[a.log.at];
   const moved = was !== null && was.chain !== a.chain;
   if (was === null || moved) remember(a.chain);
-  if (moved) switched();
+  if (moved) {
+    switched();
+    keyed();
+  }
   repaint(a);
   if (was === null) {
     go(a, true, false);

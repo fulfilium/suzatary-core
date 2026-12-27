@@ -15,7 +15,7 @@ import type {
 import type { BlockDrawing } from "../wire/generated/wire"
 import type { Dressed, Held, Offset, Streamed, Days, Talk, UnsentRead, Windowed as PageWindow } from "../wire/generated/pages"
 import type { ChainStore, Chains, Core, Beside, Window } from "./core"
-import type { AnsweredBlock, AskedWindow, Drawing, KeyStanding, Left, SyncTold, Told, Withheld } from "../wire/generated/core"
+import type { AnsweredBlock, AskedWindow, ChainStanding, Drawing, Left, SyncTold, Told, Withheld } from "../wire/generated/core"
 import { TITLES_SCOPE, WHOLE_SCOPE, barsToldIn, conversationScope } from "./core"
 import replicasync from "../prodrome/replicasync"
 import {
@@ -121,11 +121,8 @@ export namespace questions {
     Elsewhere: { q: { readonly chain: string; readonly was: heads.Heads; readonly now: heads.Heads }; a: readonly string[] }
     // How the heads `a` stand to `b` over what the chain holds.
     Order: { q: { readonly chain: string; readonly a: readonly string[]; readonly b: readonly string[] }; a: Order }
-    // The root a device key counts under, none before the box named one.
-    Root: { q: { readonly chain: string }; a: string | null }
     Thirty: { q: { readonly chain: string; readonly id: string; readonly ms: number }; a: text.Text<Days> }
-    // None where the box names no root.
-    Standing: { q: { readonly chain: string; readonly actor: string; readonly key: string }; a: KeyStanding | null }
+    Standing: { q: { readonly chain: string; readonly actor: string; readonly key: string }; a: ChainStanding }
     // Pulls every store now and after every word of the box's stream; true when every pull ended whole.
     Pull: { q: Record<never, never>; a: boolean }
     // The box's stream of the stores' heads opened or closed; each word is said as `Heard`, each open pulls what a reading asked for.
@@ -414,8 +411,6 @@ export namespace questions {
           return chains.elsewhere(q.chain, q.was, q.now)
         case "Order":
           return chains.ready(q.chain).then(c => orderIn(c.store, q.a, q.b))
-        case "Root":
-          return chains.ready(q.chain).then(c => policyOf(c.store)?.root ?? null)
         case "Thirty":
           return reading(q.chain, c => {
             setNow()

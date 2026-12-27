@@ -95,12 +95,15 @@ macro_rules! hosted {
             ) -> Self::Told {
                 prosopon::told(effect, ask)
             }
-            type Input = runtime::Wire;
+            type Input = runtime::Heard;
             fn input(
                 input: Self::Input,
                 ask: impl FnOnce(viewtree::Handle) -> Option<<Self as viewtree::Program>::Slot>,
             ) -> Option<$page::Msg> {
-                input.resolve(ask).map(|i| $page::Msg::Host(Box::new(i.bare())))
+                input
+                    .0
+                    .resolve(ask)
+                    .map(|i| $page::Msg::Host(Box::new(i.bare())))
             }
             type Reply = prosopon::Reply<viewtree::Handle, viewtree::Handle>;
             fn reply(
@@ -139,12 +142,13 @@ impl<V: reading::View> viewtree::host::Hosted for reading::One<V> {
     fn told(effect: Self::Effect, ask: impl FnMut(Self::Slot) -> viewtree::Handle) -> Self::Told {
         prosopon::told(effect, ask)
     }
-    type Input = runtime::Wire;
+    type Input = runtime::Heard;
     fn input(
         input: Self::Input,
         ask: impl FnOnce(viewtree::Handle) -> Option<Self::Slot>,
     ) -> Option<reading::Msg> {
         input
+            .0
             .resolve(ask)
             .map(|i| reading::Msg::Host(Box::new(i.bare())))
     }
