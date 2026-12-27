@@ -2,7 +2,6 @@
 // passed on, and what the worker says heard. The page holds no store.
 
 import type { AskedWindow, BarLine } from "../wire/generated/core"
-import { CoreError } from "./core"
 import remote from "./remote"
 import type questions from "./questions"
 import type linesync from "./linesync"
@@ -147,7 +146,7 @@ export namespace storesync {
 
   // A conversation read where the box holds none of it, in the words the core refuses one with.
   export const absent = (id: string): never => {
-    throw new CoreError(`no conversation named ${id}`)
+    throw new Error(`no conversation named ${id}`)
   }
 
   // The store or chain a reading's row names.

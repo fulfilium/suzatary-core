@@ -4,7 +4,7 @@
 import type { Lines } from "./core"
 import type stores from "./stores"
 import type { Fetches } from "../prodrome/content"
-import { CoreError, copiesOf, heldOf, holdAdmitted, husksOf, lackingIn, lackingOf, keptOf, lacksIn, movedOf, owedOf, planOf, TITLES_SCOPE, wholeOf, writtenAt } from "./core"
+import { copiesOf, heldOf, holdAdmitted, husksOf, lackingIn, lackingOf, keptOf, lacksIn, movedOf, owedOf, planOf, TITLES_SCOPE, wholeOf, writtenAt } from "./core"
 import content from "../prodrome/content"
 import replicasync from "../prodrome/replicasync"
 import copies from "./copies"
@@ -79,10 +79,6 @@ export namespace linesync {
   }
 
   const NAME = "lines"
-  // Over HTTP/1.1 a page holds three of its six connections open for streams (its chain's, the stores', a
-  // conversation's) and a pull piece may hold one more, so one content answer is out at a time and a connection stays
-  // free for every other request.
-  export const AT_ONCE: http.AtOnce = { h1: 1, multiplexed: 4 }
   const KEPT = copies.kept(NAME)
   // A scope's fetch that failed is asked again after a wait that doubles from two seconds to a minute.
   const AGAIN_MS = { first: 2_000, most: 60_000 }
@@ -101,7 +97,7 @@ export namespace linesync {
       asked: bytes => fx.bars("lines", { type: "Asked", bytes }),
       came: bytes => fx.bars("lines", { type: "Came", bytes }),
       lost: bytes => fx.bars("lines", { type: "Lost", bytes }),
-      atOnce: () => http.atOnce(AT_ONCE),
+      atOnce: () => http.atOnce(http.CONTENT),
       lacking: names => lackingOf(held, names),
       held: rows => {
         const touched = holdAdmitted(held, rows)
@@ -201,8 +197,8 @@ export namespace linesync {
 
     type Taken = { hash: string; literal: string; line: boolean }
     const TakenOf = d.obj<Taken>({ hash: d.str, literal: d.str, line: d.bool })
-    const Took = d.json(d.obj<{ moved: unknown; unread: string[]; fresh: number }>({ moved: d.unknown, unread: d.arr(d.str), fresh: d.num }))
-    const Releasable = d.json(d.obj<{ free: string[]; refused: string[] }>({ free: d.arr(d.str), refused: d.arr(d.str) }))
+    const Took = d.obj<{ moved: unknown; unread: string[]; fresh: number }>({ moved: d.unknown, unread: d.arr(d.str), fresh: d.num })
+    const Releasable = d.obj<{ free: string[]; refused: string[] }>({ free: d.arr(d.str), refused: d.arr(d.str) })
     // What a reading of the row moved, to publish once: the conversations its records and its acts moved, and whether
     // it brought a record this tab did not hold, or an answer above the one it held.
     type Reading = { readonly moved: readonly string[]; readonly fresh: boolean }
@@ -213,11 +209,10 @@ export namespace linesync {
         const moved: string[] = []
         let fresh = false
         if (records.length > 0) {
-          const said = Took(held.take_own(JSON.stringify(records)))
-          if (said.type === "Error") throw new CoreError(`own lines taken: unexpected shape (${said.e})`)
-          moved.push(JSON.stringify(said.v.moved))
-          fresh = said.v.fresh > 0
-          const unread = said.v.unread
+          const took = d.orThrow("own lines taken", held.take_own(JSON.stringify(records)), Took)
+          moved.push(JSON.stringify(took.moved))
+          fresh = took.fresh > 0
+          const unread = took.unread
           if (unread.length > 0) fx.told(`own/${KEPT}`, copies.unread(NAME, `${unread.length} of this tab's own lines do not read (${unread[0]}); they stay on the device untouched`))
         }
         // The refusals the person acted on, on any tab of the device, whose words a reading no longer offers.
@@ -225,9 +220,8 @@ export namespace linesync {
         return { moved, fresh }
       },
       releasable: told => {
-        const released = Releasable(held.releasable(JSON.stringify([...told])))
-        if (released.type === "Error") throw new CoreError(`own lines to let go: unexpected shape (${released.e})`)
-        return { free: new Set(released.v.free), refused: released.v.refused }
+        const { free, refused } = d.orThrow("own lines to let go", held.releasable(JSON.stringify([...told])), Releasable)
+        return { free: new Set(free), refused }
       },
     }
     // What is said of the acts' row and of a cleanup, each once per change, like a purge's failure.

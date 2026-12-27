@@ -1,6 +1,6 @@
 // The tab's side of the core's worker: a question by message, with its answer as a promise. Nothing here reads a store.
 
-import { CoreError, instantiate } from "./core"
+import { instantiate } from "./core"
 import type { Core } from "./core"
 import lo from "../algebra/lo"
 import once from "../algebra/once"
@@ -40,7 +40,7 @@ export namespace remote {
     const handed = new Promise<lo.Settled<WebAssembly.Module>>(done => (hand = done))
     broken(why => {
       gone = why
-      for (const w of waiting.values()) w.no(new CoreError(why))
+      for (const w of waiting.values()) w.no(new Error(why))
       waiting.clear()
       hand(lo.error(why))
     })
@@ -52,11 +52,11 @@ export namespace remote {
       const w = waiting.get(id)
       waiting.delete(id)
       if (answer.type === "Val") w?.ok(answer.v, outstanding)
-      else w?.no(new CoreError(answer.e))
+      else w?.no(new Error(answer.e))
     })
     const stood = <K extends questions.Kind>(question: questions.Of<K>, lane: lanes.Lane): Promise<Stood<questions.Answer<K>>> =>
       new Promise((ok, no) => {
-        if (gone !== null) return no(new CoreError(gone))
+        if (gone !== null) return no(new Error(gone))
         const id = (n += 1)
         const named = writes.recent()
         // The worker answers question `id` with what that question's kind answers.
@@ -66,7 +66,7 @@ export namespace remote {
     const module = async (): Promise<WebAssembly.Module> => {
       const m = await handed
       if (m.type === "Val") return m.v
-      throw new CoreError(m.e)
+      throw new Error(m.e)
     }
     const ask = <K extends questions.Kind>(q: questions.Of<K>, lane: lanes.Lane): Promise<questions.Answer<K>> => stood(q, lane).then(s => s.v)
     return { ask, stood, module }

@@ -435,9 +435,6 @@ export interface TopicReading {
   free: () => void;
 }
 
-/** Not an `ApiError`: an API failure means ask again, a core failure means fall back and say so. */
-export class CoreError extends Error {}
-
 interface Glue extends Core {
   default: (init: { module_or_path: WebAssembly.Module }) => Promise<unknown>;
 }
@@ -454,7 +451,7 @@ export const instantiate = async (module: Promise<WebAssembly.Module>): Promise<
   } catch (error: unknown) {
     // Loaded only on a failure, so the worker's bundle, which reads no page, evaluates none of the page's modules.
     void import("../app/beacon").then((b) => b.default.tell("core", error));
-    throw new CoreError(`the core could not be loaded: ${String(error)}`);
+    throw new Error(`the core could not be loaded: ${String(error)}`);
   }
 };
 

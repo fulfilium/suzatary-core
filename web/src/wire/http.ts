@@ -127,6 +127,10 @@ export namespace http {
   // has not said is read as HTTP/1.1.
   export type AtOnce = { readonly h1: number; readonly multiplexed: number }
   export const atOnce = (bound: AtOnce, said: string = protocol()): number => (said === "h2" || said === "h3" ? bound.multiplexed : bound.h1)
+  // A store's content answers. Over HTTP/1.1 a page holds three connections open for streams (its chain's, the stores', a
+  // conversation's) and a pull piece may hold one more, so one answer is out at a time and a connection stays free for
+  // every other request.
+  export const CONTENT: AtOnce = { h1: 1, multiplexed: 4 }
   const NOT_MODIFIED = 304
 
   const names = (header: string | null): readonly string[] => (header ?? "").split(",").filter(n => n !== "")
