@@ -7,7 +7,8 @@ import portal from "../src/app/portal"
 import pushtoken from "../src/app/pushtoken"
 
 test("only a message with no source window and an empty origin, of the app's shape, carries a token", () => {
-  const sent = JSON.stringify({ pushToken: "a-token", allowed: true })
+  const says = (allowed: boolean, token: pushtoken.Token): string => JSON.stringify({ allowed, token })
+  const sent = says(true, { type: "Held", token: "a-token" })
   const window = {}
   assert.equal(portal.fromApp(null, ""), true)
   for (const [source, origin] of [
@@ -16,11 +17,12 @@ test("only a message with no source window and an empty origin, of the app's sha
     [window, "https://elsewhere.example"],
   ] as const)
     assert.equal(portal.fromApp(source, origin), false, `${String(source)} ${origin}`)
-  assert.deepEqual(pushtoken.heard(sent, true), { type: "Allowed", token: "a-token" })
   assert.equal(pushtoken.heard(sent, false), null)
-  for (const data of [{ pushToken: "a-token" }, "not json", JSON.stringify({ save: 1 }), JSON.stringify({ allowed: "yes" })])
+  for (const data of [{ token: "a-token" }, "not json", JSON.stringify({ save: 1 })])
     assert.equal(pushtoken.heard(data, true), null, JSON.stringify(data))
-  assert.deepEqual(pushtoken.heard(JSON.stringify({ pushToken: "a-token" }), true), { type: "Outdated", token: "a-token" })
-  for (const held of ["", 7, "x".repeat(pushtoken.MOST + 1)])
-    assert.deepEqual(pushtoken.heard(JSON.stringify({ pushToken: held, allowed: false }), true), { type: "Refused", token: null }, String(held))
+  for (const allowed of [true, false])
+    for (const token of [{ type: "Held", token: "a-token" }, { type: "Awaited" }, { type: "Denied", e: "no answer" }] as const)
+      assert.deepEqual(pushtoken.heard(says(allowed, token), true), { type: "Phone", allowed, token })
+  for (const data of [{ allowed: true, pushToken: "a-token" }, { allowed: true }, { allowed: true, token: { type: "Denied" } }])
+    assert.deepEqual(pushtoken.heard(JSON.stringify(data), true), { type: "Outdated" }, JSON.stringify(data))
 })
