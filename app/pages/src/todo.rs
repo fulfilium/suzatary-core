@@ -237,7 +237,15 @@ type Fx = Effect<Ask>;
 impl Model {
     #[must_use]
     pub(crate) fn open(f: Flags) -> Model {
-        let restore = Restore::new(format!("todo/{}/{}", f.chain, f.id), Ends::Top);
+        let restore = Restore::new(
+            format!("todo/{}/{}", f.chain, f.id),
+            Ends::Top,
+            Part::ALL
+                .into_iter()
+                .filter(|p| p.unset() == Fold::Open)
+                .map(|p| p.name().to_owned())
+                .collect(),
+        );
         Model {
             today: Today::at(f.now),
             context: f.context,

@@ -149,7 +149,7 @@ impl Program for Inbox {
             } else {
                 Opening::Pending(flags.open)
             },
-            restore: Restore::new("inbox".to_owned(), Ends::Top),
+            restore: Restore::new("inbox".to_owned(), Ends::Top, Vec::new()),
         };
         (model, Vec::new())
     }

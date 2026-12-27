@@ -546,7 +546,7 @@ impl Program for Conversation {
             held_at: None,
             shown: Slices::default(),
             placing: None,
-            restore: Restore::new(route, Ends::Newest),
+            restore: Restore::new(route, Ends::Newest, Vec::new()),
             folds: Folds::new(),
             pill: false,
             composer,

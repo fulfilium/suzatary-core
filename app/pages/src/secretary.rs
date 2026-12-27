@@ -314,7 +314,7 @@ impl Program for Secretary {
             shown: Slices::default(),
             placing: None,
             at_end: true,
-            restore: Restore::new(route, Ends::Newest),
+            restore: Restore::new(route, Ends::Newest, Vec::new()),
             sheet: Sheet::Closed,
             inset: Inset::NONE,
             search: Searching::default(),

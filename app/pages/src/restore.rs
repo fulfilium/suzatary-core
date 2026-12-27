@@ -152,13 +152,14 @@ pub(crate) struct Restore {
 }
 
 impl Restore {
-    pub(crate) fn new(route: String, ends: Ends) -> Restore {
+    /// `open` is the folds the page opens with, which no one has set.
+    pub(crate) fn new(route: String, ends: Ends, open: Vec<String>) -> Restore {
         Restore {
             route,
             ends,
             stage: Stage::Reading,
             shelf: Shelf::default(),
-            open: Vec::new(),
+            open,
         }
     }
 
@@ -298,15 +299,16 @@ mod tests {
             &[vec!["other".into()]],
         ];
         for acts in owner_acts {
-            let mut r = Restore::new("inbox".into(), Ends::Top);
+            let mut r = Restore::new("inbox".into(), Ends::Top, vec!["detail".into()]);
             assert!(r.drawn().is_none());
             for open in acts {
                 r.opened::<()>(open.clone());
             }
             assert!(r.shelf(shelf()).is_none(), "{acts:?}");
         }
-        let mut r = Restore::new("inbox".into(), Ends::Top);
+        let mut r = Restore::new("inbox".into(), Ends::Top, vec!["detail".into()]);
         assert!(r.drawn().is_none());
+        r.opened::<()>(vec!["detail".into()]);
         let restoring = r
             .shelf(shelf())
             .expect("an owner who did nothing is restored");
