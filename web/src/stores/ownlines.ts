@@ -1,6 +1,6 @@
 // What this tab wrote to the lines, kept by the device until the box serves it back, in a row of the rows' store: a
 // snapshot of another build and a reset of the lines drop the lines' log and never an own line. A database upgrade
-// (`objects`) empties this store too, so a line the box has not served back is lost with it. Every rule of the
+// (`objects`) empties this store too, and the journal then spells its decisions' lines again. Every rule of the
 // own rows is the core's: their joins, the told set's keys and the trims.
 
 import type { Rows } from "./objects"
@@ -111,8 +111,8 @@ export namespace ownlines {
     }
   }
 
-  // `f` under the lock, and alone where it is not granted: what it orders is then this tab's alone, and two tabs may seal
-  // two lines that rest on nothing of each other.
+  // `f` under the lock, and alone where it is not granted: another tab may then keep or let go records meanwhile, and the
+  // row joins what both wrote.
   export const device = async <A>(name: string, f: () => Promise<A>, ms: number = LOCK_MS): Promise<A> => {
     const got = await granted(name, f, ms)
     return got === null ? f() : got.ran

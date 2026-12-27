@@ -1,6 +1,6 @@
-// What a person decided on this device (a card's answer or vouch, an ask of the box, a change of a topic or a todo), kept in
-// the journal before any store is read and spelled into its store by `settle`: the core makes the decision, and each store
-// lends its turn, its word and its append.
+// What a person decided on this device (a card's answer or vouch, an ask of the box, a line of a conversation, a
+// change of a topic or a todo), kept in the journal before any store is read and spelled into its store by `settle`: the
+// core makes the decision, and each store lends its turn, its word and its append.
 
 import { type Core, type Setting, wordedOf } from "./core"
 import type { Worded } from "../wire/generated/core"
@@ -97,10 +97,10 @@ export namespace decisions {
 
   // What a decision is written as: the event of each object, and the one append of them, kept in the device's log once
   // `named` took the names of their objects; a signature that failed is the hand-over's.
-  type Plan = { readonly events: readonly string[]; readonly own: (named: written.Named) => Promise<written.Signed<string>> }
+  type Plan = { readonly events: readonly string[]; readonly own: (named: written.Named) => Promise<void> }
   // The planner whose events are appended by `own`, whichever decision they are of.
   export const planned =
-    (own: (events: readonly string[], named: written.Named) => Promise<written.Signed<string>>, events: (decision: string) => Promise<(lost: readonly string[]) => readonly string[]>): Lends["planner"] =>
+    (own: (events: readonly string[], named: written.Named) => Promise<void>, events: (decision: string) => Promise<(lost: readonly string[]) => readonly string[]>): Lends["planner"] =>
     async decision => {
       const of = await events(decision)
       return lost => {
@@ -124,6 +124,9 @@ export namespace decisions {
     // the reading holds it already. `lost` is each event it was spelled as whose object is gone. The outer call opens the
     // reading and fails where the store does not read; the inner one throws where the core would not spell the decision.
     readonly planner: (decision: string) => Promise<(lost: readonly string[]) => Plan>
+    // Where a decision is spelled whole or not at all: its objects `names` let go, for one of them is gone and the
+    // others rest on it. It is then spelled as if none of it stood.
+    readonly whole?: (names: readonly string[]) => Promise<void>
     // Where the box already holds what the decision says, though no object of this replica spells its event.
     readonly waits?: (decision: string) => boolean
     // Where the card an answer is to no longer asks, or is gone: the box's refusal of it is of no use to the card. Throws where the store does not read.
@@ -339,16 +342,20 @@ export namespace decisions {
         reading,
         subject,
         spell: async (e, seen): Promise<journal.Spelling<Why>> => {
-          const made = await plan(e, seen)
-          if ("type" in made) return { type: "Failed", why: made }
-          const standing = e.spelled.filter((_, i) => seen[i]?.type !== "Nowhere")
-          if (made.events.length === 0 && standing.length === 0) return { type: "Nothing" }
-          const beside = (names: readonly string[]): readonly journal.Spelt[] =>
-            made.events.flatMap((event, i) => {
-              const name = names[i]
-              return name === undefined ? [] : [{ event, name }]
-            })
           try {
+            const { whole } = places(e.store)
+            const left = e.spelled.filter((_, i) => seen[i]?.type !== "Nowhere")
+            // Let go before the plan is made, which would rest on them, and before the row stops naming them.
+            if (whole !== undefined && left.length > 0) await whole(left.map(s => s.name))
+            const standing = whole === undefined ? left : []
+            const made = await plan(e, whole === undefined ? seen : e.spelled.map(() => ({ type: "Nowhere" })))
+            if ("type" in made) return { type: "Failed", why: made }
+            if (made.events.length === 0 && standing.length === 0) return { type: "Nothing" }
+            const beside = (names: readonly string[]): readonly journal.Spelt[] =>
+              made.events.flatMap((event, i) => {
+                const name = names[i]
+                return name === undefined ? [] : [{ event, name }]
+              })
             await made.own(async names => {
               const stands = await j.named(e.id, [...standing, ...beside(names)])
               if (stands) spelt(e, names)

@@ -174,7 +174,7 @@ export namespace questions {
     // Answered once the lines of the conversations the rounds are in are held; null while what the device holds
     // says no round yet.
     Stream: { q: { readonly chosen: readonly string[]; readonly pages: number }; a: Whole<Worded<Dressed<Streamed>> | null> }
-    // Sealed as this tab's line, read at once and handed over behind the answer: its name and its conversation.
+    // Kept in the journal, then sealed as this tab's line and handed over behind the answer: its conversation.
     Line: { q: { readonly line: storeset.Line; readonly at: string; readonly actor: string }; a: storeset.LineTold }
     Acted: { q: { readonly lines: readonly string[] }; a: null }
     Tap: { q: { readonly proposal: string; readonly tap: storeset.Tap; readonly at: string; readonly actor: string; readonly holdMs: number }; a: null }

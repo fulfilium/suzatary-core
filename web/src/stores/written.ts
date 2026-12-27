@@ -49,8 +49,9 @@ export namespace written {
     // The signatures of every unsigned change of `name` the core holds, as moves the caller keeps in its own write.
     readonly signatures: (name: N) => Promise<Signed<Stepped>>
     // `made` signed and kept in one frame with its signatures, so no reading holds it unsigned; throws, nothing held,
-    // where the frame was not kept. `named` hears its names before the frame is kept, and nothing is held where it answers no.
-    readonly own: (name: N, made: Made, named: Named, kept: (frame: Uint8Array) => Promise<void>) => Promise<Signed<string>>
+    // where the frame was not kept. What a failed signature left, the hand-over signs, or says it cannot. `named` hears
+    // its names before the frame is kept, and nothing is held where it answers no.
+    readonly own: (name: N, made: Made, named: Named, kept: (frame: Uint8Array) => Promise<void>) => Promise<void>
     // The objects `name` holds that the box has not taken, by name.
     readonly held: (name: N) => readonly string[]
     // What `name` holds unsent, signed and posted; an answer kept, a refusal said.
@@ -146,11 +147,9 @@ export namespace written {
       for (const step of signed.made) await entry(name).stepped(step)
       if (signed.type === "Partly") throw new Error(signed.why)
     }
-    const own = async (name: N, made: Made, named: Named, kept: (frame: Uint8Array) => Promise<void>): Promise<Signed<string>> => {
-      const signed: Signed<string> = made.unsigned.length === 0 ? { type: "Signed", made: [] } : await signing(name, () => made.unsigned, literal => literal)
-      if (!(await named(made.names)) || made.unsigned.length === 0) return { type: "Signed", made: [] }
-      await kept(made.writing(signed.made))
-      return signed
+    const own = async (name: N, made: Made, named: Named, kept: (frame: Uint8Array) => Promise<void>): Promise<void> => {
+      const signed = made.unsigned.length === 0 ? [] : (await signing(name, () => made.unsigned, literal => literal)).made
+      if ((await named(made.names)) && made.unsigned.length > 0) await kept(made.writing(signed))
     }
 
     // NO TURN IS HELD ACROSS A REQUEST: each post goes outside every turn and each answer settles in a turn of its own.

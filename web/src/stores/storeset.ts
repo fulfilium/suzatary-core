@@ -298,6 +298,8 @@ export namespace storeset {
         restored: lines.engine.sync.restored,
         landed: lines.engine.sync.landed,
         seen: names => held.seen(names),
+        // An edit is two lines, the second resting on the first.
+        whole: names => lines.ownTaken(held.let_go(JSON.stringify(names))),
         // A line is sealed whole each time it is spelled, with new keys. A conversation this tab does not hold is one a
         // pull may bring, so that decision waits; any other refusal is the core's word on it.
         planner: async decision => {

@@ -234,10 +234,9 @@ test("an own write keeps its changes with every signature made before a failing 
     const said: string[] = []
     const writes = inert(printing, entryOf(store), why => void said.push(why))
     const restore = signingOnly(ok)
-    const signed = await writes.own("topics", written.appended(store, ["Added(a)", "Added(b)"]), async () => true, async frame => void kept.push(...(JSON.parse(new TextDecoder().decode(frame)) as string[])))
+    await writes.own("topics", written.appended(store, ["Added(a)", "Added(b)"]), async () => true, async frame => void kept.push(...(JSON.parse(new TextDecoder().decode(frame)) as string[])))
     restore()
     const changes = ["1".repeat(64), "2".repeat(64)]
-    assert.equal(signed.type, ok < 2 ? "Partly" : "Signed", `${ok} signed`)
     assert.deepEqual(kept, [...changes.map(c => c + (c[0] === "1" ? "Added(a)" : "Added(b)")), ...changes.slice(0, ok).map(c => `Signed(${c})`)], `${ok}: both changes and the signatures made, in one frame`)
     await writes.handOver("topics")
     assert.deepEqual(signedLater, changes.slice(ok).map(c => `Signed(${c})`), `${ok}: the hand-over signs what the write could not`)

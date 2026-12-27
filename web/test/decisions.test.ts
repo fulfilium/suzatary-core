@@ -132,7 +132,7 @@ class Tab {
         const made = events.map(event => ({ name: `object ${w.made.size + events.indexOf(event)}`, event }))
         for (const m of made) w.made.set(m.name, m.event)
         if (w.chance(0.1)) return died()
-        if (!(await named(made.map(m => m.name)))) return { type: "Signed", made: [] }
+        if (!(await named(made.map(m => m.name)))) return
         w.between()
         if (w.chance(0.1)) return died()
         if (w.chance(0.1)) throw new Error("the disk is full")
@@ -141,7 +141,6 @@ class Tab {
         w.log = { ...w.log, own }
         this.memory = w.log
         if (w.chance(0.1)) return died()
-        return { type: "Signed", made: events }
       }, async decision => {
         if (w.chance(0.1)) throw new Error("the store does not read")
         return lost => {
@@ -316,6 +315,24 @@ test("a settling that finds the lock taken asks to be tried again, and the next 
   w.frozen = false
   assert.deepEqual(await t.of.settle(TOPIC), { spelled: 1, again: false })
   assert.deepEqual(await t.of.settle(TOPIC), { spelled: 0, again: false })
+})
+
+test("a decision spelled whole is spelled once more, and only once, when one of its objects is lost and the others stand", async () => {
+  const w = quiet(2)
+  const own = (without: readonly string[]): void => void (w.log = { ...w.log, own: new Map([...w.log.own].filter(([n]) => !without.includes(n))) })
+  class Whole extends Tab {
+    override readonly of = decisions.of(core, at => ({ ...this.lends(at, once.of(async () => {})), whole: async names => (own(names), void (this.memory = w.log)) }), () => w.now)
+  }
+  const t = new Whole(w)
+  await t.of.decide({ type: "Topic", write: { type: "Add", target: "round:c/1", topic: "gardens" } }, "2026-01-01T00:00:00", "owner", 0)
+  await t.of.settle(TOPIC)
+  const events = [...w.log.own.values()].map(o => o.event)
+  assert.ok(events.length > 1, "a decision of several objects")
+  own([[...w.log.own.keys()][0] ?? ""])
+  assert.deepEqual(await t.of.settle(TOPIC), { spelled: 1, again: false })
+  assert.deepEqual(await t.of.settle(TOPIC), { spelled: 0, again: false })
+  assert.deepEqual([...w.log.own.values()].map(o => o.event), events)
+  assert.deepEqual(w.rows().map(e => e.spelled.map(s => s.name)), [[...w.log.own.keys()]])
 })
 
 test("a decision is told as waiting until its row goes, also where the store did not keep its objects or already holds them", async () => {

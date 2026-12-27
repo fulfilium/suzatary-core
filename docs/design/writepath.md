@@ -87,8 +87,9 @@ did. A crash after step 4 leaves names the store holds, so nothing is spelled. `
 rows the box landed, so a decision the box took before a reset is known as taken after it.
 
 A row reads as the least advanced of its names: it is taken when each of them is. When some stand
-and others do not, `settle` seals only the missing events. For a chain the row therefore keeps each
-event beside its name. An added todo keeps the id it was first given, and an undo inverts the event
+and others do not, `settle` seals only the missing events. The lines are the exception: an edit is
+two lines and the second rests on the first, so `settle` lets go of those that stand and seals the
+whole decision again. For a chain the row therefore keeps each event beside its name. An added todo keeps the id it was first given, and an undo inverts the event
 it inverted when it was first spelled, whatever has landed since. If another device took that id
 meanwhile, the todo has two creations: a conflict, as when two phones add it at once.
 
@@ -192,7 +193,7 @@ The second took these away:
 
 | What | Where | Held by |
 |---|---|---|
-| `asked`, `askedOf`, and their Rust |\1| the row of the line |
+| `asked`, `askedOf`, and their Rust | `web/src/stores/ownlines.ts`, `app/wasm/src/own_row.rs` | the row of the line |
 | `seal` | `web/src/stores/storesync.ts` | `decide` |
 
 The keys and seen marks of `own/lines` stay: they are not writes. The names of the refused lines a
