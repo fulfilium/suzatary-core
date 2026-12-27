@@ -13,7 +13,7 @@ export function fold_key(known: string): string | undefined;
 /** `suzatary_api::fold_key::until_ms`: the epoch milliseconds a fold's `next.at` names; throws on a text that is no ISO instant. */
 export function fold_until(at: string): number;
 
-/** The machine of one field of Typst source (`sourcefield::SourceField`, `viewtree::export_stepper!` in `app/pages/src/lib.rs`): JSON of a `SourceEvent` in, of a `SourceStep` out. */
+/** The machine of one field of Typst source (`sourcefield::SourceField`, `viewtree::export_machine!` in `app/pages/src/lib.rs`): JSON of a `SourceEvent` in, of a `SourceStep` out. */
 export class Editor {
   constructor();
   /** JSON of the `SourceReading` it opens with. */
@@ -25,14 +25,18 @@ export class Editor {
 /** The fold on screen (`app/pages/src/onscreen.rs`, `viewtree::export_machine!`): JSON of an `OnscreenEvent` in, of an `OnscreenFold` out. */
 export class Onscreen {
   constructor();
-  /** undefined when the event changes nothing. */
-  step(event: string): string | undefined;
+  /** JSON of the `OnscreenFold` it opens with. */
+  reading(): string;
+  /** JSON of null when the event changes nothing. */
+  step(event: string): string;
   /** JSON of a `Wake`, for JSON of a `WakeAsk`. */
-  ask(question: string): string;
+  wake(ask: string): string;
+  /** JSON of a `StaleBanner`, for JSON of a `BannerAsk`. */
+  banner(ask: string): string;
   free(): void;
 }
 
-/** The app's one stack of sheets (`app/pages/src/layers.rs`, `export_stepper!`): JSON of a stack event in, of what it tells out. */
+/** The app's one stack of sheets (`app/pages/src/layers.rs`, `viewtree::export_machine!`): JSON of a stack event in, of what it tells out. */
 export class Stacking {
   constructor();
   /** JSON of the `StackReading` it opens with. */
@@ -44,10 +48,11 @@ export class Stacking {
 /** A share that settles to a new one (`components::Settle`, `viewtree::export_machine!`): JSON of a `SettleEvent` in, of a `Settle` out. */
 export class Settling {
   constructor();
-  /** undefined when the event changes nothing. */
-  step(event: string): string | undefined;
-  /** JSON of the `Share` a `SettleQuestion` reads. */
-  ask(question: string): string;
+  /** JSON of the `Settle` it opens with. */
+  reading(): string;
+  step(event: string): string;
+  /** JSON of the `Share` drawn at an instant, for JSON of that instant. */
+  shown(at: string): string;
   free(): void;
 }
 

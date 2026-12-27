@@ -46,7 +46,7 @@ mod named;
 mod nav;
 mod needs;
 pub mod needsyou;
-mod onscreen;
+pub mod onscreen;
 mod outbox;
 mod pairlink;
 pub mod palette;
@@ -202,18 +202,28 @@ viewtree::export_element!(SheetPage = sheet::Sheet);
 viewtree::export_application!(Desk = desk::Desk);
 
 #[cfg(target_arch = "wasm32")]
-viewtree::export_machine!(Onscreen = onscreen::Fold);
+viewtree::export_machine!(
+    Onscreen = onscreen::Fold,
+    wake(ask: onscreen::WakeAsk),
+    banner(ask: onscreen::BannerAsk)
+);
 #[cfg(target_arch = "wasm32")]
-viewtree::export_machine!(Settling = components::Settle);
+viewtree::export_machine!(Settling = components::Settle, shown(at: u64));
 #[cfg(target_arch = "wasm32")]
-viewtree::export_stepper!(Editor = sourcefield::SourceField);
+viewtree::export_machine!(Editor = sourcefield::SourceField);
 #[cfg(target_arch = "wasm32")]
-viewtree::export_stepper!(Stacking = layers::Sheets);
+viewtree::export_machine!(Stacking = layers::Sheets);
 
-/// The types of `Onscreen`.
+/// The types of `Onscreen` and `Stacking`.
 pub fn machines(visit: &mut impl ts_rs::TypeVisitor) {
-    viewtree::machine::declare::<onscreen::Fold>(visit);
-    viewtree::machine::declare_stepper::<layers::Sheets>(visit);
+    visit.visit::<onscreen::Fold>();
+    visit.visit::<onscreen::Event>();
+    visit.visit::<onscreen::WakeAsk>();
+    visit.visit::<onscreen::Wake>();
+    visit.visit::<onscreen::BannerAsk>();
+    visit.visit::<onscreen::Banner>();
+    visit.visit::<<layers::Sheets as clocked::Machine>::In<'static>>();
+    visit.visit::<<layers::Sheets as clocked::Machine>::Out>();
 }
 
 #[cfg(target_arch = "wasm32")]
