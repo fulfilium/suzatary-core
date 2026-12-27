@@ -79,7 +79,10 @@ export namespace app {
   })
 
   const pin = (a: App, chain: string): App =>
-    !isChainName(chain) || chain === a.chain ? a : { ...a, chain, stream: { ...a.stream, heads: heads.NONE } }
+    !isChainName(chain) || chain === a.chain ? a : { ...a, chain, who: unread(a.who), stream: { ...a.stream, heads: heads.NONE } }
+
+  // A key's standing is one chain's.
+  const unread = (w: Who): Who => (w.type === "Writes" ? { ...w, key: { type: "Unchecked" } } : w)
 
   // How a new place was reached; a step that wrote no place leaves it.
   const via = (a: App, b: App, again: boolean): App => (b.log === a.log || b.again === again ? b : { ...b, again })
