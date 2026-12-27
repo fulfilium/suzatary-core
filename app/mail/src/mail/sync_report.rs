@@ -22,8 +22,8 @@ pub struct AccountSync {
 /// renamed field is renamed for both.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SyncReport {
-    /// When the last sync that read the account, and that the index took, began: this one or an
-    /// earlier one. An account no sync has read is not in it.
+    /// When the last sync that brought all of the account's mail, and that the index took, began:
+    /// this one or an earlier one. An account no such sync has read is not in it.
     pub read: BTreeMap<AccountEmail, Instant>,
     /// Every account, in the roster's order.
     pub synced: Vec<AccountSync>,
@@ -35,31 +35,41 @@ pub struct SyncReport {
     pub unheld: Option<String>,
 }
 
-/// `before` after a sync that began at `began` and came to `synced`, which the index took or not.
+/// How much of an account's mail one sync brought.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Reach {
+    /// Everything its folders held when the sync began.
+    Whole,
+    /// It failed, or its folders may hold more.
+    Part,
+}
+
+/// `before` after a sync that began at `began` and brought each account's `reached`, which the
+/// index took or not.
 #[must_use]
 pub fn readings(
     before: &BTreeMap<AccountEmail, Instant>,
     began: Instant,
-    synced: &[AccountSync],
+    reached: impl IntoIterator<Item = (AccountEmail, Reach)>,
     indexed: &Outcome<()>,
 ) -> BTreeMap<AccountEmail, Instant> {
-    synced
-        .iter()
-        .filter_map(|row| {
-            let read = match (&row.outcome, indexed) {
-                (Outcome::Succeeded, Outcome::Succeeded) => Some(began),
-                (Outcome::Failed(_), _) | (_, Outcome::Failed(())) => {
-                    before.get(&row.account).copied()
-                }
+    reached
+        .into_iter()
+        .filter_map(|(account, reach)| {
+            let read = match (reach, indexed) {
+                (Reach::Whole, Outcome::Succeeded) => began,
+                (Reach::Part, _) | (_, Outcome::Failed(())) => *before.get(&account)?,
             };
-            Some((row.account.clone(), read?))
+            Some((account, read))
         })
         .collect()
 }
 
 impl SyncReport {
-    /// Whether the index holds every message the folders `account` syncs held at `moment`. A
-    /// reading dated after `now` was dated by a clock that was fast, so it says nothing.
+    /// Whether the index holds every message the folders `account` syncs held at `moment`, as far
+    /// back as a sync asks. A plugin answers a window at a time, so its account says so only from a
+    /// sync that brought nothing new. A reading dated after `now` was dated by a clock that was
+    /// fast, so it says nothing.
     #[must_use]
     pub fn read_after(&self, account: &AccountEmail, moment: Instant, now: Instant) -> bool {
         self.read
@@ -73,34 +83,27 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_failed_sync_or_a_failed_index_keeps_the_reading_before_it() {
+    fn a_partial_sync_or_a_failed_index_keeps_the_reading_before_it() {
         let ada = AccountEmail::new("ada@example.test").expect("an address");
         let at = |seconds| {
             chrono::DateTime::UNIX_EPOCH.naive_utc() + std::time::Duration::from_secs(seconds)
         };
-        let row = |outcome| {
-            [AccountSync {
-                account: ada.clone(),
-                outcome,
-                tail: String::new(),
-            }]
-        };
-        let failed = || Outcome::Failed(crate::mail::fault::Fault::Unclassified);
+        let row = |reach| [(ada.clone(), reach)];
         let first = readings(
             &BTreeMap::new(),
             at(1),
-            &row(Outcome::Succeeded),
+            row(Reach::Whole),
             &Outcome::Succeeded,
         );
         assert_eq!(first, BTreeMap::from([(ada.clone(), at(1))]));
-        for (outcome, indexed) in [
-            (failed(), Outcome::Succeeded),
-            (Outcome::Succeeded, Outcome::Failed(())),
+        for (reach, indexed) in [
+            (Reach::Part, Outcome::Succeeded),
+            (Reach::Whole, Outcome::Failed(())),
         ] {
-            assert_eq!(readings(&first, at(2), &row(outcome), &indexed), first);
+            assert_eq!(readings(&first, at(2), row(reach), &indexed), first);
         }
         assert_eq!(
-            readings(&first, at(2), &[], &Outcome::Succeeded),
+            readings(&first, at(2), [], &Outcome::Succeeded),
             BTreeMap::new()
         );
     }

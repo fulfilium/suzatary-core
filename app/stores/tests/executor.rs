@@ -66,17 +66,38 @@ struct Sink {
     effects: Vec<(ProposalId, i64)>,
     /// The sync that runs.
     syncing: Option<i64>,
-    /// The sync the box's report tells of.
+    /// The sync the box's report says brought everything.
     reported: Option<i64>,
-    /// The sync the box's index is of, which a new disk loses and the report may not.
+    /// The instant the box's index reaches, which a new disk loses and the report may not.
     indexed: Option<i64>,
 }
 
+/// How a sync brings what the sink's input shows and the index lacks.
+#[derive(Debug, Clone, Copy)]
+enum Brings {
+    /// All of it.
+    Everything,
+    /// The oldest so many of it, as a plugin does; the rest of its window is other mail.
+    Oldest(usize),
+}
+
 impl Sink {
-    fn sync_ends(&mut self) {
-        if let Some(began) = self.syncing.take() {
-            self.reported = Some(began);
-            self.indexed = Some(began);
+    fn sync_ends(&mut self, brings: Brings) {
+        let Some(began) = self.syncing.take() else {
+            return;
+        };
+        match brings {
+            Brings::Everything => {
+                self.reported = Some(began);
+                self.indexed = Some(began);
+            }
+            Brings::Oldest(most) => {
+                let mut lacked: Vec<i64> = (self.effects.iter().map(|(_, at)| *at))
+                    .filter(|at| *at <= began && self.indexed.is_none_or(|reached| reached < *at))
+                    .collect();
+                lacked.sort_unstable();
+                self.indexed = lacked.into_iter().take(most).next_back().or(self.indexed);
+            }
         }
     }
 
@@ -119,7 +140,7 @@ enum Op {
     /// A pass whose first effect the sink refuses.
     Refuse,
     SyncBegins,
-    SyncEnds,
+    SyncEnds(Brings),
     Restart,
     /// The stores come back from a copy that holds no response and only the first `taps` taps.
     Restore {
@@ -334,7 +355,7 @@ impl Sim {
     fn read_past_the_bound(&mut self) {
         self.clock += MAIL_FILING.as_secs().cast_signed() + 1;
         self.sink.syncing = Some(self.clock);
-        self.sink.sync_ends();
+        self.sink.sync_ends(Brings::Everything);
     }
 
     /// Whether a tap the inbox holds is still to be performed.
@@ -455,7 +476,7 @@ impl Sim {
                 self.pass(Fate::Refused);
             }
             Op::SyncBegins => self.sink.syncing = Some(self.clock),
-            Op::SyncEnds => self.sink.sync_ends(),
+            Op::SyncEnds(brings) => self.sink.sync_ends(*brings),
             Op::Restart => self.restart(),
             Op::Restore { taps, onto } => self.restore(*taps, *onto),
             Op::Arrive => self.arrive(),
@@ -484,19 +505,20 @@ fn ops() -> impl Strategy<Value = Vec<Op>> {
         1 => (0..PROPOSALS).prop_map(Op::Fix),
         3 => (0..ASKS).prop_map(Op::Ask),
         3 => (0..PROPOSALS).prop_map(Op::RouteTap),
-        3 => (0..=130_i64).prop_map(Op::Advance),
+        3 => prop_oneof![0..=130_i64, 121..=130_i64].prop_map(Op::Advance),
         4 => Just(Op::Pass),
         2 => Just(Op::Die),
         2 => Just(Op::Lose),
         2 => Just(Op::Refuse),
         3 => Just(Op::SyncBegins),
-        3 => Just(Op::SyncEnds),
+        3 => prop_oneof![Just(Brings::Everything), (0..3_usize).prop_map(Brings::Oldest)]
+            .prop_map(Op::SyncEnds),
         1 => Just(Op::Restart),
         2 => (0..4_usize, prop_oneof![Just(Onto::ThisRun), Just(Onto::NewRun), Just(Onto::NewDisk)])
             .prop_map(|(taps, onto)| Op::Restore { taps, onto }),
         2 => Just(Op::Arrive),
     ];
-    prop::collection::vec(op, 0..40)
+    prop::collection::vec(op, 0..80)
 }
 
 pub(crate) fn cases() -> u32 {
@@ -650,12 +672,12 @@ fn a_mail_waits_for_a_sync_that_began_past_the_bound() {
     sim.tap(0);
     sim.sink.syncing = Some(sim.clock);
     sim.clock += 2 * i64::try_from(MAIL_FILING.as_secs()).expect("seconds");
-    sim.sink.sync_ends();
+    sim.sink.sync_ends(Brings::Everything);
     sim.pass(Fate::Answered);
     assert_eq!(sim.sink.performed(&sim.ids[0]), 0);
     assert!(sim.waits());
     sim.sink.syncing = Some(sim.clock);
-    sim.sink.sync_ends();
+    sim.sink.sync_ends(Brings::Everything);
     sim.pass(Fate::Answered);
     assert_eq!(sim.sink.performed(&sim.ids[0]), 1);
 }

@@ -172,12 +172,16 @@ tap again, so the executor changed first (pull request 675):
 - **For a mail, it always looks in Sent before it sends.** It does not matter when the tap came or what the store knew.
 - The look finds the message by the `Message-ID` that is made from the proposal, so it is exact. It reads the index on
   the box. That index may be behind Sent, or empty on a new disk. So "missing" counts only when a sync of that account
-  went well and began after the mail could be seen: the filing bound (two minutes) after this run began, or after this
-  run handed over the same mail.
-- The sync's report says, for each account, when the last sync that read it and reached the index began.
-- What the person may notice: just after the box starts, a mail waits for the bound and for the next sync.
+  brought all of it and began after the mail could be seen: the filing bound (two minutes) after this run began, or
+  after this run handed over the same mail.
+- A mail plugin answers a window at a time, the oldest first, so its sync brought all of the account only when it
+  brought nothing new.
+- The sync's report says, for each account, when the last such sync that also reached the index began.
+- What the person may notice: just after the box starts, a mail waits for the bound and for the next sync. An account of
+  a plugin that gets mail in every sync waits for the first quiet one.
 
-A coding session has nothing to look in, and that limit stays as `executor.rs` states it.
+Any other effect has nothing to look in, so its tap is answered in the pass that performs it. It happens twice only when
+the run ends before the answer is written, and that limit stays as `executor.rs` states it.
 
 **Figures.** `pagesscenetime` has not landed, so these are from pull request 671 (its bench `web/e2e/coldsync.bench.ts`,
 a development build, 2 cores, about 900 proposals of which 40 to 90 are open):

@@ -10,7 +10,7 @@ use prodrome_data::instant::Instant;
 use suzatary_mail::mail::account::{MailAccount, Roster, Sync};
 use suzatary_mail::mail::account_email::AccountEmail;
 use suzatary_mail::mail::imap::window_start;
-use suzatary_mail::mail::sync_report::{AccountSync, SyncReport, readings};
+use suzatary_mail::mail::sync_report::{AccountSync, Reach, SyncReport, readings};
 use suzatary_mail::outcome::Outcome;
 
 use crate::mailbox::dedup::canonical_hash;
@@ -77,11 +77,22 @@ impl Pulling {
     }
 }
 
+/// What one account's pull came to.
+#[derive(Debug, PartialEq, Eq)]
+struct Settled {
+    said: String,
+    reach: Reach,
+}
+
 impl Owed {
-    /// What the account's pull says, `wrote` being how the landing of its batch went.
-    fn settle(self, wrote: Result<Wrote, MaildirError>) -> Result<String, Unpulled> {
+    /// What the account's pull came to, `wrote` being how the landing of its batch went. A plugin
+    /// answers one window of what it was asked for, and says that nothing is left by an empty one.
+    fn settle(self, wrote: Result<Wrote, MaildirError>) -> Result<Settled, Unpulled> {
         match self {
-            Owed::Done(said) => Ok(said),
+            Owed::Done(said) => Ok(Settled {
+                said,
+                reach: Reach::Whole,
+            }),
             Owed::Cursor {
                 path,
                 cursor,
@@ -89,10 +100,16 @@ impl Owed {
             } => {
                 let Wrote { written, held } = wrote.map_err(|failed| failed.to_string())?;
                 keep_cursor(&path, &cursor)?;
-                Ok(format!(
-                    "{written} new, {held} already held; searched {}",
-                    searched.join(", ")
-                ))
+                Ok(Settled {
+                    said: format!(
+                        "{written} new, {held} already held; searched {}",
+                        searched.join(", ")
+                    ),
+                    reach: match written + held {
+                        0 => Reach::Whole,
+                        _ => Reach::Part,
+                    },
+                })
             }
         }
     }
@@ -192,13 +209,19 @@ impl Syncer {
                 )
                 .unzip();
         let landed = land(self, canonical_hash, &batches);
-        let synced: Vec<AccountSync> = (accounts.iter().zip(owed).zip(landed.wrote))
-            .map(|((account, owed), wrote)| {
-                reported(account, owed.and_then(|owed| owed.settle(wrote)))
-            })
-            .collect();
+        let (synced, reached): (Vec<AccountSync>, Vec<_>) =
+            (accounts.iter().zip(owed).zip(landed.wrote))
+                .map(|((account, owed), wrote)| {
+                    let settled = owed.and_then(|owed| owed.settle(wrote));
+                    let reach = settled
+                        .as_ref()
+                        .map_or(Reach::Part, |settled| settled.reach);
+                    let row = reported(account, settled.map(|settled| settled.said));
+                    (row, (account.email.clone(), reach))
+                })
+                .unzip();
         SyncReport {
-            read: readings(before, began, &synced, &landed.indexed),
+            read: readings(before, began, reached, &landed.indexed),
             synced,
             notmuch: landed.notmuch,
             unheld,
@@ -309,7 +332,19 @@ mod tests {
             held: 1,
         };
         let kept = owed("kept").settle(Ok(wrote));
-        assert_eq!(kept.as_deref(), Ok("2 new, 1 already held; searched INBOX"));
+        assert_eq!(
+            kept.ok(),
+            Some(Settled {
+                said: "2 new, 1 already held; searched INBOX".to_owned(),
+                reach: Reach::Part,
+            })
+        );
+        let empty = Wrote {
+            written: 0,
+            held: 0,
+        };
+        let spent = owed("spent").settle(Ok(empty)).ok();
+        assert_eq!(spent.map(|settled| settled.reach), Some(Reach::Whole));
         assert_eq!(
             std::fs::read(dir.path().join("kept")).ok(),
             Some(b"after".to_vec())
