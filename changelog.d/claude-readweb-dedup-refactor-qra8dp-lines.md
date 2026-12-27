@@ -4,3 +4,7 @@
   row in "Settled today". The box gets it after that.
 - A message, a rename or a stop in a conversation waits on the device as every other change does: it survives a reload,
   and is sent once.
+
+### Fixed
+- After the tap that starts a sign-in, the card that takes its code stands in Settings as soon as the sign-in says it
+  has started. It could come seconds later when the box was slow to read its secrets.
