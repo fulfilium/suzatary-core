@@ -1,6 +1,6 @@
 # The Inbox on Prosopon's shared state
 
-Row `inboxshared`. This is a plan, and no code of it exists yet. It rests on Prosopon's note
+Row `inboxshared`. This is an accepted plan, and no code of it exists yet. It rests on Prosopon's note
 [`docs/kept-signed-judged.md`](https://github.com/fulfilium/prosopon/pull/204) and on the answer to it. The numbers of
 the "pieces" below are the numbers in that note.
 
@@ -57,7 +57,7 @@ The page has no word about sending. It has no `Made`, no journal, no row's name 
 | `Held { until }` | **Library.** A waiting write at the device (piece 4). No instant is stored. |
 | `Kept` | **Gone.** It means "decided, and not an object yet". A tap is an object from the start. |
 | `AwaitingCopy` | **Gone.** It is `Kept` while the store has not landed yet. A tap waits for no store. |
-| `Unmade { why, since, tries }` | **Gone.** Making the object reads no store, so it cannot fail later. If the device cannot keep it, the page takes the tap back in the same step and says so. |
+| `Unmade { why, since, tries }` | **Gone.** Making the object reads no store, so it cannot fail later. If the device cannot keep it, the page has it and sends it: see "A device that cannot keep the tap" below. |
 | `Sending` | **A reading:** device `Has`, box `NotYet`. |
 | `AwaitingTrust` | **A reading:** the same standing, with the box's fault "this device is not known". The box refused the letter and judged no tap. |
 | `Refused { why }` | **Library:** `Refused { words }`. The device keeps it, so it is there after a reload. |
@@ -115,6 +115,27 @@ store's heads would then sign "I saw this response" for a response that was not 
 - The signature covers the proposal and its responses. It does not cover the title or the price of the todo beside it,
   which are other stores. That is as true today.
 
+**When the store cannot get an `over`.** The box drew from its own store, so one pull brings the heads, unless the box is
+out of reach or went back to a backup between the two answers. The page keeps the old drawing, and it does not do that
+without a word:
+
+- After the five seconds of patience that `outbox.rs` has, the card says "This card changed. The new version is not here
+  yet." Its buttons stay, and an answer rests on the drawing that is shown.
+- A card that was never drawn here has no old drawing. It stands in the list as "One more card is on its way".
+- Each pull asks for the drawing again too. So a box that went back answers with a drawing of what it has now, and the
+  words go.
+
+### A device that cannot keep the tap
+
+A full disk, or a private window, can refuse the write. The page then has the only copy.
+
+- The write waits in the page for the time of Undo like every other one, and then goes to the box from there. The person
+  sees what they always see.
+- If the box is out of reach too, the page says: "This phone cannot keep your answer. Leave this page open until it is
+  sent." The words go when the box has it.
+- The law: a tap is kept somewhere, or the person is told. The page never asks for a second tap, because a second press
+  would be a second write.
+
 ### Where the sealed secret and the vouch are made
 
 - **A sealed secret** is made at the tap, before the event, as `decide_answer` does today. The event holds only the
@@ -140,13 +161,23 @@ store's heads would then sign "I saw this response" for a response that was not 
 Three lines decide it for me: a conversation's window, no network, and no new work in the library. The price of (a) is the
 1 MB at the first opening, and the figures below say that a new phone does not wait for that.
 
+**What it costs over time.** The served store went from 0.77 MB in the middle of November to 1.05 MB now, about 0.2 MB a
+month. So whole texts serve for a long time, and piece 1 of the library is the answer when they no longer do.
+
 **A restored box and a mail that was sent.** Neither answer is enough here. A phone can hold a tap that the box took and
 not yet hold the response "sent". The box goes back to a state before the tap, the phone offers the tap again, and
 `executor.rs` performs a tap that arrives after its start at once. The mail goes twice. Today's code can do that too,
-since the replica sends such a tap again. So step 2 changes the executor's rule: it performs a tap at once only if it saw
-the card asked in the present run of the box's history. For a card that is older than the restore, or that a device gave
-back, it first looks in Sent, as it does at its start. This needs no clock. A coding session has nothing to look in, and
-that limit stays as `executor.rs` states it.
+since the replica sends such a tap again. So the executor changes first, before everything else here:
+
+- **For a mail, it always looks in Sent before it sends.** It does not matter when the tap came or what the store knew.
+- The look finds the message by the `Message-ID` that is made from the proposal, so it is exact. It reads the index on
+  the box. That index may be behind Sent, or empty on a new disk. So "missing" counts only when a sync of that account
+  went well and began after the mail could be seen: the filing bound (two minutes) after this run began, or after this
+  run handed over the same mail.
+- The sync's report says today when a sync ended, and not when it began. It gets that one field.
+- What the person may notice: just after the box starts, a mail waits for the bound and for the next sync.
+
+A coding session has nothing to look in, and that limit stays as `executor.rs` states it.
 
 **Figures.** `pagesscenetime` has not landed, so these are from pull request 671 (its bench `web/e2e/coldsync.bench.ts`,
 a development build, 2 cores, about 900 proposals of which 40 to 90 are open):
@@ -160,19 +191,20 @@ a development build, 2 cores, about 900 proposals of which 40 to 90 are open):
 
 So the Inbox's own store is not what a new phone waits for. The todo chains are, because they price the cards. Whole
 texts replace the skeleton and its 28 requests with one pull. I have not measured that, and I expect it to be no slower.
-The pull request of step 2 gives both, with the time of one seal and one join over 2,000 objects.
+The pull request of the move gives both, with the time of one seal and one join over 2,000 objects.
 
 With (a) these have no reason left: `inboxsync.ts`, `inbox_replica.rs`, `InboxHeader`, and the routes `skeleton` and
-`content` of the Inbox. `suzatary tap` reads that skeleton too, for three things: what to rest on, the genesis, and whether the box has answered.
-`over` gives the first. In step 2 the genesis comes from the Inbox's report, and the answer from the drawn card.
+`content` of the Inbox. `suzatary tap` reads that skeleton too, for three things: what to rest on, the genesis, and
+whether the box has answered. `over` gives the first. In the move the genesis comes from the Inbox's report, and the
+answer from the drawn card.
 
 ### The order of the cards
 
 This builds on `GET /api/secretary/drawn` of pull request 671: one request, many conversations, one state. `over` is one
 more field of its rows. There is no second way to ask for a card.
 
-**The price should come with the drawn card, as a value of the box.** I recommend it, as a pull request of its own after
-671. This plan does not need it. What it means:
+**The price comes with the drawn card, as a value of the box**, in a pull request of its own after 671. That pull request
+gives the time to the first card before and after, with 671's bench. What it means:
 
 - The list then needs the Inbox's store alone, and the first card waits for no todo store. The open decisions beside the
   cards are priced by the box's folds already, so both halves of the list come from one evaluator at one time.
@@ -195,8 +227,8 @@ sources of the pages*. In this app that program lives in the core's worker, besi
 - The worker drives the shelf by hand from `storeset.ts`. That is a second host beside the library's, with its own rules
   for when to send. It is the adapter that the brief does not want.
 
-Step 1 below does not need piece 5, so the wait costs nothing there. If the answer to piece 5 is that a `Live` can run
-without a view, the worker needs that `Live` and nothing more.
+The six pull requests before the move do not need piece 5, so the wait costs nothing there. If the answer to piece 5 is
+that a `Live` can run without a view, the worker needs that `Live` and nothing more.
 
 **What is deleted when it is there:** the Inbox's entries in `storeset.ts` (`lends`, `posts`, `entries`, `PLACE`), its
 engine in `replicasync`, and its question `taps` in `questions.ts`. Each other place deletes its own entries as it
@@ -244,8 +276,8 @@ v2.2.47 is the decision `Line`, which is another place's.
 | 5. A vouch with no object yet | Sealed when the first chain reads. See the edge case below. |
 
 **The replica's own writes** (log `inbox`, form 4). They stand in three kinds of record: the snapshot, an `Own` frame,
-and a `StartedOver` frame. Parts of a log that did not read were set aside (`aside/inbox/`), and they can hold a tap too. Each write has one of seven answers. Six are written by all three releases, and one is only
-read:
+and a `StartedOver` frame. Parts of a log that did not read were set aside (`aside/inbox/`), and they can hold a tap too.
+Each write has one of seven answers. Six are written by all three releases, and one is only read:
 
 | Answer | How it moves |
 |---|---|
@@ -281,26 +313,35 @@ word. The `upgrade` in `objects.ts` empties every store when its version goes up
   Inbox says that it waits for the box. No card is drawn as untapped.
 - **A vouch with no object, and the first chain is not on the device.** The Inbox says: "Your answers move to the new
   version when the box is in reach." This needs a vouch, no network, an empty chain and an update, all in one moment.
-- **A tap was moved without what is beneath it, and the box was restored to before the card.** Nobody has the card. The
-  tap stays at the device, is not offered, and is counted in "not sent yet". That is a limit.
+- **A tap was moved without what is beneath it, and the box was restored to before the card.** Nobody has the card, so
+  the tap can never be judged. The Inbox says once, as for a row that does not read, that this phone kept an answer to a
+  card that is gone. Then it lets the tap go. It is not counted in "not sent yet".
 - **A deploy goes back to an older build.** The older build does not read the new store. Its cards ask again, and the
   taps that were not sent stay at the device until the next newer build. That is a limit, and the pull request says so.
   What the older build writes in that time is moved too, because the mover looks for old rows and not for a first time.
 - **Two tabs, one old and one new.** The new worker takes over the page, as at every update. `CLIENT_MIN` goes up in the
   same pull request, so the box refuses the old one with 426.
 
-**When the mover goes.** It is deleted when every trusted device has reported a build that has it. Today's report cannot
-say that: its `build` is what `/api/about` answers, which is the box's own build and not the page's. So step 2 puts the
-page's own number (`CLIENT`) in the report. The deletion is a row of its own, filed with step 2. The
-mover is one file, and nothing else reads an old form.
+**When the mover goes.** It is deleted when two things are true: 60 days have passed, and every trusted device that has
+reported in the last 60 days reports a build that has the mover. A phone in a drawer does not hold it back for ever.
+Today's report cannot say that: its `build` is what `/api/about` answers, which is the box's own build and not the
+page's. So the page's own number goes into the report first, in a small pull request. The deletion is a row of its own,
+filed with the move. The mover is one file, and nothing else reads an old form.
 
 ## 7. What the library lacks
 
 In words that do not name this app. Those with a number are not in the library's note.
 
-- **L1. A history that began again.** A server may replace its history by a new beginning, for example after it moved its
-  stored forms. A device that still holds the old history would offer all of it back. The report must say which beginning
-  it is of. What was taken under an older one is over, and what was never taken is sealed again or said to be lost.
+- **L1. A history that began again.** A server may replace its history by a new beginning. The reviewer has proposed to
+  the library that this is another store, because its genesis has another name. What was taken in the old one is over.
+  What was never taken is said again in the new one, by the way in of L5.
+  **That does not cover this app's own migrations.** The decision `migrateforms` asks for one rewrite in place that
+  "renames only what must change": the object that changes, and each one that rests on it. The genesis rests on nothing,
+  so it keeps its name, and the names above it are new. The app has a mark for this today, the epoch, and pull request
+  630 is about such a rewrite. (`secretary migrate-scrub` is not one: it only adds objects.) Two ways are open. A
+  rewrite here also begins a new genesis, which renames every object. Or the library's report names a beginning that the
+  server can move while the genesis stays. I prefer the first: there is one word less in the library, and a rewrite of
+  the Inbox is rare. The tool that rewrites would have to do it by itself.
 - **L2. A judge that knows who signed.** A rule can depend on the key: "this key may not do that". The judge gets the
   event, what its writer saw and what the server has. It needs the signer too.
 - **L3. A write over a value, where the page holds the whole store.** Piece 1 gives a page the objects beneath a value.
@@ -309,10 +350,8 @@ In words that do not name this app. Those with a number are not in the library's
   and it is needed earlier.
 - **L4. A wait whose length is the write's.** "Some seconds" is not enough. A letter to a stranger waits longer than an
   answer.
-- **A count of what is not sent, without what still waits.** Both are "the device has it, the server does not". A page that
-  counts the first must be able to leave out the second.
-- **A way to drop a write that the device could not keep.** The note says that the page decides. The page needs the word
-  for it, or a second press makes a second write.
+- **A count of what is not sent, without what still waits.** Both are "the device has it, the server does not". A page
+  that counts the first must be able to leave out the second.
 - **L5. A way in for what was kept elsewhere.** A device's store that starts from objects and refusals which another
   program kept, all in one transaction.
 - **A server gets its own writes back.** After a restore, a device offers events that only the server may write. They
@@ -322,20 +361,28 @@ In words that do not name this app. Those with a number are not in the library's
 
 ## 8. The order of the pull requests
 
-| | Pull request | Needs | What it deletes |
-|---|---|---|---|
-| 1 | **A drawn card names what it was drawn from.** The field `over` on `ProposalRow`, and `suzatary tap` rests on it. | 671 | The search for heads in the skeleton, in `tap.rs`. |
-| 2 | **The Inbox on the part.** The shelf in the worker, the judge, the pages, whole texts, the executor's look in Sent, the mover, and the scene. | Pieces 0, 3, 4, 2, 5, and L1 to L5 | The skeleton of the Inbox and its part of the two routes. Its journal rows, overlay and engine. `made`, `said_yes` and `Stance`. |
-| 3 | The asks | 2 | `Asks` in the journal, and the record of refusals beside the asks for the places that moved. |
-| 4 | Topics and their aliases | 3 | The same for the topics. |
-| 5 | Lines | 4 | The lines' part of `ownlines.ts`. Its lock is the journal's too, so that stays until 6. `Outdated`, if no rule needs it then. |
-| 6 | The chains of todos | 5 | `journal.ts`, `decisions.ts`, the lock, `journal.rs`, `writes.rs`, `Taps` in `pile.rs`, `Why::Unmade`. |
-| – | The price with the drawn card | 671 | The pricing in the browser's Inbox reading. It can land at any time. |
-| – | The mover goes | 2, and every device has reported | The mover. |
+One pull request for each row. "The move" is the large one, so everything that can stand alone goes before it.
 
-Step 2 is large, and I looked for a cut. Whole texts could go first. But that changes the form of the log, so every
-phone would move its taps twice, and a phone that skips a release would need both movers. So it is one pull request in a
-series of commits: the wire, the part and its judge, the worker, the pages, the mover, the deletions, the scene.
+| | Pull request | Needs | What it deletes or gives |
+|---|---|---|---|
+| 1 | **The executor** looks in Sent before every mail (section 3). | – | The special case for the taps that were there at its start. |
+| 2 | **A drawn card names what it was drawn from.** The field `over` on `ProposalRow`, and `suzatary tap` rests on it. | 671 | The search for heads in the skeleton, in `tap.rs`. |
+| 3 | **The price with the drawn card.** | 671 | The pricing in the browser's Inbox reading, and the todo stores in it. |
+| 4 | **The page's own build number** in the device's report. | – | The box's build in its place. The end of the mover depends on it. |
+| 5 | **The judge.** `inbox_rule.rs` as a function of the event, who signed it, what its writer saw and what the box has, with today's behaviour. | – | The rule's own shape. |
+| 6 | **The old forms, recorded.** The databases that build v2.2.47 really writes, one for each case of section 6, as fixtures with synthetic text. | – | What the mover is tested with. |
+| 7 | **The move.** The shelf in the worker, the pages, whole texts, the mover, and the scene. | 1 to 6; pieces 0, 3, 4, 2, 5; L1 to L5 | The skeleton of the Inbox and its part of the two routes. Its journal rows, overlay and engine. `made`, `said_yes` and `Stance`. |
+| 8 | The asks | 7 | `Asks` in the journal, and the record of refusals beside the asks for the places that moved. |
+| 9 | Topics and their aliases | 8 | The same for the topics. |
+| 10 | Lines | 9 | The lines' part of `ownlines.ts`. Its lock is the journal's too, so that stays until 11. `Outdated`, if no rule needs it then. |
+| 11 | The chains of todos | 10 | `journal.ts`, `decisions.ts`, the lock, `journal.rs`, `writes.rs`, `Taps` in `pile.rs`, `Why::Unmade`. |
+| – | The mover goes | 7, and the rule of 60 days | The mover. |
+
+The work stops before 7 until the reviewer says that the library has its pieces.
+
+The move is still large, and I looked for one more cut. Whole texts could go first. But that changes the form of the log,
+so every phone would move its taps twice, and a phone that skips a release would need both movers. So it is one pull
+request in a series of commits: the wire, the part, the worker, the pages, the mover, the deletions, the scene.
 
 `docs/design/writepath.md` describes the journal. Each step takes out the part that is no longer true.
 
@@ -349,7 +396,9 @@ The library tests its own. Here:
 - **The named test**, `a_tapped_card_never_waits_for_a_tap_again_unless_the_box_said_no`. At every step, in all three
   places: a card with a tap on this device that was not taken back is not drawn as one that waits. "The box said no" is
   a `Refused` tap, or a response that asks again. It runs once at 20,000 cases.
-- **A yes to a mail performs at most once**, also over a restore, and also when the phone holds the tap and not the response.
+- **A mail is handed to the server at most once** if Sent shows it within the bound, for any history of the box, also one
+  that goes back, and for any order in which taps arrive.
+- **A tap is kept somewhere, or the person is told.**
 - **What was signed was on the screen:** the closure of a tap's `deps` is the closure of what the card was drawn from,
   with this device's own taps on it.
 - **The mover loses nothing:** for every state of the old journal and the old log, what was not sent before is sent
@@ -372,7 +421,10 @@ Nothing new, on purpose. The words are today's.
 | Settled meanwhile from another device | The card shows how it ended. |
 | Done | "Done" and the time. |
 | Undone | The card is back in its place, as before the tap. |
-| The device could not keep it | "This phone did not keep your answer (…). Tap again." |
+| The device could not keep it | Nothing new: the page sends it. |
+| The device could not keep it, and the box is out of reach | "This phone cannot keep your answer. Leave this page open until it is sent." |
+| The box drew a newer card than this phone can read | The old drawing, and after five seconds "This card changed. The new version is not here yet." |
+| Just after the box started | A mail stays "on its way" for some minutes, while the box looks in Sent. |
 
 What no longer happens: a card that comes back after a tap that took, "this phone could not write your answer" with its
 button "Let it go", and a card that waits because its store does not read.
@@ -405,19 +457,20 @@ saw.
   can say the other's sentence, and a restored box believes its own signature.
 - **Evan Czaplicki** reads the page and finds no word about sending.
 - **Justin Le** writes the part's type first and lets the readings fall out of it.
-- **The Rust maintainers** would not land step 2 before the library's pieces, and would want the deletions in the same
+- **The Rust maintainers** would not land the move before the library's pieces, and would want the deletions in the same
   pull request.
 
-## Choices for the reviewer
+## What was decided
 
-1. **(a), the tab holds the Inbox whole.** The reasons are a conversation's window, no network, and no piece 1.
-2. **`over` on the drawn row, and the tap rests on it** and not on the heads of the page's store. The library's note says
-   the second. For a card that the box draws, I think it is not right, and L3 asks for the first.
-3. **A card settled meanwhile is not a refusal**, and the judge does not compare what the writer saw. If a yes that lands
-   beside a failed attempt should be asked again, that is one line in the judge.
-4. **The Inbox waits for piece 5.** Only step 1 can be done before it.
-5. **Step 2 is one pull request**, so that each phone moves its taps once.
-6. **The mover goes when every trusted device has reported a newer build**, not after a number of releases.
-7. **The price with the drawn card: yes**, as its own pull request.
-8. **The executor looks in Sent for a card that is older than a restore.** The fault is there today. It can also be a small
-   pull request before step 2, and I would do that.
+1. **The tab holds the Inbox whole.** Yes, with the growth beside it (section 3).
+2. **`over` on the drawn row, and the tap rests on it.** Yes. The library's rule stays for what a page folds itself. A
+   value that came from elsewhere brings its own heads.
+3. **A card settled meanwhile is not a refusal**, and the judge does not compare what the writer saw. Yes.
+4. **The Inbox waits for piece 5.** Yes.
+5. **The move is one pull request.** Yes, after the six that make it smaller (section 8).
+6. **When the mover goes:** the rule of 60 days (section 6).
+7. **The price with the drawn card.** Yes, as its own pull request.
+8. **The executor.** Yes, first of all, and simpler than I had it: always look before a mail is sent (section 3).
+
+Changed by the answer: a device that cannot keep a tap (section 2), a moved tap whose card nobody has (section 6), and
+what a card says when its `over` does not come (section 2). Still open: L1, with the finding about our own migrations.
