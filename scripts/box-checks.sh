@@ -48,8 +48,12 @@ user_units() {
   box install
   # The bridge and the timers stay up without data, so a restart would move their start time.
   state() {
+    # The timers by name, sorted: `show` with a pattern lists them in no fixed order.
+    local timers
+    timers=$(systemctl --user list-units --plain --no-legend 'suzatary-*.timer' | awk '{ print $1 }' | sort)
+    # shellcheck disable=SC2086 # one argument for each timer
     systemctl --user show -p Id -p ActiveEnterTimestampMonotonic \
-      proton-bridge.service suzatary-roots.path 'suzatary-*.timer'
+      proton-bridge.service suzatary-roots.path $timers
     find "$units" -type l -printf '%p %T@ %l\n' | sort
     find "${profile%/*}" -name 'profile-*-link' -printf '%p %T@ %l\n' | sort
   }
