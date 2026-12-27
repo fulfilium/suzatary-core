@@ -8,6 +8,23 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.2.47] - 2026-12-27
+
+- Completes `journalall1`: Everything you change on a device goes through one place before it's sent
+
+### Changed
+- The mark of a change that is not sent yet names the todo by its title.
+- "Did it" on a recurring todo can be undone for five seconds, from the notice on every page and from its
+  row in "Settled today". The box gets it after that.
+- A message, a rename or a stop in a conversation waits on the device as every other change does: it survives a reload,
+  and is sent once.
+
+### Fixed
+- After the tap that starts a sign-in, the card that takes its code is drawn as soon as the page has read it, in
+  Settings, the Inbox and the conversation. It could wait behind "1 update, Show".
+- A change the box refuses puts its row back in the list with the box's reason. The page could take the change for sent
+  when it read the list while the change was being kept, and then the refusal showed only as an update to open.
+
 ## [2.2.46] - 2026-12-27
 
 ### Fixed
