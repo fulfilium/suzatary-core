@@ -21,6 +21,11 @@
         android:minSdkVersion="26"
         android:targetSdkVersion="34" />
 
+    <!-- Push.java binds to Play Services, which from API 30 can be hidden from an app that does not name it. -->
+    <queries>
+        <package android:name="com.google.android.gms" />
+    </queries>
+
     <!-- allowBackup covers the backup; from API 31 only the extraction rules cover a device transfer. -->
     <application
         android:allowBackup="false"
@@ -77,16 +82,14 @@
             </intent-filter>
         </activity>
 
-        <!-- REGISTRATION answers the intent Push.ensure sends; RECEIVE is a message from the box.
-             Only Play Services holds the SEND permission, so no other app can hand this receiver a
-             notification. C2DM finds the app by a category equal to the package the APK installs
-             as, which nix/apk.nix writes here. -->
+        <!-- RECEIVE is a message from the box. Only Play Services holds the SEND permission, so no
+             other app can hand this receiver a notification. C2DM finds the app by a category equal
+             to the package the APK installs as, which nix/apk.nix writes here. -->
         <receiver
             android:name=".PushReceiver"
             android:exported="true"
             android:permission="com.google.android.c2dm.permission.SEND">
             <intent-filter>
-                <action android:name="com.google.android.c2dm.intent.REGISTRATION" />
                 <action android:name="com.google.android.c2dm.intent.RECEIVE" />
                 <category android:name="@PROFILE_PACKAGE@" />
             </intent-filter>
