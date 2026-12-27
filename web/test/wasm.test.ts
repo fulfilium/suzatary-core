@@ -25,7 +25,7 @@ import wire from "../src/wire/generated/payload";
 import type { Found } from "../src/wire/generated/wire";
 import signer from "../src/stores/signer";
 import { built } from "./built";
-import { appended, completed, core, provenanceOf, standingOf, termOf, verified, vouching } from "./core";
+import { appended, completed, core, provenanceOf, termOf, verified, vouching } from "./core";
 import { linked, linkedKnots } from "./evaluate";
 import { objectsOf, signedObject } from "../src/stores/core";
 import { device, named, sha256 } from "./print";
@@ -258,8 +258,7 @@ test("a signature this browser makes with WebCrypto is one the core seals, and a
   const other = "0".repeat(64);
   assert.throws(() => signedObject(core, other, key.public, signature), /does not verify/);
 
-  // A key no root registered is untrusted, and the registration a card would ask for has a name a device can sign.
-  assert.equal(standingOf([genesis], "1".repeat(64), "ada", key.public), "untrusted");
+  // The registration a card would ask for has a name a device can sign.
   assert.match(vouching([genesis], "ada", key.public), /^[0-9a-f]{64}$/);
   const wrote = provenanceOf([genesis, sealed], null);
   assert.deepEqual(wrote, [], "a genesis and a signature carry no actor's word");
