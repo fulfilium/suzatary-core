@@ -7,11 +7,15 @@
 //! for before it is sent, in a reading of the account's Sent that began past the filing bound, and
 //! it is sent only if that reading does not hold it.
 //!
+//! Nothing looks for any other effect, so its tap is answered in the pass that performs it, and one
+//! whose answer the store did not take is answered by the same run that it may have happened.
+//!
 //! An effect can still happen twice where that reading does not show it. A message can reach Sent
 //! later than [`MAIL_FILING`] after the server took it. An account can keep no Sent folder the box
-//! reads. A new index can reach back fewer days than the send is old. A clock that
-//! was fast when a sync began dates that reading too late. A coding session whose response was not
-//! written is started again, because nothing looks for it.
+//! reads. A new index can reach back fewer days than the send is old. A mail plugin that could not
+//! read one folder still answers a success, and says so only in words. A clock that was fast when a
+//! sync began dates that reading too late. Any other effect happens twice when its run dies before
+//! the response is written: a coding session is then started again.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
@@ -119,8 +123,9 @@ fn hands(answer: &TapAnswer) -> bool {
     }
 }
 
-/// One run of the executor, and the mails it handed over that may have gone, each with when it did,
-/// as the time since the run started. A mail that went stays: the inbox can go back under a run.
+/// One run of the executor, and the cards it handed over whose effect may stand unrecorded, each
+/// with when it did, as the time since the run started. A mail that went stays: the inbox can go
+/// back under a run.
 #[derive(Debug, Clone, Default)]
 pub struct Executor {
     handed: BTreeMap<ProposalId, Duration>,
@@ -146,26 +151,29 @@ impl Executor {
     /// `held` is handed to its sink `elapsed` after this run started. Say it before the effect
     /// runs, so one that never returns counts as handed over too.
     pub fn hand(&mut self, held: &Pending<'_>, elapsed: Duration) {
-        match Sink::of(&held.object.asked.proposal) {
-            Sink::Filed { .. } if hands(&held.tap.answer) => {
-                self.handed.insert(held.object.id.clone(), elapsed);
-            }
-            Sink::Filed { .. } | Sink::Immediate => {}
+        if hands(&held.tap.answer) {
+            self.handed.insert(held.object.id.clone(), elapsed);
         }
     }
 
-    /// `object` is `held`'s card as the inbox holds it after the effect ran. A mail whose response
-    /// says that nothing was sent has not gone, so its next tap waits for no filing bound.
+    /// `object` is `held`'s card as the inbox holds it after the effect ran. Once it answers the tap,
+    /// the next tap of it is performed; a mail's only where the answer says that nothing was sent.
     pub fn answered(&mut self, held: &Pending<'_>, object: &Object) {
-        let waits = object.taps.iter().any(|tap| tap.name == held.tap.name);
-        match object.responses.last() {
-            Some(Responded::Tried {
-                tried: Tried::NotSent { .. } | Tried::Lacks { .. } | Tried::Refused { .. },
-                ..
-            }) if !waits && hands(&held.tap.answer) => {
-                self.handed.remove(&object.id);
-            }
-            Some(_) | None => {}
+        if !hands(&held.tap.answer) || object.taps.iter().any(|tap| tap.name == held.tap.name) {
+            return;
+        }
+        let clear = match Sink::of(&object.asked.proposal) {
+            Sink::Immediate => true,
+            Sink::Filed { .. } => matches!(
+                object.responses.last(),
+                Some(Responded::Tried {
+                    tried: Tried::NotSent { .. } | Tried::Lacks { .. } | Tried::Refused { .. },
+                    ..
+                })
+            ),
+        };
+        if clear {
+            self.handed.remove(&object.id);
         }
     }
 
@@ -177,11 +185,19 @@ impl Executor {
         elapsed: Duration,
         look: &mut impl FnMut(&Object, Duration) -> Looked,
     ) -> Option<Act> {
+        let handed = self.handed.get(&held.object.id).copied();
         let bound = match Sink::of(&held.object.asked.proposal) {
             Sink::Filed { bound } => bound,
-            Sink::Immediate => return Some(Act::Perform),
+            Sink::Immediate => {
+                return Some(if handed.is_some() && hands(&held.tap.answer) {
+                    Act::Record(Done::MayHaveGone {
+                        reason: "the box did not write down what came of it".to_owned(),
+                    })
+                } else {
+                    Act::Perform
+                });
+            }
         };
-        let handed = self.handed.get(&held.object.id).copied();
         let shown = handed.unwrap_or(Duration::ZERO) + bound;
         match look(held.object, shown) {
             Looked::Found(reference) => Some(Act::Record(Done::Found {

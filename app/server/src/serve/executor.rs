@@ -9,6 +9,7 @@ use std::time::{Duration, Instant};
 
 use prodrome_data::instant::{Instant as Utc, instant_of};
 use suzatary_base::capability::Secret;
+use suzatary_base::conversation_id::ConversationId;
 use suzatary_base::reference::{MailHash, ProposalRef, Reference};
 use suzatary_base::refusal::Refusal;
 use suzatary_inbox::secretary::executor::{self, Act, Executor, Looked, Pending};
@@ -21,7 +22,7 @@ use suzatary_mail::mail::mailbox::Query;
 use suzatary_signatures::signatures::{Endorsement, Keeping, Tap};
 
 use super::{State, locks};
-use crate::secretary::routes::{self, AfterTap, Effectors, Failed, TapAnswer};
+use crate::secretary::routes::{self, Effectors, TapAnswer};
 
 /// What a tap asks of its card.
 pub(crate) enum Order<'a> {
@@ -67,7 +68,7 @@ impl State {
         tap: &Tap,
         card: &ProposalRef,
         order: &Order<'_>,
-    ) -> Result<AfterTap, Failed> {
+    ) -> Result<Option<ConversationId>, Refusal> {
         let started = Instant::now();
         let id = &card.conversation;
         let _performing = Performing::begin(&self.tapping);
@@ -91,29 +92,20 @@ impl State {
                         Order::Tap { note, answer } => {
                             routes::tap(caps, &effectors, tap, cards, card, note, answer)
                         }
-                        Order::Fix => Ok(routes::fix(caps, &effectors, tap, cards, card)?),
+                        Order::Fix => routes::fix(caps, &effectors, tap, card).map(|()| None),
                         Order::Dismiss { reason } => {
-                            let conversation = routes::dismiss(caps, tap, cards, card, reason)?;
-                            Ok(AfterTap {
-                                conversation,
-                                opened: None,
-                            })
+                            routes::dismiss(caps, tap, card, reason).map(|()| None)
                         }
                         Order::Drop { reason } => {
-                            let conversation =
-                                routes::drop_session(caps, tap, cards, card, reason)?;
-                            Ok(AfterTap {
-                                conversation,
-                                opened: None,
-                            })
+                            routes::drop_session(caps, tap, card, reason).map(|()| None)
                         }
                     }
                 })
             })
         });
-        let performed = performed.inspect(|after| {
+        let performed = performed.inspect(|opened| {
             self.heard(id);
-            if let Some(opened) = &after.opened {
+            if let Some(opened) = opened {
                 self.heard(opened);
             }
             if matches!(order, Order::Tap { .. } | Order::Fix) {
@@ -123,17 +115,8 @@ impl State {
         // A tap whose answer never reached the page is diagnosed from this line.
         let ms = started.elapsed().as_millis();
         match &performed {
-            Ok(after) => {
-                let now = after
-                    .conversation
-                    .proposals
-                    .iter()
-                    .find(|p| p.index == card.index)
-                    .map(|p| p.state);
-                tracing::info!(conversation = %id, index = card.index, state = ?now, ms, "tap");
-            }
-            Err(failed) => {
-                let refusal = failed.refusal();
+            Ok(_) => tracing::info!(conversation = %id, index = card.index, ms, "tap"),
+            Err(refusal) => {
                 tracing::warn!(conversation = %id, index = card.index, ms, refused = %refusal, "tap");
             }
         }
@@ -225,7 +208,12 @@ enum OwnedOrder {
 }
 
 impl OwnedOrder {
-    fn performed(&self, state: &State, tap: &Tap, card: &ProposalRef) -> Result<AfterTap, Failed> {
+    fn performed(
+        &self,
+        state: &State,
+        tap: &Tap,
+        card: &ProposalRef,
+    ) -> Result<Option<ConversationId>, Refusal> {
         state.perform(
             tap,
             card,
@@ -399,13 +387,11 @@ fn perform_held(state: &State, run: &Run, held: &Pending<'_>) {
     let card = held.object.asked.asked.clone();
     run.hand(held);
     let performed = order_of(state, &held.object.id, &held.tap.answer)
-        .map_err(Failed::from)
         .and_then(|order| order.performed(state, &witness, &card));
     match performed {
         Ok(_) if matches!(held.tap.answer, Asked::Fix) => answer_fix(state, held),
-        // A later pass looks for what an unrecorded effect left, so nothing is said to have failed.
-        Ok(_) | Err(Failed::Unrecorded(_)) => {}
-        Err(Failed::Unperformed(refusal)) => {
+        Ok(_) => {}
+        Err(refusal) => {
             let reason = refusal.message().to_owned();
             record(state, held, Performed::Tried(Tried::NotSent { reason }));
         }

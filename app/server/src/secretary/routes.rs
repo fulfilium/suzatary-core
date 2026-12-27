@@ -697,31 +697,9 @@ fn minted(settables: &Settables, name: &str) -> Result<Settable, Refusal> {
     })
 }
 
-/// Why an order ended without a response to show.
-pub enum Failed {
-    /// Its effect did not run.
-    Unperformed(Refusal),
-    /// Its effect ran, and what it came to may not be recorded.
-    Unrecorded(Refusal),
-}
-
-impl Failed {
-    #[must_use]
-    pub fn refusal(&self) -> &Refusal {
-        match self {
-            Failed::Unperformed(refusal) | Failed::Unrecorded(refusal) => refusal,
-        }
-    }
-}
-
-impl From<Refusal> for Failed {
-    fn from(refusal: Refusal) -> Self {
-        Failed::Unperformed(refusal)
-    }
-}
-
-/// Performs one proposal the executor holds a tap of, then records what it came to; a failure
-/// that may have happened is recorded as it is, and one that did not is a note.
+/// Performs one proposal the executor holds a tap of, then records what it came to; answers the
+/// conversation the act opened. It refuses only before the effect ran: what fails after it is told
+/// in the response, or in the log when the store takes no response.
 #[allow(clippy::too_many_arguments)]
 pub fn tap(
     caps: &Server<'_>,
@@ -731,7 +709,7 @@ pub fn tap(
     card: &ProposalRef,
     note: &str,
     answer: &TapAnswer,
-) -> Result<AfterTap, Failed> {
+) -> Answered<Option<ConversationId>> {
     let (id, index) = (&card.conversation, card.index);
     let stored = conversations::read(caps.secretary.conversations, id)?;
     let fold = inbox::fold(caps.secretary.inbox)?;
@@ -766,7 +744,7 @@ pub fn tap(
     if let Performed::Unknown { reason } = &done {
         tracing::warn!(card = %standing.object.id, %reason, "tap: the send may have gone");
     }
-    recorded(&reach, card, &standing.object, note, (done, then)).map_err(Failed::Unrecorded)
+    Ok(recorded(&reach, card, &standing.object, note, (done, then)))
 }
 
 /// Records what the effect of the tap on `card` came to, and does what the tap leaves for after it.
@@ -776,12 +754,12 @@ fn recorded(
     object: &inbox::Object,
     note: &str,
     (done, then): (Performed, Option<Then>),
-) -> Answered<AfterTap> {
+) -> Option<ConversationId> {
     let Performing {
         caps,
         effectors,
-        cards,
         tap,
+        ..
     } = *reach;
     let id = &card.conversation;
     // What the tap leaves for after it (a card it asks for, a file it writes) is done before the
@@ -789,22 +767,26 @@ fn recorded(
     // check is slow: left for after the response, which nothing reads it by. What a removal
     // forgets is read by whoever reads its response (its turn says what was kept), so that is done
     // before it.
-    let mut opened = None;
-    let mut later = None;
-    match then {
-        Some(then @ Then::Check(_)) => later = Some(then),
-        then => opened = afterwards(caps, effectors, then, card)?,
-    }
+    let (first, later) = match then {
+        Some(then @ Then::Check(_)) => (None, Some(then)),
+        then => (then, None),
+    };
+    let (opened, done) = match afterwards(caps, effectors, first, card) {
+        Ok(opened) => (opened, done),
+        Err(refusal) => (None, but(done, &refusal)),
+    };
     let response = inbox::submit(
         caps.secretary.inbox,
         &object.id,
         tap.who(),
         caps.secretary.clock.now(),
         done,
-    )?;
-    afterwards(caps, effectors, later, card)?;
-    summaries_after(caps, &object.asked.proposal);
-    if matches!(response, Response::Ran(_)) {
+    );
+    let told = afterwards(caps, effectors, later, card).and_then(|_| {
+        summaries_after(caps, &object.asked.proposal);
+        if !matches!(response?, Response::Ran(_)) {
+            return Ok(());
+        }
         suzatary_lines::secretary::act_lines::note_act(
             caps.secretary.conversations,
             id,
@@ -817,19 +799,39 @@ fn recorded(
             },
             // A proposal's index is the box's; nothing it points at was chosen by mail.
             Stamp::Actor(stamp::Speaker::at(tap.who().as_str(), tap.seat())),
-        )?;
+        )
+    });
+    if let Err(refused) = told {
+        tracing::warn!(%card, %refused, "tap: performed, and not all of it was written down");
     }
-    Ok(AfterTap {
-        conversation: payload(id, caps, cards)?,
-        opened,
-    })
+    opened
 }
 
-#[derive(Debug)]
-pub struct AfterTap {
-    /// The card's conversation, as it stands after the tap.
-    pub conversation: wire::ConversationPayload,
-    pub opened: Option<ConversationId>,
+/// `done`, whose words also say that what the tap left for after it was refused.
+fn but(done: Performed, refused: &Refusal) -> Performed {
+    tracing::warn!(%refused, "tap: performed, and what follows it was refused");
+    let also = |said: String| format!("{said}; what follows it failed: {}", refused.message());
+    match done {
+        Performed::Done(Done::Acted { what }) => Performed::Done(Done::Acted { what: also(what) }),
+        Performed::Tried(Tried::NotSent { reason }) => Performed::Tried(Tried::NotSent {
+            reason: also(reason),
+        }),
+        Performed::Tried(Tried::Refused { reason }) => Performed::Tried(Tried::Refused {
+            reason: also(reason),
+        }),
+        Performed::Tried(Tried::Lacks { lacking }) => Performed::Tried(Tried::NotSent {
+            reason: also(lacking.sentence()),
+        }),
+        // Their words are not the box's to add to.
+        done @ (Performed::Done(
+            Done::Sent { .. }
+            | Done::Applied { .. }
+            | Done::MayHaveGone { .. }
+            | Done::Found { .. },
+        )
+        | Performed::Tried(Tried::Running { .. } | Tried::Unfinished { .. })
+        | Performed::Unknown { .. }) => done,
+    }
 }
 
 struct Performing<'r, 'a> {
@@ -932,13 +934,11 @@ pub fn fix(
     caps: &Server<'_>,
     effectors: &Effectors<'_>,
     tap: &Tap,
-    cards: &Cards<'_>,
     card: &ProposalRef,
-) -> Answered<AfterTap> {
-    let (id, index) = (&card.conversation, card.index);
-    let stored = conversations::read(caps.secretary.conversations, id)?;
+) -> Answered<()> {
+    let stored = conversations::read(caps.secretary.conversations, &card.conversation)?;
     let lacked = stored
-        .standing(index, &inbox::fold(caps.secretary.inbox)?)?
+        .standing(card.index, &inbox::fold(caps.secretary.inbox)?)?
         .object;
     let lacking = lacked
         .reading
@@ -977,13 +977,7 @@ pub fn fix(
         Response::Ran(responded::Responded::Tried { tried, .. }) => tried.said(),
         Response::Ran(_) | Response::Recorded(_) => None,
     };
-    if let Some(why) = refused {
-        return Err(Refusal::conflict(why));
-    }
-    Ok(AfterTap {
-        conversation: payload(id, caps, cards)?,
-        opened: None,
-    })
+    refused.map_or(Ok(()), |why| Err(Refusal::conflict(why)))
 }
 
 const FIXING: &str = "You tapped Connect on a card that needs it.";
@@ -1046,7 +1040,7 @@ fn summaries_after(caps: &Server<'_>, proposal: &Proposal) {
     }
 }
 
-/// What a tap leaves for after its card's response is recorded.
+/// What follows a tap's effect, outside the hold the effect ran under.
 enum Then {
     /// The sign-in card a code card finished.
     End(ProposalId, Performed),
@@ -1831,22 +1825,16 @@ fn apply(cards: &Cards<'_>, changeset: &Changeset) -> Performed {
 }
 
 /// `POST …/proposals/<n>/dismiss`: answers a proposal no, with a reason.
-pub fn dismiss(
-    caps: &Server<'_>,
-    by: &Tap,
-    cards: &Cards<'_>,
-    card: &ProposalRef,
-    reason: &str,
-) -> Answered<wire::ConversationPayload> {
-    let after = secretary::dismiss(
+pub fn dismiss(caps: &Server<'_>, by: &Tap, card: &ProposalRef, reason: &str) -> Answered<()> {
+    secretary::dismiss(
         caps.secretary.conversations,
         caps.secretary.memories,
         caps.secretary.clock,
         by.who(),
         card,
         reason,
-    )?;
-    payload(&after.id, caps, cards)
+    )
+    .map(|_| ())
 }
 
 /// Build `todo`, a todo of the plan store `plan_store`, as the ask `ask` of `by` asks: file the
@@ -1900,13 +1888,7 @@ pub fn build(
 }
 
 /// `POST …/proposals/<n>/drop`: let a session go, with a reason.
-pub fn drop_session(
-    caps: &Server<'_>,
-    by: &Tap,
-    cards: &Cards<'_>,
-    card: &ProposalRef,
-    reason: &str,
-) -> Answered<wire::ConversationPayload> {
+pub fn drop_session(caps: &Server<'_>, by: &Tap, card: &ProposalRef, reason: &str) -> Answered<()> {
     let (id, index) = (&card.conversation, card.index);
     suzatary_topics::secretary::coding::dropped(
         caps.secretary.conversations,
@@ -1915,8 +1897,8 @@ pub fn drop_session(
         by.who(),
         reason,
         caps.secretary.clock.now(),
-    )?;
-    payload(id, caps, cards)
+    )
+    .map(|_| ())
 }
 
 fn payload(

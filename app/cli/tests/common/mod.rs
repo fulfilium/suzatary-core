@@ -1782,6 +1782,7 @@ pub struct SettingsFixture {
     pub secrets: Arc<dyn suzatary_connect::settings::Writes + Send + Sync>,
     pub declares: Arc<dyn suzatary_connect::settings::Declares + Send + Sync>,
     pub edits: Arc<dyn suzatary_connect::settings::Edits + Send + Sync>,
+    pub forget: Arc<dyn suzatary_mail::mail::cache::Forget + Send + Sync>,
 }
 
 impl SettingsFixture {
@@ -1792,7 +1793,7 @@ impl SettingsFixture {
             secrets: self.secrets,
             declares: self.declares,
             edits: self.edits,
-            forget: Arc::new(suzatary_cli::mail_cache::Unkept),
+            forget: self.forget,
             stamp: suzatary_cli::stamp::stamped(serve::Build::Compiled(
                 suzatary_cli::stamp::build(),
             )),
@@ -1826,6 +1827,7 @@ impl SettingsFixture {
             secrets: Arc::new(SecretRecorder::new()),
             declares: Arc::new(Undeclared),
             edits: Arc::new(EditsRecorder::new()),
+            forget: Arc::new(suzatary_cli::mail_cache::Unkept),
         }
     }
 
@@ -3077,6 +3079,16 @@ impl Server {
 
     pub fn settings(self, settings: SettingsFixture) -> Self {
         Self { settings, ..self }
+    }
+
+    pub fn forget(self, forget: Arc<dyn suzatary_mail::mail::cache::Forget + Send + Sync>) -> Self {
+        Self {
+            settings: SettingsFixture {
+                forget,
+                ..self.settings
+            },
+            ..self
+        }
     }
 
     pub fn failing(self, failures: impl IntoIterator<Item = responded::Performed>) -> Self {
