@@ -2145,6 +2145,7 @@ fn the_answers_vector_holds_every_answer() {
         proposals: vec![wire::ProposalRow {
             index: 0,
             proposal: "p0".to_owned(),
+            over: vec!["o0".to_owned()],
             act: inbox_wire::ProposedAct::Changes {
                 chain: "life".to_owned(),
                 changes: rows.clone(),

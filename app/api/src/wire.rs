@@ -870,13 +870,13 @@ pub struct RecordSummary {
 
 /// `GET /api/secretary/drawn?of=<conversation>:<n>.<n>,…`: one answer for each conversation asked,
 /// in the order asked, all read at one state of the stores.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, FromJson, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, FromJson, TS)]
 pub struct DrawnList {
     pub answers: Vec<DrawnAnswer>,
 }
 
 /// One conversation's answer. A refusal is that conversation's alone.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, FromJson, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, FromJson, TS)]
 #[serde(tag = "type")]
 pub enum DrawnAnswer {
     Drawn { cards: DrawnPayload },
@@ -884,7 +884,7 @@ pub enum DrawnAnswer {
 }
 
 /// In the order asked.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, FromJson, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, FromJson, TS)]
 pub struct DrawnPayload {
     pub title: String,
     pub proposals: Vec<ProposalRow>,

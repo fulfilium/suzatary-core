@@ -198,9 +198,8 @@ texts replace the skeleton and its 28 requests with one pull. I have not measure
 The pull request of the move gives both, with the time of one seal and one join over 2,000 objects.
 
 With (a) these have no reason left: `inboxsync.ts`, `inbox_replica.rs`, `InboxHeader`, and the routes `skeleton` and
-`content` of the Inbox. `suzatary tap` reads that skeleton too, for three things: what to rest on, the genesis, and
-whether the box has answered. `over` gives the first. In the move the genesis comes from the Inbox's report, and the
-answer from the drawn card.
+`content` of the Inbox. `suzatary tap` reads that skeleton too, for two things: the genesis, and whether the box has
+answered. In the move the genesis comes from the Inbox's report, and the answer from the drawn card.
 
 ### The order of the cards
 

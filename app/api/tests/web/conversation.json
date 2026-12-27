@@ -76,6 +76,9 @@
     {
       "index": 0,
       "proposal": "p86f99cf7e3106689524da6e1f3bff7c5",
+      "over": [
+        "93d4a0f29a24d10077a1afce17f0f851516891ddd166de80ba22aa1fc3520070"
+      ],
       "act": {
         "kind": "email",
         "account": "her@example.invalid",

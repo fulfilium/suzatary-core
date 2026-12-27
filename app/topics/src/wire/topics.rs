@@ -289,6 +289,9 @@ pub struct ProposalRow {
     pub index: usize,
     /// What a tap names: the filed proposal, so its signature covers what was shown.
     pub proposal: String,
+    /// The names of the proposal's heads in the state it was drawn from, never empty: a tap rests
+    /// on them, so it says what its person saw.
+    pub over: Vec<String>,
     pub act: ProposedAct,
     pub card: Card,
     pub why: String,

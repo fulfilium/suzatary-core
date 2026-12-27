@@ -3912,8 +3912,8 @@ fn card_acted(
         .to_owned();
     let before = tap::responses(&skeleton(), &proposal);
     let objects = tap::tapped_objects(
-        &skeleton(),
-        &proposal,
+        tap::genesis_of(&skeleton()).expect("the inbox's genesis"),
+        &serde_json::from_value(card.clone()).expect("a drawn card"),
         answer,
         (
             prodrome_data::literal::Datetime::new(2026, 9, 2, 12, 0, 0, 0).expect("an instant"),
