@@ -128,6 +128,7 @@ impl Model {
                     Act::Write {
                         chain: self.chain.clone(),
                         when: When::Now,
+                        hold_ms: 0,
                         write: TodoWrite::Edit {
                             edited: Box::new(Edited {
                                 todo,

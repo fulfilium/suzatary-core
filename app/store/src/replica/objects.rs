@@ -10,6 +10,7 @@ use prodrome_data::schema::Schema;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest as _, Sha256};
+use ts_rs::TS;
 
 use crate::replica::form::{self, DeltaForm, Name, RowForm, hash};
 use crate::replica::frontier::Frontier;
@@ -114,7 +115,7 @@ type ObjectDelta<N = Object> = Delta<N, NoKeys>;
 
 /// Who the box does not believe, and the root key a device key's signatures count under; `None`
 /// for a store the box alone writes.
-#[derive(Debug, Clone, Default, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, PartialOrd, Ord, Serialize, TS)]
 pub struct Policy {
     pub untrusted: BTreeSet<String>,
     pub root: Option<String>,
@@ -352,27 +353,13 @@ impl<N: Node> Objects<N> {
         })
     }
 
-    /// What this replica says of the object `name`, the one that spells a decision's event: held
-    /// back from the box, taken by it, or landed: the box's rows hold it, or are the box's later word
-    /// on it.
+    /// [`Writes::seen`] beside the landed rows.
     #[must_use]
     pub fn seen(&self, name: &Hash) -> Seen {
         let landed = self.rows.landed().replica();
-        let over = |own: &Own<Object>| own.node.name() == name && own.answer.over(landed.epoch());
-        if landed.read().holds(name) || self.own.forgot(name) || self.own().any(over) {
-            return Seen::Landed;
-        }
-        if let Some((_, standing)) = self.held().into_iter().find(|(o, _)| o.name() == name) {
-            return Seen::Unsent { standing };
-        }
-        if self
-            .own()
-            .any(|o| o.node.name() == name && o.answer != Answer::LetGo)
-        {
-            Seen::Taken
-        } else {
-            Seen::Nowhere
-        }
+        let reading = landed.read();
+        self.own
+            .seen(name, |name| reading.holds(name), landed.epoch())
     }
 
     /// [`Writes::stranded`] beside the landed rows; none before the box spoke of them, since a

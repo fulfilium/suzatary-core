@@ -14,9 +14,6 @@ export namespace literals {
   // A store that has heard the box, so that the names its skeleton gives are all it keeps.
   type Held = Literals & { readonly heard: () => boolean }
 
-  // As the lines: one content answer out at a time over HTTP/1.1, where a page already holds three connections for streams.
-  const AT_ONCE: http.AtOnce = { h1: 1, multiplexed: 4 }
-
   export type Bars = { readonly asked: (bytes: number) => void; readonly came: (bytes: number) => void; readonly lost: (bytes: number) => void }
 
   // The content of the objects of `store` fetched by `ask`, held by the core; `moved` when a literal came that it lacked.
@@ -28,7 +25,7 @@ export namespace literals {
       {
         ask,
         ...bars,
-        atOnce: () => http.atOnce(AT_ONCE),
+        atOnce: () => http.atOnce(http.CONTENT),
         lacking: names => {
           const held = new Set(heldLiterals(store))
           return new Set(names.filter(n => !held.has(n)))

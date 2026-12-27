@@ -9,8 +9,8 @@ import kv from "./kv"
 import portal from "./portal"
 
 export namespace pushtoken {
-  export const KEY = "suzatary.pushtoken.keyed"
-  export const HELD = "suzatary.pushtoken.held"
+  const KEY = "suzatary.pushtoken.keyed"
+  const HELD = "suzatary.pushtoken.held"
 
   // `Push.told` in the app. `e` is why Google gave none, in its own word or the app's.
   export type Token =
@@ -19,7 +19,7 @@ export namespace pushtoken {
     | { readonly type: "Held"; readonly token: string }
   type Phone = { readonly allowed: boolean; readonly token: Token }
   // An app that says it in another shape is `Outdated`.
-  export type Told = { readonly type: "Outdated" } | ({ readonly type: "Phone" } & Phone)
+  type Told = { readonly type: "Outdated" } | ({ readonly type: "Phone" } & Phone)
 
   const Phone: d.Decoder<Phone> = d.obj<Phone>({
     allowed: d.bool,
@@ -49,7 +49,7 @@ export namespace pushtoken {
   // What the app last said; a message that says nothing of the phone leaves it.
   export const told = source.create<Told | null, Told | null>(null, (last, next) => next ?? last)
 
-  export const session: kv.Kv = kv.over(() => window.sessionStorage)
+  const session: kv.Kv = kv.over(() => window.sessionStorage)
 
   // In the boot script: the app speaks when the page loads, which can be before the app's module is imported.
   export const hold = (kept: kv.Kv = session): void =>

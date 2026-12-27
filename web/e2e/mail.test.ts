@@ -5,21 +5,15 @@
  */
 
 import assert from "node:assert/strict";
-import { mkdirSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { BASE, PHONE, suite } from "./harness";
+import { BASE, PHONE, suite, PICTURES } from "./harness";
 import cast from "../test/cast";
 
 const { mail } = cast.world;
 const [, ferret] = mail;
 
 const app = await suite("mail");
-
-/** Where the gallery's pictures go: the gate uploads `phone-*.png` from here. */
-const SHOTS = process.env["SUZATARY_SHOTS"] ?? join(tmpdir(), "suzatary-shots");
-mkdirSync(SHOTS, { recursive: true });
 
 const subjects = (): Promise<string[]> =>
   app.page.evaluate<string[]>(`[...document.querySelectorAll(".mailpage .maillist .prosopon-item-title")].map((n) => n.textContent)`);
@@ -47,7 +41,7 @@ app.scene("Mail is a search away: the query goes to its own address, and the lis
   await app.resize(PHONE);
   await app.page.evaluate(`location.hash = "#/mail?q=*"`);
   await app.page.waitFor(`document.querySelectorAll(".mailpage .maillist .prosopon-item").length > 1`, { timeout: 15000 });
-  await app.page.screenshot(join(SHOTS, "phone-light-mail.png"));
+  await app.page.screenshot(join(PICTURES, "phone-light-mail.png"));
 });
 
 app.scene("a row opens its message, whose body is text, and Back returns to the list", async () => {

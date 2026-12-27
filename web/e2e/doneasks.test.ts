@@ -5,16 +5,13 @@
  */
 
 import assert from "node:assert/strict"
-import { mkdirSync, writeFileSync } from "node:fs"
-import { tmpdir } from "node:os"
+import { writeFileSync } from "node:fs"
 import { join } from "node:path"
 
-import { PHONE, WRITE_BASE, converse, suite } from "./harness"
+import { PHONE, WRITE_BASE, converse, suite, PICTURES } from "./harness"
 
 const app = await suite("doneasks")
 
-const OUT = process.env["SUZATARY_SHOTS"] ?? join(tmpdir(), "suzatary-shots")
-mkdirSync(OUT, { recursive: true })
 
 const switchFile = process.env["E2E_ASKS_SWITCH"] ?? ""
 const box = (setting: string): void => writeFileSync(switchFile, setting)
@@ -28,7 +25,7 @@ const nudged = (condition: string): Promise<unknown> =>
 
 const shot = async (name: string): Promise<void> => {
   await painted()
-  await app.page.screenshot(join(OUT, `phone-light-doneask-${name}.png`))
+  await app.page.screenshot(join(PICTURES, `phone-light-doneask-${name}.png`))
 }
 
 app.scene("a fact's and a receipt's Forget at rest, waiting and done before the page reads again", async () => {

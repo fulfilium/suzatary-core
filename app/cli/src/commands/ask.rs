@@ -58,9 +58,9 @@ pub fn ask(operator: &Operator, id: &ConversationId, text: &str) -> anyhow::Resu
     frames
         .recv_timeout(Duration::from_secs(30))
         .context("the conversation's stream sent nothing")?;
-    let mut replica = operator.lines(&id)?;
+    let replica = operator.lines(&id)?;
     let at = operator.now()?;
-    let (owned, name, _) = replica
+    let sealed = replica
         .seal(
             Sealing::Say {
                 conversation: id.clone(),
@@ -76,11 +76,8 @@ pub fn ask(operator: &Operator, id: &ConversationId, text: &str) -> anyhow::Resu
             &suzatary_io_local::texts::SystemEntropy,
         )
         .map_err(|e| anyhow::anyhow!("the question was not sealed: {e}"))?;
-    let own = owned
-        .iter()
-        .map(|own| &own.node)
-        .find(|own| own.name() == &name)
-        .context("the sealed line")?;
+    let own = sealed.first().context("the sealed line")?;
+    let name = *own.name();
     operator.hand_over(own)?;
     let deadline = Instant::now() + ROUND;
     loop {

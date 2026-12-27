@@ -77,6 +77,37 @@ test("law: a listener sees every committed state once, in order, and none after 
   });
 });
 
+test("law: a telling reaches those who hear when it starts, in the order they came", () => {
+  forAll(200, (r) => {
+    const { hear, tell } = sources.ears<[n: number]>();
+    const heard: string[] = [];
+    let here: { readonly name: number; readonly leave: () => void }[] = [];
+    let named = 0;
+    const come = (): void => {
+      const name = named++;
+      here = [...here, { name, leave: hear((n) => heard.push(`${name}:${n}`)) }];
+    };
+    // One that brings another in while it is told: the new one hears from the next telling on.
+    const brings = (): void => {
+      const name = named++;
+      here = [...here, { name, leave: hear((n) => (heard.push(`${name}:${n}`), come())) }];
+    };
+    for (let n = 0; n < 12; n++) {
+      if (r.bool(0.5)) come();
+      if (r.bool(0.2)) brings();
+      if (here.length > 0 && r.bool(0.3)) {
+        const gone = r.pick(here);
+        gone.leave();
+        here = here.filter((h) => h !== gone);
+      }
+      const expected = here.map((h) => `${h.name}:${n}`);
+      heard.length = 0;
+      tell(n);
+      assert.deepEqual(heard, expected);
+    }
+  });
+});
+
 test("law: an event that changes nothing wakes nobody", () => {
   const source = sources.create<lo.T<Value>, Event>(lo.loading, step);
   let woken = 0;

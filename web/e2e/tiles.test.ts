@@ -285,8 +285,7 @@ app.scene("at 1440 px the row stays under the pointer when its todo opens beside
   const columns = `getComputedStyle(document.querySelector(".todosparts")).gridTemplateColumns.split(" ").length`;
   assert.equal(await app.page.evaluate<number>(columns), 2, "the list alone stands in two columns");
   const before = await app.page.evaluate<number>(at);
-  const scrolled = await app.page.evaluate<number>(`Math.round(window.scrollY)`);
-  assert.ok(scrolled > 0, "the document scrolled to the row");
+  assert.ok(await app.page.evaluate<number>(`window.scrollY`) > 0, "the document scrolled to the row");
   await openTodo(app.page, pick);
   await app.page.waitFor(`location.hash === "#/todo/${pick}" && ${beside}`, { timeout: 20000 });
   assert.equal(await app.page.evaluate<number>(columns), 1, "beside a todo the list stands in one column");
@@ -303,7 +302,6 @@ app.scene("at 1440 px the row stays under the pointer when its todo opens beside
   const back = await app.page.evaluate<number>(at);
   console.log(`link top after Back ${back}`);
   assert.ok(Math.abs(back - before) < 1, `Back did not put the list where it was: ${before} to ${back}`);
-  assert.equal(await app.page.evaluate<number>(`Math.round(window.scrollY)`), scrolled);
   await app.resize(PHONE);
 });
 

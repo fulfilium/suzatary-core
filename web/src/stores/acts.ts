@@ -9,6 +9,7 @@ import { cardKey } from "../wire/api"
 import time from "../app/time"
 import app from "../app/app"
 import pushtoken from "../app/pushtoken"
+import once from "../algebra/once"
 
 const momentOf = (w: When): string => (w.type === "At" ? w.at : time.moment())
 
@@ -20,23 +21,20 @@ export namespace acts {
 
   // The key each card that asks for a value is sealed to, fetched when the card is drawn: the person types before they tap,
   // so the key is on the device when they do, and the tap reads no network.
-  const keys = new Map<string, Promise<string>>()
+  const keys = once.each<string>()
   const NO_KEY = "This answer is sealed for the box, and this phone has not reached the box since the card came. Try again with signal."
 
   const keyOf = async (at: string): Promise<string> => {
     try {
-      return await (keys.get(at) ?? Promise.reject(new Error(NO_KEY)))
+      return await (keys.held(at) ?? Promise.reject(new Error(NO_KEY)))
     } catch {
       throw new Error(NO_KEY)
     }
   }
 
   export const drawn = (conversation: string, row: ProposalRow): void => {
-    const at = `${conversation}/${row.index}`
-    if (keys.has(at) || !row.card.answers.some(a => a.asks === "value")) return
-    const asking = cardKey(conversation, row.index).then(k => k.key)
-    keys.set(at, asking)
-    asking.catch(() => void (keys.get(at) === asking && keys.delete(at)))
+    if (!row.card.answers.some(a => a.asks === "value")) return
+    void keys.get(`${conversation}/${row.index}`, () => cardKey(conversation, row.index).then(k => k.key))
   }
 
   // The tap object an answer is, with the value typed for it sealed to the key the box keeps for the card.
@@ -57,15 +55,16 @@ export namespace acts {
     }
   }
 
-  // What an act answers: the todo a form's change is about, once an object spells it.
-  const perform = async (a: Act, secret: string | undefined): Promise<Kept> => {
+  // Resolves once the replica holds the write, a change with its row and the todo it is about; rejects in the words of
+  // whatever refused to keep it.
+  export const keep = async (a: Act, secret: string | undefined): Promise<Kept> => {
     switch (a.type) {
       case "Write": {
-        const todo = await storesync.decide({ type: "Write", to: { chain: a.chain, zone: app.now().zone.name }, write: a.write }, momentOf(a.when))
-        return todo === null ? {} : { todo }
+        const { row, todo } = await storesync.decide({ type: "Write", to: { chain: a.chain, zone: app.now().zone.name }, write: a.write }, momentOf(a.when), a.hold_ms)
+        return todo === null ? { row } : { row, todo }
       }
       case "Topic":
-        await storesync.decide({ type: "Topic", write: a.write }, time.moment())
+        await storesync.decide({ type: "Topic", write: a.write }, time.moment(), 0)
         return {}
       case "Answer": {
         const { conversation, index, proposal } = a.at
@@ -73,6 +72,9 @@ export namespace acts {
         await storesync.tap(proposal, taking(a.answer, value), time.moment(), a.hold_ms)
         return {}
       }
+      case "LetGoRow":
+        await storesync.letGoRow(a.row)
+        return {}
       case "LetGo":
         await storesync.letGo(a.at.proposal)
         return {}
@@ -81,7 +83,7 @@ export namespace acts {
       case "CancelWatch":
       case "Build":
       case "Replace":
-        await storesync.decide({ type: "Ask", ask: a }, time.moment())
+        await storesync.decide({ type: "Ask", ask: a }, time.moment(), 0)
         return {}
       // The page names the token by its digest; the shell holds the one the app last told.
       case "Register":
@@ -90,9 +92,6 @@ export namespace acts {
     }
   }
 
-  type Kept = { readonly todo?: string }
-
-  // Resolves once the replica holds the write; rejects in the words of whatever refused to keep it.
-  export const keep = (a: Act, secret: string | undefined): Promise<Kept> => perform(a, secret)
+  type Kept = { readonly row?: string; readonly todo?: string }
 }
 export default acts

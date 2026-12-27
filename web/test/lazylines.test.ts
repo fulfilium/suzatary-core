@@ -10,7 +10,6 @@ import type { Lines, Named } from "../src/stores/core"
 import { core } from "./core"
 import { inboxStoreOf } from "./held"
 import { WHOLE_SCOPE, conversationOf, conversationScope, lackingIn, listingOf, objectsOf, planOf, searchOf, writtenAt } from "../src/stores/core"
-import linesync from "../src/stores/linesync"
 import content from "../src/prodrome/content"
 import http from "../src/wire/http"
 import { sha256Hex } from "../src/prodrome/hash"
@@ -227,10 +226,10 @@ test("an opened conversation's names go out before the whole store's batches sti
 })
 
 test("over HTTP/1.1 one content answer is out at a time, beside the three streams, under the browser's six a host", () => {
-  assert.equal(http.atOnce(linesync.AT_ONCE, "http/1.1"), 1)
-  assert.equal(http.atOnce(linesync.AT_ONCE, ""), 1, "a protocol the browser has not said is read as HTTP/1.1")
-  assert.equal(http.atOnce(linesync.AT_ONCE, "h2"), 4)
-  assert.equal(http.atOnce(linesync.AT_ONCE, "h3"), 4)
+  assert.equal(http.atOnce(http.CONTENT, "http/1.1"), 1)
+  assert.equal(http.atOnce(http.CONTENT, ""), 1, "a protocol the browser has not said is read as HTTP/1.1")
+  assert.equal(http.atOnce(http.CONTENT, "h2"), 4)
+  assert.equal(http.atOnce(http.CONTENT, "h3"), 4)
 })
 
 test("law: the core's plan keeps the newest conversations whole, in order, within the budget", () => {

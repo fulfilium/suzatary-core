@@ -6,9 +6,13 @@
 use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet};
 
+use serde::Serialize;
+use ts_rs::TS;
+
 /// Who asks, first to last: a page's own scope, the whole store behind it, or a prefetch ahead
 /// of any page. An earlier lane's names go to the box first.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, TS)]
+#[ts(rename = "FetchLane")]
 pub enum Lane {
     First,
     Behind,
@@ -122,7 +126,8 @@ pub enum Effect {
     Settle { names: Vec<String>, how: Settled },
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
+#[ts(rename = "FetchBar")]
 pub enum Bar {
     Asked,
     Came,

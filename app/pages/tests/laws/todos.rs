@@ -1,6 +1,6 @@
 use crate::common::*;
 use suzatary_pages::todo::EditMsg;
-use suzatary_pages::todoparts::Acting;
+use suzatary_pages::todoparts::{self as parts, Acting};
 
 type In = Input<todos::Hold, todos::Ask, todos::Listen>;
 
@@ -38,9 +38,13 @@ fn flags(context: Context) -> todos::Flags {
     }
 }
 
-/// What the tab has not handed the box: nothing, or one act on `a`.
+/// What the tab has not handed the box: nothing, or one act on `a`; and whether it still holds an act on `a`.
 fn list_unsent() -> impl Strategy<Value = Value> {
-    prop::sample::select(vec!["", "a"]).prop_map(|t| {
+    let held = prop::sample::select(vec![
+        json!({}),
+        json!({"a": {"until": 1_788_523_205_000_i64, "row": "r"}}),
+    ]);
+    (prop::sample::select(vec!["", "a"]), held).prop_map(|(t, held)| {
         let (todos, acts) = if t.is_empty() {
             (json!({}), json!([]))
         } else {
@@ -49,7 +53,7 @@ fn list_unsent() -> impl Strategy<Value = Value> {
                 json!([{"todo": t, "name": "n", "at": "2026-09-04T12:00:00"}]),
             )
         };
-        json!({"todos": todos, "acts": acts, "refused": [], "stranded": 0, "losses": [], "waiting": 0})
+        json!({"todos": todos, "acts": acts, "refused": [], "stranded": 0, "losses": [], "waiting": 0, "held": held})
     })
 }
 
@@ -67,7 +71,7 @@ fn list_prices() -> impl Strategy<Value = Value> {
 
 /// The answer to an act that the device kept.
 fn taken() -> Answer {
-    done(&json!({}))
+    done(&json!({"row": "r1"}))
 }
 
 fn refused() -> Answer {
@@ -102,7 +106,7 @@ fn list_host() -> impl Strategy<Value = todos::Msg> {
         Just(json!({"type": "Add"})),
         Just(json!({"type": "Escape"})),
     ];
-    let act = Ask::Act(suzatary_pages::todoparts::Asked::Act {
+    let act = Ask::Act(parts::Asked::Act {
         todo: "a".to_owned(),
         acting: Acting::Verb(Verb::Done),
         title: String::new(),
@@ -113,6 +117,7 @@ fn list_host() -> impl Strategy<Value = todos::Msg> {
         about(Ask::Level),
         about(Ask::NewDate),
         about(Ask::Edited),
+        Ask::Act(parts::Asked::LetGo),
     ];
     prop_oneof![
         held::<Hold, Ask, Listen>(Hold::Fold, list_fold()).prop_map(host),
@@ -120,7 +125,10 @@ fn list_host() -> impl Strategy<Value = todos::Msg> {
         held::<Hold, Ask, Listen>(Hold::Unsent, list_unsent()).prop_map(host),
         held::<Hold, Ask, Listen>(Hold::Route, route).prop_map(host),
         kept.prop_map(|(k, v)| heard(Hold::Kept(k), &v)),
-        Just(answered(Ask::Added, done(&json!({"todo": "x"})))),
+        Just(answered(
+            Ask::Added,
+            done(&json!({"row": "r1", "todo": "x"}))
+        )),
         (
             prop::sample::select(asks),
             prop::sample::select(vec![taken(), refused()])
@@ -256,6 +264,7 @@ struct Made {
     price: Option<u32>,
     due: Option<&'static str>,
     waits: bool,
+    recurs: bool,
 }
 
 fn made() -> impl Strategy<Value = Vec<Made>> {
@@ -263,8 +272,14 @@ fn made() -> impl Strategy<Value = Vec<Made>> {
         proptest::option::weighted(0.8, 9500u32..10000),
         prop::sample::select(vec![None, Some("2026-08-01"), Some("2026-12-01")]),
         proptest::bool::weighted(0.3),
+        proptest::bool::weighted(0.2),
     )
-        .prop_map(|(price, due, waits)| Made { price, due, waits });
+        .prop_map(|(price, due, waits, recurs)| Made {
+            price,
+            due,
+            waits,
+            recurs,
+        });
     proptest::collection::vec(one, 1..12)
 }
 
@@ -280,6 +295,7 @@ fn listing(made: &[Made]) -> Runtime<todos::Todos> {
         .enumerate()
         .map(|(at, m)| {
             let mut entry = action(&id(at));
+            entry["recurring"] = json!(m.recurs);
             if let Some(before) = at.checked_sub(1).filter(|_| m.waits) {
                 entry["authored"]["waiting_on"] = json!(format!("todo:life/{}", id(before)));
             }
@@ -550,11 +566,13 @@ const TWO: [Made; 2] = [
         price: Some(9600),
         due: None,
         waits: false,
+        recurs: false,
     },
     Made {
         price: Some(9700),
         due: None,
         waits: false,
+        recurs: false,
     },
 ];
 
@@ -587,7 +605,7 @@ fn done_again_on_a_refused_row_is_refused_again_on_the_row() {
         let refused = json!([{"name": "n", "turn": turn, "words": "", "todo": "t00", "why": why}]);
         heard(
             todos::Hold::Unsent,
-            &json!({"todos": {}, "acts": [], "refused": refused, "stranded": 0, "losses": [], "waiting": 0}),
+            &json!({"todos": {}, "acts": [], "refused": refused, "stranded": 0, "losses": [], "waiting": 0, "held": {}}),
         )
     };
     let mut page = listing(&TWO);
@@ -597,6 +615,65 @@ fn done_again_on_a_refused_row_is_refused_again_on_the_row() {
         page.step(refusal(turn));
         assert!(drawn(&page).contains(why), "writing {turn} came back");
     }
+}
+
+/// "Did it" has no way back once it is written, so the device keeps it a while: Undo on its row of the pile drops the
+/// kept act, and the todo stands in the list again before any answer.
+#[test]
+fn undo_of_a_kept_act_drops_it_and_the_row_comes_back() {
+    let unsent = |held: Value| {
+        heard(
+            todos::Hold::Unsent,
+            &json!({"todos": {}, "acts": [], "refused": [], "stranded": 0, "losses": [], "waiting": 0, "held": held}),
+        )
+    };
+    let mut page = listing(&TWO.map(|m| Made { recurs: true, ..m }));
+    page.step(todos::Msg::Act("t00".to_owned(), Verb::Tend));
+    page.step(unsent(json!({"t00": {"until": i64::MAX, "row": "r1"}})));
+    assert_eq!(rows_at(&seen(&page), "next"), ["t01"]);
+    let sent = page.step(todos::Msg::LetGo("t00".to_owned()));
+    assert!(
+        format!("{sent:?}").contains(r#"LetGoRow { row: "r1" }"#),
+        "{sent:?}"
+    );
+    assert_eq!(rows_at(&seen(&page), "next"), ["t00", "t01"]);
+}
+
+/// The notice of a kept act offers the same Undo as its row of the pile, for as long as the device keeps the act.
+#[test]
+fn undo_in_the_notice_of_a_kept_act_drops_it_and_the_row_comes_back() {
+    let mut page = listing(&TWO.map(|m| Made { recurs: true, ..m }));
+    let asked = |then, body: Value| {
+        host(Input::Answered {
+            ask: todos::Ask::Act(then),
+            answer: done(&body),
+        })
+    };
+    let said = page.step(todos::Msg::Act("t00".to_owned(), Verb::Tend));
+    assert!(format!("{said:?}").contains("hold_ms: 5000"), "{said:?}");
+    let act = parts::Asked::Act {
+        todo: "t00".to_owned(),
+        acting: Acting::Verb(Verb::Tend),
+        title: "t00".to_owned(),
+    };
+    let said = page.step(asked(act, json!({"row": "r1"})));
+    let undo = parts::Asked::Undo {
+        todo: "t00".to_owned(),
+        of: parts::Undone::LetGo {
+            row: "r1".to_owned(),
+        },
+        title: "t00".to_owned(),
+    };
+    let offered = format!("{:?}", todos::Ask::Act(undo.clone()));
+    assert!(format!("{said:?}").contains(&offered), "{said:?}");
+    assert!(format!("{said:?}").contains("lasts_ms: 5000"), "{said:?}");
+    assert_eq!(rows_at(&seen(&page), "next"), ["t01"]);
+    let sent = page.step(asked(undo, json!({"type": "Pressed"})));
+    assert!(
+        format!("{sent:?}").contains(r#"LetGoRow { row: "r1" }"#),
+        "{sent:?}"
+    );
+    assert_eq!(rows_at(&seen(&page), "next"), ["t00", "t01"]);
 }
 
 /// A change that is on its way to the box is sent once: the sheet does not open again before the answer.

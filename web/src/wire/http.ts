@@ -2,6 +2,7 @@
 
 import type d from "./decoder"
 import lo from "../algebra/lo"
+import source from "../algebra/source"
 import payload from "./generated/payload"
 import lease from "../app/lease"
 import inflight from "../app/inflight"
@@ -127,6 +128,10 @@ export namespace http {
   // has not said is read as HTTP/1.1.
   export type AtOnce = { readonly h1: number; readonly multiplexed: number }
   export const atOnce = (bound: AtOnce, said: string = protocol()): number => (said === "h2" || said === "h3" ? bound.multiplexed : bound.h1)
+  // A store's content answers. Over HTTP/1.1 a page holds three connections open for streams (its chain's, the stores', a
+  // conversation's) and a pull piece may hold one more, so one answer is out at a time and a connection stays free for
+  // every other request.
+  export const CONTENT: AtOnce = { h1: 1, multiplexed: 4 }
   const NOT_MODIFIED = 304
 
   const names = (header: string | null): readonly string[] => (header ?? "").split(",").filter(n => n !== "")
@@ -194,8 +199,8 @@ export namespace http {
   // clock moves it by far more, so a listener is not told of every answer.
   const SKEW_STEP_S = 60
   let told: number | null = null
-  const hearing = new Set<() => void>()
-  export const heardClock = (k: () => void): (() => void) => (hearing.add(k), () => void hearing.delete(k))
+  const clock = source.ears()
+  export const heardClock = clock.hear
   const timed = (response: Response, sent: number): void => {
     const date = response.headers.get("date")
     const box = date === null ? NaN : Date.parse(date)
@@ -203,7 +208,7 @@ export namespace http {
     skew = Math.round(((sent + Date.now()) / 2 - box) / 1000)
     if (told !== null && Math.abs(skew - told) < SKEW_STEP_S) return
     told = skew
-    hearing.forEach(k => k())
+    clock.tell()
   }
   export const ahead = (): number | null => skew
 

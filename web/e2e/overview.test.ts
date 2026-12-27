@@ -7,17 +7,11 @@
  */
 
 import assert from "node:assert/strict";
-import { mkdirSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { atTheBox, atTheTerminal, BASE, holdBoxSecrets, PHONE, notInTheClear, suite, WRITE_BASE } from "./harness";
+import { atTheBox, atTheTerminal, BASE, holdBoxSecrets, PHONE, notInTheClear, suite, WRITE_BASE, PICTURES } from "./harness";
 
 const app = await suite("overview");
-
-// Its own, made here: a file run without the shots file, or in another shard, has no other maker of it.
-const SHOTS = process.env["SUZATARY_SHOTS"] ?? join(tmpdir(), "suzatary-shots");
-mkdirSync(SHOTS, { recursive: true });
 
 /** What the fixture declares and nothing stores, named once by `fixture.rs`; never drawn on a line. */
 const NAMES = ["CLAUDE_CODE_OAUTH_TOKEN", "PLUGIN_ICS_WORK"];
@@ -110,7 +104,7 @@ app.scene("a terminal's command is folded behind its line, and the page names no
   await app.page.waitFor(`window.innerHeight === ${height}`);
   for (const theme of ["light", "dark"] as const) {
     await app.page.colorScheme(theme);
-    await app.page.screenshot(join(SHOTS, `settings-390-${theme}.png`));
+    await app.page.screenshot(join(PICTURES, `settings-390-${theme}.png`));
   }
   await app.page.colorScheme(null);
   await app.page.viewport(PHONE[0], PHONE[1]);

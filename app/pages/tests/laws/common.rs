@@ -11,7 +11,7 @@ pub(crate) use suzatary_pages::reading::One;
 pub(crate) use suzatary_pages::runtime::{
     AppEffect, Context, Effect, Gate, Input, Opened, Reach, Secret, Sub, Untrusted,
 };
-pub(crate) use suzatary_pages::todoparts::Verb;
+pub(crate) use suzatary_pages::todoparts::{Undone, Verb};
 pub(crate) use suzatary_pages::waiting::Watched;
 pub(crate) use suzatary_pages::zone::Offset;
 pub(crate) use suzatary_pages::{
@@ -206,7 +206,7 @@ pub(crate) fn todo_write() -> impl Strategy<Value = todo::Write> {
 }
 
 pub(crate) fn todo_asked() -> impl Strategy<Value = (todo::Ask, Answer)> {
-    let taken = json!({"type": "Answered", "answer": {"type": "Taken"}, "held": false});
+    let taken = json!({"row": "r1"});
     let refused = Answer::Refused {
         status: 409,
         words: "refused".to_owned(),
@@ -222,11 +222,25 @@ pub(crate) fn todo_asked() -> impl Strategy<Value = (todo::Ask, Answer)> {
         json!({"type": "Drawn", "drawn": drawn}),
     ])
     .prop_map(|own| json!({"stream": ["a1"], "own": own, "goals": []}));
-    (todo_write(), 0u8..3, any::<bool>(), thirty).prop_map(move |(write, which, ok, thirty)| {
+    (todo_write(), 0u8..5, any::<bool>(), thirty).prop_map(move |(write, which, ok, thirty)| {
         let (ask, done) = match which {
             0 => (todo::Ask::Written { write }, taken.clone()),
             1 => (todo::Ask::Thirty, thirty),
-            _ => (todo::Ask::Undo { of: Verb::Done }, Value::Null),
+            2 => (
+                todo::Ask::Undo {
+                    of: Undone::By(Verb::Done),
+                },
+                Value::Null,
+            ),
+            3 => (
+                todo::Ask::Undo {
+                    of: Undone::LetGo {
+                        row: "r1".to_owned(),
+                    },
+                },
+                Value::Null,
+            ),
+            _ => (todo::Ask::LetGo, json!({})),
         };
         let answer = if ok {
             Answer::Done {

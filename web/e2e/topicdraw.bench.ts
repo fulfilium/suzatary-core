@@ -61,10 +61,10 @@ const WORKER_STEPS = `(() => {
   return steps
 })()`
 
-// The worker's measures of its latest seal, by part (`seal:*`, and the row's read as `row:*`), from its `seal:ready` on.
+// The worker's measures of its latest seal, and of the row's reads (`row:*`) since it began.
 const SEAL_STEPS = `(() => {
-  const all = performance.getEntriesByType("measure").filter((m) => m.name.startsWith("seal:") || m.name.startsWith("row:") || m.name === "write:seal")
-  const begun = all.filter((m) => m.name === "seal:ready").at(-1)?.startTime ?? 0
+  const all = performance.getEntriesByType("measure").filter((m) => m.name.startsWith("row:") || m.name === "write:seal")
+  const begun = all.filter((m) => m.name === "write:seal").at(-1)?.startTime ?? 0
   const steps = {}
   for (const m of all) if (m.startTime >= begun && steps[m.name] === undefined) steps[m.name] = Math.round(m.duration)
   return steps

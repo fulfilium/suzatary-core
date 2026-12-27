@@ -8,23 +8,23 @@ import fulfillment from "../src/todo/fulfillment"
 import { forAll } from "./gen"
 import time from "../src/app/time"
 import type { Rng } from "./gen"
+import type { CurveDrawn, Sample } from "../src/wire/generated/pages"
 import { all, FakeElement } from "./fakedom"
 
 const NOW = 1_790_000_000
 const H = 3600
-
 
 // Values that land on the thresholds and times that repeat (a jump) as often as anything else.
 const genValue = (r: Rng): number => (r.bool(0.2) ? r.pick([0.5, 0.7, 0, 1]) : r.int(1001) / 1000)
 
 // The todo page's thirty days around a now anywhere in a year, the core's run through now: samples before now, now's own,
 // and those after up to the window's end, times repeating (a jump) as often as anything else.
-const genDrawn = (r: Rng): curve.Drawn => {
+const genDrawn = (r: Rng): CurveDrawn => {
   const now = NOW + r.int(365 * 24) * H
   const window = { from: now - 15 * 24 * H, now, to: now + 15 * 24 * H }
   const times = (lo: number, hi: number): number[] =>
     r.array(r.int(15), () => lo + r.int(hi - lo + 1)).sort((a, b) => a - b).flatMap(t => (r.bool(0.1) ? [t, t] : [t]))
-  const at = (t: number): curve.Sample => ({ t, v: genValue(r) })
+  const at = (t: number): Sample => ({ t, v: genValue(r) })
   return { window, past: times(window.from, now - 1).map(at), now: at(now), after: [...times(now, window.to), window.to].map(at), label: "" }
 }
 
@@ -48,10 +48,10 @@ test("law: the line is drawn from the core's knots, every one a vertex in order,
   forAll(300, (r, seed) => {
     const d = genDrawn(r)
     const h = curve.halves(d)
-    const vertex = (p: curve.Sample): [number, number] => [curve.x(d.window, curve.W)(p.t), curve.y(p.v)]
+    const vertex = (p: Sample): [number, number] => [curve.x(d.window, curve.W)(p.t), curve.y(p.v)]
     const drawn = (curve.line(d, time.UTC) as unknown as FakeElement)
     const paths = new Map(all(drawn).filter(e => e.tag === "path").map(e => [e.attrs.get("class"), e.attrs.get("d") ?? ""]))
-    const check = (said: string | undefined, ps: readonly curve.Sample[]): void => {
+    const check = (said: string | undefined, ps: readonly Sample[]): void => {
       assert.ok(said !== undefined, `seed ${seed}`)
       const vs = vertices(said)
       assert.equal(vs.length, ps.length, `seed ${seed}`)
@@ -72,7 +72,7 @@ test("law: the line is drawn from the core's knots, every one a vertex in order,
 test("law: the stroke's colour at a height is the colour of the value there, red at 0 and green at 1", () => {
   assert.equal(curve.y(0), curve.H)
   assert.equal(curve.y(1), 0)
-  const d: curve.Drawn = { window: { from: NOW - 360 * H, now: NOW, to: NOW + 360 * H }, past: [], now: { t: NOW, v: 0.4 }, after: [{ t: NOW + 360 * H, v: 0.9 }], label: "" }
+  const d: CurveDrawn = { window: { from: NOW - 360 * H, now: NOW, to: NOW + 360 * H }, past: [], now: { t: NOW, v: 0.4 }, after: [{ t: NOW + 360 * H, v: 0.9 }], label: "" }
   const els = all(curve.line(d, time.UTC) as unknown as FakeElement)
   const g = els.find(e => e.tag === "linearGradient")
   assert.ok(g !== undefined)

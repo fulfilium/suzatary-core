@@ -21,11 +21,13 @@ use std::collections::{BTreeMap, BTreeSet};
 use prodrome_data::event::Hash;
 use prodrome_data::topo::{linear, reach};
 use serde::{Deserialize, Serialize};
+use ts_rs::TS;
 
 use crate::replica::held::Node;
+use crate::replica::journal::Seen;
 
 /// Why the box refused a node.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, TS)]
 pub enum Refusal {
     /// Posted again once its device is trusted.
     Trust,
@@ -248,8 +250,9 @@ impl Answer {
 }
 
 /// Where a held write stands; `Refused` is for good, in the box's words or those of what it rests on.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(tag = "type")]
+#[ts(rename = "WriteStanding")]
 pub enum Standing {
     Sending,
     AwaitingTrust,
@@ -583,6 +586,28 @@ impl<N: Node> Writes<N> {
             .into_iter()
             .map(|own| &own.node)
             .collect()
+    }
+
+    /// What is known of the write `name` that spells a decision's event, beside rows that landed at
+    /// the epoch `landed` and hold what `held` says: held back from the box, taken by it, or landed:
+    /// the rows hold it, or are the box's later word on it.
+    #[must_use]
+    pub fn seen(&self, name: &Hash, held: impl Fn(&Hash) -> bool, landed: u64) -> Seen {
+        let own = self.get(name);
+        if held(name) || self.forgot(name) || own.is_some_and(|own| own.answer.over(landed)) {
+            return Seen::Landed;
+        }
+        let unsent = self
+            .held()
+            .into_iter()
+            .find(|(node, _)| node.name() == name);
+        match (unsent, own.map(|own| &own.answer)) {
+            (Some((_, standing)), _) => Seen::Unsent { standing },
+            (None, Some(Answer::Taken { .. })) => Seen::Taken,
+            (None, None | Some(Answer::Unsent | Answer::Refused { .. } | Answer::LetGo)) => {
+                Seen::Nowhere
+            }
+        }
     }
 
     /// The answer of each untaken write that rows of the epoch `epoch` hold, as `held` says: the box

@@ -25,9 +25,7 @@ fn typst_msg() -> impl Strategy<Value = typstlist::Msg> {
                 title: String::new()
             },
             answer: Answer::Done {
-                body: Text::printed(
-                    &json!({"type": "Answered", "answer": {"type": "Taken"}, "held": false})
-                )
+                body: Text::printed(&json!({"row": "r1"}))
             },
         })),
     ]

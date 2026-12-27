@@ -560,7 +560,7 @@
           meta.description = "The TypeScript generated from suzatary-${crate}";
         };
         suzatary-pages-ts = browserTs { crate = "pages"; test = "--test boundary -- generates"; files = [ "pages.ts" ]; };
-        suzatary-wasm-ts = browserTs { crate = "wasm"; test = "--lib -- surface::generates"; files = [ "core.ts" "answers.ts" ]; };
+        suzatary-wasm-ts = browserTs { crate = "wasm"; test = "--lib -- surface::generates"; files = [ "core.ts" "answers.ts" "machines.ts" "spoken.ts" ]; };
         # THE FRAMEWORK'S TYPESCRIPT, from its input: the five contract files (`viewtree.ts`, `prosopon.ts`, `components.ts`, `sourcefield.ts`, `tileshost.ts`) that `pages.ts`
         # and the web import, and the page runtime (`web/src/prosopon`) `scripts/web-inputs.sh` puts in the checkout.
         suzatary-framework-ts = prosopon.packages.${system}.prosopon-ts;

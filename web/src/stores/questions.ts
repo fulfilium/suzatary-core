@@ -15,7 +15,7 @@ import type {
 import type { BlockDrawing } from "../wire/generated/wire"
 import type { Dressed, Held, Offset, Streamed, Days, Talk, UnsentRead, Windowed as PageWindow } from "../wire/generated/pages"
 import type { ChainStore, Chains, Core, Beside, Window } from "./core"
-import type { AnsweredBlock, AskedWindow, Drawing, KeyStanding, SyncTold, Withheld } from "../wire/generated/core"
+import type { AnsweredBlock, AskedWindow, Drawing, KeyStanding, Left, SyncTold, Told, Withheld } from "../wire/generated/core"
 import { TITLES_SCOPE, WHOLE_SCOPE, barsToldIn, conversationScope } from "./core"
 import replicasync from "../prodrome/replicasync"
 import {
@@ -66,12 +66,12 @@ import primed from "../app/primed"
 
 export namespace questions {
   // Each act of `chain` the box has not taken or has refused, with the todo it was about; a write that names no todo is no act.
-  const heldIn = (chain: ChainStore): readonly Held[] => {
+  const heldIn = (name: string, chain: ChainStore): readonly Held[] => {
     const read = unsentIn(chain)
     const todos = new Map([...read.acts, ...read.refused].map((a): [string, string] => [a.name, a.todo]))
     return replicasync.held(chain).flatMap((h): readonly Held[] => {
       const todo = todos.get(h.name)
-      return todo === undefined ? [] : [{ store: { type: "Chain", todo }, name: h.name, standing: h.standing }]
+      return todo === undefined ? [] : [{ store: { type: "Chain", chain: name, todo }, name: h.name, standing: h.standing }]
     })
   }
 
@@ -158,7 +158,7 @@ export namespace questions {
     Search: { q: { readonly q: string }; a: SearchPayload }
     // Tells the worker's own reading of what the stores left out; `Told` tells one the page read.
     Left: { q: Record<never, never>; a: null }
-    Told: { q: { readonly reader: string; readonly left: excluded.Told }; a: null }
+    Told: { q: { readonly reader: string; readonly left: Told }; a: null }
     // What this device holds that the box has not taken, over every chain, topic store and own line.
     Owed: { q: Record<never, never>; a: number }
     // Every write of the device the box has not taken or has refused, in every chain and store, read as they stand now.
@@ -174,12 +174,12 @@ export namespace questions {
     // Answered once the lines of the conversations the rounds are in are held; null while what the device holds
     // says no round yet.
     Stream: { q: { readonly chosen: readonly string[]; readonly pages: number }; a: Whole<Worded<Dressed<Streamed>> | null> }
-    // Sealed as this tab's line, read at once and handed over behind the answer: its name and its conversation.
-    Line: { q: { readonly line: storeset.Line; readonly at: string; readonly actor: string }; a: storeset.Told }
+    // Kept in the journal, then sealed as this tab's line and handed over behind the answer: its conversation.
+    Line: { q: { readonly line: storeset.Line; readonly at: string; readonly actor: string }; a: storeset.LineTold }
     Acted: { q: { readonly lines: readonly string[] }; a: null }
     Tap: { q: { readonly proposal: string; readonly tap: storeset.Tap; readonly at: string; readonly actor: string; readonly holdMs: number }; a: null }
     // Kept as this tab's and handed over behind the answer; a change the core refuses fails in its words.
-    Decide: { q: { readonly chosen: decisions.Chosen; readonly at: string; readonly actor: string }; a: string | null }
+    Decide: { q: { readonly chosen: decisions.Chosen; readonly at: string; readonly actor: string; readonly holdMs: number }; a: storeset.Decided }
     // The asks a page draws, as JSON: each as its latest asking stands in the asks store this tab holds.
     Asked: { q: Readonly<Record<never, never>>; a: string }
   }
@@ -197,7 +197,7 @@ export namespace questions {
     | storeset.Said
     | chainsync.Said
     | { readonly type: "Heard"; readonly store: stores.Name; readonly box: storeevents.Frame["box"] }
-    | { readonly type: "Left"; readonly left: excluded.Left }
+    | { readonly type: "Left"; readonly left: Left }
     | { readonly type: "Gone" }
     | { readonly type: "Stale" }
     | { readonly type: "Unloaded"; readonly why: string }
@@ -214,7 +214,7 @@ export namespace questions {
   // `decided` is told the device's decisions once, as the stores are made.
   export const serve = (core: Core, say: (s: Said) => void = () => {}, decided: (d: decisions.T) => void = () => {}): Answering => {
     const leftOut = new core.LeftOut()
-    const told = (reader: string, left: excluded.Told): void => {
+    const told = (reader: string, left: Told): void => {
       const all = toldIn(leftOut, reader, left)
       if (all !== null) say({ type: "Left", left: all })
     }
@@ -366,11 +366,15 @@ export namespace questions {
       return { text: text.object<Dressed<T>>({ read, html: text.printed(html), drawn: text.printed(drawn) }), missing }
     }
 
-    const listed = (c: chainsync.Chain, at: string | null): Listed => {
+    const unsentOf = async (c: chainsync.Chain): Promise<UnsentRead> => {
+      const held = await stores.decisions.undoable(c.name)
+      return { ...unsentIn(c.store), held }
+    }
+    const listed = (c: chainsync.Chain, at: string | null, unsent: UnsentRead): Listed => {
       setNow()
       const untrusted = heldUnder(c)
       if (untrusted === null) return { type: "Unheld" }
-      return { type: "Read", fold: listOf(todosOf(c), at, untrusted, c.name, set), settled: c.store.settled(), unsent: unsentIn(c.store) }
+      return { type: "Read", fold: listOf(todosOf(c), at, untrusted, c.name, set), settled: c.store.settled(), unsent }
     }
 
     const outstanding = (): Outstanding => {
@@ -380,7 +384,8 @@ export namespace questions {
       // The box holds a tap before it performs it, and performs it before it answers it; an ask or a question stays open
       // until its answer.
       const open = stores.unanswered(time.moment())
-      // A held tap has no object to let go of or to hand over, so its row in the journal is its name.
+      // A held tap has no object to let go of or to hand over, so its row in the journal is its name. The
+      // decisions also name each object said to be made here that no store holds yet.
       const waiting = [...held.filter(h => !over(h)).map(h => h.name), ...stores.decisions.unsettled(), ...open.filter(n => !refused.has(n))]
       return { waiting, refused: [...refused] }
     }
@@ -393,11 +398,14 @@ export namespace questions {
         case "Outstanding":
           return null
         case "List":
-          return reading(q.chain, c => listed(c, q.at))
+          return chains.ready(q.chain).then(async c => {
+            const unsent = await unsentOf(c)
+            return readAll(() => listed(c, q.at, unsent))
+          })
         case "Fold":
           return http.checked(primed.fold(q.chain), payload.FoldPayload, q.early)
         case "Unsent":
-          return chains.ready(q.chain).then(c => unsentIn(c.store))
+          return chains.ready(q.chain).then(unsentOf)
         case "Exchange":
           return chains.exchange(q.chain)
         case "ResetChain":
@@ -505,7 +513,7 @@ export namespace questions {
             stores.owed(),
           ]).then(([a, b]) => a + b)
         case "Held":
-          return Promise.all([Promise.all(chains.held().map(c => chains.ready(c.name))), stores.decisions.held()]).then(([cs, decided]) => [...cs.flatMap(c => heldIn(c.store)), ...stores.held(), ...decided])
+          return Promise.all([Promise.all(chains.held().map(c => chains.ready(c.name))), stores.decisions.held()]).then(([cs, decided]) => [...cs.flatMap(c => heldIn(c.name, c.store)), ...stores.held(), ...decided])
         case "Blocks":
           return blocks.get(q.keys)
         case "KeepBlocks":
@@ -547,7 +555,7 @@ export namespace questions {
         case "Tap":
           return stores.tap(q.proposal, q.tap, q.at, q.actor, q.holdMs).then(() => null)
         case "Decide":
-          return stores.decide(q.chosen, q.at, q.actor)
+          return stores.decide(q.chosen, q.at, q.actor, q.holdMs)
         case "Asked":
           return stores.asked()
       }

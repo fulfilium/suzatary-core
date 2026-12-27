@@ -6,6 +6,7 @@ import assert from "node:assert/strict"
 
 import decisions from "../src/stores/decisions"
 import type { journal } from "../src/prodrome/journal"
+import type { Seen } from "../src/wire/generated/machines"
 import data from "../src/algebra/data"
 import once from "../src/algebra/once"
 import { core } from "./core"
@@ -97,7 +98,7 @@ class Tab {
     this.of = decisions.of(core, at => this.lends(at, restored), () => w.now)
   }
 
-  sight = (name: string): journal.Seen => {
+  sight = (name: string): Seen => {
     if (this.memory.box.has(name)) return { type: "Landed" }
     const own = this.memory.own.get(name)
     if (own === undefined) return { type: "Nowhere" }
@@ -127,18 +128,11 @@ class Tab {
       restored,
       landed: () => this.memory.heard,
       seen: names => JSON.stringify((JSON.parse(names) as readonly string[]).map(this.sight)),
-      planner: async decision => {
-        if (w.chance(0.1)) throw new Error("the store does not read")
-        return lost => {
-          if (w.chance(0.1)) throw new Error("the core refuses")
-          return lost.length > 0 ? lost : eventsOf(decision)
-        }
-      },
-      own: async (events, named) => {
+      planner: decisions.planned(async (events, named) => {
         const made = events.map(event => ({ name: `object ${w.made.size + events.indexOf(event)}`, event }))
         for (const m of made) w.made.set(m.name, m.event)
         if (w.chance(0.1)) return died()
-        if (!(await named(made.map(m => m.name)))) return { type: "Signed", made: [] }
+        if (!(await named(made.map(m => m.name)))) return
         w.between()
         if (w.chance(0.1)) return died()
         if (w.chance(0.1)) throw new Error("the disk is full")
@@ -147,8 +141,13 @@ class Tab {
         w.log = { ...w.log, own }
         this.memory = w.log
         if (w.chance(0.1)) return died()
-        return { type: "Signed", made: events }
-      },
+      }, async decision => {
+        if (w.chance(0.1)) throw new Error("the store does not read")
+        return lost => {
+          if (w.chance(0.1)) throw new Error("the core refuses")
+          return lost.length > 0 ? lost : eventsOf(decision)
+        }
+      }),
       mine: names => names.forEach(name => this.mine.add(name)),
       ...(at.type === "Inbox" ? { ended: (decision: string) => w.ended.has(core.decision_subject(decision)) } : {}),
     }
@@ -218,10 +217,10 @@ test("law: a_decision_is_spelled_once_and_never_lost, through any keeps, settlin
       const step = r.pick(["Topic", "Ask", "Answer", "Settle", "Settle", "Settle", "Settle", "Post", "Post", "Deliver", "Deliver", "Receive", "Pull", "Pull", "Pull", "Reset", "Reset", "LetGo", "LetGoRow", "Reload", "Wait", "Release", "Freeze", "End"] as const)
       switch (step) {
         case "Topic":
-          await learned(t, () => t.of.decide({ type: "Topic", write: { type: r.pick(["Add", "Remove"] as const), target: r.pick(TARGETS), topic: `t${(n += 1)}` } }, at, "owner"))
+          await learned(t, () => t.of.decide({ type: "Topic", write: { type: r.pick(["Add", "Remove"] as const), target: r.pick(TARGETS), topic: `t${(n += 1)}` } }, at, "owner", r.pick([0, 5])))
           break
         case "Ask":
-          await learned(t, () => t.of.decide({ type: "Ask", ask: { type: "Register", platform: "ios", token: `k${(n += 1)}` } }, at, "owner"))
+          await learned(t, () => t.of.decide({ type: "Ask", ask: { type: "Register", platform: "ios", token: `k${(n += 1)}` } }, at, "owner", 0))
           break
         case "Answer":
           await learned(t, () => t.of.answer(r.pick(CARDS), { type: "Dismiss", reason: `r${(n += 1)}` }, at, "owner", r.pick([0, 5])))
@@ -297,7 +296,7 @@ test("law: a_decision_is_spelled_once_and_never_lost, through any keeps, settlin
 
 const TOPIC: decisions.Place = { type: "Topics" }
 const choose = async (t: Tab): Promise<string> =>
-  (await t.of.decide({ type: "Topic", write: { type: "Add", target: "round:c/1", topic: "garden" } }, "2026-01-01T00:00:00", "owner")).id
+  (await t.of.decide({ type: "Topic", write: { type: "Add", target: "round:c/1", topic: "garden" } }, "2026-01-01T00:00:00", "owner", 0)).id
 const quiet = (seed: number): World => {
   const w = new World(rng(seed))
   w.faults = false
@@ -318,7 +317,25 @@ test("a settling that finds the lock taken asks to be tried again, and the next 
   assert.deepEqual(await t.of.settle(TOPIC), { spelled: 0, again: false })
 })
 
-test("a decision is told as waiting until its row goes, also where the store did not keep its objects or already holds them", async () => {
+test("a decision spelled whole is spelled once more, and only once, when one of its objects is lost and the others stand", async () => {
+  const w = quiet(2)
+  const own = (without: readonly string[]): void => void (w.log = { ...w.log, own: new Map([...w.log.own].filter(([n]) => !without.includes(n))) })
+  class Whole extends Tab {
+    override readonly of = decisions.of(core, at => ({ ...this.lends(at, once.of(async () => {})), whole: async names => (own(names), void (this.memory = w.log)) }), () => w.now)
+  }
+  const t = new Whole(w)
+  await t.of.decide({ type: "Topic", write: { type: "Add", target: "round:c/1", topic: "gardens" } }, "2026-01-01T00:00:00", "owner", 0)
+  await t.of.settle(TOPIC)
+  const events = [...w.log.own.values()].map(o => o.event)
+  assert.ok(events.length > 1, "a decision of several objects")
+  own([[...w.log.own.keys()][0] ?? ""])
+  assert.deepEqual(await t.of.settle(TOPIC), { spelled: 1, again: false })
+  assert.deepEqual(await t.of.settle(TOPIC), { spelled: 0, again: false })
+  assert.deepEqual([...w.log.own.values()].map(o => o.event), events)
+  assert.deepEqual(w.rows().map(e => e.spelled.map(s => s.name)), [[...w.log.own.keys()]])
+})
+
+test("a decision is told as waiting until its row goes, and beside it each object it names until the store holds that object", async () => {
   const w = quiet(4)
   const t = new Tab(w)
   const id = await choose(t)
@@ -328,9 +345,12 @@ test("a decision is told as waiting until its row goes, also where the store did
     if (told.length === 1) throw new Error("the disk is full")
   }
   assert.deepEqual(await t.of.settle(TOPIC), { spelled: 0, again: true })
-  assert.deepEqual(t.of.unsettled(), [id])
+  const named = (): readonly string[] => w.rows().flatMap(e => e.spelled.map(s => s.name))
+  const first = named()
+  assert.equal(first.length, 1)
+  assert.deepEqual(t.of.unsettled(), [id, ...first])
   assert.deepEqual(await t.of.settle(TOPIC), { spelled: 1, again: false })
-  assert.deepEqual(told, [[id], [id]])
+  assert.deepEqual(told, [[id, ...first], [id, ...named()]])
   assert.deepEqual(t.of.unsettled(), [id])
   t.post()
   w.deliver()
