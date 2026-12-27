@@ -126,7 +126,6 @@ enum Shown<'a> {
     Unconfirmed,
     NoPage,
     Kept,
-    /// The box is still compiling this text.
     OnItsWay,
     Undrawn,
 }
@@ -172,11 +171,7 @@ enum Deferring {
 enum Thirty {
     Unasked,
     Asked(i64),
-    /// Stays drawn while a later ask, at `at`, is on its way.
-    Answered {
-        at: i64,
-        said: Result<Days, String>,
-    },
+    Answered { at: i64, said: Result<Days, String> },
 }
 
 #[derive(Debug, Clone)]
@@ -426,7 +421,6 @@ impl Model {
         }
     }
 
-    /// A curve that is drawn stands until the answer.
     fn sample(&mut self, at: i64) -> Vec<Fx> {
         match &mut self.thirty {
             Thirty::Answered { at: last, .. } => *last = at,
@@ -1047,7 +1041,6 @@ impl Model {
         }
     }
 
-    /// What stands under a field whose text the box refused to draw.
     fn undrawn(&self, e: &Entry, key: Option<&str>) -> Option<Node<Msg>> {
         matches!(self.shown(e, key), Shown::Undrawn).then(|| told("", UNDRAWN))
     }
@@ -1356,7 +1349,6 @@ impl Model {
         })
     }
 
-    /// The title of a todo of this chain, or its id until the fold is read.
     fn titled(&self, todo: &str) -> String {
         let entry = match &self.fold {
             Reading::Val { v: Some(f) } => f.entry(todo),
@@ -1365,7 +1357,6 @@ impl Model {
         entry.map_or_else(|| todo.to_owned(), headline)
     }
 
-    /// What happens to each goal if the person does the todo, and if they do not.
     fn goals(&self, e: &Entry, candidates: &[Work]) -> Option<Node<Msg>> {
         let (_, rest) = candidates.split_first()?;
         let only_due = candidates.iter().all(|work| work.goals.is_empty());

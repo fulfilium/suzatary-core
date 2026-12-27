@@ -27,15 +27,12 @@ use crate::runtime::{AppEffect, Keys, Local, Reach, Register};
 use prosopon::{answered, read};
 use viewtree::Answer;
 
-/// The field's name, for the box's focus and its label.
 pub(crate) const FIELD: &str = "compose";
 
-/// The box grows with its words to this many lines and then scrolls.
 const LINES: Unkeyed = Unkeyed::Lines {
     most: NonZeroU8::new(6).unwrap(),
 };
 
-/// The most files one turn holds, as the box takes it.
 const MAX_FILES: usize = suzatary_lines::secretary::lines_rule::MAX_ATTACHMENTS_PER_TURN;
 
 /// A file the device holds for the box (`Local::Uploads`): `preview` draws it before the box has it.
@@ -64,7 +61,6 @@ pub struct Uploads {
     pub(crate) files: Vec<OnDevice>,
 }
 
-/// What a Send asks.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Mode {
     Asking,
@@ -90,14 +86,12 @@ enum How {
 pub(crate) struct Sent {
     pub(crate) text: String,
     pub(crate) references: Vec<String>,
-    /// Kept on the box.
     pub(crate) files: Vec<AttachmentRow>,
     /// Each file the box answered an upload with, in `files`' order: what a tab seals into its turn.
     pub(crate) attachments: Vec<serde_json::Value>,
     pub(crate) mode: Mode,
 }
 
-/// A file the box is asked to keep private.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Asking(pub AttachmentId);
 
@@ -184,7 +178,6 @@ pub(crate) struct Composer {
     kept: BTreeMap<String, serde_json::Value>,
     mode: Mode,
     device: Vec<OnDevice>,
-    /// The withheld files the owner asked the box to keep private, until it answers.
     keeping: BTreeSet<String>,
     others: Vec<Question>,
     /// A question sent and not sealed yet: its words stay in the box until the tab has kept its
@@ -593,14 +586,12 @@ impl Composer {
         vec![Out::Send(sent)]
     }
 
-    /// The box's answer to keeping `ask`'s file private: the file as the turn now holds it.
     pub(crate) fn answered(&mut self, ask: &Asking, a: Answer) -> Vec<Out> {
         self.tracked(|c| c.answer(ask, a))
     }
 
     fn answer(&mut self, ask: &Asking, a: Answer) -> Vec<Out> {
         let id = ask.0.to_string();
-        // A file dropped meanwhile is no longer asked for.
         if !self.keeping.remove(&id) {
             return Vec::new();
         }
@@ -626,7 +617,6 @@ const fn focus() -> Out {
     Out::Focus
 }
 
-/// Each attachment by the hash it names.
 fn by_id<'a>(
     attachments: impl IntoIterator<Item = &'a serde_json::Value>,
 ) -> BTreeMap<String, serde_json::Value> {
@@ -682,14 +672,12 @@ fn previewed<M>(f: &AttachmentRow, preview: Option<&str>) -> Node<M> {
     }
 }
 
-/// The keys the page answers: Escape stops a round, ↑ in an empty box edits a question.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub(crate) struct Affords {
     pub stop: bool,
     pub edit: bool,
 }
 
-/// What a key press in the box needs to know.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct Pressing {
     keys: Keys,

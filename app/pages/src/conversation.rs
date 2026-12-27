@@ -65,7 +65,6 @@ pub enum At {
     Panel { about: String },
 }
 
-/// Where the conversation is drawn.
 #[derive(Debug, Clone)]
 enum Stands {
     Page,
@@ -93,9 +92,7 @@ pub enum Hold {
     Draft,
     Uploads,
     Scroll,
-    /// The shelf of places this device keeps.
     Shelf,
-    /// Where the box last rested.
     Rested,
     Late,
 }
@@ -105,17 +102,11 @@ viewtree::kinded!(Hold: Window, Block, Card, Asks, Titles, Subject, Draft, Uploa
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Ask {
     Said(Box<Spoken>),
-    /// A regenerate sealed in the tab.
     Regenerate,
-    /// A stop sealed in the tab.
     Stop,
-    Rename {
-        title: String,
-    },
+    Rename { title: String },
     Forget(u64),
-    /// An erasure of the line named, sealed in the tab.
     Erase(String),
-    /// The person acted on refused own lines' words.
     Acted,
     Card(card::Asking),
     Composer(composer::Asking),
@@ -144,7 +135,6 @@ impl From<&composer::Sent> for Spoken {
     }
 }
 
-/// What the composer takes back of a question refused: its words, chips and mode, no files.
 impl From<Spoken> for composer::Sent {
     fn from(spoken: Spoken) -> Self {
         composer::Sent {
@@ -368,7 +358,6 @@ impl FromStr for Folded {
     }
 }
 
-/// How many folds of one conversation the reader can have set at once.
 const FOLDS: usize = 256;
 
 #[derive(Debug, Clone)]
@@ -388,12 +377,9 @@ pub enum Msg {
     Forget(u64),
     Rename,
     Renamed(String),
-    /// The rename asked with the field's words, or let go.
     Named(Option<String>),
     Copy(String),
-    /// The person let a refused own line's words go, by its name.
     Dismissed(String),
-    /// Hide pressed beside a page.
     Hide,
     Flip(Folded),
 }
@@ -481,7 +467,6 @@ fn running(m: &Model) -> bool {
     payload(m).is_some_and(|p| p.state != ConversationState::Idle)
 }
 
-/// The question the box would ask again in the composer, named by its line: what ↑ and Edit do.
 fn edit(m: &mut Model) -> Vec<Effect> {
     let Some((q, line)) = again(m).and_then(|q| Some((q.clone(), line_of(m, q.index)?))) else {
         return Vec::new();
@@ -490,7 +475,6 @@ fn edit(m: &mut Model) -> Vec<Effect> {
     composed(m, outs)
 }
 
-/// The question the box would ask again: what ↑ and Edit bring back.
 fn again(m: &Model) -> Option<&TurnRow> {
     let p = payload(m)?;
     if p.state != ConversationState::Idle {
@@ -585,7 +569,6 @@ impl Program for Conversation {
 
     fn subscriptions(m: &Model) -> Listening<Hold, Ask, Stream> {
         let [places, resting] = Restore::watching();
-        // Each block of the answer streaming in is rendered by the box, and only while it streams.
         let rendered = m.landing.blocks().iter().map(|(sha, _)| {
             hold(
                 Hold::Block(sha.clone()),
@@ -909,7 +892,6 @@ fn clock_off(m: &Model) -> Option<Node<Msg>> {
     })
 }
 
-/// The device lets the words of the refused own lines `lines` go: the person acted on them.
 fn acted(lines: Vec<String>) -> Effect {
     Effect::Other(AppEffect::Core {
         ask: Ask::Acted,
@@ -923,7 +905,6 @@ fn drawn_lines(m: &Model) -> Vec<String> {
     payload(m).map(|p| p.lines.clone()).unwrap_or_default()
 }
 
-/// The question the box would ask again, asked again as it was, by its line.
 fn regenerate(m: &Model) -> Vec<Effect> {
     again(m)
         .and_then(|q| line_of(m, q.index))
@@ -1088,7 +1069,6 @@ fn hear_asks(m: &mut Model, reading: Reading<Answer>) -> Vec<Effect> {
     }
 }
 
-/// The lines the shell says are still on their way.
 fn hear_late(m: &mut Model, reading: Reading<Answer>) -> Vec<Effect> {
     if let Reading::Val { v } = read::<Vec<String>>(reading) {
         m.late = v;
@@ -1154,14 +1134,12 @@ fn landed(m: &mut Model, restoring: Option<Restoring>) -> Vec<Effect> {
     effects
 }
 
-/// The shelf follows what is open: the folds, and the details of the cards.
 fn folded(m: &mut Model) -> Vec<Effect> {
     let mut names = m.folds.open_names();
     names.extend(m.cards.open_names());
     m.restore.opened(names)
 }
 
-/// The folds the reader set stand for the rounds and turns the page holds now.
 fn follow_folds(m: &mut Model) {
     let Held::Loaded { grouped, .. } = &m.held else {
         return;
@@ -1329,7 +1307,6 @@ fn rounds_held(m: &Model) -> usize {
     }
 }
 
-/// The bytes of the words the `i`-th round held draws, its turns' (`slices::WORDS`).
 fn round_words(held: &Held, i: usize) -> usize {
     match held {
         Held::Loaded { grouped, .. } => grouped.rounds.get(i).map_or(0, |s| {
@@ -1349,7 +1326,6 @@ fn round_words(held: &Held, i: usize) -> usize {
     }
 }
 
-/// Asks the next slice while rounds are left; after the last, moves the box.
 fn drawn(m: &mut Model) -> Vec<Effect> {
     if !m.shown.whole(rounds_held(m)) {
         return Vec::new();
@@ -1518,7 +1494,6 @@ fn away(m: &Model) -> bool {
         && m.sent.is_none()
 }
 
-/// The model's name is only a tooltip.
 fn head(m: &Model) -> Node<Msg> {
     let model = payload(m)
         .map(|p| p.model.clone())
@@ -1571,7 +1546,6 @@ fn panel_header(m: &Model, about: Option<&Reference>) -> Node<Msg> {
     ] }
 }
 
-/// Whether `by`, the actor an act names, is the person reading.
 fn reader(m: &Model, by: &str) -> bool {
     m.context.actor.as_deref() == Some(by)
 }
@@ -1771,13 +1745,11 @@ fn taken_back(m: &mut Model) -> Vec<Effect> {
     effects
 }
 
-/// Each refusal the person has not acted on, with its words to copy or let go.
 fn refusals(m: &Model) -> Node<Msg> {
     let waiting = payload(m).map_or(&[][..], |p| p.waiting.as_slice());
     refused::view(waiting, Msg::Copy, Msg::Dismissed)
 }
 
-/// Erase on a turn, and its confirm. The turn is drawn erased as the tab's own line folds.
 fn erase(m: &Model, t: &TurnRow) -> Node<Msg> {
     let parts = if m.erasing == Some(t.index) {
         let key = Folded::Erasing(t.index);
@@ -1943,7 +1915,6 @@ fn family(verb: &str) -> &str {
     }
 }
 
-/// `41 s`, `2 min`, `2 min 5 s`.
 fn elapsed(ms: i64) -> String {
     let seconds = ms / 1000;
     match (seconds / 60, seconds % 60) {
@@ -2327,7 +2298,6 @@ fn answered_said(m: &mut Model, spoken: Spoken, refused: Option<String>) -> Vec<
         });
         return effects;
     }
-    // A question kept in the tab: its words leave the box now.
     let outs = m.composer.sealed();
     let mut effects = composed(m, outs);
     match payload_turn(m, &spoken.text) {
@@ -2401,17 +2371,14 @@ mod tests {
         window_waiting(turns, &json!([]))
     }
 
-    /// [`window`], with `waiting` the payload's own lines the box has not taken yet.
     fn window_waiting(turns: usize, waiting: &serde_json::Value) -> Msg {
         window_in(turns, waiting, "idle")
     }
 
-    /// [`window_waiting`] in conversation state `state`, its last turn queued where it is not idle.
     fn window_in(turns: usize, waiting: &serde_json::Value, state: &str) -> Msg {
         window_again(turns, waiting, state, &serde_json::Value::Null)
     }
 
-    /// [`window_in`], `again` the turn the box would ask again.
     fn window_again(
         turns: usize,
         waiting: &serde_json::Value,
@@ -2421,7 +2388,6 @@ mod tests {
         window_with_files(turns, waiting, state, again, 0)
     }
 
-    /// [`window_again`], the last turn holding `files` files.
     fn window_with_files(
         turns: usize,
         waiting: &serde_json::Value,
@@ -2672,7 +2638,6 @@ mod tests {
             .collect()
     }
 
-    /// The names of the lines of `turns` turns, as [`window_in`] draws them.
     fn drawn(turns: usize) -> Vec<String> {
         (0..turns).map(|i| format!("{i:064x}")).collect()
     }
@@ -2866,12 +2831,10 @@ mod tests {
         effects.iter().any(|e| matches!(e, Effect::Scroll { .. }))
     }
 
-    /// Whether the page waits for a frame to draw its next slice.
     fn slicing(rt: &Runtime<Conversation>) -> bool {
         rt.active().get(&Slot::Asked(Ask::Slice)).is_some()
     }
 
-    /// `msg` stepped, and every slice it asks for answered: what the page asks once it is drawn.
     fn stepped(rt: &mut Runtime<Conversation>, msg: Msg) -> Vec<Effect> {
         let mut out = rt.step(msg).1;
         while slicing(rt) {
