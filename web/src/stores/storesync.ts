@@ -93,7 +93,7 @@ export namespace storesync {
   type Streamed = questions.Answer<"Stream"> extends questions.Whole<infer A> ? A : never
   export const streamed = (chosen: readonly string[], pages: number, lane: lanes.Lane): Promise<remote.Stood<Streamed>> => over({ type: "Stream", chosen, pages }, true, lane).then(s => remote.restood(s, held))
 
-  // `line` sealed by the worker as this tab's actor, read at once and handed to the box: its name and conversation,
+  // `line` sealed by the worker as this tab's actor, read at once and handed to the box: its conversation,
   // answered once the box holds a line that begins a conversation, and at once for a rename. A refusal is thrown in
   // the box's words.
   export const seal = async (line: storeset.Line, at: string): Promise<storeset.Told> => {

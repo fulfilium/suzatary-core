@@ -1,7 +1,7 @@
 // Every store the tab holds, in the core's worker: their pulls, the hand-over of what this tab wrote, its refusals,
 // and what moved. The page holds none of it.
 
-import { CoreError, unansweredOf } from "./core"
+import { unansweredOf } from "./core"
 import type { AskStore, Core, Lines, ObjectStore, Proposals, Sealed, Todos, TopicReading, TopicStore } from "./core"
 import type { BarLine, SyncEvent, SyncTold } from "../wire/generated/core"
 import type excluded from "./excluded"
@@ -19,7 +19,6 @@ import written from "./written"
 import last from "../algebra/last"
 import lo from "../algebra/lo"
 import once from "../algebra/once"
-import serial from "../algebra/serial"
 import type rendered from "../app/rendered"
 import storereads from "../wire/storereads"
 import type { Held, HeldStore, Sealing } from "../wire/generated/pages"
@@ -44,8 +43,8 @@ export namespace storeset {
 
   // A line this tab seals, as a page asks it.
   export type Line = Sealing
-  // What a seal tells the page of it: its name, and its conversation, a new one's the id of its opening line.
-  export type Told = Pick<Sealed, "name" | "conversation">
+  // What a seal tells the page: its conversation, a new one's the id of its opening line.
+  export type Told = Pick<Sealed, "conversation">
   // What the owner asked of a card by tapping it, as the core's `TapAnswer` spells it.
   // A typed value is sealed to the card's key `to` when the tap is made, so no object holds it in the clear.
   export type Tap =
@@ -60,7 +59,7 @@ export namespace storeset {
   const SCOPES: { readonly [S in Scope]: readonly stores.Name[] } = { Inbox: ["inbox"], Asks: ["asks"], Stream: ["lines", "topics", "topic-aliases"], All: stores.NAMES }
   const SCOPE_NAMES: readonly Scope[] = ["Inbox", "Asks", "Stream", "All"]
 
-  const Unsent = d.json(d.arr(d.arr(d.obj<{ hash: string; literal: string; keys: readonly string[] }>({ hash: d.str, literal: d.str, keys: d.arr(d.str) }))))
+  const Unsent = d.arr(d.arr(d.obj<{ hash: string; literal: string; keys: readonly string[] }>({ hash: d.str, literal: d.str, keys: d.arr(d.str) })))
 
   // The topic stores this tab writes.
   const WRITTEN: readonly ["topics", "topic-aliases"] = ["topics", "topic-aliases"]
@@ -199,7 +198,8 @@ export namespace storeset {
         moved: conversations => {
           say({ type: "Moved", conversations })
           writes.heard("lines")
-          void reseal().catch(failed(LINE))
+          settling({ type: "Lines" })
+          if (strandedIn(held).length > 0) void restart("lines").catch(failed(LINE))
         },
         came: (conversations, whole) => say({ type: "Came", conversations, whole }),
         replaced: replaced("lines"),
@@ -253,14 +253,14 @@ export namespace storeset {
       topics: entry("topics", { type: "Topics" }),
       "topic-aliases": entry("topic-aliases", { type: "TopicAliases" }),
       // The lines take their turns in their own engine and under the device's lock (`ownlines`).
-      lines: { noun: LINE, store: held, exclusive: f => f(), stepped: lines.ownStepped, post: post("lines"), ready: uploads.ready, signs: () => "Signs", told: { seen: keys => ownlines.seen(core, keys), told: ownlines.told } },
+      lines: { noun: LINE, store: held, exclusive: f => f(), stepped: lines.ownStepped, post: post("lines"), ready: uploads.ready, signs: () => "Signs", settle: settledIn({ type: "Lines" }), told: { seen: keys => ownlines.seen(core, keys), told: ownlines.told } },
       inbox: { noun: TAP, store: proposals, exclusive: inbox.engine.exclusive, stepped: step => inbox.engine.stepped(step), post: post("inbox"), signs: () => "Signs", settle: settledIn({ type: "Inbox" }), drawn: true },
       asks: { noun: ASK, store: asks.store, exclusive: asks.sync.exclusive, stepped: step => asks.sync.stepped(step), post: post("asks"), signs: () => "Signs", settle: settledIn({ type: "Asks" }), drawn: true },
     }
     const writes = written.of<stores.Written>(core, name => entries[name], why => say({ type: "Refused", why }), names => say({ type: "Wrote", names }))
     const inboxWhole = decisions.fetches(inbox.whole, inbox.lacking)
     // An answer and an ask are one event each, whatever the store holds.
-    const oneEvent: decisions.Lends["planner"] = decision => Promise.resolve(lost => (lost.length > 0 ? lost : [core.decision_event(decision)]))
+    const oneEvent = (decision: string): Promise<(lost: readonly string[]) => readonly string[]> => Promise.resolve(lost => (lost.length > 0 ? lost : [core.decision_event(decision)]))
     // A change of a topic is planned over the reading of both topic stores, so it settles once both are read.
     const topicLends = (name: TopicName): decisions.Lends => {
       const { store, sync } = topicStores[name]
@@ -269,11 +269,10 @@ export namespace storeset {
         restored: { get: () => Promise.all(WRITTEN.map(n => topicStores[n].sync.sync.restored.get())).then(() => undefined) },
         landed: () => WRITTEN.every(n => topicStores[n].sync.sync.landed()),
         seen: names => store.seen(names),
-        own: (events, named) => writes.own(name, store, events, named, frame => sync.kept(frame)),
-        planner: async decision => {
+        planner: decisions.planned((events, named) => writes.own(name, written.appended(store, events), named, frame => sync.kept(frame)), async decision => {
           const { reading } = topicsNow()
           return () => d.orThrow("a topic plan", reading.spell(decision), d.arr(d.str))
-        },
+        }),
       }
     }
     const lends: { readonly [T in decisions.Lone["type"]]: decisions.Lends } = {
@@ -282,20 +281,19 @@ export namespace storeset {
         restored: inbox.engine.sync.restored,
         landed: inbox.engine.sync.landed,
         seen: names => proposals.seen(names),
-        own: async (events, named) => {
-          inboxWhole.readsWhole()
-          return writes.own("inbox", proposals, events, named, frame => inbox.engine.kept(frame))
-        },
         // A vouch is signed over the registration the first chain holds, by this device's own key. It is planned under
         // the inbox's lock, so it asks the box for nothing.
-        planner: async decision => {
+        planner: decisions.planned(async (events, named) => {
+          inboxWhole.readsWhole()
+          return writes.own("inbox", written.appended(proposals, events), named, frame => inbox.engine.kept(frame))
+        }, async decision => {
           if (decisions.chose(decision) !== "Vouch") return oneEvent(decision)
           const todos = await chains.first()
           const key = await signer.held()
           if (key.type !== "Held") throw new Error(`this browser cannot sign (${key.e})`)
           const signature = await signer.sign(key.key, todos.vouching(decision))
           return lost => (lost.length > 0 ? lost : [core.vouched(decision, key.key.public, signature)])
-        },
+        }),
         ended: decision => proposals.card_ended(decision),
       },
       Asks: {
@@ -303,12 +301,39 @@ export namespace storeset {
         restored: asks.sync.sync.restored,
         landed: asks.sync.sync.landed,
         seen: names => asks.store.seen(names),
-        own: (events, named) => writes.own("asks", asks.store, events, named, frame => asks.sync.kept(frame)),
-        planner: oneEvent,
+        planner: decisions.planned((events, named) => writes.own("asks", written.appended(asks.store, events), named, frame => asks.sync.kept(frame)), oneEvent),
         waits: decision => asks.store.waits_for(decision),
       },
       Topics: topicLends("topics"),
       TopicAliases: topicLends("topic-aliases"),
+      Lines: {
+        // The device's row is read into the core first, under the lock its writers take.
+        turn: async f => {
+          const turn = await ownlines.granted(ownlines.LOCK, async () => {
+            await lines.ownNow()
+            return f()
+          })
+          return turn === null ? { type: "Busy" } : { type: "Ran", did: turn.ran }
+        },
+        restored: lines.engine.sync.restored,
+        landed: lines.engine.sync.landed,
+        seen: names => held.seen(names),
+        // A line is sealed whole each time it is spelled, with new keys. A conversation this tab does not hold is one a
+        // pull may bring, so that decision waits; any other refusal is the core's word on it.
+        planner: async decision => {
+          const sealed = await lo.of((async () => held.seal(decision, crypto.getRandomValues(new Uint8Array(ENTROPY))))())
+          if (sealed.type === "Error") return () => { throw new Error(sealed.e) }
+          const line = sealed.v
+          if (line.type === "Unheld") {
+            const why = line.why
+            line.free()
+            throw new Error(why)
+          }
+          const names = d.orThrow("a sealed line's names", line.names, d.arr(d.str))
+          const made: written.Made = { names, unsigned: names, writing: signatures => held.writing(line, JSON.stringify(signatures)) }
+          return () => ({ events: names, own: named => writes.own("lines", made, named, lines.ownTaken).finally(() => line.free()) })
+        },
+      },
     }
     // What a person decided, kept before any store is read; each store settles its kept decisions before every hand-over,
     // and again whenever it hears the box, so a decision no object spells yet is spelled as soon as its store reads.
@@ -404,130 +429,60 @@ export namespace storeset {
 
     // The writes that wait on what the box no longer holds, read from the store as it stands. A write that is only unsent is
     // left alone: once let go it is sent only if it is written again.
-    const Stranded = d.json(d.arr(d.str))
-    const strandedIn = (store: { readonly stranded: () => string }): readonly string[] => {
-      const stranded = Stranded(store.stranded())
-      if (stranded.type === "Error") throw new CoreError(`a store's stranded writes: unexpected shape (${stranded.e})`)
-      return stranded.v
-    }
+    const strandedIn = (store: { readonly stranded: () => string }): readonly string[] =>
+      d.orThrow("a store's stranded writes", store.stranded(), d.arr(d.str))
     const strandedUnsent = (store: { readonly unsent: () => string; readonly stranded: () => string }): readonly string[] => {
-      const posts = Unsent(store.unsent())
-      if (posts.type === "Error") throw new CoreError(`a store's unsent objects: unexpected shape (${posts.e})`)
-      const unsent = new Set(posts.v.flatMap(piece => piece.map(o => o.hash)))
+      const unsent = new Set(d.orThrow("a store's unsent objects", store.unsent(), Unsent).flatMap(piece => piece.map(o => o.hash)))
       return strandedIn(store).filter(n => unsent.has(n))
     }
 
     // What a person decided is kept in the journal, which spells each into its store. Once the store's new
     // epoch is whole, the stranded objects are let go, and the journal spells their decisions again over the new reading; a
     // decision whose target the new epoch no longer holds is refused with the box's sentence (`decisions`).
-    const restart = async (name: Exclude<stores.Written, "lines">): Promise<void> => {
+    // A stranded line is let go only where the journal holds its decision: one an older build kept has none, so it is
+    // posted, and the box's refusal shows it with its words.
+    const restart = async (name: stores.Written): Promise<void> => {
       await readies.All.get()
-      const { store, sync } = { inbox: { store: proposals, sync: inbox.engine }, asks, ...topicStores }[name]
-      await sync.exclusive(async () => {
-        const stranded = strandedUnsent(store)
-        if (stranded.length > 0) await sync.kept(store.let_go(JSON.stringify(stranded)))
-      })
+      if (name === "lines")
+        await ownlines.device(ownlines.LOCK, async () => {
+          await lines.ownNow()
+          const named = await decided.names({ type: "Lines" })
+          const stranded = strandedIn(held).filter(n => named.has(n))
+          if (stranded.length > 0) await lines.ownTaken(held.let_go(JSON.stringify(stranded)))
+        })
+      else {
+        const { store, sync } = { inbox: { store: proposals, sync: inbox.engine }, asks, ...topicStores }[name]
+        await sync.exclusive(async () => {
+          const stranded = strandedUnsent(store)
+          if (stranded.length > 0) await sync.kept(store.let_go(JSON.stringify(stranded)))
+        })
+      }
       // A hand-over settles the kept decisions first, so what was let go is spelled again and posted with the rest.
       await writes.handOver(name)
     }
 
-    // The lines this tab sealed and the box has not taken, as they were asked, are kept in the device's row beside their
-    // records. A later epoch of the lines holds none of what they rest on, so each stranded one is let go, as a line the box
-    // refused for good is, and sealed again over the new reading, in order. Only a line that rests on a line the box no
-    // longer holds is sealed again: one whose parents stayed may be on its way, and no question is asked twice.
-    // Read from the state at every move of the lines, so it holds whichever of the epoch and the device's records comes last,
-    // one run at a time, so two moves in a row claim no ask twice where the device's lock is not had.
-    const reseal = serial.of(async (): Promise<void> => {
-      if (strandedIn(held).length === 0) return
-      await readies.All.get()
-      // Claimed under the device's lock, over the row as it stands: an ask another tab claimed is let go here already.
-      const live = await ownlines.device(ownlines.LOCK, async () => {
-        await lines.ownNow()
-        const records = await ownlines.kept()
-        if (records.type === "Error") throw new CoreError(`the device's own lines do not read: ${records.e}`)
-        const live = ownlines.askedOf(core, records.v, strandedIn(held))
-        if (live.length === 0) return live
-        const claimed = await ownlines.acted(core, live.map(k => k.name))
-        if (claimed.type === "Error") throw new CoreError(`the stranded asks were not marked acted on: ${claimed.e}`)
-        await lines.ownNow()
-        return live
-      })
-      if (live.length === 0) return
-      await lines.ownHeard()
-      for (const k of live) {
-        await sealAsked(k.line, false, k.at, k.actor).catch((e: unknown) =>
-          say({ type: "Refused", why: `A line asked before the box rewrote its stores was not sealed again (${lo.reason(e)}); ask it again.` }))
-      }
-    })
-
-    // Sealed in the worker, so the first seal's compiling of the scrub's patterns is off the page's thread. A rename, a
-    // question, a stop, an `Again` and a topic begun with its question are answered at once and handed over behind the
-    // answer. A setup is answered once the box holds it, since what a page does next (the setup's note) is the box's.
-    const seal = (line: Line, at: string, actor: string): Promise<Told> => sealAsked(JSON.stringify(line), line.type === "SetUp", at, actor)
-    // `text` is a line's JSON as the device's row keeps it; a setup is answered once the box holds it.
-    const sealAsked = async (text: string, setUp: boolean, at: string, actor: string): Promise<Told> => {
+    // A line is kept in the journal before any store is read, then sealed in the worker, so the first seal's compiling of
+    // the scrub's patterns is off the page's thread. One no reading here can seal yet is pulled for and tried once more;
+    // offline it waits in the journal. It is handed over behind the answer, but a setup is answered once the box holds
+    // it, since what a page does next (the setup's note) is the box's.
+    const seal = async (line: Line, at: string, actor: string): Promise<Told> => {
       const start = performance.now()
-      const part = async <A>(name: string, f: () => Promise<A>): Promise<A> => {
-        const begun = performance.now()
-        const a = await f()
-        measure(`seal:${name}`, begun, { store: "lines" })
-        return a
-      }
-      await part("ready", () => readies.All.get())
-      // A SEAL, one step under the device's lock: the device's row read into the core, the core's seal (which asks
-      // whether the conversation is held with no wait before it, so a reset that lands meanwhile is seen), the new lines
-      // signed, and lines and signatures kept in one write of the row, which publishes their move. The seal answers once
-      // that write is done: no draw sees a line kept and not signed. A line rests on every other tab's lines, the
-      // device's lines being one chain. Without the lock (no Web Locks, or a holder frozen past `ownlines.LOCK_MS`)
-      // this is per tab: two tabs sealing at once write two lines resting on nothing of each other.
-      //
-      // A seal answers which: sealed, or not sealed for a cause a pull may cure (a conversation the tab does not hold:
-      // opened a moment ago, by another device, or a reset that landed meanwhile; one resting on a line the tab does not
-      // hold; or no pull landed since a reset, which a topic begun or a setup needs). That one is pulled and the seal tried
-      // again, once, outside the lock. Anything else is the seal's own failure, never tried again: after the core sealed,
-      // a second try would seal a second line. A signature that fails is no failure of the seal: the line is kept
-      // unsigned, and the hand-over signs it.
-      type Attempt = { readonly type: "Sealed"; readonly sealed: Told } | { readonly type: "Unheld"; readonly why: string }
-      const sealOnce = (): Promise<Attempt> => {
-        const asked = performance.now()
-        return ownlines.device(ownlines.LOCK, async (): Promise<Attempt> => {
-          measure("seal:lock", asked, { store: "lines" })
-          await part("row", () => lines.ownNow())
-          // Its keys drawn here; kept on the device and read at once, a begun topic's two lines and an edit's in one move.
-          const sealing = performance.now()
-          const sealed = held.seal(text, at, actor, crypto.getRandomValues(new Uint8Array(ENTROPY)))
-          measure("seal:core", sealing, { store: "lines" })
-          switch (sealed.type) {
-            case "Unheld": {
-              const why = sealed.why
-              sealed.free()
-              return { type: "Unheld", why }
-            }
-            case "Sealed": {
-              const kept = { name: sealed.name, conversation: sealed.conversation }
-              const signed = await part("sign", () => writes.signatures("lines"))
-              if (signed.type === "Partly") say({ type: "Refused", why: `This tab's ${LINE} was kept unsigned (${signed.why}); the next sync signs it.` })
-              await part("keep", () => lines.ownKeep([sealed, ...signed.made]))
-              return { type: "Sealed", sealed: kept }
-            }
-          }
-        })
-      }
-      const first = await sealOnce()
-      // A pull that fails (offline) is no answer of its own: the second try says what the seal lacks.
-      const attempt = first.type === "Sealed" ? first : await part("pull", () => lines.engine.want().catch(() => false)).then(sealOnce)
-      if (attempt.type === "Unheld") throw new Error(attempt.why)
-      const answer = attempt.sealed
+      const { place, id } = await decided.decide({ type: "Line", line }, at, actor)
+      say({ type: "Wrote", names: [id] })
+      const first = await decided.formed(place, id)
+      const names = first.length > 0 ? first : await lines.engine.want().catch(() => false).then(() => decided.formed(place, id))
       measure("write:seal", start, { store: "lines" })
-      if (!setUp) {
+      if (line.type !== "SetUp") {
         void handOverLines().catch(failed(LINE))
-        return answer
+        return { conversation: line.conversation }
       }
+      const name = names[0]
+      if (name === undefined) throw new Error(UNANSWERED)
       await handOverLines()
-      const said = Answered(held.answer(answer.name))
+      const said = Answered(held.answer(name))
       if (said.type === "Error") throw new Error(`the box's answer to a line: ${said.e}`)
       const v = said.v
-      if (v === "Taken") return answer
+      if (v === "Taken") return { conversation: name }
       throw new Error(v === "Unsent" ? UNANSWERED : v.Refused.kind === "Outdated" ? OUTDATED : v.Refused.reason)
     }
 

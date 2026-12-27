@@ -232,16 +232,15 @@ export namespace chainsync {
         restored: c.sync.sync.restored,
         landed: c.sync.sync.landed,
         seen: names => c.store.seen(names),
-        own: async (events, named) => {
-          whole.readsWhole()
-          return writes.own(name, c.store, events, named, frame => c.sync.kept(frame))
-        },
         mine: names => {
           const fresh = names.filter(n => !c.made.has(n))
           for (const n of fresh) c.made.add(n)
           if (fresh.length > 0) fx.said({ type: "Wrote", names: fresh })
         },
-        planner: async decision => {
+        planner: decisions.planned(async (events, named) => {
+          whole.readsWhole()
+          return writes.own(name, written.appended(c.store, events), named, frame => c.sync.kept(frame))
+        }, async decision => {
           whole.readsWhole()
           const reading = todos(c)
           const untrusted = JSON.stringify(policyOf(c.store)?.untrusted ?? [])
@@ -250,7 +249,7 @@ export namespace chainsync {
             const { event, follows } = d.orThrow("a change of a todo", reading.spell(decision, untrusted), payload.Spelled)
             return [event, ...follows]
           }
-        },
+        }),
       }
     }
     const first = async (): Promise<Todos> => {

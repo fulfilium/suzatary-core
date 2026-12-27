@@ -234,7 +234,7 @@ test("an own write keeps its changes with every signature made before a failing 
     const said: string[] = []
     const writes = inert(printing, entryOf(store), why => void said.push(why))
     const restore = signingOnly(ok)
-    const signed = await writes.own("topics", store, ["Added(a)", "Added(b)"], async () => true, async frame => void kept.push(...(JSON.parse(new TextDecoder().decode(frame)) as string[])))
+    const signed = await writes.own("topics", written.appended(store, ["Added(a)", "Added(b)"]), async () => true, async frame => void kept.push(...(JSON.parse(new TextDecoder().decode(frame)) as string[])))
     restore()
     const changes = ["1".repeat(64), "2".repeat(64)]
     assert.equal(signed.type, ok < 2 ? "Partly" : "Signed", `${ok} signed`)
@@ -249,7 +249,7 @@ test("an own write whose frame the device does not keep throws, and holds nothin
   await signer.renew()
   const { store } = objects()
   const writes = inert(printing, entryOf(store), () => {})
-  await assert.rejects(writes.own("topics", store, ["Added(a)"], async () => true, async () => Promise.reject(new Error("the disk is full"))), /the disk is full/)
+  await assert.rejects(writes.own("topics", written.appended(store, ["Added(a)"]), async () => true, async () => Promise.reject(new Error("the disk is full"))), /the disk is full/)
 })
 
 test("signing what the core holds never throws: a store or a key that throws at any step answers what was made before it", async () => {

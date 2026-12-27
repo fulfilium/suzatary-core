@@ -12,23 +12,18 @@ import d from "../wire/decoder"
 
 export namespace ownlines {
   // The core's record of one own line or signature (`own_row::Record`).
-  export type Kept = { readonly literal: string; readonly keys: Readonly<Record<string, string>>; readonly answer: unknown; readonly asked?: Asked | null }
-  // What the page asked the tab to seal (the line's JSON, the instant, the actor), kept beside the first line it sealed.
-  type Asked = { readonly line: string; readonly at: string; readonly actor: string }
-  // An ask the row keeps, named by the line it sealed.
-  type Ask = Asked & { readonly name: string }
+  export type Kept = { readonly literal: string; readonly keys: Readonly<Record<string, string>>; readonly answer: unknown }
   type Row = { readonly records: readonly Kept[] }
   // A row that is a set of texts (`literals::Literals`).
   type Texts = { readonly literals: readonly string[] }
 
   // The core's rules of the rows (`core.ts`), each of a row and a JSON argument; each throws where they do not read.
   type Rule = (a: string, b: string) => string
-  export type Rules = { readonly own_lines_join: Rule; readonly own_set_join: Rule; readonly own_seen_trim: Rule; readonly own_lines_let_go: Rule; readonly own_lines_asked: Rule }
+  export type Rules = { readonly own_lines_join: Rule; readonly own_set_join: Rule; readonly own_seen_trim: Rule; readonly own_lines_let_go: Rule }
 
   const NAME = "own/lines"
 
-  const AskedOf = d.obj<Asked>({ line: d.str, at: d.str, actor: d.str })
-  const RecordOf = d.obj<Kept>({ literal: d.str, keys: d.rec(d.str), answer: d.unknown, asked: d.optional(AskedOf) })
+  const RecordOf = d.obj<Kept>({ literal: d.str, keys: d.rec(d.str), answer: d.unknown })
   const PLAIN: Pick<Rows<Row>, "parse" | "print"> = { parse: d.obj<Row>({ records: d.arr(RecordOf) }), print: r => r }
   const TEXTS: Pick<Rows<Texts>, "parse" | "print"> = { parse: d.obj<Texts>({ literals: d.arr(d.str) }), print: r => r }
 
@@ -193,12 +188,6 @@ export namespace ownlines {
     if (held.type === "Val") await alterRow(TEXTS, SEEN, row => trim(row, { records: held.v }))
     return trimmed
   }
-
-  const ASKS = d.arr(d.obj<Ask>({ name: d.str, line: d.str, at: d.str, actor: d.str }))
-  // The asks the row keeps beside the lines `names`: each ask whose first line is one of them, read by the core, which
-  // alone reads a record's print into its name.
-  export const askedOf = (rules: Rules, records: readonly Kept[], names: readonly string[]): readonly Ask[] =>
-    d.orThrow("the core's answer of the asks of an own row", rules.own_lines_asked(JSON.stringify({ records }), JSON.stringify(names)), ASKS)
 
   // The records a move of the own lines answered (its `delta`, UTF-8 JSON).
   const Moved = d.json(d.arr(RecordOf))

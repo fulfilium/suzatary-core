@@ -67,9 +67,9 @@ export namespace linesync {
     // A move of what this tab wrote, its `delta` the device's record of those own lines, kept under the device's lock:
     // its moves heard.
     readonly ownStepped: (step: { readonly delta: Uint8Array; readonly moved: string; readonly free: () => void }) => Promise<void>
-    // The same keep of one move or more in one write of the row, by a caller that holds the device's lock (a seal: its
-    // lines and their signatures).
-    readonly ownKeep: (steps: readonly { readonly delta: Uint8Array; readonly moved: string; readonly free: () => void }[]) => Promise<void>
+    // A record of this tab's own lines (`core.Lines.writing`, `let_go`) kept on the device, then held; throws, nothing
+    // held, where the row was not kept. The caller holds the device's lock.
+    readonly ownTaken: (record: Uint8Array) => Promise<void>
     // The device's row read again into the core and settled, in this tab's lane, after another tab of the device
     // kept a line in it: whether it brought anything this tab did not hold.
     readonly ownHeard: () => Promise<boolean>
@@ -243,16 +243,20 @@ export namespace linesync {
     const cleanupFailed = saying("own/settle", why =>
       excluded.told(excluded.NONE, [], [{ type: "Word", chain: KEPT, why: `this device could not let go of the own lines it no longer needs (${why}); it tries again at the next sync` }]),
     )
-    // A reading's moves heard together, none where it changed nothing; a row that does not read said, the records' and the acts' each.
+    // A reading's moves heard together, none where it changed nothing.
+    const heard = (taken: Reading): Reading => {
+      const all = taken.moved.map(movedOf)
+      if (taken.fresh || all.some(m => m === "All" || m.length > 0)) fx.moved(all.some(m => m === "All") ? "All" : [...new Set(all.flatMap(m => (m === "All" ? [] : m)))])
+      return taken
+    }
+    // What a reading brought; a row that does not read said, the records' and the acts' each.
     const published = (reading: lo.Settled<ownlines.Reading<Reading>>): Reading => {
       if (reading.type === "Error") {
         fx.told(`own/${KEPT}`, copies.unread(NAME, `this tab's own lines do not read (${reading.e}); they stay on the device untouched`))
         return NONE
       }
       actsUnread(reading.v.acts)
-      const all = reading.v.taken.moved.map(movedOf)
-      if (reading.v.taken.fresh || all.some(m => m === "All" || m.length > 0)) fx.moved(all.some(m => m === "All") ? "All" : [...new Set(all.flatMap(m => (m === "All" ? [] : m)))])
-      return reading.v.taken
+      return heard(reading.v.taken)
     }
     // The device's row of own lines read into the core and settled, whole under the device's lock: on every load,
     // whatever form the log was of, so no unsent line is dropped with it; on a landing, which may bring a taken line's
@@ -272,25 +276,30 @@ export namespace linesync {
       if (!idb.available()) return
       published(await ownlines.read(core))
     }
+    const recordsOf = (delta: Uint8Array): readonly ownlines.Kept[] => {
+      const records = ownlines.ofDelta(delta)
+      if (records.type === "Error") throw new Error(`a record of this tab's own lines: ${records.e}`)
+      return records.v
+    }
+    const ownTaken = async (record: Uint8Array): Promise<void> => {
+      const records = recordsOf(record)
+      const kept = await ownlines.keep(rules, records)
+      if (kept.type === "Error") throw new Error(kept.e)
+      heard(core.take(records, new Set()))
+    }
     // A move of the own lines kept on the device before it is heard: a write the device could not keep is said, since a
     // reload would forget it.
-    const ownKeep = async (steps: readonly { readonly delta: Uint8Array; readonly moved: string; readonly free: () => void }[]): Promise<void> => {
-      const read = steps.map(step => {
+    const ownStepped = (step: { readonly delta: Uint8Array; readonly moved: string; readonly free: () => void }): Promise<void> =>
+      ownlines.device(ownlines.LOCK, async () => {
         const [delta, said] = [step.delta, step.moved]
         step.free()
-        const records = ownlines.ofDelta(delta)
-        if (records.type === "Error") throw new Error(`a move of this tab's own lines: ${records.e}`)
-        return { records: records.v, said }
+        const records = recordsOf(delta)
+        if (idb.available() && records.length > 0) {
+          const kept = await ownlines.keep(rules, records)
+          if (kept.type === "Error") fx.told(`own/${KEPT}`, copies.unread(NAME, `this tab's own lines were not kept on this device (${kept.e}); a reload forgets them`))
+        }
+        moved(said)
       })
-      const records = read.flatMap(r => r.records)
-      if (idb.available() && records.length > 0) {
-        const kept = await ownlines.keep(rules, records)
-        if (kept.type === "Error") fx.told(`own/${KEPT}`, copies.unread(NAME, `this tab's own lines were not kept on this device (${kept.e}); a reload forgets them`))
-      }
-      for (const r of read) moved(r.said)
-    }
-    const ownStepped = (step: { readonly delta: Uint8Array; readonly moved: string; readonly free: () => void }): Promise<void> =>
-      ownlines.device(ownlines.LOCK, () => ownKeep([step]))
 
     // After the last landing: the content outside the plan let go, and the plan prefetched once a page reads the lines.
     const landedNow = async (): Promise<void> => {
@@ -400,7 +409,7 @@ export namespace linesync {
         behind: engine.caughtUp,
       },
       ownStepped,
-      ownKeep,
+      ownTaken,
       ownHeard: () => engine.exclusive(ownRead),
       ownNow,
     }

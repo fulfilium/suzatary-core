@@ -48,10 +48,9 @@ export namespace written {
   export type T<N extends string> = {
     // The signatures of every unsigned change of `name` the core holds, as moves the caller keeps in its own write.
     readonly signatures: (name: N) => Promise<Signed<Stepped>>
-    // `events` written into `name` as this tab's own and kept in one frame with their signatures, so no reading holds
-    // them unsigned; throws, nothing held, where the frame was not kept. `named` hears the name of each event's object, a
-    // twin's too, before the frame is kept, and nothing is held where it answers no.
-    readonly own: (name: N, store: Appends, events: readonly string[], named: (names: readonly string[]) => Promise<boolean>, kept: (frame: Uint8Array) => Promise<void>) => Promise<Signed<string>>
+    // `made` signed and kept in one frame with its signatures, so no reading holds it unsigned; throws, nothing held,
+    // where the frame was not kept. `named` hears its names before the frame is kept, and nothing is held where it answers no.
+    readonly own: (name: N, made: Made, named: Named, kept: (frame: Uint8Array) => Promise<void>) => Promise<Signed<string>>
     // The objects `name` holds that the box has not taken, by name.
     readonly held: (name: N) => readonly string[]
     // What `name` holds unsent, signed and posted; an answer kept, a refusal said.
@@ -67,6 +66,12 @@ export namespace written {
   // A signature that failed stops the signing: those `made` before are kept, and the hand-over signs the rest.
   export type Signed<A> = { readonly type: "Signed"; readonly made: readonly A[] } | { readonly type: "Partly"; readonly made: readonly A[]; readonly why: string }
 
+  // Objects a store made and does not hold: the name of each event's object, a twin's too; those it holds no twin of,
+  // each to be signed; and the frame that keeps them with their signatures.
+  export type Made = { readonly names: readonly string[]; readonly unsigned: readonly string[]; readonly writing: (signatures: readonly string[]) => Uint8Array }
+  // Whether the names were kept beside the decision they are of.
+  export type Named = (names: readonly string[]) => Promise<boolean>
+
   // In posts the box takes whole, each change beside its signatures, and each line beside its slots' keys, which
   // travel beside the objects and never in one. `turn` is the writing posted (`Writes`), and `uploads` are the files a line names, which the box holds before it takes it.
   type Posted = { hash: string; turn: number; literal: string; keys: readonly string[]; uploads: readonly string[] }
@@ -76,6 +81,11 @@ export namespace written {
   const READY: uploads.Ready = { type: "Ready" }
   type Appended = { readonly names: readonly string[]; readonly made: readonly { readonly hash: string; readonly literal: string }[] }
   const Appended = d.obj<Appended>({ names: d.arr(d.str), made: d.arr(d.obj<{ hash: string; literal: string }>({ hash: d.str, literal: d.str })) })
+  // `events` made into objects of `store`, which holds none of them until their frame is kept.
+  export const appended = (store: Appends, events: readonly string[]): Made => {
+    const { names, made } = d.orThrow("changes", store.append(JSON.stringify(events)), Appended)
+    return { names, unsigned: made.map(c => c.hash), writing: signatures => store.writing(JSON.stringify([...made.map(c => c.literal), ...signatures])) }
+  }
   // The worker has no window: its own timers.
   const TIMERS: clock.Timers = { now: () => Date.now(), set: (k, ms) => Number(setTimeout(k, ms)), clear: h => clearTimeout(h) }
 
@@ -139,11 +149,10 @@ export namespace written {
       for (const step of signed.made) await entry(name).stepped(step)
       if (signed.type === "Partly") throw new Error(signed.why)
     }
-    const own = async (name: N, store: Appends, events: readonly string[], named: (names: readonly string[]) => Promise<boolean>, kept: (frame: Uint8Array) => Promise<void>): Promise<Signed<string>> => {
-      const sealed = d.orThrow("changes", store.append(JSON.stringify(events)), Appended)
-      const signed: Signed<string> = sealed.made.length === 0 ? { type: "Signed", made: [] } : await signing(name, () => sealed.made.map(c => c.hash), literal => literal)
-      if (!(await named(sealed.names)) || sealed.made.length === 0) return { type: "Signed", made: [] }
-      await kept(store.writing(JSON.stringify([...sealed.made.map(c => c.literal), ...signed.made])))
+    const own = async (name: N, made: Made, named: Named, kept: (frame: Uint8Array) => Promise<void>): Promise<Signed<string>> => {
+      const signed: Signed<string> = made.unsigned.length === 0 ? { type: "Signed", made: [] } : await signing(name, () => made.unsigned, literal => literal)
+      if (!(await named(made.names)) || made.unsigned.length === 0) return { type: "Signed", made: [] }
+      await kept(made.writing(signed.made))
       return signed
     }
 

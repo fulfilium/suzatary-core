@@ -23,10 +23,11 @@ use suzatary_store::replica::held::Node as _;
 use suzatary_store::replica::writes::{Answer, Own, Turned};
 use wasm_bindgen::prelude::*;
 
+use crate::decision::{Chose, Decision};
 use crate::instant;
-use crate::line_rows::{Step, hashes, name, named};
+use crate::line_rows::{Step, hash_list, hashes, name, named};
 use crate::object_rows::{refusals_of, turns};
-use crate::own_row::{Asked as Origin, Record};
+use crate::own_row::Record;
 use crate::secretary::Lines;
 use crate::told::Told;
 use crate::{json, parsed, refused};
@@ -54,10 +55,10 @@ impl Entropy for Drawn {
     }
 }
 
-/// A line a page asks the tab to seal.
-#[derive(serde::Deserialize)]
+/// A line a person asks for, as the page says it and the journal keeps it.
+#[derive(serde::Serialize, serde::Deserialize)]
 #[serde(tag = "type", deny_unknown_fields)]
-enum Asked {
+pub(crate) enum AskedLine {
     Rename {
         conversation: String,
         title: String,
@@ -94,17 +95,17 @@ enum Asked {
 }
 
 /// An edit's `keeps` names the files of the question it keeps, by id.
-#[derive(serde::Deserialize)]
+#[derive(serde::Serialize, serde::Deserialize)]
 #[serde(tag = "type", deny_unknown_fields)]
-enum How {
+pub(crate) enum How {
     Regenerate,
     Edit { say: Asking, keeps: Vec<String> },
 }
 
-#[derive(serde::Deserialize)]
+#[derive(serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Asking {
-    text: String,
+pub(crate) struct Asking {
+    pub(crate) text: String,
     references: Vec<String>,
     files: Vec<Filed>,
 }
@@ -149,26 +150,45 @@ fn titled(title: &str) -> Result<Option<Title>, JsError> {
 }
 
 /// A file of a question: the upload's answer, and the name the person gave it.
-#[derive(serde::Deserialize)]
+#[derive(serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Filed {
+pub(crate) struct Filed {
     attachment: suzatary_held::attachment::Attachment,
     name: String,
 }
 
-/// A line sealed, tagged `type: "Sealed"`. Free it once read.
-#[wasm_bindgen(getter_with_clone)]
+/// The lines of one decision with their keys, held nowhere yet, tagged `type: "Sealed"`. Free it
+/// once kept.
+#[wasm_bindgen]
 pub struct Sealed {
-    /// The device's record of the own lines it joined in.
-    pub delta: Vec<u8>,
-    pub moved: String,
-    pub name: String,
-    /// Its conversation: a new one's id is its opening line's.
-    pub conversation: String,
+    lines: Vec<OwnLine>,
 }
 
 #[wasm_bindgen]
 impl Sealed {
+    /// `[<hash>, …]`: the lines by name, the one the person asked for first.
+    #[wasm_bindgen(getter)]
+    pub fn names(&self) -> Result<String, JsError> {
+        json(
+            &self
+                .lines
+                .iter()
+                .map(|line| line.name().to_hex())
+                .collect::<Vec<_>>(),
+        )
+    }
+
+    /// Its conversation: a new one's id is its opening line's.
+    #[wasm_bindgen(getter)]
+    #[must_use]
+    pub fn conversation(&self) -> String {
+        self.lines
+            .iter()
+            .find_map(OwnLine::conversation)
+            .unwrap_or_default()
+            .to_owned()
+    }
+
     /// The tag a seal's answer is matched by.
     #[wasm_bindgen(getter = type)]
     #[must_use]
@@ -203,104 +223,57 @@ impl Unheld {
 
 #[wasm_bindgen]
 impl Lines {
-    /// `asked` (a `Sealing`, as `Asked` reads it) sealed by `actor` at `at` (ISO) under keys
-    /// drawn from `entropy`: [`Sealed`], or [`Unheld`] where a pull may cure the cause; any other
-    /// refusal throws.
-    pub fn seal(
-        &mut self,
-        asked: &str,
-        at: &str,
-        actor: &str,
-        entropy: &[u8],
-    ) -> Result<JsValue, JsError> {
-        let asked_text = asked;
-        let asked: Asked = parsed("a seal", asked)?;
-        let sealing = match asked {
-            Asked::Rename {
-                conversation,
-                title,
-            } => Sealing::Rename {
-                conversation: ConversationId::new(conversation)
-                    .map_err(|e| refused(e.to_string()))?,
-                title: Title::new(title).map_err(|e| refused(e.to_string()))?,
-            },
-            Asked::Open { title } => Sealing::Open {
-                title: titled(&title)?,
-            },
-            Asked::SetUp { template, title } => Sealing::SetUp {
-                template: TemplateId::parse(&template).map_err(|e| refused(e.to_string()))?,
-                title,
-            },
-            Asked::Say {
-                conversation,
-                text,
-                references,
-                files,
-            } => Sealing::Say {
-                conversation: ConversationId::new(conversation)
-                    .map_err(|e| refused(e.to_string()))?,
-                question: Asking {
-                    text,
-                    references,
-                    files,
-                }
-                .question()?,
-            },
-            Asked::Stop { conversation } => Sealing::Stop {
-                conversation: ConversationId::new(conversation)
-                    .map_err(|e| refused(e.to_string()))?,
-            },
-            Asked::Erase {
-                conversation,
-                lines,
-            } => Sealing::Erase {
-                conversation: ConversationId::new(conversation)
-                    .map_err(|e| refused(e.to_string()))?,
-                lines: NonEmpty::of(named(lines, "a line")?)
-                    .ok_or_else(|| refused("an erasure names a line"))?,
-            },
-            Asked::Again {
-                conversation,
-                question,
-                how,
-                seen,
-            } => self.again(&conversation, &question, how, seen)?,
+    /// The lines `decision` is, over the conversation as it reads now, under keys drawn from
+    /// `entropy`: [`Sealed`], or [`Unheld`] where a pull may cure the cause; any other refusal
+    /// throws. No line is held yet.
+    pub fn seal(&mut self, decision: &str, entropy: &[u8]) -> Result<JsValue, JsError> {
+        let Decision {
+            at,
+            actor,
+            chose: Chose::Line { line },
+        } = parsed("a decision", decision)?
+        else {
+            return Err(refused("this decision is no line"));
         };
-        let origin = Origin {
-            line: asked_text.to_owned(),
-            at: at.to_owned(),
-            actor: actor.to_owned(),
-        };
-        let at = instant(at)?;
+        let sealing = self.sealing(line)?;
         let actor = Actor::new(actor).map_err(|e| refused(format!("actor: {e}")))?;
         let drawn = Drawn(Mutex::new(entropy.to_vec()));
-        let lines = match self.0.seal(sealing, at, &actor, &drawn) {
-            Ok(lines) => lines,
+        match self.0.seal(sealing, instant(&at)?, &actor, &drawn) {
+            Ok(lines) => Ok(Sealed { lines }.into()),
             Err(why @ (NotSealed::Unpulled | NotSealed::Unknown(_) | NotSealed::Unclosed(_))) => {
-                return Ok(Unheld {
+                Ok(Unheld {
                     why: why.to_string(),
                 }
-                .into());
+                .into())
             }
-            Err(e) => return Err(refused(e.to_string())),
-        };
-        let name = *lines[0].name();
-        let owned = self.0.writing(lines);
-        let (moved, _) = self.0.take_own(&owned);
-        let conversation = owned
-            .iter()
-            .find_map(|own| own.node.conversation())
-            .unwrap_or_default()
-            .to_owned();
-        Ok(Sealed {
-            delta: records(&owned, |own| {
-                (*own.node.name() == name).then(|| origin.clone())
-            })?,
-            moved: said(&moved)?,
-            name: name.to_hex(),
-            conversation,
+            Err(e) => Err(refused(e.to_string())),
         }
-        .into())
+    }
+
+    /// The device's record of keeping `sealed` and `signatures`, its lines' own, as UTF-8 JSON.
+    /// Nothing is held until [`Self::take_own`] reads it.
+    pub fn writing(&self, sealed: &Sealed, signatures: &str) -> Result<Vec<u8>, JsError> {
+        let signatures: Vec<String> = parsed("signatures", signatures)?;
+        let mut lines = sealed.lines.clone();
+        for print in signatures {
+            lines.push(OwnLine::read(print, &BTreeMap::new()).map_err(refused)?);
+        }
+        records(&self.0.writing(lines))
+    }
+
+    /// The device's record of letting go the own writes `names`, and those resting on them.
+    pub fn let_go(&self, names: &str) -> Result<Vec<u8>, JsError> {
+        records(&self.0.own().letting_go(&hashes(names, "names")?))
+    }
+
+    /// `[Seen]`: what this tab says of each own write of `names`, in its order.
+    pub fn seen(&self, names: &str) -> Result<String, JsError> {
+        json(
+            &hash_list(names, "names")?
+                .iter()
+                .map(|name| self.0.seen(name))
+                .collect::<Vec<_>>(),
+        )
     }
 
     /// `{free: [<print>, …], refused: [<name>, …]}`: every own record the device may let go, and
@@ -556,6 +529,61 @@ impl Lines {
 }
 
 impl Lines {
+    /// `asked` as the core seals it.
+    fn sealing(&mut self, asked: AskedLine) -> Result<Sealing, JsError> {
+        Ok(match asked {
+            AskedLine::Rename {
+                conversation,
+                title,
+            } => Sealing::Rename {
+                conversation: ConversationId::new(conversation)
+                    .map_err(|e| refused(e.to_string()))?,
+                title: Title::new(title).map_err(|e| refused(e.to_string()))?,
+            },
+            AskedLine::Open { title } => Sealing::Open {
+                title: titled(&title)?,
+            },
+            AskedLine::SetUp { template, title } => Sealing::SetUp {
+                template: TemplateId::parse(&template).map_err(|e| refused(e.to_string()))?,
+                title,
+            },
+            AskedLine::Say {
+                conversation,
+                text,
+                references,
+                files,
+            } => Sealing::Say {
+                conversation: ConversationId::new(conversation)
+                    .map_err(|e| refused(e.to_string()))?,
+                question: Asking {
+                    text,
+                    references,
+                    files,
+                }
+                .question()?,
+            },
+            AskedLine::Stop { conversation } => Sealing::Stop {
+                conversation: ConversationId::new(conversation)
+                    .map_err(|e| refused(e.to_string()))?,
+            },
+            AskedLine::Erase {
+                conversation,
+                lines,
+            } => Sealing::Erase {
+                conversation: ConversationId::new(conversation)
+                    .map_err(|e| refused(e.to_string()))?,
+                lines: NonEmpty::of(named(lines, "a line")?)
+                    .ok_or_else(|| refused("an erasure names a line"))?,
+            },
+            AskedLine::Again {
+                conversation,
+                question,
+                how,
+                seen,
+            } => self.again(&conversation, &question, how, seen)?,
+        })
+    }
+
     /// An `Again` as the core seals it: an edit's kept files read off the question it edits, as the
     /// turn holds them, before its new ones.
     fn again(
@@ -609,14 +637,11 @@ pub(crate) const POST_FITS: suzatary_store::replica::writes::Fit =
     };
 
 fn own_step(owned: &[Own<OwnLine>], moved: &Moved) -> Result<Step, JsError> {
-    Ok(Step::of(records(owned, |_| None)?, said(moved)?))
+    Ok(Step::of(records(owned)?, said(moved)?))
 }
 
-/// The device's record of `owned`, as UTF-8 JSON, each beside the ask `asked` names for it.
-fn records(
-    owned: &[Own<OwnLine>],
-    asked: impl Fn(&Own<OwnLine>) -> Option<Origin>,
-) -> Result<Vec<u8>, JsError> {
+/// The device's record of `owned`, as UTF-8 JSON.
+fn records(owned: &[Own<OwnLine>]) -> Result<Vec<u8>, JsError> {
     let records: Vec<Record> = owned
         .iter()
         .map(|own| Record {
@@ -626,7 +651,6 @@ fn records(
                 turn: own.turn,
                 answer: own.answer.clone(),
             },
-            asked: asked(own),
         })
         .collect();
     Ok(json(&records)?.into_bytes())

@@ -79,8 +79,6 @@ export interface Core {
   own_lines_join: (a: string, b: string) => string;
   /** The own lines' row with the records of the prints `free` (`[<print>]`) let go. */
   own_lines_let_go: (lines: string, free: string) => string;
-  /** The asks the own lines' row `lines` keeps beside the lines `names` (`[<name>]`): `[{name, line, at, actor}]`. */
-  own_lines_asked: (lines: string, names: string) => string;
   /** Two rows of a set of texts, `{literals}`, joined: their union. */
   own_set_join: (a: string, b: string) => string;
   /** The told set's row, `{literals}`, kept to the keys of the records the own lines' row `lines` keeps. */
@@ -312,11 +310,12 @@ export const unsentIn = (chain: ChainStore): UnsentRead => orThrow("unsent", cha
 export const orderIn = (chain: ChainStore, a: readonly string[], b: readonly string[]): Order =>
   orThrow("order", chain.order(JSON.stringify(a), JSON.stringify(b)), payload.Order);
 
-/** A line this tab sealed: the move of its own lines (as a `Stepped` reads), its name and its conversation. */
-export interface Sealed extends Stepped {
+/** Lines sealed with their keys and held nowhere yet: their names (`[<name>]`, the one asked for first), and their conversation. */
+export interface Sealed {
   readonly type: "Sealed";
-  readonly name: string;
+  readonly names: string;
   readonly conversation: string;
+  free: () => void;
 }
 
 /** Nothing sealed, for a cause a pull may cure, in that cause's sentence. */
@@ -329,9 +328,15 @@ interface Unheld {
 /** The lines a tab holds; a slot without its key reads as missing. What this tab wrote is handed over as every
  * store a tab writes is (`written`), each step of it the device's record of the own lines. */
 export interface Lines extends Written, Refusable, Pulls {
-  /** `asked` sealed by `actor` at `at`, its keys drawn from `entropy`: kept unsent and read at once; or, where a pull
-   * may cure what kept it from being sealed, that cause's sentence. */
-  seal: (asked: string, at: string, actor: string, entropy: Uint8Array) => Sealed | Unheld;
+  /** The line a kept decision asks for, sealed with keys drawn from `entropy`; or, where a pull may cure what kept it
+   * from being sealed, that cause's sentence. */
+  seal: (decision: string, entropy: Uint8Array) => Sealed | Unheld;
+  /** The device's record that holds `sealed` and `signatures` (`[<literal>]`). */
+  writing: (sealed: Sealed, signatures: string) => Uint8Array;
+  /** The device's record that lets go of the own lines `names` (`[<name>]`). */
+  let_go: (names: string) => Uint8Array;
+  /** `[Seen]`: what this tab knows of each own line of `names`. */
+  seen: (names: string) => string;
   /** The device's record of own lines taken: `{moved, unread, fresh}`, `fresh` how many were new here or raised an answer. */
   take_own: (records: string) => string;
   /** `[{hash, literal, line}]`: each own write the box took, by its answer or by the rows. */

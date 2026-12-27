@@ -127,14 +127,7 @@ class Tab {
       restored,
       landed: () => this.memory.heard,
       seen: names => JSON.stringify((JSON.parse(names) as readonly string[]).map(this.sight)),
-      planner: async decision => {
-        if (w.chance(0.1)) throw new Error("the store does not read")
-        return lost => {
-          if (w.chance(0.1)) throw new Error("the core refuses")
-          return lost.length > 0 ? lost : eventsOf(decision)
-        }
-      },
-      own: async (events, named) => {
+      planner: decisions.planned(async (events, named) => {
         const made = events.map(event => ({ name: `object ${w.made.size + events.indexOf(event)}`, event }))
         for (const m of made) w.made.set(m.name, m.event)
         if (w.chance(0.1)) return died()
@@ -148,7 +141,13 @@ class Tab {
         this.memory = w.log
         if (w.chance(0.1)) return died()
         return { type: "Signed", made: events }
-      },
+      }, async decision => {
+        if (w.chance(0.1)) throw new Error("the store does not read")
+        return lost => {
+          if (w.chance(0.1)) throw new Error("the core refuses")
+          return lost.length > 0 ? lost : eventsOf(decision)
+        }
+      }),
       mine: names => names.forEach(name => this.mine.add(name)),
       ...(at.type === "Inbox" ? { ended: (decision: string) => w.ended.has(core.decision_subject(decision)) } : {}),
     }
