@@ -5,6 +5,8 @@ import time from "./app/time";
 import chrome from "./shell/chrome";
 import beacon from "./app/beacon";
 import pushtoken from "./app/pushtoken";
+import portal from "./app/portal";
+import remote from "./stores/remote";
 import wipe from "./app/wipe";
 import lease from "./app/lease";
 import kv from "./app/kv";
@@ -505,6 +507,14 @@ pushtoken.install(
   token => storesync.decide({ type: "Ask", ask: { type: "Register", platform: "android", token } }, time.moment(), 0),
   heard => app.hear(app.actor, heard),
 );
+// The device's report says what the phone app told, so the box can say why a phone gets no notifications.
+const tellPhone = async (): Promise<void> => {
+  const told = pushtoken.told.state();
+  const app = await pushtoken.app(told, portal.shell());
+  if (told === pushtoken.told.state()) await remote.ask({ type: "PhoneApp", app }, "Page");
+};
+pushtoken.told.subscribe(() => void tellPhone().catch(() => {}));
+void tellPhone().catch(() => {});
 installKeyboard(address.here, views, sheets);
 hosts.layersOn();
 tab.install();

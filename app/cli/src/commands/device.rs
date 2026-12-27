@@ -195,6 +195,7 @@ fn revoke(
         );
     }
     println!("dropped {dropped} push token(s) it registered");
+    instance.phone_words().forget(key.as_str())?;
     match fate {
         NodeFate::Refused(node) => println!(
             "refused its tailnet node {0}: its next read wipes it, and nothing is answered after \

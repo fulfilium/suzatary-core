@@ -471,6 +471,12 @@ impl Instance {
         suzatary_io_local::source_health::beside(&self.mail.heartbeat)
     }
 
+    /// What each device's phone app last said.
+    #[must_use]
+    pub fn phone_words(&self) -> suzatary_server::serve::PhoneWords {
+        suzatary_server::serve::PhoneWords::beside(&self.mail.heartbeat)
+    }
+
     /// The memory's one opener.
     #[must_use]
     pub fn memory_store(&self) -> Objects<suzatary_memory::secretary::memory_event::MemoryEvent> {

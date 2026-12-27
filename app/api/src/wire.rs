@@ -23,7 +23,7 @@ use serde::{Deserialize, Serialize};
 use ts_rs::{Dependency, TS, TypeVisitor};
 
 use suzatary_base::wire::base::ErrorPayload;
-use suzatary_cards::wire::cards::{AboutPayload, HeldTodo, Overview};
+use suzatary_cards::wire::cards::{AboutPayload, HeldTodo, Overview, PhoneApp};
 use suzatary_lines::wire::lines::{
     Content, ObjectsPayload, ReceiptPayload, SkeletonPayload, SkeletonScope,
 };
@@ -592,8 +592,9 @@ pub struct Pairing {
 }
 
 /// `POST /api/devices/report`: what a trusted device holds of the person's answers that no store
-/// has taken, and why. It carries no field of an answer: only counts, classes, store names, the
-/// core's error text (which names objects by hash) and times.
+/// has taken, and why, and what the phone app around it said of its notifications. It carries no
+/// field of an answer and no notification token: only counts, classes, store names, the core's
+/// error text (which names objects by hash), Google's error text, a token's digest and times.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(deny_unknown_fields)]
 pub struct DeviceReport {
@@ -603,6 +604,7 @@ pub struct DeviceReport {
     pub holding: Holding,
     /// Oldest first, at most [`DeviceReport::MOST_UNMADE`].
     pub unmade: Vec<UnmadeEntry>,
+    pub app: PhoneApp,
 }
 
 /// The build a device runs, as `GET /api/about` names it.

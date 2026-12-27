@@ -139,6 +139,7 @@ pub(crate) async fn listen(
             stamp: serving.stamp,
             data: Arc::new(instance.data().to_path_buf()),
             sources: Arc::new(instance.source_health()),
+            phone_words: Arc::new(instance.phone_words()),
         },
     )
     .with_uploads(

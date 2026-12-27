@@ -1798,6 +1798,7 @@ impl SettingsFixture {
             sources: Arc::new(suzatary_io_local::source_health::beside(
                 &data.join("heartbeat"),
             )),
+            phone_words: Arc::new(serve::PhoneWords::beside(&data.join("heartbeat"))),
             data,
         }
     }

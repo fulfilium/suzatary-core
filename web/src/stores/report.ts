@@ -1,8 +1,9 @@
 // What this device tells the box about the answers it holds and could not finish, on a route no store's fate touches.
 
-import type { DeviceReport, Holding, UnmadeEntry } from "../wire/generated/wire"
+import type { DeviceReport, Holding, PhoneApp, UnmadeEntry } from "../wire/generated/wire"
 import type clock from "../algebra/clock"
 import http from "../wire/http"
+import source from "../algebra/source"
 import payload from "../wire/generated/payload"
 
 export namespace report {
@@ -14,7 +15,19 @@ export namespace report {
     readonly changed: (f: () => void) => void
   }
 
+  // What the page last said of the phone app around it: its value, and each change of it.
+  type Phone = {
+    readonly state: () => PhoneApp
+    readonly subscribe: (f: () => void) => unknown
+    readonly dispatch: (app: PhoneApp) => void
+  }
+
+  // A page says the same thing again on every load of it, which changes nothing.
+  export const phone = (): Phone =>
+    source.create<PhoneApp, PhoneApp>({ type: "Unheard" }, (last, next) => (JSON.stringify(last) === JSON.stringify(next) ? last : next))
+
   type Effects = {
+    readonly phone: Phone
     readonly decisions: Decisions
     readonly build: () => Promise<DeviceReport["build"]>
     readonly post: (r: DeviceReport) => Promise<unknown>
@@ -32,7 +45,14 @@ export namespace report {
 
   export const naive = (ms: number): string => new Date(ms).toISOString().slice(0, 23)
 
-  export const of = (build: DeviceReport["build"], at: number, h: Holding, unmade: readonly UnmadeEntry[]): DeviceReport => ({
+  export const of = (
+    build: DeviceReport["build"],
+    at: number,
+    h: Holding,
+    unmade: readonly UnmadeEntry[],
+    app: PhoneApp,
+  ): DeviceReport => ({
+    app,
     build: { version: build.version, build: build.build },
     at: naive(at),
     holding: {
@@ -52,25 +72,30 @@ export namespace report {
     })),
   })
 
-  // Sent on load, two seconds after the counts last changed, and every fifteen minutes while any count is not zero or the
-  // last report found the box unreachable, so the report of zeros that follows the last non-zero one is never lost.
+  // Sent on load, two seconds after the counts or the phone app's word last changed, and every fifteen minutes while any
+  // count is not zero or the last report found the box unreachable, so the report of zeros that follows the last non-zero
+  // one is never lost. One report at a time, so the box hears them in the order they were made.
   export const start = (fx: Effects): void => {
     let quiet: number | null = null
     let beat: number | null = null
     const later = (ms: number): number => fx.timers.set(() => void send().catch(() => {}), ms)
-    const send = async (): Promise<void> => {
+    let sending: Promise<void> = Promise.resolve()
+    const send = (): Promise<void> => (sending = sending.then(once, once))
+    const once = async (): Promise<void> => {
       const [build, counts, unmade] = await Promise.all([fx.build(), fx.decisions.counts(), fx.decisions.unmade()])
-      const reached = await fx.post(of(build, fx.timers.now(), counts, unmade)).then(
+      const reached = await fx.post(of(build, fx.timers.now(), counts, unmade, fx.phone.state())).then(
         () => true,
         (e: unknown) => !http.unanswered(e),
       )
       if (beat !== null) fx.timers.clear(beat)
       beat = holds(counts) || !reached ? later(EVERY_MS) : null
     }
-    fx.decisions.changed(() => {
+    const soon = (): void => {
       if (quiet !== null) fx.timers.clear(quiet)
       quiet = later(QUIET_MS)
-    })
+    }
+    fx.decisions.changed(soon)
+    fx.phone.subscribe(soon)
     void send().catch(() => {})
   }
 
@@ -80,7 +105,8 @@ export namespace report {
     http.get("/api/about", payload.AboutPayload).then(a => ({ version: a.version, build: a.build }))
 
   // The worker has no window: its own timers.
-  export const live = (decisions: Decisions): Effects => ({
+  export const live = (decisions: Decisions, phone: Phone): Effects => ({
+    phone,
     decisions,
     build: about,
     post,
