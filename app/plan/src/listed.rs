@@ -89,6 +89,12 @@ pub enum Calibration {
     },
 }
 
+impl Calibration {
+    fn of(changed: Option<&Instant>) -> Self {
+        changed.map_or(Self::Steady, |at| Self::Changed { at: fpl::iso(*at) })
+    }
+}
+
 /// A row's reading, as the list prints it.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(tag = "type")]
@@ -267,11 +273,7 @@ pub fn listed(
                                 one_store::in_force(entry),
                             ),
                             confirmed,
-                            calibration: calibrated
-                                .get(entry.key.as_str())
-                                .map_or(Calibration::Steady, |at| Calibration::Changed {
-                                    at: fpl::iso(*at),
-                                }),
+                            calibration: Calibration::of(calibrated.get(entry.key.as_str())),
                         })
                     })
             },

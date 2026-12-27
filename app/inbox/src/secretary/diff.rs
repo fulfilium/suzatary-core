@@ -5,7 +5,7 @@
 //! sentence, and a price is its fulfillment at the record's own instant under the empty
 //! environment, since a proposal is not on the chain.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use prodrome_data::event::TodoId;
 use prodrome_data::literal::{Datetime, ProdromeError};
@@ -49,9 +49,9 @@ pub fn shown(
     };
     // Fixed before the walk, so an earlier row filling `current` cannot make a later one look
     // settled.
-    let on_chain: std::collections::BTreeSet<TodoId> = current.keys().cloned().collect();
+    let on_chain: BTreeSet<TodoId> = current.keys().cloned().collect();
     // Filled as the walk goes: acting on a todo this same proposal adds is self-contained.
-    let mut authored: std::collections::BTreeSet<TodoId> = std::collections::BTreeSet::new();
+    let mut authored: BTreeSet<TodoId> = BTreeSet::new();
     let mut ahead = chain.clone();
     rows.iter()
         .enumerate()
@@ -94,30 +94,40 @@ struct After<'a> {
     zone: Zone,
 }
 
+/// The todo a row is about, as it stands before that row.
+fn proposed_todo(
+    header: &Header,
+    current: &BTreeMap<TodoId, Authored>,
+    on_chain: &BTreeSet<TodoId>,
+    authored: &BTreeSet<TodoId>,
+) -> wire::ProposedTodo {
+    let todo = &header.todo;
+    wire::ProposedTodo {
+        todo: todo.as_str().to_owned(),
+        // The action line as of this object; "" when nothing has authored one.
+        body: current
+            .get(todo)
+            .map(|record| suzatary_base::escape::markup_text(record.payload.body.as_str()))
+            .unwrap_or_default(),
+        at: iso(header.at),
+        actor: header.actor.as_str().to_owned(),
+        // True only for a todo that another card would put on the chain.
+        pending_todo: !on_chain.contains(todo) && !authored.contains(todo),
+    }
+}
+
 /// One row, and the running "before" advanced past it.
 fn shown_object(
     position: usize,
     event: &TodoEvent,
     after: After<'_>,
     current: &mut BTreeMap<TodoId, Authored>,
-    on_chain: &std::collections::BTreeSet<TodoId>,
-    authored: &mut std::collections::BTreeSet<TodoId>,
+    on_chain: &BTreeSet<TodoId>,
+    authored: &mut BTreeSet<TodoId>,
 ) -> Result<wire::ProposedObject, ProdromeError> {
     let todo = event.header.todo.clone();
-    let about = |current: &BTreeMap<TodoId, Authored>,
-                 authored: &std::collections::BTreeSet<TodoId>| {
-        wire::ProposedTodo {
-            todo: todo.as_str().to_owned(),
-            // The action line as of this object; "" when nothing has authored one.
-            body: current
-                .get(&todo)
-                .map(|record| suzatary_base::escape::markup_text(record.payload.body.as_str()))
-                .unwrap_or_default(),
-            at: iso(event.header.at),
-            actor: event.header.actor.as_str().to_owned(),
-            // True only for a todo that another card would put on the chain.
-            pending_todo: !on_chain.contains(&todo) && !authored.contains(&todo),
-        }
+    let about = |current: &BTreeMap<TodoId, Authored>, authored: &BTreeSet<TodoId>| {
+        proposed_todo(&event.header, current, on_chain, authored)
     };
     let act = match &event.kind {
         EventKind::Authored(payload) => {

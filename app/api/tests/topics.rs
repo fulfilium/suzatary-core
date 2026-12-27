@@ -383,27 +383,23 @@ proptest! {
     ) {
         let mut tab = Device::in_epoch(0, '0');
         let mut kept = Vec::new();
-        let mut wrote = 0;
         for op in &offline {
             let write = op.write().expect("an owner's choice");
             let when = tab.tick();
-            wrote += tab.write(&write, when);
+            tab.write(&write, when);
             kept.push((write, when));
         }
         let mut the_box = Device::in_epoch(1, '1');
-        let migrating: usize = migrated.iter().map(|op| the_box.apply(op)).sum();
+        for op in &migrated {
+            the_box.apply(op);
+        }
         let probe = Device::in_epoch(2, '1');
         probe.take(&the_box);
-        probe.take(&tab);
-        let joined = suzatary_topics::secretary::topics::reading::of(
-            &probe.memberships.held().expect("held").dag.nodes().expect("nodes"),
-            &probe.aliases.held().expect("held").dag.nodes().expect("nodes"),
-        );
-        prop_assert_eq!(
-            joined.is_err(),
-            wrote > 0 && migrating > 0,
-            "a store holds one genesis: the old epoch's writes do not join the new"
-        );
+        let held = probe.objects();
+        let stranger = prodrome_data::husk::Sender::Stranger;
+        prop_assert!(sync(&tab.memberships, &probe.memberships, stranger).is_err());
+        prop_assert!(sync(&tab.aliases, &probe.aliases, stranger).is_err());
+        prop_assert_eq!(probe.objects(), held, "a store holds one genesis");
 
         let mut moved = Device::in_epoch(0, '1');
         moved.clock = tab.clock;

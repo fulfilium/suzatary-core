@@ -1209,8 +1209,8 @@ mod tests {
         }
     }
 
-    fn record_in(event: TodoEvent) -> Authored {
-        authored_of(&event).expect("an Authored")
+    fn record_in(event: &TodoEvent) -> Authored {
+        authored_of(event).expect("an Authored")
     }
 
     fn moment(day: u32) -> Moment {
@@ -1225,7 +1225,7 @@ mod tests {
     }
 
     fn built(todo: &NewTodo, day: u32, actor: &str) -> Authored {
-        record_in(built_at(todo, moment(day), actor).expect("a record"))
+        record_in(&built_at(todo, moment(day), actor).expect("a record"))
     }
 
     /// A closed world whose every render carries a script: what the tripwire is for.
@@ -1272,8 +1272,8 @@ mod tests {
     #[test]
     fn every_writer_meets_the_same_door() {
         for body in ["Renew *passport*", "a ] b", "Call ada // later"] {
-            let mine = adding(body, "ada", &Parses).map(|e| record_in(e).payload.body);
-            let theirs = adding(body, "triage", &Parses).map(|e| record_in(e).payload.body);
+            let mine = adding(body, "ada", &Parses).map(|e| record_in(&e).payload.body);
+            let theirs = adding(body, "triage", &Parses).map(|e| record_in(&e).payload.body);
             assert_eq!(
                 mine.map_err(|r| r.message().to_owned()),
                 theirs.map_err(|r| r.message().to_owned()),
@@ -1307,7 +1307,7 @@ mod tests {
         };
         let mut events = vec![adding("Renew it", "ada", &Parses).expect("a record")];
         events.push(append(&events, "First *note*", 8).expect("appends"));
-        let twice = record_in(append(&events, "Second", 9).expect("appends"));
+        let twice = record_in(&append(&events, "Second", 9).expect("appends"));
         assert_eq!(twice.payload.detail.as_str(), "First *note*\n\nSecond");
         assert!(append(&events, "x ]", 9).is_err());
     }
@@ -1322,7 +1322,7 @@ mod tests {
             let chain = suzatary_signatures::believed::Preview::chain(&events);
             confirm_todo(chain.sides(), "filething", at(8), actor, &untrusted(), note)
         };
-        let mine = record_in(confirm(&theirs, "ada", "checked the deadline").expect("confirms"));
+        let mine = record_in(&confirm(&theirs, "ada", "checked the deadline").expect("confirms"));
         assert_eq!(mine.header.actor.as_str(), "ada");
         assert_eq!(mine.payload.body.as_str(), theirs.payload.body.as_str());
         assert_eq!(mine.payload.spec, theirs.payload.spec);
@@ -1382,7 +1382,7 @@ mod tests {
             "and in New York the 6th is today"
         );
 
-        let record = record_in(built_at(&a_todo(), now, "ada").expect("a record"));
+        let record = record_in(&built_at(&a_todo(), now, "ada").expect("a record"));
         assert_eq!(fpl::instant_of(record.payload.created).date(), day(6));
     }
 
@@ -1475,7 +1475,7 @@ mod tests {
     /// A todo authored directly with real typst markup in `detail`.
     fn hand_authored_detail(detail: &str) -> Authored {
         record_in(
-            mk_authored(
+            &mk_authored(
                 "filething",
                 at(1),
                 "ada",
@@ -1503,7 +1503,7 @@ mod tests {
         let before = hand_authored_detail(markup);
         let id = before.header.todo.as_str().to_owned();
         let after = record_in(
-            update_todo(
+            &update_todo(
                 &held_in(&id, &[event_of(before)]),
                 &TodoPatch {
                     detail_append: Patch::Set("Confirmed on 2026-09-11.".to_owned()),

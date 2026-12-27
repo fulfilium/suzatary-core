@@ -192,31 +192,6 @@ impl Verb for BriefingDelta {
                 | EventKind::EntryRevised(_) => {}
             }
         }
-        // The register's reading now, not the window's: an account is failing or it is not.
-        let failing: Vec<Value> = call
-            .caps
-            .health
-            .healths()
-            .map_err(|failed| Refusal::internal(format!("the sources' health register: {failed}")))?
-            .readings()
-            .filter_map(|(source, reading)| {
-                let (
-                    SourceKey::Mail(account),
-                    Reading::Failing {
-                        at, words, since, ..
-                    },
-                ) = (source, reading)
-                else {
-                    return None;
-                };
-                Some(json!({
-                    "account": account.as_str(),
-                    "words": words,
-                    "since": since.format("%Y-%m-%dT%H:%M:%S").to_string(),
-                    "last_tried": at.format("%Y-%m-%dT%H:%M:%S").to_string(),
-                }))
-            })
-            .collect();
         Ok(json!({
             "since": since.to_string(),
             "authored": authored,
@@ -228,11 +203,39 @@ impl Verb for BriefingDelta {
             "repriced": repriced,
             // Not from the chain, so it stays truthful when a failing wrapper silences the chain.
             "triage_last_pass": heartbeat::freshness(now, call.caps.corpus.last_triage_pass().as_deref()),
-            "mail_failing": failing,
+            "mail_failing": failing_mail(call)?,
             "proposals_waiting": waiting(call, at),
             "compactor_held": compactor_held(call, at),
             "senders_silenced": silenced(call, since),
             "note": NOTE,
         }))
     }
+}
+
+/// The register's reading now, not the window's: an account is failing or it is not.
+fn failing_mail(call: &Call<'_>) -> Result<Vec<Value>, Refusal> {
+    Ok(call
+        .caps
+        .health
+        .healths()
+        .map_err(|failed| Refusal::internal(format!("the sources' health register: {failed}")))?
+        .readings()
+        .filter_map(|(source, reading)| {
+            let (
+                SourceKey::Mail(account),
+                Reading::Failing {
+                    at, words, since, ..
+                },
+            ) = (source, reading)
+            else {
+                return None;
+            };
+            Some(json!({
+                "account": account.as_str(),
+                "words": words,
+                "since": since.format("%Y-%m-%dT%H:%M:%S").to_string(),
+                "last_tried": at.format("%Y-%m-%dT%H:%M:%S").to_string(),
+            }))
+        })
+        .collect())
 }
