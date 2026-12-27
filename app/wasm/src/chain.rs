@@ -86,8 +86,6 @@ impl Chain {
         Ok(Todos(SideReplica::of(self.0.reading()?.clone())))
     }
 
-    /// What `key`, writing as `actor`, is to this chain under the root the box serves, as
-    /// `ChainStanding`.
     pub fn key_standing(&self, actor: &str, key: &str) -> Result<String, JsError> {
         json(&self.standing_of(actor, key)?)
     }
@@ -361,8 +359,7 @@ mod tests {
         chain.hold(&held, "[]").expect("held");
     }
 
-    /// The box's answer holding the whole skeleton of `prints`, believing all but `untrusted`
-    /// under `root`, and the literals of those objects.
+    /// The box's answer for the whole of `prints`, and their literals.
     fn box_answer(
         prints: &[String],
         epoch: u64,
@@ -413,8 +410,7 @@ mod tests {
         held
     }
 
-    /// A pull says whom the box trusts with its first piece, before any row lands and before the
-    /// literals are here. Until the chain is whole a key has no standing, not an untrusted one.
+    /// The first piece of a pull says the root, before any row or literal is here.
     #[test]
     fn a_key_has_no_standing_until_the_chain_is_whole() {
         let key = "1".repeat(64);
