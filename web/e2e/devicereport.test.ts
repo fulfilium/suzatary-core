@@ -23,7 +23,7 @@ const unmade = {
 
 const post = (holding: object, entries: readonly object[]): Promise<number> =>
   app.page.evaluate<number>(
-    `${SIGNED_POST}("/api/devices/report", JSON.stringify(${JSON.stringify({ build, at: "2026-12-14T06:10:00.000", holding, unmade: entries })})).then((r) => r.status)`,
+    `${SIGNED_POST}("/api/devices/report", JSON.stringify(${JSON.stringify({ build, app: { type: "Browser" }, at: "2026-12-14T06:10:00.000", holding, unmade: entries })})).then((r) => r.status)`,
   );
 
 const line = (key: string): string => `.settingsline[data-line="device:${key}"]`;

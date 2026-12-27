@@ -628,6 +628,7 @@ fn performed_body(route: &str) -> (Value, Secret) {
         // A report whose words are the marker: the record the box keeps holds no byte of it.
         "devices/report" => json!({
             "build": { "version": MARKER, "build": "abc1234" },
+            "app": { "type": "Spoke", "version": MARKER, "said": { "type": "Denied", "e": MARKER } },
             "at": "2026-12-14T06:10:00",
             "holding": {
                 "kept": 0, "unmade": 1, "spelled": 0, "signed": 0, "sent": 0, "awaiting_trust": 0,
