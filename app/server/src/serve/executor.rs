@@ -21,7 +21,7 @@ use suzatary_mail::mail::mailbox::Query;
 use suzatary_signatures::signatures::{Endorsement, Keeping, Tap};
 
 use super::{State, locks};
-use crate::secretary::routes::{self, AfterTap, Effectors, TapAnswer};
+use crate::secretary::routes::{self, AfterTap, Effectors, Failed, TapAnswer};
 
 /// What a tap asks of its card.
 pub(crate) enum Order<'a> {
@@ -67,7 +67,7 @@ impl State {
         tap: &Tap,
         card: &ProposalRef,
         order: &Order<'_>,
-    ) -> Result<AfterTap, Refusal> {
+    ) -> Result<AfterTap, Failed> {
         let started = Instant::now();
         let id = &card.conversation;
         let _performing = Performing::begin(&self.tapping);
@@ -91,22 +91,22 @@ impl State {
                         Order::Tap { note, answer } => {
                             routes::tap(caps, &effectors, tap, cards, card, note, answer)
                         }
-                        Order::Fix => routes::fix(caps, &effectors, tap, cards, card),
+                        Order::Fix => Ok(routes::fix(caps, &effectors, tap, cards, card)?),
                         Order::Dismiss { reason } => {
-                            routes::dismiss(caps, tap, cards, card, reason).map(|conversation| {
-                                AfterTap {
-                                    conversation,
-                                    opened: None,
-                                }
+                            let conversation = routes::dismiss(caps, tap, cards, card, reason)?;
+                            Ok(AfterTap {
+                                conversation,
+                                opened: None,
                             })
                         }
-                        Order::Drop { reason } => routes::drop_session(
-                            caps, tap, cards, card, reason,
-                        )
-                        .map(|conversation| AfterTap {
-                            conversation,
-                            opened: None,
-                        }),
+                        Order::Drop { reason } => {
+                            let conversation =
+                                routes::drop_session(caps, tap, cards, card, reason)?;
+                            Ok(AfterTap {
+                                conversation,
+                                opened: None,
+                            })
+                        }
                     }
                 })
             })
@@ -132,7 +132,8 @@ impl State {
                     .map(|p| p.state);
                 tracing::info!(conversation = %id, index = card.index, state = ?now, ms, "tap");
             }
-            Err(refusal) => {
+            Err(failed) => {
+                let refusal = failed.refusal();
                 tracing::warn!(conversation = %id, index = card.index, ms, refused = %refusal, "tap");
             }
         }
@@ -224,7 +225,7 @@ enum OwnedOrder {
 }
 
 impl OwnedOrder {
-    fn performed(&self, state: &State, tap: &Tap, card: &ProposalRef) -> Result<AfterTap, Refusal> {
+    fn performed(&self, state: &State, tap: &Tap, card: &ProposalRef) -> Result<AfterTap, Failed> {
         state.perform(
             tap,
             card,
@@ -398,11 +399,13 @@ fn perform_held(state: &State, run: &Run, held: &Pending<'_>) {
     let card = held.object.asked.asked.clone();
     run.hand(held);
     let performed = order_of(state, &held.object.id, &held.tap.answer)
+        .map_err(Failed::from)
         .and_then(|order| order.performed(state, &witness, &card));
     match performed {
         Ok(_) if matches!(held.tap.answer, Asked::Fix) => answer_fix(state, held),
-        Ok(_) => {}
-        Err(refusal) => {
+        // A later pass looks for what an unrecorded effect left, so nothing is said to have failed.
+        Ok(_) | Err(Failed::Unrecorded(_)) => {}
+        Err(Failed::Unperformed(refusal)) => {
             let reason = refusal.message().to_owned();
             record(state, held, Performed::Tried(Tried::NotSent { reason }));
         }
@@ -445,10 +448,14 @@ impl Run {
     }
 
     /// One begun as long ago as the filing bound.
+    #[cfg(any(feature = "fixture", feature = "nothing"))]
     pub(crate) fn past_the_bound() -> Self {
         let begun = Self::begun();
         Self {
-            started: begun.started - executor::MAIL_FILING,
+            started: begun
+                .started
+                .checked_sub(executor::MAIL_FILING)
+                .expect("the machine is older than the bound"),
             ..begun
         }
     }
@@ -476,7 +483,7 @@ impl Run {
         let now = state.first.caps.secretary.clock.now();
         let elapsed = self.started.elapsed();
         locks::held(&self.executor).due(fold, now, elapsed, |object, shown| {
-            look(state, object, instant_of(now) - (elapsed - shown))
+            look(state, object, instant_of(now) - elapsed + shown)
         })
     }
 }

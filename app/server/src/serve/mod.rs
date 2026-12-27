@@ -574,6 +574,7 @@ impl State {
     }
 
     /// A harness's executor has already run for the filing bound, so its first mail waits for none.
+    #[cfg(any(feature = "fixture", feature = "nothing"))]
     #[must_use]
     pub fn with_filing_bound_past(mut self) -> Self {
         self.building().run = Arc::new(executor::Run::past_the_bound());
@@ -917,10 +918,7 @@ impl State {
             .collect()
     }
 
-    pub(crate) fn with_cards<T>(
-        &self,
-        work: impl FnOnce(&Server<'_>, &Cards<'_>) -> Result<T, Refusal>,
-    ) -> Result<T, Refusal> {
+    pub(crate) fn with_cards<T>(&self, work: impl FnOnce(&Server<'_>, &Cards<'_>) -> T) -> T {
         let chains = self.every_chain();
         let declared = self
             .edits

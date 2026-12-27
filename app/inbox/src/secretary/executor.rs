@@ -9,9 +9,9 @@
 //!
 //! An effect can still happen twice where that reading does not show it. A message can reach Sent
 //! later than [`MAIL_FILING`] after the server took it. An account can keep no Sent folder the box
-//! reads. A new index can reach back fewer days than the send is old. A coding session that a run
-//! started before it died, without writing the response, is started again, because nothing looks
-//! for it.
+//! reads. A new index can reach back fewer days than the send is old. A clock that
+//! was fast when a sync began dates that reading too late. A coding session whose response was not
+//! written is started again, because nothing looks for it.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
@@ -133,7 +133,7 @@ pub struct Pending<'f> {
     pub tap: &'f TapHeld,
 }
 
-/// What a pass over the inbox does, in the order the taps were made.
+/// What a pass over the inbox does, in the order the taps were made, a dismissal first.
 #[derive(Debug, Default)]
 pub struct Due<'f> {
     pub acts: Vec<(Pending<'f>, Act)>,
@@ -162,7 +162,7 @@ impl Executor {
             Some(Responded::Tried {
                 tried: Tried::NotSent { .. } | Tried::Lacks { .. } | Tried::Refused { .. },
                 ..
-            }) if !waits => {
+            }) if !waits && hands(&held.tap.answer) => {
                 self.handed.remove(&object.id);
             }
             Some(_) | None => {}
@@ -197,7 +197,8 @@ impl Executor {
 
     /// Every tap the fold holds that no response answers, and what to do with each. A tap on a
     /// card that is settled is no work: the settled response is its answer. A mail's card has one
-    /// act in a pass, since what the first comes to decides the next. `look` reads the sink's input
+    /// act in a pass, since what the first comes to decides the next, and a dismissal goes first,
+    /// so a mail that still waits is not sent after the owner said no. `look` reads the sink's input
     /// for an effect it shows by the given time since the run started.
     #[must_use]
     pub fn due<'f>(
@@ -217,7 +218,10 @@ impl Executor {
                     .map(move |tap| Pending { object, tap })
             })
             .collect();
-        pending.sort_by(|a, b| (a.tap.at, &a.tap.name).cmp(&(b.tap.at, &b.tap.name)));
+        pending.sort_by_key(|held| {
+            let dismisses = matches!(held.tap.answer, TapAnswer::Dismiss { .. });
+            (!dismisses, held.tap.at, held.tap.name)
+        });
         let mut due = Due::default();
         let mut mailed: BTreeSet<&ProposalId> = BTreeSet::new();
         for held in pending {

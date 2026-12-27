@@ -165,16 +165,16 @@ Three lines decide it for me: a conversation's window, no network, and no new wo
 month. So whole texts serve for a long time, and piece 1 of the library is the answer when they no longer do.
 
 **A restored box and a mail that was sent.** Neither answer is enough here. A phone can hold a tap that the box took and
-not yet hold the response "sent". The box goes back to a state before the tap, the phone offers the tap again, and
-`executor.rs` performs a tap that arrives after its start at once. The mail goes twice. Today's code can do that too,
-since the replica sends such a tap again. So the executor changes first, before everything else here:
+not yet hold the response "sent". The box goes back to a state before the tap, the phone offers the tap again, and the
+mail must not go twice. That was a fault of the executor without a shared part too, since the replica also sends such a
+tap again, so the executor changed first (pull request 675):
 
 - **For a mail, it always looks in Sent before it sends.** It does not matter when the tap came or what the store knew.
 - The look finds the message by the `Message-ID` that is made from the proposal, so it is exact. It reads the index on
   the box. That index may be behind Sent, or empty on a new disk. So "missing" counts only when a sync of that account
   went well and began after the mail could be seen: the filing bound (two minutes) after this run began, or after this
   run handed over the same mail.
-- The sync's report says today when a sync ended, and not when it began. It gets that one field.
+- The sync's report says, for each account, when the last sync that read it and reached the index began.
 - What the person may notice: just after the box starts, a mail waits for the bound and for the next sync.
 
 A coding session has nothing to look in, and that limit stays as `executor.rs` states it.

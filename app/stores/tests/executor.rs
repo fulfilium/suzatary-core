@@ -104,6 +104,8 @@ impl Sink {
 #[derive(Debug, Clone)]
 enum Op {
     Tap(usize),
+    /// The owner taps the card to connect what it lacks, which no card here does.
+    Fix(usize),
     /// A tab asks: forget a fact, retract a summary, or register a push token.
     Ask(usize),
     /// The owner taps through the route, which performs only where the run's decision does.
@@ -153,8 +155,9 @@ enum Fate {
 struct Sim {
     store: Memory,
     ids: Vec<ProposalId>,
-    /// The cards the owner tapped, in the order of the taps. A tap's instant is its place here.
-    taps: Vec<usize>,
+    /// The cards the owner tapped and the answer of each tap, in the order of the taps. A tap's
+    /// instant is its place here.
+    taps: Vec<(usize, TapAnswer)>,
     /// The taps no store of the box holds, since a restore lost them.
     late: BTreeSet<usize>,
     executor: Executor,
@@ -263,27 +266,30 @@ impl Sim {
     }
 
     fn tap(&mut self, n: usize) {
-        self.taps.push(n);
+        self.answer(
+            n,
+            TapAnswer::Perform {
+                note: String::new(),
+                always: false,
+            },
+        );
+    }
+
+    fn answer(&mut self, n: usize, answer: TapAnswer) {
+        self.taps.push((n, answer));
         self.write_tap(&self.store, self.taps.len() - 1);
     }
 
     fn write_tap(&self, store: &Memory, place: usize) {
-        let perform = TapAnswer::Perform {
-            note: String::new(),
-            always: false,
-        };
+        let (n, answer) = &self.taps[place];
         let micros = Duration::from_micros(u64::try_from(place).expect("few taps"));
         let at = datetime_of(instant_of(now()) + micros).expect("an instant");
-        Self::write(store, &self.ids[self.taps[place]], at, perform);
-    }
-
-    fn write(store: &Memory, id: &ProposalId, at: Datetime, answer: TapAnswer) {
         store
             .append(InboxEvent {
-                proposal: id.clone(),
+                proposal: self.ids[*n].clone(),
                 at,
                 actor: Actor::new("ada").expect("an actor"),
-                said: Said::Tapped(answer),
+                said: Said::Tapped(answer.clone()),
             })
             .expect("a tap is appended");
     }
@@ -378,6 +384,12 @@ impl Sim {
             .filter(|(held, _)| only.is_none_or(|id| *id == held.object.id))
         {
             let performed = match act {
+                Act::Perform if matches!(held.tap.answer, TapAnswer::Fix) => {
+                    self.executor.hand(held, elapsed);
+                    Performed::Tried(Tried::NotSent {
+                        reason: "this card lacks nothing a tap connects now".to_owned(),
+                    })
+                }
                 Act::Perform => {
                     let fate = std::mem::replace(&mut fate, Fate::Answered);
                     self.executor.hand(held, elapsed);
@@ -424,6 +436,7 @@ impl Sim {
     fn step(&mut self, op: &Op) {
         match op {
             Op::Tap(n) => self.tap(*n),
+            Op::Fix(n) => self.answer(*n, TapAnswer::Fix),
             Op::Ask(n) => self.ask(*n),
             Op::RouteTap(n) => self.route_tap(*n),
             Op::Advance(secs) => self.clock += secs,
@@ -468,6 +481,7 @@ impl Sim {
 fn ops() -> impl Strategy<Value = Vec<Op>> {
     let op = prop_oneof![
         4 => (0..PROPOSALS).prop_map(Op::Tap),
+        1 => (0..PROPOSALS).prop_map(Op::Fix),
         3 => (0..ASKS).prop_map(Op::Ask),
         3 => (0..PROPOSALS).prop_map(Op::RouteTap),
         3 => (0..=130_i64).prop_map(Op::Advance),
@@ -530,8 +544,8 @@ proptest! {
         sim.read_past_the_bound();
         sim.pass(Fate::Answered);
         prop_assert!(!sim.waits(), "a tap is left");
-        let refused = ops.iter().any(|op| matches!(op, Op::Refuse));
-        let tapped: BTreeSet<usize> = sim.taps.iter().copied().collect();
+        let refused = ops.iter().any(|op| matches!(op, Op::Refuse | Op::Fix(_)));
+        let tapped: BTreeSet<usize> = sim.taps.iter().map(|(n, _)| *n).collect();
         for n in 0..PROPOSALS {
             let id = sim.ids[n].clone();
             prop_assert!(sim.sink.performed(&id) <= 1);
@@ -653,14 +667,14 @@ fn a_tap_after_a_refusal_waits_for_no_second_bound() {
     assert_eq!(sim.sink.performed(&sim.ids[0]), 1);
 }
 
-/// A dismissal sends nothing, so an account that never syncs does not hold it.
+/// A dismissal sends nothing, so an account that never syncs does not hold it, and a mail that
+/// still waits is not sent after it.
 #[test]
-fn a_dismissal_waits_for_no_sync() {
+fn a_dismissal_waits_for_no_sync_and_goes_before_the_mail() {
     let mut sim = Sim::new(vec![0]);
-    let dismiss = TapAnswer::Dismiss {
-        reason: "not now".to_owned(),
-    };
-    Sim::write(&sim.store, &sim.ids[0], now(), dismiss);
+    sim.tap(0);
+    let reason = "not now".to_owned();
+    sim.answer(0, TapAnswer::Dismiss { reason });
     sim.clock += i64::try_from(MAIL_FILING.as_secs()).expect("seconds");
     let fold = inbox::fold(&sim.store).expect("reads");
     let due = sim
@@ -668,7 +682,26 @@ fn a_dismissal_waits_for_no_sync() {
         .due(&fold, now(), sim.elapsed(), |object, shown| {
             sim.look(object, shown)
         });
-    assert!(matches!(due.acts.as_slice(), [(_, Act::Perform)]));
+    let [(held, Act::Perform)] = due.acts.as_slice() else {
+        panic!("one act is due: {:?}", due.acts);
+    };
+    assert!(matches!(held.tap.answer, TapAnswer::Dismiss { .. }));
+}
+
+/// A tap that sends nothing says nothing of a mail this run sent before the stores went back.
+#[test]
+fn a_fix_forgets_no_mail_this_run_sent() {
+    let mut sim = Sim::new(vec![90]);
+    sim.read_past_the_bound();
+    sim.tap(0);
+    sim.pass(Fate::Answered);
+    sim.restore(0, Onto::ThisRun);
+    sim.answer(0, TapAnswer::Fix);
+    sim.clock += i64::try_from(MAIL_FILING.as_secs()).expect("seconds");
+    sim.pass(Fate::Answered);
+    sim.tap(0);
+    sim.pass(Fate::Answered);
+    assert_eq!(sim.sink.performed(&sim.ids[0]), 1);
 }
 
 /// The route's tap after a restart reaches the sink only through the run's decision: the

@@ -102,7 +102,7 @@ pub(crate) fn key(
         .card_keys
         .as_deref()
         .ok_or_else(|| Refusal::conflict("this box keeps no card keys"))?;
-    let (id, takes_value) = state.with_cards(|caps, _| {
+    let (id, takes_value) = state.with_cards(|caps, _| -> Result<_, Refusal> {
         let stored = conversations::read(caps.secretary.conversations, &card.conversation)?;
         let fold = inbox::fold(caps.secretary.inbox)?;
         let standing = stored.standing(card.index, &fold)?;

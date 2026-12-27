@@ -697,6 +697,29 @@ fn minted(settables: &Settables, name: &str) -> Result<Settable, Refusal> {
     })
 }
 
+/// Why an order ended without a response to show.
+pub enum Failed {
+    /// Its effect did not run.
+    Unperformed(Refusal),
+    /// Its effect ran, and what it came to may not be recorded.
+    Unrecorded(Refusal),
+}
+
+impl Failed {
+    #[must_use]
+    pub fn refusal(&self) -> &Refusal {
+        match self {
+            Failed::Unperformed(refusal) | Failed::Unrecorded(refusal) => refusal,
+        }
+    }
+}
+
+impl From<Refusal> for Failed {
+    fn from(refusal: Refusal) -> Self {
+        Failed::Unperformed(refusal)
+    }
+}
+
 /// Performs one proposal the executor holds a tap of, then records what it came to; a failure
 /// that may have happened is recorded as it is, and one that did not is a note.
 #[allow(clippy::too_many_arguments)]
@@ -708,7 +731,7 @@ pub fn tap(
     card: &ProposalRef,
     note: &str,
     answer: &TapAnswer,
-) -> Answered<AfterTap> {
+) -> Result<AfterTap, Failed> {
     let (id, index) = (&card.conversation, card.index);
     let stored = conversations::read(caps.secretary.conversations, id)?;
     let fold = inbox::fold(caps.secretary.inbox)?;
@@ -733,20 +756,34 @@ pub fn tap(
         },
     )?;
     let mut then = None;
-    let done = performed(
-        &Performing {
-            caps,
-            effectors,
-            cards,
-            tap,
-        },
-        prepared,
-        (id, index, &standing.object),
-        &mut then,
-    )?;
+    let reach = Performing {
+        caps,
+        effectors,
+        cards,
+        tap,
+    };
+    let done = performed(&reach, prepared, (id, index, &standing.object), &mut then)?;
     if let Performed::Unknown { reason } = &done {
         tracing::warn!(card = %standing.object.id, %reason, "tap: the send may have gone");
     }
+    recorded(&reach, card, &standing.object, note, (done, then)).map_err(Failed::Unrecorded)
+}
+
+/// Records what the effect of the tap on `card` came to, and does what the tap leaves for after it.
+fn recorded(
+    reach: &Performing<'_, '_>,
+    card: &ProposalRef,
+    object: &inbox::Object,
+    note: &str,
+    (done, then): (Performed, Option<Then>),
+) -> Answered<AfterTap> {
+    let Performing {
+        caps,
+        effectors,
+        cards,
+        tap,
+    } = *reach;
+    let id = &card.conversation;
     // What the tap leaves for after it (a card it asks for, a file it writes) is done before the
     // response is recorded, so whoever reads the response reads what the act made. A source's
     // check is slow: left for after the response, which nothing reads it by. What a removal
@@ -760,13 +797,13 @@ pub fn tap(
     }
     let response = inbox::submit(
         caps.secretary.inbox,
-        &standing.object.id,
+        &object.id,
         tap.who(),
         caps.secretary.clock.now(),
         done,
     )?;
     afterwards(caps, effectors, later, card)?;
-    summaries_after(caps, &standing.object.asked.proposal);
+    summaries_after(caps, &object.asked.proposal);
     if matches!(response, Response::Ran(_)) {
         suzatary_lines::secretary::act_lines::note_act(
             caps.secretary.conversations,
