@@ -15,7 +15,7 @@ use suzatary_base::reference::{ProposalRef, Reference, TodoRef};
 use suzatary_base::refusal::{Answered, Refusal};
 use suzatary_base::zone::Moment;
 use suzatary_cards::secretary::done_elsewhere::Seen;
-use suzatary_cards::secretary::{bootstrap, connections, consent};
+use suzatary_cards::secretary::{connections, consent};
 use suzatary_connect::connect;
 use suzatary_connect::connect::{Connection, Reach, RoutineId, Table};
 use suzatary_connect::deployment::Deployment;
@@ -854,9 +854,6 @@ fn performed(
         Prepared::Begin { act, allowing } => {
             // Written before the act: allowing a site is a decision about the site.
             allowed(effectors.edits, allowing)?;
-            if matches!(act, Act::SignIn { .. }) {
-                *then = Some(Then::AskCode);
-            }
             // The tap is the consent, minted by the gate, never from a request field.
             effectors.performer.begin(
                 id,
@@ -1012,11 +1009,8 @@ fn summaries_after(caps: &Server<'_>, proposal: &Proposal) {
     }
 }
 
-/// What a tap leaves for after its act: a source's check runs once the card's response is recorded,
-/// the rest before it.
+/// What a tap leaves for after its card's response is recorded.
 enum Then {
-    /// The code of the sign-in the tap opened, asked for by a card.
-    AskCode,
     /// The sign-in card a code card finished.
     End(ProposalId, Performed),
     Grant(PluginName, Origin),
@@ -1036,14 +1030,6 @@ fn afterwards(
     let done = match then {
         None => Ok(()),
         Some(Then::Opened(opened)) => return Ok(Some(opened)),
-        Some(Then::AskCode) => bootstrap::codes(&effectors.signing.open())
-            .holding()
-            .file(
-                caps.secretary.conversations,
-                caps.secretary.inbox,
-                caps.secretary.clock.now(),
-            )
-            .map(|_| ()),
         Some(Then::End(began, ended)) => inbox::end(
             caps.secretary.inbox,
             &began,

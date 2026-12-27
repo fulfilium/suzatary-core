@@ -157,7 +157,9 @@ impl Program for Inbox {
     crate::runtime::holds_input!();
 
     fn unanswered(m: &Model) -> BTreeSet<ObjectKey> {
-        m.cards.unended(|k| m.readings.card(k)).collect()
+        let rows = m.readings.rows();
+        let drawn = rows.iter().filter_map(|r| r.card().map(|(_, row)| row));
+        m.cards.unended(|k| m.readings.card(k), drawn).collect()
     }
 
     fn subscriptions(m: &Model) -> Listening<Hold, Ask> {

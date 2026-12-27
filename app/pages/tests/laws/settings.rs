@@ -665,3 +665,101 @@ fn a_blank_code_pairs_nothing() {
     assert!(silent("  "));
     assert!(!silent("BCDF-GHJK"));
 }
+
+/// THE CODE A SIGN-IN ASKS FOR IS DRAWN AT ONCE: the tap that starts a sign-in files the card that
+/// takes its code, and the page draws that card once three readings have it: the open proposals, the
+/// card's rows and the overview. In whichever order they come, and whether or not the page heard first
+/// that the sign-in started, the card waits behind no updates line. It does wait on a page that said
+/// no yes.
+#[test]
+fn the_code_a_sign_in_asks_for_is_drawn_at_once() {
+    let recorded: Value = serde_json::from_str(include_str!("allow.json")).expect("the recording");
+    let mut before = recorded["before"].as_array().expect("inputs").clone();
+    for one in &mut before {
+        if one["ask"] == "rows:cards:setup" {
+            one["reading"]["v"]["body"]["proposals"][0]["act"] =
+                json!({"kind": "sign_in", "sentence": "Sign in to a model."});
+        }
+    }
+    let last = |ask: &str| {
+        let mut ones = before.iter();
+        ones.rfind(|one| one["ask"] == ask)
+            .expect("it was read")
+            .clone()
+    };
+    let mut started = last("rows:cards:setup");
+    let row = &mut started["reading"]["v"]["body"]["proposals"][0];
+    let tries = row["tries"].as_u64().unwrap_or_default();
+    row["state"] = "started".into();
+    row["tries"] = (tries + 1).into();
+    let push = |list: &mut Value, one: Value| list.as_array_mut().expect("a list").push(one);
+    let mut rows = started.clone();
+    let mut code = rows["reading"]["v"]["body"]["proposals"][0].clone();
+    code["index"] = 4.into();
+    code["state"] = "standing".into();
+    code["tries"] = 0.into();
+    code["outcome"] = "".into();
+    code["act"] = json!({"kind": "sign_in_code", "url": "https://example.test/authorize", "sentence": "Paste the code."});
+    push(&mut rows["reading"]["v"]["body"]["proposals"], code);
+    let mut proposals = last("rows:proposals");
+    let waiting = &mut proposals["reading"]["v"]["body"]["payload"]["proposals"];
+    let mut open = waiting[0].clone();
+    open["asked"] = "proposal:setup/4".into();
+    open["id"] = "p0123456789abcdef0123456789abcdef".into();
+    push(waiting, open);
+    let mut overview = last("overview");
+    let groups = overview["reading"]["v"]["body"]["groups"].as_array_mut();
+    for line in groups
+        .expect("groups")
+        .iter_mut()
+        .flat_map(|group| group["lines"].as_array_mut().expect("lines"))
+    {
+        let cards = &mut line["cards"];
+        if cards
+            .as_array()
+            .is_some_and(|c| c.contains(&json!("proposal:setup/0")))
+        {
+            push(cards, "proposal:setup/4".into());
+        }
+    }
+    let orders = [
+        [&proposals, &rows, &overview],
+        [&proposals, &overview, &rows],
+        [&rows, &proposals, &overview],
+        [&rows, &overview, &proposals],
+        [&overview, &proposals, &rows],
+        [&overview, &rows, &proposals],
+    ];
+    for own in [true, false] {
+        for heard in [true, false] {
+            for readings in orders {
+                let mut rt = if own {
+                    value_sent(&before).0
+                } else {
+                    let (mut rt, _) = Runtime::<settings::Settings>::start(settings::Flags {
+                        context: context(true),
+                        at: settings::Section::Top,
+                    });
+                    for one in &before {
+                        rt.step(scene_input(one));
+                    }
+                    rt
+                };
+                if heard {
+                    rt.step(scene_input(&started));
+                }
+                // A page with no row on the screen takes every reading, so report all of them.
+                rt.look(None, &(0..10_000).collect::<Vec<_>>());
+                for reading in readings {
+                    rt.hear(scene_input(reading), Hearing::Reading, &Covered::default());
+                }
+                assert_eq!(
+                    rt.waiting() == 0,
+                    own,
+                    "own: {own}, heard: {heard}, read in the order {:?}",
+                    readings.map(|reading| &reading["ask"])
+                );
+            }
+        }
+    }
+}

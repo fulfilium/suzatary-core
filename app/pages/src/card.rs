@@ -1573,19 +1573,32 @@ impl Cards {
 
     /// The cards this tab said yes to whose try has not ended: the row is as it was at the tap, or
     /// the box is at it, as with a sign-in waiting for its provider. A page counts these among its
-    /// unanswered writes, so the reading that ends one is drawn at once.
+    /// unanswered writes, so the reading that ends one is drawn at once. A card counts once more
+    /// until the box is at it, and a sign-in until the card that takes its code is among the cards
+    /// `drawn`, because its tap files that card.
     pub(crate) fn unended<'a>(
         &self,
         row: impl Fn(&Key) -> Option<&'a ProposalRow>,
+        drawn: impl IntoIterator<Item = &'a ProposalRow>,
     ) -> impl Iterator<Item = ObjectKey> {
+        let coded = drawn
+            .into_iter()
+            .any(|r| r.state.asks() && matches!(r.act, ProposedAct::SignInCode { .. }));
         self.said_yes
             .iter()
             .filter_map(move |(key, &(tries, stood))| {
                 let r = row(key)?;
                 let untried = r.tries == tries && r.state == stood;
                 let at_it = r.tries == tries + 1 && r.state == ProposalState::Started;
-                (untried || at_it).then(|| ObjectKey(key.reference()))
+                let uncoded = !coded && matches!(r.act, ProposedAct::SignIn { .. });
+                (untried || at_it).then(|| {
+                    let card = key.reference();
+                    let start = untried.then(|| ObjectKey(format!("start:{card}")));
+                    let code = uncoded.then(|| ObjectKey(format!("code:{card}")));
+                    [Some(ObjectKey(card)), start, code].into_iter().flatten()
+                })
             })
+            .flatten()
     }
 
     /// The cards this tab said yes to.
