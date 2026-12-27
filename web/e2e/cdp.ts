@@ -22,6 +22,9 @@ const STRETCH = WAIT_MS / BASELINE_MS;
 /** How long the harness waits for one answer it cannot see coming: four wait budgets. */
 export const ANSWER_MS = 4 * WAIT_MS * STRETCH;
 
+/** How long a page that did not answer is given to say what it is doing. */
+const STACK_MS = 3000;
+
 /** `promise`, or a failure naming `what` once `ms` pass without it settling. */
 async function within<T>(promise: Promise<T>, ms: number, what: string): Promise<T> {
   let stop: ReturnType<typeof setTimeout> | undefined;
@@ -366,7 +369,47 @@ export class Page {
   }
 
   private async command(method: string, params: Record<string, unknown> = {}): Promise<Record<string, unknown>> {
-    return within(this.connection.send(method, params, this.session), ANSWER_MS, `the DevTools command ${method}`);
+    return this.answered(this.connection.send(method, params, this.session), ANSWER_MS, `the DevTools command ${method}`);
+  }
+
+  /** `promise` as `within` waits for it, whose failure also says what the page's main thread was doing. */
+  private async answered<T>(promise: Promise<T>, ms: number, what: string): Promise<T> {
+    // A command that DevTools refused is answered: it fails as itself.
+    const settled = promise.then((value) => () => value, (error: unknown) => () => { throw error; });
+    const answer = await within(settled, ms, what).catch(async (late: Error) => {
+      throw new Error(`${late.message}\n  ${await this.mainThread()}`);
+    });
+    return answer();
+  }
+
+  /**
+   * What the page's main thread is doing: it answers, or the stacks it is running, sampled three times.
+   * ⚠️ A page whose thread never comes back takes `Debugger.pause` and not `Debugger.enable`, so the browser's tabs
+   * enable the debugger as they open.
+   */
+  private async mainThread(): Promise<string> {
+    const ask = (method: string, params: Record<string, unknown> = {}): Promise<boolean> =>
+      within(this.connection.send(method, params, this.session), STACK_MS, method).then(() => true, () => false);
+    if (await ask("Runtime.evaluate", { expression: "0" })) return "the page's main thread answers: only this promise is still open";
+    const stacks: string[] = [];
+    let heard: (stack: string) => void = () => {};
+    this.connection.on("Debugger.paused", (params, from) => {
+      if (from !== this.session) return;
+      const frames = params["callFrames"] as readonly { functionName: string; url: string; location: { lineNumber: number; columnNumber: number } }[];
+      heard(frames.slice(0, 40).map((f) => `    at ${f.functionName || "(anonymous)"} (${f.url}:${f.location.lineNumber + 1}:${f.location.columnNumber + 1})`).join("\n"));
+      void ask("Debugger.resume");
+    });
+    for (let i = 0; i < 3; i++) {
+      const paused = new Promise<string>((done) => (heard = done));
+      await ask("Debugger.pause");
+      const stack = await within(paused, STACK_MS, "a pause").catch(() => null);
+      if (stack === null) break;
+      stacks.push(stack);
+      await sleep(100);
+    }
+    return stacks.length === 0
+      ? "the page's main thread does not answer, and it is running no JavaScript that can be paused"
+      : `the page's main thread does not answer. It was running:\n${stacks.join("\n  and then:\n")}`;
   }
 
   async close(): Promise<void> {
@@ -438,7 +481,7 @@ export class Page {
   }
 
   private async evaluateIn<T>(session: string, expression: string, timeout = ANSWER_MS): Promise<T> {
-    const result = await within(
+    const result = await this.answered(
       this.connection.send("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true, userGesture: true }, session),
       timeout,
       `a promise evaluated in the page\n  expression: ${expression}`,
@@ -1598,6 +1641,7 @@ export async function launch(scrollbars: Scrollbars = "Hidden"): Promise<Browser
     const session = String(attached["sessionId"]);
     await connection.send("Page.enable", {}, session);
     await connection.send("Runtime.enable", {}, session);
+    await connection.send("Debugger.enable", {}, session);
     return new Page(connection, session);
   };
   const page = await tab();
