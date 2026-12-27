@@ -221,7 +221,7 @@ pub struct Opened {
     pub(crate) web: WebAccess,
     pub(crate) drive: DriveAccess,
     pub(crate) junk: Junk,
-    pub(crate) sync: suzatary_io_mail::mail_sync::Timer,
+    pub(crate) sync: crate::interpreters::MailSyncs,
     pub(crate) health: DeclaredHealth,
     pub(crate) older: crate::interpreters::Older,
     pub(crate) uploads: suzatary_io_local::attachments::AttachmentStore,
@@ -245,6 +245,7 @@ impl Opened {
         instance: &Instance,
         asking: &'static str,
         chains: impl Iterator<Item = &'a Stores>,
+        sync: crate::interpreters::MailSyncs,
     ) -> Self {
         use crate::interpreters as chosen;
         let answers = Arc::new(instance.answers());
@@ -265,7 +266,7 @@ impl Opened {
             web: WebAccess::of(instance),
             drive: DriveAccess::of(instance),
             junk: chosen::junk(instance),
-            sync: chosen::mail_sync(instance),
+            sync,
             health: DeclaredHealth::of(instance, chains),
             older: chosen::older(instance),
             uploads: chosen::upload_store(instance),

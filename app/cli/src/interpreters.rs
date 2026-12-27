@@ -4,7 +4,7 @@
 use crate::instance::File;
 use std::net::IpAddr;
 use std::sync::Arc;
-use suzatary_base::capability::Peer;
+use suzatary_base::capability::{Datetime, Peer};
 use suzatary_base::drive_path::DriveFailure;
 use suzatary_base::drive_path::DrivePath;
 use suzatary_conversations::secretary::model::Halt;
@@ -28,6 +28,7 @@ use suzatary_io_model::model::{Cache, ClaudeCli};
 use suzatary_io_sources::drive::ProtonDrive;
 use suzatary_io_sources::repos::Mirrors;
 use suzatary_io_sources::web::{Fetcher, Pass};
+use suzatary_mail::mail::mail_sync::{MailSync, SyncFailure, Synced};
 
 use suzatary_base::capability::{Whois, WhoisError};
 use suzatary_conversations::secretary::model::{
@@ -65,6 +66,32 @@ impl Whois for Peers {
                 login: login.clone(),
                 node: suzatary_base::capability::NodeId::new("nFIXTURE").expect("letters"),
             }),
+        }
+    }
+}
+
+/// Where a mail sync is read and started: the timer's, or one that says every account was read now.
+pub enum MailSyncs {
+    Timer(Timer),
+    /// Beside a recording postman, which sends nothing that a real sync could bring back.
+    #[cfg(feature = "fixture")]
+    ReadNow(crate::commands::fixture::ReadNow),
+}
+
+impl MailSync for MailSyncs {
+    fn last(&self) -> Result<Option<Synced>, SyncFailure> {
+        match self {
+            MailSyncs::Timer(timer) => timer.last(),
+            #[cfg(feature = "fixture")]
+            MailSyncs::ReadNow(now) => now.last(),
+        }
+    }
+
+    fn start(&self, since: Datetime) -> Result<Option<Synced>, SyncFailure> {
+        match self {
+            MailSyncs::Timer(timer) => timer.start(since),
+            #[cfg(feature = "fixture")]
+            MailSyncs::ReadNow(now) => now.start(since),
         }
     }
 }
@@ -485,8 +512,8 @@ pub fn older(instance: &Instance) -> Older {
 
 /// The timer's own mail sync, whose report is the state directory's `last-sync.json`.
 #[must_use]
-pub fn mail_sync(instance: &Instance) -> Timer {
-    Timer::new(instance.paths.last_sync.clone())
+pub fn mail_sync(instance: &Instance) -> MailSyncs {
+    MailSyncs::Timer(Timer::new(instance.paths.last_sync.clone()))
 }
 
 /// The owner's uploads, skipped by the conversations' listing.

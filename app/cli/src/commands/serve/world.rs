@@ -5,7 +5,7 @@ use suzatary_io_sources::notify::Configured;
 use suzatary_server::server::Server;
 
 use crate::instance::Instance;
-use crate::interpreters::{Brain, Peers};
+use crate::interpreters::{Brain, MailSyncs, Peers};
 use crate::wiring::{Opened, Stores};
 use suzatary_signatures::signatures::Signers;
 
@@ -25,7 +25,13 @@ pub struct World {
 
 impl World {
     #[must_use]
-    pub fn assemble(instance: &Instance, signers: Signers, peers: Peers, brain: Brain) -> Self {
+    pub fn assemble(
+        instance: &Instance,
+        signers: Signers,
+        peers: Peers,
+        brain: Brain,
+        sync: MailSyncs,
+    ) -> Self {
         let devices = Devices::open(instance.paths.devices.clone());
         let chains: Vec<Stores> = instance
             .chains
@@ -37,6 +43,7 @@ impl World {
                 instance,
                 "the settings page: checking whether a declared secret resolves",
                 chains.iter(),
+                sync,
             ),
             peers,
             push: crate::commands::notify::push(instance, "the web app's watcher", devices.clone()),

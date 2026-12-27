@@ -95,6 +95,7 @@ pub(crate) async fn listen(
         signers,
         serving.peers,
         serving.brain,
+        serving.postman.synced(instance),
     )));
     if let Err(failed) = world.begin_written() {
         tracing::warn!("serve: the stores a tab writes are not begun: {failed}");
@@ -581,7 +582,8 @@ fn real_acting(
     })
 }
 
-/// A recording postman has no Sent to wait for, so its first mail waits for no filing bound.
+/// A recording postman files nothing in Sent, so its first mail waits for no filing bound. The
+/// reading of Sent that a send also needs is [`Postman::synced`]'s.
 #[cfg(feature = "fixture")]
 fn recording_run(state: State, recording: bool) -> State {
     if recording {
