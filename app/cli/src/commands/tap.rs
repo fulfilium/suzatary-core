@@ -166,14 +166,22 @@ pub fn tap(
     let drawn = operator.request(
         Method::Get,
         &format!(
-            "/api/secretary/conversations/{}/drawn?indices={}",
+            "/api/secretary/drawn?of={}:{}",
             card.conversation, card.index
         ),
         b"",
     )?;
     let drawn: serde_json::Value = serde_json::from_slice(&drawn.body).context("the drawn card")?;
+    let answer = &drawn["answers"][0];
+    if answer["type"] == "Refused" {
+        bail!(
+            "{} drawing the card: {}",
+            answer["status"],
+            answer["message"].as_str().unwrap_or("refused")
+        );
+    }
     let id = ProposalId::new(
-        drawn["proposals"][0]["proposal"]
+        answer["cards"]["proposals"][0]["proposal"]
             .as_str()
             .context("the card names no proposal")?,
     )

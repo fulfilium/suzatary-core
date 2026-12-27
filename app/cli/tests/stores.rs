@@ -58,20 +58,23 @@ fn the_decorations_are_asked_by_content() {
             200,
             &[("/html", is(block["drawing"]["html"].clone()))], // the tab dresses the block with the box's rendering
         );
-    let drawn = |step: &str, asked: &str| live.get(step, &format!("{conversation}/drawn{asked}"));
-    // An email draws nothing against a chain, so its row is the replica's, once per index asked.
-    drawn("drawn", "?indices=0,0").expect(
+    // A list's answer is each one's answer, in order: the conversation that is not there is
+    // refused alone. An email draws nothing against a chain, so its row is the replica's.
+    let drawn = |step: &str, asked: &str| live.get(step, &format!("/api/secretary/drawn{asked}"));
+    let id = conversation.rsplit('/').next().expect("the path names it");
+    let row = &reading["proposals"][0];
+    drawn("drawn", &format!("?of={id}:0.0,gone:0,{id}:9,{id}:0")).expect(
         200,
         &[
-            (
-                "/proposals",
-                is(json!([reading["proposals"][0], reading["proposals"][0]])),
-            ),
-            ("/title", is(reading["title"].clone())),
+            ("/answers/0/cards/proposals", is(json!([row, row]))),
+            ("/answers/0/cards/title", is(reading["title"].clone())),
+            ("/answers/1/type", is(json!("Refused"))),
+            ("/answers/1/status", is(json!(404))),
+            ("/answers/2/status", is(json!(404))),
+            ("/answers/3/cards/proposals", is(json!([row]))),
         ],
     );
-    drawn("an index with no proposal", "?indices=0,9").expect(404, &[]);
-    for asked in ["?indices=x", "", "?indices=", "?indices=0,,1"] {
+    for asked in ["", "?of=", "?of=x", "?of=x:", "?of=x:y", "?of=x:0,"] {
         drawn(&format!("{asked:?} names no proposal"), asked).expect(400, &[]);
     }
 }
