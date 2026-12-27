@@ -2697,7 +2697,7 @@ const SHOTS: readonly Shot[] = [
       if (name === "card-unmade") await page.evaluate(`document.querySelector("#outbox details").open = true; window.scrollTo(0, 0)`);
       else {
         // The reader opens the list in the same step as the next redraw, at the draw's first write to the bar and before
-        // `toggle` is sent. A new card causes that redraw.
+        // `toggle` is sent. A new card makes sure a redraw comes.
         await page.evaluate(`(() => {
           const bar = document.getElementById("outbox");
           Object.defineProperty(bar, "hidden", { configurable: true, set: (hidden) => {
