@@ -5,3 +5,4 @@
 # It is recommended to check this file in to source control so that
 # everyone who runs the test benefits from these saved cases.
 cc 8ba62a1573542583b6ee2e0d9424c89e85910b7b3a04326b4f0dd1e69f5c3dfc # shrinks to ops = [Tap(0), Pass, Restore], delays = [0]
+cc 02e14bda505bcda67429731bdb1ca3d576f60c800227058a175ffe8214659b37 # shrinks to ops = [Advance(2), Advance(119), SyncBegins, Tap(0), SyncEnds, Pass, Restore { taps: 1, onto: ThisRun }, Fix(0), Advance(120), Pass], delays = [1]

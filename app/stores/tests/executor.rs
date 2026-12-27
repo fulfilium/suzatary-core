@@ -513,7 +513,8 @@ proptest! {
     /// performed twice, whatever the owner taps and in whatever order the taps arrive, whenever the
     /// run dies and however far the stores go back. Law 2: once the run has lived past the bound
     /// and a sync has read past it, each card whose effect was performed is settled by exactly one
-    /// response, a card that was never refused is performed, and no tap is left.
+    /// response, a card that was never refused is performed, and no tap is left. A tap to connect what
+    /// a card lacks replaces an approval that still waits, so there the owner approves once more.
     #[test]
     fn an_effect_is_performed_at_most_once_and_every_tap_is_answered(
         ops in ops(),
@@ -541,10 +542,15 @@ proptest! {
             }
         }
         sim.arrive();
+        for n in 0..PROPOSALS {
+            if sim.taps.iter().any(|(on, answer)| *on == n && matches!(answer, TapAnswer::Fix)) {
+                sim.tap(n);
+            }
+        }
         sim.read_past_the_bound();
         sim.pass(Fate::Answered);
         prop_assert!(!sim.waits(), "a tap is left");
-        let refused = ops.iter().any(|op| matches!(op, Op::Refuse | Op::Fix(_)));
+        let refused = ops.iter().any(|op| matches!(op, Op::Refuse));
         let tapped: BTreeSet<usize> = sim.taps.iter().map(|(n, _)| *n).collect();
         for n in 0..PROPOSALS {
             let id = sim.ids[n].clone();
