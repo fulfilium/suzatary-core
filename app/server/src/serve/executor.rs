@@ -4,18 +4,20 @@
 //! [`executing`] performs it: it reads the taps no response answers and then the asks no answer
 //! rests on, one pass at a time, and holds no lock while an effect runs.
 
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use prodrome_data::instant::{Instant as Utc, instant_of};
 use suzatary_base::capability::Secret;
 use suzatary_base::reference::{MailHash, ProposalRef, Reference};
 use suzatary_base::refusal::Refusal;
 use suzatary_inbox::secretary::executor::{self, Act, Executor, Looked, Pending};
 use suzatary_inbox::secretary::inbox::{self, Object, ProposalId};
+use suzatary_inbox::secretary::proposal::Proposal;
 use suzatary_inbox::secretary::responded::{Performed, Tried};
 use suzatary_inbox::secretary::sealed_value::SealedValue;
 use suzatary_inbox::secretary::tap_answer::TapAnswer as Asked;
-use suzatary_mail::mail::mailbox::{Mailbox, Query};
+use suzatary_mail::mail::mailbox::Query;
 use suzatary_signatures::signatures::{Endorsement, Keeping, Tap};
 
 use super::{State, locks};
@@ -38,7 +40,7 @@ pub(crate) enum Order<'a> {
 
 /// How long the loop sleeps when nothing waits on the filing bound and nothing nudged it.
 const IDLE: Duration = Duration::from_mins(1);
-/// How long it sleeps while a tap held at the start waits for the filing bound.
+/// How long it sleeps while a tap waits for the filing bound or for a reading of Sent.
 const WAITING: Duration = Duration::from_secs(5);
 
 /// One tap in the count of [`State::tapping`], ended however the performing ends.
@@ -236,19 +238,55 @@ impl OwnedOrder {
     }
 }
 
-/// Whether the account's Sent holds the message whose `Message-ID` is the proposal's effect.
-fn look(mail: &dyn Mailbox, object: &Object) -> Looked {
+/// Whether the account's Sent holds the message whose `Message-ID` is the proposal's effect. The
+/// index not holding it is an answer only once a sync that began after `shown` read the account.
+fn look(state: &State, object: &Object, shown: Utc) -> Looked {
     let effect = object.id.effect();
     let Ok(query) = Query::new(format!("mid:/^{effect}@/")) else {
         return Looked::Unread;
     };
-    match mail.search(&query, None, 1, None) {
-        Ok(rows) => rows.first().map_or(Looked::Missing, |row| {
-            MailHash::new(row.hash.clone()).map_or(Looked::Unread, |hash| {
+    // Asked before the search, so a sync that ends between the two is not taken for one it saw.
+    let read = sent_read(state, object, shown);
+    match state
+        .first
+        .caps
+        .secretary
+        .mail
+        .search(&query, None, 1, None)
+    {
+        Ok(rows) => match (rows.first(), read) {
+            (Some(row), _) => MailHash::new(row.hash.clone()).map_or(Looked::Unread, |hash| {
                 Looked::Found(Reference::Mail { hash })
-            })
-        }),
+            }),
+            (None, true) => Looked::Missing,
+            (None, false) => Looked::Unread,
+        },
         Err(_) => Looked::Unread,
+    }
+}
+
+/// Whether the index holds what the sending account's Sent held at `shown`. An address no account
+/// sends as is held by none, and its send is refused in words.
+fn sent_read(state: &State, object: &Object, shown: Utc) -> bool {
+    let from = match &object.asked.proposal {
+        Proposal::Email(draft) => &draft.account,
+        Proposal::Forward(forward) => &forward.account,
+        Proposal::Changes(_)
+        | Proposal::Act(_)
+        | Proposal::Remember { .. }
+        | Proposal::Decide(_) => return true,
+    };
+    let live = state.live();
+    let Some(account) = live.accounts.sender(from) else {
+        return true;
+    };
+    match state.first.caps.secretary.sync.last() {
+        Ok(Some(synced)) => synced.report.read_after(&account.email, shown),
+        Ok(None) => false,
+        Err(failed) => {
+            tracing::warn!("executor: the last sync did not read: {}", failed.0);
+            false
+        }
     }
 }
 
@@ -355,9 +393,9 @@ fn perform_held(state: &State, run: &Run, held: &Pending<'_>) {
     }
     let witness = Tap::of_stored(held.tap.actor.clone());
     let card = held.object.asked.asked.clone();
+    run.hand(held);
     let performed = order_of(state, &held.object.id, &held.tap.answer)
         .and_then(|order| order.performed(state, &witness, &card));
-    run.performed(held.object);
     match performed {
         Ok(_) if matches!(held.tap.answer, Asked::Fix) => answer_fix(state, held),
         Ok(_) => {}
@@ -366,6 +404,7 @@ fn perform_held(state: &State, run: &Run, held: &Pending<'_>) {
             record(state, held, Performed::Tried(Tried::NotSent { reason }));
         }
     }
+    run.answered(state, held);
 }
 
 /// A fix performs the card that connects what the lacking card lacked, and writes its response
@@ -388,68 +427,68 @@ fn answer_fix(state: &State, held: &Pending<'_>) {
     }
 }
 
-/// One run of the executor: what it held at its start, and when that was.
+/// One run of the executor, and when it began.
 pub(crate) struct Run {
     executor: Mutex<Executor>,
     started: Instant,
 }
 
 impl Run {
-    /// A tap of `object` was performed now: a send that lost its answer is read for first.
-    fn performed(&self, object: &Object) {
-        locks::held(&self.executor).performed(object, self.started.elapsed());
+    pub(crate) fn begun() -> Self {
+        Self {
+            executor: Mutex::new(Executor::default()),
+            started: Instant::now(),
+        }
+    }
+
+    /// One begun as long ago as the filing bound.
+    pub(crate) fn past_the_bound() -> Self {
+        let begun = Self::begun();
+        Self {
+            started: begun.started - executor::MAIL_FILING,
+            ..begun
+        }
+    }
+
+    fn hand(&self, held: &Pending<'_>) {
+        locks::held(&self.executor).hand(held, self.started.elapsed());
+    }
+
+    /// Reads back what the inbox holds of `held`'s card now that its effect ran.
+    fn answered(&self, state: &State, held: &Pending<'_>) {
+        match inbox::fold(state.first.caps.secretary.inbox) {
+            Ok(fold) => {
+                if let Some(object) = fold.get(&held.object.id) {
+                    locks::held(&self.executor).answered(held, object);
+                }
+            }
+            Err(refusal) => {
+                let card = &held.object.id;
+                tracing::warn!(%card, "executor: the answer did not read back: {refusal}");
+            }
+        }
     }
 
     fn due<'f>(&self, state: &State, fold: &'f inbox::Fold) -> executor::Due<'f> {
-        let caps = state.first.caps;
-        locks::held(&self.executor).due(
-            fold,
-            caps.secretary.clock.now(),
-            self.started.elapsed(),
-            |object| look(caps.secretary.mail, object),
-        )
+        let now = state.first.caps.secretary.clock.now();
+        let elapsed = self.started.elapsed();
+        locks::held(&self.executor).due(fold, now, elapsed, |object, shown| {
+            look(state, object, instant_of(now) - (elapsed - shown))
+        })
     }
 }
 
-impl State {
-    /// The run, begun by the first read of the inbox, which the loop makes: a tap held by then may
-    /// have been performed by a run that died.
-    pub(crate) fn started(&self) -> Result<&Run, Refusal> {
-        if let Some(run) = self.run.get() {
-            return Ok(run);
-        }
-        let fold = inbox::fold(self.first.caps.secretary.inbox)?;
-        Ok(self.run.get_or_init(|| Run {
-            executor: Mutex::new(Executor::start(&fold)),
-            started: Instant::now(),
-        }))
-    }
-}
-
-/// Perform every tap the inbox holds, now and each time a tap is nudged. The taps it holds when it
-/// starts are the ones a run that died may have performed.
+/// Perform every tap the inbox holds, now and each time a tap is nudged.
 pub(crate) async fn executing(state: State) {
-    loop {
-        let starting = state.clone();
-        match tokio::task::spawn_blocking(move || starting.started().map(drop)).await {
-            Ok(Ok(())) => break,
-            Ok(Err(refusal)) => tracing::warn!("executor: the inbox did not read: {refusal}"),
-            Err(joined) => tracing::warn!("executor: the start did not finish: {joined}"),
-        }
-        tokio::time::sleep(WAITING).await;
-    }
+    let run = Arc::clone(&state.run);
     let mut asleep = Duration::ZERO;
     loop {
         tokio::select! {
             () = state.executing.notified() => {}
             () = tokio::time::sleep(asleep) => {}
         }
-        let working = state.clone();
-        asleep = match tokio::task::spawn_blocking(move || {
-            working.started().and_then(|run| pass(&working, run))
-        })
-        .await
-        {
+        let (working, run) = (state.clone(), Arc::clone(&run));
+        asleep = match tokio::task::spawn_blocking(move || pass(&working, &run)).await {
             Ok(Ok(true)) => WAITING,
             Ok(Ok(false)) => IDLE,
             Ok(Err(refusal)) => {

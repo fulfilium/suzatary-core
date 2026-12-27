@@ -107,6 +107,8 @@ pub(crate) async fn listen(
     let rest: Vec<Chained> = bound.collect();
     let stores = world.acting_stores();
     let workers = serving.workers;
+    #[cfg(feature = "fixture")]
+    let recording = matches!(serving.postman, Postman::Recording(_));
     let state = State::over(
         first.clone(),
         rest.clone(),
@@ -164,6 +166,12 @@ pub(crate) async fn listen(
     .with_sign_ins(serving.signing, serving.verify)
     .with_entering(entering(instance, serving.signs_in))
     .with_noticing(noticing);
+    #[cfg(feature = "fixture")]
+    let state = if recording {
+        state.with_filing_bound_past()
+    } else {
+        state
+    };
     serve::started_up(&first, &rest).await;
     // Its first round folds the conversations, which a start step would wait for.
     let state = compacting(state, instance, serving.compacting);
