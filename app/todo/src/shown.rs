@@ -11,7 +11,7 @@ use schemars::JsonSchema;
 use serde::Serialize;
 use suzatary_base::escape::{markup_text, string_text};
 use suzatary_base::refusal::Refusal;
-use suzatary_record::record::{Authored, Entry, Envelope, TodoEvent, todo_event};
+use suzatary_record::record::{Authored, Entry, Envelope, authored_of, todo_event};
 use suzatary_signatures::believed::one_outcome;
 use suzatary_signatures::chain_set::Levels;
 
@@ -77,12 +77,12 @@ pub fn percent(value: f64) -> String {
 #[must_use]
 pub fn open<'a>(
     entries: &'a [Entry],
-    records: &BTreeMap<Hash, &'a Authored>,
+    records: &'a BTreeMap<Hash, Authored>,
 ) -> Vec<(&'a Entry, &'a Authored)> {
     let mut open: Vec<(&Entry, &Authored)> = entries
         .iter()
         .filter(|entry| one_outcome(entry.outcome()).is_none())
-        .filter_map(|entry| Some((entry, *records.get(entry.content().first()?)?)))
+        .filter_map(|entry| Some((entry, records.get(entry.content().first()?)?)))
         .filter(|(_, record)| !record.payload.is_decision())
         .collect();
     open.sort_by(|(left, _), (right, _)| prodrome_reading::view::list_order(left, right));
@@ -97,7 +97,7 @@ fn groups_of(open: &[(&Entry, &Authored)]) -> Groups {
 }
 
 #[must_use]
-pub fn open_rows(entries: &[Entry], records: &BTreeMap<Hash, &Authored>) -> Vec<OpenRow> {
+pub fn open_rows(entries: &[Entry], records: &BTreeMap<Hash, Authored>) -> Vec<OpenRow> {
     let open = open(entries, records);
     let groups = groups_of(&open);
     open.into_iter()
@@ -117,7 +117,7 @@ pub fn open_row(entry: &Entry, record: &Authored, groups: &Groups) -> OpenRow {
             .collect(),
         body: markup_text(record.payload.body.as_str()),
         waiting_on: waiting_on(record),
-        authored_by: record.actor.as_str().to_owned(),
+        authored_by: record.header.actor.as_str().to_owned(),
         unconfirmed: entry.confidence.is_provisional(),
     }
 }
@@ -186,19 +186,16 @@ pub fn shown(
     let candidates = entry
         .content()
         .iter()
-        .filter_map(|name| match todo_event(by_hash.get(name)?)? {
-            TodoEvent::Authored(record) => Some((name, record)),
-            _ => None,
-        })
+        .filter_map(|name| Some((name, authored_of(todo_event(by_hash.get(name)?)?)?)))
         .map(|(name, record)| {
             Ok(Candidate {
                 object: name.to_hex(),
                 kind: record.payload.kind.as_str().to_owned(),
-                authored_by: record.actor.as_str().to_owned(),
+                authored_by: record.header.actor.as_str().to_owned(),
                 body: record.payload.body.as_str().to_owned(),
                 detail: record.payload.detail.as_str().to_owned(),
-                block: crate::todos::render_todo(record, state, value)?,
-                waiting_on: waiting_on(record),
+                block: crate::todos::render_todo(&record, state, value)?,
+                waiting_on: waiting_on(&record),
             })
         })
         .collect::<Result<Vec<_>, Refusal>>()?;

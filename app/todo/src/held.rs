@@ -87,7 +87,7 @@ impl Held {
             if edit(other)? != made {
                 return Err(Refusal::conflict(format!(
                     "{} holds two priorities written apart, and this edit would drop one of them",
-                    shown(self.record.todo.as_str())
+                    shown(self.record.header.todo.as_str())
                 )));
             }
         }

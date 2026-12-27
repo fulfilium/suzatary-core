@@ -24,7 +24,7 @@ use suzatary_base::zone::Moment;
 use suzatary_record::entries;
 use suzatary_record::level::Level;
 use suzatary_record::moves::{Moving, text};
-use suzatary_record::record::{ChainEvent, Node, Sides, TodoEvent, is_absent};
+use suzatary_record::record::{ChainEvent, EventKind, Node, Sides, TodoEvent, is_absent};
 use suzatary_record::todo::{Patch, Price, TodoFields, TodoPatch};
 use suzatary_signatures::believed::{Believed, Preview};
 use suzatary_todo::authoring::{self, NewTodo};
@@ -413,7 +413,7 @@ impl Act {
                 at,
                 by.actor(),
             )
-            .map(|revised| vec![TodoEvent::EntryRevised(revised)]),
+            .map(|revised| vec![revised]),
             Act::Complete { todo, note } => lifecycle(nodes, todo, note, |t, n| {
                 prodrome_todo::event::mk_completed(t, at, by.actor(), n)
             }),
@@ -560,8 +560,10 @@ fn added(
             vec![child, revision]
         }
     };
-    if let (Some(day), Some(TodoEvent::Authored(child))) = (from.created, built.first_mut()) {
-        child.payload.created = day;
+    if let (Some(day), Some(EventKind::Authored(child))) =
+        (from.created, built.first_mut().map(|event| &mut event.kind))
+    {
+        child.created = day;
     }
     Ok(built)
 }
@@ -659,7 +661,7 @@ fn known(nodes: &[Node], todo: &str) -> Result<(), Refusal> {
     if nodes
         .iter()
         .filter_map(|node| node.event())
-        .any(|event| event.todo().as_str() == todo)
+        .any(|event| event.header.todo.as_str() == todo)
     {
         Ok(())
     } else {
@@ -824,20 +826,20 @@ fn changed_by(
 /// conflict, so it says something new of a todo with two candidates; a spec `Absent` leaves the
 /// spec in force alone.
 fn rewrites(event: &TodoEvent, believed: &Believed) -> bool {
-    let TodoEvent::Authored(after) = event else {
+    let EventKind::Authored(after) = &event.kind else {
         return false;
     };
-    let id = &after.todo;
+    let id = &event.header.todo;
     let Some([before]) = believed.content.get(id).map(Vec::as_slice) else {
         return false;
     };
-    let spec = &after.payload.spec;
+    let spec = &after.spec;
     let priced = is_absent(spec)
         || believed
             .specs
             .get(id)
             .is_some_and(|held| held[..] == [spec.clone()]);
-    let mut content = after.payload.clone();
+    let mut content = (**after).clone();
     content.spec.clone_from(&before.payload.spec);
     content.rationale.clone_from(&before.payload.rationale);
     priced && content == before.payload

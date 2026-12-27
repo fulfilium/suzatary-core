@@ -310,10 +310,11 @@ fn completions(data: &Path, dir: &str, todo: &str) -> Vec<(String, String)> {
             match <suzatary_record::record::ChainEvent as prodrome_reading::sides::Sided>::on_side(
                 e,
             ) {
-                Some(suzatary_record::record::TodoEvent::Completed(done))
-                    if done.todo.as_str() == todo =>
-                {
-                    Some((done.actor.as_str().to_owned(), done.note.clone()))
+                Some(suzatary_record::record::TodoEvent {
+                    header,
+                    kind: suzatary_record::record::EventKind::Completed { note },
+                }) if header.todo.as_str() == todo => {
+                    Some((header.actor.as_str().to_owned(), note.clone()))
                 }
                 _ => None,
             }
@@ -382,10 +383,11 @@ fn roadmap_push_refuses_a_range_door_2_refuses() {
             match <suzatary_record::record::ChainEvent as prodrome_reading::sides::Sided>::on_side(
                 e,
             ) {
-                Some(suzatary_record::record::TodoEvent::Authored(made))
-                    if made.todo.as_str().starts_with("publicpush") =>
-                {
-                    Some(made.payload.detail.as_str().to_owned())
+                Some(suzatary_record::record::TodoEvent {
+                    header,
+                    kind: suzatary_record::record::EventKind::Authored(made),
+                }) if header.todo.as_str().starts_with("publicpush") => {
+                    Some(made.detail.as_str().to_owned())
                 }
                 _ => None,
             }
@@ -735,13 +737,15 @@ fn nightly_todos_in(data: &Path, events: &str) -> BTreeMap<String, String> {
             match <suzatary_record::record::ChainEvent as prodrome_reading::sides::Sided>::on_side(
                 e,
             ) {
-                Some(suzatary_record::record::TodoEvent::Authored(made))
-                    if made.todo.as_str().starts_with("nightly")
-                        && made.actor.as_str() == "assistant" =>
+                Some(suzatary_record::record::TodoEvent {
+                    header,
+                    kind: suzatary_record::record::EventKind::Authored(made),
+                }) if header.todo.as_str().starts_with("nightly")
+                    && header.actor.as_str() == "assistant" =>
                 {
                     Some((
-                        made.todo.as_str().to_owned(),
-                        made.payload.detail.as_str().to_owned(),
+                        header.todo.as_str().to_owned(),
+                        made.detail.as_str().to_owned(),
                     ))
                 }
                 _ => None,

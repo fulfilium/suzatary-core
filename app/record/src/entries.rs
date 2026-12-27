@@ -6,13 +6,13 @@ use prodrome_data::event::{Hash, TodoId};
 use prodrome_data::policy::Untrusted;
 use prodrome_fpl::fpl::instant_of;
 use prodrome_reading::fold::read;
-use prodrome_todo::event::{EntryKind, EntryRevised, EntryState, Word as _, mk_entry_revised};
+use prodrome_todo::event::{EntryKind, EntryState, Word as _, mk_entry_revised};
 use sha2::{Digest as _, Sha256};
 use suzatary_base::capability::{Datetime, Entropy};
 use suzatary_base::refusal::{Refusal, shown};
 
 use crate::context::holding;
-use crate::record::{MarkupSource, Sides};
+use crate::record::{MarkupSource, Sides, TodoEvent};
 
 /// One act on the entries of a todo.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -31,6 +31,16 @@ pub enum Noting {
     },
     /// An entry in force no longer reaches the todos below.
     Retire { id: Hash },
+}
+
+impl Noting {
+    /// The entry this act is about.
+    #[must_use]
+    pub fn entry(&self) -> Hash {
+        match self {
+            Self::Record { id, .. } | Self::Revise { id, .. } | Self::Retire { id } => *id,
+        }
+    }
 }
 
 /// An id that nobody can guess, for an entry that a person writes.
@@ -61,7 +71,7 @@ pub fn revision(
     noting: &Noting,
     at: Datetime,
     actor: &str,
-) -> Result<EntryRevised, Refusal> {
+) -> Result<TodoEvent, Refusal> {
     let id = TodoId::new(todo).map_err(|failed| Refusal::bad_request(failed.to_string()))?;
     let state = fold(&sides.0);
     let stream = holding(&state, &id)

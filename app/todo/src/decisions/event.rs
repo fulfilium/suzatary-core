@@ -6,7 +6,7 @@ use prodrome_data::literal::{Datetime, ProdromeError, Value};
 use super::registers::{DecisionRegister, DecisionRegisters};
 use super::{Area, DecisionId, NotADecision, Statement};
 use prodrome_data::literal::codec::{Constructor, Fields, Literal};
-use prodrome_data::schema::headed::{Body, Constructors, Event};
+use prodrome_data::schema::headed::{Body, Constructors, Event, Stored};
 use suzatary_record::record::MarkupSource;
 
 /// One event about one decision: which, when its writer recorded it (data, never an order), who,
@@ -185,14 +185,68 @@ fn stated(statement: &Statement, supersedes: &BTreeSet<DecisionId>) -> Vec<Value
 }
 
 // By hand: an event body of `schema::headed`, which the derive does not write.
-impl Body for Said {
+impl Stored for Said {
     const NAME: &'static str = "Said";
+    const EVENTS: &'static [Constructor] = SIGNATURES;
+
+    fn fields(&self) -> (Constructor, Vec<Value>) {
+        match self {
+            Said::Decided {
+                statement,
+                supersedes,
+            } => (DECIDED, stated(statement, supersedes)),
+            Said::Revised {
+                statement,
+                supersedes,
+            } => (REVISED, stated(statement, supersedes)),
+            Said::Withdrawn { reason } => (WITHDRAWN, vec![reason.to_value()]),
+            Said::Governs { areas } => (GOVERNS, vec![areas.to_value()]),
+            Said::Summarized { words } => (SUMMARIZED, vec![words.to_value()]),
+        }
+    }
+
+    fn parse(fields: &mut Fields) -> Result<(<Self as Body>::Key, Self), ProdromeError> {
+        let decision = fields.get("decision")?;
+        let name = fields.name().to_owned();
+        let statement = |fields: &mut Fields| -> Result<Statement, ProdromeError> {
+            Statement::new(
+                &fields.get::<String>("title")?,
+                MarkupSource::from_chain(fields.get::<String>("body")?),
+                &fields.get::<String>("rationale")?,
+            )
+            .map_err(invalid)
+        };
+        let said = match name.as_str() {
+            "Decided" => Said::Decided {
+                statement: statement(fields)?,
+                supersedes: fields.get("supersedes")?,
+            },
+            "Revised" => Said::Revised {
+                statement: statement(fields)?,
+                supersedes: fields.get("supersedes")?,
+            },
+            "Withdrawn" => Said::Withdrawn {
+                reason: fields.get("reason")?,
+            },
+            "Governs" => Said::Governs {
+                areas: fields.get("areas")?,
+            },
+            "Summarized" => Said::Summarized {
+                words: fields.get("words")?,
+            },
+            other => {
+                return Err(prodrome_data::literal::codec::no_arm(Self::NAME, other));
+            }
+        };
+        Ok((decision, said))
+    }
+}
+
+impl Body for Said {
     type Key = DecisionId;
     type Register = DecisionRegister;
     type Registers<'a> = DecisionRegisters<'a>;
     type Refusal = NotADecision;
-
-    const EVENTS: &'static [Constructor] = SIGNATURES;
 
     /// A statement supersedes in both registers, so a restatement of a withdrawn decision is
     /// refused by the life's order; a withdrawal only in the life. The links and the areas
@@ -235,65 +289,6 @@ impl Body for Said {
             | Said::Governs { .. }
             | Said::Summarized { .. } => Ok(()),
         }
-    }
-
-    fn fields(&self) -> (Constructor, Vec<Value>) {
-        match self {
-            Said::Decided {
-                statement,
-                supersedes,
-            } => (DECIDED, stated(statement, supersedes)),
-            Said::Revised {
-                statement,
-                supersedes,
-            } => (REVISED, stated(statement, supersedes)),
-            Said::Withdrawn { reason } => (WITHDRAWN, vec![reason.to_value()]),
-            Said::Governs { areas } => (GOVERNS, vec![areas.to_value()]),
-            Said::Summarized { words } => (SUMMARIZED, vec![words.to_value()]),
-        }
-    }
-
-    fn parse(fields: &mut Fields) -> Result<DecisionEvent, ProdromeError> {
-        let (decision, at, actor) = (
-            fields.get("decision")?,
-            fields.get("at")?,
-            fields.get("actor")?,
-        );
-        let name = fields.name().to_owned();
-        let statement = |fields: &mut Fields| -> Result<Statement, ProdromeError> {
-            Statement::new(
-                &fields.get::<String>("title")?,
-                MarkupSource::from_chain(fields.get::<String>("body")?),
-                &fields.get::<String>("rationale")?,
-            )
-            .map_err(invalid)
-        };
-        match name.as_str() {
-            "Decided" => decided(
-                decision,
-                at,
-                actor,
-                statement(fields)?,
-                fields.get("supersedes")?,
-            ),
-            "Revised" => revised(
-                decision,
-                at,
-                actor,
-                statement(fields)?,
-                fields.get("supersedes")?,
-            ),
-            "Withdrawn" => withdrawn(decision, at, actor, &fields.get::<String>("reason")?),
-            "Governs" => governs(decision, at, actor, fields.get("areas")?),
-            "Summarized" => {
-                let words = fields.get::<String>("words")?;
-                Event::new(decision, at, actor, Said::Summarized { words })
-            }
-            other => {
-                return Err(prodrome_data::literal::codec::no_arm(Self::NAME, other));
-            }
-        }
-        .map_err(invalid)
     }
 }
 

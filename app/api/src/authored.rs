@@ -13,7 +13,7 @@ use suzatary_base::zone::{Moment, Zone};
 use suzatary_inbox::situations;
 use suzatary_record::level::Level;
 use suzatary_record::moves::{Due, MoveEdit, Moving};
-use suzatary_record::record::{Sides, TodoEvent};
+use suzatary_record::record::{Sides, TodoEvent, authored_of};
 use suzatary_record::todo::{Cycle, Patch, Price, TodoPatch};
 use suzatary_signatures::believed::Believed;
 use suzatary_todo::authoring;
@@ -98,7 +98,7 @@ pub fn add(
         .0
         .iter()
         .filter_map(|node| node.event())
-        .map(|e| e.todo().as_str().to_owned())
+        .map(|e| e.header.todo.as_str().to_owned())
         .collect();
     let todo = match &new.id {
         None => authoring::fresh_id(&authoring::slug(&fields.body)?, &taken)?,
@@ -181,11 +181,11 @@ pub fn add_situation(
         parent: None,
     };
     let written = add(sides, &carried, at, actor, writing, typeset)?;
-    let TodoEvent::Authored(record) = &written.event else {
+    let Some(record) = authored_of(&written.event) else {
         return Err(Refusal::internal("an authored todo is an Authored event"));
     };
     let written = Written {
-        event: situations::levelled(record, &new.level, at, actor)?,
+        event: situations::levelled(&record, &new.level, at, actor)?,
         ..written
     };
     let revision = new

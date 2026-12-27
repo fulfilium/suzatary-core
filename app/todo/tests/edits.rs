@@ -19,7 +19,7 @@ use suzatary_base::capability::Parses;
 use suzatary_base::refusal::Refusal;
 use suzatary_base::zone::{Moment, Zone};
 use suzatary_record::moves::{MoveEdit, Moving};
-use suzatary_record::record::{MarkupSource, TodoEvent, mk_authored};
+use suzatary_record::record::{MarkupSource, TodoEvent, event_of, mk_authored};
 use suzatary_record::todo::{Patch, TodoFields, TodoPatch};
 use suzatary_signatures::believed::{Believed, Preview};
 use suzatary_signatures::chain_set::Levels;
@@ -238,7 +238,7 @@ proptest! {
     ) {
         let mut chain = history(&steps);
         let before = judged(&chain);
-        let mut stream = vec![(Hash::of_bytes(&[0]), TodoEvent::Authored(Box::new(held(&chain).record().clone())))];
+        let mut stream = vec![(Hash::of_bytes(&[0]), event_of(held(&chain).record().clone()))];
         for (index, edit) in edits.iter().enumerate() {
             let event = edited(&chain, &edit.patch(), 10 + index).expect("an edit of the words");
             chain = after(&chain, event.clone());
@@ -260,7 +260,7 @@ proptest! {
         };
         let theirs = chain.sides().0.iter().any(|node| {
             node.event().is_some_and(|event| {
-                writes.contains(&event.at()) && event.actor().as_str() == "triage"
+                writes.contains(&event.header.at) && event.header.actor.as_str() == "triage"
             })
         });
         let next = after(&chain, confirmed);

@@ -18,7 +18,7 @@ use prodrome_data::sign::{PublicKey, Signed};
 use prodrome_data::topo;
 use suzatary_base::capability::Typeset;
 use suzatary_lines::parts::part;
-use suzatary_record::record::{ChainEvent, TodoEvent, chain_vocabulary, todo_event};
+use suzatary_record::record::{ChainEvent, EventKind, Record, chain_vocabulary, todo_event};
 use suzatary_signatures::signatures::{Trust, Trusting, Unproven};
 use suzatary_signatures::wire::signatures::RefusalKind;
 use suzatary_store::admission::{Admission, Inadmissible, Post, Ruling};
@@ -27,16 +27,17 @@ use suzatary_todo::authoring;
 
 /// The todo a `decision` record is of; none for any other object.
 fn decision(envelope: &Envelope<ChainEvent>) -> Option<&TodoId> {
-    match todo_event(envelope)? {
-        TodoEvent::Authored(record) => record.payload.is_decision().then_some(&record.todo),
-        TodoEvent::Created(_)
-        | TodoEvent::Completed(_)
-        | TodoEvent::Cancelled(_)
-        | TodoEvent::Reopened(_)
-        | TodoEvent::Tended(_)
-        | TodoEvent::SpecRevised(_)
-        | TodoEvent::EffectsRevised(_)
-        | TodoEvent::EntryRevised(_) => None,
+    let event = todo_event(envelope)?;
+    match &event.kind {
+        EventKind::Authored(record) => record.is_decision().then_some(&event.header.todo),
+        EventKind::Created { .. }
+        | EventKind::Completed { .. }
+        | EventKind::Cancelled { .. }
+        | EventKind::Reopened { .. }
+        | EventKind::Tended { .. }
+        | EventKind::SpecRevised { .. }
+        | EventKind::EffectsRevised { .. }
+        | EventKind::EntryRevised(_) => None,
     }
 }
 
@@ -289,31 +290,31 @@ fn barred(
     let Some(event) = todo_event(object) else {
         return Some(Reason::Definition);
     };
-    match event {
-        TodoEvent::Authored(record) => markup_admitted(record, typeset)
+    match &event.kind {
+        EventKind::Authored(record) => markup_admitted(record, typeset)
             .err()
             .map(|refusal| Reason::Markup(refusal.message().to_owned())),
-        TodoEvent::Completed(_)
-        | TodoEvent::Cancelled(_)
-        | TodoEvent::Reopened(_)
-        | TodoEvent::Tended(_) => decisions
-            .contains(event.todo())
+        EventKind::Completed { .. }
+        | EventKind::Cancelled { .. }
+        | EventKind::Reopened { .. }
+        | EventKind::Tended { .. } => decisions
+            .contains(&event.header.todo)
             .then_some(Reason::SealedDecision),
-        TodoEvent::Created(_)
-        | TodoEvent::SpecRevised(_)
-        | TodoEvent::EffectsRevised(_)
-        | TodoEvent::EntryRevised(_) => None,
+        EventKind::Created { .. }
+        | EventKind::SpecRevised { .. }
+        | EventKind::EffectsRevised { .. }
+        | EventKind::EntryRevised(_) => None,
     }
 }
 
 /// A record's body and detail through the one door every writer's markup comes to.
 fn markup_admitted(
-    record: &suzatary_record::record::Authored,
+    record: &Record,
     typeset: &dyn Typeset,
 ) -> Result<(), suzatary_base::refusal::Refusal> {
-    authoring::admitted("body", record.payload.body.as_str(), typeset)?;
-    if !record.payload.detail.as_str().trim().is_empty() {
-        authoring::admitted("detail", record.payload.detail.as_str(), typeset)?;
+    authoring::admitted("body", record.body.as_str(), typeset)?;
+    if !record.detail.as_str().trim().is_empty() {
+        authoring::admitted("detail", record.detail.as_str(), typeset)?;
     }
     Ok(())
 }

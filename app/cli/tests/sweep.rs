@@ -20,7 +20,7 @@ use suzatary_inbox::secretary::changes::{Act, Changeset};
 use suzatary_inbox::secretary::proposal::{Proposal, Reasons};
 use suzatary_lines::secretary::transcript;
 use suzatary_mail::mail::{Disposed, MailMessage, MailRow};
-use suzatary_record::record::{EventStore, TodoEvent, mk_source, stored, todo_event};
+use suzatary_record::record::{EventKind, EventStore, TodoEvent, mk_source, stored, todo_event};
 use suzatary_secretary::secretary::Bound;
 use suzatary_secretary::secretary::daily::Run;
 use suzatary_secretary::secretary::sweep::{DryRun, Swept, dry_run};
@@ -217,7 +217,10 @@ fn an_open_todo_with_later_mail_gets_one_completed_proposal() {
     assert!(
         !chain_events.iter().any(|(_, envelope)| matches!(
             todo_event(envelope),
-            Some(suzatary_record::record::TodoEvent::Completed(_))
+            Some(suzatary_record::record::TodoEvent {
+                kind: suzatary_record::record::EventKind::Completed { .. },
+                ..
+            })
         )),
         "the sweep proposes; it never appends"
     );
@@ -372,7 +375,10 @@ fn completing_a_todo_on_what_the_round_never_offered_is_refused_and_proposes_not
             assert!(
                 !chain_events.iter().any(|(_, envelope)| matches!(
                     todo_event(envelope),
-                    Some(suzatary_record::record::TodoEvent::Completed(_))
+                    Some(suzatary_record::record::TodoEvent {
+                        kind: suzatary_record::record::EventKind::Completed { .. },
+                        ..
+                    })
                 )),
                 "the sweep proposes; it never appends"
             );
@@ -461,9 +467,10 @@ fn a_swept_completion_is_applied_through_the_real_tap_route() {
     let completed_flightcheckin: Vec<_> = objects
         .iter()
         .filter_map(|(_, envelope)| match todo_event(envelope) {
-            Some(TodoEvent::Completed(lifecycle)) if lifecycle.todo.as_str() == "flightcheckin" => {
-                Some(lifecycle)
-            }
+            Some(TodoEvent {
+                header,
+                kind: EventKind::Completed { .. },
+            }) if header.todo.as_str() == "flightcheckin" => Some(header),
             _ => None,
         })
         .collect();
@@ -481,8 +488,10 @@ fn a_swept_completion_is_applied_through_the_real_tap_route() {
     assert!(
         !objects.iter().any(|(_, envelope)| matches!(
             todo_event(envelope),
-            Some(TodoEvent::Completed(lifecycle))
-                if lifecycle.todo.as_str() == "trainbooking"
+            Some(TodoEvent {
+                header,
+                kind: EventKind::Completed { .. },
+            }) if header.todo.as_str() == "trainbooking"
         )),
         "{objects:?}"
     );

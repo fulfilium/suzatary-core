@@ -98,7 +98,7 @@ fn judged(schedule: &Schedule<'_>) -> BTreeSet<Instant> {
         .knots()
         .iter()
         .flat_map(|(_, registers)| registers.spec_writes())
-        .map(|write| instant_of(write.event.at()))
+        .map(|write| instant_of(write.event.header.at))
         .collect()
 }
 

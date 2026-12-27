@@ -22,7 +22,7 @@ use suzatary_base::chains::ChainPolicy;
 use suzatary_base::reference::{Found, GenesisPrefix, Reference, mentioned, mentions};
 use suzatary_held::leak::{Matcher, Opaque, Place, Scope};
 use suzatary_plan::wait::{Audience, Kept};
-use suzatary_record::record::{ChainEvent, TodoEvent};
+use suzatary_record::record::{ChainEvent, EventKind, TodoEvent};
 use suzatary_signatures::chain_set::NotAMember;
 use suzatary_store::store::{Rule, Shut};
 
@@ -111,8 +111,8 @@ impl Reading {
             .collect();
         let mut said = Vec::new();
         let mut undrawn = None;
-        if let TodoEvent::Authored(record) = event {
-            for (field, source) in record.payload.markup() {
+        if let EventKind::Authored(record) = &event.kind {
+            for (field, source) in record.markup() {
                 if source.as_str().is_empty() {
                     continue;
                 }
@@ -267,14 +267,14 @@ impl Door {
     }
 
     fn writes(&self, event: &TodoEvent, stores: &OnceCell<Stores>) -> Result<(), Shut> {
-        if self.writers.contains(event.actor()) {
+        if self.writers.contains(&event.header.actor) {
             return self.names_no_chain(event, stores);
         }
         let named: Vec<&str> = self.writers.iter().map(Actor::as_str).collect();
         Err(Shut::Refused(format!(
             "a public store takes writes from {named:?} alone, and not from {} here: the \
              secretary's and the triage agent's writes go to a private chain",
-            event.actor().as_str()
+            event.header.actor.as_str()
         )))
     }
 }

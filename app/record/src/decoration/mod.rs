@@ -13,7 +13,7 @@ pub mod verified;
 
 use std::collections::BTreeMap;
 
-use crate::record::{Authored, Node, TodoEvent};
+use crate::record::{Authored, Node, authored_of};
 use prodrome_term::fpl::Outcome;
 
 pub use block::Shown;
@@ -36,13 +36,10 @@ pub struct DecorationError(pub String);
 /// An entry carries a name rather than the record (reprinting every `Authored`
 /// per fold is costly); this is the caller's lookup.
 #[must_use]
-pub fn records_of(nodes: &[Node]) -> BTreeMap<prodrome_data::event::Hash, &Authored> {
+pub fn records_of(nodes: &[Node]) -> BTreeMap<prodrome_data::event::Hash, Authored> {
     nodes
         .iter()
-        .filter_map(|node| match node.event() {
-            Some(TodoEvent::Authored(record)) => Some((*node.name(), record.as_ref())),
-            _ => None,
-        })
+        .filter_map(|node| Some((*node.name(), authored_of(node.event()?)?)))
         .collect()
 }
 
@@ -53,8 +50,8 @@ pub fn records_of(nodes: &[Node]) -> BTreeMap<prodrome_data::event::Hash, &Autho
 #[must_use]
 pub fn shown_of(record: &Authored, price: Option<f64>, outcome: Option<Outcome>) -> Shown {
     Shown {
-        todo: record.todo.clone(),
-        actor: record.actor.clone(),
+        todo: record.header.todo.clone(),
+        actor: record.header.actor.clone(),
         kind: record.payload.kind.clone(),
         created: record.payload.created,
         body: record.payload.body.clone(),

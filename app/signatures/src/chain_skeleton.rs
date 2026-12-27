@@ -9,7 +9,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use prodrome_data::event::{Envelope, Hash};
 use prodrome_data::instant::instant_of;
 use prodrome_reading::sides::Sided as _;
-use prodrome_todo::event::TodoEvent;
+use prodrome_todo::event::EventKind;
 use prodrome_todo::payload::Payload as _;
 use serde::{Deserialize, Serialize};
 use suzatary_record::record::{ChainEvent, Record};
@@ -123,27 +123,27 @@ pub fn header_of(event: &ChainEvent) -> ChainHeader {
     let Some(event) = ChainEvent::on_side(event) else {
         return ChainHeader::Defined;
     };
-    let wrote = match event {
-        TodoEvent::Created(_) => Wrote::Created,
-        TodoEvent::Completed(_) => Wrote::Completed,
-        TodoEvent::Cancelled(_) => Wrote::Cancelled,
-        TodoEvent::Reopened(_) => Wrote::Reopened,
-        TodoEvent::Tended(_) => Wrote::Tended,
-        TodoEvent::SpecRevised(_) => Wrote::SpecRevised,
-        TodoEvent::EffectsRevised(_) => Wrote::EffectsRevised,
-        TodoEvent::EntryRevised(revised) => Wrote::EntryRevised {
+    let wrote = match &event.kind {
+        EventKind::Created { .. } => Wrote::Created,
+        EventKind::Completed { .. } => Wrote::Completed,
+        EventKind::Cancelled { .. } => Wrote::Cancelled,
+        EventKind::Reopened { .. } => Wrote::Reopened,
+        EventKind::Tended { .. } => Wrote::Tended,
+        EventKind::SpecRevised { .. } => Wrote::SpecRevised,
+        EventKind::EffectsRevised { .. } => Wrote::EffectsRevised,
+        EventKind::EntryRevised(revised) => Wrote::EntryRevised {
             entry: revised.entry.id.to_hex(),
         },
-        TodoEvent::Authored(authored) => Wrote::Authored {
-            pricing: pricing(&authored.payload),
+        EventKind::Authored(payload) => Wrote::Authored {
+            pricing: pricing(payload),
         },
     };
     ChainHeader::Todo {
-        todo: event.todo().as_str().to_owned(),
-        at: instant_of(event.at())
+        todo: event.header.todo.as_str().to_owned(),
+        at: instant_of(event.header.at)
             .format("%Y-%m-%dT%H:%M:%S%.6f")
             .to_string(),
-        actor: event.actor().as_str().to_owned(),
+        actor: event.header.actor.as_str().to_owned(),
         wrote,
     }
 }
