@@ -1,9 +1,10 @@
 # One strip says where Back goes, what runs elsewhere, and where the Secretary is
 
-Task `herestrip`. This is a design, and none of it is built. Each picture is a drawing of an invented
-store at 412 × 892, made from the app's own pages, tokens and fonts. From left to right it shows
-today's page, the strip at the top shut and open, and the strip at the bottom shut and open. Open a
-picture to see it at full size.
+Task `herestrip`. This is a design, and none of it is built. The owner chose the form at the top. Each
+picture is a drawing of an invented store, made from the app's own pages, tokens and fonts. Sheets 1 to
+5 are at 412 × 892 and show, from left to right, today's page, the strip at the top shut and open, and
+the strip at the bottom shut and open. Sheets 6 to 9 show only today's page and the top form: a refused
+change, a phone of 360 px, and a wide window. Open a picture to see it at full size.
 
 ## The strip
 
@@ -11,16 +12,16 @@ The strip is one row, 48 px high. It has three slots, and each slot has one mean
 
 | Slot | What it says | What a press does |
 |---|---|---|
-| Left | The page before this one: "‹ Inbox". It is empty where there is none. | Goes to that page. |
+| Left | The page before this one: "‹ Inbox". Where there is none, the page this one belongs to: "‹ Briefings". Else it is empty. | Goes to that page. |
 | Middle | What runs or waits outside this page, on one line: "Writing an answer". With nothing to say it is "Up to date". | Opens the strip. It never does anything else. |
-| Right | "Secretary", on a page about one thing. It is empty on every other page. | Opens the talk about this page. |
+| Right | "Secretary", where the header has it today. On a phone, that is a page about one thing. | Opens the talk about this page. |
 
 The open strip is a panel over the page, and the page does not move. It lists each thing that runs or
 waits elsewhere in full words, with a link to its place and the acts it has today. A second press, a
 press outside it, or Android's Back closes it. A press on the left slot goes to its page, and every move
 closes the panel.
 
-**I would build the top form.**
+**The form is the one at the top.**
 
 - It takes the place of the header and of the crumb row, so the phone gains no new row.
 - It stays where it is when the keyboard opens.
@@ -31,14 +32,78 @@ closes the panel.
 - It is the farthest place from the thumb. Android's Back gesture goes to the same page, but the middle
   and the right slot have no such second way.
 - It is about 15 px higher than today's header. The Inbox and the Todos list have no crumb row, so
-  their content starts about 15 px lower than today. A talk and a todo gain about 40 px.
+  their content starts about 15 px lower than today. In a talk and in a todo it starts about 40 px higher.
 
-**Why not the bottom form.** The thumb reaches it, and the page gets the header's height back. But the
+**The bottom form is refused.** The thumb reaches it, and the page gets the header's height back. But the
 strip then stands on the tabs, so a press that misses one hits the other. The composer has to rise
 48 px. With the keyboard open, the strip stands between the composer and the keys, and it moves each
 time the keyboard does. Its open panel covers the composer. The foot notice needs a new place too.
 
-## The six situations
+## When the words do not fit
+
+The middle never cuts a word with "…". Each thing it can say has fixed forms, each of them true, and the
+middle shows the longest one that fits. At 412 px there is room for 119 px of words, and at 360 px for
+67 px.
+
+| What it says | Its width | Where that does not fit | Its width |
+|---|---|---|---|
+| "1 change refused" | 94 px | **"1 refused"** | 51 px |
+| "2 refused" | 51 px | the same words | |
+| "1 change left out" | 90 px | "1 left out" | 46 px |
+| "Cannot sign" | 66 px | "Can't sign" | 54 px |
+| "1 asks for you" | 75 px | "1 asks" | 34 px |
+| "2 not sent" | 55 px | the same words | |
+| "Offline" | 37 px | the same words | |
+| "Writing an answer" | 100 px | "Answering" | 58 px |
+| "Connecting…" | 76 px | "Connecting" | 63 px |
+| "Syncing" | 44 px | the same words | |
+| "New version" | 68 px | "Update" | 40 px |
+| "Up to date" | 58 px | the same words | |
+
+A change this device could not write is "1 not saved" (61 px), at every width. With more than one, only the
+number and the "s" change ("2 changes refused", 102 px), and each short form still fits. The middle names
+the most urgent thing and does not say that there are more. "1 refused · 1 more" would read as two
+refusals. The panel lists them all.
+
+*Refused* is a change that the box answered no to, an answer to a card or a change to a todo. *Left out* is
+a change that this device itself did not put in its copy.
+
+**When even the short forms do not fit**, on a narrower phone or with larger text, the middle takes a
+second row of the strip, over its full width. The phone's width and its text size decide this, not the
+message, so the strip never changes its height when something happens. This is not drawn.
+
+## A refused change stands in full until the person opens it
+
+Three words in a small slot are easy to miss. So the whole sentence also stands directly under the strip,
+over the page, with "Show" at its end.
+
+| Moment | What the person sees |
+|---|---|
+| The box refuses a change | The middle says "1 change refused", and the sentence stands under the strip. It is never cut: it takes as many lines as it needs. |
+| The person goes to another page, or closes the app and opens it again | The sentence still stands. |
+| The person presses the sentence, or the middle | The panel opens and lists every failure in its full sentence, with its acts. They all count as read. |
+| The panel closes | The sentence is gone. The middle still says "1 change refused" until the change is dealt with. |
+| A second change is refused | Its sentence stands, and the middle says "2 changes refused". |
+| One is refused while the panel is open | It joins the panel as a row, in its full sentence. It counts as read. |
+
+**A refused change is dealt with** when the card is answered again or ends, or when the person lets the
+change go. A todo's change has that act today, "Let go of it", and its row says how many unsent changes it
+drops. A refused answer to a card has no such act today. It needs one, and the pictures do not show it.
+
+- **It moves nothing.** The page gets the same extra room at its top and is scrolled by the same amount,
+  so each word stays where it was. A page too short to scroll gets the missing room at its end. The person
+  can scroll up to what the sentence covers. A page opened later starts below the sentence. The room goes
+  when the panel opens: a page scrolled up into it moves up by the part in view, behind the panel.
+- **Only the newest failure has its sentence there**, because more would cover the page. The panel has
+  the others.
+- **It takes no press meant for the page.** A press on it in the first 500 ms does nothing.
+- **It is for every failure:** a change that was refused, left out or not saved, and a browser that
+  cannot sign. Nothing else gets a sentence.
+
+I refused three other ways. A notice at the foot leaves by itself, and the next Undo takes its place. A
+dialog stops a person who is writing. Today's bar pushes the page down under the finger.
+
+## The pictures
 
 **1. The Inbox.** Nothing runs elsewhere and there is no page to go back to.
 
@@ -68,11 +133,47 @@ conversation itself says so.
 <img src="herestrip/5-list-light.svg" width="900" alt="The Todos list, light: the strip says Writing an answer">
 <img src="herestrip/5-list-dark.svg" width="900" alt="The Todos list, dark">
 
-**6. The Inbox, with an answer the box refused.** Today a bar pushes the page down. The strip says it
-in its slot, and the card still says it too.
+**6. The Inbox, with an answer the box refused.** Today a bar pushes the page down. The strip says it in
+its slot, the sentence stands under it until the person opens it, and the card still says it too.
 
-<img src="herestrip/6-unsent-light.svg" width="900" alt="The Inbox, light: the strip says 1 change refused, and so does the card">
-<img src="herestrip/6-unsent-dark.svg" width="900" alt="The Inbox, dark">
+<img src="herestrip/6-unsent-light.svg" width="900" alt="The Inbox at 412 px, light: today, refused with the full sentence, open, read with only 1 change refused left, and a second one refused">
+<img src="herestrip/6-unsent-dark.svg" width="900" alt="The same five moments, dark">
+
+**7. The same on a phone of 360 px.** The middle says "1 refused", and the sentence takes two lines.
+The last picture has a refused change to a todo, with today's "Let go of it".
+
+<img src="herestrip/7-unsent-360-light.svg" width="900" alt="The Inbox at 360 px, light: the strip says 1 refused">
+<img src="herestrip/7-unsent-360-dark.svg" width="900" alt="The Inbox at 360 px, dark">
+
+**8. All three slots at 360 px.** "‹ Conversations" is the longest way back, and it fits: it takes 103 of
+the slot's 116 px. The last picture is the smallest room there is, with the keyboard open.
+
+<img src="herestrip/8-places-360-light.svg" width="900" alt="A todo and a conversation at 360 px, light: Up to date, Answering, 1 refused, the longest way back, and a refusal while the person writes">
+<img src="herestrip/8-places-360-dark.svg" width="900" alt="A todo and a conversation at 360 px, dark">
+
+**9. A wide window**, at 1280 px and at 992 px, the narrowest one the app draws as wide.
+
+<img src="herestrip/9-wide-light.svg" width="900" alt="A wide window, light: today, refused, open, a todo beside the briefing, the talk beside a todo, and the narrowest wide window">
+<img src="herestrip/9-wide-dark.svg" width="900" alt="A wide window, dark">
+
+## A wide window
+
+The header becomes the strip, so there is no new row, and the row of crumbs over the pages goes. From left
+to right it holds Back, the tabs, the middle and "Secretary". Back stands where the name "Suzatary" was.
+
+- **Back is one for the window.** It goes to the nearest page left of the ones that are drawn. Where there
+  is none, it goes to the page that the leftmost one belongs to. Where the list already stands beside its
+  conversation, the slot is empty.
+- **The middle is a box of 240 px** next to "Secretary", so it has the full words, and a new count on the
+  Inbox tab does not move it. At 992 px the tabs leave it 120 px, as on a phone of 360 px, and it uses
+  the same short forms.
+- **The sentence stands under the header**, over all the pages, on one line unless its reason is long.
+  Each page gets the same room at its top.
+- **The panel is 480 px wide** and opens under the middle, at the right.
+- **"Secretary" stands on pages of many things too**, as it does today. While the talk stands beside the
+  page the slot is empty, also as today. A talk can come to stand there by itself, and the slot then
+  empties by itself too. It keeps its room, so nothing beside it moves.
+- **"Hide" stays on a talk that stands beside a page.** It closes that one page, and Back does not.
 
 ## What it means
 
@@ -85,11 +186,13 @@ depends on the place, so its type does too. Niu and Spivak
 app              = Σ over places w of y^(moves(w) + actions(w))
 Here             = (Shown, Said, Elsewhere)              what the desk, the dock and the stores hold
 
-back(shown)      = the nearest crumb before the drawn page (Stands::Back or Stands::Before), if there is one
+back(shown)      = the nearest crumb before the drawn pages; else the parent of the leftmost of them; else nothing
 door(said)       = said.door                             None, or Header
-says(elsewhere)  = the most urgent thing in it, and how many more there are; or "Up to date"
+says(elsewhere)  = the forms of the most urgent thing in it, longest first; or those of "Up to date"
+unread(elsewhere)= the newest failure the person has not opened, if there is one
 
 strip(here)      = (back(shown), says(elsewhere), door(said))
+sentence(here)   = unread(elsewhere), in full
 panel(here)      = every thing in elsewhere, most urgent first
 ```
 
@@ -97,6 +200,8 @@ The strip is a **lens** from the app to a smaller interface. Forward, it reads t
 place and from what runs elsewhere. Backward, it takes each press to a move or an action. **The law:**
 every press on the strip is a move or an action the app already has. Opening the strip is the one
 exception. The strip's state is `Shut` or `Open(rows)`, where `rows` is the order the panel opened with.
+Each failure also has `Unread` or `Read`. The device keeps it with the failure, so it survives a reload and
+ends with it. Opening the panel makes every failure `Read`.
 Each part that is taken over keeps the state it has today: `needsyou` keeps what the person put off with
 Later, and the left-out list keeps its question before a reset.
 
@@ -105,46 +210,54 @@ Later, and the left-out list keeps its question before a reset.
   beside it.
 - **What runs in this page is left out.** An answer being written in the conversation in view is not in
   `elsewhere`; the page shows it. A failure is never left out, because its card can be off the screen.
-  So a failure is the one thing that is said twice.
+  So a failure is the one thing that is said more than once.
 - **"Asks for you" is what the popup would show**: a card that began to wait after the app opened and
   is not on the screen. The Inbox's count still says how many wait in all.
-- **The order is fixed:** failed, then asks for you, then not sent, then offline, then running, then a
-  new version. *Failed* is a change the box refused, one this device could not write or left out, and a
-  browser that cannot sign. *Not sent* is every other change the device holds, once `outbox` calls it
-  late. *Running* is an answer being written, a sync, a copy that is not whole yet, and "Connecting…".
+- **The order is fixed:** failed, then asks for you, then not sent, then offline, then running, then a new
+  version. *Failed* is a change the box refused, one this device could not write or left out, and a browser
+  that cannot sign, in the order refused, not saved, left out, cannot sign. *Not sent* is every other
+  change the device holds, once `outbox` calls it late. *Running* is an answer being written, a sync, a
+  copy that is not whole yet, and "Connecting…".
 - **No page tells the strip anything new by hand.** The crumb's word comes from
   `destination::word`. One thing is told by hand today, and the strip inherits it: a message's page
-  names what it is about (`Named`), because its address may use another id than its row does.
+  names what it is about (`Named`), because its address may use another id than its row does. Four pages
+  give their parent today: a briefing, a mail thread, a message and the secretary's memory. It is the same
+  for every page of a kind, so it becomes one function of the place.
 
 ## The five rules
 
 1. **The tabs do not change.** They keep their shape, place, words, mark and count.
 2. **Nothing moves under a finger.** The three slots have fixed widths. When something happens
    elsewhere, only the middle's words and colours change, inside the same box, and a press there still
-   opens the strip. The left and right slots change only when the person moves. While the panel is open,
-   a new thing joins at its end, and a row whose thing is refused or finished keeps its place and says
-   so. The order above applies at the next opening.
+   opens the strip. A failure also brings its sentence, over the page: no word or control moves, and a
+   press in its first 500 ms does nothing. The left slot changes only when the person moves. So does the
+   right one, except in a wide window, where it empties when a talk comes to stand beside the page by
+   itself. A press there then does nothing.
+   While the panel is open, a new thing joins at its end, and a row whose thing is refused or finished
+   keeps its place and says so. The order above applies at the next opening.
 3. **One slot has one meaning.** Back is at the left end, also when that slot is empty.
 4. **An action stands in the strip only where it acts on the whole page.** The one action in the shut
    strip is "Secretary", which is about the whole page. Confirm, Dismiss and Reply stay on their card.
 5. **The strip is never the only sign of a failure.** A refused answer stays on its card and a change
    that was left out stays on its todo. An act with no row of its own, such as a new topic, has only the
    bar today. So Settings, under this device, lists the same rows as the panel, with their acts and the
-   connection. A screen reader hears the middle slot when it changes: at once for a failure and for
-   a card that asks, and after its own sentence for the rest, as the popup and the bars do today.
+   connection. A screen reader hears the middle slot when it changes: at once for a card that asks and
+   for a failure, which it hears as the full sentence, and after its own sentence for the rest, as the
+   popup and the bars do today.
 
 ## What it takes over, and what stays
 
 | On a phone today | With the strip | Why |
 |---|---|---|
 | The crumb row at the top of a page | Taken over: left | It is the way back. A crumb for the page after this one goes: the row that opened that page still does. |
-| "Hide" on a talk | Taken over: left | It leaves the talk, as Back does. |
+| A page's own back button: "Briefings" on a briefing, "Mail" on a thread and on a message, "Secretary" on its memory | Taken over: left | It is the way back where no page stands before this one. |
+| "Hide" on a talk | Taken over: left | It leaves the talk, as Back does. In a wide window it stays. |
 | The header's "Secretary" button | Taken over: right | It is the same `Door`. |
 | The header's name, "Suzatary" | Goes | It names no place, and the tabs lead to every page it could. |
 | The header's dot | Taken over: middle | A colour with no words becomes "Up to date" or "Offline". |
 | The bar "Offline…" | Taken over: middle | It is about the whole device. The panel holds the sentence. |
 | The sync line | Taken over: middle | It runs outside the page. The panel holds its numbers. |
-| The bar of changes not sent | Taken over: middle | The panel holds its rows and their acts. |
+| The bar of changes not sent | Taken over: middle | The panel holds its rows and their acts. A refused one also has its sentence. |
 | The bar of changes left out, and the one about signing | Taken over: middle | The panel holds their rows and acts. Settings has the acts of signing today, and only the names of what was left out. |
 | The popup "Needs you" | Taken over: middle | The panel holds its Open and Later. It still leaves out what is on the screen. |
 | The line "Suzatary … is ready" or "Updated to Suzatary …" | Taken over: middle | It is about the whole app. It ranks last. |
@@ -161,20 +274,47 @@ Later, and the left-out list keeps its question before a reset.
 | Every notice, with or without Undo, and "Settled today" | Stays | They answer the act just made, near the thumb. |
 | A refusal beside its control | Stays | Rule 5. |
 
-Twelve parts go. A person who meets the app today has to learn each of them; with the strip they
-learn three slots and one panel. One thing is new: a page says when an answer is being written elsewhere.
+Thirteen parts go. A person who meets the app today has to learn each of them; with the strip they
+learn three slots, one panel, and the sentence for a failure. In a wide window the same parts go, except
+"Hide". One thing is new: a page says when an answer is being written elsewhere.
 
-## The program it needs
+## What Prosopon needs first
 
-Two parts are missing in Prosopon. Its `Bar` has the way back and one act at the other end, and it needs
-a middle slot and fixed widths. Its `Sheet` opens from the foot, and the top form needs one that opens
-from the head. Both hold for any app, so they belong there. `rows`, `Button` and `Label` draw the rest.
+These hold for any app, so they belong in the library, and they come before anything here. I looked at the
+revision `app/Cargo.toml` pins.
+
+1. **The bar with a middle slot.** Today `Bar` (`crates/components/src/shell.rs`) is a way back and one act
+   at the other end.
+   - It takes three slots. The two ends have fixed widths, and an empty end keeps its room. Today only the
+     ends that exist are drawn, and with neither there is no bar.
+   - The middle is one button. It takes its words as a list of forms and shows the longest that fits.
+   - The shell mounts it once, and it stays at the top. Today only `page` can draw it, inside the page. It
+     scrolls away with the page, except on a page to write on (`Body::Writing`), where it stays in view.
+   - In a wide window it has a place for the tabs, between Back and the middle.
+2. **The panel that opens from the top.** Today `Sheet` (`crates/components/src/sheet.rs`) opens only from
+   the foot.
+   - It takes an edge, head or foot. At the head it starts under the bar, and its scrim leaves the bar
+     free, so a second press on the middle closes it.
+   - The bar's middle is what opens and closes it, so it has no header row of its own.
+   - It has no grabber, and none is drawn. A press on the middle, on the scrim or on a tab closes it, and
+     the tab also goes to its page. It leaves no room for the keyboard, which
+     is at the other end.
+   - In a wide window it has a greatest width and stands at one side.
+   - Escape and the way it leaves stay as they are in `Sheet`. It is not modal, because the bar and the tabs
+     can still be pressed. The focus goes to its first row, and from there Shift+Tab reaches the middle,
+     which says to a screen reader whether the panel is open. The focus returns to the middle at the end.
+3. **A line that comes by itself over a page.** The sentence needs it, and it is small.
+   - The page gets the line's height as room at its top and is scrolled by the same amount.
+   - A press on the line in its first 500 ms does nothing. `web/src/prosopon/stay.ts` has this guard for a
+     control that moved after a press, and not for one that appears.
+
+## The program it needs here
 
 1. **`Elsewhere`**, an ordered sum over readings that exist: `Mark` (not sent), `BarLine` (a sync, or a
    copy that is not whole), `Link` (the connection), the list of `needsyou`, the left-out list, the
-   signing state and the new version. One function gives its words, and one gives its rows. `Mark`'s
-   `Entry` has only words today, so it has to keep the `Standing` that tells a refused change from one
-   that waits.
+   signing state and the new version. One function gives its words, one its rows, and one the sentence
+   of its newest unread failure. `Mark`'s `Entry` has only words today, so it has to keep the `Standing`
+   that tells a refused change from one that waits. Each failure has to keep `Unread` or `Read`.
 2. **One new reading.** `ConversationRow` carries no state, so no other page can know that an
    answer is being written. The row gains one, read off the same claims as `Transcript::state`: a round
    is open, or a request waits. The outline a row is read from (`Rounds`) keeps no claim today, so it
@@ -184,40 +324,36 @@ from the head. Both hold for any app, so they belong there. `rows`, `Button` and
 3. **The strip's program**, in `app/pages/src`, from `(Shown, Said, Elsewhere)`. The shell mounts it where
    the header stands.
 4. **Settings** draws the same rows (rule 5).
-5. **The deletions, in the same change:** the phone's header, the crumb row, "Hide" on a phone, the
-   bars except "Stale since…", the popup and the new-version line, with their styles.
-   Back out of a talk must keep the record that `dock::hidden` makes, or the talk opens again on the
-   next visit.
-
-A phone of 360 px is not drawn here, and neither is a wide window. A wide window has room for a header
-and a crumb row for each tile. The bars can go there too only if its header takes the middle slot.
-Without that, their code stays for wide windows and the change deletes less than the table says.
+5. **An act that lets a refused answer go.** `outbox::lets_go` has none for it today.
+6. **The deletions, in the same change:** the header, the crumb row, the pages' own back button (its word
+   moves to the function of the place), "Hide" on a phone, the bars except "Stale since…", the popup and
+   the new-version line, with their styles. Four places give that button its word (`reading.rs` for the
+   briefing and the thread, `message.rs`, `memory.rs`), and `chrome.rs` draws it. Back out of a talk must
+   keep the record that `dock::hidden` makes, or the talk opens again on the next visit.
 
 ## The strongest reason not to do it
 
-**The strip makes a failure smaller.** Today a refused change pushes the page down by about 100 px, in
-a full sentence. In the strip it is three words and a colour, in the slot that says "Up to date" on
-every quiet day. A reader learns to skip words that are nearly always the same, and then skips the
-three that matter. The bar is worse to read with and harder to miss.
+**In every quiet hour the middle says nothing new.** It says "Up to date" on most days. A reader learns to
+skip words that are nearly always the same, and then may skip the ones that matter. For a failure the
+sentence answers this. For the rest nothing does: a card that asks, or a change that is late, is a few
+words and a colour, where today it is a popup or a bar.
 
-Rule 5 lowers this cost and does not remove it: the card says it was refused, but the person has to go
-to the card.
+The sentence has a cost too. It covers the top of the page it comes on, often its title, until the person
+opens it or scrolls up. And once it is read, a refused change that nobody deals with is only three words
+again, on the strip and on its card.
 
 There are smaller reasons.
 
-- **Two failures share one line.** With a refused change and no connection the slot says
-  "1 change refused · 1 more". That the device is offline is one press away, and today it is a bar.
+- **Two things share one line.** With a refused change and no connection the slot says
+  "1 change refused". That the device is offline is one press away, and today it is a bar.
 - **The panel takes the focus.** A phone may close its keyboard when the panel opens, so the fourth
   picture shows the best case.
-- **The middle is narrow.** At 412 px it has about 120 px for words, and "Writing an answer" takes 100.
-  At 360 px it has about 70, so both that and "1 change refused" are cut with "…". The panel has
-  the whole words.
+- **The middle is narrow.** At 360 px, and in a wide window of 992 px, it says less than it could. With
+  larger text the strip needs its second row, which takes height from the page.
 - **The middle changes by itself.** Every other part of the screen now waits for its reader
   (`stillpage`). A line that changes at the edge of sight draws the eye.
 - **The two best parts do not need the strip.** Back can stay in view with one line of style, and the
   bars can become one line without a new shape.
-
-If the owner does not want the strip, those two are what I would build in its place.
 
 ## Findlater and McGrenere
 
