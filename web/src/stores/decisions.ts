@@ -3,8 +3,9 @@
 // lends its turn, its word and its append.
 
 import { type Core, type Setting, wordedOf } from "./core"
-import type { Seen as WriteSeen, Worded } from "../wire/generated/core"
-import answers from "../wire/generated/answers"
+import type { Worded } from "../wire/generated/core"
+import type { Seen as WriteSeen } from "../wire/generated/machines"
+import spoken from "../wire/generated/spoken"
 import type { Holding, UnmadeEntry } from "../wire/generated/wire"
 import type { Held, HeldAct, HeldStore, Sealing, TodoWrite, TopicWrite } from "../wire/generated/pages"
 import type acts from "./acts"
@@ -86,7 +87,7 @@ export namespace decisions {
     Unreadable: { error: d.str },
     Spelling: { why: d.str },
   })
-  const Seen = d.arr(answers.Seen)
+  const Seen = d.arr(spoken.Seen)
   const Reading = journal.reading(Why)
 
   // The exchange key a value tap draws for its seal.

@@ -3,8 +3,7 @@
 
 import { unansweredOf } from "./core"
 import type { AskStore, Core, Lines, ObjectStore, Proposals, Sealed, Todos, TopicReading, TopicStore } from "./core"
-import type { BarLine, SyncEvent, SyncTold } from "../wire/generated/core"
-import type excluded from "./excluded"
+import type { BarLine, SyncEvent, SyncTold, Told } from "../wire/generated/core"
 import type heads from "../prodrome/heads"
 import ownlines from "./ownlines"
 import linesync from "./linesync"
@@ -45,7 +44,7 @@ export namespace storeset {
   // A line this tab seals, as a page asks it.
   export type Line = Sealing
   // What a seal tells the page: its conversation, a new one's the id of its opening line.
-  export type Told = Pick<Sealed, "conversation">
+  export type LineTold = Pick<Sealed, "conversation">
   // What the owner asked of a card by tapping it, as the core's `TapAnswer` spells it.
   // A typed value is sealed to the card's key `to` when the tap is made, so no object holds it in the clear.
   export type Tap =
@@ -87,7 +86,7 @@ export namespace storeset {
     // A store dropped and taken again; what the reset could not do.
     readonly reset: (store: stores.Name) => Promise<readonly string[]>
     // `line` sealed as `actor`'s and signed, kept and read at once, handed over behind the answer.
-    readonly seal: (line: Line, at: string, actor: string) => Promise<Told>
+    readonly seal: (line: Line, at: string, actor: string) => Promise<LineTold>
     // The owner's `tap` of the proposal `proposal`, kept in the journal before any store is read, spelled into the inbox and
     // handed over behind the answer. The card's outcome is the box's, never this tab's.
     readonly tap: (proposal: string, tap: Tap, at: string, actor: string, holdMs: number) => Promise<void>
@@ -148,7 +147,7 @@ export namespace storeset {
     core: Core,
     held: Lines,
     say: (s: Said) => void,
-    told: (reader: string, left: excluded.Told) => void,
+    told: (reader: string, left: Told) => void,
     blocks: rendered.Device,
     chains: Chains,
     synced: (told: SyncTold) => void,
@@ -460,7 +459,7 @@ export namespace storeset {
     // the scrub's patterns is off the page's thread. One no reading here can seal yet is pulled for and tried once more;
     // offline it waits in the journal. It is handed over behind the answer, but a setup is answered once the box holds
     // it, since what a page does next (the setup's note) is the box's.
-    const seal = async (line: Line, at: string, actor: string): Promise<Told> => {
+    const seal = async (line: Line, at: string, actor: string): Promise<LineTold> => {
       const start = performance.now()
       const { place, id } = await decided.decide({ type: "Line", line }, at, actor, 0)
       say({ type: "Wrote", names: [id] })

@@ -449,11 +449,11 @@ impl<E: Opened, N: Rows<E>, const SIGNATURES: bool> Store<E, N, SIGNATURES> {
         Ok(Replica::at(E::vocabulary(), opening))
     }
 
-    /// `{excluded}`: what the reading leaves out.
+    /// What the reading leaves out, as `Tips`.
     pub fn tips(&self) -> Result<String, JsError> {
         let tips = prodrome_wasm_exports::tips(self.reading()?).map_err(refused)?;
         let marks = crate::left_out::Marks::of(self.own_rows());
-        crate::left_out::cured(&tips, &marks).map_err(refused)
+        json(&crate::left_out::cured(&tips, &marks).map_err(refused)?)
     }
 
     /// This device's standing writes.

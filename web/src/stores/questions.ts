@@ -15,7 +15,7 @@ import type {
 import type { BlockDrawing } from "../wire/generated/wire"
 import type { Dressed, Held, Offset, Streamed, Days, Talk, UnsentRead, Windowed as PageWindow } from "../wire/generated/pages"
 import type { ChainStore, Chains, Core, Beside, Window } from "./core"
-import type { AnsweredBlock, AskedWindow, Drawing, KeyStanding, SyncTold, Withheld } from "../wire/generated/core"
+import type { AnsweredBlock, AskedWindow, Drawing, KeyStanding, Left, SyncTold, Told, Withheld } from "../wire/generated/core"
 import { TITLES_SCOPE, WHOLE_SCOPE, barsToldIn, conversationScope } from "./core"
 import replicasync from "../prodrome/replicasync"
 import {
@@ -158,7 +158,7 @@ export namespace questions {
     Search: { q: { readonly q: string }; a: SearchPayload }
     // Tells the worker's own reading of what the stores left out; `Told` tells one the page read.
     Left: { q: Record<never, never>; a: null }
-    Told: { q: { readonly reader: string; readonly left: excluded.Told }; a: null }
+    Told: { q: { readonly reader: string; readonly left: Told }; a: null }
     // What this device holds that the box has not taken, over every chain, topic store and own line.
     Owed: { q: Record<never, never>; a: number }
     // Every write of the device the box has not taken or has refused, in every chain and store, read as they stand now.
@@ -175,7 +175,7 @@ export namespace questions {
     // says no round yet.
     Stream: { q: { readonly chosen: readonly string[]; readonly pages: number }; a: Whole<Worded<Dressed<Streamed>> | null> }
     // Sealed as this tab's line, read at once and handed over behind the answer: its name and its conversation.
-    Line: { q: { readonly line: storeset.Line; readonly at: string; readonly actor: string }; a: storeset.Told }
+    Line: { q: { readonly line: storeset.Line; readonly at: string; readonly actor: string }; a: storeset.LineTold }
     Acted: { q: { readonly lines: readonly string[] }; a: null }
     Tap: { q: { readonly proposal: string; readonly tap: storeset.Tap; readonly at: string; readonly actor: string; readonly holdMs: number }; a: null }
     // Kept as this tab's and handed over behind the answer; a change the core refuses fails in its words.
@@ -197,7 +197,7 @@ export namespace questions {
     | storeset.Said
     | chainsync.Said
     | { readonly type: "Heard"; readonly store: stores.Name; readonly box: storeevents.Frame["box"] }
-    | { readonly type: "Left"; readonly left: excluded.Left }
+    | { readonly type: "Left"; readonly left: Left }
     | { readonly type: "Gone" }
     | { readonly type: "Stale" }
     | { readonly type: "Unloaded"; readonly why: string }
@@ -214,7 +214,7 @@ export namespace questions {
   // `decided` is told the device's decisions once, as the stores are made.
   export const serve = (core: Core, say: (s: Said) => void = () => {}, decided: (d: decisions.T) => void = () => {}): Answering => {
     const leftOut = new core.LeftOut()
-    const told = (reader: string, left: excluded.Told): void => {
+    const told = (reader: string, left: Told): void => {
       const all = toldIn(leftOut, reader, left)
       if (all !== null) say({ type: "Left", left: all })
     }

@@ -3,8 +3,8 @@
 // answer (`lacking`): nothing here records what was handed over.
 
 import d from "../wire/decoder"
-import answers from "../wire/generated/answers"
-import type { FetchEffect, FetchLane } from "../wire/generated/core"
+import spoken from "../wire/generated/spoken"
+import type { FetchEffect, FetchLane } from "../wire/generated/machines"
 import idb from "../app/idb"
 import lo from "../algebra/lo"
 import phases from "./phases"
@@ -161,7 +161,7 @@ export namespace content {
     if (answer.husks.length > 0) await fx.husked(answer.husks)
   }
 
-  const effectsOf = (said: string): readonly FetchEffect[] => d.orThrow("the content fetch's effects", said, d.arr(answers.FetchEffect))
+  const effectsOf = (said: string): readonly FetchEffect[] => d.orThrow("the content fetch's effects", said, d.arr(spoken.FetchEffect))
 
   // One name a fetch waits on, until the machine settles it.
   type Wait = { readonly done: Promise<void>; readonly come: () => void; readonly fail: (e: unknown) => void }

@@ -22,7 +22,8 @@ import type rendered from "../app/rendered"
 import http from "../wire/http"
 import storereads from "../wire/storereads"
 import answers from "../wire/generated/answers"
-import type { FetchLane, MovedLines, SyncEvent } from "../wire/generated/core"
+import type { MovedLines, SyncEvent, Told } from "../wire/generated/core"
+import type { FetchLane } from "../wire/generated/machines"
 import type { SkeletonNode, SkeletonScope } from "../wire/generated/wire"
 import time from "../app/time"
 
@@ -33,7 +34,7 @@ export namespace linesync {
   // Who hears the lines: a reading's leavings by reader, a pull's progress, a move, and the words of some conversations
   // handed to the core.
   type Effects = {
-    readonly told: (reader: string, left: excluded.Told) => void
+    readonly told: (reader: string, left: Told) => void
     readonly bars: (name: stores.Name, e: SyncEvent) => void
     readonly moved: (conversations: Moved) => void
     // Of them, those whose every line and every node they rest on is now held: what a search over part reads more of.
@@ -222,7 +223,7 @@ export namespace linesync {
       },
     }
     // What is said of the acts' row and of a cleanup, each once per change, like a purge's failure.
-    const saying = (reader: string, left: (why: string) => excluded.Told) => {
+    const saying = (reader: string, left: (why: string) => Told) => {
       let said: string | null = null
       return (why: string | null): void => {
         if (why === said) return

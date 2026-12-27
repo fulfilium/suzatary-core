@@ -16,8 +16,8 @@ import replicalog from "./replicalog"
 import once from "../algebra/once"
 import idb from "../app/idb"
 import d from "../wire/decoder"
-import answers from "../wire/generated/answers"
-import type { HeldWrite, PullBar, PullEffect, PullFailure, PullSaid, PullStep, PullTimer } from "../wire/generated/core"
+import spoken from "../wire/generated/spoken"
+import type { HeldWrite, PullBar, PullEffect, PullFailure, PullSaid, PullStep, PullTimer } from "../wire/generated/machines"
 import lo from "../algebra/lo"
 
 // A replica whose pull the core's machine decides (`replica::pull`): an event in, its effects out.
@@ -46,7 +46,7 @@ export interface Stepped {
 export namespace replicasync {
   // A write the replica holds that the box has not taken or has refused, by name and where it stands: the same set for every
   // store, since the core's `Writes::held` reads it off the answers alone.
-  export const held = (store: { readonly held_writes: () => string }): readonly HeldWrite[] => d.orThrow("held writes", store.held_writes(), d.arr(answers.HeldWrite))
+  export const held = (store: { readonly held_writes: () => string }): readonly HeldWrite[] => d.orThrow("held writes", store.held_writes(), d.arr(spoken.HeldWrite))
 
   // What differs between stores: the log's name (a store's, or a chain's as `chain/<name>`), the core's handle, where a
   // piece is asked, and the store's own work at a landing and in a compaction.
@@ -237,7 +237,7 @@ export namespace replicasync {
         const verifying = performance.now()
         const said = held.pull(e.kind, e.arg, text, at)
         if (e.kind === "Answered") measure(`${name}:verify`, verifying)
-        steps = d.orThrow("its effects", said, d.arr(answers.PullStep))
+        steps = d.orThrow("its effects", said, d.arr(spoken.PullStep))
       } catch (x: unknown) {
         return row("pull", `this tab's pull of it heard what it could not take (${e.kind}: ${lo.reason(x)})`)
       }

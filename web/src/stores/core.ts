@@ -17,8 +17,8 @@ import payload from "../wire/generated/payload";
 import answers from "../wire/generated/answers";
 import type {
   Ahead,
-  AnsweredBlock,
   Answered,
+  AnsweredBlock,
   AskedCopy,
   AskedWindow,
   BarLine,
@@ -26,6 +26,8 @@ import type {
   KeyStanding,
   Lacking,
   Lacks,
+  Left,
+  LeftObject,
   Listing,
   Moved,
   MovedLines,
@@ -36,16 +38,18 @@ import type {
   Relisting,
   Step,
   SyncTold,
+  Told,
+  UnsentWrites,
   WindowSaid,
-  Words,
   Worded,
+  Words,
 } from "../wire/generated/core";
 import text from "../wire/text";
 import content from "../prodrome/content";
 import type { Fetches } from "../prodrome/content";
 import type { Pulls, Stepped } from "../prodrome/replicasync";
 import excluded from "./excluded";
-import type { Days, GroupedWindow, Offset, Unsent, UnsentRead } from "../wire/generated/pages";
+import type { Days, GroupedWindow, Offset } from "../wire/generated/pages";
 
 /** The glue's own surface, named by the Rust names; `loadCore` casts the import to it. */
 export interface Core {
@@ -276,17 +280,16 @@ export interface Linker {
 
 // A chain the box has not yet said whom it believes, or one still waiting for objects, is not held, and leaves nothing
 // out of a reading: its own reading answers that it is not held, and the sync mark says what it waits for.
-const Held = (chain: string): d.Decoder<excluded.Told> =>
-  d.alt(
-    d.map(d.lit("Unheld"), () => excluded.NOTHING),
-    d.alt(
-      d.map(obj<{ why: string }>({ why: str }), (h) => excluded.told(excluded.NONE, [{ chain, why: h.why }])),
-      d.map(Tipped, (t) => excluded.told(t.excluded)),
-    ),
-  );
-
-export function holdIn(chains: Chains, name: string, chain: ChainStore): excluded.Told {
-  return orThrow("hold", chains.hold_chain(name, chain), Held(name));
+export function holdIn(chains: Chains, name: string, chain: ChainStore): Told {
+  const held = orThrow("hold", chains.hold_chain(name, chain), answers.ChainHeld);
+  switch (held.type) {
+    case "Unheld":
+      return excluded.NOTHING;
+    case "Failed":
+      return excluded.told(excluded.NONE, [{ chain: name, why: held.why }]);
+    case "Read":
+      return excluded.told(held.excluded);
+  }
 }
 
 /** What the box said a chain is read under, none before it spoke. */
@@ -296,16 +299,7 @@ export const policyOf = (chain: ChainStore): Policy | null => orThrow("policy", 
 export const boxHeadsIn = (chain: ChainStore): readonly string[] | null => orThrow("box_heads", chain.box_heads(), d.nullable(d.arr(d.str)));
 
 /** What the tab wrote that the box has not taken, as the page draws it. */
-const UnsentAct = d.oneOf<Unsent>({ Sending: null, AwaitingTrust: null });
-const UnsentOf = d.obj<Omit<UnsentRead, "held">>({
-  todos: d.rec(UnsentAct),
-  acts: d.arr(d.obj<UnsentRead["acts"][number]>({ todo: d.str, name: d.str, at: d.str })),
-  refused: d.arr(d.obj<UnsentRead["refused"][number]>({ name: d.str, turn: d.num, words: d.str, todo: d.str, why: d.str })),
-  stranded: d.num,
-  losses: d.arr(d.str),
-  waiting: d.num,
-});
-export const unsentIn = (chain: ChainStore): Omit<UnsentRead, "held"> => orThrow("unsent", chain.unsent_reading(), UnsentOf);
+export const unsentIn = (chain: ChainStore): UnsentWrites => orThrow("unsent", chain.unsent_reading(), answers.UnsentWrites);
 
 export const orderIn = (chain: ChainStore, a: readonly string[], b: readonly string[]): Order =>
   orThrow("order", chain.order(JSON.stringify(a), JSON.stringify(b)), payload.Order);
@@ -458,7 +452,7 @@ export const instantiate = async (module: Promise<WebAssembly.Module>): Promise<
 export const unansweredOf = (core: Core, asks: AskStore, proposals: Proposals, lines: Lines, at: string): readonly string[] =>
   orThrow("unanswered", core.unanswered(asks, proposals, lines, at), d.arr(d.str));
 
-const { str, arr, obj, orThrow } = d;
+const { str, arr, orThrow } = d;
 export interface Named {
   hash: string;
   literal: string;
@@ -467,8 +461,6 @@ export interface Named {
 export function objectsOf(links: readonly Named[]): string {
   return JSON.stringify(links.map((link) => ({ hash: link.hash, text: link.literal })));
 }
-
-const Tipped = obj<{ excluded: excluded.T }>({ excluded: excluded.decoder });
 
 /** Todo `id`'s thirty days at `at`, to the millisecond, priced through `chains` as a row of `chain`. */
 export const thirtyOf = (todos: Todos, chains: Chains, untrusted: readonly string[], chain: string, id: string, at: string): text.Text<Days> =>
@@ -504,17 +496,17 @@ export interface Window {
 
 const shown = (n: number | undefined): string | undefined => (n === undefined ? undefined : String(n));
 
-export const excludedOf = (s: { tips: () => string }): excluded.T => orThrow("tips", s.tips(), Tipped).excluded;
-export const linesLeft = (lines: Lines): excluded.T => orThrow("excluded", lines.excluded(), Tipped).excluded;
+export const excludedOf = (s: { tips: () => string }): LeftObject[] => orThrow("tips", s.tips(), answers.Tips).excluded;
+export const linesLeft = (lines: Lines): LeftObject[] => orThrow("excluded", lines.excluded(), answers.Tips).excluded;
 
 /** What every reader left out once `reader` told `left`, or `null` when that did not move (`app/wasm/src/left_out.rs`). */
 interface LeftOut {
   told: (reader: string, left: string) => string | undefined;
   free: () => void;
 }
-export const toldIn = (l: LeftOut, reader: string, left: excluded.Told): excluded.Left | null => {
+export const toldIn = (l: LeftOut, reader: string, left: Told): Left | null => {
   const all = l.told(reader, JSON.stringify(left));
-  return all === undefined ? null : orThrow("left out", all, excluded.leftDecoder);
+  return all === undefined ? null : orThrow("left out", all, answers.Left);
 };
 
 /** The worker's table of rendered blocks, and the rules over the device's rows (`app/wasm/src/memo.rs`). */

@@ -7,7 +7,7 @@ import { sha256Hex } from "./hash"
 import data from "../algebra/data"
 import idb from "../app/idb"
 import d from "../wire/decoder"
-import type { Seen } from "../wire/generated/core"
+import type { Seen } from "../wire/generated/machines"
 
 export namespace journal {
   // `since` is the first failure since the last success, in epoch milliseconds.

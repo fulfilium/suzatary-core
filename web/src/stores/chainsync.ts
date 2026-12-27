@@ -6,12 +6,11 @@
 // and asks.
 
 import type { ChainStore, Core, Todos } from "./core"
-import type { KeyStanding, SyncTold } from "../wire/generated/core"
+import type { KeyStanding, SyncTold, Told } from "../wire/generated/core"
 import { boxHeadsIn, policyOf, standingIn } from "./core"
 import content from "../prodrome/content"
 import literals from "./literals"
 import { DEVICE } from "./objects"
-import type excluded from "./excluded"
 import copies from "./copies"
 import replicalog from "../prodrome/replicalog"
 import replicasync from "../prodrome/replicasync"
@@ -44,7 +43,7 @@ export namespace chainsync {
     | { readonly type: "Wrote"; readonly names: readonly string[] }
 
   type Effects = {
-    readonly told: (reader: string, left: excluded.Told) => void
+    readonly told: (reader: string, left: Told) => void
     readonly said: (s: Said) => void
     readonly refused: (why: string) => void
     // A chain's content fetch moved, or ended.

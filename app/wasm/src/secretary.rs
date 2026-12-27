@@ -3,6 +3,7 @@
 //! its objects are already in the module, and nothing crosses again.
 
 use crate::asks::Asks;
+use crate::left_out::{LeftObject, Tips};
 use crate::topics::TopicReading;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use suzatary_base::conversation_id::DEFAULT;
@@ -668,10 +669,9 @@ impl Lines {
         json(&kept.into_iter().flatten().collect::<Vec<_>>())
     }
 
-    /// `{excluded}`: what the history leaves out, `[{name, why, resting}]` in name order, as every
-    /// class's `tips` answers it.
+    /// What the history leaves out, in name order, as every class's `tips` answers it.
     pub fn excluded(&self) -> Result<String, JsError> {
-        let excluded: Vec<serde_json::Value> = self
+        let excluded = self
             .0
             .lines
             .excluded(|name| self.0.outlines().holds(name))
@@ -682,14 +682,15 @@ impl Lines {
                     Absent::Unread(why) => unread(&out.name, why),
                     Absent::Refused(words) => words.clone(),
                 };
-                serde_json::json!({
-                    "name": out.name.to_hex(),
-                    "why": why,
-                    "resting": out.resting.iter().map(|name| name.to_hex()).collect::<Vec<_>>(),
-                })
+                LeftObject {
+                    name: out.name.to_hex(),
+                    why,
+                    resting: out.resting.iter().map(|name| name.to_hex()).collect(),
+                    cure: None,
+                }
             })
             .collect();
-        json(&serde_json::json!({ "excluded": excluded }))
+        json(&Tips { excluded })
     }
 }
 

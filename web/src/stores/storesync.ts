@@ -95,7 +95,7 @@ export namespace storesync {
   // `line` sealed by the worker as this tab's actor, read at once and handed to the box: its conversation,
   // answered once the box holds a line that begins a conversation, and at once for a rename. A refusal is thrown in
   // the box's words.
-  export const seal = async (line: storeset.Line, at: string): Promise<storeset.Told> => {
+  export const seal = async (line: storeset.Line, at: string): Promise<storeset.LineTold> => {
     const actor = app.actor(app.now())
     if (actor === null) throw new Error("this device only reads, so it writes no line")
     const start = performance.now()

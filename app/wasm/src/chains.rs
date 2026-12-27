@@ -14,18 +14,32 @@ use prodrome_term::term::Term;
 use prodrome_wasm_exports::linked::linked_json;
 use prodrome_wasm_exports::wire::{parse_specs, parse_term};
 use prodrome_wasm_exports::{Replica, SideReplica};
+use serde::Serialize;
 use suzatary_base::chains::ChainName;
 use suzatary_signatures::chain_set::{ChainSet, Content, Readings};
 use suzatary_signatures::wire::signatures::FailedChain;
+use ts_rs::TS;
 use wasm_bindgen::prelude::*;
 
 use crate::instant;
-use crate::left_out::{self, Marks};
+use crate::left_out::{self, LeftObject, Marks};
 use crate::object_rows::Unread;
 use crate::{Event, json, printed, refused};
 
 /// One chain's readings, made when it is held, or why it did not read.
 type Held = Result<Readings, String>;
+
+/// How a chain is held.
+#[derive(Debug, Serialize, TS)]
+#[serde(tag = "type")]
+pub(crate) enum ChainHeld {
+    /// It waits for the box's policy or for objects, and leaves nothing out of a reading.
+    Unheld,
+    /// It is damaged.
+    Failed { why: String },
+    /// It reads, but for what `excluded` names.
+    Read { excluded: Vec<LeftObject> },
+}
 
 #[wasm_bindgen]
 #[derive(Default)]
@@ -43,19 +57,17 @@ impl Chains {
     /// Hold the chain `name` as `chain` holds it now: what stands, under the policy the box last
     /// named for its rows. A chain is held only when the box has named that policy and every
     /// literal is here; else every reference into it reads `∅`, never is it held as a chain that
-    /// believes everyone. Only a name that is no chain's is refused. Answers `"Unheld"`, or
-    /// `{excluded}`, what the reading leaves out as `tips` answers it, or `{why}`, why the chain
-    /// is damaged.
+    /// believes everyone. Only a name that is no chain's is refused. Answers as [`ChainHeld`].
     pub fn hold_chain(&mut self, name: &str, chain: &crate::Chain) -> Result<String, JsError> {
         let Some(policy) = chain.0.replica().policy() else {
             self.drop(name);
-            return json(&"Unheld");
+            return json(&ChainHeld::Unheld);
         };
         let name = ChainName::new(name).map_err(|e| refused(e.to_string()))?;
         let read = match chain.0.kept() {
             Err(Unread::Waiting(_)) => {
                 self.drop(name.as_str());
-                return json(&"Unheld");
+                return json(&ChainHeld::Unheld);
             }
             Err(damaged @ Unread::Damaged(_)) => Err(damaged.to_string()),
             Ok(replica) => chain
@@ -69,7 +81,7 @@ impl Chains {
                     Ok((replica, Marks::of(rows), Untrusted::of(actors)))
                 }),
         };
-        Ok(self.hold(name, read))
+        json(&self.hold(name, read))
     }
 
     /// Hold the chain `name` no more: every reference into it reads `∅`.
@@ -123,12 +135,12 @@ impl Linker {
 
 impl Chains {
     /// Hold `name` as `read` reads under its policy, its marks saying which names it leaves out
-    /// the box refused. Answers as [`Chains::hold_chain`].
+    /// the box refused.
     pub(crate) fn hold(
         &mut self,
         name: ChainName,
         read: Result<(&Replica<Event>, Marks, Untrusted), String>,
-    ) -> String {
+    ) -> ChainHeld {
         let read = read.and_then(|(replica, marks, untrusted)| {
             let tips = left_out::cured(&prodrome_wasm_exports::tips(replica)?, &marks)?;
             let replica = SideReplica::<Event>::of(replica.clone());
@@ -142,11 +154,13 @@ impl Chains {
             Ok((readings, tips))
         });
         let (held, answer) = match read {
-            Ok((readings, tips)) => (Ok(readings), tips),
-            Err(why) => {
-                let answer = serde_json::json!({ "why": why }).to_string();
-                (Err(why), answer)
-            }
+            Ok((readings, tips)) => (
+                Ok(readings),
+                ChainHeld::Read {
+                    excluded: tips.excluded,
+                },
+            ),
+            Err(why) => (Err(why.clone()), ChainHeld::Failed { why }),
         };
         self.drop(name.as_str());
         self.0.push((name, held));

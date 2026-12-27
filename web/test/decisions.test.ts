@@ -6,7 +6,7 @@ import assert from "node:assert/strict"
 
 import decisions from "../src/stores/decisions"
 import type { journal } from "../src/prodrome/journal"
-import type { Seen } from "../src/wire/generated/core"
+import type { Seen } from "../src/wire/generated/machines"
 import data from "../src/algebra/data"
 import once from "../src/algebra/once"
 import { core } from "./core"
