@@ -39,6 +39,7 @@ use crate::named::Known;
 use crate::part::Who;
 use crate::places::Place;
 use crate::refused;
+use crate::restore::{self, Ends, Restore, Restoring};
 use crate::runtime::{self, Act, AppEffect, Context, Kept, Listening, Local, Reach, TopicWrite};
 use crate::slices::Slices;
 use crate::zone::{Today, recent};
@@ -67,9 +68,11 @@ pub enum Hold {
     Titles,
     Subject(String),
     Inset,
+    Shelf,
+    Rested,
 }
 
-viewtree::kinded!(Hold: Stream, Found, Scroll, Draft, Uploads, Placed, Titles, Subject, Inset);
+viewtree::kinded!(Hold: Stream, Found, Scroll, Draft, Uploads, Placed, Titles, Subject, Inset, Shelf, Rested);
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Ask {
@@ -229,6 +232,7 @@ pub struct Model {
     shown: Slices,
     placing: Option<Scroll>,
     at_end: bool,
+    restore: Restore,
     sheet: Sheet,
     inset: Inset,
     search: Searching,
@@ -299,15 +303,18 @@ impl Program for Secretary {
     type Sub = runtime::Sub;
 
     fn init(flags: Flags) -> (Model, Vec<Effect>) {
+        let chosen = filter(flags.topics);
+        let route = format!("secretary?topics={}", chosen.join(","));
         let m = Model {
             context: flags.context,
-            chosen: filter(flags.topics),
+            chosen,
             pages: 1,
             stream: Reading::Loading,
             drawn: None,
             shown: Slices::default(),
             placing: None,
             at_end: true,
+            restore: Restore::new(route, Ends::Newest),
             sheet: Sheet::Closed,
             inset: Inset::NONE,
             search: Searching::default(),
@@ -333,6 +340,7 @@ impl Program for Secretary {
                 },
             )
         });
+        let [shelf, resting] = Restore::watching();
         // Slices wait for a frame each until the rounds are drawn whole.
         let slices = (!m.shown.whole(rounds(m))).then(|| frames(Ask::Slice));
         [
@@ -345,6 +353,8 @@ impl Program for Secretary {
             )),
             Some(watch(Hold::Scroll, Local::Scroll)),
             Some(watch(Hold::Inset, Local::Inset)),
+            Some(watch(Hold::Shelf, shelf)),
+            Some(watch(Hold::Rested, resting)),
             Some(watch(Hold::Draft, m.composer.watching())),
             Some(m.today.ends(&m.context.offsets, Ask::Day)),
             placed,
@@ -368,7 +378,7 @@ impl Program for Secretary {
             Msg::Copy(text) => vec![Effect::Copy { text }],
             Msg::Fold(round, to) => {
                 m.folds.set(round, to).ok();
-                Vec::new()
+                folded(m)
             }
             Msg::Earlier => {
                 m.pages += 1;
@@ -659,6 +669,19 @@ fn host(m: &mut Model, input: Input) -> Vec<Effect> {
             reading,
             ..
         } => scrolled(m, reading),
+        Input::Held {
+            ask: Hold::Shelf,
+            reading,
+            ..
+        } => {
+            let restoring = m.restore.shelf(reading);
+            landed(m, restoring)
+        }
+        Input::Held {
+            ask: Hold::Rested,
+            reading,
+            ..
+        } => m.restore.rested(reading),
         Input::Answered { ask, answer } => answered_ask(m, ask, answer),
         Input::Moved { .. } | Input::Kept { .. } => Vec::new(),
     }
@@ -790,11 +813,32 @@ fn drawn(m: &mut Model) -> Vec<Effect> {
     if !m.shown.whole(rounds(m)) {
         return Vec::new();
     }
-    m.placing
-        .take()
-        .map(|to| Effect::Scroll { to })
-        .into_iter()
-        .collect()
+    let Some(to) = m.placing.take() else {
+        return Vec::new();
+    };
+    let restoring = m.restore.drawn();
+    let mut effects = if restoring.as_ref().is_some_and(Restoring::moves) {
+        Vec::new()
+    } else {
+        vec![Effect::Scroll { to }]
+    };
+    effects.extend(landed(m, restoring));
+    effects
+}
+
+/// The box moved to the place kept for the route, with the rounds the reader had open.
+fn landed(m: &mut Model, restoring: Option<Restoring>) -> Vec<Effect> {
+    if let Some(restoring) = &restoring {
+        m.at_end &= !restoring.moves();
+        m.folds.open_named(restoring.open()).ok();
+    }
+    let mut effects = restore::effects(restoring);
+    effects.extend(folded(m));
+    effects
+}
+
+fn folded(m: &mut Model) -> Vec<Effect> {
+    m.restore.opened(m.folds.open_names())
 }
 
 fn topic_answered(m: &mut Model, w: &Wrote, a: Answer) -> Vec<Effect> {
