@@ -186,7 +186,7 @@ The first pull request took these away:
 | "this device holds no copy of this chain yet", for a write, an undo and a vouch | law 1: the row waits for the first copy |
 | `appendAct`, `reviseAct`, `writeAct` and the vouch's own path | one `decide` in `web/src/stores/storesync.ts` |
 
-`tap` stays beside `decide`: it carries the hold in which Undo still drops the answer. `decision_event` stays for the two constructors whose event needs no reading.
+`tap` stays beside `decide`: it seals the value a tap types, and keeps one answer for each card. `decision_event` stays for the two constructors whose event needs no reading.
 
 The second took these away:
 

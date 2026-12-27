@@ -143,7 +143,7 @@ export namespace decisions {
       },
     }
   }
-  const NOTHING: Fetches = fetches(() => Promise.resolve(), () => 0)
+  export const NOTHING: Fetches = fetches(() => Promise.resolve(), () => 0)
 
   // `f` alone on this device over all it keeps of `name`: under the device's lock, in the store's turn, after the frames
   // other tabs kept are read, so what another tab spelled is seen. Only work on the device is done under the lock: what

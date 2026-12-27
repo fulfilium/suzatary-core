@@ -74,7 +74,7 @@ export namespace written {
 
   // In posts the box takes whole, each change beside its signatures, and each line beside its slots' keys, which
   // travel beside the objects and never in one. `turn` is the writing posted (`Writes`), and `uploads` are the files a line names, which the box holds before it takes it.
-  const Unsent = d.arr(d.arr(answers.Posted))
+  export const Unsent = d.arr(d.arr(answers.Posted))
   // The writes of a post as its answer names them: `[[name, turn]]`.
   const postOf = (posting: readonly Posted[]): string => JSON.stringify(posting.map(o => [o.hash, o.turn]))
   const READY: uploads.Ready = { type: "Ready" }
