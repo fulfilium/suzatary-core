@@ -152,20 +152,23 @@ const NOTIFICATIONS = `document.querySelector('.settingsgroup[data-group="notifi
 app.scene("Settings says in one line whether this phone gets notifications, and the one thing to do", async () => {
   const key = await trustThisDevice(app.page, CONNECT, INSTANCE);
   const sends = { type: "Sends", phones: [{ key, token: createHash("sha256").update(PHONE_TOKEN, "utf8").digest("hex") }] };
-  const allowed = { allowed: true, pushToken: PHONE_TOKEN };
+  const allowed = { allowed: true, token: { type: "Held", token: PHONE_TOKEN } };
+  const awaited = { allowed: true, token: { type: "Awaited" } };
+  const barred = { allowed: false, token: { type: "Awaited" } };
   const states: readonly (readonly [string, object, object, string])[] = [
     ["gets", allowed, sends, "This phone gets notifications."],
     ["noplugin", allowed, { type: "NoPlugin" }, "declare the fcm plugin on the box"],
     ["nosender", allowed, { type: "NoSender" }, "the box has no Firebase sender"],
     ["nokey", allowed, { type: "NoKey" }, "cannot read the Firebase key"],
-    ["outdated", { pushToken: PHONE_TOKEN }, sends, "Update the app to see"],
-    ["refused", { allowed: false }, sends, "allow them in the phone's settings"],
-    ["reopen", { allowed: true }, sends, "close the app and open it again"],
+    ["outdated", { allowed: true, pushToken: PHONE_TOKEN }, sends, "Update the app to see"],
+    ["refused", barred, sends, "allow them in the phone's settings"],
+    ["awaited", awaited, sends, "Google has not given it an address"],
+    ["denied", { allowed: true, token: { type: "Denied", e: "no answer in 30 seconds" } }, sends, "Google gave it no address (no answer in 30 seconds)"],
     // A token the page has not reported, which the box is told to leave waiting.
-    ["register", { allowed: true, pushToken: `${PHONE_TOKEN}-new` }, { type: "Sends", phones: [] }, "Registering this phone."],
+    ["register", { allowed: true, token: { type: "Held", token: `${PHONE_TOKEN}-new` } }, { type: "Sends", phones: [] }, "Registering this phone."],
     ["reads", allowed, sends, "this login only reads"],
-    ["untrusted", { allowed: true }, sends, "until the box trusts this device"],
-    ["cannotsign", { allowed: true }, sends, "this device cannot sign"],
+    ["untrusted", awaited, sends, "until the box trusts this device"],
+    ["cannotsign", awaited, sends, "this device cannot sign"],
   ];
   const shootBoth = async (state: string): Promise<void> => {
     for (const theme of ["light", "dark"] as const) {
@@ -229,7 +232,7 @@ app.scene("Settings says in one line whether this phone gets notifications, and 
   await app.page.evaluate(atNotifications);
   assert.equal(await app.page.evaluate<boolean>(`document.body.textContent.includes("This phone")`), false, "a browser says nothing");
   await shoot("notify-browser");
-  const stop = await app.page.beforeEveryDocument(asPhone({ allowed: false }, sends));
+  const stop = await app.page.beforeEveryDocument(asPhone(barred, sends));
   await app.page.viewport(1280, 800);
   await app.page.reload();
   await app.page.waitFor(`${NOTIFICATIONS}?.textContent.includes("allow them in the phone's settings")`, { timeout: 20000 });

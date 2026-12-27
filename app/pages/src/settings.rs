@@ -1135,7 +1135,8 @@ fn phone_line(m: &Model, o: &Overview, notice: Notice<'_>) -> Node<Msg> {
         | Notice::Untrusted
         | Notice::Reads
         | Notice::CannotSign
-        | Notice::Reopen
+        | Notice::Awaited
+        | Notice::Denied(_)
         | Notice::Register(_) => "settingshealth settingshealth-failing",
     };
     let tap = match notice {
@@ -1186,7 +1187,8 @@ fn phone_line(m: &Model, o: &Overview, notice: Notice<'_>) -> Node<Msg> {
         | Notice::Untrusted
         | Notice::Reads
         | Notice::CannotSign
-        | Notice::Reopen => None,
+        | Notice::Awaited
+        | Notice::Denied(_) => None,
     };
     view! { Section "settingsline" {Data("line") => "thisphone"} [
         view! { P {Class => health} [notice.sentence()] },

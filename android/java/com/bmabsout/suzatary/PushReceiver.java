@@ -1,7 +1,6 @@
 /*
- * WHERE GOOGLE'S PUSH SERVICE LANDS. Two actions arrive here and nothing else:
- * the answer to the registration this app asked for (Push.ensure), and a
- * message the box sent. The manifest gates this receiver on
+ * WHERE GOOGLE'S PUSH SERVICE LANDS. One action arrives here and nothing else:
+ * a message the box sent. The manifest gates this receiver on
  * com.google.android.c2dm.permission.SEND, which only Play Services holds, so
  * "exported" here means exported to GMS and to nothing else on the phone.
  *
@@ -40,29 +39,17 @@ public final class PushReceiver extends BroadcastReceiver {
 
     @Override
     public void onReceive(Context context, Intent intent) {
-        if (intent == null) {
+        if (!Push.ACTION_RECEIVE.equals(intent.getAction())) {
             return;
         }
-        if (Push.ACTION_RECEIVE.equals(intent.getAction())) {
-            show(context, intent);
-            // AND THE WAKE IS THE WIDGET'S TOO (2026-09-10). The box pushes
-            // because the chain moved, and the chain moving is exactly when the
-            // five most-owed todos on the home screen are wrong — so the one
-            // moment this process is reliably alive pays for both. It sends a
-            // broadcast and returns; the fetch is Widget.onUpdate's, off this
-            // thread, which is the only place in the app allowed to do one.
-            Widget.refresh(context);
-            return;
-        }
-        if (!Push.ACTION_REGISTRATION.equals(intent.getAction())) {
-            return;
-        }
-        String token = Push.tokenOf(intent);
-        if (token.isEmpty()) {
-            return; // Push.tokenOf logged why; no push is a state, not a failure
-        }
-        // A write to preferences, applied off this thread; the page reports it.
-        Push.accept(context.getApplicationContext(), token);
+        show(context, intent);
+        // AND THE WAKE IS THE WIDGET'S TOO (2026-09-10). The box pushes
+        // because the chain moved, and the chain moving is exactly when the
+        // five most-owed todos on the home screen are wrong — so the one
+        // moment this process is reliably alive pays for both. It sends a
+        // broadcast and returns; the fetch is Widget.onUpdate's, off this
+        // thread, which is the only place in the app allowed to do one.
+        Widget.refresh(context);
     }
 
     /**

@@ -141,12 +141,12 @@ public final class MainActivity extends Activity {
      */
     private Saving saving;
 
-    /** Hands each token Play Services gives to the page; held here, since preferences hold listeners weakly. */
+    /** Hands each answer of Play Services to the page; held here, since preferences hold listeners weakly. */
     private final SharedPreferences.OnSharedPreferenceChangeListener tokens =
             new SharedPreferences.OnSharedPreferenceChangeListener() {
                 @Override
                 public void onSharedPreferenceChanged(SharedPreferences prefs, String key) {
-                    if (Push.KEY_TOKEN.equals(key)) {
+                    if (Push.KEY_TOKEN.equals(key) || Push.KEY_DENIED.equals(key)) {
                         tell();
                     }
                 }
@@ -197,21 +197,15 @@ public final class MainActivity extends Activity {
 
     /**
      * THE PAGE IS TOLD WHAT THIS APP HOLDS, whole each time: whether this phone allows its notifications,
-     * and the push token, which the page reports signed since this app holds no device key.
+     * and what Google answered it, whose token the page reports signed since this app holds no device key.
      * postWebMessage delivers only to a main frame at the box's origin.
      */
     private void tell() {
         if (box == null) {
             return;
         }
-        String token = Push.token(this);
         try {
-            JSONObject held = new JSONObject();
-            held.put("allowed", allowed());
-            if (token != null) {
-                held.put("pushToken", token);
-            }
-            post(held);
+            post(new JSONObject().put("allowed", allowed()).put("token", Push.told(this)));
         } catch (JSONException e) {
             Log.w(Push.TAG, "what this app holds could not be written for the page", e);
         }

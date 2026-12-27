@@ -1,149 +1,179 @@
 /*
- * PUSH WITH NOTHING RUNNING: only Google's push service wakes a stopped app, so the app
- * registers and holds no thread, service or socket. No Firebase SDK (nix/apk.nix has no
- * Gradle): this file speaks the legacy C2DM/GCM registration the SDK still sends, each
- * extra with its source. A device that answers no token is without push, logged. The token
- * is no credential: the page reports it signed (web/src/app/pushtoken.ts).
+ * PUSH WITH NOTHING RUNNING: only Google's push service wakes a stopped app, so the app asks it
+ * for a token and then holds no thread, service or socket. No Firebase SDK (nix/apk.nix has no
+ * Gradle): this file asks as the SDK does, by a message to the service Play Services binds.
+ * Google documents none of it. The intent REGISTER alone, the older way, gets no answer and no
+ * error from Play Services 26.44. The token is no credential: the page reports it signed
+ * (web/src/app/pushtoken.ts).
  */
 package com.bmabsout.suzatary;
 
-import android.app.PendingIntent;
+import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
+import android.content.ServiceConnection;
 import android.content.SharedPreferences;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.IBinder;
+import android.os.Looper;
+import android.os.Message;
+import android.os.Messenger;
+import android.os.RemoteException;
 import android.util.Log;
+
+import org.json.JSONException;
+import org.json.JSONObject;
+
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 final class Push {
 
     static final String TAG = "SuzataryPush";
 
-    /** Play Services. The one package that answers the registration intent. */
+    /** Play Services. */
     private static final String GMS = "com.google.android.gms";
 
-    static final String ACTION_REGISTER = "com.google.android.c2dm.intent.REGISTER";
-    static final String ACTION_REGISTRATION = "com.google.android.c2dm.intent.REGISTRATION";
+    private static final String ACTION_REGISTER = "com.google.android.c2dm.intent.REGISTER";
     static final String ACTION_RECEIVE = "com.google.android.c2dm.intent.RECEIVE";
 
-    /** `|ID|1|`, the one request (decompiled `gms.iid`, MEDIUM); the parser takes the prefix as optional. */
-    private static final String KID = "|ID|1|";
-
+    /** What Play Services last answered: a token of KEY_SENDER at KEY_AT, or since then KEY_DENIED. */
     static final String PREFS = "push";
     static final String KEY_TOKEN = "token";
+    static final String KEY_DENIED = "denied";
     private static final String KEY_SENDER = "sender";
     private static final String KEY_AT = "token_at";
 
     /** Asked again weekly: Google rotates tokens silently, and the box forgets the ones FCM calls dead. */
     private static final long FRESH_MS = 7L * 24L * 60L * 60L * 1000L;
 
+    /** The SDK's own wait. */
+    private static final long ANSWER_SECONDS = 30L;
+
+    /** Why there is no token, for the person: Google's own word, or this app's where Google said none. */
+    private static final class Denied extends Exception {
+        Denied(String why) {
+            super(why);
+        }
+    }
+
     private Push() {
     }
 
-    private static SharedPreferences prefs(Context ctx) {
-        return ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
-    }
-
-    /** Ask for a token unless the one on file is recent; off the main thread, and blocking on no answer. */
-    static void ensure(Context ctx) {
+    /** Ask for a token unless the one on file is recent. It waits for the answer, so off the main thread. */
+    static synchronized void ensure(Context ctx) {
+        Box box = Box.of(ctx);
+        // A box that sends no push has no sender.
+        if (box == null || box.sender == null) {
+            return;
+        }
+        long since = System.currentTimeMillis() - kept(ctx).getLong(KEY_AT, 0L);
+        if (token(ctx) != null && since >= 0 && since < FRESH_MS) {
+            return;
+        }
+        SharedPreferences.Editor edit = kept(ctx).edit();
         try {
-            // A box that sends no push has no sender.
-            Box box = Box.of(ctx);
-            if (box == null || box.sender == null) {
-                return;
-            }
-            SharedPreferences prefs = prefs(ctx);
-            boolean sameSender = box.sender.equals(prefs.getString(KEY_SENDER, ""));
-            boolean haveToken = !prefs.getString(KEY_TOKEN, "").isEmpty();
-            long since = System.currentTimeMillis() - prefs.getLong(KEY_AT, 0L);
-            if (sameSender && haveToken && since >= 0 && since < FRESH_MS) {
-                return;
-            }
-            register(ctx, box.sender);
-        } catch (Throwable e) {
-            // No push is a degraded portal; a crash is a broken one.
-            Log.w(TAG, "registration could not be started", e);
+            edit.putString(KEY_TOKEN, ask(ctx, box.sender))
+                    .putString(KEY_SENDER, box.sender)
+                    .putLong(KEY_AT, System.currentTimeMillis())
+                    .remove(KEY_DENIED);
+        } catch (Denied no) {
+            Log.w(TAG, "Play Services gave no token: " + no.getMessage());
+            edit.putString(KEY_DENIED, no.getMessage());
+        }
+        // This app's data can be cleared while Play Services answers.
+        if (Box.of(ctx) != null) {
+            edit.apply();
         }
     }
 
     /**
-     * The registration intent. None of it is documented by Google:
-     * - REGISTER to com.google.android.gms with `sender`, answered by `registration_id`: the
-     *   C2DM/GCM protocol (`gcm.jar`, microG's PushRegisterService). HIGH.
-     * - `app`, an empty IMMUTABLE PendingIntent: GMS reads the caller off it. HIGH.
-     * - `subtype` / `X-subtype`: InstanceID's bundle (decompiled `gms.iid`). MEDIUM.
-     * - `scope` "*", FirebaseInstanceId's. MEDIUM-HIGH; "FCM" and "GCM" are the next to try.
-     * startService first, the broadcast when it finds none or the app is in the background.
+     * The token of `sender`. One message to the service, `what` 1 with a `data` bundle, answered
+     * through `replyTo` by a `data` bundle that holds `registration_id` or `error`.
      */
-    private static void register(Context ctx, String sender) {
-        Intent i = new Intent(ACTION_REGISTER);
-        i.setPackage(GMS);
-        i.putExtra("sender", sender);
-        i.putExtra("subtype", sender);
-        i.putExtra("X-subtype", sender);
-        i.putExtra("scope", "*");
-        i.putExtra("kid", KID);
-        i.putExtra("app", PendingIntent.getBroadcast(ctx, 0, new Intent(), PendingIntent.FLAG_IMMUTABLE));
-        boolean started = false;
-        try {
-            started = ctx.startService(i) != null;
-        } catch (IllegalStateException | SecurityException e) {
-            Log.i(TAG, "startService refused; broadcasting instead: " + e.getMessage());
-        }
-        if (!started) {
-            ctx.sendBroadcast(i);
-        }
-        Log.i(TAG, "asked Play Services for a token (service=" + started + ")");
-    }
-
-    /** The reply: `registration_id`, maybe `kid:`-prefixed, or `error=` (MEDIUM, so parsed defensively). */
-    static String tokenOf(Intent intent) {
-        String error = intent.getStringExtra("error");
-        if (error != null && !error.isEmpty()) {
-            Log.w(TAG, "Play Services refused registration: " + error);
-            return "";
-        }
-        String raw = intent.getStringExtra("registration_id");
-        if (raw == null || raw.isEmpty()) {
-            return "";
-        }
-        if (raw.startsWith("|")) {
-            int mark = raw.indexOf("|:");
-            if (mark < 0) {
-                return "";
+    private static String ask(Context ctx, String sender) throws Denied {
+        Bundle asked = new Bundle();
+        asked.putString("sender", sender);
+        asked.putString("subtype", sender);
+        asked.putString("X-subtype", sender);
+        asked.putString("scope", "*");
+        final Bundle request = new Bundle();
+        request.putBoolean("oneWay", false);
+        request.putString("pkg", ctx.getPackageName());
+        request.putBundle("data", asked);
+        final CompletableFuture<Bundle> answer = new CompletableFuture<>();
+        final Messenger back = new Messenger(new Handler(Looper.getMainLooper(), new Handler.Callback() {
+            @Override
+            public boolean handleMessage(Message said) {
+                answer.complete(said.getData());
+                return true;
             }
-            raw = raw.substring(mark + 2);
+        }));
+        ServiceConnection line = new ServiceConnection() {
+            @Override
+            public void onServiceConnected(ComponentName name, IBinder service) {
+                Message m = Message.obtain(null, 1, 1, 0);
+                m.replyTo = back;
+                m.setData(request);
+                try {
+                    new Messenger(service).send(m);
+                } catch (RemoteException e) {
+                    answer.completeExceptionally(e);
+                }
+            }
+
+            @Override
+            public void onServiceDisconnected(ComponentName name) {
+            }
+        };
+        try {
+            if (!ctx.bindService(new Intent(ACTION_REGISTER).setPackage(GMS), line, Context.BIND_AUTO_CREATE)) {
+                throw new Denied("this phone has no Google Play services");
+            }
+            Bundle data = answer.get(ANSWER_SECONDS, TimeUnit.SECONDS).getBundle("data");
+            if (data == null) {
+                throw new Denied("its Google Play services do not know the request");
+            }
+            String token = data.getString("registration_id", "");
+            if (token.isEmpty()) {
+                throw new Denied(data.getString("error", "an answer with no address"));
+            }
+            return token;
+        } catch (TimeoutException e) {
+            throw new Denied("no answer in " + ANSWER_SECONDS + " seconds");
+        } catch (ExecutionException | InterruptedException | SecurityException e) {
+            throw new Denied(String.valueOf(e.getMessage()));
+        } finally {
+            ctx.unbindService(line);
         }
-        if (raw.startsWith("error=")) {
-            Log.w(TAG, "Play Services refused registration: " + raw.substring(6));
-            return "";
-        }
-        return raw;
     }
 
-    /** Keep the token; MainActivity hears the write and hands it to the page. */
-    static void accept(Context ctx, String token) {
+    /** The token Play Services gave for this box's sender, or null. */
+    private static String token(Context ctx) {
         Box box = Box.of(ctx);
-        if (box == null || box.sender == null) {
-            return; // Play Services answered after this app's data was cleared
-        }
-        prefs(ctx).edit()
-                .putString(KEY_TOKEN, token)
-                .putString(KEY_SENDER, box.sender)
-                .putLong(KEY_AT, System.currentTimeMillis())
-                .apply();
-    }
-
-    /** The token Play Services gave for this box's sender, or null: no box yet, no push, or no answer yet. */
-    static String token(Context ctx) {
-        Box box = Box.of(ctx);
-        SharedPreferences prefs = prefs(ctx);
-        String token = prefs.getString(KEY_TOKEN, "");
-        return box != null && box.sender != null && box.sender.equals(prefs.getString(KEY_SENDER, "")) && !token.isEmpty()
+        String token = kept(ctx).getString(KEY_TOKEN, "");
+        return box != null && box.sender != null && box.sender.equals(kept(ctx).getString(KEY_SENDER, "")) && !token.isEmpty()
                 ? token
                 : null;
     }
 
-    /** Where the token is kept, for a listener that hands each new one to the page. */
+    /** What the page is told of it, in the shape of `Token` in web/src/app/pushtoken.ts. */
+    static JSONObject told(Context ctx) throws JSONException {
+        String token = token(ctx);
+        if (token != null) {
+            return new JSONObject().put("type", "Held").put("token", token);
+        }
+        String denied = kept(ctx).getString(KEY_DENIED, "");
+        return denied.isEmpty()
+                ? new JSONObject().put("type", "Awaited")
+                : new JSONObject().put("type", "Denied").put("e", denied);
+    }
+
+    /** Where the answer is kept, for a listener that hands each new one to the page. */
     static SharedPreferences kept(Context ctx) {
-        return prefs(ctx);
+        return ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
     }
 }
