@@ -102,9 +102,12 @@ fn each_reason_a_phone_gets_no_notifications_has_its_words() {
                   (SERVICE_NOT_AVAILABLE)";
     let register = "its address registered: open Settings on that phone and register it";
     let old = "its app is too old to say its version.";
+    let other = "its app speaks another way than this box reads.";
+    let google_yet = "the app opened again on that phone, since Google has not given it an address";
     let new = "version 2.1.";
     for (app, ends, needs) in [
-        (PhoneApp::Outdated, old, update),
+        (PhoneApp::Outdated, other, update),
+        (spoke(Some("2.1"), Said::Awaited), new, google_yet),
         (spoke(Some("2.1"), Said::Refused), new, allow),
         (spoke(Some("2.1"), denied), new, google),
         (spoke(None, holding("unsent")), old, register),
@@ -119,21 +122,27 @@ fn each_reason_a_phone_gets_no_notifications_has_its_words() {
 /// Held answers and no notifications are two facts about one device, and it has a line for each.
 #[test]
 fn a_device_that_holds_answers_and_gets_no_notifications_keeps_both_lines() {
-    let key = PublicKey::new(&format!("58{}", "6".repeat(62))).expect("a key");
+    let key = PublicKey::new(format!("58{}", "6".repeat(62))).expect("a key");
     let mut world = phone_world(spoke(Some("2.1"), Said::Refused), key.as_str());
     world.links = Healths::one(
         SourceKey::Device(key.clone()),
         chrono::NaiveDateTime::default(),
         Outcome::Failed(Failure::of_status(500)),
-        "holds answers",
+        "3 answers it could not make",
     );
     let (page, _) = world.wire();
-    let drawn: Vec<String> = page
+    let said: Vec<String> = page
         .groups
         .into_iter()
         .flat_map(|group| group.lines)
-        .map(|line| line.key)
-        .filter(|drawn| drawn.ends_with(key.as_str()))
+        .filter(|line| line.key.ends_with(key.as_str()))
+        .map(|line| format!("{} {:?}", line.detail.unwrap_or_default(), line.standing))
         .collect();
-    assert_eq!(drawn.len(), 2, "{drawn:?}");
+    assert_eq!(said.len(), 2, "{said:?}");
+    for fact in ["3 answers it could not make", "notifications allowed"] {
+        assert!(
+            said.iter().any(|line| line.contains(fact)),
+            "{fact}: {said:?}"
+        );
+    }
 }

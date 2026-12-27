@@ -78,7 +78,7 @@ pub enum PhoneApp {
     },
 }
 
-/// The last word the box heard from one device's phone app, and when it arrived, in UTC.
+/// The last word the box heard from one device's phone app, and when it first arrived, in UTC.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PhoneWord {
     pub at: chrono::NaiveDateTime,

@@ -22,9 +22,7 @@ export namespace report {
     readonly dispatch: (app: PhoneApp) => void
   }
 
-  // A page says the same thing again on every load of it, which changes nothing.
-  export const phone = (): Phone =>
-    source.create<PhoneApp, PhoneApp>({ type: "Unheard" }, (last, next) => (JSON.stringify(last) === JSON.stringify(next) ? last : next))
+  export const phone = (): Phone => source.create<PhoneApp, PhoneApp>({ type: "Unheard" }, (_, next) => next)
 
   type Effects = {
     readonly phone: Phone
@@ -81,11 +79,18 @@ export namespace report {
     const later = (ms: number): number => fx.timers.set(() => void send().catch(() => {}), ms)
     let sending: Promise<void> = Promise.resolve()
     const send = (): Promise<void> => (sending = sending.then(once, once))
+    // The word the box took or may yet take: the app telling it again sends nothing.
+    let posted: string | null = null
     const once = async (): Promise<void> => {
       const [build, counts, unmade] = await Promise.all([fx.build(), fx.decisions.counts(), fx.decisions.unmade()])
-      const reached = await fx.post(of(build, fx.timers.now(), counts, unmade, fx.phone.state())).then(
+      const app = fx.phone.state()
+      posted = JSON.stringify(app)
+      const reached = await fx.post(of(build, fx.timers.now(), counts, unmade, app)).then(
         () => true,
-        (e: unknown) => !http.unanswered(e),
+        (e: unknown) => {
+          posted = null
+          return !http.unanswered(e)
+        },
       )
       if (beat !== null) fx.timers.clear(beat)
       beat = holds(counts) || !reached ? later(EVERY_MS) : null
@@ -95,7 +100,9 @@ export namespace report {
       quiet = later(QUIET_MS)
     }
     fx.decisions.changed(soon)
-    fx.phone.subscribe(soon)
+    fx.phone.subscribe(() => {
+      if (JSON.stringify(fx.phone.state()) !== posted) soon()
+    })
     void send().catch(() => {})
   }
 

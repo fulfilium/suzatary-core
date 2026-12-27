@@ -998,12 +998,17 @@ fn unnotified(declared: &Declared<'_>, observed: &Observed<'_>) -> Overview {
             let wire::Notified::Lacks(lack) = word.app.reading(Some(key), &phones) else {
                 return None;
             };
-            let version = match &word.app {
+            let app = match &word.app {
                 wire::PhoneApp::Spoke {
                     version: Some(version),
                     ..
                 } => format!("version {version}"),
-                _ => "its app is too old to say its version".to_owned(),
+                wire::PhoneApp::Spoke { version: None, .. } => {
+                    "its app is too old to say its version".to_owned()
+                }
+                wire::PhoneApp::Outdated | wire::PhoneApp::Browser | wire::PhoneApp::Unheard => {
+                    "its app speaks another way than this box reads".to_owned()
+                }
             };
             Some(Overview::line(
                 Group::Notifications,
@@ -1011,7 +1016,7 @@ fn unnotified(declared: &Declared<'_>, observed: &Observed<'_>) -> Overview {
                 line(
                     device_name(key),
                     Some(format!(
-                        "No notifications, said {} UTC, {version}.",
+                        "No notifications, first said {} UTC, {app}.",
                         suzatary_base::day::instant_text(word.at)
                     )),
                     Standing::Missing {

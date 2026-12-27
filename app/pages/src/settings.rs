@@ -632,9 +632,9 @@ fn shown(m: &Model, o: &Overview) -> Node<Msg> {
         slot(offered(m, o)),
         view! { Div "settingsbody" => groups.map(|g| {
             let phone = phone.filter(|_| g.group == Group::Notifications);
-            // This phone's own line says more than the box's line about this device.
-            let own = phone
-                .and(device)
+            // On this phone itself, what its app says now outranks what the box last heard of it.
+            let own = device
+                .filter(|_| g.group == Group::Notifications)
                 .and_then(|d| d.signing.key())
                 .map(|key| format!("{}{key}", OverviewLine::PHONE));
             (key(g.group).to_owned(), group(m, g, own.as_deref(), phone.map(|n| phone_line(m, o, n))))
