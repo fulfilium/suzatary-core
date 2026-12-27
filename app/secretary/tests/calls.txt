@@ -1,4 +1,4 @@
-agent sync [valid] answered {"notmuch":"","synced":[]}
+agent sync [valid] answered {"notmuch":"","read":{},"synced":[]}
 agent sync [chain unknown] refused 404: no chain named 'nowhere' — this deployment serves life
 agent sync [chain mistyped] refused 400: chain must be a string or null
 agent new [valid] answered []

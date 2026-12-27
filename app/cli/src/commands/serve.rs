@@ -167,11 +167,7 @@ pub(crate) async fn listen(
     .with_entering(entering(instance, serving.signs_in))
     .with_noticing(noticing);
     #[cfg(feature = "fixture")]
-    let state = if recording {
-        state.with_filing_bound_past()
-    } else {
-        state
-    };
+    let state = recording_run(state, recording);
     serve::started_up(&first, &rest).await;
     // Its first round folds the conversations, which a start step would wait for.
     let state = compacting(state, instance, serving.compacting);
@@ -583,6 +579,16 @@ fn real_acting(
             Arc::new(move || moved.notify_one()),
         )
     })
+}
+
+/// A recording postman has no Sent to wait for, so its first mail waits for no filing bound.
+#[cfg(feature = "fixture")]
+fn recording_run(state: State, recording: bool) -> State {
+    if recording {
+        state.with_filing_bound_past()
+    } else {
+        state
+    }
 }
 
 /// Never dials Microsoft.
