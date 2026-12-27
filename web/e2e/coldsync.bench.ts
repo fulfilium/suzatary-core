@@ -68,6 +68,8 @@ const route = (url: string): string => {
   return "shell"
 }
 
+const drawnRequests = (wired: readonly Wired[]): number => wired.filter((w) => (w.url.split("?")[0] ?? w.url).endsWith("/drawn")).length
+
 // Requests by route: how many, their bytes, the time from the first sent to the last ended, the sum of each one's own
 // time, and the most out at once.
 type Route = {
@@ -191,6 +193,8 @@ type Pass = {
   readonly cardMs: number | null
   // The same two for the page opened again on what the first opening kept.
   readonly again: { readonly drawnMs: number; readonly cardMs: number | null }
+  // The requests for drawn cards each opening sent.
+  readonly cardRequests: { readonly first: number; readonly again: number }
   readonly cards: { readonly count: number; readonly at: number } | null
   readonly endedMs: number
   readonly routes: Record<string, Route>
@@ -238,9 +242,11 @@ const pass = async (n: number, others: readonly Page[]): Promise<Pass> => {
     const worker = await app.page.inWorker<Measures>("prodromework", MEASURES)
     const marks = await app.page.inWorker<Record<string, number>>("prodromework", WORKER_MARKS)
     const box = piecesSince(from)
+    const stopAgain = await app.page.wire()
     await app.page.navigate(`${LINES_BASE}/?again${n}#/${PAGE}`)
     await app.page.waitFor(`window.__drawnAt !== undefined`, { timeout: STEP_MS })
     const again = await app.page.evaluate<Pass["again"]>(`({ drawnMs: Math.round(window.__drawnAt), cardMs: window.__cardAt === undefined ? null : Math.round(window.__cardAt) })`)
+    const cardRequests = { first: drawnRequests(wired), again: drawnRequests(stopAgain()) }
     await app.page.network(null)
     const nodes = await app.page.evaluate<Node[]>(SKELETON)
     const of = new Set(drawn)
@@ -254,6 +260,7 @@ const pass = async (n: number, others: readonly Page[]): Promise<Pass> => {
       drawnMs: Math.round(drawnAt - origin),
       cardMs,
       again,
+      cardRequests,
       cards,
       endedMs: Math.round(endedAt - origin),
       routes: routes(wired, drawnAt),
@@ -302,6 +309,7 @@ const table = (p: Pass): string => {
     `protocols: ${p.protocols.join(", ")}`,
     `the page's readings until the cold load ended: ${Object.entries(p.asks).map(([k, n]) => `${k} ${n}`).join(", ")}`,
     `opened again: drawn ${p.again.drawnMs} ms, first card ${p.again.cardMs ?? "never"} ms`,
+    `requests for drawn cards: ${p.cardRequests.first} at the first opening, ${p.cardRequests.again} at the second`,
     ...p.box,
     `worker: decode ${w("http:decode")}; the core's piece ${w("lines:piece")}; the piece's frame kept ${w("lines:kept")}; content verified ${w("content:admit")}; content kept and held ${w("content:kept")}`,
     `first screen: ${p.firstScreen.conversations} of ${p.firstScreen.of} conversations drawn; the skeleton's nodes ${kb(p.firstScreen.skeletonBytes)} as JSON (names ${kb(p.firstScreen.nameBytes)} of it), ${kb(p.firstScreen.skeletonOfDrawn)} of it theirs and the structure; content ${kb(p.firstScreen.contentBytes)}, ${kb(p.firstScreen.contentOfDrawn)} of it theirs`,
