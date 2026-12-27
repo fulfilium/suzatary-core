@@ -224,7 +224,6 @@ impl Composer {
         }
     }
 
-    /// What the chips name, each drawn as its title once a page hears it.
     pub(crate) fn mentions(&self) -> impl Iterator<Item = Reference> {
         self.references.iter().filter_map(|r| r.parse().ok())
     }

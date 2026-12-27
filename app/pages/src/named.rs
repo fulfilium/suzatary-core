@@ -286,7 +286,6 @@ impl Named<'_> {
     }
 }
 
-/// The words `r` reads as: a title where the page knows it.
 #[must_use]
 pub(crate) fn words(r: &Reference, held: Names<'_>) -> String {
     Named::of(r, held).parts().0.to_owned()

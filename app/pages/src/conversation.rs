@@ -400,8 +400,7 @@ fn about(m: &Model) -> Option<&Reference> {
     m.stands.about()
 }
 
-/// Whether the conversation holds turns before the window's. The talk about a thing is counted: it
-/// is read from its newest turn, and its first turn need not be the conversation's.
+/// Whether turns stand before the window's. The first about a thing need not be the conversation's.
 fn older(m: &Model, p: &ConversationPayload) -> bool {
     match about(m) {
         Some(_) => p.turns.len() < p.total,
@@ -409,7 +408,6 @@ fn older(m: &Model, p: &ConversationPayload) -> bool {
     }
 }
 
-/// The card the page is about, where the window holds it.
 fn subject<'a>(m: &Model, p: &'a ConversationPayload) -> Option<&'a ProposalRow> {
     if let Some(Reference::Proposal(card)) = about(m) {
         p.proposals.iter().find(|row| row.index == card.index)

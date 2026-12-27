@@ -761,7 +761,6 @@ fn streamed(m: &mut Model, reading: Reading<Answer>) -> Vec<Effect> {
     effects
 }
 
-/// What the rounds drawn and the composer's chips name, each reference once.
 fn shown_mentions(m: &Model) -> Vec<Reference> {
     let rounds = match &m.stream {
         Reading::Val { v } => v.stream.rounds.as_slice(),
