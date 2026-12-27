@@ -7,7 +7,7 @@
  * is left open. Each pass then opens the page again, on the store the first opening kept, and times that draw and
  * first card too. No gate runs it: `SUZATARY_COLDSYNC=<file> scripts/web-e2e.sh coldsync` does, by name, and writes
  * each pass's record and table to `<file>`; `SUZATARY_LINES_RATE` slows the page's CPU,
- * `SUZATARY_E2E_PROPOSING=40` files the Inbox's cards in that many conversations, each asked for on its own, and
+ * `SUZATARY_E2E_PROPOSING=40` files the Inbox's cards in that many conversations, and
  * `SUZATARY_COLDSYNC_TABS=2` loads a second tab of the device beside the measured one, at the same instant.
  *
  * Size the pieces to the link, or fetch the skeleton by conversation, only when this bench shows that the first piece
@@ -68,7 +68,7 @@ const route = (url: string): string => {
   return "shell"
 }
 
-const drawnRequests = (wired: readonly Wired[]): number => wired.filter((w) => (w.url.split("?")[0] ?? w.url).endsWith("/drawn")).length
+const drawnRequests = (wired: readonly Wired[]): number => wired.filter((w) => route(w.url) === "cards drawn").length
 
 // Requests by route: how many, their bytes, the time from the first sent to the last ended, the sum of each one's own
 // time, and the most out at once.
@@ -227,12 +227,15 @@ const pass = async (n: number, others: readonly Page[]): Promise<Pass> => {
     const rowAt = await app.page.evaluate<number | null>(`window.__rowAt ?? null`)
     const unheldAt = await app.page.evaluate<number | null>(`window.__unheldAt ?? null`)
     // Ended once no read of the box's API is out for `QUIET_MS`: a prefetch sends its answers one after another.
-    const deadline = Date.now() + STEP_MS
-    for (let quietSince = Date.now(); Date.now() - quietSince < QUIET_MS && Date.now() < deadline; ) {
-      if (reads(journal.inFlight()).length > 0) quietSince = Date.now()
-      await new Promise((done) => setTimeout(done, 100))
+    const ended = async (): Promise<void> => {
+      const deadline = Date.now() + STEP_MS
+      for (let quietSince = Date.now(); Date.now() - quietSince < QUIET_MS && Date.now() < deadline; ) {
+        if (reads(journal.inFlight()).length > 0) quietSince = Date.now()
+        await new Promise((done) => setTimeout(done, 100))
+      }
+      assert.deepEqual(reads(journal.inFlight()), [], "the load ended")
     }
-    assert.deepEqual(reads(journal.inFlight()), [], "the cold load ended")
+    await ended()
     const wired = stop()
     const cardMs = await app.page.evaluate<number | null>(`window.__cardAt === undefined ? null : Math.round(window.__cardAt)`)
     const cards = await app.page.evaluate<Pass["cards"]>(`window.__cards === undefined ? null : { count: window.__cards.count, at: Math.round(window.__cards.at) }`)
@@ -245,6 +248,7 @@ const pass = async (n: number, others: readonly Page[]): Promise<Pass> => {
     const stopAgain = await app.page.wire()
     await app.page.navigate(`${LINES_BASE}/?again${n}#/${PAGE}`)
     await app.page.waitFor(`window.__drawnAt !== undefined`, { timeout: STEP_MS })
+    await ended()
     const again = await app.page.evaluate<Pass["again"]>(`({ drawnMs: Math.round(window.__drawnAt), cardMs: window.__cardAt === undefined ? null : Math.round(window.__cardAt) })`)
     const cardRequests = { first: drawnRequests(wired), again: drawnRequests(stopAgain()) }
     await app.page.network(null)
