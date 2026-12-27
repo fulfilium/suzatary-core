@@ -515,6 +515,70 @@ fn only_a_mail_account_s_removal_may_delete_its_mail() {
         .expect(200, &[("/proposals/0/state", is("failed"))]);
 }
 
+/// Deletes the mail and puts a directory where the lines' write lock stands, so the note that
+/// follows the delete is refused while every read goes on.
+struct DeletesThenJams {
+    lock: std::path::PathBuf,
+    deleted: std::sync::atomic::AtomicUsize,
+}
+
+impl suzatary_mail::mail::cache::Forget for DeletesThenJams {
+    fn forget(
+        &self,
+        account: &suzatary_mail::mail::account::MailAccount,
+    ) -> suzatary_mail::mail::cache::Forgot {
+        self.deleted
+            .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        std::fs::remove_file(&self.lock).expect("the lock's file");
+        std::fs::create_dir(&self.lock).expect("a directory in the lock's place");
+        suzatary_mail::mail::cache::Forgot::Deleted {
+            folder: account.slug().clone(),
+        }
+    }
+}
+
+/// An effect that ran is not run again because what follows it was refused: the card is answered
+/// once, and its outcome says both.
+#[test]
+fn a_removal_whose_note_is_refused_runs_once_and_is_answered_once() {
+    let jams: Arc<std::sync::OnceLock<Arc<DeletesThenJams>>> = Arc::default();
+    let set = Arc::clone(&jams);
+    let s = scene("jammed", move |world| {
+        world.served_over(move |fakes, server| {
+            let jam = set.get_or_init(|| {
+                Arc::new(DeletesThenJams {
+                    lock: fakes.root.join("secretary-lines/lines.lock"),
+                    deleted: std::sync::atomic::AtomicUsize::new(0),
+                })
+            });
+            server.forget(Arc::clone(jam) as _)
+        })
+    })
+    .asking(disconnect(proton()));
+    s.tap(CONNECT, 0, &json!({ "always": true }));
+    let jam = jams.get().expect("the server was started");
+    std::fs::remove_dir(&jam.lock).expect("the directory in the lock's place");
+
+    // A second card's tap is a later pass of the executor over the first.
+    s.ask(disconnect(calendar()));
+    s.tap(CONNECT, 1, &json!({}));
+    let read = s.read(
+        "the first card keeps its one answer",
+        CONNECT,
+        &[
+            ("/proposals/0/state", is("acted")),
+            ("/proposals/0/outcome", has("what follows it failed")),
+        ],
+    );
+    let proposal = read["proposals"][0]["proposal"].as_str().expect("its name");
+    let skeleton = s.get("skeleton", "/api/stores/inbox/skeleton").body;
+    assert_eq!(
+        suzatary_cli::commands::tap::responses(&skeleton, proposal).len(),
+        1
+    );
+    assert_eq!(jam.deleted.load(std::sync::atomic::Ordering::SeqCst), 1);
+}
+
 /// Each paste is the owner asking, so the box's card has an episode, never a final no.
 #[test]
 fn a_dismissed_grant_is_asked_again_when_the_link_is_pasted_again() {

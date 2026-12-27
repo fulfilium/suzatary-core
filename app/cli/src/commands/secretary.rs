@@ -84,6 +84,20 @@ pub enum Postman {
     Recording(std::path::PathBuf),
 }
 
+impl Postman {
+    /// The mail sync whose reading holds what this one sends.
+    #[must_use]
+    pub fn synced(&self, instance: &Instance) -> crate::interpreters::MailSyncs {
+        match self {
+            Postman::Real(_) => crate::interpreters::mail_sync(instance),
+            #[cfg(feature = "fixture")]
+            Postman::Recording(_) => crate::interpreters::MailSyncs::ReadNow(
+                crate::commands::fixture::ReadNow::of(instance),
+            ),
+        }
+    }
+}
+
 impl Post for Postman {
     fn send(
         &self,
@@ -1586,7 +1600,12 @@ fn wired(instance: &Instance, first: Option<&str>) -> anyhow::Result<Wired> {
         .map(|chain| Stores::of(chain, &signers))
         .collect();
     Ok(Wired {
-        opened: Opened::of(instance, DECLARED, std::iter::once(&first).chain(&rest)),
+        opened: Opened::of(
+            instance,
+            DECLARED,
+            std::iter::once(&first).chain(&rest),
+            crate::interpreters::mail_sync(instance),
+        ),
         first,
         rest,
         brain: crate::interpreters::brain(instance, instance.model_health()),

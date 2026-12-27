@@ -81,6 +81,7 @@ mod tests {
 
     fn report(oks: &[bool]) -> SyncReport {
         SyncReport {
+            read: std::collections::BTreeMap::new(),
             unheld: None,
             synced: oks
                 .iter()

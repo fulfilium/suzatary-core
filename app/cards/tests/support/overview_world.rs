@@ -98,6 +98,7 @@ impl World {
     #[must_use]
     pub fn mail(&self) -> Healths<SourceKey> {
         let report = SyncReport {
+            read: std::collections::BTreeMap::new(),
             unheld: None,
             synced: self
                 .failing

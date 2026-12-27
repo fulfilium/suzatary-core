@@ -16,8 +16,9 @@ use prodrome_data::event::{Actor, Hash, TodoId};
 use prodrome_term::fpl::{self, PRIORITY_POWER, mk_decay, mk_flat};
 use prodrome_todo::event::{mk_completed, mk_created};
 use prodrome_todo::group::{Edge, Group};
-use suzatary_base::capability::Clock;
+use suzatary_base::capability::{Clock, Datetime};
 use suzatary_connect::cast::{self, CAST};
+use suzatary_connect::settings::Configuration as _;
 use suzatary_io_local::clock::SystemClock;
 use suzatary_record::record::{chain_vocabulary, mk_authored, mk_source, mk_subtodo};
 use suzatary_store::store::{append_to, linearised};
@@ -27,6 +28,9 @@ use suzatary_base::chains::ChainName;
 use suzatary_digest::model_name::ModelName;
 use suzatary_mail::mail::account::{MailAccount, Proton, Roster, Sync};
 use suzatary_mail::mail::account_email::AccountEmail;
+use suzatary_mail::mail::mail_sync::{MailSync, SyncFailure, Synced};
+use suzatary_mail::mail::sync_report::{AccountSync, SyncReport};
+use suzatary_mail::outcome::Outcome;
 
 #[path = "fixture_plan.rs"]
 mod plan;
@@ -2466,6 +2470,57 @@ pub fn triage(args: &TriageArgs) -> anyhow::Result<()> {
             );
             Ok(())
         }
+    }
+}
+
+/// A mail sync that read every account of the instance file, whole, at the moment it is asked.
+pub struct ReadNow(crate::instance::InstanceEdits);
+
+impl ReadNow {
+    #[must_use]
+    pub fn of(instance: &crate::instance::Instance) -> Self {
+        Self(crate::instance::InstanceEdits::of(instance))
+    }
+
+    fn read(&self) -> Result<Synced, SyncFailure> {
+        let declared = self
+            .0
+            .declared()
+            .map_err(|failed| SyncFailure(failed.to_string()))?;
+        let at = SystemClock.now();
+        let began = prodrome_data::instant::instant_of(at);
+        let accounts = || {
+            declared
+                .accounts
+                .accounts()
+                .iter()
+                .map(|held| held.email.clone())
+        };
+        Ok(Synced {
+            at,
+            report: SyncReport {
+                read: accounts().map(|account| (account, began)).collect(),
+                synced: accounts()
+                    .map(|account| AccountSync {
+                        account,
+                        outcome: Outcome::Succeeded,
+                        tail: String::new(),
+                    })
+                    .collect(),
+                notmuch: String::new(),
+                unheld: None,
+            },
+        })
+    }
+}
+
+impl MailSync for ReadNow {
+    fn last(&self) -> Result<Option<Synced>, SyncFailure> {
+        self.read().map(Some)
+    }
+
+    fn start(&self, _since: Datetime) -> Result<Option<Synced>, SyncFailure> {
+        self.read().map(Some)
     }
 }
 

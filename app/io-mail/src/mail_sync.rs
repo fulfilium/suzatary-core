@@ -123,6 +123,7 @@ mod tests {
 
     fn report(tail: &str) -> String {
         serde_json::to_string_pretty(&SyncReport {
+            read: std::collections::BTreeMap::new(),
             unheld: None,
             synced: vec![AccountSync {
                 account: suzatary_testkit::world::mail::account_email("ada"),

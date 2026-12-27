@@ -305,6 +305,7 @@ impl MailSync for Fixed {
         Ok(Some(Synced {
             at: Datetime::new(2026, 9, 6, 23, 59, 30, 0).expect("a real date"),
             report: SyncReport {
+                read: std::collections::BTreeMap::new(),
                 unheld: None,
                 synced: vec![AccountSync {
                     account: suzatary_mail::mail::account_email::AccountEmail::new(ACCOUNT)

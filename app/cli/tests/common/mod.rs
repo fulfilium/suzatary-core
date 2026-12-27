@@ -1277,6 +1277,7 @@ fn row(message: &FakeMessage) -> Summary {
 impl Corpus for FakeCorpus {
     fn sync(&self) -> Result<SyncReport, CorpusError> {
         Ok(SyncReport {
+            read: std::collections::BTreeMap::new(),
             synced: Vec::new(),
             notmuch: String::new(),
             unheld: None,
@@ -1781,6 +1782,7 @@ pub struct SettingsFixture {
     pub secrets: Arc<dyn suzatary_connect::settings::Writes + Send + Sync>,
     pub declares: Arc<dyn suzatary_connect::settings::Declares + Send + Sync>,
     pub edits: Arc<dyn suzatary_connect::settings::Edits + Send + Sync>,
+    pub forget: Arc<dyn suzatary_mail::mail::cache::Forget + Send + Sync>,
 }
 
 impl SettingsFixture {
@@ -1791,7 +1793,7 @@ impl SettingsFixture {
             secrets: self.secrets,
             declares: self.declares,
             edits: self.edits,
-            forget: Arc::new(suzatary_cli::mail_cache::Unkept),
+            forget: self.forget,
             stamp: suzatary_cli::stamp::stamped(serve::Build::Compiled(
                 suzatary_cli::stamp::build(),
             )),
@@ -1825,6 +1827,7 @@ impl SettingsFixture {
             secrets: Arc::new(SecretRecorder::new()),
             declares: Arc::new(Undeclared),
             edits: Arc::new(EditsRecorder::new()),
+            forget: Arc::new(suzatary_cli::mail_cache::Unkept),
         }
     }
 
@@ -3078,6 +3081,16 @@ impl Server {
         Self { settings, ..self }
     }
 
+    pub fn forget(self, forget: Arc<dyn suzatary_mail::mail::cache::Forget + Send + Sync>) -> Self {
+        Self {
+            settings: SettingsFixture {
+                forget,
+                ..self.settings
+            },
+            ..self
+        }
+    }
+
     pub fn failing(self, failures: impl IntoIterator<Item = responded::Performed>) -> Self {
         Self {
             failures: failures.into_iter().collect(),
@@ -3266,6 +3279,7 @@ impl Server {
         .with_keys(self.keys)
         .with_projects(suzatary_cli::commands::serve::projects(self.mounts))
         .with_wall(stamped)
+        .with_filing_bound_past()
         .with_uploads(upload_store(&held.root), vault.clone())
         .with_card_keys(CardKeys::open(held.root.join("secretary-card-keys")));
         let state = match self.checks {

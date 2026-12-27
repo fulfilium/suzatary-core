@@ -95,6 +95,7 @@ pub(crate) async fn listen(
         signers,
         serving.peers,
         serving.brain,
+        serving.postman.synced(instance),
     )));
     if let Err(failed) = world.begin_written() {
         tracing::warn!("serve: the stores a tab writes are not begun: {failed}");
@@ -107,6 +108,8 @@ pub(crate) async fn listen(
     let rest: Vec<Chained> = bound.collect();
     let stores = world.acting_stores();
     let workers = serving.workers;
+    #[cfg(feature = "fixture")]
+    let recording = matches!(serving.postman, Postman::Recording(_));
     let state = State::over(
         first.clone(),
         rest.clone(),
@@ -164,6 +167,8 @@ pub(crate) async fn listen(
     .with_sign_ins(serving.signing, serving.verify)
     .with_entering(entering(instance, serving.signs_in))
     .with_noticing(noticing);
+    #[cfg(feature = "fixture")]
+    let state = recording_run(state, recording);
     serve::started_up(&first, &rest).await;
     // Its first round folds the conversations, which a start step would wait for.
     let state = compacting(state, instance, serving.compacting);
@@ -575,6 +580,17 @@ fn real_acting(
             Arc::new(move || moved.notify_one()),
         )
     })
+}
+
+/// A recording postman files nothing in Sent, so its first mail waits for no filing bound. The
+/// reading of Sent that a send also needs is [`Postman::synced`]'s.
+#[cfg(feature = "fixture")]
+fn recording_run(state: State, recording: bool) -> State {
+    if recording {
+        state.with_filing_bound_past()
+    } else {
+        state
+    }
 }
 
 /// Never dials Microsoft.

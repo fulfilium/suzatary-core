@@ -49,6 +49,7 @@ mod tests {
 
     fn report(ok: bool) -> SyncReport {
         SyncReport {
+            read: std::collections::BTreeMap::new(),
             unheld: None,
             synced: vec![AccountSync {
                 account: email("ada"),

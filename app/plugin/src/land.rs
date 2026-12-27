@@ -13,6 +13,7 @@ use std::path::{Path, PathBuf};
 
 use sha2::{Digest as _, Sha256};
 use suzatary_mail::mail::account::{MailAccount, leaves_query, older_leaf};
+use suzatary_mail::outcome::Outcome;
 use suzatary_os::present::Present as _;
 
 use crate::{Forged, Received};
@@ -105,6 +106,8 @@ pub struct Wrote {
 pub struct Landed {
     /// One for each batch, in order.
     pub wrote: Vec<Result<Wrote, MaildirError>>,
+    /// Whether the index took them.
+    pub indexed: Outcome<()>,
     /// What indexing said, then each account whose inbox could not be tagged.
     pub notmuch: String,
 }
@@ -256,7 +259,10 @@ pub fn land(index: &impl Index, key: Key, batches: &[Batch<'_>]) -> Landed {
         .iter()
         .map(|batch| write(batch, key, |_| ()))
         .collect();
-    let indexed = index.run(&["new"]).unwrap_or_else(|failed| failed);
+    let (indexed, said) = match index.run(&["new"]) {
+        Ok(said) => (Outcome::Succeeded, said),
+        Err(failed) => (Outcome::Failed(()), failed),
+    };
     let untagged = batches.iter().filter_map(|batch| {
         let query = batch.mailbox.inbox_query()?;
         index.run(&["tag", "+inbox", &query]).err().map(|failed| {
@@ -267,12 +273,16 @@ pub fn land(index: &impl Index, key: Key, batches: &[Batch<'_>]) -> Landed {
             )
         })
     });
-    let notmuch = std::iter::once(tail(&indexed))
+    let notmuch = std::iter::once(tail(&said))
         .filter(|line| !line.is_empty())
         .chain(untagged)
         .collect::<Vec<_>>()
         .join("; ");
-    Landed { wrote, notmuch }
+    Landed {
+        wrote,
+        indexed,
+        notmuch,
+    }
 }
 
 fn write(

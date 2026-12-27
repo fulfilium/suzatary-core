@@ -1,7 +1,7 @@
-//! The executor's laws over a script of the owner's taps and asks, passes, deaths, restarts and
-//! restores, against a sink whose input shows each effect within its filing bound and a world that
-//! shows each ask's effect: each effect is performed at most once (§8, law 1), and every tapped
-//! card and every ask ends settled by exactly one response (law 2).
+//! The executor's laws over a script of the owner's taps and asks, passes, syncs, deaths, restarts
+//! and restores, against a sink whose input shows each effect within its filing bound and a world
+//! that shows each ask's effect: each effect is performed at most once (§8, law 1), and every
+//! tapped card and every ask ends settled by exactly one response (law 2).
 //!
 //! The script covers taps and asks one after another on one box; two devices' that are concurrent
 //! need a replica and are the door's law, not this one's.
@@ -10,6 +10,7 @@ use std::collections::BTreeSet;
 use std::time::Duration;
 
 use prodrome_data::event::Actor;
+use prodrome_data::instant::{datetime_of, instant_of};
 use prodrome_data::literal::Datetime;
 use proptest::prelude::*;
 
@@ -17,7 +18,7 @@ use suzatary_base::reference::{MailHash, Reference};
 use suzatary_inbox::secretary::executor::{Act, Executor, Looked, MAIL_FILING};
 use suzatary_inbox::secretary::inbox::{self, Object, ProposalId};
 use suzatary_inbox::secretary::inbox_event::{InboxEvent, Said};
-use suzatary_inbox::secretary::responded::{Done, Performed, Responded};
+use suzatary_inbox::secretary::responded::{Done, Performed, Responded, Tried};
 use suzatary_inbox::secretary::tap_answer::TapAnswer;
 use suzatary_store::store::{Prodrome as _, Reads as _};
 use suzatary_stores::asks::{self, Answer, Ask, AskEvent, Effect, Standing};
@@ -58,24 +59,61 @@ fn asker() -> Actor {
     Actor::new("ada").expect("an actor")
 }
 
-/// The effects the sink holds, each shown in its input from an instant on.
+/// The effects the sink holds, each shown in its input from an instant on, and what the box has
+/// read of that input. Each reading is named by when it began.
 #[derive(Default)]
 struct Sink {
     effects: Vec<(ProposalId, i64)>,
+    /// The sync that runs.
+    syncing: Option<i64>,
+    /// The sync the box's report says brought everything.
+    reported: Option<i64>,
+    /// The instant the box's index reaches, which a new disk loses and the report may not.
+    indexed: Option<i64>,
+}
+
+/// How a sync brings what the sink's input shows and the index lacks.
+#[derive(Debug, Clone, Copy)]
+enum Brings {
+    /// All of it.
+    Everything,
+    /// The oldest so many of it, as a plugin does; the rest of its window is other mail.
+    Oldest(usize),
 }
 
 impl Sink {
-    fn look(&self, object: &Object, clock: i64) -> Looked {
+    fn sync_ends(&mut self, brings: Brings) {
+        let Some(began) = self.syncing.take() else {
+            return;
+        };
+        match brings {
+            Brings::Everything => {
+                self.reported = Some(began);
+                self.indexed = Some(began);
+            }
+            Brings::Oldest(most) => {
+                let mut lacked: Vec<i64> = (self.effects.iter().map(|(_, at)| *at))
+                    .filter(|at| *at <= began && self.indexed.is_none_or(|reached| reached < *at))
+                    .collect();
+                lacked.sort_unstable();
+                self.indexed = lacked.into_iter().take(most).next_back().or(self.indexed);
+            }
+        }
+    }
+
+    fn look(&self, object: &Object, moment: i64) -> Looked {
         let shown = self
             .effects
             .iter()
-            .any(|(id, at)| *id == object.id && *at <= clock);
+            .any(|(id, at)| *id == object.id && self.indexed.is_some_and(|began| *at <= began));
         if shown {
             Looked::Found(Reference::Mail {
                 hash: MailHash::new("abcdef012345").expect("a hash"),
             })
-        } else {
+        } else if self.reported.is_some_and(|began| began > moment) {
             Looked::Missing
+        } else {
+            Looked::Unread
         }
     }
 
@@ -87,6 +125,8 @@ impl Sink {
 #[derive(Debug, Clone)]
 enum Op {
     Tap(usize),
+    /// The owner taps the card to connect what it lacks, which no card here does.
+    Fix(usize),
     /// A tab asks: forget a fact, retract a summary, or register a push token.
     Ask(usize),
     /// The owner taps through the route, which performs only where the run's decision does.
@@ -97,9 +137,28 @@ enum Op {
     Die,
     /// A pass whose first effect is handed to the sink and whose answer the transport loses.
     Lose,
+    /// A pass whose first effect the sink refuses.
+    Refuse,
+    SyncBegins,
+    SyncEnds(Brings),
     Restart,
-    /// The store comes back with the asks and the taps but none of the responses.
-    Restore,
+    /// The stores come back from a copy that holds no response and only the first `taps` taps.
+    Restore {
+        taps: usize,
+        onto: Onto,
+    },
+    /// A device hands over the taps a restore lost.
+    Arrive,
+}
+
+/// Where a restore puts the stores.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Onto {
+    /// Under the run that lives.
+    ThisRun,
+    NewRun,
+    /// A new run whose index is empty.
+    NewDisk,
 }
 
 /// What happens to the first effect a pass hands to the sink.
@@ -110,12 +169,18 @@ enum Fate {
     Died,
     /// The transport loses the answer; the run lives on.
     Lost,
+    /// The sink takes nothing and says so.
+    Refused,
 }
 
 struct Sim {
     store: Memory,
     ids: Vec<ProposalId>,
-    taps: Vec<usize>,
+    /// The cards the owner tapped and the answer of each tap, in the order of the taps. A tap's
+    /// instant is its place here.
+    taps: Vec<(usize, TapAnswer)>,
+    /// The taps no store of the box holds, since a restore lost them.
+    late: BTreeSet<usize>,
     executor: Executor,
     started: i64,
     clock: i64,
@@ -132,12 +197,12 @@ impl Sim {
     fn new(delays: Vec<i64>) -> Self {
         let store = Memory::default();
         let ids = (0..PROPOSALS).map(|n| filed(&store, n)).collect();
-        let executor = Executor::start(&inbox::fold(&store).expect("reads"));
         Self {
             store,
             ids,
             taps: Vec::new(),
-            executor,
+            late: BTreeSet::new(),
+            executor: Executor::default(),
             started: 0,
             clock: 0,
             sink: Sink::default(),
@@ -201,7 +266,7 @@ impl Sim {
                     match std::mem::replace(&mut fate, Fate::Answered) {
                         Fate::Died => return true,
                         Fate::Lost => continue,
-                        Fate::Answered => Answer::Done,
+                        Fate::Answered | Fate::Refused => Answer::Done,
                     }
                 }
                 Act::Record(answer) => answer.clone(),
@@ -222,42 +287,95 @@ impl Sim {
     }
 
     fn tap(&mut self, n: usize) {
-        self.write_tap(&self.store, n);
-        self.taps.push(n);
+        self.answer(
+            n,
+            TapAnswer::Perform {
+                note: String::new(),
+                always: false,
+            },
+        );
     }
 
-    fn write_tap(&self, store: &Memory, n: usize) {
+    fn answer(&mut self, n: usize, answer: TapAnswer) {
+        self.taps.push((n, answer));
+        self.write_tap(&self.store, self.taps.len() - 1);
+    }
+
+    fn write_tap(&self, store: &Memory, place: usize) {
+        let (n, answer) = &self.taps[place];
+        let micros = Duration::from_micros(u64::try_from(place).expect("few taps"));
+        let at = datetime_of(instant_of(now()) + micros).expect("an instant");
         store
             .append(InboxEvent {
-                proposal: self.ids[n].clone(),
-                at: now(),
+                proposal: self.ids[*n].clone(),
+                at,
                 actor: Actor::new("ada").expect("an actor"),
-                said: Said::Tapped(TapAnswer::Perform {
-                    note: String::new(),
-                    always: false,
-                }),
+                said: Said::Tapped(answer.clone()),
             })
             .expect("a tap is appended");
     }
 
     fn restart(&mut self) {
-        self.executor = Executor::start(&inbox::fold(&self.store).expect("reads"));
+        self.executor = Executor::default();
         self.started = self.clock;
     }
 
-    fn restore(&mut self) {
+    fn restore(&mut self, taps: usize, onto: Onto) {
         let store = Memory::default();
         let ids: Vec<ProposalId> = (0..PROPOSALS).map(|n| filed(&store, n)).collect();
         assert_eq!(ids, self.ids, "an asking has one name");
-        for n in self.taps.clone() {
-            self.write_tap(&store, n);
+        let kept = taps.min(self.taps.len());
+        for place in 0..kept {
+            self.write_tap(&store, place);
         }
+        self.late = (kept..self.taps.len()).collect();
         self.store = store;
         self.asks = AskStore::default();
         for (n, second) in self.asked.clone() {
             Self::write_ask(&self.asks, n, second);
         }
-        self.restart();
+        match onto {
+            Onto::ThisRun => {}
+            Onto::NewRun => self.restart(),
+            Onto::NewDisk => {
+                self.sink.indexed = None;
+                self.sink.syncing = None;
+                self.restart();
+            }
+        }
+    }
+
+    fn arrive(&mut self) {
+        for place in std::mem::take(&mut self.late) {
+            self.write_tap(&self.store, place);
+        }
+    }
+
+    /// Time passes the filing bound, and a sync that began after it ends.
+    fn read_past_the_bound(&mut self) {
+        self.clock += MAIL_FILING.as_secs().cast_signed() + 1;
+        self.sink.syncing = Some(self.clock);
+        self.sink.sync_ends(Brings::Everything);
+    }
+
+    /// Whether a tap the inbox holds is still to be performed.
+    fn waits(&self) -> bool {
+        let fold = inbox::fold(&self.store).expect("reads");
+        let due = self
+            .executor
+            .due(&fold, now(), self.elapsed(), |object, shown| {
+                self.look(object, shown)
+            });
+        due.waiting || !due.acts.is_empty()
+    }
+
+    fn elapsed(&self) -> Duration {
+        Duration::from_secs(u64::try_from(self.clock - self.started).expect("time"))
+    }
+
+    fn look(&self, object: &Object, shown: Duration) -> Looked {
+        let moment = self.started + i64::try_from(shown.as_secs()).expect("seconds");
+        self.sink.look(object, moment)
     }
 
     /// One pass of the executor; whether the run died before it answered.
@@ -276,9 +394,9 @@ impl Sim {
     /// What the run decides, for every card or for `only`; whether it died before it answered.
     fn run(&mut self, fate: Fate, only: Option<&ProposalId>) -> bool {
         let fold = inbox::fold(&self.store).expect("reads");
-        let elapsed = Duration::from_secs(u64::try_from(self.clock - self.started).expect("time"));
-        let due = self.executor.due(&fold, now(), elapsed, |object| {
-            self.sink.look(object, self.clock)
+        let elapsed = self.elapsed();
+        let due = self.executor.due(&fold, now(), elapsed, |object, shown| {
+            self.look(object, shown)
         });
         let mut fate = fate;
         for (held, act) in due
@@ -287,22 +405,32 @@ impl Sim {
             .filter(|(held, _)| only.is_none_or(|id| *id == held.object.id))
         {
             let performed = match act {
+                Act::Perform if matches!(held.tap.answer, TapAnswer::Fix) => {
+                    self.executor.hand(held, elapsed);
+                    Performed::Tried(Tried::NotSent {
+                        reason: "this card lacks nothing a tap connects now".to_owned(),
+                    })
+                }
                 Act::Perform => {
-                    let delay = self.delays[self.sink.effects.len() % self.delays.len()];
-                    self.sink
-                        .effects
-                        .push((held.object.id.clone(), self.clock + delay));
-                    self.executor.performed(
-                        held.object,
-                        Duration::from_secs(
-                            u64::try_from(self.clock - self.started).expect("time"),
-                        ),
-                    );
-                    match std::mem::replace(&mut fate, Fate::Answered) {
+                    let fate = std::mem::replace(&mut fate, Fate::Answered);
+                    self.executor.hand(held, elapsed);
+                    match fate {
+                        Fate::Refused => {}
+                        Fate::Answered | Fate::Died | Fate::Lost => {
+                            let delay = self.delays[self.sink.effects.len() % self.delays.len()];
+                            self.sink
+                                .effects
+                                .push((held.object.id.clone(), self.clock + delay));
+                        }
+                    }
+                    match fate {
                         Fate::Died => return true,
                         Fate::Lost => Performed::Unknown {
                             reason: "the transport lost the answer".to_owned(),
                         },
+                        Fate::Refused => Performed::Tried(Tried::NotSent {
+                            reason: "the server refused the message".to_owned(),
+                        }),
                         Fate::Answered => Performed::Done(Done::Sent {
                             recipients: vec!["mira@example.com".to_owned()],
                             message_id: "<e@example.com>".to_owned(),
@@ -319,6 +447,9 @@ impl Sim {
                 performed,
             )
             .expect("an outcome is recorded");
+            let after = inbox::fold(&self.store).expect("reads");
+            self.executor
+                .answered(held, after.get(&held.object.id).expect("held"));
         }
         only.is_none() && self.run_asks(fate)
     }
@@ -326,6 +457,7 @@ impl Sim {
     fn step(&mut self, op: &Op) {
         match op {
             Op::Tap(n) => self.tap(*n),
+            Op::Fix(n) => self.answer(*n, TapAnswer::Fix),
             Op::Ask(n) => self.ask(*n),
             Op::RouteTap(n) => self.route_tap(*n),
             Op::Advance(secs) => self.clock += secs,
@@ -340,8 +472,14 @@ impl Sim {
             Op::Lose => {
                 self.pass(Fate::Lost);
             }
+            Op::Refuse => {
+                self.pass(Fate::Refused);
+            }
+            Op::SyncBegins => self.sink.syncing = Some(self.clock),
+            Op::SyncEnds(brings) => self.sink.sync_ends(*brings),
             Op::Restart => self.restart(),
-            Op::Restore => self.restore(),
+            Op::Restore { taps, onto } => self.restore(*taps, *onto),
+            Op::Arrive => self.arrive(),
         }
     }
 
@@ -364,16 +502,23 @@ impl Sim {
 fn ops() -> impl Strategy<Value = Vec<Op>> {
     let op = prop_oneof![
         4 => (0..PROPOSALS).prop_map(Op::Tap),
+        1 => (0..PROPOSALS).prop_map(Op::Fix),
         3 => (0..ASKS).prop_map(Op::Ask),
         3 => (0..PROPOSALS).prop_map(Op::RouteTap),
-        3 => (0..=130_i64).prop_map(Op::Advance),
+        3 => prop_oneof![0..=130_i64, 121..=130_i64].prop_map(Op::Advance),
         4 => Just(Op::Pass),
         2 => Just(Op::Die),
         2 => Just(Op::Lose),
+        2 => Just(Op::Refuse),
+        3 => Just(Op::SyncBegins),
+        3 => prop_oneof![Just(Brings::Everything), (0..3_usize).prop_map(Brings::Oldest)]
+            .prop_map(Op::SyncEnds),
         1 => Just(Op::Restart),
-        1 => Just(Op::Restore),
+        2 => (0..4_usize, prop_oneof![Just(Onto::ThisRun), Just(Onto::NewRun), Just(Onto::NewDisk)])
+            .prop_map(|(taps, onto)| Op::Restore { taps, onto }),
+        2 => Just(Op::Arrive),
     ];
-    prop::collection::vec(op, 0..40)
+    prop::collection::vec(op, 0..80)
 }
 
 pub(crate) fn cases() -> u32 {
@@ -387,9 +532,11 @@ proptest! {
     #![proptest_config(ProptestConfig::with_cases(cases()))]
 
     /// Law 1: with a sink that shows each effect within the filing bound, no proposal's effect is
-    /// performed twice, whatever the owner taps, whenever the run dies and however the store
-    /// comes back. Law 2: once the run has lived past the bound, each tapped card is settled by
-    /// exactly one response and no tap on a card that can be performed is left.
+    /// performed twice, whatever the owner taps and in whatever order the taps arrive, whenever the
+    /// run dies and however far the stores go back. Law 2: once the run has lived past the bound
+    /// and a sync has read past it, each card whose effect was performed is settled by exactly one
+    /// response, a card that was never refused is performed, and no tap is left. A tap to connect what
+    /// a card lacks replaces an approval that still waits, so there the owner approves once more.
     #[test]
     fn an_effect_is_performed_at_most_once_and_every_tap_is_answered(
         ops in ops(),
@@ -400,7 +547,7 @@ proptest! {
             let before: Vec<Option<Standing>> = (0..ASKS).map(|n| sim.standing(n)).collect();
             sim.step(op);
             // A page's reading of an ask only moves forward: it holds an answer until the person asks again.
-            if !matches!(op, Op::Restore | Op::Ask(_)) {
+            if !matches!(op, Op::Restore { .. } | Op::Ask(_)) {
                 for (n, was) in before.iter().enumerate() {
                     if let Some(was) = was.as_ref().filter(|was| **was != Standing::Waiting) {
                         let now = sim.standing(n);
@@ -416,14 +563,22 @@ proptest! {
                 prop_assert!(performed <= 1, "ask {n} was performed twice after {op:?}");
             }
         }
-        sim.clock += 2 * MAIL_FILING.as_secs().cast_signed();
+        sim.arrive();
+        for n in 0..PROPOSALS {
+            if sim.taps.iter().any(|(on, answer)| *on == n && matches!(answer, TapAnswer::Fix)) {
+                sim.tap(n);
+            }
+        }
+        sim.read_past_the_bound();
         sim.pass(Fate::Answered);
-        sim.pass(Fate::Answered);
-        let tapped: BTreeSet<usize> = sim.taps.iter().copied().collect();
+        prop_assert!(!sim.waits(), "a tap is left");
+        let refused = ops.iter().any(|op| matches!(op, Op::Refuse));
+        let tapped: BTreeSet<usize> = sim.taps.iter().map(|(n, _)| *n).collect();
         for n in 0..PROPOSALS {
             let id = sim.ids[n].clone();
             prop_assert!(sim.sink.performed(&id) <= 1);
-            prop_assert_eq!(sim.settled(&id), usize::from(tapped.contains(&n)), "{}", id);
+            prop_assert_eq!(sim.settled(&id), sim.sink.performed(&id), "{}", id);
+            prop_assert!(refused || sim.settled(&id) == usize::from(tapped.contains(&n)), "{id}");
         }
         for n in 0..ASKS {
             let answered = sim.answered(n);
@@ -446,6 +601,7 @@ proptest! {
 #[test]
 fn a_restart_holding_a_tap_looks_before_it_performs() {
     let mut sim = Sim::new(vec![90]);
+    sim.read_past_the_bound();
     sim.tap(0);
     assert!(
         sim.pass(Fate::Died),
@@ -459,7 +615,7 @@ fn a_restart_holding_a_tap_looks_before_it_performs() {
         1,
         "nothing is performed before the look"
     );
-    sim.clock += i64::try_from(MAIL_FILING.as_secs()).expect("seconds");
+    sim.read_past_the_bound();
     sim.pass(Fate::Answered);
     assert_eq!(sim.sink.performed(&sim.ids[0]), 1);
     let fold = inbox::fold(&sim.store).expect("reads");
@@ -475,7 +631,7 @@ fn a_restart_holding_a_tap_looks_before_it_performs() {
     let mut sim = Sim::new(vec![0]);
     sim.tap(1);
     sim.restart();
-    sim.clock += i64::try_from(MAIL_FILING.as_secs()).expect("seconds");
+    sim.read_past_the_bound();
     sim.pass(Fate::Answered);
     assert_eq!(
         sim.sink.performed(&sim.ids[1]),
@@ -509,11 +665,86 @@ fn an_asking_handed_over_again_keeps_its_answer() {
     }
 }
 
+/// The bound alone is not enough: the index has to have read the account since.
+#[test]
+fn a_mail_waits_for_a_sync_that_began_past_the_bound() {
+    let mut sim = Sim::new(vec![0]);
+    sim.tap(0);
+    sim.sink.syncing = Some(sim.clock);
+    sim.clock += 2 * i64::try_from(MAIL_FILING.as_secs()).expect("seconds");
+    sim.sink.sync_ends(Brings::Everything);
+    sim.pass(Fate::Answered);
+    assert_eq!(sim.sink.performed(&sim.ids[0]), 0);
+    assert!(sim.waits());
+    sim.sink.syncing = Some(sim.clock);
+    sim.sink.sync_ends(Brings::Everything);
+    sim.pass(Fate::Answered);
+    assert_eq!(sim.sink.performed(&sim.ids[0]), 1);
+}
+
+/// A mail the server refused has not gone, so the next tap sends it at once.
+#[test]
+fn a_tap_after_a_refusal_waits_for_no_second_bound() {
+    let mut sim = Sim::new(vec![0]);
+    sim.read_past_the_bound();
+    sim.tap(0);
+    sim.pass(Fate::Refused);
+    assert_eq!(sim.sink.performed(&sim.ids[0]), 0);
+    sim.tap(0);
+    sim.pass(Fate::Answered);
+    assert_eq!(sim.sink.performed(&sim.ids[0]), 1);
+}
+
+/// A dismissal sends nothing, so an account that never syncs does not hold it, and a mail that
+/// still waits is not sent after it.
+#[test]
+fn a_dismissal_waits_for_no_sync_and_goes_before_the_mail() {
+    let mut sim = Sim::new(vec![0]);
+    sim.tap(0);
+    let reason = "not now".to_owned();
+    sim.answer(0, TapAnswer::Dismiss { reason });
+    let fold = inbox::fold(&sim.store).expect("reads");
+    let early = sim
+        .executor
+        .due(&fold, now(), sim.elapsed(), |object, shown| {
+            sim.look(object, shown)
+        });
+    assert!(early.acts.is_empty(), "the mail may still show");
+    sim.clock += i64::try_from(MAIL_FILING.as_secs()).expect("seconds");
+    let fold = inbox::fold(&sim.store).expect("reads");
+    let due = sim
+        .executor
+        .due(&fold, now(), sim.elapsed(), |object, shown| {
+            sim.look(object, shown)
+        });
+    let [(held, Act::Perform)] = due.acts.as_slice() else {
+        panic!("one act is due: {:?}", due.acts);
+    };
+    assert!(matches!(held.tap.answer, TapAnswer::Dismiss { .. }));
+}
+
+/// A tap that sends nothing says nothing of a mail this run sent before the stores went back.
+#[test]
+fn a_fix_forgets_no_mail_this_run_sent() {
+    let mut sim = Sim::new(vec![90]);
+    sim.read_past_the_bound();
+    sim.tap(0);
+    sim.pass(Fate::Answered);
+    sim.restore(0, Onto::ThisRun);
+    sim.answer(0, TapAnswer::Fix);
+    sim.clock += i64::try_from(MAIL_FILING.as_secs()).expect("seconds");
+    sim.pass(Fate::Answered);
+    sim.tap(0);
+    sim.pass(Fate::Answered);
+    assert_eq!(sim.sink.performed(&sim.ids[0]), 1);
+}
+
 /// The route's tap after a restart reaches the sink only through the run's decision: the
 /// counterexample `[Tap, Die, Restart, RouteTap]` sends once.
 #[test]
 fn a_route_tap_after_a_dead_run_waits_for_the_look() {
     let mut sim = Sim::new(vec![90]);
+    sim.read_past_the_bound();
     sim.tap(0);
     assert!(sim.pass(Fate::Died));
     sim.restart();
@@ -523,7 +754,7 @@ fn a_route_tap_after_a_dead_run_waits_for_the_look() {
         1,
         "the route performs nothing before the look"
     );
-    sim.clock += i64::try_from(MAIL_FILING.as_secs()).expect("seconds");
+    sim.read_past_the_bound();
     sim.pass(Fate::Answered);
     assert_eq!(sim.sink.performed(&sim.ids[0]), 1);
 }

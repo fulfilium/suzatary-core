@@ -61,8 +61,8 @@ A mail says that a form is due on Friday. This is its way to the Todos page:
    rule whether the key may write.
 6. **The effect.** The executor (`app/inbox/src/secretary/executor.rs`, run by
    `app/server/src/serve/executor.rs`) performs the card. Here that appends a `Change` to the `life` chain. For an
-   email it would hand the text on the card to `commands::mail::deliver`, the one place that names
-   the mail transport.
+   email it would look for the message in the account's Sent and, if it is not there, hand the text
+   on the card to `commands::mail::deliver`, the one place that names the mail transport.
 7. **Back to the page.** The box's event stream says that the chain grew. The tab pulls the new
    object, prices the list again and draws the todo where its price puts it.
 

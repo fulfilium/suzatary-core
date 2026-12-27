@@ -218,8 +218,8 @@ pub struct Inner {
     /// How many taps are being performed, effects after the response included: what a reader of
     /// the response who wants everything the tap led to waits to see at none.
     pub tapping: Arc<std::sync::atomic::AtomicUsize>,
-    /// The executor's run, begun by the first read of the inbox, whoever makes it.
-    pub(crate) run: Arc<std::sync::OnceLock<executor::Run>>,
+    /// The executor's run, begun with the server.
+    pub(crate) run: Arc<executor::Run>,
     pub secrets_answered: Arc<SecretAnswers>,
     pub epochs: Arc<Epochs>,
     pub frontiers: Arc<Frontiers>,
@@ -499,7 +499,7 @@ impl State {
             noticing: Arc::default(),
             executing: Arc::default(),
             tapping: Arc::default(),
-            run: Arc::default(),
+            run: Arc::new(executor::Run::begun()),
             secrets_answered: Arc::default(),
             epochs: Arc::new(Epochs::remembered()),
             frontiers: Arc::new(Frontiers::remembered(prodrome_store::store::frontier::KEPT)),
@@ -570,6 +570,14 @@ impl State {
     #[must_use]
     pub fn with_wall(mut self, wall: fn() -> chrono::DateTime<chrono::Utc>) -> Self {
         self.building().wall = wall;
+        self
+    }
+
+    /// A harness's executor has already run for the filing bound, so its first mail waits for none.
+    #[cfg(any(feature = "fixture", feature = "nothing"))]
+    #[must_use]
+    pub fn with_filing_bound_past(mut self) -> Self {
+        self.building().run = Arc::new(executor::Run::past_the_bound());
         self
     }
 
@@ -910,10 +918,7 @@ impl State {
             .collect()
     }
 
-    pub(crate) fn with_cards<T>(
-        &self,
-        work: impl FnOnce(&Server<'_>, &Cards<'_>) -> Result<T, Refusal>,
-    ) -> Result<T, Refusal> {
+    pub(crate) fn with_cards<T>(&self, work: impl FnOnce(&Server<'_>, &Cards<'_>) -> T) -> T {
         let chains = self.every_chain();
         let declared = self
             .edits

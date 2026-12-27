@@ -1,28 +1,32 @@
 //! The executor's one decision: which held tap to perform now, which to look for first, which to
 //! leave.
 //!
-//! One executor runs, on the box that fetches. A proposal with a tap it holds when it starts may
-//! have been performed by a run that died before it wrote the response, so until some response
-//! answers it, every tap of that proposal waits for a read of the sink's input for the effect,
-//! and the effect is performed only if the read does not find it. A tap of any other proposal
-//! cannot have been performed by an earlier run, so it is performed at once.
+//! One executor runs, on the box that fetches. A mail may have gone already, whatever the box
+//! holds of it: a run that died before it wrote the response sent it, this run sent it and lost
+//! the answer, or the inbox came back from a copy made before the send. So a mail is always looked
+//! for before it is sent, in a reading of the account's Sent that began past the filing bound, and
+//! it is sent only if that reading does not hold it.
 //!
-//! Two effects can still happen twice. A message that the server files in Sent later than
-//! `MAIL_FILING` after the executor starts is not found by the look, so it is sent again. A coding
-//! session that a run started before it died, without writing the response, is started again,
-//! because nothing looks for it.
+//! Nothing looks for any other effect, so its tap is answered in the pass that performs it, and one
+//! whose answer the store did not take is answered by the same run that it may have happened.
+//!
+//! An effect can still happen twice where that reading does not show it. A message can reach Sent
+//! later than [`MAIL_FILING`] after the server took it. An account can keep no Sent folder the box
+//! reads. A new index can reach back fewer days than the send is old. A mail plugin that could not
+//! read one folder still answers a success, and says so only in words. A clock that was fast when a
+//! sync began dates that reading too late. Any other effect happens twice when its run dies before
+//! the response is written: a coding session is then started again.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
 
-use prodrome_data::event::Hash;
 use prodrome_data::literal::Datetime;
 use suzatary_base::reference::Reference;
 
 use crate::secretary::inbox::{Fold, Object, ProposalId};
 use crate::secretary::inbox_reading::Reading;
 use crate::secretary::proposal::Proposal;
-use crate::secretary::responded::Done;
+use crate::secretary::responded::{Done, Responded, Tried};
 use crate::secretary::tap_answer::TapAnswer;
 use crate::secretary::tap_held::TapHeld;
 use crate::secretary::tapped::Tapped;
@@ -53,23 +57,13 @@ impl Sink {
     }
 }
 
-/// What to do with one held tap now.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Next {
-    Perform,
-    /// Read the sink's input for the effect; the read begins now, past the filing bound.
-    Look,
-    /// Not before the filing bound has passed since the executor started.
-    Wait,
-}
-
 /// What reading the sink's input for the effect answered.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Looked {
     Found(Reference),
-    /// A read that completed and holds no such effect.
+    /// A reading that began after the moment asked about completed, and holds no such effect.
     Missing,
-    /// The read failed: nothing is known.
+    /// No such reading completed yet: nothing is known.
     Unread,
 }
 
@@ -119,80 +113,22 @@ pub fn verdict(object: &Object, tap: &TapHeld, now: Datetime) -> Verdict {
     }
 }
 
-/// The responses a proposal holds: what separates a proposal no run has answered from one a
-/// response has since settled or retried.
-fn answers(object: &Object) -> Vec<Hash> {
-    object
-        .reading
-        .answers()
-        .into_iter()
-        .map(|answer| answer.name)
-        .collect()
+/// Whether `answer` hands the card's own effect to its sink.
+fn hands(answer: &TapAnswer) -> bool {
+    match answer {
+        TapAnswer::Perform { .. } | TapAnswer::Value { .. } | TapAnswer::Endorse { .. } => true,
+        TapAnswer::Fix | TapAnswer::Dismiss { .. } | TapAnswer::Drop { .. } | TapAnswer::Check => {
+            false
+        }
+    }
 }
 
-/// A proposal whose effect may be in the sink's input already: the responses it held then, and
-/// when, as the time since the run started, the effect may have been handed to the sink.
-#[derive(Debug, Clone, PartialEq, Eq)]
-struct Unlooked {
-    answers: Vec<Hash>,
-    since: Duration,
-}
-
-/// One run of the executor, and the proposals it holds a tap of that may have been performed
-/// already: those held when it started, and those whose send lost its answer.
+/// One run of the executor, and the cards it handed over whose effect may stand unrecorded, each
+/// with when it did, as the time since the run started. A mail that went stays: the inbox can go
+/// back under a run.
 #[derive(Debug, Clone, Default)]
 pub struct Executor {
-    unlooked: BTreeMap<ProposalId, Unlooked>,
-}
-
-impl Executor {
-    #[must_use]
-    pub fn start(fold: &Fold) -> Self {
-        Self {
-            unlooked: fold
-                .objects()
-                .filter(|object| !object.taps.is_empty())
-                .map(|object| {
-                    (
-                        object.id.clone(),
-                        Unlooked {
-                            answers: answers(object),
-                            since: Duration::ZERO,
-                        },
-                    )
-                })
-                .collect(),
-        }
-    }
-
-    /// A tap of `object` was performed `elapsed` after this run started. Until a response answers
-    /// the proposal, the sink's input is read for the effect before it is performed again: a send
-    /// whose answer was lost may have gone, and the account's Sent shows it past the filing bound.
-    pub fn performed(&mut self, object: &Object, elapsed: Duration) {
-        if let Sink::Filed { .. } = Sink::of(&object.asked.proposal) {
-            self.unlooked.insert(
-                object.id.clone(),
-                Unlooked {
-                    answers: answers(object),
-                    since: elapsed,
-                },
-            );
-        }
-    }
-
-    /// `elapsed` is the time since this run started.
-    fn next(&self, object: &Object, sink: Sink, elapsed: Duration) -> Next {
-        match (sink, self.unlooked.get(&object.id)) {
-            (Sink::Filed { bound }, Some(unlooked)) if unlooked.answers == answers(object) => {
-                if elapsed >= unlooked.since + bound {
-                    Next::Look
-                } else {
-                    Next::Wait
-                }
-            }
-            (Sink::Filed { .. } | Sink::Immediate, _) => Next::Perform,
-        }
-    }
+    handed: BTreeMap<ProposalId, Duration>,
 }
 
 /// A held tap beside the card it is on.
@@ -202,26 +138,90 @@ pub struct Pending<'f> {
     pub tap: &'f TapHeld,
 }
 
-/// What a pass over the inbox does, in the order the taps were made.
+/// What a pass over the inbox does, in the order the taps were made, a dismissal first.
 #[derive(Debug, Default)]
 pub struct Due<'f> {
     pub acts: Vec<(Pending<'f>, Act)>,
-    /// Whether a tap waits on the filing bound or on a read that failed, so the next pass is due
-    /// soon.
+    /// Whether a tap waits on the filing bound, on a reading of the sink's input or on another tap
+    /// of its card, so the next pass is due soon.
     pub waiting: bool,
 }
 
 impl Executor {
+    /// `held` is handed to its sink `elapsed` after this run started. Say it before the effect
+    /// runs, so one that never returns counts as handed over too.
+    pub fn hand(&mut self, held: &Pending<'_>, elapsed: Duration) {
+        if hands(&held.tap.answer) {
+            self.handed.insert(held.object.id.clone(), elapsed);
+        }
+    }
+
+    /// `object` is `held`'s card as the inbox holds it after the effect ran. Once it answers the tap,
+    /// the next tap of it is performed; a mail's only where the answer says that nothing was sent.
+    pub fn answered(&mut self, held: &Pending<'_>, object: &Object) {
+        if !hands(&held.tap.answer) || object.taps.iter().any(|tap| tap.name == held.tap.name) {
+            return;
+        }
+        let clear = match Sink::of(&object.asked.proposal) {
+            Sink::Immediate => true,
+            Sink::Filed { .. } => matches!(
+                object.responses.last(),
+                Some(Responded::Tried {
+                    tried: Tried::NotSent { .. } | Tried::Lacks { .. } | Tried::Refused { .. },
+                    ..
+                })
+            ),
+        };
+        if clear {
+            self.handed.remove(&object.id);
+        }
+    }
+
+    /// What to do with `held` now, `None` when it waits. A tap that sends nothing waits only for the
+    /// bound, and not for a reading that may never complete.
+    fn next(
+        &self,
+        held: Pending<'_>,
+        elapsed: Duration,
+        look: &mut impl FnMut(&Object, Duration) -> Looked,
+    ) -> Option<Act> {
+        let handed = self.handed.get(&held.object.id).copied();
+        let bound = match Sink::of(&held.object.asked.proposal) {
+            Sink::Filed { bound } => bound,
+            Sink::Immediate => {
+                return Some(if handed.is_some() && hands(&held.tap.answer) {
+                    Act::Record(Done::MayHaveGone {
+                        reason: "the box did not write down what came of it".to_owned(),
+                    })
+                } else {
+                    Act::Perform
+                });
+            }
+        };
+        let shown = handed.unwrap_or(Duration::ZERO) + bound;
+        match look(held.object, shown) {
+            Looked::Found(reference) => Some(Act::Record(Done::Found {
+                reference: reference.to_string(),
+            })),
+            Looked::Missing => Some(Act::Perform),
+            Looked::Unread => {
+                (!hands(&held.tap.answer) && elapsed >= shown).then_some(Act::Perform)
+            }
+        }
+    }
+
     /// Every tap the fold holds that no response answers, and what to do with each. A tap on a
-    /// card that is settled is no work: the settled response is its answer. `look` reads the
-    /// sink's input, and is called only for a tap held at the start, past the filing bound.
+    /// card that is settled is no work: the settled response is its answer. A mail's card has one
+    /// act in a pass, since what the first comes to decides the next, and a dismissal goes first,
+    /// so a mail that still waits is not sent after the owner said no. `look` reads the sink's input
+    /// for an effect it shows by the given time since the run started.
     #[must_use]
     pub fn due<'f>(
         &self,
         fold: &'f Fold,
         now: Datetime,
         elapsed: Duration,
-        mut look: impl FnMut(&Object) -> Looked,
+        mut look: impl FnMut(&Object, Duration) -> Looked,
     ) -> Due<'f> {
         let mut pending: Vec<Pending<'f>> = fold
             .objects()
@@ -233,22 +233,25 @@ impl Executor {
                     .map(move |tap| Pending { object, tap })
             })
             .collect();
-        pending.sort_by(|a, b| (a.tap.at, &a.tap.name).cmp(&(b.tap.at, &b.tap.name)));
+        pending.sort_by_key(|held| {
+            let dismisses = matches!(held.tap.answer, TapAnswer::Dismiss { .. });
+            (!dismisses, held.tap.at, held.tap.name)
+        });
         let mut due = Due::default();
+        let mut mailed: BTreeSet<&ProposalId> = BTreeSet::new();
         for held in pending {
-            match self.next(held.object, Sink::of(&held.object.asked.proposal), elapsed) {
-                Next::Perform => due.acts.push((held, Act::Perform)),
-                Next::Wait => due.waiting = true,
-                Next::Look => match look(held.object) {
-                    Looked::Found(reference) => due.acts.push((
-                        held,
-                        Act::Record(Done::Found {
-                            reference: reference.to_string(),
-                        }),
-                    )),
-                    Looked::Missing => due.acts.push((held, Act::Perform)),
-                    Looked::Unread => due.waiting = true,
-                },
+            let first = match Sink::of(&held.object.asked.proposal) {
+                Sink::Filed { .. } => mailed.insert(&held.object.id),
+                Sink::Immediate => true,
+            };
+            let act = if first {
+                self.next(held, elapsed, &mut look)
+            } else {
+                None
+            };
+            match act {
+                Some(act) => due.acts.push((held, act)),
+                None => due.waiting = true,
             }
         }
         due
