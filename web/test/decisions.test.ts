@@ -368,10 +368,27 @@ test("a form whose first settling fails is done, for its decision is kept, and a
   const t = new Tab(w)
   const id = await choose(t)
   w.unread = true
-  assert.deepEqual(await t.of.formed(TOPIC, id), [])
+  assert.deepEqual(await t.of.formed(TOPIC, id), { type: "Unspelled" })
   assert.equal(w.rows().length, 1)
   w.unread = false
   assert.deepEqual(await t.of.settle(TOPIC), { spelled: 1, again: false })
+})
+
+test("a form whose row another settling spelled and let go is told what it was spelled as; one another tab saw to, that it is gone", async () => {
+  const w = quiet(2)
+  const here = new Tab(w)
+  const there = new Tab(w)
+  const id = await choose(here)
+  assert.deepEqual(await here.of.settle(TOPIC), { spelled: 1, again: false })
+  here.post()
+  w.deliver()
+  w.receive()
+  w.pull()
+  await here.of.settle(TOPIC)
+  assert.equal(w.rows().length, 0)
+  const names = [...w.made.keys()]
+  assert.deepEqual(await here.of.formed(TOPIC, id), { type: "Spelled", names })
+  assert.deepEqual(await there.of.formed(TOPIC, id), { type: "Gone" })
 })
 
 test("what a store lacks is refused in the words its fetch ended with, and in none once it is whole", async () => {
