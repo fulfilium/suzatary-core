@@ -189,7 +189,7 @@ pub(crate) fn record(call: &Call<Reader, (), ()>) -> Result<Json<RecordPayload>,
     secretary_routes::record(&call.chain.caps.secretary.memories.digests).map(Json)
 }
 
-/// `GET …/drawn?of=…`: the proposals named, drawn in one read.
+/// `GET /api/secretary/drawn?of=…`: the proposals named, drawn in one read.
 pub(crate) fn drawn(
     call: &Call<Reader, Drawn, ()>,
 ) -> Result<Json<suzatary_api::wire::DrawnList>, Refusal> {
