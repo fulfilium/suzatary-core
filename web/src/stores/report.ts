@@ -81,7 +81,10 @@ export namespace report {
     const send = (): Promise<void> => (sending = sending.then(once, once))
     // The word the box took or may yet take: the app telling it again sends nothing.
     let posted: string | null = null
+    // The counts moved since the last report read them.
+    let owed = false
     const once = async (): Promise<void> => {
+      owed = false
       const [build, counts, unmade] = await Promise.all([fx.build(), fx.decisions.counts(), fx.decisions.unmade()])
       const app = fx.phone.state()
       posted = JSON.stringify(app)
@@ -97,9 +100,15 @@ export namespace report {
     }
     const soon = (): void => {
       if (quiet !== null) fx.timers.clear(quiet)
-      quiet = later(QUIET_MS)
+      // A word the app told while a report was being made may be in that report already.
+      quiet = fx.timers.set(() => {
+        if (owed || JSON.stringify(fx.phone.state()) !== posted) void send().catch(() => {})
+      }, QUIET_MS)
     }
-    fx.decisions.changed(soon)
+    fx.decisions.changed(() => {
+      owed = true
+      soon()
+    })
     fx.phone.subscribe(() => {
       if (JSON.stringify(fx.phone.state()) !== posted) soon()
     })

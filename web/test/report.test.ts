@@ -55,3 +55,21 @@ test("the phone app's word is sent when it changes, and again after the box refu
   await told({ type: "Outdated" })
   assert.deepEqual(posted, ["Unheard", "Outdated", "Outdated"])
 })
+
+test("a word the app tells while the first report is being made is sent once", async () => {
+  const posted: string[] = []
+  const due: (() => void)[] = []
+  const phone = report.phone()
+  report.start({
+    phone,
+    decisions: { counts: async () => report.ZEROS, unmade: async () => [], changed: () => {} },
+    build: async () => ({ version: "2.1.499", build: "abcd123" }),
+    post: async r => void posted.push(r.app.type),
+    timers: { now: () => 0, set: k => due.push(k), clear: () => void due.pop() },
+  })
+  phone.dispatch({ type: "Browser" })
+  await new Promise(done => setTimeout(done, 0))
+  due.splice(0).forEach(k => k())
+  await new Promise(done => setTimeout(done, 0))
+  assert.deepEqual(posted, ["Browser"])
+})
