@@ -486,6 +486,7 @@ app.scene("Reply on a card opens the talk about it in the Inbox tab, and Back re
   await app.page.refuseObjects(["/objects"], "this device may not ask here");
   await app.page.waitFor(`document.querySelector("#compose")?.value === ""`);
   await app.page.type("#compose", "and a third");
+  await app.page.evaluate(`[...document.querySelectorAll(".panelbody .turn-person")].at(-1).scrollIntoView({ block: "center" })`);
   await tapped(app.page, ".composesend");
   await app.page.waitFor(`document.querySelector("#toast")?.textContent.includes("this device may not ask here")`, { timeout: 15000 });
   await app.page.waitFor(`document.querySelector("#compose")?.value === "and a third"`, { timeout: 4000 });
