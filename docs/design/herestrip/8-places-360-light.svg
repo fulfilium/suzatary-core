@@ -1,64 +1,63 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1944 868" width="1944" height="868">
-<rect width="1944" height="868" fill="#cfc8c2"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2328 868" width="2328" height="868">
+<rect width="2328" height="868" fill="#cfc8c2"/>
 <text x="24" y="28" font-size="20" font-weight="600" class="n" fill="#25211d">Nothing runs</text>
 <svg x="24" y="44" xmlns="http://www.w3.org/2000/svg" width="360" height="800" viewBox="0 0 360 800">
 <style>.t{font-family:"Crimson Pro","Source Serif 4",Georgia,serif}.s{font-family:"Source Serif 4",Georgia,"DejaVu Serif",serif}.n{font-family:"Source Sans 3",Helvetica,Arial,"DejaVu Sans",sans-serif}.m{font-family:"Source Code Pro",Menlo,"DejaVu Sans Mono",monospace}</style>
 <defs><clipPath id="c0-0"><rect x="0" y="0" width="360" height="800"/></clipPath></defs>
 <rect width="360" height="800" fill="#fdf8f5"/>
 <rect x="20" y="64" width="320" height="153.5" rx="8" fill="#ffffff"/>
-<text x="36" y="98" font-size="17.5" font-weight="600" fill="#25211d" class="s" textLength="123.7" lengthAdjust="spacingAndGlyphs">Pack for the trip</text>
+<text x="36" y="98" font-size="17.5" font-weight="600" fill="#25211d" class="s" textLength="131.7" lengthAdjust="spacingAndGlyphs">Pack for the trip</text>
 <text x="36" y="128.5" font-size="16" fill="#5a5450" class="m" textLength="86.7" lengthAdjust="spacingAndGlyphs">pack-bags</text>
-<text x="36" y="160.5" font-size="16" font-weight="600" fill="#5a5450" class="s" textLength="49.6" lengthAdjust="spacingAndGlyphs">OPEN</text>
-<text x="118.4" y="160.5" font-size="16" font-weight="600" fill="#5a5450" class="s" textLength="109.9" lengthAdjust="spacingAndGlyphs">1 OF 2 DONE</text>
-<text x="36" y="184.5" font-size="16" font-weight="600" fill="#5b0020" class="s" textLength="55.8" lengthAdjust="spacingAndGlyphs">HOME</text>
-<rect x="36" y="186.5" width="55.8" height="1" fill="#5b0020" opacity="1"/>
+<text x="36" y="161.5" font-size="16" font-weight="600" fill="#5a5450" class="s" textLength="48.3" lengthAdjust="spacingAndGlyphs">OPEN</text>
+<text x="117" y="161.5" font-size="16" font-weight="600" fill="#5a5450" class="s" textLength="108.2" lengthAdjust="spacingAndGlyphs">1 OF 2 DONE</text>
+<text x="36" y="185.5" font-size="16" font-weight="600" fill="#5b0020" class="s" textLength="53.6" lengthAdjust="spacingAndGlyphs">HOME</text>
+<rect x="36" y="187.5" width="53.6" height="1" fill="#5b0020" opacity="1"/>
 <svg x="36" y="201.5" width="286" height="4" viewBox="0 0 286 4"><line x1="2" y1="2" x2="100%" y2="2" fill="none" stroke-width="4" stroke-linecap="round" stroke-dasharray="4 8" stroke="#f0c6c6"></line></svg>
-<text x="28" y="384.5" font-size="16" font-weight="600" fill="#5b0020" class="n" textLength="29.5" lengthAdjust="spacingAndGlyphs">Edit</text>
+<text x="28" y="383.5" font-size="16" font-weight="600" fill="#5b0020" class="n" textLength="27.5" lengthAdjust="spacingAndGlyphs">Edit</text>
 <rect x="21" y="417.5" width="318" height="46" rx="8" fill="#ffffff" stroke="#f0c6c6" stroke-width="2"/>
-<text x="36" y="446.5" font-size="16" font-weight="600" fill="#5b0020" class="n" textLength="77.2" lengthAdjust="spacingAndGlyphs">Defer to…</text>
+<text x="36" y="445.5" font-size="16" font-weight="600" fill="#5b0020" class="n" textLength="69.8" lengthAdjust="spacingAndGlyphs">Defer to…</text>
 <rect x="21" y="481.5" width="318" height="130" rx="8" fill="#ffffff" stroke="#f0c6c6" stroke-width="2"/>
-<text x="36" y="510.5" font-size="16" font-weight="600" fill="#5b0020" class="n" textLength="44.3" lengthAdjust="spacingAndGlyphs">Detail</text>
-<text x="36" y="551.5" font-size="16" fill="#25211d" class="s" textLength="33.8" lengthAdjust="spacingAndGlyphs">After</text>
-<text x="73.8" y="551.5" font-size="16" fill="#5b0020" class="s" textLength="58.2" lengthAdjust="spacingAndGlyphs">the flight</text>
-<rect x="73.8" y="553.5" width="58.2" height="1" fill="#5b0020" opacity="1"/>
-<text x="136" y="551.5" font-size="16" fill="#25211d" class="s" textLength="126" lengthAdjust="spacingAndGlyphs">is booked. Weights:</text>
-<text x="36" y="575.5" font-size="16" fill="#5b0020" class="s" textLength="102.6" lengthAdjust="spacingAndGlyphs">example.invalid</text>
-<rect x="36" y="577.5" width="102.6" height="1" fill="#5b0020" opacity="1"/>
-<text x="142.6" y="575.5" font-size="16" fill="#25211d" class="s" textLength="133.3" lengthAdjust="spacingAndGlyphs">— the airline’s page.</text>
-<g clip-path="url(#c0-0)"><rect x="20.5" y="637" width="319" height="276.8" rx="12" fill="#f1f6fc" stroke="#cfe0f6" stroke-width="1"/></g>
-<text x="99.6" y="668.5" font-size="13.3" font-weight="600" font-style="italic" fill="#033975" class="n" textLength="160.9" lengthAdjust="spacingAndGlyphs">Why this number, 86.0%</text>
-<text x="37" y="699.8" font-size="16" fill="#25211d" class="s" textLength="236.8" lengthAdjust="spacingAndGlyphs">86.0%: one part, moved by the other.</text>
-<g clip-path="url(#c0-0)"><rect x="37" y="714.8" width="1" height="182.5" fill="#f0c6c6"/></g>
-<text x="52" y="729.8" font-size="13.3" fill="#25211d" class="n" textLength="261.2" lengthAdjust="spacingAndGlyphs">Moved by: 72.0%, the same whatever the</text>
-<text x="52" y="751.1" font-size="13.3" fill="#25211d" class="n" textLength="31.5" lengthAdjust="spacingAndGlyphs">date.</text>
-<text x="52" y="776.5" font-size="13.3" fill="#25211d" class="n" textLength="243.7" lengthAdjust="spacingAndGlyphs">What it moves: 50.0%. The lowest part</text>
-<g clip-path="url(#c0-0)"><text x="52" y="797.8" font-size="13.3" fill="#25211d" class="n" textLength="108.4" lengthAdjust="spacingAndGlyphs">pulls the hardest.</text></g>
-<g transform="rotate(45 99.2 155.5)"><rect x="95.7" y="152" width="7" height="7" rx="2.4" fill="#f8e3e2" stroke="#e0a7a9" stroke-width="1"/></g>
+<text x="36" y="509.5" font-size="16" font-weight="600" fill="#5b0020" class="n" textLength="40.2" lengthAdjust="spacingAndGlyphs">Detail</text>
+<text x="36" y="552.5" font-size="16" fill="#25211d" class="s" textLength="37.5" lengthAdjust="spacingAndGlyphs">After</text>
+<text x="77.2" y="552.5" font-size="16" fill="#5b0020" class="s" textLength="67.1" lengthAdjust="spacingAndGlyphs">the flight</text>
+<rect x="77.2" y="554.5" width="67.1" height="1" fill="#5b0020" opacity="1"/>
+<text x="148.1" y="552.5" font-size="16" fill="#25211d" class="s" textLength="143.2" lengthAdjust="spacingAndGlyphs">is booked. Weights:</text>
+<text x="36" y="576.5" font-size="16" fill="#5b0020" class="s" textLength="119.4" lengthAdjust="spacingAndGlyphs">example.invalid</text>
+<rect x="36" y="578.5" width="119.4" height="1" fill="#5b0020" opacity="1"/>
+<text x="159.1" y="576.5" font-size="16" fill="#25211d" class="s" textLength="146.6" lengthAdjust="spacingAndGlyphs">— the airline’s page.</text>
+<g clip-path="url(#c0-0)"><rect x="20.5" y="637" width="319" height="212.9" rx="12" fill="#f1f6fc" stroke="#cfe0f6" stroke-width="1"/></g>
+<text x="109.2" y="668.5" font-size="13.3" font-weight="600" font-style="italic" fill="#033975" class="n" textLength="141.5" lengthAdjust="spacingAndGlyphs">Why this number, 86.0%</text>
+<text x="37" y="700.8" font-size="16" fill="#25211d" class="s" textLength="272" lengthAdjust="spacingAndGlyphs">86.0%: one part, moved by the other.</text>
+<g clip-path="url(#c0-0)"><rect x="37" y="714.8" width="1" height="118.6" fill="#f0c6c6"/></g>
+<text x="52" y="729.8" font-size="13.3" fill="#25211d" class="n" textLength="256.7" lengthAdjust="spacingAndGlyphs">Moved by: 72.0%, the same whatever the date.</text>
+<text x="52" y="755.1" font-size="13.3" fill="#25211d" class="n" textLength="261.3" lengthAdjust="spacingAndGlyphs">What it moves: 50.0%. The lowest part pulls the</text>
+<text x="52" y="776.5" font-size="13.3" fill="#25211d" class="n" textLength="45.7" lengthAdjust="spacingAndGlyphs">hardest.</text>
+<g clip-path="url(#c0-0)"><rect x="52" y="786.8" width="1" height="46.6" fill="#f0c6c6"/></g>
+<g clip-path="url(#c0-0)"><text x="67" y="801.8" font-size="13.3" fill="#25211d" class="n" textLength="235.6" lengthAdjust="spacingAndGlyphs">Part 1: 50.0%, the same whatever the date.</text></g>
+<g transform="rotate(45 97.8 155.5)"><rect x="94.3" y="152" width="7" height="7" rx="2.4" fill="#f8e3e2" stroke="#e0a7a9" stroke-width="1"/></g>
 <g transform="rotate(-45 316.6 440.5)"><rect x="318.6" y="436.5" width="2" height="8" fill="#7f7974"/></g>
 <g transform="rotate(-45 316.6 440.5)"><rect x="312.6" y="442.5" width="8" height="2" fill="#7f7974"/></g>
 <g transform="rotate(45 318.4 501.1)"><rect x="320.4" y="497.1" width="2" height="8" fill="#7f7974"/></g>
 <g transform="rotate(45 318.4 501.1)"><rect x="314.4" y="503.1" width="8" height="2" fill="#7f7974"/></g>
 <rect x="20" y="233.5" width="320" height="113" fill="#fdf8f5"/>
 <rect x="20" y="345.5" width="320" height="1" fill="#f0c6c6"/>
-<rect x="21" y="242.5" width="147.4" height="42" rx="22" fill="#5b0020" stroke="#5b0020" stroke-width="2"/>
-<text x="74.4" y="269.5" font-size="16" font-weight="600" fill="#fefbfb" class="n" textLength="40.5" lengthAdjust="spacingAndGlyphs">Done</text>
-<rect x="178.4" y="242.5" width="160.6" height="42" rx="22" fill="none" stroke="#7f7974" stroke-width="2"/>
-<text x="231.8" y="269.5" font-size="16" font-weight="600" fill="#5b0020" class="n" textLength="53.7" lengthAdjust="spacingAndGlyphs">Cancel</text>
+<rect x="21" y="242.5" width="149" height="42" rx="22" fill="#5b0020" stroke="#5b0020" stroke-width="2"/>
+<text x="77.6" y="268.5" font-size="16" font-weight="600" fill="#fefbfb" class="n" textLength="35.9" lengthAdjust="spacingAndGlyphs">Done</text>
+<rect x="180" y="242.5" width="159" height="42" rx="22" fill="none" stroke="#7f7974" stroke-width="2"/>
+<text x="236.5" y="268.5" font-size="16" font-weight="600" fill="#5b0020" class="n" textLength="45.9" lengthAdjust="spacingAndGlyphs">Cancel</text>
 <rect x="20" y="293.5" width="320" height="44" rx="8" fill="#ffffff"/>
-<text x="36" y="320.5" font-size="16" fill="#5a5450" class="s" textLength="118" lengthAdjust="spacingAndGlyphs">Why, or what next</text>
+<text x="36" y="321.5" font-size="16" fill="#5a5450" class="s" textLength="134.8" lengthAdjust="spacingAndGlyphs">Why, or what next</text>
 <rect x="0" y="0" width="360" height="48" fill="#ffffff"/>
-<text x="16" y="29.8" font-size="16" fill="#5b0020" class="n" textLength="69.7" lengthAdjust="spacingAndGlyphs">‹ Briefing</text>
-<rect x="153.4" y="20.5" width="7" height="7" rx="4" fill="none" stroke="#5a5450" stroke-width="1"/>
-<text x="167.9" y="28.3" font-size="13.3" fill="#5a5450" class="n" textLength="65.5" lengthAdjust="spacingAndGlyphs">Up to date</text>
-<text x="240.4" y="28.3" font-size="13.3" fill="#5a5450" class="n" textLength="6.7" lengthAdjust="spacingAndGlyphs">▾</text>
-<text x="270.6" y="30" font-size="16" fill="#5b0020" class="n" textLength="73.4" lengthAdjust="spacingAndGlyphs">Secretary</text>
+<text x="16" y="29" font-size="16" fill="#5b0020" class="n" textLength="59.8" lengthAdjust="spacingAndGlyphs">‹ Briefing</text>
+<rect x="200.5" y="20.5" width="7" height="7" rx="4" fill="none" stroke="#5a5450" stroke-width="1"/>
+<text x="280.5" y="29" font-size="16" fill="#5b0020" class="n" textLength="63.5" lengthAdjust="spacingAndGlyphs">Secretary</text>
 <rect x="0" y="743" width="360" height="57" fill="#ffffff"/>
 <rect x="0" y="743" width="360" height="1" fill="#f0c6c6"/>
-<text x="16.5" y="779.8" font-size="16" fill="#5a5450" class="s" textLength="38.9" lengthAdjust="spacingAndGlyphs">Todos</text>
-<text x="82.9" y="779.8" font-size="16" fill="#5a5450" class="s" textLength="37.3" lengthAdjust="spacingAndGlyphs">Inbox</text>
-<text x="125.1" y="780" font-size="16" font-weight="600" fill="#5b0020" class="s" textLength="8" lengthAdjust="spacingAndGlyphs">9</text>
-<text x="149.8" y="779.8" font-size="16" fill="#5a5450" class="s" textLength="60.4" lengthAdjust="spacingAndGlyphs">Secretary</text>
-<text x="224" y="779.8" font-size="16" font-weight="600" fill="#5b0020" class="s" textLength="56" lengthAdjust="spacingAndGlyphs">Briefing</text>
+<text x="14" y="780.8" font-size="16" fill="#5a5450" class="s" textLength="44.1" lengthAdjust="spacingAndGlyphs">Todos</text>
+<text x="79.4" y="780.8" font-size="16" fill="#5a5450" class="s" textLength="43.5" lengthAdjust="spacingAndGlyphs">Inbox</text>
+<text x="127.7" y="781" font-size="16" font-weight="600" fill="#5b0020" class="s" textLength="9" lengthAdjust="spacingAndGlyphs">9</text>
+<text x="144.6" y="780.8" font-size="16" fill="#5a5450" class="s" textLength="70.7" lengthAdjust="spacingAndGlyphs">Secretary</text>
+<text x="221.5" y="780.8" font-size="16" font-weight="600" fill="#5b0020" class="s" textLength="61.1" lengthAdjust="spacingAndGlyphs">Briefing</text>
 <g transform="rotate(45 252 752)"><rect x="248.5" y="748.5" width="7" height="7" rx="2.4" fill="#f8e3e2" stroke="#e0a7a9" stroke-width="1"/></g>
 <text x="304.9" y="779.8" font-size="16" font-weight="600" fill="#5a5450" class="n" textLength="38.2" lengthAdjust="spacingAndGlyphs">More</text>
 </svg>
@@ -69,60 +68,61 @@
 <defs><clipPath id="c0-1"><rect x="0" y="0" width="360" height="800"/></clipPath></defs>
 <rect width="360" height="800" fill="#fdf8f5"/>
 <rect x="20" y="64" width="320" height="153.5" rx="8" fill="#ffffff"/>
-<text x="36" y="98" font-size="17.5" font-weight="600" fill="#25211d" class="s" textLength="123.7" lengthAdjust="spacingAndGlyphs">Pack for the trip</text>
+<text x="36" y="98" font-size="17.5" font-weight="600" fill="#25211d" class="s" textLength="131.7" lengthAdjust="spacingAndGlyphs">Pack for the trip</text>
 <text x="36" y="128.5" font-size="16" fill="#5a5450" class="m" textLength="86.7" lengthAdjust="spacingAndGlyphs">pack-bags</text>
-<text x="36" y="160.5" font-size="16" font-weight="600" fill="#5a5450" class="s" textLength="49.6" lengthAdjust="spacingAndGlyphs">OPEN</text>
-<text x="118.4" y="160.5" font-size="16" font-weight="600" fill="#5a5450" class="s" textLength="109.9" lengthAdjust="spacingAndGlyphs">1 OF 2 DONE</text>
-<text x="36" y="184.5" font-size="16" font-weight="600" fill="#5b0020" class="s" textLength="55.8" lengthAdjust="spacingAndGlyphs">HOME</text>
-<rect x="36" y="186.5" width="55.8" height="1" fill="#5b0020" opacity="1"/>
+<text x="36" y="161.5" font-size="16" font-weight="600" fill="#5a5450" class="s" textLength="48.3" lengthAdjust="spacingAndGlyphs">OPEN</text>
+<text x="117" y="161.5" font-size="16" font-weight="600" fill="#5a5450" class="s" textLength="108.2" lengthAdjust="spacingAndGlyphs">1 OF 2 DONE</text>
+<text x="36" y="185.5" font-size="16" font-weight="600" fill="#5b0020" class="s" textLength="53.6" lengthAdjust="spacingAndGlyphs">HOME</text>
+<rect x="36" y="187.5" width="53.6" height="1" fill="#5b0020" opacity="1"/>
 <svg x="36" y="201.5" width="286" height="4" viewBox="0 0 286 4"><line x1="2" y1="2" x2="100%" y2="2" fill="none" stroke-width="4" stroke-linecap="round" stroke-dasharray="4 8" stroke="#f0c6c6"></line></svg>
-<text x="28" y="384.5" font-size="16" font-weight="600" fill="#5b0020" class="n" textLength="29.5" lengthAdjust="spacingAndGlyphs">Edit</text>
+<text x="28" y="383.5" font-size="16" font-weight="600" fill="#5b0020" class="n" textLength="27.5" lengthAdjust="spacingAndGlyphs">Edit</text>
 <rect x="21" y="417.5" width="318" height="46" rx="8" fill="#ffffff" stroke="#f0c6c6" stroke-width="2"/>
-<text x="36" y="446.5" font-size="16" font-weight="600" fill="#5b0020" class="n" textLength="77.2" lengthAdjust="spacingAndGlyphs">Defer to…</text>
+<text x="36" y="445.5" font-size="16" font-weight="600" fill="#5b0020" class="n" textLength="69.8" lengthAdjust="spacingAndGlyphs">Defer to…</text>
 <rect x="21" y="481.5" width="318" height="130" rx="8" fill="#ffffff" stroke="#f0c6c6" stroke-width="2"/>
-<text x="36" y="510.5" font-size="16" font-weight="600" fill="#5b0020" class="n" textLength="44.3" lengthAdjust="spacingAndGlyphs">Detail</text>
-<text x="36" y="551.5" font-size="16" fill="#25211d" class="s" textLength="33.8" lengthAdjust="spacingAndGlyphs">After</text>
-<text x="73.8" y="551.5" font-size="16" fill="#5b0020" class="s" textLength="58.2" lengthAdjust="spacingAndGlyphs">the flight</text>
-<rect x="73.8" y="553.5" width="58.2" height="1" fill="#5b0020" opacity="1"/>
-<text x="136" y="551.5" font-size="16" fill="#25211d" class="s" textLength="126" lengthAdjust="spacingAndGlyphs">is booked. Weights:</text>
-<text x="36" y="575.5" font-size="16" fill="#5b0020" class="s" textLength="102.6" lengthAdjust="spacingAndGlyphs">example.invalid</text>
-<rect x="36" y="577.5" width="102.6" height="1" fill="#5b0020" opacity="1"/>
-<text x="142.6" y="575.5" font-size="16" fill="#25211d" class="s" textLength="133.3" lengthAdjust="spacingAndGlyphs">— the airline’s page.</text>
-<g clip-path="url(#c0-1)"><rect x="20.5" y="637" width="319" height="276.8" rx="12" fill="#f1f6fc" stroke="#cfe0f6" stroke-width="1"/></g>
-<text x="99.6" y="668.5" font-size="13.3" font-weight="600" font-style="italic" fill="#033975" class="n" textLength="160.9" lengthAdjust="spacingAndGlyphs">Why this number, 86.0%</text>
-<text x="37" y="699.8" font-size="16" fill="#25211d" class="s" textLength="236.8" lengthAdjust="spacingAndGlyphs">86.0%: one part, moved by the other.</text>
-<g clip-path="url(#c0-1)"><rect x="37" y="714.8" width="1" height="182.5" fill="#f0c6c6"/></g>
-<text x="52" y="729.8" font-size="13.3" fill="#25211d" class="n" textLength="261.2" lengthAdjust="spacingAndGlyphs">Moved by: 72.0%, the same whatever the</text>
-<text x="52" y="751.1" font-size="13.3" fill="#25211d" class="n" textLength="31.5" lengthAdjust="spacingAndGlyphs">date.</text>
-<text x="52" y="776.5" font-size="13.3" fill="#25211d" class="n" textLength="243.7" lengthAdjust="spacingAndGlyphs">What it moves: 50.0%. The lowest part</text>
-<g clip-path="url(#c0-1)"><text x="52" y="797.8" font-size="13.3" fill="#25211d" class="n" textLength="108.4" lengthAdjust="spacingAndGlyphs">pulls the hardest.</text></g>
-<g transform="rotate(45 99.2 155.5)"><rect x="95.7" y="152" width="7" height="7" rx="2.4" fill="#f8e3e2" stroke="#e0a7a9" stroke-width="1"/></g>
+<text x="36" y="509.5" font-size="16" font-weight="600" fill="#5b0020" class="n" textLength="40.2" lengthAdjust="spacingAndGlyphs">Detail</text>
+<text x="36" y="552.5" font-size="16" fill="#25211d" class="s" textLength="37.5" lengthAdjust="spacingAndGlyphs">After</text>
+<text x="77.2" y="552.5" font-size="16" fill="#5b0020" class="s" textLength="67.1" lengthAdjust="spacingAndGlyphs">the flight</text>
+<rect x="77.2" y="554.5" width="67.1" height="1" fill="#5b0020" opacity="1"/>
+<text x="148.1" y="552.5" font-size="16" fill="#25211d" class="s" textLength="143.2" lengthAdjust="spacingAndGlyphs">is booked. Weights:</text>
+<text x="36" y="576.5" font-size="16" fill="#5b0020" class="s" textLength="119.4" lengthAdjust="spacingAndGlyphs">example.invalid</text>
+<rect x="36" y="578.5" width="119.4" height="1" fill="#5b0020" opacity="1"/>
+<text x="159.1" y="576.5" font-size="16" fill="#25211d" class="s" textLength="146.6" lengthAdjust="spacingAndGlyphs">— the airline’s page.</text>
+<g clip-path="url(#c0-1)"><rect x="20.5" y="637" width="319" height="212.9" rx="12" fill="#f1f6fc" stroke="#cfe0f6" stroke-width="1"/></g>
+<text x="109.2" y="668.5" font-size="13.3" font-weight="600" font-style="italic" fill="#033975" class="n" textLength="141.5" lengthAdjust="spacingAndGlyphs">Why this number, 86.0%</text>
+<text x="37" y="700.8" font-size="16" fill="#25211d" class="s" textLength="272" lengthAdjust="spacingAndGlyphs">86.0%: one part, moved by the other.</text>
+<g clip-path="url(#c0-1)"><rect x="37" y="714.8" width="1" height="118.6" fill="#f0c6c6"/></g>
+<text x="52" y="729.8" font-size="13.3" fill="#25211d" class="n" textLength="256.7" lengthAdjust="spacingAndGlyphs">Moved by: 72.0%, the same whatever the date.</text>
+<text x="52" y="755.1" font-size="13.3" fill="#25211d" class="n" textLength="261.3" lengthAdjust="spacingAndGlyphs">What it moves: 50.0%. The lowest part pulls the</text>
+<text x="52" y="776.5" font-size="13.3" fill="#25211d" class="n" textLength="45.7" lengthAdjust="spacingAndGlyphs">hardest.</text>
+<g clip-path="url(#c0-1)"><rect x="52" y="786.8" width="1" height="46.6" fill="#f0c6c6"/></g>
+<g clip-path="url(#c0-1)"><text x="67" y="801.8" font-size="13.3" fill="#25211d" class="n" textLength="235.6" lengthAdjust="spacingAndGlyphs">Part 1: 50.0%, the same whatever the date.</text></g>
+<g transform="rotate(45 97.8 155.5)"><rect x="94.3" y="152" width="7" height="7" rx="2.4" fill="#f8e3e2" stroke="#e0a7a9" stroke-width="1"/></g>
 <g transform="rotate(-45 316.6 440.5)"><rect x="318.6" y="436.5" width="2" height="8" fill="#7f7974"/></g>
 <g transform="rotate(-45 316.6 440.5)"><rect x="312.6" y="442.5" width="8" height="2" fill="#7f7974"/></g>
 <g transform="rotate(45 318.4 501.1)"><rect x="320.4" y="497.1" width="2" height="8" fill="#7f7974"/></g>
 <g transform="rotate(45 318.4 501.1)"><rect x="314.4" y="503.1" width="8" height="2" fill="#7f7974"/></g>
 <rect x="20" y="233.5" width="320" height="113" fill="#fdf8f5"/>
 <rect x="20" y="345.5" width="320" height="1" fill="#f0c6c6"/>
-<rect x="21" y="242.5" width="147.4" height="42" rx="22" fill="#5b0020" stroke="#5b0020" stroke-width="2"/>
-<text x="74.4" y="269.5" font-size="16" font-weight="600" fill="#fefbfb" class="n" textLength="40.5" lengthAdjust="spacingAndGlyphs">Done</text>
-<rect x="178.4" y="242.5" width="160.6" height="42" rx="22" fill="none" stroke="#7f7974" stroke-width="2"/>
-<text x="231.8" y="269.5" font-size="16" font-weight="600" fill="#5b0020" class="n" textLength="53.7" lengthAdjust="spacingAndGlyphs">Cancel</text>
+<rect x="21" y="242.5" width="149" height="42" rx="22" fill="#5b0020" stroke="#5b0020" stroke-width="2"/>
+<text x="77.6" y="268.5" font-size="16" font-weight="600" fill="#fefbfb" class="n" textLength="35.9" lengthAdjust="spacingAndGlyphs">Done</text>
+<rect x="180" y="242.5" width="159" height="42" rx="22" fill="none" stroke="#7f7974" stroke-width="2"/>
+<text x="236.5" y="268.5" font-size="16" font-weight="600" fill="#5b0020" class="n" textLength="45.9" lengthAdjust="spacingAndGlyphs">Cancel</text>
 <rect x="20" y="293.5" width="320" height="44" rx="8" fill="#ffffff"/>
-<text x="36" y="320.5" font-size="16" fill="#5a5450" class="s" textLength="118" lengthAdjust="spacingAndGlyphs">Why, or what next</text>
+<text x="36" y="321.5" font-size="16" fill="#5a5450" class="s" textLength="134.8" lengthAdjust="spacingAndGlyphs">Why, or what next</text>
 <rect x="0" y="0" width="360" height="48" fill="#ffffff"/>
-<text x="16" y="29.8" font-size="16" fill="#5b0020" class="n" textLength="69.7" lengthAdjust="spacingAndGlyphs">‹ Briefing</text>
-<rect x="140" y="8" width="120" height="32" rx="16" fill="#ece4dd"/>
-<rect x="153.1" y="21" width="6" height="6" rx="4" fill="none" stroke="#5b0020" stroke-width="2"/>
-<text x="167.1" y="28.3" font-size="13.3" fill="#25211d" class="n" textLength="67" lengthAdjust="spacingAndGlyphs">Answering</text>
-<text x="241.2" y="28.3" font-size="13.3" fill="#25211d" class="n" textLength="6.7" lengthAdjust="spacingAndGlyphs">▾</text>
-<text x="270.6" y="30" font-size="16" fill="#5b0020" class="n" textLength="73.4" lengthAdjust="spacingAndGlyphs">Secretary</text>
+<text x="16" y="29" font-size="16" fill="#5b0020" class="n" textLength="59.8" lengthAdjust="spacingAndGlyphs">‹ Briefing</text>
+<rect x="148" y="8" width="112" height="32" rx="16" fill="#ece4dd"/>
+<rect x="161.6" y="21" width="6" height="6" rx="4" fill="none" stroke="#5b0020" stroke-width="2"/>
+<text x="175.6" y="28.3" font-size="13.3" fill="#25211d" class="n" textLength="58.2" lengthAdjust="spacingAndGlyphs">Answering</text>
+<text x="240.7" y="28.3" font-size="13.3" fill="#25211d" class="n" textLength="6.7" lengthAdjust="spacingAndGlyphs">▾</text>
+<text x="280.5" y="29" font-size="16" fill="#5b0020" class="n" textLength="63.5" lengthAdjust="spacingAndGlyphs">Secretary</text>
 <rect x="0" y="743" width="360" height="57" fill="#ffffff"/>
 <rect x="0" y="743" width="360" height="1" fill="#f0c6c6"/>
-<text x="16.5" y="779.8" font-size="16" fill="#5a5450" class="s" textLength="38.9" lengthAdjust="spacingAndGlyphs">Todos</text>
-<text x="82.9" y="779.8" font-size="16" fill="#5a5450" class="s" textLength="37.3" lengthAdjust="spacingAndGlyphs">Inbox</text>
-<text x="125.1" y="780" font-size="16" font-weight="600" fill="#5b0020" class="s" textLength="8" lengthAdjust="spacingAndGlyphs">9</text>
-<text x="149.8" y="779.8" font-size="16" fill="#5a5450" class="s" textLength="60.4" lengthAdjust="spacingAndGlyphs">Secretary</text>
-<text x="224" y="779.8" font-size="16" font-weight="600" fill="#5b0020" class="s" textLength="56" lengthAdjust="spacingAndGlyphs">Briefing</text>
+<text x="14" y="780.8" font-size="16" fill="#5a5450" class="s" textLength="44.1" lengthAdjust="spacingAndGlyphs">Todos</text>
+<text x="79.4" y="780.8" font-size="16" fill="#5a5450" class="s" textLength="43.5" lengthAdjust="spacingAndGlyphs">Inbox</text>
+<text x="127.7" y="781" font-size="16" font-weight="600" fill="#5b0020" class="s" textLength="9" lengthAdjust="spacingAndGlyphs">9</text>
+<text x="144.6" y="780.8" font-size="16" fill="#5a5450" class="s" textLength="70.7" lengthAdjust="spacingAndGlyphs">Secretary</text>
+<text x="221.5" y="780.8" font-size="16" font-weight="600" fill="#5b0020" class="s" textLength="61.1" lengthAdjust="spacingAndGlyphs">Briefing</text>
 <g transform="rotate(45 252 752)"><rect x="248.5" y="748.5" width="7" height="7" rx="2.4" fill="#f8e3e2" stroke="#e0a7a9" stroke-width="1"/></g>
 <text x="304.9" y="779.8" font-size="16" font-weight="600" fill="#5a5450" class="n" textLength="38.2" lengthAdjust="spacingAndGlyphs">More</text>
 </svg>
@@ -133,67 +133,68 @@
 <defs><clipPath id="c0-2"><rect x="0" y="0" width="360" height="800"/></clipPath></defs>
 <rect width="360" height="800" fill="#fdf8f5"/>
 <rect x="20" y="64" width="320" height="153.5" rx="8" fill="#ffffff"/>
-<text x="36" y="98" font-size="17.5" font-weight="600" fill="#25211d" class="s" textLength="123.7" lengthAdjust="spacingAndGlyphs">Pack for the trip</text>
+<text x="36" y="98" font-size="17.5" font-weight="600" fill="#25211d" class="s" textLength="131.7" lengthAdjust="spacingAndGlyphs">Pack for the trip</text>
 <text x="36" y="128.5" font-size="16" fill="#5a5450" class="m" textLength="86.7" lengthAdjust="spacingAndGlyphs">pack-bags</text>
-<text x="36" y="160.5" font-size="16" font-weight="600" fill="#5a5450" class="s" textLength="49.6" lengthAdjust="spacingAndGlyphs">OPEN</text>
-<text x="118.4" y="160.5" font-size="16" font-weight="600" fill="#5a5450" class="s" textLength="109.9" lengthAdjust="spacingAndGlyphs">1 OF 2 DONE</text>
-<text x="36" y="184.5" font-size="16" font-weight="600" fill="#5b0020" class="s" textLength="55.8" lengthAdjust="spacingAndGlyphs">HOME</text>
-<rect x="36" y="186.5" width="55.8" height="1" fill="#5b0020" opacity="1"/>
+<text x="36" y="161.5" font-size="16" font-weight="600" fill="#5a5450" class="s" textLength="48.3" lengthAdjust="spacingAndGlyphs">OPEN</text>
+<text x="117" y="161.5" font-size="16" font-weight="600" fill="#5a5450" class="s" textLength="108.2" lengthAdjust="spacingAndGlyphs">1 OF 2 DONE</text>
+<text x="36" y="185.5" font-size="16" font-weight="600" fill="#5b0020" class="s" textLength="53.6" lengthAdjust="spacingAndGlyphs">HOME</text>
+<rect x="36" y="187.5" width="53.6" height="1" fill="#5b0020" opacity="1"/>
 <svg x="36" y="201.5" width="286" height="4" viewBox="0 0 286 4"><line x1="2" y1="2" x2="100%" y2="2" fill="none" stroke-width="4" stroke-linecap="round" stroke-dasharray="4 8" stroke="#f0c6c6"></line></svg>
-<text x="28" y="384.5" font-size="16" font-weight="600" fill="#5b0020" class="n" textLength="29.5" lengthAdjust="spacingAndGlyphs">Edit</text>
+<text x="28" y="383.5" font-size="16" font-weight="600" fill="#5b0020" class="n" textLength="27.5" lengthAdjust="spacingAndGlyphs">Edit</text>
 <rect x="21" y="417.5" width="318" height="46" rx="8" fill="#ffffff" stroke="#f0c6c6" stroke-width="2"/>
-<text x="36" y="446.5" font-size="16" font-weight="600" fill="#5b0020" class="n" textLength="77.2" lengthAdjust="spacingAndGlyphs">Defer to…</text>
+<text x="36" y="445.5" font-size="16" font-weight="600" fill="#5b0020" class="n" textLength="69.8" lengthAdjust="spacingAndGlyphs">Defer to…</text>
 <rect x="21" y="481.5" width="318" height="130" rx="8" fill="#ffffff" stroke="#f0c6c6" stroke-width="2"/>
-<text x="36" y="510.5" font-size="16" font-weight="600" fill="#5b0020" class="n" textLength="44.3" lengthAdjust="spacingAndGlyphs">Detail</text>
-<text x="36" y="551.5" font-size="16" fill="#25211d" class="s" textLength="33.8" lengthAdjust="spacingAndGlyphs">After</text>
-<text x="73.8" y="551.5" font-size="16" fill="#5b0020" class="s" textLength="58.2" lengthAdjust="spacingAndGlyphs">the flight</text>
-<rect x="73.8" y="553.5" width="58.2" height="1" fill="#5b0020" opacity="1"/>
-<text x="136" y="551.5" font-size="16" fill="#25211d" class="s" textLength="126" lengthAdjust="spacingAndGlyphs">is booked. Weights:</text>
-<text x="36" y="575.5" font-size="16" fill="#5b0020" class="s" textLength="102.6" lengthAdjust="spacingAndGlyphs">example.invalid</text>
-<rect x="36" y="577.5" width="102.6" height="1" fill="#5b0020" opacity="1"/>
-<text x="142.6" y="575.5" font-size="16" fill="#25211d" class="s" textLength="133.3" lengthAdjust="spacingAndGlyphs">— the airline’s page.</text>
-<g clip-path="url(#c0-2)"><rect x="20.5" y="637" width="319" height="276.8" rx="12" fill="#f1f6fc" stroke="#cfe0f6" stroke-width="1"/></g>
-<text x="99.6" y="668.5" font-size="13.3" font-weight="600" font-style="italic" fill="#033975" class="n" textLength="160.9" lengthAdjust="spacingAndGlyphs">Why this number, 86.0%</text>
-<text x="37" y="699.8" font-size="16" fill="#25211d" class="s" textLength="236.8" lengthAdjust="spacingAndGlyphs">86.0%: one part, moved by the other.</text>
-<g clip-path="url(#c0-2)"><rect x="37" y="714.8" width="1" height="182.5" fill="#f0c6c6"/></g>
-<text x="52" y="729.8" font-size="13.3" fill="#25211d" class="n" textLength="261.2" lengthAdjust="spacingAndGlyphs">Moved by: 72.0%, the same whatever the</text>
-<text x="52" y="751.1" font-size="13.3" fill="#25211d" class="n" textLength="31.5" lengthAdjust="spacingAndGlyphs">date.</text>
-<text x="52" y="776.5" font-size="13.3" fill="#25211d" class="n" textLength="243.7" lengthAdjust="spacingAndGlyphs">What it moves: 50.0%. The lowest part</text>
-<g clip-path="url(#c0-2)"><text x="52" y="797.8" font-size="13.3" fill="#25211d" class="n" textLength="108.4" lengthAdjust="spacingAndGlyphs">pulls the hardest.</text></g>
-<g transform="rotate(45 99.2 155.5)"><rect x="95.7" y="152" width="7" height="7" rx="2.4" fill="#f8e3e2" stroke="#e0a7a9" stroke-width="1"/></g>
+<text x="36" y="509.5" font-size="16" font-weight="600" fill="#5b0020" class="n" textLength="40.2" lengthAdjust="spacingAndGlyphs">Detail</text>
+<text x="36" y="552.5" font-size="16" fill="#25211d" class="s" textLength="37.5" lengthAdjust="spacingAndGlyphs">After</text>
+<text x="77.2" y="552.5" font-size="16" fill="#5b0020" class="s" textLength="67.1" lengthAdjust="spacingAndGlyphs">the flight</text>
+<rect x="77.2" y="554.5" width="67.1" height="1" fill="#5b0020" opacity="1"/>
+<text x="148.1" y="552.5" font-size="16" fill="#25211d" class="s" textLength="143.2" lengthAdjust="spacingAndGlyphs">is booked. Weights:</text>
+<text x="36" y="576.5" font-size="16" fill="#5b0020" class="s" textLength="119.4" lengthAdjust="spacingAndGlyphs">example.invalid</text>
+<rect x="36" y="578.5" width="119.4" height="1" fill="#5b0020" opacity="1"/>
+<text x="159.1" y="576.5" font-size="16" fill="#25211d" class="s" textLength="146.6" lengthAdjust="spacingAndGlyphs">— the airline’s page.</text>
+<g clip-path="url(#c0-2)"><rect x="20.5" y="637" width="319" height="212.9" rx="12" fill="#f1f6fc" stroke="#cfe0f6" stroke-width="1"/></g>
+<text x="109.2" y="668.5" font-size="13.3" font-weight="600" font-style="italic" fill="#033975" class="n" textLength="141.5" lengthAdjust="spacingAndGlyphs">Why this number, 86.0%</text>
+<text x="37" y="700.8" font-size="16" fill="#25211d" class="s" textLength="272" lengthAdjust="spacingAndGlyphs">86.0%: one part, moved by the other.</text>
+<g clip-path="url(#c0-2)"><rect x="37" y="714.8" width="1" height="118.6" fill="#f0c6c6"/></g>
+<text x="52" y="729.8" font-size="13.3" fill="#25211d" class="n" textLength="256.7" lengthAdjust="spacingAndGlyphs">Moved by: 72.0%, the same whatever the date.</text>
+<text x="52" y="755.1" font-size="13.3" fill="#25211d" class="n" textLength="261.3" lengthAdjust="spacingAndGlyphs">What it moves: 50.0%. The lowest part pulls the</text>
+<text x="52" y="776.5" font-size="13.3" fill="#25211d" class="n" textLength="45.7" lengthAdjust="spacingAndGlyphs">hardest.</text>
+<g clip-path="url(#c0-2)"><rect x="52" y="786.8" width="1" height="46.6" fill="#f0c6c6"/></g>
+<g clip-path="url(#c0-2)"><text x="67" y="801.8" font-size="13.3" fill="#25211d" class="n" textLength="235.6" lengthAdjust="spacingAndGlyphs">Part 1: 50.0%, the same whatever the date.</text></g>
+<g transform="rotate(45 97.8 155.5)"><rect x="94.3" y="152" width="7" height="7" rx="2.4" fill="#f8e3e2" stroke="#e0a7a9" stroke-width="1"/></g>
 <g transform="rotate(-45 316.6 440.5)"><rect x="318.6" y="436.5" width="2" height="8" fill="#7f7974"/></g>
 <g transform="rotate(-45 316.6 440.5)"><rect x="312.6" y="442.5" width="8" height="2" fill="#7f7974"/></g>
 <g transform="rotate(45 318.4 501.1)"><rect x="320.4" y="497.1" width="2" height="8" fill="#7f7974"/></g>
 <g transform="rotate(45 318.4 501.1)"><rect x="314.4" y="503.1" width="8" height="2" fill="#7f7974"/></g>
 <rect x="20" y="233.5" width="320" height="113" fill="#fdf8f5"/>
 <rect x="20" y="345.5" width="320" height="1" fill="#f0c6c6"/>
-<rect x="21" y="242.5" width="147.4" height="42" rx="22" fill="#5b0020" stroke="#5b0020" stroke-width="2"/>
-<text x="74.4" y="269.5" font-size="16" font-weight="600" fill="#fefbfb" class="n" textLength="40.5" lengthAdjust="spacingAndGlyphs">Done</text>
-<rect x="178.4" y="242.5" width="160.6" height="42" rx="22" fill="none" stroke="#7f7974" stroke-width="2"/>
-<text x="231.8" y="269.5" font-size="16" font-weight="600" fill="#5b0020" class="n" textLength="53.7" lengthAdjust="spacingAndGlyphs">Cancel</text>
+<rect x="21" y="242.5" width="149" height="42" rx="22" fill="#5b0020" stroke="#5b0020" stroke-width="2"/>
+<text x="77.6" y="268.5" font-size="16" font-weight="600" fill="#fefbfb" class="n" textLength="35.9" lengthAdjust="spacingAndGlyphs">Done</text>
+<rect x="180" y="242.5" width="159" height="42" rx="22" fill="none" stroke="#7f7974" stroke-width="2"/>
+<text x="236.5" y="268.5" font-size="16" font-weight="600" fill="#5b0020" class="n" textLength="45.9" lengthAdjust="spacingAndGlyphs">Cancel</text>
 <rect x="20" y="293.5" width="320" height="44" rx="8" fill="#ffffff"/>
-<text x="36" y="320.5" font-size="16" fill="#5a5450" class="s" textLength="118" lengthAdjust="spacingAndGlyphs">Why, or what next</text>
+<text x="36" y="321.5" font-size="16" fill="#5a5450" class="s" textLength="134.8" lengthAdjust="spacingAndGlyphs">Why, or what next</text>
 <rect x="0" y="48" width="360" height="60.6" fill="#f8e3e2"/>
 <rect x="0" y="48" width="360" height="1" fill="#ac090e"/>
 <rect x="0" y="107.6" width="360" height="1" fill="#ac090e"/>
-<text x="16" y="72" font-size="13.3" fill="#ac090e" class="n" textLength="249" lengthAdjust="spacingAndGlyphs">Your answer to a card was refused: this</text>
-<text x="16" y="93.3" font-size="13.3" fill="#ac090e" class="n" textLength="220.3" lengthAdjust="spacingAndGlyphs">device may not answer cards here.</text>
-<text x="301.9" y="84.3" font-size="16" fill="#5b0020" class="n" textLength="42.1" lengthAdjust="spacingAndGlyphs">Show</text>
-<rect x="301.9" y="86.3" width="42.1" height="1" fill="#5b0020" opacity="1"/>
+<text x="16" y="72" font-size="13.3" fill="#ac090e" class="n" textLength="252.9" lengthAdjust="spacingAndGlyphs">Your answer to a card was refused: this device</text>
+<text x="16" y="93.3" font-size="13.3" fill="#ac090e" class="n" textLength="152.2" lengthAdjust="spacingAndGlyphs">may not answer cards here.</text>
+<text x="306.6" y="83.3" font-size="16" fill="#5b0020" class="n" textLength="37.4" lengthAdjust="spacingAndGlyphs">Show</text>
+<rect x="306.6" y="85.3" width="37.4" height="1" fill="#5b0020" opacity="1"/>
 <rect x="0" y="0" width="360" height="48" fill="#ffffff"/>
-<text x="16" y="29.8" font-size="16" fill="#5b0020" class="n" textLength="69.7" lengthAdjust="spacingAndGlyphs">‹ Briefing</text>
-<rect x="140.5" y="8.5" width="119" height="31" rx="16" fill="#f8e3e2" stroke="#ac090e" stroke-width="1"/>
-<rect x="156.9" y="20" width="8" height="8" rx="4" fill="#ac090e"/>
-<text x="171.9" y="28.3" font-size="13.3" fill="#ac090e" class="n" textLength="57.5" lengthAdjust="spacingAndGlyphs">1 refused</text>
-<text x="236.4" y="28.3" font-size="13.3" fill="#ac090e" class="n" textLength="6.7" lengthAdjust="spacingAndGlyphs">▾</text>
-<text x="270.6" y="30" font-size="16" fill="#5b0020" class="n" textLength="73.4" lengthAdjust="spacingAndGlyphs">Secretary</text>
+<text x="16" y="29" font-size="16" fill="#5b0020" class="n" textLength="59.8" lengthAdjust="spacingAndGlyphs">‹ Briefing</text>
+<rect x="148.5" y="8.5" width="111" height="31" rx="16" fill="#f8e3e2" stroke="#ac090e" stroke-width="1"/>
+<rect x="164.1" y="20" width="8" height="8" rx="4" fill="#ac090e"/>
+<text x="179.1" y="28.3" font-size="13.3" fill="#ac090e" class="n" textLength="51.1" lengthAdjust="spacingAndGlyphs">1 refused</text>
+<text x="237.2" y="28.3" font-size="13.3" fill="#ac090e" class="n" textLength="6.7" lengthAdjust="spacingAndGlyphs">▾</text>
+<text x="280.5" y="29" font-size="16" fill="#5b0020" class="n" textLength="63.5" lengthAdjust="spacingAndGlyphs">Secretary</text>
 <rect x="0" y="743" width="360" height="57" fill="#ffffff"/>
 <rect x="0" y="743" width="360" height="1" fill="#f0c6c6"/>
-<text x="16.5" y="779.8" font-size="16" fill="#5a5450" class="s" textLength="38.9" lengthAdjust="spacingAndGlyphs">Todos</text>
-<text x="82.9" y="779.8" font-size="16" fill="#5a5450" class="s" textLength="37.3" lengthAdjust="spacingAndGlyphs">Inbox</text>
-<text x="125.1" y="780" font-size="16" font-weight="600" fill="#5b0020" class="s" textLength="8" lengthAdjust="spacingAndGlyphs">9</text>
-<text x="149.8" y="779.8" font-size="16" fill="#5a5450" class="s" textLength="60.4" lengthAdjust="spacingAndGlyphs">Secretary</text>
-<text x="224" y="779.8" font-size="16" font-weight="600" fill="#5b0020" class="s" textLength="56" lengthAdjust="spacingAndGlyphs">Briefing</text>
+<text x="14" y="780.8" font-size="16" fill="#5a5450" class="s" textLength="44.1" lengthAdjust="spacingAndGlyphs">Todos</text>
+<text x="79.4" y="780.8" font-size="16" fill="#5a5450" class="s" textLength="43.5" lengthAdjust="spacingAndGlyphs">Inbox</text>
+<text x="127.7" y="781" font-size="16" font-weight="600" fill="#5b0020" class="s" textLength="9" lengthAdjust="spacingAndGlyphs">9</text>
+<text x="144.6" y="780.8" font-size="16" fill="#5a5450" class="s" textLength="70.7" lengthAdjust="spacingAndGlyphs">Secretary</text>
+<text x="221.5" y="780.8" font-size="16" font-weight="600" fill="#5b0020" class="s" textLength="61.1" lengthAdjust="spacingAndGlyphs">Briefing</text>
 <g transform="rotate(45 252 752)"><rect x="248.5" y="748.5" width="7" height="7" rx="2.4" fill="#f8e3e2" stroke="#e0a7a9" stroke-width="1"/></g>
 <text x="304.9" y="779.8" font-size="16" font-weight="600" fill="#5a5450" class="n" textLength="38.2" lengthAdjust="spacingAndGlyphs">More</text>
 </svg>
@@ -203,20 +204,21 @@
 <style>.t{font-family:"Crimson Pro","Source Serif 4",Georgia,serif}.s{font-family:"Source Serif 4",Georgia,"DejaVu Serif",serif}.n{font-family:"Source Sans 3",Helvetica,Arial,"DejaVu Sans",sans-serif}.m{font-family:"Source Code Pro",Menlo,"DejaVu Sans Mono",monospace}</style>
 <defs><clipPath id="c0-3"><rect x="0" y="0" width="360" height="460"/></clipPath></defs>
 <rect width="360" height="800" fill="#fdf8f5"/>
-<g clip-path="url(#c0-3)"><rect x="21" y="-6.8" width="274" height="317.5" rx="8" fill="#ffffff" stroke="#f0c6c6" stroke-width="2"/></g>
-<text x="34" y="19.2" font-size="16" font-weight="600" fill="#5a5450" class="s" textLength="99.8" lengthAdjust="spacingAndGlyphs">SECRETARY</text>
-<text x="34" y="48.2" font-size="17.5" font-weight="600" fill="#5b0020" class="s" textLength="236.4" lengthAdjust="spacingAndGlyphs">A RENDERED ANSWER</text>
-<text x="240.9" y="82" font-size="13.3" fill="#5a5450" class="n" textLength="33.1" lengthAdjust="spacingAndGlyphs">Copy</text>
-<text x="34" y="116.7" font-size="16" fill="#25211d" class="s" textLength="72.9" lengthAdjust="spacingAndGlyphs">This turn is</text>
-<text x="110.9" y="116.7" font-size="16" font-weight="600" fill="#25211d" class="s" textLength="33.8" lengthAdjust="spacingAndGlyphs">typst</text>
-<text x="144.7" y="116.7" font-size="16" fill="#25211d" class="s" textLength="137.3" lengthAdjust="spacingAndGlyphs">, compiled to HTML.</text>
-<text x="240.9" y="150" font-size="13.3" fill="#5a5450" class="n" textLength="33.1" lengthAdjust="spacingAndGlyphs">Copy</text>
-<rect x="34" y="167.7" width="248" height="40" rx="8" fill="#f8e3e2"/>
+<g clip-path="url(#c0-3)"><rect x="21" y="-30.8" width="279.6" height="341.5" rx="8" fill="#ffffff" stroke="#f0c6c6" stroke-width="2"/></g>
+<g clip-path="url(#c0-3)"><text x="34" y="-3.8" font-size="16" font-weight="600" fill="#5a5450" class="s" textLength="93.6" lengthAdjust="spacingAndGlyphs">SECRETARY</text></g>
+<text x="34" y="24.2" font-size="17.5" font-weight="600" fill="#5b0020" class="s" textLength="229.3" lengthAdjust="spacingAndGlyphs">A RENDERED ANSWER</text>
+<text x="251.2" y="58" font-size="13.3" fill="#5a5450" class="n" textLength="28.4" lengthAdjust="spacingAndGlyphs">Copy</text>
+<text x="34" y="93.7" font-size="16" fill="#25211d" class="s" textLength="84.9" lengthAdjust="spacingAndGlyphs">This turn is</text>
+<text x="122.6" y="93.7" font-size="16" font-weight="600" fill="#25211d" class="s" textLength="38.8" lengthAdjust="spacingAndGlyphs">typst</text>
+<text x="161.4" y="93.7" font-size="16" fill="#25211d" class="s" textLength="97" lengthAdjust="spacingAndGlyphs">, compiled to</text>
+<text x="34" y="117.7" font-size="16" fill="#25211d" class="s" textLength="52.2" lengthAdjust="spacingAndGlyphs">HTML.</text>
+<text x="251.2" y="150" font-size="13.3" fill="#5a5450" class="n" textLength="28.4" lengthAdjust="spacingAndGlyphs">Copy</text>
+<rect x="34" y="167.7" width="253.6" height="40" rx="8" fill="#f8e3e2"/>
 <rect x="34" y="167.7" width="3" height="40" fill="#f0c6c6"/>
-<text x="49" y="192.7" font-size="16" fill="#5a5450" class="s" textLength="53.3" lengthAdjust="spacingAndGlyphs">A panel.</text>
-<text x="240.9" y="234" font-size="13.3" fill="#5a5450" class="n" textLength="33.1" lengthAdjust="spacingAndGlyphs">Copy</text>
-<text x="40" y="284" font-size="13.3" fill="#5a5450" class="n" textLength="35.1" lengthAdjust="spacingAndGlyphs">Reply</text>
-<text x="100.7" y="284" font-size="13.3" fill="#5a5450" class="n" textLength="12.9" lengthAdjust="spacingAndGlyphs">…</text>
+<text x="49" y="193.7" font-size="16" fill="#5a5450" class="s" textLength="61.3" lengthAdjust="spacingAndGlyphs">A panel.</text>
+<text x="251.2" y="234" font-size="13.3" fill="#5a5450" class="n" textLength="28.4" lengthAdjust="spacingAndGlyphs">Copy</text>
+<text x="40" y="284" font-size="13.3" fill="#5a5450" class="n" textLength="31.1" lengthAdjust="spacingAndGlyphs">Reply</text>
+<text x="97" y="284" font-size="13.3" fill="#5a5450" class="n" textLength="14" lengthAdjust="spacingAndGlyphs">…</text>
 <rect x="21" y="332.7" width="117.6" height="42" rx="22" fill="#ffffff" stroke="#7f7974" stroke-width="2"/>
 <text x="38" y="358.7" font-size="16" fill="#5b0020" class="n" textLength="83.6" lengthAdjust="spacingAndGlyphs">Regenerate</text>
 <rect x="148.6" y="332.7" width="126.5" height="42" rx="22" fill="#ffffff" stroke="#7f7974" stroke-width="2"/>
@@ -224,15 +226,13 @@
 <rect x="0" y="368" width="360" height="92" fill="#fdf8f5"/>
 <rect x="21" y="377" width="318" height="74" rx="26" fill="#ffffff" stroke="#7f7974" stroke-width="2"/>
 <svg x="35" y="415" width="22" height="22" viewBox="0 0 24 24"><path d="M19.5 11.5l-7.6 7.6a4.8 4.8 0 0 1-6.8-6.8l8.3-8.3a3.2 3.2 0 0 1 4.5 4.5l-8.3 8.3a1.6 1.6 0 0 1-2.3-2.3l7.6-7.6" fill="none" stroke="#5b0020" stroke-width="1.7" stroke-linecap="round"></path></svg>
-<text x="86" y="407" font-size="16" fill="#25211d" class="s" textLength="151.1" lengthAdjust="spacingAndGlyphs">And which of these can</text>
-<text x="86" y="431" font-size="16" fill="#25211d" class="s" textLength="34.7" lengthAdjust="spacingAndGlyphs">wait?</text>
+<text x="86" y="408" font-size="16" fill="#25211d" class="s" textLength="172.9" lengthAdjust="spacingAndGlyphs">And which of these can</text>
+<text x="86" y="432" font-size="16" fill="#25211d" class="s" textLength="38.5" lengthAdjust="spacingAndGlyphs">wait?</text>
 <rect x="292" y="404" width="44" height="44" rx="22" fill="#5b0020"/>
 <svg x="303" y="415" width="22" height="22" viewBox="0 0 24 24"><path d="M12 19V5.5" fill="none" stroke="#fefbfb" stroke-width="1.7" stroke-linecap="round"></path><path d="M6.5 11L12 5.5l5.5 5.5" fill="none" stroke="#fefbfb" stroke-width="1.7" stroke-linecap="round"></path></svg>
 <rect x="0" y="0" width="360" height="48" fill="#ffffff"/>
-<text x="16" y="29.8" font-size="16" fill="#5b0020" class="n" textLength="119.2" lengthAdjust="spacingAndGlyphs">‹ Conversations</text>
-<rect x="153.4" y="20.5" width="7" height="7" rx="4" fill="none" stroke="#5a5450" stroke-width="1"/>
-<text x="167.9" y="28.3" font-size="13.3" fill="#5a5450" class="n" textLength="65.5" lengthAdjust="spacingAndGlyphs">Up to date</text>
-<text x="240.4" y="28.3" font-size="13.3" fill="#5a5450" class="n" textLength="6.7" lengthAdjust="spacingAndGlyphs">▾</text>
+<text x="16" y="29" font-size="16" fill="#5b0020" class="n" textLength="103" lengthAdjust="spacingAndGlyphs">‹ Conversations</text>
+<rect x="200.5" y="20.5" width="7" height="7" rx="4" fill="none" stroke="#5a5450" stroke-width="1"/>
 <rect x="0" y="460" width="360" height="340" fill="#ece4dd"/><rect x="3.9" y="482" width="29.8" height="46" rx="5" fill="#ffffff"/><rect x="39.7" y="482" width="29.8" height="46" rx="5" fill="#ffffff"/><rect x="75.5" y="482" width="29.8" height="46" rx="5" fill="#ffffff"/><rect x="111.4" y="482" width="29.8" height="46" rx="5" fill="#ffffff"/><rect x="147.2" y="482" width="29.8" height="46" rx="5" fill="#ffffff"/><rect x="183" y="482" width="29.8" height="46" rx="5" fill="#ffffff"/><rect x="218.8" y="482" width="29.8" height="46" rx="5" fill="#ffffff"/><rect x="254.6" y="482" width="29.8" height="46" rx="5" fill="#ffffff"/><rect x="290.5" y="482" width="29.8" height="46" rx="5" fill="#ffffff"/><rect x="326.3" y="482" width="29.8" height="46" rx="5" fill="#ffffff"/><rect x="21.8" y="540" width="29.8" height="46" rx="5" fill="#ffffff"/><rect x="57.6" y="540" width="29.8" height="46" rx="5" fill="#ffffff"/><rect x="93.4" y="540" width="29.8" height="46" rx="5" fill="#ffffff"/><rect x="129.3" y="540" width="29.8" height="46" rx="5" fill="#ffffff"/><rect x="165.1" y="540" width="29.8" height="46" rx="5" fill="#ffffff"/><rect x="200.9" y="540" width="29.8" height="46" rx="5" fill="#ffffff"/><rect x="236.7" y="540" width="29.8" height="46" rx="5" fill="#ffffff"/><rect x="272.6" y="540" width="29.8" height="46" rx="5" fill="#ffffff"/><rect x="308.4" y="540" width="29.8" height="46" rx="5" fill="#ffffff"/><rect x="57.6" y="598" width="29.8" height="46" rx="5" fill="#ffffff"/><rect x="93.4" y="598" width="29.8" height="46" rx="5" fill="#ffffff"/><rect x="129.3" y="598" width="29.8" height="46" rx="5" fill="#ffffff"/><rect x="165.1" y="598" width="29.8" height="46" rx="5" fill="#ffffff"/><rect x="200.9" y="598" width="29.8" height="46" rx="5" fill="#ffffff"/><rect x="236.7" y="598" width="29.8" height="46" rx="5" fill="#ffffff"/><rect x="272.6" y="598" width="29.8" height="46" rx="5" fill="#ffffff"/><rect x="87.5" y="656" width="185" height="46" rx="5" fill="#ffffff"/></svg>
 
 <text x="1560" y="28" font-size="20" font-weight="600" class="n" fill="#25211d">Refused while writing</text>
@@ -240,20 +240,21 @@
 <style>.t{font-family:"Crimson Pro","Source Serif 4",Georgia,serif}.s{font-family:"Source Serif 4",Georgia,"DejaVu Serif",serif}.n{font-family:"Source Sans 3",Helvetica,Arial,"DejaVu Sans",sans-serif}.m{font-family:"Source Code Pro",Menlo,"DejaVu Sans Mono",monospace}</style>
 <defs><clipPath id="c0-4"><rect x="0" y="0" width="360" height="460"/></clipPath></defs>
 <rect width="360" height="800" fill="#fdf8f5"/>
-<g clip-path="url(#c0-4)"><rect x="21" y="-6.8" width="274" height="317.5" rx="8" fill="#ffffff" stroke="#f0c6c6" stroke-width="2"/></g>
-<text x="34" y="19.2" font-size="16" font-weight="600" fill="#5a5450" class="s" textLength="99.8" lengthAdjust="spacingAndGlyphs">SECRETARY</text>
-<text x="34" y="48.2" font-size="17.5" font-weight="600" fill="#5b0020" class="s" textLength="236.4" lengthAdjust="spacingAndGlyphs">A RENDERED ANSWER</text>
-<text x="240.9" y="82" font-size="13.3" fill="#5a5450" class="n" textLength="33.1" lengthAdjust="spacingAndGlyphs">Copy</text>
-<text x="34" y="116.7" font-size="16" fill="#25211d" class="s" textLength="72.9" lengthAdjust="spacingAndGlyphs">This turn is</text>
-<text x="110.9" y="116.7" font-size="16" font-weight="600" fill="#25211d" class="s" textLength="33.8" lengthAdjust="spacingAndGlyphs">typst</text>
-<text x="144.7" y="116.7" font-size="16" fill="#25211d" class="s" textLength="137.3" lengthAdjust="spacingAndGlyphs">, compiled to HTML.</text>
-<text x="240.9" y="150" font-size="13.3" fill="#5a5450" class="n" textLength="33.1" lengthAdjust="spacingAndGlyphs">Copy</text>
-<rect x="34" y="167.7" width="248" height="40" rx="8" fill="#f8e3e2"/>
+<g clip-path="url(#c0-4)"><rect x="21" y="-30.8" width="279.6" height="341.5" rx="8" fill="#ffffff" stroke="#f0c6c6" stroke-width="2"/></g>
+<g clip-path="url(#c0-4)"><text x="34" y="-3.8" font-size="16" font-weight="600" fill="#5a5450" class="s" textLength="93.6" lengthAdjust="spacingAndGlyphs">SECRETARY</text></g>
+<text x="34" y="24.2" font-size="17.5" font-weight="600" fill="#5b0020" class="s" textLength="229.3" lengthAdjust="spacingAndGlyphs">A RENDERED ANSWER</text>
+<text x="251.2" y="58" font-size="13.3" fill="#5a5450" class="n" textLength="28.4" lengthAdjust="spacingAndGlyphs">Copy</text>
+<text x="34" y="93.7" font-size="16" fill="#25211d" class="s" textLength="84.9" lengthAdjust="spacingAndGlyphs">This turn is</text>
+<text x="122.6" y="93.7" font-size="16" font-weight="600" fill="#25211d" class="s" textLength="38.8" lengthAdjust="spacingAndGlyphs">typst</text>
+<text x="161.4" y="93.7" font-size="16" fill="#25211d" class="s" textLength="97" lengthAdjust="spacingAndGlyphs">, compiled to</text>
+<text x="34" y="117.7" font-size="16" fill="#25211d" class="s" textLength="52.2" lengthAdjust="spacingAndGlyphs">HTML.</text>
+<text x="251.2" y="150" font-size="13.3" fill="#5a5450" class="n" textLength="28.4" lengthAdjust="spacingAndGlyphs">Copy</text>
+<rect x="34" y="167.7" width="253.6" height="40" rx="8" fill="#f8e3e2"/>
 <rect x="34" y="167.7" width="3" height="40" fill="#f0c6c6"/>
-<text x="49" y="192.7" font-size="16" fill="#5a5450" class="s" textLength="53.3" lengthAdjust="spacingAndGlyphs">A panel.</text>
-<text x="240.9" y="234" font-size="13.3" fill="#5a5450" class="n" textLength="33.1" lengthAdjust="spacingAndGlyphs">Copy</text>
-<text x="40" y="284" font-size="13.3" fill="#5a5450" class="n" textLength="35.1" lengthAdjust="spacingAndGlyphs">Reply</text>
-<text x="100.7" y="284" font-size="13.3" fill="#5a5450" class="n" textLength="12.9" lengthAdjust="spacingAndGlyphs">…</text>
+<text x="49" y="193.7" font-size="16" fill="#5a5450" class="s" textLength="61.3" lengthAdjust="spacingAndGlyphs">A panel.</text>
+<text x="251.2" y="234" font-size="13.3" fill="#5a5450" class="n" textLength="28.4" lengthAdjust="spacingAndGlyphs">Copy</text>
+<text x="40" y="284" font-size="13.3" fill="#5a5450" class="n" textLength="31.1" lengthAdjust="spacingAndGlyphs">Reply</text>
+<text x="97" y="284" font-size="13.3" fill="#5a5450" class="n" textLength="14" lengthAdjust="spacingAndGlyphs">…</text>
 <rect x="21" y="332.7" width="117.6" height="42" rx="22" fill="#ffffff" stroke="#7f7974" stroke-width="2"/>
 <text x="38" y="358.7" font-size="16" fill="#5b0020" class="n" textLength="83.6" lengthAdjust="spacingAndGlyphs">Regenerate</text>
 <rect x="148.6" y="332.7" width="126.5" height="42" rx="22" fill="#ffffff" stroke="#7f7974" stroke-width="2"/>
@@ -261,23 +262,89 @@
 <rect x="0" y="368" width="360" height="92" fill="#fdf8f5"/>
 <rect x="21" y="377" width="318" height="74" rx="26" fill="#ffffff" stroke="#7f7974" stroke-width="2"/>
 <svg x="35" y="415" width="22" height="22" viewBox="0 0 24 24"><path d="M19.5 11.5l-7.6 7.6a4.8 4.8 0 0 1-6.8-6.8l8.3-8.3a3.2 3.2 0 0 1 4.5 4.5l-8.3 8.3a1.6 1.6 0 0 1-2.3-2.3l7.6-7.6" fill="none" stroke="#5b0020" stroke-width="1.7" stroke-linecap="round"></path></svg>
-<text x="86" y="407" font-size="16" fill="#25211d" class="s" textLength="151.1" lengthAdjust="spacingAndGlyphs">And which of these can</text>
-<text x="86" y="431" font-size="16" fill="#25211d" class="s" textLength="34.7" lengthAdjust="spacingAndGlyphs">wait?</text>
+<text x="86" y="408" font-size="16" fill="#25211d" class="s" textLength="172.9" lengthAdjust="spacingAndGlyphs">And which of these can</text>
+<text x="86" y="432" font-size="16" fill="#25211d" class="s" textLength="38.5" lengthAdjust="spacingAndGlyphs">wait?</text>
 <rect x="292" y="404" width="44" height="44" rx="22" fill="#5b0020"/>
 <svg x="303" y="415" width="22" height="22" viewBox="0 0 24 24"><path d="M12 19V5.5" fill="none" stroke="#fefbfb" stroke-width="1.7" stroke-linecap="round"></path><path d="M6.5 11L12 5.5l5.5 5.5" fill="none" stroke="#fefbfb" stroke-width="1.7" stroke-linecap="round"></path></svg>
 <rect x="0" y="48" width="360" height="60.6" fill="#f8e3e2"/>
 <rect x="0" y="48" width="360" height="1" fill="#ac090e"/>
 <rect x="0" y="107.6" width="360" height="1" fill="#ac090e"/>
-<text x="16" y="72" font-size="13.3" fill="#ac090e" class="n" textLength="249" lengthAdjust="spacingAndGlyphs">Your answer to a card was refused: this</text>
-<text x="16" y="93.3" font-size="13.3" fill="#ac090e" class="n" textLength="220.3" lengthAdjust="spacingAndGlyphs">device may not answer cards here.</text>
-<text x="301.9" y="84.3" font-size="16" fill="#5b0020" class="n" textLength="42.1" lengthAdjust="spacingAndGlyphs">Show</text>
-<rect x="301.9" y="86.3" width="42.1" height="1" fill="#5b0020" opacity="1"/>
+<text x="16" y="72" font-size="13.3" fill="#ac090e" class="n" textLength="252.9" lengthAdjust="spacingAndGlyphs">Your answer to a card was refused: this device</text>
+<text x="16" y="93.3" font-size="13.3" fill="#ac090e" class="n" textLength="152.2" lengthAdjust="spacingAndGlyphs">may not answer cards here.</text>
+<text x="306.6" y="83.3" font-size="16" fill="#5b0020" class="n" textLength="37.4" lengthAdjust="spacingAndGlyphs">Show</text>
+<rect x="306.6" y="85.3" width="37.4" height="1" fill="#5b0020" opacity="1"/>
 <rect x="0" y="0" width="360" height="48" fill="#ffffff"/>
-<text x="16" y="29.8" font-size="16" fill="#5b0020" class="n" textLength="119.2" lengthAdjust="spacingAndGlyphs">‹ Conversations</text>
-<rect x="140.5" y="8.5" width="119" height="31" rx="16" fill="#f8e3e2" stroke="#ac090e" stroke-width="1"/>
-<rect x="156.9" y="20" width="8" height="8" rx="4" fill="#ac090e"/>
-<text x="171.9" y="28.3" font-size="13.3" fill="#ac090e" class="n" textLength="57.5" lengthAdjust="spacingAndGlyphs">1 refused</text>
-<text x="236.4" y="28.3" font-size="13.3" fill="#ac090e" class="n" textLength="6.7" lengthAdjust="spacingAndGlyphs">▾</text>
+<text x="16" y="29" font-size="16" fill="#5b0020" class="n" textLength="103" lengthAdjust="spacingAndGlyphs">‹ Conversations</text>
+<rect x="148.5" y="8.5" width="111" height="31" rx="16" fill="#f8e3e2" stroke="#ac090e" stroke-width="1"/>
+<rect x="164.1" y="20" width="8" height="8" rx="4" fill="#ac090e"/>
+<text x="179.1" y="28.3" font-size="13.3" fill="#ac090e" class="n" textLength="51.1" lengthAdjust="spacingAndGlyphs">1 refused</text>
+<text x="237.2" y="28.3" font-size="13.3" fill="#ac090e" class="n" textLength="6.7" lengthAdjust="spacingAndGlyphs">▾</text>
 <rect x="0" y="460" width="360" height="340" fill="#ece4dd"/><rect x="3.9" y="482" width="29.8" height="46" rx="5" fill="#ffffff"/><rect x="39.7" y="482" width="29.8" height="46" rx="5" fill="#ffffff"/><rect x="75.5" y="482" width="29.8" height="46" rx="5" fill="#ffffff"/><rect x="111.4" y="482" width="29.8" height="46" rx="5" fill="#ffffff"/><rect x="147.2" y="482" width="29.8" height="46" rx="5" fill="#ffffff"/><rect x="183" y="482" width="29.8" height="46" rx="5" fill="#ffffff"/><rect x="218.8" y="482" width="29.8" height="46" rx="5" fill="#ffffff"/><rect x="254.6" y="482" width="29.8" height="46" rx="5" fill="#ffffff"/><rect x="290.5" y="482" width="29.8" height="46" rx="5" fill="#ffffff"/><rect x="326.3" y="482" width="29.8" height="46" rx="5" fill="#ffffff"/><rect x="21.8" y="540" width="29.8" height="46" rx="5" fill="#ffffff"/><rect x="57.6" y="540" width="29.8" height="46" rx="5" fill="#ffffff"/><rect x="93.4" y="540" width="29.8" height="46" rx="5" fill="#ffffff"/><rect x="129.3" y="540" width="29.8" height="46" rx="5" fill="#ffffff"/><rect x="165.1" y="540" width="29.8" height="46" rx="5" fill="#ffffff"/><rect x="200.9" y="540" width="29.8" height="46" rx="5" fill="#ffffff"/><rect x="236.7" y="540" width="29.8" height="46" rx="5" fill="#ffffff"/><rect x="272.6" y="540" width="29.8" height="46" rx="5" fill="#ffffff"/><rect x="308.4" y="540" width="29.8" height="46" rx="5" fill="#ffffff"/><rect x="57.6" y="598" width="29.8" height="46" rx="5" fill="#ffffff"/><rect x="93.4" y="598" width="29.8" height="46" rx="5" fill="#ffffff"/><rect x="129.3" y="598" width="29.8" height="46" rx="5" fill="#ffffff"/><rect x="165.1" y="598" width="29.8" height="46" rx="5" fill="#ffffff"/><rect x="200.9" y="598" width="29.8" height="46" rx="5" fill="#ffffff"/><rect x="236.7" y="598" width="29.8" height="46" rx="5" fill="#ffffff"/><rect x="272.6" y="598" width="29.8" height="46" rx="5" fill="#ffffff"/><rect x="87.5" y="656" width="185" height="46" rx="5" fill="#ffffff"/></svg>
+
+<text x="1944" y="28" font-size="20" font-weight="600" class="n" fill="#25211d">Refused and read, and offline</text>
+<svg x="1944" y="44" xmlns="http://www.w3.org/2000/svg" width="360" height="800" viewBox="0 0 360 800">
+<style>.t{font-family:"Crimson Pro","Source Serif 4",Georgia,serif}.s{font-family:"Source Serif 4",Georgia,"DejaVu Serif",serif}.n{font-family:"Source Sans 3",Helvetica,Arial,"DejaVu Sans",sans-serif}.m{font-family:"Source Code Pro",Menlo,"DejaVu Sans Mono",monospace}</style>
+<defs><clipPath id="c0-5"><rect x="0" y="0" width="360" height="800"/></clipPath></defs>
+<rect width="360" height="800" fill="#fdf8f5"/>
+<rect x="20" y="64" width="320" height="153.5" rx="8" fill="#ffffff"/>
+<text x="36" y="98" font-size="17.5" font-weight="600" fill="#25211d" class="s" textLength="131.7" lengthAdjust="spacingAndGlyphs">Pack for the trip</text>
+<text x="36" y="128.5" font-size="16" fill="#5a5450" class="m" textLength="86.7" lengthAdjust="spacingAndGlyphs">pack-bags</text>
+<text x="36" y="161.5" font-size="16" font-weight="600" fill="#5a5450" class="s" textLength="48.3" lengthAdjust="spacingAndGlyphs">OPEN</text>
+<text x="117" y="161.5" font-size="16" font-weight="600" fill="#5a5450" class="s" textLength="108.2" lengthAdjust="spacingAndGlyphs">1 OF 2 DONE</text>
+<text x="36" y="185.5" font-size="16" font-weight="600" fill="#5b0020" class="s" textLength="53.6" lengthAdjust="spacingAndGlyphs">HOME</text>
+<rect x="36" y="187.5" width="53.6" height="1" fill="#5b0020" opacity="1"/>
+<svg x="36" y="201.5" width="286" height="4" viewBox="0 0 286 4"><line x1="2" y1="2" x2="100%" y2="2" fill="none" stroke-width="4" stroke-linecap="round" stroke-dasharray="4 8" stroke="#f0c6c6"></line></svg>
+<text x="28" y="383.5" font-size="16" font-weight="600" fill="#5b0020" class="n" textLength="27.5" lengthAdjust="spacingAndGlyphs">Edit</text>
+<rect x="21" y="417.5" width="318" height="46" rx="8" fill="#ffffff" stroke="#f0c6c6" stroke-width="2"/>
+<text x="36" y="445.5" font-size="16" font-weight="600" fill="#5b0020" class="n" textLength="69.8" lengthAdjust="spacingAndGlyphs">Defer to…</text>
+<rect x="21" y="481.5" width="318" height="130" rx="8" fill="#ffffff" stroke="#f0c6c6" stroke-width="2"/>
+<text x="36" y="509.5" font-size="16" font-weight="600" fill="#5b0020" class="n" textLength="40.2" lengthAdjust="spacingAndGlyphs">Detail</text>
+<text x="36" y="552.5" font-size="16" fill="#25211d" class="s" textLength="37.5" lengthAdjust="spacingAndGlyphs">After</text>
+<text x="77.2" y="552.5" font-size="16" fill="#5b0020" class="s" textLength="67.1" lengthAdjust="spacingAndGlyphs">the flight</text>
+<rect x="77.2" y="554.5" width="67.1" height="1" fill="#5b0020" opacity="1"/>
+<text x="148.1" y="552.5" font-size="16" fill="#25211d" class="s" textLength="143.2" lengthAdjust="spacingAndGlyphs">is booked. Weights:</text>
+<text x="36" y="576.5" font-size="16" fill="#5b0020" class="s" textLength="119.4" lengthAdjust="spacingAndGlyphs">example.invalid</text>
+<rect x="36" y="578.5" width="119.4" height="1" fill="#5b0020" opacity="1"/>
+<text x="159.1" y="576.5" font-size="16" fill="#25211d" class="s" textLength="146.6" lengthAdjust="spacingAndGlyphs">— the airline’s page.</text>
+<g clip-path="url(#c0-5)"><rect x="20.5" y="637" width="319" height="212.9" rx="12" fill="#f1f6fc" stroke="#cfe0f6" stroke-width="1"/></g>
+<text x="109.2" y="668.5" font-size="13.3" font-weight="600" font-style="italic" fill="#033975" class="n" textLength="141.5" lengthAdjust="spacingAndGlyphs">Why this number, 86.0%</text>
+<text x="37" y="700.8" font-size="16" fill="#25211d" class="s" textLength="272" lengthAdjust="spacingAndGlyphs">86.0%: one part, moved by the other.</text>
+<g clip-path="url(#c0-5)"><rect x="37" y="714.8" width="1" height="118.6" fill="#f0c6c6"/></g>
+<text x="52" y="729.8" font-size="13.3" fill="#25211d" class="n" textLength="256.7" lengthAdjust="spacingAndGlyphs">Moved by: 72.0%, the same whatever the date.</text>
+<text x="52" y="755.1" font-size="13.3" fill="#25211d" class="n" textLength="261.3" lengthAdjust="spacingAndGlyphs">What it moves: 50.0%. The lowest part pulls the</text>
+<text x="52" y="776.5" font-size="13.3" fill="#25211d" class="n" textLength="45.7" lengthAdjust="spacingAndGlyphs">hardest.</text>
+<g clip-path="url(#c0-5)"><rect x="52" y="786.8" width="1" height="46.6" fill="#f0c6c6"/></g>
+<g clip-path="url(#c0-5)"><text x="67" y="801.8" font-size="13.3" fill="#25211d" class="n" textLength="235.6" lengthAdjust="spacingAndGlyphs">Part 1: 50.0%, the same whatever the date.</text></g>
+<g transform="rotate(45 97.8 155.5)"><rect x="94.3" y="152" width="7" height="7" rx="2.4" fill="#f8e3e2" stroke="#e0a7a9" stroke-width="1"/></g>
+<g transform="rotate(-45 316.6 440.5)"><rect x="318.6" y="436.5" width="2" height="8" fill="#7f7974"/></g>
+<g transform="rotate(-45 316.6 440.5)"><rect x="312.6" y="442.5" width="8" height="2" fill="#7f7974"/></g>
+<g transform="rotate(45 318.4 501.1)"><rect x="320.4" y="497.1" width="2" height="8" fill="#7f7974"/></g>
+<g transform="rotate(45 318.4 501.1)"><rect x="314.4" y="503.1" width="8" height="2" fill="#7f7974"/></g>
+<rect x="20" y="233.5" width="320" height="113" fill="#fdf8f5"/>
+<rect x="20" y="345.5" width="320" height="1" fill="#f0c6c6"/>
+<rect x="21" y="242.5" width="149" height="42" rx="22" fill="#5b0020" stroke="#5b0020" stroke-width="2"/>
+<text x="77.6" y="268.5" font-size="16" font-weight="600" fill="#fefbfb" class="n" textLength="35.9" lengthAdjust="spacingAndGlyphs">Done</text>
+<rect x="180" y="242.5" width="159" height="42" rx="22" fill="none" stroke="#7f7974" stroke-width="2"/>
+<text x="236.5" y="268.5" font-size="16" font-weight="600" fill="#5b0020" class="n" textLength="45.9" lengthAdjust="spacingAndGlyphs">Cancel</text>
+<rect x="20" y="293.5" width="320" height="44" rx="8" fill="#ffffff"/>
+<text x="36" y="321.5" font-size="16" fill="#5a5450" class="s" textLength="134.8" lengthAdjust="spacingAndGlyphs">Why, or what next</text>
+<rect x="0" y="0" width="360" height="48" fill="#ffffff"/>
+<text x="16" y="29" font-size="16" fill="#5b0020" class="n" textLength="59.8" lengthAdjust="spacingAndGlyphs">‹ Briefing</text>
+<rect x="148.5" y="8.5" width="111" height="31" rx="16" fill="#f8e3e2" stroke="#ac090e" stroke-width="1"/>
+<text x="179.1" y="28.3" font-size="13.3" fill="#ac090e" class="n" textLength="51.1" lengthAdjust="spacingAndGlyphs">1 refused</text>
+<text x="237.2" y="28.3" font-size="13.3" fill="#ac090e" class="n" textLength="6.7" lengthAdjust="spacingAndGlyphs">▾</text>
+<text x="280.5" y="29" font-size="16" fill="#5b0020" class="n" textLength="63.5" lengthAdjust="spacingAndGlyphs">Secretary</text>
+<rect x="164.6" y="20.5" width="7" height="7" rx="4" fill="none" stroke="#5a5450" stroke-width="1"/>
+<g transform="rotate(-45 168.1 24)"><rect x="161.1" y="23" width="14" height="2" fill="#5a5450"/></g>
+<rect x="0" y="743" width="360" height="57" fill="#ffffff"/>
+<rect x="0" y="743" width="360" height="1" fill="#f0c6c6"/>
+<text x="14" y="780.8" font-size="16" fill="#5a5450" class="s" textLength="44.1" lengthAdjust="spacingAndGlyphs">Todos</text>
+<text x="79.4" y="780.8" font-size="16" fill="#5a5450" class="s" textLength="43.5" lengthAdjust="spacingAndGlyphs">Inbox</text>
+<text x="127.7" y="781" font-size="16" font-weight="600" fill="#5b0020" class="s" textLength="9" lengthAdjust="spacingAndGlyphs">9</text>
+<text x="144.6" y="780.8" font-size="16" fill="#5a5450" class="s" textLength="70.7" lengthAdjust="spacingAndGlyphs">Secretary</text>
+<text x="221.5" y="780.8" font-size="16" font-weight="600" fill="#5b0020" class="s" textLength="61.1" lengthAdjust="spacingAndGlyphs">Briefing</text>
+<g transform="rotate(45 252 752)"><rect x="248.5" y="748.5" width="7" height="7" rx="2.4" fill="#f8e3e2" stroke="#e0a7a9" stroke-width="1"/></g>
+<text x="304.9" y="779.8" font-size="16" font-weight="600" fill="#5a5450" class="n" textLength="38.2" lengthAdjust="spacingAndGlyphs">More</text>
+</svg>
 
 </svg>

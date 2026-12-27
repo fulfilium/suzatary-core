@@ -7,61 +7,61 @@
 <rect width="1280" height="800" fill="#110c0d"/>
 <rect x="16" y="70" width="1248" height="85.3" rx="8" fill="#2e181c"/>
 <rect x="16" y="70" width="3" height="85.3" fill="#e8b5b6"/>
-<text x="45.1" y="93" font-size="13.3" fill="#eee5e6" class="n" textLength="57.5" lengthAdjust="spacingAndGlyphs">1 refused</text>
-<text x="71" y="127.6" font-size="13.3" fill="#eee5e6" class="n" textLength="509.7" lengthAdjust="spacingAndGlyphs">Your answer to a card: the box refused it: this device may not answer cards here.</text>
-<text x="584.5" y="127.6" font-size="13.3" fill="#e8b5b6" class="n" textLength="34" lengthAdjust="spacingAndGlyphs">Open</text>
-<rect x="584.5" y="129.6" width="34" height="1" fill="#e8b5b6" opacity="1"/>
+<text x="45.1" y="93" font-size="13.3" fill="#eee5e6" class="n" textLength="51.1" lengthAdjust="spacingAndGlyphs">1 refused</text>
+<text x="71" y="127.6" font-size="13.3" fill="#eee5e6" class="n" textLength="441.3" lengthAdjust="spacingAndGlyphs">Your answer to a card: the box refused it: this device may not answer cards here.</text>
+<text x="515" y="127.6" font-size="13.3" fill="#e8b5b6" class="n" textLength="30.2" lengthAdjust="spacingAndGlyphs">Open</text>
+<rect x="515" y="129.6" width="30.2" height="1" fill="#e8b5b6" opacity="1"/>
 <rect x="240" y="175.3" width="800" height="77.2" rx="8" fill="#211b1c"/>
-<text x="256" y="219.3" font-size="33.2" font-weight="600" fill="#eee5e6" class="t" textLength="83" lengthAdjust="spacingAndGlyphs">Inbox</text>
+<text x="256" y="219.3" font-size="33.2" font-weight="600" fill="#eee5e6" class="t" textLength="79.7" lengthAdjust="spacingAndGlyphs">Inbox</text>
 <svg x="256" y="236.4" width="766" height="4" viewBox="0 0 766 4"><line x1="2" y1="2" x2="100%" y2="2" fill="none" stroke-width="4" stroke-linecap="round" stroke-dasharray="4 8" stroke="#5b2832"></line></svg>
-<text x="240" y="283.4" font-size="13.3" fill="#d7ced0" class="n" textLength="227.5" lengthAdjust="spacingAndGlyphs">8 waiting on you, and 2 setup steps.</text>
-<rect x="240.5" y="306.3" width="799" height="235" rx="8" fill="#211b1c" stroke="#e8b5b6" stroke-width="1"/>
-<text x="253" y="333.8" font-size="16" font-weight="600" fill="#e8b5b6" class="s" textLength="180.5" lengthAdjust="spacingAndGlyphs">PROPOSED CHANGES</text>
-<rect x="442" y="318.3" width="56.7" height="22.3" rx="11.7" fill="none" stroke="#5b2832" stroke-width="1"/>
-<text x="450.5" y="333.8" font-size="13.3" fill="#d7ced0" class="n" textLength="39.7" lengthAdjust="spacingAndGlyphs">Triage</text>
-<rect x="844.3" y="340.1" width="182.7" height="1" fill="#d7ced0"/>
-<text x="844.3" y="333.8" font-size="13.3" fill="#d7ced0" class="n" textLength="182.7" lengthAdjust="spacingAndGlyphs">Proposed by the triage agent</text>
-<text x="253" y="366.1" font-size="16" fill="#eee5e6" class="s" textLength="356.8" lengthAdjust="spacingAndGlyphs">A message asks for this. A later message says it is done.</text>
-<text x="253" y="396.1" font-size="13.3" fill="#d7ced0" class="n" textLength="587.8" lengthAdjust="spacingAndGlyphs">Replaces an earlier card: the first 1 of these were asked before, the rows marked new are not.</text>
-<text x="253" y="418.4" font-size="16" font-weight="600" fill="#eee5e6" class="s" textLength="257.1" lengthAdjust="spacingAndGlyphs">add renewlease · complete renewlease</text>
-<text x="253" y="460.8" font-size="16" font-weight="600" fill="#d7ced0" class="n" textLength="53.1" lengthAdjust="spacingAndGlyphs">Details</text>
-<text x="253" y="513.8" font-size="16" fill="#d0a688" class="s" textLength="386.1" lengthAdjust="spacingAndGlyphs">Not taken by the box: this device may not answer cards here</text>
-<rect x="656.1" y="487.8" width="96.7" height="42" rx="22" fill="#a84b59" stroke="#a84b59" stroke-width="2"/>
-<text x="673.1" y="514.8" font-size="16" font-weight="600" fill="#fefbfb" class="n" textLength="62.7" lengthAdjust="spacingAndGlyphs">Confirm</text>
-<rect x="770.8" y="487.8" width="94.7" height="42" rx="22" fill="none" stroke="#aea5a6" stroke-width="2"/>
-<text x="787.8" y="514.8" font-size="16" font-weight="600" fill="#d7ced0" class="n" textLength="60.7" lengthAdjust="spacingAndGlyphs">Dismiss</text>
-<rect x="883.5" y="487.8" width="77.4" height="42" rx="22" fill="none" stroke="#aea5a6" stroke-width="2"/>
-<text x="900.5" y="514.8" font-size="16" font-weight="600" fill="#d7ced0" class="n" textLength="43.4" lengthAdjust="spacingAndGlyphs">Reply</text>
-<g clip-path="url(#c0-0)"><rect x="240.5" y="554.3" width="799" height="357.3" rx="8" fill="#211b1c" stroke="#e8b5b6" stroke-width="1"/></g>
-<text x="253" y="581.8" font-size="16" font-weight="600" fill="#e8b5b6" class="s" textLength="335" lengthAdjust="spacingAndGlyphs">STORE THE CODING ROUTINE'S TOKEN</text>
-<rect x="960.5" y="588.1" width="66.5" height="1" fill="#d7ced0"/>
-<text x="960.5" y="581.8" font-size="13.3" fill="#d7ced0" class="n" textLength="66.5" lengthAdjust="spacingAndGlyphs">Secret ask</text>
-<text x="253" y="614.1" font-size="16" fill="#eee5e6" class="s" textLength="381.2" lengthAdjust="spacingAndGlyphs">this deployment declares the key and it does not resolve yet</text>
-<rect x="253" y="629.1" width="774" height="40" rx="8" fill="#2e181c"/>
-<text x="263" y="654.1" font-size="16" fill="#eee5e6" class="s" textLength="345.2" lengthAdjust="spacingAndGlyphs">On the routine's page, generate its API trigger's token.</text>
-<rect x="254" y="670.1" width="147.3" height="42" rx="22" fill="none" stroke="#aea5a6" stroke-width="2"/>
-<text x="271" y="697.1" font-size="16" font-weight="600" fill="#e8b5b6" class="n" textLength="113.3" lengthAdjust="spacingAndGlyphs">Where to get it</text>
-<rect x="271" y="699.1" width="113.3" height="1" fill="#e8b5b6" opacity="1"/>
-<text x="253" y="749.1" font-size="16" font-weight="600" fill="#d7ced0" class="n" textLength="53.1" lengthAdjust="spacingAndGlyphs">Details</text>
-<text x="253" y="792.1" font-size="16" font-weight="600" fill="#eee5e6" class="s" textLength="182.4" lengthAdjust="spacingAndGlyphs">The coding routine's token</text>
-<g transform="rotate(-45 1019.6 454.8)"><rect x="1021.6" y="450.8" width="2" height="8" fill="#aea5a6"/></g>
-<g transform="rotate(-45 1019.6 454.8)"><rect x="1015.6" y="456.8" width="8" height="2" fill="#aea5a6"/></g>
-<g transform="rotate(-45 1019.6 743.1)"><rect x="1021.6" y="739.1" width="2" height="8" fill="#aea5a6"/></g>
-<g transform="rotate(-45 1019.6 743.1)"><rect x="1015.6" y="745.1" width="8" height="2" fill="#aea5a6"/></g>
+<text x="240" y="283.4" font-size="13.3" fill="#d7ced0" class="n" textLength="196.8" lengthAdjust="spacingAndGlyphs">8 waiting on you, and 2 setup steps.</text>
+<rect x="240.5" y="306.3" width="799" height="236" rx="8" fill="#211b1c" stroke="#e8b5b6" stroke-width="1"/>
+<text x="253" y="334.8" font-size="16" font-weight="600" fill="#e8b5b6" class="s" textLength="173.7" lengthAdjust="spacingAndGlyphs">PROPOSED CHANGES</text>
+<rect x="435.2" y="319.3" width="51.3" height="22.3" rx="11.7" fill="none" stroke="#5b2832" stroke-width="1"/>
+<text x="443.7" y="334.8" font-size="13.3" fill="#d7ced0" class="n" textLength="34.3" lengthAdjust="spacingAndGlyphs">Triage</text>
+<rect x="867" y="341.1" width="160" height="1" fill="#d7ced0"/>
+<text x="867" y="334.8" font-size="13.3" fill="#d7ced0" class="n" textLength="160" lengthAdjust="spacingAndGlyphs">Proposed by the triage agent</text>
+<text x="253" y="368.1" font-size="16" fill="#eee5e6" class="s" textLength="407.1" lengthAdjust="spacingAndGlyphs">A message asks for this. A later message says it is done.</text>
+<text x="253" y="397.1" font-size="13.3" fill="#d7ced0" class="n" textLength="511.4" lengthAdjust="spacingAndGlyphs">Replaces an earlier card: the first 1 of these were asked before, the rows marked new are not.</text>
+<text x="253" y="420.4" font-size="16" font-weight="600" fill="#eee5e6" class="s" textLength="288.5" lengthAdjust="spacingAndGlyphs">add renewlease · complete renewlease</text>
+<text x="253" y="460.8" font-size="16" font-weight="600" fill="#d7ced0" class="n" textLength="47.1" lengthAdjust="spacingAndGlyphs">Details</text>
+<text x="253" y="515.8" font-size="16" fill="#d0a688" class="s" textLength="445.4" lengthAdjust="spacingAndGlyphs">Not taken by the box: this device may not answer cards here</text>
+<rect x="715.4" y="488.8" width="89.7" height="42" rx="22" fill="#a84b59" stroke="#a84b59" stroke-width="2"/>
+<text x="732.4" y="514.8" font-size="16" font-weight="600" fill="#fefbfb" class="n" textLength="55.7" lengthAdjust="spacingAndGlyphs">Confirm</text>
+<rect x="823.1" y="488.8" width="86.6" height="42" rx="22" fill="none" stroke="#aea5a6" stroke-width="2"/>
+<text x="840.1" y="514.8" font-size="16" font-weight="600" fill="#d7ced0" class="n" textLength="52.6" lengthAdjust="spacingAndGlyphs">Dismiss</text>
+<rect x="927.6" y="488.8" width="72.7" height="42" rx="22" fill="none" stroke="#aea5a6" stroke-width="2"/>
+<text x="944.6" y="514.8" font-size="16" font-weight="600" fill="#d7ced0" class="n" textLength="38.7" lengthAdjust="spacingAndGlyphs">Reply</text>
+<g clip-path="url(#c0-0)"><rect x="240.5" y="555.3" width="799" height="358.3" rx="8" fill="#211b1c" stroke="#e8b5b6" stroke-width="1"/></g>
+<text x="253" y="583.8" font-size="16" font-weight="600" fill="#e8b5b6" class="s" textLength="319.2" lengthAdjust="spacingAndGlyphs">STORE THE CODING ROUTINE'S TOKEN</text>
+<rect x="970.1" y="590.1" width="56.9" height="1" fill="#d7ced0"/>
+<text x="970.1" y="583.8" font-size="13.3" fill="#d7ced0" class="n" textLength="56.9" lengthAdjust="spacingAndGlyphs">Secret ask</text>
+<text x="253" y="617.1" font-size="16" fill="#eee5e6" class="s" textLength="440.9" lengthAdjust="spacingAndGlyphs">this deployment declares the key and it does not resolve yet</text>
+<rect x="253" y="631.1" width="774" height="40" rx="8" fill="#2e181c"/>
+<text x="263" y="657.1" font-size="16" fill="#eee5e6" class="s" textLength="396.2" lengthAdjust="spacingAndGlyphs">On the routine's page, generate its API trigger's token.</text>
+<rect x="254" y="672.1" width="133.4" height="42" rx="22" fill="none" stroke="#aea5a6" stroke-width="2"/>
+<text x="271" y="698.1" font-size="16" font-weight="600" fill="#e8b5b6" class="n" textLength="99.4" lengthAdjust="spacingAndGlyphs">Where to get it</text>
+<rect x="271" y="700.1" width="99.4" height="1" fill="#e8b5b6" opacity="1"/>
+<text x="253" y="750.1" font-size="16" font-weight="600" fill="#d7ced0" class="n" textLength="47.1" lengthAdjust="spacingAndGlyphs">Details</text>
+<text x="253" y="795.1" font-size="16" font-weight="600" fill="#eee5e6" class="s" textLength="200.5" lengthAdjust="spacingAndGlyphs">The coding routine's token</text>
+<g transform="rotate(-45 1019.6 455.8)"><rect x="1021.6" y="451.8" width="2" height="8" fill="#aea5a6"/></g>
+<g transform="rotate(-45 1019.6 455.8)"><rect x="1015.6" y="457.8" width="8" height="2" fill="#aea5a6"/></g>
+<g transform="rotate(-45 1019.6 745.1)"><rect x="1021.6" y="741.1" width="2" height="8" fill="#aea5a6"/></g>
+<g transform="rotate(-45 1019.6 745.1)"><rect x="1015.6" y="747.1" width="8" height="2" fill="#aea5a6"/></g>
 <rect x="0" y="0" width="1280" height="66" fill="#211b1c"/>
-<text x="16" y="41" font-size="16" fill="#e8b5b6" class="s" textLength="99.3" lengthAdjust="spacingAndGlyphs">SUZATARY</text>
+<text x="16" y="42" font-size="16" fill="#e8b5b6" class="s" textLength="97.1" lengthAdjust="spacingAndGlyphs">SUZATARY</text>
 <rect x="1254.4" y="31.2" width="9.6" height="9.6" rx="4.8" fill="#e8b5b6"/>
-<text x="147.3" y="40.8" font-size="16" fill="#d7ced0" class="s" textLength="38.9" lengthAdjust="spacingAndGlyphs">Todos</text>
-<text x="210.2" y="40.8" font-size="16" font-weight="600" fill="#e8b5b6" class="s" textLength="40" lengthAdjust="spacingAndGlyphs">Inbox</text>
-<text x="255" y="41" font-size="16" font-weight="600" fill="#e8b5b6" class="s" textLength="16" lengthAdjust="spacingAndGlyphs">10</text>
-<g transform="rotate(45 240.6 22)"><rect x="237.1" y="18.5" width="7" height="7" rx="2.4" fill="#2e181c" stroke="#953c4b" stroke-width="1"/></g>
-<text x="295" y="40.8" font-size="16" fill="#d7ced0" class="s" textLength="60.4" lengthAdjust="spacingAndGlyphs">Secretary</text>
-<text x="379.5" y="40.8" font-size="16" fill="#d7ced0" class="s" textLength="53.3" lengthAdjust="spacingAndGlyphs">Briefing</text>
-<text x="456.8" y="40.8" font-size="16" fill="#d7ced0" class="s" textLength="30.2" lengthAdjust="spacingAndGlyphs">Mail</text>
-<text x="511" y="40.8" font-size="16" fill="#d7ced0" class="s" textLength="57.8" lengthAdjust="spacingAndGlyphs">Calendar</text>
-<text x="592.8" y="40.8" font-size="16" fill="#d7ced0" class="s" textLength="51.6" lengthAdjust="spacingAndGlyphs">Settings</text>
-<text x="668.3" y="40.8" font-size="16" fill="#d7ced0" class="s" textLength="40" lengthAdjust="spacingAndGlyphs">About</text>
-<text x="732.3" y="40.8" font-size="16" font-weight="600" fill="#d7ced0" class="n" textLength="38.2" lengthAdjust="spacingAndGlyphs">More</text>
+<text x="145.1" y="41.8" font-size="16" fill="#d7ced0" class="s" textLength="44.1" lengthAdjust="spacingAndGlyphs">Todos</text>
+<text x="213.2" y="41.8" font-size="16" font-weight="600" fill="#e8b5b6" class="s" textLength="44.4" lengthAdjust="spacingAndGlyphs">Inbox</text>
+<text x="262.4" y="42" font-size="16" font-weight="600" fill="#e8b5b6" class="s" textLength="17.9" lengthAdjust="spacingAndGlyphs">10</text>
+<g transform="rotate(45 246.8 22)"><rect x="243.3" y="18.5" width="7" height="7" rx="2.4" fill="#2e181c" stroke="#953c4b" stroke-width="1"/></g>
+<text x="304.3" y="41.8" font-size="16" fill="#d7ced0" class="s" textLength="70.7" lengthAdjust="spacingAndGlyphs">Secretary</text>
+<text x="399" y="41.8" font-size="16" fill="#d7ced0" class="s" textLength="59.8" lengthAdjust="spacingAndGlyphs">Briefing</text>
+<text x="482.8" y="41.8" font-size="16" fill="#d7ced0" class="s" textLength="33.2" lengthAdjust="spacingAndGlyphs">Mail</text>
+<text x="540" y="41.8" font-size="16" fill="#d7ced0" class="s" textLength="67.5" lengthAdjust="spacingAndGlyphs">Calendar</text>
+<text x="631.5" y="41.8" font-size="16" fill="#d7ced0" class="s" textLength="59.3" lengthAdjust="spacingAndGlyphs">Settings</text>
+<text x="714.8" y="41.8" font-size="16" fill="#d7ced0" class="s" textLength="45.2" lengthAdjust="spacingAndGlyphs">About</text>
+<text x="784" y="40.8" font-size="16" font-weight="600" fill="#d7ced0" class="n" textLength="38.2" lengthAdjust="spacingAndGlyphs">More</text>
 <rect x="1110.4" y="24" width="112" height="24" rx="12" fill="#110c0d"/>
 <text x="1129.9" y="41" font-size="16" font-weight="600" fill="#e8b5b6" class="n" textLength="73" lengthAdjust="spacingAndGlyphs">Secretary</text>
 </svg>
@@ -72,74 +72,74 @@
 <defs><clipPath id="c0-1"><rect x="0" y="0" width="1280" height="800"/></clipPath></defs>
 <rect width="1280" height="800" fill="#110c0d"/>
 <rect x="240" y="82" width="800" height="77.2" rx="8" fill="#211b1c"/>
-<text x="256" y="126" font-size="33.2" font-weight="600" fill="#eee5e6" class="t" textLength="83" lengthAdjust="spacingAndGlyphs">Inbox</text>
+<text x="256" y="126" font-size="33.2" font-weight="600" fill="#eee5e6" class="t" textLength="79.7" lengthAdjust="spacingAndGlyphs">Inbox</text>
 <svg x="256" y="143.2" width="766" height="4" viewBox="0 0 766 4"><line x1="2" y1="2" x2="100%" y2="2" fill="none" stroke-width="4" stroke-linecap="round" stroke-dasharray="4 8" stroke="#5b2832"></line></svg>
-<text x="240" y="190.2" font-size="13.3" fill="#d7ced0" class="n" textLength="227.5" lengthAdjust="spacingAndGlyphs">8 waiting on you, and 2 setup steps.</text>
-<rect x="240.5" y="213" width="799" height="235" rx="8" fill="#211b1c" stroke="#e8b5b6" stroke-width="1"/>
-<text x="253" y="240.5" font-size="16" font-weight="600" fill="#e8b5b6" class="s" textLength="180.5" lengthAdjust="spacingAndGlyphs">PROPOSED CHANGES</text>
-<rect x="442" y="225" width="56.7" height="22.3" rx="11.7" fill="none" stroke="#5b2832" stroke-width="1"/>
-<text x="450.5" y="240.5" font-size="13.3" fill="#d7ced0" class="n" textLength="39.7" lengthAdjust="spacingAndGlyphs">Triage</text>
-<rect x="844.3" y="246.8" width="182.7" height="1" fill="#d7ced0"/>
-<text x="844.3" y="240.5" font-size="13.3" fill="#d7ced0" class="n" textLength="182.7" lengthAdjust="spacingAndGlyphs">Proposed by the triage agent</text>
-<text x="253" y="272.8" font-size="16" fill="#eee5e6" class="s" textLength="356.8" lengthAdjust="spacingAndGlyphs">A message asks for this. A later message says it is done.</text>
-<text x="253" y="302.8" font-size="13.3" fill="#d7ced0" class="n" textLength="587.8" lengthAdjust="spacingAndGlyphs">Replaces an earlier card: the first 1 of these were asked before, the rows marked new are not.</text>
-<text x="253" y="325.1" font-size="16" font-weight="600" fill="#eee5e6" class="s" textLength="257.1" lengthAdjust="spacingAndGlyphs">add renewlease · complete renewlease</text>
-<text x="253" y="367.5" font-size="16" font-weight="600" fill="#d7ced0" class="n" textLength="53.1" lengthAdjust="spacingAndGlyphs">Details</text>
-<text x="253" y="420.5" font-size="16" fill="#d0a688" class="s" textLength="386.1" lengthAdjust="spacingAndGlyphs">Not taken by the box: this device may not answer cards here</text>
-<rect x="656.1" y="394.5" width="96.7" height="42" rx="22" fill="#a84b59" stroke="#a84b59" stroke-width="2"/>
-<text x="673.1" y="421.5" font-size="16" font-weight="600" fill="#fefbfb" class="n" textLength="62.7" lengthAdjust="spacingAndGlyphs">Confirm</text>
-<rect x="770.8" y="394.5" width="94.7" height="42" rx="22" fill="none" stroke="#aea5a6" stroke-width="2"/>
-<text x="787.8" y="421.5" font-size="16" font-weight="600" fill="#d7ced0" class="n" textLength="60.7" lengthAdjust="spacingAndGlyphs">Dismiss</text>
-<rect x="883.5" y="394.5" width="77.4" height="42" rx="22" fill="none" stroke="#aea5a6" stroke-width="2"/>
-<text x="900.5" y="421.5" font-size="16" font-weight="600" fill="#d7ced0" class="n" textLength="43.4" lengthAdjust="spacingAndGlyphs">Reply</text>
-<g clip-path="url(#c0-1)"><rect x="240.5" y="461" width="799" height="357.3" rx="8" fill="#211b1c" stroke="#e8b5b6" stroke-width="1"/></g>
-<text x="253" y="488.5" font-size="16" font-weight="600" fill="#e8b5b6" class="s" textLength="335" lengthAdjust="spacingAndGlyphs">STORE THE CODING ROUTINE'S TOKEN</text>
-<rect x="960.5" y="494.8" width="66.5" height="1" fill="#d7ced0"/>
-<text x="960.5" y="488.5" font-size="13.3" fill="#d7ced0" class="n" textLength="66.5" lengthAdjust="spacingAndGlyphs">Secret ask</text>
-<text x="253" y="520.8" font-size="16" fill="#eee5e6" class="s" textLength="381.2" lengthAdjust="spacingAndGlyphs">this deployment declares the key and it does not resolve yet</text>
-<rect x="253" y="535.8" width="774" height="40" rx="8" fill="#2e181c"/>
-<text x="263" y="560.8" font-size="16" fill="#eee5e6" class="s" textLength="345.2" lengthAdjust="spacingAndGlyphs">On the routine's page, generate its API trigger's token.</text>
-<rect x="254" y="576.8" width="147.3" height="42" rx="22" fill="none" stroke="#aea5a6" stroke-width="2"/>
-<text x="271" y="603.8" font-size="16" font-weight="600" fill="#e8b5b6" class="n" textLength="113.3" lengthAdjust="spacingAndGlyphs">Where to get it</text>
-<rect x="271" y="605.8" width="113.3" height="1" fill="#e8b5b6" opacity="1"/>
-<text x="253" y="655.8" font-size="16" font-weight="600" fill="#d7ced0" class="n" textLength="53.1" lengthAdjust="spacingAndGlyphs">Details</text>
-<text x="253" y="698.8" font-size="16" font-weight="600" fill="#eee5e6" class="s" textLength="182.4" lengthAdjust="spacingAndGlyphs">The coding routine's token</text>
-<rect x="253" y="709.8" width="688.9" height="44" rx="8" fill="#211b1c"/>
-<text x="269" y="736.8" font-size="16" fill="#d7ced0" class="s" textLength="72.8" lengthAdjust="spacingAndGlyphs">Paste it here</text>
-<rect x="950.9" y="710.8" width="75.1" height="42" rx="22" fill="none" stroke="#aea5a6" stroke-width="2"/>
-<text x="967.9" y="737.8" font-size="16" font-weight="600" fill="#e8b5b6" class="n" textLength="41.1" lengthAdjust="spacingAndGlyphs">Store</text>
-<g clip-path="url(#c0-1)"><rect x="254" y="764.8" width="94.7" height="42" rx="22" fill="none" stroke="#aea5a6" stroke-width="2"/></g>
-<text x="271" y="791.8" font-size="16" font-weight="600" fill="#d7ced0" class="n" textLength="60.7" lengthAdjust="spacingAndGlyphs">Dismiss</text>
-<g clip-path="url(#c0-1)"><rect x="366.7" y="764.8" width="77.4" height="42" rx="22" fill="none" stroke="#aea5a6" stroke-width="2"/></g>
-<text x="383.7" y="791.8" font-size="16" font-weight="600" fill="#d7ced0" class="n" textLength="43.4" lengthAdjust="spacingAndGlyphs">Reply</text>
-<g transform="rotate(-45 1019.6 361.5)"><rect x="1021.6" y="357.5" width="2" height="8" fill="#aea5a6"/></g>
-<g transform="rotate(-45 1019.6 361.5)"><rect x="1015.6" y="363.5" width="8" height="2" fill="#aea5a6"/></g>
-<g transform="rotate(-45 1019.6 649.8)"><rect x="1021.6" y="645.8" width="2" height="8" fill="#aea5a6"/></g>
-<g transform="rotate(-45 1019.6 649.8)"><rect x="1015.6" y="651.8" width="8" height="2" fill="#aea5a6"/></g>
+<text x="240" y="190.2" font-size="13.3" fill="#d7ced0" class="n" textLength="196.8" lengthAdjust="spacingAndGlyphs">8 waiting on you, and 2 setup steps.</text>
+<rect x="240.5" y="213" width="799" height="236" rx="8" fill="#211b1c" stroke="#e8b5b6" stroke-width="1"/>
+<text x="253" y="241.5" font-size="16" font-weight="600" fill="#e8b5b6" class="s" textLength="173.7" lengthAdjust="spacingAndGlyphs">PROPOSED CHANGES</text>
+<rect x="435.2" y="226" width="51.3" height="22.3" rx="11.7" fill="none" stroke="#5b2832" stroke-width="1"/>
+<text x="443.7" y="241.5" font-size="13.3" fill="#d7ced0" class="n" textLength="34.3" lengthAdjust="spacingAndGlyphs">Triage</text>
+<rect x="867" y="247.8" width="160" height="1" fill="#d7ced0"/>
+<text x="867" y="241.5" font-size="13.3" fill="#d7ced0" class="n" textLength="160" lengthAdjust="spacingAndGlyphs">Proposed by the triage agent</text>
+<text x="253" y="274.8" font-size="16" fill="#eee5e6" class="s" textLength="407.1" lengthAdjust="spacingAndGlyphs">A message asks for this. A later message says it is done.</text>
+<text x="253" y="303.8" font-size="13.3" fill="#d7ced0" class="n" textLength="511.4" lengthAdjust="spacingAndGlyphs">Replaces an earlier card: the first 1 of these were asked before, the rows marked new are not.</text>
+<text x="253" y="327.1" font-size="16" font-weight="600" fill="#eee5e6" class="s" textLength="288.5" lengthAdjust="spacingAndGlyphs">add renewlease · complete renewlease</text>
+<text x="253" y="367.5" font-size="16" font-weight="600" fill="#d7ced0" class="n" textLength="47.1" lengthAdjust="spacingAndGlyphs">Details</text>
+<text x="253" y="422.5" font-size="16" fill="#d0a688" class="s" textLength="445.4" lengthAdjust="spacingAndGlyphs">Not taken by the box: this device may not answer cards here</text>
+<rect x="715.4" y="395.5" width="89.7" height="42" rx="22" fill="#a84b59" stroke="#a84b59" stroke-width="2"/>
+<text x="732.4" y="421.5" font-size="16" font-weight="600" fill="#fefbfb" class="n" textLength="55.7" lengthAdjust="spacingAndGlyphs">Confirm</text>
+<rect x="823.1" y="395.5" width="86.6" height="42" rx="22" fill="none" stroke="#aea5a6" stroke-width="2"/>
+<text x="840.1" y="421.5" font-size="16" font-weight="600" fill="#d7ced0" class="n" textLength="52.6" lengthAdjust="spacingAndGlyphs">Dismiss</text>
+<rect x="927.6" y="395.5" width="72.7" height="42" rx="22" fill="none" stroke="#aea5a6" stroke-width="2"/>
+<text x="944.6" y="421.5" font-size="16" font-weight="600" fill="#d7ced0" class="n" textLength="38.7" lengthAdjust="spacingAndGlyphs">Reply</text>
+<g clip-path="url(#c0-1)"><rect x="240.5" y="462" width="799" height="358.3" rx="8" fill="#211b1c" stroke="#e8b5b6" stroke-width="1"/></g>
+<text x="253" y="490.5" font-size="16" font-weight="600" fill="#e8b5b6" class="s" textLength="319.2" lengthAdjust="spacingAndGlyphs">STORE THE CODING ROUTINE'S TOKEN</text>
+<rect x="970.1" y="496.8" width="56.9" height="1" fill="#d7ced0"/>
+<text x="970.1" y="490.5" font-size="13.3" fill="#d7ced0" class="n" textLength="56.9" lengthAdjust="spacingAndGlyphs">Secret ask</text>
+<text x="253" y="523.8" font-size="16" fill="#eee5e6" class="s" textLength="440.9" lengthAdjust="spacingAndGlyphs">this deployment declares the key and it does not resolve yet</text>
+<rect x="253" y="537.8" width="774" height="40" rx="8" fill="#2e181c"/>
+<text x="263" y="563.8" font-size="16" fill="#eee5e6" class="s" textLength="396.2" lengthAdjust="spacingAndGlyphs">On the routine's page, generate its API trigger's token.</text>
+<rect x="254" y="578.8" width="133.4" height="42" rx="22" fill="none" stroke="#aea5a6" stroke-width="2"/>
+<text x="271" y="604.8" font-size="16" font-weight="600" fill="#e8b5b6" class="n" textLength="99.4" lengthAdjust="spacingAndGlyphs">Where to get it</text>
+<rect x="271" y="606.8" width="99.4" height="1" fill="#e8b5b6" opacity="1"/>
+<text x="253" y="656.8" font-size="16" font-weight="600" fill="#d7ced0" class="n" textLength="47.1" lengthAdjust="spacingAndGlyphs">Details</text>
+<text x="253" y="701.8" font-size="16" font-weight="600" fill="#eee5e6" class="s" textLength="200.5" lengthAdjust="spacingAndGlyphs">The coding routine's token</text>
+<rect x="253" y="711.8" width="693.5" height="44" rx="8" fill="#211b1c"/>
+<text x="269" y="739.8" font-size="16" fill="#d7ced0" class="s" textLength="63.5" lengthAdjust="spacingAndGlyphs">Paste it here</text>
+<rect x="955.5" y="712.8" width="70.5" height="42" rx="22" fill="none" stroke="#aea5a6" stroke-width="2"/>
+<text x="972.5" y="738.8" font-size="16" font-weight="600" fill="#e8b5b6" class="n" textLength="36.5" lengthAdjust="spacingAndGlyphs">Store</text>
+<g clip-path="url(#c0-1)"><rect x="254" y="766.8" width="86.6" height="42" rx="22" fill="none" stroke="#aea5a6" stroke-width="2"/></g>
+<text x="271" y="792.8" font-size="16" font-weight="600" fill="#d7ced0" class="n" textLength="52.6" lengthAdjust="spacingAndGlyphs">Dismiss</text>
+<g clip-path="url(#c0-1)"><rect x="358.6" y="766.8" width="72.7" height="42" rx="22" fill="none" stroke="#aea5a6" stroke-width="2"/></g>
+<text x="375.6" y="792.8" font-size="16" font-weight="600" fill="#d7ced0" class="n" textLength="38.7" lengthAdjust="spacingAndGlyphs">Reply</text>
+<g transform="rotate(-45 1019.6 362.5)"><rect x="1021.6" y="358.5" width="2" height="8" fill="#aea5a6"/></g>
+<g transform="rotate(-45 1019.6 362.5)"><rect x="1015.6" y="364.5" width="8" height="2" fill="#aea5a6"/></g>
+<g transform="rotate(-45 1019.6 651.8)"><rect x="1021.6" y="647.8" width="2" height="8" fill="#aea5a6"/></g>
+<g transform="rotate(-45 1019.6 651.8)"><rect x="1015.6" y="653.8" width="8" height="2" fill="#aea5a6"/></g>
 <rect x="0" y="66" width="1280" height="48" fill="#2e181c"/>
 <rect x="0" y="66" width="1280" height="1" fill="#fec0af"/>
 <rect x="0" y="113" width="1280" height="1" fill="#fec0af"/>
-<text x="16" y="94.3" font-size="13.3" fill="#fec0af" class="n" textLength="473.1" lengthAdjust="spacingAndGlyphs">Your answer to a card was refused: this device may not answer cards here.</text>
-<text x="501.1" y="96" font-size="16" fill="#e8b5b6" class="n" textLength="42.1" lengthAdjust="spacingAndGlyphs">Show</text>
-<rect x="501.1" y="98" width="42.1" height="1" fill="#e8b5b6" opacity="1"/>
+<text x="16" y="94.3" font-size="13.3" fill="#fec0af" class="n" textLength="407.8" lengthAdjust="spacingAndGlyphs">Your answer to a card was refused: this device may not answer cards here.</text>
+<text x="435.8" y="95" font-size="16" fill="#e8b5b6" class="n" textLength="37.4" lengthAdjust="spacingAndGlyphs">Show</text>
+<rect x="435.8" y="97" width="37.4" height="1" fill="#e8b5b6" opacity="1"/>
 <rect x="0" y="0" width="1280" height="66" fill="#211b1c"/>
 <rect x="0" y="0" width="1280" height="66" fill="#211b1c"/>
 <rect x="940.5" y="17.5" width="239" height="31" rx="16" fill="#2e181c" stroke="#fec0af" stroke-width="1"/>
-<rect x="991.6" y="29" width="8" height="8" rx="4" fill="#fec0af"/>
-<text x="1006.6" y="37.3" font-size="13.3" fill="#fec0af" class="n" textLength="108.1" lengthAdjust="spacingAndGlyphs">1 change refused</text>
-<text x="1121.7" y="37.3" font-size="13.3" fill="#fec0af" class="n" textLength="6.7" lengthAdjust="spacingAndGlyphs">▾</text>
-<text x="1190.6" y="39" font-size="16" fill="#e8b5b6" class="n" textLength="73.4" lengthAdjust="spacingAndGlyphs">Secretary</text>
-<text x="140" y="37.8" font-size="16" fill="#d7ced0" class="s" textLength="38.9" lengthAdjust="spacingAndGlyphs">Todos</text>
-<text x="202.9" y="37.8" font-size="16" font-weight="600" fill="#e8b5b6" class="s" textLength="40" lengthAdjust="spacingAndGlyphs">Inbox</text>
-<text x="247.7" y="38" font-size="16" font-weight="600" fill="#e8b5b6" class="s" textLength="16" lengthAdjust="spacingAndGlyphs">10</text>
-<g transform="rotate(45 233.3 19)"><rect x="229.8" y="15.5" width="7" height="7" rx="2.4" fill="#2e181c" stroke="#953c4b" stroke-width="1"/></g>
-<text x="287.7" y="37.8" font-size="16" fill="#d7ced0" class="s" textLength="60.4" lengthAdjust="spacingAndGlyphs">Secretary</text>
-<text x="372.1" y="37.8" font-size="16" fill="#d7ced0" class="s" textLength="53.3" lengthAdjust="spacingAndGlyphs">Briefing</text>
-<text x="449.5" y="37.8" font-size="16" fill="#d7ced0" class="s" textLength="30.2" lengthAdjust="spacingAndGlyphs">Mail</text>
-<text x="503.7" y="37.8" font-size="16" fill="#d7ced0" class="s" textLength="57.8" lengthAdjust="spacingAndGlyphs">Calendar</text>
-<text x="585.4" y="37.8" font-size="16" fill="#d7ced0" class="s" textLength="51.6" lengthAdjust="spacingAndGlyphs">Settings</text>
-<text x="661" y="37.8" font-size="16" fill="#d7ced0" class="s" textLength="40" lengthAdjust="spacingAndGlyphs">About</text>
-<text x="725" y="37.8" font-size="16" font-weight="600" fill="#d7ced0" class="n" textLength="38.2" lengthAdjust="spacingAndGlyphs">More</text>
+<rect x="998.5" y="29" width="8" height="8" rx="4" fill="#fec0af"/>
+<text x="1013.5" y="37.3" font-size="13.3" fill="#fec0af" class="n" textLength="94.3" lengthAdjust="spacingAndGlyphs">1 change refused</text>
+<text x="1114.8" y="37.3" font-size="13.3" fill="#fec0af" class="n" textLength="6.7" lengthAdjust="spacingAndGlyphs">▾</text>
+<text x="1200.5" y="38" font-size="16" fill="#e8b5b6" class="n" textLength="63.5" lengthAdjust="spacingAndGlyphs">Secretary</text>
+<text x="140" y="38.8" font-size="16" fill="#d7ced0" class="s" textLength="44.1" lengthAdjust="spacingAndGlyphs">Todos</text>
+<text x="208.1" y="38.8" font-size="16" font-weight="600" fill="#e8b5b6" class="s" textLength="44.4" lengthAdjust="spacingAndGlyphs">Inbox</text>
+<text x="257.3" y="39" font-size="16" font-weight="600" fill="#e8b5b6" class="s" textLength="17.9" lengthAdjust="spacingAndGlyphs">10</text>
+<g transform="rotate(45 241.6 19)"><rect x="238.1" y="15.5" width="7" height="7" rx="2.4" fill="#2e181c" stroke="#953c4b" stroke-width="1"/></g>
+<text x="299.2" y="38.8" font-size="16" fill="#d7ced0" class="s" textLength="70.7" lengthAdjust="spacingAndGlyphs">Secretary</text>
+<text x="393.9" y="38.8" font-size="16" fill="#d7ced0" class="s" textLength="59.8" lengthAdjust="spacingAndGlyphs">Briefing</text>
+<text x="477.7" y="38.8" font-size="16" fill="#d7ced0" class="s" textLength="33.2" lengthAdjust="spacingAndGlyphs">Mail</text>
+<text x="534.9" y="38.8" font-size="16" fill="#d7ced0" class="s" textLength="67.5" lengthAdjust="spacingAndGlyphs">Calendar</text>
+<text x="626.3" y="38.8" font-size="16" fill="#d7ced0" class="s" textLength="59.3" lengthAdjust="spacingAndGlyphs">Settings</text>
+<text x="709.6" y="38.8" font-size="16" fill="#d7ced0" class="s" textLength="45.2" lengthAdjust="spacingAndGlyphs">About</text>
+<text x="778.8" y="37.8" font-size="16" font-weight="600" fill="#d7ced0" class="n" textLength="38.2" lengthAdjust="spacingAndGlyphs">More</text>
 </svg>
 
 <text x="24" y="872" font-size="20" font-weight="600" class="n" fill="#25211d">Open</text>
@@ -148,78 +148,78 @@
 <defs><clipPath id="c0-2"><rect x="0" y="0" width="1280" height="800"/></clipPath></defs>
 <rect width="1280" height="800" fill="#110c0d"/>
 <rect x="240" y="82" width="800" height="77.2" rx="8" fill="#211b1c"/>
-<text x="256" y="126" font-size="33.2" font-weight="600" fill="#eee5e6" class="t" textLength="83" lengthAdjust="spacingAndGlyphs">Inbox</text>
+<text x="256" y="126" font-size="33.2" font-weight="600" fill="#eee5e6" class="t" textLength="79.7" lengthAdjust="spacingAndGlyphs">Inbox</text>
 <svg x="256" y="143.2" width="766" height="4" viewBox="0 0 766 4"><line x1="2" y1="2" x2="100%" y2="2" fill="none" stroke-width="4" stroke-linecap="round" stroke-dasharray="4 8" stroke="#5b2832"></line></svg>
-<text x="240" y="190.2" font-size="13.3" fill="#d7ced0" class="n" textLength="227.5" lengthAdjust="spacingAndGlyphs">8 waiting on you, and 2 setup steps.</text>
-<rect x="240.5" y="213" width="799" height="235" rx="8" fill="#211b1c" stroke="#e8b5b6" stroke-width="1"/>
-<text x="253" y="240.5" font-size="16" font-weight="600" fill="#e8b5b6" class="s" textLength="180.5" lengthAdjust="spacingAndGlyphs">PROPOSED CHANGES</text>
-<rect x="442" y="225" width="56.7" height="22.3" rx="11.7" fill="none" stroke="#5b2832" stroke-width="1"/>
-<text x="450.5" y="240.5" font-size="13.3" fill="#d7ced0" class="n" textLength="39.7" lengthAdjust="spacingAndGlyphs">Triage</text>
-<rect x="844.3" y="246.8" width="182.7" height="1" fill="#d7ced0"/>
-<text x="844.3" y="240.5" font-size="13.3" fill="#d7ced0" class="n" textLength="182.7" lengthAdjust="spacingAndGlyphs">Proposed by the triage agent</text>
-<text x="253" y="272.8" font-size="16" fill="#eee5e6" class="s" textLength="356.8" lengthAdjust="spacingAndGlyphs">A message asks for this. A later message says it is done.</text>
-<text x="253" y="302.8" font-size="13.3" fill="#d7ced0" class="n" textLength="587.8" lengthAdjust="spacingAndGlyphs">Replaces an earlier card: the first 1 of these were asked before, the rows marked new are not.</text>
-<text x="253" y="325.1" font-size="16" font-weight="600" fill="#eee5e6" class="s" textLength="257.1" lengthAdjust="spacingAndGlyphs">add renewlease · complete renewlease</text>
-<text x="253" y="367.5" font-size="16" font-weight="600" fill="#d7ced0" class="n" textLength="53.1" lengthAdjust="spacingAndGlyphs">Details</text>
-<text x="253" y="420.5" font-size="16" fill="#d0a688" class="s" textLength="386.1" lengthAdjust="spacingAndGlyphs">Not taken by the box: this device may not answer cards here</text>
-<rect x="656.1" y="394.5" width="96.7" height="42" rx="22" fill="#a84b59" stroke="#a84b59" stroke-width="2"/>
-<text x="673.1" y="421.5" font-size="16" font-weight="600" fill="#fefbfb" class="n" textLength="62.7" lengthAdjust="spacingAndGlyphs">Confirm</text>
-<rect x="770.8" y="394.5" width="94.7" height="42" rx="22" fill="none" stroke="#aea5a6" stroke-width="2"/>
-<text x="787.8" y="421.5" font-size="16" font-weight="600" fill="#d7ced0" class="n" textLength="60.7" lengthAdjust="spacingAndGlyphs">Dismiss</text>
-<rect x="883.5" y="394.5" width="77.4" height="42" rx="22" fill="none" stroke="#aea5a6" stroke-width="2"/>
-<text x="900.5" y="421.5" font-size="16" font-weight="600" fill="#d7ced0" class="n" textLength="43.4" lengthAdjust="spacingAndGlyphs">Reply</text>
-<g clip-path="url(#c0-2)"><rect x="240.5" y="461" width="799" height="357.3" rx="8" fill="#211b1c" stroke="#e8b5b6" stroke-width="1"/></g>
-<text x="253" y="488.5" font-size="16" font-weight="600" fill="#e8b5b6" class="s" textLength="335" lengthAdjust="spacingAndGlyphs">STORE THE CODING ROUTINE'S TOKEN</text>
-<rect x="960.5" y="494.8" width="66.5" height="1" fill="#d7ced0"/>
-<text x="960.5" y="488.5" font-size="13.3" fill="#d7ced0" class="n" textLength="66.5" lengthAdjust="spacingAndGlyphs">Secret ask</text>
-<text x="253" y="520.8" font-size="16" fill="#eee5e6" class="s" textLength="381.2" lengthAdjust="spacingAndGlyphs">this deployment declares the key and it does not resolve yet</text>
-<rect x="253" y="535.8" width="774" height="40" rx="8" fill="#2e181c"/>
-<text x="263" y="560.8" font-size="16" fill="#eee5e6" class="s" textLength="345.2" lengthAdjust="spacingAndGlyphs">On the routine's page, generate its API trigger's token.</text>
-<rect x="254" y="576.8" width="147.3" height="42" rx="22" fill="none" stroke="#aea5a6" stroke-width="2"/>
-<text x="271" y="603.8" font-size="16" font-weight="600" fill="#e8b5b6" class="n" textLength="113.3" lengthAdjust="spacingAndGlyphs">Where to get it</text>
-<rect x="271" y="605.8" width="113.3" height="1" fill="#e8b5b6" opacity="1"/>
-<text x="253" y="655.8" font-size="16" font-weight="600" fill="#d7ced0" class="n" textLength="53.1" lengthAdjust="spacingAndGlyphs">Details</text>
-<text x="253" y="698.8" font-size="16" font-weight="600" fill="#eee5e6" class="s" textLength="182.4" lengthAdjust="spacingAndGlyphs">The coding routine's token</text>
-<rect x="253" y="709.8" width="688.9" height="44" rx="8" fill="#211b1c"/>
-<text x="269" y="736.8" font-size="16" fill="#d7ced0" class="s" textLength="72.8" lengthAdjust="spacingAndGlyphs">Paste it here</text>
-<rect x="950.9" y="710.8" width="75.1" height="42" rx="22" fill="none" stroke="#aea5a6" stroke-width="2"/>
-<text x="967.9" y="737.8" font-size="16" font-weight="600" fill="#e8b5b6" class="n" textLength="41.1" lengthAdjust="spacingAndGlyphs">Store</text>
-<g clip-path="url(#c0-2)"><rect x="254" y="764.8" width="94.7" height="42" rx="22" fill="none" stroke="#aea5a6" stroke-width="2"/></g>
-<text x="271" y="791.8" font-size="16" font-weight="600" fill="#d7ced0" class="n" textLength="60.7" lengthAdjust="spacingAndGlyphs">Dismiss</text>
-<g clip-path="url(#c0-2)"><rect x="366.7" y="764.8" width="77.4" height="42" rx="22" fill="none" stroke="#aea5a6" stroke-width="2"/></g>
-<text x="383.7" y="791.8" font-size="16" font-weight="600" fill="#d7ced0" class="n" textLength="43.4" lengthAdjust="spacingAndGlyphs">Reply</text>
-<g transform="rotate(-45 1019.6 361.5)"><rect x="1021.6" y="357.5" width="2" height="8" fill="#aea5a6"/></g>
-<g transform="rotate(-45 1019.6 361.5)"><rect x="1015.6" y="363.5" width="8" height="2" fill="#aea5a6"/></g>
-<g transform="rotate(-45 1019.6 649.8)"><rect x="1021.6" y="645.8" width="2" height="8" fill="#aea5a6"/></g>
-<g transform="rotate(-45 1019.6 649.8)"><rect x="1015.6" y="651.8" width="8" height="2" fill="#aea5a6"/></g>
+<text x="240" y="190.2" font-size="13.3" fill="#d7ced0" class="n" textLength="196.8" lengthAdjust="spacingAndGlyphs">8 waiting on you, and 2 setup steps.</text>
+<rect x="240.5" y="213" width="799" height="236" rx="8" fill="#211b1c" stroke="#e8b5b6" stroke-width="1"/>
+<text x="253" y="241.5" font-size="16" font-weight="600" fill="#e8b5b6" class="s" textLength="173.7" lengthAdjust="spacingAndGlyphs">PROPOSED CHANGES</text>
+<rect x="435.2" y="226" width="51.3" height="22.3" rx="11.7" fill="none" stroke="#5b2832" stroke-width="1"/>
+<text x="443.7" y="241.5" font-size="13.3" fill="#d7ced0" class="n" textLength="34.3" lengthAdjust="spacingAndGlyphs">Triage</text>
+<rect x="867" y="247.8" width="160" height="1" fill="#d7ced0"/>
+<text x="867" y="241.5" font-size="13.3" fill="#d7ced0" class="n" textLength="160" lengthAdjust="spacingAndGlyphs">Proposed by the triage agent</text>
+<text x="253" y="274.8" font-size="16" fill="#eee5e6" class="s" textLength="407.1" lengthAdjust="spacingAndGlyphs">A message asks for this. A later message says it is done.</text>
+<text x="253" y="303.8" font-size="13.3" fill="#d7ced0" class="n" textLength="511.4" lengthAdjust="spacingAndGlyphs">Replaces an earlier card: the first 1 of these were asked before, the rows marked new are not.</text>
+<text x="253" y="327.1" font-size="16" font-weight="600" fill="#eee5e6" class="s" textLength="288.5" lengthAdjust="spacingAndGlyphs">add renewlease · complete renewlease</text>
+<text x="253" y="367.5" font-size="16" font-weight="600" fill="#d7ced0" class="n" textLength="47.1" lengthAdjust="spacingAndGlyphs">Details</text>
+<text x="253" y="422.5" font-size="16" fill="#d0a688" class="s" textLength="445.4" lengthAdjust="spacingAndGlyphs">Not taken by the box: this device may not answer cards here</text>
+<rect x="715.4" y="395.5" width="89.7" height="42" rx="22" fill="#a84b59" stroke="#a84b59" stroke-width="2"/>
+<text x="732.4" y="421.5" font-size="16" font-weight="600" fill="#fefbfb" class="n" textLength="55.7" lengthAdjust="spacingAndGlyphs">Confirm</text>
+<rect x="823.1" y="395.5" width="86.6" height="42" rx="22" fill="none" stroke="#aea5a6" stroke-width="2"/>
+<text x="840.1" y="421.5" font-size="16" font-weight="600" fill="#d7ced0" class="n" textLength="52.6" lengthAdjust="spacingAndGlyphs">Dismiss</text>
+<rect x="927.6" y="395.5" width="72.7" height="42" rx="22" fill="none" stroke="#aea5a6" stroke-width="2"/>
+<text x="944.6" y="421.5" font-size="16" font-weight="600" fill="#d7ced0" class="n" textLength="38.7" lengthAdjust="spacingAndGlyphs">Reply</text>
+<g clip-path="url(#c0-2)"><rect x="240.5" y="462" width="799" height="358.3" rx="8" fill="#211b1c" stroke="#e8b5b6" stroke-width="1"/></g>
+<text x="253" y="490.5" font-size="16" font-weight="600" fill="#e8b5b6" class="s" textLength="319.2" lengthAdjust="spacingAndGlyphs">STORE THE CODING ROUTINE'S TOKEN</text>
+<rect x="970.1" y="496.8" width="56.9" height="1" fill="#d7ced0"/>
+<text x="970.1" y="490.5" font-size="13.3" fill="#d7ced0" class="n" textLength="56.9" lengthAdjust="spacingAndGlyphs">Secret ask</text>
+<text x="253" y="523.8" font-size="16" fill="#eee5e6" class="s" textLength="440.9" lengthAdjust="spacingAndGlyphs">this deployment declares the key and it does not resolve yet</text>
+<rect x="253" y="537.8" width="774" height="40" rx="8" fill="#2e181c"/>
+<text x="263" y="563.8" font-size="16" fill="#eee5e6" class="s" textLength="396.2" lengthAdjust="spacingAndGlyphs">On the routine's page, generate its API trigger's token.</text>
+<rect x="254" y="578.8" width="133.4" height="42" rx="22" fill="none" stroke="#aea5a6" stroke-width="2"/>
+<text x="271" y="604.8" font-size="16" font-weight="600" fill="#e8b5b6" class="n" textLength="99.4" lengthAdjust="spacingAndGlyphs">Where to get it</text>
+<rect x="271" y="606.8" width="99.4" height="1" fill="#e8b5b6" opacity="1"/>
+<text x="253" y="656.8" font-size="16" font-weight="600" fill="#d7ced0" class="n" textLength="47.1" lengthAdjust="spacingAndGlyphs">Details</text>
+<text x="253" y="701.8" font-size="16" font-weight="600" fill="#eee5e6" class="s" textLength="200.5" lengthAdjust="spacingAndGlyphs">The coding routine's token</text>
+<rect x="253" y="711.8" width="693.5" height="44" rx="8" fill="#211b1c"/>
+<text x="269" y="739.8" font-size="16" fill="#d7ced0" class="s" textLength="63.5" lengthAdjust="spacingAndGlyphs">Paste it here</text>
+<rect x="955.5" y="712.8" width="70.5" height="42" rx="22" fill="none" stroke="#aea5a6" stroke-width="2"/>
+<text x="972.5" y="738.8" font-size="16" font-weight="600" fill="#e8b5b6" class="n" textLength="36.5" lengthAdjust="spacingAndGlyphs">Store</text>
+<g clip-path="url(#c0-2)"><rect x="254" y="766.8" width="86.6" height="42" rx="22" fill="none" stroke="#aea5a6" stroke-width="2"/></g>
+<text x="271" y="792.8" font-size="16" font-weight="600" fill="#d7ced0" class="n" textLength="52.6" lengthAdjust="spacingAndGlyphs">Dismiss</text>
+<g clip-path="url(#c0-2)"><rect x="358.6" y="766.8" width="72.7" height="42" rx="22" fill="none" stroke="#aea5a6" stroke-width="2"/></g>
+<text x="375.6" y="792.8" font-size="16" font-weight="600" fill="#d7ced0" class="n" textLength="38.7" lengthAdjust="spacingAndGlyphs">Reply</text>
+<g transform="rotate(-45 1019.6 362.5)"><rect x="1021.6" y="358.5" width="2" height="8" fill="#aea5a6"/></g>
+<g transform="rotate(-45 1019.6 362.5)"><rect x="1015.6" y="364.5" width="8" height="2" fill="#aea5a6"/></g>
+<g transform="rotate(-45 1019.6 651.8)"><rect x="1021.6" y="647.8" width="2" height="8" fill="#aea5a6"/></g>
+<g transform="rotate(-45 1019.6 651.8)"><rect x="1015.6" y="653.8" width="8" height="2" fill="#aea5a6"/></g>
 <rect x="0" y="0" width="1280" height="800" fill="#000000" fill-opacity="0.6"/>
 <rect x="784" y="66" width="480" height="145.3" fill="#211b1c"/>
 <rect x="784" y="66" width="480" height="1" fill="#5b2832"/>
 <rect x="1263" y="66" width="1" height="145.3" fill="#aea5a6"/>
 <rect x="784" y="210.3" width="480" height="1" fill="#aea5a6"/>
 <rect x="784" y="66" width="1" height="145.3" fill="#aea5a6"/>
-<text x="801" y="97" font-size="16" fill="#eee5e6" class="n" textLength="418.6" lengthAdjust="spacingAndGlyphs">Your answer to a card was refused: this device may not</text>
-<text x="801" y="121" font-size="16" fill="#eee5e6" class="n" textLength="144.8" lengthAdjust="spacingAndGlyphs">answer cards here.</text>
-<text x="801" y="144" font-size="13.3" fill="#d7ced0" class="n" textLength="210.7" lengthAdjust="spacingAndGlyphs">The card still waits for an answer.</text>
-<text x="801" y="182.3" font-size="16" fill="#e8b5b6" class="n" textLength="107.7" lengthAdjust="spacingAndGlyphs">Open the card</text>
+<text x="801" y="96" font-size="16" fill="#eee5e6" class="n" textLength="413" lengthAdjust="spacingAndGlyphs">Your answer to a card was refused: this device may not answer</text>
+<text x="801" y="120" font-size="16" fill="#eee5e6" class="n" textLength="73.3" lengthAdjust="spacingAndGlyphs">cards here.</text>
+<text x="801" y="144" font-size="13.3" fill="#d7ced0" class="n" textLength="183.4" lengthAdjust="spacingAndGlyphs">The card still waits for an answer.</text>
+<text x="801" y="181.3" font-size="16" fill="#e8b5b6" class="n" textLength="94.1" lengthAdjust="spacingAndGlyphs">Open the card</text>
 <rect x="0" y="0" width="1280" height="66" fill="#211b1c"/>
 <rect x="0" y="0" width="1280" height="66" fill="#211b1c"/>
 <rect x="940.5" y="17.5" width="239" height="31" rx="16" fill="#2e181c" stroke="#fec0af" stroke-width="1"/>
-<rect x="991.6" y="29" width="8" height="8" rx="4" fill="#fec0af"/>
-<text x="1006.6" y="37.3" font-size="13.3" fill="#fec0af" class="n" textLength="108.1" lengthAdjust="spacingAndGlyphs">1 change refused</text>
-<text x="1121.7" y="37.3" font-size="13.3" fill="#fec0af" class="n" textLength="6.7" lengthAdjust="spacingAndGlyphs">▴</text>
-<text x="1190.6" y="39" font-size="16" fill="#e8b5b6" class="n" textLength="73.4" lengthAdjust="spacingAndGlyphs">Secretary</text>
-<text x="140" y="37.8" font-size="16" fill="#d7ced0" class="s" textLength="38.9" lengthAdjust="spacingAndGlyphs">Todos</text>
-<text x="202.9" y="37.8" font-size="16" font-weight="600" fill="#e8b5b6" class="s" textLength="40" lengthAdjust="spacingAndGlyphs">Inbox</text>
-<text x="247.7" y="38" font-size="16" font-weight="600" fill="#e8b5b6" class="s" textLength="16" lengthAdjust="spacingAndGlyphs">10</text>
-<g transform="rotate(45 233.3 19)"><rect x="229.8" y="15.5" width="7" height="7" rx="2.4" fill="#2e181c" stroke="#953c4b" stroke-width="1"/></g>
-<text x="287.7" y="37.8" font-size="16" fill="#d7ced0" class="s" textLength="60.4" lengthAdjust="spacingAndGlyphs">Secretary</text>
-<text x="372.1" y="37.8" font-size="16" fill="#d7ced0" class="s" textLength="53.3" lengthAdjust="spacingAndGlyphs">Briefing</text>
-<text x="449.5" y="37.8" font-size="16" fill="#d7ced0" class="s" textLength="30.2" lengthAdjust="spacingAndGlyphs">Mail</text>
-<text x="503.7" y="37.8" font-size="16" fill="#d7ced0" class="s" textLength="57.8" lengthAdjust="spacingAndGlyphs">Calendar</text>
-<text x="585.4" y="37.8" font-size="16" fill="#d7ced0" class="s" textLength="51.6" lengthAdjust="spacingAndGlyphs">Settings</text>
-<text x="661" y="37.8" font-size="16" fill="#d7ced0" class="s" textLength="40" lengthAdjust="spacingAndGlyphs">About</text>
-<text x="725" y="37.8" font-size="16" font-weight="600" fill="#d7ced0" class="n" textLength="38.2" lengthAdjust="spacingAndGlyphs">More</text>
+<rect x="998.5" y="29" width="8" height="8" rx="4" fill="#fec0af"/>
+<text x="1013.5" y="37.3" font-size="13.3" fill="#fec0af" class="n" textLength="94.3" lengthAdjust="spacingAndGlyphs">1 change refused</text>
+<text x="1114.8" y="37.3" font-size="13.3" fill="#fec0af" class="n" textLength="6.7" lengthAdjust="spacingAndGlyphs">▴</text>
+<text x="1200.5" y="38" font-size="16" fill="#e8b5b6" class="n" textLength="63.5" lengthAdjust="spacingAndGlyphs">Secretary</text>
+<text x="140" y="38.8" font-size="16" fill="#d7ced0" class="s" textLength="44.1" lengthAdjust="spacingAndGlyphs">Todos</text>
+<text x="208.1" y="38.8" font-size="16" font-weight="600" fill="#e8b5b6" class="s" textLength="44.4" lengthAdjust="spacingAndGlyphs">Inbox</text>
+<text x="257.3" y="39" font-size="16" font-weight="600" fill="#e8b5b6" class="s" textLength="17.9" lengthAdjust="spacingAndGlyphs">10</text>
+<g transform="rotate(45 241.6 19)"><rect x="238.1" y="15.5" width="7" height="7" rx="2.4" fill="#2e181c" stroke="#953c4b" stroke-width="1"/></g>
+<text x="299.2" y="38.8" font-size="16" fill="#d7ced0" class="s" textLength="70.7" lengthAdjust="spacingAndGlyphs">Secretary</text>
+<text x="393.9" y="38.8" font-size="16" fill="#d7ced0" class="s" textLength="59.8" lengthAdjust="spacingAndGlyphs">Briefing</text>
+<text x="477.7" y="38.8" font-size="16" fill="#d7ced0" class="s" textLength="33.2" lengthAdjust="spacingAndGlyphs">Mail</text>
+<text x="534.9" y="38.8" font-size="16" fill="#d7ced0" class="s" textLength="67.5" lengthAdjust="spacingAndGlyphs">Calendar</text>
+<text x="626.3" y="38.8" font-size="16" fill="#d7ced0" class="s" textLength="59.3" lengthAdjust="spacingAndGlyphs">Settings</text>
+<text x="709.6" y="38.8" font-size="16" fill="#d7ced0" class="s" textLength="45.2" lengthAdjust="spacingAndGlyphs">About</text>
+<text x="778.8" y="37.8" font-size="16" font-weight="600" fill="#d7ced0" class="n" textLength="38.2" lengthAdjust="spacingAndGlyphs">More</text>
 </svg>
 
 <text x="1328" y="872" font-size="20" font-weight="600" class="n" fill="#25211d">A todo beside the briefing</text>
@@ -228,65 +228,66 @@
 <defs><linearGradient id="g0-3"><stop offset="0" stop-color="#5b2832" stop-opacity="1"/><stop offset="1" stop-color="#5b2832" stop-opacity="1"/></linearGradient><linearGradient id="g1-3"><stop offset="0" stop-color="#5b2832" stop-opacity="1"/><stop offset="1" stop-color="#5b2832" stop-opacity="1"/></linearGradient></defs>
 <rect width="1280" height="800" fill="#110c0d"/>
 <rect x="20" y="82" width="604" height="71" rx="8" fill="#211b1c"/>
-<text x="36" y="121" font-size="23" font-weight="600" fill="#eee5e6" class="t" textLength="60.6" lengthAdjust="spacingAndGlyphs">Today</text>
+<text x="36" y="121" font-size="23" font-weight="600" fill="#eee5e6" class="t" textLength="58.4" lengthAdjust="spacingAndGlyphs">Today</text>
 <svg x="36" y="137" width="570" height="4" viewBox="0 0 570 4"><line x1="2" y1="2" x2="100%" y2="2" fill="none" stroke-width="4" stroke-linecap="round" stroke-dasharray="4 8" stroke="#5b2832"></line></svg>
-<text x="20" y="186" font-size="16" fill="#eee5e6" class="s" textLength="306.5" lengthAdjust="spacingAndGlyphs">Nothing is due today, and nothing waits on you.</text>
-<text x="330.5" y="186" font-size="16" fill="#e8b5b6" class="s" textLength="103.5" lengthAdjust="spacingAndGlyphs">Pack for the trip</text>
-<text x="438" y="186" font-size="16" fill="#eee5e6" class="s" textLength="74.7" lengthAdjust="spacingAndGlyphs">comes first,</text>
-<text x="516.7" y="186" font-size="16" fill="#e8b5b6" class="s" textLength="44.4" lengthAdjust="spacingAndGlyphs">Renew</text>
-<text x="20" y="210" font-size="16" fill="#e8b5b6" class="s" textLength="97.7" lengthAdjust="spacingAndGlyphs">the library card</text>
-<text x="164.8" y="210" font-size="16" fill="#eee5e6" class="s" textLength="120.4" lengthAdjust="spacingAndGlyphs">needs nothing, and</text>
-<text x="289.3" y="210" font-size="16" fill="#e8b5b6" class="s" textLength="102.2" lengthAdjust="spacingAndGlyphs">todo:life/unheld</text>
-<text x="395.5" y="210" font-size="16" fill="#eee5e6" class="s" textLength="109.8" lengthAdjust="spacingAndGlyphs">is not on this list.</text>
-<text x="522.9" y="243.4" font-size="13.3" fill="#d7ced0" class="n" textLength="33.1" lengthAdjust="spacingAndGlyphs">Copy</text>
-<text x="20" y="278" font-size="16" fill="#eee5e6" class="s" textLength="151.1" lengthAdjust="spacingAndGlyphs">One card waits for you:</text>
-<text x="175.1" y="278" font-size="16" fill="#e8b5b6" class="s" textLength="115.1" lengthAdjust="spacingAndGlyphs">Proposed changes</text>
-<text x="290.2" y="278" font-size="16" fill="#eee5e6" class="s" textLength="4" lengthAdjust="spacingAndGlyphs">.</text>
-<text x="522.9" y="311.4" font-size="13.3" fill="#d7ced0" class="n" textLength="33.1" lengthAdjust="spacingAndGlyphs">Copy</text>
-<text x="35.6" y="355.4" font-size="13.3" fill="#d7ced0" class="n" textLength="12.9" lengthAdjust="spacingAndGlyphs">…</text>
-<text x="20" y="412" font-size="13.3" fill="#e8b5b6" class="n" textLength="158.7" lengthAdjust="spacingAndGlyphs">Reply in the conversation</text>
-<rect x="20" y="414" width="158.7" height="1" fill="#e8b5b6" opacity="1"/>
-<text x="178.7" y="412" font-size="13.3" fill="#d7ced0" class="n" textLength="3.8" lengthAdjust="spacingAndGlyphs">,</text>
-<text x="186.3" y="412" font-size="13.3" fill="#d7ced0" class="n" textLength="150.7" lengthAdjust="spacingAndGlyphs">where its proposals are.</text>
-<text x="20" y="468" font-size="13.3" fill="#e8b5b6" class="n" textLength="99.3" lengthAdjust="spacingAndGlyphs">Earlier briefings</text>
-<rect x="20" y="470" width="99.3" height="1" fill="#e8b5b6" opacity="1"/>
-<text x="117.7" y="210" font-size="16" fill="#e8b5b6" opacity="0.7" class="s" textLength="43.1" lengthAdjust="spacingAndGlyphs">, done,</text>
+<text x="20" y="187" font-size="16" fill="#eee5e6" class="s" textLength="352.3" lengthAdjust="spacingAndGlyphs">Nothing is due today, and nothing waits on you.</text>
+<text x="376" y="187" font-size="16" fill="#e8b5b6" class="s" textLength="119.9" lengthAdjust="spacingAndGlyphs">Pack for the trip</text>
+<text x="499.6" y="187" font-size="16" fill="#eee5e6" class="s" textLength="47.9" lengthAdjust="spacingAndGlyphs">comes</text>
+<text x="20" y="211" font-size="16" fill="#eee5e6" class="s" textLength="34.9" lengthAdjust="spacingAndGlyphs">first,</text>
+<text x="58.6" y="211" font-size="16" fill="#e8b5b6" class="s" textLength="170.3" lengthAdjust="spacingAndGlyphs">Renew the library card</text>
+<text x="283" y="211" font-size="16" fill="#eee5e6" class="s" textLength="142.8" lengthAdjust="spacingAndGlyphs">needs nothing, and</text>
+<text x="429.5" y="211" font-size="16" fill="#e8b5b6" class="s" textLength="120.4" lengthAdjust="spacingAndGlyphs">todo:life/unheld</text>
+<text x="553.7" y="211" font-size="16" fill="#eee5e6" class="s" textLength="12.4" lengthAdjust="spacingAndGlyphs">is</text>
+<text x="20" y="235" font-size="16" fill="#eee5e6" class="s" textLength="111" lengthAdjust="spacingAndGlyphs">not on this list.</text>
+<text x="548.3" y="267.4" font-size="13.3" fill="#d7ced0" class="n" textLength="28.4" lengthAdjust="spacingAndGlyphs">Copy</text>
+<text x="20" y="303" font-size="16" fill="#eee5e6" class="s" textLength="171.5" lengthAdjust="spacingAndGlyphs">One card waits for you:</text>
+<text x="195.2" y="303" font-size="16" fill="#e8b5b6" class="s" textLength="133.9" lengthAdjust="spacingAndGlyphs">Proposed changes</text>
+<text x="329.1" y="303" font-size="16" fill="#eee5e6" class="s" textLength="4.8" lengthAdjust="spacingAndGlyphs">.</text>
+<text x="548.3" y="335.4" font-size="13.3" fill="#d7ced0" class="n" textLength="28.4" lengthAdjust="spacingAndGlyphs">Copy</text>
+<text x="35" y="379.4" font-size="13.3" fill="#d7ced0" class="n" textLength="14" lengthAdjust="spacingAndGlyphs">…</text>
+<text x="20" y="435" font-size="13.3" fill="#e8b5b6" class="n" textLength="140.1" lengthAdjust="spacingAndGlyphs">Reply in the conversation</text>
+<rect x="20" y="437" width="140.1" height="1" fill="#e8b5b6" opacity="1"/>
+<text x="160.1" y="435" font-size="13.3" fill="#d7ced0" class="n" textLength="3.3" lengthAdjust="spacingAndGlyphs">,</text>
+<text x="166.1" y="435" font-size="13.3" fill="#d7ced0" class="n" textLength="131.9" lengthAdjust="spacingAndGlyphs">where its proposals are.</text>
+<text x="20" y="491" font-size="13.3" fill="#e8b5b6" class="n" textLength="87.6" lengthAdjust="spacingAndGlyphs">Earlier briefings</text>
+<rect x="20" y="493" width="87.6" height="1" fill="#e8b5b6" opacity="1"/>
+<text x="229" y="211" font-size="16" fill="#e8b5b6" opacity="0.7" class="s" textLength="50.3" lengthAdjust="spacingAndGlyphs">, done,</text>
 <rect x="656" y="82" width="604" height="153.5" rx="8" fill="#211b1c"/>
-<text x="672" y="116" font-size="17.5" font-weight="600" fill="#eee5e6" class="s" textLength="123.7" lengthAdjust="spacingAndGlyphs">Pack for the trip</text>
+<text x="672" y="116" font-size="17.5" font-weight="600" fill="#eee5e6" class="s" textLength="131.7" lengthAdjust="spacingAndGlyphs">Pack for the trip</text>
 <text x="672" y="146.5" font-size="16" fill="#d7ced0" class="m" textLength="86.7" lengthAdjust="spacingAndGlyphs">pack-bags</text>
-<text x="672" y="178.5" font-size="16" font-weight="600" fill="#d7ced0" class="s" textLength="49.6" lengthAdjust="spacingAndGlyphs">OPEN</text>
-<text x="754.4" y="178.5" font-size="16" font-weight="600" fill="#d7ced0" class="s" textLength="109.9" lengthAdjust="spacingAndGlyphs">1 OF 2 DONE</text>
-<text x="672" y="202.5" font-size="16" font-weight="600" fill="#e8b5b6" class="s" textLength="55.8" lengthAdjust="spacingAndGlyphs">HOME</text>
-<rect x="672" y="204.5" width="55.8" height="1" fill="#e8b5b6" opacity="1"/>
+<text x="672" y="179.5" font-size="16" font-weight="600" fill="#d7ced0" class="s" textLength="48.3" lengthAdjust="spacingAndGlyphs">OPEN</text>
+<text x="753" y="179.5" font-size="16" font-weight="600" fill="#d7ced0" class="s" textLength="108.2" lengthAdjust="spacingAndGlyphs">1 OF 2 DONE</text>
+<text x="672" y="203.5" font-size="16" font-weight="600" fill="#e8b5b6" class="s" textLength="53.6" lengthAdjust="spacingAndGlyphs">HOME</text>
+<rect x="672" y="205.5" width="53.6" height="1" fill="#e8b5b6" opacity="1"/>
 <svg x="672" y="219.5" width="570" height="4" viewBox="0 0 570 4"><line x1="2" y1="2" x2="100%" y2="2" fill="none" stroke-width="4" stroke-linecap="round" stroke-dasharray="4 8" stroke="#5b2832"></line></svg>
 <rect x="657" y="252.5" width="602" height="106" rx="8" fill="#211b1c" stroke="#5b2832" stroke-width="2"/>
-<text x="672" y="281.5" font-size="16" font-weight="600" fill="#e8b5b6" class="n" textLength="44.3" lengthAdjust="spacingAndGlyphs">Detail</text>
-<text x="672" y="322.5" font-size="16" fill="#eee5e6" class="s" textLength="33.8" lengthAdjust="spacingAndGlyphs">After</text>
-<text x="709.8" y="322.5" font-size="16" fill="#e8b5b6" class="s" textLength="58.2" lengthAdjust="spacingAndGlyphs">the flight</text>
-<rect x="709.8" y="324.5" width="58.2" height="1" fill="#e8b5b6" opacity="1"/>
-<text x="772" y="322.5" font-size="16" fill="#eee5e6" class="s" textLength="126" lengthAdjust="spacingAndGlyphs">is booked. Weights:</text>
-<text x="902" y="322.5" font-size="16" fill="#e8b5b6" class="s" textLength="102.6" lengthAdjust="spacingAndGlyphs">example.invalid</text>
-<rect x="902" y="324.5" width="102.6" height="1" fill="#e8b5b6" opacity="1"/>
-<text x="1008.6" y="322.5" font-size="16" fill="#eee5e6" class="s" textLength="133.3" lengthAdjust="spacingAndGlyphs">— the airline’s page.</text>
+<text x="672" y="280.5" font-size="16" font-weight="600" fill="#e8b5b6" class="n" textLength="40.2" lengthAdjust="spacingAndGlyphs">Detail</text>
+<text x="672" y="323.5" font-size="16" fill="#eee5e6" class="s" textLength="37.5" lengthAdjust="spacingAndGlyphs">After</text>
+<text x="713.2" y="323.5" font-size="16" fill="#e8b5b6" class="s" textLength="67.1" lengthAdjust="spacingAndGlyphs">the flight</text>
+<rect x="713.2" y="325.5" width="67.1" height="1" fill="#e8b5b6" opacity="1"/>
+<text x="784.1" y="323.5" font-size="16" fill="#eee5e6" class="s" textLength="143.2" lengthAdjust="spacingAndGlyphs">is booked. Weights:</text>
+<text x="931" y="323.5" font-size="16" fill="#e8b5b6" class="s" textLength="119.4" lengthAdjust="spacingAndGlyphs">example.invalid</text>
+<rect x="931" y="325.5" width="119.4" height="1" fill="#e8b5b6" opacity="1"/>
+<text x="1054.2" y="323.5" font-size="16" fill="#eee5e6" class="s" textLength="146.6" lengthAdjust="spacingAndGlyphs">— the airline’s page.</text>
 <rect x="656.5" y="384" width="603" height="191.6" rx="12" fill="#1e242c" stroke="#2c415d" stroke-width="1"/>
-<text x="877.5" y="415.5" font-size="13.3" font-weight="600" font-style="italic" fill="#74a8ed" class="n" textLength="160.9" lengthAdjust="spacingAndGlyphs">Why this number, 86.0%</text>
-<text x="673" y="446.8" font-size="16" fill="#eee5e6" class="s" textLength="236.8" lengthAdjust="spacingAndGlyphs">86.0%: one part, moved by the other.</text>
+<text x="887.2" y="415.5" font-size="13.3" font-weight="600" font-style="italic" fill="#74a8ed" class="n" textLength="141.5" lengthAdjust="spacingAndGlyphs">Why this number, 86.0%</text>
+<text x="673" y="447.8" font-size="16" fill="#eee5e6" class="s" textLength="272" lengthAdjust="spacingAndGlyphs">86.0%: one part, moved by the other.</text>
 <rect x="673" y="461.8" width="1" height="97.3" fill="#5b2832"/>
-<text x="688" y="476.8" font-size="13.3" fill="#eee5e6" class="n" textLength="296.4" lengthAdjust="spacingAndGlyphs">Moved by: 72.0%, the same whatever the date.</text>
-<text x="688" y="502.1" font-size="13.3" fill="#eee5e6" class="n" textLength="355.8" lengthAdjust="spacingAndGlyphs">What it moves: 50.0%. The lowest part pulls the hardest.</text>
+<text x="688" y="476.8" font-size="13.3" fill="#eee5e6" class="n" textLength="256.7" lengthAdjust="spacingAndGlyphs">Moved by: 72.0%, the same whatever the date.</text>
+<text x="688" y="502.1" font-size="13.3" fill="#eee5e6" class="n" textLength="309.7" lengthAdjust="spacingAndGlyphs">What it moves: 50.0%. The lowest part pulls the hardest.</text>
 <rect x="688" y="512.5" width="1" height="46.6" fill="#5b2832"/>
-<text x="703" y="527.5" font-size="13.3" fill="#eee5e6" class="n" textLength="269.6" lengthAdjust="spacingAndGlyphs">Part 1: 50.0%, the same whatever the date.</text>
-<text x="703" y="552.8" font-size="13.3" fill="#eee5e6" class="n" textLength="272.3" lengthAdjust="spacingAndGlyphs">Part 2: 50.0%, the same whatever the date.</text>
-<text x="656" y="623.1" font-size="13.3" font-weight="600" fill="#e8b5b6" class="n" textLength="92.5" lengthAdjust="spacingAndGlyphs">CHECKLIST</text>
-<rect x="656" y="671.4" width="560" height="1" fill="#5b2832"/>
+<text x="703" y="527.5" font-size="13.3" fill="#eee5e6" class="n" textLength="235.6" lengthAdjust="spacingAndGlyphs">Part 1: 50.0%, the same whatever the date.</text>
+<text x="703" y="552.8" font-size="13.3" fill="#eee5e6" class="n" textLength="235.6" lengthAdjust="spacingAndGlyphs">Part 2: 50.0%, the same whatever the date.</text>
+<text x="656" y="623.1" font-size="13.3" font-weight="600" fill="#e8b5b6" class="n" textLength="80.8" lengthAdjust="spacingAndGlyphs">CHECKLIST</text>
+<rect x="656" y="671.4" width="581.3" height="1" fill="#5b2832"/>
 <rect x="657" y="644.4" width="16.4" height="16.4" rx="8" fill="none" stroke="#aea5a6" stroke-width="2"/>
-<text x="658.1" y="658.4" font-size="16" fill="#d7ced0" class="s" textLength="14.2" lengthAdjust="spacingAndGlyphs">✓</text>
-<text x="682.4" y="660.4" font-size="16" fill="#d7ced0" class="s" textLength="52.4" lengthAdjust="spacingAndGlyphs">[tickets]</text>
-<rect x="656" y="704.4" width="560" height="1" fill="#5b2832"/>
+<text x="658.1" y="659.4" font-size="16" fill="#d7ced0" class="s" textLength="14.2" lengthAdjust="spacingAndGlyphs">✓</text>
+<text x="682.4" y="661.4" font-size="16" fill="#d7ced0" class="s" textLength="59" lengthAdjust="spacingAndGlyphs">[tickets]</text>
+<rect x="656" y="704.4" width="581.3" height="1" fill="#5b2832"/>
 <rect x="657" y="677.4" width="16.4" height="16.4" rx="8" fill="none" stroke="#aea5a6" stroke-width="2"/>
-<text x="682.4" y="693.4" font-size="16" fill="#eee5e6" class="s" textLength="64.6" lengthAdjust="spacingAndGlyphs">[chargers]</text>
-<text x="656" y="749.4" font-size="16" font-weight="600" fill="#e8b5b6" class="n" textLength="183.1" lengthAdjust="spacingAndGlyphs">Written by ada on Dec 7</text>
-<g transform="rotate(45 735.2 173.5)"><rect x="731.7" y="170" width="7" height="7" rx="2.4" fill="#2e181c" stroke="#953c4b" stroke-width="1"/></g>
+<text x="682.4" y="694.4" font-size="16" fill="#eee5e6" class="s" textLength="74.5" lengthAdjust="spacingAndGlyphs">[chargers]</text>
+<text x="656" y="748.4" font-size="16" font-weight="600" fill="#e8b5b6" class="n" textLength="160.8" lengthAdjust="spacingAndGlyphs">Written by ada on Dec 7</text>
+<g transform="rotate(45 733.8 173.5)"><rect x="730.3" y="170" width="7" height="7" rx="2.4" fill="#2e181c" stroke="#953c4b" stroke-width="1"/></g>
 <g transform="rotate(45 1238.4 272.1)"><rect x="1240.4" y="268.1" width="2" height="8" fill="#aea5a6"/></g>
 <g transform="rotate(45 1238.4 272.1)"><rect x="1234.4" y="274.1" width="8" height="2" fill="#aea5a6"/></g>
 <g transform="rotate(-45 1252.6 743.4)"><rect x="1254.6" y="739.4" width="2" height="8" fill="#aea5a6"/></g>
@@ -296,22 +297,20 @@
 <rect x="618" y="395" width="44" height="44" fill="url(#g1-3)"/>
 <rect x="0" y="0" width="1280" height="66" fill="#211b1c"/>
 <rect x="0" y="0" width="1280" height="66" fill="#211b1c"/>
-<text x="16" y="39" font-size="16" fill="#e8b5b6" class="n" textLength="78.1" lengthAdjust="spacingAndGlyphs">‹ Briefings</text>
-<rect x="1013.4" y="29.5" width="7" height="7" rx="4" fill="none" stroke="#d7ced0" stroke-width="1"/>
-<text x="1027.9" y="37.3" font-size="13.3" fill="#d7ced0" class="n" textLength="65.5" lengthAdjust="spacingAndGlyphs">Up to date</text>
-<text x="1100.4" y="37.3" font-size="13.3" fill="#d7ced0" class="n" textLength="6.7" lengthAdjust="spacingAndGlyphs">▾</text>
-<text x="1190.6" y="39" font-size="16" fill="#e8b5b6" class="n" textLength="73.4" lengthAdjust="spacingAndGlyphs">Secretary</text>
-<text x="140" y="37.8" font-size="16" fill="#d7ced0" class="s" textLength="38.9" lengthAdjust="spacingAndGlyphs">Todos</text>
-<text x="202.9" y="37.8" font-size="16" fill="#d7ced0" class="s" textLength="37.3" lengthAdjust="spacingAndGlyphs">Inbox</text>
-<text x="245" y="38" font-size="16" font-weight="600" fill="#e8b5b6" class="s" textLength="8" lengthAdjust="spacingAndGlyphs">1</text>
-<text x="277" y="37.8" font-size="16" fill="#d7ced0" class="s" textLength="60.4" lengthAdjust="spacingAndGlyphs">Secretary</text>
-<text x="361.4" y="37.8" font-size="16" font-weight="600" fill="#e8b5b6" class="s" textLength="56" lengthAdjust="spacingAndGlyphs">Briefing</text>
-<g transform="rotate(45 389.4 19)"><rect x="385.9" y="15.5" width="7" height="7" rx="2.4" fill="#2e181c" stroke="#953c4b" stroke-width="1"/></g>
-<text x="441.4" y="37.8" font-size="16" fill="#d7ced0" class="s" textLength="30.2" lengthAdjust="spacingAndGlyphs">Mail</text>
-<text x="495.6" y="37.8" font-size="16" fill="#d7ced0" class="s" textLength="57.8" lengthAdjust="spacingAndGlyphs">Calendar</text>
-<text x="577.4" y="37.8" font-size="16" fill="#d7ced0" class="s" textLength="51.6" lengthAdjust="spacingAndGlyphs">Settings</text>
-<text x="653" y="37.8" font-size="16" fill="#d7ced0" class="s" textLength="40" lengthAdjust="spacingAndGlyphs">About</text>
-<text x="717" y="37.8" font-size="16" font-weight="600" fill="#d7ced0" class="n" textLength="38.2" lengthAdjust="spacingAndGlyphs">More</text>
+<text x="16" y="38" font-size="16" fill="#e8b5b6" class="n" textLength="66.5" lengthAdjust="spacingAndGlyphs">‹ Briefings</text>
+<rect x="1056.5" y="29.5" width="7" height="7" rx="4" fill="none" stroke="#d7ced0" stroke-width="1"/>
+<text x="1200.5" y="38" font-size="16" fill="#e8b5b6" class="n" textLength="63.5" lengthAdjust="spacingAndGlyphs">Secretary</text>
+<text x="140" y="38.8" font-size="16" fill="#d7ced0" class="s" textLength="44.1" lengthAdjust="spacingAndGlyphs">Todos</text>
+<text x="208.1" y="38.8" font-size="16" fill="#d7ced0" class="s" textLength="43.5" lengthAdjust="spacingAndGlyphs">Inbox</text>
+<text x="256.4" y="39" font-size="16" font-weight="600" fill="#e8b5b6" class="s" textLength="9" lengthAdjust="spacingAndGlyphs">1</text>
+<text x="289.3" y="38.8" font-size="16" fill="#d7ced0" class="s" textLength="70.7" lengthAdjust="spacingAndGlyphs">Secretary</text>
+<text x="384.1" y="38.8" font-size="16" font-weight="600" fill="#e8b5b6" class="s" textLength="61.1" lengthAdjust="spacingAndGlyphs">Briefing</text>
+<g transform="rotate(45 414.6 19)"><rect x="411.1" y="15.5" width="7" height="7" rx="2.4" fill="#2e181c" stroke="#953c4b" stroke-width="1"/></g>
+<text x="469.1" y="38.8" font-size="16" fill="#d7ced0" class="s" textLength="33.2" lengthAdjust="spacingAndGlyphs">Mail</text>
+<text x="526.3" y="38.8" font-size="16" fill="#d7ced0" class="s" textLength="67.5" lengthAdjust="spacingAndGlyphs">Calendar</text>
+<text x="617.8" y="38.8" font-size="16" fill="#d7ced0" class="s" textLength="59.3" lengthAdjust="spacingAndGlyphs">Settings</text>
+<text x="701.1" y="38.8" font-size="16" fill="#d7ced0" class="s" textLength="45.2" lengthAdjust="spacingAndGlyphs">About</text>
+<text x="770.3" y="37.8" font-size="16" font-weight="600" fill="#d7ced0" class="n" textLength="38.2" lengthAdjust="spacingAndGlyphs">More</text>
 </svg>
 
 <text x="24" y="1716" font-size="20" font-weight="600" class="n" fill="#25211d">The talk stands beside, and an answer runs elsewhere</text>
@@ -320,153 +319,176 @@
 <defs><linearGradient id="g0-4"><stop offset="0" stop-color="#5b2832" stop-opacity="1"/><stop offset="1" stop-color="#5b2832" stop-opacity="1"/></linearGradient><linearGradient id="g1-4"><stop offset="0" stop-color="#5b2832" stop-opacity="1"/><stop offset="1" stop-color="#5b2832" stop-opacity="1"/></linearGradient></defs>
 <rect width="1280" height="800" fill="#110c0d"/>
 <rect x="20" y="82" width="808" height="153.5" rx="8" fill="#211b1c"/>
-<text x="36" y="116" font-size="17.5" font-weight="600" fill="#eee5e6" class="s" textLength="123.7" lengthAdjust="spacingAndGlyphs">Pack for the trip</text>
+<text x="36" y="116" font-size="17.5" font-weight="600" fill="#eee5e6" class="s" textLength="131.7" lengthAdjust="spacingAndGlyphs">Pack for the trip</text>
 <text x="36" y="146.5" font-size="16" fill="#d7ced0" class="m" textLength="86.7" lengthAdjust="spacingAndGlyphs">pack-bags</text>
-<text x="36" y="178.5" font-size="16" font-weight="600" fill="#d7ced0" class="s" textLength="49.6" lengthAdjust="spacingAndGlyphs">OPEN</text>
-<text x="118.4" y="178.5" font-size="16" font-weight="600" fill="#d7ced0" class="s" textLength="109.9" lengthAdjust="spacingAndGlyphs">1 OF 2 DONE</text>
-<text x="36" y="202.5" font-size="16" font-weight="600" fill="#e8b5b6" class="s" textLength="55.8" lengthAdjust="spacingAndGlyphs">HOME</text>
-<rect x="36" y="204.5" width="55.8" height="1" fill="#e8b5b6" opacity="1"/>
+<text x="36" y="179.5" font-size="16" font-weight="600" fill="#d7ced0" class="s" textLength="48.3" lengthAdjust="spacingAndGlyphs">OPEN</text>
+<text x="117" y="179.5" font-size="16" font-weight="600" fill="#d7ced0" class="s" textLength="108.2" lengthAdjust="spacingAndGlyphs">1 OF 2 DONE</text>
+<text x="36" y="203.5" font-size="16" font-weight="600" fill="#e8b5b6" class="s" textLength="53.6" lengthAdjust="spacingAndGlyphs">HOME</text>
+<rect x="36" y="205.5" width="53.6" height="1" fill="#e8b5b6" opacity="1"/>
 <svg x="36" y="219.5" width="774" height="4" viewBox="0 0 774 4"><line x1="2" y1="2" x2="100%" y2="2" fill="none" stroke-width="4" stroke-linecap="round" stroke-dasharray="4 8" stroke="#5b2832"></line></svg>
 <rect x="21" y="252.5" width="806" height="106" rx="8" fill="#211b1c" stroke="#5b2832" stroke-width="2"/>
-<text x="36" y="281.5" font-size="16" font-weight="600" fill="#e8b5b6" class="n" textLength="44.3" lengthAdjust="spacingAndGlyphs">Detail</text>
-<text x="36" y="322.5" font-size="16" fill="#eee5e6" class="s" textLength="33.8" lengthAdjust="spacingAndGlyphs">After</text>
-<text x="73.8" y="322.5" font-size="16" fill="#e8b5b6" class="s" textLength="58.2" lengthAdjust="spacingAndGlyphs">the flight</text>
-<rect x="73.8" y="324.5" width="58.2" height="1" fill="#e8b5b6" opacity="1"/>
-<text x="136" y="322.5" font-size="16" fill="#eee5e6" class="s" textLength="126" lengthAdjust="spacingAndGlyphs">is booked. Weights:</text>
-<text x="266" y="322.5" font-size="16" fill="#e8b5b6" class="s" textLength="102.6" lengthAdjust="spacingAndGlyphs">example.invalid</text>
-<rect x="266" y="324.5" width="102.6" height="1" fill="#e8b5b6" opacity="1"/>
-<text x="372.6" y="322.5" font-size="16" fill="#eee5e6" class="s" textLength="133.3" lengthAdjust="spacingAndGlyphs">— the airline’s page.</text>
+<text x="36" y="280.5" font-size="16" font-weight="600" fill="#e8b5b6" class="n" textLength="40.2" lengthAdjust="spacingAndGlyphs">Detail</text>
+<text x="36" y="323.5" font-size="16" fill="#eee5e6" class="s" textLength="37.5" lengthAdjust="spacingAndGlyphs">After</text>
+<text x="77.2" y="323.5" font-size="16" fill="#e8b5b6" class="s" textLength="67.1" lengthAdjust="spacingAndGlyphs">the flight</text>
+<rect x="77.2" y="325.5" width="67.1" height="1" fill="#e8b5b6" opacity="1"/>
+<text x="148.1" y="323.5" font-size="16" fill="#eee5e6" class="s" textLength="143.2" lengthAdjust="spacingAndGlyphs">is booked. Weights:</text>
+<text x="295" y="323.5" font-size="16" fill="#e8b5b6" class="s" textLength="119.4" lengthAdjust="spacingAndGlyphs">example.invalid</text>
+<rect x="295" y="325.5" width="119.4" height="1" fill="#e8b5b6" opacity="1"/>
+<text x="418.2" y="323.5" font-size="16" fill="#eee5e6" class="s" textLength="146.6" lengthAdjust="spacingAndGlyphs">— the airline’s page.</text>
 <rect x="20.5" y="384" width="807" height="191.6" rx="12" fill="#1e242c" stroke="#2c415d" stroke-width="1"/>
-<text x="343.6" y="415.5" font-size="13.3" font-weight="600" font-style="italic" fill="#74a8ed" class="n" textLength="160.9" lengthAdjust="spacingAndGlyphs">Why this number, 86.0%</text>
-<text x="37" y="446.8" font-size="16" fill="#eee5e6" class="s" textLength="236.8" lengthAdjust="spacingAndGlyphs">86.0%: one part, moved by the other.</text>
+<text x="353.2" y="415.5" font-size="13.3" font-weight="600" font-style="italic" fill="#74a8ed" class="n" textLength="141.5" lengthAdjust="spacingAndGlyphs">Why this number, 86.0%</text>
+<text x="37" y="447.8" font-size="16" fill="#eee5e6" class="s" textLength="272" lengthAdjust="spacingAndGlyphs">86.0%: one part, moved by the other.</text>
 <rect x="37" y="461.8" width="1" height="97.3" fill="#5b2832"/>
-<text x="52" y="476.8" font-size="13.3" fill="#eee5e6" class="n" textLength="296.4" lengthAdjust="spacingAndGlyphs">Moved by: 72.0%, the same whatever the date.</text>
-<text x="52" y="502.1" font-size="13.3" fill="#eee5e6" class="n" textLength="355.8" lengthAdjust="spacingAndGlyphs">What it moves: 50.0%. The lowest part pulls the hardest.</text>
+<text x="52" y="476.8" font-size="13.3" fill="#eee5e6" class="n" textLength="256.7" lengthAdjust="spacingAndGlyphs">Moved by: 72.0%, the same whatever the date.</text>
+<text x="52" y="502.1" font-size="13.3" fill="#eee5e6" class="n" textLength="309.7" lengthAdjust="spacingAndGlyphs">What it moves: 50.0%. The lowest part pulls the hardest.</text>
 <rect x="52" y="512.5" width="1" height="46.6" fill="#5b2832"/>
-<text x="67" y="527.5" font-size="13.3" fill="#eee5e6" class="n" textLength="269.6" lengthAdjust="spacingAndGlyphs">Part 1: 50.0%, the same whatever the date.</text>
-<text x="67" y="552.8" font-size="13.3" fill="#eee5e6" class="n" textLength="272.3" lengthAdjust="spacingAndGlyphs">Part 2: 50.0%, the same whatever the date.</text>
-<text x="20" y="623.1" font-size="13.3" font-weight="600" fill="#e8b5b6" class="n" textLength="92.5" lengthAdjust="spacingAndGlyphs">CHECKLIST</text>
-<rect x="20" y="671.4" width="560" height="1" fill="#5b2832"/>
+<text x="67" y="527.5" font-size="13.3" fill="#eee5e6" class="n" textLength="235.6" lengthAdjust="spacingAndGlyphs">Part 1: 50.0%, the same whatever the date.</text>
+<text x="67" y="552.8" font-size="13.3" fill="#eee5e6" class="n" textLength="235.6" lengthAdjust="spacingAndGlyphs">Part 2: 50.0%, the same whatever the date.</text>
+<text x="20" y="623.1" font-size="13.3" font-weight="600" fill="#e8b5b6" class="n" textLength="80.8" lengthAdjust="spacingAndGlyphs">CHECKLIST</text>
+<rect x="20" y="671.4" width="581.3" height="1" fill="#5b2832"/>
 <rect x="21" y="644.4" width="16.4" height="16.4" rx="8" fill="none" stroke="#aea5a6" stroke-width="2"/>
-<text x="22.1" y="658.4" font-size="16" fill="#d7ced0" class="s" textLength="14.2" lengthAdjust="spacingAndGlyphs">✓</text>
-<text x="46.4" y="660.4" font-size="16" fill="#d7ced0" class="s" textLength="52.4" lengthAdjust="spacingAndGlyphs">[tickets]</text>
-<rect x="20" y="704.4" width="560" height="1" fill="#5b2832"/>
+<text x="22.1" y="659.4" font-size="16" fill="#d7ced0" class="s" textLength="14.2" lengthAdjust="spacingAndGlyphs">✓</text>
+<text x="46.4" y="661.4" font-size="16" fill="#d7ced0" class="s" textLength="59" lengthAdjust="spacingAndGlyphs">[tickets]</text>
+<rect x="20" y="704.4" width="581.3" height="1" fill="#5b2832"/>
 <rect x="21" y="677.4" width="16.4" height="16.4" rx="8" fill="none" stroke="#aea5a6" stroke-width="2"/>
-<text x="46.4" y="693.4" font-size="16" fill="#eee5e6" class="s" textLength="64.6" lengthAdjust="spacingAndGlyphs">[chargers]</text>
-<text x="20" y="749.4" font-size="16" font-weight="600" fill="#e8b5b6" class="n" textLength="183.1" lengthAdjust="spacingAndGlyphs">Written by ada on Dec 7</text>
-<g transform="rotate(45 99.2 173.5)"><rect x="95.7" y="170" width="7" height="7" rx="2.4" fill="#2e181c" stroke="#953c4b" stroke-width="1"/></g>
+<text x="46.4" y="694.4" font-size="16" fill="#eee5e6" class="s" textLength="74.5" lengthAdjust="spacingAndGlyphs">[chargers]</text>
+<text x="20" y="748.4" font-size="16" font-weight="600" fill="#e8b5b6" class="n" textLength="160.8" lengthAdjust="spacingAndGlyphs">Written by ada on Dec 7</text>
+<g transform="rotate(45 97.8 173.5)"><rect x="94.3" y="170" width="7" height="7" rx="2.4" fill="#2e181c" stroke="#953c4b" stroke-width="1"/></g>
 <g transform="rotate(45 806.4 272.1)"><rect x="808.4" y="268.1" width="2" height="8" fill="#aea5a6"/></g>
 <g transform="rotate(45 806.4 272.1)"><rect x="802.4" y="274.1" width="8" height="2" fill="#aea5a6"/></g>
 <g transform="rotate(-45 820.6 743.4)"><rect x="822.6" y="739.4" width="2" height="8" fill="#aea5a6"/></g>
 <g transform="rotate(-45 820.6 743.4)"><rect x="816.6" y="745.4" width="8" height="2" fill="#aea5a6"/></g>
 <rect x="860" y="66" width="400" height="60" fill="#110c0d"/>
-<text x="860" y="89" font-size="13.3" fill="#d7ced0" class="n" textLength="224.3" lengthAdjust="spacingAndGlyphs">Nothing about Pack for the trip yet ·</text>
-<text x="1088.1" y="89" font-size="13.3" fill="#e8b5b6" class="n" textLength="37.8" lengthAdjust="spacingAndGlyphs">whole</text>
-<text x="860" y="110.3" font-size="13.3" fill="#e8b5b6" class="n" textLength="97.8" lengthAdjust="spacingAndGlyphs">conversation →</text>
-<rect x="1203.9" y="75" width="55.1" height="42" rx="22" fill="#110c0d" stroke="#aea5a6" stroke-width="2"/>
-<text x="1216.9" y="100.3" font-size="13.3" fill="#e8b5b6" class="n" textLength="29.1" lengthAdjust="spacingAndGlyphs">Hide</text>
-<rect x="856" y="670" width="408" height="97.9" fill="#110c0d"/>
-<rect x="860.5" y="678.5" width="399" height="80.9" rx="8" fill="none" stroke="#5b2832" stroke-width="1"/>
-<text x="873" y="702" font-size="13.3" fill="#d7ced0" class="n" textLength="364.2" lengthAdjust="spacingAndGlyphs">Signed in as e2e-reader@example.invalid, this device can</text>
-<text x="873" y="723.4" font-size="13.3" fill="#d7ced0" class="n" textLength="367.6" lengthAdjust="spacingAndGlyphs">read here and not write. Write from a device signed in as a</text>
-<text x="873" y="744.7" font-size="13.3" fill="#d7ced0" class="n" textLength="104.3" lengthAdjust="spacingAndGlyphs">login that writes.</text>
+<text x="860" y="89" font-size="13.3" fill="#d7ced0" class="n" textLength="197" lengthAdjust="spacingAndGlyphs">Nothing about Pack for the trip yet ·</text>
+<text x="1059.7" y="89" font-size="13.3" fill="#e8b5b6" class="n" textLength="124.2" lengthAdjust="spacingAndGlyphs">whole conversation →</text>
+<rect x="1207" y="75" width="52" height="42" rx="22" fill="#110c0d" stroke="#aea5a6" stroke-width="2"/>
+<text x="1220" y="100.3" font-size="13.3" fill="#e8b5b6" class="n" textLength="26" lengthAdjust="spacingAndGlyphs">Hide</text>
+<rect x="856" y="691.4" width="408" height="76.6" fill="#110c0d"/>
+<rect x="860.5" y="699.9" width="399" height="59.6" rx="8" fill="none" stroke="#5b2832" stroke-width="1"/>
+<text x="873" y="723.4" font-size="13.3" fill="#d7ced0" class="n" textLength="372.3" lengthAdjust="spacingAndGlyphs">Signed in as e2e-reader@example.invalid, this device can read here</text>
+<text x="873" y="744.7" font-size="13.3" fill="#d7ced0" class="n" textLength="359.8" lengthAdjust="spacingAndGlyphs">and not write. Write from a device signed in as a login that writes.</text>
 <rect x="832" y="66" width="24" height="702" fill="url(#g0-4)"/>
 <rect x="843.5" y="66" width="1" height="702" fill="#5b2832"/>
 <rect x="822" y="395" width="44" height="44" fill="url(#g1-4)"/>
 <rect x="0" y="0" width="1280" height="66" fill="#211b1c"/>
 <rect x="0" y="0" width="1280" height="66" fill="#211b1c"/>
-<text x="16" y="39" font-size="16" fill="#e8b5b6" class="n" textLength="69.7" lengthAdjust="spacingAndGlyphs">‹ Briefing</text>
+<text x="16" y="38" font-size="16" fill="#e8b5b6" class="n" textLength="59.8" lengthAdjust="spacingAndGlyphs">‹ Briefing</text>
 <rect x="940" y="17" width="240" height="32" rx="16" fill="#332729"/>
-<rect x="989.9" y="30" width="6" height="6" rx="4" fill="none" stroke="#e8b5b6" stroke-width="2"/>
-<text x="1003.9" y="37.3" font-size="13.3" fill="#eee5e6" class="n" textLength="113.5" lengthAdjust="spacingAndGlyphs">Writing an answer</text>
-<text x="1124.4" y="37.3" font-size="13.3" fill="#eee5e6" class="n" textLength="6.7" lengthAdjust="spacingAndGlyphs">▾</text>
-<text x="140" y="37.8" font-size="16" fill="#d7ced0" class="s" textLength="38.9" lengthAdjust="spacingAndGlyphs">Todos</text>
-<text x="202.9" y="37.8" font-size="16" fill="#d7ced0" class="s" textLength="37.3" lengthAdjust="spacingAndGlyphs">Inbox</text>
-<text x="245" y="38" font-size="16" font-weight="600" fill="#e8b5b6" class="s" textLength="8" lengthAdjust="spacingAndGlyphs">1</text>
-<text x="277" y="37.8" font-size="16" fill="#d7ced0" class="s" textLength="60.4" lengthAdjust="spacingAndGlyphs">Secretary</text>
-<text x="361.4" y="37.8" font-size="16" font-weight="600" fill="#e8b5b6" class="s" textLength="56" lengthAdjust="spacingAndGlyphs">Briefing</text>
-<g transform="rotate(45 389.4 19)"><rect x="385.9" y="15.5" width="7" height="7" rx="2.4" fill="#2e181c" stroke="#953c4b" stroke-width="1"/></g>
-<text x="441.4" y="37.8" font-size="16" fill="#d7ced0" class="s" textLength="30.2" lengthAdjust="spacingAndGlyphs">Mail</text>
-<text x="495.6" y="37.8" font-size="16" fill="#d7ced0" class="s" textLength="57.8" lengthAdjust="spacingAndGlyphs">Calendar</text>
-<text x="577.4" y="37.8" font-size="16" fill="#d7ced0" class="s" textLength="51.6" lengthAdjust="spacingAndGlyphs">Settings</text>
-<text x="653" y="37.8" font-size="16" fill="#d7ced0" class="s" textLength="40" lengthAdjust="spacingAndGlyphs">About</text>
-<text x="717" y="37.8" font-size="16" font-weight="600" fill="#d7ced0" class="n" textLength="38.2" lengthAdjust="spacingAndGlyphs">More</text>
+<rect x="996.7" y="30" width="6" height="6" rx="4" fill="none" stroke="#e8b5b6" stroke-width="2"/>
+<text x="1010.7" y="37.3" font-size="13.3" fill="#eee5e6" class="n" textLength="99.9" lengthAdjust="spacingAndGlyphs">Writing an answer</text>
+<text x="1117.6" y="37.3" font-size="13.3" fill="#eee5e6" class="n" textLength="6.7" lengthAdjust="spacingAndGlyphs">▾</text>
+<text x="140" y="38.8" font-size="16" fill="#d7ced0" class="s" textLength="44.1" lengthAdjust="spacingAndGlyphs">Todos</text>
+<text x="208.1" y="38.8" font-size="16" fill="#d7ced0" class="s" textLength="43.5" lengthAdjust="spacingAndGlyphs">Inbox</text>
+<text x="256.4" y="39" font-size="16" font-weight="600" fill="#e8b5b6" class="s" textLength="9" lengthAdjust="spacingAndGlyphs">1</text>
+<text x="289.3" y="38.8" font-size="16" fill="#d7ced0" class="s" textLength="70.7" lengthAdjust="spacingAndGlyphs">Secretary</text>
+<text x="384.1" y="38.8" font-size="16" font-weight="600" fill="#e8b5b6" class="s" textLength="61.1" lengthAdjust="spacingAndGlyphs">Briefing</text>
+<g transform="rotate(45 414.6 19)"><rect x="411.1" y="15.5" width="7" height="7" rx="2.4" fill="#2e181c" stroke="#953c4b" stroke-width="1"/></g>
+<text x="469.1" y="38.8" font-size="16" fill="#d7ced0" class="s" textLength="33.2" lengthAdjust="spacingAndGlyphs">Mail</text>
+<text x="526.3" y="38.8" font-size="16" fill="#d7ced0" class="s" textLength="67.5" lengthAdjust="spacingAndGlyphs">Calendar</text>
+<text x="617.8" y="38.8" font-size="16" fill="#d7ced0" class="s" textLength="59.3" lengthAdjust="spacingAndGlyphs">Settings</text>
+<text x="701.1" y="38.8" font-size="16" fill="#d7ced0" class="s" textLength="45.2" lengthAdjust="spacingAndGlyphs">About</text>
+<text x="770.3" y="37.8" font-size="16" font-weight="600" fill="#d7ced0" class="n" textLength="38.2" lengthAdjust="spacingAndGlyphs">More</text>
 </svg>
 
 <text x="1328" y="1716" font-size="20" font-weight="600" class="n" fill="#25211d">The narrowest wide window, 992 px</text>
 <svg x="1328" y="1732" xmlns="http://www.w3.org/2000/svg" width="992" height="800" viewBox="0 0 992 800">
 <style>.t{font-family:"Crimson Pro","Source Serif 4",Georgia,serif}.s{font-family:"Source Serif 4",Georgia,"DejaVu Serif",serif}.n{font-family:"Source Sans 3",Helvetica,Arial,"DejaVu Sans",sans-serif}.m{font-family:"Source Code Pro",Menlo,"DejaVu Sans Mono",monospace}</style>
-<defs><clipPath id="c0-5"><rect x="0" y="0" width="992" height="800"/></clipPath></defs>
+<defs><clipPath id="c0-5"><rect x="505.2" y="66" width="470.8" height="702"/></clipPath><linearGradient id="g1-5"><stop offset="0" stop-color="#5b2832" stop-opacity="1"/><stop offset="1" stop-color="#5b2832" stop-opacity="1"/></linearGradient><linearGradient id="g2-5"><stop offset="0" stop-color="#5b2832" stop-opacity="1"/><stop offset="1" stop-color="#5b2832" stop-opacity="1"/></linearGradient></defs>
 <rect width="992" height="800" fill="#110c0d"/>
-<rect x="96" y="82" width="800" height="77.2" rx="8" fill="#211b1c"/>
-<text x="112" y="126" font-size="33.2" font-weight="600" fill="#eee5e6" class="t" textLength="83" lengthAdjust="spacingAndGlyphs">Inbox</text>
-<svg x="112" y="143.2" width="766" height="4" viewBox="0 0 766 4"><line x1="2" y1="2" x2="100%" y2="2" fill="none" stroke-width="4" stroke-linecap="round" stroke-dasharray="4 8" stroke="#5b2832"></line></svg>
-<text x="96" y="190.2" font-size="13.3" fill="#d7ced0" class="n" textLength="227.5" lengthAdjust="spacingAndGlyphs">8 waiting on you, and 2 setup steps.</text>
-<rect x="96.5" y="213" width="799" height="235" rx="8" fill="#211b1c" stroke="#e8b5b6" stroke-width="1"/>
-<text x="109" y="240.5" font-size="16" font-weight="600" fill="#e8b5b6" class="s" textLength="180.5" lengthAdjust="spacingAndGlyphs">PROPOSED CHANGES</text>
-<rect x="298" y="225" width="56.7" height="22.3" rx="11.7" fill="none" stroke="#5b2832" stroke-width="1"/>
-<text x="306.5" y="240.5" font-size="13.3" fill="#d7ced0" class="n" textLength="39.7" lengthAdjust="spacingAndGlyphs">Triage</text>
-<rect x="700.3" y="246.8" width="182.7" height="1" fill="#d7ced0"/>
-<text x="700.3" y="240.5" font-size="13.3" fill="#d7ced0" class="n" textLength="182.7" lengthAdjust="spacingAndGlyphs">Proposed by the triage agent</text>
-<text x="109" y="272.8" font-size="16" fill="#eee5e6" class="s" textLength="356.8" lengthAdjust="spacingAndGlyphs">A message asks for this. A later message says it is done.</text>
-<text x="109" y="302.8" font-size="13.3" fill="#d7ced0" class="n" textLength="587.8" lengthAdjust="spacingAndGlyphs">Replaces an earlier card: the first 1 of these were asked before, the rows marked new are not.</text>
-<text x="109" y="325.1" font-size="16" font-weight="600" fill="#eee5e6" class="s" textLength="257.1" lengthAdjust="spacingAndGlyphs">add renewlease · complete renewlease</text>
-<text x="109" y="367.5" font-size="16" font-weight="600" fill="#d7ced0" class="n" textLength="53.1" lengthAdjust="spacingAndGlyphs">Details</text>
-<text x="109" y="420.5" font-size="16" fill="#d0a688" class="s" textLength="386.1" lengthAdjust="spacingAndGlyphs">Not taken by the box: this device may not answer cards here</text>
-<rect x="512.1" y="394.5" width="96.7" height="42" rx="22" fill="#a84b59" stroke="#a84b59" stroke-width="2"/>
-<text x="529.1" y="421.5" font-size="16" font-weight="600" fill="#fefbfb" class="n" textLength="62.7" lengthAdjust="spacingAndGlyphs">Confirm</text>
-<rect x="626.8" y="394.5" width="94.7" height="42" rx="22" fill="none" stroke="#aea5a6" stroke-width="2"/>
-<text x="643.8" y="421.5" font-size="16" font-weight="600" fill="#d7ced0" class="n" textLength="60.7" lengthAdjust="spacingAndGlyphs">Dismiss</text>
-<rect x="739.5" y="394.5" width="77.4" height="42" rx="22" fill="none" stroke="#aea5a6" stroke-width="2"/>
-<text x="756.5" y="421.5" font-size="16" font-weight="600" fill="#d7ced0" class="n" textLength="43.4" lengthAdjust="spacingAndGlyphs">Reply</text>
-<g clip-path="url(#c0-5)"><rect x="96.5" y="461" width="799" height="357.3" rx="8" fill="#211b1c" stroke="#e8b5b6" stroke-width="1"/></g>
-<text x="109" y="488.5" font-size="16" font-weight="600" fill="#e8b5b6" class="s" textLength="335" lengthAdjust="spacingAndGlyphs">STORE THE CODING ROUTINE'S TOKEN</text>
-<rect x="816.5" y="494.8" width="66.5" height="1" fill="#d7ced0"/>
-<text x="816.5" y="488.5" font-size="13.3" fill="#d7ced0" class="n" textLength="66.5" lengthAdjust="spacingAndGlyphs">Secret ask</text>
-<text x="109" y="520.8" font-size="16" fill="#eee5e6" class="s" textLength="381.2" lengthAdjust="spacingAndGlyphs">this deployment declares the key and it does not resolve yet</text>
-<rect x="109" y="535.8" width="774" height="40" rx="8" fill="#2e181c"/>
-<text x="119" y="560.8" font-size="16" fill="#eee5e6" class="s" textLength="345.2" lengthAdjust="spacingAndGlyphs">On the routine's page, generate its API trigger's token.</text>
-<rect x="110" y="576.8" width="147.3" height="42" rx="22" fill="none" stroke="#aea5a6" stroke-width="2"/>
-<text x="127" y="603.8" font-size="16" font-weight="600" fill="#e8b5b6" class="n" textLength="113.3" lengthAdjust="spacingAndGlyphs">Where to get it</text>
-<rect x="127" y="605.8" width="113.3" height="1" fill="#e8b5b6" opacity="1"/>
-<text x="109" y="655.8" font-size="16" font-weight="600" fill="#d7ced0" class="n" textLength="53.1" lengthAdjust="spacingAndGlyphs">Details</text>
-<text x="109" y="698.8" font-size="16" font-weight="600" fill="#eee5e6" class="s" textLength="182.4" lengthAdjust="spacingAndGlyphs">The coding routine's token</text>
-<rect x="109" y="709.8" width="688.9" height="44" rx="8" fill="#211b1c"/>
-<text x="125" y="736.8" font-size="16" fill="#d7ced0" class="s" textLength="72.8" lengthAdjust="spacingAndGlyphs">Paste it here</text>
-<rect x="806.9" y="710.8" width="75.1" height="42" rx="22" fill="none" stroke="#aea5a6" stroke-width="2"/>
-<text x="823.9" y="737.8" font-size="16" font-weight="600" fill="#e8b5b6" class="n" textLength="41.1" lengthAdjust="spacingAndGlyphs">Store</text>
-<g clip-path="url(#c0-5)"><rect x="110" y="764.8" width="94.7" height="42" rx="22" fill="none" stroke="#aea5a6" stroke-width="2"/></g>
-<text x="127" y="791.8" font-size="16" font-weight="600" fill="#d7ced0" class="n" textLength="60.7" lengthAdjust="spacingAndGlyphs">Dismiss</text>
-<g clip-path="url(#c0-5)"><rect x="222.7" y="764.8" width="77.4" height="42" rx="22" fill="none" stroke="#aea5a6" stroke-width="2"/></g>
-<text x="239.7" y="791.8" font-size="16" font-weight="600" fill="#d7ced0" class="n" textLength="43.4" lengthAdjust="spacingAndGlyphs">Reply</text>
-<g transform="rotate(-45 875.6 361.5)"><rect x="877.6" y="357.5" width="2" height="8" fill="#aea5a6"/></g>
-<g transform="rotate(-45 875.6 361.5)"><rect x="871.6" y="363.5" width="8" height="2" fill="#aea5a6"/></g>
-<g transform="rotate(-45 875.6 649.8)"><rect x="877.6" y="645.8" width="2" height="8" fill="#aea5a6"/></g>
-<g transform="rotate(-45 875.6 649.8)"><rect x="871.6" y="651.8" width="8" height="2" fill="#aea5a6"/></g>
+<rect x="20" y="82" width="462.8" height="71" rx="8" fill="#211b1c"/>
+<text x="36" y="121" font-size="23" font-weight="600" fill="#eee5e6" class="t" textLength="58.4" lengthAdjust="spacingAndGlyphs">Today</text>
+<svg x="36" y="137" width="428.8" height="4" viewBox="0 0 428.8 4"><line x1="2" y1="2" x2="100%" y2="2" fill="none" stroke-width="4" stroke-linecap="round" stroke-dasharray="4 8" stroke="#5b2832"></line></svg>
+<text x="20" y="187" font-size="16" fill="#eee5e6" class="s" textLength="352.3" lengthAdjust="spacingAndGlyphs">Nothing is due today, and nothing waits on you.</text>
+<text x="376" y="187" font-size="16" fill="#e8b5b6" class="s" textLength="88.8" lengthAdjust="spacingAndGlyphs">Pack for the</text>
+<text x="20" y="211" font-size="16" fill="#e8b5b6" class="s" textLength="27.3" lengthAdjust="spacingAndGlyphs">trip</text>
+<text x="51.1" y="211" font-size="16" fill="#eee5e6" class="s" textLength="86.6" lengthAdjust="spacingAndGlyphs">comes first,</text>
+<text x="141.4" y="211" font-size="16" fill="#e8b5b6" class="s" textLength="170.3" lengthAdjust="spacingAndGlyphs">Renew the library card</text>
+<text x="365.7" y="211" font-size="16" fill="#eee5e6" class="s" textLength="110.9" lengthAdjust="spacingAndGlyphs">needs nothing,</text>
+<text x="20" y="235" font-size="16" fill="#eee5e6" class="s" textLength="28.1" lengthAdjust="spacingAndGlyphs">and</text>
+<text x="51.9" y="235" font-size="16" fill="#e8b5b6" class="s" textLength="120.4" lengthAdjust="spacingAndGlyphs">todo:life/unheld</text>
+<text x="176" y="235" font-size="16" fill="#eee5e6" class="s" textLength="127.1" lengthAdjust="spacingAndGlyphs">is not on this list.</text>
+<text x="446.3" y="267.4" font-size="13.3" fill="#d7ced0" class="n" textLength="28.4" lengthAdjust="spacingAndGlyphs">Copy</text>
+<text x="20" y="303" font-size="16" fill="#eee5e6" class="s" textLength="171.5" lengthAdjust="spacingAndGlyphs">One card waits for you:</text>
+<text x="195.2" y="303" font-size="16" fill="#e8b5b6" class="s" textLength="133.9" lengthAdjust="spacingAndGlyphs">Proposed changes</text>
+<text x="329.1" y="303" font-size="16" fill="#eee5e6" class="s" textLength="4.8" lengthAdjust="spacingAndGlyphs">.</text>
+<text x="446.3" y="335.4" font-size="13.3" fill="#d7ced0" class="n" textLength="28.4" lengthAdjust="spacingAndGlyphs">Copy</text>
+<text x="35" y="379.4" font-size="13.3" fill="#d7ced0" class="n" textLength="14" lengthAdjust="spacingAndGlyphs">…</text>
+<text x="20" y="435" font-size="13.3" fill="#e8b5b6" class="n" textLength="140.1" lengthAdjust="spacingAndGlyphs">Reply in the conversation</text>
+<rect x="20" y="437" width="140.1" height="1" fill="#e8b5b6" opacity="1"/>
+<text x="160.1" y="435" font-size="13.3" fill="#d7ced0" class="n" textLength="3.3" lengthAdjust="spacingAndGlyphs">,</text>
+<text x="166.1" y="435" font-size="13.3" fill="#d7ced0" class="n" textLength="131.9" lengthAdjust="spacingAndGlyphs">where its proposals are.</text>
+<text x="20" y="491" font-size="13.3" fill="#e8b5b6" class="n" textLength="87.6" lengthAdjust="spacingAndGlyphs">Earlier briefings</text>
+<rect x="20" y="493" width="87.6" height="1" fill="#e8b5b6" opacity="1"/>
+<text x="311.7" y="211" font-size="16" fill="#e8b5b6" opacity="0.7" class="s" textLength="50.3" lengthAdjust="spacingAndGlyphs">, done,</text>
+<rect x="509.2" y="82" width="462.8" height="153.5" rx="8" fill="#211b1c"/>
+<text x="525.2" y="116" font-size="17.5" font-weight="600" fill="#eee5e6" class="s" textLength="131.7" lengthAdjust="spacingAndGlyphs">Pack for the trip</text>
+<text x="525.2" y="146.5" font-size="16" fill="#d7ced0" class="m" textLength="86.7" lengthAdjust="spacingAndGlyphs">pack-bags</text>
+<text x="525.2" y="179.5" font-size="16" font-weight="600" fill="#d7ced0" class="s" textLength="48.3" lengthAdjust="spacingAndGlyphs">OPEN</text>
+<text x="606.3" y="179.5" font-size="16" font-weight="600" fill="#d7ced0" class="s" textLength="108.2" lengthAdjust="spacingAndGlyphs">1 OF 2 DONE</text>
+<text x="525.2" y="203.5" font-size="16" font-weight="600" fill="#e8b5b6" class="s" textLength="53.6" lengthAdjust="spacingAndGlyphs">HOME</text>
+<rect x="525.2" y="205.5" width="53.6" height="1" fill="#e8b5b6" opacity="1"/>
+<svg x="525.2" y="219.5" width="428.8" height="4" viewBox="0 0 428.8 4"><line x1="2" y1="2" x2="100%" y2="2" fill="none" stroke-width="4" stroke-linecap="round" stroke-dasharray="4 8" stroke="#5b2832"></line></svg>
+<rect x="510.2" y="252.5" width="460.8" height="130" rx="8" fill="#211b1c" stroke="#5b2832" stroke-width="2"/>
+<text x="525.2" y="280.5" font-size="16" font-weight="600" fill="#e8b5b6" class="n" textLength="40.2" lengthAdjust="spacingAndGlyphs">Detail</text>
+<text x="525.2" y="323.5" font-size="16" fill="#eee5e6" class="s" textLength="37.5" lengthAdjust="spacingAndGlyphs">After</text>
+<text x="566.5" y="323.5" font-size="16" fill="#e8b5b6" class="s" textLength="67.1" lengthAdjust="spacingAndGlyphs">the flight</text>
+<rect x="566.5" y="325.5" width="67.1" height="1" fill="#e8b5b6" opacity="1"/>
+<text x="637.3" y="323.5" font-size="16" fill="#eee5e6" class="s" textLength="143.2" lengthAdjust="spacingAndGlyphs">is booked. Weights:</text>
+<text x="784.3" y="323.5" font-size="16" fill="#e8b5b6" class="s" textLength="119.4" lengthAdjust="spacingAndGlyphs">example.invalid</text>
+<rect x="784.3" y="325.5" width="119.4" height="1" fill="#e8b5b6" opacity="1"/>
+<text x="907.4" y="323.5" font-size="16" fill="#eee5e6" class="s" textLength="40.8" lengthAdjust="spacingAndGlyphs">— the</text>
+<text x="525.2" y="347.5" font-size="16" fill="#eee5e6" class="s" textLength="102.1" lengthAdjust="spacingAndGlyphs">airline’s page.</text>
+<rect x="509.7" y="408" width="461.8" height="191.6" rx="12" fill="#1e242c" stroke="#2c415d" stroke-width="1"/>
+<text x="669.8" y="439.5" font-size="13.3" font-weight="600" font-style="italic" fill="#74a8ed" class="n" textLength="141.5" lengthAdjust="spacingAndGlyphs">Why this number, 86.0%</text>
+<text x="526.2" y="471.8" font-size="16" fill="#eee5e6" class="s" textLength="272" lengthAdjust="spacingAndGlyphs">86.0%: one part, moved by the other.</text>
+<rect x="526.2" y="485.8" width="1" height="97.3" fill="#5b2832"/>
+<text x="541.2" y="500.8" font-size="13.3" fill="#eee5e6" class="n" textLength="256.7" lengthAdjust="spacingAndGlyphs">Moved by: 72.0%, the same whatever the date.</text>
+<text x="541.2" y="526.1" font-size="13.3" fill="#eee5e6" class="n" textLength="309.7" lengthAdjust="spacingAndGlyphs">What it moves: 50.0%. The lowest part pulls the hardest.</text>
+<rect x="541.2" y="536.5" width="1" height="46.6" fill="#5b2832"/>
+<text x="556.2" y="551.5" font-size="13.3" fill="#eee5e6" class="n" textLength="235.6" lengthAdjust="spacingAndGlyphs">Part 1: 50.0%, the same whatever the date.</text>
+<text x="556.2" y="576.8" font-size="13.3" fill="#eee5e6" class="n" textLength="235.6" lengthAdjust="spacingAndGlyphs">Part 2: 50.0%, the same whatever the date.</text>
+<text x="509.2" y="647.1" font-size="13.3" font-weight="600" fill="#e8b5b6" class="n" textLength="80.8" lengthAdjust="spacingAndGlyphs">CHECKLIST</text>
+<rect x="509.2" y="695.4" width="462.8" height="1" fill="#5b2832"/>
+<rect x="510.2" y="668.4" width="16.4" height="16.4" rx="8" fill="none" stroke="#aea5a6" stroke-width="2"/>
+<text x="511.3" y="683.4" font-size="16" fill="#d7ced0" class="s" textLength="14.2" lengthAdjust="spacingAndGlyphs">✓</text>
+<text x="535.6" y="685.4" font-size="16" fill="#d7ced0" class="s" textLength="59" lengthAdjust="spacingAndGlyphs">[tickets]</text>
+<rect x="509.2" y="728.4" width="462.8" height="1" fill="#5b2832"/>
+<rect x="510.2" y="701.4" width="16.4" height="16.4" rx="8" fill="none" stroke="#aea5a6" stroke-width="2"/>
+<text x="535.6" y="718.4" font-size="16" fill="#eee5e6" class="s" textLength="74.5" lengthAdjust="spacingAndGlyphs">[chargers]</text>
+<g clip-path="url(#c0-5)"><text x="509.2" y="772.4" font-size="16" font-weight="600" fill="#e8b5b6" class="n" textLength="160.8" lengthAdjust="spacingAndGlyphs">Written by ada on Dec 7</text></g>
+<g transform="rotate(45 587.1 173.5)"><rect x="583.6" y="170" width="7" height="7" rx="2.4" fill="#2e181c" stroke="#953c4b" stroke-width="1"/></g>
+<g transform="rotate(45 950.4 272.1)"><rect x="952.4" y="268.1" width="2" height="8" fill="#aea5a6"/></g>
+<g transform="rotate(45 950.4 272.1)"><rect x="946.4" y="274.1" width="8" height="2" fill="#aea5a6"/></g>
+<g transform="rotate(-45 964.6 767.4)"><rect x="966.6" y="763.4" width="2" height="8" fill="#aea5a6"/></g>
+<g transform="rotate(-45 964.6 767.4)"><rect x="960.6" y="769.4" width="8" height="2" fill="#aea5a6"/></g>
+<rect x="486.8" y="66" width="18.5" height="702" fill="url(#g1-5)"/>
+<rect x="495.5" y="66" width="1" height="702" fill="#5b2832"/>
+<rect x="474" y="395" width="44" height="44" fill="url(#g2-5)"/>
 <rect x="0" y="66" width="992" height="48" fill="#2e181c"/>
 <rect x="0" y="66" width="992" height="1" fill="#fec0af"/>
 <rect x="0" y="113" width="992" height="1" fill="#fec0af"/>
-<text x="16" y="94.3" font-size="13.3" fill="#fec0af" class="n" textLength="473.1" lengthAdjust="spacingAndGlyphs">Your answer to a card was refused: this device may not answer cards here.</text>
-<text x="501.1" y="96" font-size="16" fill="#e8b5b6" class="n" textLength="42.1" lengthAdjust="spacingAndGlyphs">Show</text>
-<rect x="501.1" y="98" width="42.1" height="1" fill="#e8b5b6" opacity="1"/>
+<text x="16" y="94.3" font-size="13.3" fill="#fec0af" class="n" textLength="407.8" lengthAdjust="spacingAndGlyphs">Your answer to a card was refused: this device may not answer cards here.</text>
+<text x="435.8" y="95" font-size="16" fill="#e8b5b6" class="n" textLength="37.4" lengthAdjust="spacingAndGlyphs">Show</text>
+<rect x="435.8" y="97" width="37.4" height="1" fill="#e8b5b6" opacity="1"/>
 <rect x="0" y="0" width="992" height="66" fill="#211b1c"/>
 <rect x="0" y="0" width="992" height="66" fill="#211b1c"/>
-<rect x="771.7" y="17.5" width="119.8" height="31" rx="16" fill="#2e181c" stroke="#fec0af" stroke-width="1"/>
-<rect x="788.5" y="29" width="8" height="8" rx="4" fill="#fec0af"/>
-<text x="803.5" y="37.3" font-size="13.3" fill="#fec0af" class="n" textLength="57.5" lengthAdjust="spacingAndGlyphs">1 refused</text>
-<text x="868" y="37.3" font-size="13.3" fill="#fec0af" class="n" textLength="6.7" lengthAdjust="spacingAndGlyphs">▾</text>
-<text x="902.6" y="39" font-size="16" fill="#e8b5b6" class="n" textLength="73.4" lengthAdjust="spacingAndGlyphs">Secretary</text>
-<text x="140" y="37.8" font-size="16" fill="#d7ced0" class="s" textLength="38.9" lengthAdjust="spacingAndGlyphs">Todos</text>
-<text x="202.9" y="37.8" font-size="16" font-weight="600" fill="#e8b5b6" class="s" textLength="40" lengthAdjust="spacingAndGlyphs">Inbox</text>
-<text x="247.7" y="38" font-size="16" font-weight="600" fill="#e8b5b6" class="s" textLength="16" lengthAdjust="spacingAndGlyphs">10</text>
-<g transform="rotate(45 233.3 19)"><rect x="229.8" y="15.5" width="7" height="7" rx="2.4" fill="#2e181c" stroke="#953c4b" stroke-width="1"/></g>
-<text x="287.7" y="37.8" font-size="16" fill="#d7ced0" class="s" textLength="60.4" lengthAdjust="spacingAndGlyphs">Secretary</text>
-<text x="372.1" y="37.8" font-size="16" fill="#d7ced0" class="s" textLength="53.3" lengthAdjust="spacingAndGlyphs">Briefing</text>
-<text x="449.5" y="37.8" font-size="16" fill="#d7ced0" class="s" textLength="30.2" lengthAdjust="spacingAndGlyphs">Mail</text>
-<text x="503.7" y="37.8" font-size="16" fill="#d7ced0" class="s" textLength="57.8" lengthAdjust="spacingAndGlyphs">Calendar</text>
-<text x="585.4" y="37.8" font-size="16" fill="#d7ced0" class="s" textLength="51.6" lengthAdjust="spacingAndGlyphs">Settings</text>
-<text x="661" y="37.8" font-size="16" fill="#d7ced0" class="s" textLength="40" lengthAdjust="spacingAndGlyphs">About</text>
-<text x="725" y="37.8" font-size="16" font-weight="600" fill="#d7ced0" class="n" textLength="38.2" lengthAdjust="spacingAndGlyphs">More</text>
+<text x="16" y="38" font-size="16" fill="#e8b5b6" class="n" textLength="4.3" lengthAdjust="spacingAndGlyphs">‹</text>
+<rect x="753" y="17.5" width="138.5" height="31" rx="16" fill="#2e181c" stroke="#fec0af" stroke-width="1"/>
+<rect x="782.3" y="29" width="8" height="8" rx="4" fill="#fec0af"/>
+<text x="797.3" y="37.3" font-size="13.3" fill="#fec0af" class="n" textLength="51.1" lengthAdjust="spacingAndGlyphs">1 refused</text>
+<text x="855.4" y="37.3" font-size="13.3" fill="#fec0af" class="n" textLength="6.7" lengthAdjust="spacingAndGlyphs">▾</text>
+<text x="912.5" y="38" font-size="16" fill="#e8b5b6" class="n" textLength="63.5" lengthAdjust="spacingAndGlyphs">Secretary</text>
+<text x="68" y="38.8" font-size="16" fill="#d7ced0" class="s" textLength="44.1" lengthAdjust="spacingAndGlyphs">Todos</text>
+<text x="136.1" y="38.8" font-size="16" fill="#d7ced0" class="s" textLength="43.5" lengthAdjust="spacingAndGlyphs">Inbox</text>
+<text x="184.4" y="39" font-size="16" font-weight="600" fill="#e8b5b6" class="s" textLength="9" lengthAdjust="spacingAndGlyphs">1</text>
+<text x="217.3" y="38.8" font-size="16" fill="#d7ced0" class="s" textLength="70.7" lengthAdjust="spacingAndGlyphs">Secretary</text>
+<text x="312.1" y="38.8" font-size="16" font-weight="600" fill="#e8b5b6" class="s" textLength="61.1" lengthAdjust="spacingAndGlyphs">Briefing</text>
+<g transform="rotate(45 342.6 19)"><rect x="339.1" y="15.5" width="7" height="7" rx="2.4" fill="#2e181c" stroke="#953c4b" stroke-width="1"/></g>
+<text x="397.1" y="38.8" font-size="16" fill="#d7ced0" class="s" textLength="33.2" lengthAdjust="spacingAndGlyphs">Mail</text>
+<text x="454.3" y="38.8" font-size="16" fill="#d7ced0" class="s" textLength="67.5" lengthAdjust="spacingAndGlyphs">Calendar</text>
+<text x="545.8" y="38.8" font-size="16" fill="#d7ced0" class="s" textLength="59.3" lengthAdjust="spacingAndGlyphs">Settings</text>
+<text x="629.1" y="38.8" font-size="16" fill="#d7ced0" class="s" textLength="45.2" lengthAdjust="spacingAndGlyphs">About</text>
+<text x="698.3" y="37.8" font-size="16" font-weight="600" fill="#d7ced0" class="n" textLength="38.2" lengthAdjust="spacingAndGlyphs">More</text>
 </svg>
 
 </svg>
