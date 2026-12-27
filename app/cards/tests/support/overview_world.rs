@@ -34,6 +34,9 @@ pub struct World {
     pub pushed: Pushed,
     pub links: Healths<SourceKey>,
     pub pushes: Option<suzatary_health::health::Health>,
+    pub words: BTreeMap<String, wire::PhoneWord>,
+    pub phones: Vec<wire::Phone>,
+    pub sender: Option<suzatary_base::sender::Sender>,
 }
 
 impl World {
@@ -54,6 +57,9 @@ impl World {
             pushed: Pushed::Nowhere,
             links: Healths::default(),
             pushes: None,
+            words: BTreeMap::new(),
+            phones: Vec::new(),
+            sender: None,
         }
     }
 
@@ -139,7 +145,7 @@ impl World {
             jobs: &self.jobs,
             plugins: &self.plugins,
             drive: &self.drive,
-            sender: None,
+            sender: self.sender.as_ref(),
             storage: &Storage {
                 root: "/srv/data".to_owned(),
                 pushed: self.pushed.clone(),
@@ -157,7 +163,8 @@ impl World {
                 answered: &Healths::default(),
                 plugins: &self.seen,
                 pushes: self.pushes.as_ref(),
-                phones: &[],
+                phones: &self.phones,
+                words: &self.words,
             },
         };
         let names = settables.names().into_iter().map(str::to_owned).collect();

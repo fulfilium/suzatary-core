@@ -632,7 +632,12 @@ fn shown(m: &Model, o: &Overview) -> Node<Msg> {
         slot(offered(m, o)),
         view! { Div "settingsbody" => groups.map(|g| {
             let phone = phone.filter(|_| g.group == Group::Notifications);
-            (key(g.group).to_owned(), group(m, g, phone.map(|n| phone_line(m, o, n))))
+            // This phone's own line says more than the box's line about this device.
+            let own = phone
+                .and(device)
+                .and_then(|d| d.signing.key())
+                .map(|key| format!("{}{key}", OverviewLine::PHONE));
+            (key(g.group).to_owned(), group(m, g, own.as_deref(), phone.map(|n| phone_line(m, o, n))))
         }) },
         after,
     ] }
@@ -1215,7 +1220,7 @@ fn phone_line(m: &Model, o: &Overview, notice: Notice<'_>) -> Node<Msg> {
     ] }
 }
 
-fn group(m: &Model, g: &OverviewGroup, phone: Option<Node<Msg>>) -> Node<Msg> {
+fn group(m: &Model, g: &OverviewGroup, own: Option<&str>, phone: Option<Node<Msg>>) -> Node<Msg> {
     let signs_in = g.group == Group::Models
         && g.lines
             .iter()
@@ -1233,6 +1238,7 @@ fn group(m: &Model, g: &OverviewGroup, phone: Option<Node<Msg>>) -> Node<Msg> {
     let lines = g
         .lines
         .iter()
+        .filter(|l| own != Some(l.key.as_str()))
         .map(|l| (format!("line:{}", l.key), line(m, g.group, l)));
     let phone = phone.map(|n| ("thisphone".to_owned(), n));
     view! { Section "settingsgroup" {Data("group") => key(g.group)} => head.into_iter().flatten().map(|(k, n)| (k.to_owned(), n)).chain(lines).chain(phone) }
