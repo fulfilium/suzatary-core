@@ -2142,9 +2142,11 @@ fn phrase(verb: &str) -> &str {
 }
 
 /// When the question the box is answering was sent: its stored instant, in epoch milliseconds.
+/// The box's stream can say it thinks before the window read holds that question, and the last
+/// question held is then an older one, already answered.
 fn asked_at(m: &Model) -> Option<i64> {
-    payload(m)?
-        .turns
+    let p = payload(m).filter(|p| owed_by_the_box(p) != ConversationState::Idle)?;
+    p.turns
         .iter()
         .rfind(|t| matches!(t.who, Speaker::Person { .. }) && t.attempt == Attempt::Current)
         .and_then(|t| zone::ms(&t.at))
@@ -2541,6 +2543,10 @@ mod tests {
             let mut rt = page();
             let (drawn, _) = drawn_whole(&mut rt, window_in(2, &waiting, "queued"));
             assert_eq!(drawn.contains("Thinking"), thinks, "{waiting}: {drawn}");
+            // The stream says the box thinks: a clock already drawn stands, and none starts.
+            let thinking = said(&json!({"kind": "state", "state": "thinking"}));
+            let (drawn, _) = drawn_whole(&mut rt, thinking);
+            assert!(!drawn.contains("Thinking"), "{waiting}: {drawn}");
         }
 
         let nine = format!("{:064x}", 9);
@@ -2905,35 +2911,36 @@ mod tests {
         assert_eq!(grown.subs, Vec::new(), "a turn more asks nothing again");
     }
 
+    fn said(frame: &serde_json::Value) -> Msg {
+        Msg::Host(Box::new(Input::Heard {
+            whose: viewtree::Whose::Outside,
+            at: None,
+            id: String::new(),
+            ask: Stream::Conversation,
+            frame: frame.to_string(),
+        }))
+    }
+
     /// A block of the answer streaming in is rendered by the box while the answer streams, and is
     /// read no more once the answer is whole.
     #[test]
     fn a_block_is_read_only_while_its_answer_streams() {
         let mut rt = page();
-        let said = |frame: serde_json::Value| {
-            Msg::Host(Box::new(Input::Heard {
-                whose: viewtree::Whose::Outside,
-                at: None,
-                id: String::new(),
-                ask: Stream::Conversation,
-                frame: frame.to_string(),
-            }))
-        };
         let block = Slot::Held(Hold::Block("s".to_owned()));
-        rt.send(said(json!({"kind": "delta", "text": "a\n\n"})));
+        rt.send(said(&json!({"kind": "delta", "text": "a\n\n"})));
         assert_eq!(
             rt.active().get(&block),
             None,
             "an open block is not rendered"
         );
         rt.send(said(
-            json!({"kind": "block", "n": 0, "sha": "s", "source": "a\n\n"}),
+            &json!({"kind": "block", "n": 0, "sha": "s", "source": "a\n\n"}),
         ));
         assert!(matches!(
             rt.active().get(&block),
             Some(runtime::Sub::Hold { .. })
         ));
-        rt.send(said(json!({"kind": "turn"})));
+        rt.send(said(&json!({"kind": "turn"})));
         assert_eq!(rt.active().get(&block), None, "a whole answer reads none");
     }
 
