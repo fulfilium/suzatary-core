@@ -25,8 +25,6 @@ export class Editor {
 /** The fold on screen (`app/pages/src/onscreen.rs`, `viewtree::export_machine!`): JSON of an `OnscreenEvent` in, of an `OnscreenFold` out. */
 export class Onscreen {
   constructor();
-  /** JSON of the `OnscreenFold` it opens with. */
-  reading(): string;
   /** JSON of null when the event changes nothing. */
   step(event: string): string;
   /** JSON of a `Wake`, for JSON of a `WakeAsk`. */
@@ -48,8 +46,6 @@ export class Stacking {
 /** A share that settles to a new one (`components::Settle`, `viewtree::export_machine!`): JSON of a `SettleEvent` in, of a `Settle` out. */
 export class Settling {
   constructor();
-  /** JSON of the `Settle` it opens with. */
-  reading(): string;
   step(event: string): string;
   /** JSON of the `Share` drawn at an instant, for JSON of that instant. */
   shown(at: string): string;

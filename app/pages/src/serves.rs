@@ -51,7 +51,7 @@ pub enum Level {
 }
 
 #[derive(Debug, Clone)]
-pub enum ServesMsg {
+pub(crate) enum ServesMsg {
     Typed {
         goal: String,
         level: Level,

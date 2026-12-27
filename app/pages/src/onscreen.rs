@@ -150,7 +150,7 @@ impl Wake {
 impl Machine for Fold {
     type Clock = Events;
     type In<'t> = Event;
-    /// The new fold; `None` when the event changes nothing, so the host wakes nobody.
+    /// `None` when nothing changes, so the host wakes nobody.
     type Out = Option<Fold>;
 
     fn step(&mut self, _: Tick<Events>, e: Event) -> Option<Fold> {

@@ -24,7 +24,7 @@ const SHELF: &str = "places";
 const KEPT: usize = 32;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, FromJson, TS)]
-pub struct Resting {
+pub(crate) struct Resting {
     /// Pixels from the top of the box.
     pub(crate) y: u32,
     pub(crate) at: Place,

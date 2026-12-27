@@ -214,7 +214,6 @@ viewtree::export_machine!(Editor = sourcefield::SourceField);
 #[cfg(target_arch = "wasm32")]
 viewtree::export_machine!(Stacking = layers::Sheets);
 
-/// The types of `Onscreen` and `Stacking`.
 pub fn machines(visit: &mut impl ts_rs::TypeVisitor) {
     visit.visit::<onscreen::Fold>();
     visit.visit::<onscreen::Event>();

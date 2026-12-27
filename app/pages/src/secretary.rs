@@ -99,7 +99,7 @@ pub(crate) type Input = runtime::Input<Hold, Ask>;
 /// `Local::Stream`, read from its dressed text (`answer::Dressed`).
 #[derive(Debug, Clone, FromJson)]
 #[serde(from = "Dressed<Streamed>")]
-pub struct StreamRead {
+pub(crate) struct StreamRead {
     pub(crate) stream: Stream,
     pub(crate) bar: TopicsPayload,
 }
