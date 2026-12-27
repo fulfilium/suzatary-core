@@ -23,7 +23,7 @@ import type {
   AskedWindow,
   BarLine,
   Drawing,
-  KeyStanding,
+  ChainStanding,
   Lacking,
   Lacks,
   Left,
@@ -140,8 +140,6 @@ export interface Todos {
   /** The name a trusted device signs to vouch as a decision says (SPEC law 42). */
   vouching: (decision: string) => string;
   append: (event: string, genesis: string | null) => string;
-  /** `trusted`, `untrusted` or `revoked` under `root`. */
-  standing: (root: string | null, actor: string, key: string) => string;
   provenance: (root: string | null) => string;
   free: () => void;
 }
@@ -227,6 +225,8 @@ export interface ChainStore extends Replicated, Written, Literals {
   policy: () => string;
   /** Whether the box holds all of it, and it all the box said it holds. */
   settled: () => boolean;
+  /** A `ChainStanding`: what `key` is to `actor` here. */
+  key_standing: (actor: string, key: string) => string;
   /** The heads the box last said, JSON, or `null` before it spoke. */
   box_heads: () => string;
   /** The page's `Unsent` reading, printed. */
@@ -482,9 +482,8 @@ export function signedObject(core: Core, object: string, key: string, signature:
   return orThrow("signed", core.signed(object, key, signature), d.map(payload.SignedObject, (o) => ({ hash: o.hash, literal: o.text })));
 }
 
-export function standingIn(todos: Todos, root: string | null, actor: string, key: string): KeyStanding {
-  return orThrow("standing", JSON.stringify(todos.standing(root, actor, key)), answers.KeyStanding);
-}
+export const standingIn = (chain: ChainStore, actor: string, key: string): ChainStanding =>
+  orThrow("standing", chain.key_standing(actor, key), answers.ChainStanding);
 
 /** What a decision is about and the words typed for it. */
 export const wordedOf = (core: Core, decision: string): Worded => orThrow("worded", core.decision_worded(decision), answers.Worded);

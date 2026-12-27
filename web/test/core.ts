@@ -1,8 +1,7 @@
 import type { Core, Named, Todos } from "../src/stores/core"
-import type { KeyStanding } from "../src/wire/generated/core"
 import type { TodoWrite } from "../src/wire/generated/pages"
 import type { ProvenanceRow, SpecNode, Spelled, VerifiedPayload } from "../src/wire/generated/wire"
-import { objectsOf, standingIn } from "../src/stores/core"
+import { objectsOf } from "../src/stores/core"
 import payload from "../src/wire/generated/payload"
 import d from "../src/wire/decoder"
 import { required } from "./built"
@@ -52,9 +51,6 @@ export const completed = (todos: Todos, todo: string, at: string, actor: string)
 
 export const vouching = (links: readonly Named[], writes_as: string, key: string): string =>
   asked(links, t => t.vouching(core.decide(JSON.stringify({ type: "Vouch", proposal: "p", note: "", writes_as, key }), "2026-09-02T12:00:00", "ada")))
-
-export const standingOf = (links: readonly Named[], root: string | null, actor: string, key: string): KeyStanding =>
-  asked(links, t => standingIn(t, root, actor, key))
 
 export const provenanceOf = (links: readonly Named[], root: string | null): readonly ProvenanceRow[] =>
   d.orThrow("provenance", asked(links, t => t.provenance(root)), d.arr(payload.ProvenanceRow))
