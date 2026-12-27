@@ -358,27 +358,39 @@ impl Roster {
         self.0.iter().find(|account| account.email.is(email))
     }
 
+    /// The account that sends as `address`: a Proton account by any of its send addresses, a
+    /// plugin account by its own.
+    #[must_use]
+    pub fn sender(&self, address: &str) -> Option<&MailAccount> {
+        self.0
+            .iter()
+            .find(|account| match &account.sync {
+                Sync::Proton(proton) => proton
+                    .send_addresses
+                    .iter()
+                    .any(|held| held.eq_ignore_ascii_case(address)),
+                Sync::Plugin(_) => false,
+            })
+            .or_else(|| {
+                self.named(address)
+                    .filter(|account| account.plugin().is_some())
+            })
+    }
+
     /// Which transport may send as `address`, or `None` when nothing may; the
     /// order is [`Sender`]'s.
     #[must_use]
     pub fn sending(&self, address: &str) -> Option<Sender> {
-        for account in &self.0 {
-            if let Sync::Proton(proton) = &account.sync
-                && proton
-                    .send_addresses
-                    .iter()
-                    .any(|held| held.eq_ignore_ascii_case(address))
-            {
-                return Some(Sender::Proton {
-                    smtp_user: proton.smtp_user.clone(),
-                    from: address.to_owned(),
-                });
-            }
-        }
-        let account = self.named(address)?;
-        Some(Sender::Plugin {
-            plugin: account.plugin()?.plugin.clone(),
-            from: account.email.to_string(),
+        let account = self.sender(address)?;
+        Some(match &account.sync {
+            Sync::Proton(proton) => Sender::Proton {
+                smtp_user: proton.smtp_user.clone(),
+                from: address.to_owned(),
+            },
+            Sync::Plugin(by) => Sender::Plugin {
+                plugin: by.plugin.clone(),
+                from: account.email.to_string(),
+            },
         })
     }
 
