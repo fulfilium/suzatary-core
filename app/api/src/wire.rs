@@ -639,12 +639,27 @@ pub enum UnmadeClass {
     Spelling,
 }
 
+/// The store a decision belongs to: a store the tab holds, or a chain by its own name.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(untagged)]
+pub enum DecidedIn {
+    Store(StoreName),
+    Chain(InChain),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(deny_unknown_fields)]
+pub struct InChain {
+    #[ts(type = "string")]
+    pub chain: suzatary_base::chains::ChainName,
+}
+
 /// One decision the device could not make.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(deny_unknown_fields)]
 pub struct UnmadeEntry {
     pub class: UnmadeClass,
-    pub store: StoreName,
+    pub store: DecidedIn,
     /// When the first try failed, in the device's clock.
     pub since: String,
     pub tries: u32,

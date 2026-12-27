@@ -500,8 +500,7 @@ export namespace decisions {
         (await j.all())
           .flatMap(e => {
             const s = standingOf(e)
-            // The report has no name for a chain yet: its rows are in the counts alone.
-            return s.type === "Unmade" && e.store.type !== "Chain" ? [{ ...s, store: NAME[e.store.type] }] : []
+            return s.type === "Unmade" ? [{ ...s, store: e.store.type === "Chain" ? { chain: e.store.chain } : NAME[e.store.type] }] : []
           })
           .sort((a, b) => a.since - b.since)
           .map(({ why, store, since, tries }): UnmadeEntry =>

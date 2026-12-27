@@ -4,7 +4,7 @@
 
 use suzatary_health::health::{Failure, Held, Instant, Outcome};
 
-use crate::wire::{DeviceReport, StoreName, UnmadeClass, UnmadeEntry};
+use crate::wire::{DecidedIn, DeviceReport, InChain, StoreName, UnmadeClass, UnmadeEntry};
 
 impl DeviceReport {
     /// The most unmade decisions a report names.
@@ -66,10 +66,10 @@ impl Reported {
                     Held::Unmade
                 },
                 format!(
-                    "{} it could not make, the oldest since {} UTC: the {} store: {}",
+                    "{} it could not make, the oldest since {} UTC: {}: {}",
                     answers(held.unmade.max(1)),
                     suzatary_base::day::instant_text(first.since),
-                    store(first.entry.store),
+                    store(&first.entry.store),
                     first.entry.error
                 ),
             ),
@@ -102,13 +102,14 @@ fn answers(n: u32) -> String {
     )
 }
 
-const fn store(name: StoreName) -> &'static str {
-    match name {
-        StoreName::Inbox => "Inbox",
-        StoreName::Lines => "lines",
-        StoreName::Topics => "topics",
-        StoreName::TopicAliases => "topic aliases",
-        StoreName::Asks => "asks",
+fn store(of: &DecidedIn) -> &str {
+    match of {
+        DecidedIn::Store(StoreName::Inbox) => "the Inbox store",
+        DecidedIn::Store(StoreName::Lines) => "the lines store",
+        DecidedIn::Store(StoreName::Topics) => "the topics store",
+        DecidedIn::Store(StoreName::TopicAliases) => "the topic aliases store",
+        DecidedIn::Store(StoreName::Asks) => "the asks store",
+        DecidedIn::Chain(InChain { chain }) => suzatary_base::chains::spoken(chain.as_str()),
     }
 }
 
