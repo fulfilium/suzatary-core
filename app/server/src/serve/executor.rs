@@ -281,7 +281,10 @@ fn sent_read(state: &State, object: &Object, shown: Utc) -> bool {
         return true;
     };
     match state.first.caps.secretary.sync.last() {
-        Ok(Some(synced)) => synced.report.read_after(&account.email, shown),
+        Ok(Some(synced)) => {
+            let now = instant_of(state.first.caps.secretary.clock.now());
+            synced.report.read_after(&account.email, shown, now)
+        }
         Ok(None) => false,
         Err(failed) => {
             tracing::warn!("executor: the last sync did not read: {}", failed.0);

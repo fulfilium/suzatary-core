@@ -1277,8 +1277,7 @@ fn row(message: &FakeMessage) -> Summary {
 impl Corpus for FakeCorpus {
     fn sync(&self) -> Result<SyncReport, CorpusError> {
         Ok(SyncReport {
-            began: chrono::DateTime::UNIX_EPOCH.naive_utc(),
-            indexed: suzatary_mail::outcome::Outcome::Succeeded,
+            read: std::collections::BTreeMap::new(),
             synced: Vec::new(),
             notmuch: String::new(),
             unheld: None,

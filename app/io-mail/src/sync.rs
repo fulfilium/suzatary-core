@@ -3,12 +3,14 @@
 //!
 //! One account's failure is an [`AccountSync`] with a failed outcome, and the run goes on.
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use prodrome_data::instant::Instant;
 use suzatary_mail::mail::account::{MailAccount, Roster, Sync};
+use suzatary_mail::mail::account_email::AccountEmail;
 use suzatary_mail::mail::imap::window_start;
-use suzatary_mail::mail::sync_report::{AccountSync, SyncReport};
+use suzatary_mail::mail::sync_report::{AccountSync, SyncReport, readings};
 use suzatary_mail::outcome::Outcome;
 
 use crate::mailbox::dedup::canonical_hash;
@@ -157,9 +159,14 @@ impl Syncer {
     }
 
     /// Pull every account, index once, tag the leaves that need it, under [`lock`]'s hold, so a
-    /// removed account's mail deleted meanwhile is not pulled back. `began` is now.
+    /// removed account's mail deleted meanwhile is not pulled back. `began` is now, and `before` what the report before this one read.
     #[must_use]
-    pub fn sync(&self, began: Instant, today: chrono::NaiveDate) -> SyncReport {
+    pub fn sync(
+        &self,
+        began: Instant,
+        today: chrono::NaiveDate,
+        before: &BTreeMap<AccountEmail, Instant>,
+    ) -> SyncReport {
         // A sync that could not take the hold still syncs, and its report says so.
         let held = suzatary_os::durable::hold(&lock(&self.state_dir));
         let unheld = held
@@ -185,15 +192,14 @@ impl Syncer {
                 )
                 .unzip();
         let landed = land(self, canonical_hash, &batches);
-        let synced = (accounts.iter().zip(owed).zip(landed.wrote))
+        let synced: Vec<AccountSync> = (accounts.iter().zip(owed).zip(landed.wrote))
             .map(|((account, owed), wrote)| {
                 reported(account, owed.and_then(|owed| owed.settle(wrote)))
             })
             .collect();
         SyncReport {
-            began,
+            read: readings(before, began, &synced, &landed.indexed),
             synced,
-            indexed: landed.indexed,
             notmuch: landed.notmuch,
             unheld,
         }

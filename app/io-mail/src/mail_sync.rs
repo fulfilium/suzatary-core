@@ -123,8 +123,7 @@ mod tests {
 
     fn report(tail: &str) -> String {
         serde_json::to_string_pretty(&SyncReport {
-            began: chrono::DateTime::UNIX_EPOCH.naive_utc(),
-            indexed: suzatary_mail::outcome::Outcome::Succeeded,
+            read: std::collections::BTreeMap::new(),
             unheld: None,
             synced: vec![AccountSync {
                 account: suzatary_testkit::world::mail::account_email("ada"),

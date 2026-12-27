@@ -14,8 +14,7 @@ use crate::mail::verbs::{Marked, Show, Summary};
 impl Corpus for Nothing {
     fn sync(&self) -> Result<SyncReport, CorpusError> {
         Ok(SyncReport {
-            began: chrono::DateTime::UNIX_EPOCH.naive_utc(),
-            indexed: suzatary_mail::outcome::Outcome::Succeeded,
+            read: std::collections::BTreeMap::new(),
             synced: Vec::new(),
             notmuch: String::new(),
             unheld: None,

@@ -40,8 +40,7 @@ impl Report {
     #[must_use]
     pub fn of(synced: &Synced, account: Option<&str>) -> Self {
         let SyncReport {
-            began: _,
-            indexed: _,
+            read: _,
             synced: all,
             notmuch,
             unheld,
