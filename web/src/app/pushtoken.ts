@@ -1,8 +1,9 @@
-// What the Android app says of this phone: whether it allows notifications, and its push token. The app holds no device
-// key, so the page hands the token to the box, signed.
+// What the Android app says of this phone: whether it allows notifications, and what Google answered the app that asked
+// for a push token. The app holds no device key, so the page hands the token to the box, signed.
 
 import source from "../algebra/source"
 import { sha256Hex } from "../prodrome/hash"
+import d from "../wire/decoder"
 import type { PhoneApp } from "../wire/generated/pages"
 import kv from "./kv"
 import portal from "./portal"
@@ -10,27 +11,39 @@ import portal from "./portal"
 export namespace pushtoken {
   const KEY = "suzatary.pushtoken.keyed"
   const HELD = "suzatary.pushtoken.held"
-  export const MOST = 4096
 
-  // An app built before it said `allowed` is `Outdated`.
-  type Told = { readonly type: "Outdated" | "Refused" | "Allowed"; readonly token: string | null }
+  // `Push.told` in the app. `e` is why Google gave none, in its own word or the app's.
+  export type Token =
+    | { readonly type: "Awaited" }
+    | { readonly type: "Denied"; readonly e: string }
+    | { readonly type: "Held"; readonly token: string }
+  type Phone = { readonly allowed: boolean; readonly token: Token }
+  // An app that says it in another shape is `Outdated`.
+  type Told = { readonly type: "Outdated" } | ({ readonly type: "Phone" } & Phone)
+
+  const Phone: d.Decoder<Phone> = d.obj<Phone>({
+    allowed: d.bool,
+    token: d.sum<Token, "type">("type", { Awaited: {}, Denied: { e: d.str }, Held: { token: d.str } }),
+  })
 
   // The app posts its answers to a save too, which say nothing of the phone.
   export const heard = (data: unknown, app: boolean): Told | null => {
     const v = portal.said(data, app)
     if (v === null || "save" in v) return null
-    const held = "pushToken" in v ? v.pushToken : null
-    const token = typeof held === "string" && held.length > 0 && held.length <= MOST ? held : null
-    if (!("allowed" in v)) return { type: "Outdated", token }
-    return typeof v.allowed === "boolean" ? { type: v.allowed ? "Allowed" : "Refused", token } : null
+    const phone = Phone(v)
+    return phone.type === "Val" ? { type: "Phone", ...phone.v } : { type: "Outdated" }
   }
+
+  const held = (told: Told | null): string | null =>
+    told?.type === "Phone" && told.token.type === "Held" ? told.token.token : null
 
   // What the page's reading takes: the token only as its digest, which is what the box's overview holds.
   export const app = async (told: Told | null, shell: portal.Shell): Promise<PhoneApp> => {
     if (shell !== "App") return { type: shell }
     if (told === null) return { type: "Unheard" }
-    if (told.type !== "Allowed") return { type: told.type }
-    return told.token === null ? { type: "Tokenless" } : { type: "Holding", digest: await sha256Hex(told.token.trim()) }
+    if (told.type === "Outdated") return told
+    if (!told.allowed) return { type: "Refused" }
+    return told.token.type === "Held" ? { type: "Holding", digest: await sha256Hex(told.token.token.trim()) } : told.token
   }
 
   // What the app last said; a message that says nothing of the phone leaves it.
@@ -39,16 +52,16 @@ export namespace pushtoken {
   const session: kv.Kv = kv.over(() => window.sessionStorage)
 
   // In the boot script: the app speaks when the page loads, which can be before the app's module is imported.
-  export const hold = (held: kv.Kv = session): void =>
+  export const hold = (kept: kv.Kv = session): void =>
     window.addEventListener("message", (e: MessageEvent) => {
-      if (typeof e.data === "string" && heard(e.data, portal.fromApp(e.source, e.origin)) !== null) held.set(HELD, e.data)
+      if (typeof e.data === "string" && heard(e.data, portal.fromApp(e.source, e.origin)) !== null) kept.set(HELD, e.data)
     })
 
   let send: (token: string) => Promise<void> = () => Promise.resolve()
 
   // The person's tap: the token the app last told is reported again.
   export const again = (): Promise<void> => {
-    const token = told.state()?.token ?? null
+    const token = held(told.state())
     return token === null ? Promise.resolve() : send(token)
   }
 
@@ -59,7 +72,7 @@ export namespace pushtoken {
     report: (token: string) => Promise<unknown>,
     actorMoves: (heard: () => void) => unknown,
     store: kv.Kv = kv.local,
-    held: kv.Kv = session,
+    kept: kv.Kv = session,
   ): void => {
     let reported = store.get(KEY)
     send = async token => {
@@ -74,10 +87,10 @@ export namespace pushtoken {
     }
     const take = (next: Told | null): void => {
       told.dispatch(next)
-      const token = next?.token ?? null
+      const token = held(next)
       if (token !== null && token !== reported) void send(token).catch(() => {})
     }
-    take(heard(held.get(HELD), true))
+    take(heard(kept.get(HELD), true))
     actorMoves(() => take(told.state()))
     window.addEventListener("message", (e: MessageEvent) => take(heard(e.data, portal.fromApp(e.source, e.origin))))
   }

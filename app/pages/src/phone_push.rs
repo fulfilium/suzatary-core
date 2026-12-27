@@ -14,11 +14,15 @@ pub(crate) enum PhoneApp {
     Browser,
     /// The app has told nothing yet.
     Unheard,
-    /// An app that does not say whether the phone allows notifications.
+    /// An app of another version than this page's.
     Outdated,
     Refused,
-    /// Allowed, with no token yet.
-    Tokenless,
+    /// Allowed, and Google has not answered with a token yet.
+    Awaited,
+    /// Google gave no token, with why in its own word.
+    Denied {
+        e: String,
+    },
     /// `digest` is the token's SHA-256 in hex.
     Holding {
         digest: String,
@@ -36,7 +40,8 @@ pub(crate) enum Notice<'a> {
     Untrusted,
     Reads,
     CannotSign,
-    Reopen,
+    Awaited,
+    Denied(&'a str),
     /// The box holds no token of this phone, and this device can hand it the one of this digest.
     Register(&'a str),
 }
@@ -49,27 +54,33 @@ impl<'a> Notice<'a> {
             (
                 PhoneApp::Outdated
                 | PhoneApp::Refused
-                | PhoneApp::Tokenless
+                | PhoneApp::Awaited
+                | PhoneApp::Denied { .. }
                 | PhoneApp::Holding { .. },
                 Push::NoPlugin,
             ) => Some(Self::NoPlugin),
             (
                 PhoneApp::Outdated
                 | PhoneApp::Refused
-                | PhoneApp::Tokenless
+                | PhoneApp::Awaited
+                | PhoneApp::Denied { .. }
                 | PhoneApp::Holding { .. },
                 Push::NoSender,
             ) => Some(Self::NoSender),
             (
                 PhoneApp::Outdated
                 | PhoneApp::Refused
-                | PhoneApp::Tokenless
+                | PhoneApp::Awaited
+                | PhoneApp::Denied { .. }
                 | PhoneApp::Holding { .. },
                 Push::NoKey,
             ) => Some(Self::NoKey),
             (PhoneApp::Outdated, Push::Sends { .. }) => Some(Self::Update),
             (PhoneApp::Refused, Push::Sends { .. }) => Some(Self::Refused),
-            (PhoneApp::Tokenless, Push::Sends { .. }) => Self::unregistered(signing, Self::Reopen),
+            (PhoneApp::Awaited, Push::Sends { .. }) => Self::unregistered(signing, Self::Awaited),
+            (PhoneApp::Denied { e }, Push::Sends { .. }) => {
+                Self::unregistered(signing, Self::Denied(e))
+            }
             (PhoneApp::Holding { digest }, Push::Sends { phones }) => match signing {
                 Signing::Keyed { key, .. }
                     if phones.iter().any(|p| p.key == *key && p.token == *digest) =>
@@ -98,8 +109,8 @@ impl<'a> Notice<'a> {
         }
     }
 
-    pub(crate) fn sentence(self) -> &'static str {
-        match self {
+    pub(crate) fn sentence(self) -> String {
+        let said = match self {
             Self::Gets => "This phone gets notifications.",
             Self::NoPlugin => {
                 "This phone gets no notifications: declare the fcm plugin on the box."
@@ -116,12 +127,18 @@ impl<'a> Notice<'a> {
             Self::Untrusted => "This phone gets no notifications until the box trusts this device.",
             Self::Reads => "This phone gets no notifications: this login only reads.",
             Self::CannotSign => "This phone gets no notifications: this device cannot sign.",
-            Self::Reopen => {
-                "This phone gets no notifications yet: close the app and open it again so that it \
-                 registers."
+            Self::Awaited => {
+                "This phone gets no notifications yet: Google has not given it an address."
+            }
+            Self::Denied(e) => {
+                return format!(
+                    "This phone gets no notifications: Google gave it no address ({e}). Close the \
+                     app and open it again to ask again."
+                );
             }
             Self::Register(_) => "This phone gets no notifications yet: register it.",
-        }
+        };
+        said.to_owned()
     }
 }
 
@@ -146,24 +163,29 @@ mod tests {
         let holding = |digest: &str| PhoneApp::Holding {
             digest: digest.to_owned(),
         };
+        let denied = || PhoneApp::Denied {
+            e: "no answer".to_owned(),
+        };
         let phones = [
             PhoneApp::Outdated,
             PhoneApp::Refused,
-            PhoneApp::Tokenless,
+            PhoneApp::Awaited,
+            denied(),
             holding("held"),
             holding("new"),
         ];
         let trusted = keyed(KeyStanding::Trusted);
         let row = |push: &Push| phones.each_ref().map(|app| Notice::of(push, app, &trusted));
-        assert_eq!(row(&Push::NoPlugin), [Some(NoPlugin); 5]);
-        assert_eq!(row(&Push::NoSender), [Some(NoSender); 5]);
-        assert_eq!(row(&Push::NoKey), [Some(NoKey); 5]);
+        assert_eq!(row(&Push::NoPlugin), [Some(NoPlugin); 6]);
+        assert_eq!(row(&Push::NoSender), [Some(NoSender); 6]);
+        assert_eq!(row(&Push::NoKey), [Some(NoKey); 6]);
         assert_eq!(
             row(&sends),
             [
                 Some(Update),
                 Some(Refused),
-                Some(Reopen),
+                Some(Awaited),
+                Some(Denied("no answer")),
                 Some(Gets),
                 Some(Register("new"))
             ]
@@ -182,8 +204,9 @@ mod tests {
             (keyed(KeyStanding::Revoked), Some(Untrusted)),
         ];
         for (signing, said) in signings {
-            assert_eq!(Notice::of(&sends, &PhoneApp::Tokenless, &signing), said);
-            assert_eq!(Notice::of(&sends, &holding("new"), &signing), said);
+            for app in [PhoneApp::Awaited, denied(), holding("new")] {
+                assert_eq!(Notice::of(&sends, &app, &signing), said);
+            }
         }
     }
 }
