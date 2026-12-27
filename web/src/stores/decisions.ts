@@ -165,6 +165,16 @@ export namespace decisions {
     }
   }
 
+  // A row this tab spelled stays `Spelled` once it is let go: the landing's settling may spell it, the box take it and the
+  // row go before the form asks. `Gone` is a row this tab never spelled and no longer holds: another tab saw to it.
+  export type Formed =
+    | { readonly type: "Spelled"; readonly names: readonly [string, ...string[]] }
+    | { readonly type: "Unspelled" }
+    | { readonly type: "Gone" }
+
+  const spelledNames = ([first, ...rest]: readonly string[]): Formed =>
+    first === undefined ? { type: "Unspelled" } : { type: "Spelled", names: [first, ...rest] }
+
   export type T = {
     // The card `proposal` answered with `tap`, kept before any store is read; throws, nothing kept, in the card's words.
     // Answers the kept row's id; null where the card already stands answered.
@@ -174,8 +184,8 @@ export namespace decisions {
     // The first settling of a form's row `id`, awaited: throws the core's words, the row let go, where the core would not
     // spell it, so the form keeps what was typed. Whatever else fails, the row is kept and the form is done: words the form
     // gave back too would be written twice.
-    // Answers the names of the objects that spell it, none while it waits.
-    readonly formed: (place: Place, id: string) => Promise<readonly string[]>
+    // Answers where the row stands then (`Formed`).
+    readonly formed: (place: Place, id: string) => Promise<Formed>
     // Each kept decision for `place` that no object spells, spelled; how many were, and how many could not be made. Rows
     // the box took are let go; one the box refused stays, with the box's words, until the card is answered again.
     readonly settle: (place: Place) => Promise<journal.Settled>
@@ -228,6 +238,8 @@ export namespace decisions {
     type Unsettled = { readonly store: Place; readonly unkept: readonly string[] }
     const unsettled = new Map<string, Unsettled>()
     // A name leaves after its row has: a reading made between the two still waits under it.
+    // What this tab saw each of its rows spelled as, kept past the row.
+    const spelledAs = new Map<string, readonly string[]>()
     const drop = (id: string): Promise<void> => j.drop(id).then(() => void unsettled.delete(id))
 
     // A store that started over is read again whole first: the objects the box holds are then seen, and no decision is spelled
@@ -322,6 +334,7 @@ export namespace decisions {
     const spelt = (e: journal.Entry<Place, Why>, names: readonly string[], unkept: readonly string[]): void => {
       if (!unsettled.has(e.id)) return
       keeping(e, unkept)
+      spelledAs.set(e.id, names)
       places(e.store).mine?.(names)
     }
 
@@ -452,12 +465,18 @@ export namespace decisions {
       },
       names: async place => new Set((await j.rows(place)).flatMap(e => e.spelled.map(s => s.name))),
       formed: async (place, id) => {
-        const row = await settle(place)
+        const rows = await settle(place)
           .then(() => j.rows(place))
-          .then(rows => rows.find(e => e.id === id), () => undefined)
-        if (row === undefined) return []
-        if (row.tried.type !== "Failed" || row.tried.why.type !== "Spelling") return row.spelled.map(s => s.name)
-        if (!(await j.letGo(id).catch(() => false))) return []
+          .catch(() => undefined)
+        const row = rows?.find(e => e.id === id)
+        if (row === undefined) {
+          const names = spelledAs.get(id)
+          if (names !== undefined) return spelledNames(names)
+          return rows === undefined ? { type: "Unspelled" } : { type: "Gone" }
+        }
+        if (row.tried.type !== "Failed" || row.tried.why.type !== "Spelling")
+          return spelledNames(row.spelled.map(s => s.name))
+        if (!(await j.letGo(id).catch(() => false))) return { type: "Unspelled" }
         unsettled.delete(id)
         throw new Error(row.tried.why.why)
       },
