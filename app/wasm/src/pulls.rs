@@ -118,7 +118,7 @@ pub(crate) enum PullEffect {
 
 #[derive(Serialize, TS)]
 #[serde(tag = "type")]
-enum PullSaid {
+pub(crate) enum PullSaid {
     Epoch {
         #[serde(rename = "wentBack")]
         went_back: bool,
@@ -154,7 +154,7 @@ struct PullFailure {
 
 /// How a pull ended: whole, as the first since the store last started over or another, or not.
 #[derive(Serialize, TS)]
-enum PullEnd {
+pub(crate) enum PullEnd {
     First,
     Again,
     Cut,
