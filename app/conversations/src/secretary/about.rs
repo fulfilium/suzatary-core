@@ -28,19 +28,23 @@ pub fn talk(stored: &Stored, reference: &Reference) -> Vec<bool> {
     let made = stored
         .proposals
         .iter()
-        .find(|asking| {
-            *reference
-                == Reference::Proposal(ProposalRef {
-                    conversation: stored.id.clone(),
-                    index: asking.index,
-                })
-        })
-        .map(|asking| owner(spans.iter().map(|&(start, _)| start), asking.after_turn));
+        .find(|asking| names(reference, stored, asking.index))
+        .and_then(|asking| owner(spans.iter().map(|&(start, _)| start), asking.after_turn));
     spans
         .iter()
         .enumerate()
         .map(|(n, &span)| made == Some(n) || round_touches(&stored.turns, span, reference))
         .collect()
+}
+
+/// Whether `reference` is the card `index` of `stored`.
+#[must_use]
+pub fn names(reference: &Reference, stored: &Stored, index: usize) -> bool {
+    *reference
+        == Reference::Proposal(ProposalRef {
+            conversation: stored.id.clone(),
+            index,
+        })
 }
 
 /// Whether the round at `span` touches `reference`: its opening turn carries it, or a model
@@ -69,13 +73,13 @@ fn round_touches(turns: &[Said], span: (usize, usize), reference: &Reference) ->
 }
 
 /// Which of the rounds that start at `starts` a card said after `after_turn` turns stands in: the
-/// last begun by then, else the first.
+/// last begun by then; `None` for a card filed before any round, as the triage agent files its own.
 #[must_use]
 pub fn owner(
     mut starts: impl DoubleEndedIterator<Item = usize> + ExactSizeIterator,
     after_turn: usize,
-) -> usize {
-    starts.rposition(|start| start < after_turn).unwrap_or(0)
+) -> Option<usize> {
+    starts.rposition(|start| start < after_turn)
 }
 
 #[cfg(test)]
@@ -175,16 +179,18 @@ mod tests {
         let id = "default".to_owned().try_into().expect("a conversation");
         let mut stored = Stored::empty(&id, crate::secretary::store::Kind::Topic, at);
         stored.turns = fixture();
-        stored.proposals = vec![crate::secretary::store::Asking {
-            index: 0,
+        let asked = |index, after_turn| crate::secretary::store::Asking {
+            index,
             at,
             object: suzatary_inbox::secretary::inbox::ProposalId::new(
                 "p0123456789abcdef0123456789abcdef",
             )
             .expect("an id"),
-            after_turn: 6,
+            after_turn,
             revises: None,
-        }];
+        };
+        // The second was filed before anyone spoke: no round made it.
+        stored.proposals = vec![asked(0, 6), asked(1, 0)];
         for (card, touched) in [
             ("proposal:default/0", [false, true, false]),
             ("proposal:default/1", [false, false, false]),

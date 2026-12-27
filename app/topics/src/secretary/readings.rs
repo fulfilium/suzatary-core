@@ -483,11 +483,11 @@ pub fn conversation(
         proposals: lines
             .standings()
             .filter(|standing| {
-                spans.is_empty()
-                    || touched[about::owner(
-                        spans.iter().map(|&(start, _)| start),
-                        standing.asking.after_turn,
-                    )]
+                let card = &standing.asking;
+                let made = about::owner(spans.iter().map(|&(start, _)| start), card.after_turn);
+                window.about.as_ref().is_none_or(|subject| {
+                    about::names(subject, stored, card.index) || made.is_some_and(|n| touched[n])
+                })
             })
             .map(|standing| {
                 drawn(

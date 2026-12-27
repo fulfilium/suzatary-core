@@ -158,7 +158,8 @@ pub fn grouped(payload: ConversationPayload, offsets: &[Offset]) -> Grouped {
         })
         .collect();
     for card in &payload.proposals {
-        if let Some(r) = rounds.get_mut(about::owner(starts.iter().copied(), card.turn)) {
+        let made = about::owner(starts.iter().copied(), card.turn).unwrap_or(0);
+        if let Some(r) = rounds.get_mut(made) {
             r.proposals.push(card.index);
         }
     }
