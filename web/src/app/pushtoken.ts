@@ -4,7 +4,7 @@
 import source from "../algebra/source"
 import { sha256Hex } from "../prodrome/hash"
 import d from "../wire/decoder"
-import type { PhoneApp } from "../wire/generated/pages"
+import type { PhoneApp, Said } from "../wire/generated/wire"
 import kv from "./kv"
 import portal from "./portal"
 
@@ -17,12 +17,13 @@ export namespace pushtoken {
     | { readonly type: "Awaited" }
     | { readonly type: "Denied"; readonly e: string }
     | { readonly type: "Held"; readonly token: string }
-  type Phone = { readonly allowed: boolean; readonly token: Token }
+  type Phone = { readonly allowed: boolean; readonly token: Token; readonly version: string | null }
   // An app that says it in another shape is `Outdated`.
   type Told = { readonly type: "Outdated" } | ({ readonly type: "Phone" } & Phone)
 
   const Phone: d.Decoder<Phone> = d.obj<Phone>({
     allowed: d.bool,
+    version: d.optional(d.str),
     token: d.sum<Token, "type">("type", { Awaited: {}, Denied: { e: d.str }, Held: { token: d.str } }),
   })
 
@@ -37,13 +38,23 @@ export namespace pushtoken {
   const held = (told: Told | null): string | null =>
     told?.type === "Phone" && told.token.type === "Held" ? told.token.token : null
 
-  // What the page's reading takes: the token only as its digest, which is what the box's overview holds.
+  // As much of the app's own words as the box takes.
+  const most = (text: string, n: number): string => [...text].slice(0, n).join("")
+
+  // What the page's reading takes and the device's report says: the token only as its digest.
   export const app = async (told: Told | null, shell: portal.Shell): Promise<PhoneApp> => {
     if (shell !== "App") return { type: shell }
     if (told === null) return { type: "Unheard" }
     if (told.type === "Outdated") return told
-    if (!told.allowed) return { type: "Refused" }
-    return told.token.type === "Held" ? { type: "Holding", digest: await sha256Hex(told.token.token.trim()) } : told.token
+    const { token } = told
+    const said: Said = !told.allowed
+      ? { type: "Refused" }
+      : token.type === "Held"
+        ? { type: "Holding", digest: await sha256Hex(token.token.trim()) }
+        : token.type === "Denied"
+          ? { type: "Denied", e: most(token.e, 300) }
+          : token
+    return { type: "Spoke", version: told.version === null ? null : most(told.version, 40), said }
   }
 
   // What the app last said; a message that says nothing of the phone leaves it.

@@ -2256,6 +2256,7 @@ mod tests {
                     plugins: &calendar,
                     pushes: None,
                     phones: &[],
+                    words: &BTreeMap::new(),
                 },
                 &[],
             )

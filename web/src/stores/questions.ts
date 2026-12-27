@@ -9,6 +9,7 @@ import type {
   InboxProposalsPayload,
   MemoryPayload,
   Order,
+  PhoneApp,
   SearchPayload,
   SkeletonScope,
 } from "../wire/generated/wire"
@@ -156,6 +157,8 @@ export namespace questions {
     // Tells the worker's own reading of what the stores left out; `Told` tells one the page read.
     Left: { q: Record<never, never>; a: null }
     Told: { q: { readonly reader: string; readonly left: Told }; a: null }
+    // What the phone app around the page told it, for the device's report.
+    PhoneApp: { q: { readonly app: PhoneApp }; a: null }
     // What this device holds that the box has not taken, over every chain, topic store and own line.
     Owed: { q: Record<never, never>; a: number }
     // Every write of the device the box has not taken or has refused, in every chain and store, read as they stand now.
@@ -208,8 +211,13 @@ export namespace questions {
   export type Outstanding = { readonly waiting: readonly string[]; readonly refused: readonly string[] }
   export type Answering = ((q: Question, turn: Turn) => Answer<Kind> | Promise<Answer<Kind>>) & { readonly outstanding: () => Outstanding }
 
-  // `decided` is told the device's decisions once, as the stores are made.
-  export const serve = (core: Core, say: (s: Said) => void = () => {}, decided: (d: decisions.T) => void = () => {}): Answering => {
+  // `decided` is told the device's decisions once, as the stores are made; `phone`, each word of the page's phone app.
+  export const serve = (
+    core: Core,
+    say: (s: Said) => void = () => {},
+    decided: (d: decisions.T) => void = () => {},
+    phone: (app: PhoneApp) => void = () => {},
+  ): Answering => {
     const leftOut = new core.LeftOut()
     const told = (reader: string, left: Told): void => {
       const all = toldIn(leftOut, reader, left)
@@ -498,6 +506,9 @@ export namespace questions {
         case "Left":
           told("store/inbox", excluded.told(stores.inbox.lacking() === 0 ? excludedOf(proposals()) : excluded.NONE))
           told("store/lines", excluded.told(linesLeft(held)))
+          return null
+        case "PhoneApp":
+          phone(q.app)
           return null
         case "Told":
           told(q.reader, q.left)

@@ -217,6 +217,8 @@ fn revoke(
             );
         }
     }
+    // Last, so that a failure here hides nothing the revocation did.
+    instance.phone_words().forget(key.as_str())?;
     Ok(())
 }
 

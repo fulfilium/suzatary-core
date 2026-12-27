@@ -56,7 +56,13 @@ const device = (r: Rng): ThisDevice => ({
     { type: "Keyed", key: "ab".repeat(32), standing: r.pick(["trusted", "untrusted", "revoked"] as const) },
   ] as const),
   left_out: Array.from({ length: r.int(3) }, (_, i) => ({ name: `${i}`.repeat(8), why: "not held", resting: r.bool(0.5) ? [] : ["ab"] })),
-  app: r.pick([{ type: "Browser" }, { type: "Unheard" }, { type: "Refused" }, { type: "Awaited" }, { type: "Denied", e: "no answer" }] as const),
+  app: r.pick([
+    { type: "Browser" },
+    { type: "Unheard" },
+    { type: "Spoke", version: null, said: { type: "Refused" } },
+    { type: "Spoke", version: null, said: { type: "Awaited" } },
+    { type: "Spoke", version: "1.0", said: { type: "Denied", e: "no answer" } },
+  ] as const),
 });
 
 const offer = (r: Rng): Offer => ({ template: r.pick(["google", "imap", "anthropic"]), group: r.pick(GROUPS), title: r.pick(["a mail account", "a model"]) });

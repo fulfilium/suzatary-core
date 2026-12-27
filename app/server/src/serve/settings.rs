@@ -78,6 +78,10 @@ fn drawn(call: &Call<Reader, (), ()>) -> Result<Json<wire::Overview>, Refusal> {
     let stores = timed(part(Part::Plugins), || stores(state, &plugins));
     let pushes = timed(part(Part::Pushes), || pushes(state.data.as_path()));
     let phones = phones(caps.devices)?;
+    let words = state
+        .phone_words
+        .all()
+        .map_err(|failed| Refusal::internal(format!("the phone apps' words: {failed}")))?;
     let asked = timed(part(Part::Secrets), || {
         Asked::of(&state.secrets(caps), &settables, &accounts)
     });
@@ -105,6 +109,7 @@ fn drawn(call: &Call<Reader, (), ()>) -> Result<Json<wire::Overview>, Refusal> {
                 plugins: &stores,
                 pushes: pushes.as_ref(),
                 phones: &phones,
+                words: &words,
             },
             &asking,
         )

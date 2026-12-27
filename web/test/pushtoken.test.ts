@@ -22,7 +22,7 @@ test("only a message with no source window and an empty origin, of the app's sha
     assert.equal(pushtoken.heard(data, true), null, JSON.stringify(data))
   for (const allowed of [true, false])
     for (const token of [{ type: "Held", token: "a-token" }, { type: "Awaited" }, { type: "Denied", e: "no answer" }] as const)
-      assert.deepEqual(pushtoken.heard(says(allowed, token), true), { type: "Phone", allowed, token })
+      assert.deepEqual(pushtoken.heard(says(allowed, token), true), { type: "Phone", allowed, token, version: null })
   for (const data of [{ allowed: true, pushToken: "a-token" }, { allowed: true }, { allowed: true, token: { type: "Denied" } }])
     assert.deepEqual(pushtoken.heard(JSON.stringify(data), true), { type: "Outdated" }, JSON.stringify(data))
 })

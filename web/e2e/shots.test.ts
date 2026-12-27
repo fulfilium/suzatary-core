@@ -1897,6 +1897,7 @@ const SHOTS: readonly Shot[] = [
     act: async (page: Page): Promise<void> => {
       const report = {
         build: { version: "2.1.499", build: "abcd123" },
+        app: { type: "Browser" },
         at: "2026-12-14T06:10:00.000",
         holding: { kept: 0, unmade: 3, spelled: 0, signed: 0, sent: 0, awaiting_trust: 0 },
         unmade: [{ class: "unreadable", store: "inbox", since: "2026-12-14T05:50:00.000", tries: 4, error: "the inbox does not read: object 9f2c" }],

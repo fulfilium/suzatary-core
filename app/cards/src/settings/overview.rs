@@ -124,6 +124,8 @@ enum Slot {
     Build,
     /// A device that holds answers it could not hand over, by its key.
     Device(String),
+    /// A device whose phone app said why it gets no notifications, by its key.
+    Phone(String),
     /// A stored secret no other line reads, by its handle.
     Secret(String),
 }
@@ -145,6 +147,7 @@ impl Slot {
             Self::Routine => "routine".to_owned(),
             Self::Build => "build".to_owned(),
             Self::Device(key) => format!("device:{key}"),
+            Self::Phone(key) => format!("{}{key}", wire::OverviewLine::PHONE),
             Self::Secret(handle) => format!("secret:{handle}"),
         }
     }
@@ -327,6 +330,8 @@ pub struct Registers<'a> {
     pub pushes: Option<&'a suzatary_health::health::Health>,
     /// Every registered phone.
     pub phones: &'a [wire::Phone],
+    /// What each device's phone app last said, by the device's key.
+    pub words: &'a BTreeMap<String, wire::PhoneWord>,
 }
 
 /// The tables' connections, as observed.
@@ -541,6 +546,7 @@ pub fn overview(declared: &Declared<'_>, observed: &Observed<'_>) -> Overview {
         coding(declared, observed),
         this_box(declared),
         troubles(observed),
+        unnotified(declared, observed),
     ]
     .into_iter()
     .fold(Overview::default(), Overview::join)
@@ -954,7 +960,7 @@ fn troubles(observed: &Observed<'_>) -> Overview {
             let (slot, name) = match source {
                 SourceKey::Device(key) => (
                     Slot::Device(key.as_str().to_owned()),
-                    format!("Device {}…", &key.as_str()[..8]),
+                    device_name(key.as_str()),
                 ),
                 SourceKey::Search => (Slot::Search, "Web search".to_owned()),
                 SourceKey::Mail(_)
@@ -972,6 +978,72 @@ fn troubles(observed: &Observed<'_>) -> Overview {
             }
         })
         .fold(Overview::default(), Overview::join)
+}
+
+fn device_name(key: &str) -> String {
+    format!("Device {}…", key.get(..8).unwrap_or(key))
+}
+
+/// One line for each device whose phone app last said why it gets no notifications, while the box
+/// sends any. A phone that gets them has no line.
+fn unnotified(declared: &Declared<'_>, observed: &Observed<'_>) -> Overview {
+    let wire::Push::Sends { phones } = push(declared, observed) else {
+        return Overview::default();
+    };
+    observed
+        .registers
+        .words
+        .iter()
+        .filter_map(|(key, word)| {
+            let wire::Notified::Lacks(lack) = word.app.reading(Some(key), &phones) else {
+                return None;
+            };
+            let app = match &word.app {
+                wire::PhoneApp::Spoke {
+                    version: Some(version),
+                    ..
+                } => format!("version {version}"),
+                wire::PhoneApp::Spoke { version: None, .. } => {
+                    "its app is too old to say its version".to_owned()
+                }
+                wire::PhoneApp::Outdated | wire::PhoneApp::Browser | wire::PhoneApp::Unheard => {
+                    "its app speaks another way than this box reads".to_owned()
+                }
+            };
+            Some(Overview::line(
+                Group::Notifications,
+                Slot::Phone(key.clone()),
+                line(
+                    device_name(key),
+                    Some(format!(
+                        "No notifications, first said {} UTC, {app}.",
+                        suzatary_base::day::instant_text(word.at)
+                    )),
+                    Standing::Missing {
+                        what: vec![remedy(lack)],
+                    },
+                ),
+            ))
+        })
+        .fold(Overview::default(), Overview::join)
+}
+
+/// What a person does about it, as it ends "Needs …".
+fn remedy(lack: wire::Lack<'_>) -> String {
+    match lack {
+        wire::Lack::Update => "an updated app on that phone".to_owned(),
+        wire::Lack::Refused => "notifications allowed in that phone's settings".to_owned(),
+        wire::Lack::Awaited => {
+            "the app opened again on that phone, since Google has not given it an address"
+                .to_owned()
+        }
+        wire::Lack::Denied(e) => format!(
+            "the app closed and opened again on that phone, since Google gave it no address ({e})"
+        ),
+        wire::Lack::Unsent(_) => {
+            "its address registered: open Settings on that phone and register it".to_owned()
+        }
+    }
 }
 
 fn this_box(declared: &Declared<'_>) -> Overview {
@@ -1109,6 +1181,7 @@ pub(crate) mod tests {
                         pushed: Pushed::Nowhere,
                         links: Healths::default(),
                         pushes: None,
+                        ..World::empty()
                     };
                     for plugin in world.accounts.plugins() {
                         world.plugins.push(manifest(plugin, &[]));

@@ -1,7 +1,10 @@
-//! What a device's report means to the box: one result for the source `device:<key>`, whose
-//! words say what the device holds. The words are the box's, built from classes, store names
-//! and the core's error text, so they hold no word of an answer.
+//! What a device's report means to the box: two facts about one device, each with its own
+//! reading. What it holds is one result for the source `device:<key>`, whose words the box
+//! builds from classes, store names and the core's error text, so they hold no word of an
+//! answer. What its phone app said is kept beside that result, so a phone without
+//! notifications never reads as one that holds answers.
 
+use suzatary_cards::wire::cards::{PhoneApp, Said};
 use suzatary_health::health::{Failure, Held, Instant, Outcome};
 
 use crate::wire::{DecidedIn, DeviceReport, InChain, StoreName, UnmadeClass, UnmadeEntry};
@@ -9,15 +12,21 @@ use crate::wire::{DecidedIn, DeviceReport, InChain, StoreName, UnmadeClass, Unma
 impl DeviceReport {
     /// The most unmade decisions a report names.
     pub const MOST_UNMADE: usize = 8;
-    /// The most characters of a core error a report carries.
+    /// The most characters of an error, the core's or Google's, a report carries.
     pub const MOST_ERROR: usize = 300;
+    /// The most characters of an app's version.
+    pub const MOST_VERSION: usize = 40;
+    /// The characters of a token's sha256 in hex.
+    pub const MOST_DIGEST: usize = 64;
 }
 
-/// A report read once: the result it joins to the device's register, and the words it says.
+/// A report read once: the result it joins to the device's register, the words it says, and
+/// what its phone app said.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Reported {
     pub outcome: Outcome,
     pub words: String,
+    pub app: PhoneApp,
 }
 
 /// An unmade entry whose instant was read.
@@ -30,6 +39,7 @@ impl Reported {
     /// Reads `report`; the refusal says which field was wrong.
     pub fn of(report: &DeviceReport) -> Result<Self, String> {
         instant("at", &report.at)?;
+        bounded(&report.app)?;
         if report.unmade.len() > DeviceReport::MOST_UNMADE {
             return Err(format!(
                 "unmade: at most {} entries, got {}",
@@ -41,12 +51,7 @@ impl Reported {
             .unmade
             .iter()
             .map(|entry| {
-                if entry.error.chars().count() > DeviceReport::MOST_ERROR {
-                    return Err(format!(
-                        "unmade error: at most {} characters",
-                        DeviceReport::MOST_ERROR
-                    ));
-                }
+                at_most("unmade error", &entry.error, DeviceReport::MOST_ERROR)?;
                 Ok(Entry {
                     entry,
                     since: instant("unmade since", &entry.since)?,
@@ -85,13 +90,41 @@ impl Reported {
                 return Ok(Self {
                     outcome: Outcome::Succeeded,
                     words: String::new(),
+                    app: report.app.clone(),
                 });
             }
         };
         Ok(Self {
             outcome: Outcome::Failed(Failure::Held { what: worst }),
             words: format!("{} ({}): {said}", report.build.version, report.build.build),
+            app: report.app.clone(),
         })
+    }
+}
+
+fn at_most(field: &str, text: &str, most: usize) -> Result<(), String> {
+    if text.chars().count() > most {
+        return Err(format!("{field}: at most {most} characters"));
+    }
+    Ok(())
+}
+
+/// Each text the app said stays under its stated length.
+fn bounded(app: &PhoneApp) -> Result<(), String> {
+    match app {
+        PhoneApp::Browser | PhoneApp::Unheard | PhoneApp::Outdated => Ok(()),
+        PhoneApp::Spoke { version, said } => {
+            if let Some(version) = version {
+                at_most("app version", version, DeviceReport::MOST_VERSION)?;
+            }
+            match said {
+                Said::Refused | Said::Awaited => Ok(()),
+                Said::Denied { e } => at_most("app error", e, DeviceReport::MOST_ERROR),
+                Said::Holding { digest } => {
+                    at_most("app digest", digest, DeviceReport::MOST_DIGEST)
+                }
+            }
+        }
     }
 }
 

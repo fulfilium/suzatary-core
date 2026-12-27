@@ -6,6 +6,7 @@ use prodrome_data::sign::PublicKey;
 use suzatary_api::wire;
 use suzatary_base::conversation_id::DEFAULT;
 use suzatary_base::refusal::Refusal;
+use suzatary_cards::wire::cards::{PhoneApp, PhoneWord};
 use suzatary_health::health::{Healths, SourceKey};
 use suzatary_signatures::signatures::{self, Code, Presented};
 
@@ -155,5 +156,24 @@ pub(crate) fn report(call: &Call<Device, (), Reported>) -> Result<StatusCode, Re
             &reported.words,
         ))
         .map_err(|failed| Refusal::internal(format!("the sources' health register: {failed}")))?;
+    // A page the app has not spoken to yet leaves what the box last heard, and a word said
+    // again keeps the time it was first said.
+    if reported.app != PhoneApp::Unheard {
+        let words = |failed| Refusal::internal(format!("the phone apps' words: {failed}"));
+        let held = call.state.phone_words.all().map_err(words)?;
+        if held
+            .get(key.as_str())
+            .is_none_or(|word| word.app != reported.app)
+        {
+            let word = PhoneWord {
+                at,
+                app: reported.app.clone(),
+            };
+            call.state
+                .phone_words
+                .hear(key.as_str(), word)
+                .map_err(words)?;
+        }
+    }
     Ok(StatusCode::NO_CONTENT)
 }

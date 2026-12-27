@@ -7,7 +7,7 @@ use suzatary_base::opaque::Opaque;
 use suzatary_topics::wire::topics::ProposalRow;
 
 use suzatary_api::wire;
-use suzatary_cards::wire::cards::{Offer, Overview, OverviewGroup, OverviewLine};
+use suzatary_cards::wire::cards::{Offer, Overview, OverviewGroup, OverviewLine, PhoneApp};
 use suzatary_connect::connect::{Group, Standing};
 use suzatary_health::health::Failure;
 use ts_rs::TS;
@@ -23,7 +23,7 @@ use crate::form::{self, Refusal};
 use crate::pairlink::PairLink;
 use crate::part::part;
 use crate::pending::{Asks, Heard, Pending};
-use crate::phone_push::{Notice, PhoneApp};
+use crate::phone_push::Notice;
 use crate::places::{Place, Question};
 use crate::runtime::{self, AppEffect, Body, Context, Gate, Listening, Local};
 use crate::waiting::{Readings, Row, Watched};
@@ -118,6 +118,18 @@ pub(crate) enum Signing {
     Unsupported { e: String },
     Unreadable { e: String },
     Keyed { key: String, standing: KeyStanding },
+}
+
+impl Signing {
+    /// The public key this device signs with, where it has one.
+    pub(crate) fn key(&self) -> Option<&str> {
+        match self {
+            Self::Keyed { key, .. } => Some(key),
+            Self::Unheard | Self::Reads | Self::Unsupported { .. } | Self::Unreadable { .. } => {
+                None
+            }
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, FromJson, TS)]
@@ -620,7 +632,12 @@ fn shown(m: &Model, o: &Overview) -> Node<Msg> {
         slot(offered(m, o)),
         view! { Div "settingsbody" => groups.map(|g| {
             let phone = phone.filter(|_| g.group == Group::Notifications);
-            (key(g.group).to_owned(), group(m, g, phone.map(|n| phone_line(m, o, n))))
+            // On this phone itself, what its app says now outranks what the box last heard of it.
+            let own = device
+                .filter(|_| g.group == Group::Notifications)
+                .and_then(|d| d.signing.key())
+                .map(|key| format!("{}{key}", OverviewLine::PHONE));
+            (key(g.group).to_owned(), group(m, g, own.as_deref(), phone.map(|n| phone_line(m, o, n))))
         }) },
         after,
     ] }
@@ -1203,7 +1220,7 @@ fn phone_line(m: &Model, o: &Overview, notice: Notice<'_>) -> Node<Msg> {
     ] }
 }
 
-fn group(m: &Model, g: &OverviewGroup, phone: Option<Node<Msg>>) -> Node<Msg> {
+fn group(m: &Model, g: &OverviewGroup, own: Option<&str>, phone: Option<Node<Msg>>) -> Node<Msg> {
     let signs_in = g.group == Group::Models
         && g.lines
             .iter()
@@ -1221,6 +1238,7 @@ fn group(m: &Model, g: &OverviewGroup, phone: Option<Node<Msg>>) -> Node<Msg> {
     let lines = g
         .lines
         .iter()
+        .filter(|l| own != Some(l.key.as_str()))
         .map(|l| (format!("line:{}", l.key), line(m, g.group, l)));
     let phone = phone.map(|n| ("thisphone".to_owned(), n));
     view! { Section "settingsgroup" {Data("group") => key(g.group)} => head.into_iter().flatten().map(|(k, n)| (k.to_owned(), n)).chain(lines).chain(phone) }

@@ -1,6 +1,7 @@
 //! What the box answers from itself: documents on disk replaced whole (`docs`) and the stores
 //! kept as them (uploads, blobs, texts and their keys, the upload index, requests, pairing,
-//! epochs, frontiers, the triage's state and pulse, health registers), a PDF's text
+//! epochs, frontiers, the triage's state and pulse, health registers, what each phone app
+//! last said), a PDF's text
 //! (`pdftotext`), the system clock, the manuals and tailscaled's whois.
 
 #![forbid(unsafe_code)]
@@ -17,6 +18,7 @@ pub mod model_health;
 pub mod nodes;
 pub mod pairing;
 pub mod pdftotext;
+pub mod phone_words;
 pub mod pulse;
 pub mod requests;
 pub mod source_health;
