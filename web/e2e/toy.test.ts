@@ -34,9 +34,9 @@ app.scene("a hidden page performs what its verdict says and drops a move of the 
   assert.deepEqual(hidden.moves, [], "a hidden page's move of the address is dropped");
 });
 
-app.scene("a wait on a page whose thread is busy fails with the function that holds it", async () => {
-  await app.page.evaluate(`void setTimeout(function holdsTheThread() { const until = performance.now() + 6000; while (performance.now() < until); })`);
-  await assert.rejects(app.page.evaluate("1 + 1", 500), /did not settle[^]*does not answer[^]*at holdsTheThread/);
-  assert.equal(await app.page.evaluate("1 + 1"), 2, "the page runs on after its stack was read");
+app.scene("a wait that does not settle says whether the page's thread answers or runs a script that has not ended", async () => {
+  await app.page.evaluate(`void setTimeout(() => { const until = performance.now() + 6000; while (performance.now() < until); })`);
+  await assert.rejects(app.page.evaluate("1 + 1", 500), /did not settle[^]*running JavaScript that has not ended/);
+  assert.equal(await app.page.evaluate("1 + 1"), 2, "the page answers again once its script ends");
   await assert.rejects(app.page.evaluate("new Promise(() => {})", 500), /did not settle[^]*only this promise is still open/);
 });

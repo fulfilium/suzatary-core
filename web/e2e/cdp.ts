@@ -22,8 +22,8 @@ const STRETCH = WAIT_MS / BASELINE_MS;
 /** How long the harness waits for one answer it cannot see coming: four wait budgets. */
 export const ANSWER_MS = 4 * WAIT_MS * STRETCH;
 
-/** How long a page that did not answer is given to say what it is doing. */
-const STACK_MS = 3000;
+/** How long a page that did not answer is given to say whether its thread runs. */
+const THREAD_MS = 3000;
 
 /** `promise`, or a failure naming `what` once `ms` pass without it settling. */
 async function within<T>(promise: Promise<T>, ms: number, what: string): Promise<T> {
@@ -372,7 +372,7 @@ export class Page {
     return this.answered(this.connection.send(method, params, this.session), ANSWER_MS, `the DevTools command ${method}`);
   }
 
-  /** `promise` as `within` waits for it, whose failure also says what the page's main thread was doing. */
+  /** `promise` as `within` waits for it, whose failure also says where the page's main thread stood. */
   private async answered<T>(promise: Promise<T>, ms: number, what: string): Promise<T> {
     // A command that DevTools refused is answered: it fails as itself.
     const settled = promise.then((value) => () => value, (error: unknown) => () => { throw error; });
@@ -383,33 +383,19 @@ export class Page {
   }
 
   /**
-   * What the page's main thread is doing: it answers, or the stacks it is running, sampled three times.
-   * ⚠️ A page whose thread never comes back takes `Debugger.pause` and not `Debugger.enable`, so the browser's tabs
-   * enable the debugger as they open.
+   * Where the page's main thread stands: it answers, it runs JavaScript that does not end, or the browser holds it in
+   * work of its own.
+   * An evaluation waits for the thread to be free; `Performance.getMetrics` interrupts a script that is running.
+   * ⚠️ The script's stack needs `Debugger.enable`, which a busy thread does not take, and which nearly doubles the
+   * processor time of a warm start when each tab enables it as it opens.
    */
   private async mainThread(): Promise<string> {
-    const ask = (method: string, params: Record<string, unknown> = {}): Promise<boolean> =>
-      within(this.connection.send(method, params, this.session), STACK_MS, method).then(() => true, () => false);
-    if (await ask("Runtime.evaluate", { expression: "0" })) return "the page's main thread answers: only this promise is still open";
-    const stacks: string[] = [];
-    let heard: (stack: string) => void = () => {};
-    this.connection.on("Debugger.paused", (params, from) => {
-      if (from !== this.session) return;
-      const frames = params["callFrames"] as readonly { functionName: string; url: string; location: { lineNumber: number; columnNumber: number } }[];
-      heard(frames.slice(0, 40).map((f) => `    at ${f.functionName || "(anonymous)"} (${f.url}:${f.location.lineNumber + 1}:${f.location.columnNumber + 1})`).join("\n"));
-      void ask("Debugger.resume");
-    });
-    for (let i = 0; i < 3; i++) {
-      const paused = new Promise<string>((done) => (heard = done));
-      await ask("Debugger.pause");
-      const stack = await within(paused, STACK_MS, "a pause").catch(() => null);
-      if (stack === null) break;
-      stacks.push(stack);
-      await sleep(100);
-    }
-    return stacks.length === 0
-      ? "the page's main thread does not answer, and it is running no JavaScript that can be paused"
-      : `the page's main thread does not answer. It was running:\n${stacks.join("\n  and then:\n")}`;
+    const answers = (method: string, params: Record<string, unknown> = {}): Promise<boolean> =>
+      within(this.connection.send(method, params, this.session), THREAD_MS, method).then(() => true, () => false);
+    if (await answers("Runtime.evaluate", { expression: "0" })) return "the page's main thread answers: only this promise is still open";
+    return (await answers("Performance.getMetrics"))
+      ? "the page's main thread does not answer: it is running JavaScript that has not ended"
+      : "the page's main thread does not answer, and no running script of its could be interrupted: the browser holds it";
   }
 
   async close(): Promise<void> {
@@ -1641,7 +1627,6 @@ export async function launch(scrollbars: Scrollbars = "Hidden"): Promise<Browser
     const session = String(attached["sessionId"]);
     await connection.send("Page.enable", {}, session);
     await connection.send("Runtime.enable", {}, session);
-    await connection.send("Debugger.enable", {}, session);
     return new Page(connection, session);
   };
   const page = await tab();
