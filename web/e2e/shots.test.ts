@@ -2690,8 +2690,23 @@ const SHOTS: readonly Shot[] = [
       await tapped(page, `${card} .act-confirm.confirming`);
       // A store that does not read is a delay: the card stays gone, and the mark says the answer is not sent, with a way to let it go.
       await page.waitFor(`document.querySelector('${card}') === null && document.querySelector("#outbox summary")?.textContent === "1 not sent yet"`, { timeout: 15000 });
-      await page.evaluate(`document.querySelector("#outbox details").open = true; window.scrollTo(0, 0)`);
-      if (name === "card-let-go") {
+      if (name === "card-unmade") await page.evaluate(`document.querySelector("#outbox details").open = true; window.scrollTo(0, 0)`);
+      else {
+        // The reader opens the list in the same step as the next redraw, at the draw's first write to the bar and before
+        // `toggle` is sent. A new card makes sure a redraw comes.
+        await page.evaluate(`(() => {
+          const bar = document.getElementById("outbox");
+          Object.defineProperty(bar, "hidden", { configurable: true, set: (hidden) => {
+            delete bar.hidden;
+            bar.querySelector("details").open = true;
+            bar.hidden = hidden;
+          } });
+        })()`);
+        unreadRun += 1;
+        rerunTriage("--hold", `e2eshotunread${unreadRun}`);
+        await page.waitFor(`!Object.hasOwn(document.getElementById("outbox"), "hidden")`, { timeout: 15000 });
+        assert.equal(await page.evaluate<boolean>(`document.querySelector("#outbox details").open`), true, "the redraw closed the list");
+        await page.evaluate(`window.scrollTo(0, 0)`);
         await tapped(page, "#outbox .act-letgo");
         await page.waitFor(`document.querySelector('${card} .act-confirm') !== null && document.querySelector("#outbox").hidden`, { timeout: 8000 });
         await page.evaluate(`document.querySelector('${card}').scrollIntoView({ block: "center" })`);
