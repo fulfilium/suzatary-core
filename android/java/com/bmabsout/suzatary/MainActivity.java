@@ -205,9 +205,18 @@ public final class MainActivity extends Activity {
             return;
         }
         try {
-            post(new JSONObject().put("allowed", allowed()).put("token", Push.told(this)));
+            post(new JSONObject().put("allowed", allowed()).put("token", Push.told(this)).put("version", version()));
         } catch (JSONException e) {
             Log.w(Push.TAG, "what this app holds could not be written for the page", e);
+        }
+    }
+
+    /** This app's own version name, and none where the phone does not give it. */
+    private String version() {
+        try {
+            return getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+        } catch (PackageManager.NameNotFoundException e) {
+            return null;
         }
     }
 

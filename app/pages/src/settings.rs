@@ -7,7 +7,7 @@ use suzatary_base::opaque::Opaque;
 use suzatary_topics::wire::topics::ProposalRow;
 
 use suzatary_api::wire;
-use suzatary_cards::wire::cards::{Offer, Overview, OverviewGroup, OverviewLine};
+use suzatary_cards::wire::cards::{Offer, Overview, OverviewGroup, OverviewLine, PhoneApp};
 use suzatary_connect::connect::{Group, Standing};
 use suzatary_health::health::Failure;
 use ts_rs::TS;
@@ -23,7 +23,7 @@ use crate::form::{self, Refusal};
 use crate::pairlink::PairLink;
 use crate::part::part;
 use crate::pending::{Asks, Heard, Pending};
-use crate::phone_push::{Notice, PhoneApp};
+use crate::phone_push::Notice;
 use crate::places::{Place, Question};
 use crate::runtime::{self, AppEffect, Body, Context, Gate, Listening, Local};
 use crate::waiting::{Readings, Row, Watched};
@@ -118,6 +118,18 @@ pub(crate) enum Signing {
     Unsupported { e: String },
     Unreadable { e: String },
     Keyed { key: String, standing: KeyStanding },
+}
+
+impl Signing {
+    /// The public key this device signs with, where it has one.
+    pub(crate) fn key(&self) -> Option<&str> {
+        match self {
+            Self::Keyed { key, .. } => Some(key),
+            Self::Unheard | Self::Reads | Self::Unsupported { .. } | Self::Unreadable { .. } => {
+                None
+            }
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, FromJson, TS)]
