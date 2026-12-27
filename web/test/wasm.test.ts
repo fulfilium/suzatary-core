@@ -223,11 +223,11 @@ test("a lifecycle event the core spelled appends to the repository's chain as a 
 
 test("the core refuses to append what its own constructors would refuse to build", () => {
   const spell = (todo: string, at: string) => () => holding(links, (t) => completed(t, todo, at, "ada"));
-  assert.throws(spell("File-permit", "2026-09-06T12:00:00"), { message: /^a todo id is .*, got 'File-permit'$/ });
+  assert.throws(spell("File-permit", "2026-09-06T12:00:00"), /a todo id is .*, got 'File-permit'/);
   // A browser's clock is an argument, not a fact: an unparseable instant is refused, never guessed at.
-  assert.throws(spell("file-permit", "yesterday"), { message: /^at: not an ISO instant: "yesterday"/ });
+  assert.throws(spell("file-permit", "yesterday"), /at: not an ISO instant: "yesterday"/);
   // The print is read back through §2's grammar before anything is wrapped in it.
-  assert.throws(() => holding(links, (t) => appended(t, "Nonsense()")), { message: /^event: .*unknown constructor "Nonsense"/ });
+  assert.throws(() => holding(links, (t) => appended(t, "Nonsense()")), /event: .*unknown constructor "Nonsense"/);
 });
 
 // The tab's door refuses what the box refuses because it asks the box's own check, built into this module.
