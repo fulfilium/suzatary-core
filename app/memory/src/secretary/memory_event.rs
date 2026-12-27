@@ -12,11 +12,11 @@ use std::collections::BTreeSet;
 
 use prodrome_data::event::Actor;
 use prodrome_data::fold::{Climb, Discrete, RegisterType};
-use prodrome_data::literal::codec::{Constructor, Fields, Literal};
-use prodrome_data::literal::{Datetime, ProdromeError, Value};
+use prodrome_data::literal::Datetime;
+use prodrome_data::literal::codec::{Constructor, Literal};
 
 use prodrome_data::fold::sole::{One, Only, Sole};
-use prodrome_data::schema::headed::{Body, Constructors, Event, Stored};
+use prodrome_data::schema::headed::{Body, Constructors, Event};
 
 use crate::secretary::fact_life::Life;
 use crate::secretary::memory::{FactId, Kind, Origin};
@@ -113,13 +113,11 @@ pub fn consolidated(
 pub type MemoryVocabulary = Constructors<Said>;
 
 impl Body for Said {
-    const NAME: &'static str = "Said";
     type Key = FactId;
     type Register = Only;
     type Registers<'a> = One<'a, LifeRegister>;
     type Refusal = NotAMemoryEvent;
 
-    const EVENTS: &'static [Constructor] = <Self as Stored>::HEADED;
     const NESTED: &'static [Constructor] = Origin::CONSTRUCTORS;
 
     fn writes(&self) -> impl Iterator<Item = Only> {
@@ -143,14 +141,6 @@ impl Body for Said {
             },
             Said::Remembered { .. } | Said::Forgotten { .. } => Ok(()),
         }
-    }
-
-    fn fields(&self) -> (Constructor, Vec<Value>) {
-        self.headed_arm()
-    }
-
-    fn parse(fields: &mut Fields) -> Result<MemoryEvent, ProdromeError> {
-        <Self as Stored>::parse_event(fields)
     }
 }
 
@@ -178,10 +168,11 @@ impl Sole for LifeRegister {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use prodrome_data::schema::headed::Stored;
 
     #[test]
     fn no_constructor_is_a_term_or_an_envelope() {
-        suzatary_base::own::assert_own(&[Said::HEADED, Origin::CONSTRUCTORS].concat());
+        suzatary_base::own::assert_own(&[<Said as Stored>::EVENTS, Origin::CONSTRUCTORS].concat());
     }
 
     /// Every event reads back as itself at its widest counts.

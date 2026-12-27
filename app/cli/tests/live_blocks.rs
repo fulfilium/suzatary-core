@@ -33,7 +33,11 @@ fn every_live_record_renders_verified() {
             if let Err(refusal) =
                 suzatary_todo::todos::render_current(&sides, now, &chain.policy.untrusted, &record)
             {
-                refused.push(format!("{}: {}", record.todo.as_str(), refusal.message()));
+                refused.push(format!(
+                    "{}: {}",
+                    record.header.todo.as_str(),
+                    refusal.message()
+                ));
             }
         }
         assert!(

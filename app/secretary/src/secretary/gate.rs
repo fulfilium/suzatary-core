@@ -12,7 +12,7 @@ use suzatary_conversations::secretary::taint::{self, Taint};
 use suzatary_conversations::secretary::verb_name::Binding;
 use suzatary_inbox::secretary::changes::{Building, Changeset, Unapplied, events_of};
 use suzatary_memory::secretary::memory::Origin;
-use suzatary_record::record::{TodoEvent, stored};
+use suzatary_record::record::{authored_of, stored};
 use suzatary_signatures::believed::Preview;
 
 /// What an [`Asked`] effect does in a round, as a function of the transcript alone.
@@ -104,8 +104,8 @@ pub fn apply(
         preview
             .ahead(event.clone())
             .map_err(|failed| Unapplied::Refused(Refusal::internal(failed.to_string())))?;
-        if let TodoEvent::Authored(record) = event {
-            suzatary_todo::todos::render_current(preview.sides(), at, &policy.untrusted, record)
+        if let Some(record) = authored_of(event) {
+            suzatary_todo::todos::render_current(preview.sides(), at, &policy.untrusted, &record)
                 .map_err(Unapplied::Refused)?;
         }
     }

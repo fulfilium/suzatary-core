@@ -16,6 +16,7 @@ use suzatary_digest::secretary::compacting::Compacting;
 use suzatary_io_chains::objects::Objects;
 use suzatary_io_local::model_health::Answered;
 use suzatary_io_local::requests::Requests;
+use suzatary_io_local::{epochs, frontiers};
 use suzatary_plugin::Effects;
 use suzatary_server::gate::{self, Door};
 
@@ -79,7 +80,6 @@ pub(crate) async fn listen(
     serving: Serving,
     noticing: Noticing,
 ) -> anyhow::Result<()> {
-    use suzatary_io_local::{epochs, frontiers};
     // Declared first, so a server that cannot write them does not start.
     instance
         .declarations
@@ -142,6 +142,7 @@ pub(crate) async fn listen(
             stamp: serving.stamp,
             data: Arc::new(instance.data().to_path_buf()),
             sources: Arc::new(instance.source_health()),
+            phone_words: Arc::new(instance.phone_words()),
         },
     )
     .with_uploads(

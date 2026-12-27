@@ -1,34 +1,11 @@
 //! Whether this phone gets notifications: one reading of the box's push, what the app holds and
 //! whether this device signs.
 
-use prodrome_json::FromJson;
-use suzatary_cards::wire::cards::Push;
-use ts_rs::TS;
+use suzatary_cards::wire::cards::{Lack, Notified, PhoneApp, Push};
 
 use crate::settings::{KeyStanding, Signing};
 
-/// What the app on this device told the page.
-#[derive(Debug, Clone, PartialEq, Eq, FromJson, TS)]
-#[serde(tag = "type")]
-pub(crate) enum PhoneApp {
-    Browser,
-    /// The app has told nothing yet.
-    Unheard,
-    /// An app of another version than this page's.
-    Outdated,
-    Refused,
-    /// Allowed, and Google has not answered with a token yet.
-    Awaited,
-    /// Google gave no token, with why in its own word.
-    Denied {
-        e: String,
-    },
-    /// `digest` is the token's SHA-256 in hex.
-    Holding {
-        digest: String,
-    },
-}
-
+/// What Settings says of this phone's notifications.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Notice<'a> {
     Gets,
@@ -49,50 +26,27 @@ pub(crate) enum Notice<'a> {
 impl<'a> Notice<'a> {
     /// Nothing where there is no phone to speak of, or not enough is known yet.
     pub(crate) fn of(push: &Push, app: &'a PhoneApp, signing: &Signing) -> Option<Self> {
-        match (app, push) {
-            (PhoneApp::Browser | PhoneApp::Unheard, _) => None,
-            (
-                PhoneApp::Outdated
-                | PhoneApp::Refused
-                | PhoneApp::Awaited
-                | PhoneApp::Denied { .. }
-                | PhoneApp::Holding { .. },
-                Push::NoPlugin,
-            ) => Some(Self::NoPlugin),
-            (
-                PhoneApp::Outdated
-                | PhoneApp::Refused
-                | PhoneApp::Awaited
-                | PhoneApp::Denied { .. }
-                | PhoneApp::Holding { .. },
-                Push::NoSender,
-            ) => Some(Self::NoSender),
-            (
-                PhoneApp::Outdated
-                | PhoneApp::Refused
-                | PhoneApp::Awaited
-                | PhoneApp::Denied { .. }
-                | PhoneApp::Holding { .. },
-                Push::NoKey,
-            ) => Some(Self::NoKey),
-            (PhoneApp::Outdated, Push::Sends { .. }) => Some(Self::Update),
-            (PhoneApp::Refused, Push::Sends { .. }) => Some(Self::Refused),
-            (PhoneApp::Awaited, Push::Sends { .. }) => Self::unregistered(signing, Self::Awaited),
-            (PhoneApp::Denied { e }, Push::Sends { .. }) => {
-                Self::unregistered(signing, Self::Denied(e))
-            }
-            (PhoneApp::Holding { digest }, Push::Sends { phones }) => match signing {
-                Signing::Keyed { key, .. }
-                    if phones.iter().any(|p| p.key == *key && p.token == *digest) =>
-                {
-                    Some(Self::Gets)
-                }
-                Signing::Unheard
-                | Signing::Reads
-                | Signing::Unsupported { .. }
-                | Signing::Unreadable { .. }
-                | Signing::Keyed { .. } => Self::unregistered(signing, Self::Register(digest)),
-            },
+        let phones = match push {
+            Push::Sends { phones } => phones.as_slice(),
+            Push::NoPlugin | Push::NoSender | Push::NoKey => &[],
+        };
+        // Where the box cannot send, that is what every phone hears, whatever its app said.
+        let where_sent = |heard: Option<Self>| match push {
+            Push::NoPlugin => Some(Self::NoPlugin),
+            Push::NoSender => Some(Self::NoSender),
+            Push::NoKey => Some(Self::NoKey),
+            Push::Sends { .. } => heard,
+        };
+        match app.reading(signing.key(), phones) {
+            Notified::NoApp | Notified::Unheard => None,
+            Notified::Gets => where_sent(Some(Self::Gets)),
+            Notified::Lacks(lack) => where_sent(match lack {
+                Lack::Update => Some(Self::Update),
+                Lack::Refused => Some(Self::Refused),
+                Lack::Awaited => Self::unregistered(signing, Self::Awaited),
+                Lack::Denied(e) => Self::unregistered(signing, Self::Denied(e)),
+                Lack::Unsent(digest) => Self::unregistered(signing, Self::Register(digest)),
+            }),
         }
     }
 
@@ -145,7 +99,7 @@ impl<'a> Notice<'a> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use suzatary_cards::wire::cards::Phone;
+    use suzatary_cards::wire::cards::{Phone, Said};
 
     #[test]
     fn the_table() {
@@ -160,16 +114,24 @@ mod tests {
                 token: "held".to_owned(),
             }],
         };
-        let holding = |digest: &str| PhoneApp::Holding {
-            digest: digest.to_owned(),
+        let spoke = |said| PhoneApp::Spoke {
+            version: None,
+            said,
         };
-        let denied = || PhoneApp::Denied {
-            e: "no answer".to_owned(),
+        let holding = |digest: &str| {
+            spoke(Said::Holding {
+                digest: digest.to_owned(),
+            })
+        };
+        let denied = || {
+            spoke(Said::Denied {
+                e: "no answer".to_owned(),
+            })
         };
         let phones = [
             PhoneApp::Outdated,
-            PhoneApp::Refused,
-            PhoneApp::Awaited,
+            spoke(Said::Refused),
+            spoke(Said::Awaited),
             denied(),
             holding("held"),
             holding("new"),
@@ -204,7 +166,7 @@ mod tests {
             (keyed(KeyStanding::Revoked), Some(Untrusted)),
         ];
         for (signing, said) in signings {
-            for app in [PhoneApp::Awaited, denied(), holding("new")] {
+            for app in [spoke(Said::Awaited), denied(), holding("new")] {
                 assert_eq!(Notice::of(&sends, &app, &signing), said);
             }
         }

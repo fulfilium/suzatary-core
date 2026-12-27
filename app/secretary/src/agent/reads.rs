@@ -5,7 +5,7 @@ use prodrome_fpl::fpl;
 use prodrome_reading::groups::Groups;
 use prodrome_todo::group::Referent;
 use serde_json::{Value, json};
-use suzatary_record::record::{ChainEvent, TodoEvent};
+use suzatary_record::record::{ChainEvent, EventKind, TodoEvent};
 use suzatary_record::role::SITUATION;
 use suzatary_signatures::believed::Believed;
 use suzatary_signatures::believed::ChainSides as _;
@@ -303,10 +303,10 @@ pub(crate) fn todo_show(
             })),
         },
         "authored": {
-            "at": fpl::iso(fpl::instant_of(found.at)),
-            "actor": found.actor.as_str(),
+            "at": fpl::iso(fpl::instant_of(found.header.at)),
+            "actor": found.header.actor.as_str(),
         },
-        "context": suzatary_record::context::of(&sides, &chain.untrusted, &found.todo, now),
+        "context": suzatary_record::context::of(&sides, &chain.untrusted, &found.header.todo, now),
     }))
 }
 
@@ -314,14 +314,14 @@ pub(crate) fn history(chain: &dyn Reads<ChainEvent>, todo: &str) -> Result<Value
     let events = events_of(chain)?;
     let lines: Vec<String> = events
         .iter()
-        .filter(|e| e.todo().as_str() == todo)
+        .filter(|e| e.header.todo.as_str() == todo)
         .map(|e| {
             let note = note_of(e);
             format!(
                 "{}  {}  {}{}",
                 e.kind_name().to_lowercase(),
-                fpl::iso(fpl::instant_of(e.at())),
-                e.actor().as_str(),
+                fpl::iso(fpl::instant_of(e.header.at)),
+                e.header.actor.as_str(),
                 if note.is_empty() {
                     String::new()
                 } else {
@@ -338,16 +338,16 @@ pub(crate) fn history(chain: &dyn Reads<ChainEvent>, todo: &str) -> Result<Value
 }
 
 fn note_of(event: &TodoEvent) -> &str {
-    match event {
-        TodoEvent::Created(e) => &e.note,
-        TodoEvent::Completed(e)
-        | TodoEvent::Cancelled(e)
-        | TodoEvent::Reopened(e)
-        | TodoEvent::Tended(e) => &e.note,
-        TodoEvent::SpecRevised(e) => &e.note,
-        TodoEvent::EffectsRevised(e) => &e.note,
-        TodoEvent::EntryRevised(e) => &e.note,
-        TodoEvent::Authored(e) => &e.payload.note,
+    match &event.kind {
+        EventKind::Created { note, .. }
+        | EventKind::Completed { note }
+        | EventKind::Cancelled { note }
+        | EventKind::Reopened { note }
+        | EventKind::Tended { note }
+        | EventKind::SpecRevised { note, .. }
+        | EventKind::EffectsRevised { note, .. } => note,
+        EventKind::EntryRevised(revised) => &revised.note,
+        EventKind::Authored(record) => &record.note,
     }
 }
 

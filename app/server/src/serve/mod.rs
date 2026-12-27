@@ -10,6 +10,7 @@ use suzatary_base::capability;
 use suzatary_base::chains::ChainName;
 use suzatary_cards::secretary::noticed;
 use suzatary_cards::settings::overview;
+use suzatary_cards::wire::cards::PhoneWord;
 use suzatary_health::health;
 use suzatary_health::health::{Reading, Register, SourceKey};
 use suzatary_held::held_value::Reveal;
@@ -124,7 +125,12 @@ pub struct Settings {
     pub data: Arc<std::path::PathBuf>,
     /// The sources' health register, which a device's report joins its own result into.
     pub sources: Arc<suzatary_io_local::source_health::Health>,
+    /// What each device's phone app last said, which its report writes.
+    pub phone_words: Arc<PhoneWords>,
 }
+
+/// The box's record of what each device's phone app last said.
+pub type PhoneWords = suzatary_io_local::phone_words::PhoneWords<PhoneWord>;
 
 /// What a tap reaches, outside every record.
 pub struct Performers {
@@ -186,6 +192,8 @@ pub struct Inner {
     pub data: Arc<std::path::PathBuf>,
     /// Joined only by a trusted device's report.
     pub sources: Arc<suzatary_io_local::source_health::Health>,
+    /// Written only by a trusted device's report.
+    pub phone_words: Arc<PhoneWords>,
     /// Only a chain whose heads moved is reread.
     pub read: Arc<Mutex<chain_set::Read>>,
     pub asking: Arc<Table<Vec<overview::Asking>>>,
@@ -431,6 +439,7 @@ impl State {
             stamp,
             data,
             sources,
+            phone_words,
         }: Settings,
     ) -> Self {
         let answered = Mutex::new(health::Healths::one(
@@ -481,6 +490,7 @@ impl State {
             repos: Arc::new(suzatary_services::repos::Declared::default()),
             data,
             sources,
+            phone_words,
             read: Arc::default(),
             asking: Arc::new(Table::new(4)),
             keys: None,

@@ -28,7 +28,7 @@ use prodrome_fpl::observe::Observation;
 use prodrome_reading::groups::located;
 use prodrome_term::fpl;
 use prodrome_todo::event;
-use suzatary_record::record::{ChainEvent, TodoEvent};
+use suzatary_record::record::{ChainEvent, EventKind, TodoEvent, authored_of};
 use suzatary_signatures::believed::{Believed, ChainSides as _, records};
 
 use crate::query;
@@ -422,15 +422,15 @@ fn gone(chain: &ChainPolicy, set: &ChainSet<'_>, id: &str) -> Result<String, Ref
     let (by_hash, _, rows) = rows(set, &chain.name)?;
     let source = rows.iter().find_map(|row| {
         view::content_of(row, &by_hash)
-            .and_then(|record| record.payload.source.as_ref())
+            .and_then(|record| record.payload.source)
             .filter(|source| {
                 let cited = source.hash.as_str();
                 mail::sourced_from(cited, id) || mail::sourced_from(id, cited)
             })
     });
     Ok(suzatary_triage::mail::gone::Gone {
-        subject: source.map(|source| source.subject.as_str()),
-        sender: source.map(|source| source.sender.as_str()),
+        subject: source.as_ref().map(|source| source.subject.as_str()),
+        sender: source.as_ref().map(|source| source.sender.as_str()),
     }
     .said())
 }
@@ -496,7 +496,7 @@ fn todos_from(
         .iter()
         .filter(|row| {
             view::content_of(row, &by_hash)
-                .and_then(|record| record.payload.source.as_ref())
+                .and_then(|record| record.payload.source)
                 .is_some_and(|source| mail::sourced_from(source.hash.as_str(), message_hash))
         })
         .map(|row| {
@@ -1513,24 +1513,21 @@ pub fn receive_objects(
     // A sealed act's note is known here only on adoption; a record's verb reads the record before.
     let shown = if taken
         .iter()
-        .any(|event| matches!(event, TodoEvent::Authored(_)))
+        .any(|event| matches!(event.kind, EventKind::Authored(_)))
     {
         store.sides()?
     } else {
         std::sync::Arc::default()
     };
     let heard = act_lines::heard_from_objects(&taken, actor, &chain.name, &|posted| {
-        suzatary_todo::todos::current(&shown.0, posted.at, posted.todo.as_str())
+        suzatary_todo::todos::current(&shown.0, posted.header.at, posted.header.todo.as_str())
     });
     // Rendered before it is taken: a reader that sees a record finds its rendering, since nothing
     // tells a page to ask again when a rendering lands after the record; `renders` keeps
     // untrusted records uncompiled.
     let fresh: Vec<Escaped> = taken
         .iter()
-        .filter_map(|event| match event {
-            TodoEvent::Authored(record) => Some(record.clone()),
-            _ => None,
-        })
+        .filter_map(authored_of)
         .filter(|record| view::renders(record, &chain.untrusted))
         .flat_map(|record| {
             view::rich_sources(&record)
@@ -2259,6 +2256,7 @@ mod tests {
                     plugins: &calendar,
                     pushes: None,
                     phones: &[],
+                    words: &BTreeMap::new(),
                 },
                 &[],
             )

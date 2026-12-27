@@ -282,7 +282,7 @@ pub fn bar(reading: &Reading) -> TopicsPayload {
 
 #[cfg(test)]
 mod tests {
-    use prodrome_data::schema::headed::Body as _;
+    use prodrome_data::schema::headed::Stored as _;
 
     use super::*;
 

@@ -481,9 +481,9 @@ fn rename(event: &DecisionEvent, offset: usize) -> DecisionEvent {
 #[test]
 fn the_stored_names_are_pinned() {
     use prodrome_data::literal::codec::Literal as _;
-    use prodrome_data::schema::headed::Body;
+    use prodrome_data::schema::headed::Stored;
     use suzatary_todo::decisions::{Draft, Said};
-    let stored = [<Said as Body>::EVENTS, Draft::CONSTRUCTORS].concat();
+    let stored = [<Said as Stored>::EVENTS, Draft::CONSTRUCTORS].concat();
     prodrome_data::literal::codec::assert_pinned(
         &stored,
         "

@@ -24,7 +24,7 @@ use prodrome_data::fold::sole::{One, Only, Whole};
 use prodrome_data::literal::codec::{Literal, Sum as _, headed};
 use prodrome_data::literal::{Datetime, ProdromeError, Signature, Table, Value, Vocabulary};
 use prodrome_data::schema::Schema;
-use prodrome_data::schema::headed::{Body, Constructors};
+use prodrome_data::schema::headed::{Body, Constructors, Stored};
 use sha2::{Digest, Sha256};
 use suzatary_signatures::devices::Platform;
 use suzatary_store::receipt::{RefusalEvent, Refused};

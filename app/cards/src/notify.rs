@@ -10,7 +10,7 @@ use std::num::NonZeroUsize;
 
 use suzatary_conversations::secretary::model::Turn;
 use suzatary_conversations::secretary::store::Stored;
-use suzatary_record::record::TodoEvent;
+use suzatary_record::record::{EventKind, TodoEvent};
 
 /// What to say about new chain objects, or `None` when nothing is worth a push.
 ///
@@ -20,22 +20,22 @@ pub fn decide(events: &[TodoEvent], own: &BTreeSet<String>) -> Option<Push> {
     let mut authored = 0usize;
     let mut changes = 0usize;
     for event in events {
-        if own.contains(event.actor().as_str()) {
+        if own.contains(event.header.actor.as_str()) {
             continue;
         }
-        match event {
+        match &event.kind {
             // A decision is something waiting for the owner; `needs_you` says so.
-            TodoEvent::Authored(record) if record.payload.is_decision() => {}
-            TodoEvent::Authored(_) => authored += 1,
-            TodoEvent::Completed(_)
-            | TodoEvent::Cancelled(_)
-            | TodoEvent::Reopened(_)
-            | TodoEvent::Tended(_)
-            | TodoEvent::SpecRevised(_)
-            | TodoEvent::EffectsRevised(_)
-            | TodoEvent::EntryRevised(_) => changes += 1,
+            EventKind::Authored(record) if record.is_decision() => {}
+            EventKind::Authored(_) => authored += 1,
+            EventKind::Completed { .. }
+            | EventKind::Cancelled { .. }
+            | EventKind::Reopened { .. }
+            | EventKind::Tended { .. }
+            | EventKind::SpecRevised { .. }
+            | EventKind::EffectsRevised { .. }
+            | EventKind::EntryRevised(_) => changes += 1,
             // The `Authored` beside a `Created` already announces it.
-            TodoEvent::Created(_) => {}
+            EventKind::Created { .. } => {}
         }
     }
     (authored > 0 || changes > 0).then_some(Push::Agent { authored, changes })
@@ -53,15 +53,13 @@ pub fn needs_you(
 ) -> Option<Push> {
     let created: BTreeSet<&str> = decisions
         .iter()
-        .filter(|event| matches!(event, TodoEvent::Created(_)))
-        .map(|event| event.todo().as_str())
+        .filter(|event| matches!(event.kind, EventKind::Created { .. }))
+        .map(|event| event.header.todo.as_str())
         .collect();
     let decided: BTreeSet<&str> = decisions
         .iter()
-        .filter_map(|event| match event {
-            TodoEvent::Authored(record) if record.payload.is_decision() => {
-                Some(event.todo().as_str())
-            }
+        .filter_map(|event| match &event.kind {
+            EventKind::Authored(record) if record.is_decision() => Some(event.header.todo.as_str()),
             _ => None,
         })
         .filter(|id| created.contains(id))

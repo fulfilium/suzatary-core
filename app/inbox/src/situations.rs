@@ -5,7 +5,7 @@ use suzatary_base::capability::{Datetime, Typeset};
 use suzatary_base::refusal::{Refusal, shown};
 use suzatary_base::zone::Moment;
 use suzatary_record::level::Level;
-use suzatary_record::record::{Authored, TodoEvent};
+use suzatary_record::record::{Authored, TodoEvent, authored_of};
 use suzatary_record::role::SITUATION;
 use suzatary_record::todo::TodoFields;
 
@@ -38,7 +38,7 @@ pub fn levelled(
     actor: &str,
 ) -> Result<TodoEvent, Refusal> {
     let spec = level.over(
-        record.todo.as_str(),
+        record.header.todo.as_str(),
         std::slice::from_ref(&record.payload.spec),
     )?;
     authoring::respecified(record, spec, at, actor, "")
@@ -53,8 +53,8 @@ pub fn build(
     waits: &Waits,
     typeset: &dyn Typeset,
 ) -> Result<TodoEvent, Refusal> {
-    let TodoEvent::Authored(record) = authoring::build_todo(new, now, actor, waits, typeset)?
-    else {
+    let built = authoring::build_todo(new, now, actor, waits, typeset)?;
+    let Some(record) = authored_of(&built) else {
         return Err(Refusal::internal("an authored todo is an Authored event"));
     };
     levelled(&record, level, now.at, actor)
@@ -81,7 +81,7 @@ pub fn set_level(
     actor: &str,
 ) -> Result<TodoEvent, Refusal> {
     let mut record = before.record().clone();
-    let todo = record.todo.as_str();
+    let todo = record.header.todo.as_str();
     if !record.payload.is_situation() {
         return Err(no_level(todo));
     }

@@ -10,7 +10,7 @@ use prodrome_data::literal::{Datetime, ProdromeError, Value};
 
 use prodrome_data::fold::sole::{One, Only, Whole};
 use prodrome_data::literal::codec::{Constructor, Fields, Literal as _};
-use prodrome_data::schema::headed::{Body, Constructors, Event};
+use prodrome_data::schema::headed::{Body, Constructors, Event, Stored};
 
 use crate::model_name::ModelName;
 use crate::secretary::compact_ask::{Asking, Beside};
@@ -182,40 +182,9 @@ const SIGNATURES: &[Constructor] = &[SUMMARIZED, SUMMARIZED_UNDER, UNFIT, ASKED,
 /// The digest's whitelist: its constructors and nothing else, since no event nests a term.
 pub type DigestVocabulary = Constructors<Said>;
 
-impl Body for Said {
+impl Stored for Said {
     const NAME: &'static str = "Said";
-    type Key = Hash;
-    type Register = Only;
-    type Registers<'a> = One<'a, Whole<DigestEvent>>;
-    type Refusal = NotADigestEvent;
-
     const EVENTS: &'static [Constructor] = SIGNATURES;
-
-    /// A call writes no register: it is counted, and never a node's reading.
-    fn writes(&self) -> impl Iterator<Item = Only> {
-        (!matches!(self, Said::Asked { .. }))
-            .then_some(Only)
-            .into_iter()
-    }
-
-    /// A retraction is about standing; an attempt binds whoever wrote it.
-    fn asks(&self) -> bool {
-        matches!(self, Said::Retracted)
-    }
-
-    fn admits(_: &Hash, said: &Said) -> Result<(), NotADigestEvent> {
-        match said {
-            Said::Summarized { over, .. } if over.is_empty() => Err(NotADigestEvent::FromNothing),
-            Said::Summarized { bytes, .. }
-                if !(1..=NODE_BYTES).contains(&usize::try_from(*bytes).unwrap_or(usize::MAX)) =>
-            {
-                Err(NotADigestEvent::Length(*bytes))
-            }
-            Said::Summarized { .. } | Said::Unfit { .. } | Said::Asked { .. } | Said::Retracted => {
-                Ok(())
-            }
-        }
-    }
 
     fn fields(&self) -> (Constructor, Vec<Value>) {
         match self {
@@ -255,7 +224,7 @@ impl Body for Said {
         }
     }
 
-    fn parse(fields: &mut Fields) -> Result<DigestEvent, ProdromeError> {
+    fn parse(fields: &mut Fields) -> Result<(<Self as Body>::Key, Self), ProdromeError> {
         let name = fields.name().to_owned();
         let said = match name.as_str() {
             "Summarized" | "SummarizedUnder" => Said::Summarized {
@@ -283,13 +252,40 @@ impl Body for Said {
                 return Err(prodrome_data::literal::codec::no_arm(Self::NAME, other));
             }
         };
-        Event::new(
-            fields.get("node")?,
-            fields.get("at")?,
-            fields.get("actor")?,
-            said,
-        )
-        .map_err(|failed| ProdromeError::invalid(failed.to_string()))
+        Ok((fields.get("node")?, said))
+    }
+}
+
+impl Body for Said {
+    type Key = Hash;
+    type Register = Only;
+    type Registers<'a> = One<'a, Whole<DigestEvent>>;
+    type Refusal = NotADigestEvent;
+
+    /// A call writes no register: it is counted, and never a node's reading.
+    fn writes(&self) -> impl Iterator<Item = Only> {
+        (!matches!(self, Said::Asked { .. }))
+            .then_some(Only)
+            .into_iter()
+    }
+
+    /// A retraction is about standing; an attempt binds whoever wrote it.
+    fn asks(&self) -> bool {
+        matches!(self, Said::Retracted)
+    }
+
+    fn admits(_: &Hash, said: &Said) -> Result<(), NotADigestEvent> {
+        match said {
+            Said::Summarized { over, .. } if over.is_empty() => Err(NotADigestEvent::FromNothing),
+            Said::Summarized { bytes, .. }
+                if !(1..=NODE_BYTES).contains(&usize::try_from(*bytes).unwrap_or(usize::MAX)) =>
+            {
+                Err(NotADigestEvent::Length(*bytes))
+            }
+            Said::Summarized { .. } | Said::Unfit { .. } | Said::Asked { .. } | Said::Retracted => {
+                Ok(())
+            }
+        }
     }
 }
 

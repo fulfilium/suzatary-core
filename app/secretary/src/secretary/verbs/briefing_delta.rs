@@ -12,7 +12,7 @@ use suzatary_health::health::Reading;
 use suzatary_health::health::SourceKey;
 use suzatary_inbox::secretary::inbox;
 use suzatary_inbox::secretary::stamp::stamp;
-use suzatary_record::record::TodoEvent;
+use suzatary_record::record::{EventKind, TodoEvent};
 use suzatary_triage::mail::heartbeat;
 
 /// What moved since a day.
@@ -27,15 +27,16 @@ pub struct BriefingDeltaArgs {
 const DEFAULT_LOOKBACK_DAYS: i64 = 7;
 
 fn before(zone: suzatary_base::zone::Zone, event: &TodoEvent, since: chrono::NaiveDate) -> bool {
-    zone.day(instant_of(event.at())) < since
+    zone.day(instant_of(event.header.at)) < since
 }
 
-fn life_row(todo: &str, life: &prodrome_data::event::Lifecycle) -> Value {
+fn life_row(event: &TodoEvent, note: &str) -> Value {
+    let header = &event.header;
     json!({
-        "todo": todo,
-        "at": stamp(life.at),
-        "by": life.actor.as_str(),
-        "note": life.note.as_str(),
+        "todo": header.todo.as_str(),
+        "at": stamp(header.at),
+        "by": header.actor.as_str(),
+        "note": note,
     })
 }
 
@@ -140,7 +141,7 @@ impl Verb for BriefingDelta {
         let older: std::collections::BTreeSet<&str> = events
             .iter()
             .filter(|event| before(call.deployment.zone, event, since))
-            .map(|event| event.todo().as_str())
+            .map(|event| event.header.todo.as_str())
             .collect();
 
         let mut authored = Vec::new();
@@ -154,67 +155,43 @@ impl Verb for BriefingDelta {
             .iter()
             .filter(|event| !before(call.deployment.zone, event, since))
         {
-            let todo = event.todo().as_str().to_owned();
-            match event {
-                TodoEvent::Authored(record) => {
+            let header = &event.header;
+            let todo = header.todo.as_str();
+            match &event.kind {
+                EventKind::Authored(record) => {
                     let row = json!({
                         "todo": todo,
-                        "at": stamp(record.at),
-                        "by": record.actor.as_str(),
-                        "body": record.payload.body.as_str(),
-                        "source": record.payload.source.as_ref().map(|source| json!({
+                        "at": stamp(header.at),
+                        "by": header.actor.as_str(),
+                        "body": record.body.as_str(),
+                        "source": record.source.as_ref().map(|source| json!({
                             "sender": source.sender.as_str(),
                             "subject": source.subject.as_str(),
                             "hash": source.hash.as_str(),
                         })),
                     });
-                    if older.contains(todo.as_str()) {
+                    if older.contains(todo) {
                         revised.push(row);
                     } else {
                         authored.push(row);
                     }
                 }
-                TodoEvent::Completed(life) => completed.push(life_row(&todo, life)),
-                TodoEvent::Cancelled(life) => cancelled.push(life_row(&todo, life)),
-                TodoEvent::Reopened(life) => reopened.push(life_row(&todo, life)),
-                TodoEvent::Tended(life) => tended.push(life_row(&todo, life)),
-                TodoEvent::SpecRevised(spec) => repriced.push(json!({
+                EventKind::Completed { note } => completed.push(life_row(event, note)),
+                EventKind::Cancelled { note } => cancelled.push(life_row(event, note)),
+                EventKind::Reopened { note } => reopened.push(life_row(event, note)),
+                EventKind::Tended { note } => tended.push(life_row(event, note)),
+                EventKind::SpecRevised { .. } => repriced.push(json!({
                     "todo": todo,
-                    "at": stamp(spec.at),
-                    "by": spec.actor.as_str(),
+                    "at": stamp(header.at),
+                    "by": header.actor.as_str(),
                 })),
                 // A bare `Created`, a change of effects and an entry say nothing a briefing reader
                 // wants: an entry reaches a model through `context`.
-                TodoEvent::Created(_)
-                | TodoEvent::EffectsRevised(_)
-                | TodoEvent::EntryRevised(_) => {}
+                EventKind::Created { .. }
+                | EventKind::EffectsRevised { .. }
+                | EventKind::EntryRevised(_) => {}
             }
         }
-        // The register's reading now, not the window's: an account is failing or it is not.
-        let failing: Vec<Value> = call
-            .caps
-            .health
-            .healths()
-            .map_err(|failed| Refusal::internal(format!("the sources' health register: {failed}")))?
-            .readings()
-            .filter_map(|(source, reading)| {
-                let (
-                    SourceKey::Mail(account),
-                    Reading::Failing {
-                        at, words, since, ..
-                    },
-                ) = (source, reading)
-                else {
-                    return None;
-                };
-                Some(json!({
-                    "account": account.as_str(),
-                    "words": words,
-                    "since": since.format("%Y-%m-%dT%H:%M:%S").to_string(),
-                    "last_tried": at.format("%Y-%m-%dT%H:%M:%S").to_string(),
-                }))
-            })
-            .collect();
         Ok(json!({
             "since": since.to_string(),
             "authored": authored,
@@ -226,11 +203,39 @@ impl Verb for BriefingDelta {
             "repriced": repriced,
             // Not from the chain, so it stays truthful when a failing wrapper silences the chain.
             "triage_last_pass": heartbeat::freshness(now, call.caps.corpus.last_triage_pass().as_deref()),
-            "mail_failing": failing,
+            "mail_failing": failing_mail(call)?,
             "proposals_waiting": waiting(call, at),
             "compactor_held": compactor_held(call, at),
             "senders_silenced": silenced(call, since),
             "note": NOTE,
         }))
     }
+}
+
+/// The register's reading now, not the window's: an account is failing or it is not.
+fn failing_mail(call: &Call<'_>) -> Result<Vec<Value>, Refusal> {
+    Ok(call
+        .caps
+        .health
+        .healths()
+        .map_err(|failed| Refusal::internal(format!("the sources' health register: {failed}")))?
+        .readings()
+        .filter_map(|(source, reading)| {
+            let (
+                SourceKey::Mail(account),
+                Reading::Failing {
+                    at, words, since, ..
+                },
+            ) = (source, reading)
+            else {
+                return None;
+            };
+            Some(json!({
+                "account": account.as_str(),
+                "words": words,
+                "since": since.format("%Y-%m-%dT%H:%M:%S").to_string(),
+                "last_tried": at.format("%Y-%m-%dT%H:%M:%S").to_string(),
+            }))
+        })
+        .collect())
 }

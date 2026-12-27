@@ -204,7 +204,7 @@ pub fn recompose(
     at: Datetime,
     actor: &str,
 ) -> Result<TodoEvent, Refusal> {
-    let parent_id = parent.record().todo.as_str();
+    let parent_id = parent.record().header.todo.as_str();
     if add.is_empty() && remove.is_empty() && mean.is_keep() {
         return Err(Refusal::bad_request(format!(
             "recomposing {} names no member to add or remove and no mean",

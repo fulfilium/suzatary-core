@@ -160,6 +160,14 @@ const toastAway = (page: Page): Promise<boolean> => page.evaluate(`(() => { docu
 /** True once the toast says `words`. */
 const toastSays = (words: string): string => `(document.querySelector("#toast:not([hidden])")?.textContent ?? "").includes("${words}")`;
 
+const SHOW = `[...document.querySelectorAll("#toast:not([hidden]) button")].find((b) => b.textContent.trim() === "Show")`;
+
+/**
+ * The page once `said` is true of it. A reading is shown by itself where it moves no row in view, and else waits behind
+ * the line's Show, which may go while a press is aimed: so each look at the page presses it where it stands.
+ */
+const letIn = (page: Page, said: string): Promise<void> => page.waitFor(`${said} || (${SHOW}?.click(), false)`, { timeout: 15000 });
+
 /** Undo from the toast of the act just done; the toast then says what it reversed. */
 const undoFromToast = async (page: Page): Promise<void> => {
   await page.click("#toast:not([hidden]) .prosopon-toastact");
@@ -1445,19 +1453,12 @@ const SHOTS: readonly Shot[] = [
       await page.refuseObjects(["/objects"], "this device still may not complete todos here");
       await giveAgain();
       await page.waitFor(`(document.getElementById("excluded").textContent ?? "").includes("this device still may not complete todos here")`, { timeout: 15000 });
-      // The row left the list on the tap, so it comes back when the line's Show is pressed.
-      await toastAway(page);
-      await page.waitFor(toastSays("new"), { timeout: 15000 });
-      await page.clickText("#toast button", "Show");
-      await page.waitFor(`(${refused}?.textContent ?? "").includes("this device still may not complete todos here")`, { timeout: 15000 });
+      await letIn(page, `(${refused}?.textContent ?? "").includes("this device still may not complete todos here")`);
       await toastAway(page);
       await openInPlace(page, "jars");
       await page.refuseObjects(["/objects"], "this device may not complete todos here");
       await letGo();
-      // The open row is held still under a finger: it takes its new words when the line's Show is pressed.
-      await page.waitFor(toastSays("update"), { timeout: 15000 });
-      await page.clickText("#toast button", "Show");
-      await page.waitFor(`${refused} === null`, { timeout: 15000 });
+      await letIn(page, `${refused} === null`);
       await giveAgain();
       await page.waitFor(`(document.getElementById("excluded").textContent ?? "").includes("the box refused it: this device may not complete todos here")`, { timeout: 15000 });
       await page.resumeRequests();
@@ -1897,6 +1898,7 @@ const SHOTS: readonly Shot[] = [
     act: async (page: Page): Promise<void> => {
       const report = {
         build: "abcd123",
+        app: { type: "Browser" },
         at: "2026-12-14T06:10:00.000",
         holding: { kept: 0, unmade: 3, spelled: 0, signed: 0, sent: 0, awaiting_trust: 0 },
         unmade: [{ class: "unreadable", store: "inbox", since: "2026-12-14T05:50:00.000", tries: 4, error: "the inbox does not read: object 9f2c" }],

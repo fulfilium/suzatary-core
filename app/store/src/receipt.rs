@@ -10,7 +10,7 @@ use prodrome_data::fold::sole::{One, Only, Whole};
 use prodrome_data::literal::codec::{Constructor, Fields, Literal};
 use prodrome_data::literal::{Datetime, ProdromeError, Value};
 use prodrome_data::schema::Schema as _;
-use prodrome_data::schema::headed::{Body, Constructors, Event};
+use prodrome_data::schema::headed::{Body, Constructors, Event, Stored};
 
 /// What an answer that is no receipt means for the post it answers, by the answer's HTTP status
 /// (`None`: no HTTP answer at all, or a 200 whose receipt does not read).
@@ -101,21 +101,13 @@ where
     )
 }
 
-impl<S> Body for Refused<S>
+impl<S> Stored for Refused<S>
 where
     S: Literal + Clone + PartialEq + Debug + Send + Sync + 'static,
 {
     const NAME: &'static str = "Refused";
-    type Key = Hash;
-    type Register = Only;
-    type Registers<'a> = One<'a, Whole<RefusalEvent<S>>>;
-    type Refusal = Infallible;
 
     const EVENTS: &'static [Constructor] = &[REFUSED, OUTDATED];
-
-    fn writes(&self) -> impl Iterator<Item = Only> {
-        std::iter::once(Only)
-    }
 
     fn fields(&self) -> (Constructor, Vec<Value>) {
         let constructor = match self.grounds {
@@ -128,19 +120,34 @@ where
         )
     }
 
-    fn parse(fields: &mut Fields) -> Result<RefusalEvent<S>, ProdromeError> {
+    fn parse(fields: &mut Fields) -> Result<(<Self as Body>::Key, Self), ProdromeError> {
         let grounds = match fields.name() {
             "Refused" => Grounds::Final,
             "Outdated" => Grounds::Outdated,
             other => return Err(prodrome_data::literal::codec::no_arm(Self::NAME, other)),
         };
-        Ok(refused(
+        Ok((
             fields.get("request")?,
-            fields.get("at")?,
-            fields.get("actor")?,
-            (fields.get("store")?, grounds),
-            fields.get("reason")?,
+            Refused {
+                store: fields.get("store")?,
+                grounds,
+                reason: fields.get("reason")?,
+            },
         ))
+    }
+}
+
+impl<S> Body for Refused<S>
+where
+    S: Literal + Clone + PartialEq + Debug + Send + Sync + 'static,
+{
+    type Key = Hash;
+    type Register = Only;
+    type Registers<'a> = One<'a, Whole<RefusalEvent<S>>>;
+    type Refusal = Infallible;
+
+    fn writes(&self) -> impl Iterator<Item = Only> {
+        std::iter::once(Only)
     }
 }
 

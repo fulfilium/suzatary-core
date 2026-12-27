@@ -1,8 +1,9 @@
 // What this device tells the box about the answers it holds and could not finish, on a route no store's fate touches.
 
-import type { DeviceReport, Holding, UnmadeEntry } from "../wire/generated/wire"
+import type { DeviceReport, Holding, PhoneApp, UnmadeEntry } from "../wire/generated/wire"
 import type clock from "../algebra/clock"
 import http from "../wire/http"
+import source from "../algebra/source"
 import shell from "../app/shell"
 
 export namespace report {
@@ -14,7 +15,17 @@ export namespace report {
     readonly changed: (f: () => void) => void
   }
 
+  // What the page last said of the phone app around it: its value, and each change of it.
+  type Phone = {
+    readonly state: () => PhoneApp
+    readonly subscribe: (f: () => void) => unknown
+    readonly dispatch: (app: PhoneApp) => void
+  }
+
+  export const phone = (): Phone => source.create<PhoneApp, PhoneApp>({ type: "Unheard" }, (_, next) => next)
+
   type Effects = {
+    readonly phone: Phone
     readonly decisions: Decisions
     readonly build: string
     readonly post: (r: DeviceReport) => Promise<unknown>
@@ -32,7 +43,8 @@ export namespace report {
 
   export const naive = (ms: number): string => new Date(ms).toISOString().slice(0, 23)
 
-  export const of = (build: string, at: number, h: Holding, unmade: readonly UnmadeEntry[]): DeviceReport => ({
+  export const of = (build: string, at: number, h: Holding, unmade: readonly UnmadeEntry[], app: PhoneApp): DeviceReport => ({
+    app,
     build,
     at: naive(at),
     holding: {
@@ -52,24 +64,47 @@ export namespace report {
     })),
   })
 
-  // Sent on load, two seconds after the counts last changed, and every fifteen minutes while any count is not zero or the
-  // last report found the box unreachable, so the report of zeros that follows the last non-zero one is never lost.
+  // Sent on load, two seconds after the counts or the phone app's word last changed, and every fifteen minutes while any
+  // count is not zero or the last report found the box unreachable, so the report of zeros that follows the last non-zero
+  // one is never lost. One report at a time, so the box hears them in the order they were made.
   export const start = (fx: Effects): void => {
     let quiet: number | null = null
     let beat: number | null = null
     const later = (ms: number): number => fx.timers.set(() => void send().catch(() => {}), ms)
-    const send = async (): Promise<void> => {
+    let sending: Promise<void> = Promise.resolve()
+    const send = (): Promise<void> => (sending = sending.then(once, once))
+    // The word the box took or may yet take: the app telling it again sends nothing.
+    let posted: string | null = null
+    // The counts moved since the last report read them.
+    let owed = false
+    const once = async (): Promise<void> => {
+      owed = false
       const [counts, unmade] = await Promise.all([fx.decisions.counts(), fx.decisions.unmade()])
-      const reached = await fx.post(of(fx.build, fx.timers.now(), counts, unmade)).then(
+      const app = fx.phone.state()
+      posted = JSON.stringify(app)
+      const reached = await fx.post(of(fx.build, fx.timers.now(), counts, unmade, app)).then(
         () => true,
-        (e: unknown) => !http.unanswered(e),
+        (e: unknown) => {
+          posted = null
+          return !http.unanswered(e)
+        },
       )
       if (beat !== null) fx.timers.clear(beat)
       beat = holds(counts) || !reached ? later(EVERY_MS) : null
     }
-    fx.decisions.changed(() => {
+    const soon = (): void => {
       if (quiet !== null) fx.timers.clear(quiet)
-      quiet = later(QUIET_MS)
+      // A word the app told while a report was being made may be in that report already.
+      quiet = fx.timers.set(() => {
+        if (owed || JSON.stringify(fx.phone.state()) !== posted) void send().catch(() => {})
+      }, QUIET_MS)
+    }
+    fx.decisions.changed(() => {
+      owed = true
+      soon()
+    })
+    fx.phone.subscribe(() => {
+      if (JSON.stringify(fx.phone.state()) !== posted) soon()
     })
     void send().catch(() => {})
   }
@@ -77,7 +112,8 @@ export namespace report {
   const post = (r: DeviceReport): Promise<unknown> => http.acted("/api/devices/report", r, 10_000)
 
   // The build is this worker's own, which the box may have moved past. The worker has no window: its own timers.
-  export const live = (decisions: Decisions): Effects => ({
+  export const live = (decisions: Decisions, phone: Phone): Effects => ({
+    phone,
     decisions,
     build: shell.named(shell.ownBuild(import.meta.url)),
     post,

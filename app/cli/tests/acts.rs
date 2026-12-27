@@ -9,7 +9,7 @@ use std::sync::Arc;
 use common::{FakeModel, Fakes};
 use suzatary_conversations::secretary::model;
 use suzatary_lines::secretary::conversations;
-use suzatary_record::record::TodoEvent;
+use suzatary_record::record::{EventKind, TodoEvent};
 
 fn writing(tag: &str, replies: impl IntoIterator<Item = &'static str>) -> (String, Arc<Fakes>) {
     let whois = common::FakeWhois::new().naming(common::v4(), ada());
@@ -39,9 +39,9 @@ fn authored_update(fakes: &Fakes, update: &serde_json::Value) -> (TodoEvent, Str
     let written = common::spelled(fakes, |sides, at, writing, typeset| {
         suzatary_api::authored::update(sides, &update, at, "ada", writing, typeset)
     });
-    match written.event {
-        TodoEvent::Authored(ref record) => {
-            let note = record.payload.note.clone();
+    match written.event.kind {
+        EventKind::Authored(ref record) => {
+            let note = record.note.clone();
             (written.event, note)
         }
         other => panic!("update builds an Authored event, got {other:?}"),

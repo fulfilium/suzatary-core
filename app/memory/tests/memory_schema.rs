@@ -436,8 +436,8 @@ fn two_consolidations_numbered_alike_keep_the_least_named() {
 
 #[test]
 fn the_stored_names_are_pinned() {
-    use prodrome_data::schema::headed::Body;
-    let stored = [<Said as Body>::EVENTS, <Said as Body>::NESTED].concat();
+    use prodrome_data::schema::headed::{Body, Stored};
+    let stored = [<Said as Stored>::EVENTS, <Said as Body>::NESTED].concat();
     prodrome_data::literal::codec::assert_pinned(
         &stored,
         "
@@ -454,7 +454,7 @@ fn the_stored_names_are_pinned() {
 /// and each line reads back to the line that printed it.
 #[test]
 fn every_event_prints_as_stored() {
-    use prodrome_data::schema::headed::Body as _;
+    use prodrome_data::schema::headed::Stored as _;
     let golden = include_str!("memory_events.golden");
     for line in golden.lines() {
         let event = parse_event::<MemoryEvent>(&MemoryVocabulary::default(), line).unwrap_or_else(

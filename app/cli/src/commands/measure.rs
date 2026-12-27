@@ -106,7 +106,7 @@ fn set(
         };
     let level = Level::new(wrote.level).map_err(crate::commands::sentence)?;
     let now = SystemClock.now();
-    let todo = before.todo.as_str();
+    let todo = before.header.todo.as_str();
     let held = Held::read(&sides, todo, now, &chain.policy.untrusted)
         .map_err(crate::commands::sentence)?
         .stretch(now);

@@ -61,6 +61,94 @@ pub struct Phone {
     pub token: String,
 }
 
+/// What the page's host told it of the phone app around it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, FromJson, TS)]
+#[serde(tag = "type")]
+pub enum PhoneApp {
+    /// No app: the page is in a browser.
+    Browser,
+    /// The app has told nothing yet.
+    Unheard,
+    /// An app that says its things in another shape than this page reads.
+    Outdated,
+    Spoke {
+        /// `None` from an app too old to say its version.
+        version: Option<String>,
+        said: Said,
+    },
+}
+
+/// The last word the box heard from one device's phone app, and when it first arrived, in UTC.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PhoneWord {
+    pub at: chrono::NaiveDateTime,
+    pub app: PhoneApp,
+}
+
+/// What an app said of its own notifications. Never the token itself.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, FromJson, TS)]
+#[serde(tag = "type")]
+pub enum Said {
+    /// Notifications are not allowed in the phone's settings.
+    Refused,
+    /// Allowed, and Google has not answered with a token yet.
+    Awaited,
+    /// Google gave no token, with why in its own word.
+    Denied { e: String },
+    /// `digest` is the token's SHA-256 in hex.
+    Holding { digest: String },
+}
+
+/// What one [`PhoneApp`] says of its phone's notifications, against the tokens the box holds.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Notified<'a> {
+    /// There is no app to notify.
+    NoApp,
+    Unheard,
+    Gets,
+    Lacks(Lack<'a>),
+}
+
+/// Why a phone with an app gets no notifications, as far as the phone and the box's tokens say.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Lack<'a> {
+    Update,
+    Refused,
+    Awaited,
+    Denied(&'a str),
+    /// The phone holds an address the box does not have under this key; its digest.
+    Unsent(&'a str),
+}
+
+impl PhoneApp {
+    /// `key` is the device key of the phone that spoke, `None` where it signs with none; `phones`
+    /// the tokens the box holds. A phone whose address the box learns later reads as [`Notified::Gets`]
+    /// from then on, with no new word from it.
+    #[must_use]
+    pub fn reading<'a>(&'a self, key: Option<&str>, phones: &[Phone]) -> Notified<'a> {
+        match self {
+            Self::Browser => Notified::NoApp,
+            Self::Unheard => Notified::Unheard,
+            Self::Outdated => Notified::Lacks(Lack::Update),
+            Self::Spoke { said, .. } => match said {
+                Said::Refused => Notified::Lacks(Lack::Refused),
+                Said::Awaited => Notified::Lacks(Lack::Awaited),
+                Said::Denied { e } => Notified::Lacks(Lack::Denied(e)),
+                Said::Holding { digest } => {
+                    if phones
+                        .iter()
+                        .any(|p| Some(p.key.as_str()) == key && p.token == *digest)
+                    {
+                        Notified::Gets
+                    } else {
+                        Notified::Lacks(Lack::Unsent(digest))
+                    }
+                }
+            },
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, FromJson, TS)]
 pub struct Offer {
     /// The template's name, which a `SetUp` line names.
@@ -92,6 +180,8 @@ pub struct OverviewLine {
 impl OverviewLine {
     /// Begins the key of a line that shows one credential of a plugin.
     pub const CREDENTIAL: &str = "credential:";
+    /// Begins the key of a line about one device's phone app, before the device's key.
+    pub const PHONE: &str = "phone:";
 
     /// Whether its secret is a plugin's, whose address a Grant card may have to allow before the
     /// box takes it. No other line ever holds a Grant card.

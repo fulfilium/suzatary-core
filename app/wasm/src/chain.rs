@@ -125,8 +125,12 @@ impl Chain {
                 parse_envelope::<Event>(&schema, o.literal())
                     .ok()
                     .and_then(|e| {
-                        todo_event(&e)
-                            .map(|event| (event.todo().as_str().to_owned(), instant_of(event.at())))
+                        todo_event(&e).map(|event| {
+                            (
+                                event.header.todo.as_str().to_owned(),
+                                instant_of(event.header.at),
+                            )
+                        })
                     })
             else {
                 continue;
@@ -157,7 +161,7 @@ impl Chain {
                     .ok()
                     .and_then(|e| {
                         todo_event(&e)
-                            .map(|event| (event.todo().as_str().to_owned(), act_words(event)))
+                            .map(|event| (event.header.todo.as_str().to_owned(), act_words(event)))
                     })?;
                 Some(RefusedAct {
                     name: own.node.name().to_hex(),
@@ -188,15 +192,15 @@ impl Chain {
 
 /// What an act did, as a person says it, with the todo it was about.
 fn act_words(event: &suzatary_record::record::TodoEvent) -> String {
-    use suzatary_record::record::TodoEvent as E;
-    let todo = event.todo().as_str();
-    match event {
-        E::Created(_) => format!("Add “{todo}”"),
-        E::Completed(_) => format!("Done on “{todo}”"),
-        E::Cancelled(_) => format!("Cancel on “{todo}”"),
-        E::Reopened(_) => format!("Reopen on “{todo}”"),
-        E::Tended(_) => format!("A pass on “{todo}”"),
-        E::SpecRevised(_) | E::EffectsRevised(_) | E::EntryRevised(_) | E::Authored(_) => {
+    use suzatary_record::record::EventKind as E;
+    let todo = event.header.todo.as_str();
+    match &event.kind {
+        E::Created { .. } => format!("Add “{todo}”"),
+        E::Completed { .. } => format!("Done on “{todo}”"),
+        E::Cancelled { .. } => format!("Cancel on “{todo}”"),
+        E::Reopened { .. } => format!("Reopen on “{todo}”"),
+        E::Tended { .. } => format!("A pass on “{todo}”"),
+        E::SpecRevised { .. } | E::EffectsRevised { .. } | E::EntryRevised(_) | E::Authored(_) => {
             format!("Edit on “{todo}”")
         }
     }

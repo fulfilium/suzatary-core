@@ -14,7 +14,9 @@ use proptest::prelude::*;
 use suzatary_base::capability::Parses;
 use suzatary_base::zone::{Moment, Zone};
 use suzatary_record::level::refs;
-use suzatary_record::record::{Authored, MarkupSource, TodoEvent, mk_authored};
+use suzatary_record::record::{
+    Authored, EventKind, MarkupSource, TodoEvent, authored_of, event_of, mk_authored,
+};
 use suzatary_record::todo::{Cycle, Patch, Price, TodoFields, TodoPatch};
 use suzatary_signatures::believed::Preview;
 use suzatary_todo::authoring::{NewTodo, build_subtodo, update_todo};
@@ -36,7 +38,7 @@ fn authored(id: &str, spec: Term) -> Authored {
 }
 
 fn authored_at(id: &str, spec: Term, moment: Datetime) -> Authored {
-    let TodoEvent::Authored(record) = mk_authored(
+    let event = mk_authored(
         id,
         moment,
         "ada",
@@ -52,10 +54,8 @@ fn authored_at(id: &str, spec: Term, moment: Datetime) -> Authored {
         vec![],
         "",
     )
-    .expect("a record") else {
-        panic!("an Authored")
-    };
-    *record
+    .expect("a record");
+    authored_of(&event).expect("an Authored")
 }
 
 fn edge(member: &str, weight: f64, offset: f64) -> Edge {
@@ -68,16 +68,16 @@ fn edge(member: &str, weight: f64, offset: f64) -> Edge {
 
 /// `group` revised to hold `edges` as a group at the exponent "all of", on day 2.
 fn grouped(group: &Authored, edges: &[Edge]) -> Authored {
-    let events = [TodoEvent::Authored(Box::new(group.clone()))];
+    let events = [event_of(group.clone())];
     let chain = Preview::chain(&events);
     let held = Held::read(
         chain.sides(),
-        group.todo.as_str(),
+        group.header.todo.as_str(),
         at(2),
         &Untrusted::default(),
     )
     .expect("the group");
-    let TodoEvent::Authored(revised) = recompose(
+    let revised = recompose(
         &held,
         edges,
         &[],
@@ -86,10 +86,8 @@ fn grouped(group: &Authored, edges: &[Edge]) -> Authored {
         at(2),
         "ada",
     )
-    .expect("a recomposition") else {
-        panic!("an Authored")
-    };
-    *revised
+    .expect("a recomposition");
+    authored_of(&revised).expect("an Authored")
 }
 
 /// The value the core reads for `id`, over a chain of `records`.
@@ -100,7 +98,7 @@ fn value_of(records: &[&Authored], id: &str) -> f64 {
 fn value_at(records: &[&Authored], id: &str, now: Datetime) -> f64 {
     let events: Vec<TodoEvent> = records
         .iter()
-        .map(|record| TodoEvent::Authored(Box::new((*record).clone())))
+        .map(|record| event_of((*record).clone()))
         .collect();
     let preview = Preview::chain(&events);
     let (nodes, bodies) = preview.sides();
@@ -215,10 +213,10 @@ fn groups() -> impl Strategy<Value = Group> {
 }
 
 fn spec_of(event: &TodoEvent) -> &Term {
-    let TodoEvent::Authored(record) = event else {
+    let EventKind::Authored(payload) = &event.kind else {
         panic!("an Authored")
     };
-    &record.payload.spec
+    &payload.spec
 }
 
 fn held(records: &[TodoEvent], day: u32) -> Held {
@@ -232,7 +230,7 @@ proptest! {
     /// A new subtodo is one more edge of the same group, and removing it gives the group back.
     #[test]
     fn a_subtodo_is_one_more_edge_of_the_same_group(group in groups()) {
-        let work = TodoEvent::Authored(Box::new(authored("work", group.term().clone())));
+        let work = event_of(authored("work", group.term().clone()));
         let new = NewTodo {
             todo: "newchild1".to_owned(),
             fields: TodoFields {
@@ -281,7 +279,7 @@ proptest! {
 fn a_price_never_takes_the_members_of_a_group() {
     let priced = |edges: Vec<Edge>| {
         let group = Group::new(ALL_OF, edges).expect("a group");
-        let work = TodoEvent::Authored(Box::new(authored("work", group.term().clone())));
+        let work = event_of(authored("work", group.term().clone()));
         let edit = TodoPatch {
             price: Patch::Set(Price::Periodic(Cycle {
                 days: 7,

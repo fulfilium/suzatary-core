@@ -9,7 +9,9 @@ use std::path::{Path, PathBuf};
 use prodrome_data::event::TodoId;
 use prodrome_data::literal::Datetime;
 use prodrome_term::fpl;
-use suzatary_record::record::{ChainEvent, GENESIS, MarkupSource, TodoEvent, mk_authored, stored};
+use suzatary_record::record::{
+    ChainEvent, EventKind, GENESIS, MarkupSource, TodoEvent, mk_authored, stored,
+};
 use suzatary_release::release::Items;
 
 fn at(day: u32) -> Datetime {
@@ -655,9 +657,10 @@ fn complete_writes_where_each_todo_is_found_once() {
             .iter()
             .filter_map(
                 |e| match <ChainEvent as prodrome_reading::sides::Sided>::on_side(e) {
-                    Some(TodoEvent::Completed(done)) if done.todo.as_str() == todo => {
-                        Some(done.note.clone())
-                    }
+                    Some(TodoEvent {
+                        header,
+                        kind: EventKind::Completed { note },
+                    }) if header.todo.as_str() == todo => Some(note.clone()),
                     _ => None,
                 },
             )

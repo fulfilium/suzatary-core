@@ -162,7 +162,7 @@ impl Todos {
                 for write in fold::Write::of(&stamp.event) {
                     match write {
                         fold::Write::State(_) => {
-                            instants.insert(instant_of(stamp.event.at()));
+                            instants.insert(instant_of(stamp.event.header.at));
                         }
                         fold::Write::Tend(at) => {
                             tended
@@ -242,7 +242,7 @@ fn streams(nodes: &[Node]) -> BTreeMap<&str, Vec<(&Hash, &TodoEvent)>> {
     let mut out: BTreeMap<&str, Vec<(&Hash, &TodoEvent)>> = BTreeMap::new();
     for node in nodes {
         if let Some(event) = node.event() {
-            out.entry(event.todo().as_str())
+            out.entry(event.header.todo.as_str())
                 .or_default()
                 .push((node.name(), event));
         }

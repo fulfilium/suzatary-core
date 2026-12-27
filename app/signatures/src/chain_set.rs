@@ -160,7 +160,7 @@ impl Readings {
                 .sides
                 .0
                 .iter()
-                .filter_map(|node| node.event().map(prodrome_todo::event::TodoEvent::at))
+                .filter_map(|node| node.event().map(|event| event.header.at))
                 .collect::<BTreeSet<_>>()
                 .into_iter()
                 .collect();

@@ -418,6 +418,34 @@ pub fn is_absent(spec: &Term) -> bool {
     matches!(spec.out(), TermF::Kernel(KernelF::Absent))
 }
 
+/// The content record `event` carries, with its header; `None` for every other kind.
+#[must_use]
+pub fn authored_of(event: &TodoEvent) -> Option<Authored> {
+    match &event.kind {
+        EventKind::Authored(payload) => Some(Authored {
+            header: event.header.clone(),
+            payload: (**payload).clone(),
+        }),
+        EventKind::Created { .. }
+        | EventKind::Completed { .. }
+        | EventKind::Cancelled { .. }
+        | EventKind::Reopened { .. }
+        | EventKind::Tended { .. }
+        | EventKind::SpecRevised { .. }
+        | EventKind::EffectsRevised { .. }
+        | EventKind::EntryRevised(_) => None,
+    }
+}
+
+/// The event that carries `record`: the other way of [`authored_of`].
+#[must_use]
+pub fn event_of(record: Authored) -> TodoEvent {
+    TodoEvent {
+        header: record.header,
+        kind: EventKind::Authored(Box::new(record.payload)),
+    }
+}
+
 /// The whole record event, the database's three fields and this payload's twelve: the
 /// constructor every content write goes through.
 #[allow(clippy::too_many_arguments)]
@@ -595,6 +623,8 @@ pub type Authored = prodrome_todo::event::Authored<Record>;
 
 /// One event of any kind, over this application's payload.
 pub type TodoEvent = prodrome_todo::event::TodoEvent<Record>;
+/// The kind a [`TodoEvent`] carries beside its header.
+pub type EventKind = prodrome_todo::event::EventKind<Record>;
 
 /// The label of the `Genesis` a chain's store begins with: a chain is a prodrome of todos.
 pub const GENESIS: &str = "todos";
@@ -714,11 +744,11 @@ mod tests {
         assert!(printed.contains("spec=None"), "{printed}");
         let back: TodoEvent =
             parse_event(&TodoVocabulary::default(), &printed).expect("it reads back");
-        let prodrome_todo::event::TodoEvent::Authored(record) = &back else {
+        let prodrome_todo::event::EventKind::Authored(payload) = &back.kind else {
             panic!("an Authored");
         };
-        assert!(is_absent(&record.payload.spec));
-        assert_eq!(record.payload.spec(), None);
+        assert!(is_absent(&payload.spec));
+        assert_eq!(payload.spec(), None);
         assert_eq!(back, event);
 
         let absent = prodrome_data::literal::print_literal(&mk_absent().to_value());
