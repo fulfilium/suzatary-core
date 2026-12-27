@@ -3,7 +3,7 @@
 import type { DeviceReport, Holding, UnmadeEntry } from "../wire/generated/wire"
 import type clock from "../algebra/clock"
 import http from "../wire/http"
-import payload from "../wire/generated/payload"
+import shell from "../app/shell"
 
 export namespace report {
   // The journal's two readings, as the report asks them: how many decisions stand in each place, and the oldest that
@@ -16,7 +16,7 @@ export namespace report {
 
   type Effects = {
     readonly decisions: Decisions
-    readonly build: () => Promise<DeviceReport["build"]>
+    readonly build: string
     readonly post: (r: DeviceReport) => Promise<unknown>
     readonly timers: clock.Timers
   }
@@ -32,8 +32,8 @@ export namespace report {
 
   export const naive = (ms: number): string => new Date(ms).toISOString().slice(0, 23)
 
-  export const of = (build: DeviceReport["build"], at: number, h: Holding, unmade: readonly UnmadeEntry[]): DeviceReport => ({
-    build: { version: build.version, build: build.build },
+  export const of = (build: string, at: number, h: Holding, unmade: readonly UnmadeEntry[]): DeviceReport => ({
+    build,
     at: naive(at),
     holding: {
       kept: h.kept,
@@ -59,8 +59,8 @@ export namespace report {
     let beat: number | null = null
     const later = (ms: number): number => fx.timers.set(() => void send().catch(() => {}), ms)
     const send = async (): Promise<void> => {
-      const [build, counts, unmade] = await Promise.all([fx.build(), fx.decisions.counts(), fx.decisions.unmade()])
-      const reached = await fx.post(of(build, fx.timers.now(), counts, unmade)).then(
+      const [counts, unmade] = await Promise.all([fx.decisions.counts(), fx.decisions.unmade()])
+      const reached = await fx.post(of(fx.build, fx.timers.now(), counts, unmade)).then(
         () => true,
         (e: unknown) => !http.unanswered(e),
       )
@@ -76,13 +76,10 @@ export namespace report {
 
   const post = (r: DeviceReport): Promise<unknown> => http.acted("/api/devices/report", r, 10_000)
 
-  const about = (): Promise<DeviceReport["build"]> =>
-    http.get("/api/about", payload.AboutPayload).then(a => ({ version: a.version, build: a.build }))
-
-  // The worker has no window: its own timers.
+  // The build is this worker's own, which the box may have moved past. The worker has no window: its own timers.
   export const live = (decisions: Decisions): Effects => ({
     decisions,
-    build: about,
+    build: shell.named(shell.ownBuild(import.meta.url)),
     post,
     timers: { now: () => Date.now(), set: (k, ms) => Number(setTimeout(k, ms)), clear: h => clearTimeout(h) },
   })

@@ -123,6 +123,7 @@ fn listed(instance: &Path, actor: &str, key: &PublicKey) -> String {
         .lines()
         .find_map(|line| {
             line.strip_prefix(&format!("life\t{actor}\t{}\t", key.as_str()))
+                .and_then(|rest| rest.split('\t').next())
                 .map(str::to_owned)
         })
         .unwrap_or_else(|| "absent".to_owned())

@@ -627,7 +627,7 @@ fn performed_body(route: &str) -> (Value, Secret) {
         }
         // A report whose words are the marker: the record the box keeps holds no byte of it.
         "devices/report" => json!({
-            "build": { "version": MARKER, "build": "abc1234" },
+            "build": "abc1234",
             "at": "2026-12-14T06:10:00",
             "holding": {
                 "kept": 0, "unmade": 1, "spelled": 0, "signed": 0, "sent": 0, "awaiting_trust": 0,
@@ -950,6 +950,26 @@ fn a_stale_key_s_revoke_spares_a_live_key_s_node() {
     live.get("the node", FOLD).expect(403, &[]);
     live.get_as("the first key still wipes", FOLD, &old)
         .expect(410, &[]);
+}
+
+/// A device that holds nothing still leaves which build its page runs, and when it said so.
+#[test]
+fn a_report_of_zeros_leaves_the_page_s_build() {
+    let live = signing("signatures-page-build").start();
+    let nodes = suzatary_io_local::nodes::Nodes::open(&live.fakes.root.join("nodes"));
+    let key = common::phone();
+    assert_eq!(nodes.page(&key.public()).expect("reads"), None);
+    let zeros = json!({
+        "build": "abc1234", "at": "2026-12-14T06:10:00",
+        "holding": {
+            "kept": 0, "unmade": 0, "spelled": 0, "signed": 0, "sent": 0, "awaiting_trust": 0,
+        },
+        "unmade": [],
+    });
+    live.post_as("the phone", "/api/devices/report", &zeros, &key)
+        .expect(204, &[]);
+    let page = nodes.page(&key.public()).expect("reads").expect("a page");
+    assert_eq!(page.build.as_str(), "abc1234");
 }
 
 /// Law: the box's own node is never refused, whatever the node store holds.

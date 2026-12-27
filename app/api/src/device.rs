@@ -2,6 +2,7 @@
 //! words say what the device holds. The words are the box's, built from classes, store names
 //! and the core's error text, so they hold no word of an answer.
 
+use suzatary_base::page_build::PageBuild;
 use suzatary_health::health::{Failure, Held, Instant, Outcome};
 
 use crate::wire::{DecidedIn, DeviceReport, InChain, StoreName, UnmadeClass, UnmadeEntry};
@@ -16,6 +17,7 @@ impl DeviceReport {
 /// A report read once: the result it joins to the device's register, and the words it says.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Reported {
+    pub build: PageBuild,
     pub outcome: Outcome,
     pub words: String,
 }
@@ -30,6 +32,7 @@ impl Reported {
     /// Reads `report`; the refusal says which field was wrong.
     pub fn of(report: &DeviceReport) -> Result<Self, String> {
         instant("at", &report.at)?;
+        let build = PageBuild::new(report.build.as_str())?;
         if report.unmade.len() > DeviceReport::MOST_UNMADE {
             return Err(format!(
                 "unmade: at most {} entries, got {}",
@@ -83,6 +86,7 @@ impl Reported {
             ),
             None => {
                 return Ok(Self {
+                    build,
                     outcome: Outcome::Succeeded,
                     words: String::new(),
                 });
@@ -90,7 +94,8 @@ impl Reported {
         };
         Ok(Self {
             outcome: Outcome::Failed(Failure::Held { what: worst }),
-            words: format!("{} ({}): {said}", report.build.version, report.build.build),
+            words: format!("build {}: {said}", build.as_str()),
+            build,
         })
     }
 }

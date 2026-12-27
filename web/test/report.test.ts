@@ -21,7 +21,7 @@ test("a report made from decisions that hold a note and a sealed value contains 
     note: NOTE,
     sealed: SEALED,
   } as UnmadeEntry
-  const sent = JSON.stringify(report.of({ version: "2.1.499", build: "abcd123" }, 0, counts, [held]))
+  const sent = JSON.stringify(report.of("abcd123", 0, counts, [held]))
   assert.ok(sent.includes("9f2c"), "the core's error is carried")
   for (const secret of [NOTE, SEALED]) assert.ok(!sent.includes(secret), `the report holds ${secret}`)
 })

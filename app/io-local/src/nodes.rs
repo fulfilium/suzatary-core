@@ -1,20 +1,31 @@
-//! Box-local: the node each trusted key last asked from (`seen/`), and each refused node with
-//! every key revoked on it (`refused/`).
+//! Box-local: the node each trusted key last asked from (`seen/`), the build of the page that
+//! last reported for it (`pages/`), and each refused node with every key revoked on it
+//! (`refused/`).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use prodrome_data::sign::PublicKey;
 use suzatary_base::capability::NodeId;
+use suzatary_base::page_build::PageBuild;
+use suzatary_base::stamp::Stamp;
 use suzatary_store::store::StoreError;
 
 use suzatary_os::present::Present as _;
 
 pub type Refused = BTreeMap<NodeId, BTreeSet<PublicKey>>;
 
+/// The page that last reported for a key, and when the box took its report.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Page {
+    pub build: PageBuild,
+    pub reported: Stamp,
+}
+
 #[derive(Debug, Clone)]
 pub struct Nodes {
     seen: PathBuf,
+    pages: PathBuf,
     refused: PathBuf,
 }
 
@@ -53,6 +64,7 @@ impl Nodes {
     pub fn open(dir: &Path) -> Self {
         Self {
             seen: dir.join("seen"),
+            pages: dir.join("pages"),
             refused: dir.join("refused"),
         }
     }
@@ -71,6 +83,29 @@ impl Nodes {
         read(&path)?
             .map(|text| NodeId::new(text.trim()).map_err(|e| failed(&path, e)))
             .transpose()
+    }
+
+    /// `page` reported for `key`.
+    pub fn reported(&self, key: &PublicKey, page: &Page) -> Result<(), StoreError> {
+        write(
+            &self.pages.join(key.as_str()),
+            &format!("{}\n{:?}", page.build.as_str(), page.reported.0),
+        )
+    }
+
+    /// The page that last reported for `key`.
+    pub fn page(&self, key: &PublicKey) -> Result<Option<Page>, StoreError> {
+        let path = self.pages.join(key.as_str());
+        let Some(text) = read(&path)? else {
+            return Ok(None);
+        };
+        let (build, reported) = text
+            .split_once('\n')
+            .ok_or_else(|| failed(&path, "a build and an instant, one to a line"))?;
+        Ok(Some(Page {
+            build: PageBuild::new(build).map_err(|e| failed(&path, e))?,
+            reported: Stamp(reported.parse().map_err(|e| failed(&path, e))?),
+        }))
     }
 
     /// The other keys that last asked from `node`.

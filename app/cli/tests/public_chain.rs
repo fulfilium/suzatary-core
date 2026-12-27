@@ -76,7 +76,7 @@ fn listed(root: &Path, key: &Secret) -> Vec<(String, String)> {
     device(root, &["list"])
         .lines()
         .filter_map(|line| {
-            let [chain, _, listed, standing] = line.split('\t').collect::<Vec<_>>()[..] else {
+            let [chain, _, listed, standing, _] = line.split('\t').collect::<Vec<_>>()[..] else {
                 return None;
             };
             (listed == key.public().as_str()).then(|| (chain.to_owned(), standing.to_owned()))

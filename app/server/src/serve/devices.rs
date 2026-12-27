@@ -6,7 +6,9 @@ use prodrome_data::sign::PublicKey;
 use suzatary_api::wire;
 use suzatary_base::conversation_id::DEFAULT;
 use suzatary_base::refusal::Refusal;
+use suzatary_base::stamp::Stamp;
 use suzatary_health::health::{Healths, SourceKey};
+use suzatary_io_local::nodes::Page;
 use suzatary_signatures::signatures::{self, Code, Presented};
 
 use super::State;
@@ -141,7 +143,8 @@ impl Body for Reported {
 }
 
 /// `POST /api/devices/report`: the latest report of the device that signed it becomes its
-/// source's result. A route of its own, so a report shares the fate of no store.
+/// source's result, and its page's build is kept. A route of its own, so a report shares the fate of no
+/// store.
 pub(crate) fn report(call: &Call<Device, (), Reported>) -> Result<StatusCode, Refusal> {
     let Device(key) = &call.guard;
     let Reported(reported) = &call.body;
@@ -155,5 +158,12 @@ pub(crate) fn report(call: &Call<Device, (), Reported>) -> Result<StatusCode, Re
             &reported.words,
         ))
         .map_err(|failed| Refusal::internal(format!("the sources' health register: {failed}")))?;
+    call.state.nodes.reported(
+        key,
+        &Page {
+            build: reported.build.clone(),
+            reported: Stamp(at),
+        },
+    )?;
     Ok(StatusCode::NO_CONTENT)
 }
