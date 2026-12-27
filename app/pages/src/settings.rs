@@ -1266,7 +1266,7 @@ fn said(s: &Signing) -> String {
     let short = |k: &str| suzatary_base::spelling::shorten(k, 12).to_owned();
     match s {
         Signing::Unheard => {
-            "This device has not read the box's root yet, so it signs nothing until it has."
+            "This device has not read whom the box trusts yet, so it signs nothing until it has."
                 .to_owned()
         }
         Signing::Reads => "This login only reads, so this device signs nothing.".to_owned(),
