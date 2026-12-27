@@ -58,7 +58,7 @@ app.scene("only what is connected is drawn, grouped, and no line names a key", a
   // Every card the page draws, as the box answers its row: the act a secret card carries is in words too.
   const rows = await app.page.evaluate<string>(
     `Promise.all([...document.querySelectorAll(".settingsline .proposal")].map((c) =>
-      fetch("/api/secretary/conversations/" + c.dataset.conversation + "/drawn?indices=" + c.dataset.proposal).then((r) => r.text()))).then((rs) => rs.join("\\n"))`,
+      fetch("/api/secretary/drawn?of=" + c.dataset.conversation + ":" + c.dataset.proposal).then((r) => r.text()))).then((rs) => rs.join("\\n"))`,
   );
   assert.match(rows, /"kind":"secret"/, "the page draws a secret card");
   for (const name of NAMES) {

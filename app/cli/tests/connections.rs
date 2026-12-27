@@ -654,6 +654,7 @@ fn a_connect_card_names_the_origins_its_plugin_may_reach_now() {
         connection: calendar_named("Travel"),
     });
     let reach = "/proposals/0/act/reach";
+    let drawn_reach = "/answers/0/cards/proposals/0/act/reach";
     s.read(
         "the template's own origin",
         CONNECT,
@@ -661,14 +662,11 @@ fn a_connect_card_names_the_origins_its_plugin_may_reach_now() {
     );
     let hand = plugin_by_hand("data:plugins/mine", "");
     std::fs::write(&s.path, format!("{INSTANCE}{hand}")).expect("the plugin declared by hand");
-    s.get(
-        "drawn",
-        &format!("/api/secretary/conversations/{CONNECT}/drawn?indices=0"),
-    )
-    .expect(
-        200,
-        &[(reach, is(json!(["https://calendar.example.test"])))],
-    );
+    s.get("drawn", &format!("/api/secretary/drawn?of={CONNECT}:0"))
+        .expect(
+            200,
+            &[(drawn_reach, is(json!(["https://calendar.example.test"])))],
+        );
 }
 
 #[test]

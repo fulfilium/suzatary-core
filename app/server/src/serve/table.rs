@@ -69,11 +69,7 @@ pub fn table() -> Vec<Route> {
             Scope::Box,
             card_keys::key,
         ),
-        Route::get(
-            "/api/secretary/conversations/{conversation}/drawn",
-            Scope::Box,
-            secretary::drawn,
-        ),
+        Route::get("/api/secretary/drawn", Scope::Box, secretary::drawn),
         Route::special(
             "/api/secretary/conversations/{conversation}/stream",
             Scope::Box,

@@ -24,10 +24,8 @@ use super::{Chained, State};
 use suzatary_memory::secretary::copied::Copied;
 use suzatary_memory::secretary::memory::FactId;
 
-pub(crate) struct Drawn {
-    id: ConversationId,
-    indices: Vec<usize>,
-}
+/// The proposals to draw, by conversation.
+pub(crate) struct Drawn(Vec<(ConversationId, Vec<usize>)>);
 
 pub(crate) struct Block {
     id: ConversationId,
@@ -64,20 +62,26 @@ impl Params for ConversationId {
 
 impl Params for Drawn {
     fn parse(asked: &Asked, _: &Chained) -> Result<Self, Refusal> {
-        let id = conversation_named(asked)?;
-        let Some(asked) = asked.query("indices").filter(|text| !text.is_empty()) else {
-            return Err(Refusal::bad_request(
-                "name the proposals to draw: ?indices=<n>,…",
-            ));
+        let named =
+            || Refusal::bad_request("name the proposals to draw: ?of=<conversation>:<n>.<n>,…");
+        let one = |text: &str| {
+            let (id, indices) = text.split_once(':').ok_or_else(named)?;
+            let id = ConversationId::new(id)
+                .map_err(|failed| Refusal::bad_request(failed.to_string()))?;
+            let indices = indices
+                .split('.')
+                .map(|n| {
+                    n.parse()
+                        .map_err(|_| Refusal::bad_request(format!("proposal {n} is not an index")))
+                })
+                .collect::<Result<Vec<usize>, _>>()?;
+            Ok((id, indices))
         };
-        let indices = asked
-            .split(',')
-            .map(|text| {
-                text.parse()
-                    .map_err(|_| Refusal::bad_request(format!("proposal {text} is not an index")))
-            })
-            .collect::<Result<_, _>>()?;
-        Ok(Self { id, indices })
+        let of = asked.query("of").ok_or_else(named)?;
+        of.split(',')
+            .map(one)
+            .collect::<Result<_, Refusal>>()
+            .map(Self)
     }
 }
 
@@ -185,13 +189,13 @@ pub(crate) fn record(call: &Call<Reader, (), ()>) -> Result<Json<RecordPayload>,
     secretary_routes::record(&call.chain.caps.secretary.memories.digests).map(Json)
 }
 
-/// `GET …/<id>/drawn?indices=<n>,…`: the proposals named, drawn in one read.
+/// `GET /api/secretary/drawn?of=…`: the proposals named, drawn in one read.
 pub(crate) fn drawn(
     call: &Call<Reader, Drawn, ()>,
-) -> Result<Json<suzatary_api::wire::DrawnPayload>, Refusal> {
-    let Drawn { id, indices } = &call.params;
+) -> Result<Json<suzatary_api::wire::DrawnList>, Refusal> {
+    let Drawn(asked) = &call.params;
     call.state
-        .with_cards(|caps, cards| secretary_routes::drawn(caps, cards, id, indices))
+        .with_cards(|caps, cards| secretary_routes::drawn(caps, cards, asked))
         .map(Json)
 }
 

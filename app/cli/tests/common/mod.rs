@@ -3812,6 +3812,30 @@ fn answer_of(status: u16, body: &serde_json::Value) -> ureq::http::Response<ureq
         .expect("an answer")
 }
 
+/// A conversation's cards as the box draws them, the indices separated by `.`; a refusal reads as
+/// a route's own does.
+fn drawn_cards(
+    base: &str,
+    id: &str,
+    indices: &str,
+) -> Result<serde_json::Value, Box<ureq::http::Response<ureq::Body>>> {
+    let mut read = get(&format!("{base}/api/secretary/drawn?of={id}:{indices}"));
+    if status(&read) != 200 {
+        return Err(Box::new(read));
+    }
+    let answer = body_json(&mut read)["answers"][0].clone();
+    if answer["type"] == "Refused" {
+        let code = answer["status"]
+            .as_u64()
+            .and_then(|n| u16::try_from(n).ok());
+        return Err(Box::new(answer_of(
+            code.expect("a status"),
+            &serde_json::json!({ "error": answer["message"] }),
+        )));
+    }
+    Ok(answer["cards"].clone())
+}
+
 /// [`act_card_signed`] as the owner's [`phone`].
 #[must_use]
 pub fn act_card(url: &str, body: &serde_json::Value) -> ureq::http::Response<ureq::Body> {
@@ -3842,13 +3866,10 @@ fn card_acted(
     let Some((base, id, index, verb)) = card_of(url) else {
         return route();
     };
-    let mut drawn = get(&format!(
-        "{base}/api/secretary/conversations/{id}/drawn?indices={index}"
-    ));
-    if status(&drawn) != 200 {
-        return drawn;
-    }
-    let card = body_json(&mut drawn)["proposals"][0].clone();
+    let card = match drawn_cards(base, id, index) {
+        Ok(cards) => cards["proposals"][0].clone(),
+        Err(refused) => return *refused,
+    };
     let proposal = card["proposal"]
         .as_str()
         .expect("the card names its proposal")
@@ -4015,10 +4036,8 @@ fn until_answered(
     use suzatary_cli::commands::tap;
     let answered = || {
         if verb == "drop" {
-            let mut now = get(&format!(
-                "{base}/api/secretary/conversations/{id}/drawn?indices={index}"
-            ));
-            body_json(&mut now)["proposals"][0]["coding"] != card["coding"]
+            let now = drawn_cards(base, id, index).expect("the card draws");
+            now["proposals"][0]["coding"] != card["coding"]
         } else {
             let mut read = get(&format!("{base}/api/stores/inbox/skeleton"));
             tap::responses(&body_json(&mut read), proposal) != *before
@@ -4636,12 +4655,9 @@ pub fn reading(base: &str, id: &str, query: &[(&str, &str)]) -> serde_json::Valu
     }
     let proposals = read["proposals"].as_array_mut().expect("proposals");
     if !indices.is_empty() {
-        let mut drawn = get(&format!(
-            "{base}/api/secretary/conversations/{id}/drawn?indices={}",
-            indices.join(",")
-        ));
-        assert_eq!(status(&drawn), 200, "proposals {indices:?} draw");
-        let drawn = body_json(&mut drawn)["proposals"].clone();
+        let drawn = drawn_cards(base, id, &indices.join("."))
+            .unwrap_or_else(|_| panic!("proposals {indices:?} draw"));
+        let drawn = drawn["proposals"].clone();
         for row in drawn.as_array().expect("rows") {
             let at = proposals
                 .iter()
