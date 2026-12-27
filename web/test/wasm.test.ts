@@ -40,13 +40,15 @@ const found = {
 };
 
 /** The chain `app/server/tests/web_vectors.rs` writes beside the verdict the Rust gives it. Never regenerated here. */
+const file = (name: string): string => readFileSync(`app/api/tests/web/${name}`, "utf8");
+const decoded = wire.ChainPayload(JSON.parse(file("chain.json")));
+if (decoded.type !== "Val") throw new Error(`chain.json does not decode: ${decoded.type === "Error" ? decoded.e : ""}`);
+const links = decoded.v.links.map((l) => ({ hash: l.hash, literal: l.literal }));
+
 test("the chain vector: the core's verdict is the Rust's own verify", () => {
-  const file = (name: string): string => readFileSync(`app/api/tests/web/${name}`, "utf8");
-  const decoded = wire.ChainPayload(JSON.parse(file("chain.json")));
-  if (decoded.type !== "Val") throw new Error(`chain.json does not decode: ${decoded.type === "Error" ? decoded.e : ""}`);
   const wants = JSON.parse(file("chain.answer.json")) as { readonly verify: readonly string[]; readonly order: readonly string[] };
 
-  const verdict = verified(decoded.v.links.map((l) => ({ hash: l.hash, literal: l.literal })));
+  const verdict = verified(links);
   assert.deepEqual(found.problems(verdict.found), wants.verify, "the same objects, the same fsck findings");
   assert.equal(verdict.found.type, wants.verify.length === 0 ? "Reached" : "Unreached");
   assert.deepEqual(new Set(verdict.linearisation), new Set(wants.order), "the core orders every object the chain holds");
@@ -201,14 +203,13 @@ const holding = <T>(held: readonly { hash: string; literal: string }[], ask: (t:
   }
 };
 
-test("a lifecycle event the core spelled appends to the live chain as a change the core names", onBox, () => {
-  // What a phone needs to write, against the same `.wasm` the tab loads and this box's objects: `spell` goes
-  // through §4's own constructor, `append` through §3's change and §2's printer, and the name is the sha256 of that
-  // print, which is how a replica and a box agree on what an object is called with only bytes between them.
-  const event = holding(objects, (t) => completed(t, "alpha", "2026-09-06T12:00:00", "ada"));
-  assert.match(event, /^Completed\(todo='alpha', at=datetime\(2026, 9, 6, 12, 0, 0\)/, event);
+test("a lifecycle event the core spelled appends to the repository's chain as a change the core names", () => {
+  // `spell` goes through §4's own constructor, `append` through §3's change and §2's printer, and the name is the
+  // sha256 of that print, which is how a replica and a box agree on an object's name with only bytes between them.
+  const event = holding(links, (t) => completed(t, "file-permit", "2026-09-06T12:00:00", "ada"));
+  assert.match(event, /^Completed\(todo='file-permit', at=datetime\(2026, 9, 6, 12, 0, 0\)/, event);
 
-  const [object, ...more] = holding(objects, (t) => appended(t, event));
+  const [object, ...more] = holding(links, (t) => appended(t, event));
   if (object === undefined || more.length > 0) throw new Error("one new object");
   assert.match(object.literal, /^Change\(genesis='[0-9a-f]{64}', deps=\(/);
   assert.equal(
@@ -216,19 +217,17 @@ test("a lifecycle event the core spelled appends to the live chain as a change t
     sha256(object.literal),
     "the name is sha256 of the print, which is what the box rehashes on receipt",
   );
-  const verdict = verified([...objects, object]);
+  const verdict = verified([...links, object]);
   assert.equal(verdict.found.type, "Reached", found.problems(verdict.found).join("; "));
 });
 
-test("the core refuses to append what its own constructors would refuse to build", onBox, () => {
-  // An id no writer on the chain may spell.
-  assert.throws(() => holding(objects, (t) => completed(t, "Alpha", "2026-09-06T12:00:00", "ada")));
-  // An instant that is not one — a browser's clock is an argument, not a fact,
-  // and an unparseable one is refused rather than guessed at.
-  assert.throws(() => holding(objects, (t) => completed(t, "alpha", "yesterday", "ada")));
-  // And bytes that are not an event cannot be appended: the print is read back
-  // through §2's grammar before anything is wrapped in it.
-  assert.throws(() => holding(objects, (t) => appended(t, "Nonsense()")));
+test("the core refuses to append what its own constructors would refuse to build", () => {
+  const spell = (todo: string, at: string) => () => holding(links, (t) => completed(t, todo, at, "ada"));
+  assert.throws(spell("File-permit", "2026-09-06T12:00:00"), { message: /^a todo id is .*, got 'File-permit'$/ });
+  // A browser's clock is an argument, not a fact: an unparseable instant is refused, never guessed at.
+  assert.throws(spell("file-permit", "yesterday"), { message: /^at: not an ISO instant: "yesterday"/ });
+  // The print is read back through §2's grammar before anything is wrapped in it.
+  assert.throws(() => holding(links, (t) => appended(t, "Nonsense()")), { message: /^event: .*unknown constructor "Nonsense"/ });
 });
 
 // The tab's door refuses what the box refuses because it asks the box's own check, built into this module.
