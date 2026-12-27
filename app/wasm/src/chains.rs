@@ -57,7 +57,7 @@ impl Chains {
     /// Hold the chain `name` as `chain` holds it now: what stands, under the policy the box last
     /// named for its rows. A chain is held only when the box has named that policy and every
     /// literal is here; else every reference into it reads `∅`, never is it held as a chain that
-    /// believes everyone. Only a name that is no chain's is refused. Answers as [`ChainHeld`].
+    /// believes everyone. Only a name that is no chain's is refused. Answers as `ChainHeld`.
     pub fn hold_chain(&mut self, name: &str, chain: &crate::Chain) -> Result<String, JsError> {
         let Some(policy) = chain.0.replica().policy() else {
             self.drop(name);

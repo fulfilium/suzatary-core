@@ -422,7 +422,7 @@ test("a line naming files reaches the box only after their puts, and a withheld 
         puts.push(id)
         if (fate === "Sensitive") return new Response(JSON.stringify({ kind: "sensitive", why: "names an identity number", folder: "/Private" }))
         boxHolds.add(id)
-        return new Response(JSON.stringify({ kind: "kept" }))
+        return new Response(JSON.stringify({ kind: "kept", file: { id, media_type: "image/png", name: "", private: "" }, attachment: {} }))
       },
     })
     const done = new Set<string>()

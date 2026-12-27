@@ -72,7 +72,7 @@ impl Chain {
         Ok(Todos(SideReplica::of(self.0.reading()?.clone())))
     }
 
-    /// The tab's writes the box has not taken, as [`UnsentWrites`].
+    /// The tab's writes the box has not taken, as `UnsentWrites`.
     pub fn unsent_reading(&self) -> Result<String, JsError> {
         let replica = self.0.replica();
         let untaken: Vec<&Object> = replica

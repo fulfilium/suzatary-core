@@ -7,7 +7,7 @@
 
 import type { ChainStore, Core, Todos } from "./core"
 import type { KeyStanding, SyncTold, Told } from "../wire/generated/core"
-import { boxHeadsIn, policyOf, standingIn } from "./core"
+import { boxHeadsIn, policyOf, standingIn, unsentIn } from "./core"
 import content from "../prodrome/content"
 import literals from "./literals"
 import { DEVICE } from "./objects"
@@ -90,7 +90,6 @@ export namespace chainsync {
     readonly elsewhere: (name: string, was: readonly string[], now: readonly string[]) => readonly string[]
   }
 
-  const Losses = d.json(d.obj<{ losses: string[] }>({ losses: d.arr(d.str) }))
   const Names = d.json(d.arr(d.str))
   // A signature is this tab's when the change it signs is, as the core reads what signs what.
   const signaturesMade = (c: Chain): void => {
@@ -267,9 +266,7 @@ export namespace chainsync {
     const reset = async (name: string, shown: ReadonlySet<string>): Promise<readonly string[]> => {
       const c = await ready(name).catch(() => of1(name))
       return c.sync.resetAfter(async () => {
-        const read = Losses(c.store.unsent_reading())
-        if (read.type === "Error") return [`the core's unsent reading: ${read.e}`]
-        const losses = read.v.losses
+        const losses = unsentIn(c.store).losses
         const unshown = losses.filter(l => !shown.has(l)).length
         if (unshown > 0) return [`this browser kept ${unshown} more unsent ${unshown === 1 ? "act" : "acts"} since the reset was offered, so nothing was reset: look again at what it loses`]
         // The decision goes before its objects, or the next settling would spell it again. One that no object spells yet

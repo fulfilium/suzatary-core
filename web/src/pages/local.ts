@@ -168,18 +168,19 @@ export namespace local {
   // Every mail and thread asked in one turn is one ask of the box, by the reference text each page names it with.
   const subjectOf = asked.together((names: readonly string[]) => subjectsOf(names).then(p => p.subjects))
   const wordsOf = async (what: Nameable): Promise<string | null> => {
-    const get = async <A>(path: string, decoder: d.Decoder<A>): Promise<A | null> =>
-      http.get(path, decoder).catch((e: unknown) => {
-        if (e instanceof http.ApiError && e.status === 404) return null
-        throw e
-      })
     switch (what.type) {
       case "Mail":
         return subjectOf(`mail:${what.hash}`)
       case "Thread":
         return subjectOf(`thread:${what.id}`)
       case "Card":
-        return (await get(`/api/secretary/conversations/${encodeURIComponent(what.conversation)}/drawn?indices=${what.index}`, d.obj({ proposals: d.arr(d.obj({ card: d.obj({ title: d.str }) })) })))?.proposals[0]?.card.title ?? null
+        return drawnProposals(what.conversation, [what.index]).then(
+          drawn => drawn.proposals[0]?.card.title ?? null,
+          (e: unknown) => {
+            if (e instanceof http.ApiError && e.status === 404) return null
+            throw e
+          },
+        )
     }
   }
 

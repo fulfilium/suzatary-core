@@ -69,14 +69,17 @@ export namespace ownlines {
     if (keys.length > 0) await holdRow(textsOf(rules), SEEN, { literals: keys })
   }
 
-  export const told = async (): Promise<ReadonlySet<string>> => {
-    const row = await heldRow(TEXTS, SEEN)
-    return new Set(row.type === "Held" ? row.v.literals : [])
+  const textsIn = (row: string) => async (): Promise<ReadonlySet<string>> => {
+    const held = await heldRow(TEXTS, row)
+    return new Set(held.type === "Held" ? held.v.literals : [])
   }
+
+  export const told = textsIn(SEEN)
 
   // The names of the refused lines whose words the person acted on: dismissed, or taken back into the composer. A row
   // of its own, a set as `own/seen` is; telling a refusal is one view of it and acting is what lets it go.
   const ACTED = "own/acted"
+  export const actedOn = textsIn(ACTED)
 
   // The person acted on the refusals of the own lines `names`: a join of names, which wakes the other tabs as a keep
   // does. It is never trimmed: a tab still holding a record another tab let go reads its name to hide it.
@@ -113,11 +116,6 @@ export namespace ownlines {
   export const device = async <A>(name: string, f: () => Promise<A>, ms: number = LOCK_MS): Promise<A> => {
     const got = await granted(name, f, ms)
     return got === null ? f() : got.ran
-  }
-
-  export const actedOn = async (): Promise<ReadonlySet<string>> => {
-    const row = await heldRow(TEXTS, ACTED)
-    return new Set(row.type === "Held" ? row.v.literals : [])
   }
 
   // What a tab's core is to the row: it takes the records and the acts the row holds, in that order and in one turn,

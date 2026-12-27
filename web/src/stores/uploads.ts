@@ -4,6 +4,7 @@
 
 import idb from "../app/idb"
 import d from "../wire/decoder"
+import payload from "../wire/generated/payload"
 import http from "../wire/http"
 import type text from "../wire/text"
 import { UPLOADS } from "./objects"
@@ -14,10 +15,6 @@ export namespace uploads {
   type Standing = { readonly type: "Owed" } | { readonly type: "Withheld"; readonly why: string; readonly folder: string }
 
   type Row = { readonly bytes: Uint8Array; readonly standing: Standing }
-
-  // What the box answers a put with (`Uploaded`).
-  type Answer = { readonly kind: "kept" } | { readonly kind: "sensitive"; readonly why: string; readonly folder: string }
-  const Answered = d.sum<Answer, "kind">("kind", { kept: {}, sensitive: { why: d.str, folder: d.str } })
 
   const STANDING = d.sum<Standing, "type">("type", { Owed: {}, Withheld: { why: d.str, folder: d.str } })
   const RowOf = d.obj<Row>({ bytes: d.bytes, standing: STANDING })
@@ -53,7 +50,7 @@ export namespace uploads {
 
   // The row the box's answer to a put of `id` leaves: none where the box holds the file.
   const settled = async (id: string, said: text.Text<unknown>): Promise<void> => {
-    const answer = Answered(JSON.parse(new TextDecoder().decode(said.bytes)))
+    const answer = payload.Uploaded(JSON.parse(new TextDecoder().decode(said.bytes)))
     if (answer.type === "Error") throw new Error(`the box's answer to a put does not read (${answer.e})`)
     if (answer.v.kind === "kept") return release(id)
     const withheld: Standing = { type: "Withheld", why: answer.v.why, folder: answer.v.folder }
