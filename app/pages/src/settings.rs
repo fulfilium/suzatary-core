@@ -1265,10 +1265,7 @@ fn offered(m: &Model, o: &Overview) -> Option<Node<Msg>> {
 fn said(s: &Signing) -> String {
     let short = |k: &str| suzatary_base::spelling::shorten(k, 12).to_owned();
     match s {
-        Signing::Unheard => {
-            "This device has not read the box's root yet, so it signs nothing until it has."
-                .to_owned()
-        }
+        Signing::Unheard => "This device has not read whom the box trusts yet.".to_owned(),
         Signing::Reads => "This login only reads, so this device signs nothing.".to_owned(),
         Signing::Unsupported { e } => {
             format!("This browser cannot sign ({e}), so the box refuses what it writes.")
