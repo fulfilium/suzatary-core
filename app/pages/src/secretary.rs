@@ -39,6 +39,7 @@ use crate::named::Known;
 use crate::part::Who;
 use crate::places::Place;
 use crate::refused;
+use crate::restore::{self, Ends, Restore, Restoring};
 use crate::runtime::{self, Act, AppEffect, Context, Kept, Listening, Local, Reach, TopicWrite};
 use crate::slices::Slices;
 use crate::zone::{Today, recent};
@@ -67,16 +68,17 @@ pub enum Hold {
     Titles,
     Subject(String),
     Inset,
+    Shelf,
+    Rested,
 }
 
-viewtree::kinded!(Hold: Stream, Found, Scroll, Draft, Uploads, Placed, Titles, Subject, Inset);
+viewtree::kinded!(Hold: Stream, Found, Scroll, Draft, Uploads, Placed, Titles, Subject, Inset, Shelf, Rested);
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Ask {
     /// Renamed from a name the filter holds, or another write.
     Topic(Wrote),
     Search(chats::Asking),
-    /// The owner's next day.
     Day,
     Slice,
     Composer(composer::Asking),
@@ -86,7 +88,6 @@ pub enum Ask {
 
 viewtree::kinded!(Ask: Topic, Search, Day, Slice, Composer, Said, Acted);
 
-/// What follows a topic write: a renamed topic the filter holds moves the address.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Wrote {
     pub renamed: Option<(String, String)>,
@@ -98,7 +99,7 @@ pub(crate) type Input = runtime::Input<Hold, Ask>;
 /// `Local::Stream`, read from its dressed text (`answer::Dressed`).
 #[derive(Debug, Clone, FromJson)]
 #[serde(from = "Dressed<Streamed>")]
-pub struct StreamRead {
+pub(crate) struct StreamRead {
     pub(crate) stream: Stream,
     pub(crate) bar: TopicsPayload,
 }
@@ -194,7 +195,6 @@ fn named_in(r: &StreamRound) -> Vec<Reference> {
 pub(crate) enum Check {
     Blank,
     Fits(String),
-    /// The rule it breaks, in the core's words.
     Breaks(String),
 }
 
@@ -223,12 +223,11 @@ pub struct Model {
     chosen: Vec<String>,
     pages: u32,
     stream: Reading<StreamRead>,
-    /// The filter and the pages drawn last, which decide where a new reading leaves the box.
     drawn: Option<(Vec<String>, u32)>,
-    /// How many of the rounds read are drawn, and where the box goes once they all are.
     shown: Slices,
     placing: Option<Scroll>,
     at_end: bool,
+    restore: Restore,
     sheet: Sheet,
     inset: Inset,
     search: Searching,
@@ -257,7 +256,6 @@ pub enum Msg {
     /// A chip's tap: a topic taken off, or a suggestion kept, which makes it the owner's.
     Chip(TopicWrite),
     Typed(String),
-    /// A topic the sheet offers, or the one typed.
     Write(String),
     Submit,
     Close,
@@ -299,19 +297,22 @@ impl Program for Secretary {
     type Sub = runtime::Sub;
 
     fn init(flags: Flags) -> (Model, Vec<Effect>) {
+        let chosen = filter(flags.topics);
+        let route = format!("secretary?topics={}", chosen.join(","));
         let m = Model {
             context: flags.context,
-            chosen: filter(flags.topics),
+            chosen,
             pages: 1,
             stream: Reading::Loading,
             drawn: None,
             shown: Slices::default(),
             placing: None,
             at_end: true,
+            restore: Restore::new(route, Ends::Newest, Vec::new()),
             sheet: Sheet::Closed,
             inset: Inset::NONE,
             search: Searching::default(),
-            composer: Composer::of(DEFAULT.as_str(), &[]),
+            composer: Composer::of(DEFAULT.as_str(), None),
             tagging: Vec::new(),
             known: Known::default(),
             folds: Folds::new(),
@@ -333,7 +334,7 @@ impl Program for Secretary {
                 },
             )
         });
-        // Slices wait for a frame each until the rounds are drawn whole.
+        let [shelf, resting] = Restore::watching();
         let slices = (!m.shown.whole(rounds(m))).then(|| frames(Ask::Slice));
         [
             Some(watch(
@@ -345,6 +346,8 @@ impl Program for Secretary {
             )),
             Some(watch(Hold::Scroll, Local::Scroll)),
             Some(watch(Hold::Inset, Local::Inset)),
+            Some(watch(Hold::Shelf, shelf)),
+            Some(watch(Hold::Rested, resting)),
             Some(watch(Hold::Draft, m.composer.watching())),
             Some(m.today.ends(&m.context.offsets, Ask::Day)),
             placed,
@@ -368,7 +371,7 @@ impl Program for Secretary {
             Msg::Copy(text) => vec![Effect::Copy { text }],
             Msg::Fold(round, to) => {
                 m.folds.set(round, to).ok();
-                Vec::new()
+                folded(m)
             }
             Msg::Earlier => {
                 m.pages += 1;
@@ -462,6 +465,7 @@ impl Program for Secretary {
                 body.push(
                     composer::view(
                         &m.composer,
+                        m.known.names(None),
                         &m.context.reach,
                         m.context.keys,
                         composer::Affords::default(),
@@ -535,7 +539,6 @@ fn acted(lines: Vec<String>) -> Effect {
     })
 }
 
-/// A refused question comes back into the box, as in a conversation.
 fn taken_back(m: &mut Model) -> Vec<Effect> {
     let Reading::Val { v } = &m.stream else {
         return Vec::new();
@@ -551,7 +554,6 @@ fn taken_back(m: &mut Model) -> Vec<Effect> {
     effects
 }
 
-/// A question kept in the tab empties the box; one refused comes back into it, with why.
 fn kept(m: &mut Model, spoken: Spoken, answer: Answer) -> Vec<Effect> {
     let Err(e) = answered::<runtime::Sealed>(answer) else {
         let outs = m.composer.sealed();
@@ -567,7 +569,6 @@ fn kept(m: &mut Model, spoken: Spoken, answer: Answer) -> Vec<Effect> {
     effects
 }
 
-/// Each question waiting to be tagged whose round the newest page holds takes its topics.
 fn tag(m: &mut Model, stream: &Stream) -> Vec<Effect> {
     let mut effects = Vec::new();
     for t in std::mem::take(&mut m.tagging) {
@@ -658,6 +659,19 @@ fn host(m: &mut Model, input: Input) -> Vec<Effect> {
             reading,
             ..
         } => scrolled(m, reading),
+        Input::Held {
+            ask: Hold::Shelf,
+            reading,
+            ..
+        } => {
+            let restoring = m.restore.shelf(reading);
+            landed(m, restoring)
+        }
+        Input::Held {
+            ask: Hold::Rested,
+            reading,
+            ..
+        } => m.restore.rested(reading),
         Input::Answered { ask, answer } => answered_ask(m, ask, answer),
         Input::Moved { .. } | Input::Kept { .. } => Vec::new(),
     }
@@ -694,7 +708,6 @@ fn answered_ask(m: &mut Model, ask: Ask, answer: Answer) -> Vec<Effect> {
     }
 }
 
-/// The newest page of rounds, where a question sent under topics is found.
 fn placed(m: &mut Model, reading: Reading<Answer>) -> Vec<Effect> {
     match read::<StreamRead>(reading) {
         Reading::Val { v } => tag(m, &v.stream),
@@ -702,7 +715,6 @@ fn placed(m: &mut Model, reading: Reading<Answer>) -> Vec<Effect> {
     }
 }
 
-/// How much of the window's foot the keyboard covers, as the host last read it.
 fn insetted(m: &mut Model, reading: Reading<Answer>) -> Vec<Effect> {
     if let Reading::Val { v } = read::<f64>(reading) {
         m.inset = Inset::clamped(v);
@@ -710,7 +722,6 @@ fn insetted(m: &mut Model, reading: Reading<Answer>) -> Vec<Effect> {
     Vec::new()
 }
 
-/// Whether the reader is at the foot of the stream, as the page last read it.
 fn scrolled(m: &mut Model, reading: Reading<Answer>) -> Vec<Effect> {
     if let Reading::Val { v } = read::<runtime::Scrolled>(reading) {
         m.at_end = v.at == runtime::Place::Bottom;
@@ -718,12 +729,10 @@ fn scrolled(m: &mut Model, reading: Reading<Answer>) -> Vec<Effect> {
     Vec::new()
 }
 
-/// Whether Earlier was pressed and the stream has not yet been read for the pages it asked.
 fn earlier_asked(m: &Model) -> bool {
     m.drawn.as_ref().is_some_and(|(_, pages)| *pages < m.pages)
 }
 
-/// The stream read anew: drawn, and the box placed where the reader is or the filter moved it.
 fn streamed(m: &mut Model, reading: Reading<Answer>) -> Vec<Effect> {
     let before = rounds(m);
     m.stream = read(reading);
@@ -752,16 +761,16 @@ fn streamed(m: &mut Model, reading: Reading<Answer>) -> Vec<Effect> {
     effects
 }
 
-/// What the rounds drawn name, each reference once.
 fn shown_mentions(m: &Model) -> Vec<Reference> {
-    let Reading::Val { v } = &m.stream else {
-        return Vec::new();
+    let rounds = match &m.stream {
+        Reading::Val { v } => v.stream.rounds.as_slice(),
+        Reading::Loading | Reading::Error { .. } => &[],
     };
-    let rounds = &v.stream.rounds;
     crate::named::once(
         rounds[rounds.len().saturating_sub(m.shown.shown())..]
             .iter()
-            .flat_map(|r| r.names.iter().cloned()),
+            .flat_map(|r| r.names.iter().cloned())
+            .chain(m.composer.mentions()),
     )
 }
 
@@ -783,16 +792,35 @@ fn round_words(stream: &Reading<StreamRead>, i: usize) -> usize {
     }
 }
 
-/// Asks the next slice while rounds are left; after the last, moves the box.
 fn drawn(m: &mut Model) -> Vec<Effect> {
     if !m.shown.whole(rounds(m)) {
         return Vec::new();
     }
-    m.placing
-        .take()
-        .map(|to| Effect::Scroll { to })
-        .into_iter()
-        .collect()
+    let Some(to) = m.placing.take() else {
+        return Vec::new();
+    };
+    let restoring = m.restore.drawn();
+    let mut effects = if restoring.as_ref().is_some_and(Restoring::moves) {
+        Vec::new()
+    } else {
+        vec![Effect::Scroll { to }]
+    };
+    effects.extend(landed(m, restoring));
+    effects
+}
+
+fn landed(m: &mut Model, restoring: Option<Restoring>) -> Vec<Effect> {
+    if let Some(restoring) = &restoring {
+        m.at_end &= !restoring.moves();
+        m.folds.open_named(restoring.open()).ok();
+    }
+    let mut effects = restore::effects(restoring);
+    effects.extend(folded(m));
+    effects
+}
+
+fn folded(m: &mut Model) -> Vec<Effect> {
+    m.restore.opened(m.folds.open_names())
 }
 
 fn topic_answered(m: &mut Model, w: &Wrote, a: Answer) -> Vec<Effect> {
@@ -931,7 +959,6 @@ fn topic_bar(topics: &[TopicInUse], chosen: &[String], writes: bool) -> Node<Msg
     }).collect::<Vec<_>>()] }
 }
 
-/// Earlier is shown while some rounds are not drawn.
 fn said(s: &Stream, chosen: &[String], asking: bool) -> Option<Node<Msg>> {
     let shown = s.rounds.len();
     let more = shown < s.total;
@@ -980,7 +1007,7 @@ fn round(
     let writes = *writes;
     let meta = |class: &'static str, name: &str| {
         view! { P {Class => class} [
-            view! { A {Href => Place::Conversation { id: &r.conversation, reference: "", focus: false, at: u32::try_from(r.turn).ok() }.href()} [name] },
+            view! { A {Href => Place::Conversation { id: &r.conversation, focus: false, at: u32::try_from(r.turn).ok() }.href()} [name] },
             view! { Span "streamwhen" [when.clone()] },
         ] }
     };

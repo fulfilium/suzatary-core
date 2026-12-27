@@ -163,7 +163,7 @@ proptest! {
         let at = if panel {
             conversation::At::Panel { about: "todo:life/renewcard".to_owned() }
         } else {
-            conversation::At::Page { id: "talk".to_owned(), refs: vec!["todo:life/renewcard".to_owned()], focus: true, at: None }
+            conversation::At::Page { id: "talk".to_owned(), focus: true, at: None }
         };
         page_laws::<conversation::Conversation>(|| conversation::Flags { context: context(writes), at: at.clone() }, &msgs);
     }

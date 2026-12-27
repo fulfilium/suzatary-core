@@ -244,7 +244,7 @@ proptest! {
                         Origin::Tile { key: tiles[i.index(tiles.len())].key }
                     });
                     pressed(&mut desk, from, &to);
-                    prop_assert_eq!(desk.tiles().focused().page(), &Route::parse(&to).forwarded());
+                    prop_assert_eq!(desk.tiles().focused().page(), &Route::parse(&to));
                     expected[lit] = paths(&desk).swap_remove(lit);
                     lit
                 }

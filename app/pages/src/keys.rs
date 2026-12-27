@@ -104,12 +104,11 @@ pub(crate) fn action(p: &Press) -> Option<Action> {
 
 /// "Ask the secretary" from anywhere: the compose box of the default conversation.
 pub(crate) fn ask() -> Route {
-    Route::Secretary {
-        refs: Vec::new(),
-        topics: Vec::new(),
+    Route::Conversation {
+        id: "default".to_owned(),
         focus: true,
+        at: None,
     }
-    .forwarded()
 }
 
 /// A row of the shortcuts sheet.

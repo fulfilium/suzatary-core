@@ -4,7 +4,8 @@
 //! (its list, the scenes' addresses and the Android app's), each with the route it read, which
 //! exist in bookmarks, notifications and older builds. As in the generated half of `hashes.json`,
 //! a link whose text or route spells a letter or a byte past ASCII as an escape is left out: the
-//! published tree refuses a file of many, and `hashes.json`'s hand-written cases hold them.
+//! published tree refuses a file of many, and `hashes.json`'s hand-written cases hold them. The
+//! links with a `ref=`, which no page reads any more, are in `hashes.json`: each opens its page.
 
 use proptest::prelude::*;
 use suzatary_pages::desk::{Face, Model};
@@ -64,25 +65,11 @@ fn route() -> impl Strategy<Value = Route> {
         Just(Route::Briefings),
         w().prop_map(|date| Route::Briefing { date }),
         w().prop_map(|date| Route::Calendar { date }),
-        (words(), words(), any::<bool>()).prop_map(|(refs, topics, focus)| Route::Secretary {
-            refs,
-            topics,
-            focus
-        }),
+        words().prop_map(|topics| Route::Secretary { topics }),
         Just(Route::Memory),
         Just(Route::Conversations),
-        (
-            w(),
-            words(),
-            any::<bool>(),
-            prop::option::of(0..=(1u64 << 53) - 1)
-        )
-            .prop_map(|(id, refs, focus, at)| Route::Conversation {
-                id,
-                refs,
-                focus,
-                at
-            }),
+        (w(), any::<bool>(), prop::option::of(0..=(1u64 << 53) - 1))
+            .prop_map(|(id, focus, at)| Route::Conversation { id, focus, at }),
         w().prop_map(|about| Route::Aside { about }),
         w().prop_map(|hash| Route::Unknown { hash }),
     ]
@@ -247,7 +234,7 @@ proptest! {
     /// secretary, which is pinned, prints as the tree, and the tree's address reads as the same tree.
     #[test]
     fn a_bare_hash_is_its_own_address(h in hash().prop_filter("bare", |h| bare(h))) {
-        let r = Route::parse(&h).forwarded();
+        let r = Route::parse(&h);
         let mut desk = Model::new().expect("the destinations are a home");
         desk.go(&h);
         prop_assert_eq!(desk.tiles().focused().page(), &r);
@@ -263,7 +250,7 @@ proptest! {
     /// hash puts it, at the same address.
     #[test]
     fn a_page_opened_from_its_workspaces_home_is_its_bare_hash(h in hash().prop_filter("bare", |h| bare(h)), at in viewport()) {
-        let r = Route::parse(&h).forwarded();
+        let r = Route::parse(&h);
         let mut desk = Model::new().expect("the destinations are a home");
         desk.go(&end(&r).href());
         let home = desk.drawing(at).drawing.tiles[0].key;
@@ -289,7 +276,7 @@ proptest! {
     /// named by the list.
     #[test]
     fn a_bare_hash_draws_its_home_and_its_page(h in hash().prop_filter("bare", |h| bare(h)), at in viewport()) {
-        let r = Route::parse(&h).forwarded();
+        let r = Route::parse(&h);
         let mut desk = Model::new().expect("the destinations are a home");
         desk.go(&h);
         let d = desk.drawing(at).drawing;

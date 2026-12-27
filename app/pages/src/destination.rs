@@ -48,11 +48,7 @@ pub(crate) fn all() -> [Destination; 8] {
             Some('i'),
         ),
         at(
-            Route::Secretary {
-                refs: Vec::new(),
-                topics: Vec::new(),
-                focus: false,
-            },
+            Route::Secretary { topics: Vec::new() },
             ("secretary", "Secretary"),
             Part::Places,
             Some('s'),

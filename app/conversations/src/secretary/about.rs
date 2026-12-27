@@ -1,9 +1,9 @@
 //! The conversation about a thing: a query over the one transcript, not a second chat.
 
 use crate::secretary::model::Turn;
-use crate::secretary::store::Said;
+use crate::secretary::store::{Said, Stored};
 use crate::secretary::turn_shape::TurnShape;
-use suzatary_base::reference::{self, Reference};
+use suzatary_base::reference::{self, ProposalRef, Reference};
 
 /// The rounds of `turns`, each the inclusive `[start, end]` of its turns' indices: a round is the
 /// longest run in which no turn but the first [opens](Turn::opens_round) one.
@@ -20,10 +20,36 @@ pub fn round_spans(turns: &[Said]) -> Vec<(usize, usize)> {
         .collect()
 }
 
+/// Which rounds of `stored`, in the order of [`round_spans`], are talk about `reference`: those
+/// whose words touch it and, where it names a card of this conversation, the one that made it.
+#[must_use]
+pub fn talk(stored: &Stored, reference: &Reference) -> Vec<bool> {
+    let spans = round_spans(&stored.turns);
+    let made = stored
+        .proposals
+        .iter()
+        .find(|asking| names(reference, stored, asking.index))
+        .and_then(|asking| owner(spans.iter().map(|&(start, _)| start), asking.after_turn));
+    spans
+        .iter()
+        .enumerate()
+        .map(|(n, &span)| made == Some(n) || round_touches(&stored.turns, span, reference))
+        .collect()
+}
+
+/// Whether `reference` is the card `index` of `stored`.
+#[must_use]
+pub fn names(reference: &Reference, stored: &Stored, index: usize) -> bool {
+    *reference
+        == Reference::Proposal(ProposalRef {
+            conversation: stored.id.clone(),
+            index,
+        })
+}
+
 /// Whether the round at `span` touches `reference`: its opening turn carries it, or a model
 /// turn in it names it in prose.
-#[must_use]
-pub fn round_touches(turns: &[Said], span: (usize, usize), reference: &Reference) -> bool {
+fn round_touches(turns: &[Said], span: (usize, usize), reference: &Reference) -> bool {
     let (start, end) = span;
     let opens_on_it = match &turns[start].turn {
         Turn::Person { references, .. }
@@ -47,13 +73,22 @@ pub fn round_touches(turns: &[Said], span: (usize, usize), reference: &Reference
 }
 
 /// Which of the rounds that start at `starts` a card said after `after_turn` turns stands in: the
-/// last begun by then, else the first.
+/// last begun by then; `None` for a card filed before any round, as the triage agent files its own.
 #[must_use]
 pub fn owner(
     mut starts: impl DoubleEndedIterator<Item = usize> + ExactSizeIterator,
     after_turn: usize,
+) -> Option<usize> {
+    starts.rposition(|start| start < after_turn)
+}
+
+/// The round a card is drawn in: its [`owner`], or the first for a card filed before any round.
+#[must_use]
+pub fn drawn_in(
+    starts: impl DoubleEndedIterator<Item = usize> + ExactSizeIterator,
+    after_turn: usize,
 ) -> usize {
-    starts.rposition(|start| start < after_turn).unwrap_or(0)
+    owner(starts, after_turn).unwrap_or(0)
 }
 
 #[cfg(test)]
@@ -143,6 +178,35 @@ mod tests {
                     "{reference} in {span:?}"
                 );
             }
+        }
+    }
+
+    /// The round a card was made in is talk about it, and only in the card's own conversation.
+    #[test]
+    fn the_round_that_made_a_card_is_talk_about_it() {
+        let at = crate::secretary::store::instant("2026-08-01T12:00:00");
+        let id = "default".to_owned().try_into().expect("a conversation");
+        let mut stored = Stored::empty(&id, crate::secretary::store::Kind::Topic, at);
+        stored.turns = fixture();
+        let asked = |index, after_turn| crate::secretary::store::Asking {
+            index,
+            at,
+            object: suzatary_inbox::secretary::inbox::ProposalId::new(
+                "p0123456789abcdef0123456789abcdef",
+            )
+            .expect("an id"),
+            after_turn,
+            revises: None,
+        };
+        // The second was filed before anyone spoke: no round made it.
+        stored.proposals = vec![asked(0, 6), asked(1, 0)];
+        for (card, touched) in [
+            ("proposal:default/0", [false, true, false]),
+            ("proposal:default/1", [false, false, false]),
+            ("proposal:other/0", [false, false, false]),
+        ] {
+            let card: Reference = card.parse().expect("a card");
+            assert_eq!(talk(&stored, &card), touched, "{card:?}");
         }
     }
 

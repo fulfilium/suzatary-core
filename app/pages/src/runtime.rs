@@ -561,7 +561,7 @@ pub(crate) enum Mover {
     Page,
 }
 
-/// `Bottom` is within a screen of the end.
+/// `Bottom` is where nothing the box shows is below.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, FromJson, TS)]
 #[serde(rename_all = "lowercase")]
 pub(crate) enum Place {

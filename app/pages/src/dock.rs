@@ -8,6 +8,7 @@ use ts_rs::TS;
 
 use crate::desk::Dock;
 use crate::destination;
+use crate::places::page_of;
 use crate::route::Route;
 
 /// A person's press of the header's door or of the secretary's Hide, by the page it was made on.
@@ -165,8 +166,22 @@ fn standing(route: &Route, say: &Say) -> Standing {
     }
 }
 
+/// The page a press of `key` is made on: a card's is its page of many things, the Inbox, and a
+/// thing with a page of its own is that page's key.
+fn page(key: &str) -> String {
+    page_of(key)
+        .map(|href| Route::parse(&href))
+        .filter(|route| about(route, "").is_none())
+        .map_or_else(
+            || key.to_owned(),
+            |route| destination::of(&route).name.to_owned(),
+        )
+}
+
+/// A page has one press, its last.
 fn with(presses: &Presses, key: &str, press: Press) -> Presses {
     let mut p = presses.clone();
+    p.retain(|k, _| page(k) != page(key));
     p.insert(key.to_owned(), press);
     p
 }
@@ -196,12 +211,11 @@ pub(crate) fn of(route: &Route, say: &Say) -> Said {
         Standing::Many(key) => match say.chrome {
             Chrome::Phone => none(),
             Chrome::Wide => Said {
-                dock: if say.presses.get(key) == Some(&Press::Open) {
-                    Dock::Held {
-                        about: String::new(),
-                    }
-                } else {
-                    Dock::Absent
+                dock: match say.presses.iter().find(|(k, _)| page(k) == key) {
+                    Some((k, Press::Open)) => Dock::Held {
+                        about: if k == key { String::new() } else { k.clone() },
+                    },
+                    Some((_, Press::Closed)) | None => Dock::Absent,
                 },
                 door: Door::Header {
                     shows: with(&say.presses, key, Press::Open),
@@ -373,6 +387,23 @@ mod tests {
             Presses::from([("todo:life/x".to_owned(), Press::Open)])
         );
         assert_eq!(dock::went("", &Presses::new()), Presses::new());
+    }
+
+    /// The secretary about a card stands beside the Inbox while the person reads the Inbox, the last
+    /// card asked about; its Hide leaves the Inbox alone there.
+    #[test]
+    fn the_inbox_keeps_the_card_asked_about_beside_it() {
+        let inbox = |presses: &Presses| of("#/inbox", &say(Chrome::Wide, presses, None)).dock;
+        let open = shows("#/inbox", &Presses::new()).expect("the Inbox's door");
+        assert_eq!(inbox(&open), held(""));
+        let first = dock::went("proposal:default/1", &open);
+        assert_eq!(inbox(&first), held("proposal:default/1"));
+        let second = dock::went("proposal:default/2", &first);
+        assert_eq!(inbox(&second), held("proposal:default/2"));
+        let s = say(Chrome::Wide, &second, None);
+        let hidden = dock::hidden("proposal:default/2", &Route::parse("#/inbox"), &s);
+        assert_eq!(inbox(&hidden), Dock::Absent);
+        assert_eq!(of("#/", &s).dock, Dock::Absent, "no other page keeps it");
     }
 
     const PAGES: [&str; 6] = [

@@ -7,6 +7,7 @@ use prosopon::ToastKind;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::str::FromStr;
+use suzatary_base::conversation_id::DEFAULT;
 use suzatary_base::opaque::Opaque;
 
 use suzatary_api::wire::Frame;
@@ -56,13 +57,20 @@ const WINDOW: u32 = 60;
 pub enum At {
     Page {
         id: String,
-        refs: Vec<String>,
         focus: bool,
         /// A search hit's turn, where the first window ends.
         at: Option<u32>,
     },
-    /// Beside another page: the default conversation's rounds about that page's reference.
+    /// The secretary about the thing `about` names, or about nothing named where it is empty.
     Panel { about: String },
+}
+
+#[derive(Debug, Clone)]
+enum Stands {
+    Page,
+    /// The secretary about one thing. About a card it is the card's own conversation, and the card
+    /// stands above the talk about it.
+    Panel(Option<Reference>),
 }
 
 #[derive(Debug, Clone, FromJson, TS)]
@@ -84,9 +92,7 @@ pub enum Hold {
     Draft,
     Uploads,
     Scroll,
-    /// The shelf of places this device keeps.
     Shelf,
-    /// Where the box last rested.
     Rested,
     Late,
 }
@@ -96,17 +102,11 @@ viewtree::kinded!(Hold: Window, Block, Card, Asks, Titles, Subject, Draft, Uploa
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Ask {
     Said(Box<Spoken>),
-    /// A regenerate sealed in the tab.
     Regenerate,
-    /// A stop sealed in the tab.
     Stop,
-    Rename {
-        title: String,
-    },
+    Rename { title: String },
     Forget(u64),
-    /// An erasure of the line named, sealed in the tab.
     Erase(String),
-    /// The person acted on refused own lines' words.
     Acted,
     Card(card::Asking),
     Composer(composer::Asking),
@@ -135,7 +135,6 @@ impl From<&composer::Sent> for Spoken {
     }
 }
 
-/// What the composer takes back of a question refused: its words, chips and mode, no files.
 impl From<Spoken> for composer::Sent {
     fn from(spoken: Spoken) -> Self {
         composer::Sent {
@@ -292,7 +291,7 @@ enum Held {
 pub struct Model {
     context: Context,
     id: String,
-    at: At,
+    stands: Stands,
     held: Held,
     asked: Window,
     keep: bool,
@@ -359,7 +358,6 @@ impl FromStr for Folded {
     }
 }
 
-/// How many folds of one conversation the reader can have set at once.
 const FOLDS: usize = 256;
 
 #[derive(Debug, Clone)]
@@ -379,12 +377,9 @@ pub enum Msg {
     Forget(u64),
     Rename,
     Renamed(String),
-    /// The rename asked with the field's words, or let go.
     Named(Option<String>),
     Copy(String),
-    /// The person let a refused own line's words go, by its name.
     Dismissed(String),
-    /// Hide pressed beside a page.
     Hide,
     Flip(Folded),
 }
@@ -392,10 +387,41 @@ pub enum Msg {
 #[derive(Debug)]
 pub enum Conversation {}
 
-fn about(at: &At) -> Option<&str> {
-    match at {
-        At::Panel { about } if !about.is_empty() => Some(about),
-        At::Panel { .. } | At::Page { .. } => None,
+impl Stands {
+    fn about(&self) -> Option<&Reference> {
+        match self {
+            Stands::Panel(about) => about.as_ref(),
+            Stands::Page => None,
+        }
+    }
+}
+
+fn about(m: &Model) -> Option<&Reference> {
+    m.stands.about()
+}
+
+/// Whether turns stand before the window's. The first about a thing need not be the conversation's.
+fn older(m: &Model, p: &ConversationPayload) -> bool {
+    match about(m) {
+        Some(_) => p.turns.len() < p.total,
+        None => p.first > 0,
+    }
+}
+
+fn subject<'a>(m: &Model, p: &'a ConversationPayload) -> Option<&'a ProposalRow> {
+    if let Some(Reference::Proposal(card)) = about(m) {
+        p.proposals.iter().find(|row| row.index == card.index)
+    } else {
+        None
+    }
+}
+
+/// The conversation that holds the talk about a thing: a card's is the one it was made in.
+fn talked_in(about: Option<&Reference>) -> String {
+    if let Some(Reference::Proposal(card)) = about {
+        card.conversation.to_string()
+    } else {
+        DEFAULT.as_str().to_owned()
     }
 }
 
@@ -408,7 +434,7 @@ fn again_window(m: &Model) -> Effect {
 
 /// The newest window holding every turn the page holds, or `older` turns further back too.
 fn asking(m: &Model, older: u32) -> Window {
-    let about = about(&m.at).map(str::to_owned);
+    let about = about(m).map(ToString::to_string);
     let Held::Loaded { grouped, .. } = &m.held else {
         return Window {
             limit: None,
@@ -454,7 +480,6 @@ fn running(m: &Model) -> bool {
     payload(m).is_some_and(|p| p.state != ConversationState::Idle)
 }
 
-/// The question the box would ask again in the composer, named by its line: what ↑ and Edit do.
 fn edit(m: &mut Model) -> Vec<Effect> {
     let Some((q, line)) = again(m).and_then(|q| Some((q.clone(), line_of(m, q.index)?))) else {
         return Vec::new();
@@ -463,7 +488,6 @@ fn edit(m: &mut Model) -> Vec<Effect> {
     composed(m, outs)
 }
 
-/// The question the box would ask again: what ↑ and Edit bring back.
 fn again(m: &Model) -> Option<&TurnRow> {
     let p = payload(m)?;
     if p.state != ConversationState::Idle {
@@ -484,32 +508,21 @@ impl Program for Conversation {
     type Sub = runtime::Sub;
 
     fn init(flags: Flags) -> (Model, Vec<Effect>) {
-        let (id, refs, focus, first) = match &flags.at {
-            At::Page {
-                id,
-                refs,
-                focus,
-                at,
-            } => (id.clone(), refs.clone(), *focus, *at),
-            At::Panel { about } => (
-                "default".to_owned(),
-                if about.is_empty() {
-                    Vec::new()
-                } else {
-                    vec![about.clone()]
-                },
-                false,
-                None,
-            ),
+        let (route, id, stands, focus, first) = match flags.at {
+            At::Page { id, focus, at } => {
+                (format!("conversation/{id}"), id, Stands::Page, focus, at)
+            }
+            At::Panel { about } => {
+                let route = format!("panel/{about}");
+                let about = about.parse().ok();
+                let id = talked_in(about.as_ref());
+                (route, id, Stands::Panel(about), false, None)
+            }
         };
-        let composer = Composer::of(&id, &refs);
-        let route = match &flags.at {
-            At::Page { id, .. } => format!("conversation/{id}"),
-            At::Panel { about } => format!("panel/{about}"),
-        };
+        let composer = Composer::of(&id, stands.about());
         let mut m = Model {
             context: flags.context,
-            at: flags.at,
+            stands,
             held: Held::Loading,
             asked: Window {
                 limit: None,
@@ -526,7 +539,7 @@ impl Program for Conversation {
             held_at: None,
             shown: Slices::default(),
             placing: None,
-            restore: Restore::new(route, Ends::Newest),
+            restore: Restore::new(route, Ends::Newest, Vec::new()),
             folds: Folds::new(),
             pill: false,
             composer,
@@ -565,7 +578,6 @@ impl Program for Conversation {
 
     fn subscriptions(m: &Model) -> Listening<Hold, Ask, Stream> {
         let [places, resting] = Restore::watching();
-        // Each block of the answer streaming in is rendered by the box, and only while it streams.
         let rendered = m.landing.blocks().iter().map(|(sha, _)| {
             hold(
                 Hold::Block(sha.clone()),
@@ -726,6 +738,7 @@ impl Program for Conversation {
         let transcript = transcript(m);
         let compose = composer::view(
             &m.composer,
+            names(m),
             &m.context.reach,
             m.context.keys,
             composer::Affords {
@@ -734,18 +747,21 @@ impl Program for Conversation {
             },
         )
         .map(Msg::Composer);
-        match &m.at {
-            At::Panel { about } => {
+        match &m.stands {
+            Stands::Panel(about) => {
+                let card = payload(m).and_then(|p| subject(m, p).map(|row| card(m, p, row)));
+                let card = card.map(|card| view! { Div "panelcard" [card] });
                 view! { Aside {Class => "panelbody", AriaLabel => "Secretary", Tabindex => "-1"} [
-                    view! { Div "panelheader" [
-                        panel_header(m, about),
+                    view! { Div "panelheader" {Data("head") => "panel"} [
+                        panel_header(m, about.as_ref()),
                         view! { Button {Type => "button", Class => "hidesecretary", AriaLabel => "Hide the secretary"} @click(Msg::Hide) ["Hide"] },
                     ] },
+                    card,
                     transcript,
                     compose,
                 ] }
             }
-            At::Page { .. } => {
+            Stands::Page => {
                 let chrome = Chrome {
                     class: "conversation",
                     title: title(m),
@@ -886,7 +902,6 @@ fn clock_off(m: &Model) -> Option<Node<Msg>> {
     })
 }
 
-/// The device lets the words of the refused own lines `lines` go: the person acted on them.
 fn acted(lines: Vec<String>) -> Effect {
     Effect::Other(AppEffect::Core {
         ask: Ask::Acted,
@@ -900,7 +915,6 @@ fn drawn_lines(m: &Model) -> Vec<String> {
     payload(m).map(|p| p.lines.clone()).unwrap_or_default()
 }
 
-/// The question the box would ask again, asked again as it was, by its line.
 fn regenerate(m: &Model) -> Vec<Effect> {
     again(m)
         .and_then(|q| line_of(m, q.index))
@@ -1065,7 +1079,6 @@ fn hear_asks(m: &mut Model, reading: Reading<Answer>) -> Vec<Effect> {
     }
 }
 
-/// The lines the shell says are still on their way.
 fn hear_late(m: &mut Model, reading: Reading<Answer>) -> Vec<Effect> {
     if let Reading::Val { v } = read::<Vec<String>>(reading) {
         m.late = v;
@@ -1131,14 +1144,12 @@ fn landed(m: &mut Model, restoring: Option<Restoring>) -> Vec<Effect> {
     effects
 }
 
-/// The shelf follows what is open: the folds, and the details of the cards.
 fn folded(m: &mut Model) -> Vec<Effect> {
     let mut names = m.folds.open_names();
     names.extend(m.cards.open_names());
     m.restore.opened(names)
 }
 
-/// The folds the reader set stand for the rounds and turns the page holds now.
 fn follow_folds(m: &mut Model) {
     let Held::Loaded { grouped, .. } = &m.held else {
         return;
@@ -1268,8 +1279,8 @@ fn windowed(m: &mut Model, reading: Reading<Answer>) -> Vec<Effect> {
     effects
 }
 
-/// The references the window's turns name in words and in their lists, and the landing answer's
-/// blocks in words, each once.
+/// The references the window's turns name in words and in their lists, the landing answer's blocks
+/// in words, and what the panel and the composer's chips are about, each once.
 fn mentioned(m: &Model) -> Vec<Reference> {
     let turns = payload(m).into_iter().flat_map(|p| &p.turns).flat_map(|t| {
         let listed: &[Reference] = match &t.who {
@@ -1281,13 +1292,22 @@ fn mentioned(m: &Model) -> Vec<Reference> {
         mentions(&t.text).into_iter().chain(listed.iter().cloned())
     });
     crate::named::once(
-        turns.chain(
-            m.landing
-                .blocks()
-                .iter()
-                .flat_map(|(_, source)| mentions(source)),
-        ),
+        turns
+            .chain(
+                m.landing
+                    .blocks()
+                    .iter()
+                    .flat_map(|(_, source)| mentions(source)),
+            )
+            .chain(about(m).cloned())
+            .chain(m.composer.mentions()),
     )
+}
+
+/// What the page's references read as: its own cards, and what it has heard of the rest.
+fn names(m: &Model) -> crate::named::Names<'_> {
+    m.known
+        .names(payload(m).map(|p| (p.id.as_str(), p.proposals.as_slice())))
 }
 
 fn rounds_held(m: &Model) -> usize {
@@ -1297,7 +1317,6 @@ fn rounds_held(m: &Model) -> usize {
     }
 }
 
-/// The bytes of the words the `i`-th round held draws, its turns' (`slices::WORDS`).
 fn round_words(held: &Held, i: usize) -> usize {
     match held {
         Held::Loaded { grouped, .. } => grouped.rounds.get(i).map_or(0, |s| {
@@ -1317,7 +1336,6 @@ fn round_words(held: &Held, i: usize) -> usize {
     }
 }
 
-/// Asks the next slice while rounds are left; after the last, moves the box.
 fn drawn(m: &mut Model) -> Vec<Effect> {
     if !m.shown.whole(rounds_held(m)) {
         return Vec::new();
@@ -1486,7 +1504,6 @@ fn away(m: &Model) -> bool {
         && m.sent.is_none()
 }
 
-/// The model's name is only a tooltip.
 fn head(m: &Model) -> Node<Msg> {
     let model = payload(m)
         .map(|p| p.model.clone())
@@ -1513,31 +1530,32 @@ fn head(m: &Model) -> Node<Msg> {
     view! { Div "convhead" [heading, view! { Span "convwrites" [rename] }] }
 }
 
-fn panel_header(m: &Model, about: &str) -> Node<Msg> {
-    let (said, whole) = match &m.held {
-        Held::Loaded { about: said, .. } => match said {
-            About::Asked if about.is_empty() => (String::new(), "Whole conversation →"),
-            About::Asked => (format!("About {about} · "), "Whole conversation →"),
+fn panel_header(m: &Model, about: Option<&Reference>) -> Node<Msg> {
+    let title = about.map(|r| crate::named::words(r, names(m)));
+    let (said, whole) = match (&m.held, title) {
+        (Held::Loaded { .. }, None) => (String::new(), "Whole conversation →"),
+        (Held::Loaded { about: said, .. }, Some(title)) => match said {
+            About::Asked => (format!("About {title} · "), "Whole conversation →"),
             About::Quiet => (
-                format!("Nothing about {about} yet · "),
+                format!("Nothing about {title} yet · "),
                 "whole conversation →",
             ),
             About::Unheard => (
-                format!("Talk about {about} may not be on this device yet · "),
+                format!("Talk about {title} may not be on this device yet · "),
                 "whole conversation →",
             ),
         },
-        Held::Loading | Held::Failed(_) | Held::NotHere(..) | Held::Unheard | Held::Refused(_) => {
-            return view! { Div "frameheader" [] };
-        }
+        (
+            Held::Loading | Held::Failed(_) | Held::NotHere(..) | Held::Unheard | Held::Refused(_),
+            _,
+        ) => return view! { Div "frameheader" [] },
     };
     view! { Div "frameheader" [
         view! { Span [said] },
-        view! { A {Href => "#/secretary/default"} [whole] },
+        link("", Place::conversation(&m.id), whole),
     ] }
 }
 
-/// Whether `by`, the actor an act names, is the person reading.
 fn reader(m: &Model, by: &str) -> bool {
     m.context.actor.as_deref() == Some(by)
 }
@@ -1737,13 +1755,11 @@ fn taken_back(m: &mut Model) -> Vec<Effect> {
     effects
 }
 
-/// Each refusal the person has not acted on, with its words to copy or let go.
 fn refusals(m: &Model) -> Node<Msg> {
     let waiting = payload(m).map_or(&[][..], |p| p.waiting.as_slice());
     refused::view(waiting, Msg::Copy, Msg::Dismissed)
 }
 
-/// Erase on a turn, and its confirm. The turn is drawn erased as the tab's own line folds.
 fn erase(m: &Model, t: &TurnRow) -> Node<Msg> {
     let parts = if m.erasing == Some(t.index) {
         let key = Folded::Erasing(t.index);
@@ -1909,7 +1925,6 @@ fn family(verb: &str) -> &str {
     }
 }
 
-/// `41 s`, `2 min`, `2 min 5 s`.
 fn elapsed(ms: i64) -> String {
     let seconds = ms / 1000;
     match (seconds / 60, seconds % 60) {
@@ -1990,9 +2005,22 @@ fn receipt(m: &Model, r: &Receipt) -> Node<Msg> {
     view! { P "receipt" {Data("fact") => fact.to_string(), Data("state") => state} [link("", Place::Memory, "Remembered"), ": ", words, tail] }
 }
 
+fn card(m: &Model, p: &ConversationPayload, row: &ProposalRow) -> Node<Msg> {
+    let d = Drawn {
+        conversation: &p.id,
+        row,
+        placed: Placed::Conversation,
+        reach: &m.context.reach,
+        offsets: &m.context.offsets,
+        names: names(m),
+        opened: false,
+    };
+    m.cards.view(d, None, Vec::new(), Msg::Card)
+}
+
 /// Each part by its own key, so an answer's HTML arriving keeps the cards beneath it.
 fn round_parts(m: &Model, p: &ConversationPayload, s: &Round) -> Vec<(String, Node<Msg>)> {
-    let names = m.known.names(Some((&p.id, &p.proposals)));
+    let names = names(m);
     let at = |i: usize| p.turns.iter().find(|t| t.index == i);
     let reply = writes(m);
     let opening = s.opening.and_then(at);
@@ -2043,21 +2071,10 @@ fn round_parts(m: &Model, p: &ConversationPayload, s: &Round) -> Vec<(String, No
     if let Some(a) = answer.filter(|t| !silent(t)) {
         parts.push(("answer".to_owned(), turn(m, names, a, reply, tucked)));
     }
-    for index in &s.proposals {
+    let above = subject(m, p).map(|row| row.index);
+    for index in s.proposals.iter().filter(|i| Some(**i) != above) {
         if let Some(row) = p.proposals.iter().find(|c| c.index == *index) {
-            let d = Drawn {
-                conversation: &p.id,
-                row,
-                placed: Placed::Conversation,
-                reach: &m.context.reach,
-                offsets: &m.context.offsets,
-                names,
-                opened: false,
-            };
-            parts.push((
-                format!("p{index}"),
-                m.cards.view(d, None, Vec::new(), Msg::Card),
-            ));
+            parts.push((format!("p{index}"), card(m, p, row)));
         }
     }
     parts
@@ -2125,18 +2142,18 @@ fn phrase(verb: &str) -> &str {
 }
 
 /// When the question the box is answering was sent: its stored instant, in epoch milliseconds.
+/// The box's stream can say it thinks before the window read holds that question, and the last
+/// question held is then an older one, already answered.
 fn asked_at(m: &Model) -> Option<i64> {
-    payload(m)?
-        .turns
+    let p = payload(m).filter(|p| owed_by_the_box(p) != ConversationState::Idle)?;
+    p.turns
         .iter()
         .rfind(|t| matches!(t.who, Speaker::Person { .. }) && t.attempt == Attempt::Current)
         .and_then(|t| zone::ms(&t.at))
 }
 
 fn place(m: &Model) -> Node<Msg> {
-    let names = m
-        .known
-        .names(payload(m).map(|p| (p.id.as_str(), p.proposals.as_slice())));
+    let names = names(m);
     let writes = writes(m);
     let stop = writes && running(m) && (m.pressed.stopping == Stopping::Sealed || !unsent(m));
     let offered = editable(m);
@@ -2244,7 +2261,7 @@ fn transcript(m: &Model) -> Node<Msg> {
                 problem.clone(),
                 None,
                 unplaced,
-                p.first > 0,
+                older(m, p),
                 Some(rounds(
                     m,
                     p,
@@ -2293,7 +2310,6 @@ fn answered_said(m: &mut Model, spoken: Spoken, refused: Option<String>) -> Vec<
         });
         return effects;
     }
-    // A question kept in the tab: its words leave the box now.
     let outs = m.composer.sealed();
     let mut effects = composed(m, outs);
     match payload_turn(m, &spoken.text) {
@@ -2367,17 +2383,14 @@ mod tests {
         window_waiting(turns, &json!([]))
     }
 
-    /// [`window`], with `waiting` the payload's own lines the box has not taken yet.
     fn window_waiting(turns: usize, waiting: &serde_json::Value) -> Msg {
         window_in(turns, waiting, "idle")
     }
 
-    /// [`window_waiting`] in conversation state `state`, its last turn queued where it is not idle.
     fn window_in(turns: usize, waiting: &serde_json::Value, state: &str) -> Msg {
         window_again(turns, waiting, state, &serde_json::Value::Null)
     }
 
-    /// [`window_in`], `again` the turn the box would ask again.
     fn window_again(
         turns: usize,
         waiting: &serde_json::Value,
@@ -2387,7 +2400,6 @@ mod tests {
         window_with_files(turns, waiting, state, again, 0)
     }
 
-    /// [`window_again`], the last turn holding `files` files.
     fn window_with_files(
         turns: usize,
         waiting: &serde_json::Value,
@@ -2531,6 +2543,10 @@ mod tests {
             let mut rt = page();
             let (drawn, _) = drawn_whole(&mut rt, window_in(2, &waiting, "queued"));
             assert_eq!(drawn.contains("Thinking"), thinks, "{waiting}: {drawn}");
+            // The stream says the box thinks: a clock already drawn stands, and none starts.
+            let thinking = said(&json!({"kind": "state", "state": "thinking"}));
+            let (drawn, _) = drawn_whole(&mut rt, thinking);
+            assert!(!drawn.contains("Thinking"), "{waiting}: {drawn}");
         }
 
         let nine = format!("{:064x}", 9);
@@ -2638,7 +2654,6 @@ mod tests {
             .collect()
     }
 
-    /// The names of the lines of `turns` turns, as [`window_in`] draws them.
     fn drawn(turns: usize) -> Vec<String> {
         (0..turns).map(|i| format!("{i:064x}")).collect()
     }
@@ -2832,12 +2847,10 @@ mod tests {
         effects.iter().any(|e| matches!(e, Effect::Scroll { .. }))
     }
 
-    /// Whether the page waits for a frame to draw its next slice.
     fn slicing(rt: &Runtime<Conversation>) -> bool {
         rt.active().get(&Slot::Asked(Ask::Slice)).is_some()
     }
 
-    /// `msg` stepped, and every slice it asks for answered: what the page asks once it is drawn.
     fn stepped(rt: &mut Runtime<Conversation>, msg: Msg) -> Vec<Effect> {
         let mut out = rt.step(msg).1;
         while slicing(rt) {
@@ -2873,7 +2886,6 @@ mod tests {
         };
         let at = At::Page {
             id: "c".to_owned(),
-            refs: Vec::new(),
             focus: false,
             at: None,
         };
@@ -2899,35 +2911,36 @@ mod tests {
         assert_eq!(grown.subs, Vec::new(), "a turn more asks nothing again");
     }
 
+    fn said(frame: &serde_json::Value) -> Msg {
+        Msg::Host(Box::new(Input::Heard {
+            whose: viewtree::Whose::Outside,
+            at: None,
+            id: String::new(),
+            ask: Stream::Conversation,
+            frame: frame.to_string(),
+        }))
+    }
+
     /// A block of the answer streaming in is rendered by the box while the answer streams, and is
     /// read no more once the answer is whole.
     #[test]
     fn a_block_is_read_only_while_its_answer_streams() {
         let mut rt = page();
-        let said = |frame: serde_json::Value| {
-            Msg::Host(Box::new(Input::Heard {
-                whose: viewtree::Whose::Outside,
-                at: None,
-                id: String::new(),
-                ask: Stream::Conversation,
-                frame: frame.to_string(),
-            }))
-        };
         let block = Slot::Held(Hold::Block("s".to_owned()));
-        rt.send(said(json!({"kind": "delta", "text": "a\n\n"})));
+        rt.send(said(&json!({"kind": "delta", "text": "a\n\n"})));
         assert_eq!(
             rt.active().get(&block),
             None,
             "an open block is not rendered"
         );
         rt.send(said(
-            json!({"kind": "block", "n": 0, "sha": "s", "source": "a\n\n"}),
+            &json!({"kind": "block", "n": 0, "sha": "s", "source": "a\n\n"}),
         ));
         assert!(matches!(
             rt.active().get(&block),
             Some(runtime::Sub::Hold { .. })
         ));
-        rt.send(said(json!({"kind": "turn"})));
+        rt.send(said(&json!({"kind": "turn"})));
         assert_eq!(rt.active().get(&block), None, "a whole answer reads none");
     }
 

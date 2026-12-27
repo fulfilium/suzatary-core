@@ -1,17 +1,17 @@
 use std::collections::BTreeSet;
 
+use clocked::{Events, Machine, Readout, Tick};
 use prodrome_fpl::observe::Observation;
 use serde::{Deserialize, Serialize};
 use suzatary_api::wire::{FoldPayload, NextChange, Order};
 use suzatary_todo::wire::todo::{Entry, Fulfillment};
 use ts_rs::TS;
-use viewtree::machine::Machine;
 
 use crate::link::Link;
 use crate::zone::{Offset, ms, next_day_ms};
 
 mod stale;
-use stale::Banner;
+pub(crate) use stale::Banner;
 
 /// The open chain's fold on screen, which the host steps with each reading as it lands
 /// (`web/src/app/store.ts`): nothing yet, or one reading's rows, each value as the screen
@@ -19,7 +19,7 @@ use stale::Banner;
 #[derive(Debug, Clone, Default, PartialEq, Serialize, TS)]
 #[serde(tag = "type")]
 #[ts(rename = "OnscreenFold")]
-pub(crate) enum Fold {
+pub enum Fold {
     #[default]
     Unloaded,
     Shown {
@@ -80,7 +80,7 @@ pub(crate) enum Freshness {
 #[derive(Debug, Clone, PartialEq, Deserialize, TS)]
 #[serde(tag = "type")]
 #[ts(rename = "OnscreenEvent")]
-pub(crate) enum Event {
+pub enum Event {
     Box {
         chain: String,
         payload: FoldPayload,
@@ -148,11 +148,28 @@ impl Wake {
 }
 
 impl Machine for Fold {
-    type Event = Event;
-    type Question = Question;
-    type Answer = Answer;
+    type Clock = Events;
+    type In<'t> = Event;
+    /// `None` when nothing changes, so the host wakes nobody.
+    type Out = Option<Fold>;
 
-    fn step(&self, e: Event) -> Option<Fold> {
+    fn step(&mut self, _: Tick<Events>, e: Event) -> Option<Fold> {
+        let moved = self.after(e)?;
+        self.clone_from(&moved);
+        Some(moved)
+    }
+}
+
+impl Readout for Fold {
+    type Reading = Fold;
+
+    fn reading(&self) -> Fold {
+        self.clone()
+    }
+}
+
+impl Fold {
+    fn after(&self, e: Event) -> Option<Fold> {
         match e {
             Event::Box {
                 chain,
@@ -239,15 +256,6 @@ impl Machine for Fold {
         }
     }
 
-    fn ask(&self, asked: &Question) -> Answer {
-        match asked {
-            Question::Wake { now, offsets } => Answer::Wake(self.wake(*now, offsets)),
-            Question::Banner { link, offsets } => Answer::Banner(self.banner(link.live(), offsets)),
-        }
-    }
-}
-
-impl Fold {
     fn show(&self, entries: Vec<Entry>, at: String, now: Now, order: Order) -> Option<Fold> {
         if self.replaced_by(&now.reader, order) {
             Some(shown(entries, at, By::Now(now)))
@@ -284,7 +292,7 @@ impl Fold {
     /// When what is shown next moves: the core's next change, or the owner's next midnight, for
     /// what is printed to the day. A cached fold does not know the first, and the box's answer replaces it.
     #[must_use]
-    pub(crate) fn wake(&self, now: i64, offsets: &[Offset]) -> Wake {
+    pub fn wake(&self, WakeAsk { now, offsets }: WakeAsk) -> Wake {
         match self {
             Fold::Unloaded => Wake::Never,
             Fold::Shown { by, .. } => {
@@ -298,7 +306,7 @@ impl Fold {
                     By::Now(Now { next: None, .. }) | By::Cached { .. } => Wake::Never,
                 };
                 let midnight = Wake::At {
-                    ms: next_day_ms(offsets, now),
+                    ms: next_day_ms(&offsets, now),
                     exact: true,
                 };
                 core.meet(midnight)
@@ -354,31 +362,19 @@ fn shown(entries: Vec<Entry>, at: String, by: By) -> Fold {
     Fold::Shown { entries, at, by }
 }
 
-/// What the host asks of the fold on screen: when it next moves, and whether the page says it
-/// is old.
 #[derive(Debug, Clone, Deserialize, TS)]
-#[serde(tag = "type")]
-#[ts(rename = "OnscreenQuestion")]
-pub(crate) enum Question {
-    Wake {
-        #[ts(type = "number")]
-        now: i64,
-        offsets: Vec<Offset>,
-    },
-    Banner {
-        link: Link,
-        offsets: Vec<Offset>,
-    },
+pub struct WakeAsk {
+    #[ts(type = "number")]
+    now: i64,
+    offsets: Vec<Offset>,
 }
 
-/// Printed as its case's value alone.
-#[derive(Debug, Clone, Serialize, TS)]
-#[serde(untagged)]
-#[ts(rename = "OnscreenAnswer")]
-pub(crate) enum Answer {
-    Wake(Wake),
-    Banner(Banner),
+#[derive(Debug, Clone, Deserialize, TS)]
+pub struct BannerAsk {
+    pub(crate) link: Link,
+    pub(crate) offsets: Vec<Offset>,
 }
+
 #[cfg(test)]
 mod tests {
     // The fold on screen over runs of the five events the host hands in, each reading about now
@@ -551,7 +547,7 @@ mod tests {
     }
 
     fn apply(f: Fold, a: &Act) -> Fold {
-        match f.step(hand(&f, a)) {
+        match f.after(hand(&f, a)) {
             None => f,
             Some(g) => g,
         }
@@ -602,7 +598,7 @@ mod tests {
     /// One step of a run as the rules say it: what each event may replace, and that a stale or a
     /// reset fold is not moved again by the same event.
     fn one_step(f: &Fold, a: &Act) -> Result<(), TestCaseError> {
-        let stepped = f.step(hand(f, a));
+        let stepped = f.after(hand(f, a));
         let after = match &stepped {
             None => f.clone(),
             Some(g) => g.clone(),
@@ -611,13 +607,13 @@ mod tests {
             Act::Reset => {
                 prop_assert_eq!(&after, &Fold::Unloaded);
                 prop_assert_eq!(stepped.is_none(), *f == Fold::Unloaded);
-                prop_assert_eq!(after.step(Event::Reset), None);
+                prop_assert_eq!(after.after(Event::Reset), None);
             }
             Act::Stale => {
                 prop_assert_eq!(rows(&after), rows(f));
                 prop_assert!(!fresh(&after));
                 prop_assert_eq!(stepped.is_none(), !fresh(f));
-                prop_assert_eq!(after.step(Event::Stale), None);
+                prop_assert_eq!(after.after(Event::Stale), None);
             }
             Act::Cached(..) => {
                 prop_assert_eq!(
@@ -780,13 +776,22 @@ mod tests {
             }),
         };
         assert_eq!(
-            next.wake(at, &[]),
+            next.wake(WakeAsk {
+                now: at,
+                offsets: vec![]
+            }),
             Wake::At {
                 ms: at + 2 * 3_600_000,
                 exact: true
             }
         );
-        assert_eq!(Fold::Unloaded.wake(at, &[]), Wake::Never);
+        assert_eq!(
+            Fold::Unloaded.wake(WakeAsk {
+                now: at,
+                offsets: vec![]
+            }),
+            Wake::Never
+        );
     }
 
     /// New York's fall-back on 2026-11-01 at 06:00 UTC, and a zone 13:45 ahead.
@@ -817,7 +822,7 @@ mod tests {
         fn a_shown_fold_wakes_at_the_owners_midnight(zone in 0usize..3, t in 1_790_000_000_000i64..1_800_000_000_000) {
             let offsets = &zones()[zone];
             let f = apply(Fold::Unloaded, &Act::Box("1", vec![], 1));
-            let Wake::At { ms: next, exact: true } = f.wake(t, offsets) else {
+            let Wake::At { ms: next, exact: true } = f.wake(WakeAsk { now: t, offsets: offsets.clone() }) else {
                 return Err(TestCaseError::fail("a shown fold wakes"));
             };
             let day = |at: i64| crate::zone::day_ms(offsets, at);

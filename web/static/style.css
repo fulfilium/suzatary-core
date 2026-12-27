@@ -555,7 +555,6 @@ pre,
 .codingurl,
 .codingfiles code,
 .codinglink code,
-.composechip,
 .whytree,
 .diffline,
 .rowtitle,
@@ -3158,7 +3157,6 @@ h1[tabindex="-1"]:focus {
   color: var(--note);
 }
 
-/* A reference is drawn as its text form, the one the box stores, in monospace because it is a spelling. */
 /* A held value's placeholder: kind and last digits, and Show, which reveals it in place. */
 .heldvalue {
   display: inline-flex;
@@ -3222,7 +3220,7 @@ h1[tabindex="-1"]:focus {
 }
 
 .reflink {
-  font: var(--t-code);
+  font: var(--t-note);
   color: var(--act);
   text-decoration: none;
   display: inline-flex;
@@ -3476,12 +3474,19 @@ h1[tabindex="-1"]:focus {
 .composechip {
   display: inline-flex;
   align-items: center;
+  max-width: 100%;
   gap: var(--s-near);
   padding: var(--s-0h) var(--s-near) var(--s-0h) var(--s-with);
   border: 1px solid var(--act);
   border-radius: var(--r-round);
   background: var(--mark);
-  font: var(--t-code);
+  font: var(--t-note);
+}
+
+.chipwords {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* REMOVABLE, because a chip attached by a link is a decision the reader did not
@@ -4564,10 +4569,10 @@ h1[tabindex="-1"]:focus {
   max-width: 70ch;
 }
 
-/* --- the secretary beside a page (`#/aside`, `chat/aside.ts`): ONE CONTROL PER ACT. Show
+/* --- the secretary beside a page (`#/aside`, `app/pages/src/conversation.rs`): ONE CONTROL PER ACT. Show
    is the header's door, at every width: on a page about one thing under either chrome, on a
    page of many things under the wide one; hide is the secretary's own, in its header. Which
-   is drawn is the say's (`aside.of`), never a rule here. ---- */
+   is drawn is the say's (`dock::of`), never a rule here. ---- */
 /* At the header's end, just before the live mark, which stands at the end whether the door is drawn
    or not: the door takes the header's free room where it is drawn, and the mark where it is not.
    Drawn only where the secretary is not, one line tall as the brand is, so the header is as tall
@@ -4602,8 +4607,8 @@ h1[tabindex="-1"]:focus {
   inset: calc(var(--s-near) - var(--s-2h) - env(safe-area-inset-top)) 0 calc(var(--s-near) - var(--s-with)) 0;
 }
 
-/* The frame header — "About <reference> · " (or, on the empty-slice
-   fallback, "Nothing about <reference> yet · ") beside a link to the whole
+/* The frame header: "About <title> · " (or, on the empty-slice
+   fallback, "Nothing about <title> yet · ") beside a link to the whole
    conversation — only beside a page; the conversation's own page never draws it,
    because the page already IS the whole conversation. */
 .frameheader {

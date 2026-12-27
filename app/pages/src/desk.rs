@@ -334,11 +334,10 @@ impl Model {
     /// The tree an address reads against these tiles, unless it is the address of the tree the
     /// desk holds, whose tiles then stay as they are.
     fn read(&self, url: &str) -> Tiles<Route> {
-        let url = forwarded(url);
         let tiles = if url == self.address() {
             self.tiles.clone()
         } else {
-            tiles::parse(bare(&url), &self.tiles)
+            tiles::parse(bare(url), &self.tiles)
         };
         settled(tiles, &self.dock)
     }
@@ -350,8 +349,8 @@ impl Model {
     fn requested(&self, r: Requested<String, Origin>) -> Navigate<String> {
         let Requested { from, to } = r;
         let (push, href) = match to {
-            Navigate::Push { url } => (true, forwarded(&url)),
-            Navigate::Replace { url } => (false, forwarded(&url)),
+            Navigate::Push { url } => (true, url),
+            Navigate::Replace { url } => (false, url),
         };
         let leaf = match from {
             Origin::Tile { key } => self.tiles.by_key(key),
@@ -435,22 +434,6 @@ impl Model {
 /// An address without its `#`, as the layout reads it.
 fn bare(url: &str) -> &str {
     url.strip_prefix('#').unwrap_or(url)
-}
-
-/// `url` with its head forwarded (`Route::forwarded`): the head is the text before the last `~`
-/// where the text after it starts as a tree does, else the whole.
-fn forwarded(url: &str) -> String {
-    let (head, tree) = match url.rfind('~') {
-        Some(k) if url[k + 1..].starts_with(['|', '-']) => (&url[..k], &url[k..]),
-        Some(_) | None => (url, ""),
-    };
-    let route = Route::parse(head);
-    let moved = route.clone().forwarded();
-    if moved == route {
-        url.to_owned()
-    } else {
-        format!("{}{tree}", moved.href())
-    }
 }
 
 /// The tree's print, `#` first, without the secretary beside the pages unless it has the focus.

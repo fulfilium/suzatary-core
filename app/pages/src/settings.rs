@@ -562,7 +562,6 @@ fn again() -> Effect {
 fn focused(id: &str) -> String {
     Place::Conversation {
         id,
-        reference: "",
         focus: true,
         at: None,
     }

@@ -253,7 +253,6 @@ impl Find {
                             title,
                             Then::Go(Route::Conversation {
                                 id: c.id.clone(),
-                                refs: Vec::new(),
                                 focus: false,
                                 at: None,
                             }),

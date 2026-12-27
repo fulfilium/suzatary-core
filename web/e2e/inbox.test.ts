@@ -7,7 +7,7 @@
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 
-import { atTheTerminal, fold, INBOX_HELD, openInbox, PHONE, PROPOSED_BASE, rerunTriage, SIGNED_POST, suite, tapAtTheFoot, tapped, updatesPicture, WRITE_BASE, converse } from "./harness";
+import { atTheTerminal, fold, INBOX_HELD, openInbox, PHONE, PROPOSED_BASE, rerunTriage, SIGNED_POST, statePicture, suite, tapAtTheFoot, tapped, updatesPicture, WRITE_BASE, converse } from "./harness";
 import cast from "../test/cast";
 
 const { proposed } = cast.world;
@@ -418,4 +418,80 @@ app.scene("a card read while the box is away says so in the page's words, and ha
   await app.page.waitFor(`document.querySelector('${card} .act-send') !== null`, { timeout: 45000 });
   assert.equal(await app.page.evaluate<boolean>(`window.e2eSameDocument === true`), true);
   await dismissed(card, "e2e cleanup");
+});
+
+// The page that opens is the talk about the card: the card with its buttons, then what was said of it. A question asked
+// there is about the card, the second as the first, and the way back is the Inbox at the card.
+app.scene("Reply on a card opens the talk about it in the Inbox tab, and Back returns to the card", async () => {
+  await app.resize(PHONE);
+  // Its own card: one that an earlier scene answered is not made again.
+  const id = await converse(app.page, WRITE_BASE, "propose what the trip needs");
+  await app.page.waitFor(`document.querySelector('.proposal[data-proposal="0"]') !== null`, { timeout: 20000 });
+  await openInbox(app.page, WRITE_BASE);
+  const reply = `.inboxpage .proposal[data-conversation="${id}"] .act-replyto`;
+  await app.page.waitFor(`document.querySelector('${reply}') !== null`, { timeout: 10000 });
+  await app.page.evaluate(`document.querySelector('${reply}').scrollIntoView({ block: "center" })`);
+  const top = `(document.querySelector('${reply}')?.getBoundingClientRect().top ?? NaN)`;
+  const read = await app.page.evaluate<number>(top);
+  const tab = `document.querySelector(".tabbar [aria-current='page']")?.textContent ?? ""`;
+  const asked = (words: string): string =>
+    `[...document.querySelectorAll(".panelbody .turn-person .turntext")].some((t) => t.textContent.includes(${JSON.stringify(words)}))`;
+  const ask = async (words: string): Promise<void> => {
+    await app.page.waitFor(`document.querySelector("#compose")?.value === ""`);
+    await app.page.type("#compose", words);
+    await tapped(app.page, ".composesend");
+    await app.page.waitFor(asked(words), { timeout: 20000 });
+  };
+  await statePicture(app.page, "cardtalk", "inbox");
+
+  await tapped(app.page, reply);
+  await app.page.waitFor(`document.querySelector(".panelcard .proposal .act-confirm") !== null`, { timeout: 15000 });
+  assert.match(await app.page.evaluate<string>(tab), /Inbox/, "the tab is the one the card was read in");
+  assert.match(await app.page.evaluate<string>(`document.querySelector(".panelbody .frameheader").textContent`), /^About Proposed changes/);
+  assert.equal(await app.page.evaluate<number>(`document.querySelectorAll(".panelbody .proposal").length`), 1, "the card is drawn once");
+  await app.page.evaluate(`scrollTo(0, 0)`);
+  await statePicture(app.page, "cardtalk", "none");
+
+  const release = await app.page.holdRequests(["/objects"]);
+  await ask("why these two together");
+  await statePicture(app.page, "cardtalk", "sent");
+  await release();
+  await app.page.waitFor(`[...document.querySelectorAll(".panelbody .turn-model")].length > 1`, { timeout: 20000 });
+  await statePicture(app.page, "cardtalk", "answered");
+
+  await app.page.failRequests(["/api/", "/events"]);
+  await ask("and the second one");
+  await app.page.waitFor(`[...document.querySelectorAll(".panelbody .turnwaits")].some((said) => /^Not sent: the box cannot be reached/.test(said.textContent))`, { timeout: 30000 });
+  await statePicture(app.page, "cardtalk", "offline");
+  // The notice stands above the page and takes room there, so the page goes back to its place under it.
+  await app.page.network({ offline: true, latency: 0, downloadThroughput: 0, uploadThroughput: 0 });
+  await app.page.waitFor(`!document.getElementById("stale").hidden`, { timeout: 15000 });
+  await app.page.evaluate(`history.back()`);
+  await app.page.waitFor(`Math.abs(${top} - ${String(read)}) < 4`, { timeout: 15000 });
+  assert.match(await app.page.evaluate<string>(tab), /Inbox/);
+  await app.page.network(null);
+  await app.page.resumeRequests();
+  await app.page.waitFor(`document.getElementById("stale").hidden`, { timeout: 30000 });
+
+  await app.resize([1440, 900]);
+  await app.page.evaluate(`document.querySelector('${reply}').scrollIntoView({ block: "center" })`);
+  const wide = await app.page.evaluate<number>(top);
+  await tapped(app.page, reply);
+  await app.page.waitFor(`document.querySelectorAll(".panelbody .turn-model").length > 2`, { timeout: 30000 });
+  const beside = await app.page.evaluate<number>(top);
+  assert.ok(Math.abs(beside - wide) < 4, `the card stays where it was read: ${String(wide)}, then ${String(beside)}`);
+  await statePicture(app.page, "cardtalk", "wide");
+
+  await app.resize(PHONE);
+  await app.page.refuseObjects(["/objects"], "this device may not ask here");
+  await app.page.waitFor(`document.querySelector("#compose")?.value === ""`);
+  await app.page.type("#compose", "and a third");
+  await app.page.evaluate(`[...document.querySelectorAll(".panelbody .turn-person")].at(-1).scrollIntoView({ block: "center" })`);
+  await tapped(app.page, ".composesend");
+  await app.page.waitFor(`document.querySelector("#toast")?.textContent.includes("this device may not ask here")`, { timeout: 15000 });
+  await app.page.waitFor(`document.querySelector("#compose")?.value === "and a third"`, { timeout: 4000 });
+  await statePicture(app.page, "cardtalk", "refused");
+  await app.page.resumeRequests();
+  await openInbox(app.page, WRITE_BASE);
+  await dismissed(`.inboxpage .proposal[data-conversation="${id}"]`, "e2e cleanup");
 });

@@ -16,7 +16,7 @@ use prosopon::answered;
 use viewtree::Answer;
 
 /// The path's word for the owner's day now; the box resolves it.
-pub const TODAY: &str = "today";
+pub(crate) const TODAY: &str = "today";
 
 #[derive(Debug, Clone, FromJson, TS)]
 #[ts(rename = "BriefingAt")]
@@ -114,7 +114,6 @@ impl Briefing {
             } => {
                 let reply = Place::Conversation {
                     id: conversation,
-                    reference: "",
                     focus: false,
                     at: None,
                 };

@@ -2,7 +2,7 @@
 // lands and keeps the last fold answered, for readers that read it at once. Events handed in before the module loads
 // are stepped, in order, once it has.
 
-import type { OnscreenEvent, OnscreenFold, OnscreenQuestion, StaleBanner, StreamLink, Wake } from "../wire/generated/pages"
+import type { BannerAsk, OnscreenEvent, OnscreenFold, StaleBanner, StreamLink, Wake, WakeAsk } from "../wire/generated/pages"
 import source from "../algebra/source"
 import loaded from "../pages/loaded"
 import rehearsal from "../pages/rehearsal"
@@ -25,8 +25,8 @@ const early: onscreen.Event[] = []
 
 const step = (f: onscreen.Fold, e: onscreen.Event): onscreen.Fold => {
   if (machine === null) return (early.push(e), f)
-  const moved = machine.step(JSON.stringify(e))
-  return moved === undefined ? f : JSON.parse(moved)
+  const moved: onscreen.Fold | null = JSON.parse(machine.step(JSON.stringify(e)))
+  return moved === null ? f : moved
 }
 
 export const store = source.create<onscreen.Fold, onscreen.Event>(onscreen.UNLOADED, step)
@@ -36,12 +36,10 @@ void loaded.ready.then(glue => {
   for (const e of early.splice(0)) store.dispatch(e)
 })
 
-const asked = <A>(m: Machine, q: OnscreenQuestion): A => JSON.parse(m.ask(JSON.stringify(q)))
-
 // When the fold shown next moves, in the owner's zone; never before the module has stepped one.
 export const wake = (now: number, zone: time.Zone): Wake =>
-  machine === null ? { type: "Never" } : asked(machine, { type: "Wake", now, offsets: [...rehearsal.offsetsOf(zone)] })
+  machine === null ? { type: "Never" } : JSON.parse(machine.wake(JSON.stringify({ now, offsets: [...rehearsal.offsetsOf(zone)] } satisfies WakeAsk)))
 
 // Whether the page says the fold on screen is old, given the stream's link; a fold nobody has stepped says nothing.
 export const banner = (link: StreamLink, zone: time.Zone): StaleBanner =>
-  machine === null ? { type: "Hidden" } : asked(machine, { type: "Banner", link, offsets: [...rehearsal.offsetsOf(zone)] })
+  machine === null ? { type: "Hidden" } : JSON.parse(machine.banner(JSON.stringify({ link, offsets: [...rehearsal.offsetsOf(zone)] } satisfies BannerAsk)))
