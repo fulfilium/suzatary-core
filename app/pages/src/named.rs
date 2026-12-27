@@ -253,13 +253,15 @@ impl<'a> Named<'a> {
         };
         found.unwrap_or_else(|| Named::NotHeld {
             text: match r {
-                // A card's reference is an internal number, so it is never drawn.
+                // The number of a card and the hash of a message say nothing to a person.
                 Reference::Proposal(_) => "Proposal".to_owned(),
+                Reference::Mail { .. } => "A message".to_owned(),
+                Reference::Thread { .. } => "A mail thread".to_owned(),
+                Reference::Briefing { date } => {
+                    format!("Briefing of {}", suzatary_base::offsets::day_words(*date))
+                }
                 Reference::Todo(_)
-                | Reference::Mail { .. }
-                | Reference::Thread { .. }
                 | Reference::Global(_)
-                | Reference::Briefing { .. }
                 | Reference::Batch { .. }
                 | Reference::Target(_) => r.to_string(),
             },
@@ -382,7 +384,7 @@ mod tests {
                 state: None,
             }
         );
-        assert_eq!(run(&ffffff, known.names(None)).words, "mail:ffffff");
+        assert_eq!(run(&ffffff, known.names(None)).words, "A message");
         let drawn = format!("{:?}", link::<()>(&r, "reflink", known.names(None)));
         assert!(drawn.contains("/mail/0a1b2c3d"), "{drawn}");
     }
