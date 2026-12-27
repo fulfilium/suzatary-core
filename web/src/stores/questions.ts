@@ -384,7 +384,8 @@ export namespace questions {
       // The box holds a tap before it performs it, and performs it before it answers it; an ask or a question stays open
       // until its answer.
       const open = stores.unanswered(time.moment())
-      // A held tap has no object to let go of or to hand over, so its row in the journal is its name.
+      // A held tap has no object to let go of or to hand over, so its row in the journal is its name. The
+      // decisions also name each object said to be made here that no store holds yet.
       const waiting = [...held.filter(h => !over(h)).map(h => h.name), ...stores.decisions.unsettled(), ...open.filter(n => !refused.has(n))]
       return { waiting, refused: [...refused] }
     }

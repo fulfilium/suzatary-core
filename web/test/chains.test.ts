@@ -10,11 +10,13 @@ import assert from "node:assert/strict"
 
 import { objectsOf } from "../src/stores/core"
 import questions from "../src/stores/questions"
+import remote from "../src/stores/remote"
 import type { PostedObjects, ReceiptPayload, StoredObject } from "../src/wire/generated/wire"
 import type { TodoWrite } from "../src/wire/generated/pages"
 import { core, spelled, wrote } from "./core"
 import { fakeIndexedDB } from "./fakeidb"
 import { forAllAsync } from "./gen"
+import writes from "../src/prosopon/writes"
 import toast from "../src/prosopon/toast"
 import heads from "../src/prodrome/heads"
 import { chainContentOf, chainSkeletonOf, entriesOf, headsOf, heldChain, holdAll } from "./held"
@@ -422,6 +424,54 @@ test("a device whose log was emptied under a running tab reads the box whole aga
   assert.deepEqual([sealings(9300), sealings(9301)], [1, 1])
   assert.equal(await read(reloaded), cold(), "the reload reads what a cold core reads of the box")
   await settled()
+})
+
+// The page drops a write from what its readings may still say once one of them holds it, or refuses it, and does not list it
+// as waiting. A refusal the box sends later is then news to the page, which holds it back, and the person is not told.
+test("a reading made after an act's object is named and before the device keeps it says that the act waits, until the box takes it", async () => {
+  const device = fakeIndexedDB()
+  held = [...start]
+  down = false
+  const { port1, port2 } = new MessageChannel()
+  const said: string[] = []
+  const serve = questions.serve(core, s => {
+    if (s.type !== "Wrote") return
+    said.push(...s.names)
+    s.names.forEach(writes.wrote)
+  })
+  questions.listen(port1, Promise.resolve(serve))
+  const page = remote.over(port2)
+  port1.start()
+  port2.start()
+  try {
+    await page.ask({ type: "Served", chains: ["life"] }, "Page")
+    await page.ask({ type: "Exchange", chain: "life" }, "Page")
+    // What each of the page's two readings says of the names said so far: those it was read with, and those it lists as waiting.
+    const readings = async (): Promise<readonly { readonly read: readonly string[]; readonly waiting: readonly string[] }[]> => {
+      const unsent = await page.stood({ type: "Unsent", chain: "life" }, "Shell")
+      const list = await page.stood({ type: "List", chain: "life", at: AT }, "Page")
+      assert.ok(list.v.type === "Read")
+      const of = (names: readonly string[]): readonly string[] => said.filter(n => names.includes(n))
+      return [remote.readAt(unsent.at, unsent.v), remote.readAt(list.at, list.v.unsent)].map(at => ({ read: of(at.read["tab"] ?? []), waiting: of(at.waiting) }))
+    }
+    device.failing = key => key.startsWith("chain/life/")
+    const write = lifecycle(9450)
+    await page.ask({ type: "Decide", chosen: { type: "Write", to: { chain: "life", zone: "UTC" }, write }, at: AT, actor: "owner", holdMs: 0 }, "Page")
+    await page.ask({ type: "Exchange", chain: "life" }, "Page")
+    assert.equal(sealings(9450), 0, "the device kept no object of the act")
+    const unkept = await readings()
+    assert.ok(said.length > 0, "the act's object is named")
+    for (const r of unkept) assert.deepEqual(r, { read: said, waiting: said })
+    device.failing = () => false
+    await page.ask({ type: "Exchange", chain: "life" }, "Page")
+    await page.ask({ type: "Exchange", chain: "life" }, "Page")
+    assert.equal(sealings(9450), 1)
+    for (const r of await readings()) assert.deepEqual(r, { read: said, waiting: [] })
+  } finally {
+    await page.ask({ type: "Shown", on: false }, "Page")
+    port1.close()
+    port2.close()
+  }
 })
 
 test("an act whose object the device cannot keep stays kept as decided, and is posted once when it can", async () => {

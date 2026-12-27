@@ -335,7 +335,7 @@ test("a decision spelled whole is spelled once more, and only once, when one of 
   assert.deepEqual(w.rows().map(e => e.spelled.map(s => s.name)), [[...w.log.own.keys()]])
 })
 
-test("a decision is told as waiting until its row goes, also where the store did not keep its objects or already holds them", async () => {
+test("a decision is told as waiting until its row goes, and beside it each object it names until the store holds that object", async () => {
   const w = quiet(4)
   const t = new Tab(w)
   const id = await choose(t)
@@ -345,9 +345,12 @@ test("a decision is told as waiting until its row goes, also where the store did
     if (told.length === 1) throw new Error("the disk is full")
   }
   assert.deepEqual(await t.of.settle(TOPIC), { spelled: 0, again: true })
-  assert.deepEqual(t.of.unsettled(), [id])
+  const named = (): readonly string[] => w.rows().flatMap(e => e.spelled.map(s => s.name))
+  const first = named()
+  assert.equal(first.length, 1)
+  assert.deepEqual(t.of.unsettled(), [id, ...first])
   assert.deepEqual(await t.of.settle(TOPIC), { spelled: 1, again: false })
-  assert.deepEqual(told, [[id], [id]])
+  assert.deepEqual(told, [[id, ...first], [id, ...named()]])
   assert.deepEqual(t.of.unsettled(), [id])
   t.post()
   w.deliver()

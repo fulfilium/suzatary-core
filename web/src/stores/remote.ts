@@ -7,12 +7,18 @@ import once from "../algebra/once"
 import type questions from "./questions"
 import lanes from "../prodrome/lanes"
 import writes from "../prosopon/writes"
+import type { UnsentRead } from "../wire/generated/pages"
 import type { At } from "../wire/generated/viewtree"
 
 export namespace remote {
   // `named` is this tab's writes known before the store was read: it only grows, so it held them, and those it lists as waiting.
   // The state a store was read at: a write that neither waits nor was refused is one the box took.
   export const writesAt = (named: readonly string[], waiting: readonly string[], refused: readonly string[]): At => ({ read: { tab: [...named, ...waiting] }, waiting: [...waiting], refused: [...refused] })
+
+  // The state the unsent writes `u` were read at: what the worker held when it was asked, and what `u` itself says waits or was
+  // refused since.
+  export const readAt = ({ read, waiting, refused }: At, u: UnsentRead): At =>
+    writesAt(read["tab"] ?? [], [...waiting, ...u.acts.map(a => a.name)], [...refused, ...u.refused.map(r => r.name)])
 
   // An answer beside the state it was read at.
   export type Stood<V> = { readonly v: V; readonly at: At }
