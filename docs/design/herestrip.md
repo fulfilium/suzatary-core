@@ -114,59 +114,61 @@ dialog stops a person who is writing. Today's bar pushes the page down under the
 
 ## The pictures
 
+The files are not in the tree. Each link goes to the last commit that has them.
+
 **1. The Inbox.** Nothing runs elsewhere and there is no page to go back to, so the strip is only the small
 circle. Open, it says "Up to date".
 
-<img src="herestrip/1-inbox-light.svg" width="900" alt="The Inbox, light: today, then the strip at the top and at the bottom, shut and open">
-<img src="herestrip/1-inbox-dark.svg" width="900" alt="The Inbox, dark">
+<img src="https://raw.githubusercontent.com/fulfilium/suzatary-core/75c2cbd1fd951e09ac2273c5ab3455605c1c4f54/docs/design/herestrip/1-inbox-light.svg" width="900" alt="The Inbox, light: today, then the strip at the top and at the bottom, shut and open">
+<img src="https://raw.githubusercontent.com/fulfilium/suzatary-core/75c2cbd1fd951e09ac2273c5ab3455605c1c4f54/docs/design/herestrip/1-inbox-dark.svg" width="900" alt="The Inbox, dark">
 
 **2. A talk about a card, opened from the Inbox.** Today the crumb "Inbox" and the button "Hide" both
 leave the talk. The left slot is the one way that remains.
 
-<img src="herestrip/2-talk-light.svg" width="900" alt="A talk about a card, light: Back says Inbox">
-<img src="herestrip/2-talk-dark.svg" width="900" alt="A talk about a card, dark">
+<img src="https://raw.githubusercontent.com/fulfilium/suzatary-core/75c2cbd1fd951e09ac2273c5ab3455605c1c4f54/docs/design/herestrip/2-talk-light.svg" width="900" alt="A talk about a card, light: Back says Inbox">
+<img src="https://raw.githubusercontent.com/fulfilium/suzatary-core/75c2cbd1fd951e09ac2273c5ab3455605c1c4f54/docs/design/herestrip/2-talk-dark.svg" width="900" alt="A talk about a card, dark">
 
 **3. A todo, opened from the briefing.** All three slots have words. Done and Cancel stay on the page.
 
-<img src="herestrip/3-todo-light.svg" width="900" alt="A todo opened from the briefing, light: Back says Briefing, and Secretary stands at the right">
-<img src="herestrip/3-todo-dark.svg" width="900" alt="A todo opened from the briefing, dark">
+<img src="https://raw.githubusercontent.com/fulfilium/suzatary-core/75c2cbd1fd951e09ac2273c5ab3455605c1c4f54/docs/design/herestrip/3-todo-light.svg" width="900" alt="A todo opened from the briefing, light: Back says Briefing, and Secretary stands at the right">
+<img src="https://raw.githubusercontent.com/fulfilium/suzatary-core/75c2cbd1fd951e09ac2273c5ab3455605c1c4f54/docs/design/herestrip/3-todo-dark.svg" width="900" alt="A todo opened from the briefing, dark">
 
 **4. The whole conversation, with the keyboard open.** Today the crumb has scrolled off the screen
 with the page. The strip keeps Back in view.
 
-<img src="herestrip/4-keyboard-light.svg" width="900" alt="The conversation with the keyboard open, light">
-<img src="herestrip/4-keyboard-dark.svg" width="900" alt="The conversation with the keyboard open, dark">
+<img src="https://raw.githubusercontent.com/fulfilium/suzatary-core/75c2cbd1fd951e09ac2273c5ab3455605c1c4f54/docs/design/herestrip/4-keyboard-light.svg" width="900" alt="The conversation with the keyboard open, light">
+<img src="https://raw.githubusercontent.com/fulfilium/suzatary-core/75c2cbd1fd951e09ac2273c5ab3455605c1c4f54/docs/design/herestrip/4-keyboard-dark.svg" width="900" alt="The conversation with the keyboard open, dark">
 
 **5. The Todos list, while the secretary writes an answer in a conversation.** Today no page but the
 conversation itself says so.
 
-<img src="herestrip/5-list-light.svg" width="900" alt="The Todos list, light: the strip says Writing an answer">
-<img src="herestrip/5-list-dark.svg" width="900" alt="The Todos list, dark">
+<img src="https://raw.githubusercontent.com/fulfilium/suzatary-core/75c2cbd1fd951e09ac2273c5ab3455605c1c4f54/docs/design/herestrip/5-list-light.svg" width="900" alt="The Todos list, light: the strip says Writing an answer">
+<img src="https://raw.githubusercontent.com/fulfilium/suzatary-core/75c2cbd1fd951e09ac2273c5ab3455605c1c4f54/docs/design/herestrip/5-list-dark.svg" width="900" alt="The Todos list, dark">
 
 **6. The Inbox, with an answer the box refused.** Today a bar pushes the page down. The strip says it in
 its slot, the sentence stands under it until the person opens it, and the card still says it too.
 
-<img src="herestrip/6-unsent-light.svg" width="900" alt="The Inbox at 412 px, light: today, refused with the full sentence, open, read with only 1 change refused left, and a second one refused">
-<img src="herestrip/6-unsent-dark.svg" width="900" alt="The same five moments, dark">
+<img src="https://raw.githubusercontent.com/fulfilium/suzatary-core/75c2cbd1fd951e09ac2273c5ab3455605c1c4f54/docs/design/herestrip/6-unsent-light.svg" width="900" alt="The Inbox at 412 px, light: today, refused with the full sentence, open, read with only 1 change refused left, and a second one refused">
+<img src="https://raw.githubusercontent.com/fulfilium/suzatary-core/75c2cbd1fd951e09ac2273c5ab3455605c1c4f54/docs/design/herestrip/6-unsent-dark.svg" width="900" alt="The same five moments, dark">
 
 **7. The same on a phone of 360 px.** The middle says "1 refused", and the sentence takes two lines.
 The last picture has a refused change to a todo, with today's "Let go of it".
 
-<img src="herestrip/7-unsent-360-light.svg" width="900" alt="The Inbox at 360 px, light: the strip says 1 refused">
-<img src="herestrip/7-unsent-360-dark.svg" width="900" alt="The Inbox at 360 px, dark">
+<img src="https://raw.githubusercontent.com/fulfilium/suzatary-core/75c2cbd1fd951e09ac2273c5ab3455605c1c4f54/docs/design/herestrip/7-unsent-360-light.svg" width="900" alt="The Inbox at 360 px, light: the strip says 1 refused">
+<img src="https://raw.githubusercontent.com/fulfilium/suzatary-core/75c2cbd1fd951e09ac2273c5ab3455605c1c4f54/docs/design/herestrip/7-unsent-360-dark.svg" width="900" alt="The Inbox at 360 px, dark">
 
 **8. All three slots at 360 px.** "‹ Conversations" is the longest way back. It takes 103 of the slot's
 116 px, so 29 px stay clear between it and the middle. The fifth picture is the smallest room there is,
 with the keyboard open. In the last one the device is also offline: the circle has its stroke.
 
-<img src="herestrip/8-places-360-light.svg" width="900" alt="A todo and a conversation at 360 px, light: only the circle, Answering, 1 refused, the longest way back, a refusal while the person writes, and a refused change with no connection">
-<img src="herestrip/8-places-360-dark.svg" width="900" alt="A todo and a conversation at 360 px, dark">
+<img src="https://raw.githubusercontent.com/fulfilium/suzatary-core/75c2cbd1fd951e09ac2273c5ab3455605c1c4f54/docs/design/herestrip/8-places-360-light.svg" width="900" alt="A todo and a conversation at 360 px, light: only the circle, Answering, 1 refused, the longest way back, a refusal while the person writes, and a refused change with no connection">
+<img src="https://raw.githubusercontent.com/fulfilium/suzatary-core/75c2cbd1fd951e09ac2273c5ab3455605c1c4f54/docs/design/herestrip/8-places-360-dark.svg" width="900" alt="A todo and a conversation at 360 px, dark">
 
 **9. A wide window**, at 1280 px and at 992 px, the narrowest one the app draws as wide. There Back is
 "‹" alone.
 
-<img src="herestrip/9-wide-light.svg" width="900" alt="A wide window, light: today, refused, open, a todo beside the briefing, the talk beside a todo, and the narrowest wide window, where Back is an arrow alone">
-<img src="herestrip/9-wide-dark.svg" width="900" alt="A wide window, dark">
+<img src="https://raw.githubusercontent.com/fulfilium/suzatary-core/75c2cbd1fd951e09ac2273c5ab3455605c1c4f54/docs/design/herestrip/9-wide-light.svg" width="900" alt="A wide window, light: today, refused, open, a todo beside the briefing, the talk beside a todo, and the narrowest wide window, where Back is an arrow alone">
+<img src="https://raw.githubusercontent.com/fulfilium/suzatary-core/75c2cbd1fd951e09ac2273c5ab3455605c1c4f54/docs/design/herestrip/9-wide-dark.svg" width="900" alt="A wide window, dark">
 
 ## A wide window
 
