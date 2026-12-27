@@ -630,17 +630,18 @@ impl HeldReplica {
         self.moving(|_| ()).1.and(touched)
     }
 
-    /// `sealing`'s lines, held and read at once in one move.
+    /// The lines `sealing` is over the conversation as it reads now, the one it is named by first.
+    /// None is held: [`Self::writing`] says what keeping them moves, and [`Self::take_own`] takes it.
     ///
     /// # Errors
-    /// Nothing is kept on a refusal.
+    /// What the tab does not hold of the conversation, or a word no line can carry.
     pub fn seal(
-        &mut self,
+        &self,
         sealing: Sealing,
         at: Datetime,
         actor: &Actor,
         entropy: &dyn Entropy,
-    ) -> Result<(Vec<Own<OwnLine>>, Hash, Moved), NotSealed> {
+    ) -> Result<Vec<OwnLine>, NotSealed> {
         let genesis = self
             .kept
             .rows
@@ -659,7 +660,7 @@ impl HeldReplica {
             let (deps, held) = self.heads(&conversation)?;
             writer.line(conversation, held, &entry, deps)
         };
-        let lines = match sealing {
+        Ok(match sealing {
             Sealing::Rename {
                 conversation,
                 title,
@@ -711,20 +712,16 @@ impl HeldReplica {
                     })?
                     .1,
             ],
-        };
-        let name = *lines[0].name();
-        self.written.extend(lines.iter().map(|own| *own.name()));
-        self.lines.hold(
-            lines
-                .iter()
-                .map(|own| (*own.name(), own.print().as_bytes().to_vec()))
-                .collect(),
-            &[],
-        );
-        let mut owned = self.own.write(lines);
+        })
+    }
+
+    /// The moves of keeping `lines`, read, not taken: each line unsent, and every own write the box
+    /// has not taken that they rest on.
+    #[must_use]
+    pub fn writing(&self, lines: Vec<OwnLine>) -> Vec<Own<OwnLine>> {
+        let mut owned = self.own.writing(lines);
         owned.extend(self.rested_on(&owned));
-        let moved = self.moving(|_| ()).1;
-        Ok((owned, name, moved))
+        owned
     }
 
     /// The key of every slot the lines `named` hold, each by the key it was first sealed under: what

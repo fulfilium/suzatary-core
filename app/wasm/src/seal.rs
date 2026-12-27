@@ -274,8 +274,8 @@ impl Lines {
         let at = instant(at)?;
         let actor = Actor::new(actor).map_err(|e| refused(format!("actor: {e}")))?;
         let drawn = Drawn(Mutex::new(entropy.to_vec()));
-        let (owned, name, moved) = match self.0.seal(sealing, at, &actor, &drawn) {
-            Ok(sealed) => sealed,
+        let lines = match self.0.seal(sealing, at, &actor, &drawn) {
+            Ok(lines) => lines,
             Err(why @ (NotSealed::Unpulled | NotSealed::Unknown(_) | NotSealed::Unclosed(_))) => {
                 return Ok(Unheld {
                     why: why.to_string(),
@@ -284,6 +284,9 @@ impl Lines {
             }
             Err(e) => return Err(refused(e.to_string())),
         };
+        let name = *lines[0].name();
+        let owned = self.0.writing(lines);
+        let (moved, _) = self.0.take_own(&owned);
         let conversation = owned
             .iter()
             .find_map(|own| own.node.conversation())
