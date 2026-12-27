@@ -2,7 +2,8 @@
  * A second application mounts, steps and draws through the framework's host (`toyapp.ts`): its program's first patches
  * are painted, its timer is performed by the handler it registered, the answer is stepped and drawn, and a move of the
  * address is performed while the page is drawn and dropped while it is hidden, by the verdict the toy declared on the
- * effect. The toy's shell reads its own manifest.
+ * effect. The toy's shell reads its own manifest. The last scene is about the harness: what a wait says of a page that
+ * no longer answers.
  */
 
 import assert from "node:assert/strict";
@@ -33,3 +34,9 @@ app.scene("a hidden page performs what its verdict says and drops a move of the 
   assert.deepEqual(hidden.moves, [], "a hidden page's move of the address is dropped");
 });
 
+app.scene("a wait that does not settle says whether the page's thread answers or runs a script that has not ended", async () => {
+  await app.page.evaluate(`void setTimeout(() => { const until = performance.now() + 6000; while (performance.now() < until); })`);
+  await assert.rejects(app.page.evaluate("1 + 1", 500), /did not settle[^]*running JavaScript that has not ended/);
+  assert.equal(await app.page.evaluate("1 + 1"), 2, "the page answers again once its script ends");
+  await assert.rejects(app.page.evaluate("new Promise(() => {})", 500), /did not settle[^]*only this promise is still open/);
+});

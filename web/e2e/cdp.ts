@@ -22,6 +22,9 @@ const STRETCH = WAIT_MS / BASELINE_MS;
 /** How long the harness waits for one answer it cannot see coming: four wait budgets. */
 export const ANSWER_MS = 4 * WAIT_MS * STRETCH;
 
+/** How long a page that did not answer is given to say whether its thread runs. */
+const THREAD_MS = 3000;
+
 /** `promise`, or a failure naming `what` once `ms` pass without it settling. */
 async function within<T>(promise: Promise<T>, ms: number, what: string): Promise<T> {
   let stop: ReturnType<typeof setTimeout> | undefined;
@@ -29,6 +32,11 @@ async function within<T>(promise: Promise<T>, ms: number, what: string): Promise
     stop = setTimeout(() => no(new Error(`waited ${Math.round(ms)} ms for ${what}, which did not settle`)), ms);
   });
   return Promise.race([promise, late]).finally(() => clearTimeout(stop));
+}
+
+/** How `promise` settled, to be read by calling it: a refusal is an answer, which a wait must not take for silence. */
+function outcome<T>(promise: Promise<T>): Promise<() => T> {
+  return promise.then((value) => () => value, (error: unknown) => () => { throw error; });
 }
 
 function chromiumBinary(): string {
@@ -352,6 +360,8 @@ export class Page {
 
   /** The trace `trace` is recording, and what ends its stop; null when none is. */
   private tracing: { readonly events: TraceEvent[]; readonly ended: () => void } | null = null;
+  /** Whether the page's process has ended under it, until it is loaded again. */
+  private crashed = false;
 
   constructor(
     private readonly connection: Connection,
@@ -360,13 +370,48 @@ export class Page {
     connection.on("Tracing.dataCollected", (params, from) => {
       if (from === session) this.tracing?.events.push(...(params["value"] as TraceEvent[]));
     });
+    connection.on("Inspector.targetCrashed", (_, from) => {
+      if (from === session) this.crashed = true;
+    });
+    connection.on("Inspector.targetReloadedAfterCrash", (_, from) => {
+      if (from === session) this.crashed = false;
+    });
     connection.on("Tracing.tracingComplete", (_, from) => {
       if (from === session) this.tracing?.ended();
     });
   }
 
   private async command(method: string, params: Record<string, unknown> = {}): Promise<Record<string, unknown>> {
-    return within(this.connection.send(method, params, this.session), ANSWER_MS, `the DevTools command ${method}`);
+    return this.answered(this.connection.send(method, params, this.session), ANSWER_MS, `the DevTools command ${method}`);
+  }
+
+  /** `promise` as `within` waits for it, whose failure also says where the page's main thread stood. */
+  private async answered<T>(promise: Promise<T>, ms: number, what: string): Promise<T> {
+    const answer = await within(outcome(promise), ms, what).catch(async (late: Error) => {
+      const stood = await this.mainThread().catch((refusal: Error) => `the page could not be asked: ${refusal.message}`);
+      throw new Error(`${late.message}\n  ${stood}`);
+    });
+    return answer();
+  }
+
+  /**
+   * Where the page's main thread stands: it answers, it has crashed, it runs JavaScript that does not end, or the
+   * browser holds it in work of its own. Throws what DevTools said where it refused the question.
+   * An evaluation waits for the thread to be free; `Performance.getMetrics` interrupts a script that is running.
+   * ⚠️ The script's stack needs `Debugger.enable`, which a busy thread does not take, and which nearly doubles the
+   * processor time of a warm start when each tab enables it as it opens.
+   */
+  private async mainThread(): Promise<string> {
+    const answers = async (method: string, params: Record<string, unknown> = {}): Promise<boolean> => {
+      const asked = outcome(this.connection.send(method, params, this.session).then(() => true));
+      return (await within(asked, THREAD_MS, method).catch(() => () => false))();
+    };
+    if (await answers("Runtime.evaluate", { expression: "0" })) return "the page's main thread answers: only this promise is still open";
+    // A question asked after a crash gets neither an answer nor a refusal.
+    if (this.crashed) return "the page has crashed";
+    return (await answers("Performance.getMetrics"))
+      ? "the page's main thread does not answer: it is running JavaScript that has not ended"
+      : "the page's main thread does not answer, and no running script of its could be interrupted: the browser holds it";
   }
 
   async close(): Promise<void> {
@@ -438,11 +483,10 @@ export class Page {
   }
 
   private async evaluateIn<T>(session: string, expression: string, timeout = ANSWER_MS): Promise<T> {
-    const result = await within(
-      this.connection.send("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true, userGesture: true }, session),
-      timeout,
-      `a promise evaluated in the page\n  expression: ${expression}`,
-    );
+    const asked = this.connection.send("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true, userGesture: true }, session);
+    const what = `a promise evaluated in the page\n  expression: ${expression}`;
+    // A worker has a thread of its own, of which the page's says nothing.
+    const result = await (session === this.session ? this.answered(asked, timeout, what) : within(asked, timeout, what));
     const failure = result["exceptionDetails"] as { exception?: { description?: string }; text?: string } | undefined;
     if (failure !== undefined) {
       const said = failure.exception?.description ?? failure.text ?? "unknown";
