@@ -4,9 +4,10 @@
  * worker's measures and marks, and how many pulled bytes the first screen's conversations rest on, until the stream's
  * first round is drawn (or, with `SUZATARY_COLDSYNC_PAGE=conversations`, every row of the list shows its words, or
  * with `inbox`, the Inbox is drawn, its first card and its last dated beside it) and until no read of the box's API
- * is left open. No gate runs it: `SUZATARY_COLDSYNC=<file> scripts/web-e2e.sh coldsync` does, by name, and writes
+ * is left open. Each pass then opens the page again, on the store the first opening kept, and times that draw and
+ * first card too. No gate runs it: `SUZATARY_COLDSYNC=<file> scripts/web-e2e.sh coldsync` does, by name, and writes
  * each pass's record and table to `<file>`; `SUZATARY_LINES_RATE` slows the page's CPU,
- * `SUZATARY_E2E_PROPOSING=40` files the Inbox's cards in that many conversations, each asked for on its own, and
+ * `SUZATARY_E2E_PROPOSING=40` files the Inbox's cards in that many conversations, and
  * `SUZATARY_COLDSYNC_TABS=2` loads a second tab of the device beside the measured one, at the same instant.
  *
  * Size the pieces to the link, or fetch the skeleton by conversation, only when this bench shows that the first piece
@@ -62,10 +63,12 @@ const route = (url: string): string => {
   const store = /^\/api\/stores\/([^/]+)\/objects/.exec(path)
   if (store !== null) return `${store[1]} objects`
   if (/^\/api\/[^/]+\/(skeleton|content)/.test(path)) return "chain skeleton"
-  if (/^\/api\/secretary\/conversations\/[^/]+\/drawn$/.test(path)) return "cards drawn"
+  if (path === "/api/secretary/drawn") return "cards drawn"
   if (path.startsWith("/api/")) return `other: ${path.replace(/[0-9a-f]{64}/g, "<hash>")}`
   return "shell"
 }
+
+const drawnRequests = (wired: readonly Wired[]): number => wired.filter((w) => route(w.url) === "cards drawn").length
 
 // Requests by route: how many, their bytes, the time from the first sent to the last ended, the sum of each one's own
 // time, and the most out at once.
@@ -188,6 +191,10 @@ type Pass = {
   readonly drawnMs: number
   // The Inbox's first card, and the last instant the number of its cards changed.
   readonly cardMs: number | null
+  // The same two for the page opened again on what the first opening kept.
+  readonly again: { readonly drawnMs: number; readonly cardMs: number | null }
+  // The requests for drawn cards each opening sent.
+  readonly cardRequests: { readonly first: number; readonly again: number }
   readonly cards: { readonly count: number; readonly at: number } | null
   readonly endedMs: number
   readonly routes: Record<string, Route>
@@ -220,12 +227,15 @@ const pass = async (n: number, others: readonly Page[]): Promise<Pass> => {
     const rowAt = await app.page.evaluate<number | null>(`window.__rowAt ?? null`)
     const unheldAt = await app.page.evaluate<number | null>(`window.__unheldAt ?? null`)
     // Ended once no read of the box's API is out for `QUIET_MS`: a prefetch sends its answers one after another.
-    const deadline = Date.now() + STEP_MS
-    for (let quietSince = Date.now(); Date.now() - quietSince < QUIET_MS && Date.now() < deadline; ) {
-      if (reads(journal.inFlight()).length > 0) quietSince = Date.now()
-      await new Promise((done) => setTimeout(done, 100))
+    const ended = async (): Promise<void> => {
+      const deadline = Date.now() + STEP_MS
+      for (let quietSince = Date.now(); Date.now() - quietSince < QUIET_MS && Date.now() < deadline; ) {
+        if (reads(journal.inFlight()).length > 0) quietSince = Date.now()
+        await new Promise((done) => setTimeout(done, 100))
+      }
+      assert.deepEqual(reads(journal.inFlight()), [], "the load ended")
     }
-    assert.deepEqual(reads(journal.inFlight()), [], "the cold load ended")
+    await ended()
     const wired = stop()
     const cardMs = await app.page.evaluate<number | null>(`window.__cardAt === undefined ? null : Math.round(window.__cardAt)`)
     const cards = await app.page.evaluate<Pass["cards"]>(`window.__cards === undefined ? null : { count: window.__cards.count, at: Math.round(window.__cards.at) }`)
@@ -235,6 +245,12 @@ const pass = async (n: number, others: readonly Page[]): Promise<Pass> => {
     const worker = await app.page.inWorker<Measures>("prodromework", MEASURES)
     const marks = await app.page.inWorker<Record<string, number>>("prodromework", WORKER_MARKS)
     const box = piecesSince(from)
+    const stopAgain = await app.page.wire()
+    await app.page.navigate(`${LINES_BASE}/?again${n}#/${PAGE}`)
+    await app.page.waitFor(`window.__drawnAt !== undefined`, { timeout: STEP_MS })
+    await ended()
+    const again = await app.page.evaluate<Pass["again"]>(`({ drawnMs: Math.round(window.__drawnAt), cardMs: window.__cardAt === undefined ? null : Math.round(window.__cardAt) })`)
+    const cardRequests = { first: drawnRequests(wired), again: drawnRequests(stopAgain()) }
     await app.page.network(null)
     const nodes = await app.page.evaluate<Node[]>(SKELETON)
     const of = new Set(drawn)
@@ -247,6 +263,8 @@ const pass = async (n: number, others: readonly Page[]): Promise<Pass> => {
       skeletonMs: Math.round(Math.max(...wired.filter((w) => route(w.url) === "lines skeleton").map((w) => w.ended)) - origin),
       drawnMs: Math.round(drawnAt - origin),
       cardMs,
+      again,
+      cardRequests,
       cards,
       endedMs: Math.round(endedAt - origin),
       routes: routes(wired, drawnAt),
@@ -294,6 +312,8 @@ const table = (p: Pass): string => {
     ...rows,
     `protocols: ${p.protocols.join(", ")}`,
     `the page's readings until the cold load ended: ${Object.entries(p.asks).map(([k, n]) => `${k} ${n}`).join(", ")}`,
+    `opened again: drawn ${p.again.drawnMs} ms, first card ${p.again.cardMs ?? "never"} ms`,
+    `requests for drawn cards: ${p.cardRequests.first} at the first opening, ${p.cardRequests.again} at the second`,
     ...p.box,
     `worker: decode ${w("http:decode")}; the core's piece ${w("lines:piece")}; the piece's frame kept ${w("lines:kept")}; content verified ${w("content:admit")}; content kept and held ${w("content:kept")}`,
     `first screen: ${p.firstScreen.conversations} of ${p.firstScreen.of} conversations drawn; the skeleton's nodes ${kb(p.firstScreen.skeletonBytes)} as JSON (names ${kb(p.firstScreen.nameBytes)} of it), ${kb(p.firstScreen.skeletonOfDrawn)} of it theirs and the structure; content ${kb(p.firstScreen.contentBytes)}, ${kb(p.firstScreen.contentOfDrawn)} of it theirs`,

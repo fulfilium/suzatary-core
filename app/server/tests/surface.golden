@@ -32,9 +32,9 @@ GET /api/prices read -
 GET /api/releases read -
 GET /api/secretary/attachments/{id} read -
 GET /api/secretary/conversations/{conversation}/blocks/{sha} read -
-GET /api/secretary/conversations/{conversation}/drawn read -
 GET /api/secretary/conversations/{conversation}/proposals/{index}/key read -
 GET /api/secretary/conversations/{conversation}/stream read -
+GET /api/secretary/drawn read -
 GET /api/secretary/memory read -
 GET /api/secretary/record read -
 GET /api/skeleton read -
