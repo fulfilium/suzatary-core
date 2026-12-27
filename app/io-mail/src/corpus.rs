@@ -107,7 +107,10 @@ impl Corpus for Operator {
     /// Every sync records each account's health and fails when it cannot; its report is kept
     /// private for the gate, the briefing and `last_sync`.
     fn sync(&self) -> Result<suzatary_mail::mail::sync_report::SyncReport, CorpusError> {
-        let report = self.syncer.sync(self.today());
+        let report = self.syncer.sync(
+            prodrome_data::instant::instant_of(self.clock.now()),
+            self.today(),
+        );
         self.ring();
         let at = prodrome_data::instant::instant_of(self.clock.now());
         self.health

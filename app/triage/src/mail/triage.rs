@@ -81,6 +81,8 @@ mod tests {
 
     fn report(oks: &[bool]) -> SyncReport {
         SyncReport {
+            began: chrono::DateTime::UNIX_EPOCH.naive_utc(),
+            indexed: suzatary_mail::outcome::Outcome::Succeeded,
             unheld: None,
             synced: oks
                 .iter()

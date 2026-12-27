@@ -98,6 +98,8 @@ impl World {
     #[must_use]
     pub fn mail(&self) -> Healths<SourceKey> {
         let report = SyncReport {
+            began: chrono::DateTime::UNIX_EPOCH.naive_utc(),
+            indexed: suzatary_mail::outcome::Outcome::Succeeded,
             unheld: None,
             synced: self
                 .failing

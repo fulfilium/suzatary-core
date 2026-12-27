@@ -947,7 +947,7 @@ fn a_grant_that_lapses_during_a_mail_sync_is_one_card_to_sign_in() {
         let mut health = suzatary_health::health::Healths::default();
         let mut sync = |at| {
             health = health.join(&suzatary_health::health::Healths::of_sync(
-                &syncer.sync(chrono::Utc::now().date_naive()),
+                &syncer.sync(at, chrono::Utc::now().date_naive()),
                 at,
             ));
             health.clone()

@@ -305,6 +305,8 @@ impl MailSync for Fixed {
         Ok(Some(Synced {
             at: Datetime::new(2026, 9, 6, 23, 59, 30, 0).expect("a real date"),
             report: SyncReport {
+                began: chrono::DateTime::UNIX_EPOCH.naive_utc(),
+                indexed: suzatary_mail::outcome::Outcome::Succeeded,
                 unheld: None,
                 synced: vec![AccountSync {
                     account: suzatary_mail::mail::account_email::AccountEmail::new(ACCOUNT)

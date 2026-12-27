@@ -5,6 +5,7 @@
 
 use std::path::{Path, PathBuf};
 
+use prodrome_data::instant::Instant;
 use suzatary_mail::mail::account::{MailAccount, Roster, Sync};
 use suzatary_mail::mail::imap::window_start;
 use suzatary_mail::mail::sync_report::{AccountSync, SyncReport};
@@ -156,9 +157,9 @@ impl Syncer {
     }
 
     /// Pull every account, index once, tag the leaves that need it, under [`lock`]'s hold, so a
-    /// removed account's mail deleted meanwhile is not pulled back.
+    /// removed account's mail deleted meanwhile is not pulled back. `began` is now.
     #[must_use]
-    pub fn sync(&self, today: chrono::NaiveDate) -> SyncReport {
+    pub fn sync(&self, began: Instant, today: chrono::NaiveDate) -> SyncReport {
         // A sync that could not take the hold still syncs, and its report says so.
         let held = suzatary_os::durable::hold(&lock(&self.state_dir));
         let unheld = held
@@ -190,7 +191,9 @@ impl Syncer {
             })
             .collect();
         SyncReport {
+            began,
             synced,
+            indexed: landed.indexed,
             notmuch: landed.notmuch,
             unheld,
         }

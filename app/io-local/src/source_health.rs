@@ -49,6 +49,8 @@ mod tests {
 
     fn report(ok: bool) -> SyncReport {
         SyncReport {
+            began: chrono::DateTime::UNIX_EPOCH.naive_utc(),
+            indexed: suzatary_mail::outcome::Outcome::Succeeded,
             unheld: None,
             synced: vec![AccountSync {
                 account: email("ada"),
