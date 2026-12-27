@@ -1,11 +1,6 @@
 //! The content fetch of `suzatary_store::replica::fetch` at the tab: each event a method, the
 //! effects out as JSON. `atOnce` is how many answers may be out, which the host reads from the
 //! connection's protocol at each event.
-//!
-//! The effects: `{type: "Read", read, lane, names}` (read `names` from the device: their rows,
-//! or for `Ahead` only which it holds); `{type: "Ask", ask, lane, names}`; `{type: "Bar", bar:
-//! "Asked" | "Came" | "Lost", bytes}`; `{type: "Settle", names, came}` (`came` false: failed by
-//! the event this call reported).
 
 use serde::{Deserialize, Serialize};
 use suzatary_api::query::MOST_HASHES;
@@ -14,6 +9,7 @@ use suzatary_store::replica::fetch::{
     Answer, AskId, Bar, Bounds, Effect, Event, Fetch, Found, Lane, Node, ReadId, Recency, Settled,
     Shown,
 };
+use ts_rs::TS;
 use wasm_bindgen::prelude::*;
 
 use crate::{json, parsed, refused};
@@ -32,21 +28,27 @@ struct Given {
     at: Option<String>,
 }
 
-#[derive(Serialize)]
+/// What the host performs: read `names` from the device (their rows, or for `Ahead` only which it
+/// holds), ask the box for them, move the bar, or settle the waits of `names`, which came or failed
+/// by the event this call reported.
+#[derive(Serialize, TS)]
 #[serde(tag = "type")]
-enum Printed {
+pub(crate) enum FetchEffect {
     Read {
+        #[ts(type = "number")]
         read: u64,
-        lane: &'static str,
+        lane: Lane,
         names: Vec<String>,
     },
     Ask {
+        #[ts(type = "number")]
         ask: u64,
-        lane: &'static str,
+        lane: Lane,
         names: Vec<String>,
     },
     Bar {
-        bar: &'static str,
+        bar: Bar,
+        #[ts(type = "number")]
         bytes: u64,
     },
     Settle {
@@ -64,43 +66,20 @@ fn lane_of(text: &str) -> Result<Lane, JsError> {
     }
 }
 
-fn lane_text(lane: Lane) -> &'static str {
-    match lane {
-        Lane::First => "First",
-        Lane::Behind => "Behind",
-        Lane::Ahead => "Ahead",
-    }
-}
-
-fn print(effect: Effect) -> Printed {
+fn print(effect: Effect) -> FetchEffect {
     match effect {
         Effect::Read {
             read: ReadId(read),
             lane,
             names,
-        } => Printed::Read {
-            read,
-            lane: lane_text(lane),
-            names,
-        },
+        } => FetchEffect::Read { read, lane, names },
         Effect::Ask {
             ask: AskId(ask),
             lane,
             names,
-        } => Printed::Ask {
-            ask,
-            lane: lane_text(lane),
-            names,
-        },
-        Effect::Bar(bar, bytes) => Printed::Bar {
-            bar: match bar {
-                Bar::Asked => "Asked",
-                Bar::Came => "Came",
-                Bar::Lost => "Lost",
-            },
-            bytes,
-        },
-        Effect::Settle { names, how } => Printed::Settle {
+        } => FetchEffect::Ask { ask, lane, names },
+        Effect::Bar(bar, bytes) => FetchEffect::Bar { bar, bytes },
+        Effect::Settle { names, how } => FetchEffect::Settle {
             names,
             came: how == Settled::Came,
         },

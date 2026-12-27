@@ -11,7 +11,7 @@
 //! `Behind` or `Failed`; `Reset`; `ResetLogged` with `Done`, `Behind` or `Failed` (why in `text`).
 //!
 //! Each effect is printed beside the event that says it failed (`failed`), so a host that cannot
-//! perform it, or cannot even read it, reports that event with its why in `text`. A frame that
+//! perform it reports that event with its why in `text`. A frame that
 //! does not print is a keep that failed: the machine hears it in the same call, and no step
 //! throws once the machine has moved.
 
@@ -23,6 +23,7 @@ use suzatary_store::replica::pull::{
     Pull, Said, Shape, Timer, Took, Work, Worked,
 };
 use suzatary_store::replica::pulled::{Ask, Piece, Pulled, Since, TIPS_PREFIX};
+use ts_rs::TS;
 use wasm_bindgen::prelude::*;
 
 use crate::line_rows::{hashes, name, whole};
@@ -63,9 +64,9 @@ impl Puller {
 }
 
 /// A step's effects as the host reads them.
-#[derive(Serialize)]
+#[derive(Serialize, TS)]
 #[serde(tag = "type")]
-enum Printed {
+pub(crate) enum PullEffect {
     CatchUp,
     Ask {
         since: String,
@@ -86,37 +87,38 @@ enum Printed {
         why: String,
     },
     Say {
-        said: Saying,
+        said: PullSaid,
     },
     Bar {
-        bar: Barred,
+        bar: Bar,
     },
     Began,
     Settle {
-        work: &'static str,
+        work: Work,
     },
     Landed {
         last: bool,
     },
     Replaced,
     Ended {
-        ended: &'static str,
-        first: bool,
+        how: PullEnd,
     },
     Compact,
     Wait {
-        timer: &'static str,
+        timer: Timer,
+        #[ts(type = "number")]
         ms: u64,
+        #[ts(type = "number")]
         arming: u64,
     },
     Clear {
-        timer: &'static str,
+        timer: Timer,
     },
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, TS)]
 #[serde(tag = "type")]
-enum Saying {
+enum PullSaid {
     Epoch {
         #[serde(rename = "wentBack")]
         went_back: bool,
@@ -138,23 +140,25 @@ enum Saying {
 
 /// An effect as printed, beside the event (`kind` and `arg`) that says it failed, if the machine
 /// waits on one.
-#[derive(Serialize)]
-struct Out {
-    f: Printed,
-    failed: Option<Failing>,
+#[derive(Serialize, TS)]
+pub(crate) struct PullStep {
+    effect: PullEffect,
+    failed: Option<PullFailure>,
 }
 
-#[derive(Serialize)]
-struct Failing {
+#[derive(Serialize, TS)]
+struct PullFailure {
     kind: &'static str,
     arg: String,
 }
 
-#[derive(Serialize)]
-#[serde(tag = "type")]
-enum Barred {
-    Piece { size: u64, weight: u64 },
-    Pulled,
+/// How a pull ended: whole, as the first since the store last started over or another, or not.
+#[derive(Serialize, TS)]
+enum PullEnd {
+    First,
+    Again,
+    Cut,
+    Refused,
 }
 
 /// What the host asked, as `ask_text` printed it: `""`, a digest, or `tips:` and names by commas.
@@ -285,13 +289,6 @@ pub(crate) fn step<R: Pulled<Step = Stepped> + ?Sized>(
     json(&printed)
 }
 
-fn timer(t: Timer) -> &'static str {
-    match t {
-        Timer::Again => "Again",
-        Timer::Quiet => "Quiet",
-    }
-}
-
 fn ask_text(a: &Ask) -> String {
     match a {
         Ask::From(Since::Nothing) => String::new(),
@@ -307,7 +304,7 @@ fn ask_text(a: &Ask) -> String {
 }
 
 /// The failure event as `event` reads it, its why left to the host.
-fn failing(f: Failure) -> Failing {
+fn failing(f: Failure) -> PullFailure {
     let (kind, arg) = match f {
         Failure::CatchUp => ("CaughtUp", "Nothing".to_owned()),
         Failure::Ask(asked) => ("Failed", ask_text(&asked)),
@@ -316,7 +313,7 @@ fn failing(f: Failure) -> Failing {
         Failure::Settle => ("Settled", "Failed".to_owned()),
         Failure::Compact => ("Compacted", "Failed".to_owned()),
     };
-    Failing { kind, arg }
+    PullFailure { kind, arg }
 }
 
 /// `effect` printed, none where it is a keep whose frame did not print and says nothing: why is
@@ -325,7 +322,7 @@ fn print(
     effect: Effect<Stepped>,
     frames: &mut Vec<Vec<u8>>,
     unkept: &mut Vec<String>,
-) -> Option<Out> {
+) -> Option<PullStep> {
     let failed = effect.failure().map(failing);
     let mut frame = |s: Stepped| match s.frame {
         Ok(bytes) => {
@@ -337,67 +334,52 @@ fn print(
             Err(s.moved)
         }
     };
-    let f = match effect {
-        Effect::CatchUp => Printed::CatchUp,
-        Effect::Ask(s) => Printed::Ask {
+    let effect = match effect {
+        Effect::CatchUp => PullEffect::CatchUp,
+        Effect::Ask(s) => PullEffect::Ask {
             since: ask_text(&s),
         },
         Effect::Keep(m) => match frame(m) {
-            Ok((delta, moved)) => Printed::Keep { delta, moved },
-            Err(moved) => Printed::Moved { moved },
+            Ok((delta, moved)) => PullEffect::Keep { delta, moved },
+            Err(moved) => PullEffect::Moved { moved },
         },
         Effect::Piece(m) => match frame(m) {
-            Ok((delta, _)) => Printed::Piece { delta },
+            Ok((delta, _)) => PullEffect::Piece { delta },
             Err(_) => return None,
         },
-        Effect::Moved(m) => Printed::Moved { moved: m.moved },
-        Effect::ResetLog => Printed::ResetLog,
-        Effect::Unread(why) => Printed::Unread { why },
-        Effect::Say(said) => Printed::Say {
+        Effect::Moved(m) => PullEffect::Moved { moved: m.moved },
+        Effect::ResetLog => PullEffect::ResetLog,
+        Effect::Unread(why) => PullEffect::Unread { why },
+        Effect::Say(said) => PullEffect::Say {
             said: match said {
-                Said::Epoch(e) => Saying::Epoch {
+                Said::Epoch(e) => PullSaid::Epoch {
                     went_back: e == Epoch::WentBack,
                 },
-                Said::Keep(why) => Saying::Keep { why },
-                Said::Open => Saying::Open,
-                Said::Refused(why) => Saying::Refused { why },
-                Said::Reset(why) => Saying::Reset { why },
-                Said::Work(why) => Saying::Work { why },
+                Said::Keep(why) => PullSaid::Keep { why },
+                Said::Open => PullSaid::Open,
+                Said::Refused(why) => PullSaid::Refused { why },
+                Said::Reset(why) => PullSaid::Reset { why },
+                Said::Work(why) => PullSaid::Work { why },
             },
         },
-        Effect::Bar(Bar::Piece { size, weight }) => Printed::Bar {
-            bar: Barred::Piece { size, weight },
-        },
-        Effect::Bar(Bar::Pulled) => Printed::Bar {
-            bar: Barred::Pulled,
-        },
-        Effect::Began => Printed::Began,
-        Effect::Settle(work) => Printed::Settle {
-            work: match work {
-                Work::BeforeLanding => "Before",
-                Work::AfterLast => "After",
-            },
-        },
-        Effect::Landed(last) => Printed::Landed {
+        Effect::Bar(bar) => PullEffect::Bar { bar },
+        Effect::Began => PullEffect::Began,
+        Effect::Settle(work) => PullEffect::Settle { work },
+        Effect::Landed(last) => PullEffect::Landed {
             last: last == Last::Whole,
         },
-        Effect::Replaced => Printed::Replaced,
-        Effect::Ended(how) => {
-            let (ended, first) = match how {
-                Ended::Whole(FirstWhole::First) => ("Whole", true),
-                Ended::Whole(FirstWhole::Again) => ("Whole", false),
-                Ended::Cut => ("Cut", false),
-                Ended::Refused => ("Refused", false),
-            };
-            Printed::Ended { ended, first }
-        }
-        Effect::Compact => Printed::Compact,
-        Effect::Wait(t, ms, Arming(arming)) => Printed::Wait {
-            timer: timer(t),
-            ms,
-            arming,
+        Effect::Replaced => PullEffect::Replaced,
+        Effect::Ended(how) => PullEffect::Ended {
+            how: match how {
+                Ended::Whole(FirstWhole::First) => PullEnd::First,
+                Ended::Whole(FirstWhole::Again) => PullEnd::Again,
+                Ended::Cut => PullEnd::Cut,
+                Ended::Refused => PullEnd::Refused,
+            },
         },
-        Effect::Clear(t) => Printed::Clear { timer: timer(t) },
+        Effect::Compact => PullEffect::Compact,
+        Effect::Wait(timer, ms, Arming(arming)) => PullEffect::Wait { timer, ms, arming },
+        Effect::Clear(timer) => PullEffect::Clear { timer },
     };
-    Some(Out { f, failed })
+    Some(PullStep { effect, failed })
 }

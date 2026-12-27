@@ -3,6 +3,8 @@
 // answer (`lacking`): nothing here records what was handed over.
 
 import d from "../wire/decoder"
+import answers from "../wire/generated/answers"
+import type { FetchEffect, FetchLane } from "../wire/generated/core"
 import idb from "../app/idb"
 import lo from "../algebra/lo"
 import phases from "./phases"
@@ -24,9 +26,6 @@ export interface Fetches {
 }
 
 export namespace content {
-  // Who asks, first to last: a conversation a page opens, the whole store behind it, or a prefetch ahead of any page.
-  export type Lane = "First" | "Behind" | "Ahead"
-
   // The box's answer to an ask: one object per name asked, in the order asked, its literal or, for an object no key the
   // reader holds opens, its husk.
   type Object = { readonly held: "literal"; readonly hash: string; readonly literal: string } | { readonly held: "husk"; readonly hash: string; readonly husk: string }
@@ -54,10 +53,10 @@ export namespace content {
 
   export type Fetcher<N extends Named> = {
     // The content of `nodes` held; rejects when an answer their names were in did not come or was not kept.
-    readonly fetch: (lane: Lane, nodes: readonly N[]) => Promise<void>
+    readonly fetch: (lane: FetchLane, nodes: readonly N[]) => Promise<void>
     // The same fetch begun; settles once what the device keeps of the names it began reading is held, the rest coming
     // from the box behind it.
-    readonly local: (lane: Lane, nodes: readonly N[]) => Promise<void>
+    readonly local: (lane: FetchLane, nodes: readonly N[]) => Promise<void>
     // The page was shown or hidden: a prefetch sends nothing while it is hidden, and what it held back goes once shown.
     readonly shown: (on: boolean) => void
   }
@@ -113,7 +112,7 @@ export namespace content {
   // husk. A store that does not open holds nothing.
   type Stored = { readonly present: readonly string[]; readonly answer: Answer }
   const NONE: Stored = { present: [], answer: { literals: [], husks: [] } }
-  const stored = async (at: idb.Db, lane: Lane, names: readonly string[]): Promise<Stored> => {
+  const stored = async (at: idb.Db, lane: FetchLane, names: readonly string[]): Promise<Stored> => {
     const wanted = [...new Set(names)].sort()
     const [first, last] = [wanted[0], wanted[wanted.length - 1]]
     if (first === undefined || last === undefined || !idb.available()) return NONE
@@ -146,7 +145,7 @@ export namespace content {
 
   // What an answer brought, kept in the device's store; a prefetch's goes there alone, so the reader holds only what a
   // reading loaded, its husks as its literals.
-  const keep = async (at: idb.Db, fx: Effects, bounds: Fetches, lane: Lane, answer: Answer): Promise<void> => {
+  const keep = async (at: idb.Db, fx: Effects, bounds: Fetches, lane: FetchLane, answer: Answer): Promise<void> => {
     if (idb.available() && answer.literals.length + answer.husks.length > 0)
       await idb.within(at, "readwrite", s =>
         Promise.all([
@@ -162,24 +161,7 @@ export namespace content {
     if (answer.husks.length > 0) await fx.husked(answer.husks)
   }
 
-  // The machine's effects (`fetches.rs`).
-  type Effect =
-    | { readonly type: "Read"; readonly read: number; readonly lane: Lane; readonly names: readonly string[] }
-    | { readonly type: "Ask"; readonly ask: number; readonly lane: Lane; readonly names: readonly string[] }
-    | { readonly type: "Bar"; readonly bar: "Asked" | "Came" | "Lost"; readonly bytes: number }
-    | { readonly type: "Settle"; readonly names: readonly string[]; readonly came: boolean }
-  const LANE = d.oneOf<Lane>({ First: null, Behind: null, Ahead: null })
-  const NAMES = d.arr(d.str)
-  const EffectsOf = d.json(
-    d.arr(
-      d.sum<Effect, "type">("type", {
-        Read: { read: d.num, lane: LANE, names: NAMES },
-        Ask: { ask: d.num, lane: LANE, names: NAMES },
-        Bar: { bar: d.oneOf({ Asked: null, Came: null, Lost: null }), bytes: d.num },
-        Settle: { names: NAMES, came: d.bool },
-      }),
-    ),
-  )
+  const effectsOf = (said: string): readonly FetchEffect[] => d.orThrow("the content fetch's effects", said, d.arr(answers.FetchEffect))
 
   // One name a fetch waits on, until the machine settles it.
   type Wait = { readonly done: Promise<void>; readonly come: () => void; readonly fail: (e: unknown) => void }
@@ -204,12 +186,10 @@ export namespace content {
     const reads = new Map<number, () => void>()
 
     const step = (said: string, e?: unknown): void => {
-      const effects = EffectsOf(said)
-      if (effects.type === "Error") throw new Error(`the content fetch's effects: ${effects.e}`)
-      for (const f of effects.v) perform(f, e)
+      for (const f of effectsOf(said)) perform(f, e)
     }
 
-    const perform = (f: Effect, e: unknown): void => {
+    const perform = (f: FetchEffect, e: unknown): void => {
       switch (f.type) {
         case "Read":
           return void read(f.read, f.lane, f.names)
@@ -227,7 +207,7 @@ export namespace content {
       }
     }
 
-    const send = async (ask: number, lane: Lane, names: readonly string[]): Promise<void> => {
+    const send = async (ask: number, lane: FetchLane, names: readonly string[]): Promise<void> => {
       try {
         const answer = await fx.ask(names)
         const start = performance.now()
@@ -244,7 +224,7 @@ export namespace content {
     }
 
     // What the device holds of `names` taken in (a prefetch's only counted), then the read's end stepped.
-    const read = async (id: number, lane: Lane, names: readonly string[]): Promise<void> => {
+    const read = async (id: number, lane: FetchLane, names: readonly string[]): Promise<void> => {
       try {
         const found = await stored(at, lane, names)
         phases.mark(`content ${lane} read`)
@@ -259,21 +239,20 @@ export namespace content {
       }
     }
 
-    const begin = (lane: Lane, nodes: readonly N[]): { readonly device: Promise<void>; readonly all: Promise<void> } => {
+    const begin = (lane: FetchLane, nodes: readonly N[]): { readonly device: Promise<void>; readonly all: Promise<void> } => {
       const missing = fx.lacking(nodes.map(n => n.hash))
       const lacking = nodes.filter(n => missing.has(n.hash))
       for (const n of lacking) if (!waits.has(n.hash)) waits.set(n.hash, wait())
       const all = Promise.all(lacking.flatMap(n => waits.get(n.hash)?.done ?? [])).then(() => undefined)
       const given = nodes.map(n => ({ name: n.hash, size: n.size, at: written(n) }))
-      const said = EffectsOf(machine.begin(lane, JSON.stringify(given), JSON.stringify([...missing]), fx.atOnce()))
-      if (said.type === "Error") throw new Error(`the content fetch's effects: ${said.e}`)
-      const reading = said.v.flatMap(f => (f.type === "Read" ? [f.read] : []))
+      const effects = effectsOf(machine.begin(lane, JSON.stringify(given), JSON.stringify([...missing]), fx.atOnce()))
+      const reading = effects.flatMap(f => (f.type === "Read" ? [f.read] : []))
       const device = Promise.all(reading.map(id => new Promise<void>(done => reads.set(id, done)))).then(() => undefined)
-      for (const f of said.v) perform(f, undefined)
+      for (const f of effects) perform(f, undefined)
       return { device, all }
     }
 
-    const local = (lane: Lane, nodes: readonly N[]): Promise<void> => {
+    const local = (lane: FetchLane, nodes: readonly N[]): Promise<void> => {
       const begun = begin(lane, nodes)
       begun.all.catch(() => {})
       return begun.device
@@ -283,7 +262,7 @@ export namespace content {
   }
 
   // The nodes a reading lacks, each lane's own: what a fetch asks for.
-  type Lacks<N extends Named> = readonly (readonly [Lane, readonly N[]])[]
+  type Lacks<N extends Named> = readonly (readonly [FetchLane, readonly N[]])[]
 
   // `then` run once `lacking` names nothing, in the same turn as the check that found it so. Until then each round
   // fetches what it names, every lane at once, and asks again. Rejects as a fetch does: the caller says what it lacks.

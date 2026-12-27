@@ -21,7 +21,7 @@ import idb from "../app/idb"
 import type rendered from "../app/rendered"
 import http from "../wire/http"
 import storereads from "../wire/storereads"
-import type { SyncEvent } from "../wire/generated/core"
+import type { FetchLane, SyncEvent } from "../wire/generated/core"
 import type { SkeletonNode, SkeletonScope } from "../wire/generated/wire"
 import time from "../app/time"
 
@@ -349,7 +349,7 @@ export namespace linesync {
       )
     }
     // A conversation's lines, or the stream's, go first; the rows and a search's whole store behind them.
-    const laneOf = (scope: SkeletonScope): content.Lane => (scope.type === "Whole" || scope.type === "Titles" ? "Behind" : "First")
+    const laneOf = (scope: SkeletonScope): FetchLane => (scope.type === "Whole" || scope.type === "Titles" ? "Behind" : "First")
 
     const over = async <A>(scope: () => SkeletonScope, read: () => A): Promise<A> => {
       const lane = laneOf(scope())
