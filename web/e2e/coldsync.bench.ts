@@ -63,7 +63,7 @@ const route = (url: string): string => {
   const store = /^\/api\/stores\/([^/]+)\/objects/.exec(path)
   if (store !== null) return `${store[1]} objects`
   if (/^\/api\/[^/]+\/(skeleton|content)/.test(path)) return "chain skeleton"
-  if (/^\/api\/secretary\/conversations\/[^/]+\/drawn$/.test(path)) return "cards drawn"
+  if (path === "/api/secretary/drawn") return "cards drawn"
   if (path.startsWith("/api/")) return `other: ${path.replace(/[0-9a-f]{64}/g, "<hash>")}`
   return "shell"
 }

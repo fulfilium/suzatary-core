@@ -6,7 +6,7 @@
 use crate::server::Server;
 use prodrome_data::event::{Actor, Hash};
 use prodrome_data::sign::{PublicKey, Signed};
-use suzatary_api::wire::{DrawnPayload, RecordPayload};
+use suzatary_api::wire::{DrawnAnswer, DrawnList, DrawnPayload, RecordPayload};
 use suzatary_base::capability::{Clock, Secret};
 use suzatary_base::capability::{Datetime, Typeset};
 use suzatary_base::conversation_id::ConversationId;
@@ -339,39 +339,53 @@ pub fn newest(
     payload(id, caps, cards)
 }
 
-/// `GET …/<id>/drawn?indices=<n>,…`: proposals drawn against the todo chains.
+/// `GET …/drawn`: each conversation's proposals drawn against the todo chains. The inbox, the
+/// memory and the clock are read once for the whole list.
 pub fn drawn(
     caps: &Server<'_>,
     cards: &Cards<'_>,
-    id: &ConversationId,
-    indices: &[usize],
-) -> Answered<DrawnPayload> {
-    let stored = conversations::read(caps.secretary.conversations, id)?;
+    asked: &[(ConversationId, Vec<usize>)],
+) -> Answered<DrawnList> {
     let fold = inbox::fold(caps.secretary.inbox)?;
-    let drawn = Drawn::of(
-        (&stored.lines(&fold), &fold),
-        cards,
-        caps.secretary.clock.now(),
-        caps.secretary.render,
-    );
+    let now = caps.secretary.clock.now();
     let memory = memory(caps.secretary.memories).ok();
-    let proposals = indices
-        .iter()
-        .map(|&index| {
-            let standing = stored.standing(index, &fold)?;
-            Ok(readings::drawn(
-                &stored,
-                index,
-                &standing,
-                &drawn,
-                memory.as_ref(),
-            ))
+    let one = |id: &ConversationId, indices: &[usize]| -> Answered<DrawnPayload> {
+        let stored = conversations::read(caps.secretary.conversations, id)?;
+        let drawn = Drawn::of(
+            (&stored.lines(&fold), &fold),
+            cards,
+            now,
+            caps.secretary.render,
+        );
+        let proposals = indices
+            .iter()
+            .map(|&index| {
+                let standing = stored.standing(index, &fold)?;
+                Ok(readings::drawn(
+                    &stored,
+                    index,
+                    &standing,
+                    &drawn,
+                    memory.as_ref(),
+                ))
+            })
+            .collect::<Result<_, Refusal>>()?;
+        Ok(DrawnPayload {
+            title: stored.heading().into_owned(),
+            proposals,
         })
-        .collect::<Result<_, Refusal>>()?;
-    Ok(DrawnPayload {
-        title: stored.heading().into_owned(),
-        proposals,
-    })
+    };
+    let answers = asked
+        .iter()
+        .map(|(id, indices)| match one(id, indices) {
+            Ok(cards) => DrawnAnswer::Drawn { cards },
+            Err(refused) => DrawnAnswer::Refused {
+                status: refused.status().code(),
+                message: refused.into_message(),
+            },
+        })
+        .collect();
+    Ok(DrawnList { answers })
 }
 
 /// What a tap can act through.

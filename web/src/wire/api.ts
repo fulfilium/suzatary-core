@@ -1,6 +1,7 @@
 // Every route the box answers, named once with its method and decoder.
 
 import app from "../app/app";
+import asked from "../app/asked";
 import type { AboutPayload, BlockRender, DrawnPayload, MePayload, MemoryPayload, SealTo, SubjectsPayload, WaitingPayload } from "./generated/wire";
 import http from "./http";
 import type heldvalue from "../view/heldvalue";
@@ -26,9 +27,19 @@ const conversationPath = (id: string, rest = ""): string =>
 const proposalPath = (id: string, index: number, verb: string): string =>
   conversationPath(id, `/proposals/${index}/${verb}`);
 
-/** Drawn by the box, since no replica in the tab holds the todo chains whole. */
-export const drawnProposals = (id: string, indices: readonly number[]): Promise<DrawnPayload> =>
-  http.get(conversationPath(id, `/drawn?indices=${indices.join(",")}`), payload.DrawnPayload);
+type Asked = { readonly id: string; readonly indices: readonly number[] };
+const drawnOf = asked.together((of: readonly Asked[]) => {
+  const named = of.map(a => `${encodeURIComponent(a.id)}:${a.indices.join(".")}`);
+  return http.get(`/api/secretary/drawn?of=${named.join(",")}`, payload.DrawnList).then(list => list.answers);
+});
+
+/** Drawn by the box, since no replica in the tab holds the todo chains whole. The conversations asked in one turn of the
+ * event loop are one request; one that the box refuses fails alone. */
+export const drawnProposals = async (id: string, indices: readonly number[]): Promise<DrawnPayload> => {
+  const answer = await drawnOf({ id, indices });
+  if (answer.type === "Refused") throw new http.ApiError(answer.message, answer.status);
+  return answer.cards;
+};
 
 /** Named by its sha, never by its text, so the box renders only what the model wrote. */
 const block = (id: string, sha: string): Promise<BlockRender> =>

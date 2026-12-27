@@ -2251,7 +2251,9 @@ fn the_answers_vector_holds_every_answer() {
     let conversations = [&deed, &stages]
         .map(|id| secretary_routes::newest(&server, &cards, id).expect("a conversation"));
     let indices: Vec<usize> = conversations[1].proposals.iter().map(|p| p.index).collect();
-    samples.add([secretary_routes::drawn(&server, &cards, &stages, &indices).expect("drawn")]);
+    let gone = slug("gone");
+    let asked = [(stages.clone(), indices), (gone, vec![0])];
+    samples.add([secretary_routes::drawn(&server, &cards, &asked).expect("drawn")]);
     let mut attaching = conversations[1].clone();
     let files: Vec<inbox_wire::CardFile> = [
         inbox_wire::FileFrom::Mail {

@@ -873,6 +873,21 @@ pub struct RecordSummary {
     pub text: String,
 }
 
+/// `GET /api/secretary/drawn?of=<conversation>:<n>.<n>,…`: one answer for each conversation asked,
+/// in the order asked, all read at one state of the stores.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, FromJson, TS)]
+pub struct DrawnList {
+    pub answers: Vec<DrawnAnswer>,
+}
+
+/// One conversation's answer. A refusal is that conversation's alone.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, FromJson, TS)]
+#[serde(tag = "type")]
+pub enum DrawnAnswer {
+    Drawn { cards: DrawnPayload },
+    Refused { status: u16, message: String },
+}
+
 /// In the order asked.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, FromJson, TS)]
 pub struct DrawnPayload {
@@ -1303,6 +1318,7 @@ fn answers(visit: &mut impl TypeVisitor) {
     visit.visit::<MemoryPayload>();
     visit.visit::<RecordPayload>();
     visit.visit::<InboxProposalsPayload>();
+    visit.visit::<DrawnList>();
     visit.visit::<DrawnPayload>();
     visit.visit::<SealTo>();
     visit.visit::<Frame>();
