@@ -15,8 +15,6 @@ const [, ferret] = mail;
 
 const app = await suite("mail");
 
-/** Where the gallery's pictures go: the gate uploads `phone-*.png` from here. */
-
 const subjects = (): Promise<string[]> =>
   app.page.evaluate<string[]>(`[...document.querySelectorAll(".mailpage .maillist .prosopon-item-title")].map((n) => n.textContent)`);
 

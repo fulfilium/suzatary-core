@@ -14,8 +14,6 @@ import { LANDED_ROW, PHONE, REPLICA_ROWS, WORKER_MARKS, WORKER_QUESTIONS, WRITE_
 
 const app = await suite("lines")
 
-/** Where the gallery's pictures go: the gate uploads `phone-*.png` from here. */
-
 // The browser lets go of every object it holds, once the last page's worker has closed the database: it waits where
 // another page holds it.
 const FORGOTTEN = `new Promise((ok, no) => { const r = indexedDB.deleteDatabase("suzatary"); r.onsuccess = () => ok(null); r.onerror = () => no(String(r.error)) })`

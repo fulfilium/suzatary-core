@@ -5,7 +5,7 @@
  * over on the second world. The tap on the card that stands is performed; the question is written again over the new
  * lines and performed; the dismissal, whose card is gone, is refused on the phone with the box's words, once; and a new tap
  * and a new question are performed. The tab is reloaded after the rewrite and before it meets the box, and the question
- * is still written again, from the device's own-lines row. The scene names no migration, so it stays after the migration is deleted.
+ * is still written again, from the device's journal. The scene names no migration, so it stays after the migration is deleted.
  */
 
 import assert from "node:assert/strict";
@@ -14,8 +14,6 @@ import { join } from "node:path";
 import { atTheTerminal, converse, PHONE, suite, tapped, WRITE_BASE, PICTURES } from "./harness";
 
 const app = await suite("rewritten");
-
-/** Where the gallery's pictures go: the gate uploads `phone-*.png` from here. */
 
 const LEASE = `.inboxpage .proposal.proposal-act-changes[data-conversation="lease"]`;
 const OFFLINE = ["/api/", "/events"];
