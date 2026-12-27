@@ -9,11 +9,10 @@
 
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { notInTheClear, suite, trustThisDevice, converse, unfolded } from "./harness";
+import { notInTheClear, suite, trustThisDevice, converse, unfolded, PICTURES } from "./harness";
 
 const app = await suite("connections");
 
@@ -117,11 +116,9 @@ app.scene("asked to add a calendar, the secretary files a Connect card whose tap
 const SENDER = "100000000000";
 
 /** A phone-width picture of one state of connecting something, taken for the gallery (`phone-*` is uploaded). */
-const SHOTS = process.env["SUZATARY_SHOTS"] ?? join(tmpdir(), "suzatary-shots");
 const shootFile = async (file: string): Promise<void> => {
-  mkdirSync(SHOTS, { recursive: true });
   await app.page.evaluate(`new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(done, 400))))`);
-  await app.page.screenshot(join(SHOTS, file));
+  await app.page.screenshot(join(PICTURES, file));
 };
 const shoot = (name: string): Promise<void> => shootFile(`phone-light-${name}.png`);
 

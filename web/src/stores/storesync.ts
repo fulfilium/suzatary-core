@@ -92,12 +92,18 @@ export namespace storesync {
   type Streamed = questions.Answer<"Stream"> extends questions.Whole<infer A> ? A : never
   export const streamed = (chosen: readonly string[], pages: number, lane: lanes.Lane): Promise<remote.Stood<Streamed>> => over({ type: "Stream", chosen, pages }, true, lane).then(s => remote.restood(s, held))
 
+  // Who this tab writes as. A tab that only reads writes nothing, and says what it did not do.
+  const writer = (not: string): string => {
+    const actor = app.actor(app.now())
+    if (actor === null) throw new Error(`this device only reads, so it ${not}`)
+    return actor
+  }
+
   // `line` sealed by the worker as this tab's actor, read at once and handed to the box: its conversation,
   // answered once the box holds a line that begins a conversation, and at once for a rename. A refusal is thrown in
   // the box's words.
   export const seal = async (line: storeset.Line, at: string): Promise<storeset.LineTold> => {
-    const actor = app.actor(app.now())
-    if (actor === null) throw new Error("this device only reads, so it writes no line")
+    const actor = writer("writes no line")
     const start = performance.now()
     const sealed = await inflight.held(remote.ask({ type: "Line", line, at, actor }, "Page"))
     measure("write:line", start)
@@ -107,16 +113,14 @@ export namespace storesync {
   // The owner's `tap` of the proposal `proposal`, sealed and signed by the worker as this tab's actor and kept before this
   // answers; the box takes it behind the answer, and the card is drawn from what the replicas hold.
   export const tap = async (proposal: string, tap: storeset.Tap, at: string, holdMs: number): Promise<void> => {
-    const actor = app.actor(app.now())
-    if (actor === null) throw new Error("this device only reads, so it taps nothing")
+    const actor = writer("taps nothing")
     await inflight.held(remote.ask({ type: "Tap", proposal, tap, at, actor, holdMs }, "Page"))
   }
 
   // What the person chose, kept by the worker as this tab's actor before this answers, and handed to the box behind the
   // answer. A change the core refuses is thrown. Held as the page's own writes are, so a reload waits for the worker to keep it.
   export const decide = async (chosen: decisions.Chosen, at: string, holdMs: number): Promise<string | null> => {
-    const actor = app.actor(app.now())
-    if (actor === null) throw new Error("this device only reads, so it changes nothing")
+    const actor = writer("changes nothing")
     const start = performance.now()
     const todo = await inflight.held(remote.ask({ type: "Decide", chosen, at, actor, holdMs }, "Page"))
     measure("write:worker", start)
@@ -212,7 +216,7 @@ export namespace storesync {
         return heardChain(s.chain, s.box)
       case "Heard":
         moved(s.store)
-        return s.box === "Moved" ? boxMoves.forEach(l => l()) : undefined
+        return s.box === "Moved" ? boxMoves.tell() : undefined
       case "Left":
         return readings.heard(s.left)
       default:
@@ -263,8 +267,8 @@ export namespace storesync {
   export const watchProgress = (listener: (lines: readonly BarLine[]) => void): (() => void) => bars.subscribe(() => listener(bars.state()))
 
   // Who hears the box say other heads of a store than it said before.
-  const boxMoves = new Set<() => void>()
-  export const watchBox = (listener: () => void): (() => void) => (boxMoves.add(listener), () => void boxMoves.delete(listener))
+  const boxMoves = sources.ears()
+  export const watchBox = boxMoves.hear
 
   let moved: (name: stores.Name) => void = () => {}
 

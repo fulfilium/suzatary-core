@@ -4,6 +4,7 @@
 
 import lo from "./lo"
 import kept from "./once"
+import source from "./source"
 
 export namespace reading {
   // An ask failed after what is shown (`why`), or one has been long on its way (`why` null); `since` is when the
@@ -37,14 +38,18 @@ export namespace reading {
   export const once = <V>(arrive: () => Promise<V>): Reading<V> => {
     const arrived = kept.of(arrive)
     let now: lo.T<V> = lo.loading
-    const ears = new Set<() => void>()
-    const settle = (l: lo.T<V>): void => ((now = l), [...ears].forEach(e => e()))
+    const ears = source.ears()
+    const settle = (l: lo.T<V>): void => ((now = l), ears.tell())
     // One settle per run, however many hear it while it is on its way.
     const run = kept.shared(() => lo.of(arrived.get()).then(settle))
     const ask = (): void => void (now.type !== "Val" && run())
     return {
       now: () => now,
-      hear: moved => (ears.add(moved), ask(), () => void ears.delete(moved)),
+      hear: moved => {
+        const unhear = ears.hear(moved)
+        ask()
+        return unhear
+      },
       again: ask,
       behind: none,
     }

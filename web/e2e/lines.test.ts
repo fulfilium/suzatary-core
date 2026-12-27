@@ -6,21 +6,21 @@
 
 import assert from "node:assert/strict"
 
-import { mkdirSync } from "node:fs"
-import { tmpdir } from "node:os"
 import { join } from "node:path"
 
 import type { Recorded } from "./harness"
 import { held, linesHeld, linesOf, rowsOf } from "./heldlines"
-import { LANDED_ROW, PHONE, REPLICA_ROWS, WORKER_MARKS, WORKER_QUESTIONS, WRITE_BASE, snapshotKept, streamAnswered, suite, converse, opened } from "./harness"
+import { LANDED_ROW, PHONE, REPLICA_ROWS, WORKER_MARKS, WORKER_QUESTIONS, WRITE_BASE, snapshotKept, streamAnswered, suite, converse, opened, PICTURES } from "./harness"
 
 const app = await suite("lines")
 
 /** Where the gallery's pictures go: the gate uploads `phone-*.png` from here. */
-const SHOTS = process.env["SUZATARY_SHOTS"] ?? join(tmpdir(), "suzatary-shots")
-mkdirSync(SHOTS, { recursive: true })
 
-const pictureAway = (state: string): Promise<void> => app.page.screenshot(join(SHOTS, `phone-light-away-${state}.png`))
+// The browser lets go of every object it holds, once the last page's worker has closed the database: it waits where
+// another page holds it.
+const FORGOTTEN = `new Promise((ok, no) => { const r = indexedDB.deleteDatabase("suzatary"); r.onsuccess = () => ok(null); r.onerror = () => no(String(r.error)) })`
+
+const pictureAway = (state: string): Promise<void> => app.page.screenshot(join(PICTURES, `phone-light-away-${state}.png`))
 
 // The app opens its database as it starts, and a scene may be ready to write before it has: the write waits for the
 // store, then writes, each within the wait budget.
@@ -289,7 +289,7 @@ app.scene("the list draws and the badge is counted with no request for the lines
   // settles once the last page's worker has closed its, after the writes it had issued, and never before. The device
   // key lives in another database and stays, so the scenes after this one still sign as a trusted device.
   await app.page.navigate(`${WRITE_BASE}/api/waiting`)
-  await app.page.evaluate(`new Promise((ok, no) => { const r = indexedDB.deleteDatabase("suzatary"); r.onsuccess = () => ok(null); r.onerror = () => no(String(r.error)) })`)
+  await app.page.evaluate(FORGOTTEN)
   // And with no HTTP cache, so no earlier scene's answer comes back as a 304 the capture cannot read.
   await app.page.cold(true)
   const booting = await app.page.captureNetwork([...LINES, "/api/stores/inbox/skeleton", "/api/waiting"])
@@ -365,7 +365,7 @@ app.scene("a conversation this device does not hold says so with no box, and sho
   await app.page.waitFor(`document.querySelector(".turns .turn-model") !== null`, { timeout: 20000 })
   // A device that holds nothing of it: its database is deleted from a document that runs no app.
   await app.page.navigate(`${WRITE_BASE}/api/waiting`)
-  await app.page.evaluate(`new Promise((ok, no) => { const r = indexedDB.deleteDatabase("suzatary"); r.onsuccess = () => ok(null); r.onerror = () => no(String(r.error)) })`)
+  await app.page.evaluate(FORGOTTEN)
   await app.page.failRequests(["/api/", "/events"])
   try {
     await app.page.navigate(`${WRITE_BASE}/?away=1#/secretary/${id}`)

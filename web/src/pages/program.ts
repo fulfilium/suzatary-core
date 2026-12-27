@@ -35,7 +35,7 @@ import signer from "../stores/signer"
 import acts from "../stores/acts"
 import uploads from "../stores/uploads"
 import storesync from "../stores/storesync"
-import chains, { refetchFold, resetReplica } from "../stores/sync"
+import chains, { refetchFold, resetChain } from "../stores/sync"
 import lanes from "../prodrome/lanes"
 import parts from "./parts"
 import loaded from "./loaded"
@@ -256,7 +256,7 @@ export namespace program {
           () => effects.notice(ports.toast, "This device would not copy that. Select the words and copy them by hand.", "Assertive", undefined, at.root),
         ),
     Core: (e, at) => void settled(core(e.question, at.around.lane)).then(answered(at, e.ask)),
-    Reset: e => void resetReplica(new Set(e.losses)),
+    Reset: e => void resetChain(app.now().chain, new Set(e.losses)),
     Release: (_e, at) => at.around.placed.release(),
     // Answered once, at the press or when the time is up. The timer is the window's own, not the page's, so it still answers
     // after the page is left, and the notice's button stays good for as long.

@@ -6,11 +6,9 @@
  */
 
 import assert from "node:assert/strict";
-import { mkdirSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { OPEN_PILE, PILE_STATE, BASE, addTodo, atTheTerminal, longDigestCard, doneFromList, MIDDLE, ON_ITS_WAY, openSearch, openInbox, openInPlace, PHONE, piledSays, PROPOSED_BASE, releaseModel, required, row, SIGNED_POST, suite, switchChain, topicRounds, TYPST_MODULE, WIDE, WRITE_BASE, converse, freshConversation, opened, rerunTriage, tapAtTheFoot, tapped, trustThisDevice, ROWS, rowDone, rowTitle, ADD_HANDLE, ADD_SHEET, openEditSheet, EDIT_SAVE, EDIT_SHEET, rowActs, WORKER_QUESTIONS } from "./harness";
+import { OPEN_PILE, PILE_STATE, BASE, addTodo, atTheTerminal, longDigestCard, doneFromList, MIDDLE, ON_ITS_WAY, openSearch, openInbox, openInPlace, PHONE, piledSays, PROPOSED_BASE, releaseModel, required, row, SIGNED_POST, suite, switchChain, topicRounds, TYPST_MODULE, WIDE, WRITE_BASE, converse, freshConversation, opened, rerunTriage, tapAtTheFoot, tapped, trustThisDevice, ROWS, rowDone, rowTitle, ADD_HANDLE, ADD_SHEET, openEditSheet, EDIT_SAVE, EDIT_SHEET, rowActs, WORKER_QUESTIONS, PICTURES } from "./harness";
 import type { Press, Recorded } from "./harness";
 import type { Page } from "./cdp";
 import cast from "../test/cast";
@@ -18,8 +16,6 @@ import { GALLERY, type GalleryScene } from "./shots.scenes";
 
 const { todos } = cast.world;
 
-const OUT = process.env["SUZATARY_SHOTS"] ?? join(tmpdir(), "suzatary-shots");
-mkdirSync(OUT, { recursive: true });
 
 const ONLY = process.env["SUZATARY_SHOTS_ONLY"]?.split(",");
 
@@ -2933,9 +2929,9 @@ const gallery = async (stop: AbortSignal, label: string, size: readonly [number,
       console.log(`shots: ${shot.hash} is not routed in this build — no ${shot.name} picture`);
       continue;
     }
-    const path = join(OUT, `${label}-${theme}-${shot.name}.png`);
+    const path = join(PICTURES, `${label}-${theme}-${shot.name}.png`);
     try {
-      if (shot.act !== undefined) await shot.act(app.page, async (name) => { await painted(app.page); await app.page.screenshot(join(OUT, `${label}-${theme}-${name}.png`)); });
+      if (shot.act !== undefined) await shot.act(app.page, async (name) => { await painted(app.page); await app.page.screenshot(join(PICTURES, `${label}-${theme}-${name}.png`)); });
       await painted(app.page);
       await app.page.screenshot(path);
       if (shot.undo !== undefined) await shot.undo(app.page);

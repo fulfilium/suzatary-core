@@ -441,14 +441,16 @@ export function pairAtTheBox(): string {
  * skips for a file against a server whose writer is nobody (the live smoke), where trusting would fail. */
 export type Reach = "Reads" | "Writes"
 
+/** Where a scene's pictures go: the gallery the gate uploads, or a temp directory. */
+export const PICTURES = process.env["SUZATARY_SHOTS"] ?? join(tmpdir(), "suzatary-shots");
+mkdirSync(PICTURES, { recursive: true });
+
 /** One state of a scene, light and dark, into the gallery the gate uploads. */
 export async function statePicture(page: Page, what: string, state: string): Promise<void> {
-  const out = process.env["SUZATARY_SHOTS"] ?? join(tmpdir(), "suzatary-shots");
-  mkdirSync(out, { recursive: true });
   await new Promise((later) => setTimeout(later, 300));
   for (const theme of ["light", "dark"] as const) {
     await page.colorScheme(theme);
-    await page.screenshot(join(out, `phone-${theme}-${what.replace(/[^a-z]+/gi, "-")}-${state}.png`));
+    await page.screenshot(join(PICTURES, `phone-${theme}-${what.replace(/[^a-z]+/gi, "-")}-${state}.png`));
   }
   await page.colorScheme(null);
 }
@@ -1130,3 +1132,9 @@ export async function stillAround(page: Page, act: () => Promise<void>, gone: re
 // drawn at once, so a plain wait is what finds it held.
 export const letIn = (condition: string): string =>
   `(() => { const ok = (${condition}); if (!ok) { const show = document.querySelector("#toast:not([hidden]) .prosopon-toastact"); if (show?.textContent === "Show") show.click() } return ok })()`
+
+/** The browser lets go of every object it holds: true once they are gone, false where another page still holds the database. */
+export const FORGET_COPY = `new Promise((ok) => { const r = indexedDB.deleteDatabase("suzatary"); r.onsuccess = () => ok(true); r.onerror = r.onblocked = () => ok(false); })`;
+
+/** What the page's own fold says of a todo. */
+export const stateOf = async (page: Page, todo: string): Promise<string | undefined> => (await fold(page)).find((entry) => entry.todo === todo)?.state;

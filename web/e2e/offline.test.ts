@@ -7,19 +7,15 @@
  */
 
 import assert from "node:assert/strict";
-import { mkdirSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { linesHeld } from "./heldlines";
-import { addTodo, BASE, chainKept, chainLanded, converse, everyTodo, fold, freshConversation, openInPlace, rerunTriage, rowDone, saveTodo, shownTodos, suite, tapped, WRITE_BASE, ROWS } from "./harness";
+import { addTodo, BASE, chainKept, chainLanded, converse, everyTodo, fold, freshConversation, openInPlace, rerunTriage, rowDone, saveTodo, shownTodos, suite, tapped, WRITE_BASE, ROWS, PICTURES, FORGET_COPY, statePicture } from "./harness";
 
 const app = await suite("offline");
 
 /** Pictures for the eye, where the gallery files its own. */
-const SHOTS = process.env["SUZATARY_SHOTS"] ?? join(tmpdir(), "suzatary-shots");
-mkdirSync(SHOTS, { recursive: true });
-const photographed = (name: string): Promise<void> => app.page.screenshot(join(SHOTS, `${name}.png`));
+const photographed = (name: string): Promise<void> => app.page.screenshot(join(PICTURES, `${name}.png`));
 
 const sleep = (ms: number): Promise<void> => new Promise((done) => setTimeout(done, ms));
 
@@ -27,9 +23,6 @@ const sleep = (ms: number): Promise<void> => new Promise((done) => setTimeout(do
 function heldObjects(): Promise<number> {
   return app.page.evaluate<number>(chainKept("life"));
 }
-
-/** This browser lets go of every object it holds. */
-const FORGET_COPY = `new Promise((resolve) => { const request = indexedDB.deleteDatabase("suzatary"); request.onsuccess = () => resolve(true); request.onerror = () => resolve(false); request.onblocked = () => resolve(false); })`;
 
 /** Its own loop rather than a `waitFor`, because the count it answers is the scene's assertion. */
 async function untilHeld(): Promise<number> {
@@ -106,7 +99,7 @@ const levels = `[...document.querySelectorAll(".stand .rowlevels")].filter((leve
 app.scene("holding the objects, the same reload folds them here instead", async () => {
   await app.open(BASE);
   await app.page.evaluate(FORGET_COPY);
-  // A real reload: the page left above has an EventSource that gave up, and the tip it never heard tells `keepObjects`
+  // A real reload: the page left above has an EventSource that gave up, and the tip it never heard tells `sync`
   // which chain to hold.
   await app.page.reload();
   await app.page.waitFor(`document.querySelector("${ROWS}") !== null`, { timeout: 15000 });
@@ -266,6 +259,36 @@ app.scene("a Done and a new todo made before the first copy of the list lands ar
   await app.page.waitFor(`${JOURNAL}.then((tries) => tries.length === 0)`, { timeout: 15000 });
   await app.page.waitFor(`!(document.getElementById("outbox")?.textContent ?? "").includes("not sent yet")`, { timeout: 15000 });
   await photographed("phone-light-offline-firstcopy-4-done");
+});
+
+// A todo's id is made of the ascii letters of its words, so words that hold none cannot be written as a todo. Typed before
+// there is a copy, they are kept, and the refusal comes when the copy lands, long after the sheet has shut.
+app.scene("a todo this device cannot write says why, shows the words typed, and goes when it is let go", async () => {
+  await app.page.resumeRequests();
+  await app.open(WRITE_BASE);
+  await app.page.attachWorkers();
+  await app.page.navigate(`${WRITE_BASE}/#/`);
+  await app.page.waitFor(chainLanded("life"), { timeout: 20000 });
+
+  await app.page.evaluate(FORGET_COPY);
+  const release = await app.page.holdRequests(["/api/life/skeleton"]);
+  await app.page.reload();
+  await app.page.untilHeld();
+  const typed = "να αγοράσω γάλα, ψωμί και αυγά πριν κλείσει το μαγαζί, και να ρωτήσω πότε ανοίγει την Κυριακή";
+  await saveTodo(app.page, typed);
+  await app.page.waitFor(`document.querySelector("#outbox summary")?.textContent === "1 not sent yet"`, { timeout: 8000 });
+
+  await release();
+  await app.page.waitFor(`document.querySelector("#outbox summary")?.textContent === "1 could not be written"`, { timeout: 30000 });
+  await app.page.click("#outbox summary");
+  await app.page.waitFor(`document.getElementById("outbox").textContent.includes("this device could not write it")`, { timeout: 8000 });
+  assert.equal(await app.page.evaluate<boolean>(`document.querySelector("#outbox .turntext").textContent.includes(${JSON.stringify(typed)})`), true, "the words typed are there to copy");
+  assert.equal(await app.page.evaluate<boolean>(`document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll("#outbox *")].every((e) => e.getBoundingClientRect().right <= innerWidth)`), true, "the words wrap inside the phone's width");
+  await statePicture(app.page, "offline-unwritable", "1-said");
+
+  await app.page.click("#outbox .act-letgo");
+  await app.page.waitFor(`document.querySelector("#outbox summary") === null`, { timeout: 8000 });
+  await app.page.waitFor(`${JOURNAL}.then((tries) => tries.length === 0)`, { timeout: 8000 });
 });
 
 // The box's answer to "who is this login" is kept on the device, so a reload without the box's reach is still that login:

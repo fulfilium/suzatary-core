@@ -5,6 +5,7 @@
 import data from "../algebra/data"
 import lo from "../algebra/lo"
 import type reading from "../algebra/reading"
+import source from "../algebra/source"
 import time from "./time"
 
 export namespace asked {
@@ -56,7 +57,7 @@ export namespace asked {
   // How many times the box has been reached: an ask that fails after a reach it was sent before is made again.
   let reaches = 0
   const families = new Set<{ readonly moved: () => void; readonly reached: () => void }>()
-  const ears = new Set<() => void>()
+  const ears = source.ears()
 
   // Unread registers kept per shape: one evicted is asked again when read, so the bound never changes what is read.
   export const KEPT = 64
@@ -168,7 +169,7 @@ export namespace asked {
     family<null, V>(() => "", ask, same)(null)
 
   // The box moved: every question a page reads is asked again, and what reads the box another way hears it.
-  export const moved = (): void => (families.forEach(f => f.moved()), ears.forEach(e => e()))
+  export const moved = (): void => (families.forEach(f => f.moved()), ears.tell())
 
   // The box was reached: what it has not answered is asked again.
   export const reached = (): void => {
@@ -176,6 +177,6 @@ export namespace asked {
     families.forEach(f => f.reached())
   }
 
-  export const hearMoves = (ear: () => void): (() => void) => (ears.add(ear), () => void ears.delete(ear))
+  export const hearMoves = ears.hear
 }
 export default asked

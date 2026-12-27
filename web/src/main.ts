@@ -49,7 +49,7 @@ import type { DeskLeaf, DeskSay, Login, OutboxStepped, ShellHeader, StreamLink, 
 import type { MePayload } from "./wire/generated/wire";
 import desk from "./shell/desk";
 import outbox from "./shell/outbox";
-import { elsewhere, ensureFold, foldHeld, foldWhere, forgetChainReplica, keepObjects, refetchFold, resetChain, restoreChain, restoreFold, shellAsksAfter, heldWrites, readHeld, readUnsent, saidLate, watchHeld, signingHere, owed, sync, unsent, watchOthers, watchReplica, watchUnsent } from "./stores/sync";
+import { elsewhere, ensureFold, foldHeld, foldWhere, forgetChainReplica, refetchFold, resetChain, restoreChain, restoreFold, shellAsksAfter, heldWrites, readHeld, readUnsent, saidLate, watchHeld, signingHere, owed, sync, unsent, watchOthers, watchReplica, watchUnsent } from "./stores/sync";
 import signer from "./stores/signer";
 import http from "./wire/http";
 import * as box from "./wire/box";
@@ -312,7 +312,7 @@ function heardTip(data: string): void {
   if (frame.type !== "Val" || heads.same(heads.of(frame.v.heads), was)) return;
   const now = heads.of(frame.v.heads);
   app.dispatch({ type: "Heard", heads: now });
-  void keepObjects().catch(() => {});
+  void sync().catch(() => {});
   if (was.length === 0) return;
   // A decision is a todo, so a move of the chain may move the badge.
   void refreshWaiting();

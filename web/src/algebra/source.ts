@@ -2,11 +2,25 @@
 
 
 export namespace source {
+  type Ears<A extends readonly unknown[]> = {
+    // Heard until the answer is called.
+    readonly hear: (l: (...a: A) => void) => () => void
+    readonly tell: (...a: A) => void
+  }
+
+  // Who is told that something happened. One added while the others are told hears from the next telling on.
+  export const ears = <A extends readonly unknown[] = []>(): Ears<A> => {
+    const ls = new Set<(...a: A) => void>()
+    return {
+      hear: l => (ls.add(l), () => void ls.delete(l)),
+      tell: (...a) => [...ls].forEach(l => l(...a)),
+    }
+  }
+
   type Step<S, E> = (s: S, e: E) => S
-  type Listener<S, E> = (s: S, e: E) => void
   type Source<S, E> = {
     readonly state: () => S
-    readonly subscribe: (l: Listener<S, E>) => () => void
+    readonly subscribe: (l: (s: S, e: E) => void) => () => void
     readonly dispatch: (e: E) => void
   }
 
@@ -14,15 +28,15 @@ export namespace source {
   // (`Object.is`) wakes nobody.
   export const create = <S, E>(initial: S, step: Step<S, E>): Source<S, E> => {
     let s = initial
-    const ls = new Set<Listener<S, E>>()
+    const heard = ears<[s: S, e: E]>()
     return {
       state: () => s,
-      subscribe: l => (ls.add(l), () => void ls.delete(l)),
+      subscribe: heard.hear,
       dispatch: e => {
         const next = step(s, e)
         if (Object.is(next, s)) return
         s = next
-        for (const l of [...ls]) l(s, e)
+        heard.tell(s, e)
       },
     }
   }

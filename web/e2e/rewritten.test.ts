@@ -9,17 +9,13 @@
  */
 
 import assert from "node:assert/strict";
-import { mkdirSync } from "node:fs";
 import { join } from "node:path";
-import { tmpdir } from "node:os";
 
-import { atTheTerminal, converse, PHONE, suite, tapped, WRITE_BASE } from "./harness";
+import { atTheTerminal, converse, PHONE, suite, tapped, WRITE_BASE, PICTURES } from "./harness";
 
 const app = await suite("rewritten");
 
 /** Where the gallery's pictures go: the gate uploads `phone-*.png` from here. */
-const SHOTS = process.env["SUZATARY_SHOTS"] ?? join(tmpdir(), "suzatary-shots");
-mkdirSync(SHOTS, { recursive: true });
 
 const LEASE = `.inboxpage .proposal.proposal-act-changes[data-conversation="lease"]`;
 const OFFLINE = ["/api/", "/events"];
@@ -42,7 +38,7 @@ const outbox = (): Promise<string[]> =>
 const asked = (): Promise<string[]> =>
   app.page.evaluate<string[]>(`[...document.querySelectorAll(".turn-person")].map((t) => t.textContent)`);
 
-const picture = (state: string): Promise<void> => app.page.screenshot(join(SHOTS, `phone-light-rewritten-${state}.png`));
+const picture = (state: string): Promise<void> => app.page.screenshot(join(PICTURES, `phone-light-rewritten-${state}.png`));
 
 app.scene("a tab holding writes across a rewrite starts over, keeps what stands and is told what is gone", async () => {
   await app.resize(PHONE);

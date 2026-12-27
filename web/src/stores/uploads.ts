@@ -2,6 +2,7 @@
 // line that names it is handed over only after its put (`written`): content goes before the name that points at it.
 // A row is the bytes and where they stand; the box holding them deletes the row, so no row is a file the box has.
 
+import source from "../algebra/source"
 import idb from "../app/idb"
 import d from "../wire/decoder"
 import payload from "../wire/generated/payload"
@@ -21,18 +22,17 @@ export namespace uploads {
 
   // Every other context of the device is told a row moved, never which: it reads the rows itself.
   const channel = idb.tabs("rows/uploads")
-  const heard = new Set<() => void>()
+  const heard = source.ears()
   const moved = (): void => {
     channel()?.postMessage(null)
-    for (const f of heard) f()
+    heard.tell()
   }
 
   // `f` run each time a row of the device moves, in this context or another.
   export const watch = (f: () => void): (() => void) => {
-    heard.add(f)
     const c = channel()
-    if (c !== null) c.onmessage = () => [...heard].forEach(g => g())
-    return () => void heard.delete(f)
+    if (c !== null) c.onmessage = () => heard.tell()
+    return heard.hear(f)
   }
 
   // A pick kept until the box has it. A row already held stands as it is: a withheld file stays withheld.

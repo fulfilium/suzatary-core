@@ -5,11 +5,10 @@
  */
 
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { PHONE, suite, unfolded, WRITE_BASE, converse } from "./harness";
+import { PHONE, suite, unfolded, WRITE_BASE, converse, PICTURES } from "./harness";
 import cast from "../test/cast";
 import { sha256 } from "../test/print";
 
@@ -19,8 +18,6 @@ const app = await suite("attach");
 
 const SENT = process.env["SUZATARY_E2E_SENT"] ?? "";
 const MAIL = process.env["E2E_WRITE_MAIL"] ?? "";
-const SHOTS = process.env["SUZATARY_SHOTS"] ?? join(tmpdir(), "suzatary-shots");
-mkdirSync(SHOTS, { recursive: true });
 
 const MESSAGE = join(MAIL, `${notice.mail.msgid}:2,S`);
 
@@ -80,7 +77,7 @@ app.scene("the card lists the attachment, and the tap sends exactly its bytes", 
   for (const theme of ["light", "dark"] as const) {
     await app.page.colorScheme(theme);
     await app.page.evaluate(`document.querySelector(".proposal").scrollIntoView({block: "start"})`);
-    await app.page.screenshot(join(SHOTS, `attach-card-390-${theme}.png`));
+    await app.page.screenshot(join(PICTURES, `attach-card-390-${theme}.png`));
   }
   await app.page.colorScheme(null);
 

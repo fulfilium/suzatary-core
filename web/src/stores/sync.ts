@@ -186,20 +186,11 @@ export const sync: () => Promise<void> = serial.of(() =>
 export const elsewhere = (chain: string, was: heads.Heads, now: heads.Heads): Promise<readonly string[]> =>
   ask({ type: "Elsewhere", chain, was, now }, "Shell")
 
-/** One exchange per move of the box's heads, never per fold, so an offline session holds what it folds and acts on. */
-export function keepObjects(): Promise<void> {
-  return sync()
-}
-
 /**
- * The one escape from a refusal, which lets go of the refused acts and all sealed on them, after the reader was shown
- * each: a reset that finds an unsent act the reader was not shown refuses, and says so.
+ * `chain` reset from the box: the one escape from a refusal, which lets go of the refused acts and all sealed on them,
+ * after the reader was shown each (`shown`). A reset that finds another unsent act refuses, and says so. The unsent
+ * reading is taken again, so a page waiting on the reset sees its end.
  */
-export async function resetReplica(shown: ReadonlySet<string>): Promise<void> {
-  await resetChain(app.now().chain, shown)
-}
-
-/** `chain` reset from the box, letting go of the unsent acts `shown`; what it could not do is said, and the unsent reading is taken again so a page waiting on the reset sees its end. */
 export async function resetChain(chain: string, shown: ReadonlySet<string>): Promise<void> {
   try {
     const failed = await ask({ type: "ResetChain", chain, shown: [...shown] }, "Page")

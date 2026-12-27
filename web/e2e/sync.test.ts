@@ -7,7 +7,7 @@
 
 import assert from "node:assert/strict";
 
-import { CHAIN_LITERALS, fold, ON_ITS_WAY, openInPlace, piledSays, shownTodos, suite, untilReplica, WRITE_BASE, WRITE_HEADERS, rowDone } from "./harness";
+import { CHAIN_LITERALS, fold, ON_ITS_WAY, openInPlace, piledSays, shownTodos, suite, untilReplica, WRITE_BASE, WRITE_HEADERS, rowDone, stateOf } from "./harness";
 import cast from "../test/cast";
 
 const { todos, owner } = cast.world;
@@ -15,9 +15,6 @@ const { todos, owner } = cast.world;
 const app = await suite("sync");
 // A scene here that fails is read by its trace: every request, every frame the streams delivered, and what was open.
 await app.journal();
-
-const stateOf = async (todo: string): Promise<string | undefined> =>
-  (await fold(app.page)).find((entry) => entry.todo === todo)?.state;
 
 /** What the pile says of an act the box lacks, or "" for a todo it holds none of. */
 const sending = async (todo: string): Promise<string> => app.page.evaluate<string>(piledSays(todo));
@@ -49,8 +46,8 @@ app.scene("two acts with no network reach the box on reconnect", async () => {
     await app.page.waitFor(`${piledSays(todo)} === "on its way"`, { timeout: 4000 });
 
   // The cards are gone because this browser folded the objects it holds; the chain has heard nothing.
-  assert.equal(await stateOf(todos.flat.id), "open");
-  assert.equal(await stateOf(todos.checklist.id), "open");
+  assert.equal(await stateOf(app.page, todos.flat.id), "open");
+  assert.equal(await stateOf(app.page, todos.checklist.id), "open");
 
   assert.deepEqual([await sending(todos.flat.id), await sending(todos.checklist.id)], ["on its way", "on its way"]);
   assert.equal(await app.page.evaluate<boolean>(`document.getElementById("stale").hidden`), true, "the stream is up: no banner");
@@ -126,7 +123,7 @@ app.scene("two replicas that diverged leave the box both heads, joined by nothin
   assert.ok(heads.includes(other.name), `the other replica's change is a head: ${tips}`);
 
   // The late branch's fact is believed though the box moved on before it arrived (SPEC §9.6), which last-writer-wins would fail.
-  assert.equal(await stateOf(mine), "completed");
+  assert.equal(await stateOf(app.page, mine), "completed");
   await app.page.waitFor(`${piledSays(mine)} !== "on its way"`, { timeout: 4000 });
   const holds = await app.page.evaluate<string>(
     `fetch("/api/skeleton").then((r) => r.json()).then((b) => JSON.stringify(b.nodes.map((o) => o.hash)))`,

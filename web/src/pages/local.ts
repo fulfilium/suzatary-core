@@ -20,6 +20,7 @@ import readings from "../stores/readings"
 import data from "../algebra/data"
 import once from "../algebra/once"
 import reading from "../algebra/reading"
+import source from "../algebra/source"
 import dressed from "../chat/dressed"
 import drafts from "../chat/drafts"
 import draftbox from "../chat/draftbox"
@@ -237,14 +238,14 @@ export namespace local {
   // Why the box refused the fold, until one lands: the one place a failed ask of it becomes the page's problem. The
   // opening and Retry both ask through it.
   let refused: lo.Settled<never> | null = null
-  const refusal = new Set<() => void>()
+  const refusal = source.ears()
   export const foldAsked = (ask: () => Promise<void>): Promise<void> =>
     ask()
       .then(
         () => void (refused = null),
         (e: unknown) => void (refused = lo.error(lo.reason(e))),
       )
-      .then(() => refusal.forEach(heard => heard()))
+      .then(() => refusal.tell())
 
   // The open chain's rows as the tab's fold shows them; a kept copy asks the box for a fold about now. A fold the tab
   // does not hold, and the box refused, reads as the refusal.
@@ -255,9 +256,8 @@ export namespace local {
     },
     heard => {
       void foldAsked(ensureFold)
-      refusal.add(heard)
-      const unheard = store.subscribe(() => heard())
-      return () => (refusal.delete(heard), unheard())
+      const unhear = [refusal.hear(heard), store.subscribe(() => heard())]
+      return () => unhear.forEach(u => u())
     },
   )
   const folded: typeof shown = {
@@ -265,10 +265,10 @@ export namespace local {
     now: () => (refused !== null && !onscreen.loaded(store.state()) ? refused : shown.now()),
   }
 
-  // What this tab wrote that the box has not taken, as the worker last read it.
   // The files this device holds for the box, read again whenever a row moves.
   const filesHeld = reading.againOn(asked.question(() => uploads.files()), uploads.watch)
 
+  // What this tab wrote that the box has not taken, as the worker last read it.
   const unsentRead = reading.held((): Answer<"Unsent"> => unsent(), watchUnsent)
 
   const lateRead = reading.held((): Answer<"Late"> => late(), watchLate)

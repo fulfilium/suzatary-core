@@ -44,14 +44,17 @@ export namespace storereads {
   // What a replica of the todo chain `chain` holding `since` lacks on the box, taken as the actor the request was proven
   // for.
   export const chainPost = (chain: string, objects: readonly string[], since: string): Promise<ReceiptPayload> =>
-    http.handOver(`/api/${encodeURIComponent(chain)}/objects`, { objects: [...objects], since, keys: {} } satisfies PostedObjects, payload.ReceiptPayload)
+    handed(`/api/${encodeURIComponent(chain)}/objects`, objects, since, {})
 
   // What a replica of a store a tab writes holding the frontier `since` lacks on the box: the box takes each as the actor
   // the request was proven for. `keys` travel beside the objects, never in one: each slot's key by its line's name, the
   // lines' alone.
   export const post = (store: stores.Written, objects: readonly string[], since: string, keys: Readonly<Record<string, readonly string[]>> = {}): Promise<ReceiptPayload> =>
+    handed(`/api/stores/${store}/objects`, objects, since, keys)
+
+  const handed = (path: string, objects: readonly string[], since: string, keys: Readonly<Record<string, readonly string[]>>): Promise<ReceiptPayload> =>
     http.handOver(
-      `/api/stores/${store}/objects`,
+      path,
       { objects: [...objects], since, keys: Object.fromEntries(Object.entries(keys).map(([name, k]) => [name, [...k]])) } satisfies PostedObjects,
       payload.ReceiptPayload,
     )

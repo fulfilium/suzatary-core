@@ -143,16 +143,18 @@ export namespace content {
       .catch(() => NONE)
   }
 
+  // Rows of the device's store, each under its object's name: a literal as itself, a husk as its own shape.
+  const put = async (at: idb.Db, literals: readonly Row[], husks: readonly Husk[]): Promise<void> => {
+    if (idb.available() && literals.length + husks.length > 0)
+      await idb.within(at, "readwrite", s =>
+        Promise.all([...literals.map(r => idb.done(s.put(r.literal, r.hash))), ...husks.map(h => idb.done(s.put({ husk: h.husk }, h.hash)))]),
+      )
+  }
+
   // What an answer brought, kept in the device's store; a prefetch's goes there alone, so the reader holds only what a
   // reading loaded, its husks as its literals.
   const keep = async (at: idb.Db, fx: Effects, bounds: Fetches, lane: FetchLane, answer: Answer): Promise<void> => {
-    if (idb.available() && answer.literals.length + answer.husks.length > 0)
-      await idb.within(at, "readwrite", s =>
-        Promise.all([
-          ...answer.literals.map(rowOf).map(r => idb.done(s.put(r.literal, r.hash))),
-          ...answer.husks.map(h => idb.done(s.put({ husk: h.husk }, h.hash))),
-        ]),
-      )
+    await put(at, answer.literals.map(rowOf), answer.husks)
     if (lane !== "Ahead") await taken(fx, bounds, answer)
   }
 
@@ -276,10 +278,7 @@ export namespace content {
 
   // The prints of lines this device wrote and the box took, kept as a fetch of them would have kept them: the device
   // holds them already, so nothing fetches them, and a later load reads them from here once its own record is let go.
-  export const keepOwn = async (at: idb.Db, rows: readonly { readonly hash: string; readonly literal: string }[]): Promise<void> => {
-    if (!idb.available() || rows.length === 0) return
-    await idb.within(at, "readwrite", s => Promise.all(rows.map(r => idb.done(s.put(r.literal, r.hash)))))
-  }
+  export const keepOwn = (at: idb.Db, rows: readonly { readonly hash: string; readonly literal: string }[]): Promise<void> => put(at, rows, [])
 
   // A store's claim on the device's content rows: the names it keeps, and the prints its reader holds.
   export type Owner = {
