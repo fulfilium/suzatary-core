@@ -11,13 +11,14 @@ The strip is one row, 48 px high. It has three slots, and each slot has one mean
 
 | Slot | What it says | What a press does |
 |---|---|---|
-| Left | The page Back goes to: "‹ Inbox". It is empty where there is no page to go back to. | Goes back to that page. |
+| Left | The page before this one: "‹ Inbox". It is empty where there is none. | Goes to that page. |
 | Middle | What runs or waits outside this page, on one line: "Writing an answer". With nothing to say it is "Up to date". | Opens the strip. It never does anything else. |
 | Right | "Secretary", on a page about one thing. It is empty on every other page. | Opens the talk about this page. |
 
 The open strip is a panel over the page, and the page does not move. It lists each thing that runs or
 waits elsewhere in full words, with a link to its place and the acts it has today. A second press, a
-press outside it, or Back closes it.
+press outside it, or Android's Back closes it. A press on the left slot goes to its page, and every move
+closes the panel.
 
 **I would build the top form.**
 
@@ -84,7 +85,7 @@ depends on the place, so its type does too. Niu and Spivak
 app              = Σ over places w of y^(moves(w) + actions(w))
 Here             = (Shown, Said, Elsewhere)              what the desk, the dock and the stores hold
 
-back(shown)      = the crumb of shown.drawing.rows that stands at Stands::Back, if there is one
+back(shown)      = the nearest crumb before the drawn page (Stands::Back or Stands::Before), if there is one
 door(said)       = said.door                             None, or Header
 says(elsewhere)  = the most urgent thing in it, and how many more there are; or "Up to date"
 
@@ -95,49 +96,60 @@ panel(here)      = every thing in elsewhere, most urgent first
 The strip is a **lens** from the app to a smaller interface. Forward, it reads three slots from the
 place and from what runs elsewhere. Backward, it takes each press to a move or an action. **The law:**
 every press on the strip is a move or an action the app already has. Opening the strip is the one
-exception, and open or shut is the only state the strip holds.
+exception. The strip's state is `Shut` or `Open(rows)`, where `rows` is the order the panel opened with.
+Each part that is taken over keeps the state it has today: `needsyou` keeps what the person put off with
+Later, and the left-out list keeps its question before a reset.
 
 - **The page draws the actions, and the strip draws the ways out.** A todo's Done acts on the
   whole page, so it may stand in the strip. It stays on the page, because it needs the reason field
   beside it.
-- **Elsewhere leaves out this page.** An answer being written in the conversation in view is not in
-  `elsewhere`; the page shows it. So the strip never says a thing twice about the page under it.
-- **The order is fixed:** failed, then asks for you, then not sent, then offline, then
-  running, then a new version.
+- **What runs in this page is left out.** An answer being written in the conversation in view is not in
+  `elsewhere`; the page shows it. A failure is never left out, because its card can be off the screen.
+  So a failure is the one thing that is said twice.
+- **"Asks for you" is what the popup would show**: a card that began to wait after the app opened and
+  is not on the screen. The Inbox's count still says how many wait in all.
+- **The order is fixed:** failed, then asks for you, then not sent, then offline, then running, then a
+  new version. *Failed* is a change the box refused, one this device could not write or left out, and a
+  browser that cannot sign. *Not sent* is every other change the device holds, once `outbox` calls it
+  late. *Running* is an answer being written, a sync, a copy that is not whole yet, and "Connecting…".
 - **No page tells the strip anything new by hand.** The crumb's word comes from
-  `destination::word`. One thing is told by hand today, and the strip inherits it: a page names what
-  it is about (`Named`), because a conversation's address does not say which todo or mail it serves.
+  `destination::word`. One thing is told by hand today, and the strip inherits it: a message's page
+  names what it is about (`Named`), because its address may use another id than its row does.
 
 ## The five rules
 
 1. **The tabs do not change.** They keep their shape, place, words, mark and count.
 2. **Nothing moves under a finger.** The three slots have fixed widths. When something happens
-   elsewhere, only the middle's words and colour change, and a press there still opens the strip. The
-   left and right slots change only when the person moves. While the panel is open, a new thing joins at
-   its end and a finished one keeps its row and says so. The order above applies at the next opening.
+   elsewhere, only the middle's words and colours change, inside the same box, and a press there still
+   opens the strip. The left and right slots change only when the person moves. While the panel is open,
+   a new thing joins at its end, and a row whose thing is refused or finished keeps its place and says
+   so. The order above applies at the next opening.
 3. **One slot has one meaning.** Back is at the left end, also when that slot is empty.
 4. **An action stands in the strip only where it acts on the whole page.** The one action in the shut
    strip is "Secretary", which is about the whole page. Confirm, Dismiss and Reply stay on their card.
 5. **The strip is never the only sign of a failure.** A refused answer stays on its card and a change
    that was left out stays on its todo. An act with no row of its own, such as a new topic, has only the
-   bar today. So Settings, under this device, lists the same rows as the panel, with the connection.
+   bar today. So Settings, under this device, lists the same rows as the panel, with their acts and the
+   connection. A screen reader hears the middle slot when it changes: at once for a failure and for
+   a card that asks, and after its own sentence for the rest, as the popup and the bars do today.
 
 ## What it takes over, and what stays
 
 | On a phone today | With the strip | Why |
 |---|---|---|
-| The crumb row at the top of a page | Taken over: left | It is the way back. |
+| The crumb row at the top of a page | Taken over: left | It is the way back. A crumb for the page after this one goes: the row that opened that page still does. |
 | "Hide" on a talk | Taken over: left | It leaves the talk, as Back does. |
 | The header's "Secretary" button | Taken over: right | It is the same `Door`. |
 | The header's name, "Suzatary" | Goes | It names no place, and the tabs lead to every page it could. |
 | The header's dot | Taken over: middle | A colour with no words becomes "Up to date" or "Offline". |
-| The bar "Offline…" or "Stale since…" | Taken over: middle | It is about the whole device. The panel holds the sentence. |
+| The bar "Offline…" | Taken over: middle | It is about the whole device. The panel holds the sentence. |
 | The sync line | Taken over: middle | It runs outside the page. The panel holds its numbers. |
 | The bar of changes not sent | Taken over: middle | The panel holds its rows and their acts. |
-| The bar of changes left out, and the one about signing | Taken over: middle | Settings already lists both. |
+| The bar of changes left out, and the one about signing | Taken over: middle | The panel holds their rows and acts. Settings has the acts of signing today, and only the names of what was left out. |
 | The popup "Needs you" | Taken over: middle | The panel holds its Open and Later. It still leaves out what is on the screen. |
-| The line "Suzatary … is ready" | Taken over: middle | It is about the whole app. It ranks last. |
+| The line "Suzatary … is ready" or "Updated to Suzatary …" | Taken over: middle | It is about the whole app. It ranks last. |
 | The tabs, their mark and the Inbox's count | Stays | Rule 1. They say where the person is. |
+| The bar "Stale since…" | Stays | It dates what this page shows, so it is not about elsewhere. |
 | The page's title and legend | Stays | They name the page, and the strip names only what is outside it. |
 | The talk's line with "whole conversation →" | Stays | It is about this page's content. |
 | Done, Cancel and the reason, on a todo | Stays | They act with the field beside them. |
@@ -146,7 +158,7 @@ exception, and open or shut is the only state the strip holds.
 | "Thinking", Stop and Regenerate | Stays | They are about the answer in view. |
 | "↓ new answer" | Stays | It is about a part of this page. |
 | "2 updates · Show" | Stays | It holds back a change of this page (`stillpage`). |
-| The notice with Undo, and "Settled today" | Stays | They answer the act just made, near the thumb. |
+| Every notice, with or without Undo, and "Settled today" | Stays | They answer the act just made, near the thumb. |
 | A refusal beside its control | Stays | Rule 5. |
 
 Twelve parts go. A person who meets the app today has to learn each of them; with the strip they
@@ -154,27 +166,32 @@ learn three slots and one panel. One thing is new: a page says when an answer is
 
 ## The program it needs
 
-No component is missing for the panel: Prosopon's `Sheet`, `rows`, `Button` and `Label` draw it. The row
-of three slots at fixed widths is small enough to be the app's own.
+Two parts are missing in Prosopon. Its `Bar` has the way back and one act at the other end, and it needs
+a middle slot and fixed widths. Its `Sheet` opens from the foot, and the top form needs one that opens
+from the head. Both hold for any app, so they belong there. `rows`, `Button` and `Label` draw the rest.
 
-1. **`Elsewhere`**, an ordered sum over readings that exist: `Mark` (not sent), `BarLine` (syncing),
-   `Banner` and `Link` (the connection), `Waiting` (asks for you), the left-out list, the signing state
-   and the new version. One function gives its words, and one gives its rows.
+1. **`Elsewhere`**, an ordered sum over readings that exist: `Mark` (not sent), `BarLine` (a sync, or a
+   copy that is not whole), `Link` (the connection), the list of `needsyou`, the left-out list, the
+   signing state and the new version. One function gives its words, and one gives its rows. `Mark`'s
+   `Entry` has only words today, so it has to keep the `Standing` that tells a refused change from one
+   that waits.
 2. **One new reading.** `ConversationRow` carries no state, so no other page can know that an
    answer is being written. The row gains one, read off the same claims as `Transcript::state`: a round
    is open, or a request waits. The outline a row is read from (`Rounds`) keeps no claim today, so it
    has to keep this. `GET /api/stores/events` already tells each tab when the lines' store
-   moves, so there is no new route. This is the one change of the wire.
+   moves, so there is no new route. This is the one change of the wire. A question this
+   device has not sent yet is "not sent", not an answer being written.
 3. **The strip's program**, in `app/pages/src`, from `(Shown, Said, Elsewhere)`. The shell mounts it where
    the header stands.
 4. **Settings** draws the same rows (rule 5).
 5. **The deletions, in the same change:** the phone's header, the crumb row, "Hide" on a phone, the
-   bars, the popup and the new-version line, with their styles. Back out of a talk must keep the record
-   that `dock::hidden` makes, or the talk opens again on the next visit.
+   bars except "Stale since…", the popup and the new-version line, with their styles.
+   Back out of a talk must keep the record that `dock::hidden` makes, or the talk opens again on the
+   next visit.
 
-A wide window is not drawn here. It has room for a header and a crumb row for each tile. The bars can go
-there too only if its header takes the middle slot. Without that, their code stays for wide windows
-and the change deletes less than the table says.
+A phone of 360 px is not drawn here, and neither is a wide window. A wide window has room for a header
+and a crumb row for each tile. The bars can go there too only if its header takes the middle slot.
+Without that, their code stays for wide windows and the change deletes less than the table says.
 
 ## The strongest reason not to do it
 
@@ -188,6 +205,10 @@ to the card.
 
 There are smaller reasons.
 
+- **Two failures share one line.** With a refused change and no connection the slot says
+  "1 change refused · 1 more". That the device is offline is one press away, and today it is a bar.
+- **The panel takes the focus.** A phone may close its keyboard when the panel opens, so the fourth
+  picture shows the best case.
 - **The middle is narrow.** At 412 px it has about 120 px for words, and "Writing an answer" takes 100.
   At 360 px it has about 70, so both that and "1 change refused" are cut with "…". The panel has
   the whole words.
