@@ -119,12 +119,12 @@ export namespace storesync {
 
   // What the person chose, kept by the worker as this tab's actor before this answers, and handed to the box behind the
   // answer. A change the core refuses is thrown. Held as the page's own writes are, so a reload waits for the worker to keep it.
-  export const decide = async (chosen: decisions.Chosen, at: string, holdMs: number): Promise<string | null> => {
+  export const decide = async (chosen: decisions.Chosen, at: string, holdMs: number): Promise<storeset.Decided> => {
     const actor = writer("changes nothing")
     const start = performance.now()
-    const todo = await inflight.held(remote.ask({ type: "Decide", chosen, at, actor, holdMs }, "Page"))
+    const decided = await inflight.held(remote.ask({ type: "Decide", chosen, at, actor, holdMs }, "Page"))
     measure("write:worker", start)
-    return todo
+    return decided
   }
 
   // The asks a page draws, each as its latest asking stands, in the text a page parses.

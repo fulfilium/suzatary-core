@@ -46,11 +46,11 @@ use crate::places::{Place, Question};
 use crate::restore::{self, Ends, Restore, Restoring};
 use crate::runtime::{
     self, Act, AppEffect, Context, Core, Effect, Gate, Input, Kept, Listening, Local, TodoWrite,
-    When, alert, pressed,
+    When, Written, alert, pressed,
 };
 use crate::todoparts::{
-    Acting, NEEDED_FIRST, Read, Standing, Verb, acts, begin, chips, conflicts, event_word,
-    field_word, headline, is_open, kind, markup, said, worded,
+    Acting, NEEDED_FIRST, Read, Standing, Undone, Verb, acts, begin, chips, conflicts, event_word,
+    field_word, headline, is_open, kind, let_go, let_go_answered, markup, said, worded,
 };
 use crate::waiting::InboxRead;
 use crate::zone::{Offset, Today, minute, utc_ms};
@@ -93,17 +93,23 @@ pub enum Write {
     Level,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Ask {
-    Written { write: Write },
-    Undo { of: Verb },
+    Written {
+        write: Write,
+    },
+    Undo {
+        of: Undone,
+    },
+    /// A kept act is let go.
+    LetGo,
     Built,
     Thirty,
     Reread,
     Day,
 }
 
-viewtree::kinded!(Ask: Written, Undo, Built, Thirty, Reread, Day);
+viewtree::kinded!(Ask: Written, Undo, LetGo, Built, Thirty, Reread, Day);
 
 /// Whether the page must be fetched from the box again: because of a write to this todo that the
 /// page may lack, or because the fold gives another number than the page explains. The fetch waits
@@ -869,14 +875,18 @@ impl Model {
                     }]
                 }
             },
-            Ask::Undo { of } if pressed(&answer) => self.run(Acting::Undo(of)),
+            Ask::Undo { of } if pressed(&answer) => match of {
+                Undone::By(verb) => self.run(Acting::Undo(verb)),
+                Undone::LetGo { row } => vec![let_go(row, Ask::LetGo)],
+            },
+            Ask::LetGo => let_go_answered(answer),
             Ask::Reread | Ask::Undo { .. } => Vec::new(),
             Ask::Day => {
                 self.today.heard(answer);
                 Vec::new()
             }
-            Ask::Written { write } => match answered::<Kept>(answer) {
-                Ok(Kept {}) => self.done(write),
+            Ask::Written { write } => match answered::<Written>(answer) {
+                Ok(Written { row, .. }) => self.done(write, row),
                 Err(words) => self.refused(write, words),
             },
         }
@@ -956,19 +966,19 @@ impl Model {
         }
     }
 
-    fn done(&mut self, write: Write) -> Vec<Fx> {
+    fn done(&mut self, write: Write, row: String) -> Vec<Fx> {
         self.owed = Owed::Fetch;
         let mut out = self.caught_up(Owed::Fetch);
-        out.extend(self.told(write));
+        out.extend(self.told(write, row));
         out
     }
 
-    fn told(&mut self, write: Write) -> Vec<Fx> {
+    fn told(&mut self, write: Write, row: String) -> Vec<Fx> {
         match write {
             Write::Act { acting } => {
                 self.note.clear();
                 let title = self.entry().map_or_else(|| self.id.clone(), headline);
-                said(acting, &title, |of| Ask::Undo { of })
+                said(acting, &title, row, |of| Ask::Undo { of })
             }
             Write::Save => {
                 self.editing.saved(&self.id);
@@ -1879,9 +1889,7 @@ mod tests {
             Heard::Answer => Msg::Host(Box::new(Input::Answered {
                 ask: Ask::Written { write: Write::Save },
                 answer: Answer::Done {
-                    body: Text::printed(
-                        &serde_json::json!({"type": "Answered", "answer": {"type": "Taken"}, "held": false}),
-                    ),
+                    body: Text::printed(&serde_json::json!({"row": "r1"})),
                 },
             })),
             Heard::Unsent => unsent(serde_json::json!({"renewcard": "Sending"})),

@@ -113,7 +113,7 @@ const settled = async (): Promise<void> => {
 
 // A completion whose note names it, so the box's objects say how many times each act was sealed.
 const lifecycle = (n: number): TodoWrite => ({ type: "Lifecycle", todo: TODOS[n % TODOS.length]!, kind: "Completed", note: `act ${n}` })
-const act = (t: Tab, n: number): Promise<string | null> =>
+const act = (t: Tab, n: number): Promise<questions.Answer<"Decide">> =>
   t.ask({
     type: "Decide",
     chosen: { type: "Write", to: { chain: "life", zone: "UTC" }, write: lifecycle(n) },

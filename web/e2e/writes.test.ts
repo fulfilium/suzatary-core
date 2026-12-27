@@ -147,9 +147,18 @@ app.scene("Did it on a recurring todo is kept five seconds with an Undo, and lea
   await statePicture(app.page, "did it", "1-held");
   await tapped(app.page, undo);
   await app.page.waitFor(`document.querySelector('${row(id)}') !== null && document.querySelector('[data-pile="${id}"]') === null`, { timeout: 4000 });
-  await new Promise((later) => setTimeout(later, 6500));
-  assert.equal(await app.page.evaluate<boolean>(tended), false, "the act that was undone never reached the box");
 
+  // The todo's own page has no pile, so its notice holds the Undo.
+  await openTodo(app.page, id);
+  await tapped(app.page, ".act-tend");
+  const notice = "#toast:not([hidden]) .prosopon-toastact";
+  await app.page.waitFor(`document.querySelector("${notice}")?.textContent === "Undo"`, { timeout: 4000 });
+  await statePicture(app.page, "did it", "3-page");
+  await tapped(app.page, notice);
+  await new Promise((later) => setTimeout(later, 6500));
+  assert.equal(await app.page.evaluate<boolean>(tended), false, "neither act that was undone reached the box");
+
+  await app.open(WRITE_BASE);
   await openInPlace(app.page, id);
   await app.page.waitFor(`document.querySelector('${rowDone(id)}') !== null`, { timeout: 8000 });
   await tapped(app.page, rowDone(id));

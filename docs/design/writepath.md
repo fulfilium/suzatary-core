@@ -209,8 +209,8 @@ person dismissed stay too (`acted`), because a dismissal also lets go every line
   the registration that the first copy holds.
 - A change that could not be written is said in one place, the mark, with the reason and the words
   that were typed. A hand-over to the box that fails keeps its notice.
-- "Did it" is held for five seconds, with an Undo on its item in the pile "Settled today", where the
-  todo goes at the tap ([`stillpage.md`](stillpage.md)). The hold is the only Undo it can have: the
+- "Did it" is held for five seconds, with an Undo in the notice of the act on every page, and on
+  its item in the pile "Settled today", where the todo goes at the tap ([`stillpage.md`](stillpage.md)). The hold is the only Undo it can have: the
   chain cannot undo a `Tended`. A later act on the same todo ends the hold, because that act rests on
   the one before it.
 - A line that an older build kept on the device, and that the box's new epoch leaves behind, has no

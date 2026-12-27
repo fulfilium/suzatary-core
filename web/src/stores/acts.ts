@@ -55,13 +55,13 @@ export namespace acts {
     }
   }
 
-  // Resolves once the replica holds the write, with the todo a form's change is about; rejects in the words of whatever
-  // refused to keep it.
+  // Resolves once the replica holds the write, a change with its row and the todo it is about; rejects in the words of
+  // whatever refused to keep it.
   export const keep = async (a: Act, secret: string | undefined): Promise<Kept> => {
     switch (a.type) {
       case "Write": {
-        const todo = await storesync.decide({ type: "Write", to: { chain: a.chain, zone: app.now().zone.name }, write: a.write }, momentOf(a.when), a.hold_ms)
-        return todo === null ? {} : { todo }
+        const { row, todo } = await storesync.decide({ type: "Write", to: { chain: a.chain, zone: app.now().zone.name }, write: a.write }, momentOf(a.when), a.hold_ms)
+        return todo === null ? { row } : { row, todo }
       }
       case "Topic":
         await storesync.decide({ type: "Topic", write: a.write }, time.moment(), 0)
@@ -92,6 +92,6 @@ export namespace acts {
     }
   }
 
-  type Kept = { readonly todo?: string }
+  type Kept = { readonly row?: string; readonly todo?: string }
 }
 export default acts

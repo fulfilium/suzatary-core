@@ -614,8 +614,8 @@ pub(crate) enum Act {
     /// This phone's push token, which the box keeps beside this device's key. The page holds its
     /// SHA-256 alone; the shell holds the token.
     Register { digest: String },
-    /// A change of a todo, kept and spelled by the tab's core from the replica; a new todo is
-    /// answered as [`Added`].
+    /// A change of a todo, kept and spelled by the tab's core from the replica, answered as
+    /// [`Written`].
     Write {
         chain: String,
         when: When,
@@ -692,10 +692,12 @@ pub enum Secret {
 #[derive(Debug, Clone, PartialEq, Eq, FromJson)]
 pub(crate) struct Kept {}
 
-/// A new todo kept, under the id the tab's core spelled, once it spelled one: a chain with no first copy here yet names
-/// the todo when that copy lands.
+/// A change of a todo kept: `row` names it in the device's journal, and `todo` is the todo the core spelled it about, where it
+/// spelled one by now. A held change is spelled when its hold ends, and one of a chain with no first copy here when that copy
+/// lands.
 #[derive(Debug, Clone, PartialEq, Eq, FromJson)]
-pub(crate) struct Added {
+pub(crate) struct Written {
+    pub(crate) row: String,
     #[serde(default)]
     pub(crate) todo: Option<String>,
 }

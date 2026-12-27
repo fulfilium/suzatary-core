@@ -11,7 +11,7 @@ use viewtree::{Node, view};
 
 use crate::chrome::{chip, pct};
 use crate::places::Place;
-use crate::runtime::{AppEffect, Effect, Gate, Kept, Lifecycle, When, pressed};
+use crate::runtime::{AppEffect, Effect, Gate, Kept, Lifecycle, When, Written, pressed};
 use prosopon::answered;
 
 /// An act on a todo: a lifecycle event this tab's core spells, or a confirmation the box prints.
@@ -30,6 +30,18 @@ pub enum Verb {
 pub(crate) enum Spelled {
     Lifecycle(Lifecycle),
     Confirm,
+}
+
+/// The way back from an act.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Back {
+    /// A later act undoes it.
+    Act,
+    /// Nothing undoes it once it is written, so the device keeps it `ms` first and lets it go within them.
+    Held {
+        ms: u32,
+    },
+    Never,
 }
 
 impl Verb {
@@ -78,21 +90,13 @@ impl Verb {
         }
     }
 
-    /// Whether an Undo is offered once it is done: a confirmation trades actors, and the box
-    /// refuses to undo a tending.
+    /// The way back from it: a confirmation trades actors, and the box refuses to undo a tending.
     #[must_use]
-    pub(crate) const fn undoable(self) -> bool {
+    pub(crate) const fn back(self) -> Back {
         match self {
-            Verb::Done | Verb::Cancel | Verb::Reopen => true,
-            Verb::Tend | Verb::Confirm => false,
-        }
-    }
-
-    /// How long the device keeps it before it is written: a tending has no other way back.
-    pub(crate) const fn hold_ms(self) -> u32 {
-        match self {
-            Verb::Tend => 5_000,
-            Verb::Done | Verb::Cancel | Verb::Reopen | Verb::Confirm => 0,
+            Verb::Done | Verb::Cancel | Verb::Reopen => Back::Act,
+            Verb::Tend => Back::Held { ms: 5_000 },
+            Verb::Confirm => Back::Never,
         }
     }
 
@@ -470,10 +474,7 @@ pub(crate) fn begin<A>(
         },
     };
     let chain = chain.to_owned();
-    let hold_ms = match acting {
-        Acting::Verb(verb) => verb.hold_ms(),
-        Acting::Undo(_) | Acting::UndoLast | Acting::Redo => 0,
-    };
+    let hold_ms = acting.hold_ms();
     crate::runtime::act(
         ask,
         Act::Write {
@@ -497,6 +498,17 @@ pub(crate) enum Goes {
 }
 
 impl Acting {
+    /// How long the device keeps it before it is written.
+    pub(crate) const fn hold_ms(self) -> u32 {
+        match self {
+            Acting::Verb(verb) => match verb.back() {
+                Back::Held { ms } => ms,
+                Back::Act | Back::Never => 0,
+            },
+            Acting::Undo(_) | Acting::UndoLast | Acting::Redo => 0,
+        }
+    }
+
     pub(crate) const fn goes(self) -> Goes {
         match self {
             Acting::Verb(Verb::Done) => Goes::Pile { said: "Done" },
@@ -520,12 +532,23 @@ pub enum Asked {
     },
     Undo {
         todo: String,
-        of: Verb,
+        of: Undone,
         title: String,
     },
+    /// A kept act is let go.
+    LetGo,
 }
 
-viewtree::kinded!(Asked: Act, Undo);
+viewtree::kinded!(Asked: Act, Undo, LetGo);
+
+/// What an Undo does to the act it stands beside.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Undone {
+    /// A later act takes the verb back.
+    By(Verb),
+    /// The device lets the act go, which it keeps under `row` and has not written.
+    LetGo { row: String },
+}
 
 impl Asked {
     /// The first step of `acting` on `todo`.
@@ -553,23 +576,20 @@ impl Asked {
         wrap: impl Fn(Asked) -> A,
     ) -> Vec<Effect<A>> {
         match self {
-            Asked::Undo { todo, of, title } if pressed(&answer) => {
-                vec![Asked::begin(
-                    chain,
-                    &todo,
-                    Acting::Undo(of),
-                    When::Now,
-                    title,
-                    wrap,
-                )]
-            }
+            Asked::Undo { todo, of, title } if pressed(&answer) => vec![match of {
+                Undone::By(verb) => {
+                    Asked::begin(chain, &todo, Acting::Undo(verb), When::Now, title, wrap)
+                }
+                Undone::LetGo { row } => let_go(row, wrap(Asked::LetGo)),
+            }],
             Asked::Undo { .. } => Vec::new(),
+            Asked::LetGo => let_go_answered(answer),
             Asked::Act {
                 todo,
                 acting,
                 title,
-            } => match answered::<Kept>(answer) {
-                Ok(Kept {}) => said(acting, &title, |of| {
+            } => match answered::<Written>(answer) {
+                Ok(Written { row, .. }) => said(acting, &title, row, |of| {
                     wrap(Asked::Undo {
                         todo,
                         of,
@@ -585,28 +605,59 @@ impl Asked {
     }
 }
 
-/// How long an act that can be undone offers its Undo.
+/// The act the device keeps under `row` is dropped, unless it is written by now; answered as `ask`.
+pub(crate) fn let_go<A>(row: String, ask: A) -> Effect<A> {
+    crate::runtime::act(ask, crate::runtime::Act::LetGoRow { row })
+}
+
+/// A drop says nothing, since the todo stands where it was; one that failed says why.
+pub(crate) fn let_go_answered<A>(answer: viewtree::Answer) -> Vec<Effect<A>> {
+    answered::<Kept>(answer)
+        .err()
+        .map(|words| Effect::Toast {
+            words,
+            kind: ToastKind::Error,
+        })
+        .into_iter()
+        .collect()
+}
+
+/// How long the notice of an act that a later act undoes offers it.
 const UNDO_WINDOW_MS: u64 = 8000;
 
 /// The characters of a title that a notice shows, so that it stays a line or two and covers little of the list.
 const TITLE_SHOWN: usize = 40;
 
-/// The notice of an act: what was done to which todo, with an Undo where one works.
-pub(crate) fn said<A>(acting: Acting, title: &str, undo: impl FnOnce(Verb) -> A) -> Vec<Effect<A>> {
+/// The notice of an act the device keeps under `row`: what was done to which todo, with an Undo for as long as one works.
+pub(crate) fn said<A>(
+    acting: Acting,
+    title: &str,
+    row: String,
+    undo: impl FnOnce(Undone) -> A,
+) -> Vec<Effect<A>> {
     let words = |said: &str| match clip(title, TITLE_SHOWN) {
         (cut, true) => format!("{said}: {}…", cut.trim_end()),
         (whole, false) => format!("{said}: {whole}"),
     };
     match acting {
-        Acting::Verb(v) if v.undoable() => vec![Effect::Other(AppEffect::Undoable {
-            words: words(v.past()),
-            lasts_ms: UNDO_WINDOW_MS,
-            ask: undo(v),
-        })],
-        Acting::Verb(v) => vec![Effect::Toast {
-            words: words(v.past()),
-            kind: ToastKind::Info,
-        }],
+        Acting::Verb(v) => {
+            let words = words(v.past());
+            let (lasts_ms, of) = match v.back() {
+                Back::Act => (UNDO_WINDOW_MS, Undone::By(v)),
+                Back::Held { ms } => (u64::from(ms), Undone::LetGo { row }),
+                Back::Never => {
+                    return vec![Effect::Toast {
+                        words,
+                        kind: ToastKind::Info,
+                    }];
+                }
+            };
+            vec![Effect::Other(AppEffect::Undoable {
+                words,
+                lasts_ms,
+                ask: undo(of),
+            })]
+        }
         Acting::Undo(_) => vec![Effect::Toast {
             words: words("Undid"),
             kind: ToastKind::Info,

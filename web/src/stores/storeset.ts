@@ -45,6 +45,9 @@ export namespace storeset {
   export type Line = Sealing
   // What a seal tells the page: its conversation, a new one's the id of its opening line.
   export type LineTold = Pick<Sealed, "conversation">
+  // The row the journal keeps a decision under, and the todo a change is about once an object spells it: for a new one,
+  // the id the core gave it.
+  export type Decided = { readonly row: string; readonly todo: string | null }
   // What the owner asked of a card by tapping it, as the core's `TapAnswer` spells it.
   // A typed value is sealed to the card's key `to` when the tap is made, so no object holds it in the clear.
   export type Tap =
@@ -91,8 +94,7 @@ export namespace storeset {
     // What a person chose, kept the same way. The box performs an ask once, so an ask whose latest asking still waits for the
     // box is no new ask. A change a form made is spelled before this answers where its store can be, and rejects in the core's
     // words, nothing kept, where the core refuses it.
-    // Answers the todo a change is about once an object spells it, for a new one the id the core gave it.
-    readonly decide: (chosen: decisions.Chosen, at: string, actor: string, holdMs: number) => Promise<string | null>
+    readonly decide: (chosen: decisions.Chosen, at: string, actor: string, holdMs: number) => Promise<Decided>
     // The decisions the device keeps: what the report counts of them.
     readonly decisions: decisions.T
     // Every ask a page draws, as JSON: each as its latest asking stands in this tab's asks store.
@@ -469,7 +471,7 @@ export namespace storeset {
     // (the mail page) would never hear the box's answer.
     const hearsAsks = (): void => void readies.Asks.get().catch(() => {})
 
-    const decide = async (chosen: decisions.Chosen, at: string, actor: string, holdMs: number): Promise<string | null> => {
+    const decide = async (chosen: decisions.Chosen, at: string, actor: string, holdMs: number): Promise<Decided> => {
       let todo: string | null = null
       if (chosen.type === "Ask") hearsAsks()
       else if (chosen.type !== "Write") void readies.All.get().catch(() => {})
@@ -485,7 +487,7 @@ export namespace storeset {
         measure("write:spelled", spelling, { store })
       }
       void handOver(place).catch(() => {})
-      return todo
+      return { row: id, todo }
     }
 
     const asked = async (): Promise<string> => {

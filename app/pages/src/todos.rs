@@ -45,12 +45,12 @@ use crate::pile::{self, Item, Taps};
 use crate::places::{Place as To, Question};
 use crate::reading::FOLDS;
 use crate::runtime::{
-    self, Act, ActName, Added, AppEffect, Context, Core, Effect, Gate, Input, KeyKind, Keyed,
-    Listening, Local, Register, TodoWrite, When, alert,
+    self, Act, ActName, AppEffect, Context, Core, Effect, Gate, Input, KeyKind, Keyed, Listening,
+    Local, Register, TodoWrite, When, Written, alert,
 };
 use crate::settings::Section;
 use crate::todoparts::{
-    self as parts, Acting, Goes, Verb, applicable, finish, headline, is_open, press,
+    self as parts, Acting, Back, Goes, Verb, applicable, finish, headline, is_open, press,
 };
 use crate::zone::{day_ms, ms as ms_of, utc_ms};
 
@@ -120,11 +120,9 @@ pub enum Ask {
     NewDate(String),
     /// The edit of this todo.
     Edited(String),
-    /// The act the device kept, dropped.
-    LetGo,
 }
 
-viewtree::kinded!(Ask: Fold, Added, Act, Reread, Level, NewDate, Edited, LetGo);
+viewtree::kinded!(Ask: Fold, Added, Act, Reread, Level, NewDate, Edited);
 
 #[derive(Debug, Clone, Copy, PartialEq, PartialOrd, Ord, Eq)]
 pub enum Listen {
@@ -567,8 +565,7 @@ impl Model {
                 };
                 let back = |v| Msg::Undo(e.todo.clone(), v);
                 // An act that its hold alone undoes keeps the button's place once it is written.
-                let kept =
-                    tap.is_some_and(|t| matches!(t.acting, Acting::Verb(v) if v.hold_ms() > 0));
+                let kept = tap.is_some_and(|t| t.acting.hold_ms() > 0);
                 let undo = match (way, tap.map(|t| t.acting)) {
                     (pile::Way::Held { .. }, _) => Some(Msg::LetGo(e.todo.clone())),
                     (pile::Way::Done { .. }, _) if !is_open(e) => {
@@ -576,7 +573,7 @@ impl Model {
                     }
                     // Taken before a reading shows it: the act is still the tap's to undo.
                     (pile::Way::Going | pile::Way::Done { .. }, Some(Acting::Verb(v))) => {
-                        v.undoable().then(|| back(v))
+                        (v.back() == Back::Act).then(|| back(v))
                     }
                     // The tap is retired once a reading shows the act; the row says what it was.
                     (pile::Way::Going, None) => match e.state {
@@ -883,7 +880,7 @@ impl Model {
             .remove(todo)
             .map(|held| {
                 self.taps.dropped(todo);
-                runtime::act(Ask::LetGo, Act::LetGoRow { row: held.row })
+                parts::let_go(held.row, Ask::Act(parts::Asked::LetGo))
             })
             .into_iter()
             .collect()
@@ -1115,8 +1112,8 @@ impl Model {
                 }
                 Err(words) => self.late.refused(&todo, words),
             },
-            Ask::Added => match answered::<Added>(answer) {
-                Ok(Added { todo }) => self.added(todo.as_deref()),
+            Ask::Added => match answered::<Written>(answer) {
+                Ok(Written { todo, .. }) => self.added(todo.as_deref()),
                 Err(words) => {
                     self.adding = Adding::Typing;
                     self.sheet.said = (About::Whole, Refusal::default());
@@ -1124,11 +1121,6 @@ impl Model {
                     vec![alert(words)]
                 }
             },
-            Ask::LetGo => answered::<runtime::Kept>(answer)
-                .err()
-                .map(alert)
-                .into_iter()
-                .collect(),
             Ask::Act(asked) => {
                 let at = self.at_ms();
                 self.taps.heard(&asked, &answer, at, &self.unsent);

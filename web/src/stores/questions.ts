@@ -179,7 +179,7 @@ export namespace questions {
     Acted: { q: { readonly lines: readonly string[] }; a: null }
     Tap: { q: { readonly proposal: string; readonly tap: storeset.Tap; readonly at: string; readonly actor: string; readonly holdMs: number }; a: null }
     // Kept as this tab's and handed over behind the answer; a change the core refuses fails in its words.
-    Decide: { q: { readonly chosen: decisions.Chosen; readonly at: string; readonly actor: string; readonly holdMs: number }; a: string | null }
+    Decide: { q: { readonly chosen: decisions.Chosen; readonly at: string; readonly actor: string; readonly holdMs: number }; a: storeset.Decided }
     // The asks a page draws, as JSON: each as its latest asking stands in the asks store this tab holds.
     Asked: { q: Readonly<Record<never, never>>; a: string }
   }
