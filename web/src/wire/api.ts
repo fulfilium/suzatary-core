@@ -28,13 +28,23 @@ const proposalPath = (id: string, index: number, verb: string): string =>
   conversationPath(id, `/proposals/${index}/${verb}`);
 
 type Asked = { readonly id: string; readonly indices: readonly number[] };
+/** HTTP/2 refuses a request whose headers pass 16 KB, so a longer list goes as several requests. */
+const ADDRESS_ROOM = 8000;
+const pieces = (named: readonly string[]): readonly string[] =>
+  named.reduce<string[]>((out, name) => {
+    const last = out.at(-1);
+    if (last !== undefined && last.length + name.length < ADDRESS_ROOM) out[out.length - 1] = `${last},${name}`;
+    else out.push(name);
+    return out;
+  }, []);
 const drawnOf = asked.together((of: readonly Asked[]) => {
   const named = of.map(a => `${encodeURIComponent(a.id)}:${a.indices.join(".")}`);
-  return http.get(`/api/secretary/drawn?of=${named.join(",")}`, payload.DrawnList).then(list => list.answers);
+  return Promise.all(pieces(named).map(list => http.get(`/api/secretary/drawn?of=${list}`, payload.DrawnList)))
+    .then(lists => lists.flatMap(list => list.answers));
 });
 
 /** Drawn by the box, since no replica in the tab holds the todo chains whole. The conversations asked in one turn of the
- * event loop are one request; one that the box refuses fails alone. */
+ * event loop go together. One the box refuses inside its answer fails alone; a request that fails fails all asked with it. */
 export const drawnProposals = async (id: string, indices: readonly number[]): Promise<DrawnPayload> => {
   const answer = await drawnOf({ id, indices });
   if (answer.type === "Refused") throw new http.ApiError(answer.message, answer.status);
