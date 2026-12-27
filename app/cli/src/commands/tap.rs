@@ -152,6 +152,12 @@ pub fn tap(
     note: &str,
     given: &Given,
 ) -> anyhow::Result<Tapped> {
+    // Read before the card is drawn, so any response after the drawing ends the wait below.
+    let skeleton = |operator: &Operator| -> anyhow::Result<serde_json::Value> {
+        let read = operator.request(Method::Get, "/api/stores/inbox/skeleton", b"")?;
+        serde_json::from_slice(&read.body).context("the inbox's skeleton")
+    };
+    let inbox = skeleton(operator)?;
     let drawn = operator.request(
         Method::Get,
         &format!(
@@ -166,6 +172,7 @@ pub fn tap(
         DrawnAnswer::Refused { status, message } => bail!("{status} drawing the card: {message}"),
     };
     let id = ProposalId::new(&row.proposal).context("a proposal id")?;
+    let before = responses(&inbox, id.as_str());
     let note = note.to_owned();
     let answer = match given {
         Given::Plain { always } => Asked::Perform {
@@ -179,12 +186,6 @@ pub fn tap(
                 .map_err(anyhow::Error::msg)?,
         },
     };
-    let skeleton = |operator: &Operator| -> anyhow::Result<serde_json::Value> {
-        let read = operator.request(Method::Get, "/api/stores/inbox/skeleton", b"")?;
-        serde_json::from_slice(&read.body).context("the inbox's skeleton")
-    };
-    let inbox = skeleton(operator)?;
-    let before = responses(&inbox, id.as_str());
     let at = suzatary_base::capability::Clock::now(&suzatary_io_local::clock::SystemClock);
     let objects = tapped_objects(
         genesis_of(&inbox)?,
