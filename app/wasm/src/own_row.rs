@@ -6,9 +6,7 @@
 use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet};
 
-use suzatary_lines::secretary::own_line::OwnLine;
 use suzatary_memory::secretary::locked_text::KeyName;
-use suzatary_store::replica::held::Node as _;
 use suzatary_store::replica::writes::Turned;
 use wasm_bindgen::prelude::*;
 
