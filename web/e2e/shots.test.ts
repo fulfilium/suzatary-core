@@ -407,7 +407,7 @@ const workerAnswers = (mode: "hold" | "refuse", kinds: readonly string[], replay
       return;
     }
     if (${strand} && t === "Unsent") {
-      say(this, m.id, { todos: {}, acts: [], refused: [], stranded: 2, losses: ["a1", "a2"], waiting: 0 });
+      say(this, m.id, { todos: {}, acts: [], refused: [], stranded: 2, losses: ["a1", "a2"], waiting: 0, held: {} });
       return;
     }
     return orig.call(this, m, ...rest);

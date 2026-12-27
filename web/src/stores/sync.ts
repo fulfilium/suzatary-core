@@ -97,7 +97,7 @@ export function watchOthers(listener: () => void): () => void {
   })
 }
 
-const NONE: UnsentRead = { todos: {}, acts: [], refused: [], stranded: 0, losses: [], waiting: 0 }
+const NONE: UnsentRead = { todos: {}, acts: [], refused: [], stranded: 0, losses: [], waiting: 0, held: {} }
 const writesIn = (named: readonly string[], u: UnsentRead): At => remote.writesAt(named, u.acts.map(a => a.name), u.refused.map(r => r.name))
 
 type UnsentAt = { readonly read: UnsentRead; readonly writes: At }
@@ -109,7 +109,7 @@ export const unsent = (): UnsentRead => unsentNow.state().read
 export const unsentAt = (): At => unsentNow.state().writes
 export const watchUnsent = (listener: () => void): (() => void) => unsentNow.subscribe(() => listener())
 
-const readUnsent = serial.of(async (): Promise<void> => {
+export const readUnsent = serial.of(async (): Promise<void> => {
   const chain = app.now().chain
   const named = writes.recent()
   const u = await ask({ type: "Unsent", chain }, "Shell")

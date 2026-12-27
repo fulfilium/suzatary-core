@@ -61,11 +61,11 @@ export namespace acts {
   const perform = async (a: Act, secret: string | undefined): Promise<Kept> => {
     switch (a.type) {
       case "Write": {
-        const todo = await storesync.decide({ type: "Write", to: { chain: a.chain, zone: app.now().zone.name }, write: a.write }, momentOf(a.when))
+        const todo = await storesync.decide({ type: "Write", to: { chain: a.chain, zone: app.now().zone.name }, write: a.write }, momentOf(a.when), a.hold_ms)
         return todo === null ? {} : { todo }
       }
       case "Topic":
-        await storesync.decide({ type: "Topic", write: a.write }, time.moment())
+        await storesync.decide({ type: "Topic", write: a.write }, time.moment(), 0)
         return {}
       case "Answer": {
         const { conversation, index, proposal } = a.at
@@ -73,6 +73,9 @@ export namespace acts {
         await storesync.tap(proposal, taking(a.answer, value), time.moment(), a.hold_ms)
         return {}
       }
+      case "LetGoRow":
+        await storesync.letGoRow(a.row)
+        return {}
       case "LetGo":
         await storesync.letGo(a.at.proposal)
         return {}
@@ -81,7 +84,7 @@ export namespace acts {
       case "CancelWatch":
       case "Build":
       case "Replace":
-        await storesync.decide({ type: "Ask", ask: a }, time.moment())
+        await storesync.decide({ type: "Ask", ask: a }, time.moment(), 0)
         return {}
       // The page names the token by its digest; the shell holds the one the app last told.
       case "Register":

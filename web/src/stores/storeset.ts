@@ -94,7 +94,7 @@ export namespace storeset {
     // box is no new ask. A change a form made is spelled before this answers where its store can be, and rejects in the core's
     // words, nothing kept, where the core refuses it.
     // Answers the todo a change is about once an object spells it, for a new one the id the core gave it.
-    readonly decide: (chosen: decisions.Chosen, at: string, actor: string) => Promise<string | null>
+    readonly decide: (chosen: decisions.Chosen, at: string, actor: string, holdMs: number) => Promise<string | null>
     // The decisions the device keeps: what the report counts of them.
     readonly decisions: decisions.T
     // Every ask a page draws, as JSON: each as its latest asking stands in this tab's asks store.
@@ -351,9 +351,10 @@ export namespace storeset {
       const name = decisions.NAME[at.type]
       void decided.settle(at).then(s => (s.spelled > 0 || s.again ? void writes.handOver(name).catch(() => {}) : undefined)).catch(failed(WHAT[name]))
     }
-    // The hold on an answer ends when it runs out, and at once when the page is hidden: a hidden page may be closed.
-    decided.due(() => settling({ type: "Inbox" }))
-    const released = (): Promise<void> => decided.release().then(() => settling({ type: "Inbox" }))
+    // A hold ends when it runs out, and at once when the page is hidden: a hidden page may be closed.
+    const ended = (at: decisions.Place): void => void handOver(at).catch(() => {})
+    decided.due(ended)
+    const released = (): Promise<void> => decided.release().then(ats => ats.forEach(ended))
     // A line another tab kept is handed over here too (the box answers `already` to the second), only when the row
     // brought something new.
     ownlines.heard(() => void lines.ownHeard().then(fresh => (fresh ? writes.handOver("lines") : undefined)).catch(failed(LINE)))
@@ -467,7 +468,7 @@ export namespace storeset {
     // it, since what a page does next (the setup's note) is the box's.
     const seal = async (line: Line, at: string, actor: string): Promise<Told> => {
       const start = performance.now()
-      const { place, id } = await decided.decide({ type: "Line", line }, at, actor)
+      const { place, id } = await decided.decide({ type: "Line", line }, at, actor, 0)
       say({ type: "Wrote", names: [id] })
       const first = await decided.formed(place, id)
       const names = first.length > 0 ? first : await lines.engine.want().catch(() => false).then(() => decided.formed(place, id))
@@ -499,12 +500,12 @@ export namespace storeset {
     // (the mail page) would never hear the box's answer.
     const hearsAsks = (): void => void readies.Asks.get().catch(() => {})
 
-    const decide = async (chosen: decisions.Chosen, at: string, actor: string): Promise<string | null> => {
+    const decide = async (chosen: decisions.Chosen, at: string, actor: string, holdMs: number): Promise<string | null> => {
       let todo: string | null = null
       if (chosen.type === "Ask") hearsAsks()
       else if (chosen.type !== "Write") void readies.All.get().catch(() => {})
       const begun = performance.now()
-      const { place, id } = await decided.decide(chosen, at, actor)
+      const { place, id } = await decided.decide(chosen, at, actor, holdMs)
       const store = place.type === "Chain" ? place.chain : decisions.NAME[place.type]
       measure("write:kept", begun, { store })
       say({ type: "Wrote", names: [id] })

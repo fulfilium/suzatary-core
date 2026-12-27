@@ -119,6 +119,7 @@ const act = (t: Tab, n: number): Promise<string | null> =>
     chosen: { type: "Write", to: { chain: "life", zone: "UTC" }, write: lifecycle(n) },
     at: AT,
     actor: "owner",
+    holdMs: 0,
   })
 const sealings = (n: number): number => held.filter(o => o.literal.includes(`note='act ${n}'`)).length
 
@@ -454,6 +455,7 @@ test("acts made before the first copy are held as waiting for it; then one lands
     chosen: { type: "Write", to: { chain: "life", zone: "UTC" }, write: { type: "Update", update: { todo: "nosuchtodo", detail_append: "Two of them" } } },
     at: AT,
     actor: "owner",
+    holdMs: 0,
   })
   const standings = async (o: Tab): Promise<readonly unknown[]> => (await o.ask({ type: "Held" })).map(h => ({ store: h.store, standing: h.standing }))
   const [done, missing] = [0, 1].map(k => ({ type: "Chain", chain: "life", todo: k === 0 ? TODOS[9500 % TODOS.length]! : "nosuchtodo" }))

@@ -297,7 +297,7 @@ export const boxHeadsIn = (chain: ChainStore): readonly string[] | null => orThr
 
 /** What the tab wrote that the box has not taken, as the page draws it. */
 const UnsentAct = d.oneOf<Unsent>({ Sending: null, AwaitingTrust: null });
-const UnsentOf = d.obj<UnsentRead>({
+const UnsentOf = d.obj<Omit<UnsentRead, "held">>({
   todos: d.rec(UnsentAct),
   acts: d.arr(d.obj<UnsentRead["acts"][number]>({ todo: d.str, name: d.str, at: d.str })),
   refused: d.arr(d.obj<UnsentRead["refused"][number]>({ name: d.str, turn: d.num, words: d.str, todo: d.str, why: d.str })),
@@ -305,7 +305,7 @@ const UnsentOf = d.obj<UnsentRead>({
   losses: d.arr(d.str),
   waiting: d.num,
 });
-export const unsentIn = (chain: ChainStore): UnsentRead => orThrow("unsent", chain.unsent_reading(), UnsentOf);
+export const unsentIn = (chain: ChainStore): Omit<UnsentRead, "held"> => orThrow("unsent", chain.unsent_reading(), UnsentOf);
 
 export const orderIn = (chain: ChainStore, a: readonly string[], b: readonly string[]): Order =>
   orThrow("order", chain.order(JSON.stringify(a), JSON.stringify(b)), payload.Order);

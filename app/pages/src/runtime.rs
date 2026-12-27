@@ -598,6 +598,8 @@ pub(crate) enum Act {
     },
     /// A decision the device keeps and could not write, dropped by the person.
     LetGo { at: Asked },
+    /// The act the device keeps under this row of its journal, dropped before it is written.
+    LetGoRow { row: String },
     Forget {
         fact: suzatary_memory::secretary::memory::FactId,
     },
@@ -618,6 +620,8 @@ pub(crate) enum Act {
         chain: String,
         when: When,
         write: TodoWrite,
+        /// How long the device keeps it before it is written, in which `LetGoRow` drops it.
+        hold_ms: u32,
     },
     /// Sealed into the tab's replica of the topic store.
     Topic { write: TopicWrite },

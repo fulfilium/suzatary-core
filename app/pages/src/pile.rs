@@ -227,6 +227,11 @@ impl Taps {
         self.0.get(todo)
     }
 
+    /// The act the device keeps of `todo` is dropped, and the todo stands where it was.
+    pub(crate) fn dropped(&mut self, todo: &str) {
+        self.0.remove(todo);
+    }
+
     /// An act the device did not keep moved nothing; an Undo the notice offered moves its todo back.
     pub(crate) fn heard(&mut self, asked: &Asked, answer: &Answer, at: i64, unsent: &Unsents) {
         match asked {
@@ -259,7 +264,7 @@ fn refusals<'u>(unsent: &'u Unsents, todo: &'u str) -> impl Iterator<Item = &'u 
     unsent.refused.iter().filter(move |r| r.todo == todo)
 }
 
-/// What the readings say of a todo: the tap first, then the unsent act, the refusal, the row. A
+/// What the readings say of a todo: an act the device keeps first, then the tap, then the unsent act, the refusal, the row. A
 /// closed row is a later act the box took, so a refusal of an earlier one does not stand on it.
 pub(crate) fn stands(
     taps: &Taps,
@@ -267,6 +272,9 @@ pub(crate) fn stands(
     e: &Entry,
     closed_today: Option<i64>,
 ) -> Option<Stands> {
+    if let Some(held) = unsent.held.get(&e.todo) {
+        return Some(Stands::Held { until: held.until });
+    }
     let tap = taps.get(&e.todo);
     let piled = match tap {
         Some(t) => matches!(t.goes, Goes::Pile { .. }),

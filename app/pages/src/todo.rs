@@ -568,6 +568,7 @@ impl Model {
         let act = Act::Write {
             chain: self.chain.clone(),
             when: When::Now,
+            hold_ms: 0,
             write: TodoWrite::Update {
                 update: Box::new(update),
             },
@@ -1867,7 +1868,7 @@ mod tests {
                     v: Answer::Done {
                         body: Text::printed(
                             &serde_json::json!({"todos": todos, "acts": [], "refused": [],
-                        "stranded": 0, "losses": [], "waiting": 0}),
+                        "stranded": 0, "losses": [], "waiting": 0, "held": {}}),
                         ),
                     },
                 },

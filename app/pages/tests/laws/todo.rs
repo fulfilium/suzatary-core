@@ -75,7 +75,7 @@ fn todo_heard() -> impl Strategy<Value = todo::Msg> {
         _ => json!({"entries": [e], "at": "2026-09-04T12:00:00"}),
     });
     let unsent = (0u32..2).prop_map(|waiting| {
-        json!({"todos": {}, "acts": [], "refused": [], "stranded": 0, "losses": ["h1"], "waiting": waiting})
+        json!({"todos": {}, "acts": [], "refused": [], "stranded": 0, "losses": ["h1"], "waiting": waiting, "held": {}})
     });
     prop_oneof![
         held::<todo::Hold, todo::Ask, prosopon::Never>(todo::Hold::Page, todo_payload())
@@ -355,7 +355,7 @@ fn hold(page: &mut Runtime<todo::Todo>, ask: todo::Hold, body: &Value) -> Vec<Ef
 }
 
 fn nothing_unsent() -> Value {
-    json!({"todos": {}, "acts": [], "refused": [], "stranded": 0, "losses": [], "waiting": 0})
+    json!({"todos": {}, "acts": [], "refused": [], "stranded": 0, "losses": [], "waiting": 0, "held": {}})
 }
 
 fn opened_on(payload: &Value) -> Runtime<todo::Todo> {

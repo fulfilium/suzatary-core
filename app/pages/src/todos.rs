@@ -120,9 +120,11 @@ pub enum Ask {
     NewDate(String),
     /// The edit of this todo.
     Edited(String),
+    /// The act the device kept, dropped.
+    LetGo,
 }
 
-viewtree::kinded!(Ask: Fold, Added, Act, Reread, Level, NewDate, Edited);
+viewtree::kinded!(Ask: Fold, Added, Act, Reread, Level, NewDate, Edited, LetGo);
 
 #[derive(Debug, Clone, Copy, PartialEq, PartialOrd, Ord, Eq)]
 pub enum Listen {
@@ -304,6 +306,8 @@ pub enum Msg {
     Words(String),
     Act(String, Verb),
     Undo(String, Verb),
+    /// The act on this todo that the device still keeps, dropped.
+    LetGo(String),
     Under(String),
     Sheet(SheetMsg),
     Late(LateMsg),
@@ -562,7 +566,11 @@ impl Model {
                     ) => "Done",
                 };
                 let back = |v| Msg::Undo(e.todo.clone(), v);
+                // An act that its hold alone undoes keeps the button's place once it is written.
+                let kept =
+                    tap.is_some_and(|t| matches!(t.acting, Acting::Verb(v) if v.hold_ms() > 0));
                 let undo = match (way, tap.map(|t| t.acting)) {
+                    (pile::Way::Held { .. }, _) => Some(Msg::LetGo(e.todo.clone())),
                     (pile::Way::Done { .. }, _) if !is_open(e) => {
                         Some(Msg::Act(e.todo.clone(), Verb::Reopen))
                     }
@@ -580,8 +588,7 @@ impl Model {
                         pile::Way::Going | pile::Way::Done { .. },
                         Some(Acting::Undo(_) | Acting::UndoLast | Acting::Redo),
                     )
-                    | (pile::Way::Done { .. }, None)
-                    | (pile::Way::Held { .. }, _) => None,
+                    | (pile::Way::Done { .. }, None) => None,
                 };
                 Some(Item {
                     key: e.todo.clone(),
@@ -589,9 +596,14 @@ impl Model {
                     said,
                     source: None,
                     way,
-                    undo: undo
-                        .filter(|_| self.writes())
-                        .map_or(pile::Undo::Never, pile::Undo::Sends),
+                    undo: undo.filter(|_| self.writes()).map_or(
+                        if kept {
+                            pile::Undo::Closed
+                        } else {
+                            pile::Undo::Never
+                        },
+                        pile::Undo::Sends,
+                    ),
                 })
             })
             .collect();
@@ -641,6 +653,7 @@ impl Model {
             }
             Msg::Act(todo, verb) => self.press(&todo, verb),
             Msg::Undo(todo, of) => self.act(&todo, Acting::Undo(of)),
+            Msg::LetGo(todo) => self.let_go(&todo),
             Msg::Under(todo) => {
                 let title = self.entry(&todo).map_or_else(|| todo.clone(), headline);
                 self.sheet.parent = Some(Parent { todo, title });
@@ -830,6 +843,7 @@ impl Model {
                     Act::Write {
                         chain: self.chain.clone(),
                         when: When::Now,
+                        hold_ms: 0,
                         write: TodoWrite::Add {
                             todo: Box::new(todo),
                         },
@@ -861,6 +875,18 @@ impl Model {
             title,
             Ask::Act,
         )]
+    }
+
+    fn let_go(&mut self, todo: &str) -> Vec<Fx> {
+        self.unsent
+            .held
+            .remove(todo)
+            .map(|held| {
+                self.taps.dropped(todo);
+                runtime::act(Ask::LetGo, Act::LetGoRow { row: held.row })
+            })
+            .into_iter()
+            .collect()
     }
 
     /// An act of the panel or a key: the todo's own check that it still applies.
@@ -1098,6 +1124,11 @@ impl Model {
                     vec![alert(words)]
                 }
             },
+            Ask::LetGo => answered::<runtime::Kept>(answer)
+                .err()
+                .map(alert)
+                .into_iter()
+                .collect(),
             Ask::Act(asked) => {
                 let at = self.at_ms();
                 self.taps.heard(&asked, &answer, at, &self.unsent);

@@ -557,6 +557,7 @@ impl Forms<Form> {
                         let edit = Act::Write {
                             chain: chain.to_owned(),
                             when: runtime::When::Now,
+                            hold_ms: 0,
                             write: TodoWrite::Edit {
                                 edited: Box::new(edited),
                             },

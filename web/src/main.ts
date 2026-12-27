@@ -49,7 +49,7 @@ import type { DeskLeaf, DeskSay, Login, OutboxStepped, ShellHeader, StreamLink, 
 import type { MePayload } from "./wire/generated/wire";
 import desk from "./shell/desk";
 import outbox from "./shell/outbox";
-import { elsewhere, ensureFold, foldHeld, foldWhere, forgetChainReplica, keepObjects, refetchFold, resetChain, restoreChain, restoreFold, shellAsksAfter, heldWrites, readHeld, saidLate, watchHeld, signingHere, owed, sync, unsent, watchOthers, watchReplica, watchUnsent } from "./stores/sync";
+import { elsewhere, ensureFold, foldHeld, foldWhere, forgetChainReplica, keepObjects, refetchFold, resetChain, restoreChain, restoreFold, shellAsksAfter, heldWrites, readHeld, readUnsent, saidLate, watchHeld, signingHere, owed, sync, unsent, watchOthers, watchReplica, watchUnsent } from "./stores/sync";
 import signer from "./stores/signer";
 import http from "./wire/http";
 import * as box from "./wire/box";
@@ -502,7 +502,7 @@ http.signWith(async () => {
 });
 // Kept once the replica holds the ask, which the box performs and answers whenever it is reached.
 pushtoken.install(
-  token => storesync.decide({ type: "Ask", ask: { type: "Register", platform: "android", token } }, time.moment()),
+  token => storesync.decide({ type: "Ask", ask: { type: "Register", platform: "android", token } }, time.moment(), 0),
   heard => app.hear(app.actor, heard),
 );
 installKeyboard(address.here, views, sheets);
@@ -573,8 +573,9 @@ watchReplica(() => {
 watchUnsent(() => leftLine.again());
 watchHeld(tell);
 store.subscribe(tell);
-storesync.watch(() => void readHeld().catch(() => {}));
-watchOthers(() => void readHeld().catch(() => {}));
+const kept = (): void => void Promise.all([readHeld(), readUnsent()]).catch(() => {});
+storesync.watch(kept);
+watchOthers(kept);
 readings.watch(() => repaint(app.now()));
 hearTheme(() => repaint(app.now()));
 // The fold is read again when what it shows next moves (`wake`); a read that moved nothing waits longer each time.

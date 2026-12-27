@@ -76,5 +76,3 @@ of a reading: note the first window node's top, patch, scroll by the difference,
 1. The Todos list still keeps its old tree drawn until the worker answers (`Todos::regrow` in
    `app/pages/src/todos.rs`), a wait of its own beside the line.
 2. A conversation has no `stillAround` scene (`web/e2e/harness.ts`); Todos and the Inbox have one.
-3. The hold for "Did it", which has no Undo. It needs the chains' acts in the journal
-   ([`writepath.md`](writepath.md)).

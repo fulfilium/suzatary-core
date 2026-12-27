@@ -179,7 +179,7 @@ export namespace questions {
     Acted: { q: { readonly lines: readonly string[] }; a: null }
     Tap: { q: { readonly proposal: string; readonly tap: storeset.Tap; readonly at: string; readonly actor: string; readonly holdMs: number }; a: null }
     // Kept as this tab's and handed over behind the answer; a change the core refuses fails in its words.
-    Decide: { q: { readonly chosen: decisions.Chosen; readonly at: string; readonly actor: string }; a: string | null }
+    Decide: { q: { readonly chosen: decisions.Chosen; readonly at: string; readonly actor: string; readonly holdMs: number }; a: string | null }
     // The asks a page draws, as JSON: each as its latest asking stands in the asks store this tab holds.
     Asked: { q: Readonly<Record<never, never>>; a: string }
   }
@@ -366,11 +366,15 @@ export namespace questions {
       return { text: text.object<Dressed<T>>({ read, html: text.printed(html), drawn: text.printed(drawn) }), missing }
     }
 
-    const listed = (c: chainsync.Chain, at: string | null): Listed => {
+    const unsentOf = async (c: chainsync.Chain): Promise<UnsentRead> => {
+      const held = await stores.decisions.undoable(c.name)
+      return { ...unsentIn(c.store), held }
+    }
+    const listed = (c: chainsync.Chain, at: string | null, unsent: UnsentRead): Listed => {
       setNow()
       const untrusted = heldUnder(c)
       if (untrusted === null) return { type: "Unheld" }
-      return { type: "Read", fold: listOf(todosOf(c), at, untrusted, c.name, set), settled: c.store.settled(), unsent: unsentIn(c.store) }
+      return { type: "Read", fold: listOf(todosOf(c), at, untrusted, c.name, set), settled: c.store.settled(), unsent }
     }
 
     const outstanding = (): Outstanding => {
@@ -393,11 +397,14 @@ export namespace questions {
         case "Outstanding":
           return null
         case "List":
-          return reading(q.chain, c => listed(c, q.at))
+          return chains.ready(q.chain).then(async c => {
+            const unsent = await unsentOf(c)
+            return readAll(() => listed(c, q.at, unsent))
+          })
         case "Fold":
           return http.checked(primed.fold(q.chain), payload.FoldPayload, q.early)
         case "Unsent":
-          return chains.ready(q.chain).then(c => unsentIn(c.store))
+          return chains.ready(q.chain).then(unsentOf)
         case "Exchange":
           return chains.exchange(q.chain)
         case "ResetChain":
@@ -547,7 +554,7 @@ export namespace questions {
         case "Tap":
           return stores.tap(q.proposal, q.tap, q.at, q.actor, q.holdMs).then(() => null)
         case "Decide":
-          return stores.decide(q.chosen, q.at, q.actor)
+          return stores.decide(q.chosen, q.at, q.actor, q.holdMs)
         case "Asked":
           return stores.asked()
       }

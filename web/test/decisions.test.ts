@@ -217,10 +217,10 @@ test("law: a_decision_is_spelled_once_and_never_lost, through any keeps, settlin
       const step = r.pick(["Topic", "Ask", "Answer", "Settle", "Settle", "Settle", "Settle", "Post", "Post", "Deliver", "Deliver", "Receive", "Pull", "Pull", "Pull", "Reset", "Reset", "LetGo", "LetGoRow", "Reload", "Wait", "Release", "Freeze", "End"] as const)
       switch (step) {
         case "Topic":
-          await learned(t, () => t.of.decide({ type: "Topic", write: { type: r.pick(["Add", "Remove"] as const), target: r.pick(TARGETS), topic: `t${(n += 1)}` } }, at, "owner"))
+          await learned(t, () => t.of.decide({ type: "Topic", write: { type: r.pick(["Add", "Remove"] as const), target: r.pick(TARGETS), topic: `t${(n += 1)}` } }, at, "owner", r.pick([0, 5])))
           break
         case "Ask":
-          await learned(t, () => t.of.decide({ type: "Ask", ask: { type: "Register", platform: "ios", token: `k${(n += 1)}` } }, at, "owner"))
+          await learned(t, () => t.of.decide({ type: "Ask", ask: { type: "Register", platform: "ios", token: `k${(n += 1)}` } }, at, "owner", 0))
           break
         case "Answer":
           await learned(t, () => t.of.answer(r.pick(CARDS), { type: "Dismiss", reason: `r${(n += 1)}` }, at, "owner", r.pick([0, 5])))
@@ -296,7 +296,7 @@ test("law: a_decision_is_spelled_once_and_never_lost, through any keeps, settlin
 
 const TOPIC: decisions.Place = { type: "Topics" }
 const choose = async (t: Tab): Promise<string> =>
-  (await t.of.decide({ type: "Topic", write: { type: "Add", target: "round:c/1", topic: "garden" } }, "2026-01-01T00:00:00", "owner")).id
+  (await t.of.decide({ type: "Topic", write: { type: "Add", target: "round:c/1", topic: "garden" } }, "2026-01-01T00:00:00", "owner", 0)).id
 const quiet = (seed: number): World => {
   const w = new World(rng(seed))
   w.faults = false

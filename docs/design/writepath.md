@@ -1,7 +1,7 @@
 # Every write of a device goes through the journal
 
-Task `journalall1`. A card's answer, a question, an act on a todo and a change of a topic go through
-the journal of decisions. The lines of a conversation are the rest.
+Task `journalall1`. A card's answer, a question, an act on a todo, a change of a topic and a line of a
+conversation go through the journal of decisions. A device has no other way to write.
 
 ## What a decision is
 
@@ -45,21 +45,20 @@ landing.
 | Part | Where |
 |---|---|
 | The journal, and its rules in the core | `web/src/prodrome/journal.ts`, `app/store/src/replica/journal.rs` |
-| Card answers, vouches, questions, acts on todos and changes of topics as decisions | `web/src/stores/decisions.ts`, `app/wasm/src/decision.rs` |
+| Card answers, vouches, questions, acts on todos, changes of topics and lines as decisions | `web/src/stores/decisions.ts`, `app/wasm/src/decision.rs` |
 | The card and the mark drawn from the standing | `app/pages/src/card.rs`, `app/pages/src/outbox.rs` |
 | The device tells the box of an `Unmade` decision, by its class and never its words | `POST /api/devices/report`, `SourceKey::Device`, `app/health/src/health/failure.rs` |
 | The deploy's journeys over a copy of the served stores | `app/tooling/src/deploy/journeys.rs` |
 
 ## The acts, the topics and the lines
 
-Every other write joins the journal, in two pull requests. The first, with the topics and the acts, is
-built. The second, with the lines, is open. This section is the design of both.
+Every other write joined the journal in two pull requests: first the topics and the acts, then the
+lines. This section is the design of both.
 
 ### The sum
 
 A decision is the write a person chose, with its instant and its actor. `Decision` in
-`app/wasm/src/decision.rs` keeps the choice as `Chose`, a sum of five; the
-lines add the last row here in their own change:
+`app/wasm/src/decision.rs` keeps the choice as `Chose`, a sum of six:
 
 | Constructor | What the person chose | What its event needs beside the decision |
 |---|---|---|
@@ -93,7 +92,7 @@ event beside its name. An added todo keeps the id it was first given, and an und
 it inverted when it was first spelled, whatever has landed since. If another device took that id
 meanwhile, the todo has two creations: a conflict, as when two phones add it at once.
 
-A topic write is planned again from the decision, and a line will be. A topic's plan gives no event where
+A topic write is planned again from the decision, and so is a line. A topic's plan gives no event where
 the reading holds the write, and a line's events name lines of the epoch the box left. A plan with
 no event drops the row.
 
@@ -101,7 +100,7 @@ no event drops the row.
 
 - **A lock of the device.** Each tab has its own worker, and `exclusive` orders the work of one tab.
   Two tabs that settle one row at the same moment would each spell it. The settling of a store
-  therefore runs under `navigator.locks`, as the lines' second journal does. The lock covers the
+  therefore runs under `navigator.locks`. The lock covers the
   work on the device alone: read the rows, plan, seal, write the names, append. No request to the box
   runs under it, so a slow network never holds it. A tab waits two seconds for the lock, then leaves
   the rows as they are and tries again at its next turn.
@@ -166,8 +165,7 @@ writes no register, so the answer stands whatever asking rests on it:
 `an_asking_handed_over_again_keeps_its_answer` in `app/stores/tests/executor.rs` holds this for each
 `Ask`.
 
-A line's words stay on the device as long as today: they are in the row `own/lines` now, in the
-journal's row then, and both go when the box takes the line. What empties a record of `own/lines` at
+A line's words are in the journal's row, which goes when the box takes the line. What empties a record of `own/lines` at
 an erasure empties the line's row too. A typed secret is sealed before it is kept, and its row goes
 once its card is answered.
 
@@ -190,14 +188,15 @@ The first pull request took these away:
 
 `tap` stays beside `decide`: it carries the hold in which Undo still drops the answer. `decision_event` stays for the two constructors whose event needs no reading.
 
-The lines take these away:
+The second took these away:
 
 | What | Where | Held by |
 |---|---|---|
-| `asked`, `askedOf`, `acted`, and their Rust | `web/src/stores/ownlines.ts`, `app/wasm/src/own_row.rs` | the row of the line, dropped once its refusal was acted on |
+| `asked`, `askedOf`, and their Rust |\1| the row of the line |
 | `seal` | `web/src/stores/storesync.ts` | `decide` |
 
-The keys and seen marks of `own/lines` stay: they are not writes.
+The keys and seen marks of `own/lines` stay: they are not writes. The names of the refused lines a
+person dismissed stay too (`acted`), because a dismissal also lets go every line that rests on them.
 
 ### What a person sees
 
@@ -209,10 +208,12 @@ The keys and seen marks of `own/lines` stay: they are not writes.
   the registration that the first copy holds.
 - A change that could not be written is said in one place, the mark, with the reason and the words
   that were typed. A hand-over to the box that fails keeps its notice.
-- With the lines, "Did it" gains the hold of five seconds and an Undo, drawn on its item in the pile "Settled
-  today", where the todo goes at the tap ([`stillpage.md`](stillpage.md)). The hold is the only Undo
-  it can have: the chain cannot undo a `Tended`. It is the last commit, and the rest does not wait
-  for it. Its hold waits for the acts to be in the journal, not the reverse.
+- "Did it" is held for five seconds, with an Undo on its item in the pile "Settled today", where the
+  todo goes at the tap ([`stillpage.md`](stillpage.md)). The hold is the only Undo it can have: the
+  chain cannot undo a `Tended`. A later act on the same todo ends the hold, because that act rests on
+  the one before it.
+- A line that an older build kept on the device, and that the box's new epoch leaves behind, has no
+  row to spell it from. It is posted, the box refuses it, and the page shows it with its words.
 
 ### A departure: the composer's draft stays a draft
 
@@ -223,7 +224,7 @@ kept, and from then the row holds the words.
 
 ### The order of the work
 
-Steps 1 to 3 are one pull request, which is built, and steps 4 to 6 the next. The stored shape changes in the first
+Steps 1 to 3 were one pull request and steps 4 to 6 the next. The stored shape changed in the first
 alone.
 
 1. The rows' names, serial and lock, with `Answer` and `Ask` on them, and the property test.

@@ -5,7 +5,7 @@
 import { type Core, type Setting, wordedOf } from "./core"
 import type { Worded } from "../wire/generated/core"
 import type { Holding, UnmadeEntry } from "../wire/generated/wire"
-import type { Held, HeldStore, Sealing, TodoWrite, TopicWrite } from "../wire/generated/pages"
+import type { Held, HeldAct, HeldStore, Sealing, TodoWrite, TopicWrite } from "../wire/generated/pages"
 import type acts from "./acts"
 import type stores from "./stores"
 import type written from "./written"
@@ -165,7 +165,7 @@ export namespace decisions {
     // Answers the kept row's id; null where the card already stands answered.
     readonly answer: (proposal: string, tap: storeset.Tap, at: string, actor: string, holdMs: number) => Promise<string | null>
     // What a person chose, kept the same way.
-    readonly decide: (chosen: Chosen, at: string, actor: string) => Promise<{ readonly place: Place; readonly id: string }>
+    readonly decide: (chosen: Chosen, at: string, actor: string, holdMs: number) => Promise<{ readonly place: Place; readonly id: string }>
     // The first settling of a form's row `id`, awaited: throws the core's words, the row let go, where the core would not
     // spell it, so the form keeps what was typed. Whatever else fails, the row is kept and the form is done: words the form
     // gave back too would be written twice.
@@ -187,14 +187,16 @@ export namespace decisions {
     readonly letGoRow: (id: string) => Promise<void>
     // The decisions no object spells yet, for the mark: a kept one waits for the box, an unmade one says why.
     readonly held: () => Promise<readonly Held[]>
+    // The acts on todos of `chain` that Undo can still drop, by todo.
+    readonly undoable: (chain: string) => Promise<Readonly<Record<string, HeldAct>>>
     // The ids of the rows kept here that stand and are not refused: what this tab wrote and no reading has behind it.
     readonly unsettled: () => readonly string[]
     // The names of the objects the decisions of `place` were spelled as.
     readonly names: (place: Place) => Promise<ReadonlySet<string>>
     // Every hold ended at once, as when the page is hidden.
-    readonly release: () => Promise<void>
+    readonly release: () => Promise<readonly Place[]>
     // `f` is called when the earliest hold ends.
-    readonly due: (f: () => void) => void
+    readonly due: (f: (place: Place) => void) => void
     readonly changed: (f: () => void) => void
   }
 
@@ -359,6 +361,8 @@ export namespace decisions {
       })
     }
 
+    const holdOf = (ms: number): journal.Hold => (ms === 0 ? { type: "Free" } : { type: "Until", at: now() + ms })
+
     // Kept, or the words of why not: a decision the device did not keep is one the person makes again.
     const kept = async (store: Place, decision: string, hold: journal.Hold): Promise<string> => {
       try {
@@ -416,11 +420,15 @@ export namespace decisions {
           tap.type === "Vouch"
             ? core.decide(JSON.stringify({ ...tap, proposal }), at, actor)
             : core.decide_answer(proposal, at, actor, JSON.stringify(tap), crypto.getRandomValues(new Uint8Array(ENTROPY)))
-        return kept({ type: "Inbox" }, decision, holdMs === 0 ? { type: "Free" } : { type: "Until", at: now() + holdMs })
+        return kept({ type: "Inbox" }, decision, holdOf(holdMs))
       },
-      decide: async (chosen, at, actor) => {
+      decide: async (chosen, at, actor, holdMs) => {
         const place = placeOf(chosen)
-        return { place, id: await kept(place, core.decide(JSON.stringify(chosen), at, actor), { type: "Free" }) }
+        const decision = core.decide(JSON.stringify(chosen), at, actor)
+        // A later act on what a held one is about ends its hold, so the two are written in the order they were made.
+        const about = core.decision_subject(decision)
+        await j.release(e => data.same(e.store, place) && subject(e) === about)
+        return { place, id: await kept(place, decision, holdOf(holdMs)) }
       },
       names: async place => new Set((await j.rows(place)).flatMap(e => e.spelled.map(s => s.name))),
       formed: async (place, id) => {
@@ -453,6 +461,14 @@ export namespace decisions {
         for (const e of await j.all()) if (e.id === id) await letGo(e)
       },
       unsettled: () => [...unsettled.keys()],
+      undoable: async chain =>
+        Object.fromEntries(
+          (await j.rows({ type: "Chain", chain })).flatMap((e): readonly (readonly [string, HeldAct])[] => {
+            const standing = standingOf(e)
+            const { about } = worded(e)
+            return standing.type === "Held" && about.type === "Todo" ? [[about.todo, { until: standing.until, row: e.id }]] : []
+          }),
+        ),
       held: async () =>
         (await j.all()).flatMap((e): readonly Held[] => {
           const s = standingOf(e)
@@ -508,7 +524,7 @@ export namespace decisions {
               ? { class: "unreadable", store, since: report.naive(since), tries, error: why.error }
               : { class: "spelling", store, since: report.naive(since), tries, error: why.why },
           ),
-      release: j.release,
+      release: () => j.release(() => true),
       due: j.due,
       changed: j.changed,
     }

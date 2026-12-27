@@ -88,6 +88,14 @@ impl Verb {
         }
     }
 
+    /// How long the device keeps it before it is written: a tending has no other way back.
+    pub(crate) const fn hold_ms(self) -> u32 {
+        match self {
+            Verb::Tend => 5_000,
+            Verb::Done | Verb::Cancel | Verb::Reopen | Verb::Confirm => 0,
+        }
+    }
+
     const ALL: [Verb; 5] = [
         Verb::Done,
         Verb::Tend,
@@ -462,7 +470,19 @@ pub(crate) fn begin<A>(
         },
     };
     let chain = chain.to_owned();
-    crate::runtime::act(ask, Act::Write { chain, when, write })
+    let hold_ms = match acting {
+        Acting::Verb(verb) => verb.hold_ms(),
+        Acting::Undo(_) | Acting::UndoLast | Acting::Redo => 0,
+    };
+    crate::runtime::act(
+        ask,
+        Act::Write {
+            chain,
+            when,
+            write,
+            hold_ms,
+        },
+    )
 }
 
 /// Where an act puts its todo at the tap, before the box answers.

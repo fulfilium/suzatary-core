@@ -185,6 +185,17 @@ pub(crate) struct Unsents {
     pub(crate) losses: Vec<String>,
     /// How many acts wait for this device to be trusted.
     pub(crate) waiting: u32,
+    /// Each todo with an act the device keeps and has not written.
+    pub(crate) held: BTreeMap<String, HeldAct>,
+}
+
+/// An act Undo can still drop.
+#[derive(Debug, Clone, PartialEq, Eq, FromJson, TS)]
+pub(crate) struct HeldAct {
+    #[ts(type = "number")]
+    pub(crate) until: i64,
+    /// Its row in the device's journal.
+    pub(crate) row: String,
 }
 
 /// Where a write the box has not settled stands, as the store's replica prints it (`Standing` of

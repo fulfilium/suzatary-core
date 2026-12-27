@@ -38,9 +38,13 @@ fn flags(context: Context) -> todos::Flags {
     }
 }
 
-/// What the tab has not handed the box: nothing, or one act on `a`.
+/// What the tab has not handed the box: nothing, or one act on `a`; and whether it still holds an act on `a`.
 fn list_unsent() -> impl Strategy<Value = Value> {
-    prop::sample::select(vec!["", "a"]).prop_map(|t| {
+    let held = prop::sample::select(vec![
+        json!({}),
+        json!({"a": {"until": 1_788_523_205_000_i64, "row": "r"}}),
+    ]);
+    (prop::sample::select(vec!["", "a"]), held).prop_map(|(t, held)| {
         let (todos, acts) = if t.is_empty() {
             (json!({}), json!([]))
         } else {
@@ -49,7 +53,7 @@ fn list_unsent() -> impl Strategy<Value = Value> {
                 json!([{"todo": t, "name": "n", "at": "2026-09-04T12:00:00"}]),
             )
         };
-        json!({"todos": todos, "acts": acts, "refused": [], "stranded": 0, "losses": [], "waiting": 0})
+        json!({"todos": todos, "acts": acts, "refused": [], "stranded": 0, "losses": [], "waiting": 0, "held": held})
     })
 }
 
@@ -113,6 +117,7 @@ fn list_host() -> impl Strategy<Value = todos::Msg> {
         about(Ask::Level),
         about(Ask::NewDate),
         about(Ask::Edited),
+        Ask::LetGo,
     ];
     prop_oneof![
         held::<Hold, Ask, Listen>(Hold::Fold, list_fold()).prop_map(host),
@@ -587,7 +592,7 @@ fn done_again_on_a_refused_row_is_refused_again_on_the_row() {
         let refused = json!([{"name": "n", "turn": turn, "words": "", "todo": "t00", "why": why}]);
         heard(
             todos::Hold::Unsent,
-            &json!({"todos": {}, "acts": [], "refused": refused, "stranded": 0, "losses": [], "waiting": 0}),
+            &json!({"todos": {}, "acts": [], "refused": refused, "stranded": 0, "losses": [], "waiting": 0, "held": {}}),
         )
     };
     let mut page = listing(&TWO);
@@ -597,6 +602,28 @@ fn done_again_on_a_refused_row_is_refused_again_on_the_row() {
         page.step(refusal(turn));
         assert!(drawn(&page).contains(why), "writing {turn} came back");
     }
+}
+
+/// "Did it" has no way back once it is written, so the device keeps it a while: Undo on its row of the pile drops the
+/// kept act, and the todo stands in the list again before any answer.
+#[test]
+fn undo_of_a_kept_act_drops_it_and_the_row_comes_back() {
+    let unsent = |held: Value| {
+        heard(
+            todos::Hold::Unsent,
+            &json!({"todos": {}, "acts": [], "refused": [], "stranded": 0, "losses": [], "waiting": 0, "held": held}),
+        )
+    };
+    let mut page = listing(&TWO);
+    page.step(todos::Msg::Act("t00".to_owned(), Verb::Tend));
+    page.step(unsent(json!({"t00": {"until": i64::MAX, "row": "r1"}})));
+    assert_eq!(rows_at(&seen(&page), "next"), ["t01"]);
+    let sent = page.step(todos::Msg::LetGo("t00".to_owned()));
+    assert!(
+        format!("{sent:?}").contains(r#"LetGoRow { row: "r1" }"#),
+        "{sent:?}"
+    );
+    assert_eq!(rows_at(&seen(&page), "next"), ["t00", "t01"]);
 }
 
 /// A change that is on its way to the box is sent once: the sheet does not open again before the answer.
