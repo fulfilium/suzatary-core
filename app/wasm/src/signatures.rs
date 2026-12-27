@@ -10,7 +10,7 @@ use prodrome_wasm_exports::Holds as _;
 use suzatary_api::wire::{
     Condition, Found, ObjectVerdict, ProvenanceRow, SignedObject, Verified, VerifiedPayload, Walk,
 };
-use suzatary_signatures::signatures::{Enrolment, KeyStanding, Trust};
+use suzatary_signatures::signatures::{Enrolment, Trust};
 use wasm_bindgen::prelude::*;
 
 use crate::line_rows::name;
@@ -36,7 +36,7 @@ pub fn signed(object: &str, key: &str, signature: &str) -> Result<String, JsErro
     })
 }
 
-fn root_of(root: Option<String>) -> Result<Registrar, JsError> {
+pub(crate) fn root_of(root: Option<String>) -> Result<Registrar, JsError> {
     Ok(match root {
         None => Registrar::Anyone,
         Some(root) => Registrar::Roots(
@@ -45,22 +45,6 @@ fn root_of(root: Option<String>) -> Result<Registrar, JsError> {
                 .collect(),
         ),
     })
-}
-
-impl Todos {
-    /// `Trust::everywhere` of these objects under `root` (`None`: every registration counted).
-    pub(crate) fn standing_of(
-        &self,
-        root: Option<String>,
-        actor: &str,
-        key: &str,
-    ) -> Result<KeyStanding, JsError> {
-        let read = self.0.replica().read().map_err(refused)?;
-        let trust = Trust::of(read.dag, &root_of(root)?);
-        let actor = Actor::new(actor).map_err(|e| refused(format!("actor: {e}")))?;
-        let key = key_of(key)?;
-        Ok(trust.everywhere(read.dag, &actor, &key))
-    }
 }
 
 pub(crate) fn key_of(key: &str) -> Result<PublicKey, JsError> {
@@ -89,17 +73,6 @@ impl Todos {
 
 #[wasm_bindgen]
 impl Todos {
-    /// `trusted`, `untrusted` or `revoked`: what these objects say of `key` for `actor` in every
-    /// prodrome they hold, under `root` (`null`: every registration counted).
-    pub fn standing(
-        &self,
-        root: Option<String>,
-        actor: &str,
-        key: &str,
-    ) -> Result<String, JsError> {
-        Ok(self.standing_of(root, actor, key)?.as_str().to_owned())
-    }
-
     /// The class's `verify`, with each object beneath an epoch that no key proves read as
     /// history written before signatures rather than as a finding, as the box's own verify
     /// reads it.

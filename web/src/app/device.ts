@@ -5,7 +5,7 @@ import type { KeyStanding } from "../wire/generated/core"
 
 export namespace device {
   type Persist = { type: "Unsupported" } | { type: "Granted" } | { type: "Denied" }
-  // Who this device writes as, by its key (SPEC law 42): none before it has read the box's root.
+  // Who this device writes as, by its key (SPEC law 42): none until it has read whom the box trusts.
   export type Signing =
     | { type: "Unheard" }
     | { type: "Reads" }

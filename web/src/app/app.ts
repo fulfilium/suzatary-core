@@ -141,7 +141,8 @@ export namespace app {
       case "Unreached":
         return met(a, { type: "Unreached" }, a.served, a.zone)
       case "Keyed":
-        return a.who.type !== "Writes" || data.same(e.key, a.who.key) ? a : { ...a, who: { ...a.who, key: e.key } }
+        // `Unchecked` is a reading not made, so it takes no known key away: a copy of the chain taken again has none yet.
+        return a.who.type !== "Writes" || e.key.type === "Unchecked" || data.same(e.key, a.who.key) ? a : { ...a, who: { ...a.who, key: e.key } }
       case "Waiting": {
         const w = { ...e.waiting, count: counted(e.waiting.count) }
         return data.same(a.waiting, w) ? a : { ...a, waiting: w }
