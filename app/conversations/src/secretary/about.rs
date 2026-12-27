@@ -82,6 +82,15 @@ pub fn owner(
     starts.rposition(|start| start < after_turn)
 }
 
+/// The round a card is drawn in: its [`owner`], or the first for a card filed before any round.
+#[must_use]
+pub fn drawn_in(
+    starts: impl DoubleEndedIterator<Item = usize> + ExactSizeIterator,
+    after_turn: usize,
+) -> usize {
+    owner(starts, after_turn).unwrap_or(0)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
