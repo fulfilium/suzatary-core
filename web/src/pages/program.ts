@@ -2,7 +2,7 @@
 // (`app/pages/src/runtime.rs`), registered by name with the host (`prosopon/host.ts`), and the turning of a source into a
 // listener. The same for each page; nothing here knows a page.
 
-import type { ActName, Offered, Sub, BriefingAt, CalendarAt, Context, ConversationFlags, ConversationsFlags, Core, Effect, InboxFlags, Input, MailFlags, MessageAt, Navigate, NeedsYouFlags, SecretaryFlags, SettingsFlags, ThreadAt, TodoFlags, TodosFlags, TypstFlags, UnknownAt, Keyed, SheetFlags } from "../wire/generated/pages"
+import type { Offered, Sub, BriefingAt, CalendarAt, Context, ConversationFlags, ConversationsFlags, Core, Effect, InboxFlags, Input, MailFlags, MessageAt, Navigate, NeedsYouFlags, SecretaryFlags, SettingsFlags, ThreadAt, TodoFlags, TodosFlags, TypstFlags, UnknownAt, SheetFlags } from "../wire/generated/pages"
 import type { Nothing } from "../wire/generated/prosopon"
 import type { Opens } from "../wire/generated/tileshost"
 import type { Answer, At, Fetching, Handle, SubPatch } from "../wire/generated/viewtree"
@@ -35,7 +35,7 @@ import signer from "../stores/signer"
 import acts from "../stores/acts"
 import uploads from "../stores/uploads"
 import storesync from "../stores/storesync"
-import chains, { refetchFold, resetReplica } from "../stores/sync"
+import chains, { refetchFold, resetChain } from "../stores/sync"
 import lanes from "../prodrome/lanes"
 import parts from "./parts"
 import loaded from "./loaded"
@@ -73,7 +73,7 @@ export namespace program {
   type Who = { readonly me: string | null; readonly reach: app.Reach }
   const whoOf = (a: app.App): Who => ({ me: app.actor(a), reach: app.reach(a) })
 
-  export type Shown = "Drawn" | "Hidden"
+  type Shown = "Drawn" | "Hidden"
   // Where a page stands, which its host says: how a page it opens is drawn, whether it is drawn, and its requests of the
   // application, a page to go to and to be let go.
   export type Placed = {
@@ -179,7 +179,7 @@ export namespace program {
     readonly UnknownPage: UnknownAt
     readonly SheetPage: SheetFlags
   }
-  export type Page = keyof Args
+  type Page = keyof Args
   type In = Input<Handle, Handle, Handle> | sources.Stored
   type Source = Sub | Fetching
   type Out = Effect<Handle>
@@ -229,8 +229,7 @@ export namespace program {
     Act: (e, at) => {
       const secret = at.around.typed.sent(e.secret, fieldValue(at))
       if (secret === null) return answered(at, e.ask)(refusedHere("The value you typed is not kept on this page any more; type it again."))
-      const kept = acts.keep(e.act, secret.value).then(k => text.printed(k.todo === undefined ? {} : { todo: k.todo }))
-      return void settled(kept).then(answered(at, e.ask))
+      return void settled(acts.keep(e.act, secret.value).then(text.printed)).then(answered(at, e.ask))
     },
     ForgetSecret: (e, at) => at.around.typed.forget(e.kept),
     // The put follows at once so a file the box withholds is said while the person is still choosing; where it cannot, the
@@ -256,7 +255,7 @@ export namespace program {
           () => effects.notice(ports.toast, "This device would not copy that. Select the words and copy them by hand.", "Assertive", undefined, at.root),
         ),
     Core: (e, at) => void settled(core(e.question, at.around.lane)).then(answered(at, e.ask)),
-    Reset: e => void resetReplica(new Set(e.losses)),
+    Reset: e => void resetChain(app.now().chain, new Set(e.losses)),
     Release: (_e, at) => at.around.placed.release(),
     // Answered once, at the press or when the time is up. The timer is the window's own, not the page's, so it still answers
     // after the page is left, and the notice's button stays good for as long.
@@ -324,18 +323,9 @@ export namespace program {
       case "Stream":
         return sources.open(source.from, ask, send)
       case "Keys": {
-        const press = (key: Keyed) => (): void => send({ type: "Heard", ask, frame: JSON.stringify(key), id: "", at: null, whose: "Person" })
-        const on = new Set(source.keys)
         const target: KeyTarget = {
-          ...(on.has("Move") ? { move: (by: number) => press({ type: "Move", by })() } : {}),
-          ...(on.has("Open") ? { open: press({ type: "Open" }) } : {}),
-          ...(on.has("Close") ? { close: press({ type: "Close" }) } : {}),
-          ...(on.has("Act") ? { act: (name: ActName) => press({ type: "Act", name })() } : {}),
-          ...(on.has("Undo") ? { undo: press({ type: "Undo" }) } : {}),
-          ...(on.has("Redo") ? { redo: press({ type: "Redo" }) } : {}),
-          ...(on.has("Search") ? { focusSearch: press({ type: "Search" }) } : {}),
-          ...(on.has("Add") ? { add: press({ type: "Add" }) } : {}),
-          ...(on.has("Escape") ? { escape: () => (press({ type: "Escape" })(), true) } : {}),
+          answers: new Set(source.keys),
+          press: key => send({ type: "Heard", ask, frame: JSON.stringify(key), id: "", at: null, whose: "Person" }),
           within: at.root,
         }
         keys.held = target

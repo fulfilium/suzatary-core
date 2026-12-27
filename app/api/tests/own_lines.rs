@@ -30,7 +30,7 @@ use suzatary_stores::stores::conversations::InMemory;
 
 use crate::kit::{Given, ON_A_DEVICE, at, fixed, heard};
 use crate::scene::{
-    handed_with_keys, land, land_keyless, opened_box, pulled, question, say, sealed,
+    handed_with_keys, kept, land, land_keyless, opened_box, pulled, question, say, sealed,
     secretary_opening, signed_objects, skeleton, take_piece, taken,
 };
 
@@ -1173,10 +1173,10 @@ fn two_tabs(
             }
             Step::Seal => {
                 read(&mut tabs[t], &row, &acted_row);
-                if let Ok((owned, _, _)) = tabs[t].seal(
+                if let Ok((owned, _)) = kept(
+                    &mut tabs[t],
                     say(&format!("question {n}")),
-                    at(1 + u32::from(seq)),
-                    &ada,
+                    1 + u32::from(seq),
                     &fixed(seq.wrapping_mul(7).wrapping_add(3)),
                 ) {
                     sealed.extend(owned.iter().take(1).map(|own| own.node.clone()));
@@ -1198,15 +1198,15 @@ fn two_tabs(
                 } else {
                     AskedAgain::Regenerate
                 };
-                if let Ok((owned, _, _)) = tabs[t].seal(
+                if let Ok((owned, _)) = kept(
+                    &mut tabs[t],
                     Sealing::Again {
                         conversation: DEFAULT.clone(),
                         question: asked,
                         how,
                         seen: vec![asked],
                     },
-                    at(1 + u32::from(seq)),
-                    &ada,
+                    1 + u32::from(seq),
                     &fixed(seq.wrapping_mul(7).wrapping_add(3)),
                 ) {
                     sealed.extend(owned.iter().take(1).map(|own| own.node.clone()));

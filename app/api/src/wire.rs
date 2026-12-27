@@ -639,12 +639,27 @@ pub enum UnmadeClass {
     Spelling,
 }
 
+/// The store a decision belongs to: a store the tab holds, or a chain by its own name.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(untagged)]
+pub enum DecidedIn {
+    Store(StoreName),
+    Chain(InChain),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(deny_unknown_fields)]
+pub struct InChain {
+    #[ts(type = "string")]
+    pub chain: suzatary_base::chains::ChainName,
+}
+
 /// One decision the device could not make.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(deny_unknown_fields)]
 pub struct UnmadeEntry {
     pub class: UnmadeClass,
-    pub store: StoreName,
+    pub store: DecidedIn,
     /// When the first try failed, in the device's clock.
     pub since: String,
     pub tries: u32,
@@ -1142,9 +1157,9 @@ pub fn answer_names() -> Vec<String> {
     names.0
 }
 
-/// What the core in the tab says and is told, `web/src/wire/generated/core.ts`, and the decoders
-/// of what it says, `answers.ts`. What `wire.ts` declares is read from `wire.ts`, its decoder
-/// from `payload.ts`.
+/// What the core in the tab says and is told, one file of types, and the decoders of what it says,
+/// another. What `wire.ts` declares is read from `wire.ts`, its decoder from `payload.ts`; a pair
+/// that names nothing of `wire.ts` imports neither.
 #[derive(Debug)]
 pub struct Core {
     pub types: String,
@@ -1154,7 +1169,12 @@ pub struct Core {
 /// # Errors
 /// An answer with no decoder ([`shape::decoders`]), or a type of the core's under the name of
 /// another type of `wire.ts`.
-pub fn core(answers: &Names, said: Declarations) -> Result<Core, shape::ShapeError> {
+pub fn core(
+    types_file: &str,
+    decoders_file: &str,
+    answers: &Names,
+    said: Declarations,
+) -> Result<Core, shape::ShapeError> {
     let wire = declared();
     let mut payload = Declarations::default();
     self::answers(&mut payload);
@@ -1180,24 +1200,37 @@ pub fn core(answers: &Names, said: Declarations) -> Result<Core, shape::ShapeErr
     let mut types = String::from(
         "// GENERATED FROM app/wasm/src BY `cargo test -p suzatary-wasm`. DO NOT EDIT.\n",
     );
-    types.push_str("import type { ");
-    types.push_str(&shared.join(", "));
-    types.push_str(" } from \"./wire\"\n");
+    if !shared.is_empty() {
+        types.push_str("import type { ");
+        types.push_str(&shared.join(", "));
+        types.push_str(" } from \"./wire\"\n");
+    }
     exported(&mut types, own.iter().cloned());
     let decoded = named(&payload.out)?;
+    let held = shape::Held {
+        namespace: "payload",
+        names: shared
+            .iter()
+            .copied()
+            .filter(|name| decoded.contains(*name))
+            .collect(),
+    };
     let decoders = shape::decoders(
         &shape::Module {
-            comment: "\
-// GENERATED FROM app/wasm/src BY `cargo test -p suzatary-wasm`, beside core.ts. DO NOT EDIT:
+            comment: &format!(
+                "\
+// GENERATED FROM app/wasm/src BY `cargo test -p suzatary-wasm`, beside {types_file}.ts. DO NOT EDIT:
 // each decoder is its type's fold, as payload.ts's are.
-",
-            types: "core",
-            namespace: "answers",
+"
+            ),
+            types: types_file,
+            namespace: decoders_file,
         },
-        &[shape::Held {
-            namespace: "payload",
-            names: decoded.iter().map(String::as_str).collect(),
-        }],
+        if held.names.is_empty() {
+            &[]
+        } else {
+            std::slice::from_ref(&held)
+        },
         own.iter().map(String::as_str),
         &answers.0,
     )?;
@@ -1342,7 +1375,7 @@ mod tests {
                 out: vec![decl],
                 ..Declarations::default()
             };
-            core(&Names::default(), said)
+            core("core", "answers", &Names::default(), said)
         };
         assert!(printed(Block::decl()).is_ok());
         assert!(printed("type Block = { other: string, };".to_owned()).is_err());

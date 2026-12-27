@@ -7,7 +7,7 @@ import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 
 import type { Lines, Named, Proposals } from "../src/stores/core"
-import type { SyncEvent } from "../src/wire/generated/core"
+import type { Left, SyncEvent } from "../src/wire/generated/core"
 import { core } from "./core"
 import { BOX_INBOX_NODES, entriesOf, heldChain, inboxStoreOf, restsOn } from "./held"
 import { barsToldIn, conversationOf, excludedOf, holdIn, inboxOf, linesLeft, listingOf, objectsOf, searchOf, toldIn } from "../src/stores/core"
@@ -59,7 +59,7 @@ const answers = ({ p, lines }: Reading): unknown[] => [
   searchOf(lines, "deed", true),
 ]
 // The worker's join of what the stores left out, as its `Left` question tells it.
-const leftOf = ({ p, lines }: Reading): excluded.Left => {
+const leftOf = ({ p, lines }: Reading): Left => {
   const out = new core.LeftOut()
   try {
     return toldIn(out, "stores", excluded.told([...excludedOf(p), ...linesLeft(lines)])) ?? excluded.UNTOLD

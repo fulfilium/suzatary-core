@@ -13,14 +13,15 @@ type W = string
 const DB: idb.Db = { name: "journal-test", version: 1, store: "rows", upgrade: db => void db.createObjectStore("rows") }
 const open = (now: () => number) => journal.of<"inbox", W>(DB, d.oneOf<"inbox">({ inbox: null }), d.str, now)
 
-test("a decision kept with a hold reads back with it, and release frees every hold", async () => {
+test("a decision kept with a hold reads back with it, and release frees the holds it names and answers their stores", async () => {
   fakeIndexedDB()
   const j = open(() => 1_000)
   await j.keep("inbox", "answer(a)", { type: "Until", at: 6_000 })
   await j.keep("inbox", "answer(b)", { type: "Free" })
   const held = (await j.all()).map(e => e.hold)
   assert.deepEqual(held.map(h => h.type).sort(), ["Free", "Until"])
-  await j.release()
+  assert.deepEqual(await j.release(e => e.decision === "answer(b)"), [])
+  assert.deepEqual(await j.release(() => true), ["inbox"])
   assert.deepEqual((await j.all()).map(e => e.hold.type), ["Free", "Free"])
 })
 
@@ -29,7 +30,10 @@ test("the journal says when the earliest hold ends, and not for one already over
   let now = 1_000
   const j = open(() => now)
   let rang = 0
-  j.due(() => void (rang += 1))
+  j.due(() => {
+    rang += 1
+    now = 1_030
+  })
   await j.keep("inbox", "answer(a)", { type: "Until", at: 1_030 })
   assert.equal(rang, 0)
   await new Promise(r => setTimeout(r, 60))

@@ -20,7 +20,7 @@ answer changes only the item's line in the pile, at a fixed height.
 | Part | Where |
 |---|---|
 | At the tap, a todo goes to the pile "Settled today", and a refused act brings it back with its reason. | `app/pages/src/pile.rs` (`Way`, `Why`, `Placed`) |
-| The device holds an Inbox answer for 5 s, and a mail to someone for longer, before it leaves. Undo drops it. | `hold` in `app/pages/src/card.rs`, `Hold` in `web/src/prodrome/journal.ts` |
+| The device holds an Inbox answer for 5 s, and a mail to someone for longer, before it leaves. "Did it" is held for 5 s too. Undo drops it. | `hold` in `app/pages/src/card.rs`, `Verb::back` in `app/pages/src/todoparts.rs`, `Hold` in `web/src/prodrome/journal.ts` |
 | A press on a control that moved in the last 500 ms does nothing. A double tap falls inside that time, and a deliberate next tap does not. | Prosopon's `web/src/prosopon/stay.ts` |
 | The updates line stands: a reading that would move what is on the screen waits behind "N updates" with Show. | The gate and its laws in Prosopon (`still` in `viewtree`, held by the runtime), `holds_input!` in `app/pages/src/runtime.rs`, the line in `web/src/view/toast.ts` |
 
@@ -76,5 +76,3 @@ of a reading: note the first window node's top, patch, scroll by the difference,
 1. The Todos list still keeps its old tree drawn until the worker answers (`Todos::regrow` in
    `app/pages/src/todos.rs`), a wait of its own beside the line.
 2. A conversation has no `stillAround` scene (`web/e2e/harness.ts`); Todos and the Inbox have one.
-3. The hold for "Did it", which has no Undo. It needs the chains' acts in the journal
-   ([`writepath.md`](writepath.md)).

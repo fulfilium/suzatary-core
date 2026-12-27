@@ -49,19 +49,25 @@ impl Answering<'_> {
     }
 }
 
-/// The cards the model owes: each open sign-in's code card, and while it does not answer, the
-/// subscription's sign-in.
+/// The code card of each sign-in the box holds open. The tap that opens one files its card, and a
+/// notice finds it filed.
 #[must_use]
-pub fn owed(answering: &Answering<'_>, open: &[SignInUrl]) -> Owed {
-    let codes = open
-        .iter()
+pub fn codes(open: &[SignInUrl]) -> Owed {
+    open.iter()
         .map(|url| {
             Owed::one(
                 Proposal::Act(Act::SignInCode { url: url.clone() }),
                 "a sign-in waits for the code its page shows",
             )
         })
-        .fold(Owed::default(), Owed::then);
+        .fold(Owed::default(), Owed::then)
+}
+
+/// The cards the model owes: each open sign-in's code card, and while it does not answer, the
+/// subscription's sign-in.
+#[must_use]
+pub fn owed(answering: &Answering<'_>, open: &[SignInUrl]) -> Owed {
+    let codes = codes(open);
     if answering.any() {
         return codes;
     }

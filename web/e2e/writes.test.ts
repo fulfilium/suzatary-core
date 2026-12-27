@@ -6,15 +6,12 @@
 
 import assert from "node:assert/strict";
 
-import { ADD_HANDLE, ADD_SHEET, CHAIN_LITERALS, EDIT_SAVE, EDIT_SHEET, INBOX_HELD, ON_ITS_WAY, ROWS, WRITE_BASE, addTodo, answered, atTheTerminal, doneFromList, everyTodo, fold, letIn, openEditSheet, openInPlace, openTodo, piledSays, reveal, row, rowDone, suite, tapped, untilReplica } from "./harness";
+import { ADD_HANDLE, ADD_SHEET, CHAIN_LITERALS, EDIT_SAVE, EDIT_SHEET, INBOX_HELD, ON_ITS_WAY, ROWS, WRITE_BASE, addTodo, answered, atTheTerminal, doneFromList, everyTodo, fold, letIn, openEditSheet, openInPlace, openTodo, piledSays, reveal, row, rowDone, statePicture, suite, tapped, untilReplica, stateOf } from "./harness";
 import cast from "../test/cast";
 
 const { todos, owner } = cast.world;
 
 const app = await suite("writes");
-
-const stateOf = async (todo: string): Promise<string | undefined> =>
-  (await fold(app.page)).find((entry) => entry.todo === todo)?.state;
 
 /** The default conversation's newest window, read through the module as the tab reads it. */
 const DEFAULT = `(async () => {
@@ -56,7 +53,7 @@ const DEFAULT = `(async () => {
 app.scene("Done moves its line into the pile at the tap, raises no banner, and the pile holds it once the box takes it", async () => {
   await app.open(WRITE_BASE);
   assert.ok((await everyTodo(app.page)).includes(todos.high.id));
-  assert.equal(await stateOf(todos.high.id), "open");
+  assert.equal(await stateOf(app.page, todos.high.id), "open");
   // The replica has to be holding the chain before it can seal onto it.
   await untilReplica(app.page);
 
@@ -70,7 +67,7 @@ app.scene("Done moves its line into the pile at the tap, raises no banner, and t
   // The line left at the tap, and the pile says it is on its way.
   await app.page.waitFor(`document.querySelector('${row(todos.high.id)}') === null`, { timeout: 4000 });
   await app.page.waitFor(`${piledSays(todos.high.id)} === "on its way"`, { timeout: 4000 });
-  assert.equal(await stateOf(todos.high.id), "open", "the chain must not have moved while the post is in flight");
+  assert.equal(await stateOf(app.page, todos.high.id), "open", "the chain must not have moved while the post is in flight");
   assert.equal(await app.page.evaluate<boolean>(`document.getElementById("stale").hidden`), true, "no banner for an act on its way");
   assert.equal(await app.page.evaluate<number>(ON_ITS_WAY), 1, "only its own item is on its way");
   await release();
@@ -126,11 +123,11 @@ app.scene("a page whose write the box refuses as older is never reloaded under t
     `fetch("/api/fold").then((r) => r.json()).then((b) => b.entries.some((e) => e.todo === "${id}" && e.state === "open"))`,
     { timeout: 20000 },
   );
-  assert.equal(await stateOf(id), "open", "the act sealed before the reload reached the box after it");
+  assert.equal(await stateOf(app.page, id), "open", "the act sealed before the reload reached the box after it");
   await app.page.resumeRequests();
 });
 
-app.scene("a recurring todo is ticked as Did it, and stays open once tended", async () => {
+app.scene("Did it on a recurring todo is kept five seconds with an Undo, and leaves the todo open once it is sent", async () => {
   await app.open(WRITE_BASE);
   const id = await addTodo(app.page, "Restock the printer paper", 14);
   await app.page.waitFor(`document.querySelector('${row(id)}') !== null`, { timeout: 8000 });
@@ -141,18 +138,38 @@ app.scene("a recurring todo is ticked as Did it, and stays open once tended", as
 
   await openInPlace(app.page, id);
   await app.page.waitFor(`document.querySelector('${rowDone(id)}') !== null`, { timeout: 8000 });
-  await tapped(app.page, rowDone(id));
+  const tended = `fetch("/api/todo/${id}").then((r) => r.json()).then((b) => b.stream.some((link) => link.kind === "Tended"))`;
+  const undo = `[data-pile="${id}"] button`;
 
-  // A pass restarts the cycle; it does not resolve the todo.
-  await app.page.waitFor(
-    `fetch("/api/todo/${id}").then((r) => r.json()).then((b) => b.stream.some((link) => link.kind === "Tended"))`,
-    { timeout: 15000 },
-  );
-  assert.notEqual(await stateOf(id), "completed");
-  // It stays open, and its row is out of the list for the day: the pile holds it, and offers no Undo of a pass.
+  await tapped(app.page, rowDone(id));
+  await app.page.waitFor(`${piledSays(id)} === "sends in a moment"`, { timeout: 4000 });
   assert.equal(await app.page.evaluate<boolean>(`document.querySelector('${row(id)}') === null`), true, "the row went to the pile");
-  await app.page.waitFor(`${piledSays(id)} !== ""`, { timeout: 8000 });
-  assert.equal(await app.page.evaluate<boolean>(`document.querySelector('[data-pile="${id}"] button') === null`), true, "a pass offers no Undo");
+  await statePicture(app.page, "did it", "1-held");
+  await tapped(app.page, undo);
+  await app.page.waitFor(`document.querySelector('${row(id)}') !== null && document.querySelector('[data-pile="${id}"]') === null`, { timeout: 4000 });
+
+  // The todo's own page has no pile, so its notice holds the Undo.
+  await openTodo(app.page, id);
+  await tapped(app.page, ".act-tend");
+  const notice = "#toast:not([hidden]) .prosopon-toastact";
+  await app.page.waitFor(`document.querySelector("${notice}")?.textContent === "Undo"`, { timeout: 4000 });
+  await statePicture(app.page, "did it", "3-page");
+  await tapped(app.page, notice);
+  await new Promise((later) => setTimeout(later, 6500));
+  assert.equal(await app.page.evaluate<boolean>(tended), false, "neither act that was undone reached the box");
+
+  await app.open(WRITE_BASE);
+  await openInPlace(app.page, id);
+  await app.page.waitFor(`document.querySelector('${rowDone(id)}') !== null`, { timeout: 8000 });
+  await tapped(app.page, rowDone(id));
+  // A pass restarts the cycle; it does not resolve the todo.
+  await app.page.waitFor(tended, { timeout: 15000 });
+  assert.notEqual(await stateOf(app.page, id), "completed");
+  // It stays open, and its row is out of the list for the day: the pile holds it, and its Undo ended with the hold.
+  assert.equal(await app.page.evaluate<boolean>(`document.querySelector('${row(id)}') === null`), true, "the row went to the pile");
+  await app.page.waitFor(`!["", "sends in a moment", "on its way"].includes(${piledSays(id)})`, { timeout: 8000 });
+  assert.equal(await app.page.evaluate<boolean>(`document.querySelector('${undo}')?.checkVisibility({ visibilityProperty: true }) ?? false`), false, "a pass that is sent offers no Undo");
+  await statePicture(app.page, "did it", "2-sent");
 });
 
 // The subtodo scene takes `pack-bags`, the one fixture todo with a checklist: `authoring::update_todo` edits content,
@@ -307,7 +324,7 @@ app.scene("a deferral to a date not after today is refused in the box's own word
     !(await app.page.evaluate<string>(`document.querySelector("#toast:not([hidden])")?.textContent ?? ""`)).includes("defer to a date after today"),
     "the refusal is under the field, not in a toast",
   );
-  assert.equal(await stateOf(id), "open");
+  assert.equal(await stateOf(app.page, id), "open");
 });
 
 // `email-harrow` is the one fixture todo no other file on the shared `WRITE_BASE` chain touches.
@@ -322,7 +339,7 @@ app.scene("the toast's Undo button reopens what was just completed, and U redoes
   const behind = await app.page.beforeEveryDocument(`{ const now = Date.now; Date.now = () => now() - ${BEHIND_MS}; }`);
   try {
     await app.open(WRITE_BASE);
-    assert.equal(await stateOf(id), "open");
+    assert.equal(await stateOf(app.page, id), "open");
     await untilReplica(app.page);
 
     await doneFromList(app.page, id);

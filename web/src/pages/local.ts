@@ -18,7 +18,9 @@ import uploads from "../stores/uploads"
 import storesync from "../stores/storesync"
 import readings from "../stores/readings"
 import data from "../algebra/data"
+import once from "../algebra/once"
 import reading from "../algebra/reading"
+import source from "../algebra/source"
 import dressed from "../chat/dressed"
 import drafts from "../chat/drafts"
 import draftbox from "../chat/draftbox"
@@ -145,20 +147,11 @@ export namespace local {
   const cardsKey = (c: Cards): string => JSON.stringify([c.conversation, c.indices])
   // The box's drawing of the cards, kept until the box moves (this hearer is the box's first): a move of this tab's
   // stores alone redraws their taps and asks the box nothing, so a tap kept here shows while the box is out of reach.
-  const drawnByBox = new Map<string, Promise<DrawnPayload>>()
-  storesync.watchBox(() => drawnByBox.clear())
-  const fromBox = (c: Cards): Promise<DrawnPayload> => {
-    const k = cardsKey(c)
-    const known = drawnByBox.get(k)
-    if (known !== undefined) return known
-    const asking = drawnProposals(c.conversation, c.indices)
-    drawnByBox.set(k, asking)
-    asking.catch(() => void (drawnByBox.get(k) === asking && drawnByBox.delete(k)))
-    return asking
-  }
+  const drawnByBox = once.each<DrawnPayload>()
+  storesync.watchBox(drawnByBox.forget)
   // Each tap as this tab holds it: the box knows only the taps it holds.
   const cards = asked.family(cardsKey, async (c: Cards): Promise<remote.Stood<text.Text<Answer<"Cards">>>> => {
-    const drawn = await fromBox(c)
+    const drawn = await drawnByBox.get(cardsKey(c), () => drawnProposals(c.conversation, c.indices))
     for (const row of drawn.proposals) acts.drawn(c.conversation, row)
     const taps = await storesync.taps(drawn.proposals, laneOf(c))
     return { v: text.object({ title: text.printed(drawn.title), proposals: taps.v }), at: taps.at }
@@ -168,18 +161,19 @@ export namespace local {
   // Every mail and thread asked in one turn is one ask of the box, by the reference text each page names it with.
   const subjectOf = asked.together((names: readonly string[]) => subjectsOf(names).then(p => p.subjects))
   const wordsOf = async (what: Nameable): Promise<string | null> => {
-    const get = async <A>(path: string, decoder: d.Decoder<A>): Promise<A | null> =>
-      http.get(path, decoder).catch((e: unknown) => {
-        if (e instanceof http.ApiError && e.status === 404) return null
-        throw e
-      })
     switch (what.type) {
       case "Mail":
         return subjectOf(`mail:${what.hash}`)
       case "Thread":
         return subjectOf(`thread:${what.id}`)
       case "Card":
-        return (await get(`/api/secretary/conversations/${encodeURIComponent(what.conversation)}/drawn?indices=${what.index}`, d.obj({ proposals: d.arr(d.obj({ card: d.obj({ title: d.str }) })) })))?.proposals[0]?.card.title ?? null
+        return drawnProposals(what.conversation, [what.index]).then(
+          drawn => drawn.proposals[0]?.card.title ?? null,
+          (e: unknown) => {
+            if (e instanceof http.ApiError && e.status === 404) return null
+            throw e
+          },
+        )
     }
   }
 
@@ -244,14 +238,14 @@ export namespace local {
   // Why the box refused the fold, until one lands: the one place a failed ask of it becomes the page's problem. The
   // opening and Retry both ask through it.
   let refused: lo.Settled<never> | null = null
-  const refusal = new Set<() => void>()
+  const refusal = source.ears()
   export const foldAsked = (ask: () => Promise<void>): Promise<void> =>
     ask()
       .then(
         () => void (refused = null),
         (e: unknown) => void (refused = lo.error(lo.reason(e))),
       )
-      .then(() => refusal.forEach(heard => heard()))
+      .then(() => refusal.tell())
 
   // The open chain's rows as the tab's fold shows them; a kept copy asks the box for a fold about now. A fold the tab
   // does not hold, and the box refused, reads as the refusal.
@@ -262,9 +256,8 @@ export namespace local {
     },
     heard => {
       void foldAsked(ensureFold)
-      refusal.add(heard)
-      const unheard = store.subscribe(() => heard())
-      return () => (refusal.delete(heard), unheard())
+      const unhear = [refusal.hear(heard), store.subscribe(() => heard())]
+      return () => unhear.forEach(u => u())
     },
   )
   const folded: typeof shown = {
@@ -272,10 +265,10 @@ export namespace local {
     now: () => (refused !== null && !onscreen.loaded(store.state()) ? refused : shown.now()),
   }
 
-  // What this tab wrote that the box has not taken, as the worker last read it.
   // The files this device holds for the box, read again whenever a row moves.
   const filesHeld = reading.againOn(asked.question(() => uploads.files()), uploads.watch)
 
+  // What this tab wrote that the box has not taken, as the worker last read it.
   const unsentRead = reading.held((): Answer<"Unsent"> => unsent(), watchUnsent)
 
   const lateRead = reading.held((): Answer<"Late"> => late(), watchLate)

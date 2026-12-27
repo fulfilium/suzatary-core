@@ -47,7 +47,7 @@ fourth:
 3. **The decoders**, through `http.get`, `d.json` or `d.orThrow`: the only way
    wire bytes, and the wasm's answers, become a typed value. Those of the wire
    are generated (`web/src/wire/generated/payload.ts`), and so are most of the
-   core's (`answers.ts`); the others are written with `wire/decoder.ts` beside
+   core's (`answers.ts`, and `spoken.ts` for `web/src/prodrome`); the others are written with `wire/decoder.ts` beside
    the module that reads the answer.
 
 ## 3. The laws no test checks

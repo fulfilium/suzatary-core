@@ -7,9 +7,9 @@ import assert from "node:assert/strict"
 
 import rehearsal from "../src/pages/rehearsal"
 import time from "../src/app/time"
-import type { Bar, Held, NavView, OnscreenEvent, OnscreenFold, OutboxStepped, ShellAsk, StaleBanner, StreamLink, Tab, UnsentOutbox } from "../src/wire/generated/pages"
+import type { Bar, Held, NavView, OnscreenEvent, OnscreenFold, OutboxAsk, OutboxStepped, ShellAsk, StaleBanner, StreamLink, Tab, UnsentOutbox } from "../src/wire/generated/pages"
 import { required } from "./built"
-import { forAll, type Rng } from "./gen"
+import { authoredAs, entry, forAll, type Rng } from "./gen"
 import { minute } from "./zones"
 
 type Views = { readonly ask: (json: string) => string; readonly Onscreen: new () => { step: (e: string) => string; banner: (ask: string) => string } }
@@ -92,8 +92,8 @@ const stepped = (events: readonly OnscreenEvent[]): { readonly machine: Instance
 const NAMES = ["a", "b", "c"]
 const STANDINGS: readonly Held["standing"][] = [{ type: "Sending" }, { type: "AwaitingTrust" }, { type: "Refused", why: "no" }, { type: "Kept" }, { type: "AwaitingCopy" }, { type: "Unmade" }, { type: "Unwritable", why: "no", typed: ["w"] }]
 const going = (h: Held): boolean => h.standing.type === "Sending" || h.standing.type === "Kept" || h.standing.type === "AwaitingCopy"
-const heldOf = (r: Rng): Held[] => NAMES.filter(() => r.bool(0.7)).map((name): Held => ({ store: r.pick<Held["store"]>([{ type: "Lines" }, { type: "Inbox" }, { type: "Chain", todo: "x" }, { type: "NewTodo", body: "x" }]), name, standing: r.pick(STANDINGS) }))
-const askOutbox = (outbox: UnsentOutbox, held: Held[], now: number): OutboxStepped => ask({ type: "Outbox", outbox, held, now })
+const heldOf = (r: Rng): Held[] => NAMES.filter(() => r.bool(0.7)).map((name): Held => ({ store: r.pick<Held["store"]>([{ type: "Lines" }, { type: "Inbox" }, { type: "Chain", chain: "life", todo: "x" }, { type: "NewTodo", body: "x" }]), name, standing: r.pick(STANDINGS) }))
+const askOutbox = (outbox: UnsentOutbox, held: Held[], now: number, rows: OutboxAsk["rows"] = []): OutboxStepped => ask({ type: "Outbox", outbox, held, chain: "life", rows, now })
 const EMPTY: UnsentOutbox = { since: {} }
 
 // The count the law runs at: the committed one is what the suite can afford; 20,000 was run once before this change
@@ -152,15 +152,28 @@ test("a refused write is marked at once as refused, in the box's words; a refuse
   const refused: Held[] = [{ store: { type: "Inbox" }, name: "a", standing: { type: "Refused", why: "no" } }]
   const out = askOutbox(EMPTY, refused, 0)
   assert.deepEqual(out.mark, { type: "Held", said: "1 refused", entries: [{ words: "Your answer to a card: the box refused it: no.", href: "#/inbox", typed: [], let_go: null }] })
-  const act: Held[] = [{ store: { type: "Chain", todo: "pack-bags" }, name: "b", standing: { type: "Refused", why: "no" } }]
+  const act: Held[] = [{ store: { type: "Chain", chain: "life", todo: "pack-bags" }, name: "b", standing: { type: "Refused", why: "no" } }]
   assert.deepEqual(askOutbox(EMPTY, act, 0).mark, { type: "Clear" })
 })
 
 test("a change that waits for its list's first copy says so, and only once it has waited", () => {
-  const held: Held[] = [{ store: { type: "Chain", todo: "packbags" }, name: "a", standing: { type: "AwaitingCopy" } }]
+  const held: Held[] = [{ store: { type: "Chain", chain: "life", todo: "packbags" }, name: "a", standing: { type: "AwaitingCopy" } }]
   assert.deepEqual(askOutbox(EMPTY, held, 0).mark, { type: "Clear" })
   const late = askOutbox({ since: { a: 0 } }, held, 1e9).mark
-  assert.match(late.type === "Held" ? late.entries[0]!.words : "", /waits for the first copy from the box\.$/)
+  assert.equal(late.type === "Held" ? late.entries[0]!.words : "", "A change to “packbags”: waits for the first copy from the box.")
+})
+
+test("a change is named by its todo's title where the tab shows that todo, and by the id for a todo of another chain", () => {
+  forAll(100, r => {
+    const row = entry(r)
+    const titled = { ...row, authored: authoredAs({ kind: "decision" }, "Pack the bags") }
+    const wordsIn = (chain: string): string => {
+      const mark = askOutbox(EMPTY, [{ store: { type: "Chain", chain, todo: row.todo }, name: "a", standing: { type: "AwaitingTrust" } }], 0, [titled]).mark
+      return mark.type === "Held" ? mark.entries[0]!.words.split(":")[0]! : ""
+    }
+    assert.equal(wordsIn("life"), "A change to “Pack the bags”")
+    assert.equal(wordsIn("upkeep"), `A change to “${row.todo}”`)
+  })
 })
 
 test("a change its list does not take is marked at once with why, the words typed for it and a way to let it go", () => {

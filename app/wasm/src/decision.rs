@@ -17,7 +17,7 @@ use wasm_bindgen::prelude::*;
 
 use crate::asks::{Asks, Spelled, ask_from};
 use crate::instant;
-use crate::seal::Drawn;
+use crate::seal::{AskedLine, Drawn, How};
 use crate::signatures::{enrolment, key_of};
 use crate::spelled::Setting;
 use crate::topics::{owner_of, write_of};
@@ -61,6 +61,10 @@ pub(crate) enum Chose {
         writes_as: String,
         key: String,
     },
+    /// Its lines are sealed over the conversation, each time under keys drawn anew.
+    Line {
+        line: AskedLine,
+    },
 }
 
 /// What a page says of a card's answer: a typed value is named with the key it is sealed to.
@@ -91,9 +95,10 @@ impl Decision {
                 instant(&self.at)?,
                 actor_of(&self.actor)?,
             ))),
-            Chose::Write { .. } | Chose::Topic { .. } | Chose::Vouch { .. } => {
-                Err(refused("this decision is spelled over its store"))
-            }
+            Chose::Write { .. }
+            | Chose::Topic { .. }
+            | Chose::Vouch { .. }
+            | Chose::Line { .. } => Err(refused("this decision is spelled over its store")),
         }
     }
 
@@ -114,7 +119,7 @@ impl Decision {
             Chose::Answer { .. } | Chose::Ask { .. } => {
                 self.event()?;
             }
-            Chose::Write { .. } => {}
+            Chose::Write { .. } | Chose::Line { .. } => {}
             Chose::Topic { write } => {
                 owner_of(&self.actor)?;
                 write_of(write)?;
@@ -206,6 +211,14 @@ pub fn decision_subject(decision: &str) -> Result<String, JsError> {
             TopicWrite::Add { target, .. } | TopicWrite::Remove { target, .. } => json(&target),
             TopicWrite::Rename { from, .. } => json(&from),
         },
+        Chose::Line { line } => match line {
+            AskedLine::Rename { conversation, .. }
+            | AskedLine::Say { conversation, .. }
+            | AskedLine::Stop { conversation }
+            | AskedLine::Erase { conversation, .. }
+            | AskedLine::Again { conversation, .. } => json(&conversation),
+            AskedLine::Open { .. } | AskedLine::SetUp { .. } => json(&line),
+        },
         Chose::Write { write, .. } => match write {
             TodoWrite::Add { todo } => match &todo.id {
                 Some(id) => json(id),
@@ -266,6 +279,25 @@ impl Worded {
                         vec![Some(topic)]
                     }
                     TopicWrite::Rename { to, .. } => vec![Some(to)],
+                },
+            ),
+            Chose::Line { line } => (
+                About::Store,
+                match line {
+                    AskedLine::Rename { title, .. }
+                    | AskedLine::Open { title }
+                    | AskedLine::SetUp { title, .. } => vec![Some(title)],
+                    AskedLine::Say { text, .. } => vec![Some(text)],
+                    AskedLine::Again {
+                        how: How::Edit { say, .. },
+                        ..
+                    } => vec![Some(say.text)],
+                    AskedLine::Again {
+                        how: How::Regenerate,
+                        ..
+                    }
+                    | AskedLine::Stop { .. }
+                    | AskedLine::Erase { .. } => Vec::new(),
                 },
             ),
             Chose::Write { write, .. } => match write {
@@ -510,6 +542,27 @@ mod tests {
                     todo: "packbags".to_owned()
                 },
                 typed: typed(&["Two of them", "asked twice"]),
+            }
+        );
+        let said = |line: serde_json::Value| {
+            let chosen = serde_json::json!({ "type": "Line", "line": line });
+            let row = decide(&chosen.to_string(), AT, "ada").expect("a decision");
+            Worded::of(parsed::<Decision>("a decision", &row).expect("reads").chose)
+        };
+        assert_eq!(
+            said(serde_json::json!({
+                "type": "Say", "conversation": "c0", "text": "Is it packed?", "references": [], "files": [],
+            })),
+            Worded {
+                about: About::Store,
+                typed: typed(&["Is it packed?"]),
+            }
+        );
+        assert_eq!(
+            said(serde_json::json!({ "type": "Rename", "conversation": "c0", "title": "Bags" })),
+            Worded {
+                about: About::Store,
+                typed: typed(&["Bags"]),
             }
         );
     }

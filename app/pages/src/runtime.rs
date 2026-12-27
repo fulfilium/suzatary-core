@@ -598,6 +598,8 @@ pub(crate) enum Act {
     },
     /// A decision the device keeps and could not write, dropped by the person.
     LetGo { at: Asked },
+    /// The act the device keeps under this row of its journal, dropped before it is written.
+    LetGoRow { row: String },
     Forget {
         fact: suzatary_memory::secretary::memory::FactId,
     },
@@ -612,12 +614,14 @@ pub(crate) enum Act {
     /// This phone's push token, which the box keeps beside this device's key. The page holds its
     /// SHA-256 alone; the shell holds the token.
     Register { digest: String },
-    /// A change of a todo, kept and spelled by the tab's core from the replica; a new todo is
-    /// answered as [`Added`].
+    /// A change of a todo, kept and spelled by the tab's core from the replica, answered as
+    /// [`Written`].
     Write {
         chain: String,
         when: When,
         write: TodoWrite,
+        /// How long the device keeps it before it is written, in which `LetGoRow` drops it.
+        hold_ms: u32,
     },
     /// Sealed into the tab's replica of the topic store.
     Topic { write: TopicWrite },
@@ -688,10 +692,12 @@ pub enum Secret {
 #[derive(Debug, Clone, PartialEq, Eq, FromJson)]
 pub(crate) struct Kept {}
 
-/// A new todo kept, under the id the tab's core spelled, once it spelled one: a chain with no first copy here yet names
-/// the todo when that copy lands.
+/// A change of a todo kept: `row` names it in the device's journal, and `todo` is the todo the core spelled it about, where it
+/// spelled one by now. A held change is spelled when its hold ends, and one of a chain with no first copy here when that copy
+/// lands.
 #[derive(Debug, Clone, PartialEq, Eq, FromJson)]
-pub(crate) struct Added {
+pub(crate) struct Written {
+    pub(crate) row: String,
     #[serde(default)]
     pub(crate) todo: Option<String>,
 }

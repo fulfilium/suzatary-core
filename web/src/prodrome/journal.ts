@@ -3,11 +3,11 @@
 // try to spell it failed; where it stands is read off the store (`Seen`) by the core's `journal::reading`. It knows no
 // schema: a decision is the caller's print, and the reason a try failed is the caller's sum `W`.
 
-import type replicasync from "./replicasync"
 import { sha256Hex } from "./hash"
 import data from "../algebra/data"
 import idb from "../app/idb"
 import d from "../wire/decoder"
+import type { Seen } from "../wire/generated/machines"
 
 export namespace journal {
   // `since` is the first failure since the last success, in epoch milliseconds.
@@ -21,12 +21,6 @@ export namespace journal {
   type Row<S, W> = { readonly serial: number; readonly store: S; readonly decision: string; readonly tried: Tried<W>; readonly hold: Hold; readonly spelled: readonly Spelt[] }
   // `id` is the hash of the decision's print, so a decision kept twice is kept once.
   export type Entry<S, W> = Row<S, W> & { readonly id: string }
-
-  export type Seen =
-    | { readonly type: "Nowhere" }
-    | { readonly type: "Unsent"; readonly standing: replicasync.Standing }
-    | { readonly type: "Taken" }
-    | { readonly type: "Landed" }
 
   export type Standing<W> =
     | { readonly type: "Held"; readonly until: number }
@@ -58,19 +52,17 @@ export namespace journal {
       settling: d.oneOf<Settling>({ Spell: null, Wait: null, Drop: null }),
     })
 
-  export const seen = (standing: d.Decoder<replicasync.Standing>): d.Decoder<Seen> =>
-    d.sum<Seen, "type">("type", { Nowhere: {}, Unsent: { standing }, Taken: {}, Landed: {} })
-
   type T<S, W> = {
     // The decision kept for `store`, once: answers its row's id when the device holds it, throws where it could not keep it.
     readonly keep: (store: S, decision: string, hold: Hold) => Promise<string>
     // Every row for `store`, in the order they were kept.
     readonly rows: (store: S) => Promise<readonly Entry<S, W>[]>
     readonly all: () => Promise<readonly Entry<S, W>[]>
-    // Every hold ended at once, as when the page is hidden: what was held is spelled at the next settling.
-    readonly release: () => Promise<void>
-    // `f` is called when the earliest hold ends.
-    readonly due: (f: () => void) => void
+    // The hold of each row `which` takes ended at once: what was held is spelled at the next settling. Answers the
+    // stores that held it.
+    readonly release: (which: (e: Entry<S, W>) => boolean) => Promise<readonly S[]>
+    // `f` is called with each store whose hold ends, as it ends.
+    readonly due: (f: (store: S) => void) => void
     // The row `id` let go: the box holds it, or the person let it go or answered the card again.
     readonly drop: (id: string) => Promise<void>
     // The row `id` let go only while no object of it is named; whether it went.
@@ -89,9 +81,11 @@ export namespace journal {
   const Row = <S, W>(store: d.Decoder<S>, why: d.Decoder<W>): d.Decoder<Row<S, W>> =>
     d.obj<Row<S, W>>({ serial: d.num, store, decision: d.str, tried: tried(why), hold, spelled: d.arr(d.obj<Spelt>({ event: d.str, name: d.str })) })
 
-  // Read whole or not at all: a row that does not read is said, never dropped here.
-  const readRows = async <S, W>(db: idb.Db, store: d.Decoder<S>, why: d.Decoder<W>, only: S | null): Promise<readonly Entry<S, W>[]> =>
-    idb.within(db, "readonly", async s => {
+  // Read whole or not at all: a row that does not read is said, never dropped here. A browser that keeps nothing holds
+  // no row.
+  const readRows = async <S, W>(db: idb.Db, store: d.Decoder<S>, why: d.Decoder<W>, only: S | null): Promise<readonly Entry<S, W>[]> => {
+    if (!idb.available()) return []
+    return idb.within(db, "readonly", async s => {
       const keys = await idb.done(s.getAllKeys())
       const values = await idb.done(s.getAll())
       const decoded = values.map((v, i) => ({ id: String(keys[i]), row: Row(store, why)(v) }))
@@ -101,20 +95,28 @@ export namespace journal {
         .flatMap(r => (r.row.type === "Val" && (only === null || data.same(r.row.v.store, only)) ? [{ id: r.id, ...r.row.v }] : []))
         .sort((a, b) => a.serial - b.serial)
     })
+  }
+
+  // Each store of `all` once.
+  const each = <S>(all: readonly S[]): readonly S[] => all.filter((s, i) => all.findIndex(t => data.same(s, t)) === i)
 
   // The journal in the database `db`, one object store of rows keyed by the hash of the decision's print.
   export const of = <S, W>(db: idb.Db, store: d.Decoder<S>, why: d.Decoder<W>, now: () => number): T<S, W> => {
     const heard: (() => void)[] = []
-    const ended: (() => void)[] = []
+    const ended: ((store: S) => void)[] = []
     // One timer, for the earliest hold still to end: every change of the journal sets it again.
     let timer: ReturnType<typeof setTimeout> | null = null
     const arm = (): void => {
       void readRows(db, store, why, null).then(rows => {
         if (timer !== null) clearTimeout(timer)
         timer = null
-        const at = rows.flatMap(e => (e.hold.type === "Until" && e.hold.at > now() ? [e.hold.at] : []))
-        if (at.length === 0) return
-        timer = setTimeout(() => ended.forEach(f => f()), Math.min(...at) - now())
+        const ends = rows.flatMap(e => (e.hold.type === "Until" && e.hold.at > now() ? [{ store: e.store, at: e.hold.at }] : []))
+        if (ends.length === 0) return
+        const first = Math.min(...ends.map(e => e.at))
+        timer = setTimeout(() => {
+          for (const s of each(ends.filter(e => e.at === first).map(e => e.store))) ended.forEach(f => f(s))
+          arm()
+        }, first - now())
       }, () => {})
     }
     const notify = (): void => {
@@ -139,16 +141,20 @@ export namespace journal {
       },
       rows: only => readRows(db, store, why, only),
       all: () => readRows(db, store, why, null),
-      release: async () => {
+      release: async which => {
+        const held: S[] = []
         await idb.within(db, "readwrite", async s => {
           const keys = await idb.done(s.getAllKeys())
           const values = await idb.done(s.getAll())
           for (const [i, v] of values.entries()) {
             const row = Row(store, why)(v)
-            if (row.type === "Val" && row.v.hold.type === "Until") await idb.done(s.put({ ...row.v, hold: { type: "Free" } }, keys[i]))
+            if (row.type === "Error" || row.v.hold.type === "Free" || !which({ id: String(keys[i]), ...row.v })) continue
+            await idb.done(s.put({ ...row.v, hold: { type: "Free" } }, keys[i]))
+            held.push(row.v.store)
           }
         })
-        notify()
+        if (held.length > 0) notify()
+        return each(held)
       },
       due: f => void ended.push(f),
       drop: async id => {

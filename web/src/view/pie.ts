@@ -10,9 +10,7 @@ import type { PieKind, PieMotion } from "../wire/generated/pages"
 export namespace pie {
   // A judgement (a todo's fulfillment, an allowance left) wears the fulfillment scale at its own value; anything else
   // (a sync's progress, a share of a whole) wears the one neutral accent, so a pull at 10% never looks urgent.
-  type Kind = PieKind
-
-  export const neutral: Kind = { type: "Neutral" }
+  export const neutral: PieKind = { type: "Neutral" }
 
   export const SIZE = 14
 
@@ -21,7 +19,7 @@ export namespace pie {
 
   // Filled clockwise from twelve o'clock on a faint disc of its own colour, outlined thin in it: the wedge is a dash of
   // length `share` on a circle of path length 1.
-  export const view = (share: number, kind: Kind, said: string | null, size: number = SIZE): SVGSVGElement => {
+  export const view = (share: number, kind: PieKind, said: string | null, size: number = SIZE): SVGSVGElement => {
     const c = size / 2
     const edge = size * EDGE
     const ink = kind.type === "Judgement" ? { class: "pie", style: `color:${fulfillment.colour(share)}` } : { class: "pie pieneutral", style: null }
@@ -49,13 +47,13 @@ export namespace pie {
     if (!el.classList.contains("pieneutral")) el.style.color = fulfillment.colour(share)
   }
 
-  const mark = (kind: Kind): settled.Mark => ({ kind: kind.type, paint: (el, share) => void (el instanceof SVGSVGElement && set(el, share)) })
+  const mark = (kind: PieKind): settled.Mark => ({ kind: kind.type, paint: (el, share) => void (el instanceof SVGSVGElement && set(el, share)) })
 
   // A pie that settles to a new share (`prosopon/settled.ts`) instead of jumping, once the views module is here.
-  export const watch = (el: SVGSVGElement, share: number, kind: Kind): void => settled.watch(el, share, mark(kind))
+  export const watch = (el: SVGSVGElement, share: number, kind: PieKind): void => settled.watch(el, share, mark(kind))
 
   // Whether the node is a pie of this kind that is watched, now drawn at `share` and read as `said`; else the page draws it again.
-  export const retarget = (el: Node, share: number, kind: Kind, motion: PieMotion, said: string): boolean => {
+  export const retarget = (el: Node, share: number, kind: PieKind, motion: PieMotion, said: string): boolean => {
     const glue = loaded.peek()
     const how: settled.Motion = glue === null || motion.type === "Follows" ? { type: "Follows" } : { type: "Settles", make: () => new glue.Settling() }
     const moved = settled.retarget(el, share, kind.type, how)

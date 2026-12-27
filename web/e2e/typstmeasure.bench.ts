@@ -6,17 +6,14 @@
  */
 
 import assert from "node:assert/strict";
-import { mkdirSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import type { Page } from "./cdp";
-import { PHONE, TYPST_MODULE, WRITE_BASE, suite, median } from "./harness";
+import { PHONE, TYPST_MODULE, WRITE_BASE, suite, median, PICTURES } from "./harness";
 import type { Detail, Redraw } from "./typstdraw";
 import { bench, entries, fixtureState, opened, redraw, retitled, sized } from "./typstdraw";
 
-const OUT = process.env["SUZATARY_SHOTS"] ?? join(tmpdir(), "suzatary-shots");
-mkdirSync(OUT, { recursive: true });
 
 const app = await suite("typstmeasure", PHONE);
 
@@ -122,7 +119,7 @@ app.scene("measured: bytes, first view, and the draw's first, one-row and open r
   }
   await app.page.throttle(1);
   const measured = { bytes, runs: RUNS, results };
-  writeFileSync(join(OUT, "typst-measure.json"), JSON.stringify(measured, null, 2));
+  writeFileSync(join(PICTURES, "typst-measure.json"), JSON.stringify(measured, null, 2));
   console.log(JSON.stringify(measured, null, 2));
   const at4 = results.find((r) => r["rate"] === 4);
   assert.ok(at4 !== undefined && at4["rows250"] !== undefined, "the draw was measured at rate 4");

@@ -5,11 +5,10 @@
  */
 
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, readFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { DESKTOP, PHONE, PROPOSED_BASE, askAtTheTerminal, suite, topicRounds, unfolded, WRITE_BASE, converse, freshConversation, opened, ROWS } from "./harness";
+import { DESKTOP, PHONE, PROPOSED_BASE, askAtTheTerminal, suite, topicRounds, unfolded, WRITE_BASE, converse, freshConversation, opened, ROWS, PICTURES } from "./harness";
 import cast from "../test/cast";
 
 const { owner, counsel } = cast.world;
@@ -733,9 +732,7 @@ async function sendsFrom(scope: string, said: string, by: "button" | "Enter" | "
 }
 
 /** Pictures for the eye, where the gallery files its own. */
-const SHOTS = process.env["SUZATARY_SHOTS"] ?? join(tmpdir(), "suzatary-shots");
-mkdirSync(SHOTS, { recursive: true });
-const photographed = (name: string): Promise<void> => app.page.screenshot(join(SHOTS, `${name}.png`));
+const photographed = (name: string): Promise<void> => app.page.screenshot(join(PICTURES, `${name}.png`));
 
 const CURRENT_QUESTION = ".turns .turn-person:not(.earlierattempt *)";
 

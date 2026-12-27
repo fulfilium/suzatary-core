@@ -12,7 +12,9 @@ use suzatary_api::sync::Holding;
 use suzatary_base::capability::Entropy;
 use suzatary_base::conversation_id::DEFAULT;
 use suzatary_conversations::secretary::store::{Entry, Kind};
-use suzatary_lines::secretary::held_replica::{HeldReplica, NotAnAnswer, Question, Sealing};
+use suzatary_lines::secretary::held_replica::{
+    HeldReplica, NotAnAnswer, NotSealed, Question, Sealing,
+};
 use suzatary_lines::secretary::line_event::LineEvent;
 use suzatary_lines::secretary::lines_rule::{LinesRule, SlotKeys};
 use suzatary_lines::secretary::own_line::OwnLine;
@@ -156,23 +158,34 @@ pub fn say(text: &str) -> Sealing {
     }
 }
 
-/// `sealing` sealed by `tab` for Ada at second `second`: the lines it wrote, and the name of the
-/// one the sealing is of.
+/// `sealing` sealed by `tab` for Ada at second `second` and held there: the writes it moved, and the
+/// name of the one the sealing is of.
+pub fn kept(
+    tab: &mut HeldReplica,
+    sealing: Sealing,
+    second: u32,
+    entropy: &dyn Entropy,
+) -> Result<(Vec<Own<OwnLine>>, Hash), NotSealed> {
+    let lines = tab.seal(
+        sealing,
+        at(second),
+        &suzatary_testkit::world::ada(),
+        entropy,
+    )?;
+    let name = *lines[0].name();
+    let owned = tab.writing(lines);
+    tab.take_own(&owned);
+    Ok((owned, name))
+}
+
+/// [`kept`] of a sealing the tab can write.
 pub fn sealed(
     tab: &mut HeldReplica,
     sealing: Sealing,
     second: u32,
     entropy: &dyn Entropy,
 ) -> (Vec<Own<OwnLine>>, Hash) {
-    let (owned, name, _) = tab
-        .seal(
-            sealing,
-            at(second),
-            &suzatary_testkit::world::ada(),
-            entropy,
-        )
-        .expect("sealed");
-    (owned, name)
+    kept(tab, sealing, second, entropy).expect("sealed")
 }
 
 /// What `tab` holds unsent, as the lines of a hand-over.

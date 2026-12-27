@@ -75,7 +75,7 @@ fn todo_heard() -> impl Strategy<Value = todo::Msg> {
         _ => json!({"entries": [e], "at": "2026-09-04T12:00:00"}),
     });
     let unsent = (0u32..2).prop_map(|waiting| {
-        json!({"todos": {}, "acts": [], "refused": [], "stranded": 0, "losses": ["h1"], "waiting": waiting})
+        json!({"todos": {}, "acts": [], "refused": [], "stranded": 0, "losses": ["h1"], "waiting": waiting, "held": {}})
     });
     prop_oneof![
         held::<todo::Hold, todo::Ask, prosopon::Never>(todo::Hold::Page, todo_payload())
@@ -329,7 +329,7 @@ proptest! {
         if kept {
             page.step(todo::Msg::Host(Box::new(Input::Answered {
                 ask: todo::Ask::Written { write: todo::Write::Tick { line: first } },
-                answer: Answer::Done { body: Text::printed(&json!({})) },
+                answer: Answer::Done { body: Text::printed(&json!({"row": "r1"})) },
             })));
         }
         if read {
@@ -355,7 +355,7 @@ fn hold(page: &mut Runtime<todo::Todo>, ask: todo::Hold, body: &Value) -> Vec<Ef
 }
 
 fn nothing_unsent() -> Value {
-    json!({"todos": {}, "acts": [], "refused": [], "stranded": 0, "losses": [], "waiting": 0})
+    json!({"todos": {}, "acts": [], "refused": [], "stranded": 0, "losses": [], "waiting": 0, "held": {}})
 }
 
 fn opened_on(payload: &Value) -> Runtime<todo::Todo> {
@@ -466,12 +466,40 @@ proptest! {
         page.step(todo::Msg::Host(Box::new(Input::Answered {
             ask: todo::Ask::Written { write: todo::Write::Save },
             answer: Answer::Done {
-                body: Text::printed(&json!({"type": "Answered", "answer": {"type": "Taken"}, "held": false})),
+                body: Text::printed(&json!({"row": "r1"})),
             },
         })));
         hold(&mut page, todo::Hold::Fold, &json!({"entries": [entry], "at": "2026-09-04T13:00:00"}));
         let asked = hold(&mut page, todo::Hold::Unsent, &nothing_unsent());
         prop_assert!(asked.iter().any(|e| matches!(e, Effect::Again { .. })), "asked: {:?}", asked);
+    }
+
+    /// "Did it" on the todo's own page has the Undo that it has in the list: the notice drops the act the device still keeps.
+    #[test]
+    fn undo_in_the_notice_of_a_kept_act_drops_it(payload in todo_payload()) {
+        let mut page = opened_on(&payload);
+        let mut told = |ask: todo::Ask, body: Value| {
+            let body = Text::printed(&body);
+            page.step(todo::Msg::Host(Box::new(Input::Answered {
+                ask,
+                answer: Answer::Done { body },
+            })))
+        };
+        let write = todo::Write::Act {
+            acting: suzatary_pages::todoparts::Acting::Verb(Verb::Tend),
+        };
+        let undo = todo::Ask::Undo {
+            of: Undone::LetGo {
+                row: "r1".to_owned(),
+            },
+        };
+        let said = told(todo::Ask::Written { write }, json!({"row": "r1"}));
+        assert!(format!("{said:?}").contains(&format!("{undo:?}")), "{said:?}");
+        let sent = told(undo, json!({"type": "Pressed"}));
+        assert!(
+            format!("{sent:?}").contains(r#"LetGoRow { row: "r1" }"#),
+            "{sent:?}"
+        );
     }
 
     /// Law: a page says "unpriced" only of an open todo, and only once the box has sent the prices

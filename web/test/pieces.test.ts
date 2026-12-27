@@ -13,6 +13,8 @@ import { causal, core } from "./core"
 import { forAllAsync } from "./gen"
 import { chainSkeletonOf, headsOf, restsOn } from "./held"
 import d from "../src/wire/decoder"
+import type { PullEffect } from "../src/wire/generated/machines"
+import spoken from "../src/wire/generated/spoken"
 
 const chain = JSON.parse(readFileSync("app/api/tests/web/chain.json", "utf8")) as { links: Named[] }
 // The box's objects parents first, as the box serves them.
@@ -78,7 +80,7 @@ const answer = (budget: number) => (since: string): Piece => {
 // move it made is a frame, which another tab of the device reads back.
 const Linearised = d.json(d.obj<{ linearisation: string[] }>({ linearisation: d.arr(d.str) }))
 type Ended = { readonly type: "Whole" | "Cut" | "Refused"; readonly taken: number }
-type Effect = { readonly type: string; readonly since?: string; readonly delta?: number; readonly moved?: string; readonly ended?: Ended["type"] }
+type Step = { readonly effect: PullEffect; readonly frame: Uint8Array | null }
 const tab = (ask: (since: string) => Promise<Piece>) => {
   const store = new core.Chain()
   const frames: Uint8Array[] = []
@@ -91,9 +93,9 @@ const tab = (ask: (since: string) => Promise<Piece>) => {
     return all.filter(o => wanted.has(o.hash)).map(o => o.hash)
   }
   // The machine's effects for `event`, a `Keep`'s frame beside it.
-  const step = (kind: string, arg = "", text = "", at = 0): { readonly effect: Effect; readonly frame: Uint8Array | null }[] => {
-    const effects = JSON.parse(store.pull(kind, arg, text, at)) as { readonly f: Effect }[]
-    return effects.map(({ f: effect }) => ({ effect, frame: effect.delta === undefined ? null : store.frame(effect.delta) }))
+  const step = (kind: string, arg = "", text = "", at = 0): Step[] => {
+    const steps = d.orThrow("its effects", store.pull(kind, arg, text, at), d.arr(spoken.PullStep))
+    return steps.map(({ effect }) => ({ effect, frame: "delta" in effect ? store.frame(effect.delta) : null }))
   }
   step("Restored", "Nothing")
   // One pull, every effect performed in order and each event it causes stepped where it comes, to its end; `each`
@@ -101,13 +103,13 @@ const tab = (ask: (since: string) => Promise<Piece>) => {
   const pull = async (each: () => void = () => {}): Promise<Ended> => {
     let taken = 0
     let moved = "[]"
-    const queue: { readonly effect: Effect; readonly frame: Uint8Array | null }[] = step("Want")
+    const queue = step("Want")
     for (let next = queue.shift(); next !== undefined; next = queue.shift()) {
       const { effect, frame } = next
       switch (effect.type) {
         case "Keep":
           if (frame !== null) frames.push(frame)
-          moved = effect.moved ?? "[]"
+          moved = effect.moved
           break
         case "Piece":
           if (frame !== null) frames.push(frame)
@@ -116,7 +118,7 @@ const tab = (ask: (since: string) => Promise<Piece>) => {
           queue.unshift(...step("CaughtUp", "Nothing"))
           break
         case "Ask": {
-          const since = effect.since ?? ""
+          const since = effect.since
           asked.push(since)
           const answered = await ask(since).then(
             a => {
@@ -136,7 +138,7 @@ const tab = (ask: (since: string) => Promise<Piece>) => {
           if (moved !== "[]") counts.shown += 1
           break
         case "Ended":
-          return { type: effect.ended ?? "Cut", taken }
+          return { type: effect.how === "First" || effect.how === "Again" ? "Whole" : effect.how, taken }
         default:
           break
       }
