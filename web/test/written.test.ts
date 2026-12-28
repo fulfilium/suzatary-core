@@ -510,6 +510,56 @@ test("a hand-over the box did not answer is posted again by itself, for every st
   }
 })
 
+// A tab whose box refuses every line for now: what it holds unsent is set, and what it posted since the last time is read
+// once the store's move is heard and what that starts has ended.
+const refusedForNow = () => {
+  const line = (name: string, turn = 0) => [{ hash: name.repeat(64), turn, literal: `${name}${turn}`, keys: [], uploads: [] }]
+  const posts: string[] = []
+  let unsent: ReturnType<typeof line>[] = []
+  Object.assign(globalThis, {
+    fetch: async (_: string, init: RequestInit) => (posts.push(...JSON.parse(String(init.body)).objects), new Response(JSON.stringify({ error: "not yet" }), { status: 409 })),
+  })
+  const store = { ...fake().store, unsent: () => JSON.stringify(unsent) } as Written
+  const writes = inert(core, lines({ noun: "line", store, stepped: async () => {} }), () => {})
+  const posted = (): string[] => posts.splice(0)
+  const heard = async (): Promise<string[]> => (void writes.heard("lines"), await new Promise(done => setTimeout(done, 5)), posted())
+  return { line, holds: (...ls: ReturnType<typeof line>[]) => void (unsent = ls), writes, posted, heard }
+}
+
+test("a line another tab kept is handed over here whoever read it in, once", async () => {
+  const { line, holds, writes, heard } = refusedForNow()
+  holds(line("a"))
+  await writes.handOver("lines")
+  assert.deepEqual(await heard(), ["a0"], "the hand-over's own post, and no other for the same line over the same side")
+  holds(line("b"), line("a"))
+  assert.deepEqual(await heard(), ["b0"], "a new line is posted, and the box's refusal for now stops the rest")
+  assert.deepEqual(await heard(), [], "once")
+  holds(line("a"))
+  assert.deepEqual(await heard(), [], "fewer lines are no new line")
+  holds(line("a", 1))
+  assert.deepEqual(await heard(), ["a1"], "a line the person sent again is a new writing")
+})
+
+test("a page that handed over no line yet hands over the one another tab kept", async () => {
+  const { line, holds, heard } = refusedForNow()
+  assert.deepEqual(await heard(), [], "nothing waits")
+  holds(line("a"))
+  assert.deepEqual(await heard(), ["a0"])
+  assert.deepEqual(await heard(), [], "once")
+})
+
+test("a line is posted once whichever comes first, its move or its writer's hand-over", async () => {
+  const { line, holds, writes, posted, heard } = refusedForNow()
+  holds(line("a"))
+  const own = writes.handOver("lines")
+  assert.deepEqual(await heard(), ["a0"], "the move told while the hand-over is under way")
+  await own
+  holds(line("b"))
+  void writes.heard("lines")
+  await writes.heard("lines")
+  assert.deepEqual(posted(), ["b0"], "the send after the move waits for its post")
+})
+
 test("a line the box refused for now is posted again when the box's side moves, and only then", async () => {
   let posts = 0
   let since = "one"
@@ -518,7 +568,7 @@ test("a line the box refused for now is posted again when the box's side moves, 
   const store = { ...fake().store, since: () => since, unsent: () => (unsent ? fake().store.unsent() : "[]") } as Written
   const writes = inert(core, lines({ noun: "line", store, stepped: async () => {} }), () => {})
   // What a landing starts has ended once a macrotask has run.
-  const heard = async (): Promise<number> => (writes.heard("lines"), await new Promise(done => setTimeout(done, 5)), posts)
+  const heard = async (): Promise<number> => (void writes.heard("lines"), await new Promise(done => setTimeout(done, 5)), posts)
   await writes.handOver("lines")
   assert.equal(await heard(), 1, "the box said nothing new")
   since = "two"

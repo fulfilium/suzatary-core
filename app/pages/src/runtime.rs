@@ -611,12 +611,12 @@ pub struct Window {
 #[serde(tag = "type")]
 pub(crate) enum Act {
     Answer {
-        at: Asked,
+        at: AskedCard,
         answer: Answering,
         hold_ms: u32,
     },
     /// A decision the device keeps and could not write, dropped by the person.
-    LetGo { at: Asked },
+    LetGo { at: AskedCard },
     /// The act the device keeps under this row of its journal, dropped before it is written.
     LetGoRow { row: String },
     Forget {
@@ -659,7 +659,7 @@ pub(crate) enum When {
 
 /// A proposal as its card saw it.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, FromJson, TS)]
-pub(crate) struct Asked {
+pub(crate) struct AskedCard {
     pub(crate) conversation: String,
     pub(crate) index: u32,
     /// The filed proposal, which a sealed tap names.

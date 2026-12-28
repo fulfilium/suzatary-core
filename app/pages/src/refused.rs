@@ -3,7 +3,7 @@
 //! words twice is one write, and acting is a join of names, so any number of tabs may do either.
 
 use components::{Go, button};
-use suzatary_topics::wire::topics::{Doing, Given, Ruling, Waiting};
+use suzatary_topics::wire::topics::{Doing, GivenBack, Ruling, Waiting};
 use viewtree::{Node, view};
 
 use crate::chrome::para;
@@ -13,7 +13,7 @@ pub(crate) enum Row<'a> {
     Words {
         line: &'a str,
         why: &'a str,
-        words: &'a Given,
+        words: &'a GivenBack,
     },
     Act {
         own: &'a str,
@@ -83,9 +83,9 @@ pub(crate) fn question(waiting: &[Waiting]) -> Option<(String, composer::Sent)> 
 }
 
 /// A question taken back, as the composer holds what was sent.
-fn sent(words: &Given) -> Option<composer::Sent> {
+fn sent(words: &GivenBack) -> Option<composer::Sent> {
     match words {
-        Given::Question {
+        GivenBack::Question {
             text,
             references,
             files,
@@ -97,7 +97,7 @@ fn sent(words: &Given) -> Option<composer::Sent> {
             attachments: attachments.iter().map(|a| a.0.clone()).collect(),
             mode: composer::Mode::Asking,
         }),
-        Given::Edit {
+        GivenBack::Edit {
             question,
             text,
             references,
@@ -112,15 +112,15 @@ fn sent(words: &Given) -> Option<composer::Sent> {
                 question: question.clone(),
             },
         }),
-        Given::Title { .. } => None,
+        GivenBack::Title { .. } => None,
     }
 }
 
 /// The words as they are copied.
-fn quoted(words: &Given) -> &str {
+fn quoted(words: &GivenBack) -> &str {
     match words {
-        Given::Question { text, .. } | Given::Edit { text, .. } => text,
-        Given::Title { title } => title,
+        GivenBack::Question { text, .. } | GivenBack::Edit { text, .. } => text,
+        GivenBack::Title { title } => title,
     }
 }
 
