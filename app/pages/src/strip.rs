@@ -135,8 +135,7 @@ pub struct Model {
     waited: Option<BTreeSet<String>>,
     /// The cards that began to wait since, less those the person put off.
     asks: BTreeSet<String>,
-    /// `None` until this tab has shown a talk, as its page or beside one: to read them is to pull
-    /// the lines, which no other page needs.
+    /// `None` until this tab has shown a talk.
     conversations: Option<Vec<ConversationRow>>,
     facts: Option<Facts>,
     heard: Option<Heard>,
@@ -577,6 +576,7 @@ impl Program for Strip {
                 watch(Hold::Shell, Local::Shell),
             ])
             .chain(
+                // To read the talks is to pull the lines, which no other page needs.
                 m.conversations
                     .is_some()
                     .then(|| watch(Hold::Conversations, Local::Conversations)),

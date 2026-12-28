@@ -12,7 +12,7 @@ use crate::settings::Section;
 /// Read as one value, so no reader sees half of a change.
 #[derive(Debug, Clone, FromJson, TS)]
 #[ts(rename = "StripFacts")]
-pub struct Facts {
+pub(crate) struct Facts {
     /// The address on the screen: a move is a change of it.
     pub(crate) place: String,
     pub(crate) back: Option<Back>,
