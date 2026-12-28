@@ -470,6 +470,12 @@ app.scene("Reply on a card opens the talk about it in the Inbox tab, and Back re
   assert.match(await app.page.evaluate<string>(`document.querySelector(".panelbody .frameheader").textContent`), /^About Proposed changes/);
   assert.equal(await app.page.evaluate<number>(`document.querySelectorAll(".panelbody .proposal").length`), 1, "the card is drawn once");
   await app.page.evaluate(`scrollTo(0, 0)`);
+  // The window's change makes the page read its edges again, and that moves no row of it.
+  for (const size of [[360, 780], PHONE] as const) await app.resize(size);
+  await app.page.waitFor(
+    `document.querySelector(".panelheader").getBoundingClientRect().bottom <= document.querySelector(".panelcard").getBoundingClientRect().top`,
+    { timeout: 3000 },
+  );
   await statePicture(app.page, "cardtalk", "none");
 
   const release = await app.page.holdRequests(["/objects"]);

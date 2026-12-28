@@ -4396,15 +4396,15 @@ h1[tabindex="-1"]:focus {
   text-decoration: none;
 }
 
-/* Beside other tiles it scrolls its own tile, whose top no strip covers. */
+/* Pinned to the top of its own tile alone, so its Hide stays in reach. A talk that is the whole page has the strip
+   over it, and `--head` is measured off this row too: pinned at `--head`, it would push itself down the page. */
 .prosopon-tiled .panelheader {
+  position: sticky;
   top: 0;
+  z-index: 2;
 }
 
 .panelheader {
-  position: sticky;
-  top: var(--head, 0px);
-  z-index: 2;
   display: flex;
   align-items: flex-start;
   gap: var(--s-with);
