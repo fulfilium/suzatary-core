@@ -9,7 +9,7 @@ use tiles::{
     Act, Axis, Entry, Fit, Measures, Node, Part, Policy, Px, RootRow, Share, Tiles, Tree, Unfit,
     Viewport,
 };
-use tileshost::{Dressed, Painted, Shares, Way};
+use tileshost::{Dressed, Painted, Shares, Stands, Way};
 use ts_rs::TS;
 use viewtree::{Application, Navigate, Program, Requested};
 
@@ -276,6 +276,24 @@ pub struct Shown {
     pub drawing: tileshost::Drawing<Face>,
     pub bar: Bar,
     pub here: Face,
+    pub back: Option<Back>,
+}
+
+/// The strip's way back, named by the page it goes to.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(rename = "DeskBack")]
+pub struct Back {
+    pub label: String,
+    pub to: String,
+    pub by: By,
+}
+
+/// `Behind` is the page the history's entry before the reader's has in focus.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(rename = "DeskBackBy")]
+pub enum By {
+    Behind,
+    Link,
 }
 
 /// The arrangement's lengths, from the tokens.
@@ -419,6 +437,7 @@ impl Model {
         );
         let tab = |c: &tiles::Crumb<Route>| destination::tab(&c.page, c.at == tiles::At::Drawn);
         Shown {
+            back: self.back(&drawing),
             drawing,
             bar: root
                 .map(|r| Bar {
@@ -428,6 +447,47 @@ impl Model {
                 .unwrap_or_default(),
             here: Face::of(self.tiles.focused().page()),
         }
+    }
+
+    /// The nearest crumb before the drawn pages, of the leftmost row that has one; else the list the
+    /// leftmost page took the place of, the reader's own search of it where the history has that one
+    /// behind; else nothing, and nothing where that list stands in the row already.
+    fn back(&self, drawing: &tileshost::Drawing<Face>) -> Option<Back> {
+        let mut rows: Vec<_> = drawing.rows.iter().collect();
+        rows.sort_by_key(|r| (r.rect.x, r.rect.y));
+        let crumb = rows.iter().find_map(|r| {
+            let before = r.crumbs.iter().take_while(|c| c.at != Stands::Drawn);
+            before.last()
+        });
+        if let Some(c) = crumb {
+            return Some(Back {
+                label: c.leaf.label.clone(),
+                to: c.to.clone(),
+                by: match c.at {
+                    Stands::Back => By::Behind,
+                    Stands::Before | Stands::Drawn | Stands::After => By::Link,
+                },
+            });
+        }
+        let leftmost = drawing.tiles.iter().min_by_key(|t| (t.rect.x, t.rect.y))?;
+        let list = destination::parent(&leftmost.leaf.route)?;
+        let same = |r: &Route| std::mem::discriminant(r) == std::mem::discriminant(&list);
+        let drawn = drawing.tiles.iter().map(|t| &t.leaf);
+        let rowed = rows.iter().flat_map(|r| &r.crumbs).map(|c| &c.leaf);
+        if drawn.chain(rowed).any(|l| same(&l.route)) {
+            return None;
+        }
+        let behind = self.behind.as_ref().filter(|b| same(b.focused().page()));
+        let by = behind.map_or(By::Link, |_| By::Behind);
+        let label = destination::word(&list).to_owned();
+        let to = match behind {
+            Some(b) => address(b),
+            None => {
+                let at = Act::Focus(self.tiles.by_key(leftmost.key)?);
+                address(&tiles::follow(tiles::act(self.tiles.clone(), at), list))
+            }
+        };
+        Some(Back { label, to, by })
     }
 }
 

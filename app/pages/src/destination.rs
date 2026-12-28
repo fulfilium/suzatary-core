@@ -147,6 +147,36 @@ pub(crate) fn word(route: &Route) -> &'static str {
     }
 }
 
+/// The list a page is read from and takes the place of, since the two are one kind of tile: its way
+/// back where no page stands before it.
+#[must_use]
+pub(crate) fn parent(route: &Route) -> Option<Route> {
+    let mail = || Route::Mail {
+        query: String::new(),
+        account: String::new(),
+    };
+    match route {
+        Route::Message { .. } | Route::Thread { .. } => Some(mail()),
+        Route::Briefing { .. } => Some(Route::Briefings),
+        Route::Todos
+        | Route::Add { .. }
+        | Route::Todo { .. }
+        | Route::Typst { .. }
+        | Route::Inbox { .. }
+        | Route::Mail { .. }
+        | Route::About
+        | Route::Settings { .. }
+        | Route::Briefings
+        | Route::Calendar { .. }
+        | Route::Secretary { .. }
+        | Route::Memory
+        | Route::Conversations
+        | Route::Conversation { .. }
+        | Route::Aside { .. }
+        | Route::Unknown { .. } => None,
+    }
+}
+
 /// The destination an address belongs to where no path says which: that of the page the secretary
 /// is about for the secretary beside a page, the list's where it is about no page.
 #[must_use]

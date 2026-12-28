@@ -276,5 +276,13 @@ proptest! {
             let named: Vec<_> = tabs.iter().enumerate().map(|(i, r)| (r.href().into(), (i == stands).into())).collect();
             prop_assert_eq!(drawn, named);
         }
+        // From wherever they ended, the way back goes to the page it names, and comes to an end.
+        for _ in 0..32 {
+            let Some(back) = desk.drawing(room).back else { return Ok(()) };
+            pressed(&mut desk, Origin::Outside, &back.to);
+            let here = serde_json::to_value(desk.tiles().focused().page().leaf()).expect("a leaf is JSON");
+            prop_assert_eq!(&here["label"], &back.label);
+        }
+        prop_assert!(false, "the way back does not end: {}", desk.address());
     }
 }
