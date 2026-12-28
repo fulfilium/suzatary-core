@@ -46,7 +46,7 @@ test("law: a shell question starts, reads and is answered only while no page que
       const answers = asked[id]?.answers ?? "Now"
       return answers === "Now" ? read() : answers === "WaitsThenReads" ? waited().then(turn).then(read) : waited().then((): string[] => [String(id)])
     }
-    const answer: questions.Answering = Object.assign(answered, { outstanding: () => ({ waiting: [], refused: [] }) })
+    const answer: questions.Answering = Object.assign(answered, { outstanding: () => ({ waiting: [], refused: [] }), inbox: () => {} })
     questions.listen(port, Promise.resolve(answer), f => void tasks.push(f))
     let next = 0
     for (;;) {

@@ -48,6 +48,7 @@ import content from "../prodrome/content";
 import type { Fetches } from "../prodrome/content";
 import type { Pulls, Stepped } from "../prodrome/replicasync";
 import excluded from "./excluded";
+import type thread from "../prosopon/thread";
 import type { Days, GroupedWindow, Offset } from "../wire/generated/pages";
 
 /** The glue's own surface, named by the Rust names; `loadCore` casts the import to it. */
@@ -55,6 +56,9 @@ export interface Core {
   /** A chain's rows are its keeper's: each states its name, which its bytes must hash to. */
   Todos: { fromKeeper: (objects: string) => Todos };
   Proposals: new () => Proposals;
+  InboxThread: new (flags: string) => InboxThread;
+  /** What this device opens the Inbox with, or nothing where it is to ask the box. */
+  inbox_kept: (device: string) => string | undefined;
   Lines: new () => Lines;
   Memberships: new () => TopicStore;
   TopicAliases: new () => TopicStore;
@@ -261,6 +265,13 @@ export interface Proposals extends Replicated, Written, Literals {
   taps: (cards: string, decisions: string) => string;
   /** Whether the card `decision` answers no longer asks for an answer, or is gone; throws where the inbox does not read. */
   card_ended: (decision: string) => boolean;
+}
+
+/** The Inbox's store as the worker's thread keeps it (`inbox_thread::InboxThread`), and the readings of it. */
+export interface InboxThread extends thread.Threaded {
+  /** Counts the changes of what a reading reads. */
+  version: () => number;
+  inbox: (at: string, memory?: string) => string;
 }
 
 export interface Chains {

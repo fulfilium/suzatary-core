@@ -352,6 +352,16 @@ export namespace http {
     }
   }
 
+  // An exchange of letters with the box, for a reader that tells a refusal and a box out of reach apart itself. A
+  // refusal's body is its words alone.
+  export const answered = async (path: string, request: { readonly type: "Reads" } | { readonly type: "Posts"; readonly body: string }, signal: AbortSignal): Promise<Response> => {
+    const [init] = request.type === "Reads" ? await signed(path, { headers: { accept: "application/json" } }, "") : await signed(path, { ...actRequest(null), body: request.body }, request.body)
+    const response = await fetch(path, { ...init, signal })
+    if (response.ok) return response
+    const words = meant(response.status) === "Outdated" ? dialect.outdated : errorOf(parsedOrNull(await response.text()))
+    return new Response(words ?? `${path} → HTTP ${response.status}`, { status: response.status })
+  }
+
   const acting = async (path: string, request: Write, bound: number | undefined, lives: "Page" | "Outlives"): Promise<string> => {
     const keepalive = lives === "Outlives" && typeof request.body === "string" && request.body.length <= OUTLIVES
     const [init, trace] = await signed(path, { ...request, keepalive }, request.body)

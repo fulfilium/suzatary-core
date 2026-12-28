@@ -1,0 +1,107 @@
+// The Inbox as the core's worker keeps it: the one store of this device, which the box and every page of this tab
+// exchange letters with (Prosopon's docs/threads.md).
+
+import type { Core, InboxThread } from "./core"
+import base64 from "../algebra/base64"
+import signer from "./signer"
+import device from "../prosopon/device"
+import type { Given } from "../wire/generated/prosopon"
+import line from "../prosopon/line"
+import seed from "../prosopon/seed"
+import sources from "../prosopon/sources"
+import thread from "../prosopon/thread"
+import http from "../wire/http"
+
+export namespace inboxthread {
+  const LETTERS = "/api/stores/inbox/letters"
+
+  // What this device signs with. A browser that keeps no key only reads.
+  export type Signs = { readonly type: "Signs"; readonly key: signer.Key } | { readonly type: "Reads" }
+  // What a store of the Inbox does with it (`suzatary_taps::opening`).
+  export type Who = { readonly type: "Writes"; readonly actor: string; readonly key: string } | { readonly type: "Keeps"; readonly key: string } | { readonly type: "Reads" }
+  // What the page says to the worker: the port that its thread speaks through, and, once it has heard who the person is,
+  // whether the box takes a letter from them.
+  export type Asked = { readonly inbox: MessagePort; readonly signs: Signs } | { readonly inbox: "Posts" | "Reads" }
+  // What a page opens its own part of the Inbox with, beside what the device keeps.
+  export type Opening = { readonly root: string; readonly store: string }
+
+  export type T = {
+    readonly serve: (asked: Asked) => void
+    readonly opening: () => Promise<Opening>
+    // The store, once it is open.
+    readonly held: Promise<InboxThread>
+    // The box's stream named the Inbox.
+    readonly heard: () => void
+  }
+
+  // The name of the store on this device.
+  export const KEPT = "inbox"
+
+  export const own = (kept: device.T, signs: Signs): sources.Holds<readonly Given[]> => {
+    const sign: device.Signer["sign"] =
+      signs.type === "Signs"
+        ? async ({ says, before, after }) => base64.text(new TextEncoder().encode(before + (await signer.signed(signs.key, says)) + after))
+        : () => Promise.reject(new Error("this browser keeps no key, so it signs nothing"))
+    return line.signed(kept, { type: "Signer", key: signs.type === "Signs" ? signs.key.public : "", sign })
+  }
+
+  export const flags = (who: Who, { root, store }: Opening, held: device.T["held"]): string =>
+    JSON.stringify({ run: seed.drawn(), who, root, epoch: Date.now(), store: JSON.parse(store), device: held })
+
+  // The box's stream says when it has something new, so a letter that it has answered waits for that word before it
+  // goes again.
+  const letters = (may: Promise<"Posts" | "Reads">, moved: (then: () => void) => () => void): sources.Holds<readonly Given[]> => {
+    let answered: string | null = null
+    const word = (signal: AbortSignal): Promise<void> =>
+      new Promise(go => {
+        const unhear = moved(() => (unhear(), go()))
+        signal.addEventListener("abort", unhear)
+      })
+    return sources.over(async (body, signal) => {
+      if (body === answered) await word(signal)
+      answered = null
+      const response = await http.answered(LETTERS, (await may) === "Posts" ? { type: "Posts", body } : { type: "Reads" }, signal)
+      if (response.ok) answered = body
+      return response
+    })
+  }
+
+  // A new device opens with what the box tells, however long that takes.
+  const told = async (): Promise<string> => {
+    for (;;) {
+      const response = await http.answered(LETTERS, { type: "Reads" }, AbortSignal.timeout(60_000)).catch(() => null)
+      if (response?.ok === true) return response.text()
+      await new Promise<void>(go => void sources.online(0, () => go()))
+    }
+  }
+
+  export const of = (core: Core, root: Promise<string>): T => {
+    const hearers = new Set<() => void>()
+    let opened: (opening: Opening) => void = () => {}
+    let holds: (program: InboxThread) => void = () => {}
+    const opening = new Promise<Opening>(ok => (opened = ok))
+    const held = new Promise<InboxThread>(ok => (holds = ok))
+    let says: (may: "Posts" | "Reads") => void = () => {}
+    const may = new Promise<"Posts" | "Reads">(ok => (says = ok))
+    const open = async (signs: Signs): Promise<thread.Kept<readonly Given[]>> => {
+      const kept = await device.open(KEPT, thread.restart)
+      const by = {
+        root: await root,
+        store: core.inbox_kept(JSON.stringify(kept.held)) ?? (await told()),
+      }
+      opened(by)
+      const program = new core.InboxThread(flags(signs.type === "Signs" ? { type: "Keeps", key: signs.key.public } : signs, by, kept.held))
+      holds(program)
+      const device_ = own(kept, signs)
+      const box = letters(may, then => (hearers.add(then), () => void hearers.delete(then)))
+      return { program, holds: holder => (holder === "Device" ? device_ : box) }
+    }
+    return {
+      serve: asked => ("signs" in asked ? thread.serve(open(asked.signs), asked.inbox) : says(asked.inbox)),
+      opening: () => opening,
+      held,
+      heard: () => [...hearers].forEach(then => then()),
+    }
+  }
+}
+export default inboxthread

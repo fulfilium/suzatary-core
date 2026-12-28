@@ -75,6 +75,9 @@ export namespace chainsync {
     // `name` as a decision is spelled into it, and what it wrote handed over with an exchange.
     readonly lends: (name: string) => decisions.Lends
     readonly handOver: (name: string) => Promise<void>
+    // The box's own key, as the policy of a chain served names it: at once where this device holds one, and with the first
+    // piece of a chain on a new device.
+    readonly root: Promise<string>
     // The reading of the first chain served; asks the box for nothing under the caller's lock, so it rejects where this device
     // does not hold all of it yet, and has the rest fetched for a later try.
     readonly first: () => Promise<Todos>
@@ -101,6 +104,12 @@ export namespace chainsync {
     const chains = new Map<string, Chain>()
     // The chains the box serves, none known before a page named them.
     let served: readonly string[] | null = null
+    let named: (root: string) => void = () => {}
+    const root = new Promise<string>(ok => (named = ok))
+    const names = (store: ChainStore): void => {
+      const at = policyOf(store)?.root ?? null
+      if (at !== null) named(at)
+    }
 
     const writes = written.of<string>(
       core,
@@ -133,6 +142,7 @@ export namespace chainsync {
       if (known !== undefined) return known
       const store = new core.Chain()
       const said = (): void => {
+        names(store)
         fx.said({ type: "Chain", chain: name, box: boxHeadsIn(store) })
         // A kept decision the box took is let go, and one whose objects a store started over lost is spelled again. The
         // hand-over settles first and paces itself, so it is also what tries again.
@@ -271,9 +281,9 @@ export namespace chainsync {
     }
 
     return {
-      serve: names => {
-        served = names
-        for (const name of names) of1(name)
+      serve: chains => {
+        served = chains
+        for (const name of chains) void ready(name).then(c => names(c.store)).catch(() => {})
       },
       owners: () => (served === null ? null : [...chains.values()].map(c => c.owner)),
       held: () => [...chains.values()],
@@ -282,6 +292,7 @@ export namespace chainsync {
       exchange,
       lends,
       handOver: name => exchange(name).then(() => undefined),
+      root,
       first,
       todos,
       standing,

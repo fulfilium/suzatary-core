@@ -29,15 +29,13 @@ use suzatary_store::store::{Doc, Graph, Reads as _, StoreError};
 use suzatary_stores::asks;
 use suzatary_stores::stores::Kind;
 use suzatary_taps::Taps;
+use suzatary_taps::opening::TAPS;
 use viewtree::replica::{Holds, Needs};
 
 use super::body::Body;
 use super::call::Call;
 use super::guard::{Poster, Reader};
 use super::{Chained, State, locks, stores};
-
-/// The name that a page asks for the standing of each card with.
-pub const TAPS: &str = "taps";
 
 /// The snapshots that the box made for its pages, so that a letter does not name every write that nothing rests on.
 /// They are not in the store on disk, where a snapshot of the box vouches for what is beneath it.

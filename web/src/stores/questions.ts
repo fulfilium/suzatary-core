@@ -46,6 +46,7 @@ import {
   thirtyOf,
 } from "./core"
 import chainsync from "./chainsync"
+import inboxthread from "./inboxthread"
 import literals from "./literals"
 import type decisions from "./decisions"
 import excluded from "./excluded"
@@ -108,6 +109,8 @@ export namespace questions {
 
   type Table = {
     // The chains the box serves: each is held, and pulled with the open one's exchange.
+    // What a page opens its own part of the Inbox with, once this device can open it.
+    Opening: { q: {}; a: inboxthread.Opening }
     Served: { q: { readonly chains: readonly string[] }; a: null }
     // The box's `GET …/fold`, from what stands.
     List: { q: { readonly chain: string; readonly at: string | null }; a: Listed }
@@ -209,7 +212,11 @@ export namespace questions {
 
   // The tab's writes the replicas hold that the box has not had its last word on, and those it or this device refused.
   export type Outstanding = { readonly waiting: readonly string[]; readonly refused: readonly string[] }
-  export type Answering = ((q: Question, turn: Turn) => Answer<Kind> | Promise<Answer<Kind>>) & { readonly outstanding: () => Outstanding }
+  export type Answering = ((q: Question, turn: Turn) => Answer<Kind> | Promise<Answer<Kind>>) & {
+    readonly outstanding: () => Outstanding
+    // The page's thread to the Inbox.
+    readonly inbox: (asked: inboxthread.Asked) => void
+  }
 
   // `decided` is told the device's decisions once, as the stores are made; `phone`, each word of the page's phone app.
   export const serve = (
@@ -237,6 +244,7 @@ export namespace questions {
       settle: chain => stores.decisions.settle({ type: "Chain", chain }),
       forgo: (chain, names) => stores.decisions.forgo({ type: "Chain", chain }, names),
     })
+    const inboxThread = inboxthread.of(core, chains.root)
     const set: Chains = new core.Chains()
     const session = new core.Session()
 
@@ -289,6 +297,7 @@ export namespace questions {
             const f = readFrame(data)
             if (f === null) return
             stores.heard(f.store, f.heads)
+            if (f.store === "inbox") inboxThread.heard()
             say({ type: "Heard", store: f.store, box: f.box })
           },
         },
@@ -386,6 +395,8 @@ export namespace questions {
 
     const answer = (q: Question, turn: Turn): Answer<Kind> | Promise<Answer<Kind>> => {
       switch (q.type) {
+        case "Opening":
+          return inboxThread.opening()
         case "Served":
           chains.serve(q.chains)
           return null
@@ -553,7 +564,7 @@ export namespace questions {
           return stores.asked()
       }
     }
-    return Object.assign(answer, { outstanding })
+    return Object.assign(answer, { outstanding, inbox: inboxThread.serve })
   }
 
   export type Port<In, Out> = {
@@ -571,7 +582,10 @@ export namespace questions {
     port2.postMessage(null)
   }
 
-  export const listen = (port: Port<Asked, Answered>, ready: Promise<Answering>, later: (f: () => void) => void = nextTask): void => {
+  // What the page says to the worker: a question, or what its thread of the Inbox begins with.
+  export type In = Asked | inboxthread.Asked
+
+  export const listen = (port: Port<In, Answered>, ready: Promise<Answering>, later: (f: () => void) => void = nextTask): void => {
     let queue = lanes.empty<Item>()
     let answering: { readonly type: "Loading" } | { readonly type: "Ready"; readonly answer: Answering } = { type: "Loading" }
     let serving: "Idle" | "Scheduled" = "Idle"
@@ -634,8 +648,9 @@ export namespace questions {
       }
     }
 
-    port.addEventListener("message", e => {
-      queue = lanes.arrived(queue, e.data.lane, { type: "Ask", asked: e.data, arrived: performance.now() })
+    port.addEventListener("message", ({ data }) => {
+      if ("inbox" in data) return void ready.then(answer => answer.inbox(data), () => {})
+      queue = lanes.arrived(queue, data.lane, { type: "Ask", asked: data, arrived: performance.now() })
       schedule()
     })
     void ready
@@ -646,7 +661,7 @@ export namespace questions {
             () => {
               throw x
             },
-            { outstanding: () => ({ waiting: [], refused: [] }) },
+            { outstanding: () => ({ waiting: [], refused: [] }), inbox: () => {} },
           ),
       )
       .then(answer => {

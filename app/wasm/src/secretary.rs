@@ -40,6 +40,7 @@ use ts_rs::TS;
 use wasm_bindgen::prelude::*;
 
 use crate::decision::{Why, card_standings};
+use crate::inbox_thread::InboxThread;
 use crate::instant;
 use crate::line_rows::{self, hash_list, prints};
 use crate::{Proposals, Read, json, parsed, read, refused};
@@ -144,6 +145,20 @@ fn answered_blocks<'a>(
             })
         })
         .collect()
+}
+
+#[wasm_bindgen]
+impl InboxThread {
+    /// Every proposal, oldest first, with its state at `at` (ISO); a remember card's words come
+    /// from the memory, unread for `undefined`.
+    pub fn inbox(&self, at: &str, memory: Option<String>) -> Result<String, JsError> {
+        let memory = memory_of(memory)?;
+        json(&readings::inbox(
+            self.fold()?,
+            instant(at)?,
+            memory.as_ref(),
+        ))
+    }
 }
 
 #[wasm_bindgen]

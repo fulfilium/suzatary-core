@@ -1,0 +1,107 @@
+//! The Inbox as the tab's worker keeps it: the program that `thread.ts` drives, and the readings that the worker makes
+//! of what it holds.
+
+use std::cell::OnceCell;
+use std::collections::BTreeSet;
+
+use prodrome_data::event::Hash;
+use prosopon::kept::Device;
+use prosopon_store::keeper::Keeper;
+use suzatary_inbox::secretary::inbox::Fold;
+use suzatary_taps::Taps;
+use suzatary_taps::opening;
+use viewtree::asks::Handle;
+use viewtree::host::Host;
+use wasm_bindgen::prelude::*;
+
+use crate::{json, refused};
+
+#[wasm_bindgen]
+pub struct InboxThread {
+    host: Host<Keeper<Taps>>,
+    /// The last objects of what [`Self::folded`] is made of.
+    tips: BTreeSet<Hash>,
+    folded: OnceCell<Fold>,
+    version: u32,
+}
+
+#[wasm_bindgen]
+impl InboxThread {
+    #[wasm_bindgen(constructor)]
+    pub fn new(flags: &str) -> Result<Self, JsError> {
+        // A thread draws nothing, so nobody reads its first frame.
+        let (host, _) = Host::start(flags).map_err(refused)?;
+        let mut thread = Self {
+            host,
+            tips: BTreeSet::new(),
+            folded: OnceCell::new(),
+            version: 0,
+        };
+        thread.moved()?;
+        Ok(thread)
+    }
+
+    pub fn input(&mut self, input: &str) -> Result<Option<Vec<u8>>, JsError> {
+        let patches = self.host.input(input).map_err(refused)?;
+        self.moved()?;
+        Ok(patches)
+    }
+
+    pub fn reply(&mut self, reply: &str, text: Vec<u8>) -> Result<Option<Vec<u8>>, JsError> {
+        let patches = self.host.reply(reply, text).map_err(refused)?;
+        self.moved()?;
+        Ok(patches)
+    }
+
+    pub fn effects(&mut self) -> Result<String, JsError> {
+        self.host.effects().map_err(refused)
+    }
+
+    pub fn subs(&mut self) -> Result<String, JsError> {
+        self.host.subs().map_err(refused)
+    }
+
+    pub fn asked(&self, handle: u32) -> Option<String> {
+        self.host.asked(Handle(handle)).map(str::to_owned)
+    }
+
+    /// Counts the changes of what a reading reads.
+    pub fn version(&self) -> u32 {
+        self.version
+    }
+}
+
+impl InboxThread {
+    pub(crate) fn fold(&self) -> Result<&Fold, JsError> {
+        if let Some(fold) = self.folded.get() {
+            return Ok(fold);
+        }
+        let store = self.host.model().store().map_err(refused)?;
+        let nodes = store
+            .read()
+            .dag()
+            .nodes()
+            .map_err(|e| refused(e.to_string()))?;
+        Ok(self.folded.get_or_init(|| Fold::of(&nodes)))
+    }
+
+    /// An answer of the box that brings nothing leaves the fold as it is.
+    fn moved(&mut self) -> Result<(), JsError> {
+        let store = self.host.model().store().map_err(refused)?;
+        let tips = store.read().dag().tips();
+        if tips != self.tips {
+            self.tips = tips;
+            self.folded = OnceCell::new();
+            self.version += 1;
+        }
+        Ok(())
+    }
+}
+
+/// What this device opens the Inbox with when it is not to ask the box, as [`opening::kept`] says.
+#[wasm_bindgen]
+pub fn inbox_kept(device: &str) -> Result<Option<String>, JsError> {
+    let device: Device =
+        prodrome_json::from_str(device).map_err(|e| refused(format!("device: {e}")))?;
+    opening::kept(&device).as_ref().map(json).transpose()
+}

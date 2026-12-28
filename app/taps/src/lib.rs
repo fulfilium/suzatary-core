@@ -19,6 +19,8 @@ use suzatary_inbox::secretary::inbox_event::{InboxEvent, Said};
 use suzatary_inbox::secretary::tap_answer::TapAnswer;
 use viewtree::state::{Part, Writers};
 
+pub mod opening;
+
 /// The owner's answer to one card.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Tap {
