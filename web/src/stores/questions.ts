@@ -544,7 +544,7 @@ export namespace questions {
         case "LetGo":
           return stores.decisions.letGo(q.proposal).then(() => null)
         case "LetGoRow":
-          return stores.decisions.letGoRow(q.id).then(() => null)
+          return stores.letGoRow(q.id).then(() => null)
         case "Tap":
           return stores.tap(q.proposal, q.tap, q.at, q.actor, q.holdMs).then(() => null)
         case "Decide":

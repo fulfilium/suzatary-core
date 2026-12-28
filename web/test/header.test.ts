@@ -7,7 +7,7 @@ import assert from "node:assert/strict"
 
 import rehearsal from "../src/pages/rehearsal"
 import time from "../src/app/time"
-import type { Bar, Held, NavView, OnscreenEvent, OnscreenFold, OutboxAsk, OutboxStepped, ShellAsk, StaleBanner, StreamLink, StripKind, Tab, UnsentOutbox } from "../src/wire/generated/pages"
+import type { Bar, Held, NavView, OnscreenEvent, OnscreenFold, OutboxAsk, OutboxStepped, ShellAsk, StaleBanner, StreamLink, StripKind, StripThing, Tab, UnsentOutbox } from "../src/wire/generated/pages"
 import { required } from "./built"
 import { authoredAs, entry, forAll, type Rng } from "./gen"
 import { minute } from "./zones"
@@ -116,6 +116,9 @@ test("law: the outbox says a write on its way once it is late and any other at o
       const shown = marked.filter(h => !going(h) || at - (first.get(h.name) ?? at) >= LATE_MS)
       const kind = (h: Held): StripKind => h.standing.type === "Refused" ? "Refused" : h.standing.type === "Unwritable" ? "Unsaved" : "NotSent"
       assert.deepEqual(out.things.map(t => [t.key, t.kind]), shown.map(h => [h.name, kind(h)]), `things at ${at}`)
+      const letGo = (t: StripThing) => t.ways.flatMap(w => (w.type === "LetGo" ? [w.held] : []))
+      const device = (h: Held) => h.standing.type !== "Sending" && h.standing.type !== "AwaitingTrust"
+      assert.deepEqual(out.things.flatMap(letGo), shown.filter(device).map(h => h.name), `let go at ${at}`)
       assert.deepEqual(out.late, shown.filter(going).map(h => h.name))
       state = out.outbox
     }

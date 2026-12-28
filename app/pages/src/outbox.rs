@@ -154,15 +154,16 @@ impl Held {
         }
     }
 
-    /// The device alone holds it, so the person may let it go.
+    /// The device alone holds it, so the person may let it go. A refused change to a todo goes with its copy.
     fn lets_go(&self) -> bool {
-        matches!(
-            self.standing,
+        match &self.standing {
             Standing::Kept {}
-                | Standing::AwaitingCopy {}
-                | Standing::Unmade {}
-                | Standing::Unwritable { .. }
-        )
+            | Standing::AwaitingCopy {}
+            | Standing::Unmade {}
+            | Standing::Unwritable { .. } => true,
+            Standing::Refused { .. } => self.marked(),
+            Standing::Sending | Standing::AwaitingTrust => false,
+        }
     }
 
     /// On its way to the box, and so marked only once it is late.
