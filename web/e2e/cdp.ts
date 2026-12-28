@@ -516,13 +516,13 @@ export class Page {
     }
   }
 
-  /** The box of the Element `finder` evaluates to, after bringing it into view. */
-  private async box(finder: string): Promise<{ x: number; y: number }> {
+  /** The box of the Element `finder` evaluates to, after `bring` (a function of the element) has scrolled it into view. */
+  private async box(finder: string, bring: string): Promise<{ x: number; y: number }> {
     const literal = JSON.stringify(finder);
     return this.evaluate(`(() => {
       const node = (${finder});
       if (node === null || node === undefined) throw new Error("nothing found by " + ${literal});
-      node.scrollIntoView({ block: "center", inline: "center" });
+      (${bring})(node);
       const rect = node.getBoundingClientRect();
       // A closed <details> keeps its content laid out and skipped (content-visibility), so its box is a real
       // rectangle that hit testing passes through: hidden, not covered.
@@ -560,17 +560,17 @@ export class Page {
    * Click whatever an expression yields once its box holds still for two reads 90 ms apart, since a control in a
    * transition (the add sheet slides up over 220ms) is in a position it is about to leave; the press counts only where
    * it lands on the thing (`pressAt`). The page drops a press on what is new where it stands (`stay.ts`), and that one is
-   * aimed again too.
+   * aimed again too. `bring` says where on the screen it is pressed: the middle, unless the place is under test.
    */
-  async clickNode(finder: string, timeout = 5000): Promise<void> {
+  async clickNode(finder: string, timeout = 5000, bring = `(node) => node.scrollIntoView({ block: "center", inline: "center" })`): Promise<void> {
     const until = Date.now() + timeout;
     let last = "";
     for (;;) {
       let settled: { x: number; y: number } | null = null;
       try {
-        const first = await this.box(finder);
+        const first = await this.box(finder, bring);
         await sleep(90);
-        const second = await this.box(finder);
+        const second = await this.box(finder, bring);
         if (Math.abs(first.x - second.x) < 1 && Math.abs(first.y - second.y) < 1) settled = second;
         else last = `it was still moving: ${JSON.stringify(first)} then ${JSON.stringify(second)}`;
       } catch (error: unknown) {
