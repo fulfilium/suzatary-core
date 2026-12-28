@@ -57,7 +57,7 @@ export namespace dressed {
   const draw = async (id: string, ds: readonly Drawing[]): Promise<questions.Drawn[]> => {
     if (ds.length === 0) return []
     const rows = await drawnProposals(id, ds.map(d => d.row.index)).then(
-      d => new Map(d.proposals.map(r => [r.index, r])),
+      d => new Map(d.proposals.map(({ row }) => [row.index, row])),
       () => new Map<number, ProposalRow>(),
     )
     return ds.flatMap(d => {

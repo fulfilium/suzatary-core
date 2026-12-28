@@ -180,7 +180,7 @@ proptest! {
         let (mut m, _) = inbox::Inbox::init(inbox::Flags { context: context(true), open: String::new(), now: 1_790_000_000_000 });
         crate::inbox::read_chains(&mut m);
         inbox::Inbox::update(&mut m, held(inbox::Hold::Rows(Watched::Proposals), &open));
-        inbox::Inbox::update(&mut m, held(inbox::Hold::Rows(Watched::Cards("s".to_owned())), &json!({"title": "s", "proposals": [row]})));
+        inbox::Inbox::update(&mut m, held(inbox::Hold::Rows(Watched::Cards("s".to_owned())), &crate::cards::drawn_cards("s", &[(row, None)])));
         let (_, first) = viewtree::Painter::start(inbox::Inbox::view(&m));
         let mut dom = viewtree::dom::Dom::default();
         dom.apply(&first);

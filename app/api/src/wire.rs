@@ -31,7 +31,7 @@ use suzatary_record::context::Reaching;
 use suzatary_record::wire::Work;
 use suzatary_signatures::wire::signatures::FailedChain;
 use suzatary_stores::stores;
-use suzatary_todo::wire::todo::{Calibrated, Entry, FieldChange, Link, Neighbour};
+use suzatary_todo::wire::todo::{Calibrated, Entry, FieldChange, Fulfillment, Link, Neighbour};
 use suzatary_topics::wire::topics::{
     AttachmentRow, BlockRow, ConversationPayload, ConversationsPayload, InboxProposalsPayload,
     MemoryPayload, ProposalRow, SearchPayload, StreamPayload, TopicsPayload, UnplacedProposal,
@@ -870,13 +870,13 @@ pub struct RecordSummary {
 
 /// `GET /api/secretary/drawn?of=<conversation>:<n>.<n>,…`: one answer for each conversation asked,
 /// in the order asked, all read at one state of the stores.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, FromJson, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, FromJson, TS)]
 pub struct DrawnList {
     pub answers: Vec<DrawnAnswer>,
 }
 
 /// One conversation's answer. A refusal is that conversation's alone.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, FromJson, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, FromJson, TS)]
 #[serde(tag = "type")]
 pub enum DrawnAnswer {
     Drawn { cards: DrawnPayload },
@@ -884,10 +884,17 @@ pub enum DrawnAnswer {
 }
 
 /// In the order asked.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, FromJson, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, FromJson, TS)]
 pub struct DrawnPayload {
     pub title: String,
-    pub proposals: Vec<ProposalRow>,
+    pub proposals: Vec<DrawnCard>,
+}
+
+/// A card and its price on the box when it was drawn, `null` where the box cannot price it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, FromJson, TS)]
+pub struct DrawnCard {
+    pub row: ProposalRow,
+    pub value: Option<Fulfillment>,
 }
 
 /// `GET …/proposals/<n>/key`: the public half of the one-time key a card that takes a value is

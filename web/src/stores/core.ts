@@ -258,8 +258,8 @@ export interface Literals {
 export interface Proposals extends Replicated, Written, Literals {
   readings: (at: string | null, untrusted: string) => string;
   inbox: (at: string, chains: Chains, memory?: string) => Printed;
-  /** `rows` (`[ProposalRow]`, as the box drew them) with each tap as this tab holds it. */
-  taps: (rows: string, decisions: string) => string;
+  /** `cards` (`[DrawnCard]`, as the box drew them) with each tap as this tab holds it. */
+  taps: (cards: string, decisions: string) => string;
   /** Whether the card `decision` answers no longer asks for an answer, or is gone; throws where the inbox does not read. */
   card_ended: (decision: string) => boolean;
 }

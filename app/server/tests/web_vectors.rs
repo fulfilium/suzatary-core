@@ -2142,42 +2142,45 @@ fn the_answers_vector_holds_every_answer() {
     let rows: Vec<inbox_wire::ProposedObject> = std::iter::once(object).chain(others).collect();
     samples.add([api::DrawnPayload {
         title: "Setup".to_owned(),
-        proposals: vec![wire::ProposalRow {
-            index: 0,
-            proposal: "p0".to_owned(),
-            over: vec!["o0".to_owned()],
-            act: inbox_wire::ProposedAct::Changes {
-                chain: "life".to_owned(),
-                changes: rows.clone(),
-                problem: String::new(),
+        proposals: vec![api::DrawnCard {
+            row: wire::ProposalRow {
+                index: 0,
+                proposal: "p0".to_owned(),
+                over: vec!["o0".to_owned()],
+                act: inbox_wire::ProposedAct::Changes {
+                    chain: "life".to_owned(),
+                    changes: rows.clone(),
+                    problem: String::new(),
+                },
+                card: inbox_wire::Card {
+                    title: "Change the chain".to_owned(),
+                    by: inbox_wire::Asker::Triage {},
+                    sentence: String::new(),
+                    fields: Vec::new(),
+                    body: String::new(),
+                    rows,
+                    files: Vec::new(),
+                    problem: String::new(),
+                    answers: Vec::new(),
+                    uncertain: String::new(),
+                    failed: String::new(),
+                    readonly: String::new(),
+                    link: None,
+                    reaches: inbox_wire::Reaches::Nobody {},
+                },
+                why: "a message asks for it".to_owned(),
+                sources: vec!["briefing:2026-09-02".parse().expect("a reference")],
+                at: stamp(at),
+                state: wire::ProposalState::Standing,
+                decided: wire::Decided::Undecided {},
+                outcome: String::new(),
+                tries: 0,
+                turn: 0,
+                coding: None,
+                announced: None,
+                revises: None,
             },
-            card: inbox_wire::Card {
-                title: "Change the chain".to_owned(),
-                by: inbox_wire::Asker::Triage {},
-                sentence: String::new(),
-                fields: Vec::new(),
-                body: String::new(),
-                rows,
-                files: Vec::new(),
-                problem: String::new(),
-                answers: Vec::new(),
-                uncertain: String::new(),
-                failed: String::new(),
-                readonly: String::new(),
-                link: None,
-                reaches: inbox_wire::Reaches::Nobody {},
-            },
-            why: "a message asks for it".to_owned(),
-            sources: vec!["briefing:2026-09-02".parse().expect("a reference")],
-            at: stamp(at),
-            state: wire::ProposalState::Standing,
-            decided: wire::Decided::Undecided {},
-            outcome: String::new(),
-            tries: 0,
-            turn: 0,
-            coding: None,
-            announced: None,
-            revises: None,
+            value: None,
         }],
     }]);
 
@@ -2254,7 +2257,9 @@ fn the_answers_vector_holds_every_answer() {
     let indices: Vec<usize> = conversations[1].proposals.iter().map(|p| p.index).collect();
     let gone = slug("gone");
     let asked = [(stages.clone(), indices), (gone, vec![0])];
-    samples.add([secretary_routes::drawn(&server, &cards, &asked).expect("drawn")]);
+    samples.add([
+        secretary_routes::drawn(&server, &cards, &chains.set(bundle.at), &asked).expect("drawn"),
+    ]);
     let mut attaching = conversations[1].clone();
     let files: Vec<inbox_wire::CardFile> = [
         inbox_wire::FileFrom::Mail {

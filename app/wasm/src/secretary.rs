@@ -12,6 +12,7 @@ use crate::pulls::Puller;
 use prodrome_dag::dag::{Absent, Unread};
 use prodrome_data::event::Hash;
 use suzatary_api::query;
+use suzatary_api::wire::DrawnCard;
 use suzatary_base::conversation_id::ConversationId;
 use suzatary_base::offsets::Offset;
 use suzatary_base::reference::Reference;
@@ -162,16 +163,16 @@ impl Proposals {
         read(&inbox, &inbox.failed)
     }
 
-    /// `rows` (`[ProposalRow]`, as the box drew them) decided as `decisions` (`{proposal: Standing}`)
+    /// `cards` (`[DrawnCard]`, as the box drew them) decided as `decisions` (`{proposal: Standing}`)
     /// says: a decision stands over an inbox that does not read.
-    pub fn taps(&self, rows: &str, decisions: &str) -> Result<String, JsError> {
-        let mut rows: Vec<ProposalRow> = parsed("rows", rows)?;
+    pub fn taps(&self, cards: &str, decisions: &str) -> Result<String, JsError> {
+        let mut cards: Vec<DrawnCard> = parsed("cards", cards)?;
         let own = card_standings(parsed("decisions", decisions)?);
         let fold = self.fold().ok();
-        for row in &mut rows {
-            decided::join(row, fold, &own);
+        for card in &mut cards {
+            decided::join(&mut card.row, fold, &own);
         }
-        json(&rows)
+        json(&cards)
     }
 }
 

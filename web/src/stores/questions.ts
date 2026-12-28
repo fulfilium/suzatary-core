@@ -4,6 +4,7 @@
 import type {
   ConversationPayload,
   ConversationsPayload,
+  DrawnCard,
   FoldPayload,
   ProposalRow,
   InboxProposalsPayload,
@@ -135,7 +136,7 @@ export namespace questions {
     // Says what it was priced without as the inbox's reader.
     Proposals: { q: { readonly at: string; readonly memory: MemoryPayload | null }; a: text.Text<{ readonly payload: InboxProposalsPayload; readonly held: readonly string[] }> }
     // Cards the box drew, each with its tap as this tab's inbox holds it: the box knows only the taps it holds.
-    Taps: { q: { readonly rows: readonly ProposalRow[] }; a: text.Text<readonly ProposalRow[]> }
+    Taps: { q: { readonly cards: readonly DrawnCard[] }; a: text.Text<readonly DrawnCard[]> }
     // The decision on a card the device could not make, let go.
     LetGo: { q: { readonly proposal: string }; a: null }
     // The same for the row the mark names.
@@ -553,7 +554,7 @@ export namespace questions {
         case "Acted":
           return stores.acted(q.lines).then(() => null)
         case "Taps":
-          return stores.decisions.standings().then(own => text.said<readonly ProposalRow[]>(proposals().taps(JSON.stringify(q.rows), JSON.stringify(own))))
+          return stores.decisions.standings().then(own => text.said<readonly DrawnCard[]>(proposals().taps(JSON.stringify(q.cards), JSON.stringify(own))))
         case "LetGo":
           return stores.decisions.letGo(q.proposal).then(() => null)
         case "LetGoRow":

@@ -62,16 +62,16 @@ fn the_decorations_are_asked_by_content() {
     // refused alone. An email draws nothing against a chain, so its row is the replica's.
     let drawn = |step: &str, asked: &str| live.get(step, &format!("/api/secretary/drawn{asked}"));
     let id = conversation.rsplit('/').next().expect("the path names it");
-    let row = &reading["proposals"][0];
+    let card = json!({ "row": reading["proposals"][0], "value": "absent" });
     drawn("drawn", &format!("?of={id}:0.0,gone:0,{id}:9,{id}:0")).expect(
         200,
         &[
-            ("/answers/0/cards/proposals", is(json!([row, row]))),
+            ("/answers/0/cards/proposals", is(json!([card, card]))),
             ("/answers/0/cards/title", is(reading["title"].clone())),
             ("/answers/1/type", is(json!("Refused"))),
             ("/answers/1/status", is(json!(404))),
             ("/answers/2/status", is(json!(404))),
-            ("/answers/3/cards/proposals", is(json!([row]))),
+            ("/answers/3/cards/proposals", is(json!([card]))),
         ],
     );
     for asked in ["", "?of=", "?of=x", "?of=x:", "?of=x:y", "?of=x:0,"] {

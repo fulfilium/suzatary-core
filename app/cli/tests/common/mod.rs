@@ -3814,7 +3814,7 @@ fn answer_of(status: u16, body: &serde_json::Value) -> ureq::http::Response<ureq
 }
 
 /// A conversation's cards as the box draws them, the indices separated by `.`; a refusal reads as
-/// a route's own does.
+/// a route's own does. Each comes with the price it was drawn at.
 fn drawn_cards(
     base: &str,
     id: &str,
@@ -3868,7 +3868,7 @@ fn card_acted(
         return route();
     };
     let card = match drawn_cards(base, id, index) {
-        Ok(cards) => cards["proposals"][0].clone(),
+        Ok(cards) => cards["proposals"][0]["row"].clone(),
         Err(refused) => return *refused,
     };
     let proposal = card["proposal"]
@@ -4038,7 +4038,7 @@ fn until_answered(
     let answered = || {
         if verb == "drop" {
             let now = drawn_cards(base, id, index).expect("the card draws");
-            now["proposals"][0]["coding"] != card["coding"]
+            now["proposals"][0]["row"]["coding"] != card["coding"]
         } else {
             let mut read = get(&format!("{base}/api/stores/inbox/skeleton"));
             tap::responses(&body_json(&mut read), proposal) != *before
@@ -4659,7 +4659,8 @@ pub fn reading(base: &str, id: &str, query: &[(&str, &str)]) -> serde_json::Valu
         let drawn = drawn_cards(base, id, &indices.join("."))
             .unwrap_or_else(|_| panic!("proposals {indices:?} draw"));
         let drawn = drawn["proposals"].clone();
-        for row in drawn.as_array().expect("rows") {
+        for card in drawn.as_array().expect("cards") {
+            let row = &card["row"];
             let at = proposals
                 .iter()
                 .position(|p| p["index"] == row["index"])

@@ -2493,731 +2493,758 @@
             "cards": {
               "proposals": [
                 {
-                  "act": {
-                    "account": "her@example.invalid",
-                    "attachments": [],
-                    "body": "Following up on the deed.",
-                    "cc": [],
-                    "held": {
-                      "type": "Read",
-                      "values": []
-                    },
-                    "kind": "email",
-                    "subject": "Your deed (0)",
-                    "to": [
-                      "counsel@example.test"
-                    ]
-                  },
-                  "announced": null,
-                  "at": "2026-09-02T12:00:00",
-                  "card": {
-                    "answers": [
-                      {
-                        "asks": "confirm",
-                        "label": "Send",
-                        "question": "Send to counsel@example.test?",
-                        "verb": "send",
-                        "yes": "Yes, send it"
-                      }
-                    ],
-                    "body": "Following up on the deed.",
-                    "by": {
-                      "kind": "secretary"
-                    },
-                    "failed": "Not sent",
-                    "fields": [
-                      {
-                        "label": "From",
-                        "value": "her@example.invalid"
-                      },
-                      {
-                        "label": "To",
-                        "value": "counsel@example.test"
-                      },
-                      {
-                        "label": "Subject",
-                        "value": "Your deed (0)"
-                      }
-                    ],
-                    "files": [],
-                    "link": null,
-                    "problem": "",
-                    "reaches": {
+                  "row": {
+                    "act": {
+                      "account": "her@example.invalid",
+                      "attachments": [],
+                      "body": "Following up on the deed.",
                       "cc": [],
-                      "from": "her@example.invalid",
-                      "kind": "mail",
-                      "subject": {
-                        "kind": "new",
-                        "subject": "Your deed (0)"
+                      "held": {
+                        "type": "Read",
+                        "values": []
                       },
+                      "kind": "email",
+                      "subject": "Your deed (0)",
                       "to": [
                         "counsel@example.test"
                       ]
                     },
-                    "readonly": "This device can read this but not send it. Use one of your own devices.",
-                    "rows": [],
-                    "sentence": "",
-                    "title": "Proposed email",
-                    "uncertain": "It may have been sent. Check Sent; it is never sent again."
+                    "announced": null,
+                    "at": "2026-09-02T12:00:00",
+                    "card": {
+                      "answers": [
+                        {
+                          "asks": "confirm",
+                          "label": "Send",
+                          "question": "Send to counsel@example.test?",
+                          "verb": "send",
+                          "yes": "Yes, send it"
+                        }
+                      ],
+                      "body": "Following up on the deed.",
+                      "by": {
+                        "kind": "secretary"
+                      },
+                      "failed": "Not sent",
+                      "fields": [
+                        {
+                          "label": "From",
+                          "value": "her@example.invalid"
+                        },
+                        {
+                          "label": "To",
+                          "value": "counsel@example.test"
+                        },
+                        {
+                          "label": "Subject",
+                          "value": "Your deed (0)"
+                        }
+                      ],
+                      "files": [],
+                      "link": null,
+                      "problem": "",
+                      "reaches": {
+                        "cc": [],
+                        "from": "her@example.invalid",
+                        "kind": "mail",
+                        "subject": {
+                          "kind": "new",
+                          "subject": "Your deed (0)"
+                        },
+                        "to": [
+                          "counsel@example.test"
+                        ]
+                      },
+                      "readonly": "This device can read this but not send it. Use one of your own devices.",
+                      "rows": [],
+                      "sentence": "",
+                      "title": "Proposed email",
+                      "uncertain": "It may have been sent. Check Sent; it is never sent again."
+                    },
+                    "coding": null,
+                    "decided": {
+                      "kind": "undecided"
+                    },
+                    "index": 0,
+                    "outcome": "",
+                    "over": [
+                      "71d6a1c09baf276b869d0bf704ad17a8452e36548be428855d28ab2bf2cbd163"
+                    ],
+                    "proposal": "pdf0b0eb2a8fb2cb4171683b4960a3504",
+                    "revises": null,
+                    "sources": [
+                      "briefing:2026-09-27"
+                    ],
+                    "state": "standing",
+                    "tries": 0,
+                    "turn": 0,
+                    "why": "the deed is due"
                   },
-                  "coding": null,
-                  "decided": {
-                    "kind": "undecided"
-                  },
-                  "index": 0,
-                  "outcome": "",
-                  "over": [
-                    "71d6a1c09baf276b869d0bf704ad17a8452e36548be428855d28ab2bf2cbd163"
-                  ],
-                  "proposal": "pdf0b0eb2a8fb2cb4171683b4960a3504",
-                  "revises": null,
-                  "sources": [
-                    "briefing:2026-09-27"
-                  ],
-                  "state": "standing",
-                  "tries": 0,
-                  "turn": 0,
-                  "why": "the deed is due"
+                  "value": "absent"
                 },
                 {
-                  "act": {
-                    "account": "her@example.invalid",
-                    "attachments": [],
-                    "body": "Following up on the deed.",
-                    "cc": [],
-                    "held": {
-                      "type": "Read",
-                      "values": []
-                    },
-                    "kind": "email",
-                    "subject": "Your deed (1)",
-                    "to": [
-                      "counsel@example.test"
-                    ]
-                  },
-                  "announced": null,
-                  "at": "2026-09-02T12:00:01",
-                  "card": {
-                    "answers": [],
-                    "body": "Following up on the deed.",
-                    "by": {
-                      "kind": "secretary"
-                    },
-                    "failed": "Not sent",
-                    "fields": [
-                      {
-                        "label": "From",
-                        "value": "her@example.invalid"
-                      },
-                      {
-                        "label": "To",
-                        "value": "counsel@example.test"
-                      },
-                      {
-                        "label": "Subject",
-                        "value": "Your deed (1)"
-                      }
-                    ],
-                    "files": [],
-                    "link": null,
-                    "problem": "",
-                    "reaches": {
+                  "row": {
+                    "act": {
+                      "account": "her@example.invalid",
+                      "attachments": [],
+                      "body": "Following up on the deed.",
                       "cc": [],
-                      "from": "her@example.invalid",
-                      "kind": "mail",
-                      "subject": {
-                        "kind": "new",
-                        "subject": "Your deed (1)"
+                      "held": {
+                        "type": "Read",
+                        "values": []
                       },
+                      "kind": "email",
+                      "subject": "Your deed (1)",
                       "to": [
                         "counsel@example.test"
                       ]
                     },
-                    "readonly": "This device can read this but not send it. Use one of your own devices.",
-                    "rows": [],
-                    "sentence": "",
-                    "title": "Proposed email",
-                    "uncertain": "It may have been sent. Check Sent; it is never sent again."
+                    "announced": null,
+                    "at": "2026-09-02T12:00:01",
+                    "card": {
+                      "answers": [],
+                      "body": "Following up on the deed.",
+                      "by": {
+                        "kind": "secretary"
+                      },
+                      "failed": "Not sent",
+                      "fields": [
+                        {
+                          "label": "From",
+                          "value": "her@example.invalid"
+                        },
+                        {
+                          "label": "To",
+                          "value": "counsel@example.test"
+                        },
+                        {
+                          "label": "Subject",
+                          "value": "Your deed (1)"
+                        }
+                      ],
+                      "files": [],
+                      "link": null,
+                      "problem": "",
+                      "reaches": {
+                        "cc": [],
+                        "from": "her@example.invalid",
+                        "kind": "mail",
+                        "subject": {
+                          "kind": "new",
+                          "subject": "Your deed (1)"
+                        },
+                        "to": [
+                          "counsel@example.test"
+                        ]
+                      },
+                      "readonly": "This device can read this but not send it. Use one of your own devices.",
+                      "rows": [],
+                      "sentence": "",
+                      "title": "Proposed email",
+                      "uncertain": "It may have been sent. Check Sent; it is never sent again."
+                    },
+                    "coding": null,
+                    "decided": {
+                      "kind": "undecided"
+                    },
+                    "index": 1,
+                    "outcome": "counsel@example.test",
+                    "over": [
+                      "bfdd07b9b87d2f1e571fcfd822c7c5fd7a649867eba3b77b51bc2f478623c1b5"
+                    ],
+                    "proposal": "pc4eee64cbf6ba08ba9dae848a0990bf1",
+                    "revises": null,
+                    "sources": [
+                      "briefing:2026-09-27"
+                    ],
+                    "state": "sent",
+                    "tries": 1,
+                    "turn": 0,
+                    "why": "the deed is due"
                   },
-                  "coding": null,
-                  "decided": {
-                    "kind": "undecided"
-                  },
-                  "index": 1,
-                  "outcome": "counsel@example.test",
-                  "over": [
-                    "bfdd07b9b87d2f1e571fcfd822c7c5fd7a649867eba3b77b51bc2f478623c1b5"
-                  ],
-                  "proposal": "pc4eee64cbf6ba08ba9dae848a0990bf1",
-                  "revises": null,
-                  "sources": [
-                    "briefing:2026-09-27"
-                  ],
-                  "state": "sent",
-                  "tries": 1,
-                  "turn": 0,
-                  "why": "the deed is due"
+                  "value": "absent"
                 },
                 {
-                  "act": {
-                    "account": "her@example.invalid",
-                    "attachments": [],
-                    "body": "Following up on the deed.",
-                    "cc": [],
-                    "held": {
-                      "type": "Read",
-                      "values": []
-                    },
-                    "kind": "email",
-                    "subject": "Your deed (2)",
-                    "to": [
-                      "counsel@example.test"
-                    ]
-                  },
-                  "announced": null,
-                  "at": "2026-09-02T12:00:02",
-                  "card": {
-                    "answers": [],
-                    "body": "Following up on the deed.",
-                    "by": {
-                      "kind": "secretary"
-                    },
-                    "failed": "Not sent",
-                    "fields": [
-                      {
-                        "label": "From",
-                        "value": "her@example.invalid"
-                      },
-                      {
-                        "label": "To",
-                        "value": "counsel@example.test"
-                      },
-                      {
-                        "label": "Subject",
-                        "value": "Your deed (2)"
-                      }
-                    ],
-                    "files": [],
-                    "link": null,
-                    "problem": "",
-                    "reaches": {
+                  "row": {
+                    "act": {
+                      "account": "her@example.invalid",
+                      "attachments": [],
+                      "body": "Following up on the deed.",
                       "cc": [],
-                      "from": "her@example.invalid",
-                      "kind": "mail",
-                      "subject": {
-                        "kind": "new",
-                        "subject": "Your deed (2)"
+                      "held": {
+                        "type": "Read",
+                        "values": []
                       },
+                      "kind": "email",
+                      "subject": "Your deed (2)",
                       "to": [
                         "counsel@example.test"
                       ]
                     },
-                    "readonly": "This device can read this but not send it. Use one of your own devices.",
-                    "rows": [],
-                    "sentence": "",
-                    "title": "Proposed email",
-                    "uncertain": "It may have been sent. Check Sent; it is never sent again."
+                    "announced": null,
+                    "at": "2026-09-02T12:00:02",
+                    "card": {
+                      "answers": [],
+                      "body": "Following up on the deed.",
+                      "by": {
+                        "kind": "secretary"
+                      },
+                      "failed": "Not sent",
+                      "fields": [
+                        {
+                          "label": "From",
+                          "value": "her@example.invalid"
+                        },
+                        {
+                          "label": "To",
+                          "value": "counsel@example.test"
+                        },
+                        {
+                          "label": "Subject",
+                          "value": "Your deed (2)"
+                        }
+                      ],
+                      "files": [],
+                      "link": null,
+                      "problem": "",
+                      "reaches": {
+                        "cc": [],
+                        "from": "her@example.invalid",
+                        "kind": "mail",
+                        "subject": {
+                          "kind": "new",
+                          "subject": "Your deed (2)"
+                        },
+                        "to": [
+                          "counsel@example.test"
+                        ]
+                      },
+                      "readonly": "This device can read this but not send it. Use one of your own devices.",
+                      "rows": [],
+                      "sentence": "",
+                      "title": "Proposed email",
+                      "uncertain": "It may have been sent. Check Sent; it is never sent again."
+                    },
+                    "coding": null,
+                    "decided": {
+                      "kind": "undecided"
+                    },
+                    "index": 2,
+                    "outcome": "1 change",
+                    "over": [
+                      "9d8a62c739906fb30bc23369f9eb6a3ad0c3e6afb614d1d294e9fc8865554827"
+                    ],
+                    "proposal": "pa2ac208eeba032952a041b43717e7cc1",
+                    "revises": null,
+                    "sources": [
+                      "briefing:2026-09-27"
+                    ],
+                    "state": "applied",
+                    "tries": 1,
+                    "turn": 0,
+                    "why": "the deed is due"
                   },
-                  "coding": null,
-                  "decided": {
-                    "kind": "undecided"
-                  },
-                  "index": 2,
-                  "outcome": "1 change",
-                  "over": [
-                    "9d8a62c739906fb30bc23369f9eb6a3ad0c3e6afb614d1d294e9fc8865554827"
-                  ],
-                  "proposal": "pa2ac208eeba032952a041b43717e7cc1",
-                  "revises": null,
-                  "sources": [
-                    "briefing:2026-09-27"
-                  ],
-                  "state": "applied",
-                  "tries": 1,
-                  "turn": 0,
-                  "why": "the deed is due"
+                  "value": "absent"
                 },
                 {
-                  "act": {
-                    "account": "her@example.invalid",
-                    "attachments": [],
-                    "body": "Following up on the deed.",
-                    "cc": [],
-                    "held": {
-                      "type": "Read",
-                      "values": []
-                    },
-                    "kind": "email",
-                    "subject": "Your deed (3)",
-                    "to": [
-                      "counsel@example.test"
-                    ]
-                  },
-                  "announced": null,
-                  "at": "2026-09-02T12:00:03",
-                  "card": {
-                    "answers": [
-                      {
-                        "asks": "confirm",
-                        "label": "Try again",
-                        "question": "Send to counsel@example.test?",
-                        "verb": "send",
-                        "yes": "Yes, send it"
-                      }
-                    ],
-                    "body": "Following up on the deed.",
-                    "by": {
-                      "kind": "secretary"
-                    },
-                    "failed": "Not sent",
-                    "fields": [
-                      {
-                        "label": "From",
-                        "value": "her@example.invalid"
-                      },
-                      {
-                        "label": "To",
-                        "value": "counsel@example.test"
-                      },
-                      {
-                        "label": "Subject",
-                        "value": "Your deed (3)"
-                      }
-                    ],
-                    "files": [],
-                    "link": null,
-                    "problem": "",
-                    "reaches": {
+                  "row": {
+                    "act": {
+                      "account": "her@example.invalid",
+                      "attachments": [],
+                      "body": "Following up on the deed.",
                       "cc": [],
-                      "from": "her@example.invalid",
-                      "kind": "mail",
-                      "subject": {
-                        "kind": "new",
-                        "subject": "Your deed (3)"
+                      "held": {
+                        "type": "Read",
+                        "values": []
                       },
+                      "kind": "email",
+                      "subject": "Your deed (3)",
                       "to": [
                         "counsel@example.test"
                       ]
                     },
-                    "readonly": "This device can read this but not send it. Use one of your own devices.",
-                    "rows": [],
-                    "sentence": "",
-                    "title": "Proposed email",
-                    "uncertain": "It may have been sent. Check Sent; it is never sent again."
+                    "announced": null,
+                    "at": "2026-09-02T12:00:03",
+                    "card": {
+                      "answers": [
+                        {
+                          "asks": "confirm",
+                          "label": "Try again",
+                          "question": "Send to counsel@example.test?",
+                          "verb": "send",
+                          "yes": "Yes, send it"
+                        }
+                      ],
+                      "body": "Following up on the deed.",
+                      "by": {
+                        "kind": "secretary"
+                      },
+                      "failed": "Not sent",
+                      "fields": [
+                        {
+                          "label": "From",
+                          "value": "her@example.invalid"
+                        },
+                        {
+                          "label": "To",
+                          "value": "counsel@example.test"
+                        },
+                        {
+                          "label": "Subject",
+                          "value": "Your deed (3)"
+                        }
+                      ],
+                      "files": [],
+                      "link": null,
+                      "problem": "",
+                      "reaches": {
+                        "cc": [],
+                        "from": "her@example.invalid",
+                        "kind": "mail",
+                        "subject": {
+                          "kind": "new",
+                          "subject": "Your deed (3)"
+                        },
+                        "to": [
+                          "counsel@example.test"
+                        ]
+                      },
+                      "readonly": "This device can read this but not send it. Use one of your own devices.",
+                      "rows": [],
+                      "sentence": "",
+                      "title": "Proposed email",
+                      "uncertain": "It may have been sent. Check Sent; it is never sent again."
+                    },
+                    "coding": null,
+                    "decided": {
+                      "kind": "undecided"
+                    },
+                    "index": 3,
+                    "outcome": "auth: 535 5.7.8 Authentication failed",
+                    "over": [
+                      "21cf52c6830dcc0b81e0072d25f17b66805b49c4407233eaff79cc8a625bb8ae"
+                    ],
+                    "proposal": "p18602ce05b8a2240ef3b2981a1387195",
+                    "revises": null,
+                    "sources": [
+                      "briefing:2026-09-27"
+                    ],
+                    "state": "failed",
+                    "tries": 1,
+                    "turn": 0,
+                    "why": "the deed is due"
                   },
-                  "coding": null,
-                  "decided": {
-                    "kind": "undecided"
-                  },
-                  "index": 3,
-                  "outcome": "auth: 535 5.7.8 Authentication failed",
-                  "over": [
-                    "21cf52c6830dcc0b81e0072d25f17b66805b49c4407233eaff79cc8a625bb8ae"
-                  ],
-                  "proposal": "p18602ce05b8a2240ef3b2981a1387195",
-                  "revises": null,
-                  "sources": [
-                    "briefing:2026-09-27"
-                  ],
-                  "state": "failed",
-                  "tries": 1,
-                  "turn": 0,
-                  "why": "the deed is due"
+                  "value": "absent"
                 },
                 {
-                  "act": {
-                    "account": "her@example.invalid",
-                    "attachments": [],
-                    "body": "Following up on the deed.",
-                    "cc": [],
-                    "held": {
-                      "type": "Read",
-                      "values": []
-                    },
-                    "kind": "email",
-                    "subject": "Your deed (4)",
-                    "to": [
-                      "counsel@example.test"
-                    ]
-                  },
-                  "announced": null,
-                  "at": "2026-09-02T12:00:04",
-                  "card": {
-                    "answers": [],
-                    "body": "Following up on the deed.",
-                    "by": {
-                      "kind": "secretary"
-                    },
-                    "failed": "Not sent",
-                    "fields": [
-                      {
-                        "label": "From",
-                        "value": "her@example.invalid"
-                      },
-                      {
-                        "label": "To",
-                        "value": "counsel@example.test"
-                      },
-                      {
-                        "label": "Subject",
-                        "value": "Your deed (4)"
-                      }
-                    ],
-                    "files": [],
-                    "link": null,
-                    "problem": "",
-                    "reaches": {
+                  "row": {
+                    "act": {
+                      "account": "her@example.invalid",
+                      "attachments": [],
+                      "body": "Following up on the deed.",
                       "cc": [],
-                      "from": "her@example.invalid",
-                      "kind": "mail",
-                      "subject": {
-                        "kind": "new",
-                        "subject": "Your deed (4)"
+                      "held": {
+                        "type": "Read",
+                        "values": []
                       },
+                      "kind": "email",
+                      "subject": "Your deed (4)",
                       "to": [
                         "counsel@example.test"
                       ]
                     },
-                    "readonly": "This device can read this but not send it. Use one of your own devices.",
-                    "rows": [],
-                    "sentence": "",
-                    "title": "Proposed email",
-                    "uncertain": "It may have been sent. Check Sent; it is never sent again."
+                    "announced": null,
+                    "at": "2026-09-02T12:00:04",
+                    "card": {
+                      "answers": [],
+                      "body": "Following up on the deed.",
+                      "by": {
+                        "kind": "secretary"
+                      },
+                      "failed": "Not sent",
+                      "fields": [
+                        {
+                          "label": "From",
+                          "value": "her@example.invalid"
+                        },
+                        {
+                          "label": "To",
+                          "value": "counsel@example.test"
+                        },
+                        {
+                          "label": "Subject",
+                          "value": "Your deed (4)"
+                        }
+                      ],
+                      "files": [],
+                      "link": null,
+                      "problem": "",
+                      "reaches": {
+                        "cc": [],
+                        "from": "her@example.invalid",
+                        "kind": "mail",
+                        "subject": {
+                          "kind": "new",
+                          "subject": "Your deed (4)"
+                        },
+                        "to": [
+                          "counsel@example.test"
+                        ]
+                      },
+                      "readonly": "This device can read this but not send it. Use one of your own devices.",
+                      "rows": [],
+                      "sentence": "",
+                      "title": "Proposed email",
+                      "uncertain": "It may have been sent. Check Sent; it is never sent again."
+                    },
+                    "coding": null,
+                    "decided": {
+                      "kind": "undecided"
+                    },
+                    "index": 4,
+                    "outcome": "the message was handed over and no answer came: reset",
+                    "over": [
+                      "aa652f705ae665ab42c4871a983d96b39ca34b894e1426e5a5054a499dc2221c"
+                    ],
+                    "proposal": "pf90805efc793c48ccc402e5231a26a38",
+                    "revises": null,
+                    "sources": [
+                      "briefing:2026-09-27"
+                    ],
+                    "state": "unknown",
+                    "tries": 1,
+                    "turn": 0,
+                    "why": "the deed is due"
                   },
-                  "coding": null,
-                  "decided": {
-                    "kind": "undecided"
-                  },
-                  "index": 4,
-                  "outcome": "the message was handed over and no answer came: reset",
-                  "over": [
-                    "aa652f705ae665ab42c4871a983d96b39ca34b894e1426e5a5054a499dc2221c"
-                  ],
-                  "proposal": "pf90805efc793c48ccc402e5231a26a38",
-                  "revises": null,
-                  "sources": [
-                    "briefing:2026-09-27"
-                  ],
-                  "state": "unknown",
-                  "tries": 1,
-                  "turn": 0,
-                  "why": "the deed is due"
+                  "value": "absent"
                 },
                 {
-                  "act": {
-                    "account": "her@example.invalid",
-                    "attachments": [],
-                    "body": "Following up on the deed.",
-                    "cc": [],
-                    "held": {
-                      "type": "Read",
-                      "values": []
-                    },
-                    "kind": "email",
-                    "subject": "Your deed (5)",
-                    "to": [
-                      "counsel@example.test"
-                    ]
-                  },
-                  "announced": null,
-                  "at": "2026-09-02T12:00:05",
-                  "card": {
-                    "answers": [],
-                    "body": "Following up on the deed.",
-                    "by": {
-                      "kind": "secretary"
-                    },
-                    "failed": "Not sent",
-                    "fields": [
-                      {
-                        "label": "From",
-                        "value": "her@example.invalid"
-                      },
-                      {
-                        "label": "To",
-                        "value": "counsel@example.test"
-                      },
-                      {
-                        "label": "Subject",
-                        "value": "Your deed (5)"
-                      }
-                    ],
-                    "files": [],
-                    "link": null,
-                    "problem": "",
-                    "reaches": {
+                  "row": {
+                    "act": {
+                      "account": "her@example.invalid",
+                      "attachments": [],
+                      "body": "Following up on the deed.",
                       "cc": [],
-                      "from": "her@example.invalid",
-                      "kind": "mail",
-                      "subject": {
-                        "kind": "new",
-                        "subject": "Your deed (5)"
+                      "held": {
+                        "type": "Read",
+                        "values": []
                       },
+                      "kind": "email",
+                      "subject": "Your deed (5)",
                       "to": [
                         "counsel@example.test"
                       ]
                     },
-                    "readonly": "This device can read this but not send it. Use one of your own devices.",
-                    "rows": [],
-                    "sentence": "",
-                    "title": "Proposed email",
-                    "uncertain": "It may have been sent. Check Sent; it is never sent again."
+                    "announced": null,
+                    "at": "2026-09-02T12:00:05",
+                    "card": {
+                      "answers": [],
+                      "body": "Following up on the deed.",
+                      "by": {
+                        "kind": "secretary"
+                      },
+                      "failed": "Not sent",
+                      "fields": [
+                        {
+                          "label": "From",
+                          "value": "her@example.invalid"
+                        },
+                        {
+                          "label": "To",
+                          "value": "counsel@example.test"
+                        },
+                        {
+                          "label": "Subject",
+                          "value": "Your deed (5)"
+                        }
+                      ],
+                      "files": [],
+                      "link": null,
+                      "problem": "",
+                      "reaches": {
+                        "cc": [],
+                        "from": "her@example.invalid",
+                        "kind": "mail",
+                        "subject": {
+                          "kind": "new",
+                          "subject": "Your deed (5)"
+                        },
+                        "to": [
+                          "counsel@example.test"
+                        ]
+                      },
+                      "readonly": "This device can read this but not send it. Use one of your own devices.",
+                      "rows": [],
+                      "sentence": "",
+                      "title": "Proposed email",
+                      "uncertain": "It may have been sent. Check Sent; it is never sent again."
+                    },
+                    "coding": null,
+                    "decided": {
+                      "kind": "undecided"
+                    },
+                    "index": 5,
+                    "outcome": "started at 2026-09-02T12:00:30, open until 2026-09-02T12:15:30",
+                    "over": [
+                      "409a49aea69b410a161175a9376b62b6ed13240a7073b05d74f5dcbcab6c1567"
+                    ],
+                    "proposal": "p44b0ea0991617eca60209b906c905cc9",
+                    "revises": null,
+                    "sources": [
+                      "briefing:2026-09-27"
+                    ],
+                    "state": "started",
+                    "tries": 1,
+                    "turn": 0,
+                    "why": "the deed is due"
                   },
-                  "coding": null,
-                  "decided": {
-                    "kind": "undecided"
-                  },
-                  "index": 5,
-                  "outcome": "started at 2026-09-02T12:00:30, open until 2026-09-02T12:15:30",
-                  "over": [
-                    "409a49aea69b410a161175a9376b62b6ed13240a7073b05d74f5dcbcab6c1567"
-                  ],
-                  "proposal": "p44b0ea0991617eca60209b906c905cc9",
-                  "revises": null,
-                  "sources": [
-                    "briefing:2026-09-27"
-                  ],
-                  "state": "started",
-                  "tries": 1,
-                  "turn": 0,
-                  "why": "the deed is due"
+                  "value": "absent"
                 },
                 {
-                  "act": {
-                    "account": "her@example.invalid",
-                    "attachments": [],
-                    "body": "Following up on the deed.",
-                    "cc": [],
-                    "held": {
-                      "type": "Read",
-                      "values": []
-                    },
-                    "kind": "email",
-                    "subject": "Your deed (6)",
-                    "to": [
-                      "counsel@example.test"
-                    ]
-                  },
-                  "announced": null,
-                  "at": "2026-09-02T12:00:06",
-                  "card": {
-                    "answers": [],
-                    "body": "Following up on the deed.",
-                    "by": {
-                      "kind": "secretary"
-                    },
-                    "failed": "Not sent",
-                    "fields": [
-                      {
-                        "label": "From",
-                        "value": "her@example.invalid"
-                      },
-                      {
-                        "label": "To",
-                        "value": "counsel@example.test"
-                      },
-                      {
-                        "label": "Subject",
-                        "value": "Your deed (6)"
-                      }
-                    ],
-                    "files": [],
-                    "link": null,
-                    "problem": "",
-                    "reaches": {
+                  "row": {
+                    "act": {
+                      "account": "her@example.invalid",
+                      "attachments": [],
+                      "body": "Following up on the deed.",
                       "cc": [],
-                      "from": "her@example.invalid",
-                      "kind": "mail",
-                      "subject": {
-                        "kind": "new",
-                        "subject": "Your deed (6)"
+                      "held": {
+                        "type": "Read",
+                        "values": []
                       },
+                      "kind": "email",
+                      "subject": "Your deed (6)",
                       "to": [
                         "counsel@example.test"
                       ]
                     },
-                    "readonly": "This device can read this but not send it. Use one of your own devices.",
-                    "rows": [],
-                    "sentence": "",
-                    "title": "Proposed email",
-                    "uncertain": "It may have been sent. Check Sent; it is never sent again."
+                    "announced": null,
+                    "at": "2026-09-02T12:00:06",
+                    "card": {
+                      "answers": [],
+                      "body": "Following up on the deed.",
+                      "by": {
+                        "kind": "secretary"
+                      },
+                      "failed": "Not sent",
+                      "fields": [
+                        {
+                          "label": "From",
+                          "value": "her@example.invalid"
+                        },
+                        {
+                          "label": "To",
+                          "value": "counsel@example.test"
+                        },
+                        {
+                          "label": "Subject",
+                          "value": "Your deed (6)"
+                        }
+                      ],
+                      "files": [],
+                      "link": null,
+                      "problem": "",
+                      "reaches": {
+                        "cc": [],
+                        "from": "her@example.invalid",
+                        "kind": "mail",
+                        "subject": {
+                          "kind": "new",
+                          "subject": "Your deed (6)"
+                        },
+                        "to": [
+                          "counsel@example.test"
+                        ]
+                      },
+                      "readonly": "This device can read this but not send it. Use one of your own devices.",
+                      "rows": [],
+                      "sentence": "",
+                      "title": "Proposed email",
+                      "uncertain": "It may have been sent. Check Sent; it is never sent again."
+                    },
+                    "coding": null,
+                    "decided": {
+                      "kind": "undecided"
+                    },
+                    "index": 6,
+                    "outcome": "the grant is stored",
+                    "over": [
+                      "1b488851e0b720996525f673d2145b79b61322d31aec021f4502e88257ceeb71"
+                    ],
+                    "proposal": "pc7b28e99e193fd0fc0c7046f5e9a7704",
+                    "revises": null,
+                    "sources": [
+                      "briefing:2026-09-27"
+                    ],
+                    "state": "acted",
+                    "tries": 1,
+                    "turn": 0,
+                    "why": "the deed is due"
                   },
-                  "coding": null,
-                  "decided": {
-                    "kind": "undecided"
-                  },
-                  "index": 6,
-                  "outcome": "the grant is stored",
-                  "over": [
-                    "1b488851e0b720996525f673d2145b79b61322d31aec021f4502e88257ceeb71"
-                  ],
-                  "proposal": "pc7b28e99e193fd0fc0c7046f5e9a7704",
-                  "revises": null,
-                  "sources": [
-                    "briefing:2026-09-27"
-                  ],
-                  "state": "acted",
-                  "tries": 1,
-                  "turn": 0,
-                  "why": "the deed is due"
+                  "value": "absent"
                 },
                 {
-                  "act": {
-                    "account": "her@example.invalid",
-                    "attachments": [],
-                    "body": "Following up on the deed.",
-                    "cc": [],
-                    "held": {
-                      "type": "Read",
-                      "values": []
-                    },
-                    "kind": "email",
-                    "subject": "Your deed (7)",
-                    "to": [
-                      "counsel@example.test"
-                    ]
-                  },
-                  "announced": null,
-                  "at": "2026-09-02T12:00:07",
-                  "card": {
-                    "answers": [],
-                    "body": "Following up on the deed.",
-                    "by": {
-                      "kind": "secretary"
-                    },
-                    "failed": "Not sent",
-                    "fields": [
-                      {
-                        "label": "From",
-                        "value": "her@example.invalid"
-                      },
-                      {
-                        "label": "To",
-                        "value": "counsel@example.test"
-                      },
-                      {
-                        "label": "Subject",
-                        "value": "Your deed (7)"
-                      }
-                    ],
-                    "files": [],
-                    "link": null,
-                    "problem": "",
-                    "reaches": {
+                  "row": {
+                    "act": {
+                      "account": "her@example.invalid",
+                      "attachments": [],
+                      "body": "Following up on the deed.",
                       "cc": [],
-                      "from": "her@example.invalid",
-                      "kind": "mail",
-                      "subject": {
-                        "kind": "new",
-                        "subject": "Your deed (7)"
+                      "held": {
+                        "type": "Read",
+                        "values": []
                       },
+                      "kind": "email",
+                      "subject": "Your deed (7)",
                       "to": [
                         "counsel@example.test"
                       ]
                     },
-                    "readonly": "This device can read this but not send it. Use one of your own devices.",
-                    "rows": [],
-                    "sentence": "",
-                    "title": "Proposed email",
-                    "uncertain": "It may have been sent. Check Sent; it is never sent again."
+                    "announced": null,
+                    "at": "2026-09-02T12:00:07",
+                    "card": {
+                      "answers": [],
+                      "body": "Following up on the deed.",
+                      "by": {
+                        "kind": "secretary"
+                      },
+                      "failed": "Not sent",
+                      "fields": [
+                        {
+                          "label": "From",
+                          "value": "her@example.invalid"
+                        },
+                        {
+                          "label": "To",
+                          "value": "counsel@example.test"
+                        },
+                        {
+                          "label": "Subject",
+                          "value": "Your deed (7)"
+                        }
+                      ],
+                      "files": [],
+                      "link": null,
+                      "problem": "",
+                      "reaches": {
+                        "cc": [],
+                        "from": "her@example.invalid",
+                        "kind": "mail",
+                        "subject": {
+                          "kind": "new",
+                          "subject": "Your deed (7)"
+                        },
+                        "to": [
+                          "counsel@example.test"
+                        ]
+                      },
+                      "readonly": "This device can read this but not send it. Use one of your own devices.",
+                      "rows": [],
+                      "sentence": "",
+                      "title": "Proposed email",
+                      "uncertain": "It may have been sent. Check Sent; it is never sent again."
+                    },
+                    "coding": null,
+                    "decided": {
+                      "kind": "undecided"
+                    },
+                    "index": 7,
+                    "outcome": "wrong person",
+                    "over": [
+                      "601fa8bb014187c0abb76a70d4a53cb151dbe62da13fd99d16d314a074ff29bc"
+                    ],
+                    "proposal": "p792da8264bc159c4fbbb93d333866e6a",
+                    "revises": null,
+                    "sources": [
+                      "briefing:2026-09-27"
+                    ],
+                    "state": "dismissed",
+                    "tries": 0,
+                    "turn": 0,
+                    "why": "the deed is due"
                   },
-                  "coding": null,
-                  "decided": {
-                    "kind": "undecided"
-                  },
-                  "index": 7,
-                  "outcome": "wrong person",
-                  "over": [
-                    "601fa8bb014187c0abb76a70d4a53cb151dbe62da13fd99d16d314a074ff29bc"
-                  ],
-                  "proposal": "p792da8264bc159c4fbbb93d333866e6a",
-                  "revises": null,
-                  "sources": [
-                    "briefing:2026-09-27"
-                  ],
-                  "state": "dismissed",
-                  "tries": 0,
-                  "turn": 0,
-                  "why": "the deed is due"
+                  "value": "absent"
                 },
                 {
-                  "act": {
-                    "account": "her@example.invalid",
-                    "attachments": [],
-                    "body": "Following up on the deed.",
-                    "cc": [],
-                    "held": {
-                      "type": "Read",
-                      "values": []
-                    },
-                    "kind": "email",
-                    "subject": "Your deed (8)",
-                    "to": [
-                      "counsel@example.test"
-                    ]
-                  },
-                  "announced": null,
-                  "at": "2026-09-02T12:00:08",
-                  "card": {
-                    "answers": [],
-                    "body": "Following up on the deed.",
-                    "by": {
-                      "kind": "secretary"
-                    },
-                    "failed": "Not sent",
-                    "fields": [
-                      {
-                        "label": "From",
-                        "value": "her@example.invalid"
-                      },
-                      {
-                        "label": "To",
-                        "value": "counsel@example.test"
-                      },
-                      {
-                        "label": "Subject",
-                        "value": "Your deed (8)"
-                      }
-                    ],
-                    "files": [],
-                    "link": null,
-                    "problem": "",
-                    "reaches": {
+                  "row": {
+                    "act": {
+                      "account": "her@example.invalid",
+                      "attachments": [],
+                      "body": "Following up on the deed.",
                       "cc": [],
-                      "from": "her@example.invalid",
-                      "kind": "mail",
-                      "subject": {
-                        "kind": "new",
-                        "subject": "Your deed (8)"
+                      "held": {
+                        "type": "Read",
+                        "values": []
                       },
+                      "kind": "email",
+                      "subject": "Your deed (8)",
                       "to": [
                         "counsel@example.test"
                       ]
                     },
-                    "readonly": "This device can read this but not send it. Use one of your own devices.",
-                    "rows": [],
-                    "sentence": "",
-                    "title": "Proposed email",
-                    "uncertain": "It may have been sent. Check Sent; it is never sent again."
+                    "announced": null,
+                    "at": "2026-09-02T12:00:08",
+                    "card": {
+                      "answers": [],
+                      "body": "Following up on the deed.",
+                      "by": {
+                        "kind": "secretary"
+                      },
+                      "failed": "Not sent",
+                      "fields": [
+                        {
+                          "label": "From",
+                          "value": "her@example.invalid"
+                        },
+                        {
+                          "label": "To",
+                          "value": "counsel@example.test"
+                        },
+                        {
+                          "label": "Subject",
+                          "value": "Your deed (8)"
+                        }
+                      ],
+                      "files": [],
+                      "link": null,
+                      "problem": "",
+                      "reaches": {
+                        "cc": [],
+                        "from": "her@example.invalid",
+                        "kind": "mail",
+                        "subject": {
+                          "kind": "new",
+                          "subject": "Your deed (8)"
+                        },
+                        "to": [
+                          "counsel@example.test"
+                        ]
+                      },
+                      "readonly": "This device can read this but not send it. Use one of your own devices.",
+                      "rows": [],
+                      "sentence": "",
+                      "title": "Proposed email",
+                      "uncertain": "It may have been sent. Check Sent; it is never sent again."
+                    },
+                    "coding": null,
+                    "decided": {
+                      "kind": "undecided"
+                    },
+                    "index": 8,
+                    "outcome": "the message was handed over and no answer came: reset",
+                    "over": [
+                      "9b27e776256e7a99cb88095b74497a7c38ad76217f38155a22a91c8f0f4ac03c"
+                    ],
+                    "proposal": "pe95f34d0e1b0f2ba1bb6c8a25e412a31",
+                    "revises": null,
+                    "sources": [
+                      "briefing:2026-09-27"
+                    ],
+                    "state": "checked",
+                    "tries": 1,
+                    "turn": 0,
+                    "why": "the deed is due"
                   },
-                  "coding": null,
-                  "decided": {
-                    "kind": "undecided"
-                  },
-                  "index": 8,
-                  "outcome": "the message was handed over and no answer came: reset",
-                  "over": [
-                    "9b27e776256e7a99cb88095b74497a7c38ad76217f38155a22a91c8f0f4ac03c"
-                  ],
-                  "proposal": "pe95f34d0e1b0f2ba1bb6c8a25e412a31",
-                  "revises": null,
-                  "sources": [
-                    "briefing:2026-09-27"
-                  ],
-                  "state": "checked",
-                  "tries": 1,
-                  "turn": 0,
-                  "why": "the deed is due"
+                  "value": "absent"
                 }
               ],
               "title": "Every stage"
@@ -3239,246 +3266,249 @@
       "value": {
         "proposals": [
           {
-            "act": {
-              "chain": "life",
-              "changes": [
-                {
-                  "act": "added",
-                  "actor": "triage",
-                  "at": "2026-09-02T12:00:00",
-                  "body": "Reply",
-                  "changes": [
-                    {
-                      "after": "Reply",
-                      "before": "",
-                      "field": "body"
-                    }
-                  ],
-                  "pending_todo": false,
-                  "position": 1,
-                  "todo": "email-harrow"
-                },
-                {
-                  "act": "edited",
-                  "actor": "triage",
-                  "at": "2026-09-02T12:00:00",
-                  "body": "Reply",
-                  "changes": [],
-                  "pending_todo": false,
-                  "position": 2,
-                  "todo": "email-harrow"
-                },
-                {
-                  "act": "repriced",
-                  "actor": "triage",
-                  "at": "2026-09-02T12:00:00",
-                  "body": "Reply",
-                  "changes": [],
-                  "pending_todo": false,
-                  "position": 3,
-                  "todo": "email-harrow"
-                },
-                {
-                  "act": "created",
-                  "actor": "triage",
-                  "at": "2026-09-02T12:00:00",
-                  "body": "Reply",
-                  "note": "registered",
-                  "pending_todo": true,
-                  "position": 4,
-                  "todo": "email-harrow"
-                },
-                {
-                  "act": "completed",
-                  "actor": "triage",
-                  "at": "2026-09-02T12:00:00",
-                  "body": "Reply",
-                  "note": "done",
-                  "pending_todo": true,
-                  "position": 5,
-                  "todo": "email-harrow"
-                },
-                {
-                  "act": "cancelled",
-                  "actor": "triage",
-                  "at": "2026-09-02T12:00:00",
-                  "body": "Reply",
-                  "note": "",
-                  "pending_todo": false,
-                  "position": 6,
-                  "todo": "email-harrow"
-                },
-                {
-                  "act": "reopened",
-                  "actor": "triage",
-                  "at": "2026-09-02T12:00:00",
-                  "body": "Reply",
-                  "note": "",
-                  "pending_todo": false,
-                  "position": 7,
-                  "todo": "email-harrow"
-                },
-                {
-                  "act": "tended",
-                  "actor": "triage",
-                  "at": "2026-09-02T12:00:00",
-                  "body": "Reply",
-                  "note": "",
-                  "pending_todo": false,
-                  "position": 8,
-                  "todo": "email-harrow"
-                },
-                {
-                  "act": "respecified",
-                  "actor": "triage",
-                  "at": "2026-09-02T12:00:00",
-                  "body": "Reply",
-                  "note": "",
-                  "pending_todo": false,
-                  "position": 9,
-                  "todo": "email-harrow"
-                }
-              ],
-              "kind": "changes",
-              "problem": ""
-            },
-            "announced": null,
-            "at": "2026-09-02T12:00:00",
-            "card": {
-              "answers": [],
-              "body": "",
-              "by": {
-                "kind": "triage"
+            "row": {
+              "act": {
+                "chain": "life",
+                "changes": [
+                  {
+                    "act": "added",
+                    "actor": "triage",
+                    "at": "2026-09-02T12:00:00",
+                    "body": "Reply",
+                    "changes": [
+                      {
+                        "after": "Reply",
+                        "before": "",
+                        "field": "body"
+                      }
+                    ],
+                    "pending_todo": false,
+                    "position": 1,
+                    "todo": "email-harrow"
+                  },
+                  {
+                    "act": "edited",
+                    "actor": "triage",
+                    "at": "2026-09-02T12:00:00",
+                    "body": "Reply",
+                    "changes": [],
+                    "pending_todo": false,
+                    "position": 2,
+                    "todo": "email-harrow"
+                  },
+                  {
+                    "act": "repriced",
+                    "actor": "triage",
+                    "at": "2026-09-02T12:00:00",
+                    "body": "Reply",
+                    "changes": [],
+                    "pending_todo": false,
+                    "position": 3,
+                    "todo": "email-harrow"
+                  },
+                  {
+                    "act": "created",
+                    "actor": "triage",
+                    "at": "2026-09-02T12:00:00",
+                    "body": "Reply",
+                    "note": "registered",
+                    "pending_todo": true,
+                    "position": 4,
+                    "todo": "email-harrow"
+                  },
+                  {
+                    "act": "completed",
+                    "actor": "triage",
+                    "at": "2026-09-02T12:00:00",
+                    "body": "Reply",
+                    "note": "done",
+                    "pending_todo": true,
+                    "position": 5,
+                    "todo": "email-harrow"
+                  },
+                  {
+                    "act": "cancelled",
+                    "actor": "triage",
+                    "at": "2026-09-02T12:00:00",
+                    "body": "Reply",
+                    "note": "",
+                    "pending_todo": false,
+                    "position": 6,
+                    "todo": "email-harrow"
+                  },
+                  {
+                    "act": "reopened",
+                    "actor": "triage",
+                    "at": "2026-09-02T12:00:00",
+                    "body": "Reply",
+                    "note": "",
+                    "pending_todo": false,
+                    "position": 7,
+                    "todo": "email-harrow"
+                  },
+                  {
+                    "act": "tended",
+                    "actor": "triage",
+                    "at": "2026-09-02T12:00:00",
+                    "body": "Reply",
+                    "note": "",
+                    "pending_todo": false,
+                    "position": 8,
+                    "todo": "email-harrow"
+                  },
+                  {
+                    "act": "respecified",
+                    "actor": "triage",
+                    "at": "2026-09-02T12:00:00",
+                    "body": "Reply",
+                    "note": "",
+                    "pending_todo": false,
+                    "position": 9,
+                    "todo": "email-harrow"
+                  }
+                ],
+                "kind": "changes",
+                "problem": ""
               },
-              "failed": "",
-              "fields": [],
-              "files": [],
-              "link": null,
-              "problem": "",
-              "reaches": {
-                "kind": "nobody"
+              "announced": null,
+              "at": "2026-09-02T12:00:00",
+              "card": {
+                "answers": [],
+                "body": "",
+                "by": {
+                  "kind": "triage"
+                },
+                "failed": "",
+                "fields": [],
+                "files": [],
+                "link": null,
+                "problem": "",
+                "reaches": {
+                  "kind": "nobody"
+                },
+                "readonly": "",
+                "rows": [
+                  {
+                    "act": "added",
+                    "actor": "triage",
+                    "at": "2026-09-02T12:00:00",
+                    "body": "Reply",
+                    "changes": [
+                      {
+                        "after": "Reply",
+                        "before": "",
+                        "field": "body"
+                      }
+                    ],
+                    "pending_todo": false,
+                    "position": 1,
+                    "todo": "email-harrow"
+                  },
+                  {
+                    "act": "edited",
+                    "actor": "triage",
+                    "at": "2026-09-02T12:00:00",
+                    "body": "Reply",
+                    "changes": [],
+                    "pending_todo": false,
+                    "position": 2,
+                    "todo": "email-harrow"
+                  },
+                  {
+                    "act": "repriced",
+                    "actor": "triage",
+                    "at": "2026-09-02T12:00:00",
+                    "body": "Reply",
+                    "changes": [],
+                    "pending_todo": false,
+                    "position": 3,
+                    "todo": "email-harrow"
+                  },
+                  {
+                    "act": "created",
+                    "actor": "triage",
+                    "at": "2026-09-02T12:00:00",
+                    "body": "Reply",
+                    "note": "registered",
+                    "pending_todo": true,
+                    "position": 4,
+                    "todo": "email-harrow"
+                  },
+                  {
+                    "act": "completed",
+                    "actor": "triage",
+                    "at": "2026-09-02T12:00:00",
+                    "body": "Reply",
+                    "note": "done",
+                    "pending_todo": true,
+                    "position": 5,
+                    "todo": "email-harrow"
+                  },
+                  {
+                    "act": "cancelled",
+                    "actor": "triage",
+                    "at": "2026-09-02T12:00:00",
+                    "body": "Reply",
+                    "note": "",
+                    "pending_todo": false,
+                    "position": 6,
+                    "todo": "email-harrow"
+                  },
+                  {
+                    "act": "reopened",
+                    "actor": "triage",
+                    "at": "2026-09-02T12:00:00",
+                    "body": "Reply",
+                    "note": "",
+                    "pending_todo": false,
+                    "position": 7,
+                    "todo": "email-harrow"
+                  },
+                  {
+                    "act": "tended",
+                    "actor": "triage",
+                    "at": "2026-09-02T12:00:00",
+                    "body": "Reply",
+                    "note": "",
+                    "pending_todo": false,
+                    "position": 8,
+                    "todo": "email-harrow"
+                  },
+                  {
+                    "act": "respecified",
+                    "actor": "triage",
+                    "at": "2026-09-02T12:00:00",
+                    "body": "Reply",
+                    "note": "",
+                    "pending_todo": false,
+                    "position": 9,
+                    "todo": "email-harrow"
+                  }
+                ],
+                "sentence": "",
+                "title": "Change the chain",
+                "uncertain": ""
               },
-              "readonly": "",
-              "rows": [
-                {
-                  "act": "added",
-                  "actor": "triage",
-                  "at": "2026-09-02T12:00:00",
-                  "body": "Reply",
-                  "changes": [
-                    {
-                      "after": "Reply",
-                      "before": "",
-                      "field": "body"
-                    }
-                  ],
-                  "pending_todo": false,
-                  "position": 1,
-                  "todo": "email-harrow"
-                },
-                {
-                  "act": "edited",
-                  "actor": "triage",
-                  "at": "2026-09-02T12:00:00",
-                  "body": "Reply",
-                  "changes": [],
-                  "pending_todo": false,
-                  "position": 2,
-                  "todo": "email-harrow"
-                },
-                {
-                  "act": "repriced",
-                  "actor": "triage",
-                  "at": "2026-09-02T12:00:00",
-                  "body": "Reply",
-                  "changes": [],
-                  "pending_todo": false,
-                  "position": 3,
-                  "todo": "email-harrow"
-                },
-                {
-                  "act": "created",
-                  "actor": "triage",
-                  "at": "2026-09-02T12:00:00",
-                  "body": "Reply",
-                  "note": "registered",
-                  "pending_todo": true,
-                  "position": 4,
-                  "todo": "email-harrow"
-                },
-                {
-                  "act": "completed",
-                  "actor": "triage",
-                  "at": "2026-09-02T12:00:00",
-                  "body": "Reply",
-                  "note": "done",
-                  "pending_todo": true,
-                  "position": 5,
-                  "todo": "email-harrow"
-                },
-                {
-                  "act": "cancelled",
-                  "actor": "triage",
-                  "at": "2026-09-02T12:00:00",
-                  "body": "Reply",
-                  "note": "",
-                  "pending_todo": false,
-                  "position": 6,
-                  "todo": "email-harrow"
-                },
-                {
-                  "act": "reopened",
-                  "actor": "triage",
-                  "at": "2026-09-02T12:00:00",
-                  "body": "Reply",
-                  "note": "",
-                  "pending_todo": false,
-                  "position": 7,
-                  "todo": "email-harrow"
-                },
-                {
-                  "act": "tended",
-                  "actor": "triage",
-                  "at": "2026-09-02T12:00:00",
-                  "body": "Reply",
-                  "note": "",
-                  "pending_todo": false,
-                  "position": 8,
-                  "todo": "email-harrow"
-                },
-                {
-                  "act": "respecified",
-                  "actor": "triage",
-                  "at": "2026-09-02T12:00:00",
-                  "body": "Reply",
-                  "note": "",
-                  "pending_todo": false,
-                  "position": 9,
-                  "todo": "email-harrow"
-                }
+              "coding": null,
+              "decided": {
+                "kind": "undecided"
+              },
+              "index": 0,
+              "outcome": "",
+              "over": [
+                "o0"
               ],
-              "sentence": "",
-              "title": "Change the chain",
-              "uncertain": ""
+              "proposal": "p0",
+              "revises": null,
+              "sources": [
+                "briefing:2026-09-02"
+              ],
+              "state": "standing",
+              "tries": 0,
+              "turn": 0,
+              "why": "a message asks for it"
             },
-            "coding": null,
-            "decided": {
-              "kind": "undecided"
-            },
-            "index": 0,
-            "outcome": "",
-            "over": [
-              "o0"
-            ],
-            "proposal": "p0",
-            "revises": null,
-            "sources": [
-              "briefing:2026-09-02"
-            ],
-            "state": "standing",
-            "tries": 0,
-            "turn": 0,
-            "why": "a message asks for it"
+            "value": null
           }
         ],
         "title": "Setup"

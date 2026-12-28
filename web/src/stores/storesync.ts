@@ -17,7 +17,7 @@ import app from "../app/app"
 import inflight from "../app/inflight"
 import once from "../algebra/once"
 import sources from "../algebra/source"
-import type { ConversationsPayload, InboxProposalsPayload, MemoryPayload, ProposalRow, SearchPayload } from "../wire/generated/wire"
+import type { ConversationsPayload, DrawnCard, InboxProposalsPayload, MemoryPayload, SearchPayload } from "../wire/generated/wire"
 import type { Offset } from "../wire/generated/pages"
 import { measure } from "../prosopon/measure"
 import writes from "../prosopon/writes"
@@ -50,7 +50,8 @@ export namespace storesync {
     chains.stood({ type: "Proposals", at, memory }, lane)
 
   // Cards the box drew, each with its tap as this tab's inbox holds it: a tap kept here and not yet taken is drawn so.
-  export const taps = (rows: readonly ProposalRow[], lane: lanes.Lane): Promise<remote.Stood<text.Text<readonly ProposalRow[]>>> => chains.stood({ type: "Taps", rows }, lane)
+  export const taps = (cards: readonly DrawnCard[], lane: lanes.Lane): Promise<remote.Stood<text.Text<readonly DrawnCard[]>>> =>
+    chains.stood({ type: "Taps", cards }, lane)
 
   // A decision the device could not make, let go: the card shows its buttons again.
   export const letGoRow = async (id: string): Promise<void> => void (await inflight.held(remote.ask({ type: "LetGoRow", id }, "Page")))

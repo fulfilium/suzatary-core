@@ -49,11 +49,28 @@ pub(crate) fn proposal(index: usize) -> impl Strategy<Value = Value> {
         })
 }
 
-pub(crate) fn conversation_cards(id: &'static str) -> impl Strategy<Value = Value> {
-    proptest::collection::vec(any::<bool>(), 0..3).prop_flat_map(move |shown| {
-        let rows: Vec<_> = (0..shown.len()).map(proposal).collect();
-        rows.prop_map(move |proposals| json!({"title": id, "proposals": proposals}))
-    })
+pub(crate) fn proposals() -> impl Strategy<Value = Vec<Value>> {
+    (0usize..3).prop_flat_map(|shown| (0..shown).map(proposal).collect::<Vec<_>>())
+}
+
+/// The cards of a conversation as the box draws them, each with its price.
+pub(crate) fn drawn_cards(title: &str, cards: &[(Value, Option<f64>)]) -> Value {
+    let cards: Vec<Value> = cards
+        .iter()
+        .map(|(row, value)| json!({"row": row, "value": value}))
+        .collect();
+    json!({"title": title, "proposals": cards})
+}
+
+fn conversation_cards(id: &'static str) -> impl Strategy<Value = Value> {
+    let value = prop::sample::select(vec![Some(0.4), None, Some(0.8)]);
+    proposals()
+        .prop_flat_map(move |rows| {
+            rows.into_iter()
+                .map(|row| (Just(row), value.clone()))
+                .collect::<Vec<_>>()
+        })
+        .prop_map(move |cards| drawn_cards(id, &cards))
 }
 
 pub(crate) fn inbox_read() -> impl Strategy<Value = Value> {

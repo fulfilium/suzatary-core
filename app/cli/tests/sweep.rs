@@ -143,7 +143,8 @@ fn propose_completion_script(todo: &str, hash: &str) -> FakeModel {
                  {{"verb": "propose_changes", "args": {{
                     "acts": [{{"act": "complete", "todo": "{todo}", "note": "checked in"}}],
                     "why": "{WHY}",
-                    "sources": "mail:{hash}"
+                    "sources": "mail:{hash}",
+                    "serves": "todo:life/{todo}"
                  }}}}
                ]}}"#
         ),
@@ -386,11 +387,28 @@ fn completing_a_todo_on_what_the_round_never_offered_is_refused_and_proposes_not
     }
 }
 
+/// The card is drawn with the price its todo has in the list.
+fn drawn_at_its_price(base: &str, card: &str, todo: &str) {
+    let read = |path: &str| common::body_json(&mut common::get(&format!("{base}{path}")));
+    let drawn = read(&format!("/api/secretary/drawn?of={card}"));
+    let fold = read("/api/fold");
+    let listed = fold["entries"]
+        .as_array()
+        .expect("entries")
+        .iter()
+        .find(|entry| entry["todo"] == todo)
+        .expect("the todo is listed");
+    let price = &drawn["answers"][0]["cards"]["proposals"][0]["value"];
+    assert!(price.is_number(), "{drawn}");
+    assert_eq!(*price, listed["value"]);
+}
+
 #[test]
 fn a_swept_completion_is_applied_through_the_real_tap_route() {
     let root = common::scratch("sweep-tap");
     let events = store(&root);
     a_sourced_todo(&events, "flightcheckin", "th1", "noreply@airline.example");
+    repriced(&events, "flightcheckin", created());
     // `th2` has no later mail, so nothing shows that this one is done.
     a_sourced_todo(&events, "trainbooking", "th2", "tickets@rail.example");
     let caps = Fakes::with_store("sweep-tap", events)
@@ -437,6 +455,8 @@ fn a_swept_completion_is_applied_through_the_real_tap_route() {
     let id = today_of(prodrome_data::instant::instant_of(common::now()).date());
 
     let base = common::start(Arc::new(caps), dep, Vec::new());
+
+    drawn_at_its_price(&base, &format!("{id}:{index}"), "flightcheckin");
 
     let mut tapped = common::act_card(
         &format!("{base}/api/secretary/conversations/{id}/proposals/{index}/tap"),

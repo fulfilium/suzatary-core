@@ -106,7 +106,7 @@ fn a_card_that_leaves_is_no_longer_read() {
         &mut m,
         answered(
             inbox::Hold::Rows(Watched::Cards("a".to_owned())),
-            &json!({"title": "A", "proposals": [row]}),
+            &drawn_cards("A", &[(row, None)]),
         ),
     );
     assert_eq!(cards_read(&m), 1, "a drawn card is read");
@@ -147,7 +147,7 @@ fn a_failed_ask_keeps_the_cards_that_stood() {
         &mut m,
         answered(
             inbox::Hold::Rows(Watched::Cards("a".to_owned())),
-            &json!({"title": "A", "proposals": [row]}),
+            &drawn_cards("A", &[(row, None)]),
         ),
     );
     inbox::Inbox::update(&mut m, open(&[2, 7]));
@@ -271,7 +271,7 @@ fn a_value_typed_on_the_inbox_is_not_kept() {
         &mut m,
         answered(
             inbox::Hold::Rows(Watched::Cards("s".to_owned())),
-            &json!({"title": "s", "proposals": [secret_card("standing")]}),
+            &drawn_cards("s", &[(secret_card("standing"), None)]),
         ),
     );
     inbox::Inbox::update(
@@ -357,7 +357,7 @@ proptest! {
             let msg = match step {
                 Standing::Msg(msg) => msg,
                 Standing::Rows(others, at) => rows(&others, at),
-                Standing::Body(Some(state)) => answered(inbox::Hold::Rows(Watched::Cards("s".to_owned())), &json!({"title": "s", "proposals": [secret_card(state)]})),
+                Standing::Body(Some(state)) => answered(inbox::Hold::Rows(Watched::Cards("s".to_owned())), &drawn_cards("s", &[(secret_card(state), None)])),
                 Standing::Body(None) => inbox::Msg::Host(Box::new(held_as(inbox::Hold::Rows(Watched::Cards("s".to_owned())), Reading::Error { e: "the box did not answer".to_owned() }))),
                 Standing::Ui(ev) => inbox::Msg::Card(key.clone(), ev),
                 Standing::Answer(answer) => inbox::Msg::Host(Box::new(Input::Answered {
@@ -426,7 +426,7 @@ fn nothing_is_drawn_until_every_card_is_read() {
     let cards = |conversation: &str| {
         answered(
             inbox::Hold::Rows(Watched::Cards(conversation.to_owned())),
-            &json!({"title": conversation, "proposals": [row.clone()]}),
+            &drawn_cards(conversation, &[(row.clone(), None)]),
         )
     };
     let (mut m, _) = inbox::Inbox::init(inbox::Flags {
@@ -513,7 +513,7 @@ fn a_fold_press_delivered_twice_leaves_the_fold_open() {
         &mut m,
         answered(
             inbox::Hold::Rows(Watched::Cards("a".to_owned())),
-            &json!({"title": "A", "proposals": [row]}),
+            &drawn_cards("A", &[(row, None)]),
         ),
     );
     inbox::Inbox::update(
@@ -586,7 +586,7 @@ fn an_answered_card_stays_in_the_pile_while_its_readings_arrive() {
         card["decided"] = stance.clone();
         answered(
             inbox::Hold::Rows(Watched::Cards("s".to_owned())),
-            &json!({"title": "s", "proposals": [card]}),
+            &drawn_cards("s", &[(card, None)]),
         )
     };
     let in_pile_only = |m: &inbox::Model, said: &str| {
@@ -663,7 +663,14 @@ fn the_code_a_sign_in_asks_for_is_drawn_at_once() {
     let cards = |rows: &[Value]| {
         answered(
             inbox::Hold::Rows(Watched::Cards("s".to_owned())),
-            &json!({"title": "s", "proposals": rows}),
+            &drawn_cards(
+                "s",
+                &rows
+                    .iter()
+                    .cloned()
+                    .map(|row| (row, None))
+                    .collect::<Vec<_>>(),
+            ),
         )
     };
     let open = |count: usize| {

@@ -780,7 +780,7 @@ fn shown_cards(m: &Model) -> Vec<(String, ProposalRow)> {
             Reading::Val { v } => v
                 .proposals
                 .iter()
-                .map(|p| (id.clone(), p.clone()))
+                .map(|p| (id.clone(), p.row.clone()))
                 .collect(),
             Reading::Loading | Reading::Error { .. } => Vec::new(),
         })

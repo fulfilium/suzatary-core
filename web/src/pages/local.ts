@@ -155,7 +155,7 @@ export namespace local {
   // Each tap as this tab holds it: the box knows only the taps it holds.
   const cards = asked.family(cardsKey, async (c: Cards): Promise<remote.Stood<text.Text<Answer<"Cards">>>> => {
     const drawn = await drawnByBox.get(cardsKey(c), () => drawnProposals(c.conversation, c.indices))
-    for (const row of drawn.proposals) acts.drawn(c.conversation, row)
+    for (const { row } of drawn.proposals) acts.drawn(c.conversation, row)
     const taps = await storesync.taps(drawn.proposals, laneOf(c))
     return { v: text.object({ title: text.printed(drawn.title), proposals: taps.v }), at: taps.at }
   })
@@ -171,7 +171,7 @@ export namespace local {
         return subjectOf(`thread:${what.id}`)
       case "Card":
         return drawnProposals(what.conversation, [what.index]).then(
-          drawn => drawn.proposals[0]?.card.title ?? null,
+          drawn => drawn.proposals[0]?.row.card.title ?? null,
           (e: unknown) => {
             if (e instanceof http.ApiError && e.status === 404) return null
             throw e

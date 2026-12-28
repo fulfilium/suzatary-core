@@ -414,7 +414,11 @@ impl Readings {
     #[must_use]
     pub(crate) fn card(&self, key: &crate::card::Key) -> Option<&ProposalRow> {
         match self.cards.get(&key.conversation)? {
-            Reading::Val { v } => v.proposals.iter().find(|p| p.index == key.index as usize),
+            Reading::Val { v } => v
+                .proposals
+                .iter()
+                .map(|card| &card.row)
+                .find(|row| row.index == key.index as usize),
             Reading::Loading | Reading::Error { .. } => None,
         }
     }
@@ -440,7 +444,8 @@ impl Readings {
                     Some((id, Reading::Val { v })) => v
                         .proposals
                         .iter()
-                        .find(|p| p.index == index as usize)
+                        .map(|card| &card.row)
+                        .find(|row| row.index == index as usize)
                         .map(|row| {
                             Row::Card(
                                 w,

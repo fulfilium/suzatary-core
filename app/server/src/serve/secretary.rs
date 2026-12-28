@@ -195,7 +195,10 @@ pub(crate) fn drawn(
 ) -> Result<Json<suzatary_api::wire::DrawnList>, Refusal> {
     let Drawn(asked) = &call.params;
     call.state
-        .with_cards(|caps, cards| secretary_routes::drawn(caps, cards, asked))
+        .with_cards(|caps, cards| {
+            let read = call.state.chains_read();
+            secretary_routes::drawn(caps, cards, &read.set(caps.secretary.clock.now()), asked)
+        })
         .map(Json)
 }
 
