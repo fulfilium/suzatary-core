@@ -18,19 +18,22 @@ use crate::object_rows::Standing;
 use crate::{json, parsed};
 
 /// What a reader knows of its own objects that its reading does not: the names the box refused, each
-/// with the box's words, and the names of signatures, which rest on what they sign and are no act of their own.
+/// with the box's words, and each signature with the name it signs, which it rests on: it is no act of its own.
 #[derive(Debug, Default)]
 pub(crate) struct Marks {
     pub(crate) refused: BTreeMap<String, String>,
-    pub(crate) signatures: BTreeSet<String>,
+    pub(crate) signatures: BTreeMap<String, String>,
 }
 
 impl Marks {
     pub(crate) fn of<'s>(rows: impl IntoIterator<Item = Standing<'s>>) -> Marks {
         let mut marks = Marks::default();
         for (name, text, refused) in rows {
-            if text.starts_with("Signed(") {
-                marks.signatures.insert(name.to_hex());
+            if let Some((signed, _)) = text
+                .strip_prefix("Signed(object='")
+                .and_then(|rest| rest.split_once('\''))
+            {
+                marks.signatures.insert(name.to_hex(), signed.to_owned());
             }
             if let Some(why) = refused {
                 marks.refused.insert(name.to_hex(), why.to_owned());
@@ -59,11 +62,19 @@ pub(crate) struct LeftObject {
 }
 
 /// A reading's `tips` with the box's words and the cure `Reset` on each name it leaves out that the
-/// box refused, which a reset lets go of, and no signature counted among what rests on a name.
+/// box refused, which a reset lets go of, and no signature told beside the object it signs: neither among
+/// what rests on a name, nor by itself where the box refused both.
 pub(crate) fn cured(tips: &str, marks: &Marks) -> Result<Tips, String> {
     let mut read: Tips = serde_json::from_str(tips).map_err(|e| e.to_string())?;
+    read.excluded.retain(|out| {
+        marks
+            .signatures
+            .get(&out.name)
+            .is_none_or(|signed| !marks.refused.contains_key(signed))
+    });
     for out in &mut read.excluded {
-        out.resting.retain(|name| !marks.signatures.contains(name));
+        out.resting
+            .retain(|name| !marks.signatures.contains_key(name));
         if let Some(why) = marks.refused.get(&out.name) {
             out.why.clone_from(why);
             out.cure = Some(ObjectCure::Reset);
@@ -517,6 +528,28 @@ mod tests {
     fn line(told: &str) -> String {
         let left = serde_json::from_str::<Told>(told).expect("a telling reads");
         Printed::from(Left::of("r", left)).said
+    }
+
+    /// The box refuses a change and then the signature that rests on it: that is one refusal to tell,
+    /// and a signature refused by itself is one too.
+    #[test]
+    fn a_refused_signature_is_told_only_without_the_object_it_signs() {
+        let tips = r#"{"excluded":[
+            {"name":"a1","why":"refused","resting":["b2"]},
+            {"name":"b2","why":"rests on a1","resting":[]},
+            {"name":"d4","why":"forged","resting":[]}]}"#;
+        let marks = Marks {
+            refused: ["a1", "b2", "d4"]
+                .map(|n| (n.to_owned(), "no".to_owned()))
+                .into(),
+            signatures: [("b2", "a1"), ("d4", "c3")]
+                .map(|(s, o)| (s.to_owned(), o.to_owned()))
+                .into(),
+        };
+        let told = cured(tips, &marks).expect("the tips read").excluded;
+        let names: Vec<&str> = told.iter().map(|o| o.name.as_str()).collect();
+        assert_eq!(names, ["a1", "d4"]);
+        assert!(told.iter().all(|o| o.resting.is_empty()));
     }
 
     proptest! {
