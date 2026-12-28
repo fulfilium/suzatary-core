@@ -31,7 +31,7 @@ use crate::named::Names;
 use crate::pending::Pending;
 use crate::places::Place;
 use crate::runtime::{
-    Act, Answering, AppEffect, Asked, Kept, Local, Reach, Register, Secret, Untrusted, pressed,
+    Act, Answering, AppEffect, AskedCard, Kept, Local, Reach, Register, Secret, Untrusted, pressed,
 };
 use crate::settings::Section;
 use crate::todoparts::field_word;
@@ -297,8 +297,8 @@ impl Stance<'_> {
 }
 
 /// The card as its row showed it.
-fn asked(key: &Key, row: &ProposalRow) -> Asked {
-    Asked {
+fn asked(key: &Key, row: &ProposalRow) -> AskedCard {
+    AskedCard {
         conversation: key.conversation.clone(),
         index: key.index,
         proposal: row.proposal.clone(),

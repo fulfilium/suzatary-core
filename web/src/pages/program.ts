@@ -17,7 +17,6 @@ import clock from "../algebra/clock"
 import lo from "../algebra/lo"
 import base64 from "../algebra/base64"
 import once from "../algebra/once"
-import tokens from "../prosopon/tokens"
 import { news, toast } from "../view/toast"
 import host from "../prosopon/host"
 import type run from "../prosopon/run"
@@ -195,15 +194,11 @@ export namespace program {
 
   const { answered } = effects
 
-  // The application's notice as the framework asks for it, one with a button standing for `lasts` ms.
-  const lasting = (lasts: number): effects.Ports["toast"] => (words, action, within) =>
-    toast(words, action && { ...action, lasts }, within)
-
   // What the framework's handlers ask of this application: the box and the notice.
   const ports: effects.Ports = {
     read: path => settled(http.read(path).then(r => r.text)),
     post: (path, body) => settled(http.acted(path, body)),
-    toast: lasting(tokens.ms("--m-toast")),
+    toast,
   }
 
   // The pages keep what is the person's through the app's own registers (`local`) and the core, so none sends these.
@@ -267,7 +262,7 @@ export namespace program {
         answered(at, e.ask)(effects.done(how))
       }
       setTimeout(() => end({ type: "Lapsed" }), Number(e.lasts_ms))
-      effects.notice(lasting(Number(e.lasts_ms)), e.words, "Polite", { label: "Undo", onClick: () => end({ type: "Pressed" }) }, at.root)
+      effects.notice(toast, e.words, "Polite", { label: "Undo", onClick: () => end({ type: "Pressed" }), lasts: Number(e.lasts_ms) }, at.root)
     },
     Restore: (e, at) => rested.restore(at.around.box(), e),
     // The page below holds the keys again once this one is let go, and gets this one after the sheet has gone, so its focus is not on the sheet.

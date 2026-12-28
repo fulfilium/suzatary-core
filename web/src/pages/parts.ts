@@ -11,6 +11,7 @@ import time from "../app/time"
 import { percent } from "../view/format"
 import pie from "../view/pie"
 import qr from "../view/qr"
+import away from "../prosopon/away"
 import settled from "../prosopon/settled"
 import { checked, richAround, richOrText } from "../rich"
 import { referenceRun, urlRun } from "../chat/refs"
@@ -26,7 +27,7 @@ export namespace parts {
   const stops = new WeakMap<Node, () => void>()
 
   // The one worker every source field asks; it is made when the first field asks.
-  const typesetter = sourcework.client(() => new Worker(new URL("./typstwork.js", import.meta.url), { type: "module" }))
+  const typesetter = away({ spawn: () => new Worker(new URL("./typstwork.js", import.meta.url), { type: "module" }), ...sourcework.waits })
 
   // A step that changes nothing: the answer to an event the machine is not to hear.
   const NOTHING = '{"reading":null,"effects":[]}'
