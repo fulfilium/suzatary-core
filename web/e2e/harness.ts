@@ -1150,12 +1150,17 @@ const IN_THE_WINDOW = `(() => {
     const [of, r] = [e.closest("[data-pile]").dataset.pile, e.getBoundingClientRect()];
     return [["button left:" + of, Math.round(r.left)], ["button width:" + of, Math.round(r.width)]];
   });
-  return Object.fromEntries([...seen, ...buttons]);
+  const strip = [...document.querySelectorAll("${BACK}, ${NEWS}, ${DOOR}")].flatMap((e, i) => {
+    const r = e.getBoundingClientRect();
+    return [["strip left:" + i, Math.round(r.left)], ["strip top:" + i, Math.round(r.top)], ["strip width:" + i, Math.round(r.width)]];
+  });
+  return Object.fromEntries([...seen, ...buttons, ...strip]);
 })()`;
 
 /**
  * Runs `act` and fails if anything the reader could see moved because of it: each named element in the window keeps its
- * top to the pixel (a pile button also its left and width), except those in `gone`, which the scene's own tap removed, and no layout shift lacks an input.
+ * top to the pixel (a pile button also its left and width, a control of the strip all three), except those in `gone`, which the
+ * scene's own tap removed, and no layout shift lacks an input. The strip's middle may change its own words inside its box.
  */
 export async function stillAround(page: Page, act: () => Promise<void>, gone: readonly string[] = []): Promise<void> {
   await page.evaluate(`(() => {
@@ -1163,7 +1168,8 @@ export async function stillAround(page: Page, act: () => Promise<void>, gone: re
     window.__shifts = [];
     const where = (r) => [r.left, r.top, r.width, r.height].map(Math.round).join(",");
     const named = (n) => n instanceof Element ? n.tagName.toLowerCase() + [...n.classList].map((c) => "." + c).join("") : String(n);
-    window.__shifter = new PerformanceObserver((l) => window.__shifts.push(...l.getEntries().filter((e) => !e.hadRecentInput && e.value > 0).map((e) => e.value + " " + e.sources.map((s) => named(s.node) + " from " + where(s.previousRect) + " to " + where(s.currentRect)).join("; "))));
+    const says = (n) => n instanceof Element && n.closest("${NEWS} .prosopon-news-form") !== null;
+    window.__shifter = new PerformanceObserver((l) => window.__shifts.push(...l.getEntries().filter((e) => !e.hadRecentInput && e.value > 0 && !(e.sources.length > 0 && e.sources.every((s) => says(s.node)))).map((e) => e.value + " " + e.sources.map((s) => named(s.node) + " from " + where(s.previousRect) + " to " + where(s.currentRect)).join("; "))));
     window.__shifter.observe({ type: "layout-shift" });
     return true;
   })()`);

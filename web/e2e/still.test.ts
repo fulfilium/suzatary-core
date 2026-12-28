@@ -62,7 +62,8 @@ async function letGoOfRefusals(): Promise<void> {
   while (await app.page.evaluate<boolean>(newsSays("refused"))) {
     await openPanel(app.page);
     const row = await app.page.evaluate<string>(`${panelRow("refused")}.textContent`);
-    await rowAct(app.page, row, "Let go of it");
+    // "Let go of it" for a todo's change, "Let it go" for an answer to a card.
+    await rowAct(app.page, row, "Let ");
     await app.page.waitFor(`${panelRow("refused")}?.textContent !== ${JSON.stringify(row)}`, { timeout: 15000 });
   }
   await shutPanel(app.page);

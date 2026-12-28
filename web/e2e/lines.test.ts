@@ -245,20 +245,20 @@ app.scene("forgetting a fact erases what it caused, and the tab's tap erases wha
 app.scene("a key a closed tab left on the device is forgotten with the blocks it fed, by the next tab that reads the row", async () => {
   await app.resize(PHONE)
   await app.open(WRITE_BASE)
-  await converse(app.page, WRITE_BASE, "give me a rendered answer")
-  // This scene's own answer: a block an earlier scene's answer of the same words left on the device says nothing of it.
+  await converse(app.page, WRITE_BASE, "give me an answer a closed tab keeps")
+  // Words said nowhere else: a block is kept while any held key opens the words it renders.
   await app.page.waitFor(`document.querySelector(".turn-model .answerblock") !== null`, { timeout: 20000 })
-  await app.page.waitFor(`${held("suzatary")}.then((all) => all.includes("compiled to HTML"))`, { timeout: 20000 })
+  await app.page.waitFor(`${held("suzatary")}.then((all) => all.includes("then forgotten"))`, { timeout: 20000 })
   // What a tab that is then closed keeps: its frames, the answer's key among them, and the blocks it rendered.
   const keys = (await app.page.evaluate<BoxLines>(boxLines)).keys
   await app.page.waitFor(`${replicaHolds(keyBytes(keys, Object.keys(keys)))}.then((s) => s.holds.length === ${Object.keys(keys).length})`, { timeout: 15000 })
   const frames = await app.page.evaluate<[string, string][]>(`${REPLICA_ROWS}.then((rows) => rows.filter(([k]) => k.startsWith("lines/log/")))`)
-  const blocks = await app.page.evaluate<[string, unknown][]>(`${rowsOf("suzatary", "blocks")}.then((rows) => rows.filter(([, v]) => v.html.includes("compiled to HTML")))`)
+  const blocks = await app.page.evaluate<[string, unknown][]>(`${rowsOf("suzatary", "blocks")}.then((rows) => rows.filter(([, v]) => v.html.includes("then forgotten")))`)
   await app.page.click(".turn-model .turnmore > .prosopon-fold")
   await app.page.click(".turn-model .turnerase .act-erase")
   await app.page.click(".turn-model .turnerase .act-erase.confirming")
   await app.page.waitFor(`document.querySelector(".turn-model.gone .turngone") !== null`, { timeout: 20000 })
-  await app.page.waitFor(`${held("suzatary")}.then((all) => !all.includes("compiled to HTML"))`, { timeout: 15000 })
+  await app.page.waitFor(`${held("suzatary")}.then((all) => !all.includes("then forgotten"))`, { timeout: 15000 })
   const now = (await app.page.evaluate<BoxLines>(boxLines)).keys
   const erased = Object.keys(keys).filter((k) => !(k in now))
   assert.ok(erased.length > 0, "the erased answer's key went")
@@ -268,10 +268,10 @@ app.scene("a key a closed tab left on the device is forgotten with the blocks it
   await write("suzatary", "replica", `(s) => ${JSON.stringify(frames)}.forEach(([, hex], i) => s.put(new Uint8Array(hex.match(/../g).map((b) => parseInt(b, 16))), "lines/log/" + String(900000000000 + i)))`)
   assert.ok((await app.page.evaluate<Holds>(replicaHolds(keyBytes(keys, erased)))).holds.length > 0, "the key is back on the device")
   await write("suzatary", "blocks", `(s) => ${JSON.stringify(blocks)}.forEach(([, v]) => (s.put(v), s.put({ ...v, key: "older-answer " + v.key.split(" ")[1] })))`)
-  assert.ok((await app.page.evaluate<string>(held("suzatary"))).includes("compiled to HTML"), "the blocks are back on the device")
+  assert.ok((await app.page.evaluate<string>(held("suzatary"))).includes("then forgotten"), "the blocks are back on the device")
   await app.page.navigate(`${WRITE_BASE}/?closed=1#/secretary/default`)
   await app.page.waitFor(`document.querySelector(".pagetitle") !== null`, { timeout: 15000 })
-  await app.page.waitFor(`${held("suzatary")}.then((all) => !all.includes("compiled to HTML"))`, { timeout: 20000 })
+  await app.page.waitFor(`${held("suzatary")}.then((all) => !all.includes("then forgotten"))`, { timeout: 20000 })
   await app.page.waitFor(`${replicaHolds(keyBytes(keys, erased))}.then((s) => s.holds.length === 0)`, { timeout: 20000 })
 })
 
