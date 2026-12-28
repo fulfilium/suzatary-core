@@ -695,12 +695,12 @@ export const tapped = (page: Page, selector: string, stays: "timed" | "settled" 
 
 /** Every line of the Todos page, wherever it stands: among the actions, or in what a search found. */
 export const ROWS = ":is(.todo-next, .found) .prosopon-unfolds";
-/** True once the actions stand in the order of the box's prices. The rows can be drawn before the prices, in the order
- * of the todos' own numbers. */
+/** True once the actions stand in the order of the box's prices, those it gives no price last. The rows
+ * can be drawn before the prices, in the order of the todos' own numbers. */
 export const IN_PRICE_ORDER =
   `fetch("/api/life/prices").then((r) => r.json()).then((b) => {
-    const price = new Map(b.prices.map((p) => [p.todo, "open" in p.price ? p.price.open.price : 0]));
-    const drawn = [...document.querySelectorAll('.prosopon-unfolds-title[data-field^="next|"]')].map((r) => price.get(r.dataset.todo));
+    const price = new Map(b.prices.flatMap((p) => p.price.type === "Open" ? [[p.todo, p.price.price]] : []));
+    const drawn = [...document.querySelectorAll('.prosopon-unfolds-title[data-field^="next|"]')].map((r) => price.get(r.dataset.todo) ?? Infinity);
     return drawn.every((p, i) => i === 0 || drawn[i - 1] <= p);
   })`;
 
