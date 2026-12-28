@@ -4549,6 +4549,8 @@ dependencies = [
  "prodrome-term",
  "prodrome-todo",
  "proptest",
+ "prosopon",
+ "prosopon-store",
  "regex",
  "rmcp",
  "rustix",
@@ -4588,6 +4590,7 @@ dependencies = [
  "suzatary-signatures",
  "suzatary-store",
  "suzatary-stores",
+ "suzatary-taps",
  "suzatary-testkit",
  "suzatary-todo",
  "suzatary-tooling",
@@ -4601,6 +4604,7 @@ dependencies = [
  "tracing",
  "tracing-subscriber",
  "ureq",
+ "viewtree",
 ]
 
 [[package]]
@@ -5489,6 +5493,7 @@ dependencies = [
  "prodrome-term",
  "prodrome-todo",
  "proptest",
+ "prosopon-store",
  "rustls",
  "serde",
  "serde_json",
@@ -5524,6 +5529,7 @@ dependencies = [
  "suzatary-signatures",
  "suzatary-store",
  "suzatary-stores",
+ "suzatary-taps",
  "suzatary-testkit",
  "suzatary-todo",
  "suzatary-topics",
@@ -5532,6 +5538,7 @@ dependencies = [
  "tower-http",
  "tracing",
  "ts-rs",
+ "viewtree",
 ]
 
 [[package]]

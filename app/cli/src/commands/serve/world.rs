@@ -54,10 +54,11 @@ impl World {
         }
     }
 
-    /// Every store a tab writes begun (the topic stores and the lines), so a tab's first write
+    /// Every store a tab writes begun (the topic stores, the lines and the Inbox), so a tab's first write
     /// has a prodrome to rest on: a tab may not begin one.
     pub fn begin_written(&self) -> Result<(), suzatary_store::store::StoreError> {
         self.opened.topics.begin()?;
+        self.opened.remembering.inbox.begin()?;
         self.opened.remembering.conversations.lines.begin()
     }
 

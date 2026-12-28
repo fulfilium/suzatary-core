@@ -45,6 +45,7 @@ mod fresh;
 mod guard;
 mod held;
 pub mod holding;
+pub mod letters;
 pub mod listening;
 pub mod live;
 pub(crate) mod locks;
@@ -231,6 +232,7 @@ pub struct Inner {
     pub secrets_answered: Arc<SecretAnswers>,
     pub epochs: Arc<Epochs>,
     pub frontiers: Arc<Frontiers>,
+    pub(crate) letters: Arc<letters::Letters>,
     pub projects: Projects,
 }
 
@@ -513,6 +515,9 @@ impl State {
             secrets_answered: Arc::default(),
             epochs: Arc::new(Epochs::remembered()),
             frontiers: Arc::new(Frontiers::remembered(prodrome_store::store::frontier::KEPT)),
+            letters: Arc::new(letters::Letters::telling(
+                suzatary_store::store::Remembered::default(),
+            )),
             projects: Arc::new(|| Ok(None)),
             models,
         }))
@@ -528,6 +533,12 @@ impl State {
         let inner = self.building();
         inner.epochs = epochs;
         inner.frontiers = frontiers;
+        self
+    }
+
+    #[must_use]
+    pub fn with_covers(mut self, covers: impl letters::Covers + 'static) -> Self {
+        self.building().letters = Arc::new(letters::Letters::telling(covers));
         self
     }
 

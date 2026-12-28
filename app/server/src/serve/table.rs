@@ -4,7 +4,8 @@ use axum::routing::get;
 
 use super::route::{Route, Scope};
 use super::{
-    card_keys, chain, devices, held, mail, oauth, secretary, settings, stores, stream, the_box,
+    card_keys, chain, devices, held, letters, mail, oauth, secretary, settings, stores, stream,
+    the_box,
 };
 
 #[must_use]
@@ -50,6 +51,8 @@ pub fn table() -> Vec<Route> {
         // A tab posts only to the topic stores.
         Route::get("/api/stores/{store}/objects", Scope::Box, stores::objects),
         Route::post("/api/stores/{store}/objects", Scope::Box, stores::take),
+        Route::get("/api/stores/inbox/letters", Scope::Box, letters::opening),
+        Route::post("/api/stores/inbox/letters", Scope::Box, letters::exchange),
         Route::get("/api/stores/{store}/content", Scope::Box, stores::content),
         Route::get("/api/stores/lines/skeleton", Scope::Box, stores::skeleton),
         Route::get(

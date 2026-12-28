@@ -136,6 +136,10 @@ path = "tests/plugin.rs"
 test = false
 
 [dev-dependencies]
+prosopon.workspace = true
+prosopon-store.workspace = true
+viewtree.workspace = true
+suzatary-taps.workspace = true
 prodrome_tags.workspace = true
 # Programs a test makes and runs, never executing a file its process wrote.
 suzatary-testkit = { path = "../testkit" }

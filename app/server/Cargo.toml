@@ -12,6 +12,10 @@ name = "suzatary_server"
 path = "src/lib.rs"
 
 [dependencies]
+prosopon-store.workspace = true
+viewtree.workspace = true
+suzatary-taps.workspace = true
+prodrome_dag.workspace = true
 prodrome_data.workspace = true
 prodrome_store.workspace = true
 suzatary-base.workspace = true
@@ -71,7 +75,6 @@ fixture = []
 
 [dev-dependencies]
 prodrome_json.workspace = true
-prodrome_dag.workspace = true
 prodrome_term.workspace = true
 prodrome_todo.workspace = true
 suzatary-server = { path = ".", features = ["nothing"] }

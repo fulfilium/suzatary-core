@@ -1,6 +1,6 @@
 //! What the box answers from itself: documents on disk replaced whole (`docs`) and the stores
 //! kept as them (uploads, blobs, texts and their keys, the upload index, requests, pairing,
-//! epochs, frontiers, the triage's state and pulse, health registers, what each phone app
+//! epochs, frontiers, the Inbox's snapshots, the triage's state and pulse, health registers, what each phone app
 //! last said), a PDF's text
 //! (`pdftotext`), the system clock, the manuals and tailscaled's whois.
 
@@ -9,6 +9,7 @@
 pub mod attachments;
 pub mod blobs;
 pub mod clock;
+pub mod covers;
 pub mod docs;
 pub mod epochs;
 pub mod frontiers;

@@ -16,7 +16,7 @@ use suzatary_digest::secretary::compacting::Compacting;
 use suzatary_io_chains::objects::Objects;
 use suzatary_io_local::model_health::Answered;
 use suzatary_io_local::requests::Requests;
-use suzatary_io_local::{epochs, frontiers};
+use suzatary_io_local::{covers, epochs, frontiers};
 use suzatary_plugin::Effects;
 use suzatary_server::gate::{self, Door};
 
@@ -165,6 +165,7 @@ pub(crate) async fn listen(
         Arc::new(epochs::open(instance.paths.epochs.clone())),
         Arc::new(frontiers::open(instance.paths.frontiers.clone())),
     )
+    .with_covers(covers::open(instance.paths.covers.clone()))
     .with_sign_ins(serving.signing, serving.verify)
     .with_entering(entering(instance, serving.signs_in))
     .with_noticing(noticing);

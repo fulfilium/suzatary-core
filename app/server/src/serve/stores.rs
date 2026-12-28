@@ -183,6 +183,34 @@ fn beside<B: Beside>(literals: &Literals) -> Result<B, Refusal> {
     B::parse(&literals.keys).map_err(Refusal::unprocessable)
 }
 
+/// The taps of `posted`, each to the door of the Inbox.
+pub(super) fn take_taps(
+    state: &super::State,
+    writer: routes::Writer<'_>,
+    posted: &routes::Posted<'_>,
+) -> Result<ReceiptPayload, Refusal> {
+    let secretary = &state.first.caps.secretary;
+    let seats = routes::Beside {
+        posted: &(),
+        keep: &|_: &[Hash]| Ok(()),
+        world: writer.root,
+    };
+    let recording = routes::Recording {
+        asks: &*state.asks,
+        at: secretary.clock.now(),
+    };
+    let receipt = routes::receive_changes(
+        secretary.inbox,
+        posted,
+        &seats,
+        state.books(),
+        writer,
+        recording,
+    )?;
+    state.tapped();
+    Ok(receipt)
+}
+
 /// `POST /api/stores/<store>/objects`: each change taken only beside a trusted signature and where
 /// the rule its row names takes it; the lines keep a taken line's keys before they take the line,
 /// and no key of a line they refuse.
@@ -206,15 +234,8 @@ pub(crate) fn take(
     let nothing = |_: &[Hash]| Ok(());
     match call.params.0 {
         WrittenName::Inbox => {
-            let seats = routes::Beside {
-                posted: &keyless()?,
-                keep: &nothing,
-                world: &call.chain.policy.root,
-            };
-            let inbox = caps.secretary.inbox;
-            let receipt = routes::receive_changes(inbox, posted, &seats, books, writer, recording)?;
-            call.state.tapped();
-            Ok(receipt)
+            keyless()?;
+            take_taps(&call.state, writer, posted)
         }
         WrittenName::Lines => take_lines(call, books, writer, recording),
         WrittenName::Topics => {
