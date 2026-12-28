@@ -290,8 +290,8 @@ footer {
   margin-top: 0;
 }
 
-/* A link or a quiet control a finger presses is 44 px tall however small words: an answer's Copy and Reply. A hash link stands in a sentence's line,
-   so it reaches the height with padding its negative margin gives back, and
+/* A link or a quiet control a finger presses is 44 px tall however small its words: an answer's Copy and Reply. A
+   hash link stands in a sentence's line, so it reaches the height with padding its negative margin gives back, and
    the line keeps its own height. */
 .copyanswer,
 .turnreply {
@@ -312,6 +312,8 @@ footer {
 #strip {
   min-height: var(--strip);
   margin-inline: calc(-1 * var(--gutter));
+  padding-top: env(safe-area-inset-top);
+  background: var(--ground);
   position: sticky;
   top: 0;
   z-index: 20;
@@ -319,6 +321,53 @@ footer {
 
 #strip > .prosopon-topped {
   min-height: 0;
+}
+
+/* ⚠️ UNTIL THE LIBRARY'S BAR TAKES ITS COLUMNS FROM ITS APP: "Conversations" is cut in the library's column on a
+   phone, and nine tabs do not fit in the one it has for them. The ends are as wide as their longest words, so the
+   window's width alone places everything. */
+#strip .prosopon-topline-line {
+  --back: 8.25rem;
+  --door: 5rem;
+  grid-template-columns: var(--back) minmax(0, 1fr) var(--door);
+}
+
+/* A phone's tabs stand at its foot, so their row holds nothing. */
+#strip .prosopon-topline-tabs {
+  margin-block: 0;
+}
+
+@media (min-width: 62rem) {
+  #strip .prosopon-topline > * {
+    --prosopon-wide: 100%;
+  }
+
+  /* The middle is a box at the right of the room the tabs leave, so a count on a tab does not move it. */
+  #strip .prosopon-topline-line {
+    grid-template-columns: var(--back) max-content minmax(0, 1fr) var(--door);
+  }
+
+  #strip .prosopon-news {
+    justify-self: end;
+    width: min(100%, 15rem);
+  }
+
+  /* The panel opens under the middle, so it covers no more of the page than its words need. */
+  #strip .prosopon-sheet-layer[data-edge="head"] > .prosopon-sheet {
+    max-width: 30rem;
+    margin-inline-end: var(--gutter);
+  }
+}
+
+/* The way back keeps its glyph alone where the tabs would leave the middle no room. Its name is still read aloud. */
+@media (min-width: 62rem) and (width < 66.25rem) {
+  #strip .prosopon-topline-line {
+    --back: var(--tap);
+  }
+
+  #strip .prosopon-topline-way > .prosopon-button {
+    text-overflow: clip;
+  }
 }
 
 #strip > .prosopon-topped > .prosopon-shell {
