@@ -22,6 +22,7 @@ mod destination;
 pub mod digest;
 mod dock;
 mod editing;
+mod elsewhere;
 mod erasure;
 pub mod form;
 mod forms;
