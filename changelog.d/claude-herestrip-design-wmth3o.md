@@ -7,3 +7,4 @@
 ### Fixed
 - Opening one todo draws no line around the whole page.
 - The handle between two pages in a wide window is a small bar under the pointer, not a filled square.
+- A question you sent just before you closed a window is sent by the other open window.

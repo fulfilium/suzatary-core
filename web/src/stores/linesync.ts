@@ -73,8 +73,8 @@ export namespace linesync {
     // held, where the row was not kept. The caller holds the device's lock.
     readonly ownTaken: (record: Uint8Array) => Promise<void>
     // The device's row read again into the core and settled, in this tab's lane, after another tab of the device
-    // kept a line in it: whether it brought anything this tab did not hold.
-    readonly ownHeard: () => Promise<boolean>
+    // kept a line in it.
+    readonly ownHeard: () => Promise<void>
     // The row read into the core alone, its records then its acts, by a caller that holds the device's lock (a seal),
     // outside this tab's lane: it waits for nothing the lane runs (a pull over a slow network), and settles nothing.
     readonly ownNow: () => Promise<void>
@@ -200,7 +200,6 @@ export namespace linesync {
     // What a reading of the row moved, to publish once: the conversations its records and its acts moved, and whether
     // it brought a record this tab did not hold, or an answer above the one it held.
     type Reading = { readonly moved: readonly MovedLines[]; readonly fresh: boolean }
-    const NONE: Reading = { moved: [], fresh: false }
     // This tab's core as the row sees it: the records taken, then the acts, in one turn.
     const core: ownlines.Core<Reading> = {
       take: (records, acted) => {
@@ -236,30 +235,29 @@ export namespace linesync {
       excluded.told(excluded.NONE, [], [{ type: "Word", chain: KEPT, why: `this device could not let go of the own lines it no longer needs (${why}); it tries again at the next sync` }]),
     )
     // A reading's moves heard together, none where it changed nothing.
-    const heard = (taken: Reading): Reading => {
+    const heard = (taken: Reading): void => {
       const all = taken.moved
       if (taken.fresh || all.some(m => m === "All" || m.length > 0)) fx.moved(all.some(m => m === "All") ? "All" : [...new Set(all.flatMap(m => (m === "All" ? [] : m)))])
-      return taken
     }
     // What a reading brought; a row that does not read said, the records' and the acts' each.
-    const published = (reading: lo.Settled<ownlines.Reading<Reading>>): Reading => {
+    const published = (reading: lo.Settled<ownlines.Reading<Reading>>): void => {
       if (reading.type === "Error") {
         fx.told(`own/${KEPT}`, copies.unread(NAME, `this tab's own lines do not read (${reading.e}); they stay on the device untouched`))
-        return NONE
+        return
       }
       actsUnread(reading.v.acts)
-      return heard(reading.v.taken)
+      heard(reading.v.taken)
     }
     // The device's row of own lines read into the core and settled, whole under the device's lock: on every load,
     // whatever form the log was of, so no unsent line is dropped with it; on a landing, which may bring a taken line's
     // keys; and on another tab's wake. Its reading is published whatever the cleanup did, and a cleanup that failed is
-    // said, and done at the next settle. Whether it brought anything new.
-    const ownRead = async (): Promise<boolean> => {
-      if (!idb.available()) return false
+    // said, and done at the next settle.
+    const ownRead = async (): Promise<void> => {
+      if (!idb.available()) return
       const keepTaken = (): Promise<void> => content.keepOwn(CONTENT, d.orThrow("own lines the box took", held.own_taken(), d.arr(answers.WrittenObject)))
       const settled = await ownlines.settle(rules, core, keepTaken)
       cleanupFailed(settled.cleanup)
-      return published(settled.reading).fresh
+      published(settled.reading)
     }
     const ownNow = async (): Promise<void> => {
       if (!idb.available()) return
@@ -315,7 +313,7 @@ export namespace linesync {
             await purge(turn)
             await ownRead()
           },
-          restored: async () => void (await ownRead()),
+          restored: ownRead,
           // A reading that says whether a pull has ended whole reads differently once one has.
           firstWhole: () => fx.moved("All"),
           replaced: () => void (titlesOwed = true),

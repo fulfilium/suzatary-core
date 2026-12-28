@@ -348,9 +348,9 @@ export namespace storeset {
     const ended = (at: decisions.Place): void => void handOver(at).catch(() => {})
     decided.due(ended)
     const released = (): Promise<void> => decided.release().then(ats => ats.forEach(ended))
-    // A line another tab kept is handed over here too (the box answers `already` to the second), only when the row
-    // brought something new.
-    ownlines.heard(() => void lines.ownHeard().then(fresh => (fresh ? writes.handOver("lines") : undefined)).catch(failed("lines")))
+    // A line another tab kept is a move of the lines here, so it is handed over here too (the box answers `already` to
+    // the second).
+    ownlines.heard(() => void lines.ownHeard().catch(failed("lines")))
     // Every other hand-over of the lines reads the device's row first, so a missed wake waits for no load.
     const handOverLines = (): Promise<void> => lines.ownHeard().then(() => writes.handOver("lines"))
 
