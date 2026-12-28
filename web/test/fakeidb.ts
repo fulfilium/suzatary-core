@@ -134,7 +134,8 @@ export const fakeIndexedDB = (): Fake => {
           const keyOf = (v: unknown, k?: string): string => k ?? String((v as Record<string, unknown>)[path ?? ""])
           return {
             // Each row in key order, one success each, then a last with no cursor; the rows as they stood when opened.
-            // The transaction stays open until the last. A row the cursor is at may be deleted through it.
+            // The transaction stays open until the last. A row the cursor is at may be deleted or
+            // written again through it.
             openCursor: (k?: Key) => {
               asked = true
               open += 1
@@ -151,6 +152,7 @@ export const fakeIndexedDB = (): Fake => {
                       value: rows[at],
                       continue: () => void ((at += 1), later(step)),
                       delete: () => ((deletes += 1), void staged().delete(key)),
+                      update: (v: unknown) => void staged().set(key, structuredClone(v)),
                     }
                     return r.onsuccess?.()
                   }
@@ -201,7 +203,9 @@ export const fakeIndexedDB = (): Fake => {
       createObjectStore: (n: string, o?: { keyPath?: string }) => {
         d.stores.set(n, new Map())
         if (o?.keyPath !== undefined) d.paths.set(n, o.keyPath)
-        return { createIndex: () => {} }
+        // Its rows are written through the version change that makes it.
+        const put = (v: unknown, k?: string): Req => transaction(n, "versionchange").objectStore().put(v, k)
+        return { createIndex: () => {}, put }
       },
       deleteObjectStore: (n: string) => void d.stores.delete(n),
       close: () => {},
