@@ -54,6 +54,7 @@ import { percent } from "./view/format";
 import desk from "./shell/desk";
 import { elsewhere, ensureFold, foldHeld, foldWhere, forgetChainReplica, refetchFold, resetChain, restoreChain, restoreFold, shellAsksAfter, heldWrites, readHeld, readUnsent, saidLate, watchHeld, signingHere, owed, sync, unsent, watchOthers, watchReplica, watchUnsent } from "./stores/sync";
 import signer from "./stores/signer";
+import copies from "./stores/copies";
 import http from "./wire/http";
 import * as box from "./wire/box";
 import clock from "./algebra/clock";
@@ -216,8 +217,7 @@ const back = async (to: string): Promise<void> => {
   address.back(to);
 };
 
-// The copies being read again from nothing, by reader: `chain/<name>` for a todo chain, `store/<name>` for a store of
-// objects.
+// The copies being read again from nothing, by the key a reading's row names it by (`stores/copies.ts`).
 const resetting = new Set<string>();
 const reset = async (copy: string): Promise<void> => {
   const named = storesync.named(copy);
@@ -438,7 +438,7 @@ let lines: readonly BarLine[] = [];
 const leftThings = (chain: string): StripLeft[] =>
   readings.left().notices.map((n): StripLeft => {
     if (n.type === "Told") return n;
-    const drops = n.copy === `chain/${chain}` ? unsent().losses.length : null;
+    const drops = n.copy === copies.kept(copies.chain(chain)) ? unsent().losses.length : null;
     if (n.type === "Reset") return { type: "Unread", copy: n.copy, words: n.words, drops, reset: resetting.has(n.copy) ? "running" : "offered" };
     return { ...n, words: unsent().refused.find((r) => r.name === n.name)?.words ?? null, drops };
   });

@@ -46,6 +46,7 @@ import {
   thirtyOf,
 } from "./core"
 import chainsync from "./chainsync"
+import copies from "./copies"
 import literals from "./literals"
 import type decisions from "./decisions"
 import excluded from "./excluded"
@@ -257,7 +258,7 @@ export namespace questions {
       const changed = movedIn(session, held.map((c): readonly [string, number] => [c.name, c.store.version()]))
       for (const c of held) {
         if (!changed.includes(c.name)) continue
-        told(`chain/${c.name}`, holdIn(set, c.name, c.store))
+        told(copies.kept(copies.chain(c.name)), holdIn(set, c.name, c.store))
         session.kept(c.name, c.store.version())
       }
     }
