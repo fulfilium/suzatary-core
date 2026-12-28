@@ -4680,49 +4680,6 @@ pub fn listing(base: &str) -> serde_json::Value {
     .expect("a payload prints")
 }
 
-/// The chains the deployment serves (`/api/me`'s list), pulled by skeleton and content as a tab's
-/// replicas pull them: the set a proposal is priced through.
-pub fn chains_read(base: &str) -> suzatary_signatures::chain_set::Read {
-    let mut me = get(&format!("{base}/api/me"));
-    assert_eq!(status(&me), 200, "the box says what it serves");
-    let served: Vec<String> = body_json(&mut me)["chains"]
-        .as_array()
-        .expect("chains")
-        .iter()
-        .map(|name| name.as_str().expect("a name").to_owned())
-        .collect();
-    let held: Vec<_> = served
-        .iter()
-        .map(|name| {
-            let (last, prints) = fetched(base, &format!("/api/{name}"));
-            let untrusted = prodrome_data::policy::Untrusted::of(
-                last["untrusted"]
-                    .as_array()
-                    .expect("untrusted")
-                    .iter()
-                    .map(|actor| {
-                        prodrome_data::event::Actor::new(actor.as_str().expect("a name"))
-                            .expect("an actor")
-                    }),
-            );
-            (
-                suzatary_base::chains::ChainName::new(name).expect("a slug"),
-                untrusted,
-                prodrome_dag::dag::Dag::from_prints(
-                    &chain_vocabulary(),
-                    prints.into_iter().map(|(name, bytes)| (name, Ok(bytes))),
-                    prodrome_data::husk::Sender::Stranger,
-                )
-                .objects()
-                .clone()
-                .into_iter()
-                .collect(),
-            )
-        })
-        .collect();
-    suzatary_signatures::chain_set::Read::of_objects(held)
-}
-
 pub fn inbox_listing(base: &str, at: &str) -> Vec<serde_json::Value> {
     let (inbox, _) = replicas(base);
     let at = prodrome_data::instant::datetime_of(
