@@ -275,7 +275,6 @@ pub(crate) fn of_steps(id: &ConversationId, lines: &[Line<'_>]) -> Outline {
         Some(_) | None => return Err(NotAConversation::Unopened(id.clone())),
     };
     let mut title = opening;
-    let mut answer = AnswerState::Settled;
     let mut proposed: Vec<Proposed> = Vec::new();
     let mut turns: Vec<(Datetime, &Step, &Hash)> = Vec::new();
     let mut aside: BTreeSet<usize> = BTreeSet::new();
@@ -285,9 +284,6 @@ pub(crate) fn of_steps(id: &ConversationId, lines: &[Line<'_>]) -> Outline {
     for (place, line) in ordered {
         match line.step {
             Step::Asks | Step::Edits | Step::Noted | Step::Acts | Step::Answers | Step::Works => {
-                if matches!(line.step, Step::Acts | Step::Answers) {
-                    answer = AnswerState::Settled;
-                }
                 turn_at[place] = Some(turns.len());
                 turns.push((line.at, line.step, line.name));
             }
@@ -324,8 +320,7 @@ pub(crate) fn of_steps(id: &ConversationId, lines: &[Line<'_>]) -> Outline {
                     erasures.entry(key.clone()).or_default().insert(*line.name);
                 }
             }
-            Step::Began { .. } => answer = AnswerState::Writing,
-            Step::Opened { .. } | Step::Still | Step::Coding { .. } => {}
+            Step::Opened { .. } | Step::Still | Step::Coding { .. } | Step::Began { .. } => {}
         }
     }
     let keys = lines
@@ -340,7 +335,7 @@ pub(crate) fn of_steps(id: &ConversationId, lines: &[Line<'_>]) -> Outline {
         latest: lines
             .iter()
             .fold(opened, |latest, line| latest.max(line.at)),
-        answer,
+        answer: answer(order.iter().map(|(at, _)| lines[*at].step)),
         kind,
         title: *title,
         said: turns.iter().map(|(at, _, _)| *at).collect(),
@@ -353,6 +348,27 @@ pub(crate) fn of_steps(id: &ConversationId, lines: &[Line<'_>]) -> Outline {
         keys,
         reseals,
         erasures,
+    })
+}
+
+/// Whether a round is open after `steps`: one opens it, and an answer or an act ends it.
+fn answer<'a>(steps: impl Iterator<Item = &'a Step>) -> AnswerState {
+    steps.fold(AnswerState::Settled, |state, step| match step {
+        Step::Began { .. } => AnswerState::Writing,
+        Step::Acts | Step::Answers => AnswerState::Settled,
+        Step::Opened { .. }
+        | Step::Asks
+        | Step::Edits
+        | Step::Noted
+        | Step::Works
+        | Step::Still
+        | Step::Coding { .. }
+        | Step::Rewound { .. }
+        | Step::Again { .. }
+        | Step::Proposed
+        | Step::Titled
+        | Step::Resealed { .. }
+        | Step::Erased { .. } => state,
     })
 }
 
