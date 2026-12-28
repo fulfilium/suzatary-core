@@ -72,76 +72,65 @@
     "type": "Val",
     "v": {
      "body": {
-      "held": [
-       "life",
-       "suzatary"
-      ],
-      "payload": {
-       "at": "2026-11-06T14:10:52.029000",
-       "failed": [],
-       "proposals": [
-        {
-         "asked": "proposal:setup/1",
-         "at": "2026-11-06T14:08:55.008503",
-         "by": {
-          "kind": "box"
-         },
-         "headline": "authorise ada-work@example.test to send mail (SMTP)",
-         "id": "p395ca1736a9b4155db55fb63c12342a0",
-         "serves": null,
-         "state": {
-          "kind": "open"
-         },
-         "value": "absent",
-         "why": "Ada-work@example.test reads its mail and holds no sign-in to send it."
+      "at": "2026-11-06T14:10:52.029000",
+      "proposals": [
+       {
+        "asked": "proposal:setup/1",
+        "at": "2026-11-06T14:08:55.008503",
+        "by": {
+         "kind": "box"
         },
-        {
-         "asked": "proposal:setup/0",
-         "at": "2026-11-06T14:08:55.008503",
-         "by": {
-          "kind": "setup"
-         },
-         "headline": "store your Work calendar's secret link (the ics plugin's link reads it)",
-         "id": "p904be4fa69477f397292201b25a6870e",
-         "serves": null,
-         "state": {
-          "kind": "open"
-         },
-         "value": "absent",
-         "why": "Nothing is stored for it yet, so what needs it cannot work."
+        "headline": "authorise ada-work@example.test to send mail (SMTP)",
+        "id": "p395ca1736a9b4155db55fb63c12342a0",
+        "serves": null,
+        "state": {
+         "kind": "open"
         },
-        {
-         "asked": "proposal:setup/2",
-         "at": "2026-11-06T14:08:55.246647",
-         "by": {
-          "kind": "box"
-         },
-         "headline": "remove your Work calendar: one link for the calendar goes from the instance file, and its todos, cards and conversations stay",
-         "id": "p1e71e1724ae3c00a041bcd30378d961d",
-         "serves": null,
-         "state": {
-          "kind": "open"
-         },
-         "value": "absent",
-         "why": "Your Work calendar synced last at 2026-10-08 09:00 UTC and holds nothing within 90 days of today."
+        "why": "Ada-work@example.test reads its mail and holds no sign-in to send it."
+       },
+       {
+        "asked": "proposal:setup/0",
+        "at": "2026-11-06T14:08:55.008503",
+        "by": {
+         "kind": "setup"
         },
-        {
-         "asked": "proposal:setup/3",
-         "at": "2026-11-06T14:10:51.753276",
-         "by": {
-          "kind": "box"
-         },
-         "headline": "let the calendar reach https://cal.example.test",
-         "id": "p52b03b7805f2b73d707601585ba6e637",
-         "serves": null,
-         "state": {
-          "kind": "open"
-         },
-         "value": "absent",
-         "why": "The link is served from https://cal.example.test, which the calendar may not reach yet."
-        }
-       ]
-      }
+        "headline": "store your Work calendar's secret link (the ics plugin's link reads it)",
+        "id": "p904be4fa69477f397292201b25a6870e",
+        "serves": null,
+        "state": {
+         "kind": "open"
+        },
+        "why": "Nothing is stored for it yet, so what needs it cannot work."
+       },
+       {
+        "asked": "proposal:setup/2",
+        "at": "2026-11-06T14:08:55.246647",
+        "by": {
+         "kind": "box"
+        },
+        "headline": "remove your Work calendar: one link for the calendar goes from the instance file, and its todos, cards and conversations stay",
+        "id": "p1e71e1724ae3c00a041bcd30378d961d",
+        "serves": null,
+        "state": {
+         "kind": "open"
+        },
+        "why": "Your Work calendar synced last at 2026-10-08 09:00 UTC and holds nothing within 90 days of today."
+       },
+       {
+        "asked": "proposal:setup/3",
+        "at": "2026-11-06T14:10:51.753276",
+        "by": {
+         "kind": "box"
+        },
+        "headline": "let the calendar reach https://cal.example.test",
+        "id": "p52b03b7805f2b73d707601585ba6e637",
+        "serves": null,
+        "state": {
+         "kind": "open"
+        },
+        "why": "The link is served from https://cal.example.test, which the calendar may not reach yet."
+       }
+      ]
      },
      "type": "Done"
     }
@@ -312,7 +301,7 @@
        }
       ],
       "push": {
-        "type": "NoPlugin"
+       "type": "NoPlugin"
       },
       "offers": [
        {
@@ -357,266 +346,278 @@
      "body": {
       "proposals": [
        {
-        "act": {
-         "found": "In your calendar's settings, copy its secret address in iCal format (a link ending in .ics). A Google account's calendars need no link: connect the account itself, which reads them through Google's own API.",
-         "kind": "secret",
-         "label": "your Work calendar's secret link",
-         "link": null
-        },
-        "announced": null,
-        "at": "2026-11-06T14:08:55.008503",
-        "card": {
-         "answers": [
-          {
-           "asks": "value",
-           "input": "Your Work calendar's secret link",
-           "label": "Try again",
-           "verb": "store"
-          }
-         ],
-         "body": "",
-         "by": {
-          "kind": "setup"
+        "row": {
+         "act": {
+          "found": "In your calendar's settings, copy its secret address in iCal format (a link ending in .ics). A Google account's calendars need no link: connect the account itself, which reads them through Google's own API.",
+          "kind": "secret",
+          "label": "your Work calendar's secret link",
+          "link": null
          },
-         "failed": "Not done",
-         "fields": [],
-         "files": [],
-         "link": null,
-         "problem": "",
-         "reaches": {
-          "kind": "nobody"
+         "announced": null,
+         "at": "2026-11-06T14:08:55.008503",
+         "card": {
+          "answers": [
+           {
+            "asks": "value",
+            "input": "Your Work calendar's secret link",
+            "label": "Try again",
+            "verb": "store"
+           }
+          ],
+          "body": "",
+          "by": {
+           "kind": "setup"
+          },
+          "failed": "Not done",
+          "fields": [],
+          "files": [],
+          "link": null,
+          "problem": "",
+          "reaches": {
+           "kind": "nobody"
+          },
+          "readonly": "This device can read this but not store it. Use one of your own devices.",
+          "rows": [],
+          "sentence": "In your calendar's settings, copy its secret address in iCal format (a link ending in .ics). A Google account's calendars need no link: connect the account itself, which reads them through Google's own API.",
+          "title": "Store your Work calendar's secret link",
+          "uncertain": "It may have gone through; it is never done again."
          },
-         "readonly": "This device can read this but not store it. Use one of your own devices.",
-         "rows": [],
-         "sentence": "In your calendar's settings, copy its secret address in iCal format (a link ending in .ics). A Google account's calendars need no link: connect the account itself, which reads them through Google's own API.",
-         "title": "Store your Work calendar's secret link",
-         "uncertain": "It may have gone through; it is never done again."
-        },
-        "coding": null,
-        "decided": {
-         "kind": "undecided"
-        },
-        "index": 0,
-        "outcome": "first allow https://cal.example.test: the link is served from there, which the ics plugin may not reach yet, so nothing was stored",
-        "over": [
+         "coding": null,
+         "decided": {
+          "kind": "undecided"
+         },
+         "index": 0,
+         "outcome": "first allow https://cal.example.test: the link is served from there, which the ics plugin may not reach yet, so nothing was stored",
+         "over": [
           "o0"
-        ],
-        "proposal": "p0",
-        "revises": null,
-        "sources": [
-         "proposal:setup/0"
-        ],
-        "state": "failed",
-        "tries": 1,
-        "turn": 1,
-        "why": "Nothing is stored for it yet, so what needs it cannot work."
+         ],
+         "proposal": "p0",
+         "revises": null,
+         "sources": [
+          "proposal:setup/0"
+         ],
+         "state": "failed",
+         "tries": 1,
+         "turn": 1,
+         "why": "Nothing is stored for it yet, so what needs it cannot work."
+        },
+        "value": null
        },
        {
-        "act": {
-         "account": "ada-work@example.test",
-         "kind": "auth_send",
-         "sentence": "authorise ada-work@example.test to send mail (SMTP)"
-        },
-        "announced": null,
-        "at": "2026-11-06T14:08:55.008503",
-        "card": {
-         "answers": [
-          {
-           "asks": "confirm",
-           "label": "Sign in to send",
-           "question": "Sign ada-work@example.test in to send mail? The box shows a code to enter on Microsoft's page; reading is not touched.",
-           "verb": "run",
-           "yes": "Yes, sign in to send"
-          }
-         ],
-         "body": "",
-         "by": {
-          "kind": "box"
+        "row": {
+         "act": {
+          "account": "ada-work@example.test",
+          "kind": "auth_send",
+          "sentence": "authorise ada-work@example.test to send mail (SMTP)"
          },
-         "failed": "Not done",
-         "fields": [
-          {
-           "label": "Account",
-           "value": "ada-work@example.test"
-          }
-         ],
-         "files": [],
-         "link": null,
-         "problem": "",
-         "reaches": {
-          "kind": "nobody"
+         "announced": null,
+         "at": "2026-11-06T14:08:55.008503",
+         "card": {
+          "answers": [
+           {
+            "asks": "confirm",
+            "label": "Sign in to send",
+            "question": "Sign ada-work@example.test in to send mail? The box shows a code to enter on Microsoft's page; reading is not touched.",
+            "verb": "run",
+            "yes": "Yes, sign in to send"
+           }
+          ],
+          "body": "",
+          "by": {
+           "kind": "box"
+          },
+          "failed": "Not done",
+          "fields": [
+           {
+            "label": "Account",
+            "value": "ada-work@example.test"
+           }
+          ],
+          "files": [],
+          "link": null,
+          "problem": "",
+          "reaches": {
+           "kind": "nobody"
+          },
+          "readonly": "This device can read this but not run it. Use one of your own devices.",
+          "rows": [],
+          "sentence": "Authorise ada-work@example.test to send mail (SMTP).",
+          "title": "Sign in to send",
+          "uncertain": "It may have gone through; it is never done again."
          },
-         "readonly": "This device can read this but not run it. Use one of your own devices.",
-         "rows": [],
-         "sentence": "Authorise ada-work@example.test to send mail (SMTP).",
-         "title": "Sign in to send",
-         "uncertain": "It may have gone through; it is never done again."
-        },
-        "coding": null,
-        "decided": {
-         "kind": "undecided"
-        },
-        "index": 1,
-        "outcome": "",
-        "over": [
+         "coding": null,
+         "decided": {
+          "kind": "undecided"
+         },
+         "index": 1,
+         "outcome": "",
+         "over": [
           "o0"
-        ],
-        "proposal": "p0",
-        "revises": null,
-        "sources": [
-         "proposal:setup/1"
-        ],
-        "state": "standing",
-        "tries": 0,
-        "turn": 2,
-        "why": "Ada-work@example.test reads its mail and holds no sign-in to send it."
+         ],
+         "proposal": "p0",
+         "revises": null,
+         "sources": [
+          "proposal:setup/1"
+         ],
+         "state": "standing",
+         "tries": 0,
+         "turn": 2,
+         "why": "Ada-work@example.test reads its mail and holds no sign-in to send it."
+        },
+        "value": null
        },
        {
-        "act": {
-         "cached": "nothing",
-         "connection": "your Work calendar",
-         "forgets": [
-          "your Work calendar's secret link"
-         ],
-         "kind": "disconnect",
-         "sentence": "remove your Work calendar: one link for the calendar goes from the instance file, and its todos, cards and conversations stay",
-         "writes": "one link for the calendar"
-        },
-        "announced": null,
-        "at": "2026-11-06T14:08:55.246647",
-        "card": {
-         "answers": [
-          {
-           "asks": "confirm",
-           "label": "Remove",
-           "question": "Remove it from the instance file?",
-           "verb": "remove",
-           "yes": "Yes, remove it"
-          }
-         ],
-         "body": "",
-         "by": {
-          "kind": "box"
+        "row": {
+         "act": {
+          "cached": "nothing",
+          "connection": "your Work calendar",
+          "forgets": [
+           "your Work calendar's secret link"
+          ],
+          "kind": "disconnect",
+          "sentence": "remove your Work calendar: one link for the calendar goes from the instance file, and its todos, cards and conversations stay",
+          "writes": "one link for the calendar"
          },
-         "failed": "Not done",
-         "fields": [
-          {
-           "label": "Connection",
-           "value": "your Work calendar"
+         "announced": null,
+         "at": "2026-11-06T14:08:55.246647",
+         "card": {
+          "answers": [
+           {
+            "asks": "confirm",
+            "label": "Remove",
+            "question": "Remove it from the instance file?",
+            "verb": "remove",
+            "yes": "Yes, remove it"
+           }
+          ],
+          "body": "",
+          "by": {
+           "kind": "box"
           },
-          {
-           "label": "It removes",
-           "value": "one link for the calendar"
+          "failed": "Not done",
+          "fields": [
+           {
+            "label": "Connection",
+            "value": "your Work calendar"
+           },
+           {
+            "label": "It removes",
+            "value": "one link for the calendar"
+           },
+           {
+            "label": "It forgets",
+            "value": "your Work calendar's secret link"
+           },
+           {
+            "label": "Stays",
+            "value": "Its todos, cards and conversations."
+           }
+          ],
+          "files": [],
+          "link": null,
+          "problem": "",
+          "reaches": {
+           "kind": "nobody"
           },
-          {
-           "label": "It forgets",
-           "value": "your Work calendar's secret link"
-          },
-          {
-           "label": "Stays",
-           "value": "Its todos, cards and conversations."
-          }
-         ],
-         "files": [],
-         "link": null,
-         "problem": "",
-         "reaches": {
-          "kind": "nobody"
+          "readonly": "This device can read this but not remove it. Use one of your own devices.",
+          "rows": [],
+          "sentence": "Remove your Work calendar: one link for the calendar goes from the instance file, and its todos, cards and conversations stay.",
+          "title": "Remove your Work calendar",
+          "uncertain": "It may have gone through; it is never done again."
          },
-         "readonly": "This device can read this but not remove it. Use one of your own devices.",
-         "rows": [],
-         "sentence": "Remove your Work calendar: one link for the calendar goes from the instance file, and its todos, cards and conversations stay.",
-         "title": "Remove your Work calendar",
-         "uncertain": "It may have gone through; it is never done again."
-        },
-        "coding": null,
-        "decided": {
-         "kind": "undecided"
-        },
-        "index": 2,
-        "outcome": "",
-        "over": [
+         "coding": null,
+         "decided": {
+          "kind": "undecided"
+         },
+         "index": 2,
+         "outcome": "",
+         "over": [
           "o0"
-        ],
-        "proposal": "p0",
-        "revises": null,
-        "sources": [
-         "proposal:setup/2"
-        ],
-        "state": "standing",
-        "tries": 0,
-        "turn": 3,
-        "why": "Your Work calendar synced last at 2026-10-08 09:00 UTC and holds nothing within 90 days of today."
+         ],
+         "proposal": "p0",
+         "revises": null,
+         "sources": [
+          "proposal:setup/2"
+         ],
+         "state": "standing",
+         "tries": 0,
+         "turn": 3,
+         "why": "Your Work calendar synced last at 2026-10-08 09:00 UTC and holds nothing within 90 days of today."
+        },
+        "value": null
        },
        {
-        "act": {
-         "called": "the calendar",
-         "kind": "grant",
-         "origin": "https://cal.example.test",
-         "plugin": "ics",
-         "sentence": "let the calendar reach https://cal.example.test"
-        },
-        "announced": null,
-        "at": "2026-11-06T14:10:51.753276",
-        "card": {
-         "answers": [
-          {
-           "asks": "confirm",
-           "label": "Allow",
-           "question": "Let the calendar fetch from https://cal.example.test?",
-           "verb": "allow",
-           "yes": "Yes, allow it"
-          }
-         ],
-         "body": "",
-         "by": {
-          "kind": "box"
+        "row": {
+         "act": {
+          "called": "the calendar",
+          "kind": "grant",
+          "origin": "https://cal.example.test",
+          "plugin": "ics",
+          "sentence": "let the calendar reach https://cal.example.test"
          },
-         "failed": "Not done",
-         "fields": [
-          {
-           "label": "Plugin",
-           "value": "ics"
+         "announced": null,
+         "at": "2026-11-06T14:10:51.753276",
+         "card": {
+          "answers": [
+           {
+            "asks": "confirm",
+            "label": "Allow",
+            "question": "Let the calendar fetch from https://cal.example.test?",
+            "verb": "allow",
+            "yes": "Yes, allow it"
+           }
+          ],
+          "body": "",
+          "by": {
+           "kind": "box"
           },
-          {
-           "label": "Address",
-           "value": "https://cal.example.test"
+          "failed": "Not done",
+          "fields": [
+           {
+            "label": "Plugin",
+            "value": "ics"
+           },
+           {
+            "label": "Address",
+            "value": "https://cal.example.test"
+           },
+           {
+            "label": "Then",
+            "value": "Set the link again in its card: nothing was stored while the address was not allowed."
+           }
+          ],
+          "files": [],
+          "link": null,
+          "problem": "",
+          "reaches": {
+           "kind": "nobody"
           },
-          {
-           "label": "Then",
-           "value": "Set the link again in its card: nothing was stored while the address was not allowed."
-          }
-         ],
-         "files": [],
-         "link": null,
-         "problem": "",
-         "reaches": {
-          "kind": "nobody"
+          "readonly": "This device can read this but not allow it. Use one of your own devices.",
+          "rows": [],
+          "sentence": "Let the calendar reach https://cal.example.test.",
+          "title": "Let the calendar reach a new address",
+          "uncertain": "It may have gone through; it is never done again."
          },
-         "readonly": "This device can read this but not allow it. Use one of your own devices.",
-         "rows": [],
-         "sentence": "Let the calendar reach https://cal.example.test.",
-         "title": "Let the calendar reach a new address",
-         "uncertain": "It may have gone through; it is never done again."
-        },
-        "coding": null,
-        "decided": {
-         "kind": "undecided"
-        },
-        "index": 3,
-        "outcome": "",
-        "over": [
+         "coding": null,
+         "decided": {
+          "kind": "undecided"
+         },
+         "index": 3,
+         "outcome": "",
+         "over": [
           "o0"
-        ],
-        "proposal": "p0",
-        "revises": null,
-        "sources": [
-         "proposal:setup/3"
-        ],
-        "state": "standing",
-        "tries": 0,
-        "turn": 4,
-        "why": "The link is served from https://cal.example.test, which the calendar may not reach yet."
+         ],
+         "proposal": "p0",
+         "revises": null,
+         "sources": [
+          "proposal:setup/3"
+         ],
+         "state": "standing",
+         "tries": 0,
+         "turn": 4,
+         "why": "The link is served from https://cal.example.test, which the calendar may not reach yet."
+        },
+        "value": null
        }
       ],
       "title": "Setup"
@@ -785,7 +786,7 @@
       }
      ],
      "push": {
-       "type": "NoPlugin"
+      "type": "NoPlugin"
      },
      "offers": [
       {

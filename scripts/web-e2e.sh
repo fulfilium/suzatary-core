@@ -309,6 +309,14 @@ cat > "$script" <<'SCRIPT'
     "reply": "{\"say\": \"Here is the reply.\", \"calls\": [{\"verb\": \"propose_email\", \"args\": {\"account\": \"her@example.invalid\", \"to\": \"counsel@example.test\", \"subject\": \"The third interleaved reply\", \"body\": \"One of three cards of three conversations, answered at the terminal.\", \"why\": \"Testing that a press lands on its own card among cards of several conversations.\", \"sources\": \"todo:life/file-permit\"}}]}"
   },
   {
+    "when": "propose the reply priced first",
+    "reply": "{\"say\": \"Here is the reply.\", \"calls\": [{\"verb\": \"propose_email\", \"args\": {\"account\": \"her@example.invalid\", \"to\": \"counsel@example.test\", \"subject\": \"The reply priced first\", \"body\": \"One of two cards, each priced by a todo of its own.\", \"why\": \"Testing that a price changed elsewhere waits for Show.\", \"sources\": \"todo:life/e2epricedfirst\", \"serves\": \"todo:life/e2epricedfirst\"}}]}"
+  },
+  {
+    "when": "propose the reply priced second",
+    "reply": "{\"say\": \"Here is the reply.\", \"calls\": [{\"verb\": \"propose_email\", \"args\": {\"account\": \"her@example.invalid\", \"to\": \"counsel@example.test\", \"subject\": \"The reply priced second\", \"body\": \"One of two cards, each priced by a todo of its own.\", \"why\": \"Testing that a price changed elsewhere waits for Show.\", \"sources\": \"todo:life/e2epricedsecond\", \"serves\": \"todo:life/e2epricedsecond\"}}]}"
+  },
+  {
     "when": "propose the reply that moves away",
     "reply": "{\"say\": \"Here is the reply.\", \"calls\": [{\"verb\": \"propose_email\", \"args\": {\"account\": \"her@example.invalid\", \"to\": \"counsel@example.test\", \"subject\": \"The reply that moves away\", \"body\": \"This card goes while another card is typed in.\", \"why\": \"Testing that typing stays in its own card when a card above it goes.\", \"sources\": \"todo:life/file-permit\"}}]}"
   },

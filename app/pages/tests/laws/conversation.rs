@@ -12,7 +12,7 @@ fn above(first: bool) -> Value {
 
 fn windowed() -> impl Strategy<Value = Value> {
     prop_oneof![
-        3 => (proptest::collection::vec(any::<bool>(), 0..5), conversation_cards("talk"), prop::sample::select(vec!["idle", "thinking"]), prop::sample::select(vec!["Asked", "Quiet", "Unheard"])).prop_flat_map(|(shape, cards, state, about)| {
+        3 => (proptest::collection::vec(any::<bool>(), 0..5), proposals(), prop::sample::select(vec!["idle", "thinking"]), prop::sample::select(vec!["Asked", "Quiet", "Unheard"])).prop_flat_map(|(shape, cards, state, about)| {
             let rows: Vec<_> = (0..shape.len()).map(turn_row).collect();
             rows.prop_map(move |turns| {
                 let rounds: Vec<Value> = (0..turns.len())
@@ -20,7 +20,7 @@ fn windowed() -> impl Strategy<Value = Value> {
                         "proposals": if i == 0 { json!([0, 1]) } else { json!([]) }, "earlier": [], "above": above(i == 0)}))
                     .collect();
                 let total = turns.len();
-                let mut c = cards.clone();
+                let mut c = json!({"title": "talk", "proposals": cards});
                 c["turns"] = json!(turns);
                 c["rounds"] = json!(rounds);
                 c["total"] = json!(total);

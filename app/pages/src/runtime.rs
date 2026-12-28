@@ -439,7 +439,7 @@ pub enum Body {
 pub enum Local {
     /// `null` when the browser answers nothing.
     Device,
-    /// Priced through every chain the tab holds (`InboxRead`).
+    /// Every proposal as this device's Inbox stands (`InboxProposalsPayload`).
     Proposals,
     /// As the box last folded it (`FoldPayload`).
     Decisions {
@@ -522,7 +522,7 @@ pub enum Nameable {
 #[allow(dead_code)]
 pub struct LocalAnswers {
     device: Option<crate::settings::ThisDevice>,
-    proposals: crate::waiting::InboxRead,
+    proposals: suzatary_topics::wire::topics::InboxProposalsPayload,
     decisions: suzatary_api::wire::FoldPayload,
     conversations: suzatary_topics::wire::topics::ConversationsPayload,
     search: suzatary_topics::wire::topics::SearchPayload,

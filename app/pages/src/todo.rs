@@ -22,7 +22,7 @@ use suzatary_todo::wire::todo::{
     Reverses, Rich,
 };
 use suzatary_topics::secretary::build;
-use suzatary_topics::wire::topics::InboxState;
+use suzatary_topics::wire::topics::{InboxProposalsPayload, InboxState};
 use ts_rs::TS;
 use viewtree::Attr::{Class, Data, Disabled, Href, Role, Title, Type};
 use viewtree::kit::Reading;
@@ -52,7 +52,6 @@ use crate::todoparts::{
     Acting, NEEDED_FIRST, Read, Standing, Undone, Verb, acts, begin, chips, conflicts, event_word,
     field_word, headline, is_open, kind, let_go, let_go_answered, markup, said, worded,
 };
-use crate::waiting::InboxRead;
 use crate::zone::{Offset, Today, minute, utc_ms};
 use prosopon::{Held, Slot, answered, hold, read, watch};
 use viewtree::Answer;
@@ -721,9 +720,8 @@ impl Model {
 
     fn proposals(&self, reading: Reading<Answer>) -> usize {
         let serves = self.reference();
-        match read::<InboxRead>(reading) {
+        match read::<InboxProposalsPayload>(reading) {
             Reading::Val { v } => v
-                .payload
                 .proposals
                 .iter()
                 .filter(|p| matches!(p.state, InboxState::Open {}))

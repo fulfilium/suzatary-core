@@ -53,7 +53,7 @@ const held = [...inbox, unread, resting]
 // The inbox `i` and the box's lines as the worker reads them.
 type Reading = { readonly p: Proposals; readonly lines: Lines }
 const answers = ({ p, lines }: Reading): unknown[] => [
-  inboxOf(p, box.at, box.memory, none),
+  inboxOf(p, box.at, box.memory),
   listingOf(lines, p, []).list,
   ...listingOf(lines, p, []).list.conversations.map(c => conversationOf(lines, p, c.id, {}, box.memory)),
   searchOf(lines, "deed", true),

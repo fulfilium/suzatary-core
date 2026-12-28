@@ -654,7 +654,7 @@ fn a_connect_card_names_the_origins_its_plugin_may_reach_now() {
         connection: calendar_named("Travel"),
     });
     let reach = "/proposals/0/act/reach";
-    let drawn_reach = "/answers/0/cards/proposals/0/act/reach";
+    let drawn_reach = "/answers/0/cards/proposals/0/row/act/reach";
     s.read(
         "the template's own origin",
         CONNECT,

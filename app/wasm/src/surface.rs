@@ -9,7 +9,7 @@ use ts_rs::TypeVisitor;
 
 use crate::{
     bars, chain, chains, decision, fetches, left_out, memo, object_rows, pulls, relist, seal,
-    secretary, seek, session, telling,
+    secretary, seek, telling,
 };
 
 /// What the core says to the tab as JSON, each with a decoder.
@@ -45,7 +45,6 @@ fn answers(visit: &mut impl TypeVisitor) {
     visit.visit::<secretary::WindowSaid<'static>>();
     visit.visit::<seek::Step>();
     visit.visit::<seek::Withheld>();
-    visit.visit::<session::Moved>();
     visit.visit::<telling::PostFailed>();
     visit.visit::<telling::ToTell>();
 }

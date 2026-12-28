@@ -9,8 +9,6 @@ use suzatary_conversations::secretary::store;
 use suzatary_inbox::wire::inbox::{Asker, Card, CodingSession, ProposedAct};
 use suzatary_memory::secretary::memory;
 use suzatary_memory::secretary::words;
-use suzatary_signatures::wire::signatures::FailedChain;
-use suzatary_todo::wire::todo::Fulfillment;
 
 /// The route's match over `Turn` has no wildcard.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, FromJson, TS)]
@@ -331,7 +329,6 @@ pub struct InboxProposal {
     pub by: Asker,
     pub why: String,
     pub state: InboxState,
-    pub value: Option<Fulfillment>,
     pub at: String,
 }
 
@@ -357,7 +354,6 @@ pub struct InboxProposalsPayload {
     pub at: String,
     /// Oldest first.
     pub proposals: Vec<InboxProposal>,
-    pub failed: Vec<FailedChain>,
 }
 
 /// `GET /api/secretary/conversations/<id>`, windowed and filtered; every index is absolute.

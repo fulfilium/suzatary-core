@@ -54,35 +54,26 @@ const linesOf = (c: readonly Named[], given: Record<string, string> = box.keys):
 }
 
 /** Every answer the box gave, read by the module from the inbox `i` and the lines `t`: the raw strings, so equal means byte for byte. */
-const read = (i: readonly Named[], t: Lines, held = chains): string[] => {
+const read = (i: readonly Named[], t: Lines): string[] => {
   const p = inboxStoreOf(new core.Proposals(), i)
-  const priced = new core.Chains()
   try {
-    holdAll(priced, held.map(c => heldChain(core, c.name, c.objects, c.untrusted)))
     const memory = JSON.stringify(box.memory)
     return [
-      ((r): string => {
-        try {
-          return new TextDecoder().decode(r.text)
-        } finally {
-          r.free()
-        }
-      })(p.inbox(box.at, priced, memory)),
+      p.inbox(box.at, memory),
       t.list(p),
       ...box.windows.map(w =>
         t.conversation(w.id, p, w.before ?? undefined, w.limit ?? undefined, w.about ?? undefined, w.memory ? memory : undefined)),
       ...box.searches.map(s => t.search(s.q, true)),
     ]
   } finally {
-    priced.free()
     p.free()
   }
 }
 
-const answers = (i: readonly Named[], c: readonly Named[], held = chains, given: Record<string, string> = box.keys): string[] => {
+const answers = (i: readonly Named[], c: readonly Named[], given: Record<string, string> = box.keys): string[] => {
   const t = linesOf(c, given)
   try {
-    return read(i, t, held)
+    return read(i, t)
   } finally {
     t.free()
   }
@@ -115,7 +106,7 @@ test("the module reads the box's objects as the box does, byte for byte", () => 
 })
 
 test("an erased slot reads as erased whatever key a tab still holds, and the tab forgets what the box's sweep does", () => {
-  assert.deepEqual(answers(inbox, conversations, chains, box.stale), expected, "a stale key opens nothing an erasure names")
+  assert.deepEqual(answers(inbox, conversations, box.stale), expected, "a stale key opens nothing an erasure names")
   for (const [given, owed] of [[box.stale, Object.keys(box.erased)], [box.keys, []]] as const) {
     // A tab whose pull handed it `given`, as a tab that pulled before the erasure holds its key.
     const lines = new core.Lines()
@@ -135,8 +126,7 @@ test("an erased slot reads as erased whatever key a tab still holds, and the tab
 test("a reading is a function of the object set: any order, any duplicate", () => {
   forAll(40, r => {
     const twice = (xs: readonly Named[]) => shuffled(r, [...xs, ...xs.filter(() => r.bool(0.3))])
-    const held = chains.map(c => ({ ...c, objects: twice(c.objects) }))
-    assert.deepEqual(answers(twice(inbox), twice(conversations), held), expected)
+    assert.deepEqual(answers(twice(inbox), twice(conversations)), expected)
   })
 })
 
@@ -179,30 +169,20 @@ test("two tabs that took the same objects in different rounds read alike", () =>
   })
 })
 
-test("a proposal is priced by the todo it serves, and by nothing where the tab holds no chain", () => {
-  const values = (held: typeof chains) =>
-    (JSON.parse(answers(inbox, conversations, held)[0] ?? "") as { proposals: { serves: string | null; value: unknown }[] }).proposals
-      .filter(p => p.serves !== null)
-      .map(p => p.value)
-  assert.ok(values(chains).length > 0 && values(chains).every(v => typeof v === "number"), "a served todo prices it")
-  assert.ok(values([]).every(v => v === "absent"), "a chain not held reads ∅")
-})
-
 test("the decoded readings are the wire's shapes", () => {
   const lines = linesOf(conversations)
   const p = inboxStoreOf(new core.Proposals(), inbox)
-  const held = holdAll(new core.Chains(), chains.map(c => heldChain(core, c.name, c.objects, c.untrusted)))
   const s = {
-    inbox: (at: string, memory: MemoryPayload | null, chains: typeof held): InboxProposalsPayload => JSON.parse(new TextDecoder().decode(inboxOf(p, at, memory, chains).text.bytes)),
+    inbox: (at: string, memory: MemoryPayload | null): InboxProposalsPayload => JSON.parse(new TextDecoder().decode(inboxOf(p, at, memory).bytes)),
     list: () => listingOf(lines, p, []).list,
     conversation: (id: string, w: Window, memory: MemoryPayload | null) => conversationOf(lines, p, id, w, memory),
   }
   try {
-    const listed = s.inbox(box.at, box.memory, held).proposals.map(p => p.headline)
+    const listed = s.inbox(box.at, box.memory).proposals.map(p => p.headline)
     assert.equal(listed.length, 5)
     assert.ok(listed.includes(`remember (person): ${box.memory.cards[0]?.fact}`), "a kept card's words")
     assert.ok(listed.includes("remember (person): its words are deleted"), "a dismissed card's are gone")
-    assert.ok(s.inbox(box.at, null, held).proposals.some(p => p.headline === "remember (person)"), "no memory, no words")
+    assert.ok(s.inbox(box.at, null).proposals.some(p => p.headline === "remember (person)"), "no memory, no words")
     assert.deepEqual(
       s.list().conversations.map(c => [c.id, c.words.held === "read" ? c.words.unplaced.length : c.words.held]),
       [["trains", 0], ["lagging", 2], ["about-the-deed", 0]],
@@ -225,7 +205,6 @@ test("the decoded readings are the wire's shapes", () => {
     assert.deepEqual(words(null), ["unread", "unread"], "and none without it")
     assert.throws(() => s.conversation("nowhere", {}, null), /no conversation named/)
   } finally {
-    held.free()
     p.free()
     lines.free()
   }

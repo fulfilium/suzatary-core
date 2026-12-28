@@ -17,7 +17,7 @@ import app from "../app/app"
 import inflight from "../app/inflight"
 import once from "../algebra/once"
 import sources from "../algebra/source"
-import type { ConversationsPayload, InboxProposalsPayload, MemoryPayload, ProposalRow, SearchPayload } from "../wire/generated/wire"
+import type { ConversationsPayload, DrawnCard, InboxProposalsPayload, MemoryPayload, SearchPayload } from "../wire/generated/wire"
 import type { Offset } from "../wire/generated/pages"
 import { measure } from "../prosopon/measure"
 import writes from "../prosopon/writes"
@@ -44,13 +44,13 @@ export namespace storesync {
 
   export const sync = (): Promise<void> => all().then(() => undefined)
 
-  // The Inbox's rows at `at` and the chains they were priced through, read from the inbox alone: it never pulls the lines.
-  export type Proposals = { readonly payload: InboxProposalsPayload; readonly held: readonly string[] }
-  export const proposals = (at: string, memory: MemoryPayload | null, lane: lanes.Lane): Promise<remote.Stood<text.Text<Proposals>>> =>
+  // Read from the inbox alone: it never pulls the lines.
+  export const proposals = (at: string, memory: MemoryPayload | null, lane: lanes.Lane): Promise<remote.Stood<text.Text<InboxProposalsPayload>>> =>
     chains.stood({ type: "Proposals", at, memory }, lane)
 
   // Cards the box drew, each with its tap as this tab's inbox holds it: a tap kept here and not yet taken is drawn so.
-  export const taps = (rows: readonly ProposalRow[], lane: lanes.Lane): Promise<remote.Stood<text.Text<readonly ProposalRow[]>>> => chains.stood({ type: "Taps", rows }, lane)
+  export const taps = (cards: readonly DrawnCard[], lane: lanes.Lane): Promise<remote.Stood<text.Text<readonly DrawnCard[]>>> =>
+    chains.stood({ type: "Taps", cards }, lane)
 
   // A decision the device could not make, let go: the card shows its buttons again.
   export const letGoRow = async (id: string): Promise<void> => void (await inflight.held(remote.ask({ type: "LetGoRow", id }, "Page")))
@@ -213,7 +213,7 @@ export namespace storesync {
       case "Unloaded":
         return fx.unloaded(s.why)
       case "Chain":
-        return heardChain(s.chain, s.box)
+        return heardChain(s.chain, s.box) === "Moved" ? chainMoves.tell() : undefined
       case "Heard":
         moved(s.store)
         return s.box === "Moved" ? boxMoves.tell() : undefined
@@ -269,6 +269,12 @@ export namespace storesync {
   // Who hears the box say other heads of a store than it said before.
   const boxMoves = sources.ears()
   export const watchBox = boxMoves.hear
+  // The same of a chain. A card the box draws carries the price of the todo it serves, so it hears both.
+  const chainMoves = sources.ears()
+  export const watchDrawn = (listener: () => void): (() => void) => {
+    const unhear = [watchBox(listener), chainMoves.hear(listener)]
+    return () => unhear.forEach(u => u())
+  }
 
   let moved: (name: stores.Name) => void = () => {}
 

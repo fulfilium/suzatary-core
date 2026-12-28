@@ -3814,7 +3814,7 @@ fn answer_of(status: u16, body: &serde_json::Value) -> ureq::http::Response<ureq
 }
 
 /// A conversation's cards as the box draws them, the indices separated by `.`; a refusal reads as
-/// a route's own does.
+/// a route's own does. Each comes with the price it was drawn at.
 fn drawn_cards(
     base: &str,
     id: &str,
@@ -3868,7 +3868,7 @@ fn card_acted(
         return route();
     };
     let card = match drawn_cards(base, id, index) {
-        Ok(cards) => cards["proposals"][0].clone(),
+        Ok(cards) => cards["proposals"][0]["row"].clone(),
         Err(refused) => return *refused,
     };
     let proposal = card["proposal"]
@@ -4038,7 +4038,7 @@ fn until_answered(
     let answered = || {
         if verb == "drop" {
             let now = drawn_cards(base, id, index).expect("the card draws");
-            now["proposals"][0]["coding"] != card["coding"]
+            now["proposals"][0]["row"]["coding"] != card["coding"]
         } else {
             let mut read = get(&format!("{base}/api/stores/inbox/skeleton"));
             tap::responses(&body_json(&mut read), proposal) != *before
@@ -4659,7 +4659,8 @@ pub fn reading(base: &str, id: &str, query: &[(&str, &str)]) -> serde_json::Valu
         let drawn = drawn_cards(base, id, &indices.join("."))
             .unwrap_or_else(|_| panic!("proposals {indices:?} draw"));
         let drawn = drawn["proposals"].clone();
-        for row in drawn.as_array().expect("rows") {
+        for card in drawn.as_array().expect("cards") {
+            let row = &card["row"];
             let at = proposals
                 .iter()
                 .position(|p| p["index"] == row["index"])
@@ -4679,63 +4680,18 @@ pub fn listing(base: &str) -> serde_json::Value {
     .expect("a payload prints")
 }
 
-/// The chains the deployment serves (`/api/me`'s list), pulled by skeleton and content as a tab's
-/// replicas pull them: the set a proposal is priced through.
-pub fn chains_read(base: &str) -> suzatary_signatures::chain_set::Read {
-    let mut me = get(&format!("{base}/api/me"));
-    assert_eq!(status(&me), 200, "the box says what it serves");
-    let served: Vec<String> = body_json(&mut me)["chains"]
-        .as_array()
-        .expect("chains")
-        .iter()
-        .map(|name| name.as_str().expect("a name").to_owned())
-        .collect();
-    let held: Vec<_> = served
-        .iter()
-        .map(|name| {
-            let (last, prints) = fetched(base, &format!("/api/{name}"));
-            let untrusted = prodrome_data::policy::Untrusted::of(
-                last["untrusted"]
-                    .as_array()
-                    .expect("untrusted")
-                    .iter()
-                    .map(|actor| {
-                        prodrome_data::event::Actor::new(actor.as_str().expect("a name"))
-                            .expect("an actor")
-                    }),
-            );
-            (
-                suzatary_base::chains::ChainName::new(name).expect("a slug"),
-                untrusted,
-                prodrome_dag::dag::Dag::from_prints(
-                    &chain_vocabulary(),
-                    prints.into_iter().map(|(name, bytes)| (name, Ok(bytes))),
-                    prodrome_data::husk::Sender::Stranger,
-                )
-                .objects()
-                .clone()
-                .into_iter()
-                .collect(),
-            )
-        })
-        .collect();
-    suzatary_signatures::chain_set::Read::of_objects(held)
-}
-
 pub fn inbox_listing(base: &str, at: &str) -> Vec<serde_json::Value> {
     let (inbox, _) = replicas(base);
     let at = prodrome_data::instant::datetime_of(
         prodrome_data::instant::parse_iso(at).expect("an instant"),
     )
     .expect("in range");
-    let read = chains_read(base);
-    let set = read.set(at);
     let mut memory = get(&format!("{base}/api/secretary/memory"));
     let memory: Option<suzatary_topics::wire::topics::MemoryPayload> =
         (status(&memory) == 200).then(|| memory.body_mut().read_json().expect("a memory"));
     serde_json::to_value(suzatary_topics::secretary::readings::inbox(
         &inbox,
-        &set,
+        at,
         memory.as_ref(),
     ))
     .expect("a payload prints")["proposals"]

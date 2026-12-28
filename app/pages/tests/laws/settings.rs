@@ -130,8 +130,7 @@ fn a_card_that_changes_asks_the_overview_again() {
         let mut r = row.clone();
         r["state"] = json!(state);
         r["outcome"] = json!(outcome);
-        let body = json!({"id": "setup", "title": "Setup", "model": "", "opened": "", "turns": [], "proposals": [r],
-            "unplaced": [], "state": "idle", "first": 0, "total": 0, "again": null});
+        let body = crate::cards::drawn_cards("Setup", &[(r, None)]);
         settings::Msg::Host(Box::new(Input::Held {
             whose: viewtree::Whose::Outside,
             at: None,
@@ -285,6 +284,7 @@ fn a_grant_taken_after_its_line_moved_still_sends_its_link_once_performed() {
         .as_array_mut()
         .expect("proposals")
         .iter_mut()
+        .map(|card| &mut card["row"])
         .filter(|row| row["act"]["kind"] == "grant")
     {
         row["state"] = "acted".into();
@@ -366,7 +366,7 @@ fn a_links_value_is_kept_until_its_card_asks_no_more() {
         .rfind(|one| one["ask"] == "rows:cards:setup")
         .expect("the rows were read");
     let mut stored = rows.clone();
-    let row = &mut stored["reading"]["v"]["body"]["proposals"][0];
+    let row = &mut stored["reading"]["v"]["body"]["proposals"][0]["row"];
     assert_eq!(row["act"]["kind"], "secret", "the link's own row");
     row["state"] = "acted".into();
     row["card"]["answers"] = json!([]);
@@ -423,16 +423,16 @@ fn what_this_tab_began_is_drawn_when_it_ends() {
             .clone()
     };
     let mut running = last("rows:cards:setup");
-    let row = &mut running["reading"]["v"]["body"]["proposals"][0];
+    let row = &mut running["reading"]["v"]["body"]["proposals"][0]["row"];
     let tries = row["tries"].as_u64().unwrap_or_default();
     row["state"] = "started".into();
     row["tries"] = (tries + 1).into();
     let mut done = running.clone();
-    let row = &mut done["reading"]["v"]["body"]["proposals"][0];
+    let row = &mut done["reading"]["v"]["body"]["proposals"][0]["row"];
     row["state"] = "acted".into();
     row["card"]["answers"] = json!([]);
     let mut failed = running.clone();
-    failed["reading"]["v"]["body"]["proposals"][0]["state"] = "failed".into();
+    failed["reading"]["v"]["body"]["proposals"][0]["row"]["state"] = "failed".into();
     let mut overview = last("overview");
     let groups = overview["reading"]["v"]["body"]["groups"].as_array_mut();
     for group in groups.expect("groups") {
@@ -557,10 +557,9 @@ proptest! {
             "ask": "setup",
             "offers": if offers { json!([{"template": "google", "group": "mail", "title": "a Google account"}]) } else { json!([]) },
             "push": {"type": "NoPlugin"}});
-        let rows = json!({"payload": {"at": "", "failed": [], "proposals": [{"id": "p1", "asked": "proposal:setup/1", "serves": null,
-            "headline": "", "by": {"kind": "setup"}, "why": "", "state": {"kind": "open"}, "value": null, "at": "2026-11-10T04:00:00"}]}, "held": []});
-        let body = json!({"id": "setup", "title": "Setup", "model": "", "opened": "", "turns": [], "proposals": [secret],
-            "unplaced": [], "state": "idle", "first": 0, "total": 0, "again": null});
+        let rows = json!({"at": "", "proposals": [{"id": "p1", "asked": "proposal:setup/1", "serves": null,
+            "headline": "", "by": {"kind": "setup"}, "why": "", "state": {"kind": "open"}, "at": "2026-11-10T04:00:00"}]});
+        let body = crate::cards::drawn_cards("Setup", &[(secret, None)]);
         let (mut m, _) = settings::Settings::init(settings::Flags { context: context(true), at: settings::Section::Top });
         settings::Settings::update(&mut m, held(settings::Hold::Overview, done(&overview(false))));
         let (mut painter, first) = viewtree::Painter::start(settings::Settings::view(&m));
@@ -677,7 +676,7 @@ fn the_code_a_sign_in_asks_for_is_drawn_at_once() {
     let mut before = recorded["before"].as_array().expect("inputs").clone();
     for one in &mut before {
         if one["ask"] == "rows:cards:setup" {
-            one["reading"]["v"]["body"]["proposals"][0]["act"] =
+            one["reading"]["v"]["body"]["proposals"][0]["row"]["act"] =
                 json!({"kind": "sign_in", "sentence": "Sign in to a model."});
         }
     }
@@ -688,21 +687,24 @@ fn the_code_a_sign_in_asks_for_is_drawn_at_once() {
             .clone()
     };
     let mut started = last("rows:cards:setup");
-    let row = &mut started["reading"]["v"]["body"]["proposals"][0];
+    let row = &mut started["reading"]["v"]["body"]["proposals"][0]["row"];
     let tries = row["tries"].as_u64().unwrap_or_default();
     row["state"] = "started".into();
     row["tries"] = (tries + 1).into();
     let push = |list: &mut Value, one: Value| list.as_array_mut().expect("a list").push(one);
     let mut rows = started.clone();
-    let mut code = rows["reading"]["v"]["body"]["proposals"][0].clone();
+    let mut code = rows["reading"]["v"]["body"]["proposals"][0]["row"].clone();
     code["index"] = 4.into();
     code["state"] = "standing".into();
     code["tries"] = 0.into();
     code["outcome"] = "".into();
     code["act"] = json!({"kind": "sign_in_code", "url": "https://example.test/authorize", "sentence": "Paste the code."});
-    push(&mut rows["reading"]["v"]["body"]["proposals"], code);
+    push(
+        &mut rows["reading"]["v"]["body"]["proposals"],
+        json!({"row": code, "value": null}),
+    );
     let mut proposals = last("rows:proposals");
-    let waiting = &mut proposals["reading"]["v"]["body"]["payload"]["proposals"];
+    let waiting = &mut proposals["reading"]["v"]["body"]["proposals"];
     let mut open = waiting[0].clone();
     open["asked"] = "proposal:setup/4".into();
     open["id"] = "p0123456789abcdef0123456789abcdef".into();

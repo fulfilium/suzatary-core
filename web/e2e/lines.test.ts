@@ -10,7 +10,7 @@ import { join } from "node:path"
 
 import type { Recorded } from "./harness"
 import { held, linesHeld, linesOf, rowsOf } from "./heldlines"
-import { LANDED_ROW, PHONE, REPLICA_ROWS, WORKER_MARKS, WORKER_QUESTIONS, WRITE_BASE, snapshotKept, streamAnswered, suite, converse, opened, PICTURES } from "./harness"
+import { LANDED_ROW, PHONE, REPLICA_ROWS, SETTLED, openInbox, WORKER_MARKS, WORKER_QUESTIONS, WRITE_BASE, snapshotKept, streamAnswered, suite, converse, opened, PICTURES } from "./harness"
 
 const app = await suite("lines")
 
@@ -396,7 +396,7 @@ app.scene("a store's sync is drawn as a neutral pie, named in words", async () =
     await app.open(WRITE_BASE)
     await app.page.evaluate(`void (location.hash = "#/secretary/default")`)
     await app.page.untilHeld()
-    // Another store may sync at the same time, on a line of its own.
+    // Another store may be the one said first; this one is said once it is alone.
     const line = `[...document.querySelectorAll("#syncing .syncline")].find((l) => l.textContent.startsWith("Syncing conversations"))`
     await app.page.waitFor(`${line}?.querySelector("svg.pie") != null`, { timeout: 15000 })
     const [role, name, kind, words, bars] = await app.page.evaluate<[string, string, string, string, number]>(
@@ -416,4 +416,33 @@ app.scene("a store's sync is drawn as a neutral pie, named in words", async () =
     await app.page.cold(false)
   }
   await app.page.waitFor(`document.getElementById("syncing").hidden`, { timeout: 15000 })
+})
+
+// A todo store is held until a card is drawn, then its content, so each part of its sync is looked at.
+app.scene("a sync that begins under a drawn page moves nothing on it", async () => {
+  await app.open(WRITE_BASE)
+  await write("suzatary", "replica", `(s) => s.clear()`)
+  await write("suzatary", "content", `(s) => s.clear()`)
+  await app.page.cold(true)
+  await app.page.navigate("about:blank")
+  const release = await app.page.holdRequests(["/api/suzatary/skeleton"])
+  const says = (hidden: boolean): string => `document.getElementById("syncing").hidden === ${String(hidden)}`
+  const top = async (): Promise<number> => {
+    await app.page.evaluate(SETTLED)
+    return app.page.evaluate<number>(`document.querySelector(".inboxpage .proposal").getBoundingClientRect().top`)
+  }
+  try {
+    await openInbox(app.page, WRITE_BASE)
+    await app.page.waitFor(`document.querySelector(".inboxpage .proposal") !== null && ${says(true)}`, { timeout: 15000 })
+    const before = await top()
+    await release(["/api/suzatary/content"])
+    await app.page.waitFor(says(false), { timeout: 15000 })
+    assert.equal(await top(), before, "the first card stands where it stood while the sync is said")
+    await release()
+    await app.page.waitFor(says(true), { timeout: 15000 })
+    assert.equal(await top(), before, "and once it is done")
+  } finally {
+    await release()
+    await app.page.cold(false)
+  }
 })
