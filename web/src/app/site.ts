@@ -2,10 +2,9 @@
 
 import shell from "./shell"
 
-// The look's three faces, kept with the shell and asked for before the first text: the look draws with a fallback when a
-// face is late. The italic (130 KB) is kept as the stylesheet first draws a text in it, which the browser fetches only then.
-export const FACES: readonly string[] = ["CrimsonPro-200-900.woff2", "source-sans-3-latin-wght-normal.woff2", "source-serif-4-latin-opsz-normal.woff2"]
-export const ITALIC = "source-serif-4-latin-opsz-italic.woff2"
+// The faces of the look and the italic of its text face, kept with the shell and asked for before the first text: the
+// look draws with a fallback when a face is late.
+export const FACES: readonly string[] = ["CrimsonPro-200-900.woff2", "source-sans-3-latin-wght-normal.woff2", "source-serif-4-latin-opsz-normal.woff2", "source-serif-4-latin-opsz-italic.woff2"]
 // The Typst kit and its views: data, fetched the first time a Typst view is drawn, with the packages they import.
 export const TYPST: readonly string[] = ["kit.typ", "list.typ"]
 export const PACKAGES = "packages.json"
@@ -27,7 +26,7 @@ const manifest: shell.Manifest = {
     ...FACES.map(f => `fonts/${f}`),
   ],
   // Kept on first use rather than at install: most visits never draw a Typst view.
-  kept: ["typeset.js", "typstwork.js", ...[...TYPST, PACKAGES].map(f => `typst/${f}`), `fonts/${ITALIC}`],
+  kept: ["typeset.js", "typstwork.js", ...[...TYPST, PACKAGES].map(f => `typst/${f}`)],
   content: { "typeset_bg.wasm": "application/wasm" },
   network: ["api/*"],
 }
