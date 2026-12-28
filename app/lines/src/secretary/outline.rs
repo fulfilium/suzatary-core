@@ -12,7 +12,7 @@ use crate::secretary::step::Step;
 use crate::secretary::targets::rounds;
 use crate::wire::lines::LineWriter;
 use suzatary_base::conversation_id::ConversationId;
-use suzatary_conversations::secretary::store::{Answer, Kind, NotAConversation, Stored};
+use suzatary_conversations::secretary::store::{AnswerState, Kind, NotAConversation, Stored};
 use suzatary_memory::secretary::locked_text::KeyName;
 
 /// Each live round, oldest first, or why the lines are no conversation.
@@ -48,7 +48,7 @@ pub struct Rounds {
     opened: Datetime,
     /// When its latest line was written.
     latest: Datetime,
-    answer: Answer,
+    answer: AnswerState,
     kind: Kind,
     /// The line whose words title the conversation.
     title: Hash,
@@ -149,7 +149,7 @@ impl Rounds {
     /// transcript's own state may still say `thinking`; it says so wherever this says `writing`
     /// (`app/api/tests/transcript.rs`).
     #[must_use]
-    pub fn answer(&self) -> Answer {
+    pub fn answer(&self) -> AnswerState {
         self.answer
     }
 
@@ -275,7 +275,7 @@ pub(crate) fn of_steps(id: &ConversationId, lines: &[Line<'_>]) -> Outline {
         Some(_) | None => return Err(NotAConversation::Unopened(id.clone())),
     };
     let mut title = opening;
-    let mut answer = Answer::Settled;
+    let mut answer = AnswerState::Settled;
     let mut proposed: Vec<Proposed> = Vec::new();
     let mut turns: Vec<(Datetime, &Step, &Hash)> = Vec::new();
     let mut aside: BTreeSet<usize> = BTreeSet::new();
@@ -286,7 +286,7 @@ pub(crate) fn of_steps(id: &ConversationId, lines: &[Line<'_>]) -> Outline {
         match line.step {
             Step::Asks | Step::Edits | Step::Noted | Step::Acts | Step::Answers | Step::Works => {
                 if matches!(line.step, Step::Acts | Step::Answers) {
-                    answer = Answer::Settled;
+                    answer = AnswerState::Settled;
                 }
                 turn_at[place] = Some(turns.len());
                 turns.push((line.at, line.step, line.name));
@@ -324,7 +324,7 @@ pub(crate) fn of_steps(id: &ConversationId, lines: &[Line<'_>]) -> Outline {
                     erasures.entry(key.clone()).or_default().insert(*line.name);
                 }
             }
-            Step::Began { .. } => answer = Answer::Writing,
+            Step::Began { .. } => answer = AnswerState::Writing,
             Step::Opened { .. } | Step::Still | Step::Coding { .. } => {}
         }
     }

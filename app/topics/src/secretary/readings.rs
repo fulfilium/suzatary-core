@@ -21,7 +21,7 @@ use suzatary_connect::connect::Table;
 use suzatary_conversations::secretary::about;
 use suzatary_conversations::secretary::model::Turn;
 use suzatary_conversations::secretary::store::{
-    Answer, Lines, NotAConversation, Said, Standing, Stored, heading,
+    AnswerState, Lines, NotAConversation, Said, Standing, Stored, heading,
 };
 use suzatary_conversations::secretary::turn_shape::TurnShape;
 use suzatary_held::secretary::attached;
@@ -542,7 +542,7 @@ fn row(stored: &Stored, fold: &inbox::Fold) -> wire::ConversationRow {
         opened: stamp(stored.opened),
         last_at: stamp(stored.turns.last().map_or(stored.opened, |said| said.at)),
         turns: count(stored.turns.len()),
-        answer: Answer::Settled,
+        answer: AnswerState::Settled,
         words: read_words(&stored.title, &stored.lines(fold), last_line(stored)),
     }
 }

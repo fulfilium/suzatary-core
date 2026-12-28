@@ -24,7 +24,7 @@ pub enum ConversationState {
 /// Whether a conversation's answer is being written, as its row in a list says.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, FromJson, ts_rs::TS)]
 #[serde(rename_all = "lowercase")]
-pub enum Answer {
+pub enum AnswerState {
     Writing,
     Settled,
 }

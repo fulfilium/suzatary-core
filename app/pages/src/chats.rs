@@ -4,7 +4,7 @@
 use chrono::NaiveDate;
 use components::{Chosen, Go, button, choice};
 use suzatary_conversations::secretary::search::{Hit, Side};
-use suzatary_conversations::secretary::store::{Answer, Kind};
+use suzatary_conversations::secretary::store::{AnswerState, Kind};
 use suzatary_topics::wire::topics::{ConversationRow, Counted, RowWords, SearchPayload};
 use viewtree::Attr::{AriaCurrent, Class, Href, Role, Title};
 use viewtree::kit::Reading;
@@ -298,7 +298,7 @@ fn unopened() -> ConversationRow {
         opened: String::new(),
         turns: 0,
         last_at: String::new(),
-        answer: Answer::Settled,
+        answer: AnswerState::Settled,
         words: RowWords::Read {
             title: "Secretary".to_owned(),
             last: String::new(),

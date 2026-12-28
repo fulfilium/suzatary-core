@@ -942,14 +942,14 @@ proptest! {
     /// wherever it is, unless an act was said: the outline cannot tell an act from a stop.
     #[test]
     fn a_row_writes_where_the_transcript_thinks(script in rounds()) {
-        use suzatary_conversations::secretary::store::Answer;
+        use suzatary_conversations::secretary::store::AnswerState;
         let (memory, model) = answered_by_rounds(&script);
         let mut held = suzatary_lines::secretary::outlines::Outlines::default();
         held.hold(sent_nodes(&memory), &[]);
         let writing = held
             .outlines()
             .find(|(of, _)| **of == id())
-            .is_some_and(|(_, outline)| outline.as_ref().expect("an outline").answer() == Answer::Writing);
+            .is_some_and(|(_, outline)| outline.as_ref().expect("an outline").answer() == AnswerState::Writing);
         let thinking = model.open.is_some();
         prop_assert!(thinking || !writing, "{:?}", script);
         if !script.iter().any(|step| matches!(step, RoundStep::Act { .. } | RoundStep::Look)) {

@@ -535,7 +535,7 @@ pub struct ConversationRow {
     pub opened: String,
     pub turns: u32,
     pub last_at: String,
-    pub answer: store::Answer,
+    pub answer: store::AnswerState,
     pub words: RowWords,
 }
 
