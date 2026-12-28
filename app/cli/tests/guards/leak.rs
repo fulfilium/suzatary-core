@@ -900,12 +900,12 @@ fn hex64(name: &str) -> String {
     hex::encode(sha2::Sha256::digest(name.as_bytes()))
 }
 
-/// The key of a whole `Signed` literal is a public key and is admitted, counted and never named,
-/// on the first line, on a later one and inside a one-line JSON fixture; every other finding
-/// stands: the same key outside a literal, a signature or an object of the wrong length, and a
-/// secret on the same line as an admitted key.
+/// A key that a whole `Signed` or `KeyAdded` literal names is public and is admitted, counted and
+/// never named, on the first line, on a later one, inside a one-line JSON fixture and in a field
+/// beside the literal; every other finding stands: a key that no literal of its file names, a
+/// signature or an object of the wrong length, and a secret on the same line as an admitted key.
 #[test]
-fn public_tree_guard_admits_the_key_of_a_signed_literal_alone() {
+fn public_tree_guard_admits_a_key_that_a_literal_names_alone() {
     let scratch = Scratch::new("public-tree-signed");
     let instance = throwaway_deployment(&scratch);
     let tree = scratch.join("tree");
@@ -951,6 +951,14 @@ fn public_tree_guard_admits_the_key_of_a_signed_literal_alone() {
             ),
         ),
         ("bare.txt", format!("key='{}'\n", hex64("key 7"))),
+        (
+            "added.json",
+            format!(
+                "{{\"actor\":\"ada\",\"key\":\"{key}\",\"type\":\"Writes\",\"box\":\"KeyAdded(genesis='{}', actor='ada', key='{key}')\"}}\n",
+                hex64("genesis"),
+                key = hex64("key 8"),
+            ),
+        ),
     ];
     for (path, content) in &files {
         std::fs::write(tree.join(path), content).expect("a file");
@@ -969,7 +977,9 @@ fn public_tree_guard_admits_the_key_of_a_signed_literal_alone() {
         ]),
     );
     assert!(
-        stderr(&out).contains("4 finding(s) admitted as the key of a Signed literal"),
+        stderr(&out).contains(
+            "6 finding(s) admitted as a public key that a Signed or KeyAdded literal names"
+        ),
         "{}",
         stderr(&out)
     );
