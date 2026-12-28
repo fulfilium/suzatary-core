@@ -7,8 +7,9 @@
 
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 
-import { letIn, notInTheClear, suite, trustThisDevice } from "./harness";
+import { letIn, notInTheClear, PICTURES, suite, trustThisDevice } from "./harness";
 
 const app = await suite("links");
 
@@ -34,6 +35,13 @@ async function openSettings(waitFor: string): Promise<void> {
 
 const text = (selector: string): Promise<string> => app.page.evaluate<string>(`document.querySelector('${selector}')?.textContent ?? ""`);
 
+/** A picture for the gallery, `top` under the header. The suite's window is already the phone's. */
+async function shot(name: string, top: string): Promise<void> {
+  await app.page.evaluate(`(() => { const e = document.querySelector('${top}'); e.style.scrollMarginTop = "3rem"; e.scrollIntoView({ block: "start" }); })()`);
+  await app.page.evaluate(`new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(done, 150))))`);
+  await app.page.screenshot(join(PICTURES, `phone-light-allow-${name}.png`));
+}
+
 // The second half edits the instance file, which the box answers by filing its cards again, so it follows the first in one scene.
 app.scene("a link from a new origin is allowed on its own card, sent once, and checked at the tap; a calendar added to the instance file by hand is drawn with no restart", async () => {
   await trustThisDevice(app.page, LINKS, INSTANCE);
@@ -45,6 +53,13 @@ app.scene("a link from a new origin is allowed on its own card, sent once, and c
   await app.page.waitFor(`document.querySelector('${allow} .act-allow') !== null`, { timeout: 20000 });
   assert.match(await text(`${linkCard} .proposaloutcome`), /first allow https:\/\/cal\.example\.test/, "the refusal is a step");
   assert.match(await text(allow), /https:\/\/cal\.example\.test/, "the Allow card names the origin");
+  await shot("refused", `${linkCard} .proposaloutcome`);
+  const details = `${allow} .proposaldetails .prosopon-fold`;
+  await app.page.click(details);
+  await app.page.waitFor(`document.querySelector('${details}').getAttribute("aria-expanded") === "true"`, { timeout: 4000 });
+  await shot("details", allow);
+  await app.page.click(details);
+  await app.page.waitFor(`document.querySelector('${details}').getAttribute("aria-expanded") === "false"`, { timeout: 4000 });
   assert.equal(stored().includes(LINK), false, "nothing is stored before the origin is allowed");
 
   await app.page.click(`${allow} .act-allow`);
