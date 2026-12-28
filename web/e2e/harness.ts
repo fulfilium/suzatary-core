@@ -770,6 +770,22 @@ export async function everyTodo(page: Page): Promise<string[]> {
   return shownTodos(page);
 }
 
+/** Waits until a todo's line stands below the place `above` in what `everyTodo` reads. */
+export async function sunk(page: Page, todo: string, above: number): Promise<void> {
+  await page
+    .waitFor(
+      `(() => {
+        const shut = ${SHUT_LISTS};
+        shut.forEach((b) => b.click());
+        return shut.length === 0 && [...document.querySelectorAll("${ROWS} .prosopon-unfolds-title")].findIndex((r) => r.dataset.todo === "${todo}") > ${above};
+      })()`,
+      { timeout: 8000 },
+    )
+    .catch(async (error: unknown) => {
+      throw new Error(`${todo} stands no lower on the page (was ${above}, now ${(await shownTodos(page)).indexOf(todo)})`, { cause: error });
+    });
+}
+
 /** Opens the list that hides a todo's line, until `part` of the line stands on the page. */
 export async function reveal(page: Page, todo: string, part = row(todo)): Promise<void> {
   await page.waitFor(

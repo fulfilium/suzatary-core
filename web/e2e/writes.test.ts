@@ -6,7 +6,7 @@
 
 import assert from "node:assert/strict";
 
-import { ADD_HANDLE, ADD_SHEET, CHAIN_LITERALS, EDIT_SAVE, EDIT_SHEET, INBOX_HELD, ON_ITS_WAY, ROWS, WRITE_BASE, addTodo, answered, atTheTerminal, doneFromList, everyTodo, fold, letIn, openEditSheet, openInPlace, openTodo, piledSays, reveal, row, rowDone, statePicture, suite, tapped, untilReplica, stateOf } from "./harness";
+import { ADD_HANDLE, ADD_SHEET, CHAIN_LITERALS, EDIT_SAVE, EDIT_SHEET, INBOX_HELD, IN_PRICE_ORDER, ON_ITS_WAY, ROWS, WRITE_BASE, addTodo, answered, atTheTerminal, doneFromList, everyTodo, fold, letIn, openEditSheet, openInPlace, openTodo, piledSays, reveal, row, rowDone, statePicture, suite, sunk, tapped, untilReplica, stateOf } from "./harness";
 import cast from "../test/cast";
 
 const { todos, owner } = cast.world;
@@ -266,8 +266,10 @@ app.scene("deferring a todo takes it to the bottom of the list, fully fulfilled 
   // In a ranked store a todo in no group has no price, so the terminal puts it under one before the order is read.
   atTheTerminal(["todo", "update", "home", "--members", `+${id}`]);
   await app.page.waitFor(letIn(`document.querySelector('${row(id)} .goalname')?.textContent === "Home"`), { timeout: 15000 });
-  const before = await everyTodo(app.page);
-  const indexBefore = before.indexOf(id);
+  // The line names its group before the page has the price the group gives it.
+  await everyTodo(app.page);
+  await app.page.waitFor(IN_PRICE_ORDER, { timeout: 15000 });
+  const indexBefore = (await everyTodo(app.page)).indexOf(id);
   assert.ok(indexBefore >= 0);
 
   await openTodo(app.page, id);
@@ -292,14 +294,7 @@ app.scene("deferring a todo takes it to the bottom of the list, fully fulfilled 
     { timeout: 8000 },
   );
   await tapped(app.page, ".prosopon-tilelines .prosopon-crumbs .back");
-  await app.page.waitFor(`document.querySelector("${ROWS}") !== null`, { timeout: 4000 });
-  const after = await everyTodo(app.page);
-  const indexAfter = after.indexOf(id);
-  assert.ok(indexAfter >= 0);
-  assert.ok(
-    indexAfter > indexBefore,
-    `a fully-fulfilled deferred todo sorts toward the bottom (was ${indexBefore}, now ${indexAfter})`,
-  );
+  await sunk(app.page, id, indexBefore);
 });
 
 app.scene("a deferral to a date not after today is refused in the box's own words", async () => {
