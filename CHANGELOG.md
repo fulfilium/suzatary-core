@@ -8,6 +8,33 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.2.50] - 2026-12-28
+
+### Changed
+- The Inbox opens sooner on a device with many todos: a chain's decisions are read again only when the box answered with
+  a new reading of that chain, and no longer each time any todo store on the device moves. In a test on made-up data on a
+  slow device (1,200 todos) the first card came after a median 9.5 s where it took 11.2 s, and on a second opening after
+  8.4 s where it took 9.3 s.
+- Each card the box draws names what it was drawn from, and `suzatary tap` signs over that: the operator's yes covers the
+  card as it was read, also when the box wrote to the card in between.
+- A device's report names the build of the page that sends it, and not the build the box serves. `suzatary device list`
+  shows each device's last reported build and when it reported.
+- The Inbox no longer waits for the todo stores before it orders its cards: each card comes from the box with its price.
+  A card without a price stands last, the oldest first. A changed price does not move a card a person is reading: the
+  new order waits behind the line's Show.
+- Several requests that arrive at once while another page is open stack with the oldest first: they come without a price.
+
+### Fixed
+- The card that asks you to allow a calendar link's address comes at once after your tap. It could wait behind
+  "1 update, Show". The cards for a calendar's address, a sign-in's code and a connected account now say which card they came from.
+- One card answered on two devices at once is performed once, whatever it does. Before, that held only for a mail.
+- A row that comes back because the box refused its write stays in the list. It could go and come back once more within
+  a tenth of a second.
+- A sync that begins or ends under an open page moves nothing on it. Its line stands in the header, where before it stood
+  above the page and pushed every card down, with its buttons.
+- With the box out of reach, a part of a page that could not load says so until an answer comes. Before, each new try took
+  the words away for a moment. Try again still shows that the page asks.
+
 ## [2.2.49] - 2026-12-27
 
 ### Added
