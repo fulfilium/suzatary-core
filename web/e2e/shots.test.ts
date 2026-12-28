@@ -2099,7 +2099,7 @@ const SHOTS: readonly Shot[] = [
     },
     undo: release(`document.querySelector("#view .transcriptcontent .placeholder") === null`),
   },
-  // A store's sync: the lines forgotten and their content held at the box, so the line under the
+  // A store's sync: the lines forgotten and their content held at the box, so the line in the
   // header stands with its neutral pie while the secretary's page waits.
   {
     name: "syncing",
@@ -2113,6 +2113,22 @@ const SHOTS: readonly Shot[] = [
       await page.waitFor(`document.querySelector("#syncing .syncline svg.pie") !== null`, { timeout: 15000 });
     },
     undo: release(`document.getElementById("syncing").hidden`),
+  },
+  // The Inbox while the todo stores of a new device come: said in the header, and the same cards after it.
+  {
+    name: "inbox-synced",
+    hash: "#/inbox",
+    ready: `document.querySelector(".inboxpage .proposal") !== null`,
+    base: WRITE_BASE,
+    phoneOnly: true,
+    act: async (page: Page, snap: (name: string) => Promise<void>): Promise<void> => {
+      await dropReplica(page, "chain/life", true);
+      held = await page.holdRequests(["/api/life/content"]);
+      await openInbox(page, WRITE_BASE);
+      await page.waitFor(`document.querySelector("#syncing .syncline svg.pie") !== null && document.querySelector(".inboxpage .proposal") !== null`, { timeout: 15000 });
+      await snap("inbox-syncing");
+      await release(`document.getElementById("syncing").hidden`)(page);
+    },
   },
   // The Typst list with an unconfirmed todo open in its pane: every act of the todo, as the other pages offer them.
   {

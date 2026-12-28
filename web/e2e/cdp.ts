@@ -951,11 +951,12 @@ export class Page {
     return [...this.heldAt];
   }
 
-  /** Pause every request whose URL contains one of these; the returned function lets them through and stops. */
-  async holdRequests(fragments: readonly string[]): Promise<() => Promise<void>> {
+  /** Pause every request whose URL contains one of these; the returned function lets them through and stops, or goes on
+   * to pause the requests it is given. */
+  async holdRequests(fragments: readonly string[]): Promise<(next?: readonly string[]) => Promise<void>> {
     await this.intercept(fragments, "hold");
-    return async () => {
-      await this.narrow();
+    return async (next = []) => {
+      await (next.length > 0 ? this.intercept(next, "hold") : this.narrow());
       const waiting = this.held;
       this.held = [];
       this.heldAt = [];
