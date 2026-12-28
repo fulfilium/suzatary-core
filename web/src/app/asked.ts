@@ -1,6 +1,6 @@
 // What the tab asks the box and holds no replica of: one register per question, its answers ordered by the ask that
 // brought each, so a late answer to an earlier ask is never shown and a failed ask leaves the answer that stands. With
-// no answer the newest failure stands in the same way until a later ask lands, or a person asks to try again.
+// none, the newest failure stands until a later ask lands or a person tries again.
 // Asked when first read, when read again after nobody read it, when the box moves, and, where the newest ask failed, when the box is reached; one nobody reads is never asked.
 
 import data from "../algebra/data"
@@ -34,7 +34,6 @@ export namespace asked {
   // The failure of the newest ask made; null where it has not failed.
   const unmet = <V>(r: Register<V>): Register<V>["failed"] => r.failed !== null && r.failed.n === r.asked ? r.failed : null
 
-  // An answer stands; with none, the newest failure stands while it is asked again; with neither, it is on its way.
   export const read = <V>(r: Register<V>): lo.T<V> =>
     r.answer !== null ? lo.val(r.answer.v) : r.failed !== null ? lo.error(r.failed.v) : lo.loading
 
@@ -60,7 +59,7 @@ export namespace asked {
   // Unread registers kept per shape: one evicted is asked again when read, so the bound never changes what is read.
   export const KEPT = 64
 
-  // `retry` is a person's `again`: the failure they answer is forgotten, so what they asked for reads as on its way.
+  // `retry` is a person's `again`: it forgets the failure, so they see that it asks.
   export type Question<V> = reading.Reading<V> & { readonly retry: () => void }
 
   // A register per question, named by `print`; an answer `same` as the one standing moves nothing and wakes nobody. With
