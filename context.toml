@@ -347,7 +347,7 @@ scripts = ["scripts/wire.sh"]
 name = "server"
 path = "app/server"
 shape = "crate"
-depends = ["api", "base", "cards", "connect", "conversations", "digest", "google", "grant", "health", "held", "inbox", "io-access", "io-chains", "io-local", "io-mail", "io-model", "io-sources", "lines", "mail", "memory", "os", "plan", "plugin", "prodrome-data", "prodrome-store", "record", "release", "secretary", "services", "signatures", "store", "stores", "todo", "topics", "triage"]
+depends = ["api", "base", "cards", "connect", "conversations", "digest", "google", "grant", "health", "held", "inbox", "io-access", "io-chains", "io-local", "io-mail", "io-model", "io-sources", "lines", "mail", "memory", "os", "plan", "plugin", "prodrome-dag", "prodrome-data", "prodrome-store", "prosopon-store", "record", "release", "secretary", "services", "signatures", "store", "stores", "taps", "todo", "topics", "triage", "viewtree"]
 scripts = []
 
 [[unit]]

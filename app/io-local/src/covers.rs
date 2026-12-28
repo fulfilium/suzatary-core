@@ -11,14 +11,8 @@ pub fn open(path: PathBuf) -> Docs<(), Vec<String>> {
 }
 
 const CODEC: DocCodec<(), Vec<String>> = DocCodec {
-    print: |_, prints| {
-        Ok(prints
-            .iter()
-            .map(|print| format!("{print}\n"))
-            .collect::<String>()
-            .into_bytes())
-    },
-    parse: |_, bytes| {
+    print: |(), prints| Ok(prints.join("\n").into_bytes()),
+    parse: |(), bytes| {
         let text = String::from_utf8(bytes).map_err(|failed| failed.to_string())?;
         Ok(Some(text.lines().map(str::to_owned).collect()))
     },
