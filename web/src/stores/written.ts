@@ -58,7 +58,7 @@ export namespace written {
     readonly handOver: (name: N) => Promise<void>
     // Called at every move of `name`, whoever made it: once the hand-overs under way end, what it holds unsent is handed
     // over where a writing of it was not in the last one, or where the box's side moved since, for a line refused for now.
-    readonly heard: (name: N) => void
+    readonly heard: (name: N) => Promise<void>
     // A move of `name` the caller made, kept; each newly refused write said once, in the box's words.
     readonly settled: (name: N, step: () => Stepped | undefined) => Promise<void>
     // Each refusal of `name` the person was not told of yet, said with their words: what a load found.
@@ -171,16 +171,15 @@ export namespace written {
     const handOver = (name: N): Promise<void> => inLane(name, () => handed(name))
     const unsent = (name: N): readonly Posted[] => d.orThrow("unsent", entry(name).store.unsent(), Unsent).flat()
     const held = (name: N): readonly string[] => unsent(name).map(o => o.hash)
-    // What each store's last hand-over offered, and the box's side it was offered over: the same writings over the same
-    // side would be answered the same.
+    // What each store's last hand-over offered, and the box's side it was offered over. The same writings over the same
+    // side wait for the pacer, those a stop left unposted too.
     const offers = new Map<N, { readonly writings: ReadonlySet<string>; readonly side: string }>()
     const news = (name: N): boolean => {
       const last = offers.get(name)
-      if (last === undefined) return false
       const now = unsent(name)
-      return now.length > 0 && (last.side !== entry(name).store.since() || now.some(o => !last.writings.has(postOf([o]))))
+      return now.length > 0 && (last?.side !== entry(name).store.since() || now.some(o => !last.writings.has(postOf([o]))))
     }
-    const heard = (name: N): void => void inLane(name, async () => (news(name) ? handed(name) : undefined)).catch(() => {})
+    const heard = (name: N): Promise<void> => inLane(name, async () => (news(name) ? handed(name) : undefined))
     const settledThenPosted = async (name: N): Promise<Ended> => {
       const again = (await entry(name).settle?.()) ?? false
       const ended = await posted(name)
