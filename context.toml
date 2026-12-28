@@ -623,7 +623,7 @@ use = 9991
 
 [[library]]
 source = "https://github.com/fulfilium/prosopon"
-rev = "63a5e1c953b3b77c5fae751e5b614f3f185cdea5"
+rev = "4b19482249559462b8b93e9297dc84796200cbc1"
 pinned_in = "app/Cargo.toml"
 
 [[library.external]]
@@ -654,7 +654,7 @@ use = 10303
 name = "prosopon-store"
 path = "crates/prosopon-store"
 shape = "crate"
-use = 22955
+use = 25501
 
 [[library.external]]
 name = "components"
