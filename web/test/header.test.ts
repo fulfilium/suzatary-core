@@ -139,7 +139,7 @@ test("a write on its way is marked only once it is late, and one the box takes b
 test("a refused write is marked at once as refused, in the box's words; a refused todo act is left to its copy's own row", () => {
   const refused: Held[] = [{ store: { type: "Inbox" }, name: "a", standing: { type: "Refused", why: "no" } }]
   const out = askOutbox(EMPTY, refused, 0)
-  assert.deepEqual(out.things, [{ kind: "Refused", key: "a", words: "Your answer to a card: the box refused it: no.", typed: [], ways: [{ type: "Open", href: "#/inbox" }] }])
+  assert.deepEqual(out.things, [{ kind: "Refused", key: "a", words: "Your answer to a card: the box refused it: no.", typed: [], ways: [{ type: "Open", href: "#/inbox" }, { type: "LetGo", held: "a" }] }])
   const act: Held[] = [{ store: { type: "Chain", chain: "life", todo: "pack-bags" }, name: "b", standing: { type: "Refused", why: "no" } }]
   assert.deepEqual(askOutbox(EMPTY, act, 0).things, [])
 })

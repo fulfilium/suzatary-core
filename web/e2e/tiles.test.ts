@@ -10,7 +10,7 @@ import { mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { BASE, NO_PRESSES, PHONE, SETTLED, WRITE_BASE, addTodo, askAtTheTerminal, openInPlace, openTodo, reveal, row, suite, tapped, ROWS, rowActs, rowDone, ADD_HANDLE, ADD_SHEET } from "./harness";
+import { BACK, BASE, DOOR, NEWS, NEWS_QUIET, NO_PRESSES, PHONE, SETTLED, STRIP, WRITE_BASE, addTodo, askAtTheTerminal, openInPlace, openTodo, reveal, row, suite, tapped, ROWS, rowActs, rowDone, ADD_HANDLE, ADD_SHEET } from "./harness";
 import cast from "../test/cast";
 import { launch } from "./cdp";
 import { TASKS, heaviestOf, tasksOf } from "./trace";
@@ -35,7 +35,7 @@ type Seen = {
   room: number;
   // `room` is what the tile ends in under its last words, so that they scroll clear of what stands over it.
   tiles: { cls: string; x: number; y: number; w: number; bottom: number; room: number }[];
-  header: number;
+  strip: number;
   // The bar at the window's foot, a phone's chrome.
   foot: Box | null;
   scrolls: boolean;
@@ -53,12 +53,12 @@ const SEEN = `(() => {
     root: parseFloat(getComputedStyle(document.documentElement).fontSize),
     room: r(document.querySelector("#view")).width,
     tiles: [...document.querySelectorAll("#view > .prosopon-tile")].map((t) => ({ cls: t.querySelector(".todospane, .inboxpage") ? "list" : t.querySelector(".todoview") ? "todo" : t.querySelector(".panelbody") ? "aside" : "other", x: r(t).x, y: r(t).y, w: r(t).width, bottom: r(t).bottom, room: parseFloat(getComputedStyle(t, "::after").height) || 0 })),
-    header: r(document.querySelector("header")).bottom,
+    strip: r(document.querySelector("${STRIP}")).bottom,
     foot: fixed(bar) ? { top: r(bar).top, bottom: r(bar).bottom } : null,
     scrolls: document.documentElement.scrollHeight > innerHeight,
     sideways: document.documentElement.scrollWidth > document.documentElement.clientWidth,
     inner: { w: innerWidth, h: innerHeight },
-    door: !document.querySelector("#beside").hidden && r(document.querySelector("#beside")).width > 0,
+    door: (document.querySelector("${DOOR}")?.getBoundingClientRect().width ?? 0) > 0,
   };
 })()`;
 
@@ -76,13 +76,13 @@ const tilesFor = (w: number, open: boolean): number => (TILES[open ? "shown" : "
 
 // The law: tiles stand exactly where the room holds their least widths and dividers, each with room for what stands over
 // its foot in either chrome.
-// The header's door is hidden exactly where the secretary is drawn, on a todo at every width and on the list under the
+// The strip's door is away exactly where the secretary is drawn, on a todo at every width and on the list under the
 // wide chrome.
 const agree = (s: Seen, where: string, open = false): void => {
   assert.equal(s.tiles.length, tilesFor(units(s), open), `${where}: a room of ${units(s)} px draws ${s.tiles.length} tile(s)`);
   const drawn = s.tiles.some((t) => t.cls === "aside");
   assert.ok(!(s.door && drawn), `${where}: a door to a secretary drawn`);
-  if (s.wide || s.tiles.some((t) => t.cls === "todo")) assert.equal(s.door, !drawn, `${where}: the door is hidden exactly where the secretary is drawn`);
+  if (s.wide || s.tiles.some((t) => t.cls === "todo")) assert.equal(s.door, !drawn, `${where}: the door is away exactly where the secretary is drawn`);
   stand(s, where);
 };
 
@@ -95,7 +95,7 @@ const stand = (s: Seen, where: string): void => {
   for (const t of s.tiles) {
     const at = `${where}: the ${t.cls} (${t.y} to ${t.bottom})`;
     assert.ok(t.w + 0.5 >= (least[t.cls as keyof typeof least] * s.root) / 16, `${where}: the ${t.cls} is ${t.w} px, under its least`);
-    assert.ok(t.y + 0.5 >= s.header, `${at} is under the header (to ${s.header})`);
+    assert.ok(t.y + 0.5 >= s.strip, `${at} is under the strip (to ${s.strip})`);
     assert.ok(t.bottom <= s.inner.h + 0.5, `${at} is past the window's foot`);
     const clears = (top: number, what: string): void => assert.ok(t.room + 0.5 >= t.bottom - top, `${at} keeps ${t.room} px, under ${what} (from ${top})`);
     if (s.foot !== null) clears(s.foot.top, "the bar");
@@ -108,11 +108,13 @@ const seen = (): Promise<Seen> => app.page.evaluate<Seen>(SEEN);
 // Whether the room at a window of `w` px (16 px text, the secretary hidden, no scrollbar) holds two tiles.
 const twoAt = (w: number): boolean => w - 2 * tokens.measure.gutter >= TWO;
 
-// The one door that shows the secretary, the header's, at every width.
-const door = `"#beside"`;
+// The one door that shows the secretary, the strip's, at every width.
+const doorShown = `document.querySelector("${DOOR}") !== null`;
 const drawnAside = `document.querySelector("#view > .prosopon-tile .panelbody") !== null`;
-const offered = `!(${drawnAside}) && document.querySelector("#beside:not([hidden])") !== null`;
-const pressDoor = async (page = app.page): Promise<void> => page.click(await page.evaluate<string>(door));
+const offered = `!(${drawnAside}) && ${doorShown}`;
+// A talk alone on the screen is left by the strip's way back, and one beside a page by its own Hide.
+const leaves = (page = app.page): Promise<string> =>
+  page.evaluate<string>(`document.querySelector("#view").classList.contains("prosopon-tiled") ? "#view > .prosopon-tile .hidesecretary" : ${JSON.stringify(BACK)}`);
 // This tab's presses let go, so a scene of the secretary's starts from no say of another.
 let loads = 0;
 const fresh = async (hash: string, size: readonly [number, number]): Promise<void> => {
@@ -123,12 +125,12 @@ const fresh = async (hash: string, size: readonly [number, number]): Promise<voi
 };
 const panelOpen = async (open: boolean): Promise<void> => {
   if (open) {
-    await app.page.waitFor(`!(${drawnAside}) && document.querySelector(${door}) !== null`);
-    await app.page.click(await app.page.evaluate<string>(door));
+    await app.page.waitFor(offered);
+    await app.page.click(DOOR);
     await app.page.waitFor(`(document.querySelector("#view > .prosopon-tile .panelbody .frameheader")?.textContent ?? "") !== ""`);
   } else {
-    await app.page.waitFor(`${drawnAside} && document.querySelector("#view > .prosopon-tile .hidesecretary") !== null`);
-    await tapped(app.page, "#view > .prosopon-tile .hidesecretary");
+    await app.page.waitFor(drawnAside);
+    await tapped(app.page, await leaves());
     await app.page.waitFor(`!(${drawnAside})`);
   }
   await app.page.evaluate(SETTLED);
@@ -245,14 +247,14 @@ app.scene("the same drawing changes nothing on the page, and a resize that keeps
   await app.resize(PHONE);
 });
 
-app.scene("on a phone, a crumb row with the keyboard keeps it while the window's height moves, and a short window takes no tile away", async () => {
+app.scene("on a phone, the way back with the keyboard keeps it while the window's height moves, and a short window takes no tile away", async () => {
   await app.resize(PHONE);
   await app.page.navigate(`${BASE}/#/todo/${todos.flat.id}`);
-  await app.page.waitFor(`document.querySelector(".prosopon-tilelines .prosopon-crumbs .back") !== null && ${todoDrawn}`, { timeout: 20000 });
-  await app.page.evaluate(`document.querySelector(".prosopon-tilelines .prosopon-crumbs .back").focus()`);
+  await app.page.waitFor(`document.querySelector("${BACK}") !== null && ${todoDrawn}`, { timeout: 20000 });
+  await app.page.evaluate(`document.querySelector("${BACK}").focus()`);
   for (const h of [500, 300, PHONE[1]]) {
     await app.resize([PHONE[0], h]);
-    assert.equal(await app.page.evaluate<boolean>(`document.activeElement === document.querySelector(".prosopon-tilelines .prosopon-crumbs .back")`), true, `${h} px tall: the Back crumb lost the keyboard`);
+    assert.equal(await app.page.evaluate<boolean>(`document.activeElement === document.querySelector("${BACK}")`), true, `${h} px tall: the way back lost the keyboard`);
   }
   // A desk's window docked short (developer tools, a tablet's keyboard): the list stays beside the todo.
   await app.resize([1440, 900]);
@@ -544,13 +546,9 @@ app.scene("at a phone's width and under a phone's chrome, a message opened from 
     await app.page.waitFor(`/^#\\/mail\\/[0-9a-f]{64}/.test(location.hash) && document.querySelector(".prosopon-tile .todoview") === null`, { timeout: 20000 });
     await app.page.evaluate(SETTLED);
     assert.equal((await shown()).length, 1, `${w} px: the message alone`);
-    assert.deepEqual(
-      await app.page.evaluate<string[]>(`[...document.querySelectorAll(".prosopon-tilelines .prosopon-crumbs > *")].map((c) => c.textContent.trim())`),
-      ["Todos", "Todo"],
-      `${w} px: the crumbs name what is behind`,
-    );
+    assert.equal(await app.page.evaluate<string>(`document.querySelector("${BACK}").textContent.trim()`), "Todo", `${w} px: the way back names what is behind`);
     await app.page.screenshot(join(OUT, `phone-light-open-${w}-over.png`));
-    await app.page.click(".prosopon-tilelines .prosopon-crumbs > button.back");
+    await app.page.click(BACK);
     await app.page.waitFor(`location.hash === "#/todo/${todos.agents.id}" && ${source} !== null`, { timeout: 20000 });
     assert.equal(await whats(), todo, `${w} px: Back is the todo`);
     await app.page.screenshot(join(OUT, `phone-light-open-${w}-back.png`));
@@ -719,7 +717,7 @@ app.scene("at 960 by 900, a conversation opened from the inbox stands beside it 
   await app.resize(PHONE);
 });
 
-app.scene("on a phone, after an open in place the crumb before is a link to its page, not Back to the page replaced", async () => {
+app.scene("on a phone, after an open in place the way back is a link to its page, not Back to the page replaced", async () => {
   await openAgents(412);
   await app.page.click(".prosopon-tile .todoview .sourcelink");
   // The message's page is drawn in its tile: a tile is in the document a task before its page is.
@@ -728,10 +726,10 @@ app.scene("on a phone, after an open in place the crumb before is a link to its 
   await app.page.evaluate(`document.querySelector("#view > .prosopon-tile").firstElementChild.dispatchEvent(new CustomEvent("suzatary:open", { bubbles: true, cancelable: true, detail: "#/mail/e2e-other-hash" }))`);
   await app.page.waitFor(`location.hash.startsWith("#/mail/e2e-other-hash")`, { timeout: 20000 });
   await app.page.evaluate(SETTLED);
-  const crumb = await app.page.evaluate<{ tag: string; href: string | null; text: string }>(`(() => { const c = [...document.querySelectorAll(".prosopon-tilelines .prosopon-crumbs > *")].pop(); return { tag: c.tagName, href: c.getAttribute("href"), text: c.textContent.trim() }; })()`);
-  assert.deepEqual({ tag: crumb.tag, text: crumb.text }, { tag: "A", text: "Todo" });
-  assert.ok(crumb.href?.startsWith(`#/todo/${todos.agents.id}~`), `the crumb goes to the tree focused on its page (${crumb.href})`);
-  await app.page.click(".prosopon-tilelines .prosopon-crumbs > a:last-child");
+  const way = await app.page.evaluate<{ tag: string; href: string | null; text: string }>(`(() => { const c = document.querySelector("${BACK}"); return { tag: c.tagName, href: c.getAttribute("href"), text: c.textContent.trim() }; })()`);
+  assert.deepEqual({ tag: way.tag, text: way.text }, { tag: "A", text: "Todo" });
+  assert.ok(way.href?.startsWith(`#/todo/${todos.agents.id}~`), `the way back goes to the tree focused on its page (${way.href})`);
+  await app.page.click(BACK);
   await app.page.waitFor(`location.hash.startsWith("#/todo/${todos.agents.id}~") && ${source} !== null`, { timeout: 20000 });
   await app.resize(PHONE);
 });
@@ -753,8 +751,8 @@ app.scene("on a phone, a half-typed note survives its todo going behind a messag
   await app.page.click(`.prosopon-tile .todoview .sourcelink`);
   await app.page.waitFor(`location.hash.startsWith("#/mail/") && !window.__todo.isConnected && ${running} === ${3}`, { timeout: 20000 });
   await app.page.screenshot(join(OUT, "phone-light-kept-412-behind.png"));
-  // The crumb is Back to the todo: a real press.
-  await app.page.clickText(".prosopon-crumbs .back", "Todo");
+  // The way back is the todo: a real press.
+  await app.page.click(BACK);
   await app.page.waitFor(`location.hash === "#/todo/${todos.agents.id}" && window.__todo.isConnected && ${running} === ${2}`, { timeout: 20000 });
   assert.equal(await app.page.evaluate<boolean>(`window.__todo.querySelector("#note") === document.querySelector("${field}")`), true, "the note is the field it was");
   assert.equal(await app.page.evaluate<string>(`document.querySelector("${field}").value`), "half a thought", "what was typed is there");
@@ -852,7 +850,7 @@ app.scene("every workspace's page and a todo kept behind a message on a phone: n
 });
 
 // The secretary is the pinned tile: a press holds for its page in this tab at any width, beside the todo where the room
-// holds both and one crumb behind it where it does not, and what was half typed in it survives every move.
+// holds both and behind it where it does not, and what was half typed in it survives every move.
 const composer = `#view > .prosopon-tile .panelbody #compose`;
 app.scene("the secretary at 412, 960, 1,280 and 1,440 px, shown, behind and hidden, with Back, keeps a half-typed question", async () => {
   for (const w of [412, 960, 1280, 1440]) {
@@ -867,9 +865,9 @@ app.scene("the secretary at 412, 960, 1,280 and 1,440 px, shown, behind and hidd
     await app.resize([w, 900]);
     const alone = w - 2 * tokens.measure.gutter < column + gap + aside;
     if (alone) {
-      await app.page.waitFor(`${todoDrawn} && !window.__aside.isConnected && [...document.querySelectorAll(".prosopon-tilelines .crumbafter")].some((c) => c.textContent.includes("Secretary"))`, { timeout: 20000 });
+      await app.page.waitFor(`${todoDrawn} && !window.__aside.isConnected && ${offered}`, { timeout: 20000 });
       await app.page.screenshot(join(OUT, `secretary-${w}-behind.png`));
-      await app.page.clickText(".prosopon-tilelines .crumbafter", "Secretary");
+      await app.page.click(DOOR);
       await app.page.waitFor(`window.__aside.isConnected && document.querySelector("#view .todoview") === null`, { timeout: 20000 });
       await app.page.screenshot(join(OUT, `secretary-${w}-open.png`));
       assert.equal(await app.page.evaluate<string>(`document.querySelector("${composer}").value`), "half a question", `${w} px: what was typed is there`);
@@ -922,7 +920,7 @@ app.scene("fifty shows and hides of the secretary at a desk leave no node or lis
   await app.page.waitFor(`${todoDrawn} && ${offered}`, { timeout: 20000 });
   // The first hide at each speed is watched for a fall back; its repeats until settled.
   const round = async (stays: "timed" | "settled" = "settled"): Promise<void> => {
-    await pressDoor();
+    await app.page.click(DOOR);
     await app.page.waitFor(`document.querySelector("${composer}") !== null`, { timeout: 20000 });
     await tapped(app.page, "#view > .prosopon-tile .hidesecretary", stays);
     await app.page.waitFor(`document.querySelector("#view .panelbody") === null && document.querySelectorAll("#view > .prosopon-tile").length === 2`, { timeout: 20000 });
@@ -941,7 +939,7 @@ app.scene("fifty shows and hides of the secretary at a desk leave no node or lis
     const shows: number[] = [];
     for (let i = 0; i < 5; i += 1) {
       const t0 = await app.page.evaluate<number>(`performance.now()`);
-      await pressDoor();
+      await app.page.click(DOOR);
       await app.page.waitFor(`document.querySelector("${composer}") !== null && document.querySelector("#view > .prosopon-tile .panelbody .turns, #view > .prosopon-tile .panelbody .empty") !== null`, { timeout: 20000 });
       shows.push((await app.page.evaluate<number>(`performance.now()`)) - t0);
       await tapped(app.page, "#view > .prosopon-tile .hidesecretary", i === 0 ? "timed" : "settled");
@@ -1017,7 +1015,7 @@ app.scene("the secretary stands beside a todo by its talk alone, and stays the s
     await other.waitFor(`document.querySelectorAll("#view .turn-person").length > 0`, { timeout: 20000 });
     await other.evaluate(`location.hash = "#/todo/${todos.checklist.id}"`);
     await other.waitFor(`document.querySelector("${composer}") !== null && document.querySelector("#view > .prosopon-tile .todoview") !== null`, { timeout: 20000 });
-    assert.equal(await other.evaluate<boolean>(`document.querySelector("#beside").hidden`), true, "no door to a secretary drawn");
+    assert.equal(await other.evaluate<boolean>(doorShown), false, "no door to a secretary drawn");
     assert.equal(await other.evaluate<string>(`location.hash`), `#/todo/${todos.checklist.id}`, "the address names the todo alone");
     await other.evaluate(`window.__aside = document.querySelector("${composer}").closest(".prosopon-tile")`);
     await ask(other, "and the second item");
@@ -1107,28 +1105,27 @@ app.scene("with three pages and the secretary held, a fourth opens beside them, 
   await app.resize(PHONE);
 });
 
-// On a phone the secretary's own Hide goes back to the todo and closes the crumb, so Back then is the list, never the secretary.
+// On a phone the strip's way back leaves the secretary for the todo, so Back then is the list, never the secretary.
 app.scene("on a phone the secretary is shown alone and hidden, and Back and Forward cross both", async () => {
   await app.resize([412, 900]);
   await app.open(WRITE_BASE, "#/");
   const todo = `#/todo/${todos.flat.id}`;
   await app.page.evaluate(`location.hash = "${todo}"`);
   await app.page.waitFor(`location.hash === "${todo}" && ${todoDrawn}`, { timeout: 20000 });
-  assert.equal(await app.page.evaluate<boolean>(`!document.querySelector("#beside").hidden && document.querySelector('#view a[href^="#/aside"]') === null`), true, "a phone's door is the header's, the one there is");
+  assert.equal(await app.page.evaluate<boolean>(`${doorShown} && document.querySelector('#view a[href^="#/aside"]') === null`), true, "a phone's door is the strip's, the one there is");
   await panelOpen(true);
   await app.page.waitFor(`location.hash.startsWith("#/aside/") && document.querySelector("#view .todoview") === null`, { timeout: 20000 });
-  assert.equal(await app.page.evaluate<boolean>(`document.querySelector("#view > .prosopon-tile .hidesecretary").getBoundingClientRect().height > 0`), true, "its Hide is drawn with it");
-  const crumb = `[...document.querySelectorAll(".prosopon-tilelines .crumbafter")].some((c) => c.textContent.includes("Secretary"))`;
+  assert.equal(await app.page.evaluate<number>(`document.querySelector("#view > .prosopon-tile .hidesecretary").getBoundingClientRect().height`), 0, "one way out of it, the strip's");
   await app.page.evaluate(`history.back()`);
-  await app.page.waitFor(`location.hash === "${todo}" && ${todoDrawn} && ${crumb}`, { timeout: 20000 });
+  await app.page.waitFor(`location.hash === "${todo}" && ${todoDrawn} && ${offered}`, { timeout: 20000 });
   await app.page.evaluate(`history.forward()`);
   await app.page.waitFor(`location.hash.startsWith("#/aside/") && ${drawnAside}`, { timeout: 20000 });
   await panelOpen(false);
-  await app.page.waitFor(`location.hash === "${todo}" && ${todoDrawn} && !(${crumb})`, { timeout: 20000 });
+  await app.page.waitFor(`location.hash === "${todo}" && ${todoDrawn} && ${offered}`, { timeout: 20000 });
   await app.page.evaluate(`history.back()`);
   await app.page.waitFor(`location.hash === "#/" && ${listed} && !(${drawnAside})`, { timeout: 20000 });
   await app.page.evaluate(`history.forward()`);
-  await app.page.waitFor(`location.hash === "${todo}" && ${todoDrawn} && !(${crumb})`, { timeout: 20000 });
+  await app.page.waitFor(`location.hash === "${todo}" && ${todoDrawn} && ${offered}`, { timeout: 20000 });
   await app.resize([960, 900]);
   const entries = await app.page.evaluate<number>(`history.length`);
   await panelOpen(true);
@@ -1140,7 +1137,7 @@ app.scene("on a phone the secretary is shown alone and hidden, and Back and Forw
   await app.resize(PHONE);
 });
 
-app.scene("from 900 to 991 px the secretary drawn beside a todo has its own Hide, and the header no door", async () => {
+app.scene("from 900 to 991 px the secretary drawn beside a todo has its own Hide, and the strip no door", async () => {
   await app.resize([960, 900]);
   await app.open(WRITE_BASE, `#/todo/${todos.flat.id}`);
   await app.page.waitFor(todoDrawn, { timeout: 20000 });
@@ -1148,11 +1145,11 @@ app.scene("from 900 to 991 px the secretary drawn beside a todo has its own Hide
   for (const w of [900, 920, 960, 991]) {
     await app.resize([w, 900]);
     await app.page.waitFor(`${drawnAside} && ${todoDrawn}`, { timeout: 20000 });
-    const seenAt = await app.page.evaluate<{ hide: boolean; header: boolean }>(`({ hide: document.querySelector("#view > .prosopon-tile .hidesecretary").getBoundingClientRect().width > 0, header: getComputedStyle(document.querySelector("#beside")).display !== "none" && !document.querySelector("#beside").hidden })`);
-    assert.deepEqual(seenAt, { hide: true, header: false }, `${w} px`);
+    const seenAt = await app.page.evaluate<{ hide: boolean; door: boolean }>(`({ hide: document.querySelector("#view > .prosopon-tile .hidesecretary").getBoundingClientRect().width > 0, door: ${doorShown} })`);
+    assert.deepEqual(seenAt, { hide: true, door: false }, `${w} px`);
   }
   await panelOpen(false);
-  assert.equal(await app.page.evaluate<boolean>(`!document.querySelector("#beside").hidden`), true, "hidden, its door is back");
+  assert.equal(await app.page.evaluate<boolean>(doorShown), true, "hidden, its door is back");
   await app.resize(PHONE);
 });
 
@@ -1164,7 +1161,7 @@ app.scene("a show pressed during a move is the page's the move draws", async () 
   await openInPlace(app.page, todos.high.id);
   // The door is pressed once the move has begun (its address written) and before it can end.
   await app.page.evaluate(`(() => {
-    const door = document.querySelector("#beside");
+    const door = document.querySelector("${DOOR}");
     document.querySelector('.prosopon-tile ${rowActs(todos.high.id)} a[href="#/todo/${todos.high.id}"]').click();
     let tries = 0;
     window.__late = false;
@@ -1188,8 +1185,7 @@ app.scene("a list at 412 and 960 px has no secretary and no door, and keeps its 
   await panelOpen(true);
   for (const w of [412, 960]) {
     await app.resize([w, 900]);
-    const crumb = `[...document.querySelectorAll(".prosopon-tilelines .crumbafter")].some((c) => c.textContent.includes("Secretary"))`;
-    await app.page.waitFor(`!(${drawnAside}) && !(${crumb}) && document.querySelector("#beside").hidden`, { timeout: 20000 });
+    await app.page.waitFor(`!(${drawnAside}) && !(${doorShown})`, { timeout: 20000 });
   }
   await app.resize([1440, 900]);
   await app.page.waitFor(drawnAside, { timeout: 20000 });
@@ -1197,13 +1193,13 @@ app.scene("a list at 412 and 960 px has no secretary and no door, and keeps its 
   await app.resize(PHONE);
 });
 
-// The door pressed with Enter focuses the secretary's region, from which Tab reaches its composer; its Hide focuses the door.
+// The door pressed with Enter focuses the secretary's region, from which Tab reaches its composer; leaving it focuses the door.
 const region = `document.activeElement?.matches("#view .panelbody") === true`;
 const byKeyboard = async (hash: string, size: readonly [number, number], ready: string): Promise<void> => {
   const where = `${hash} at ${size[0]} px`;
   await fresh(hash, size);
   await app.page.waitFor(`${ready} && ${offered}`, { timeout: 20000 });
-  await app.page.evaluate(`document.querySelector("#beside").focus()`);
+  await app.page.evaluate(`document.querySelector("${DOOR}").focus()`);
   await app.page.press("Enter");
   await app.page.waitFor(`${drawnAside} && ${region}`, { timeout: 20000 });
   // The list's cursor is the focus, so a key the list took would take the focus from the region.
@@ -1219,9 +1215,9 @@ const byKeyboard = async (hash: string, size: readonly [number, number], ready: 
     await app.page.press("Tab");
   }
   await app.page.press("a");
-  await app.page.evaluate(`document.querySelector("#view > .prosopon-tile .hidesecretary").focus()`);
+  await app.page.evaluate(`document.querySelector(${JSON.stringify(await leaves())}).focus()`);
   await app.page.press("Enter");
-  await app.page.waitFor(`document.activeElement === document.querySelector("#beside") && !(${drawnAside}) && ${ready}`, { timeout: 20000 });
+  await app.page.waitFor(`${doorShown} && document.activeElement === document.querySelector("${DOOR}") && !(${drawnAside}) && ${ready}`, { timeout: 20000 });
   await app.page.press("Enter");
   await app.page.waitFor(`${drawnAside} && ${region}`, { timeout: 20000 });
   await app.page.evaluate(`(() => { const c = document.querySelector("#view .panelbody #compose"); c.value = ""; c.dispatchEvent(new Event("input", { bubbles: true })); })()`);
@@ -1234,44 +1230,42 @@ app.scene("show, type, hide and show again with the keyboard alone, the focus al
   await app.resize(PHONE);
 });
 
-// The door stands in the header's row as the brand does, so the header is as tall with it as without it, and at 150
-// percent text the door's width gives before the header overflows.
-app.scene("at 390 and 412 px, and at 150 percent text, the header is as tall with the door as without it, the live mark stays, and the door is tapped across the header", async () => {
+// The door's slot stands with the door and without it, so the strip is as tall and its middle is where it was, and at 150
+// percent text the door's width gives before the strip overflows.
+app.scene("at 390 and 412 px, and at 150 percent text, the middle of the strip stays with the door and without it, and the door is tapped across the strip", async () => {
   const measured = `(() => {
     const r = (e) => { const b = e.getBoundingClientRect(); return { x: b.x, y: b.y, w: b.width, h: b.height }; };
-    const header = document.querySelector("body > header");
-    return { header: r(header), door: r(document.querySelector("#beside")), live: r(document.querySelector("#live")), first: document.querySelector("${ROWS}")?.getBoundingClientRect().top ?? null, sideways: document.documentElement.scrollWidth > document.documentElement.clientWidth || document.querySelector("#beside").getBoundingClientRect().right > header.getBoundingClientRect().right + 0.5 };
+    const door = document.querySelector("${DOOR}");
+    return { strip: r(document.querySelector("${STRIP}")), door: door === null ? null : r(door), news: r(document.querySelector("${NEWS}")), first: document.querySelector("${ROWS}")?.getBoundingClientRect().top ?? null, sideways: document.documentElement.scrollWidth > document.documentElement.clientWidth };
   })()`;
   type Box = { x: number; y: number; w: number; h: number };
-  type Measured = { header: Box; door: Box; live: Box; first: number | null; sideways: boolean };
-  const at = (x: number, y: number): string => `(() => { const e = document.elementFromPoint(${x}, ${y}); return e === null ? "none" : e.closest("#beside") !== null ? "door" : e.closest("body > header") !== null ? "header" : "page"; })()`;
-  for (const [w, text] of [[390, 16], [412, 16], [390, 24], [1440, 16]] as const) {
+  type Measured = { strip: Box; door: Box | null; news: Box; first: number | null; sideways: boolean };
+  const at = (x: number, y: number): string => `(() => { const e = document.elementFromPoint(${x}, ${y}); return e === null ? "none" : e.closest("${DOOR}") !== null ? "door" : e.closest("${STRIP}") !== null ? "strip" : "page"; })()`;
+  for (const [w, text] of [[390, 16], [412, 16], [390, 24]] as const) {
     const where = `${w} px at ${text} px text`;
     await app.page.textSize(text);
     await fresh(`#/todo/${todos.flat.id}`, [w, 900]);
-    // A reading the box has not answered yet draws its own line in the header.
-    await app.page.waitFor(`${todoDrawn} && ${offered} && document.querySelector("#stale").hidden`, { timeout: 20000 });
+    // A reading the box has not answered yet draws its own line under the strip.
+    await app.page.waitFor(`${todoDrawn} && ${offered} && document.querySelector("#stale").hidden && ${NEWS_QUIET}`, { timeout: 20000 });
     await app.page.evaluate(SETTLED);
-    const with_ = await app.page.evaluate<Measured>(measured);
-    assert.ok(with_.door.h > 0, `${where}: the door is drawn`);
-    assert.equal(with_.sideways, false, `${where}: the header overflows sideways`);
-    // Under a phone's chrome, its tap area is the header's height at the door's middle; just under the header, the page.
-    const x = with_.door.x + with_.door.w / 2;
-    if (w < 1000) for (const y of [with_.header.y + 1, with_.door.y + with_.door.h / 2, with_.header.y + with_.header.h - 1]) assert.equal(await app.page.evaluate<string>(at(x, y)), "door", `${where}: a tap at ${y} px`);
-    if (w < 1000) assert.equal(await app.page.evaluate<string>(at(x, with_.header.y + with_.header.h + 2)), "page", `${where}: a tap just under the header`);
-    await app.page.evaluate(`document.querySelector("#beside").hidden = true`);
-    await app.page.evaluate(SETTLED);
-    const without = await app.page.evaluate<Measured>(measured);
-    assert.equal(with_.header.h, without.header.h, `${where}: the header's height`);
-    assert.deepEqual(with_.live, without.live, `${where}: the live mark's box`);
-    if (w >= 1000) continue;
-    // The list, a page of many things, draws no door under a phone's chrome.
+    const drawn = await app.page.evaluate<Measured>(measured);
+    const { door, strip } = drawn;
+    assert.ok(door !== null && door.h > 0, `${where}: the door is drawn`);
+    assert.equal(drawn.sideways, false, `${where}: the strip overflows sideways`);
+    assert.ok(door.x + door.w <= w, `${where}: the door ends inside the window`);
+    // Its tap area is 44 px or more of the strip's height at the door's middle; just under the strip, the page.
+    const x = door.x + door.w / 2;
+    assert.ok(door.h >= 44, `${where}: the door is ${door.h} px tall`);
+    for (const y of [door.y + 1, door.y + door.h / 2, door.y + door.h - 1]) assert.equal(await app.page.evaluate<string>(at(x, y)), "door", `${where}: a tap at ${y} px`);
+    assert.equal(await app.page.evaluate<string>(at(x, strip.y + strip.h + 2)), "page", `${where}: a tap just under the strip`);
+    // The list, a page of many things, draws no door at a phone's width.
     await app.page.evaluate(`location.hash = "#/"`);
-    await app.page.waitFor(`${listed} && document.querySelector("#beside").hidden`, { timeout: 20000 });
+    await app.page.waitFor(`${listed} && !(${doorShown})`, { timeout: 20000 });
     await app.page.evaluate(SETTLED);
     const list = await app.page.evaluate<Measured>(measured);
-    assert.equal(list.header.h, without.header.h, `${where}: the list's header`);
-    assert.deepEqual(list.live, without.live, `${where}: the live mark on the list`);
+    // At 150 percent the door has a line of its own under the middle, which the list does not keep.
+    if (text === 16) assert.deepEqual(list.strip, strip, `${where}: the list's strip`);
+    assert.deepEqual(list.news, drawn.news, `${where}: the middle on the list`);
     await app.page.evaluate(`location.hash = "#/todo/${todos.flat.id}"`);
     await app.page.waitFor(`${todoDrawn} && ${offered}`, { timeout: 20000 });
     await app.page.evaluate(`history.back()`);
@@ -1283,14 +1277,14 @@ app.scene("at 390 and 412 px, and at 150 percent text, the header is as tall wit
   await app.resize(PHONE);
 });
 
-// On a phone the secretary alone scrolls the document, and its Hide stays under the app's header, never beneath it.
-app.scene("on a phone the secretary's Hide is reachable after the conversation scrolls", async () => {
+// On a phone the secretary alone scrolls the document, and the way out of it stays on the screen.
+app.scene("on a phone the way out of the secretary is reachable after the conversation scrolls", async () => {
   await fresh("#/", [412, 900]);
   await app.page.waitFor(listed, { timeout: 20000 });
   await app.page.evaluate(`location.hash = "#/todo/${todos.checklist.id}"`);
   await app.page.waitFor(todoDrawn, { timeout: 20000 });
   await panelOpen(true);
-  const reachable = `(() => { const b = document.querySelector("#view > .prosopon-tile .hidesecretary"); const r = b.getBoundingClientRect(); const at = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return at !== null && b.contains(at); })()`;
+  const reachable = `(() => { const b = document.querySelector("${BACK}"); const r = b.getBoundingClientRect(); const at = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return at !== null && b.contains(at); })()`;
   await app.page.waitFor(reachable, { timeout: 20000 });
   await app.page.evaluate(`window.scrollTo(0, document.documentElement.scrollHeight)`);
   await app.page.evaluate(SETTLED);
@@ -1302,9 +1296,9 @@ app.scene("on a phone the secretary's Hide is reachable after the conversation s
   await app.resize(PHONE);
 });
 
-// A hide pressed while a link in the secretary opens another page waits for that move and acts on the page it draws:
+// The way back pressed while a link in the secretary opens another page is for the page left:
 // the link's entry stays, so Back returns to the secretary.
-app.scene("on a phone a hide pressed with a link followed in the secretary keeps the link's entry", async () => {
+app.scene("on a phone the way back pressed with a link followed in the secretary keeps the link's entry", async () => {
   await app.resize([1440, 900]);
   await talkAbout(todos.checklist.id, "is the checklist done");
   await fresh("#/", [412, 900]);
@@ -1315,16 +1309,16 @@ app.scene("on a phone a hide pressed with a link followed in the secretary keeps
   const link = `#view > .prosopon-tile .panelbody .turnrefs a[href="#/todo/${todos.checklist.id}"]`;
   await app.page.waitFor(`location.hash.startsWith("#/aside/") && document.querySelector('${link}') !== null`, { timeout: 20000 });
   const was = await app.page.evaluate<string>(`location.hash`);
-  // Hide is pressed once the link's move has begun (its address written) and before it can end.
+  // It is pressed once the link's move has begun (its address written) and before it can end.
   await app.page.evaluate(`(() => {
-    const hide = document.querySelector("#view > .prosopon-tile .hidesecretary");
+    const back = document.querySelector("${BACK}");
     document.querySelector('${link}').click();
     let tries = 0;
     window.__late = false;
-    const pressed = () => (location.hash === "#/todo/${todos.checklist.id}" ? hide.click() : ++tries > 10000 ? (window.__late = true) : queueMicrotask(pressed));
+    const pressed = () => (location.hash === "#/todo/${todos.checklist.id}" ? back.click() : ++tries > 10000 ? (window.__late = true) : queueMicrotask(pressed));
     pressed();
   })()`);
-  assert.equal(await app.page.evaluate<boolean>(`window.__late`), false, "Hide was pressed during the link's move");
+  assert.equal(await app.page.evaluate<boolean>(`window.__late`), false, "the way back was pressed during the link's move");
   await app.page.waitFor(`location.hash === "#/todo/${todos.checklist.id}" && ${todoDrawn}`, { timeout: 20000 });
   await app.page.evaluate(SETTLED);
   assert.equal(await app.page.evaluate<string>(`location.hash`), `#/todo/${todos.checklist.id}`, "the link's entry stays");
@@ -1334,7 +1328,7 @@ app.scene("on a phone a hide pressed with a link followed in the secretary keeps
   await app.resize(PHONE);
 });
 
-// A line opened in place offers the talk about its todo, the page the header's door opens beside the todo.
+// A line opened in place offers the talk about its todo, the page the strip's door opens beside the todo.
 app.scene("the list row's Ask opens the talk about the todo", async () => {
   await fresh("#/", [412, 900]);
   await app.page.waitFor(listed, { timeout: 20000 });
@@ -1344,11 +1338,11 @@ app.scene("the list row's Ask opens the talk about the todo", async () => {
   await app.resize(PHONE);
 });
 
-app.scene("a bare secretary address about a message stands in the Mail workspace, and its Hide lands on the message", async () => {
+app.scene("a bare secretary address about a message stands in the Mail workspace, and the way back is the message", async () => {
   await fresh("#/aside/mail%3Aabcdef12", [1440, 900]);
   await app.page.waitFor(`${drawnAside} && document.querySelector(".tabbar [aria-current='page']")?.textContent.includes("Mail") === true`, { timeout: 20000 });
   // Its Hide lands on the message it is about, never the Mail list.
-  await tapped(app.page, "#view > .prosopon-tile .hidesecretary");
+  await tapped(app.page, await leaves());
   await app.page.waitFor(`!(${drawnAside})`, { timeout: 20000 });
   await app.page.evaluate(SETTLED);
   assert.equal(await app.page.evaluate<string>(`location.hash`), "#/mail/abcdef12", "the person lands on the message");

@@ -8,7 +8,7 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
 
-import { OPEN_PILE, PILE_STATE, BASE, addTodo, atTheTerminal, longDigestCard, doneFromList, MIDDLE, ON_ITS_WAY, openSearch, openInbox, openInPlace, PHONE, piledSays, PROPOSED_BASE, releaseModel, required, row, SIGNED_POST, suite, switchChain, topicRounds, TYPST_MODULE, WIDE, WRITE_BASE, converse, freshConversation, opened, rerunTriage, tapAtTheFoot, tapped, trustThisDevice, ROWS, rowDone, rowTitle, ADD_HANDLE, ADD_SHEET, openEditSheet, EDIT_SAVE, EDIT_SHEET, rowActs, WORKER_QUESTIONS, PICTURES } from "./harness";
+import { OPEN_PILE, PILE_STATE, BASE, addTodo, atTheTerminal, longDigestCard, doneFromList, MIDDLE, ON_ITS_WAY, openSearch, openInbox, openInPlace, PHONE, piledSays, PROPOSED_BASE, releaseModel, required, row, SIGNED_POST, suite, switchChain, topicRounds, TYPST_MODULE, WIDE, WRITE_BASE, converse, freshConversation, opened, rerunTriage, tapAtTheFoot, tapped, trustThisDevice, ROWS, rowDone, rowTitle, ADD_HANDLE, ADD_SHEET, openEditSheet, EDIT_SAVE, EDIT_SHEET, rowActs, WORKER_QUESTIONS, PICTURES, DOOR, NEWS_QUIET, newsSays, openPanel, panelRow, rowAct, shutPanel } from "./harness";
 import type { Press, Recorded } from "./harness";
 import type { Page } from "./cdp";
 import cast from "../test/cast";
@@ -89,18 +89,13 @@ async function addedForDemo(page: Page, demo: string): Promise<string> {
   return id;
 }
 
-/** A todo added and marked done while the box refuses every object for good; resolves once the line names the refusal. */
+/** A todo added and marked done while the box refuses every object for good; resolves once the strip names the refusal. */
 async function doneThenRefused(page: Page): Promise<string> {
   const id = await addedForDemo(page, "refused");
   await page.refuseObjects(["/objects"], "this device may not complete todos here");
   await doneFromList(page, id, click);
-  await page.waitFor(`(document.getElementById("excluded")?.textContent ?? "").includes("the box refused it: this device may not complete todos here")`, { timeout: 15000 });
+  await page.waitFor(newsSays("1 change refused"), { timeout: 15000 });
   await page.waitFor(`document.querySelector('${row(id)} .rowrefused') !== null`, { timeout: 15000 });
-  // The line's open state is kept across pages, so it is set, not toggled.
-  await page.evaluate(`(() => { const d = document.querySelector("#excluded details"); if (!d.open) d.open = true; return true; })()`);
-  await page.waitFor(`document.querySelector("#excluded details")?.open === true`, { timeout: 4000 });
-  // The picture is of the line: its words and its button, above the toast the box's refusal raised.
-  await page.evaluate(`(() => { document.getElementById("excluded").scrollIntoView({ block: "center" }); return true; })()`);
   return id;
 }
 
@@ -174,7 +169,19 @@ const undoFromToast = async (page: Page): Promise<void> => {
   await page.waitFor(toastSays("Undid: "), { timeout: 8000 });
 };
 
-const UNSENT = `(document.getElementById("outbox")?.textContent ?? "").includes("not sent yet")`;
+const UNSENT = newsSays("not sent");
+
+/** What the strip's row says of a copy that does not read, its act, and the question the act asks. */
+const UNREAD = "A reset takes it";
+const RESET = "Reset this copy from the box";
+const ASKED = `${RESET}?`;
+
+/** The refused change let go in the strip's panel, which is then quiet and shut. */
+const letGoOfRefused = async (page: Page): Promise<void> => {
+  await rowAct(page, "refused", "Let go of it");
+  await page.waitFor(NEWS_QUIET, { timeout: 15000 });
+  await shutPanel(page);
+};
 
 /** How far `keptEdit` takes a todo's edit: the editor open, one character typed, saved with the box out of reach, then the box back. */
 type Stage = "open" | "typed" | "kept" | "done";
@@ -702,7 +709,6 @@ const SHOTS: readonly Shot[] = [
       await page.waitFor(`document.querySelector("${EDIT_SHEET}") === null`);
       await snap("moves-form-tapped");
       await page.waitFor(UNSENT, { timeout: 15000 });
-      await centre("#outbox");
       await snap("moves-form-sent");
       await release();
       await page.waitFor(`document.querySelector(".todomoves")?.textContent.includes("If you do it65%") === true`, { timeout: 15000 });
@@ -719,7 +725,6 @@ const SHOTS: readonly Shot[] = [
       await page.block(["*/objects*"]);
       await page.click(EDIT_SAVE);
       await page.waitFor(UNSENT, { timeout: 15000 });
-      await centre("#outbox");
       await snap("moves-form-kept");
       await page.block([]);
       await page.waitFor(`document.querySelector(".todomoves")?.textContent.includes("Every paper") === false`, { timeout: 30000 });
@@ -1035,9 +1040,9 @@ const SHOTS: readonly Shot[] = [
     act: async (page: Page, snap: (name: string) => Promise<void>): Promise<void> => {
       await page.evaluate(`location.hash = "#/todo/${todos.high.id}"`);
       await page.waitFor(`document.querySelector(".prosopon-tile .todoview .act-done") !== null`);
-      // The header shows its door only once the page has settled where the secretary stands.
-      await page.waitFor(`document.querySelector("#view > .prosopon-tile .panelbody") !== null || document.querySelector("#beside:not([hidden])") !== null`);
-      if (!(await page.evaluate<boolean>(`document.querySelector("#view > .prosopon-tile .panelbody") !== null`))) await page.click("#beside");
+      // The strip shows its door only once the page has settled where the secretary stands.
+      await page.waitFor(`document.querySelector("#view > .prosopon-tile .panelbody") !== null || document.querySelector(${JSON.stringify(DOOR)}) !== null`);
+      if (!(await page.evaluate<boolean>(`document.querySelector("#view > .prosopon-tile .panelbody") !== null`))) await page.click(DOOR);
       await page.waitFor(`document.querySelector("#view > .prosopon-tile .panelbody #compose") !== null`);
       await page.click(".prosopon-tile .todoview .act-done");
       await page.waitFor(toastSays("Done: "), { timeout: 8000 });
@@ -1211,14 +1216,14 @@ const SHOTS: readonly Shot[] = [
         await page.block([]);
         throw error;
       }
-      await page.waitFor(`document.querySelector("#outbox summary")?.textContent === "1 not sent yet"`, { timeout: 15000 });
+      await page.waitFor(newsSays("1 not sent"), { timeout: 15000 });
       await page.evaluate(`window.scrollTo(0, 0)`);
     },
     // The box takes the dismissal before the next shot, whose page a move of the stores would draw again under it.
     undo: async (page: Page): Promise<void> => {
       await page.block([]);
       await page.reload();
-      await page.waitFor(`document.querySelector('.inboxpage .proposals[data-box="Answered"]') !== null && document.getElementById("outbox")?.hidden !== false`, { timeout: 15000 });
+      await page.waitFor(`document.querySelector('.inboxpage .proposals[data-box="Answered"]') !== null && ${NEWS_QUIET}`, { timeout: 15000 });
     },
   },
   // A dismissal pressed with no reason: the card keeps its question, and the toast says what it lacks.
@@ -1379,7 +1384,7 @@ const SHOTS: readonly Shot[] = [
     },
     undo: foldRestored,
   },
-  // Done, refused for good: the row is open again, and the left-out line names the refusal once, in the box's words.
+  // Done, refused for good: the row is open again, and the strip names the refusal once, in the box's words.
   {
     name: "todos-refused",
     hash: "#/",
@@ -1388,8 +1393,7 @@ const SHOTS: readonly Shot[] = [
     act: async (page: Page): Promise<void> => void (await doneThenRefused(page)),
     undo: async (page: Page): Promise<void> => {
       await page.resumeRequests();
-      await page.click("#excluded .sincedismiss");
-      await page.waitFor(`document.getElementById("excluded").hidden === true`, { timeout: 15000 });
+      await letGoOfRefused(page);
     },
   },
   // The same refusal, the todo's own row: open again, with no mark that it was sent, while the line still stands above.
@@ -1408,8 +1412,7 @@ const SHOTS: readonly Shot[] = [
     },
     undo: async (page: Page): Promise<void> => {
       await page.resumeRequests();
-      await page.click("#excluded .sincedismiss");
-      await page.waitFor(`document.getElementById("excluded").hidden === true`, { timeout: 15000 });
+      await letGoOfRefused(page);
     },
   },
   // A row past its deadline, open, Done tapped: it asks for the day, and says where each goal stands with that day.
@@ -1440,11 +1443,6 @@ const SHOTS: readonly Shot[] = [
     },
     undo: async (page: Page): Promise<void> => {
       const refused = `document.querySelector('${row("jars")} .rowrefused')`;
-      const letGo = async (): Promise<void> => {
-        await page.evaluate(`(() => { document.querySelector("#excluded details").open = true; return true; })()`);
-        await page.click("#excluded .sincedismiss");
-        await page.waitFor(`document.getElementById("excluded").hidden === true`, { timeout: 15000 });
-      };
       const giveAgain = async (): Promise<void> => {
         await page.clickText(`${row("jars")} .lateanswers .prosopon-button`, "Done");
         await page.clickText(`${row("jars")} .latequestion .prosopon-button`, "Save");
@@ -1452,20 +1450,20 @@ const SHOTS: readonly Shot[] = [
       // Other words, so that the row can only say them once the second post was answered.
       await page.refuseObjects(["/objects"], "this device still may not complete todos here");
       await giveAgain();
-      await page.waitFor(`(document.getElementById("excluded").textContent ?? "").includes("this device still may not complete todos here")`, { timeout: 15000 });
+      await page.waitFor(newsSays("1 change refused"), { timeout: 15000 });
       await letIn(page, `(${refused}?.textContent ?? "").includes("this device still may not complete todos here")`);
       await toastAway(page);
       await openInPlace(page, "jars");
       await page.refuseObjects(["/objects"], "this device may not complete todos here");
-      await letGo();
+      await letGoOfRefused(page);
       await letIn(page, `${refused} === null`);
       await giveAgain();
-      await page.waitFor(`(document.getElementById("excluded").textContent ?? "").includes("the box refused it: this device may not complete todos here")`, { timeout: 15000 });
+      await page.waitFor(newsSays("1 change refused"), { timeout: 15000 });
       await page.resumeRequests();
-      await letGo();
+      await letGoOfRefused(page);
     },
   },
-  // A card answer the box takes but refuses, as the shell's one mark names it: "1 refused", then the list with the box's words
+  // A card answer the box takes but refuses, as the strip names it: "1 refused", then the list with the box's words
   // and Open; and a card answer the box keeps until this device is trusted: "1 not sent yet" and the way to Settings.
   ...(["refused", "trust"] as const).map((stage): Shot => ({
     name: `outbox-${stage}`,
@@ -1482,8 +1480,9 @@ const SHOTS: readonly Shot[] = [
       await page.waitFor(`document.querySelector('${card} [data-field^=reason]') !== null`, { timeout: 4000 });
       await page.type(`${card} [data-field^=reason]`, "not wanted");
       await page.click(`${card} .act-dismiss.confirming`);
-      await page.waitFor(`document.querySelector("#outbox summary")?.textContent === "${stage === "refused" ? "1 refused" : "1 not sent yet"}"`, { timeout: 15000 });
-      await page.evaluate(`new Promise((done) => setTimeout(done, 1000)).then(() => { document.querySelector("#outbox details").open = true; window.scrollTo(0, 0); return true; })`);
+      await page.waitFor(newsSays(stage === "refused" ? "1 change refused" : "1 not sent"), { timeout: 15000 });
+      await page.evaluate(`window.scrollTo(0, 0)`);
+      await openPanel(page);
     },
     undo: (page: Page): Promise<void> => dropReplica(page, "inbox", false),
   })),
@@ -1496,8 +1495,7 @@ const SHOTS: readonly Shot[] = [
     act: async (page: Page): Promise<void> => {
       const id = await doneThenRefused(page);
       await page.resumeRequests();
-      await page.click("#excluded .sincedismiss");
-      await page.waitFor(`document.getElementById("excluded").hidden === true`, { timeout: 15000 });
+      await letGoOfRefused(page);
       // The toast of the refusal goes first, then the picture is of the todo as it was before the tap.
       await toastAway(page);
       // The row stands missing for a moment while the page settles after the refusal.
@@ -1676,8 +1674,7 @@ const SHOTS: readonly Shot[] = [
     },
     undo: async (page: Page): Promise<void> => {
       await page.resumeRequests();
-      await page.click("#excluded .sincedismiss");
-      await page.waitFor(`document.getElementById("excluded").hidden === true`, { timeout: 15000 });
+      await letGoOfRefused(page);
     },
   },
   // The same section where the box has a DNS name and no port, as a real box does: the pairing code is drawn.
@@ -1724,7 +1721,7 @@ const SHOTS: readonly Shot[] = [
       await page.waitFor(`document.querySelector(".aboutversion") !== null`, { timeout: 8000 });
     },
   })),
-  // The reset of a copy that does not read, on the left-out line: asked and cancelled. Its running and
+  // The reset of a copy that does not read, in the strip's panel: asked and cancelled. Its running and
   // refused states pass in a moment: the row is let go of as the copy is written over, and the box is not asked.
   ...(["asked", "cancelled", "running", "refused"] as const).map((state): Shot => ({
     name: `leftout-reset-${state}`,
@@ -1747,23 +1744,21 @@ const SHOTS: readonly Shot[] = [
         };
       })`);
       await page.navigate(`${WRITE_BASE}/#/`);
-      const copy = `#excluded li[data-row="store/chain/life"]`;
-      await page.waitFor(`document.querySelector('${copy}') !== null`, { timeout: 20000 });
-      await page.evaluate(`(() => { const d = document.querySelector("#excluded details"); if (!d.open) d.querySelector("summary").click(); document.getElementById("excluded").scrollIntoView({ block: "center" }); return true; })()`);
-      await page.click(`${copy} button`);
-      await page.waitFor(`document.querySelector('${copy} .confirming') !== null`, { timeout: 4000 });
+      await page.waitFor(newsSays("left out"), { timeout: 20000 });
+      await rowAct(page, UNREAD, RESET);
+      await page.waitFor(`${panelRow(ASKED)} !== undefined`, { timeout: 4000 });
       if (state === "cancelled") {
-        await page.click(`${copy} .act-keep`);
-        await page.waitFor(`document.querySelector('${copy} .confirming') === null`, { timeout: 4000 });
+        await rowAct(page, ASKED, "Keep this copy");
+        await page.waitFor(`${panelRow(ASKED)} === undefined`, { timeout: 4000 });
       }
       if (state === "running" || state === "refused") {
         // The worker's answer to the reset is held, or is a refusal in the worker's own words.
         await page.evaluate(workerAnswers(state === "running" ? "hold" : "refuse", ["ResetChain"], state === "running"));
-        await page.click(`${copy} .confirming`);
+        await rowAct(page, ASKED, "Reset this copy");
         await page.waitFor(
           state === "running"
-            ? `document.querySelector('${copy} button[disabled]') !== null`
-            : `(document.querySelector("#toast:not([hidden])")?.textContent ?? "") !== "" && document.querySelector('${copy} button:not([disabled])') !== null`,
+            ? `${panelRow("Resetting this copy…")} !== undefined`
+            : `(document.querySelector("#toast:not([hidden])")?.textContent ?? "") !== "" && ${panelRow(UNREAD)}?.querySelector("button") != null`,
           { timeout: 6000 },
         );
       }
@@ -1771,15 +1766,12 @@ const SHOTS: readonly Shot[] = [
     // The copy is written over, so the shots after this one start from a store that reads.
     undo: async (page: Page): Promise<void> => {
       await page.evaluate(`window.__release ? window.__release() : true`);
-      const copy = `#excluded li[data-row="store/chain/life"]`;
-      if (state === "running") {
-        await page.waitFor(`document.querySelector('${copy}') === null`, { timeout: 15000 });
-        return;
+      if (state !== "running") {
+        if (state !== "asked") await rowAct(page, UNREAD, RESET);
+        await rowAct(page, ASKED, "Reset this copy");
       }
-      if ((await page.evaluate<boolean>(`document.querySelector('${copy} .confirming') === null`)) === true) await page.click(`${copy} button`);
-      await page.waitFor(`document.querySelector('${copy} .confirming') !== null`, { timeout: 4000 });
-      await page.click(`${copy} .confirming`);
-      await page.waitFor(`document.querySelector('${copy}') === null`, { timeout: 15000 });
+      await page.waitFor(`!(${newsSays("left out")})`, { timeout: 15000 });
+      await shutPanel(page);
     },
   })),
   // The reset on the todo page, where unsent acts were made on what the box no longer holds: before, asked,
@@ -2099,8 +2091,8 @@ const SHOTS: readonly Shot[] = [
     },
     undo: release(`document.querySelector("#view .transcriptcontent .placeholder") === null`),
   },
-  // A store's sync: the lines forgotten and their content held at the box, so the line in the
-  // header stands with its neutral pie while the secretary's page waits.
+  // A store's sync: the lines forgotten and their content held at the box, so the
+  // strip says "Syncing" while the secretary's page waits.
   {
     name: "syncing",
     hash: "#/",
@@ -2110,11 +2102,11 @@ const SHOTS: readonly Shot[] = [
       await dropReplica(page, "lines", true);
       held = await page.holdRequests(["/api/stores/lines/content"]);
       await page.navigate(`${WRITE_BASE}/?fresh=${Date.now()}#/secretary/default`);
-      await page.waitFor(`document.querySelector("#syncing .syncline svg.pie") !== null`, { timeout: 15000 });
+      await page.waitFor(`${newsSays("Syncing")}`, { timeout: 15000 });
     },
-    undo: release(`document.getElementById("syncing").hidden`),
+    undo: release(NEWS_QUIET),
   },
-  // The Inbox while the todo stores of a new device come: said in the header, and the same cards after it.
+  // The Inbox while the todo stores of a new device come: said in the strip, and the same cards after it.
   {
     name: "inbox-synced",
     hash: "#/inbox",
@@ -2125,9 +2117,9 @@ const SHOTS: readonly Shot[] = [
       await dropReplica(page, "chain/life", true);
       held = await page.holdRequests(["/api/life/content"]);
       await openInbox(page, WRITE_BASE);
-      await page.waitFor(`document.querySelector("#syncing .syncline svg.pie") !== null && document.querySelector(".inboxpage .proposal") !== null`, { timeout: 15000 });
+      await page.waitFor(`${newsSays("Syncing")} && document.querySelector(".inboxpage .proposal") !== null`, { timeout: 15000 });
       await snap("inbox-syncing");
-      await release(`document.getElementById("syncing").hidden`)(page);
+      await release(NEWS_QUIET)(page);
     },
   },
   // The Typst list with an unconfirmed todo open in its pane: every act of the todo, as the other pages offer them.
@@ -2407,9 +2399,9 @@ const SHOTS: readonly Shot[] = [
       // One question is one change: the toast counts what the person did, not the objects it wrote.
       if (stage !== "sending") {
         await page.waitFor(`document.querySelector(".turn-person .turnwaits")?.textContent?.endsWith("It goes through once the connection is back.") === true`, { timeout: 20000 });
-        await page.waitFor(`document.querySelector("#outbox summary")?.textContent === "1 not sent yet"`, { timeout: 8000 });
+        await page.waitFor(newsSays("1 not sent"), { timeout: 8000 });
       }
-      if (stage === "list") await page.evaluate(`(() => { document.querySelector("#outbox details").open = true; return true; })()`);
+      if (stage === "list") await openPanel(page);
       if (stage !== "sending") await page.evaluate(`new Promise((done) => setTimeout(done, 1000)).then(() => { window.scrollTo(0, 0); return true; })`);
     },
     undo: async (page: Page): Promise<void> => {
@@ -2594,7 +2586,7 @@ const SHOTS: readonly Shot[] = [
       await page.type(`${card} [data-field^=reason]`, "not this week");
       await page.click(`${card} .act-dismiss.confirming`);
       await page.waitFor(`new Promise((ok) => { const o = indexedDB.open("suzatary-decisions"); o.onsuccess = () => { const r = o.result.transaction("decisions").objectStore("decisions").getAll(); r.onsuccess = () => ok(r.result.length === 1 && r.result[0].tried.type === "Failed"); }; })`, { timeout: 25000 });
-      await page.waitFor(`document.querySelector('${card} .act-dismiss') === null && document.querySelector("#outbox summary")?.textContent === "1 not sent yet"`, { timeout: 8000 });
+      await page.waitFor(`document.querySelector('${card} .act-dismiss') === null && ${newsSays("1 not sent")}`, { timeout: 8000 });
       await page.evaluate(`document.querySelector('${card}').scrollIntoView({ block: "center" })`);
     },
     undo: (page: Page): Promise<void> => dropReplica(page, "inbox", false),
@@ -2633,8 +2625,8 @@ const SHOTS: readonly Shot[] = [
         await page.evaluate(`document.querySelector('${card}').scrollIntoView({ block: "center" })`);
       }
       if (name === "card-kept-away") {
-        await page.waitFor(`document.querySelector("#outbox summary")?.textContent === "1 not sent yet"`, { timeout: 15000 });
-        await page.evaluate(`document.querySelector("#outbox details").open = true; window.scrollTo(0, 0)`);
+        await page.waitFor(newsSays("1 not sent"), { timeout: 15000 });
+        await openPanel(page);
       }
       if (name === "card-held" || name === "card-going") {
         const said = name === "card-held" ? "sends in a moment" : "on its way";
@@ -2708,28 +2700,19 @@ const SHOTS: readonly Shot[] = [
       await page.waitFor(`document.querySelector('${card} .proposalconfirm') !== null`, { timeout: 4000 });
       await tapped(page, `${card} .act-confirm.confirming`);
       // A store that does not read is a delay: the card stays gone, and the mark says the answer is not sent, with a way to let it go.
-      await page.waitFor(`document.querySelector('${card}') === null && document.querySelector("#outbox summary")?.textContent === "1 not sent yet"`, { timeout: 15000 });
-      if (name === "card-unmade") await page.evaluate(`document.querySelector("#outbox details").open = true; window.scrollTo(0, 0)`);
-      else {
-        // The reader opens the list in the same step as the next redraw, at the draw's first write to the bar and before
-        // `toggle` is sent. A new card makes sure a redraw comes.
-        await page.evaluate(`(() => {
-          const bar = document.getElementById("outbox");
-          Object.defineProperty(bar, "hidden", { configurable: true, set: (hidden) => {
-            delete bar.hidden;
-            bar.querySelector("details").open = true;
-            bar.hidden = hidden;
-          } });
-        })()`);
-        unreadRun += 1;
-        rerunTriage("--hold", `e2eshotunread${unreadRun}`);
-        await page.waitFor(`!Object.hasOwn(document.getElementById("outbox"), "hidden")`, { timeout: 15000 });
-        assert.equal(await page.evaluate<boolean>(`document.querySelector("#outbox details").open`), true, "the redraw closed the list");
-        await page.evaluate(`window.scrollTo(0, 0)`);
-        await tapped(page, "#outbox .act-letgo");
-        await page.waitFor(`document.querySelector('${card} .act-confirm') !== null && document.querySelector("#outbox").hidden`, { timeout: 8000 });
-        await page.evaluate(`document.querySelector('${card}').scrollIntoView({ block: "center" })`);
-      }
+      await page.waitFor(`document.querySelector('${card}') === null && ${newsSays("1 not sent")}`, { timeout: 15000 });
+      await openPanel(page);
+      if (name === "card-unmade") return;
+      // A new card redraws the page under the open panel.
+      unreadRun += 1;
+      rerunTriage("--hold", `e2eshotunread${unreadRun}`);
+      await page.untilFailed();
+      assert.equal(await page.evaluate<boolean>(`${panelRow("")} !== undefined`), true, "the redraw closed the panel");
+      await rowAct(page, "", "Let it go");
+      await page.waitFor(NEWS_QUIET, { timeout: 8000 });
+      await shutPanel(page);
+      await page.waitFor(`document.querySelector('${card} .act-confirm') !== null`, { timeout: 8000 });
+      await page.evaluate(`document.querySelector('${card}').scrollIntoView({ block: "center" })`);
     },
     undo: async (page: Page): Promise<void> => {
       await page.resumeRequests();
@@ -2763,13 +2746,15 @@ const SHOTS: readonly Shot[] = [
         })`);
       }
       await page.navigate(`${WRITE_BASE}/#/`);
-      const said = {
-        "chain-getting": [".syncline", "Syncing My todos"],
-        "chain-waiting": [".syncline", "Part of My todos is not on this device yet"],
-        "chain-damaged": ["#excluded", "needs a reset"],
-      }[name];
-      // Said, and still said a second on: a refused fetch is asked again at once by each reader, so the line turns at first.
-      const says = `[...document.querySelectorAll("${said[0]}")].some((e) => e.textContent.includes("${said[1]}"))`;
+      const [news, said] = {
+        "chain-getting": ["Syncing", "Syncing My todos"],
+        "chain-waiting": ["Syncing", "Part of My todos is not on this device yet"],
+        "chain-damaged": ["left out", UNREAD],
+      }[name] as [string, string];
+      await page.waitFor(newsSays(news), { timeout: 20000 });
+      await openPanel(page);
+      // Said, and still said a second on: a refused fetch is asked again at once by each reader, so the row turns at first.
+      const says = `(${panelRow(said)} !== undefined)`;
       await page.waitFor(`new Promise((ok) => { if (!${says}) ok(false); else setTimeout(() => ok(${says}), 1000); })`, { timeout: 20000 });
     },
     undo: async (page: Page): Promise<void> => {
