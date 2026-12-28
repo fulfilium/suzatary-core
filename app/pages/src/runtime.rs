@@ -510,7 +510,7 @@ pub enum Local {
 /// What the box can say the words of, by the parts of the reference that name it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 #[serde(tag = "type")]
-pub enum Nameable {
+pub(crate) enum Nameable {
     Mail { hash: String },
     Thread { id: String },
     Card { conversation: String, index: usize },

@@ -292,7 +292,7 @@ impl Fold {
     /// When what is shown next moves: the core's next change, or the owner's next midnight, for
     /// what is printed to the day. A cached fold does not know the first, and the box's answer replaces it.
     #[must_use]
-    pub fn wake(&self, WakeAsk { now, offsets }: WakeAsk) -> Wake {
+    pub(crate) fn wake(&self, WakeAsk { now, offsets }: WakeAsk) -> Wake {
         match self {
             Fold::Unloaded => Wake::Never,
             Fold::Shown { by, .. } => {
@@ -363,14 +363,14 @@ fn shown(entries: Vec<Entry>, at: String, by: By) -> Fold {
 }
 
 #[derive(Debug, Clone, Deserialize, TS)]
-pub struct WakeAsk {
+pub(crate) struct WakeAsk {
     #[ts(type = "number")]
     now: i64,
     offsets: Vec<Offset>,
 }
 
 #[derive(Debug, Clone, Deserialize, TS)]
-pub struct BannerAsk {
+pub(crate) struct BannerAsk {
     pub(crate) link: Link,
     pub(crate) offsets: Vec<Offset>,
 }
