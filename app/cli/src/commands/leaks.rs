@@ -244,7 +244,7 @@ fn scan_report(index: &Path, dir: &Path) -> anyhow::Result<()> {
         let bytes = std::fs::read(dir.join(number))
             .with_context(|| format!("reading the copy of {path}"))?;
         match finding.judge(&String::from_utf8_lossy(&bytes)) {
-            Verdict::SignedKey => admitted += 1,
+            Verdict::PublicKey => admitted += 1,
             Verdict::Stands => {
                 println!("{path}:{}", finding.line);
                 eprintln!(
@@ -255,7 +255,9 @@ fn scan_report(index: &Path, dir: &Path) -> anyhow::Result<()> {
         }
     }
     if admitted > 0 {
-        eprintln!("public-tree: {admitted} finding(s) admitted as the key of a Signed literal");
+        eprintln!(
+            "public-tree: {admitted} finding(s) admitted as a public key that a Signed or KeyAdded literal names"
+        );
     }
     Ok(())
 }

@@ -1,9 +1,10 @@
-//! A finding of the secret scanner, and whether it is the public key of a signed object.
+//! A finding of the secret scanner, and whether its value is a public key.
 //!
-//! The scanner's `generic-api-key` rule takes `key='<64 hex>'` of a `Signed(object='…', key='…',
-//! signature='…')` literal for a secret, because every Ed25519 public key looks random. The guard
-//! admits a finding of that rule exactly when the text at its columns is that field of that
-//! literal, so a finding elsewhere on the same line stands.
+//! The scanner's `generic-api-key` rule takes a field named `key` that holds 64 hex digits for a
+//! secret, because every Ed25519 public key looks random. The guard admits a finding of that rule
+//! exactly when its value is a key that a `Signed(object='…', key='…', signature='…')` or a
+//! `KeyAdded(genesis='…', actor='…', key='…')` literal of the same file names, wherever in the
+//! file the finding is. A value that no such literal names stands.
 
 use std::num::NonZeroUsize;
 use std::ops::Range;
@@ -13,15 +14,30 @@ use regex::Regex;
 
 const GENERIC_API_KEY: &str = "generic-api-key";
 
-/// A `Signed` literal per quoting: bare in Rust's text, and inside a JSON string with its quotes
-/// escaped. Its `key` group is the field the scanner reports.
-static SIGNED: LazyLock<[Regex; 2]> = LazyLock::new(|| {
-    ["'", r#"\\""#].map(|quote| {
-        Regex::new(&format!(
-            r"\bSigned\(object={quote}[0-9a-f]{{64}}{quote}, (?P<key>key={quote}[0-9a-f]{{64}}{quote}), signature={quote}[0-9a-f]{{128}}{quote}\)"
-        ))
-        .expect("the Signed literal's pattern is fixed")
-    })
+/// The literals that name a public key, per quoting: bare in Rust's text, and inside a JSON string
+/// with its quotes escaped. The `key` group is the public key.
+static NAMING: LazyLock<[Regex; 4]> = LazyLock::new(|| {
+    let hex = |digits: usize| format!("[0-9a-f]{{{digits}}}");
+    let [name, signature] = [hex(64), hex(128)];
+    let literals = |q: &str| {
+        [
+            format!(
+                r"\bSigned\(object={q}{name}{q}, key={q}(?P<key>{name}){q}, signature={q}{signature}{q}\)"
+            ),
+            format!(
+                r#"\bKeyAdded\(genesis={q}{name}{q}, actor={q}[^'"\\]+{q}, key={q}(?P<key>{name}){q}\)"#
+            ),
+        ]
+    };
+    let [signed, added] = literals("'");
+    let [signed_in_json, added_in_json] = literals(r#"\\""#);
+    [signed, added, signed_in_json, added_in_json]
+        .map(|pattern| Regex::new(&pattern).expect("the literals' patterns are fixed"))
+});
+
+/// A field and its value of 64 hex digits, which is all that a finding of a public key holds.
+static FIELD: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"^[\w.\- \t]+\W+(?P<key>[0-9a-f]{64})\W*$").expect("the field's pattern is fixed")
 });
 
 /// What the guard does with a finding.
@@ -29,8 +45,8 @@ static SIGNED: LazyLock<[Regex; 2]> = LazyLock::new(|| {
 pub enum Verdict {
     /// It is a secret, or cannot be shown to be anything else.
     Stands,
-    /// It is the key field of a `Signed` literal: a public key.
-    SignedKey,
+    /// Its value is a key that a `Signed` or a `KeyAdded` literal of the file names.
+    PublicKey,
 }
 
 /// One row of the scanner's report, the file left to the caller: the line, the bytes of the line
@@ -86,24 +102,24 @@ impl Finding {
         ))
     }
 
-    /// Whether the finding is the key field of a `Signed` literal, read from `text`, the file the
-    /// scanner read. It stands when the rule is another, when its columns are not exactly that
-    /// field, or when the literal is not whole and well formed.
+    /// Whether the finding's value is a public key, read from `text`, the file the scanner read.
+    /// It stands when the rule is another, when its columns hold more than one field of 64 hex
+    /// digits, or when no whole and well formed literal of the file names that value.
     #[must_use]
     pub fn judge(&self, text: &str) -> Verdict {
-        let Some(line) = text.split('\n').nth(self.line.get() - 1) else {
-            return Verdict::Stands;
+        let value = text
+            .split('\n')
+            .nth(self.line.get() - 1)
+            .and_then(|line| line.get(self.columns.clone()))
+            .and_then(|found| FIELD.captures(found))
+            .map(|field| field["key"].to_owned());
+        let named = |value: String| {
+            NAMING
+                .iter()
+                .any(|literal| literal.captures_iter(text).any(|by| by["key"] == value))
         };
-        let signed_key = self.rule == GENERIC_API_KEY
-            && SIGNED.iter().any(|literal| {
-                literal.captures_iter(line).any(|found| {
-                    found
-                        .name("key")
-                        .is_some_and(|key| key.range() == self.columns)
-                })
-            });
-        if signed_key {
-            Verdict::SignedKey
+        if self.rule == GENERIC_API_KEY && value.is_some_and(named) {
+            Verdict::PublicKey
         } else {
             Verdict::Stands
         }
@@ -159,18 +175,41 @@ mod tests {
         for quote in ["'", r#"\""#] {
             let literal = signed(quote, 64, 128);
             let key = key_of(&literal);
-            assert_eq!(verdict(&literal, 1, &key), Verdict::SignedKey, "{quote}");
+            assert_eq!(verdict(&literal, 1, &key), Verdict::PublicKey, "{quote}");
             let json = format!("{{\"a\": \"{literal}\", \"b\": 1}}");
             assert_eq!(
                 verdict(&json, 1, &key),
-                Verdict::SignedKey,
+                Verdict::PublicKey,
                 "{quote} in JSON"
             );
             let later = format!("first\n{json}");
             assert_eq!(
                 verdict(&later, 2, &key),
-                Verdict::SignedKey,
+                Verdict::PublicKey,
                 "{quote} on line 2"
+            );
+        }
+    }
+
+    #[test]
+    fn a_key_that_a_key_added_literal_names_is_public_wherever_the_file_holds_it() {
+        let field = format!(r#"key":"{}""#, "b".repeat(64));
+        let who = format!(r#"{{"actor":"ada","{field},"type":"Writes"}}"#);
+        for quote in ["'", r#"\""#] {
+            let added = format!(
+                "KeyAdded(genesis={quote}{}{quote}, actor={quote}ada{quote}, {KEY}{quote}{}{quote})",
+                "a".repeat(64),
+                "b".repeat(64),
+            );
+            let text = format!("{{\"a\": \"{added}\"}}\n{who}");
+            assert_eq!(verdict(&text, 1, &key_of(&added)), Verdict::PublicKey);
+            assert_eq!(verdict(&text, 2, &field), Verdict::PublicKey);
+            let another = text.replace(&"b".repeat(64), &"d".repeat(64));
+            let text = format!("{another}\n{who}");
+            assert_eq!(
+                verdict(&text, 3, &field),
+                Verdict::Stands,
+                "a value that no literal names"
             );
         }
     }
@@ -188,7 +227,7 @@ mod tests {
         );
         assert_eq!(
             verdict(&beside, 1, &key),
-            Verdict::SignedKey,
+            Verdict::PublicKey,
             "and the key beside the secret"
         );
         let bare = format!("{KEY}'{}'", "b".repeat(64));
