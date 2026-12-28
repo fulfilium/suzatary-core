@@ -12,7 +12,7 @@ use crate::secretary::step::Step;
 use crate::secretary::targets::rounds;
 use crate::wire::lines::LineWriter;
 use suzatary_base::conversation_id::ConversationId;
-use suzatary_conversations::secretary::store::{Kind, NotAConversation, Stored};
+use suzatary_conversations::secretary::store::{Answer, Kind, NotAConversation, Stored};
 use suzatary_memory::secretary::locked_text::KeyName;
 
 /// Each live round, oldest first, or why the lines are no conversation.
@@ -48,6 +48,7 @@ pub struct Rounds {
     opened: Datetime,
     /// When its latest line was written.
     latest: Datetime,
+    answer: Answer,
     kind: Kind,
     /// The line whose words title the conversation.
     title: Hash,
@@ -141,6 +142,15 @@ impl Rounds {
     #[must_use]
     pub fn latest(&self) -> Datetime {
         self.latest
+    }
+
+    /// Whether an answer is being written: a claim stands that no answer and no act follows. A stop
+    /// takes the step of an act here, so an act of the owner's reads as the end too, and the
+    /// transcript's own state may still say `thinking`; it says so wherever this says `writing`
+    /// (`app/api/tests/transcript.rs`).
+    #[must_use]
+    pub fn answer(&self) -> Answer {
+        self.answer
     }
 
     #[must_use]
@@ -265,6 +275,7 @@ pub(crate) fn of_steps(id: &ConversationId, lines: &[Line<'_>]) -> Outline {
         Some(_) | None => return Err(NotAConversation::Unopened(id.clone())),
     };
     let mut title = opening;
+    let mut answer = Answer::Settled;
     let mut proposed: Vec<Proposed> = Vec::new();
     let mut turns: Vec<(Datetime, &Step, &Hash)> = Vec::new();
     let mut aside: BTreeSet<usize> = BTreeSet::new();
@@ -274,6 +285,9 @@ pub(crate) fn of_steps(id: &ConversationId, lines: &[Line<'_>]) -> Outline {
     for (place, line) in ordered {
         match line.step {
             Step::Asks | Step::Edits | Step::Noted | Step::Acts | Step::Answers | Step::Works => {
+                if matches!(line.step, Step::Acts | Step::Answers) {
+                    answer = Answer::Settled;
+                }
                 turn_at[place] = Some(turns.len());
                 turns.push((line.at, line.step, line.name));
             }
@@ -310,7 +324,8 @@ pub(crate) fn of_steps(id: &ConversationId, lines: &[Line<'_>]) -> Outline {
                     erasures.entry(key.clone()).or_default().insert(*line.name);
                 }
             }
-            Step::Opened { .. } | Step::Still | Step::Coding { .. } | Step::Began { .. } => {}
+            Step::Began { .. } => answer = Answer::Writing,
+            Step::Opened { .. } | Step::Still | Step::Coding { .. } => {}
         }
     }
     let keys = lines
@@ -325,6 +340,7 @@ pub(crate) fn of_steps(id: &ConversationId, lines: &[Line<'_>]) -> Outline {
         latest: lines
             .iter()
             .fold(opened, |latest, line| latest.max(line.at)),
+        answer,
         kind,
         title: *title,
         said: turns.iter().map(|(at, _, _)| *at).collect(),

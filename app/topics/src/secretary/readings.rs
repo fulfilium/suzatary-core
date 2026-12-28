@@ -21,7 +21,7 @@ use suzatary_connect::connect::Table;
 use suzatary_conversations::secretary::about;
 use suzatary_conversations::secretary::model::Turn;
 use suzatary_conversations::secretary::store::{
-    Lines, NotAConversation, Said, Standing, Stored, heading,
+    Answer, Lines, NotAConversation, Said, Standing, Stored, heading,
 };
 use suzatary_conversations::secretary::turn_shape::TurnShape;
 use suzatary_held::secretary::attached;
@@ -534,6 +534,7 @@ pub fn unplaced(
         .collect()
 }
 
+/// The row of a conversation read without its claims, so no answer is being written in it.
 fn row(stored: &Stored, fold: &inbox::Fold) -> wire::ConversationRow {
     wire::ConversationRow {
         id: stored.id.as_str().to_owned(),
@@ -541,6 +542,7 @@ fn row(stored: &Stored, fold: &inbox::Fold) -> wire::ConversationRow {
         opened: stamp(stored.opened),
         last_at: stamp(stored.turns.last().map_or(stored.opened, |said| said.at)),
         turns: count(stored.turns.len()),
+        answer: Answer::Settled,
         words: read_words(&stored.title, &stored.lines(fold), last_line(stored)),
     }
 }
@@ -587,6 +589,7 @@ pub fn listed_row(
         opened: stamp(rounds.opened()),
         last_at: stamp(row::last_at(rounds)),
         turns: count(rounds.said().len()),
+        answer: rounds.answer(),
         words,
     }
 }
