@@ -15,8 +15,9 @@
    property that a later base rule sets again for the same selector. */
 
 
-/* The look names one file for a family, so the italic is written here. It draws only when it arrives in time, as the
-   look's faces do: one that came later moved the lines, and the browser scrolled the page after them. */
+/* The look names one file for a family, so the italic is written here. It is preloaded and kept as the look's faces are
+   (`FACES`), and like them draws only when it arrives in time: one that came later moved the lines, and the browser
+   scrolled the page after them. */
 @font-face {
   font-family: "Source Serif 4";
   font-style: italic;
