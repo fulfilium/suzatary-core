@@ -87,11 +87,17 @@ pub(crate) enum Build {
 }
 
 impl Facts {
+    /// One write refused is one thing: where the outbox names it, its copy does not name it again.
     pub(crate) fn things(&self) -> impl Iterator<Item = Thing> + '_ {
         self.held
             .iter()
             .cloned()
-            .chain(self.left.iter().map(Left::thing))
+            .chain(
+                self.left
+                    .iter()
+                    .map(Left::thing)
+                    .filter(|left| self.held.iter().all(|h| h.key != left.key)),
+            )
             .chain(self.unsigning.as_deref().map(unsigning))
             .chain(self.link.thing())
             .chain((!self.syncing.is_empty()).then(|| Thing {
@@ -217,5 +223,72 @@ impl Link {
             typed: Vec::new(),
             ways: Vec::new(),
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeSet;
+
+    use proptest::prelude::*;
+
+    use super::*;
+
+    fn held() -> impl Strategy<Value = Thing> {
+        let kind = proptest::sample::select(vec![Kind::Refused, Kind::Unsaved, Kind::NotSent]);
+        (kind, 0..6_u8).prop_map(|(kind, n)| Thing {
+            kind,
+            key: n.to_string(),
+            words: format!("held {n}"),
+            typed: Vec::new(),
+            ways: Vec::new(),
+        })
+    }
+
+    fn refused() -> impl Strategy<Value = Left> {
+        (0..6_u8).prop_map(|n| Left::Refused {
+            name: n.to_string(),
+            words: None,
+            of: "the inbox".to_owned(),
+            why: "no".to_owned(),
+            resting: 0,
+            copy: "store/inbox".to_owned(),
+            drops: None,
+        })
+    }
+
+    fn by_key<T>(ts: Vec<T>, key: impl Fn(&T) -> String) -> Vec<T> {
+        let mut seen = BTreeSet::new();
+        ts.into_iter().filter(|t| seen.insert(key(t))).collect()
+    }
+
+    proptest! {
+        /// The outbox and a copy may both name one write. It is one row, and the outbox's words are kept.
+        #[test]
+        fn a_write_is_one_thing(
+            held in proptest::collection::vec(held(), 0..6),
+            left in proptest::collection::vec(refused(), 0..6),
+        ) {
+            let facts = Facts {
+                place: "#/".to_owned(),
+                back: None,
+                door: Door::Empty,
+                link: Link::Connected,
+                held: by_key(held, |t| t.key.clone()),
+                syncing: Vec::new(),
+                left: by_key(left, |l| l.thing().key),
+                unsigning: None,
+                build: Build::None,
+            };
+            let named: BTreeSet<String> = facts
+                .held
+                .iter()
+                .map(|t| t.key.clone())
+                .chain(facts.left.iter().map(|l| l.thing().key))
+                .collect();
+            let things: Vec<Thing> = facts.things().collect();
+            prop_assert_eq!(things.len(), named.len());
+            prop_assert!(facts.held.iter().all(|t| things.contains(t)));
+        }
     }
 }
