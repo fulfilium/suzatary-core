@@ -14,5 +14,17 @@ export namespace last {
       return a
     }
   }
+
+  // One such value for each name.
+  export type Each<K, A> = (name: string, k: K, make: () => A) => A
+
+  export const each = <K, A>(same: (a: K, b: K) => boolean, free?: (a: A) => void): Each<K, A> => {
+    const kept = new Map<string, T<K, A>>()
+    return (name, k, make) => {
+      const one = kept.get(name) ?? of(same, free)
+      kept.set(name, one)
+      return one(k, make)
+    }
+  }
 }
 export default last
