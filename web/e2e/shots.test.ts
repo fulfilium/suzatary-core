@@ -2673,7 +2673,8 @@ const SHOTS: readonly Shot[] = [
     act: async (page: Page, snap): Promise<void> => {
       const card = await cardOfChanges(page);
       await page.navigate(`${WRITE_BASE}/#/`);
-      await page.failRequests(["/events", "/drawn"]);
+      // Every request to the box, as when it is away: an answer to any one of them has the card asked for again.
+      await page.failRequests(["/api/"]);
       await page.navigate(`${WRITE_BASE}/#/inbox`);
       await page.reload();
       // Unread, the card has no key yet: it is found by the todo its title names, not by any card an earlier shot left.
