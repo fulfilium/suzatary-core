@@ -1596,7 +1596,7 @@ impl Cards {
                 // A key that is gone is an answer, and this one is gone when the set changes.
                 let brought = ObjectKey(format!("brought:{card}:{naming:?}"));
                 let start = untried.then(|| ObjectKey(format!("start:{card}")));
-                let own = (untried || at_it).then(|| ObjectKey(card));
+                let own = (untried || at_it).then_some(ObjectKey(card));
                 Some([own, start, Some(brought)].into_iter().flatten())
             })
             .flatten()
