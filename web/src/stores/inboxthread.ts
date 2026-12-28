@@ -14,7 +14,7 @@ import thread from "../prosopon/thread"
 import http from "../wire/http"
 
 export namespace inboxthread {
-  const LETTERS = "/api/stores/inbox/letters"
+  export const LETTERS = "/api/stores/inbox/letters"
 
   // What this device signs with. A browser that keeps no key only reads.
   export type Signs = { readonly type: "Signs"; readonly key: signer.Key } | { readonly type: "Reads" }

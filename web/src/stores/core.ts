@@ -260,6 +260,7 @@ export interface InboxThread extends thread.Threaded {
   inbox: (at: string, memory?: string) => string;
   /** `[OwnTap]`: each tap of this device that is not over. */
   taps: () => string;
+  free: () => void;
 }
 
 export interface Chains {
@@ -494,7 +495,6 @@ export interface Window {
 
 const shown = (n: number | undefined): string | undefined => (n === undefined ? undefined : String(n));
 
-export const excludedOf = (s: { tips: () => string }): LeftObject[] => orThrow("tips", s.tips(), answers.Tips).excluded;
 export const linesLeft = (lines: Lines): LeftObject[] => orThrow("excluded", lines.excluded(), answers.Tips).excluded;
 
 /** What every reader left out once `reader` told `left`, or `null` when that did not move (`app/wasm/src/left_out.rs`). */

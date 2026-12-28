@@ -13,7 +13,7 @@ import { core } from "./core"
 import { fakeIndexedDB } from "./fakeidb"
 import { forAllAsync, rng, type Rng } from "./gen"
 
-const PLACES: readonly decisions.Place[] = [{ type: "Inbox" }, { type: "Asks" }, { type: "Topics" }]
+const PLACES: readonly decisions.Place[] = [{ type: "Asks" }, { type: "Topics" }]
 type Row = { readonly serial: number; readonly store: decisions.Place; readonly decision: string; readonly hold: journal.Hold; readonly spelled: readonly journal.Spelt[] }
 
 // One to three events of a decision, each naming it.
@@ -38,7 +38,6 @@ class World {
   // Every object ever made, by name.
   readonly made = new Map<string, string>()
   // The cards that no longer ask.
-  readonly ended = new Set<string>()
   // Whether another tab, frozen, keeps the lock.
   frozen = false
   // Whether the device's log fails to read.
@@ -95,7 +94,7 @@ class Tab {
   readonly of: decisions.T
   constructor(readonly w: World) {
     const restored = once.of<void>(async () => void (this.memory = w.log))
-    this.of = decisions.of(core, at => this.lends(at, restored), () => w.now)
+    this.of = decisions.of(core, () => this.lends(restored), () => w.now)
   }
 
   sight = (name: string): Seen => {
@@ -112,7 +111,7 @@ class Tab {
     }
   }
 
-  lends = (at: decisions.Place, restored: once.T<void>): decisions.Lends => {
+  lends = (restored: once.T<void>): decisions.Lends => {
     const w = this.w
     const died = (): Promise<never> => (this.die(), new Promise<never>(() => {}))
     return {
@@ -149,7 +148,6 @@ class Tab {
         }
       }),
       mine: names => names.forEach(name => this.mine.add(name)),
-      ...(at.type === "Inbox" ? { ended: (decision: string) => w.ended.has(core.decision_subject(decision)) } : {}),
     }
   }
 
@@ -163,7 +161,6 @@ class Tab {
 }
 
 const TARGETS: readonly string[] = ["round:c/1", "note:c/2"]
-const CARDS: readonly string[] = ["card-1", "card-2"]
 
 test("law: a_decision_is_spelled_once_and_never_lost, through any keeps, settlings, crashes, resets, posts and receipts of two tabs", async () => {
   await forAllAsync(300, async r => {
@@ -214,16 +211,13 @@ test("law: a_decision_is_spelled_once_and_never_lost, through any keeps, settlin
     for (let i = 0; i < 40; i += 1) {
       const t = r.pick(tabs)
       const at = `2026-01-01T00:00:${String(n % 60).padStart(2, "0")}`
-      const step = r.pick(["Topic", "Ask", "Answer", "Settle", "Settle", "Settle", "Settle", "Post", "Post", "Deliver", "Deliver", "Receive", "Pull", "Pull", "Pull", "Reset", "Reset", "LetGo", "LetGoRow", "Reload", "Wait", "Release", "Freeze", "End"] as const)
+      const step = r.pick(["Topic", "Ask", "Settle", "Settle", "Settle", "Settle", "Post", "Post", "Deliver", "Deliver", "Receive", "Pull", "Pull", "Pull", "Reset", "Reset", "LetGoRow", "Reload", "Wait", "Release", "Freeze"] as const)
       switch (step) {
         case "Topic":
           await learned(t, () => t.of.decide({ type: "Topic", write: { type: r.pick(["Add", "Remove"] as const), target: r.pick(TARGETS), topic: `t${(n += 1)}` } }, at, "owner", r.pick([0, 5])))
           break
         case "Ask":
           await learned(t, () => t.of.decide({ type: "Ask", ask: { type: "Register", platform: "ios", token: `k${(n += 1)}` } }, at, "owner", 0))
-          break
-        case "Answer":
-          await learned(t, () => t.of.answer(r.pick(CARDS), { type: "Dismiss", reason: `r${(n += 1)}` }, at, "owner", r.pick([0, 5])))
           break
         case "Settle":
           await t.settle()
@@ -244,11 +238,6 @@ test("law: a_decision_is_spelled_once_and_never_lost, through any keeps, settlin
         case "Reset":
           w.epoch += 1
           break
-        case "LetGo": {
-          const card = r.pick(CARDS)
-          await lets(() => t.of.letGo(card), e => e.store.type === "Inbox" && core.decision_subject(e.decision) === JSON.stringify(card))
-          break
-        }
         case "LetGoRow": {
           const held = await t.of.held()
           if (held.length > 0) await lets(() => t.of.letGoRow(r.pick(held).name), () => true)
@@ -265,9 +254,6 @@ test("law: a_decision_is_spelled_once_and_never_lost, through any keeps, settlin
           break
         case "Freeze":
           w.frozen = !w.frozen
-          break
-        case "End":
-          w.ended.add(JSON.stringify(r.pick(CARDS)))
           break
       }
       lawful(`step ${i}, ${step}`)
@@ -290,7 +276,7 @@ test("law: a_decision_is_spelled_once_and_never_lost, through any keeps, settlin
     }
     lawful("at rest")
     for (const t of tabs) assert.deepEqual(t.of.unsettled(), [], "at rest: a tab still waits for its decision to be settled")
-    for (const e of w.rows()) assert.ok(denied(e.decision) && e.store.type === "Inbox", `at rest: still kept ${e.decision}`)
+    assert.deepEqual(w.rows().map(e => e.decision), [], "at rest: still kept")
   })
 })
 
@@ -321,7 +307,7 @@ test("a decision spelled whole is spelled once more, and only once, when one of 
   const w = quiet(2)
   const own = (without: readonly string[]): void => void (w.log = { ...w.log, own: new Map([...w.log.own].filter(([n]) => !without.includes(n))) })
   class Whole extends Tab {
-    override readonly of = decisions.of(core, at => ({ ...this.lends(at, once.of(async () => {})), whole: async names => (own(names), void (this.memory = w.log)) }), () => w.now)
+    override readonly of = decisions.of(core, () => ({ ...this.lends(once.of(async () => {})), whole: async names => (own(names), void (this.memory = w.log)) }), () => w.now)
   }
   const t = new Whole(w)
   await t.of.decide({ type: "Topic", write: { type: "Add", target: "round:c/1", topic: "gardens" } }, "2026-01-01T00:00:00", "owner", 0)

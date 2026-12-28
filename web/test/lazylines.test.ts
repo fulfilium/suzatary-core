@@ -8,7 +8,7 @@ import { readFileSync } from "node:fs"
 
 import type { Lines, Named } from "../src/stores/core"
 import { core } from "./core"
-import { inboxStoreOf } from "./held"
+import { inboxHeld } from "./held"
 import { WHOLE_SCOPE, conversationOf, conversationScope, lackingIn, listingOf, objectsOf, planOf, searchOf, writtenAt } from "../src/stores/core"
 import content from "../src/prodrome/content"
 import http from "../src/wire/http"
@@ -24,12 +24,10 @@ const NO_OWNER: content.Owner = { heard: () => true, names: () => Promise.resolv
 
 type Shipped = { hash: string; text: string }
 const box = JSON.parse(readFileSync("app/api/tests/web/replicas.json", "utf8")) as {
-  inbox: Shipped[]
   conversations: Shipped[]
   skeleton: SkeletonPayload
   keys: Record<string, string>
 }
-const inbox: Named[] = box.inbox.map(o => ({ held: "literal" as const, hash: o.hash, literal: o.text }))
 const literals = new Map(box.conversations.map(o => [o.hash, o.text]))
 const ids = [...new Set(box.skeleton.nodes.flatMap(n => (n.header.node === "line" ? [n.header.conversation] : [])))]
 
@@ -92,17 +90,17 @@ const landed = (held: Lines, nodes: readonly SkeletonNode[], keys: Readonly<Reco
 // Every answer the worker's lines holding `objects` give about `scope`, or the refusal they give instead.
 const read = (objects: readonly Named[], scope: Extract<SkeletonScope, { readonly type: "Whole" | "Conversations" }>): string => {
   const held = new core.Lines()
-  const proposals = inboxStoreOf(new core.Proposals(), inbox)
+  const inbox = inboxHeld(core)
   try {
     held.hold(objectsOf(objects), "[]")
     landed(held, [], box.keys)
     return scope.type === "Whole"
-      ? JSON.stringify([listingOf(held, proposals, []).list, searchOf(held, "draft", true), searchOf(held, "train", true)])
-      : JSON.stringify(scope.ids.map(id => conversationOf(held, proposals, id, {}, null)))
+      ? JSON.stringify([listingOf(held, inbox, []).list, searchOf(held, "draft", true), searchOf(held, "train", true)])
+      : JSON.stringify(scope.ids.map(id => conversationOf(held, inbox, id, {}, null)))
   } catch (e: unknown) {
     return `refused: ${String(e)}`
   } finally {
-    proposals.free()
+    inbox.free()
     held.free()
   }
 }

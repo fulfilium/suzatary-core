@@ -10,27 +10,25 @@ import { test } from "node:test"
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 
-import type { Lines, Named } from "../src/stores/core"
-import { barOf, heldOf, holdAdmitted, inboxOf, lackingOf, listingOf, writtenAt } from "../src/stores/core"
+import type { Lines } from "../src/stores/core"
+import { barOf, heldOf, holdAdmitted, lackingOf, listingOf, writtenAt } from "../src/stores/core"
 import content from "../src/prodrome/content"
 import replicalog from "../src/prodrome/replicalog"
 import { CONTENT } from "../src/stores/objects"
 import questions from "../src/stores/questions"
-import type { ContentPayload, InboxSkeleton, PostedObjects, ReceiptPayload, SkeletonNode, SkeletonPayload, StorePayload, StoredObject } from "../src/wire/generated/wire"
+import type { ContentPayload, PostedObjects, ReceiptPayload, SkeletonNode, SkeletonPayload, StorePayload, StoredObject } from "../src/wire/generated/wire"
 import { core } from "./core"
 import { fakeIndexedDB } from "./fakeidb"
 import { forAllAsync, flushed } from "./gen"
-import { headsOf as objectHeads, held as prodromes, BOX_INBOX_NODES, inboxStoreOf, storeOf } from "./held"
+import { headsOf as objectHeads, held as prodromes, inboxAnswered, inboxHeld, openInbox, storeOf } from "./held"
 import { named } from "./print"
 
 type Shipped = { hash: string; text: string }
 const box = JSON.parse(readFileSync("app/api/tests/web/replicas.json", "utf8")) as {
-  inbox: Shipped[]
   conversations: Shipped[]
   skeleton: SkeletonPayload
   keys: Record<string, string>
 }
-const inbox: Named[] = box.inbox.map(o => ({ held: "literal" as const, hash: o.hash, literal: o.text }))
 const literals = new Map(box.conversations.map(o => [o.hash, o.text]))
 
 // The box's nodes parents first, so each prefix is a store the box held.
@@ -73,52 +71,26 @@ const objectsAnswer = (objects: readonly StoredObject[], since: string): StorePa
   return { objects: sent, heads: objectHeads(objects), geneses: prodromes(objects), epoch: 1, since: "Known", frontier, rest: 0, size: 0, weight: 0 }
 }
 
-// The inbox's skeleton as the box serves it: the nodes of its first objects, none to a replica at its frontier.
-const inboxAnswer = (objects: readonly StoredObject[], since: string): InboxSkeleton => {
-  const frontier = { digest: String(objects.length).padStart(64, "9"), count: objects.length }
-  const given = new Set(objects.map(o => o.hash))
-  const here = BOX_INBOX_NODES.filter(n => given.has(n.hash))
-  const named = new Set(here.flatMap(n => n.parents))
-  const nodes = since === frontier.digest ? [] : here
-  return { heads: { are: "these", heads: here.map(n => n.hash).filter(h => !named.has(h)) }, geneses: prodromes(objects), epoch: 1, nodes, since: "Known", frontier, rest: 0, size: 0, weight: 0 }
-}
-
 // A store's first object, as the box begins one.
 const begun = (label: string): StoredObject => {
   const literal = `Genesis(label='${label}', nonce='${"0".repeat(32)}')`
   return named(literal)
 }
-// The box as `fetch` reaches it: `holds` of its lines, its inbox's first `proposals` objects, its two topic stores,
-// which take what a tab posts, and the asks, holding nothing; or no box at all.
+// The box as `fetch` reaches it: `holds` of its lines, its two topic stores, which take what a tab posts, and the asks,
+// holding nothing; or no box at all for these. The Inbox always opens: what a device keeps of it is the library's.
 let holds = 1
-let proposals = box.inbox.length
 let topicStores: Record<"topics" | "topic-aliases", StoredObject[]> = { topics: [begun("topics")], "topic-aliases": [begun("topic-aliases")] }
 let down = false
-// What the box was asked, in order (`skeleton sent`, `skeleton answered`, `inbox sent`), and what the skeleton's answer
-// waits on before it goes.
-let asked: string[] = []
-let skeletonHeld: Promise<void> = Promise.resolve()
 const json = (v: unknown): Response => new Response(JSON.stringify(v), { status: 200, headers: { "content-type": "application/json" } })
 Object.assign(globalThis, {
   fetch: async (input: string | URL, init?: RequestInit): Promise<Response> => {
-    if (down) return new Response("", { status: 503 })
     const method = init?.method ?? "GET"
     const url = new URL(String(input), "http://box")
+    const inbox = inboxAnswered(url.pathname)
+    if (inbox !== null) return inbox
+    if (down) return new Response("", { status: 503 })
     const since = url.searchParams.get("since") ?? ""
-    if (url.pathname === "/api/stores/lines/skeleton") {
-      asked.push("skeleton sent")
-      await skeletonHeld
-      asked.push("skeleton answered")
-      return json(answer(holds, since))
-    }
-    if (url.pathname === "/api/stores/inbox/skeleton") {
-      asked.push("inbox sent")
-      return json(inboxAnswer(inbox.slice(0, proposals), since))
-    }
-    if (url.pathname === "/api/stores/inbox/content") {
-      const hashes = (url.searchParams.get("hashes") ?? "").split(",")
-      return json({ objects: hashes.flatMap(hash => inbox.filter(o => o.hash === hash).map(o => ({ held: "literal" as const, hash, literal: o.literal }))) } satisfies ContentPayload)
-    }
+    if (url.pathname === "/api/stores/lines/skeleton") return json(answer(holds, since))
     if (url.pathname === "/api/stores/asks/objects") return json(objectsAnswer([], since))
     const store = /^\/api\/stores\/(topics|topic-aliases)\/objects$/.exec(url.pathname)?.[1] as "topics" | "topic-aliases" | undefined
     if (store !== undefined && method === "POST") {
@@ -141,7 +113,7 @@ Object.assign(globalThis, {
 type Tab = { readonly ask: <K extends questions.Kind>(q: questions.Of<K>) => Promise<questions.Answer<K>> }
 let live: Tab[] = []
 const tab = (): Tab => {
-  const serve = questions.serve(core)
+  const serve = openInbox(questions.serve(core))
   const t: Tab = { ask: async q => (await serve(q, () => Promise.resolve())) as never }
   live.push(t)
   return t
@@ -182,7 +154,7 @@ const offline = <A>(read: Promise<A>): Promise<A> =>
 // The conversations as a core handed the box's whole store, cold, lists them.
 const cold = async (): Promise<string> => {
   const held = new core.Lines()
-  const proposals = inboxStoreOf(new core.Proposals(), inbox)
+  const inbox = inboxHeld(core)
   try {
     const whole = answer(holds, "")
     held.piece(JSON.stringify(whole), JSON.stringify(whole.keys), 0)
@@ -193,9 +165,9 @@ const cold = async (): Promise<string> => {
     )
     assert.equal(rows.type, "Val")
     if (rows.type === "Val") holdAdmitted(held, rows.v.literals)
-    return JSON.stringify(listingOf(held, proposals, []).list)
+    return JSON.stringify(listingOf(held, inbox, []).list)
   } finally {
-    proposals.free()
+    inbox.free()
     held.free()
   }
 }
@@ -361,8 +333,6 @@ test("a husk one tab's purge kept stands through another tab's compaction, and a
   // purge husks that line and deletes its print. The quiet tab read nothing, so it holds no husk of its own.
   await quiet.ask({ type: "Shown", on: false })
   await searchedAll(reading)
-  // The inbox is read too, so its content is on the device when the box goes: a device holds what it read.
-  await reading.ask({ type: "Proposals", at: AT, memory: null })
   const husked = (): string[] => {
     const rows = [...device.rows("suzatary", "replica").entries()]
     const probe = new core.Lines()
@@ -392,33 +362,29 @@ test("a husk one tab's purge kept stands through another tab's compaction, and a
 })
 
 const utf8 = new TextDecoder()
-// The Inbox's rows and the topics in use as a tab's worker reads them, at one instant.
-const AT = "2026-11-03T09:00:00"
+// The topics in use as a tab's worker reads them.
 const storesRead = async (t: Tab): Promise<string> => {
-  const rows = await t.ask({ type: "Proposals", at: AT, memory: null })
   const stream = await t.ask({ type: "Stream", chosen: [], pages: 1 })
   assert.ok(stream.type === "Held" && stream.v !== null, JSON.stringify(stream))
-  const bar: unknown = JSON.parse(utf8.decode(stream.v.text.bytes)).read.bar
-  return JSON.stringify({ rows: JSON.parse(utf8.decode(rows.bytes)), bar })
+  return JSON.stringify(JSON.parse(utf8.decode(stream.v.text.bytes)).read.bar)
 }
 // The same, as cores handed the box's whole stores, cold, read them.
 const storesCold = (): string => {
-  const [i, m, a] = [inboxStoreOf(new core.Proposals(), inbox.slice(0, proposals)), storeOf(new core.Memberships(), topicStores.topics), storeOf(new core.TopicAliases(), topicStores["topic-aliases"])]
+  const [m, a] = [storeOf(new core.Memberships(), topicStores.topics), storeOf(new core.TopicAliases(), topicStores["topic-aliases"])]
   const reading = new core.TopicReading(m, a)
   try {
-    return JSON.stringify({ rows: JSON.parse(utf8.decode(inboxOf(i, AT, null).bytes)), bar: JSON.parse(utf8.decode(barOf(reading).bytes)) })
+    return JSON.stringify(JSON.parse(utf8.decode(barOf(reading).bytes)))
   } finally {
-    for (const x of [reading, i, m, a]) x.free()
+    for (const x of [reading, m, a]) x.free()
   }
 }
 
-test("law: the inbox and the topics read from a warm load what they read cold, and two tabs converge on each, whatever they write", async () => {
+test("law: the topics read from a warm load what they read cold, and two tabs converge on each, whatever they write", async () => {
   const seen = { snapshots: 0, frames: 0, writes: 0 }
   await forAllAsync(20, async r => {
     const device = fakeIndexedDB()
     down = false
     holds = order.length
-    proposals = 1 + r.int(inbox.length)
     topicStores = { topics: [begun("topics")], "topic-aliases": [begun("topic-aliases")] }
     const tabs = [tab(), tab()]
     // Each tab reads once while the box answers, so the device holds the lines' prints the stream reads on a reload.
@@ -428,11 +394,8 @@ test("law: the inbox and the topics read from a warm load what they read cold, a
     }
     for (let step = 0; step < 10; step += 1) {
       const i = r.int(tabs.length)
-      const op = r.pick(["Grow", "Write", "Pull", "Hide", "Reload"] as const)
+      const op = r.pick(["Write", "Pull", "Hide", "Reload"] as const)
       switch (op) {
-        case "Grow":
-          proposals = Math.min(inbox.length, proposals + 1 + r.int(4))
-          break
         case "Write": {
           const write = r.bool(0.7)
             ? { type: "Add" as const, target: `round:default/${r.int(4)}`, topic: r.pick(["travel", "work"]) }
@@ -449,8 +412,8 @@ test("law: the inbox and the topics read from a warm load what they read cold, a
           break
         case "Reload": {
           const kept = [...device.rows("suzatary", "replica").keys()].map(String)
-          if (kept.some(k => /^(inbox|topics|topic-aliases)\/snapshot$/.test(k))) seen.snapshots += 1
-          if (kept.some(k => /^(inbox|topics|topic-aliases)\/log\//.test(k))) seen.frames += 1
+          if (kept.some(k => /^(topics|topic-aliases)\/snapshot$/.test(k))) seen.snapshots += 1
+          if (kept.some(k => /^(topics|topic-aliases)\/log\//.test(k))) seen.frames += 1
           down = true
           try {
             tabs[i] = tab()
@@ -473,7 +436,6 @@ test("law: the inbox and the topics read from a warm load what they read cold, a
 
 test("what a device holds that the box has not taken is counted for the lease, and is none once the box has taken it", async () => {
   fakeIndexedDB()
-  proposals = inbox.length
   topicStores = { topics: [begun("topics")], "topic-aliases": [begun("topic-aliases")] }
   holds = order.length
   const t = tab()
@@ -495,8 +457,7 @@ test("a tab another tab's landing wakes reads it with no pull of its own, and wi
   for (const lost of [false, true]) {
     const device = fakeIndexedDB()
     down = false
-    // The box's inbox and topics whole, as another law may have left them otherwise.
-    proposals = inbox.length
+    // The box's topics whole, as another law may have left them otherwise.
     topicStores = { topics: [begun("topics")], "topic-aliases": [begun("topic-aliases")] }
     holds = Math.ceil(order.length / 2)
     const [landing, woken] = [tab(), tab()]
@@ -536,28 +497,5 @@ test("a tab another tab's landing wakes reads it with no pull of its own, and wi
       device.lose = () => false
     }
     for (const t of [landing, woken]) await t.ask({ type: "Pull" })
-  }
-})
-
-test("the inbox is pulled beside the lines, so a reading waits on neither behind the other, and once more after the lines' pull ends", async () => {
-  fakeIndexedDB()
-  down = false
-  holds = order.length
-  proposals = inbox.length
-  let release = (): void => {}
-  skeletonHeld = new Promise(go => (release = go))
-  asked = []
-  try {
-    const pulled = tab().ask({ type: "Pull" })
-    for (let waited = 0; asked.length < 2 && waited < 100; waited += 1) await new Promise(next => setTimeout(next, 10))
-    assert.deepEqual([...asked].sort(), ["inbox sent", "skeleton sent"], "the inbox is asked while the lines' skeleton is still out")
-    release()
-    assert.equal(await pulled, true)
-    const ended = asked.lastIndexOf("skeleton answered")
-    assert.ok(asked.indexOf("inbox sent", ended) > ended, `an inbox pull begins after the lines' pull ends, so it holds every proposal they name: ${asked.join(", ")}`)
-  } finally {
-    release()
-    skeletonHeld = Promise.resolve()
-    await settled()
   }
 })

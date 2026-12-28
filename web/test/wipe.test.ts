@@ -230,7 +230,7 @@ test("a page wipes once: a load with no mark wipes nothing, a marked load wipes,
 })
 
 test("it deletes the replica, the decisions, the rendered text and the key, whatever the browser lists", () => {
-  assert.deepEqual([...wipe.known()].sort(), ["suzatary", "suzatary-decisions", "suzatary-keys", "suzatary-rendered"])
+  assert.deepEqual([...wipe.known()].sort(), ["kept inbox", "suzatary", "suzatary-decisions", "suzatary-keys", "suzatary-rendered"])
 })
 
 test("the lines' snapshot and frames, their keys among them, and the rendered blocks are in databases a wipe deletes even unlisted", async () => {
