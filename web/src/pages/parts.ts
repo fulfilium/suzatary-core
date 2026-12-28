@@ -82,8 +82,6 @@ export namespace parts {
         return marks.outline()
       case "chevron":
         return chevronIcon()
-      case "rule":
-        return marks.rule()
       case "loadmark":
         return pie.waiting()
       case "search":

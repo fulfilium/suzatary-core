@@ -315,10 +315,6 @@ header::before {
   margin-top: 0;
 }
 
-.pagehead > .rule {
-  margin: var(--s-with) 0 0;
-}
-
 /* A link or a quiet control a finger presses is 44 px tall however small its
    words: an answer's Copy and Reply. The brand and
    a hash link stand in a line, the header's or a sentence's, so they reach
@@ -631,15 +627,6 @@ a {
 }
 
 /* --- marks (web/src/view/marks.ts) ---------------------------------------------- */
-
-.rule {
-  display: block;
-  width: calc(100% - 2px);
-  height: 4px;
-  overflow: visible;
-  margin: var(--s-1h) 0 var(--s-apart);
-  stroke: var(--rule);
-}
 
 /* The CV's diamond, identical in both themes. */
 .diamond,
@@ -2254,8 +2241,10 @@ body:has(#view.prosopon-tiled) > header {
   transform: none;
 }
 
-/* The router focuses a new page's heading for a screen reader (web/src/prosopon/focus.ts); it draws no ring. */
+/* The router focuses a new page's heading for a screen reader, or the page while its heading is not drawn yet
+   (web/src/prosopon/focus.ts); it draws no ring. */
 main:focus,
+.prosopon-tile[tabindex="-1"]:focus,
 h1[tabindex="-1"]:focus {
   outline: none;
 }
@@ -3437,10 +3426,6 @@ h1[tabindex="-1"]:focus {
   padding: 0;
 }
 
-.erasepart > .prosopon-pile > * + *::before {
-  content: none;
-}
-
 .turnerase > .act-erase:not(.confirming) {
   padding: 0 var(--s-1h);
   border: 0;
@@ -4228,31 +4213,21 @@ h1[tabindex="-1"]:focus {
   margin-top: var(--s-3);
 }
 
-/* The actions and the lines that hold the rest are one card, parted by hairlines. */
+/* The actions and the lines that hold the rest are one card. */
 .todo-next,
 .standlines,
 .found {
   --group-inset: var(--s-3); /* the app's rows stand on the ground; these stand on a card, so they need its room */
-  --rule-drawn: linear-gradient(var(--rule), var(--rule));
-  --rule-repeat: auto;
-  --rule-height: 1px;
-  --rule-past: var(--group-inset);
   border-radius: var(--r-control);
   background: var(--raised);
   overflow: clip;
 }
 
-/* The card has the round corners; the list inside it meets the lines above and below. */
+/* The card has the round corners, and the list inside it has none. */
 .todo-next .prosopon-pile,
 .standlines .prosopon-pile,
 .found .prosopon-pile {
   border-radius: 0;
-}
-
-.todo-next > * + *,
-.todo-next .prosopon-fold-body,
-.standlines > * + * {
-  border-top: 1px solid var(--rule);
 }
 
 /* The page's own heading stands on the ground: the first action comes that much sooner. */
@@ -4260,10 +4235,6 @@ h1[tabindex="-1"]:focus {
   margin: 0;
   padding: 0;
   background: none;
-}
-
-.todospane > .pagehead > .rule {
-  display: none;
 }
 
 .todosparts {
@@ -4316,7 +4287,6 @@ h1[tabindex="-1"]:focus {
 /* The pile is one more line of the card here. */
 .todo-next > .settledtoday {
   border: 0;
-  border-top: 1px solid var(--rule);
   border-radius: 0;
   background: none;
   padding: 0;
