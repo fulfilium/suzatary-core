@@ -1,9 +1,8 @@
 //! The inbox's admission rule for what a tab posts: the owner's tap, and nothing else.
 //!
 //! The shared rule has proved the poster's actor and a signature of a key the history trusts for
-//! it. This rule takes only a change that says `Tapped`, of a proposal the store holds, and
-//! refuses the perform of a card that sends mail when the root key signed it, because sending
-//! stays the owner's tap on a device. Every refusal here is for good.
+//! it. The root key performs no card that sends mail: sending stays the owner's tap on a device.
+//! Every refusal here is for good.
 
 use std::collections::BTreeMap;
 
@@ -21,11 +20,10 @@ use crate::secretary::sending::{OPERATOR_MAY_NOT_SEND, Sending};
 /// What each proposal the box holds does when it is performed.
 type Cards = BTreeMap<ProposalId, Sending>;
 
-/// Whether the box takes `event`, signed from the seat `by`, where it holds the cards `now`; else
-/// the words of its refusal.
+/// Whether the box, holding `now`, takes `event` signed from `by`; else the words of its refusal.
 ///
-/// What the writer had seen decides nothing: a proposal never changes, so an answer means the card
-/// that was read. What a card settled meanwhile still allows is the executor's to say.
+/// What the writer had seen decides nothing: a proposal never changes. What a settled card still
+/// allows is the executor's to say.
 fn judge(event: &InboxEvent, by: Seat, now: &Cards) -> Result<(), &'static str> {
     let Said::Tapped(answer) = &event.said else {
         return Err("a tab taps a proposal; the box alone asks and answers");
