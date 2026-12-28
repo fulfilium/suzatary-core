@@ -2,7 +2,6 @@
 - Rows of the Todos page stand apart by space alone, and the dashed rule under a page's title is gone. The facts under a row's
   name there stand a little to the right of it.
 - A press that comes right after the page under it changed does nothing, on every page and in every sheet.
-- A change you make is sent before anything the page still wants to read.
 - The library of the pages is at a newer revision. The rule for a press after a change, the talk with the worker that draws
   Typst and the style of the tiles are now the library's.
 ### Fixed
