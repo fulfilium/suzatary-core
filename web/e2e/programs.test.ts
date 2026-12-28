@@ -6,7 +6,7 @@
 
 import assert from "node:assert/strict";
 
-import { BASE, suite } from "./harness";
+import { BACK, BASE, suite } from "./harness";
 
 const app = await suite("programs");
 
@@ -41,8 +41,7 @@ app.scene("a day with no briefing is an answer, not a failure", async () => {
 app.scene("memory goes back to the secretary", async () => {
   await app.open(BASE);
   await drawn("#/secretary/memory", "Memory");
-  // The click reaches the program as its Back, and its effect moves the address.
-  await app.page.evaluate(`document.querySelector(".memorypage .back").click()`);
+  await app.page.click(BACK);
   await app.page.waitFor(`!location.hash.startsWith("#/secretary/memory")`);
 });
 

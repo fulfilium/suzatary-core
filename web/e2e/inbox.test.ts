@@ -7,7 +7,7 @@
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 
-import { atTheTerminal, fold, INBOX_HELD, openInbox, PHONE, PROPOSED_BASE, rerunTriage, SIGNED_POST, statePicture, suite, tapAtTheFoot, tapped, updatesPicture, WRITE_BASE, converse } from "./harness";
+import { newsSays, atTheTerminal, fold, INBOX_HELD, openInbox, PHONE, PROPOSED_BASE, rerunTriage, SIGNED_POST, statePicture, suite, tapAtTheFoot, tapped, updatesPicture, WRITE_BASE, converse } from "./harness";
 import cast from "../test/cast";
 
 const { proposed } = cast.world;
@@ -353,7 +353,7 @@ app.scene("a tap the box refused for now is posted again and reaches the box", a
     await app.page.click(`${row} .act-confirm.confirming`);
     // The tap took: the card leaves at once, and the mark says the box has not taken it once it is late.
     await app.page.waitFor(`document.querySelector('${row}') === null`, { timeout: 5000 });
-    await app.page.waitFor(`(document.getElementById("outbox")?.textContent ?? "").includes("not sent yet")`, { timeout: 15000 });
+    await app.page.waitFor(newsSays("not sent"), { timeout: 15000 });
   } finally {
     await app.page.resumeRequests();
   }

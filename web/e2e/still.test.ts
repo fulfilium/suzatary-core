@@ -5,7 +5,7 @@
  */
 
 import assert from "node:assert/strict";
-import { ON_ITS_WAY, OPEN_PILE, PHONE, PILE_STATE, ROWS, SETTLED, WRITE_BASE, askAtTheTerminal, atTheTerminal, converse, doneFromList, fold, freshConversation, openInPlace, openInbox, piledSays, row, rowDone, stillAround, suite, tapped, untilReplica, updatesPicture } from "./harness";
+import { newsSays, openPanel, panelRow, rowAct, shutPanel, ON_ITS_WAY, OPEN_PILE, PHONE, PILE_STATE, ROWS, SETTLED, WRITE_BASE, askAtTheTerminal, atTheTerminal, converse, doneFromList, fold, freshConversation, openInPlace, openInbox, piledSays, row, rowDone, stillAround, suite, tapped, untilReplica, updatesPicture } from "./harness";
 import cast from "../test/cast";
 
 const { todos } = cast.world;
@@ -59,10 +59,13 @@ app.scene("Done moves its row into the pile at the tap, and a late answer moves 
 // A person lets go of what the box refused; a scene does it so the next opens on a store with nothing left over.
 async function letGoOfRefusals(): Promise<void> {
   await app.page.resumeRequests();
-  if (!(await app.page.evaluate<boolean>(`document.querySelector("#excluded .sincedismiss") !== null`))) return;
-  await app.page.evaluate(`(() => { const d = document.querySelector("#excluded details"); if (!d.open) d.open = true; return true; })()`);
-  await app.page.click("#excluded .sincedismiss");
-  await app.page.waitFor(`document.getElementById("excluded").hidden === true`, { timeout: 15000 });
+  while (await app.page.evaluate<boolean>(newsSays("refused"))) {
+    await openPanel(app.page);
+    const row = await app.page.evaluate<string>(`${panelRow("refused")}.textContent`);
+    await rowAct(app.page, row, "Let go of it");
+    await app.page.waitFor(`${panelRow("refused")}?.textContent !== ${JSON.stringify(row)}`, { timeout: 15000 });
+  }
+  await shutPanel(app.page);
 }
 
 app.scene("a refused Done brings the row back in the box's words", async () => {

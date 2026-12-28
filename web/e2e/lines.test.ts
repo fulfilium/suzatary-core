@@ -10,7 +10,7 @@ import { join } from "node:path"
 
 import type { Recorded } from "./harness"
 import { held, linesHeld, linesOf, rowsOf } from "./heldlines"
-import { LANDED_ROW, PHONE, REPLICA_ROWS, SETTLED, openInbox, WORKER_MARKS, WORKER_QUESTIONS, WRITE_BASE, snapshotKept, streamAnswered, suite, converse, opened, PICTURES } from "./harness"
+import { newsSays, openPanel, panelRow, LANDED_ROW, PHONE, REPLICA_ROWS, SETTLED, openInbox, WORKER_MARKS, WORKER_QUESTIONS, WRITE_BASE, snapshotKept, streamAnswered, suite, converse, opened, PICTURES } from "./harness"
 
 const app = await suite("lines")
 
@@ -384,8 +384,8 @@ app.scene("a conversation this device does not hold says so with no box, and sho
   await pictureAway("3-back")
 })
 
-// The lines' content is held at the box, so the sync line stands while it is read.
-app.scene("a store's sync is drawn as a neutral pie, named in words", async () => {
+// The lines' content is held at the box, so the sync row stands while it is read.
+app.scene("a store's sync is said in the strip, and its panel names the store", async () => {
   await app.open(WRITE_BASE)
   await write("suzatary", "replica", `(s) => s.clear()`)
   await write("suzatary", "content", `(s) => s.clear()`)
@@ -396,26 +396,14 @@ app.scene("a store's sync is drawn as a neutral pie, named in words", async () =
     await app.open(WRITE_BASE)
     await app.page.evaluate(`void (location.hash = "#/secretary/default")`)
     await app.page.untilHeld()
-    // Another store may be the one said first; this one is said once it is alone.
-    const line = `[...document.querySelectorAll("#syncing .syncline")].find((l) => l.textContent.startsWith("Syncing conversations"))`
-    await app.page.waitFor(`${line}?.querySelector("svg.pie") != null`, { timeout: 15000 })
-    const [role, name, kind, words, bars] = await app.page.evaluate<[string, string, string, string, number]>(
-      `(() => {
-         const l = ${line}
-         const p = l.querySelector("svg.pie")
-         return [p.getAttribute("role"), p.getAttribute("aria-label"), p.getAttribute("class"), l.textContent, document.querySelectorAll("progress").length]
-       })()`,
-    )
-    assert.equal(role, "img")
-    assert.match(name, /^\d+% synced$/, "the pie is named by its fraction in words")
-    assert.equal(kind, "pie pieneutral", "progress wears the neutral accent, never the fulfillment scale")
-    assert.match(words, /^Syncing conversations · /)
-    assert.equal(bars, 0, "no fraction is drawn as a bar")
+    await app.page.waitFor(newsSays("Syncing"), { timeout: 15000 })
+    await openPanel(app.page)
+    await app.page.waitFor(`/Syncing conversations · /.test(${panelRow("Syncing conversations")}?.textContent ?? "")`, { timeout: 15000 })
   } finally {
     await release()
     await app.page.cold(false)
   }
-  await app.page.waitFor(`document.getElementById("syncing").hidden`, { timeout: 15000 })
+  await app.page.waitFor(`!(${newsSays("Syncing")})`, { timeout: 15000 })
 })
 
 // A todo store is held until a card is drawn, then its content, so each part of its sync is looked at.
@@ -426,7 +414,7 @@ app.scene("a sync that begins under a drawn page moves nothing on it", async () 
   await app.page.cold(true)
   await app.page.navigate("about:blank")
   const release = await app.page.holdRequests(["/api/suzatary/skeleton"])
-  const says = (hidden: boolean): string => `document.getElementById("syncing").hidden === ${String(hidden)}`
+  const says = (hidden: boolean): string => `${newsSays("Syncing")} !== ${String(hidden)}`
   const top = async (): Promise<number> => {
     await app.page.evaluate(SETTLED)
     return app.page.evaluate<number>(`document.querySelector(".inboxpage .proposal").getBoundingClientRect().top`)

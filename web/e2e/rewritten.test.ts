@@ -11,7 +11,7 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
 
-import { atTheTerminal, converse, PHONE, suite, tapped, WRITE_BASE, PICTURES } from "./harness";
+import { ELSEWHERE, newsSays, openPanel, shutPanel, atTheTerminal, converse, PHONE, suite, tapped, WRITE_BASE, PICTURES } from "./harness";
 
 const app = await suite("rewritten");
 
@@ -28,9 +28,13 @@ async function ask(id: string, said: string): Promise<void> {
   await app.page.waitFor(`document.querySelector("#compose")?.value === ""`, { timeout: 8000 });
 }
 
-/** What the shell says of the writes this device holds, one entry to a line. */
-const outbox = (): Promise<string[]> =>
-  app.page.evaluate<string[]>(`[...document.querySelectorAll(".outboxbar li")].map((l) => l.textContent)`);
+/** What the strip's panel says stands elsewhere, one entry to a row. */
+const elsewhere = async (): Promise<string[]> => {
+  await openPanel(app.page);
+  const rows = await app.page.evaluate<string[]>(`[...document.querySelectorAll("${ELSEWHERE}")].map((r) => r.textContent)`);
+  await shutPanel(app.page);
+  return rows;
+};
 
 /** The questions the person asked in the conversation on the page. */
 const asked = (): Promise<string[]> =>
@@ -84,15 +88,15 @@ app.scene("a tab holding writes across a rewrite starts over, keeps what stands 
   await picture("3-after");
 
   // The dismissal of the card that is gone is refused with the box's words, once, and nothing waits.
-  await app.page.waitFor(`document.querySelectorAll(".outboxbar li").length === 1 && document.querySelector(".outboxbar li").textContent.includes(\`${GONE}\`)`, { timeout: 90000 });
-  const held = await outbox();
+  await app.page.waitFor(newsSays("1 change refused"), { timeout: 90000 });
+  const held = await elsewhere();
   assert.equal(held.length, 1, `one write is left, ${JSON.stringify(held)}`);
+  assert.ok(held[0]!.includes(GONE), `in the box's words, ${held[0]}`);
   assert.ok(!held[0]!.includes("waiting for the box"), "and it waits for nothing");
   await app.page.navigate(`${WRITE_BASE}/#/inbox`);
   await app.page.waitFor(`document.querySelector(".inboxpage .proposals[data-box='Answered']") !== null`, { timeout: 15000 });
   assert.equal(await app.page.evaluate<number>(`document.querySelectorAll('${LEASE}').length`), 0, "and the lease card is gone");
-  await app.page.evaluate(`document.querySelector(".outboxbar summary")?.click()`);
-  await app.page.evaluate(`document.querySelector(".outboxbar").scrollIntoView({ block: "start" })`);
+  await openPanel(app.page);
   await picture("4-refused");
 
   // The tap on the card that stands was sent as it was.
@@ -102,7 +106,7 @@ app.scene("a tab holding writes across a rewrite starts over, keeps what stands 
   // A new question and a new tap are performed, as they were before the rewrite.
   await ask("lease", "a new question after the rewrite");
   await app.page.waitFor(`document.querySelectorAll(".turn-person").length === 3`, { timeout: 30000 });
-  assert.equal((await outbox()).length, 1, "nothing new is held back");
+  assert.equal((await elsewhere()).length, 1, "nothing new is held back");
   await converse(app.page, WRITE_BASE, "propose an inbox tap test changeset");
   await app.page.waitFor(`document.querySelector('${card} .act-confirm') !== null`, { timeout: 90000 });
   await tapped(app.page, `${card} .act-confirm`);

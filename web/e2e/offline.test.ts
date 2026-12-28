@@ -10,7 +10,7 @@ import assert from "node:assert/strict";
 import { join } from "node:path";
 
 import { linesHeld } from "./heldlines";
-import { addTodo, BASE, chainKept, chainLanded, converse, everyTodo, fold, freshConversation, openInPlace, rerunTriage, rowDone, saveTodo, shownTodos, suite, tapped, WRITE_BASE, ROWS, PICTURES, FORGET_COPY, statePicture } from "./harness";
+import { newsSays, openPanel, panelRow, rowAct, addTodo, BASE, chainKept, chainLanded, converse, everyTodo, fold, freshConversation, openInPlace, rerunTriage, rowDone, saveTodo, shownTodos, suite, tapped, WRITE_BASE, ROWS, PICTURES, FORGET_COPY, statePicture } from "./harness";
 
 const app = await suite("offline");
 
@@ -87,10 +87,7 @@ app.scene("a reload with no backend draws the cached fold under a dated banner",
     "someone told their data is old is owed the chance to ask again",
   );
 
-  // The live dot says the same in words for a screen reader, not only as a colour.
-  await app.page.waitFor(`document.getElementById("live").getAttribute("aria-label") === "no live updates"`, {
-    timeout: 20000,
-  });
+  await app.page.waitFor(newsSays("ffline"), { timeout: 20000 });
 });
 
 /** How many goals say their level: a goal over a todo with no fulfillment has none to say. */
@@ -209,8 +206,8 @@ app.scene("a tap made while the inbox does not read is kept, survives a reload a
   await app.page.waitFor(`${JOURNAL}.then((tries) => tries.length === 1 && tries[0] === "Failed")`, { timeout: 15000 });
   assert.equal((await fold(app.page)).some((entry) => entry.todo === "e2epulledtap"), false, "nothing reached the box yet");
 
-  // The card takes no second tap, and the mark says the answer is not sent. (This conversation cannot be read again while the inbox does not, so it cannot say why; the Inbox does.)
-  await app.page.waitFor(`document.querySelector('${card} .act-confirm') === null && document.querySelector("#outbox summary")?.textContent === "1 not sent yet"`, { timeout: 15000 });
+  // The card takes no second tap, and the strip says the answer is not sent. (This conversation cannot be read again while the inbox does not, so it cannot say why; the Inbox does.)
+  await app.page.waitFor(`document.querySelector('${card} .act-confirm') === null && ${newsSays("1 not sent")}`, { timeout: 15000 });
   assert.deepEqual(await journal(), ["Failed"], "the card keeps the one decision");
 
   await app.page.reload();
@@ -239,25 +236,28 @@ app.scene("a Done and a new todo made before the first copy of the list lands ar
   await openInPlace(app.page, todo);
   await photographed("phone-light-offline-firstcopy-1-before");
   await tapped(app.page, rowDone(todo));
-  await app.page.waitFor(`document.querySelector("#outbox summary")?.textContent === "1 not sent yet"`, { timeout: 8000 });
-  await app.page.click("#outbox summary");
-  await app.page.waitFor(`document.getElementById("outbox").textContent.includes("A change to “Tapped before the first copy”: waits for the first copy from the box.")`, { timeout: 8000 });
+  await app.page.waitFor(newsSays("1 not sent"), { timeout: 8000 });
+  await openPanel(app.page);
+  await app.page.waitFor(`${panelRow("A change to “Tapped before the first copy”: waits for the first copy from the box.")} !== undefined`, { timeout: 8000 });
   await photographed("phone-light-offline-firstcopy-2-kept");
   assert.equal(await heldObjects(), 0, "this device still holds nothing of the chain");
   assert.equal((await fold(app.page)).find((entry) => entry.todo === todo)?.state, "open", "nothing reached the box yet");
 
   await saveTodo(app.page, "Typed before the first copy");
-  const bothWait = `document.querySelector("#outbox summary")?.textContent === "2 not sent yet" && document.getElementById("outbox").textContent.includes("Typed before the first copy")`;
-  await app.page.waitFor(bothWait, { timeout: 8000 });
+  const typedWaits = `${panelRow("Typed before the first copy")} !== undefined`;
+  await app.page.waitFor(newsSays("2 not sent"), { timeout: 8000 });
+  await openPanel(app.page);
+  await app.page.waitFor(typedWaits, { timeout: 8000 });
   await app.page.reload();
-  await app.page.waitFor(bothWait, { timeout: 20000 });
-  await app.page.click("#outbox summary");
+  await app.page.waitFor(newsSays("2 not sent"), { timeout: 20000 });
+  await openPanel(app.page);
+  await app.page.waitFor(typedWaits, { timeout: 8000 });
   await photographed("phone-light-offline-firstcopy-3-reloaded");
 
   await release();
   await app.page.waitFor(`fetch("/api/fold").then((r) => r.json()).then((b) => b.entries.some((e) => e.todo === "${todo}" && e.state === "completed") && b.entries.some((e) => e.todo === "typedbeforethefirstcopy" && e.state === "open"))`, { timeout: 30000 });
   await app.page.waitFor(`${JOURNAL}.then((tries) => tries.length === 0)`, { timeout: 15000 });
-  await app.page.waitFor(`!(document.getElementById("outbox")?.textContent ?? "").includes("not sent yet")`, { timeout: 15000 });
+  await app.page.waitFor(`!${newsSays("not sent")}`, { timeout: 15000 });
   await photographed("phone-light-offline-firstcopy-4-done");
 });
 
@@ -276,18 +276,18 @@ app.scene("a todo this device cannot write says why, shows the words typed, and 
   await app.page.untilHeld();
   const typed = "να αγοράσω γάλα, ψωμί και αυγά πριν κλείσει το μαγαζί, και να ρωτήσω πότε ανοίγει την Κυριακή";
   await saveTodo(app.page, typed);
-  await app.page.waitFor(`document.querySelector("#outbox summary")?.textContent === "1 not sent yet"`, { timeout: 8000 });
+  await app.page.waitFor(newsSays("1 not sent"), { timeout: 8000 });
 
   await release();
-  await app.page.waitFor(`document.querySelector("#outbox summary")?.textContent === "1 could not be written"`, { timeout: 30000 });
-  await app.page.click("#outbox summary");
-  await app.page.waitFor(`document.getElementById("outbox").textContent.includes("this device could not write it")`, { timeout: 8000 });
-  assert.equal(await app.page.evaluate<boolean>(`document.querySelector("#outbox .turntext").textContent.includes(${JSON.stringify(typed)})`), true, "the words typed are there to copy");
-  assert.equal(await app.page.evaluate<boolean>(`document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll("#outbox *")].every((e) => e.getBoundingClientRect().right <= innerWidth)`), true, "the words wrap inside the phone's width");
+  await app.page.waitFor(newsSays("1 not saved"), { timeout: 30000 });
+  await openPanel(app.page);
+  await app.page.waitFor(`${panelRow("this device could not write it")} !== undefined`, { timeout: 8000 });
+  assert.equal(await app.page.evaluate<boolean>(`document.querySelector("#strip .elsewheretyped").textContent.includes(${JSON.stringify(typed)})`), true, "the words typed are there to copy");
+  assert.equal(await app.page.evaluate<boolean>(`document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll("#strip .elsewheres *")].every((e) => e.getBoundingClientRect().right <= innerWidth)`), true, "the words wrap inside the phone's width");
   await statePicture(app.page, "offline-unwritable", "1-said");
 
-  await app.page.click("#outbox .act-letgo");
-  await app.page.waitFor(`document.querySelector("#outbox summary") === null`, { timeout: 8000 });
+  await rowAct(app.page, "this device could not write it", "Let it go");
+  await app.page.waitFor(`!${newsSays("not saved")}`, { timeout: 8000 });
   await app.page.waitFor(`${JOURNAL}.then((tries) => tries.length === 0)`, { timeout: 8000 });
 });
 
@@ -318,12 +318,12 @@ app.scene("a reload without the box keeps the composer, and a first open without
 
   await app.page.click(".composesend");
   await app.page.waitFor(`document.querySelector("#compose").value === ""`, { timeout: 8000 });
-  await app.page.waitFor(`(document.getElementById("outbox")?.textContent ?? "").includes("not sent yet")`, { timeout: 15000 });
-  // The stale bar is part of the header the scroller keeps clear, so the kept turn is not drawn under it.
+  await app.page.waitFor(newsSays("not sent"), { timeout: 15000 });
+  // The stale bar stands in the page over the talk, so the kept turn is not drawn under it.
   await app.page.waitFor(`(() => { const turns = document.querySelectorAll("#view .turn"); return turns.length > 0 && turns[turns.length - 1].getBoundingClientRect().top >= document.getElementById("stale").getBoundingClientRect().bottom })()`, { timeout: 5000 });
   await photographed("phone-light-offline-reload-3-write-kept");
   await app.page.resumeRequests();
-  await app.page.waitFor(`!(document.getElementById("outbox")?.textContent ?? "").includes("not sent yet")`, { timeout: 30000 });
+  await app.page.waitFor(`!${newsSays("not sent")}`, { timeout: 30000 });
   await app.page.waitFor(`document.body.textContent.includes(${JSON.stringify(said)})`, { timeout: 30000 });
   await photographed("phone-light-offline-reload-4-write-sent");
   await app.page.failRequests(["/api/", "/events"]);
