@@ -2520,13 +2520,13 @@ h1[tabindex="-1"]:focus {
   flex: none;
 }
 
-/* The tabs and the door leave no room beside them here, so the line stands in
-   the header's foot, under them, and a click goes through it. */
+/* The tabs and the door leave no room beside them here, so the line stands at
+   the tabs' foot, above the stale notice, and a click goes through it. */
 @media (min-width: 62rem) {
   .syncbar {
     position: absolute;
+    top: calc(var(--s-3h) + env(safe-area-inset-top) + var(--tap));
     right: 0;
-    bottom: var(--s-with);
     pointer-events: none;
   }
 }
