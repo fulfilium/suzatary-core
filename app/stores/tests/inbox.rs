@@ -27,9 +27,13 @@ fn proposal(n: usize) -> Proposal {
 }
 
 pub(crate) fn filed(memory: &Memory, n: usize) -> ProposalId {
+    file(memory, n, proposal(n))
+}
+
+pub(crate) fn file(memory: &Memory, n: usize, proposal: Proposal) -> ProposalId {
     let asked = inbox::Asked {
         proposer: suzatary_inbox::secretary::proposer::Proposer::Secretary,
-        proposal: proposal(n),
+        proposal,
         reasons: Reasons::new(
             "she asked",
             vec!["mail:abcdef012345".parse().expect("a ref")],

@@ -3,28 +3,33 @@
 //! that shows each ask's effect: each effect is performed at most once (§8, law 1), and every
 //! tapped card and every ask ends settled by exactly one response (law 2).
 //!
-//! The script covers taps and asks one after another on one box; two devices' that are concurrent
-//! need a replica and are the door's law, not this one's.
+//! The script covers taps and asks one after another on one box; two devices' side by side are
+//! `two_yeses_side_by_side_perform_one_act`.
 
 use std::collections::BTreeSet;
 use std::time::Duration;
 
-use prodrome_data::event::Actor;
+use prodrome_data::event::{Actor, Hash, canonical_envelope};
 use prodrome_data::instant::{datetime_of, instant_of};
 use prodrome_data::literal::Datetime;
 use proptest::prelude::*;
 
 use suzatary_base::reference::{MailHash, Reference};
+use suzatary_inbox::secretary::acts::Act as Acts;
 use suzatary_inbox::secretary::executor::{Act, Executor, Looked, MAIL_FILING};
 use suzatary_inbox::secretary::inbox::{self, Object, ProposalId};
 use suzatary_inbox::secretary::inbox_event::{InboxEvent, Said};
+use suzatary_inbox::secretary::proposal::Proposal;
 use suzatary_inbox::secretary::responded::{Done, Performed, Responded, Tried};
+use suzatary_inbox::secretary::slot_consent::SlotConsent;
 use suzatary_inbox::secretary::tap_answer::TapAnswer;
+use suzatary_mail::mail::address::EmailAddress;
+use suzatary_mail::mail::slot::Slot;
 use suzatary_store::store::{Prodrome as _, Reads as _};
 use suzatary_stores::asks::{self, Answer, Ask, AskEvent, Effect, Standing};
 use suzatary_stores::stores::InMemory;
 
-use super::inbox::{Memory, filed, now};
+use super::inbox::{Memory, file, filed, now};
 
 const PROPOSALS: usize = 2;
 const ASKS: usize = 6;
@@ -721,6 +726,35 @@ fn a_dismissal_waits_for_no_sync_and_goes_before_the_mail() {
         panic!("one act is due: {:?}", due.acts);
     };
     assert!(matches!(held.tap.answer, TapAnswer::Dismiss { .. }));
+}
+
+/// Two devices say yes to one card, neither having seen the other: one act is performed, also for
+/// an act that no look finds.
+#[test]
+fn two_yeses_side_by_side_perform_one_act() {
+    let mut sim = Sim::new(vec![0]);
+    let sign_in = Proposal::Act(Acts::Consent(SlotConsent {
+        slot: Slot::Imap,
+        account: EmailAddress::new("ada@example.com").expect("an address"),
+    }));
+    sim.ids.push(file(&sim.store, PROPOSALS, sign_in));
+    let phone = Memory::default();
+    phone.accept(&prints(&sim.store)).expect("holds the card");
+    sim.tap(PROPOSALS);
+    sim.taps.push(sim.taps[0].clone());
+    sim.write_tap(&phone, 1);
+    sim.store.accept(&prints(&phone)).expect("takes the tap");
+    let fold = inbox::fold(&sim.store).expect("reads");
+    assert_eq!(fold.get(&sim.ids[PROPOSALS]).expect("held").taps.len(), 2);
+    sim.pass(Fate::Answered);
+    assert!(!sim.waits(), "one response answers both");
+    assert_eq!(sim.sink.performed(&sim.ids[PROPOSALS]), 1);
+}
+
+fn prints(store: &Memory) -> Vec<(Hash, String)> {
+    let objects = store.objects().expect("reads");
+    let print = |(name, object)| (name, canonical_envelope(&object));
+    objects.into_iter().map(print).collect()
 }
 
 /// A tap that sends nothing says nothing of a mail this run sent before the stores went back.

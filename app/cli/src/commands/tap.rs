@@ -9,11 +9,13 @@ use std::time::{Duration, Instant};
 use anyhow::{Context, bail};
 use prodrome_data::event::{Actor, Envelope, Hash, canonical_envelope, seal_hash};
 use prodrome_data::literal::Datetime;
+use suzatary_api::wire::{DrawnAnswer, DrawnList};
 use suzatary_base::reference::ProposalRef;
 use suzatary_inbox::secretary::inbox::ProposalId;
 use suzatary_inbox::secretary::inbox_event::{InboxEvent, Said};
 use suzatary_inbox::secretary::sealed_value::CardPublic;
 use suzatary_inbox::secretary::tap_answer::TapAnswer as Asked;
+use suzatary_topics::wire::topics::ProposalRow;
 
 use super::call::Operator;
 use crate::instance::Instance;
@@ -74,41 +76,39 @@ pub struct Tapped {
 /// How long the executor is waited for to answer a tap.
 const ANSWER: Duration = Duration::from_secs(15);
 
-/// The objects a tap posts: the change of `answer` on `proposal`, resting on the heads of that
-/// proposal's nodes in `skeleton` (the inbox's skeleton as the box serves it), then the
-/// signature of `key`.
+/// The genesis of the inbox whose skeleton is `skeleton`, as the box serves it.
 ///
 /// # Errors
-/// The skeleton names no genesis, or `proposal` is no proposal id.
+/// The skeleton names no genesis.
+pub fn genesis_of(skeleton: &serde_json::Value) -> anyhow::Result<Hash> {
+    let named = skeleton["geneses"][0]
+        .as_str()
+        .context("the inbox began no genesis")?;
+    Hash::new(named).map_err(Into::into)
+}
+
+/// The objects a tap posts: the change of `answer` on `card`'s proposal, resting on what `card`
+/// was drawn from, then the signature of `key`.
+///
+/// # Errors
+/// `card` names no proposal, or a name in its `over` is no hash.
 pub fn tapped_objects(
-    skeleton: &serde_json::Value,
-    proposal: &str,
+    genesis: Hash,
+    card: &ProposalRow,
     answer: Asked,
     (at, actor): (Datetime, Actor),
     key: &prodrome_dag::sign::Secret,
 ) -> anyhow::Result<Vec<String>> {
-    let genesis = Hash::new(
-        skeleton["geneses"][0]
-            .as_str()
-            .context("the inbox began no genesis")?,
-    )?;
-    let nodes = nodes_of(skeleton, proposal, |_| true);
-    let below: BTreeSet<&str> = nodes
+    let over = card
+        .over
         .iter()
-        .flat_map(|node| node["parents"].as_array().into_iter().flatten())
-        .filter_map(serde_json::Value::as_str)
-        .collect();
-    let deps = nodes
-        .iter()
-        .filter_map(|node| node["hash"].as_str())
-        .filter(|hash| !below.contains(hash))
-        .map(|hash| Hash::new(hash).map_err(Into::into))
-        .collect::<anyhow::Result<Vec<Hash>>>()?;
+        .map(|name| Hash::new(name.as_str()))
+        .collect::<Result<Vec<Hash>, _>>()?;
     let change: Envelope<InboxEvent> = Envelope::Change(prodrome_data::change::mk_change(
         genesis,
-        deps,
+        over,
         InboxEvent {
-            proposal: ProposalId::new(proposal).context("a proposal id")?,
+            proposal: ProposalId::new(&card.proposal).context("a proposal id")?,
             at,
             actor,
             said: Said::Tapped(answer),
@@ -121,27 +121,16 @@ pub fn tapped_objects(
     ])
 }
 
-fn nodes_of<'a>(
-    skeleton: &'a serde_json::Value,
-    proposal: &str,
-    wanted: impl Fn(&str) -> bool,
-) -> Vec<&'a serde_json::Value> {
+/// The names of the responses `skeleton` holds of `proposal`: what the executor has written.
+#[must_use]
+pub fn responses(skeleton: &serde_json::Value, proposal: &str) -> BTreeSet<String> {
     skeleton["nodes"]
         .as_array()
         .into_iter()
         .flatten()
         .filter(|node| {
-            node["header"]["proposal"] == proposal
-                && node["header"]["node"].as_str().is_some_and(&wanted)
+            node["header"]["proposal"] == proposal && node["header"]["node"] == "responded"
         })
-        .collect()
-}
-
-/// The names of the responses `skeleton` holds of `proposal`: what the executor has written.
-#[must_use]
-pub fn responses(skeleton: &serde_json::Value, proposal: &str) -> BTreeSet<String> {
-    nodes_of(skeleton, proposal, |kind| kind == "responded")
-        .into_iter()
         .filter_map(|node| node["hash"].as_str().map(str::to_owned))
         .collect()
 }
@@ -163,6 +152,12 @@ pub fn tap(
     note: &str,
     given: &Given,
 ) -> anyhow::Result<Tapped> {
+    // Read before the card is drawn, so any response after the drawing ends the wait below.
+    let skeleton = |operator: &Operator| -> anyhow::Result<serde_json::Value> {
+        let read = operator.request(Method::Get, "/api/stores/inbox/skeleton", b"")?;
+        serde_json::from_slice(&read.body).context("the inbox's skeleton")
+    };
+    let inbox = skeleton(operator)?;
     let drawn = operator.request(
         Method::Get,
         &format!(
@@ -171,21 +166,13 @@ pub fn tap(
         ),
         b"",
     )?;
-    let drawn: serde_json::Value = serde_json::from_slice(&drawn.body).context("the drawn card")?;
-    let answer = &drawn["answers"][0];
-    if answer["type"] == "Refused" {
-        bail!(
-            "{} drawing the card: {}",
-            answer["status"],
-            answer["message"].as_str().unwrap_or("refused")
-        );
-    }
-    let id = ProposalId::new(
-        answer["cards"]["proposals"][0]["proposal"]
-            .as_str()
-            .context("the card names no proposal")?,
-    )
-    .context("a proposal id")?;
+    let drawn: DrawnList = serde_json::from_slice(&drawn.body).context("the drawn card")?;
+    let row = match drawn.answers.into_iter().next().context("no drawn card")? {
+        DrawnAnswer::Drawn { cards } => cards.proposals.into_iter().next().context("no card")?,
+        DrawnAnswer::Refused { status, message } => bail!("{status} drawing the card: {message}"),
+    };
+    let id = ProposalId::new(&row.proposal).context("a proposal id")?;
+    let before = responses(&inbox, id.as_str());
     let note = note.to_owned();
     let answer = match given {
         Given::Plain { always } => Asked::Perform {
@@ -199,15 +186,10 @@ pub fn tap(
                 .map_err(anyhow::Error::msg)?,
         },
     };
-    let skeleton = |operator: &Operator| -> anyhow::Result<serde_json::Value> {
-        let read = operator.request(Method::Get, "/api/stores/inbox/skeleton", b"")?;
-        serde_json::from_slice(&read.body).context("the inbox's skeleton")
-    };
-    let before = responses(&skeleton(operator)?, id.as_str());
     let at = suzatary_base::capability::Clock::now(&suzatary_io_local::clock::SystemClock);
     let objects = tapped_objects(
-        &skeleton(operator)?,
-        id.as_str(),
+        genesis_of(&inbox)?,
+        &row,
         answer,
         (at, operator.actor().clone()),
         operator.key(),

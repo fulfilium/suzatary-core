@@ -360,6 +360,8 @@ pub struct Object {
     pub asked: Asked,
     /// Every response, each after every one it descends from.
     pub responses: Vec<Responded>,
+    /// The names of its writes that no other write of it descends from: what a tap on it rests on.
+    pub heads: Vec<Hash>,
     pub reading: Reading,
     /// The taps of its tap register that no response answers: what the executor performs.
     pub taps: Vec<TapHeld>,
@@ -568,6 +570,7 @@ fn object(id: &ProposalId, stream: &[Stamp<InboxEvent>]) -> Option<Object> {
         at,
         asked,
         responses: stream.iter().filter_map(responded).cloned().collect(),
+        heads: prodrome_dag::registers::heads(stream),
         reading,
         taps: unanswered_taps(stream, &registers),
         price,

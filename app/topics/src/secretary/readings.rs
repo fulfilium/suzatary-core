@@ -1247,6 +1247,12 @@ pub fn proposal(
     wire::ProposalRow {
         index,
         proposal: standing.object.id.as_str().to_owned(),
+        over: standing
+            .object
+            .heads
+            .iter()
+            .map(ToString::to_string)
+            .collect(),
         card,
         act,
         why: standing.object.asked.reasons.why().to_owned(),

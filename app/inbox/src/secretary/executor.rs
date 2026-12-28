@@ -211,9 +211,10 @@ impl Executor {
     }
 
     /// Every tap the fold holds that no response answers, and what to do with each. A tap on a
-    /// card that is settled is no work: the settled response is its answer. A mail's card has one
-    /// act in a pass, since what the first comes to decides the next, and a dismissal goes first,
-    /// so a mail that still waits is not sent after the owner said no. `look` reads the sink's input
+    /// card that is settled is no work: the settled response is its answer. A card has one act
+    /// in a pass, since what the first comes to decides the next, and a dismissal goes first, so
+    /// nothing that still waits is performed after the owner said no. A drop is decided by its
+    /// session, not by the card's response, so it stands outside that. `look` reads the sink's input
     /// for an effect it shows by the given time since the run started.
     #[must_use]
     pub fn due<'f>(
@@ -238,11 +239,16 @@ impl Executor {
             (!dismisses, held.tap.at, held.tap.name)
         });
         let mut due = Due::default();
-        let mut mailed: BTreeSet<&ProposalId> = BTreeSet::new();
+        let mut carded: BTreeSet<&ProposalId> = BTreeSet::new();
         for held in pending {
-            let first = match Sink::of(&held.object.asked.proposal) {
-                Sink::Filed { .. } => mailed.insert(&held.object.id),
-                Sink::Immediate => true,
+            let first = match &held.tap.answer {
+                TapAnswer::Drop { .. } => true,
+                TapAnswer::Perform { .. }
+                | TapAnswer::Value { .. }
+                | TapAnswer::Endorse { .. }
+                | TapAnswer::Fix
+                | TapAnswer::Dismiss { .. }
+                | TapAnswer::Check => carded.insert(&held.object.id),
             };
             let act = if first {
                 self.next(held, elapsed, &mut look)
