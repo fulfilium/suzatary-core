@@ -557,8 +557,8 @@ proptest! {
             "ask": "setup",
             "offers": if offers { json!([{"template": "google", "group": "mail", "title": "a Google account"}]) } else { json!([]) },
             "push": {"type": "NoPlugin"}});
-        let rows = json!({"payload": {"at": "", "failed": [], "proposals": [{"id": "p1", "asked": "proposal:setup/1", "serves": null,
-            "headline": "", "by": {"kind": "setup"}, "why": "", "state": {"kind": "open"}, "value": null, "at": "2026-11-10T04:00:00"}]}, "held": []});
+        let rows = json!({"at": "", "proposals": [{"id": "p1", "asked": "proposal:setup/1", "serves": null,
+            "headline": "", "by": {"kind": "setup"}, "why": "", "state": {"kind": "open"}, "at": "2026-11-10T04:00:00"}]});
         let body = crate::cards::drawn_cards("Setup", &[(secret, None)]);
         let (mut m, _) = settings::Settings::init(settings::Flags { context: context(true), at: settings::Section::Top });
         settings::Settings::update(&mut m, held(settings::Hold::Overview, done(&overview(false))));
@@ -704,7 +704,7 @@ fn the_code_a_sign_in_asks_for_is_drawn_at_once() {
         json!({"row": code, "value": null}),
     );
     let mut proposals = last("rows:proposals");
-    let waiting = &mut proposals["reading"]["v"]["body"]["payload"]["proposals"];
+    let waiting = &mut proposals["reading"]["v"]["body"]["proposals"];
     let mut open = waiting[0].clone();
     open["asked"] = "proposal:setup/4".into();
     open["id"] = "p0123456789abcdef0123456789abcdef".into();

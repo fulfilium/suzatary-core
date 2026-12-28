@@ -42,7 +42,7 @@ use wasm_bindgen::prelude::*;
 use crate::decision::{Why, card_standings};
 use crate::instant;
 use crate::line_rows::{self, hash_list, prints};
-use crate::{Chains, Proposals, Read, json, parsed, read, refused};
+use crate::{Proposals, Read, json, parsed, read, refused};
 use suzatary_store::replica::held::Node as _;
 use suzatary_store::replica::journal;
 use suzatary_topics::secretary::decided;
@@ -148,19 +148,15 @@ fn answered_blocks<'a>(
 
 #[wasm_bindgen]
 impl Proposals {
-    /// Every proposal, oldest first, with its state and value at `at` (ISO), priced through
-    /// `chains`; a remember card's words come from the memory, unread for `undefined`. `failed`:
-    /// the chains priced without.
-    pub fn inbox(
-        &self,
-        at: &str,
-        chains: &Chains,
-        memory: Option<String>,
-    ) -> Result<Read, JsError> {
-        let now = instant(at)?;
+    /// Every proposal, oldest first, with its state at `at` (ISO); a remember card's words come
+    /// from the memory, unread for `undefined`.
+    pub fn inbox(&self, at: &str, memory: Option<String>) -> Result<String, JsError> {
         let memory = memory_of(memory)?;
-        let inbox = readings::inbox(self.fold()?, &chains.set(now), memory.as_ref());
-        read(&inbox, &inbox.failed)
+        json(&readings::inbox(
+            self.fold()?,
+            instant(at)?,
+            memory.as_ref(),
+        ))
     }
 
     /// `cards` (`[DrawnCard]`, as the box drew them) decided as `decisions` (`{proposal: Standing}`)

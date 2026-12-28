@@ -4551,7 +4551,6 @@
     {
       "value": {
         "at": "2026-09-02T12:06:40",
-        "failed": [],
         "proposals": [
           {
             "asked": "proposal:every-stage/0",
@@ -4565,7 +4564,6 @@
             "state": {
               "kind": "open"
             },
-            "value": "absent",
             "why": "the deed is due"
           },
           {
@@ -4581,7 +4579,6 @@
               "at": "2026-09-02T12:00:00",
               "kind": "completed"
             },
-            "value": "absent",
             "why": "the deed is due"
           },
           {
@@ -4597,7 +4594,6 @@
               "at": "2026-09-02T12:00:00",
               "kind": "completed"
             },
-            "value": "absent",
             "why": "the deed is due"
           },
           {
@@ -4612,7 +4608,6 @@
             "state": {
               "kind": "open"
             },
-            "value": "absent",
             "why": "the deed is due"
           },
           {
@@ -4627,7 +4622,6 @@
             "state": {
               "kind": "open"
             },
-            "value": "absent",
             "why": "the deed is due"
           },
           {
@@ -4642,7 +4636,6 @@
             "state": {
               "kind": "open"
             },
-            "value": "absent",
             "why": "the deed is due"
           },
           {
@@ -4658,7 +4651,6 @@
               "at": "2026-09-02T12:00:00",
               "kind": "completed"
             },
-            "value": "absent",
             "why": "the deed is due"
           },
           {
@@ -4674,7 +4666,6 @@
               "at": "2026-09-02T12:00:00",
               "kind": "cancelled"
             },
-            "value": "absent",
             "why": "the deed is due"
           },
           {
@@ -4690,7 +4681,6 @@
               "at": "2026-09-02T12:00:00",
               "kind": "completed"
             },
-            "value": "absent",
             "why": "the deed is due"
           },
           {
@@ -4705,176 +4695,6 @@
             "state": {
               "kind": "open"
             },
-            "value": 0.66,
-            "why": "the deed is due and nothing has gone out yet"
-          }
-        ]
-      },
-      "maps": []
-    },
-    {
-      "value": {
-        "at": "2026-09-02T12:06:40",
-        "failed": [
-          {
-            "chain": "suzatary",
-            "why": "two geneses: the chain is two prodromes"
-          }
-        ],
-        "proposals": [
-          {
-            "asked": "proposal:every-stage/0",
-            "at": "2026-09-02T12:00:00",
-            "by": {
-              "kind": "secretary"
-            },
-            "headline": "email counsel@example.test — Your deed (0)",
-            "id": "pdf0b0eb2a8fb2cb4171683b4960a3504",
-            "serves": null,
-            "state": {
-              "kind": "open"
-            },
-            "value": "absent",
-            "why": "the deed is due"
-          },
-          {
-            "asked": "proposal:every-stage/1",
-            "at": "2026-09-02T12:00:01",
-            "by": {
-              "kind": "secretary"
-            },
-            "headline": "email counsel@example.test — Your deed (1)",
-            "id": "pc4eee64cbf6ba08ba9dae848a0990bf1",
-            "serves": null,
-            "state": {
-              "at": "2026-09-02T12:00:00",
-              "kind": "completed"
-            },
-            "value": "absent",
-            "why": "the deed is due"
-          },
-          {
-            "asked": "proposal:every-stage/2",
-            "at": "2026-09-02T12:00:02",
-            "by": {
-              "kind": "secretary"
-            },
-            "headline": "email counsel@example.test — Your deed (2)",
-            "id": "pa2ac208eeba032952a041b43717e7cc1",
-            "serves": null,
-            "state": {
-              "at": "2026-09-02T12:00:00",
-              "kind": "completed"
-            },
-            "value": "absent",
-            "why": "the deed is due"
-          },
-          {
-            "asked": "proposal:every-stage/3",
-            "at": "2026-09-02T12:00:03",
-            "by": {
-              "kind": "secretary"
-            },
-            "headline": "email counsel@example.test — Your deed (3)",
-            "id": "p18602ce05b8a2240ef3b2981a1387195",
-            "serves": null,
-            "state": {
-              "kind": "open"
-            },
-            "value": "absent",
-            "why": "the deed is due"
-          },
-          {
-            "asked": "proposal:every-stage/4",
-            "at": "2026-09-02T12:00:04",
-            "by": {
-              "kind": "secretary"
-            },
-            "headline": "email counsel@example.test — Your deed (4)",
-            "id": "pf90805efc793c48ccc402e5231a26a38",
-            "serves": null,
-            "state": {
-              "kind": "open"
-            },
-            "value": "absent",
-            "why": "the deed is due"
-          },
-          {
-            "asked": "proposal:every-stage/5",
-            "at": "2026-09-02T12:00:05",
-            "by": {
-              "kind": "secretary"
-            },
-            "headline": "email counsel@example.test — Your deed (5)",
-            "id": "p44b0ea0991617eca60209b906c905cc9",
-            "serves": null,
-            "state": {
-              "kind": "open"
-            },
-            "value": "absent",
-            "why": "the deed is due"
-          },
-          {
-            "asked": "proposal:every-stage/6",
-            "at": "2026-09-02T12:00:06",
-            "by": {
-              "kind": "secretary"
-            },
-            "headline": "email counsel@example.test — Your deed (6)",
-            "id": "pc7b28e99e193fd0fc0c7046f5e9a7704",
-            "serves": null,
-            "state": {
-              "at": "2026-09-02T12:00:00",
-              "kind": "completed"
-            },
-            "value": "absent",
-            "why": "the deed is due"
-          },
-          {
-            "asked": "proposal:every-stage/7",
-            "at": "2026-09-02T12:00:07",
-            "by": {
-              "kind": "secretary"
-            },
-            "headline": "email counsel@example.test — Your deed (7)",
-            "id": "p792da8264bc159c4fbbb93d333866e6a",
-            "serves": null,
-            "state": {
-              "at": "2026-09-02T12:00:00",
-              "kind": "cancelled"
-            },
-            "value": "absent",
-            "why": "the deed is due"
-          },
-          {
-            "asked": "proposal:every-stage/8",
-            "at": "2026-09-02T12:00:08",
-            "by": {
-              "kind": "secretary"
-            },
-            "headline": "email counsel@example.test — Your deed (8)",
-            "id": "pe95f34d0e1b0f2ba1bb6c8a25e412a31",
-            "serves": null,
-            "state": {
-              "at": "2026-09-02T12:00:00",
-              "kind": "completed"
-            },
-            "value": "absent",
-            "why": "the deed is due"
-          },
-          {
-            "asked": "proposal:about-the-deed/0",
-            "at": "2026-09-02T12:00:21",
-            "by": {
-              "kind": "secretary"
-            },
-            "headline": "email counsel@example.test — Your deed",
-            "id": "p86f99cf7e3106689524da6e1f3bff7c5",
-            "serves": "todo:life/email-harrow",
-            "state": {
-              "kind": "open"
-            },
-            "value": 0.66,
             "why": "the deed is due and nothing has gone out yet"
           }
         ]

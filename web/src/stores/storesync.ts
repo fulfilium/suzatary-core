@@ -44,9 +44,8 @@ export namespace storesync {
 
   export const sync = (): Promise<void> => all().then(() => undefined)
 
-  // The Inbox's rows at `at` and the chains they were priced through, read from the inbox alone: it never pulls the lines.
-  export type Proposals = { readonly payload: InboxProposalsPayload; readonly held: readonly string[] }
-  export const proposals = (at: string, memory: MemoryPayload | null, lane: lanes.Lane): Promise<remote.Stood<text.Text<Proposals>>> =>
+  // Read from the inbox alone: it never pulls the lines.
+  export const proposals = (at: string, memory: MemoryPayload | null, lane: lanes.Lane): Promise<remote.Stood<text.Text<InboxProposalsPayload>>> =>
     chains.stood({ type: "Proposals", at, memory }, lane)
 
   // Cards the box drew, each with its tap as this tab's inbox holds it: a tap kept here and not yet taken is drawn so.
@@ -214,7 +213,7 @@ export namespace storesync {
       case "Unloaded":
         return fx.unloaded(s.why)
       case "Chain":
-        return heardChain(s.chain, s.box)
+        return heardChain(s.chain, s.box) === "Moved" ? boxMoves.tell() : undefined
       case "Heard":
         moved(s.store)
         return s.box === "Moved" ? boxMoves.tell() : undefined

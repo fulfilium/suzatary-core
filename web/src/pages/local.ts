@@ -68,9 +68,8 @@ export namespace local {
     ([[k, s], [left, app]]) => (k === null ? null : { ...k, signing: s, app, left_out: left.details }),
   )
 
-  // The worker says what it was priced without as the inbox's reader.
   const proposals = reading.againOn(
-    asked.question(async () => dressed.inbox(time.moment(), await dressed.asked(), laneOf({ type: "Proposals" }))),
+    asked.question(async () => storesync.proposals(time.moment(), await dressed.asked(), laneOf({ type: "Proposals" }))),
     storesync.watch,
   )
 

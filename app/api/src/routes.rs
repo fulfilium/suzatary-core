@@ -62,6 +62,7 @@ use suzatary_todo::template::Called;
 use suzatary_todo::wire::todo::{Entry, EntryState, Fulfillment, Neighbour};
 use suzatary_todo::{reading, view};
 use suzatary_topics::secretary::readings;
+use suzatary_topics::wire::topics::InboxState;
 
 /// Every head, sorted, with none of them picked.
 pub(crate) fn head_set<E: Schema>(store: &dyn Prodrome<E>) -> Result<Vec<String>, Refusal> {
@@ -1429,7 +1430,12 @@ pub fn waiting(
     set: &ChainSet<'_>,
     chains: &[ChainName],
 ) -> Answered<wire::WaitingPayload> {
-    let proposals = part("proposals", || readings::waiting(inbox, set).len());
+    let proposals = part("proposals", || {
+        inbox
+            .objects()
+            .filter(|object| readings::standing(object) == InboxState::Open {})
+            .count()
+    });
     let mut decisions = 0usize;
     for chain in chains {
         let (by_hash, _, rows) = rows(set, chain)?;

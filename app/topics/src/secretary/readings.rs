@@ -312,76 +312,87 @@ pub fn words(text: &TextName, memory: Option<&wire::MemoryPayload>) -> Words {
     }
 }
 
-/// Every proposal, oldest first, priced through `set` at its instant.
+/// Every proposal, oldest first, said as read at `now`.
 #[must_use]
 pub fn inbox(
     fold: &inbox::Fold,
-    set: &ChainSet<'_>,
+    now: Datetime,
     memory: Option<&wire::MemoryPayload>,
 ) -> wire::InboxProposalsPayload {
-    let now = set.at();
     let mut proposals: Vec<(Datetime, wire::InboxProposal)> = fold
         .objects()
-        .map(|object| {
-            let state = match (&object.reading, object.reading.shown()) {
-                (Reading::Unreadable(why), _) => wire::InboxState::Unreadable {
-                    reason: why.to_string(),
-                },
-                (_, None) => wire::InboxState::Open {},
-                (reading, Some(_)) if reading.open() => wire::InboxState::Open {},
-                (_, Some(answer)) => match &answer.response {
-                    Responded::Dismissed { .. } | Responded::Withdrawn(_) => {
-                        wire::InboxState::Cancelled {
-                            at: stamp(answer.at),
-                        }
-                    }
-                    Responded::Tried { .. }
-                    | Responded::Done(_)
-                    | Responded::Looked(_)
-                    | Responded::Checked(_) => wire::InboxState::Completed {
-                        at: stamp(answer.at),
-                    },
-                },
-            };
-            (
-                object.at,
-                wire::InboxProposal {
-                    id: object.id.to_string(),
-                    asked: object.asked.asked.clone(),
-                    serves: object.asked.price.serves().cloned(),
-                    headline: object
-                        .asked
-                        .proposal
-                        .headline(|text| words(text, memory), Release::none()),
-                    by: object
-                        .asked
-                        .proposer
-                        .on_wire(&object.asked.proposal, &object.asked.asked),
-                    why: object.asked.reasons.why().to_owned(),
-                    state,
-                    value: inbox::value(object, set),
-                    at: stamp(object.at),
-                },
-            )
-        })
+        .map(|object| (object.at, asked_row(object, memory)))
         .collect();
     proposals.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.id.cmp(&b.1.id)));
     wire::InboxProposalsPayload {
         at: stamp(now),
         proposals: proposals.into_iter().map(|(_, row)| row).collect(),
-        failed: set.failed(),
     }
 }
 
-/// Open proposals in `web/src/inbox/waiting.ts`'s order: ascending value, unpriced last, ties by id.
+fn asked_row(object: &inbox::Object, memory: Option<&wire::MemoryPayload>) -> wire::InboxProposal {
+    wire::InboxProposal {
+        id: object.id.to_string(),
+        asked: object.asked.asked.clone(),
+        serves: object.asked.price.serves().cloned(),
+        headline: object
+            .asked
+            .proposal
+            .headline(|text| words(text, memory), Release::none()),
+        by: object
+            .asked
+            .proposer
+            .on_wire(&object.asked.proposal, &object.asked.asked),
+        why: object.asked.reasons.why().to_owned(),
+        state: standing(object),
+        at: stamp(object.at),
+    }
+}
+
+/// How `object` stands on the list.
 #[must_use]
-pub fn waiting(fold: &inbox::Fold, set: &ChainSet<'_>) -> Vec<wire::InboxProposal> {
-    let mut open: Vec<wire::InboxProposal> = inbox(fold, set, None)
-        .proposals
-        .into_iter()
-        .filter(|row| row.state == wire::InboxState::Open {})
+pub fn standing(object: &inbox::Object) -> wire::InboxState {
+    match (&object.reading, object.reading.shown()) {
+        (Reading::Unreadable(why), _) => wire::InboxState::Unreadable {
+            reason: why.to_string(),
+        },
+        (_, None) => wire::InboxState::Open {},
+        (reading, Some(_)) if reading.open() => wire::InboxState::Open {},
+        (_, Some(answer)) => match &answer.response {
+            Responded::Dismissed { .. } | Responded::Withdrawn(_) => wire::InboxState::Cancelled {
+                at: stamp(answer.at),
+            },
+            Responded::Tried { .. }
+            | Responded::Done(_)
+            | Responded::Looked(_)
+            | Responded::Checked(_) => wire::InboxState::Completed {
+                at: stamp(answer.at),
+            },
+        },
+    }
+}
+
+/// A proposal and its price on the box, `null` where the box cannot price it.
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
+pub struct Priced {
+    #[serde(flatten)]
+    pub proposal: wire::InboxProposal,
+    pub value: Option<Fulfillment>,
+}
+
+/// Open proposals, the most urgent first: ascending value, unpriced last, ties by id.
+#[must_use]
+pub fn waiting(fold: &inbox::Fold, set: &ChainSet<'_>) -> Vec<Priced> {
+    let mut open: Vec<Priced> = fold
+        .objects()
+        .map(|object| (object, asked_row(object, None)))
+        .filter(|(_, row)| row.state == wire::InboxState::Open {})
+        .map(|(object, proposal)| Priced {
+            proposal,
+            value: inbox::value(object, set),
+        })
         .collect();
-    let urgency = |row: &wire::InboxProposal| {
+    let urgency = |row: &Priced| {
         row.value
             .and_then(Fulfillment::number)
             .unwrap_or(f64::INFINITY)
@@ -389,7 +400,7 @@ pub fn waiting(fold: &inbox::Fold, set: &ChainSet<'_>) -> Vec<wire::InboxProposa
     open.sort_by(|a, b| {
         urgency(a)
             .total_cmp(&urgency(b))
-            .then_with(|| a.id.cmp(&b.id))
+            .then_with(|| a.proposal.id.cmp(&b.proposal.id))
     });
     open
 }

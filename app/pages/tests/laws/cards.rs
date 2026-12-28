@@ -79,7 +79,6 @@ pub(crate) fn inbox_read() -> impl Strategy<Value = Value> {
             prop::sample::select(vec!["setup", "talk"]),
             0usize..3,
             prop::sample::select(vec![json!({"kind": "open"}), json!({"kind": "completed", "at": "2026-10-05T04:00:00"}), json!({"kind": "unreadable", "reason": "garbled"})]),
-            prop::sample::select(vec![json!(0.4), json!(null), json!(0.8)]),
         ),
         0..4,
     )
@@ -87,13 +86,13 @@ pub(crate) fn inbox_read() -> impl Strategy<Value = Value> {
         let proposals: Vec<Value> = ps
             .into_iter()
             .enumerate()
-            .map(|(n, (c, i, state, value))| {
+            .map(|(n, (c, i, state))| {
                 json!({"id": format!("p{n}"), "asked": format!("proposal:{c}/{i}"), "serves": "todo:life/renewcard",
-                    "headline": "A card", "by": {"kind": "setup"}, "why": "Because", "state": state, "value": value,
+                    "headline": "A card", "by": {"kind": "setup"}, "why": "Because", "state": state,
                     "at": "2026-10-05T04:00:00"})
             })
             .collect();
-        json!({"payload": {"at": "2026-10-05T04:00:00", "proposals": proposals, "failed": []}, "held": ["life"]})
+        json!({"at": "2026-10-05T04:00:00", "proposals": proposals})
     })
 }
 

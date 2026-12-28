@@ -1176,11 +1176,7 @@ fn a_conversation_with_an_unreadable_proposal_renders_and_the_rest_stay_tappable
         payload.proposals[0].outcome
     );
     let fold = bundle.folded();
-    let listed = readings::inbox(
-        &fold,
-        &suzatary_signatures::chain_set::ChainSet::new(now()),
-        None,
-    );
+    let listed = readings::inbox(&fold, now(), None);
     let row = listed
         .proposals
         .iter()
@@ -1195,7 +1191,7 @@ fn a_conversation_with_an_unreadable_proposal_renders_and_the_rest_stay_tappable
     assert!(
         readings::waiting(&fold, &set)
             .iter()
-            .all(|row| row.id != bad_id.as_str()),
+            .all(|row| row.proposal.id != bad_id.as_str()),
         "nothing waits on a proposal nothing can act on"
     );
     let ada = actor("ada");
@@ -1594,7 +1590,7 @@ fn the_replicas_vector_is_what_the_box_answers() {
     );
     windows.push(Asked::whole(&lagging, false, printed(&lags)));
     let searches = searched(&bundle);
-    let (set, chain) = life(&bundle);
+    let (_, chain) = life(&bundle);
     let replicas = Replicas {
         at: fpl::iso(fpl::instant_of(bundle.at)),
         chains: vec![chain],
@@ -1607,11 +1603,7 @@ fn the_replicas_vector_is_what_the_box_answers() {
         erased: forgotten(&bundle.conversations, &stale),
         stale,
         list: printed(&readings::conversations(&listed(&bundle), &bundle.folded())),
-        proposals: printed(&readings::inbox(
-            &bundle.folded(),
-            &set.set(bundle.at),
-            Some(&memory),
-        )),
+        proposals: printed(&readings::inbox(&bundle.folded(), bundle.at, Some(&memory))),
         memory,
         windows,
         searches,
@@ -2186,10 +2178,7 @@ fn the_answers_vector_holds_every_answer() {
 
     let inbox_fold = bundle.folded();
     let listed = listed(&bundle);
-    let mut proposals = readings::inbox(&inbox_fold, &chains.set(bundle.at), None);
-    samples.add([proposals.clone()]);
-    proposals.failed = vec![failed_chain()];
-    samples.add([proposals]);
+    samples.add([readings::inbox(&inbox_fold, bundle.at, None)]);
     samples.add([readings::conversations(&listed, &inbox_fold)]);
     samples.add([
         readings::search(&listed, listed.len(), wire::Counted::Every, "deed").expect("a search"),

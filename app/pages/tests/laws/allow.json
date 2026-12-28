@@ -72,76 +72,65 @@
     "type": "Val",
     "v": {
      "body": {
-      "held": [
-       "life",
-       "suzatary"
-      ],
-      "payload": {
-       "at": "2026-11-06T14:10:52.029000",
-       "failed": [],
-       "proposals": [
-        {
-         "asked": "proposal:setup/1",
-         "at": "2026-11-06T14:08:55.008503",
-         "by": {
-          "kind": "box"
-         },
-         "headline": "authorise ada-work@example.test to send mail (SMTP)",
-         "id": "p395ca1736a9b4155db55fb63c12342a0",
-         "serves": null,
-         "state": {
-          "kind": "open"
-         },
-         "value": "absent",
-         "why": "Ada-work@example.test reads its mail and holds no sign-in to send it."
+      "at": "2026-11-06T14:10:52.029000",
+      "proposals": [
+       {
+        "asked": "proposal:setup/1",
+        "at": "2026-11-06T14:08:55.008503",
+        "by": {
+         "kind": "box"
         },
-        {
-         "asked": "proposal:setup/0",
-         "at": "2026-11-06T14:08:55.008503",
-         "by": {
-          "kind": "setup"
-         },
-         "headline": "store your Work calendar's secret link (the ics plugin's link reads it)",
-         "id": "p904be4fa69477f397292201b25a6870e",
-         "serves": null,
-         "state": {
-          "kind": "open"
-         },
-         "value": "absent",
-         "why": "Nothing is stored for it yet, so what needs it cannot work."
+        "headline": "authorise ada-work@example.test to send mail (SMTP)",
+        "id": "p395ca1736a9b4155db55fb63c12342a0",
+        "serves": null,
+        "state": {
+         "kind": "open"
         },
-        {
-         "asked": "proposal:setup/2",
-         "at": "2026-11-06T14:08:55.246647",
-         "by": {
-          "kind": "box"
-         },
-         "headline": "remove your Work calendar: one link for the calendar goes from the instance file, and its todos, cards and conversations stay",
-         "id": "p1e71e1724ae3c00a041bcd30378d961d",
-         "serves": null,
-         "state": {
-          "kind": "open"
-         },
-         "value": "absent",
-         "why": "Your Work calendar synced last at 2026-10-08 09:00 UTC and holds nothing within 90 days of today."
+        "why": "Ada-work@example.test reads its mail and holds no sign-in to send it."
+       },
+       {
+        "asked": "proposal:setup/0",
+        "at": "2026-11-06T14:08:55.008503",
+        "by": {
+         "kind": "setup"
         },
-        {
-         "asked": "proposal:setup/3",
-         "at": "2026-11-06T14:10:51.753276",
-         "by": {
-          "kind": "box"
-         },
-         "headline": "let the calendar reach https://cal.example.test",
-         "id": "p52b03b7805f2b73d707601585ba6e637",
-         "serves": null,
-         "state": {
-          "kind": "open"
-         },
-         "value": "absent",
-         "why": "The link is served from https://cal.example.test, which the calendar may not reach yet."
-        }
-       ]
-      }
+        "headline": "store your Work calendar's secret link (the ics plugin's link reads it)",
+        "id": "p904be4fa69477f397292201b25a6870e",
+        "serves": null,
+        "state": {
+         "kind": "open"
+        },
+        "why": "Nothing is stored for it yet, so what needs it cannot work."
+       },
+       {
+        "asked": "proposal:setup/2",
+        "at": "2026-11-06T14:08:55.246647",
+        "by": {
+         "kind": "box"
+        },
+        "headline": "remove your Work calendar: one link for the calendar goes from the instance file, and its todos, cards and conversations stay",
+        "id": "p1e71e1724ae3c00a041bcd30378d961d",
+        "serves": null,
+        "state": {
+         "kind": "open"
+        },
+        "why": "Your Work calendar synced last at 2026-10-08 09:00 UTC and holds nothing within 90 days of today."
+       },
+       {
+        "asked": "proposal:setup/3",
+        "at": "2026-11-06T14:10:51.753276",
+        "by": {
+         "kind": "box"
+        },
+        "headline": "let the calendar reach https://cal.example.test",
+        "id": "p52b03b7805f2b73d707601585ba6e637",
+        "serves": null,
+        "state": {
+         "kind": "open"
+        },
+        "why": "The link is served from https://cal.example.test, which the calendar may not reach yet."
+       }
+      ]
      },
      "type": "Done"
     }

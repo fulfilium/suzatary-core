@@ -261,8 +261,8 @@ fn a_value_typed_on_the_inbox_is_not_kept() {
         index: 0,
     };
     let row = json!({"id": "ps", "asked": "proposal:s/0", "serves": null, "headline": "", "by": {"kind": "secretary"},
-        "why": "", "state": {"kind": "open"}, "value": null, "at": "2026-10-05T04:00:00"});
-    let rows = json!({"payload": {"at": "", "proposals": [row], "failed": []}, "held": []});
+        "why": "", "state": {"kind": "open"}, "at": "2026-10-05T04:00:00"});
+    let rows = json!({"at": "", "proposals": [row]});
     inbox::Inbox::update(
         &mut m,
         answered(inbox::Hold::Rows(Watched::Proposals), &rows),
@@ -333,9 +333,9 @@ proptest! {
         let key = card::Key { conversation: "s".to_owned(), index: 0 };
         let rows = |others: &Value, at: Option<usize>| {
             let mut rows = others.clone();
-            let list = rows["payload"]["proposals"].as_array_mut().expect("rows");
+            let list = rows["proposals"].as_array_mut().expect("rows");
             let secret = json!({"id": "ps", "asked": "proposal:s/0", "serves": null, "headline": "", "by": {"kind": "secretary"},
-                "why": "", "state": {"kind": "open"}, "value": null, "at": "2026-10-05T04:00:00"});
+                "why": "", "state": {"kind": "open"}, "at": "2026-10-05T04:00:00"});
             if let Some(at) = at {
                 list.insert(at.min(list.len()), secret);
             }
@@ -343,7 +343,7 @@ proptest! {
         };
         let (mut m, _) = inbox::Inbox::init(inbox::Flags { context: context(writes), open: String::new(), now: 1_790_000_000_000 });
         read_chains(&mut m);
-        inbox::Inbox::update(&mut m, rows(&json!({"payload": {"at": "", "proposals": [], "failed": []}, "held": []}), Some(0)));
+        inbox::Inbox::update(&mut m, rows(&json!({"at": "", "proposals": []}), Some(0)));
         let (mut painter, first) = viewtree::Painter::start(inbox::Inbox::view(&m));
         let mut dom = viewtree::dom::Dom::default();
         dom.apply(&first);
@@ -409,8 +409,8 @@ fn answered(ask: inbox::Hold, body: &Value) -> inbox::Msg {
 fn rows_of<'a>(rows: impl IntoIterator<Item = (&'a str, usize, Value)>) -> Value {
     let proposals: Vec<Value> = rows.into_iter().enumerate().map(|(n, (c, i, state))| json!({"id": format!("p{n}"),
         "asked": format!("proposal:{c}/{i}"), "serves": null, "headline": "", "by": {"kind": "secretary"},
-        "why": "", "state": state, "value": null, "at": "2026-11-10T04:00:00"})).collect();
-    json!({"payload": {"at": "", "proposals": proposals, "failed": []}, "held": []})
+        "why": "", "state": state, "at": "2026-11-10T04:00:00"})).collect();
+    json!({"at": "", "proposals": proposals})
 }
 
 /// A draw while a card is still on its way shows no row, so what arrives later moves nothing
@@ -663,29 +663,20 @@ fn the_code_a_sign_in_asks_for_is_drawn_at_once() {
     let cards = |rows: &[Value]| {
         answered(
             inbox::Hold::Rows(Watched::Cards("s".to_owned())),
+            // The code is the more urgent, so it goes above the sign-in and moves it.
             &drawn_cards(
                 "s",
                 &rows
                     .iter()
                     .cloned()
-                    .map(|row| (row, None))
+                    .zip([Some(0.5), Some(0.1)])
                     .collect::<Vec<_>>(),
             ),
         )
     };
     let open = |count: usize| {
         let rows = (0..count).map(|index| ("s", index, json!({"kind": "open"})));
-        let mut open = rows_of(rows);
-        // The code is the more urgent, so it goes above the sign-in and moves it.
-        for (row, value) in open["payload"]["proposals"]
-            .as_array_mut()
-            .expect("rows")
-            .iter_mut()
-            .zip([0.5, 0.1])
-        {
-            row["value"] = value.into();
-        }
-        answered(inbox::Hold::Rows(Watched::Proposals), &open)
+        answered(inbox::Hold::Rows(Watched::Proposals), &rows_of(rows))
     };
     for own in [true, false] {
         for rows_first in [true, false] {

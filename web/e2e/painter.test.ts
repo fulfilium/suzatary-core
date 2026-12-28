@@ -111,7 +111,7 @@ const input = (r: Rng, lines: ReadonlyMap<string, readonly OverviewLine[]>): Wri
   return r.pick([
     () => held(r, OVERVIEW, o),
     () => held(r, DEVICE, r.bool(0.8) ? device(r) : null),
-    () => held(r, PROPOSALS, { payload: { at: "2026-10-05T04:00:00", proposals: [], failed: [] }, held: [] }),
+    () => held(r, PROPOSALS, { at: "2026-10-05T04:00:00", proposals: [] }),
     (): Written => ({ type: "Context", ...context(r) }),
   ])();
 };

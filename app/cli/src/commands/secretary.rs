@@ -2334,7 +2334,7 @@ fn waiting(instance: &Instance, out: &mut impl std::io::Write) -> anyhow::Result
     let read = super::chains_read(instance);
     let fold = inbox::fold(&inbox(instance)).map_err(crate::commands::sentence)?;
     for card in suzatary_topics::secretary::readings::waiting(&fold, &read.set(SystemClock.now())) {
-        let kind = if suzatary_pages::card::is_setup(&card.by) {
+        let kind = if suzatary_pages::card::is_setup(&card.proposal.by) {
             "setup"
         } else {
             "card"
@@ -2342,8 +2342,8 @@ fn waiting(instance: &Instance, out: &mut impl std::io::Write) -> anyhow::Result
         writeln!(
             out,
             "{kind}  {}  {}",
-            suzatary_pages::places::card_href(&card.id),
-            card.headline
+            suzatary_pages::places::card_href(&card.proposal.id),
+            card.proposal.headline
         )?;
     }
     Ok(())

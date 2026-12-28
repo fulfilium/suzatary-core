@@ -4729,14 +4729,12 @@ pub fn inbox_listing(base: &str, at: &str) -> Vec<serde_json::Value> {
         prodrome_data::instant::parse_iso(at).expect("an instant"),
     )
     .expect("in range");
-    let read = chains_read(base);
-    let set = read.set(at);
     let mut memory = get(&format!("{base}/api/secretary/memory"));
     let memory: Option<suzatary_topics::wire::topics::MemoryPayload> =
         (status(&memory) == 200).then(|| memory.body_mut().read_json().expect("a memory"));
     serde_json::to_value(suzatary_topics::secretary::readings::inbox(
         &inbox,
-        &set,
+        at,
         memory.as_ref(),
     ))
     .expect("a payload prints")["proposals"]

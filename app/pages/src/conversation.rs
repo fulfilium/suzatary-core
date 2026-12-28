@@ -2016,7 +2016,7 @@ fn card(m: &Model, p: &ConversationPayload, row: &ProposalRow) -> Node<Msg> {
         names: names(m),
         opened: false,
     };
-    m.cards.view(d, None, Vec::new(), Msg::Card)
+    m.cards.view(d, Vec::new(), Msg::Card)
 }
 
 /// Each part by its own key, so an answer's HTML arriving keeps the cards beneath it.

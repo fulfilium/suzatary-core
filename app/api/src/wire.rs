@@ -890,7 +890,7 @@ pub struct DrawnPayload {
     pub proposals: Vec<DrawnCard>,
 }
 
-/// A card and its price on the box when it was drawn, `null` where the box cannot price it.
+/// A card and its price on the box when it was drawn, `null` where the box cannot price it or cannot read the todo's chain.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, FromJson, TS)]
 pub struct DrawnCard {
     pub row: ProposalRow,

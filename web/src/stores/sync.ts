@@ -76,9 +76,12 @@ const heard = sources.create<Heard, { readonly chain: string; readonly box: read
   (h, e) => ({ chain: e.chain, box: new Map([...h.box, [e.chain, e.box === null ? null : heads.of(e.box)]]) }),
 )
 
-/** Said by the worker: a reading of `chain` moved, and the heads the box last said of it. */
-export function heardChain(chain: string, box: readonly string[] | null): void {
+/** Said by the worker: a reading of `chain` moved, and the heads the box last said of it. Whether they are others than
+ * the box said before. */
+export function heardChain(chain: string, box: readonly string[] | null): "Same" | "Moved" {
+  const was = heard.state().box.get(chain) ?? null
   heard.dispatch({ chain, box })
+  return was !== null && box !== null && !heads.same(was, heads.of(box)) ? "Moved" : "Same"
 }
 
 /** Wakes when a reading of the open chain moves. */

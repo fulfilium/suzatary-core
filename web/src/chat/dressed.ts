@@ -101,9 +101,6 @@ export namespace dressed {
   // null where the box did not answer: a receipt then reads unread, and the next ask is made afresh.
   export const asked = (): Promise<MemoryPayload | null> => memory.get().catch(() => null)
 
-  // Nothing waits on the network before the pricing, so `held` is what was priced.
-  export const inbox = (at: string, memory: MemoryPayload | null, lane: lanes.Lane): Promise<remote.Stood<text.Text<storesync.Proposals>>> => storesync.proposals(at, memory, lane)
-
   // The worker's text as it printed it, read again while it lacks a block the box was not yet asked for.
   export const stream = async (chosen: readonly string[], pages: number, lane: lanes.Lane): Promise<remote.Stood<text.Text<Dressed<Streamed>>> | null> => {
     const start = performance.now()

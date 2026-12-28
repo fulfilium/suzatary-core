@@ -233,16 +233,9 @@ async function decisionOf(conversation: string): Promise<string | undefined> {
       const core = await import("/b/dev/prodrome.js");
       await core.default({ module_or_path: "/b/dev/prodrome_bg.wasm" });
       ${INBOX_HELD}
-      const chains = new core.Chains();
       try {
-        const read = inbox.inbox(new Date().toISOString().slice(0, 19), chains);
-        try {
-          return JSON.parse(new TextDecoder().decode(read.text)).proposals;
-        } finally {
-          read.free();
-        }
+        return JSON.parse(inbox.inbox(new Date().toISOString().slice(0, 19))).proposals;
       } finally {
-        chains.free();
         inbox.free();
       }
     })()`,

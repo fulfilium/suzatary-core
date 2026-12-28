@@ -1,18 +1,17 @@
 //! What waits on the owner, most urgent first, each row resolved to its card: the inbox's
 //! proposals, each chain's open decisions, and what was settled today.
 
-use prodrome_json::FromJson;
+use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet};
 
 use chrono::NaiveDate;
-use suzatary_api::wire::{DrawnPayload, FoldPayload, WaitingPayload};
+use suzatary_api::wire::{DrawnCard, DrawnPayload, FoldPayload, WaitingPayload};
 use suzatary_base::reference::Reference;
 use suzatary_conversations::secretary::store::Unheld;
-use suzatary_todo::wire::todo::{Block, Entry, EntryState};
+use suzatary_todo::wire::todo::{Block, Entry, EntryState, Fulfillment};
 use suzatary_topics::wire::topics::{
     InboxProposal, InboxProposalsPayload, InboxState, ProposalRow, UnplacedProposal,
 };
-use ts_rs::TS;
 use viewtree::kit::Reading;
 
 use crate::card::{asker_name, is_setup};
@@ -24,17 +23,9 @@ use viewtree::Answer;
 /// Named, not discovered: the login lands after the first paint, and the Inbox answers quickly.
 pub(crate) const CHAINS: [&str; 2] = ["life", "suzatary"];
 
-/// The Inbox's proposals priced through every chain the tab holds (`Local::Proposals`).
-#[derive(Debug, Clone, FromJson, TS)]
-pub struct InboxRead {
-    pub(crate) payload: InboxProposalsPayload,
-    pub(crate) held: Vec<String>,
-}
-
 #[derive(Debug, Clone, Copy)]
 pub(crate) enum Waiting<'a> {
-    /// With the chain its price waits on where the todo it serves is not held: not yet `∅`.
-    Proposal(&'a InboxProposal, Option<&'a str>),
+    Proposal(&'a InboxProposal),
     Decision(&'a str, &'a Entry),
 }
 
@@ -67,7 +58,7 @@ impl<'a> Waiting<'a> {
     #[must_use]
     pub(crate) fn key(self) -> &'a str {
         match self {
-            Waiting::Proposal(p, _) => &p.id,
+            Waiting::Proposal(p) => &p.id,
             Waiting::Decision(_, e) => &e.todo,
         }
     }
@@ -75,7 +66,7 @@ impl<'a> Waiting<'a> {
     #[must_use]
     pub(crate) fn standing(self) -> Standing<'a> {
         match self {
-            Waiting::Proposal(p, _) => match &p.state {
+            Waiting::Proposal(p) => match &p.state {
                 InboxState::Open {} => Standing::Open,
                 InboxState::Completed { at } => Standing::Settled("Done", at),
                 InboxState::Cancelled { at } => Standing::Settled("Cancelled", at),
@@ -92,7 +83,7 @@ impl<'a> Waiting<'a> {
     #[must_use]
     pub(crate) fn source(self) -> String {
         match self {
-            Waiting::Proposal(p, _) => asker_name(&p.by),
+            Waiting::Proposal(p) => asker_name(&p.by),
             Waiting::Decision(chain, _) => chain.to_owned(),
         }
     }
@@ -100,7 +91,7 @@ impl<'a> Waiting<'a> {
     #[must_use]
     pub(crate) fn asked(self) -> String {
         match self {
-            Waiting::Proposal(p, _) => p.headline.clone(),
+            Waiting::Proposal(p) => p.headline.clone(),
             Waiting::Decision(_, e) => {
                 let t = title(e.authored.as_ref().map_or("", |a| a.body.as_str()));
                 if t.is_empty() { e.todo.clone() } else { t }
@@ -136,7 +127,7 @@ impl<'a> Waiting<'a> {
             }
         };
         match self {
-            Waiting::Proposal(p, _) => named(&p.asked.to_string(), &p.id),
+            Waiting::Proposal(p) => named(&p.asked.to_string(), &p.id),
             Waiting::Decision(_, e) => named(
                 e.authored
                     .as_ref()
@@ -146,52 +137,24 @@ impl<'a> Waiting<'a> {
         }
     }
 
-    #[must_use]
-    pub(crate) const fn unpriced(self) -> Option<&'a str> {
-        match self {
-            Waiting::Proposal(_, unheld) => unheld,
-            Waiting::Decision(..) => None,
-        }
-    }
-
     /// When it was asked, in milliseconds.
     fn since(self) -> Option<i64> {
         zone::ms(match self {
-            Waiting::Proposal(p, _) => &p.at,
+            Waiting::Proposal(p) => &p.at,
             Waiting::Decision(_, e) => &e.at,
         })
-    }
-
-    fn rank(self) -> (u8, f64) {
-        let value = match self {
-            Waiting::Proposal(p, _) => p.value,
-            Waiting::Decision(_, e) => e.value,
-        };
-        match (
-            self.unpriced(),
-            value.and_then(suzatary_todo::wire::todo::Fulfillment::number),
-        ) {
-            (Some(_), _) => (2, 0.0),
-            (None, None) => (1, 0.0),
-            (None, Some(v)) => (0, v),
-        }
     }
 }
 
 #[must_use]
 pub(crate) fn all<'a>(
-    read: Option<&'a InboxRead>,
+    read: Option<&'a InboxProposalsPayload>,
     folds: &'a BTreeMap<String, Reading<FoldPayload>>,
 ) -> Vec<Waiting<'a>> {
-    let unheld = |serves: Option<&'a suzatary_base::reference::TodoRef>| {
-        let (read, serves) = (read?, serves?);
-        let chain = serves.chain.as_str();
-        (!read.held.iter().any(|h| h == chain)).then_some(chain)
-    };
     let proposals = read
         .into_iter()
-        .flat_map(|r| r.payload.proposals.iter())
-        .map(|p| Waiting::Proposal(p, unheld(p.serves.as_ref())));
+        .flat_map(|r| r.proposals.iter())
+        .map(Waiting::Proposal);
     let decisions = folds.iter().flat_map(|(chain, f)| match f {
         Reading::Val { v } => v
             .entries
@@ -208,21 +171,10 @@ pub(crate) fn all<'a>(
     proposals.chain(decisions).collect()
 }
 
-#[must_use]
-pub(crate) fn open<'a>(ws: &[Waiting<'a>]) -> Vec<Waiting<'a>> {
-    let mut open: Vec<Waiting<'a>> = ws
-        .iter()
+pub(crate) fn open<'w, 'a>(ws: &'w [Waiting<'a>]) -> impl Iterator<Item = Waiting<'a>> + 'w {
+    ws.iter()
         .copied()
         .filter(|w| w.standing() == Standing::Open)
-        .collect();
-    open.sort_by(|a, b| {
-        let ((ga, va), (gb, vb)) = (a.rank(), b.rank());
-        ga.cmp(&gb)
-            .then(va.total_cmp(&vb))
-            .then_with(|| a.since().cmp(&b.since()))
-            .then_with(|| a.key().cmp(b.key()))
-    });
-    open
 }
 
 #[must_use]
@@ -254,7 +206,7 @@ pub(crate) struct Conversation<'a> {
 /// An unresolved row must not offer to perform anything.
 #[derive(Debug, Clone, Copy)]
 pub(crate) enum Row<'a> {
-    Card(Waiting<'a>, Conversation<'a>, &'a ProposalRow),
+    Card(Waiting<'a>, Conversation<'a>, &'a DrawnCard),
     Unresolved(Waiting<'a>),
 }
 
@@ -270,7 +222,7 @@ impl<'a> Row<'a> {
     #[must_use]
     pub(crate) const fn card(self) -> Option<(&'a str, &'a ProposalRow)> {
         match self {
-            Row::Card(_, conversation, row) => Some((conversation.id, row)),
+            Row::Card(_, conversation, card) => Some((conversation.id, &card.row)),
             Row::Unresolved(_) => None,
         }
     }
@@ -278,9 +230,31 @@ impl<'a> Row<'a> {
     #[must_use]
     pub(crate) fn setup(self) -> bool {
         match self {
-            Row::Card(_, _, row) => is_setup(&row.card.by),
+            Row::Card(_, _, card) => is_setup(&card.row.card.by),
             Row::Unresolved(_) => false,
         }
+    }
+
+    /// Low is urgent. A proposal's price comes with its card, so one that has no card has none.
+    fn urgency(self) -> f64 {
+        match self {
+            Row::Card(Waiting::Decision(_, e), ..) | Row::Unresolved(Waiting::Decision(_, e)) => {
+                e.value
+            }
+            Row::Card(Waiting::Proposal(_), _, card) => card.value,
+            Row::Unresolved(Waiting::Proposal(_)) => None,
+        }
+        .and_then(Fulfillment::number)
+        .unwrap_or(f64::INFINITY)
+    }
+
+    /// Most urgent first, one without a price last, then as asked.
+    fn order(self, other: Row<'_>) -> Ordering {
+        let (a, b) = (self.waiting(), other.waiting());
+        self.urgency()
+            .total_cmp(&other.urgency())
+            .then_with(|| a.since().cmp(&b.since()))
+            .then_with(|| a.key().cmp(b.key()))
     }
 }
 
@@ -294,7 +268,7 @@ pub(crate) const fn unheld(why: Unheld) -> &'static str {
 
 #[derive(Debug, Clone)]
 pub(crate) struct Readings {
-    pub(crate) proposals: Reading<InboxRead>,
+    pub(crate) proposals: Reading<InboxProposalsPayload>,
     pub(crate) decisions: BTreeMap<String, Reading<FoldPayload>>,
     pub(crate) waiting: Reading<Option<WaitingPayload>>,
     pub(crate) cards: BTreeMap<String, Reading<DrawnPayload>>,
@@ -388,7 +362,6 @@ impl Readings {
             },
         }
         let named: Vec<(String, usize)> = open(&self.all())
-            .into_iter()
             .filter_map(|w| match w.at() {
                 Where::Proposal(c, index) => Some((c, index as usize)),
                 Where::Unresolved(_) => None,
@@ -436,24 +409,22 @@ impl Readings {
     /// A row whose conversation's cards are on their way is not drawn until they are.
     #[must_use]
     pub(crate) fn rows(&self) -> Vec<Row<'_>> {
-        open(&self.all())
-            .into_iter()
+        let mut rows: Vec<Row<'_>> = open(&self.all())
             .filter_map(|w| match w.at() {
                 Where::Unresolved(_) => Some(Row::Unresolved(w)),
                 Where::Proposal(c, index) => match self.cards.get_key_value(&c) {
                     Some((id, Reading::Val { v })) => v
                         .proposals
                         .iter()
-                        .map(|card| &card.row)
-                        .find(|row| row.index == index as usize)
-                        .map(|row| {
+                        .find(|card| card.row.index == index as usize)
+                        .map(|card| {
                             Row::Card(
                                 w,
                                 Conversation {
                                     id,
                                     title: &v.title,
                                 },
-                                row,
+                                card,
                             )
                         })
                         .or_else(|| self.refused.contains_key(&c).then_some(Row::Unresolved(w))),
@@ -461,7 +432,9 @@ impl Readings {
                     Some((_, Reading::Loading)) | None => None,
                 },
             })
-            .collect()
+            .collect();
+        rows.sort_by(|a, b| a.order(*b));
+        rows
     }
 
     #[must_use]
@@ -480,7 +453,7 @@ impl Readings {
     /// No open row's card is on its way.
     #[must_use]
     fn resolved(&self) -> bool {
-        self.rows().len() == open(&self.all()).len()
+        self.rows().len() == open(&self.all()).count()
     }
 
     #[must_use]
@@ -550,28 +523,35 @@ mod tests {
 
     use super::*;
 
-    fn proposal(n: usize, value: Option<f64>, chain: &str, at: &str) -> InboxProposal {
-        serde_json::from_value(json!({"id": format!("p{n}"), "asked": format!("proposal:c{n}/0"),
-            "serves": format!("todo:{chain}/t{n}"), "headline": "", "by": {"kind": "secretary"}, "why": "",
-            "state": {"kind": "open"}, "value": value, "at": at}))
-        .expect("a proposal reads")
-    }
-
     proptest! {
-        /// Ascending in urgency, then as asked, a total order, whatever order the reading lists them in.
+        /// Ascending in urgency, one with no card or no price last, then as asked, a total order,
+        /// whatever order the reading lists them in.
         #[test]
-        fn what_waits_is_ordered_by_urgency_then_when_asked(rows in proptest::collection::vec((prop::option::of(prop::sample::select(vec![0.2, 0.7])), any::<bool>(), 0u8..3), 0..12)) {
-            let ps: Vec<InboxProposal> = rows.iter().enumerate().map(|(n, (v, held, hour))| proposal(n, *v, if *held { "life" } else { "elsewhere" }, &format!("2026-09-0{}T00:00:00Z", hour + 1))).collect();
-            let read = InboxRead {
-                payload: InboxProposalsPayload { at: String::new(), proposals: ps, failed: Vec::new() },
-                held: vec!["life".to_owned()],
-            };
-            let folds = BTreeMap::new();
-            let ranked = open(&all(Some(&read), &folds));
-            prop_assert_eq!(ranked.len(), rows.len());
-            for pair in ranked.windows(2) {
-                let (a, b) = (pair[0].rank(), pair[1].rank());
-                prop_assert!(a.0.cmp(&b.0).then(a.1.total_cmp(&b.1)).then(pair[0].since().cmp(&pair[1].since())).then(pair[0].key().cmp(pair[1].key())).is_lt());
+        fn what_waits_is_ordered_by_urgency_then_when_asked(asked in proptest::collection::vec((prop::option::of(prop::option::of(prop::sample::select(vec![0.2, 0.7]))), 1u8..4), 0..12)) {
+            let proposals: Vec<InboxProposal> = asked.iter().enumerate().map(|(n, (_, day))| serde_json::from_value(json!({
+                "id": format!("p{n}"), "asked": format!("proposal:c{n}/0"), "serves": null, "headline": "",
+                "by": {"kind": "secretary"}, "why": "", "state": {"kind": "open"}, "at": format!("2026-09-0{day}T00:00:00Z"),
+            })).expect("a proposal reads")).collect();
+            let mut readings = Readings::of(&[]);
+            readings.proposals = Reading::Val { v: InboxProposalsPayload { at: String::new(), proposals } };
+            for (n, (card, _)) in asked.iter().enumerate() {
+                let drawn = match card {
+                    Some(value) => Reading::Val { v: DrawnPayload {
+                        title: String::new(),
+                        proposals: vec![DrawnCard { row: crate::card::tests::row("standing", ""), value: value.map(Fulfillment::Number) }],
+                    } },
+                    None => Reading::Error { e: "no answer".to_owned() },
+                };
+                readings.cards.insert(format!("c{n}"), drawn);
+            }
+            let rows = readings.rows();
+            prop_assert_eq!(rows.len(), asked.len());
+            for row in &rows {
+                let n: usize = row.waiting().key()[1..].parse().expect("an index");
+                prop_assert!(row.urgency().total_cmp(&asked[n].0.flatten().unwrap_or(f64::INFINITY)).is_eq());
+            }
+            for pair in rows.windows(2) {
+                prop_assert!(pair[0].order(pair[1]).is_lt());
             }
         }
     }
